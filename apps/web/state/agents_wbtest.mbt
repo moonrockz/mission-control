@@ -1504,3 +1504,215 @@ test "editable_rule_pack_path and editable_rule_pack_options resolve nested bund
     ),
   )
 }
+
+///|
+test "AgentTurnRetryRequested resubmits Failed or Interrupted turn prompt and enforces session/connection guards" {
+  let (m0, _, ws_id) = agent_test_model()
+  let ws_str = ws_id.to_string()
+  let (m1, _) = step(m0, ActionChosen(OpenAgentSessions))
+  let (m2, e_sel) = step(m1, AgentSessionSelected("sess-retry"))
+  let gen = match
+    e_sel.iter().find_first(e => e is Call(ReadAgentSession(_, _, _))) {
+    Some(Call(ReadAgentSession(_, g, _))) => g
+    _ => panic()
+  }
+  let make_turn = (
+    turn_id : String,
+    prompt : String,
+    status : @app.AgentProjectedTurnStatusDto,
+  ) => {
+    let t : @app.AgentTurnViewDto = {
+      turn_id,
+      prompt,
+      status,
+      streamed_text: "",
+      reasoning_text: "",
+      answer: "",
+      structured_output: None,
+      tool_activities: [],
+      usage: None,
+      proposals: [],
+      verification: None,
+    }
+    t
+  }
+  let detail : @app.AgentSessionDetailDto = {
+    summary: {
+      session_id: "sess-retry",
+      provider_id: "claude",
+      status: Failed,
+      mutation_policy: ReadOnly,
+      action_id: "general",
+      workspace_id: ws_str,
+      turn_count: 4,
+      active_turn_id: None,
+      external_handle: None,
+      total_usage: @app.AgentUsageDto::zero(),
+      last_committed_sequence: 5L,
+    },
+    turns: [
+      make_turn("t-ok", "Done prompt", Completed),
+      make_turn(
+        "t-fail",
+        "  Explain the failing check  ",
+        Failed(reason="Not logged in"),
+      ),
+      make_turn(
+        "t-int",
+        "Resume analysis",
+        Interrupted(reason="Server restarted"),
+      ),
+      make_turn("t-blank", "   \n  ", Failed(reason="Empty prompt")),
+    ],
+    last_committed_sequence: 5L,
+    events: [],
+  }
+  let (m3, _) = step(m2, AgentSessionRead("sess-retry", gen, detail))
+  // Draft something unrelated in follow-up textarea; retry must preserve it on success!
+  let (m_draft, _) = step(m3, AgentFollowUpPromptTyped("Unrelated draft"))
+
+  // 1. Retrying a Completed turn or blank-prompt Failed turn is ignored.
+  let (_, e_completed) = step(
+    m_draft,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-ok"),
+  )
+  assert_true(e_completed.is_empty())
+  let (_, e_blank) = step(
+    m_draft,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-blank"),
+  )
+  assert_true(e_blank.is_empty())
+
+  // 2. Retrying a Failed turn dispatches SendAgentTurn with trimmed turn.prompt.
+  let (m_submitting, e_retry) = step(
+    m_draft,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-fail"),
+  )
+  let req_id = match e_retry {
+    [Call(SendAgentTurn(cid, req))] => {
+      assert_eq(req.session_id, "sess-retry")
+      assert_eq(req.prompt, "Explain the failing check")
+      assert_eq(req.client_request_id, Some(cid))
+      cid
+    }
+    _ => fail("expected SendAgentTurn effect for Failed turn retry")
+  }
+  assert_true(m_submitting.agents.submit is Submitting(..))
+
+  // 3. While submit_locked, a second retry click is ignored.
+  let (_, e_locked) = step(
+    m_submitting,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-int"),
+  )
+  assert_true(e_locked.is_empty())
+
+  // 4. Succeeding clears submit lock and preserves unrelated follow_up_prompt draft.
+  let (m_after_ok, _) = step(
+    m_submitting,
+    AgentTurnSucceeded(req_id, {
+      session_id: "sess-retry",
+      turn_id: "t-retry-1",
+      start_sequence: 6L,
+    }),
+  )
+  assert_eq(m_after_ok.agents.submit, SubmitIdle)
+  assert_eq(m_after_ok.agents.follow_up_prompt, "Unrelated draft")
+
+  // 5. Retrying an Interrupted turn also dispatches SendAgentTurn with its prompt.
+  let (_, e_int) = step(
+    m_after_ok,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-int"),
+  )
+  assert_true(
+    match e_int {
+      [Call(SendAgentTurn(_, req))] => req.prompt == "Resume analysis"
+      _ => false
+    },
+  )
+
+  // 6. Disconnected model refuses retry.
+  let (m_offline, _) = step(m3, ConnectionChanged(Reconnecting))
+  let (_, e_offline) = step(
+    m_offline,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-fail"),
+  )
+  assert_true(e_offline.is_empty())
+
+  // 7. Running session refuses retry.
+  let running_detail : @app.AgentSessionDetailDto = {
+    ..detail,
+    summary: { ..detail.summary, status: Running, },
+  }
+  let (m_running, _) = step(
+    m2,
+    AgentSessionRead("sess-retry", gen, running_detail),
+  )
+  let (_, e_running) = step(
+    m_running,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-fail"),
+  )
+  assert_true(e_running.is_empty())
+
+  // 8. Normal AgentTurnSubmitted -> AgentTurnSucceeded clears follow_up_prompt.
+  let (m_submit_fu, e_fu) = step(m_draft, AgentTurnSubmitted("sess-retry"))
+  let fu_req_id = match e_fu {
+    [Call(SendAgentTurn(cid, req))] => {
+      assert_eq(req.prompt, "Unrelated draft")
+      cid
+    }
+    _ => fail("expected SendAgentTurn for follow-up submission")
+  }
+  let (m_fu_done, _) = step(
+    m_submit_fu,
+    AgentTurnSucceeded(fu_req_id, {
+      session_id: "sess-retry",
+      turn_id: "t-fu-1",
+      start_sequence: 7L,
+    }),
+  )
+  assert_eq(m_fu_done.agents.follow_up_prompt, "")
+
+  // 9. Retry reconnect reconciliation preserves frozen client_request_id across drop/reconnect,
+  //    and a late AgentTurnSucceeded after ReconciledMissing + Discard preserves a new draft.
+  let (m_r1, e_r1) = step(
+    m_draft,
+    AgentTurnRetryRequested(session_id="sess-retry", turn_id="t-fail"),
+  )
+  let r1_id = match e_r1 {
+    [Call(SendAgentTurn(cid, _))] => cid
+    _ => fail("expected SendAgentTurn for retry")
+  }
+  let (m_drop, _) = step(m_r1, ConnectionChanged(Reconnecting))
+  assert_true(m_drop.agents.submit is PendingReconciliation(..))
+  let (m_reconn, e_reconn) = step(m_drop, ConnectionChanged(Connected))
+  assert_true(
+    e_reconn
+    .iter()
+    .any(eff => {
+      match eff {
+        Call(SendAgentTurn(cid, req)) =>
+          cid == r1_id && req.prompt == "Explain the failing check"
+        _ => false
+      }
+    }),
+  )
+  let (m_missing, _) = step(
+    m_reconn,
+    AgentTurnFailed(r1_id, Transport("timeout")),
+  )
+  assert_true(m_missing.agents.submit is ReconciledMissing(..))
+  let (m_discarded, _) = step(m_missing, AgentSubmitDiscardRequested)
+  let (m_new_draft, _) = step(
+    m_discarded,
+    AgentFollowUpPromptTyped("Fresh follow-up after discard"),
+  )
+  let (m_late_ok, _) = step(
+    m_new_draft,
+    AgentTurnSucceeded(r1_id, {
+      session_id: "sess-retry",
+      turn_id: "t-late-1",
+      start_sequence: 8L,
+    }),
+  )
+  assert_eq(m_late_ok.agents.follow_up_prompt, "Fresh follow-up after discard")
+}

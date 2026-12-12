@@ -287,3 +287,188 @@ test "composer renders grouped RulePackTarget picker with canonical new-file pre
   assert_true(custom_html.contains("mc-agent-field-error"))
   assert_true(custom_html.contains("Enter a workspace-relative"))
 }
+
+///|
+test "transcript renders Retry on Failed/Interrupted turns, deduplicates identical error text, and respects enabled gates" {
+  let (m0, ws_id) = agents_view_model()
+  let (m1, _) = @state.step(m0, ActionChosen(OpenAgentSessions))
+  let (m2, e_sel) = @state.step(m1, AgentSessionSelected("sess-err"))
+  let gen = match
+    e_sel.iter().find_first(e => e is Call(ReadAgentSession(_, _, _))) {
+    Some(Call(ReadAgentSession(_, g, _))) => g
+    _ => panic()
+  }
+  let err_msg = "Not logged in · Please run /login"
+  let detail : @app.AgentSessionDetailDto = {
+    summary: {
+      session_id: "sess-err",
+      provider_id: "claude",
+      status: Failed,
+      mutation_policy: ReadOnly,
+      action_id: "general",
+      workspace_id: ws_id.to_string(),
+      turn_count: 5,
+      active_turn_id: None,
+      external_handle: None,
+      total_usage: @app.AgentUsageDto::zero(),
+      last_committed_sequence: 5L,
+    },
+    turns: [
+      {
+        turn_id: "t-done",
+        prompt: "Initial check",
+        status: Completed,
+        streamed_text: "",
+        reasoning_text: "",
+        answer: "All checks passed.",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+      {
+        turn_id: "t-dup",
+        prompt: "Audit docs",
+        status: Failed(reason=err_msg),
+        streamed_text: "",
+        reasoning_text: "",
+        answer: "  \{err_msg}\n",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+      {
+        turn_id: "t-partial",
+        prompt: "Draft rule",
+        status: Failed(reason="Process exited with status 1"),
+        streamed_text: "",
+        reasoning_text: "",
+        answer: "Partial output before crash",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+      {
+        turn_id: "t-int",
+        prompt: "Check bundle",
+        status: Interrupted(reason="Server restarted"),
+        streamed_text: "Server restarted",
+        reasoning_text: "",
+        answer: "",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+      {
+        turn_id: "t-blank",
+        prompt: "   ",
+        status: Failed(reason="Blank prompt error"),
+        streamed_text: "",
+        reasoning_text: "",
+        answer: "",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+    ],
+    last_committed_sequence: 4L,
+    events: [],
+  }
+  fn count_occurrences(haystack : String, needle : String) -> Int32 {
+    let mut count = 0
+    let mut rest = haystack[:]
+    while rest.find(needle) is Some(idx) {
+      count += 1
+      rest = rest[idx + needle.length():]
+    }
+    count
+  }
+  fn retry_button_tag(rendered : String, turn_id : String) -> String {
+    let marker = "data-agent-retry-turn=\"\{turn_id}\""
+    guard rendered.find(marker) is Some(pos) else { return "" }
+    // Walk back to the opening '<' of the <button ...> tag and forward to '>'.
+    let before = rendered[:pos]
+    let mut open = 0
+    let mut scan = before
+    while scan.find("<button") is Some(idx) {
+      open += idx
+      scan = scan[idx + 1:]
+      open += 1
+    }
+    let start = if open > 0 { open - 1 } else { 0 }
+    let after = rendered[pos:]
+    let end = match after.find(">") {
+      Some(rel) => pos + rel + 1
+      None => rendered.length()
+    }
+    rendered[start:end].to_owned()
+  }
+  let (m3, _) = @state.step(m2, AgentSessionRead("sess-err", gen, detail))
+  let html = @agents.drawer(m3, dummy_emit()).render_to_string()
+  // Completed turn has its answer and NO Retry button.
+  assert_true(html.contains("data-turn-answer=\"t-done\""))
+  assert_false(html.contains("data-agent-retry-turn=\"t-done\""))
+  // Failed turn with identical answer & reason suppresses duplicate answer div and renders text ONCE.
+  assert_false(html.contains("data-turn-answer=\"t-dup\""))
+  assert_eq(count_occurrences(html, err_msg), 1)
+  assert_true(html.contains("data-agent-retry-turn=\"t-dup\""))
+  // Failed turn with distinct partial answer renders BOTH answer and error alert + Retry.
+  assert_true(html.contains("data-turn-answer=\"t-partial\""))
+  assert_true(html.contains("Partial output before crash"))
+  assert_true(html.contains("Process exited with status 1"))
+  assert_true(html.contains("data-agent-retry-turn=\"t-partial\""))
+  // Interrupted turn with identical streamed_text & reason suppresses duplicate answer div and renders text ONCE.
+  assert_false(html.contains("data-turn-answer=\"t-int\""))
+  assert_eq(count_occurrences(html, "Server restarted"), 1)
+  assert_true(html.contains("data-agent-retry-turn=\"t-int\""))
+  // Connected + Failed session + SubmitIdle -> non-blank Retry buttons are enabled; blank prompt is disabled.
+  let dup_btn = retry_button_tag(html, "t-dup")
+  assert_false(dup_btn.is_empty())
+  assert_false(dup_btn.contains("aria-disabled=\"true\""))
+  assert_false(
+    retry_button_tag(html, "t-int").contains("aria-disabled=\"true\""),
+  )
+  assert_true(
+    retry_button_tag(html, "t-blank").contains("aria-disabled=\"true\""),
+  )
+
+  // While submitting (submit_locked), Retry buttons are disabled.
+  let (m_submitting, _) = @state.step(
+    m3,
+    AgentTurnRetryRequested(session_id="sess-err", turn_id="t-dup"),
+  )
+  let locked_html = @agents.drawer(m_submitting, dummy_emit()).render_to_string()
+  assert_true(
+    retry_button_tag(locked_html, "t-dup").contains("aria-disabled=\"true\""),
+  )
+
+  // While disconnected/reconnecting, Retry buttons are disabled.
+  let (m_offline, _) = @state.step(m3, ConnectionChanged(Reconnecting))
+  let offline_html = @agents.drawer(m_offline, dummy_emit()).render_to_string()
+  assert_true(
+    retry_button_tag(offline_html, "t-dup").contains("aria-disabled=\"true\""),
+  )
+
+  // While session is Running, Retry buttons are disabled.
+  let running_detail : @app.AgentSessionDetailDto = {
+    ..detail,
+    summary: { ..detail.summary, status: Running, },
+  }
+  let (m_running, _) = @state.step(
+    m2,
+    AgentSessionRead("sess-err", gen, running_detail),
+  )
+  let running_html = @agents.drawer(m_running, dummy_emit()).render_to_string()
+  assert_true(
+    retry_button_tag(running_html, "t-dup").contains("aria-disabled=\"true\""),
+  )
+}
