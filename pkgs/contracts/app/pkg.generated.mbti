@@ -34,6 +34,10 @@ pub let bin_product_resource : @proton_contract.Command[BinProductResourceReques
 
 pub let cancel_agent_session : @proton_contract.Command[CancelAgentSessionRequest, CancelAgentSessionReply]
 
+pub let canonical_docs_bundle_dir : String
+
+pub let canonical_workspace_bundle_dir : String
+
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
 pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
@@ -45,6 +49,10 @@ pub fn decode_agent_cli_record(String) -> AgentCliRecord raise AgentCliStreamErr
 pub fn decode_agent_cli_turn_stream(ArrayView[String]) -> Array[AgentCliRecord] raise AgentCliStreamError
 
 pub let default_diagnostic_capacity : Int32
+
+pub fn default_product_document_path(kind~ : ProductResourceKind, title~ : String, dedicated_bundle~ : Bool, parent_doc_path? : String?) -> String
+
+pub fn default_product_placement(kind~ : ProductResourceKind, title~ : String, writable_bundles~ : ReadOnlyArray[String], explicit_bundle? : String?, parent_doc_path? : String?) -> DefaultBundlePlacement
 
 pub let delete_workspace : @proton_contract.Command[DeleteWorkspace, WorkspaceMutation]
 
@@ -63,6 +71,8 @@ pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiCon
 pub let idle_after_millis : Int64
 
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
+
+pub fn is_canonical_workspace_bundle(String) -> Bool
 
 pub fn is_reserved_product_attribute_key(String) -> Bool
 
@@ -167,6 +177,8 @@ pub let server_commands : ReadOnlyArray[String]
 pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
 
 pub let show_project : @proton_contract.Command[ShownProject, Project]
+
+pub fn slugify_product_title(String, fallback~ : String) -> String
 
 pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
@@ -1454,6 +1466,21 @@ pub fn CancelAgentSessionRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CancelAgentSessionRequest
 pub impl @json.ToJson for CancelAgentSessionRequest
 
+#derive(Eq, @debug.Debug)
+pub(all) enum CanonicalBundlePreset {
+  WorkspaceKb
+  PerResourceKb
+  DocsKb
+}
+pub fn CanonicalBundlePreset::all() -> ReadOnlyArray[Self]
+pub fn CanonicalBundlePreset::bundle_dir(Self, slug~ : String) -> String
+pub fn CanonicalBundlePreset::equal(Self, Self) -> Bool
+pub fn CanonicalBundlePreset::hint(Self) -> String
+pub fn CanonicalBundlePreset::label(Self) -> String
+pub fn CanonicalBundlePreset::not_equal(Self, Self) -> Bool
+pub fn CanonicalBundlePreset::to_repr(Self) -> @debug.Repr
+pub fn CanonicalBundlePreset::uses_dedicated_bundle(Self) -> Bool
+
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
 pub fn ChangeName::ChangeName(String) -> Self raise ChangeNameError
@@ -1872,6 +1899,17 @@ pub fn DeclaredProduct::to_json(Self) -> @json.Json
 pub fn DeclaredProduct::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredProduct
 pub impl @json.ToJson for DeclaredProduct
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DefaultBundlePlacement {
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  bundle_follows_slug : Bool
+}
+pub fn DefaultBundlePlacement::equal(Self, Self) -> Bool
+pub fn DefaultBundlePlacement::not_equal(Self, Self) -> Bool
+pub fn DefaultBundlePlacement::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct DeleteWorkspace {

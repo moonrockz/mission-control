@@ -160,10 +160,16 @@ workspace's knowledge bundles.
     linked charters, linked or scaffolded `type: Requirements` documents,
     connections, and custom `x-*` attributes (reserved OKF keys are blocked in
     the footer, and untouched structured YAML attributes stay byte-identical).
-  - Creating the first product in a repository without an OKF bundle scaffolds
-    `<bundle_dir>/index.md` (`okf_version: "0.3"`) atomically alongside the new
-    document. Edits use file fingerprints so external edits are never silently
-    overwritten.
+  - Creating the first product in a repository without an OKF bundle defaults to
+    the canonical workspace bundle `kb` (scaffolding `kb/index.md` with
+    `okf_version: "0.3"` and placing products at `/products/<slug>/product.md`,
+    suites at `/suites/<slug>/suite.md`, and components at
+    `/components/<slug>.md`). The studio uses a grouped **Bundle directory**
+    picker (**Existing bundles**, **Canonical locations** `kb` / `kb/<slug>` /
+    `docs/kb`, and **Custom path…**) so workspaces with zero or many bundles
+    stay scannable. Subsequent resources reuse `kb` (or create sibling
+    `kb/<slug>` bundles when a repo already uses per-product bundles). Edits use
+    file fingerprints so external edits are never silently overwritten.
 
 ![Mission Control Products in-place authoring studio open on Billing showing the Form and OKF Markdown toggle, structured metadata fields, and live validation footer](/assets/screenshots/products-studio.png)
 
@@ -297,11 +303,11 @@ project that contains the current folder (or accepts an ID, path, or name).
 ```shell
 mission-control product list
 mission-control product list --include-archived --format jsonl
-mission-control product create --kind product --title "Billing" --bundle kb/billing --path /product.md --version 2.4.0 --versioning-strategy semver --owner finance
-mission-control product update --bundle kb/billing --path /product.md --version 2.5.0 --attr x-tier=tier-1
-mission-control product archive --bundle kb/billing --path /product.md --children detach
-mission-control product restore --bundle kb/billing --path /product.md
-mission-control product bin --bundle kb/spike --path /product.md
+mission-control product create --kind product --title "Billing" --version 2.4.0 --versioning-strategy semver --owner finance
+mission-control product update --bundle kb --path /products/billing/product.md --version 2.5.0 --attr x-tier=tier-1
+mission-control product archive --bundle kb --path /products/billing/product.md --children detach
+mission-control product restore --bundle kb --path /products/billing/product.md
+mission-control product bin --bundle kb --path /products/spike/product.md
 mission-control product trash
 mission-control product purge --all --yes
 ```
@@ -315,7 +321,7 @@ payments-api  component  -        active     payments      0           1     ok 
 | Subcommand | Purpose |
 | --- | --- |
 | `product list [--include-archived]` | Lists active products, suites, and standalone components (and archived items with `--include-archived`) |
-| `product create` | Creates a product, suite, or component, scaffolding `index.md` (`okf_version: "0.3"`) when bootstrapping a new bundle |
+| `product create` | Creates a product, suite, or component (defaulting to canonical workspace bundle `kb` with `/products/<slug>/product.md` when `--bundle` is omitted), scaffolding `index.md` (`okf_version: "0.3"`) when bootstrapping a new bundle |
 | `product update` | Applies a sparse lossless patch (untouched frontmatter keys, comments, and Markdown sections stay intact) |
 | `product archive` | Marks a resource `archived: true` in place (`--children refuse\|cascade\|detach`) |
 | `product restore` | Restores an archived resource (`--bundle <bundle> --path <path>`) or a Recycle bin entry (`--trash-id <id>`) |

@@ -133,25 +133,6 @@ pub(all) struct ProductPurgeRequest {
 }
 
 ///|
-fn slugify_product_title(title : String) -> String {
-  let buf = StringBuilder()
-  let mut prev_dash = false
-  for ch in title.to_lower() {
-    if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
-      buf.write_char(ch)
-      prev_dash = false
-    } else if !prev_dash && !buf.is_empty() {
-      buf.write_char('-')
-      prev_dash = true
-    }
-  }
-  let s = buf.to_string().trim_end(chars="-").to_owned()
-  if s.is_empty() {
-    "product"
-  } else {
-    s
-  }
-}
 
 ///|
 fn parse_product_kind_value(
@@ -311,17 +292,17 @@ fn parse_product_create(args : ArrayView[String]) -> Request raise UsageError {
     raise Conflict("--charter", "--charter-path")
   }
   let resolved_bundle = match bundle_dir {
-    Some(b) => b
-    None => "kb/\{slugify_product_title(t)}"
+    Some(b) => b.trim().to_owned()
+    None => @app.canonical_workspace_bundle_dir
   }
   let resolved_path = match document_path {
     Some(p) => p
     None =>
-      match k {
-        Product => "/product.md"
-        Suite => "/suite.md"
-        Component => "/component.md"
-      }
+      @app.default_product_document_path(
+        kind=k,
+        title=t,
+        dedicated_bundle=!@app.is_canonical_workspace_bundle(resolved_bundle),
+      )
   }
   ProductCreate({
     project,

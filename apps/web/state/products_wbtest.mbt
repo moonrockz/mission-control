@@ -252,19 +252,57 @@ test "create studio auto-slugs zero-bundle bootstrap, blocks reserved attribute 
     fail("expected create draft")
   }
   assert_true(d0.bootstrap_bundle)
-  assert_eq(d0.bundle_dir, "kb/product")
-  assert_eq(d0.document_path, "/product.md")
+  assert_eq(d0.bundle_dir, "kb")
+  assert_eq(d0.document_path, "/products/product/product.md")
   // Empty title blocks Save.
   assert_false(d0.can_save())
 
-  // Typing title auto-updates bundle_dir because neither path was manually touched.
+  // Typing title updates the canonical document path inside `kb` while keeping bundle_dir stable.
   view.send(ProductsAction(SetDraftTitle("Eventing Scala")))
   guard view.model.products_authoring.draft is Some(d1) else {
     fail("expected draft")
   }
-  assert_eq(d1.bundle_dir, "kb/eventing-scala")
-  assert_eq(d1.document_path, "/product.md")
+  assert_eq(d1.bundle_dir, "kb")
+  assert_eq(d1.document_path, "/products/eventing-scala/product.md")
   assert_true(d1.can_save())
+
+  // Switching to the per-product preset `kb/<slug>` targets a dedicated bundle at `/product.md`.
+  view.send(ProductsAction(SelectDraftBundlePreset(PerResourceKb)))
+  guard view.model.products_authoring.draft is Some(d1_per) else {
+    fail("expected draft")
+  }
+  assert_eq(d1_per.bundle_dir, "kb/eventing-scala")
+  assert_eq(d1_per.document_path, "/product.md")
+  assert_true(d1_per.bootstrap_bundle)
+  assert_eq(d1_per.bundle_choice, Preset(PerResourceKb))
+
+  // Switching to `docs/kb` uses the docs-rooted shared workspace bundle layout.
+  view.send(ProductsAction(SelectDraftBundlePreset(DocsKb)))
+  guard view.model.products_authoring.draft is Some(d1_docs) else {
+    fail("expected draft")
+  }
+  assert_eq(d1_docs.bundle_dir, "docs/kb")
+  assert_eq(d1_docs.document_path, "/products/eventing-scala/product.md")
+  assert_eq(d1_docs.bundle_choice, Preset(DocsKb))
+
+  // Opening Custom path keeps the custom input active while typing.
+  view.send(ProductsAction(OpenCustomBundlePath))
+  view.send(ProductsAction(SetDraftBundleDir("packages/billing/kb")))
+  guard view.model.products_authoring.draft is Some(d1_custom) else {
+    fail("expected draft")
+  }
+  assert_eq(d1_custom.bundle_dir, "packages/billing/kb")
+  assert_eq(d1_custom.bundle_choice, CustomBundlePath)
+  assert_true(d1_custom.bootstrap_bundle)
+
+  // Switching back to canonical `kb` restores workspace-bundle defaults.
+  view.send(ProductsAction(SelectDraftBundlePreset(WorkspaceKb)))
+  guard view.model.products_authoring.draft is Some(d1_kb) else {
+    fail("expected draft")
+  }
+  assert_eq(d1_kb.bundle_dir, "kb")
+  assert_eq(d1_kb.document_path, "/products/eventing-scala/product.md")
+  assert_eq(d1_kb.bundle_choice, Preset(WorkspaceKb))
 
   // Adding a reserved custom attribute key ("owner") flags collision and blocks Save.
   view.send(ProductsAction(AddDraftAttribute))

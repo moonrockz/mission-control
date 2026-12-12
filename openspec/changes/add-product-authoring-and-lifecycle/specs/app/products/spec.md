@@ -139,7 +139,11 @@ WHEN `archive_product_resource` or `bin_product_resource` targets a `Product Sui
 - **THEN** the server returns `ChildSetChanged` listing the updated active children and modifies no file
 
 ### Requirement: In-place product authoring studio
-WHILE a user creates or edits a product, product suite, or component in `Products`, the UI SHALL render an in-place studio in the main canvas with a `Form | OKF Markdown` toggle, live validation feedback in the footer, and inputs for identity and placement, lifecycle and versioning, suite member products, inline or linked charter, requirements documents (link existing or scaffold new), connections, and custom `x-*` attributes.
+WHILE a user creates or edits a product, suite, or component in `Products`, the UI SHALL render an in-place studio with a `Form | OKF Markdown` toggle, live validation footer, and structured inputs for identity, lifecycle, charter, requirements, connections, and custom `x-*` attributes. WHEN creating a resource, the studio SHALL present a grouped `Bundle directory` selector (`Existing bundles`, `Canonical locations`, `Custom path…`) defaulting zero-bundle workspaces to `kb`.
+
+#### Scenario: Zero-bundle studio defaults to canonical kb and shows grouped bundle picker
+- **WHEN** a user opens `+ New -> New Product` in a repository with zero OKF bundles and enters title `Eventing Scala`
+- **THEN** the studio defaults bundle directory to `kb`, defaults document path to `/products/eventing-scala/product.md`, and displays the grouped `Bundle directory` picker with `Canonical locations` (`kb`, `kb/eventing-scala`, `docs/kb`) and `Custom path…`
 
 #### Scenario: Toggle from Form to OKF Markdown displays server preview
 - **WHEN** a user edits a product in the in-place studio and clicks `OKF Markdown`

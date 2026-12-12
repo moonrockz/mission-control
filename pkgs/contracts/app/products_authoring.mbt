@@ -30,6 +30,316 @@ pub fn is_reserved_product_attribute_key(key : String) -> Bool {
 }
 
 ///|
+/// Canonical default workspace-level OKF bundle directory when a repository
+/// has no OKF bundles yet.
+pub let canonical_workspace_bundle_dir : String = "kb"
+
+///|
+/// Canonical docs-rooted OKF bundle directory preset.
+pub let canonical_docs_bundle_dir : String = "docs/kb"
+
+///|
+/// Canonical bundle directory layout presets surfaced in the Products authoring
+/// studio and aligned with `mission-control product create` defaults.
+#derive(Eq, Debug)
+pub(all) enum CanonicalBundlePreset {
+  /// Single workspace-level bundle at `kb` (default when zero bundles exist).
+  WorkspaceKb
+  /// Dedicated per-resource sibling bundle at `kb/<slug>`.
+  PerResourceKb
+  /// Single workspace-level bundle nested under `docs/kb`.
+  DocsKb
+}
+
+///|
+pub extend CanonicalBundlePreset with Eq::{equal, not_equal}
+
+///|
+pub extend CanonicalBundlePreset with @debug.Debug::{to_repr}
+
+///|
+/// All canonical bundle directory presets in display order.
+pub fn CanonicalBundlePreset::all() -> ReadOnlyArray[CanonicalBundlePreset] {
+  [WorkspaceKb, PerResourceKb, DocsKb]
+}
+
+///|
+/// Short button label for a canonical bundle preset.
+pub fn CanonicalBundlePreset::label(self : CanonicalBundlePreset) -> String {
+  match self {
+    WorkspaceKb => "kb"
+    PerResourceKb => "kb/<slug>"
+    DocsKb => "docs/kb"
+  }
+}
+
+///|
+/// Concise tooltip/helper description for a canonical bundle preset.
+pub fn CanonicalBundlePreset::hint(self : CanonicalBundlePreset) -> String {
+  match self {
+    WorkspaceKb => "Workspace bundle (default)"
+    PerResourceKb => "Per-product bundle"
+    DocsKb => "Under docs/"
+  }
+}
+
+///|
+/// True when the preset creates a dedicated single-resource bundle whose main
+/// document lives at the bundle root (`/product.md`, `/suite.md`, `/component.md`).
+pub fn CanonicalBundlePreset::uses_dedicated_bundle(
+  self : CanonicalBundlePreset,
+) -> Bool {
+  match self {
+    PerResourceKb => true
+    WorkspaceKb | DocsKb => false
+  }
+}
+
+///|
+/// Resolves the bundle directory path for `self` given the resource slug.
+pub fn CanonicalBundlePreset::bundle_dir(
+  self : CanonicalBundlePreset,
+  slug~ : String,
+) -> String {
+  match self {
+    WorkspaceKb => canonical_workspace_bundle_dir
+    PerResourceKb => "kb/\{slug}"
+    DocsKb => canonical_docs_bundle_dir
+  }
+}
+
+///|
+/// True when `bundle_dir` names one of the canonical shared workspace bundle
+/// directories (`kb` or `docs/kb`).
+pub fn is_canonical_workspace_bundle(bundle_dir : String) -> Bool {
+  let trimmed = bundle_dir.trim().to_owned()
+  trimmed == canonical_workspace_bundle_dir ||
+  trimmed == canonical_docs_bundle_dir
+}
+
+///|
+/// Converts a product, suite, or component title into a lowercase kebab-case
+/// path slug, returning `fallback` when no ASCII alphanumeric characters exist.
+pub fn slugify_product_title(title : String, fallback~ : String) -> String {
+  let buf = StringBuilder()
+  let mut prev_dash = false
+  for ch in title.to_lower() {
+    if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
+      buf.write_char(ch)
+      prev_dash = false
+    } else if !prev_dash && !buf.is_empty() {
+      buf.write_char('-')
+      prev_dash = true
+    }
+  }
+  let mut slug = buf.to_string()
+  if slug.has_suffix("-") {
+    slug = slug[:slug.length() - 1].to_owned()
+  }
+  if slug.is_empty() {
+    fallback
+  } else {
+    slug
+  }
+}
+
+///|
+fn fallback_slug_for_kind(kind : ProductResourceKind) -> String {
+  match kind {
+    Product => "product"
+    Suite => "suite"
+    Component => "component"
+  }
+}
+
+///|
+fn parent_folder_of_doc_path(doc_path : String) -> String {
+  let normalized = if doc_path.has_prefix("/") {
+    doc_path
+  } else {
+    "/" + doc_path
+  }
+  let mut last_slash = -1
+  for i in 0..<normalized.length() {
+    if normalized.code_unit_at(i) == 0x2f {
+      last_slash = i
+    }
+  }
+  if last_slash <= 0 {
+    ""
+  } else {
+    normalized[:last_slash].to_owned()
+  }
+}
+
+///|
+/// Computes the canonical default bundle-relative Markdown path for a new
+/// product, suite, or component.
+///
+/// Inside a shared workspace bundle (`dedicated_bundle = false`), products live
+/// at `/products/<slug>/product.md` and suites at `/suites/<slug>/suite.md` so
+/// each resource gets its own single-owner folder for `ProductProfile`
+/// containment scoping. Inside a dedicated per-resource bundle
+/// (`dedicated_bundle = true`), the resource lives at the bundle root
+/// (`/product.md`, `/suite.md`, `/component.md`).
+pub fn default_product_document_path(
+  kind~ : ProductResourceKind,
+  title~ : String,
+  dedicated_bundle~ : Bool,
+  parent_doc_path~ : String? = None,
+) -> String {
+  let slug = slugify_product_title(title, fallback=fallback_slug_for_kind(kind))
+  match kind {
+    Product =>
+      if dedicated_bundle {
+        "/product.md"
+      } else {
+        "/products/\{slug}/product.md"
+      }
+    Suite =>
+      if dedicated_bundle {
+        "/suite.md"
+      } else {
+        "/suites/\{slug}/suite.md"
+      }
+    Component =>
+      match parent_doc_path {
+        Some(parent) => {
+          let dir = parent_folder_of_doc_path(parent)
+          if dir.is_empty() {
+            "/components/\{slug}.md"
+          } else {
+            "\{dir}/components/\{slug}.md"
+          }
+        }
+        None =>
+          if dedicated_bundle {
+            "/component.md"
+          } else {
+            "/components/\{slug}.md"
+          }
+      }
+  }
+}
+
+///|
+/// Canonical bundle directory and document path placement computed for a new
+/// product, suite, or component draft.
+#derive(Eq, Debug)
+pub(all) struct DefaultBundlePlacement {
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  bundle_follows_slug : Bool
+}
+
+///|
+pub extend DefaultBundlePlacement with Eq::{equal, not_equal}
+
+///|
+pub extend DefaultBundlePlacement with @debug.Debug::{to_repr}
+
+///|
+/// Resolves the canonical default bundle directory and document path for a new
+/// product, suite, or component given the workspace's existing writable bundles.
+pub fn default_product_placement(
+  kind~ : ProductResourceKind,
+  title~ : String,
+  writable_bundles~ : ReadOnlyArray[String],
+  explicit_bundle~ : String? = None,
+  parent_doc_path~ : String? = None,
+) -> DefaultBundlePlacement {
+  match explicit_bundle {
+    Some(raw) => {
+      let dir = raw.trim().to_owned()
+      let is_existing = writable_bundles.iter().any(w => w == dir)
+      let dedicated = !is_existing && !is_canonical_workspace_bundle(dir)
+      {
+        bundle_dir: dir,
+        document_path: default_product_document_path(
+          kind~,
+          title~,
+          dedicated_bundle=dedicated,
+          parent_doc_path~,
+        ),
+        bootstrap_bundle: !is_existing,
+        bundle_follows_slug: false,
+      }
+    }
+    None =>
+      if writable_bundles.iter().any(w => w == canonical_workspace_bundle_dir) {
+        {
+          bundle_dir: canonical_workspace_bundle_dir,
+          document_path: default_product_document_path(
+            kind~,
+            title~,
+            dedicated_bundle=false,
+            parent_doc_path~,
+          ),
+          bootstrap_bundle: false,
+          bundle_follows_slug: false,
+        }
+      } else if writable_bundles.iter().any(w => w == canonical_docs_bundle_dir) {
+        {
+          bundle_dir: canonical_docs_bundle_dir,
+          document_path: default_product_document_path(
+            kind~,
+            title~,
+            dedicated_bundle=false,
+            parent_doc_path~,
+          ),
+          bootstrap_bundle: false,
+          bundle_follows_slug: false,
+        }
+      } else if writable_bundles.is_empty() {
+        {
+          bundle_dir: canonical_workspace_bundle_dir,
+          document_path: default_product_document_path(
+            kind~,
+            title~,
+            dedicated_bundle=false,
+            parent_doc_path~,
+          ),
+          bootstrap_bundle: true,
+          bundle_follows_slug: false,
+        }
+      } else if writable_bundles.iter().any(w => w.has_prefix("kb/")) &&
+        (kind is Product || kind is Suite) &&
+        parent_doc_path is None {
+        let slug = slugify_product_title(
+          title,
+          fallback=fallback_slug_for_kind(kind),
+        )
+        let dir = "kb/\{slug}"
+        let is_existing = writable_bundles.iter().any(w => w == dir)
+        {
+          bundle_dir: dir,
+          document_path: default_product_document_path(
+            kind~,
+            title~,
+            dedicated_bundle=true,
+            parent_doc_path=None,
+          ),
+          bootstrap_bundle: !is_existing,
+          bundle_follows_slug: true,
+        }
+      } else {
+        {
+          bundle_dir: writable_bundles[0],
+          document_path: default_product_document_path(
+            kind~,
+            title~,
+            dedicated_bundle=false,
+            parent_doc_path~,
+          ),
+          bootstrap_bundle: false,
+          bundle_follows_slug: false,
+        }
+      }
+  }
+}
+
+///|
 /// Resource kind for product authoring, archived records, and trash entries.
 #derive(Eq, Debug)
 pub(all) enum ProductResourceKind {

@@ -336,8 +336,49 @@ test "Products studio renders Form and OKF Markdown preview, flags reserved attr
   let m4 = @state.step(m3, ProductsAction(UpdateDraftAttributeKey(0, "owner"))).0
   let studio_html = @products.view(m4, emit).render_to_string()
   assert_true(studio_html.contains("OKF Markdown"))
+  assert_true(studio_html.contains("Existing bundles"))
+  assert_true(studio_html.contains("Canonical locations"))
+  assert_true(studio_html.contains("Custom path"))
+  assert_true(studio_html.contains("docs/kb"))
+  assert_true(studio_html.contains("kb/billing"))
   assert_true(studio_html.contains("reserved by OKF or ProductProfile"))
   assert_true(studio_html.contains("disabled"))
+
+  // Zero-bundle workspace renders the grouped bundle picker defaulting to `kb` with canonical options and Custom path.
+  let empty_report : @app.ProductsReport = {
+    workspace: mk_ws(),
+    products: [],
+    standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
+    findings: [],
+    problems: [],
+  }
+  let m_empty = @state.step(
+      products_test_model(Available(empty_report)),
+      ProductsAction(
+        StartCreate(
+          kind=Product,
+          suite=None,
+          parent_product=None,
+          default_bundle=None,
+        ),
+      ),
+    ).0
+  let empty_studio_html = @products.view(m_empty, emit).render_to_string()
+  assert_true(empty_studio_html.contains("Canonical locations"))
+  assert_true(empty_studio_html.contains("kb/product"))
+  assert_true(empty_studio_html.contains("docs/kb"))
+  assert_true(empty_studio_html.contains("Custom path"))
+  assert_true(empty_studio_html.contains("/products/product/product.md"))
+  assert_false(empty_studio_html.contains("id=\"mc-studio-bundle-dir\""))
+
+  // Selecting Custom path reveals the free-text bundle directory input.
+  let m_custom = @state.step(m_empty, ProductsAction(OpenCustomBundlePath)).0
+  let custom_studio_html = @products.view(m_custom, emit).render_to_string()
+  assert_true(custom_studio_html.contains("id=\"mc-studio-bundle-dir\""))
 
   // Toggle to OKF Markdown preview tab and supply preview reply.
   let m5 = @state.step(m4, ProductsAction(SelectStudioTab(OkfMarkdown))).0

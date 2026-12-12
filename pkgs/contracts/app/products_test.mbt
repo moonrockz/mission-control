@@ -415,3 +415,61 @@ test "product authoring and lifecycle RPC DTOs round-trip with constructor-wrapp
     assert_true(@app.server_commands.contains(name))
   }
 }
+
+///|
+test "canonical bundle placement defaults consistently across empty, workspace, and sibling repos" {
+  // Zero bundles: defaults to canonical workspace bundle `kb` with subfolder paths.
+  let p0 = @app.default_product_placement(
+    kind=Product,
+    title="Billing Platform",
+    writable_bundles=[],
+  )
+  assert_eq(p0.bundle_dir, "kb")
+  assert_eq(p0.document_path, "/products/billing-platform/product.md")
+  assert_eq(p0.bootstrap_bundle, true)
+  assert_eq(p0.bundle_follows_slug, false)
+
+  // Once `kb` exists, 2nd product stays in `kb` without bootstrapping.
+  let p1 = @app.default_product_placement(kind=Product, title="Payments", writable_bundles=[
+    "kb",
+  ])
+  assert_eq(p1.bundle_dir, "kb")
+  assert_eq(p1.document_path, "/products/payments/product.md")
+  assert_eq(p1.bootstrap_bundle, false)
+
+  // Sibling `kb/<name>` layout defaults a new top-level product to a new sibling
+  // bundle `kb/<slug>` instead of nesting inside `kb/billing`.
+  let p_sib = @app.default_product_placement(kind=Product, title="Payments", writable_bundles=[
+    "kb/billing",
+  ])
+  assert_eq(p_sib.bundle_dir, "kb/payments")
+  assert_eq(p_sib.document_path, "/product.md")
+  assert_eq(p_sib.bootstrap_bundle, true)
+  assert_eq(p_sib.bundle_follows_slug, true)
+
+  // Component under a product placed at `/products/billing/product.md` nests cleanly.
+  let c_sub = @app.default_product_placement(
+    kind=Component,
+    title="Invoice API",
+    writable_bundles=["kb"],
+    explicit_bundle=Some("kb"),
+    parent_doc_path=Some("/products/billing/product.md"),
+  )
+  assert_eq(c_sub.bundle_dir, "kb")
+  assert_eq(c_sub.document_path, "/products/billing/components/invoice-api.md")
+  assert_eq(c_sub.bootstrap_bundle, false)
+
+  // Canonical presets produce expected bundle paths.
+  assert_eq(
+    @app.CanonicalBundlePreset::WorkspaceKb.bundle_dir(slug="demo"),
+    "kb",
+  )
+  assert_eq(
+    @app.CanonicalBundlePreset::PerResourceKb.bundle_dir(slug="demo"),
+    "kb/demo",
+  )
+  assert_eq(
+    @app.CanonicalBundlePreset::DocsKb.bundle_dir(slug="demo"),
+    "docs/kb",
+  )
+}

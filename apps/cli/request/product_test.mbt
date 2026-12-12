@@ -46,7 +46,7 @@ test "product create parses required flags, defaults, and repeatable options" {
   assert_eq(req.attributes, [("x-build", "sbt-2")])
   assert_eq(req.tags, ["scala"])
 
-  // Omitting --bundle derives default slug `kb/<slug>`
+  // Omitting --bundle defaults to canonical workspace bundle `kb` with subfolder paths.
   let r_default = @request.Request::parse(
     Product(Create),
     ["--kind", "suite", "--title", "Acme Suite"][:],
@@ -54,8 +54,18 @@ test "product create parses required flags, defaults, and repeatable options" {
   guard r_default is ProductCreate(req_def) else {
     fail("expected ProductCreate default")
   }
-  assert_eq(req_def.bundle_dir, "kb/acme-suite")
-  assert_eq(req_def.document_path, "/suite.md")
+  assert_eq(req_def.bundle_dir, "kb")
+  assert_eq(req_def.document_path, "/suites/acme-suite/suite.md")
+
+  let r_prod_default = @request.Request::parse(
+    Product(Create),
+    ["--kind", "product", "--title", "Billing Platform"][:],
+  )
+  guard r_prod_default is ProductCreate(req_prod) else {
+    fail("expected ProductCreate default product")
+  }
+  assert_eq(req_prod.bundle_dir, "kb")
+  assert_eq(req_prod.document_path, "/products/billing-platform/product.md")
 }
 
 ///|

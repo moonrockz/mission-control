@@ -246,6 +246,22 @@ pub extend ProductDraftIssue with Eq::{equal, not_equal}
 pub extend ProductDraftIssue with @debug.Debug::{to_repr}
 
 ///|
+/// How the bundle directory is chosen while creating a new product, suite, or
+/// component in the in-place authoring studio.
+#derive(Eq, Debug)
+pub(all) enum DraftBundleChoice {
+  Preset(@app.CanonicalBundlePreset)
+  ExistingBundle(String)
+  CustomBundlePath
+}
+
+///|
+pub extend DraftBundleChoice with Eq::{equal, not_equal}
+
+///|
+pub extend DraftBundleChoice with @debug.Debug::{to_repr}
+
+///|
 /// Pure editing state for creating or updating one product, suite, or component.
 #derive(Eq, Debug)
 pub(all) struct ProductStudioDraft {
@@ -254,6 +270,7 @@ pub(all) struct ProductStudioDraft {
   bundle_dir : String
   document_path : String
   bootstrap_bundle : Bool
+  bundle_choice : DraftBundleChoice
   bundle_dir_touched : Bool
   doc_path_touched : Bool
   expected_fingerprint : String?
@@ -444,6 +461,9 @@ pub(all) enum ProductsMsg {
   RefreshPreview
   SetDraftKind(@app.ProductResourceKind)
   SetDraftBundleDir(String)
+  SelectDraftBundlePreset(@app.CanonicalBundlePreset)
+  SelectDraftExistingBundle(String)
+  OpenCustomBundlePath
   SetDraftDocumentPath(String)
   SetDraftBootstrapBundle(Bool)
   SetDraftTitle(String)
@@ -554,29 +574,7 @@ pub fn slugify_product_name(
   title : String,
   fallback~ : String = "product",
 ) -> String {
-  let out = StringBuilder()
-  let mut prev_dash = true
-  for ch in title.to_lower() {
-    let code = ch.to_int()
-    let is_alnum = (code >= 0x61 && code <= 0x7a) ||
-      (code >= 0x30 && code <= 0x39)
-    if is_alnum {
-      out.write_char(ch)
-      prev_dash = false
-    } else if !prev_dash {
-      out.write_char('-')
-      prev_dash = true
-    }
-  }
-  let mut slug = out.to_string()
-  if slug.has_suffix("-") {
-    slug = slug[:slug.length() - 1].to_owned()
-  }
-  if slug.is_empty() {
-    fallback
-  } else {
-    slug
-  }
+  @app.slugify_product_title(title, fallback~)
 }
 
 ///|
@@ -638,60 +636,21 @@ fn join_csv(items : ReadOnlyArray[String]) -> String {
 }
 
 ///|
-fn parent_dir_of_doc_path(doc_path : String) -> String {
-  let normalized = if doc_path.has_prefix("/") {
-    doc_path
-  } else {
-    "/" + doc_path
-  }
-  let mut last_slash = -1
-  for i in 0..<normalized.length() {
-    if normalized.code_unit_at(i) == 0x2f {
-      last_slash = i
-    }
-  }
-  if last_slash <= 0 {
-    ""
-  } else {
-    normalized[:last_slash].to_owned()
-  }
-}
-
-///|
 fn default_doc_path_for(
   kind : @app.ProductResourceKind,
   title : String,
+  bundle_dir : String,
   bootstrap_bundle : Bool,
   parent_product : @app.ProductRef?,
-  suite : @app.ProductRef?,
 ) -> String {
-  let fallback = match kind {
-    Product => "product"
-    Suite => "suite"
-    Component => "component"
-  }
-  let slug = slugify_product_name(title, fallback~)
-  match kind {
-    Suite => if bootstrap_bundle { "/suite.md" } else { "/\{slug}.md" }
-    Product =>
-      if bootstrap_bundle && suite is None {
-        "/product.md"
-      } else {
-        "/\{slug}.md"
-      }
-    Component =>
-      match parent_product {
-        Some(parent) => {
-          let dir = parent_dir_of_doc_path(parent.document_path)
-          if dir.is_empty() {
-            "/components/\{slug}.md"
-          } else {
-            "\{dir}/components/\{slug}.md"
-          }
-        }
-        None => "/components/\{slug}.md"
-      }
-  }
+  let dedicated_bundle = bootstrap_bundle &&
+    !@app.is_canonical_workspace_bundle(bundle_dir)
+  @app.default_product_document_path(
+    kind~,
+    title~,
+    dedicated_bundle~,
+    parent_doc_path=parent_product.map(p => p.document_path),
+  )
 }
 
 ///|
@@ -705,33 +664,35 @@ pub fn ProductStudioDraft::new_create(
   default_bundle~ : String? = None,
   return_to~ : ProductsSelection = LandscapeGraph,
 ) -> ProductStudioDraft {
-  let fallback = match kind {
-    Product => "product"
-    Suite => "suite"
-    Component => "component"
-  }
   let writable = match report {
     Some(r) => r.writable_bundles
     None => []
   }
-  let (bundle_dir, bootstrap_bundle) = match default_bundle {
-    Some(b) => (b, !writable.iter().any(w => w == b))
-    None =>
-      if !writable.is_empty() {
-        (writable[0], false)
-      } else {
-        ("kb/\{fallback}", true)
-      }
-  }
-  let document_path = default_doc_path_for(
-    kind, "", bootstrap_bundle, parent_product, suite,
+  let placement = @app.default_product_placement(
+    kind~,
+    title="",
+    writable_bundles=writable,
+    explicit_bundle=default_bundle,
+    parent_doc_path=parent_product.map(p => p.document_path),
   )
+  let bundle_choice : DraftBundleChoice = if placement.bundle_follows_slug {
+    Preset(PerResourceKb)
+  } else if placement.bundle_dir == @app.canonical_workspace_bundle_dir {
+    Preset(WorkspaceKb)
+  } else if placement.bundle_dir == @app.canonical_docs_bundle_dir {
+    Preset(DocsKb)
+  } else if writable.iter().any(w => w == placement.bundle_dir) {
+    ExistingBundle(placement.bundle_dir)
+  } else {
+    CustomBundlePath
+  }
   {
     is_create: true,
     kind,
-    bundle_dir,
-    document_path,
-    bootstrap_bundle,
+    bundle_dir: placement.bundle_dir,
+    document_path: placement.document_path,
+    bootstrap_bundle: placement.bootstrap_bundle,
+    bundle_choice,
     bundle_dir_touched: default_bundle is Some(_),
     doc_path_touched: false,
     expected_fingerprint: None,
@@ -990,6 +951,7 @@ pub fn ProductStudioDraft::from_product(
     bundle_dir: product.bundle_label,
     document_path: product.document_path,
     bootstrap_bundle: false,
+    bundle_choice: ExistingBundle(product.bundle_label),
     bundle_dir_touched: true,
     doc_path_touched: true,
     expected_fingerprint: product.document_fingerprint,
@@ -1093,6 +1055,7 @@ pub fn ProductStudioDraft::from_component(
     bundle_dir: component.bundle_label,
     document_path: component.document_path,
     bootstrap_bundle: false,
+    bundle_choice: ExistingBundle(component.bundle_label),
     bundle_dir_touched: true,
     doc_path_touched: true,
     expected_fingerprint: component.document_fingerprint,
@@ -2068,28 +2031,44 @@ fn step_products_msg(
       guard pa.draft is Some(draft) && draft.is_create else {
         return (model, [])
       }
+      let writable = match model.active_products_report() {
+        Some(r) => r.writable_bundles
+        None => []
+      }
+      let fallback = match kind {
+        Product => "product"
+        Suite => "suite"
+        Component => "component"
+      }
+      let slug = slugify_product_name(draft.title, fallback~)
+      let (next_bundle, next_bootstrap) = if draft.bundle_choice
+        is Preset(PerResourceKb) {
+        let dir = "kb/\{slug}"
+        (dir, !writable.iter().any(b => b == dir))
+      } else {
+        (draft.bundle_dir, draft.bootstrap_bundle)
+      }
+      let next_parent = if kind is Component {
+        draft.parent_product_ref
+      } else {
+        None
+      }
       let next_path = if draft.doc_path_touched {
         draft.document_path
       } else {
         default_doc_path_for(
           kind,
           draft.title,
-          draft.bootstrap_bundle,
-          if kind is Component {
-            draft.parent_product_ref
-          } else {
-            None
-          },
-          if kind is Product {
-            draft.suite_ref
-          } else {
-            None
-          },
+          next_bundle,
+          next_bootstrap,
+          next_parent,
         )
       }
       model.with_products_draft({
         ..draft,
         kind,
+        bundle_dir: next_bundle,
+        bootstrap_bundle: next_bootstrap,
         document_path: next_path,
         component_kind: if kind is Component && draft.component_kind.is_empty() {
           "service"
@@ -2106,18 +2085,105 @@ fn step_products_msg(
         Some(r) => r.writable_bundles
         None => []
       }
-      let is_existing = writable
-        .iter()
-        .any(b => b == bundle_dir.trim().to_owned())
+      let trimmed = bundle_dir.trim().to_owned()
+      let is_existing = writable.iter().any(b => b == trimmed)
+      let next_bootstrap = !is_existing
+      let next_path = if draft.doc_path_touched {
+        draft.document_path
+      } else {
+        default_doc_path_for(
+          draft.kind,
+          draft.title,
+          trimmed,
+          next_bootstrap,
+          draft.parent_product_ref,
+        )
+      }
       model.with_products_draft({
         ..draft,
         bundle_dir,
+        bundle_choice: CustomBundlePath,
         bundle_dir_touched: true,
-        bootstrap_bundle: if is_existing {
-          false
-        } else {
-          draft.bootstrap_bundle
-        },
+        bootstrap_bundle: next_bootstrap,
+        document_path: next_path,
+      })
+    }
+    SelectDraftBundlePreset(preset) => {
+      guard pa.draft is Some(draft) && draft.is_create else {
+        return (model, [])
+      }
+      let writable = match model.active_products_report() {
+        Some(r) => r.writable_bundles
+        None => []
+      }
+      let fallback = match draft.kind {
+        Product => "product"
+        Suite => "suite"
+        Component => "component"
+      }
+      let slug = slugify_product_name(draft.title, fallback~)
+      let next_bundle = preset.bundle_dir(slug~)
+      let next_bootstrap = !writable.iter().any(b => b == next_bundle)
+      let next_path = if draft.doc_path_touched {
+        draft.document_path
+      } else {
+        @app.default_product_document_path(
+          kind=draft.kind,
+          title=draft.title,
+          dedicated_bundle=preset.uses_dedicated_bundle() && next_bootstrap,
+          parent_doc_path=draft.parent_product_ref.map(p => p.document_path),
+        )
+      }
+      model.with_products_draft({
+        ..draft,
+        bundle_dir: next_bundle,
+        bundle_choice: Preset(preset),
+        bundle_dir_touched: true,
+        bootstrap_bundle: next_bootstrap,
+        document_path: next_path,
+      })
+    }
+    SelectDraftExistingBundle(bundle_dir) => {
+      guard pa.draft is Some(draft) && draft.is_create else {
+        return (model, [])
+      }
+      let trimmed = bundle_dir.trim().to_owned()
+      let choice : DraftBundleChoice = if trimmed ==
+        @app.canonical_workspace_bundle_dir {
+        Preset(WorkspaceKb)
+      } else if trimmed == @app.canonical_docs_bundle_dir {
+        Preset(DocsKb)
+      } else {
+        ExistingBundle(trimmed)
+      }
+      let next_path = if draft.doc_path_touched {
+        draft.document_path
+      } else {
+        default_doc_path_for(
+          draft.kind,
+          draft.title,
+          trimmed,
+          false,
+          draft.parent_product_ref,
+        )
+      }
+      model.with_products_draft({
+        ..draft,
+        bundle_dir: trimmed,
+        bundle_choice: choice,
+        bundle_dir_touched: true,
+        bootstrap_bundle: false,
+        document_path: next_path,
+      })
+    }
+    OpenCustomBundlePath => {
+      guard pa.draft is Some(draft) && draft.is_create else {
+        return (model, [])
+      }
+      model.with_products_draft({
+        ..draft,
+        bundle_choice: CustomBundlePath,
+        bundle_dir_touched: true,
       })
     }
     SetDraftDocumentPath(document_path) => {
@@ -2141,24 +2207,30 @@ fn step_products_msg(
       if !draft.is_create {
         return model.with_products_draft({ ..draft, title, })
       }
+      let writable = match model.active_products_report() {
+        Some(r) => r.writable_bundles
+        None => []
+      }
       let fallback = match draft.kind {
         Product => "product"
         Suite => "suite"
         Component => "component"
       }
       let slug = slugify_product_name(title, fallback~)
-      let next_bundle = if !draft.bundle_dir_touched && draft.bootstrap_bundle {
-        "kb/\{slug}"
+      let (next_bundle, next_bootstrap) = if draft.bundle_choice
+        is Preset(PerResourceKb) {
+        let dir = "kb/\{slug}"
+        (dir, !writable.iter().any(b => b == dir))
       } else {
-        draft.bundle_dir
+        (draft.bundle_dir, draft.bootstrap_bundle)
       }
       let next_path = if !draft.doc_path_touched {
         default_doc_path_for(
           draft.kind,
           title,
-          draft.bootstrap_bundle,
+          next_bundle,
+          next_bootstrap,
           draft.parent_product_ref,
-          draft.suite_ref,
         )
       } else {
         draft.document_path
@@ -2167,6 +2239,7 @@ fn step_products_msg(
         ..draft,
         title,
         bundle_dir: next_bundle,
+        bootstrap_bundle: next_bootstrap,
         document_path: next_path,
       })
     }
@@ -2229,9 +2302,9 @@ fn step_products_msg(
         default_doc_path_for(
           draft.kind,
           draft.title,
+          draft.bundle_dir,
           draft.bootstrap_bundle,
           parent_product_ref,
-          draft.suite_ref,
         )
       } else {
         draft.document_path

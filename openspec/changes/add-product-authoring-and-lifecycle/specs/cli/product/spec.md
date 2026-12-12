@@ -47,9 +47,13 @@ WHEN a user runs `mission-control product list [<project>] [--include-archived] 
 ## ADDED Requirements
 
 ### Requirement: Product create and update commands
-WHEN a user runs `mission-control product create [<project>] --kind product|suite|component --title <title>` or `mission-control product update [<project>] --bundle <label> --path <doc-path>`, the command SHALL invoke `save_product_resource` on the server (using the live fingerprint for updates), SHALL print the written files (or one `product-mutation` record under `--format jsonl`), and SHALL exit with 0 on `Applied` or 1 on conflict or refusal.
+WHEN a user runs `mission-control product create` or `mission-control product update`, the command SHALL invoke `save_product_resource` on the server (defaulting omitted `--bundle` to `kb` with canonical subfolder paths, and using the live fingerprint for updates), SHALL print the written files (or one `product-mutation` record under `--format jsonl`), and SHALL exit with 0 on `Applied` or 1 on conflict or refusal.
 
-#### Scenario: Create first product bootstraps an OKF bundle
+#### Scenario: Create product with omitted bundle defaults to canonical kb
+- **WHEN** a user runs `mission-control product create --kind product --title "Billing Platform" --charter "Core invoicing"` in a project with no OKF bundle yet
+- **THEN** the command creates `kb/index.md` and `kb/products/billing-platform/product.md`, prints the created files, and exits with 0
+
+#### Scenario: Create first product bootstraps an explicit per-product OKF bundle
 - **WHEN** a user runs `mission-control product create --kind product --title "Eventing Scala" --bundle kb/eventing-scala --charter "Event sourcing runtime"` in a project with no OKF bundle yet
 - **THEN** the command creates `kb/eventing-scala/index.md` and `kb/eventing-scala/product.md`, prints the created files, and exits with 0
 

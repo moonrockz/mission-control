@@ -1337,7 +1337,7 @@ fn empty_products_view(
             style=[
               "margin:0;font-size:0.875rem;line-height:1.6;color:var(--rui-muted-foreground)",
             ],
-            "Declare a `type: Product`, `type: Product Suite`, or `type: Component` Markdown document with a `## Charter` section inside a workspace or mounted OKF knowledge bundle (for example `kb/billing/product.md`), then refresh.",
+            "Declare a `type: Product`, `type: Product Suite`, or `type: Component` Markdown document with a `## Charter` section inside a workspace or mounted OKF knowledge bundle (for example `kb/products/billing/product.md`), then refresh.",
           ),
           @ui.code_viewer(
             empty_product_example,

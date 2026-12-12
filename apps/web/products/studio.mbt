@@ -519,27 +519,164 @@ fn studio_form_body(
     ])
   }
 
-  let writable_chips : @html.Html = if draft.is_create &&
-    !report.writable_bundles.is_empty() {
-    @html.div(
-      style=["display:flex;gap:0.25rem;flex-wrap:wrap;margin-top:0.2rem"],
-      [
-        @html.span(class="mc-prod-hint", "Existing bundles:"),
-        ..report.writable_bundles
+  let has_root_kb = report.writable_bundles
+    .iter()
+    .any(b => b == @app.canonical_workspace_bundle_dir)
+  let has_docs_kb = report.writable_bundles
+    .iter()
+    .any(b => b == @app.canonical_docs_bundle_dir)
+  let bundle_dir_field : @html.Html = if draft.is_create {
+    let fallback = match draft.kind {
+      Product => "product"
+      Suite => "suite"
+      Component => "component"
+    }
+    let slug = @state.slugify_product_name(draft.title, fallback~)
+    let groups : Array[@html.Html] = []
+
+    // 1. Existing writable bundles (scalable native `<optgroup>` — handles any count cleanly).
+    let extra_existing : Array[String] = report.writable_bundles
+      .iter()
+      .filter(b => {
+        b != @app.canonical_workspace_bundle_dir &&
+        b != @app.canonical_docs_bundle_dir
+      })
+      .collect()
+    if !extra_existing.is_empty() {
+      let existing_opts : Array[@html.Html] = extra_existing
         .iter()
         .map(b => {
-          @html.button(
-            type_="button",
-            class="mc-prod-filter-chip",
-            on_click=emit(ProductsAction(SetDraftBundleDir(b))),
-            b,
-          )
+          let is_sel = draft.bundle_choice == ExistingBundle(b)
+          @html.option(value="existing:\{b}", selected=is_sel, b)
         })
-        .collect(),
-      ],
+        .collect()
+      groups.push(@html.optgroup(label="Existing bundles", existing_opts))
+    }
+
+    // 2. Canonical locations (`kb`, `kb/<slug>` unless `kb` already exists, `docs/kb`).
+    let canonical_opts : Array[@html.Html] = []
+    for preset in @app.CanonicalBundlePreset::all() {
+      // `okf-scan` stops at `kb/index.md`, so hide nested `kb/<slug>` when `kb` already exists.
+      if has_root_kb && preset is PerResourceKb {
+        continue
+      }
+      let opt_val = match preset {
+        WorkspaceKb => "preset:kb"
+        PerResourceKb => "preset:kb-slug"
+        DocsKb => "preset:docs-kb"
+      }
+      let opt_label = match preset {
+        WorkspaceKb =>
+          if has_root_kb {
+            "kb — Workspace bundle (existing)"
+          } else {
+            "kb — Workspace bundle (default)"
+          }
+        PerResourceKb => "kb/\{slug} — Per-product bundle"
+        DocsKb =>
+          if has_docs_kb {
+            "docs/kb — Under docs/ (existing)"
+          } else {
+            "docs/kb — Under docs/"
+          }
+      }
+      canonical_opts.push(
+        @html.option(
+          value=opt_val,
+          selected=draft.bundle_choice == Preset(preset),
+          opt_label,
+        ),
+      )
+    }
+    groups.push(@html.optgroup(label="Canonical locations", canonical_opts))
+
+    // 3. Custom path escape hatch.
+    groups.push(
+      @html.optgroup(label="Custom", [
+        @html.option(
+          value="custom",
+          selected=draft.bundle_choice is CustomBundlePath,
+          "Custom path…",
+        ),
+      ]),
     )
+
+    let trimmed_dir = draft.bundle_dir.trim().to_owned()
+    let placement_hint = if trimmed_dir == @app.canonical_workspace_bundle_dir {
+      if draft.bootstrap_bundle {
+        "Scaffolds kb/index.md (OKF 0.3) and stores resources under /products/<slug>/product.md."
+      } else {
+        "Adds to workspace bundle kb under /products/<slug>/product.md."
+      }
+    } else if trimmed_dir == @app.canonical_docs_bundle_dir {
+      if draft.bootstrap_bundle {
+        "Scaffolds docs/kb/index.md (OKF 0.3)."
+      } else {
+        "Adds to workspace bundle docs/kb."
+      }
+    } else if draft.bundle_choice is Preset(PerResourceKb) {
+      "Scaffolds dedicated bundle \{trimmed_dir}/index.md with \{draft.document_path} at its root."
+    } else if draft.bootstrap_bundle {
+      "Scaffolds a new OKF bundle at \{trimmed_dir}/index.md."
+    } else {
+      "Adds to existing OKF bundle \{trimmed_dir}."
+    }
+
+    let field_children : Array[@html.Html] = [
+      @html.label(class="mc-prod-label", "Bundle directory"),
+      @html.select(
+        id="mc-studio-bundle-select",
+        class="mc-prod-select mc-prod-mono",
+        attrs=@html.Attrs::build().aria_label("Bundle directory"),
+        on_change=@cmd.Emit(raw => {
+          if raw == "preset:kb" {
+            emit(ProductsAction(SelectDraftBundlePreset(WorkspaceKb)))
+          } else if raw == "preset:kb-slug" {
+            emit(ProductsAction(SelectDraftBundlePreset(PerResourceKb)))
+          } else if raw == "preset:docs-kb" {
+            emit(ProductsAction(SelectDraftBundlePreset(DocsKb)))
+          } else if raw == "custom" {
+            emit(ProductsAction(OpenCustomBundlePath))
+          } else if raw.has_prefix("existing:") {
+            emit(ProductsAction(SelectDraftExistingBundle(raw[9:].to_owned())))
+          } else {
+            @cmd.none
+          }
+        }),
+        groups,
+      ),
+    ]
+    if draft.bundle_choice is CustomBundlePath {
+      field_children.push(
+        @html.input(
+          id="mc-studio-bundle-dir",
+          class="mc-prod-input mc-prod-mono",
+          style=["margin-top:0.3rem"],
+          value=draft.bundle_dir,
+          placeholder="e.g. kb or packages/billing/kb",
+          on_input=v => emit(ProductsAction(SetDraftBundleDir(v))),
+        ),
+      )
+    }
+    field_children.push(
+      @html.span(
+        class="mc-prod-hint",
+        style=["margin-top:0.2rem"],
+        placement_hint,
+      ),
+    )
+    @html.div(class="mc-prod-field", field_children)
   } else {
-    @html.nothing
+    @html.div(class="mc-prod-field", [
+      @html.label(class="mc-prod-label", "Bundle directory"),
+      @html.input(
+        id="mc-studio-bundle-dir",
+        class="mc-prod-input mc-prod-mono",
+        value=draft.bundle_dir,
+        attrs=@html.Attrs::build().disabled(true),
+        placeholder="kb",
+      ),
+    ])
   }
 
   let placement_fields : Array[@html.Html] = [
@@ -574,18 +711,7 @@ fn studio_form_body(
         on_input=v => emit(ProductsAction(SetDraftOwner(v))),
       ),
     ]),
-    @html.div(class="mc-prod-field", [
-      @html.label(class="mc-prod-label", "Bundle directory"),
-      @html.input(
-        id="mc-studio-bundle-dir",
-        class="mc-prod-input mc-prod-mono",
-        value=draft.bundle_dir,
-        attrs=@html.Attrs::build().disabled(!draft.is_create),
-        placeholder="kb/my-product",
-        on_input=v => emit(ProductsAction(SetDraftBundleDir(v))),
-      ),
-      writable_chips,
-    ]),
+    bundle_dir_field,
     @html.div(class="mc-prod-field", [
       @html.label(class="mc-prod-label", "Document path (.md)"),
       @html.input(
@@ -593,7 +719,7 @@ fn studio_form_body(
         class="mc-prod-input mc-prod-mono",
         value=draft.document_path,
         attrs=@html.Attrs::build().disabled(!draft.is_create),
-        placeholder="/product.md",
+        placeholder="/products/my-product/product.md",
         on_input=v => emit(ProductsAction(SetDraftDocumentPath(v))),
       ),
     ]),

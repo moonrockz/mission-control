@@ -1448,6 +1448,16 @@ pub fn DraftAttributeRow::not_equal(Self, Self) -> Bool
 pub fn DraftAttributeRow::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DraftBundleChoice {
+  Preset(@app.CanonicalBundlePreset)
+  ExistingBundle(String)
+  CustomBundlePath
+}
+pub fn DraftBundleChoice::equal(Self, Self) -> Bool
+pub fn DraftBundleChoice::not_equal(Self, Self) -> Bool
+pub fn DraftBundleChoice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DraftCharterMode {
   NoCharter
   Inline
@@ -3025,6 +3035,7 @@ pub(all) struct ProductStudioDraft {
   bundle_dir : String
   document_path : String
   bootstrap_bundle : Bool
+  bundle_choice : DraftBundleChoice
   bundle_dir_touched : Bool
   doc_path_touched : Bool
   expected_fingerprint : String?
@@ -3130,6 +3141,9 @@ pub(all) enum ProductsMsg {
   RefreshPreview
   SetDraftKind(@app.ProductResourceKind)
   SetDraftBundleDir(String)
+  SelectDraftBundlePreset(@app.CanonicalBundlePreset)
+  SelectDraftExistingBundle(String)
+  OpenCustomBundlePath
   SetDraftDocumentPath(String)
   SetDraftBootstrapBundle(Bool)
   SetDraftTitle(String)
