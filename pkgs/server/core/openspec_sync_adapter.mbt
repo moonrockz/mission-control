@@ -198,6 +198,32 @@ fn replace_md_section_body(
 }
 
 ///|
+fn escape_yaml_double_quoted(raw : String) -> String {
+  let sb = StringBuilder()
+  let hex = "0123456789abcdef"
+  for ch in raw {
+    match ch {
+      '\\' => sb.write_string("\\\\")
+      '"' => sb.write_string("\\\"")
+      '\n' => sb.write_string("\\n")
+      '\r' => sb.write_string("\\r")
+      '\t' => sb.write_string("\\t")
+      _ => {
+        let cp = ch.to_int()
+        if cp < 0x20 || cp == 0x7F {
+          let hi = hex[(cp >> 4) & 0x0F].to_int().unsafe_to_char()
+          let lo = hex[cp & 0x0F].to_int().unsafe_to_char()
+          sb.write_string("\\u00\{hi}\{lo}")
+        } else {
+          sb.write_char(ch)
+        }
+      }
+    }
+  }
+  sb.to_string()
+}
+
+///|
 fn render_product_intent_markdown(
   product_urn : @intent.ProductUrn,
   intent_id : @intent.IntentKey,
@@ -219,8 +245,8 @@ fn render_product_intent_markdown(
     "---",
     "type: Product Intent",
     "id: \{intent_id.as_str()}",
-    "product_urn: \"\{product_urn.as_str()}\"",
-    "title: \"\{title.as_str()}\"",
+    "product_urn: \"\{escape_yaml_double_quoted(product_urn.as_str())}\"",
+    "title: \"\{escape_yaml_double_quoted(title.as_str())}\"",
     "status: Ready",
     "---",
     "",

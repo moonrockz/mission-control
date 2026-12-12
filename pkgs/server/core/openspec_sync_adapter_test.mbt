@@ -218,3 +218,120 @@ test "OpenSpecSyncAdapter reconciles ProductChanged without modifying specs or t
     draft_resolved_prod.draft_digest() != draft_resolved_fw.draft_digest(),
   )
 }
+
+///|
+test "adopted framework titles with quotes and backslashes round-trip through OKF YAML reader" {
+  let adapter = @core.OpenSpecSyncAdapter::OpenSpecSyncAdapter()
+  let quoted_title = "Support \"quoted\" \\\\ paths"
+  let proposal_md =
+    #|# Proposal: Support "quoted" \\ paths
+    #|
+    #|## Why
+    #|
+    #|Handle YAML-sensitive characters cleanly during adoption.
+    #|
+    #|## What Changes
+    #|
+    #|- Escape quotes and backslashes in frontmatter.
+    #|
+  let plan = adapter.plan_adopt(
+    @intent.AdoptInput(
+      product_urn=@intent.ProductUrn("urn:mc:product:billing"),
+      bundle_path=@intent.DocumentPath("kb/billing"),
+      target_workspace=@intent.WorkspaceKey("billing-service"),
+      origin_path=@intent.DocumentPath("openspec/changes/add-quoted-titles"),
+      framework_files=[
+        (
+          @intent.DocumentPath("openspec/changes/add-quoted-titles/proposal.md"),
+          proposal_md,
+        ),
+        (
+          @intent.DocumentPath("openspec/changes/add-quoted-titles/tasks.md"),
+          "- [ ] 1.1 Escape YAML scalars\n",
+        ),
+      ],
+    ),
+  )
+  assert_eq(plan.writes().length(), 1)
+  let rendered = plan.writes()[0].content()
+  assert_true(
+    rendered.contains("title: \"Support \\\"quoted\\\" \\\\\\\\ paths\""),
+  )
+
+  // Verify the rendered product intent parses cleanly through the OKF YAML reader
+  // and preserves the exact unescaped title value.
+  let doc_path = plan.writes()[0].path().as_str()
+  let set = @okf.DocumentSet::of_texts([
+    (
+      "kb/billing/index.md", "---\ntype: Bundle\ntitle: Billing\n---\n\n# Billing\n",
+    ),
+    (doc_path, rendered),
+  ])
+  let bundle = @okf.load_bundle(
+    set,
+    root=@okf.StoreDir("kb/billing"),
+    label=@okf.BundleLabel("billing"),
+  )
+  let okf_doc = match
+    bundle
+    .documents()
+    .iter()
+    .find_first(d => d.path().to_string().has_suffix("add-quoted-titles.md")) {
+    Some(d) => d
+    None => fail("expected OKF bundle to contain adopted product document")
+  }
+  assert_eq(okf_doc.metadata().text("title"), Some(quoted_title))
+
+  // Also verify Superpowers adoption shares the same safe YAML escaping.
+  let sp_adapter = @core.SuperpowersSyncAdapter::SuperpowersSyncAdapter()
+  let sp_spec =
+    #|# Support "quoted" \\ paths
+    #|
+    #|## Goal
+    #|
+    #|Verify Superpowers adoption escapes YAML titles too.
+    #|
+    #|## Scope
+    #|
+    #|- Keep frontmatter valid.
+    #|
+  let sp_plan = sp_adapter.plan_adopt(
+    @intent.AdoptInput(
+      product_urn=@intent.ProductUrn("urn:mc:product:billing"),
+      bundle_path=@intent.DocumentPath("kb/billing"),
+      target_workspace=@intent.WorkspaceKey("billing-service"),
+      origin_path=@intent.DocumentPath(
+        "docs/superpowers/specs/2026-12-10-quoted-titles-design.md",
+      ),
+      framework_files=[
+        (
+          @intent.DocumentPath(
+            "docs/superpowers/specs/2026-12-10-quoted-titles-design.md",
+          ),
+          sp_spec,
+        ),
+      ],
+    ),
+  )
+  let sp_rendered = sp_plan.writes()[0].content()
+  let sp_set = @okf.DocumentSet::of_texts([
+    (
+      "kb/billing/index.md", "---\ntype: Bundle\ntitle: Billing\n---\n\n# Billing\n",
+    ),
+    (sp_plan.writes()[0].path().as_str(), sp_rendered),
+  ])
+  let sp_bundle = @okf.load_bundle(
+    sp_set,
+    root=@okf.StoreDir("kb/billing"),
+    label=@okf.BundleLabel("billing"),
+  )
+  let sp_okf_doc = match
+    sp_bundle
+    .documents()
+    .iter()
+    .find_first(d => d.path().to_string().has_suffix("quoted-titles.md")) {
+    Some(d) => d
+    None => fail("expected OKF bundle to contain adopted Superpowers document")
+  }
+  assert_eq(sp_okf_doc.metadata().text("title"), Some(quoted_title))
+}

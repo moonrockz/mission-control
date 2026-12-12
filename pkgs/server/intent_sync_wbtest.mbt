@@ -1385,3 +1385,161 @@ async test "intent sync: dry-run adoption acquires locks and serializes with con
     },
   )
 }
+
+///|
+async test "intent sync: multi-worktree target and product workspaces persist unambiguous workspace IDs" {
+  with_case(async fn(case) {
+    let prod_dir = case.make("prod-wt-repo")
+    let comp_main = case.make("comp-wt-main")
+    let comp_feat = below(case.folder, "comp-wt-feature")
+    write_below(prod_dir, "kb/billing/alerts.md", wb_ready_intent_doc)
+    write_below(comp_main, "README.md", "# Billing Service\n")
+
+    let git_env : Map[String, String] = Map([
+      ("GIT_AUTHOR_NAME", "Test"),
+      ("GIT_AUTHOR_EMAIL", "test@example.com"),
+      ("GIT_COMMITTER_NAME", "Test"),
+      ("GIT_COMMITTER_EMAIL", "test@example.com"),
+      ("GIT_CONFIG_NOSYSTEM", "1"),
+      ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ])
+    for
+      args in [
+        ["-C", comp_main, "init", "-b", "main"],
+        ["-C", comp_main, "add", "README.md"],
+        ["-C", comp_main, "commit", "-m", "init"],
+        ["-C", comp_main, "worktree", "add", "-b", "feat/alerts", comp_feat],
+      ] {
+      let (code, _, stderr) = @process.collect_output(
+        "git",
+        args[:],
+        extra_env=git_env,
+        inherit_env=true,
+      )
+      guard code == 0 else {
+        let cmd = args.join(" ")
+        fail("git \{cmd} failed: \{stderr.text()}")
+      }
+    }
+
+    let fixed_now = millis(1_700_000_000_000L)
+    @async.with_task_group(group => {
+      let states = FolderStates(group, check=folder_state)
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        @core.ProjectList::empty(),
+        states~,
+        machine=RealMachine::RealMachine(group) as &Machine,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=() => fixed_now,
+      )
+      let prod_ref = add_registered_workspace(app, prod_dir, "billing-product")
+      let comp_main_ref = add_registered_workspace(
+        app, comp_main, "billing-service",
+      )
+      let comp_workspaces = app
+        .all_registered_workspaces()
+        .iter()
+        .filter(rw => rw.ws_ref.project == comp_main_ref.project)
+        .collect()
+      guard comp_workspaces.length() == 2 else {
+        fail(
+          "expected 2 Git worktree workspaces, got \{comp_workspaces.length()}",
+        )
+      }
+      let comp_feat_ws = match
+        comp_workspaces
+        .iter()
+        .find_first(w => w.ws_ref.workspace != comp_main_ref.workspace) {
+        Some(w) => w
+        None => fail("expected non-default worktree workspace")
+      }
+      let comp_feat_ref = comp_feat_ws.ws_ref
+
+      // Materialize explicitly into the non-default worktree `comp_feat_ref`.
+      let mat = app.materialize_intent({
+        workspace: prod_ref,
+        product_intent: "kb/billing/alerts.md",
+        framework: @app.AdapterId::openspec(),
+        slug: "add-billing-alerts",
+        target_workspace: Some(comp_feat_ref),
+        capability: Some("billing/alerts"),
+        date: None,
+        dry_run: false,
+      })
+      guard mat is Materialized(link~, ..) else {
+        fail("expected Materialized, got \{@debug.to_string(mat)}")
+      }
+      // Persisted target_workspace must be the selected worktree's WorkspaceId, not project_title!
+      assert_eq(link.target_workspace, comp_feat_ref.workspace.to_string())
+      assert_true(
+        @fs.exists(
+          below(comp_feat, "openspec/changes/add-billing-alerts/proposal.md"),
+        ),
+      )
+      assert_false(
+        @fs.exists(
+          below(comp_main, "openspec/changes/add-billing-alerts/proposal.md"),
+        ),
+      )
+
+      // Status must immediately resolve `comp_feat_ref` as InSync (not MissingFramework on `comp_main`).
+      let st = app.intent_sync_status({ workspace: prod_ref, item: None, })
+      guard st is Status(items~, ..) else {
+        fail("expected Status, got \{@debug.to_string(st)}")
+      }
+      assert_eq(items.length(), 1)
+      assert_eq(items[0].drift, InSync)
+
+      // Edit product scope and reconcile -> must update `comp_feat`, leaving `comp_main` untouched.
+      let updated_prod = @fs.read_file(below(prod_dir, "kb/billing/alerts.md"))
+        .text()
+        .replace(
+          old="Deliver alert notifications to billing operators.",
+          new="Deliver alert notifications to billing operators and webhooks.",
+        )
+      write_below(prod_dir, "kb/billing/alerts.md", updated_prod)
+      let draft = app.plan_intent_reconcile({
+        workspace: prod_ref,
+        product_intent: "kb/billing/alerts.md",
+        resolutions: [],
+      })
+      guard draft
+        is Draft(
+          drift=ProductChanged,
+          draft_digest~,
+          product_exact_digest~,
+          framework_exact_digest~,
+          expected_tokens~,
+          ..
+        ) else {
+        fail("expected ProductChanged draft, got \{@debug.to_string(draft)}")
+      }
+      let applied = app.apply_intent_reconcile({
+        workspace: prod_ref,
+        product_intent: "kb/billing/alerts.md",
+        approved: true,
+        draft_digest,
+        expected_product_digest: product_exact_digest,
+        expected_framework_digest: framework_exact_digest,
+        expected_tokens,
+        resolutions: [],
+      })
+      guard applied is Applied(..) else {
+        fail("expected Applied, got \{@debug.to_string(applied)}")
+      }
+      let feat_proposal = @fs.read_file(
+        below(comp_feat, "openspec/changes/add-billing-alerts/proposal.md"),
+      ).text()
+      assert_true(feat_proposal.contains("webhooks"))
+      assert_false(
+        @fs.exists(
+          below(comp_main, "openspec/changes/add-billing-alerts/proposal.md"),
+        ),
+      )
+    })
+  })
+}

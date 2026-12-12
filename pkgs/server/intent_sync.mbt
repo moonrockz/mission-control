@@ -22,6 +22,44 @@ priv struct ResolvedWorkspace {
   name : String
   project_title : String
   root : @core.FolderPath
+  is_default : Bool
+  workspace_count : Int32
+}
+
+///|
+/// Unambiguous workspace key persisted in `SyncLink` / `SyncLinkIndex`.
+/// Uses the workspace's unique `WorkspaceId` whenever a project has multiple
+/// worktrees (or this is a non-default worktree) so sibling worktrees sharing
+/// the same `project_title` never collide, while retaining the portable
+/// `project_title` for single-workspace checkouts relocated between directories.
+fn ResolvedWorkspace::sync_workspace_key(self : ResolvedWorkspace) -> String {
+  if self.workspace_count > 1 || !self.is_default {
+    self.ws_ref.workspace.to_string()
+  } else {
+    self.project_title
+  }
+}
+
+///|
+/// Keys under which durable link index entries owned by this product workspace
+/// may be recorded. Non-default worktrees only match their own unambiguous
+/// `WorkspaceId`; default worktrees also match legacy `project_title` entries
+/// created before additional worktrees existed.
+fn ResolvedWorkspace::lookup_workspace_keys(
+  self : ResolvedWorkspace,
+) -> Array[@intent.WorkspaceKey] {
+  let out : Array[@intent.WorkspaceKey] = []
+  let primary_raw = self.sync_workspace_key()
+  if (Some(@intent.WorkspaceKey(primary_raw)) catch { _ => None }) is Some(k) {
+    out.push(k)
+  }
+  if self.is_default && self.project_title != primary_raw {
+    if (Some(@intent.WorkspaceKey(self.project_title)) catch { _ => None })
+      is Some(legacy) {
+      out.push(legacy)
+    }
+  }
+  out
 }
 
 ///|
@@ -34,17 +72,24 @@ async fn App::all_registered_workspaces(
     let (_, domain_ws, _) = entry.reconcile(obs)
     let title = entry.title.to_string()
     match domain_ws {
-      Populated(set) =>
-        for ws in set.workspaces() {
+      Populated(set) => {
+        let workspaces = set.workspaces()
+        let count = workspaces.length()
+        let default_id = set.default_id()
+        for ws in workspaces {
           out.push({
             ws_ref: { project: entry.id, workspace: ws.id, },
             name: ws.name.to_string(),
             project_title: title,
             root: ws.root,
+            is_default: ws.id == default_id,
+            workspace_count: count,
           })
         }
-      Unavailable(remembered~, ..) =>
-        for r in remembered {
+      }
+      Unavailable(remembered~, ..) => {
+        let count = remembered.length()
+        for idx, r in remembered {
           out.push({
             ws_ref: {
               project: entry.id,
@@ -53,8 +98,11 @@ async fn App::all_registered_workspaces(
             name: r.root.name(),
             project_title: title,
             root: r.root,
+            is_default: idx == 0,
+            workspace_count: count,
           })
         }
+      }
       Empty => ()
     }
   }
@@ -80,7 +128,19 @@ async fn App::resolve_sync_workspace(
     name: ws_root.name(),
     project_title: ws_root.name(),
     root: ws_root,
+    is_default: true,
+    workspace_count: 1,
   })
+}
+
+///|
+async fn is_existing_dir(root : @core.FolderPath) -> Bool noraise {
+  let exists = @fs.exists(root.to_string()) catch { _ => false }
+  if exists {
+    (@fs.kind(root.to_string()) catch { _ => Regular }) is Directory
+  } else {
+    false
+  }
 }
 
 ///|
@@ -89,21 +149,25 @@ async fn App::resolve_peer_workspace_by_key(
   target_key : String,
 ) -> ResolvedWorkspace? noraise {
   let all = self.all_registered_workspaces()
+  // 1. Exact unambiguous `WorkspaceId` match takes highest priority.
   for rw in all {
-    if rw.ws_ref.workspace.to_string() == target_key ||
-      rw.name == target_key ||
+    if rw.ws_ref.workspace.to_string() == target_key {
+      return if is_existing_dir(rw.root) { Some(rw) } else { None }
+    }
+  }
+  // 2. Default workspace matching `project_title` (portable single-worktree /
+  //    default-worktree key).
+  for rw in all {
+    if rw.is_default && rw.project_title == target_key {
+      return if is_existing_dir(rw.root) { Some(rw) } else { None }
+    }
+  }
+  // 3. Fallback to workspace name, project title, or root folder name.
+  for rw in all {
+    if rw.name == target_key ||
       rw.project_title == target_key ||
       rw.root.name() == target_key {
-      let exists = @fs.exists(rw.root.to_string()) catch { _ => false }
-      let is_dir = if exists {
-        (@fs.kind(rw.root.to_string()) catch { _ => Regular }) is Directory
-      } else {
-        false
-      }
-      if is_dir {
-        return Some(rw)
-      }
-      return None
+      return if is_existing_dir(rw.root) { Some(rw) } else { None }
     }
   }
   None
@@ -1551,12 +1615,13 @@ async fn App::intent_sync_status(
       reason="Workspace folder is missing: \{prod_ws.root.to_string()}.",
     )
   }
-  let prod_ws_key = @intent.WorkspaceKey(prod_ws.project_title) catch {
+  let prod_ws_key = @intent.WorkspaceKey(prod_ws.sync_workspace_key()) catch {
     _ =>
       return Unavailable(
-        reason="Invalid product workspace key '\{prod_ws.project_title}'.",
+        reason="Invalid product workspace key '\{prod_ws.sync_workspace_key()}'.",
       )
   }
+  let prod_lookup_keys = prod_ws.lookup_workspace_keys()
   let scanned = scan_product_intent_docs(prod_ws.root)
   let index = self.read_sync_link_index() catch {
     err => return Unavailable(reason=err.message())
@@ -1574,7 +1639,7 @@ async fn App::intent_sync_status(
   }
 
   // Merge links discovered from product frontmatter and durable outside-Git
-  // index entries STRICTLY scoped to `prod_ws_key`, without duplicating
+  // index entries STRICTLY scoped to `prod_ws`, without duplicating
   // relocated items or disclosing links owned by other product workspaces.
   let merged_links : Array[(@intent.SyncLink, String?)] = []
   let seen_identity : Map[String, Bool] = Map([])
@@ -1583,35 +1648,43 @@ async fn App::intent_sync_status(
       let id_key = "\{link.product_urn().as_str()}\u{0}\{link.intent_id().as_str()}\u{0}\{link.framework().as_str()}"
       if !seen_identity.contains(id_key) {
         seen_identity[id_key] = true
-        let relocated : String? = match
-          index.find_by_portable_identity(
-            product_workspace=prod_ws_key,
-            product_urn=link.product_urn(),
-            intent_id=link.intent_id(),
-          ) {
-          Some(entry) if entry.link().product_path() != link.product_path() =>
-            Some(link.product_path().as_str())
-          _ => None
+        let mut relocated : String? = None
+        for lookup_key in prod_lookup_keys {
+          match
+            index.find_by_portable_identity(
+              product_workspace=lookup_key,
+              product_urn=link.product_urn(),
+              intent_id=link.intent_id(),
+            ) {
+            Some(entry) if entry.link().product_path() != link.product_path() => {
+              relocated = Some(link.product_path().as_str())
+              break
+            }
+            _ => ()
+          }
         }
         merged_links.push((link, relocated))
       }
     }
   }
-  for entry in index.entries_for_product_workspace(prod_ws_key) {
-    let idx_link = entry.link()
-    let id_key = "\{idx_link.product_urn().as_str()}\u{0}\{idx_link.intent_id().as_str()}\u{0}\{idx_link.framework().as_str()}"
-    if !seen_identity.contains(id_key) {
-      seen_identity[id_key] = true
-      let p_key = "\{idx_link.product_urn().as_str()}\u{0}\{idx_link.intent_id().as_str()}"
-      match docs_by_identity.get(p_key) {
-        Some(moved_doc) =>
-          merged_links.push(
-            (
-              idx_link.with_product_path(moved_doc.path),
-              Some(moved_doc.path.as_str()),
-            ),
-          )
-        None => merged_links.push((idx_link, None))
+  ignore(prod_ws_key)
+  for lookup_key in prod_lookup_keys {
+    for entry in index.entries_for_product_workspace(lookup_key) {
+      let idx_link = entry.link()
+      let id_key = "\{idx_link.product_urn().as_str()}\u{0}\{idx_link.intent_id().as_str()}\u{0}\{idx_link.framework().as_str()}"
+      if !seen_identity.contains(id_key) {
+        seen_identity[id_key] = true
+        let p_key = "\{idx_link.product_urn().as_str()}\u{0}\{idx_link.intent_id().as_str()}"
+        match docs_by_identity.get(p_key) {
+          Some(moved_doc) =>
+            merged_links.push(
+              (
+                idx_link.with_product_path(moved_doc.path),
+                Some(moved_doc.path.as_str()),
+              ),
+            )
+          None => merged_links.push((idx_link, None))
+        }
       }
     }
   }
@@ -1824,14 +1897,17 @@ async fn App::adopt_intent(
       )
     None => None
   }
-  let prod_ws_key = @intent.WorkspaceKey(prod_ws.project_title) catch {
+  let prod_ws_key = @intent.WorkspaceKey(prod_ws.sync_workspace_key()) catch {
     _ =>
       return Failed(
-        reason="Invalid product workspace key '\{prod_ws.project_title}'.",
+        reason="Invalid product workspace key '\{prod_ws.sync_workspace_key()}'.",
       )
   }
-  let target_ws_key = @intent.WorkspaceKey(fw_ws.project_title) catch {
-    _ => return Failed(reason="Invalid workspace key '\{fw_ws.project_title}'.")
+  let target_ws_key = @intent.WorkspaceKey(fw_ws.sync_workspace_key()) catch {
+    _ =>
+      return Failed(
+        reason="Invalid workspace key '\{fw_ws.sync_workspace_key()}'.",
+      )
   }
   let product_urn = default_product_urn_for(prod_ws)
 
@@ -1993,16 +2069,16 @@ async fn App::materialize_intent(
   let adapter = @core.sync_adapter_for(framework, platform~) catch {
     err => return Failed(reason=err.message())
   }
-  let prod_ws_key = @intent.WorkspaceKey(prod_ws.project_title) catch {
+  let prod_ws_key = @intent.WorkspaceKey(prod_ws.sync_workspace_key()) catch {
     _ =>
       return Failed(
-        reason="Invalid product workspace key '\{prod_ws.project_title}'.",
+        reason="Invalid product workspace key '\{prod_ws.sync_workspace_key()}'.",
       )
   }
-  let target_ws_key = @intent.WorkspaceKey(fw_ws.project_title) catch {
+  let target_ws_key = @intent.WorkspaceKey(fw_ws.sync_workspace_key()) catch {
     _ =>
       return Failed(
-        reason="Invalid target workspace key '\{fw_ws.project_title}'.",
+        reason="Invalid target workspace key '\{fw_ws.sync_workspace_key()}'.",
       )
   }
   let default_urn = default_product_urn_for(prod_ws)
@@ -2172,22 +2248,31 @@ async fn App::locate_sync_link_for(
   if prod_doc_opt is Some(doc) && doc.existing_link() is Some(link) {
     return Ok((link, Some(doc)))
   }
-  let prod_ws_key = @intent.WorkspaceKey(prod_ws.project_title) catch {
-    _ => return Err("Invalid product workspace key '\{prod_ws.project_title}'.")
+  let prod_lookup_keys = prod_ws.lookup_workspace_keys()
+  if prod_lookup_keys.is_empty() {
+    return Err(
+      "Invalid product workspace key '\{prod_ws.sync_workspace_key()}'.",
+    )
   }
   let index = self.read_sync_link_index() catch {
     err => return Err(err.message())
   }
   if (Some(@intent.DocumentPath(product_intent_arg)) catch { _ => None })
-    is Some(dp) &&
-    index.find_by_product_path(product_workspace=prod_ws_key, dp) is Some(entry) {
-    return Ok((entry.link(), prod_doc_opt))
+    is Some(dp) {
+    for lookup_key in prod_lookup_keys {
+      if index.find_by_product_path(product_workspace=lookup_key, dp)
+        is Some(entry) {
+        return Ok((entry.link(), prod_doc_opt))
+      }
+    }
   }
-  for entry in index.entries_for_product_workspace(prod_ws_key) {
-    let l = entry.link()
-    if l.intent_id().as_str() == product_intent_arg ||
-      l.product_path().as_str() == product_intent_arg {
-      return Ok((l, prod_doc_opt))
+  for lookup_key in prod_lookup_keys {
+    for entry in index.entries_for_product_workspace(lookup_key) {
+      let l = entry.link()
+      if l.intent_id().as_str() == product_intent_arg ||
+        l.product_path().as_str() == product_intent_arg {
+        return Ok((l, prod_doc_opt))
+      }
     }
   }
   Err("No intent sync link found for '\{product_intent_arg}'.")
@@ -2540,10 +2625,10 @@ async fn App::apply_intent_reconcile(
         draft_digest=draft.draft_digest().as_str(),
       )
     }
-    let prod_ws_key = @intent.WorkspaceKey(prod_ws.project_title) catch {
+    let prod_ws_key = @intent.WorkspaceKey(prod_ws.sync_workspace_key()) catch {
       _ =>
         return Failed(
-          reason="Invalid product workspace key '\{prod_ws.project_title}'.",
+          reason="Invalid product workspace key '\{prod_ws.sync_workspace_key()}'.",
         )
     }
     let recovery = "mission-control intent reconcile \{link.product_path().as_str()}"
