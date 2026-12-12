@@ -220,19 +220,59 @@ async test "text output: findings and a summary line" {
 }
 
 ///|
-async test "an OpenSpec tree is a bundle when the OpenSpec profile is active" {
+async test "an OpenSpec tree is discovered automatically without --use openspec" {
+  let bad_spec = "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nFoo SHALL work.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n"
   let files = [
     ("w/openspec/config.yaml", "schema: spec-driven\n"),
-    (
-      "w/openspec/specs/demo/spec.md", "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nThe demo SHALL work.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n",
-    ),
+    ("w/openspec/specs/demo/spec.md", bad_spec),
   ]
-  let without = validate(["openspec"], files~)
-  assert_eq(without.exit.to_int(), 2)
-  assert_true(stderr(without)[0].contains("no OKF bundle"))
+  for args in [["openspec"], ["."], ["openspec/specs/demo/spec.md"]] {
+    let outcome = validate(args, files~)
+    assert_eq(outcome.exit.to_int(), 0, msg=args.join(" "))
+    assert_true(summary(outcome).checked.to_int() >= 1, msg=args.join(" "))
+    assert_true(
+      findings(outcome)
+      .iter()
+      .any(f => f.has_prefix("openspec-requirement-not-ears ")),
+      msg=args.join(" "),
+    )
+  }
   let with_profile = validate(["openspec", "--use", "openspec"], files~)
   assert_eq(with_profile.exit.to_int(), 0)
   assert_true(summary(with_profile).checked.to_int() >= 1)
+}
+
+///|
+async test "a non-openspec ancestor with specs and config is not treated as an OpenSpec tree" {
+  let files = [
+    ("anc/config.yaml", "schema: spec-driven\n"),
+    ("anc/specs/demo/spec.md", "# Demo\n"),
+    ("anc/repo/README.md", "# Empty repo\n"),
+  ]
+  let outcome = @command.execute(["kb", "validate", "/anc/repo"], host(files~))
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_true(stderr(outcome)[0].contains("no OKF bundle"))
+}
+
+///|
+async test "mixed workspace validates both OKF bundles and openspec automatically" {
+  let files = [
+    ("w/kb/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+    (
+      "w/kb/note.md", "---\ntype: Note\ntitle: Note\ndescription: A note\n---\nSee [x](/missing.md).\n",
+    ),
+    ("w/openspec/config.yaml", "schema: spec-driven\n"),
+    (
+      "w/openspec/specs/demo/spec.md", "# demo Specification\n\n## Purpose\nShow the demo.\n\n## Requirements\n\n### Requirement: Demo\nFoo SHALL work.\n\n#### Scenario: Works\n- **WHEN** a user runs it\n- **THEN** it works\n",
+    ),
+  ]
+  let outcome = validate(["."], files~)
+  assert_eq(outcome.exit.to_int(), 0)
+  let found = findings(outcome)
+  assert_true(found.iter().any(f => f.has_prefix("link-broken ")))
+  assert_true(
+    found.iter().any(f => f.has_prefix("openspec-requirement-not-ears ")),
+  )
 }
 
 ///|

@@ -1,6 +1,30 @@
 ///|
 /// Runs one invocation. `args` does not include the program name.
 pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
+  let help_target = @contracts.Command::parse_help(args) catch {
+    UnknownCommand(words) =>
+      return {
+        lines: [
+          Stderr("mission-control: unknown command '\{words}'"),
+          Stderr(usage()),
+        ],
+        exit: ExitCode::usage(),
+      }
+    MissingVerb(noun) =>
+      return { lines: [Stderr(noun_usage(noun))], exit: ExitCode::usage(), }
+  }
+  match help_target {
+    Some(TopLevel) =>
+      return { lines: [Stdout(usage())], exit: ExitCode::success(), }
+    Some(Group(noun)) =>
+      return { lines: [Stdout(noun_usage(noun))], exit: ExitCode::success(), }
+    Some(CommandHelp(command)) =>
+      return {
+        lines: [Stdout(command_usage(command))],
+        exit: ExitCode::success(),
+      }
+    None => ()
+  }
   let (command, rest) = @contracts.Command::parse(args) catch {
     UnknownCommand(words) =>
       return {

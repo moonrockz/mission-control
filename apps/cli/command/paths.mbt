@@ -325,13 +325,15 @@ async fn enclosing_root(
 }
 
 ///|
-/// True when the folder is the root of an OpenSpec tree: it has a `specs` or
-/// `changes` folder, and it is named `openspec` or has a `config.yaml`.
+/// True when the folder is the root of an OpenSpec tree: it is named
+/// `openspec` and contains a `specs` directory, a `changes` directory, or a
+/// `config.yaml` file (matching server discovery in `pkgs/server/scorecards.mbt`).
 async fn is_openspec_root(
   store : &@provider.DocumentStore,
   paths : KbPaths,
   folder : @core.FolderPath,
 ) -> Bool noraise {
+  guard folder.name() == "openspec" else { return false }
   let dir = paths.dir(folder) catch { _ => return false }
   let at = async fn(name : String) -> Entry? noraise {
     match store_child(dir, name) {
@@ -339,8 +341,9 @@ async fn is_openspec_root(
       None => None
     }
   }
-  let has_tree = at("specs") is Some(Dir) || at("changes") is Some(Dir)
-  has_tree && (folder.name() == "openspec" || at("config.yaml") is Some(File))
+  at("specs") is Some(Dir) ||
+  at("changes") is Some(Dir) ||
+  at("config.yaml") is Some(File)
 }
 
 ///|
