@@ -1623,6 +1623,10 @@ test("HTML review keeps local images, static designs and keyboard return in the 
   await expect(frame.getByRole("heading", { name: "Reader design" })).toHaveCSS("color", "rgb(31, 43, 57)");
   await expect(frame.locator("figure svg circle")).toBeVisible();
   await expect(frame.locator("script")).toHaveCount(0);
+  // The review pane and the preview scroll independently. Position only the
+  // outer frame so the fragment jump must reveal the target inside it.
+  await page.locator("#mc-example-frame iframe").scrollIntoViewIfNeeded();
+  await expect(frame.locator("summary")).not.toBeInViewport();
   await frame.getByRole("link", { name: "Jump to figure" }).press("Enter");
   await expect(frame.locator("summary")).toBeInViewport();
   await frame.locator("summary").press("Enter");
