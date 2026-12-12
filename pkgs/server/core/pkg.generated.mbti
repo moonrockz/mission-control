@@ -99,6 +99,8 @@ pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
 
 pub let committed_project_config_files : ReadOnlyArray[String]
 
+pub fn compare_names(String, String) -> Int32
+
 pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, MountProviders, ReadOnlyArray[EvaluatedMount], ReadOnlyArray[@app.SourceProblem], strategies? : BundleDiscoveryStrategies, plan? : DiscoveryPlan) -> Inquiry[DomainWorkspaceSources]
 
 pub fn configuration_problems_of(MountConfigResult, ReadOnlyArray[@app.SourceProblem], FolderPath) -> ReadOnlyArray[ConfigurationProblem]
@@ -295,11 +297,15 @@ pub fn join_bundle_and_doc_rel(String, String) -> Result[AuthoringRelPath, Strin
 
 pub let jsonl_attributes_line : String
 
+pub let kb_walk_depth_limit : Int32
+
 pub fn label_rule_problems(ReadOnlyArray[AuditTerm]) -> ReadOnlyArray[LabelRuleProblem]
 
 pub fn last_opened(ArrayView[@app.Project]) -> @app.Project?
 
 pub fn layer_step_to_wire(@packs.LayerStep) -> @app.WireLayerStep
+
+pub let legacy_folder_limit : Int32
 
 pub fn lines_to_append(String, ArrayView[String]) -> Array[String]
 
@@ -341,6 +347,10 @@ pub let max_extension_file_bytes : Int64
 
 pub let max_frame_byte_limit : Int32
 
+pub let max_kb_file_bytes : Int32
+
+pub let max_kb_files_per_bundle : Int32
+
 pub let max_pool_size : Int32
 
 pub let max_product_authoring_file_bytes : Int32
@@ -368,6 +378,10 @@ pub fn normalize_product_bundle_doc_path(String) -> Result[String, String]
 pub fn not_applied_reason_to_wire(@packs.NotAppliedReason) -> @app.WireNotAppliedReason
 
 pub fn notes_log_lines(String) -> Array[String]
+
+pub let okf_scan_depth_limit : Int32
+
+pub let okf_scan_folder_limit : Int32
 
 pub fn outcome_to_wire(@scoring.Outcome) -> @app.WireScoreOutcome
 
@@ -2366,6 +2380,7 @@ pub fn MountGrant::trust(Self) -> @app.TrustTier
 
 type MountProviders
 pub fn MountProviders::MountProviders(ArrayView[&MountProvider]) -> Self raise DuplicateMountProvider
+pub fn MountProviders::all(Self) -> ReadOnlyArray[&MountProvider]
 pub fn MountProviders::find(Self, @app.MountKind) -> &MountProvider?
 
 #derive(Eq, @debug.Debug)

@@ -299,6 +299,16 @@ fn App::bump_workspace_generation(
 }
 
 ///|
+fn App::peek_workspace_generation(
+  self : App,
+  workspace : @app.WorkspaceId,
+) -> (@core.WorkerGeneration, Bool) {
+  self.workspace_generations
+  .get(workspace)
+  .unwrap_or((@core.WorkerGeneration::zero(), false))
+}
+
+///|
 /// Reads the current workspace mutation generation and consumes any pending
 /// `force_rehash` flag for the next worker call.
 fn App::take_workspace_generation(
@@ -424,7 +434,7 @@ let operations : ReadOnlyArray[Operation] = [
     @app.list_products,
     ListProducts,
     req => req,
-    _ => Batch,
+    _ => @core.priority_for_op(ListProducts),
     App::list_products,
   ),
   on_analysis(
@@ -1059,17 +1069,21 @@ async fn App::list_workspace_sources(
     ),
     self.machine,
   )
-  let composed = answer(
-    @core.compose_workspace_sources(
-      target.workspace,
-      ws_root,
-      self.source_adapters,
-      self.mount_providers,
-      cfg.mounts,
-      cfg.source_problems(),
-      plan=cfg.plan,
-    ),
-    self.machine,
+  let (generation, force_rehash) = self.peek_workspace_generation(
+    target.workspace,
+  )
+  let (composed, _) = self.in_process_cache.compose_workspace_sources_cached(
+    workspace_id=target.workspace,
+    ws_root~,
+    adapters=self.source_adapters,
+    providers=self.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    committed_only=false,
+    generation~,
+    force_rehash~,
+    machine=self.machine,
   )
   composed.to_wire()
 }

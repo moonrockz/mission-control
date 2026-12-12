@@ -135,17 +135,18 @@ async fn exec_list_workspace_dictionary_with_intent(
     rt.machine,
   )
   let has_external_mounts = !cfg.mounts.is_empty()
-  let composed = answer(
-    @core.compose_workspace_sources(
-      workspace,
-      ws_root,
-      rt.source_adapters,
-      rt.mount_providers,
-      cfg.mounts,
-      cfg.source_problems(),
-      plan=cfg.plan,
-    ),
-    rt.machine,
+  let (composed, _) = rt.cache.compose_workspace_sources_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    committed_only=false,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
   )
   let dict = answer(
     @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
@@ -162,16 +163,18 @@ async fn exec_list_workspace_dictionary_committed_only(
   ws_root : @core.FolderPath,
   intent : @app.WorkspaceIntent,
 ) -> @app.WorkspaceDictionary noraise {
-  let composed = answer(
-    @core.compose_workspace_sources(
-      workspace,
-      ws_root,
-      rt.source_adapters,
-      rt.mount_providers,
-      ReadOnlyArray::from_array([]),
-      ReadOnlyArray::from_array([]),
-    ),
-    rt.machine,
+  let (composed, _) = rt.cache.compose_workspace_sources_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=ReadOnlyArray::from_array([]),
+    problems=ReadOnlyArray::from_array([]),
+    plan=@core.DiscoveryPlan::default(),
+    committed_only=true,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
   )
   answer(
     @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
@@ -206,17 +209,18 @@ async fn exec_list_workspace_knowledge(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
   )
-  let composed = answer(
-    @core.compose_workspace_sources(
-      workspace,
-      ws_root,
-      rt.source_adapters,
-      rt.mount_providers,
-      cfg.mounts,
-      cfg.source_problems(),
-      plan=cfg.plan,
-    ),
-    rt.machine,
+  let (composed, _) = rt.cache.compose_workspace_sources_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    committed_only=false,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
   )
   answer(
     @core.inspect_workspace_knowledge(workspace, ws_root, composed),
@@ -485,23 +489,18 @@ async fn exec_list_products(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
   )
-  let composed = answer(
-    @core.compose_workspace_sources(
-      workspace,
-      ws_root,
-      rt.source_adapters,
-      rt.mount_providers,
-      cfg.mounts,
-      cfg.source_problems(),
-      plan=cfg.plan,
-    ),
-    rt.machine,
+  let (loaded, raw_fingerprints) = rt.cache.load_workspace_products_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
   )
-  let loaded = answer(
-    @core.load_workspace_product_bundles(ws_root, composed),
-    rt.machine,
-  )
-  let raw_fingerprints = compute_raw_product_fingerprints(loaded)
   let (trashed_items, trash_problems) = read_workspace_trash_for_report(ws_root)
   @core.project_loaded_workspace_products(
     workspace,
@@ -525,21 +524,17 @@ async fn exec_preview_product_draft(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
   )
-  let composed = answer(
-    @core.compose_workspace_sources(
-      workspace,
-      ws_root,
-      rt.source_adapters,
-      rt.mount_providers,
-      cfg.mounts,
-      cfg.source_problems(),
-      plan=cfg.plan,
-    ),
-    rt.machine,
-  )
-  let loaded = answer(
-    @core.load_workspace_product_bundles(ws_root, composed),
-    rt.machine,
+  let (loaded, _) = rt.cache.load_workspace_products_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
   )
   @core.preview_product_draft_against_loaded(loaded, request.mode)
 }
@@ -743,17 +738,18 @@ async fn exec_evaluate_all_scorecards(
     }
   }
 
-  let composed = answer(
-    @core.compose_workspace_sources(
-      workspace,
-      ws_root,
-      rt.source_adapters,
-      rt.mount_providers,
-      mount_cfg.mounts,
-      mount_cfg.source_problems(),
-      plan=mount_cfg.plan,
-    ),
-    rt.machine,
+  let (composed, _) = rt.cache.compose_workspace_sources_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=mount_cfg.mounts,
+    problems=mount_cfg.source_problems(),
+    plan=mount_cfg.plan,
+    committed_only=false,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
   )
   let dict = answer(
     @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
@@ -1562,7 +1558,12 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn list_products(
   self,
   target,
 ) {
-  let json = self.dispatch_raw(target, ListProducts, Batch, target.to_json())
+  let json = self.dispatch_raw(
+    target,
+    ListProducts,
+    @core.priority_for_op(ListProducts),
+    target.to_json(),
+  )
   decode_worker_ok(json)
 }
 
@@ -1770,7 +1771,9 @@ async fn[R : @io.Reader, W : @io.Writer, X] run_analysis_worker_io(
       _ => break
     }
   }
-  if cache.stats.rule_plan_loads > 0 {
+  if cache.stats.rule_plan_loads > 0 ||
+    cache.stats.source_compositions > 0 ||
+    cache.stats.product_bundle_loads > 0 {
     write_log(cache.stats.summary())
   }
 }

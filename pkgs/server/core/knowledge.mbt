@@ -1,14 +1,14 @@
 ///|
 /// The most Markdown files loaded from one knowledge bundle.
-let max_kb_files_per_bundle : Int32 = 512
+pub let max_kb_files_per_bundle : Int32 = 512
 
 ///|
 /// The deepest folder level entered when walking a knowledge bundle.
-let kb_walk_depth_limit : Int32 = 16
+pub let kb_walk_depth_limit : Int32 = 16
 
 ///|
 /// The most bytes read from one knowledge base Markdown file (2 MiB).
-let max_kb_file_bytes : Int32 = 2_097_152
+pub let max_kb_file_bytes : Int32 = 2_097_152
 
 ///|
 priv struct KbBundleSpec {
