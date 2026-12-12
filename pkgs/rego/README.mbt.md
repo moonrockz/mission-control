@@ -103,6 +103,22 @@ test "prepare a policy and evaluate two inputs" {
 }
 ```
 
+## Bounded linear-time glob and RE2 pattern engine (`moonrockz/rego/pattern`)
+
+The package `moonrockz/rego/pattern` exposes the shared pure linear-time `GlobPattern` and `RegexPattern` NFA compiler used by Rego `glob.*` / `regex.*` built-ins and downstream policy matchers, enforcing hard pure-core `PatternLimits::default()` (`256` bytes, nesting depth `16`, and `2048` NFA instructions) across all four targets.
+
+```mbt check
+///|
+test "compile and match a bounded glob and RE2 pattern" {
+  let glob = @pattern.GlobPattern::compile("claude-{sonnet,opus}-4.*")
+  assert_true(glob.matches("claude-sonnet-4.6"))
+  assert_false(glob.matches("claude-haiku-4.5"))
+
+  let re = @pattern.RegexPattern::compile("^ADR-[0-9]{4}$")
+  assert_true(re.is_match("ADR-0042"))
+}
+```
+
 ## Make a `policy.wasm` for OPA hosts
 
 `@bundle.bundle` puts a policy and the engine into one WebAssembly module with the

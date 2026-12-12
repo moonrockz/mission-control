@@ -93,6 +93,14 @@ delivery:inStage a rdf:Property ;
     rdfs:label "in stage"@en ;
     rdfs:range delivery:Stage .
 
+delivery:model-catalog a skos:Concept ;
+    skos:definition "A trusted canonical registry of up to 256 unique model descriptors keyed by provider and model identifier, rejecting conflicting family or version metadata so model policy evaluation is independent of input order."@en ;
+    skos:prefLabel "Model catalog"@en .
+
+delivery:model-policy a skos:Concept ;
+    skos:definition "A five-level monotonic rule stack (workspace, workflow chain, stage, step, and run chain) that bounds which AI models a workflow step may select, enforces cross-step separation of duties and optional strict Rego rules, and fails closed without silent fallback."@en ;
+    skos:prefLabel "Model policy"@en .
+
 delivery:ofKind a rdf:Property ;
     rdfs:comment "Gives the artifact kind of an artifact."@en ;
     rdfs:domain delivery:Artifact ;

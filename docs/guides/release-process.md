@@ -11,13 +11,13 @@ release in `CHANGELOG.md`.
 The published modules, in the order that the release publishes them, are:
 
 - `moonrockz/numerics`
-- `moonrockz/mission-control-agents`
 - `moonrockz/mission-control-contracts`
 - `moonrockz/intent`
 - `moonrockz/rdf`
 - `moonrockz/resource`
 - `moonrockz/resource-extism`
 - `moonrockz/rego`
+- `moonrockz/mission-control-agents`
 - `moonrockz/mdc`
 - `moonrockz/ears`
 - `moonrockz/okf`

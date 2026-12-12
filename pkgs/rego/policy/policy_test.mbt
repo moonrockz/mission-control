@@ -278,3 +278,66 @@ test "a module definition keeps the number of arguments of the caller" {
     "host builtin `time.now_ns` has another number of arguments (1) than the standard builtin (0)",
   )
 }
+
+///|
+test "strict_builtin_errors raises BuiltinFailure instead of undefined" {
+  let src =
+    #|package demo
+    #|deny contains "bad" if {
+    #|  glob.match("[unclosed", null, "abc")
+    #|}
+  let ep = @policy.Entrypoint("demo/deny")
+  let soft = @policy.PreparedPolicy(sources=[src], entrypoints=[ep])
+  assert_false(soft.strict_builtin_errors())
+  guard soft.entrypoint_id(ep) is Some(soft_id) else { fail("no soft ID") }
+  assert_eq(soft.evaluate(soft_id), Some(@value.Value::set([])))
+
+  let strict = @policy.PreparedPolicy(
+    sources=[src],
+    entrypoints=[ep],
+    strict_builtin_errors=true,
+  )
+  assert_true(strict.strict_builtin_errors())
+  guard strict.entrypoint_id(ep) is Some(strict_id) else {
+    fail("no strict ID")
+  }
+  try strict.evaluate(strict_id) |> ignore catch {
+    @policy.EvaluateError::EvaluationFailed(
+      @vm.EvalError::BuiltinFailure(name="glob.match", ..),
+    ) => ()
+    err => fail("expected BuiltinFailure(glob.match), got: \{err}")
+  } noraise {
+    _ => fail("expected BuiltinFailure under strict_builtin_errors=true")
+  }
+}
+
+///|
+test "evaluate_counted reports consumed steps and honors per-call step_budget" {
+  let src =
+    #|package demo
+    #|allow if {
+    #|  input.x == 1
+    #|}
+  let ep = @policy.Entrypoint("demo/allow")
+  let policy = @policy.PreparedPolicy(
+    sources=[src],
+    entrypoints=[ep],
+    strict_builtin_errors=true,
+  )
+  guard policy.entrypoint_id(ep) is Some(id) else { fail("no ID") }
+  let input = @value.Value::from_json_string("{\"x\": 1}")
+  let (res, steps) = policy.evaluate_counted(id, input~)
+  assert_eq(res, Ok(Some(@value.Value::Bool(true))))
+  assert_true(steps > 0)
+
+  let tiny = @vm.StepBudget(1)
+  let (exhausted, used) = policy.evaluate_counted(id, input~, step_budget=tiny)
+  match exhausted {
+    Err(
+      @policy.EvaluateError::EvaluationFailed(
+        @vm.EvalError::BudgetExceeded(limit=1),
+      ),
+    ) => assert_true(used >= 1)
+    _ => fail("expected BudgetExceeded(1)")
+  }
+}

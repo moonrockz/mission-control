@@ -1,0 +1,17 @@
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonbit-community/yaml",
+  "moonrockz/mission-control-agents/core" @agents_core,
+  "moonrockz/rego/ast" @rego_ast,
+  "moonrockz/rego/pattern",
+  "moonrockz/rego/policy" @rego_policy,
+  "moonrockz/rego/syntax" @rego_syntax,
+  "moonrockz/rego/value" @rego_value,
+  "moonrockz/rego/vm" @rego_vm,
+}
+
+import {
+  "moonrockz/expect",
+} for "test"

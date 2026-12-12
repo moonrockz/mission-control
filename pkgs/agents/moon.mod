@@ -13,8 +13,10 @@ keywords = [ "mission-control", "agents", "actors", "mediator", "eventing" ]
 readme = "README.md"
 
 import {
+  "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",
   "moonrockz/numerics@0.15.0",
+  "moonrockz/rego@0.15.0",
   "moonrockz/eventing@0.2.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-runtime@0.20.0",

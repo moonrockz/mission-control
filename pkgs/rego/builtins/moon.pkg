@@ -1,6 +1,7 @@
 import {
   "moonrockz/numerics",
   "moonrockz/rego/ast",
+  "moonrockz/rego/pattern",
   "moonrockz/rego/syntax",
   "moonrockz/rego/value",
   "moonbitlang/core/bigint",
