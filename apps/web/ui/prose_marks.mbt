@@ -71,7 +71,8 @@ fn link_label_text(label : String) -> String {
 fn inline_text(node : MdInline) -> String {
   match node {
     Plain(s) | InlineCode(s) | HtmlTag(raw=s, ..) | Strong(s) | Em(s) => s
-    Link(label~, ..) | InternalLink(label~, ..) => link_label_text(label)
+    Link(label~, ..) | InternalLink(label~, ..) | LocalImage(label~, ..) =>
+      link_label_text(label)
   }
 }
 

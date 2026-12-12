@@ -458,6 +458,8 @@ pub fn rego_gate_input_of(
 ///|
 /// One in-workspace OKF bundle prepared by the shell for scoring.
 pub struct ScoringBundleInput {
+  /// Selection from the same files as the scoring bundle.
+  designs : DesignSelection?
   /// Workspace-relative directory of the bundle root (`""` for workspace root,
   /// `"openspec"`, `"docs"`, etc.).
   root_rel : String
@@ -479,6 +481,7 @@ pub struct ScoringBundleInput {
 /// `index_rel` is `index.md` in the folder of the bundle when the caller gives
 /// no path.
 pub fn ScoringBundleInput::ScoringBundleInput(
+  designs? : DesignSelection,
   root_rel~ : String,
   bundle~ : @okf.Bundle,
   plan~ : @packs.RulePlan,
@@ -486,6 +489,7 @@ pub fn ScoringBundleInput::ScoringBundleInput(
   index_rel? : String,
 ) -> ScoringBundleInput {
   {
+    designs,
     root_rel,
     bundle,
     plan,
@@ -627,6 +631,7 @@ pub fn evaluate_workspace_scorecards(
       all_views.push(pair.1)
     }
   }
+  let designs = workspace_designs(bundles)
   let build_or_get_view = (
     rel_path : String,
     raw_text : String,
@@ -643,7 +648,7 @@ pub fn evaluate_workspace_scorecards(
           None => make_unbound_subject(rel_path)
         }
         let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
-          live_intent_id_for_path(workspace, rel_path) {
+          live_intent_id_for_path(workspace, rel_path, designs?) {
           Some(id) =>
             match
               (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
@@ -1068,7 +1073,7 @@ pub fn evaluate_workspace_scorecards(
   let doc_replies : Map[String, @app.ScorecardReply] = Map([])
   for rel, triple in doc_cards {
     let (card, plan, probs) = triple
-    let container = match live_intent_id_for_path(workspace, rel) {
+    let container = match live_intent_id_for_path(workspace, rel, designs?) {
       Some(id) => container_by_item.get(Show::to_string(id))
       None => None
     }

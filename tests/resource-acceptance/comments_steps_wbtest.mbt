@@ -111,6 +111,74 @@ fn configure_comments_steps(
   setup.given1("the proposal has a binding dated {string}", (at : String) => {
     world.step(workspace => workspace.bind_proposal(at))
   })
+  let design = "openspec/changes/add-thing/design.html"
+  let sheet = "openspec/changes/add-thing/style.css"
+  let html = "<link rel='stylesheet' href='style.css'><h1>Terms</h1>"
+  let snapshot = async fn(workspace : Workspace) -> @app.ReviewFiles {
+    workspace.server.call(@app.read_review_files, {
+      workspace: workspace.registered(),
+      document: design,
+      revision: @text.fingerprint(@text.document_text(html)).as_str(),
+      snapshot: None,
+    })
+  }
+  setup.given0(
+    "a design with a local style sheet and both an ordinary and a preview comment",
+    () => {
+      world.step(workspace => {
+        workspace.write(@app.TreePath(design), html)
+        workspace.write(@app.TreePath(sheet), "h1{color:blue}")
+        ignore(workspace.add_comment(Document(path=design), "Review the title"))
+        let current = snapshot(workspace)
+        ignore(
+          workspace.add_comment(
+            Preview({
+              document: design,
+              page: design,
+              snapshot: current.snapshot,
+              revision: current.revision,
+              selection: None,
+            }),
+            "Check the blue heading",
+          ),
+        )
+      })
+    },
+  )
+  setup.when0("only the style sheet changes", () => {
+    world.step(workspace => {
+      workspace.write(@app.TreePath(sheet), "h1{color:red}")
+    })
+  })
+  setup.then0(
+    "the ordinary comment has no preview and the preview comment belongs to the earlier snapshot",
+    () => {
+      world.step(workspace => {
+        let current = snapshot(workspace)
+        let threads = workspace.listed().threads()
+        @expect.expect(threads.length()).to_equal(2)
+        for thread in threads {
+          match thread.preview {
+            None =>
+              @expect.expect(thread.root.text).to_equal("Review the title")
+            Some(context) => {
+              @expect.expect(thread.root.text).to_equal(
+                "Check the blue heading",
+              )
+              @expect.expect(context.snapshot != current.snapshot).to_equal(
+                true,
+              )
+              @expect.expect(context.revision).to_equal(current.revision)
+              @expect.expect(context.dependencies[0].path).to_equal(sheet)
+              @expect.expect(
+                context.dependencies[0].digest != current.files[0].fingerprint,
+              ).to_equal(true)
+            }
+          }
+        }
+      })
+    },
+  )
   setup.given1("the proposal has a document comment {string}", (body : String) => {
     world.step(workspace => workspace.document_comment(body))
   })

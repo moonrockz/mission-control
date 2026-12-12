@@ -594,6 +594,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
               at: "2026-12-06T14:03:11.250Z",
               text: "Which currency?",
             },
+            preview: None,
             replies: [],
           },
         ],
@@ -909,6 +910,7 @@ test "KB Structured mode from paired view places range mark with 4-line frontmat
       at: "2026-12-07T00:00:00Z",
       text: "Check metric.",
     },
+    preview: None,
     replies: [],
   }
   let t2 : @app.WireCommentThread = {
@@ -925,6 +927,7 @@ test "KB Structured mode from paired view places range mark with 4-line frontmat
       at: "2026-12-07T00:01:00Z",
       text: "Rename heading?",
     },
+    preview: None,
     replies: [],
   }
   let comments_reply : @app.WorkspaceComments = {

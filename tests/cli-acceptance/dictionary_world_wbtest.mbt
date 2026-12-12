@@ -489,6 +489,7 @@ async fn run_script(key : String, script : Array[ScriptStep]) -> Unit {
               title: path,
               path,
               summary: "",
+              review: None,
               source_lines: ReadOnlyArray::from_array(text_lines(text)),
               requirements: [],
               tasks: [],

@@ -1656,6 +1656,7 @@ test "law: a thread on the selectors of a range of a text has the place of that 
           at: "",
           text: "A comment",
         },
+        preview: None,
         replies: [],
       }
       @expect.expect_all(s => {

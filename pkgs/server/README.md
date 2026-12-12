@@ -280,3 +280,19 @@ legacy = false             # default: true
   and stop a server that an older version started. Each format reads only its
   own layout.
 - `server.json` and `projects.toml` have the same rule for the format number: a whole number of 1 or more. A number above the newest known format (2 for `server.json`, 1 for `projects.toml`) raises `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.
+
+## Read a local design example
+
+Use `read_review_files` for an OpenSpec proposal or design. Pass the workspace
+reference, the packet document path and the text fingerprint of the revision.
+Use the snapshot from the live reading packet to get base64 content. A call
+without a snapshot lists the current links, file paths, media types and
+fingerprints without file content. Never substitute that result for an
+earlier packet's snapshot. A change to the document or a linked
+file requires a refresh. Keep any comment draft with the earlier revision.
+
+The server resolves each link from the file that contains it. It accepts
+local HTML, style sheets, scripts, PNG, JPEG, GIF, WebP and SVG. A link cannot
+leave the selected change. A missing, unsupported or refused file has a
+reason on the link. A page can have up to 64 files, 256 links, eight levels
+of references and 4 MiB in all, including the document.
