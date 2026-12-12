@@ -499,6 +499,11 @@ still open **Source**. When a file is missing, the reader keeps its
 description and explains why it could not load. Choose **Refresh files**
 after restoring the file.
 
+#### Try an example
+
+Choose **Expand preview** for more room when a page is visible. If you
+see only screen captures, open **Source** to inspect the page.
+
 In a browser, choose **Start interactive preview** to try a supported
 example. A sample approval changes only the example. **Reset** starts it
 again. **Close** stops it and shows the static page. The preview can use
@@ -601,13 +606,17 @@ reply makes a thread, and a thread is open or resolved.
   the threads, of the open threads and of the detached documents. It does not
   need an open document.
 
-For an HTML preview, open **Comments** to comment on the page. Describe
+### Comment on a preview
+
+Open **Comments** to comment on the HTML page. Describe
 the screen and the steps you took, or select text in **Source**. The thread
 records the page, the document you opened it from and the revision of its
 local files. Even a change to a style sheet can make a draft out of date.
 If the save fails, copy your draft before refreshing. Compare the new
 preview before you submit it again. Earlier threads stay in the history
 without highlighting text on the new preview.
+
+### Find comments after a move
 
 A comment stays with its document when you move or rename the file, for example
 when OpenSpec archives a change. When Mission Control cannot find the file, the

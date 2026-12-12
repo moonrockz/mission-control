@@ -1607,10 +1607,12 @@ test("HTML review keeps local images, static designs and keyboard return in the 
   const example = page.locator("#mc-review-example");
   await expect(example).toContainText("demo/index.html");
   await expect(example).toContainText("no static content");
+  await expect(example.getByRole("button", { name: "Expand preview" })).toBeHidden();
   await expect(example.getByRole("img", { name: "Reader queue" })).toBeVisible();
   await expect(page.locator("#mc-example-back")).toBeFocused();
   await example.getByRole("button", { name: "Start interactive preview" }).press("Enter");
   await expect(example).toContainText("The example stopped");
+  await expect(example.getByRole("button", { name: "Expand preview" })).toBeHidden();
   await expect(example.getByRole("img", { name: "Reader queue" })).toBeVisible();
   await example.getByRole("button", { name: "Source" }).press("Enter");
   await expect(example.locator(".mc-code-viewer")).toContainText("Example is running");

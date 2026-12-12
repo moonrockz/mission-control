@@ -216,7 +216,8 @@ html { scrollbar-gutter:auto !important; }
 .mc-review-file-notice, .mc-review-file-controls { display:flex; flex-wrap:wrap; gap:0.625rem; align-items:center; margin:0.875rem 0; font-size:0.875rem; overflow-wrap:anywhere; }
 .mc-review-file-id { font:0.75rem var(--mc-mono); color:var(--rui-muted-foreground); overflow-wrap:anywhere; }
 #mc-example-frame.expanded iframe { height:85vh; }
-#mc-example-frame:not(:has(iframe)) + button { display:none; }
+/* The button sets display inline. Omit it from the fallback's tab order. */
+#mc-example-frame:not(:has(iframe)) + button { display:none !important; }
 #mc-example-frame iframe { width:100%; height:clamp(15rem,50vh,50rem); border:1px solid var(--rui-border); background:white; border-radius:0.5rem; box-sizing:border-box; }
 .mc-review-captures { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); }
 .mc-review-captures figure { margin:0; }
