@@ -50,14 +50,14 @@ your `mission-control` command.
 Download the repository at the tag, and copy the kit to `extension/kit`. In a POSIX shell (Linux, macOS):
 
 ```shell norun stand-in=kit-typescript:extension/kit
-git clone --depth 1 --branch "v0.15.0" https://github.com/moonrockz/mission-control.git mission-control-src
+git clone --depth 1 --branch "v0.16.0" https://github.com/moonrockz/mission-control.git mission-control-src
 cp -R mission-control-src/kits/typescript/kit extension/kit
 ```
 
 In PowerShell (Windows):
 
 ```powershell norun
-git clone --depth 1 --branch "v0.15.0" https://github.com/moonrockz/mission-control.git mission-control-src
+git clone --depth 1 --branch "v0.16.0" https://github.com/moonrockz/mission-control.git mission-control-src
 Copy-Item -Recurse mission-control-src/kits/typescript/kit extension/kit
 ```
 

@@ -1,6 +1,6 @@
 name = "moonrockz/openspec-ext"
 
-version = "0.15.0"
+version = "0.16.0"
 
 description = "Portable OpenSpec extensions, HTML designs and repository setup"
 
@@ -13,7 +13,7 @@ readme = "README.md"
 preferred_target = "wasm"
 
 import {
-  "moonrockz/mission-control-contracts@0.15.0",
+  "moonrockz/mission-control-contracts@0.16.0",
   "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",
   "moonbitlang/x@0.5.8",
