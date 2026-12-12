@@ -410,7 +410,7 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
       fail("expected 200 list reply")
     }
     let list_reply : @app.ToolListReply = @json.from_json(list_json)
-    assert_eq(list_reply.tools.length(), 22)
+    assert_eq(list_reply.tools.length(), 30)
 
     let ws_before = snapshot_tree(docs)
     let inst_before_non_bookkeeping = snapshot_tree(running.folder.path())
@@ -422,14 +422,25 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
         "app_info" | "list_projects" | "list_profiles" => {}
         "list_workspaces" | "list_runs" =>
           { "project": Json::string(added.project.id.to_string()) }
+        "show_live_run" | "list_run_audit" =>
+          {
+            "project": Json::string(added.project.id.to_string()),
+            "run_id": "lr-nonexistent",
+          }
         "list_products"
         | "list_workspace_sources"
         | "list_workspace_intent"
+        | "intent_sync_status"
         | "list_workspace_dictionary"
         | "list_workspace_knowledge"
         | "evaluate_workspace_sdlc"
+        | "list_workflows"
+        | "validate_workflows"
+        | "inspect_effective_workflow"
         | "list_workspace_comments"
         | "list_workspace_problems" => {}
+        "plan_intent_reconcile" => { "product_intent": "nonexistent" }
+        "show_workflow" => { "name": "standard-flow" }
         "preview_product_draft" =>
           {
             "mode": {
@@ -464,8 +475,10 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
         is JsonReply(status~, body~) else {
         fail("expected JsonReply for \{summary.id}")
       }
-      if summary.id == "read_agent_session" {
-        // Nonexistent session returns structured Refusal (422), still read-only.
+      if summary.id == "read_agent_session" ||
+        summary.id == "show_live_run" ||
+        summary.id == "list_run_audit" {
+        // Nonexistent session/run returns structured Refusal (422), still read-only.
         assert_eq(status, 422)
       } else {
         assert_eq(
