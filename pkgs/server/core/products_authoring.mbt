@@ -693,8 +693,99 @@ pub fn charter_draft_to_spec(
 }
 
 ///|
+fn resolve_workspace_relative_requirement_ref(
+  bundle_label : String,
+  source_doc_path : String,
+  raw_ref : String,
+) -> Result[String, String] {
+  let trimmed = raw_ref.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("Referenced file path cannot be empty.")
+  }
+  if trimmed.contains("\\") {
+    return Err(
+      "Refused path '\{raw_ref}': backslashes are not allowed in OKF path references.",
+    )
+  }
+  let norm_src = match normalize_product_bundle_doc_path(source_doc_path) {
+    Ok(v) => v
+    Err(msg) => return Err(msg)
+  }
+  let src_ws = match join_bundle_and_doc_rel(bundle_label, norm_src) {
+    Ok(v) => v.as_str()
+    Err(msg) => return Err(msg)
+  }
+  let dir_parts : Array[String] = match src_ws.rev_find("/") {
+    Some(idx) => src_ws[:idx].split("/").map(s => s.to_owned()).collect()
+    None => []
+  }
+  for seg in trimmed.split("/") {
+    if seg.is_empty() || seg == "." {
+      continue
+    } else if seg == ".." {
+      if dir_parts.is_empty() {
+        return Err("Referenced path '\{raw_ref}' escapes the workspace root.")
+      }
+      ignore(dir_parts.pop())
+    } else {
+      dir_parts.push(seg.to_owned())
+    }
+  }
+  let target_ws = dir_parts.join("/")
+  match parse_product_authoring_rel_path(target_ws) {
+    Ok(_) => Ok(trimmed)
+    Err(msg) => Err(msg)
+  }
+}
+
+///|
+fn resolve_bundle_root_file_ref(
+  bundle_label : String,
+  raw_ref : String,
+) -> Result[(String, AuthoringRelPath), String] {
+  let trimmed = raw_ref.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err("Referenced file path cannot be empty.")
+  }
+  if trimmed.contains("\\") {
+    return Err(
+      "Refused path '\{raw_ref}': backslashes are not allowed in OKF path references.",
+    )
+  }
+  let stripped = if trimmed.has_prefix("/") {
+    trimmed[1:].to_owned()
+  } else {
+    trimmed
+  }
+  let dir_parts : Array[String] = []
+  for seg in stripped.split("/") {
+    if seg.is_empty() || seg == "." {
+      continue
+    } else if seg == ".." {
+      if dir_parts.is_empty() {
+        return Err(
+          "Referenced path '\{raw_ref}' escapes the target OKF bundle.",
+        )
+      }
+      ignore(dir_parts.pop())
+    } else {
+      dir_parts.push(seg.to_owned())
+    }
+  }
+  let norm_doc = match normalize_product_bundle_doc_path(dir_parts.join("/")) {
+    Ok(v) => v
+    Err(msg) => return Err(msg)
+  }
+  let ws_rel = match join_bundle_and_doc_rel(bundle_label, norm_doc) {
+    Ok(v) => v
+    Err(msg) => return Err(msg)
+  }
+  Ok((norm_doc, ws_rel))
+}
+
+///|
 /// Maps a list of `@app.RequirementDraft` entries to normalized portable
-/// bundle-relative paths.
+/// bundle-relative (or cross-bundle workspace-confined relative) paths.
 pub fn requirements_draft_to_paths(
   bundle_label : String,
   source_doc_path : String,
@@ -702,13 +793,52 @@ pub fn requirements_draft_to_paths(
 ) -> Result[ReadOnlyArray[String], String] {
   let out : Array[String] = []
   for r in reqs {
-    let raw_path = match r {
-      LinkExisting(path~) => path
-      ScaffoldNew(path~, ..) => path
+    let resolved_ref = match r {
+      LinkExisting(bundle_label=Some(raw_target_bundle), path~) => {
+        let target_bundle = raw_target_bundle.trim().to_owned()
+        if target_bundle.is_empty() || target_bundle == bundle_label {
+          match resolve_bundle_file_ref(bundle_label, source_doc_path, path) {
+            Ok((norm_doc, _)) => norm_doc
+            Err(msg) => return Err(msg)
+          }
+        } else {
+          let norm_target_doc = match
+            resolve_bundle_root_file_ref(target_bundle, path) {
+            Ok((d, _)) => d
+            Err(msg) => return Err(msg)
+          }
+          @product.compute_portable_ref(
+            source_bundle=bundle_label,
+            source_doc_path~,
+            target_bundle~,
+            target_doc_path=norm_target_doc,
+          )
+        }
+      }
+      LinkExisting(bundle_label=None, path~) =>
+        match resolve_bundle_file_ref(bundle_label, source_doc_path, path) {
+          Ok((norm_doc, _)) => norm_doc
+          Err(bundle_err) =>
+            if path.trim().to_owned().has_prefix("..") {
+              match
+                resolve_workspace_relative_requirement_ref(
+                  bundle_label, source_doc_path, path,
+                ) {
+                Ok(rel_ref) => rel_ref
+                Err(msg) => return Err(msg)
+              }
+            } else {
+              return Err(bundle_err)
+            }
+        }
+      ScaffoldNew(path~, ..) =>
+        match resolve_bundle_file_ref(bundle_label, source_doc_path, path) {
+          Ok((norm_doc, _)) => norm_doc
+          Err(msg) => return Err(msg)
+        }
     }
-    match resolve_bundle_file_ref(bundle_label, source_doc_path, raw_path) {
-      Ok((norm_doc, _)) => if !out.contains(norm_doc) { out.push(norm_doc) }
-      Err(msg) => return Err(msg)
+    if !out.contains(resolved_ref) {
+      out.push(resolved_ref)
     }
   }
   Ok(ReadOnlyArray::from_array(out))

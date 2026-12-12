@@ -594,28 +594,111 @@ fn parse_atx_heading_line(raw_line : String) -> (Int32, String)? {
 }
 
 ///|
-/// Replaces the body of the first ATX Markdown heading section matching
-/// `heading` at `level` outside CommonMark fenced code blocks, or appends the
-/// section at the end of the body when absent. Keeps frontmatter, detected line
-/// endings (LF or CRLF), and every byte outside that section unchanged.
-pub fn upsert_section(
-  text : String,
+fn parse_setext_underline(raw_line : String) -> Int32? {
+  let chars = raw_line.to_array()
+  let n = chars.length()
+  let mut i = 0
+  while i < n && i < 4 && chars[i] == ' ' {
+    i += 1
+  }
+  if i >= 4 || i >= n {
+    return None
+  }
+  let marker = chars[i]
+  if marker != '=' && marker != '-' {
+    return None
+  }
+  let mut count = 0
+  while i < n && chars[i] == marker {
+    count += 1
+    i += 1
+  }
+  if count == 0 {
+    return None
+  }
+  while i < n {
+    if chars[i] != ' ' && chars[i] != '\t' {
+      return None
+    }
+    i += 1
+  }
+  if marker == '=' {
+    Some(1)
+  } else {
+    Some(2)
+  }
+}
+
+///|
+fn is_setext_paragraph_line(raw_line : String) -> Bool {
+  let chars = raw_line.to_array()
+  let n = chars.length()
+  let mut indent = 0
+  while indent < n && indent < 4 && chars[indent] == ' ' {
+    indent += 1
+  }
+  if indent >= 4 || indent >= n {
+    return false
+  }
+  let trimmed = raw_line[indent:].to_owned()
+  if trimmed.trim(chars=" \t").is_empty() {
+    return false
+  }
+  if parse_atx_heading_line(raw_line) is Some(_) {
+    return false
+  }
+  let first = chars[indent]
+  if first == '>' || first == '`' || first == '~' {
+    return false
+  }
+  if (first == '-' || first == '*' || first == '+') &&
+    (indent + 1 == n || chars[indent + 1] == ' ' || chars[indent + 1] == '\t') {
+    return false
+  }
+  if parse_setext_underline(raw_line) is Some(_) {
+    return false
+  }
+  true
+}
+
+///|
+fn parse_setext_heading_at(
+  lines : Array[TextLine],
+  idx : Int32,
+) -> (Int32, String)? {
+  if idx + 1 >= lines.length() {
+    return None
+  }
+  if !is_setext_paragraph_line(lines[idx].text) {
+    return None
+  }
+  match parse_setext_underline(lines[idx + 1].text) {
+    Some(lv) => Some((lv, lines[idx].text.trim().to_owned()))
+    None => None
+  }
+}
+
+///|
+/// Locates the `[heading_at, section_end)` line span of the first ATX or Setext
+/// heading matching `heading` at `level` outside CommonMark fenced code blocks,
+/// terminating before the next ATX or Setext heading with `level <= target`.
+fn find_section_range(
+  lines : Array[TextLine],
+  body_start : Int32,
   heading : SectionName,
   level : HeadingLevel,
-  body : String,
-) -> EditResult raise EditError {
-  let loc = locate(text)
-  let lines = loc.lines.copy()
+) -> (Int32, Int32) {
   let target_level = level.value()
   let target_key = normalize_section_heading_key(heading.to_string())
-  let body_start = if loc.open < 0 { 0 } else { loc.close + 1 }
   let mut fence : (Char, Int32)? = None
   let mut heading_at = -1
   let mut section_end = lines.length()
-  for i in body_start..<lines.length() {
+  let mut i = body_start
+  while i < lines.length() {
     let (next_fence, in_fence) = update_commonmark_fence(fence, lines[i].text)
     fence = next_fence
     if in_fence {
+      i += 1
       continue
     }
     match parse_atx_heading_line(lines[i].text) {
@@ -629,9 +712,54 @@ pub fn upsert_section(
           section_end = i
           break
         }
-      None => ()
+      None =>
+        match parse_setext_heading_at(lines, i) {
+          Some((lv, title)) => {
+            let mut start = i
+            while start > body_start &&
+                  (heading_at < 0 || start > heading_at + 1) &&
+                  is_setext_paragraph_line(lines[start - 1].text) {
+              start -= 1
+            }
+            if heading_at < 0 {
+              if lv == target_level &&
+                normalize_section_heading_key(title) == target_key {
+                heading_at = start
+              }
+            } else if lv <= target_level {
+              section_end = start
+              break
+            }
+            // Advance past the Setext underline so it is not re-inspected.
+            i += 2
+            continue
+          }
+          None => ()
+        }
     }
+    i += 1
   }
+  (heading_at, section_end)
+}
+
+///|
+/// Replaces the body of the first ATX or Setext Markdown heading section
+/// matching `heading` at `level` outside CommonMark fenced code blocks, or
+/// appends the section at the end of the body when absent. Keeps frontmatter,
+/// detected line endings (LF or CRLF), and every byte outside that section
+/// unchanged.
+pub fn upsert_section(
+  text : String,
+  heading : SectionName,
+  level : HeadingLevel,
+  body : String,
+) -> EditResult raise EditError {
+  let loc = locate(text)
+  let lines = loc.lines.copy()
+  let body_start = if loc.open < 0 { 0 } else { loc.close + 1 }
+  let (heading_at, section_end) = find_section_range(
+    lines, body_start, heading, level,
+  )
   let normalized_body = body
     .replace_all(old="\r\n", new="\n")
     .replace_all(old="\r", new="\n")
@@ -675,6 +803,42 @@ pub fn upsert_section(
     out.push(line("", Some(loc.ending)))
     for bl in body_content_lines {
       out.push(line(bl, Some(loc.ending)))
+    }
+  }
+  result_of(text, join_lines(out))
+}
+
+///|
+/// Removes the first ATX or Setext Markdown heading section matching `heading`
+/// at `level` outside CommonMark fenced code blocks, preserving frontmatter,
+/// detected line endings (LF or CRLF), and all neighboring ATX and Setext
+/// sections. Returns `changed: false` when no matching section exists.
+pub fn remove_section(
+  text : String,
+  heading : SectionName,
+  level : HeadingLevel,
+) -> EditResult raise EditError {
+  let loc = locate(text)
+  let lines = loc.lines.copy()
+  let body_start = if loc.open < 0 { 0 } else { loc.close + 1 }
+  let (heading_at, section_end) = find_section_range(
+    lines, body_start, heading, level,
+  )
+  if heading_at < 0 {
+    return result_of(text, text)
+  }
+  let out = lines[:heading_at].to_owned()
+  let has_following = section_end < lines.length()
+  if has_following {
+    for l in lines[section_end:] {
+      out.push(l)
+    }
+  } else {
+    // Trim blank separator lines that only preceded the removed trailing section,
+    // without touching frontmatter lines.
+    while out.length() > body_start &&
+          out[out.length() - 1].text.trim(chars=" \t").is_empty() {
+      ignore(out.pop())
     }
   }
   result_of(text, join_lines(out))

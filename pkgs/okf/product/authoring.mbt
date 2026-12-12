@@ -633,6 +633,16 @@ pub fn patch_product_document(
       }
       res.text
     }
+    Clear => {
+      let section = @edit.SectionName("Charter") catch {
+        err => raise EditFailed(err)
+      }
+      let level = @edit.HeadingLevel(2) catch { err => raise EditFailed(err) }
+      let res = @edit.remove_section(after_fm.text, section, level) catch {
+        err => raise EditFailed(err)
+      }
+      res.text
+    }
     _ => after_fm.text
   }
   { text: final_text, changed: final_text != text, }

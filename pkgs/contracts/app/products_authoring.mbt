@@ -596,7 +596,7 @@ pub impl @json.FromJson for CharterDraft with fn from_json(json, path) {
 /// Requirements document link or scaffold entry in a product draft.
 #derive(Eq, Debug)
 pub(all) enum RequirementDraft {
-  LinkExisting(path~ : String)
+  LinkExisting(bundle_label~ : String?, path~ : String)
   ScaffoldNew(
     title~ : String,
     path~ : String,
@@ -609,10 +609,13 @@ pub(all) enum RequirementDraft {
 ///|
 pub impl ToJson for RequirementDraft with fn to_json(self) {
   match self {
-    LinkExisting(path~) =>
-      Json::object({
-        "LinkExisting": Json::object({ "path": Json::string(path) }),
-      })
+    LinkExisting(bundle_label~, path~) => {
+      let obj : Map[String, Json] = { "path": Json::string(path) }
+      if bundle_label is Some(b) {
+        obj["bundle_label"] = Json::string(b)
+      }
+      Json::object({ "LinkExisting": Json::object(obj) })
+    }
     ScaffoldNew(title~, path~, version~, date~, status~) => {
       let obj : Map[String, Json] = {
         "title": Json::string(title),
@@ -639,7 +642,11 @@ pub impl @json.FromJson for RequirementDraft with fn from_json(json, path) {
   }
   let (name, payload, at) = single_case(cases, path, "RequirementDraft")
   match name {
-    "LinkExisting" => LinkExisting(path=required_field(payload, at, "path"))
+    "LinkExisting" =>
+      LinkExisting(
+        bundle_label=optional_field(payload, at, "bundle_label"),
+        path=required_field(payload, at, "path"),
+      )
     "ScaffoldNew" =>
       ScaffoldNew(
         title=required_field(payload, at, "title"),
