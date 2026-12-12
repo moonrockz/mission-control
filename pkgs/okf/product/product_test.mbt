@@ -497,3 +497,34 @@ test "archived vocabulary, exclusion from active rules and containment, and inva
   assert_eq(ch.who_it_serves, Some("Clients."))
   assert_eq(ch.what_it_does_not_do, Some("No batch billing."))
 }
+
+///|
+test "patch_product_document with Clear charter removes inline ## Charter and preserves neighbors" {
+  let src = "---\ntype: Product\ntitle: Billing\ncharter: /old-charter.md\n---\n\n# Billing\n\n## Charter\n\nOwns invoicing.\n\n### Why it exists\n\nCollect revenue.\n\n## Architecture\n\nEvent-driven.\n"
+  let patch = { ..@product.ProductDocPatch::empty(), charter: Clear, }
+  let res = @product.patch_product_document(src, patch)
+  assert_true(res.changed)
+  assert_false(res.text.contains("charter:"))
+  assert_false(res.text.contains("## Charter"))
+  assert_false(res.text.contains("Owns invoicing."))
+  assert_true(res.text.contains("## Architecture"))
+  assert_true(res.text.contains("Event-driven."))
+  let (knowledge, _) = validate_with_product([
+    ("billing/index.md", root_index("Billing")),
+    ("billing/product.md", res.text),
+  ])
+  let bundle = knowledge.bundles()[0]
+  let doc = bundle.document(@okf.BundlePath("/product.md")).unwrap()
+  assert_true(@product.extract_inline_charter(doc) is None)
+  let resolved = @product.resolve_charter(knowledge, bundle, doc)
+  assert_true(resolved is Missing)
+
+  // Clearing ## Charter preserves a neighboring Setext-headed section byte-identically.
+  let setext_src = "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\n## Charter\n\nOwns invoicing.\n\nArchitecture\n------------\n\nEvent-driven.\n"
+  let setext_res = @product.patch_product_document(setext_src, patch)
+  assert_true(setext_res.changed)
+  assert_eq(
+    setext_res.text,
+    "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\nArchitecture\n------------\n\nEvent-driven.\n",
+  )
+}

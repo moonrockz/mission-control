@@ -232,6 +232,10 @@ let requirement_draft_schema : ParamSchema = param_union(
       name="LinkExisting",
       description="Link an existing requirements document.",
       payload=param_object("Existing requirements document path.", [
+        ParamField::optional(
+          "bundle_label",
+          param_string("Optional target bundle label for cross-bundle links."),
+        ),
         ParamField::required("path", param_string("Document path.")),
       ]),
     ),

@@ -572,3 +572,82 @@ test "recycle bin permanent delete requires two-step confirmation" {
     }),
   )
 }
+
+///|
+test "editing requirements in studio preserves cross-bundle requirement bundle_label" {
+  let view = connected_view()
+  let w1 = test_ws(1, "/code/research", "main")
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(try! @app.WorkspaceSet([w1], default_id=w1.id)),
+    ),
+  )
+  view.send(ActionChosen(SelectStripItem(Products)))
+  let prod_a : @app.DeclaredProduct = {
+    ..test_product("Billing", "kb/a", "/product.md"),
+    requirements: [
+      {
+        title: "Shared Security",
+        bundle_label: "kb/b",
+        document_path: "/req.md",
+        version: Some("1.0.0"),
+        date: None,
+        status: Some("accepted"),
+      },
+    ],
+  }
+  view.send(
+    ProductsListed(
+      w1.id,
+      Available(
+        empty_report(w1.id, products=[prod_a], writable_bundles=["kb/a", "kb/b"]),
+      ),
+    ),
+  )
+  view.send(
+    ProductsAction(
+      StartEditProduct(
+        bundle_label="kb/a",
+        document_path="/product.md",
+        focus_charter=false,
+      ),
+    ),
+  )
+  view.send(ProductsAction(AddDraftRequirement(is_scaffold=false)))
+  guard view.model.products_authoring.draft is Some(draft0) else {
+    fail("expected edit draft")
+  }
+  assert_eq(draft0.requirements.length(), 2)
+  assert_eq(draft0.requirements[0].bundle_label, Some("kb/b"))
+  assert_eq(draft0.requirements[0].path, "/req.md")
+  view.send(
+    ProductsAction(
+      UpdateDraftRequirement(1, {
+        ..draft0.requirements[1],
+        path: "/requirements/local.md",
+      }),
+    ),
+  )
+  guard view.model.products_authoring.draft is Some(draft1) else {
+    fail("expected updated draft")
+  }
+  match draft1.to_save_mode() {
+    Update(patch) =>
+      assert_eq(
+        patch.requirements,
+        @app.FieldPatchDto::Set([
+          @app.RequirementDraft::LinkExisting(
+            bundle_label=Some("kb/b"),
+            path="/req.md",
+          ),
+          @app.RequirementDraft::LinkExisting(
+            bundle_label=None,
+            path="/requirements/local.md",
+          ),
+        ]),
+      )
+    _ => fail("expected Update save mode")
+  }
+}

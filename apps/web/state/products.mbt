@@ -149,6 +149,7 @@ pub extend DraftCharterMode with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) struct DraftRequirementRow {
   is_scaffold : Bool
+  bundle_label : String?
   path : String
   title : String
   version : String
@@ -783,6 +784,7 @@ fn requirement_rows_from_docs(
     .iter()
     .map(doc => {
       is_scaffold: false,
+      bundle_label: Some(doc.bundle_label),
       path: doc.document_path,
       title: doc.title,
       version: doc.version.unwrap_or(""),
@@ -1251,7 +1253,7 @@ fn draft_requirement_list(
         ),
       )
     } else {
-      out.push(LinkExisting(path=trimmed_path))
+      out.push(LinkExisting(bundle_label=row.bundle_label, path=trimmed_path))
     }
   }
   ReadOnlyArray::from_array(out)
@@ -2356,6 +2358,7 @@ fn step_products_msg(
       let arr = draft.requirements.iter().collect()
       arr.push({
         is_scaffold,
+        bundle_label: None,
         path: if is_scaffold {
           "/requirements/v1.md"
         } else {

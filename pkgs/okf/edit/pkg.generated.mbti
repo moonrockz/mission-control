@@ -27,6 +27,8 @@ pub fn refresh_index_entry(String, String, String) -> EditResult raise EditError
 
 pub fn remove_key(String, @okf.FieldKey) -> EditResult raise EditError
 
+pub fn remove_section(String, SectionName, HeadingLevel) -> EditResult raise EditError
+
 pub fn replace_region(String, String, String) -> EditResult raise EditError
 
 pub fn set_key(String, @okf.FieldKey, String) -> EditResult raise EditError

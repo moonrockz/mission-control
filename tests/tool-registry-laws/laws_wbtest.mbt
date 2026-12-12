@@ -158,7 +158,10 @@ fn make_charter_draft(d : Dice) -> @app.CharterDraft {
 ///|
 fn make_requirement_draft(d : Dice) -> @app.RequirementDraft {
   if d.bool() {
-    LinkExisting(path="/products/payments/requirements.md")
+    LinkExisting(
+      bundle_label=d.opt_str(),
+      path="/products/payments/requirements.md",
+    )
   } else {
     ScaffoldNew(
       title="Requirements v1",
