@@ -38,8 +38,39 @@ test "the help aliases parse as the help rows of their level" {
   for word in ["help", ..@commands.help_aliases] {
     assert_true(parse([word]) is Help)
     assert_true(parse(["openspec", word]) is Help)
+    @expect.expect(parse(["standards", word]) is Help).to_be_true()
     assert_true(parse(["factory", word]) is FactoryHelp)
     assert_true(parse(["port", word]) is PortHelp)
+  }
+}
+
+///|
+test "standards updates require a selection and an install can be offline" {
+  @expect.expect_all(e => {
+    e
+    .expect(parse(["standards", "install"]) is Standards(Install(None), _))
+    .to_be_true()
+    e
+    .expect(
+      parse(["standards", "update", "repo", "--selection", "source"])
+      is Standards(Update(_), _),
+    )
+    .to_be_true()
+    e
+    .expect(usage().contains("standards update --selection DIR [REPOSITORY]"))
+    .to_be_true()
+  })
+  for
+    args in [
+      ["update"],
+      ["install", "--selection"],
+      ["install", "--selection", "--help"],
+      ["update", "--selection", "a", "--selection", "b"],
+      ["check", "--selection", "a"],
+      ["inspect"],
+      ["install", "a", "b"],
+    ] {
+    @expect.expect(usage_error(["standards", ..args]).is_empty()).to_be_false()
   }
 }
 

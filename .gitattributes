@@ -31,3 +31,6 @@ tests/bundle-fixtures/** text eol=lf
 # `mise run tools:bundles` makes these files, and `mise run validate` compares them byte for byte.
 apps/openspec-ext/internal/moonrockz_design/content.generated.mbt text eol=lf linguist-generated -whitespace
 apps/tools/factory_bundle/content.generated.mbt text eol=lf linguist-generated -whitespace
+
+# Directory standards retain the exact bytes approved by the consumer.
+standards/** -text

@@ -36,7 +36,8 @@ fn is_help(row : CommandRow) -> Bool {
 pub fn usage() -> String {
   let entries = []
   for row in table() {
-    if row.section is (Main | OpenSpec | FactoryBundle | FactoryCheck | Port) &&
+    if row.section
+      is (Main | OpenSpec | Standards | FactoryBundle | FactoryCheck | Port) &&
       !is_help(row) {
       entries.push((synopsis(row, 0), row.summary))
     }

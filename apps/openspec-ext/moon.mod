@@ -13,6 +13,7 @@ readme = "README.md"
 preferred_target = "wasm"
 
 import {
+  "moonrockz/expect@0.7.0",
   "moonrockz/mission-control-contracts@0.16.0",
   "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",

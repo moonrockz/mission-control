@@ -2749,6 +2749,7 @@ pub fn ReadLimit::ReadLimit(Int32) -> Self raise ReadLimitError
 pub fn ReadLimit::bytes(Self) -> Int32
 pub fn ReadLimit::dictionary() -> Self
 pub fn ReadLimit::standard() -> Self
+pub fn ReadLimit::strict_utf8(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReadyGateCheck {

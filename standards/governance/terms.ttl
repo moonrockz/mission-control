@@ -1,0 +1,30 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix governance: <https://moonrockz.org/standards/governance#> .
+
+governance:capability a skos:Concept ;
+    skos:definition "In the product catalog, an outcome that a person or system can achieve with a product. One or more components can provide it, and several products can share it."@en ;
+    skos:prefLabel "Capability"@en .
+
+governance:independence-assurance-level a skos:Concept ;
+    skos:definition "A configurable minimum set of evidence requirements for establishing that a review or approval is independent of the work it assesses."@en ;
+    skos:prefLabel "Independence assurance level"@en .
+
+governance:participation-rule a skos:Concept ;
+    skos:definition "A policy that specifies which responses and how many distinct participants an activity requires."@en ;
+    skos:prefLabel "Participation rule"@en .
+
+governance:raci-assignment a skos:Concept ;
+    skos:definition "A relationship that identifies a person, team, organizational role or AI agent as Responsible, Accountable, Consulted or Informed for a specific activity within a defined scope."@en ;
+    skos:prefLabel "RACI assignment"@en .
+
+governance:reviewer a skos:Concept ;
+    skos:definition "A person or agent asked to examine a particular artifact at a stage or step of a workflow. The assignment determines what response is requested. Review alone carries no authority to approve."@en ;
+    skos:prefLabel "Reviewer"@en .
+
+governance:risk-classification a skos:Concept ;
+    skos:definition "A category assigned to a product, component, capability or workflow activity under a named scheme, based on the potential consequences of a change or decision. Policy uses the category to determine the minimum review assurance."@en ;
+    skos:prefLabel "Risk classification"@en .
+
+governance:separation-of-duties a skos:Concept ;
+    skos:definition "A policy that requires different actors to perform specified activities for the same work, such as writing an artifact and independently reviewing it."@en ;
+    skos:prefLabel "Separation of duties"@en .

@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tests/standards-support"
+
+import {
+  "moonrockz/mission-control-contracts/standards",
+}
+
+// Values
+pub fn example(String) -> Example raise
+
+pub let local_terms : String
+
+pub let reviewer : String
+
+pub let vocabulary : String
+
+// Errors
+
+// Types and methods
+pub(all) struct Example {
+  selection : String
+  graph : @standards.Graph
+  snapshot : @standards.Snapshot
+}
+
+// Type aliases
+
+// Traits

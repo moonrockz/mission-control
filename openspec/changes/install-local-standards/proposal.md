@@ -26,4 +26,4 @@ A Scala team and a MoonBit team need the same definitions for review. Each team 
 
 ## Impact
 
-The published modules are `moonrockz/mission-control-contracts` for the shared format, `moonrockz/mission-control-server` for the dictionary and `moonrockz/mission-control-cli` for dictionary commands through the server. The separately released `moonrockz/mission-control-tools` command installs the files. A consumer needs no MoonBit tools to use a released binary.
+The published modules are `moonrockz/mission-control-contracts` for the shared format, `moonrockz/openspec-ext` for host file operations, `moonrockz/mission-control-server` for the dictionary and `moonrockz/mission-control-cli` for dictionary commands through the server. The separately released `moonrockz/mission-control-tools` command installs the files. A consumer needs no MoonBit tools to use a released binary.

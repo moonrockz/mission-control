@@ -276,13 +276,13 @@ pub fn lock_text(target : LockTarget, tool : Tool) -> String {
   let selection = target.selection
   let hashes : Map[String, Json] = Map([])
   for file in bundle.files {
-    hashes.set(file.path.text, Json::string(Digest::of(file.content).value))
+    hashes.set(file.path.text(), Json::string(Digest::of(file.content).text()))
   }
   let fields : Map[String, Json] = Map([])
   fields.set("format", Json::number(layout.format.to_double()))
   fields.set(layout.name_key.text(), Json::string(bundle.name.text()))
-  fields.set("tool", Json::string(tool.module_name))
-  fields.set("version", Json::string(tool.version.to_string()))
+  fields.set("tool", Json::string(tool.module_name()))
+  fields.set("version", Json::string(tool.version().to_string()))
   if layout.selection is Some(_) {
     let chosen : Map[String, Json] = Map([])
     for entry in selection.entries {

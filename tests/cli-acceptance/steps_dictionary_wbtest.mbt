@@ -28,6 +28,17 @@ fn configure_dictionary_steps(
   world : DictionaryWorld,
   setup : @moonspec.Setup,
 ) -> Unit {
+  setup.given0("the locked team vocabulary", () => {
+    let fixture = @sample.example("1.0.0")
+    world.add(PutFolder(".mission-control/dictionary"))
+    world.add(
+      PutFile(".mission-control/standards.lock.json", fixture.graph.encode()),
+    )
+    for file in fixture.snapshot.files {
+      let path = ".mission-control/standards/\{fixture.snapshot.digest.text()}/\{file.path.text()}"
+      world.add(PutFile(path, @utf8.decode(file.bytes)))
+    }
+  })
   setup.given2("the dictionary file {string}:", (
     file : String,
     doc : @moonspec.DocString,

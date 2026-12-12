@@ -204,6 +204,70 @@ fn require_report(ws : WorkspaceFixture) -> @app.ProductsReport raise {
 
 ///|
 impl @moonspec.World for ProductsWorld with fn configure(self, setup) {
+  setup.given0("a shared vocabulary and a local mapping", () => {
+    self.step(async fn(ws) {
+      write_text(
+        ws.root,
+        ".mission-control/dictionary/local.ttl",
+        @sample.local_terms,
+      )
+      install_vocabulary(ws, "1.0.0")
+      check_mapping(ws, "1.0.0")
+    })
+  })
+  setup.when0("a new release changes only the guide", () => {
+    self.step(async fn(ws) { install_vocabulary(ws, "1.0.1") })
+  })
+  setup.then0("the mapping keeps the same identifier and both origins", () => {
+    self.step(async fn(ws) { check_mapping(ws, "1.0.1") })
+  })
+  setup.when1("the consumer changes the installed {string}", (part : String) => {
+    self.step(async fn(ws) {
+      let sample = @sample.example("1.0.0")
+      let rel = ".mission-control/standards/\{sample.snapshot.digest.text()}/terms.ttl"
+      match part {
+        "vocabulary" => write_text(ws.root, rel, "# changed")
+        "UTF-8 bytes" => {
+          let path = ws.root.join_tree(@app.TreePath(rel))
+          let start = @sample.vocabulary.replace(old="�", new="")
+          @fs.write_file(path.to_string(), @utf8.encode(start) + b"\xff")
+        }
+        "release" =>
+          write_text(
+            ws.root,
+            ".mission-control/standards.lock.json",
+            sample.graph.encode().replace_all(old="1.0.0", new="2.0.0"),
+          )
+        _ => fail("unknown part: \{part}")
+      }
+      let repo = @extension.RepositoryPath(ws.root.to_string())
+      let refused = try {
+        ignore(@host.standards(repo, Check))
+        false
+      } catch {
+        _ => true
+      }
+      @expect.expect(refused).to_be_true()
+    })
+  })
+  setup.then1("the server reports {string} and keeps only the local reviewer", (
+    problem : String,
+  ) => {
+    self.step(async fn(ws) {
+      let dict = inspect_dictionary_on(ws)
+      @expect.expect_all(e => {
+        e
+        .expect(dict.problems.iter().any(p => p.contains(problem)))
+        .to_be_true()
+        e
+        .expect(dict.concepts.iter().any(t => t.iri == @sample.reviewer))
+        .to_be_false()
+        e
+        .expect(dict.concepts.iter().any(t => t.iri == "urn:local:reviewer"))
+        .to_be_true()
+      })
+    })
+  })
   setup.before_test_case(ctx => {
     let name = ctx.scenario().scenario_name
     self.next_step = 0

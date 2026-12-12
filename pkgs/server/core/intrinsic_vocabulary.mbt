@@ -29,6 +29,16 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Resource" ;
   #|  rdfs:comment "A documented resource managed inside a Mission Control workspace." .
   #|
+  #|mc:SourceCode a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Source code" ;
+  #|  rdfs:comment "Program text identified by its source, path and revision." .
+  #|
+  #|mc:Capability a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Product capability" ;
+  #|  rdfs:comment "An outcome that a person or system can achieve with a product." .
+  #|
   #|mc:KnowledgeBundle a rdfs:Class ;
   #|  rdfs:subClassOf mc:Resource ;
   #|  rdfs:label "Knowledge Bundle" ;
