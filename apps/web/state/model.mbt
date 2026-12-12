@@ -2388,6 +2388,8 @@ pub(all) enum Msg {
   AgentFollowUpPromptTyped(String)
   /// Submits a follow-up turn to `session_id`.
   AgentTurnSubmitted(String)
+  /// Retries a failed or interrupted turn's prompt as a new follow-up turn in `session_id`.
+  AgentTurnRetryRequested(session_id~ : String, turn_id~ : String)
   /// `send_agent_turn` succeeded for `client_request_id`.
   AgentTurnSucceeded(String, @app.SendAgentTurnReply)
   /// `send_agent_turn` failed for `client_request_id` with typed failure cause.
@@ -8359,7 +8361,17 @@ fn step_alone(
       ({ ..model, agents: { ..model.agents, follow_up_prompt: prompt, }, }, [])
     }
     AgentTurnSubmitted(sid) => model.submit_agent_turn(sid)
+    AgentTurnRetryRequested(session_id~, turn_id~) =>
+      model.retry_agent_turn(session_id, turn_id)
     AgentTurnSucceeded(req_id, reply) => {
+      let should_clear_follow_up = match model.agents.submit {
+        Submitting(op=TurnOp(request~, ..))
+        | PendingReconciliation(op=TurnOp(request~, ..))
+        | ReconciledMissing(op=TurnOp(request~, ..), ..) if request.client_request_id ==
+          Some(req_id) =>
+          model.agents.follow_up_prompt.trim().to_owned() == request.prompt
+        _ => false
+      }
       let cleared_submit = match model.agents.submit {
         Submitting(op~)
         | PendingReconciliation(op~)
@@ -8370,7 +8382,11 @@ fn step_alone(
       let base_agents : AgentsState = {
         ..model.agents,
         submit: cleared_submit,
-        follow_up_prompt: "",
+        follow_up_prompt: if should_clear_follow_up {
+          ""
+        } else {
+          model.agents.follow_up_prompt
+        },
         notice: None,
       }
       let (syncing, gen) = base_agents.begin_session_read(reply.session_id)

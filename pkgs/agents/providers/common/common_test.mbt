@@ -45,6 +45,61 @@ test "build_child_env enforces explicit allowlist and strips MISSION_CONTROL sec
 }
 
 ///|
+test "build_child_env passes OS account identifiers per platform for credential stores" {
+  let parent : Map[String, String] = {
+    "USER": "damian",
+    "LOGNAME": "damian",
+    "user": "lowercase-non-os-secret",
+    "logname": "lowercase-logname-secret",
+    "lc_secret": "lowercase-lc-secret",
+    "http_proxy": "http://proxy.local:8080",
+    "USERNAME": "DamianWin",
+    "UNRELATED_SECRET": "do-not-leak",
+    "MISSION_CONTROL_USER": "strip-me",
+    "mission_control_token": "strip-lowercase-secret",
+  }
+  let mac_env = @common.build_child_env(parent, [], MacOs)
+  let linux_env = @common.build_child_env(parent, [], Linux)
+  let win_env = @common.build_child_env(parent, [], Windows)
+  let win_mixed_case = @common.build_child_env(
+    { "Username": "MixedCaseWin", "USER": "unix-user" },
+    [],
+    Windows,
+  )
+  @expect.expect_all(s => {
+    // macOS & Linux: uppercase USER/LOGNAME & standard lowercase http_proxy allowed;
+    // Windows USERNAME and lowercase POSIX lookalikes (`user`, `logname`, `lc_secret`) stripped.
+    s.expect(mac_env.get("USER")).to_equal(Some("damian"))
+    s.expect(mac_env.get("LOGNAME")).to_equal(Some("damian"))
+    s
+    .expect(mac_env.get("http_proxy"))
+    .to_equal(Some("http://proxy.local:8080"))
+    s.expect(mac_env.get("user")).to_equal(None)
+    s.expect(mac_env.get("logname")).to_equal(None)
+    s.expect(mac_env.get("lc_secret")).to_equal(None)
+    s.expect(mac_env.get("USERNAME")).to_equal(None)
+    s.expect(mac_env.get("UNRELATED_SECRET")).to_equal(None)
+    s.expect(mac_env.get("MISSION_CONTROL_USER")).to_equal(None)
+    s.expect(mac_env.get("mission_control_token")).to_equal(None)
+    s.expect(linux_env.get("USER")).to_equal(Some("damian"))
+    s.expect(linux_env.get("LOGNAME")).to_equal(Some("damian"))
+    s.expect(linux_env.get("user")).to_equal(None)
+    s.expect(linux_env.get("logname")).to_equal(None)
+    s.expect(linux_env.get("lc_secret")).to_equal(None)
+    s.expect(linux_env.get("USERNAME")).to_equal(None)
+    // Windows: USERNAME (case-insensitive) allowed; POSIX USER/LOGNAME & MISSION_CONTROL_* stripped.
+    s.expect(win_env.get("USERNAME")).to_equal(Some("DamianWin"))
+    s.expect(win_env.get("USER")).to_equal(None)
+    s.expect(win_env.get("LOGNAME")).to_equal(None)
+    s.expect(win_env.get("UNRELATED_SECRET")).to_equal(None)
+    s.expect(win_env.get("MISSION_CONTROL_USER")).to_equal(None)
+    s.expect(win_env.get("mission_control_token")).to_equal(None)
+    s.expect(win_mixed_case.get("Username")).to_equal(Some("MixedCaseWin"))
+    s.expect(win_mixed_case.get("USER")).to_equal(None)
+  })
+}
+
+///|
 test "validate_extra_args blocks security-sensitive and wire-format flags" {
   let blocked_cases : Array[Array[String]] = [
     ["--permission-mode", "bypassPermissions"],

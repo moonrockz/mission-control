@@ -254,42 +254,84 @@ fn is_baseline_allowed_env_key(key : String, platform : HostPlatform) -> Bool {
   if upper.has_prefix("MISSION_CONTROL_") {
     return false
   }
-  if upper.has_prefix("LC_") {
-    return true
-  }
-  match upper {
-    "PATH"
-    | "HOME"
-    | "TMPDIR"
-    | "TEMP"
-    | "TMP"
-    | "LANG"
-    | "TERM"
-    | "NO_COLOR"
-    | "HTTPS_PROXY"
-    | "HTTP_PROXY"
-    | "NO_PROXY"
-    | "SSL_CERT_FILE"
-    | "SSL_CERT_DIR"
-    | "NODE_EXTRA_CA_CERTS"
-    | "XDG_CONFIG_HOME"
-    | "XDG_CACHE_HOME"
-    | "XDG_DATA_HOME"
-    | "XDG_STATE_HOME"
-    | "ANTHROPIC_API_KEY"
-    | "ANTHROPIC_BASE_URL"
-    | "CLAUDE_CONFIG_DIR"
-    | "OPENAI_API_KEY"
-    | "OPENAI_BASE_URL"
-    | "CODEX_HOME" => true
-    "USERPROFILE"
-    | "APPDATA"
-    | "LOCALAPPDATA"
-    | "SYSTEMROOT"
-    | "COMSPEC"
-    | "PATHEXT"
-    | "WINDIR" => platform is Windows
-    _ => false
+  match platform {
+    Windows => {
+      if upper.has_prefix("LC_") {
+        return true
+      }
+      match upper {
+        "PATH"
+        | "HOME"
+        | "TMPDIR"
+        | "TEMP"
+        | "TMP"
+        | "LANG"
+        | "TERM"
+        | "NO_COLOR"
+        | "HTTPS_PROXY"
+        | "HTTP_PROXY"
+        | "NO_PROXY"
+        | "SSL_CERT_FILE"
+        | "SSL_CERT_DIR"
+        | "NODE_EXTRA_CA_CERTS"
+        | "XDG_CONFIG_HOME"
+        | "XDG_CACHE_HOME"
+        | "XDG_DATA_HOME"
+        | "XDG_STATE_HOME"
+        | "ANTHROPIC_API_KEY"
+        | "ANTHROPIC_BASE_URL"
+        | "CLAUDE_CONFIG_DIR"
+        | "OPENAI_API_KEY"
+        | "OPENAI_BASE_URL"
+        | "CODEX_HOME"
+        | "USERPROFILE"
+        | "USERNAME"
+        | "APPDATA"
+        | "LOCALAPPDATA"
+        | "SYSTEMROOT"
+        | "COMSPEC"
+        | "PATHEXT"
+        | "WINDIR" => true
+        _ => false
+      }
+    }
+    Linux | MacOs => {
+      if key.has_prefix("LC_") {
+        return true
+      }
+      match key {
+        "PATH"
+        | "HOME"
+        | "USER"
+        | "LOGNAME"
+        | "TMPDIR"
+        | "TEMP"
+        | "TMP"
+        | "LANG"
+        | "TERM"
+        | "NO_COLOR"
+        | "HTTPS_PROXY"
+        | "HTTP_PROXY"
+        | "NO_PROXY"
+        | "https_proxy"
+        | "http_proxy"
+        | "no_proxy"
+        | "SSL_CERT_FILE"
+        | "SSL_CERT_DIR"
+        | "NODE_EXTRA_CA_CERTS"
+        | "XDG_CONFIG_HOME"
+        | "XDG_CACHE_HOME"
+        | "XDG_DATA_HOME"
+        | "XDG_STATE_HOME"
+        | "ANTHROPIC_API_KEY"
+        | "ANTHROPIC_BASE_URL"
+        | "CLAUDE_CONFIG_DIR"
+        | "OPENAI_API_KEY"
+        | "OPENAI_BASE_URL"
+        | "CODEX_HOME" => true
+        _ => false
+      }
+    }
   }
 }
 

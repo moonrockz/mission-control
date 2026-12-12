@@ -33,6 +33,7 @@ fn turn_card(
   session_id : String,
   turn : @app.AgentTurnViewDto,
   tools_expanded : Bool,
+  can_retry_turn : Bool,
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
@@ -40,6 +41,11 @@ fn turn_card(
     turn.answer
   } else {
     turn.streamed_text
+  }
+  let duplicate_error_answer = match turn.status {
+    Failed(reason~) | Interrupted(reason~) =>
+      assistant_text.trim() == reason.trim()
+    _ => false
   }
   let has_details = !turn.tool_activities.is_empty() ||
     !turn.reasoning_text.is_empty()
@@ -110,12 +116,34 @@ fn turn_card(
       },
     ])
   }
+  let can_retry = can_retry_turn && !turn.prompt.trim().is_empty()
   let error_block : @html.Html = match turn.status {
     Failed(reason~) | Interrupted(reason~) =>
       @html.div(
         class="mc-agent-alert mc-agent-alert-bad",
         attrs=@html.Attrs::build().role("alert"),
-        reason,
+        [
+          @html.span(reason),
+          @rui.button(
+            variant=Outline,
+            size=Sm,
+            attrs=@ui.enabled_attrs(can_retry).data_set(
+              "agent-retry-turn",
+              turn.turn_id,
+            ),
+            on_click=if can_retry {
+              emit(
+                @state.AgentTurnRetryRequested(
+                  session_id~,
+                  turn_id=turn.turn_id,
+                ),
+              )
+            } else {
+              @cmd.none
+            },
+            [@assets.decorative_icon(Refresh), @html.span("Retry")],
+          ),
+        ],
       )
     _ => @html.nothing
   }
@@ -127,7 +155,7 @@ fn turn_card(
         @html.span(class="mc-agent-turn-prompt", turn.prompt),
         turn_status_badge(turn.status),
       ]),
-      if !assistant_text.is_empty() {
+      if !assistant_text.is_empty() && !duplicate_error_answer {
         let base_ans_attrs = @html.Attrs::build().data_set(
           "turn-answer",
           turn.turn_id,
@@ -172,10 +200,8 @@ fn transcript_view(
   let can_follow_up = summary.status is (Ready | Failed)
   let submit_locked = agents.submit
     is (Submitting(..) | PendingReconciliation(..) | ReconciledMissing(..))
-  let can_send = connected &&
-    can_follow_up &&
-    !submit_locked &&
-    !agents.follow_up_prompt.trim().is_empty()
+  let can_retry_turn = connected && can_follow_up && !submit_locked
+  let can_send = can_retry_turn && !agents.follow_up_prompt.trim().is_empty()
   let sync_banner : @html.Html = match rec.sync {
     Syncing(..) =>
       @html.div(
@@ -298,6 +324,7 @@ fn transcript_view(
           session_id,
           turn,
           rec.expanded_tools.contains(turn.turn_id),
+          can_retry_turn,
           model,
           emit,
         )

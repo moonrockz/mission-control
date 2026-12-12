@@ -2411,16 +2411,13 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
 }
 
 ///|
-/// Freezes and submits a follow-up turn to an existing durable session with
+/// Freezes and dispatches `prompt` as a follow-up turn to `session_id` with
 /// idempotent `client_request_id` tracking.
-fn Model::submit_agent_turn(
+fn Model::dispatch_agent_turn(
   self : Model,
   session_id : String,
+  prompt : String,
 ) -> (Model, Array[Effect]) {
-  guard self.connection is Connected else { return (self, []) }
-  guard self.agents.submit is SubmitIdle else { return (self, []) }
-  let prompt = self.agents.follow_up_prompt.trim().to_owned()
-  guard !prompt.is_empty() else { return (self, []) }
   let (agents_with_id, client_request_id) = self.agents.allocate_client_request_id()
   let request : @app.SendAgentTurnRequest = {
     session_id,
@@ -2437,6 +2434,44 @@ fn Model::submit_agent_turn(
     { ..self, agents: next_agents, },
     [Call(SendAgentTurn(client_request_id, request))],
   )
+}
+
+///|
+/// Freezes and submits a follow-up turn to an existing durable session with
+/// idempotent `client_request_id` tracking.
+fn Model::submit_agent_turn(
+  self : Model,
+  session_id : String,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected else { return (self, []) }
+  guard self.agents.submit is SubmitIdle else { return (self, []) }
+  let prompt = self.agents.follow_up_prompt.trim().to_owned()
+  guard !prompt.is_empty() else { return (self, []) }
+  self.dispatch_agent_turn(session_id, prompt)
+}
+
+///|
+/// Retries a `Failed` or `Interrupted` turn's prompt as a new follow-up turn in
+/// `session_id`, gated on connection, `SubmitIdle`, and `Ready | Failed`
+/// session status.
+fn Model::retry_agent_turn(
+  self : Model,
+  session_id : String,
+  turn_id : String,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected else { return (self, []) }
+  guard self.agents.submit is SubmitIdle else { return (self, []) }
+  guard self.agents.record_of(session_id) is Some(rec) else {
+    return (self, [])
+  }
+  guard rec.summary.status is (Ready | Failed) else { return (self, []) }
+  guard rec.turns.iter().find_first(t => t.turn_id == turn_id) is Some(turn) else {
+    return (self, [])
+  }
+  guard turn.status is (Failed(_) | Interrupted(_)) else { return (self, []) }
+  let prompt = turn.prompt.trim().to_owned()
+  guard !prompt.is_empty() else { return (self, []) }
+  self.dispatch_agent_turn(session_id, prompt)
 }
 
 ///|

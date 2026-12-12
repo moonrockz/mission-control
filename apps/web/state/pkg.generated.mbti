@@ -2594,6 +2594,7 @@ pub(all) enum Msg {
   AgentStartFailed(String, AgentRpcFailure)
   AgentFollowUpPromptTyped(String)
   AgentTurnSubmitted(String)
+  AgentTurnRetryRequested(session_id~ : String, turn_id~ : String)
   AgentTurnSucceeded(String, @app.SendAgentTurnReply)
   AgentTurnFailed(String, AgentRpcFailure)
   AgentRetrySubmit
