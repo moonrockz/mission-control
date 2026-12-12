@@ -2368,6 +2368,10 @@ pub(all) enum Msg {
   AgentComposerProviderSelected(String)
   /// Selects an authoring action in the Agent Sessions composer.
   AgentComposerActionSelected(AgentAuthoringAction)
+  /// Selects an existing rule pack or new rule file preset in the Agent Sessions composer.
+  AgentComposerRuleTargetChoiceSelected(RulePackTargetChoice)
+  /// Updates the workspace-relative rule pack or `.rego` target path input.
+  AgentComposerRuleTargetPathTyped(String)
   /// Selects a mutation policy in the Agent Sessions composer.
   AgentComposerPolicySelected(@app.AgentMutationPolicyDto)
   /// Updates the optional model override in the Agent Sessions composer.
@@ -3880,10 +3884,35 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
       )
     EnlistRulePack(workspace_id~, pack_path~, label~, trigger_id~) =>
+      match (Some(RulePackTargetPath(pack_path)) catch { _ => None }) {
+        Some(clean) =>
+          self.open_agent_composer(
+            action=AuthorRegoRule,
+            target=Some(RulePackTarget(workspace_id~, pack_path=clean.as_str())),
+            target_label=Some(label),
+            rule_target_choice=Some(ExistingRulePack(clean)),
+            rule_target_input=Some(clean.as_str()),
+            return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
+          )
+        None =>
+          self.open_agent_composer(
+            action=AuthorRegoRule,
+            target=None,
+            target_label=None,
+            rule_target_choice=Some(CustomRulePackPath),
+            rule_target_input=Some(pack_path),
+            return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
+          )
+      }
+    NewRulePackWithAgent(workspace_id~, trigger_id~) =>
       self.open_agent_composer(
         action=AuthorRegoRule,
-        target=Some(RulePackTarget(workspace_id~, pack_path~)),
-        target_label=Some(label),
+        target=Some(
+          RulePackTarget(workspace_id~, pack_path=canonical_yaml_rule_pack_path),
+        ),
+        target_label=Some("New rule pack (\{canonical_yaml_rule_pack_path})"),
+        rule_target_choice=Some(NewYamlRulePack),
+        rule_target_input=Some(canonical_yaml_rule_pack_path),
         return_focus_id=Some(trigger_id.unwrap_or(agent_drawer_toggle_id)),
       )
     SetPrimarySidebar(state) => {
@@ -7947,23 +7976,218 @@ fn step_alone(
     }
     AgentComposerActionSelected(action) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
+      if model.agents.composer.action == action {
+        return (model, [])
+      }
+      let ws_id_opt = model.active_agent_workspace_id()
       let keep_target = target_compatible_with_action(
         action,
         model.agents.composer.target,
       )
-      let next_target : @app.AgentActionTargetDto? = if action is General {
-        model
-        .active_agent_workspace_id()
-        .map(ws_id => WorkspaceTarget(workspace_id=ws_id))
-      } else if keep_target {
-        model.agents.composer.target
-      } else {
-        None
+      match action {
+        General => {
+          let next_target : @app.AgentActionTargetDto? = ws_id_opt.map(ws_id => {
+            WorkspaceTarget(workspace_id=ws_id)
+          })
+          (
+            {
+              ..model,
+              agents: {
+                ..model.agents,
+                composer: {
+                  ..model.agents.composer,
+                  action,
+                  target: next_target,
+                  target_label: None,
+                  validation_error: None,
+                },
+              },
+            },
+            [],
+          )
+        }
+        AuthorRegoRule => {
+          let existing_opts = model.editable_rule_pack_options()
+          let (next_choice, next_input, next_target, next_label) : (
+            RulePackTargetChoice,
+            String,
+            @app.AgentActionTargetDto?,
+            String?,
+          ) = if keep_target {
+            match model.agents.composer.target {
+              Some(RulePackTarget(pack_path~, ..)) =>
+                match
+                  (Some(RulePackTargetPath(pack_path)) catch { _ => None }) {
+                  Some(clean) => {
+                    let choice = if existing_opts
+                      .iter()
+                      .any(o => o.path == clean) {
+                      ExistingRulePack(clean)
+                    } else {
+                      model.agents.composer.rule_target_choice
+                    }
+                    (
+                      choice,
+                      clean.as_str(),
+                      ws_id_opt.map(ws_id => {
+                        RulePackTarget(
+                          workspace_id=ws_id,
+                          pack_path=clean.as_str(),
+                        )
+                      }),
+                      model.agents.composer.target_label,
+                    )
+                  }
+                  None => (CustomRulePackPath, pack_path, None, None)
+                }
+              _ =>
+                (
+                  NewYamlRulePack,
+                  canonical_yaml_rule_pack_path,
+                  ws_id_opt.map(ws_id => {
+                    RulePackTarget(
+                      workspace_id=ws_id,
+                      pack_path=canonical_yaml_rule_pack_path,
+                    )
+                  }),
+                  Some("New rule pack (\{canonical_yaml_rule_pack_path})"),
+                )
+            }
+          } else {
+            match existing_opts.get(0) {
+              Some(first) =>
+                (
+                  ExistingRulePack(first.path),
+                  first.path.as_str(),
+                  ws_id_opt.map(ws_id => {
+                    RulePackTarget(
+                      workspace_id=ws_id,
+                      pack_path=first.path.as_str(),
+                    )
+                  }),
+                  Some(first.label),
+                )
+              None =>
+                (
+                  NewYamlRulePack,
+                  canonical_yaml_rule_pack_path,
+                  ws_id_opt.map(ws_id => {
+                    RulePackTarget(
+                      workspace_id=ws_id,
+                      pack_path=canonical_yaml_rule_pack_path,
+                    )
+                  }),
+                  Some("New rule pack (\{canonical_yaml_rule_pack_path})"),
+                )
+            }
+          }
+          let updated : Model = {
+            ..model,
+            agents: {
+              ..model.agents,
+              composer: {
+                ..model.agents.composer,
+                action,
+                target: next_target,
+                target_label: next_label,
+                rule_target_choice: next_choice,
+                rule_target_input: next_input,
+                validation_error: None,
+              },
+            },
+          }
+          updated.ensure_policy_root_rule_plan_if_missing()
+        }
+        AuthorDataDictionary => {
+          let (next_target, next_label) : (@app.AgentActionTargetDto?, String?) = if keep_target {
+            (model.agents.composer.target, model.agents.composer.target_label)
+          } else if dictionary_graph_is_writable(
+              model.active_live_dictionary(),
+              None,
+            ) {
+            (
+              ws_id_opt.map(ws_id => {
+                DictionaryTarget(
+                  workspace_id=ws_id,
+                  graph_id=Some("urn:mc:dict:local"),
+                )
+              }),
+              Some("Data Dictionary"),
+            )
+          } else {
+            (None, None)
+          }
+          (
+            {
+              ..model,
+              agents: {
+                ..model.agents,
+                composer: {
+                  ..model.agents.composer,
+                  action,
+                  target: next_target,
+                  target_label: next_label,
+                  validation_error: None,
+                },
+              },
+            },
+            [],
+          )
+        }
+        AuthorDocument | ResolveFindings => {
+          let next_target : @app.AgentActionTargetDto? = if keep_target {
+            model.agents.composer.target
+          } else {
+            None
+          }
+          let next_label : String? = if keep_target {
+            model.agents.composer.target_label
+          } else {
+            None
+          }
+          (
+            {
+              ..model,
+              agents: {
+                ..model.agents,
+                composer: {
+                  ..model.agents.composer,
+                  action,
+                  target: next_target,
+                  target_label: next_label,
+                  validation_error: None,
+                },
+              },
+            },
+            [],
+          )
+        }
       }
-      let next_label : String? = if keep_target && !(action is General) {
-        model.agents.composer.target_label
-      } else {
-        None
+    }
+    AgentComposerRuleTargetChoiceSelected(choice) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
+      let ws_id_opt = model.active_agent_workspace_id()
+      let next_input = match choice {
+        ExistingRulePack(path) => path.as_str()
+        NewYamlRulePack => canonical_yaml_rule_pack_path
+        NewRegoPolicy => canonical_rego_policy_path
+        CustomRulePackPath => ""
+      }
+      let (next_target, next_label) : (@app.AgentActionTargetDto?, String?) = match
+        (ws_id_opt, Some(RulePackTargetPath(next_input)) catch { _ => None }) {
+        (Some(ws_id), Some(clean)) => {
+          let clean_path = clean.as_str()
+          let lbl = match choice {
+            ExistingRulePack(_) => clean_path
+            NewYamlRulePack | NewRegoPolicy | CustomRulePackPath =>
+              "New rule file (\{clean_path})"
+          }
+          (
+            Some(RulePackTarget(workspace_id=ws_id, pack_path=clean_path)),
+            Some(lbl),
+          )
+        }
+        _ => (None, None)
       }
       (
         {
@@ -7972,7 +8196,47 @@ fn step_alone(
             ..model.agents,
             composer: {
               ..model.agents.composer,
-              action,
+              rule_target_choice: choice,
+              rule_target_input: next_input,
+              target: next_target,
+              target_label: next_label,
+              validation_error: None,
+            },
+          },
+        },
+        [],
+      )
+    }
+    AgentComposerRuleTargetPathTyped(raw_path) => {
+      guard model.agents.submit is SubmitIdle else { return (model, []) }
+      let ws_id_opt = model.active_agent_workspace_id()
+      let trimmed = raw_path.trim().to_owned()
+      let next_choice : RulePackTargetChoice = if trimmed ==
+        canonical_yaml_rule_pack_path {
+        NewYamlRulePack
+      } else if trimmed == canonical_rego_policy_path {
+        NewRegoPolicy
+      } else {
+        CustomRulePackPath
+      }
+      let (next_target, next_label) : (@app.AgentActionTargetDto?, String?) = match
+        (ws_id_opt, Some(RulePackTargetPath(raw_path)) catch { _ => None }) {
+        (Some(ws_id), Some(clean)) =>
+          (
+            Some(RulePackTarget(workspace_id=ws_id, pack_path=clean.as_str())),
+            Some("New rule file (\{clean.as_str()})"),
+          )
+        _ => (None, None)
+      }
+      (
+        {
+          ..model,
+          agents: {
+            ..model.agents,
+            composer: {
+              ..model.agents.composer,
+              rule_target_choice: next_choice,
+              rule_target_input: raw_path,
               target: next_target,
               target_label: next_label,
               validation_error: None,

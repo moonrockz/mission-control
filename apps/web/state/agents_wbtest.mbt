@@ -971,3 +971,536 @@ test "AlreadyApplied scopes updates strictly to the in-flight session and turn" 
     Eligible,
   )
 }
+
+///|
+test "RulePackTargetPath parses and normalizes workspace-relative yaml/yml/rego and rejects unsafe or non-rule paths" {
+  assert_eq(
+    (try! RulePackTargetPath("rules/my-pack.yaml")).as_str(),
+    "rules/my-pack.yaml",
+  )
+  assert_eq(
+    (try! RulePackTargetPath("./rules/docs-rubric.yaml")).as_str(),
+    "rules/docs-rubric.yaml",
+  )
+  assert_eq(
+    (try! RulePackTargetPath("././rules/docs-rubric.YAML")).as_str(),
+    "rules/docs-rubric.YAML",
+  )
+  assert_eq(
+    (try! RulePackTargetPath("  rules\\team-policy.rego  ")).as_str(),
+    "rules/team-policy.rego",
+  )
+  assert_eq(
+    (try! RulePackTargetPath("kb/billing/checks.yml")).as_str(),
+    "kb/billing/checks.yml",
+  )
+  // Non-BMP Unicode characters must never panic on UTF-16 slicing.
+  assert_eq(
+    (try! RulePackTargetPath("rules/🚀.yaml")).as_str(),
+    "rules/🚀.yaml",
+  )
+  assert_eq(
+    (try! RulePackTargetPath("rules/a🚀/check.yaml")).as_str(),
+    "rules/a🚀/check.yaml",
+  )
+  fn parse_err(raw : String) -> RulePackTargetPathError? {
+    try {
+      ignore(RulePackTargetPath(raw))
+      None
+    } catch {
+      err => Some(err)
+    }
+  }
+  assert_eq(parse_err("rules/🚀./check.yaml"), Some(InvalidOrReservedSegment))
+  assert_eq(parse_err(""), Some(EmptyPath))
+  assert_eq(parse_err("   "), Some(EmptyPath))
+  assert_eq(parse_err("./"), Some(EmptyPath))
+  assert_eq(parse_err("/etc/rules.yaml"), Some(AbsoluteOrDrivePath))
+  assert_eq(parse_err("C:/rules/pack.yaml"), Some(AbsoluteOrDrivePath))
+  assert_eq(parse_err("rules/../escape.rego"), Some(TraversalSegment))
+  assert_eq(parse_err("./../escape.yaml"), Some(TraversalSegment))
+  assert_eq(parse_err("rules/./dot.yaml"), Some(TraversalSegment))
+  assert_eq(parse_err(".git/rules.yaml"), Some(GitControlPath))
+  assert_eq(parse_err("git~1/rules.yaml"), Some(GitControlPath))
+  assert_eq(parse_err(".git~1/rules.yaml"), Some(GitControlPath))
+  assert_eq(parse_err("rules/.yaml"), Some(UnsupportedExtension))
+  assert_eq(parse_err("rules/readme.md"), Some(UnsupportedExtension))
+  assert_eq(parse_err("rules//empty.yaml"), Some(EmptySegment))
+  assert_eq(parse_err("rules/CON.yaml"), Some(InvalidOrReservedSegment))
+}
+
+///|
+test "selecting AuthorRegoRule binds canonical new rule pack when none exist, syncs choice on typing, and guards missing targets" {
+  let (m0, _, ws_id) = agent_test_model()
+  let ws_str = ws_id.to_string()
+  let claude = sample_provider(id="claude", name="Claude", is_preferred=true)
+  let (m1, _) = step(m0, AgentProvidersLoaded([claude]))
+  let (m2, _) = step(m1, ActionChosen(EnlistAgent))
+  // Workspace has zero rule packs yet -> selecting AuthorRegoRule defaults to
+  // canonical `rules/custom-rules.yaml`, binds RulePackTarget, and requests PolicyRoot plan.
+  let (m3, effs3) = step(m2, AgentComposerActionSelected(AuthorRegoRule))
+  assert_eq(m3.agents.composer.action, AuthorRegoRule)
+  assert_eq(m3.agents.composer.rule_target_choice, NewYamlRulePack)
+  assert_eq(m3.agents.composer.rule_target_input, canonical_yaml_rule_pack_path)
+  assert_eq(
+    m3.agents.composer.target,
+    Some(
+      RulePackTarget(
+        workspace_id=ws_str,
+        pack_path=canonical_yaml_rule_pack_path,
+      ),
+    ),
+  )
+  assert_true(
+    server_calls_of(effs3).iter().any(c => c is ReadRulePlan(_, PolicyRoot, _)),
+  )
+  // Typing a custom path while on NewYamlRulePack switches choice to CustomRulePackPath
+  // so re-selecting NewYamlRulePack resets back to canonical_yaml_rule_pack_path.
+  let (m3_typed, _) = step(
+    m3,
+    AgentComposerRuleTargetPathTyped("rules/team-policy.rego"),
+  )
+  assert_eq(m3_typed.agents.composer.rule_target_choice, CustomRulePackPath)
+  let (m3_reset, _) = step(
+    m3_typed,
+    AgentComposerRuleTargetChoiceSelected(NewYamlRulePack),
+  )
+  assert_eq(m3_reset.agents.composer.rule_target_choice, NewYamlRulePack)
+  assert_eq(
+    m3_reset.agents.composer.rule_target_input,
+    canonical_yaml_rule_pack_path,
+  )
+  // Switching to NewRegoPolicy updates the path & bound RulePackTarget.
+  let (m4, _) = step(
+    m3_reset,
+    AgentComposerRuleTargetChoiceSelected(NewRegoPolicy),
+  )
+  assert_eq(m4.agents.composer.rule_target_input, canonical_rego_policy_path)
+  assert_eq(
+    m4.agents.composer.target,
+    Some(
+      RulePackTarget(workspace_id=ws_str, pack_path=canonical_rego_policy_path),
+    ),
+  )
+  // Switching to CustomRulePackPath clears path -> client-side guard blocks submission with zero RPCs!
+  let (m5, _) = step(
+    m4,
+    AgentComposerRuleTargetChoiceSelected(CustomRulePackPath),
+  )
+  // Re-clicking AuthorRegoRule preserves in-progress custom input rather than wiping it.
+  let (m5_same, effs5_same) = step(
+    m5,
+    AgentComposerActionSelected(AuthorRegoRule),
+  )
+  assert_eq(m5_same.agents.composer.rule_target_choice, CustomRulePackPath)
+  assert_eq(m5_same.agents.composer.rule_target_input, "")
+  assert_eq(effs5_same.length(), 0)
+  let (m6, _) = step(m5_same, AgentComposerPromptTyped("Author a Scala rule"))
+  assert_eq(m6.agents.composer.target, None)
+  assert_true(m6.composer_target_validation_error() is Some(_))
+  let (m7, effs7) = step(m6, AgentStartSubmitted)
+  assert_eq(server_calls_of(effs7).length(), 0)
+  assert_true(m7.agents.composer.validation_error is Some(_))
+  // Typing a valid relative path re-enables submission with RulePackTarget (never WorkspaceTarget).
+  let (m8, _) = step(
+    m7,
+    AgentComposerRuleTargetPathTyped("./rules/scala-style.yaml"),
+  )
+  assert_eq(m8.composer_target_validation_error(), None)
+  let (_, effs9) = step(m8, AgentStartSubmitted)
+  let started = server_calls_of(effs9)
+    .iter()
+    .find_first(c => c is StartAgentSession(_, _))
+  match started {
+    Some(StartAgentSession(_, req)) => {
+      assert_eq(req.action, Some("author-rego-rule"))
+      assert_eq(
+        req.target,
+        Some(
+          RulePackTarget(
+            workspace_id=ws_str,
+            pack_path="rules/scala-style.yaml",
+          ),
+        ),
+      )
+    }
+    _ => panic()
+  }
+  // Switching to AuthorDocument without a document target also refuses client-side (zero WorkspaceTarget RPC).
+  let (m_doc, _) = step(m2, AgentComposerActionSelected(AuthorDocument))
+  let (m_doc2, _) = step(m_doc, AgentComposerPromptTyped("Edit doc"))
+  let (m_doc3, effs_doc) = step(m_doc2, AgentStartSubmitted)
+  assert_eq(server_calls_of(effs_doc).length(), 0)
+  assert_true(m_doc3.agents.composer.validation_error is Some(_))
+}
+
+///|
+test "NewRulePackWithAgent opens composer in AuthorRegoRule mode and normalizes ./rules/... existing packs" {
+  let (m0, _, ws_id) = agent_test_model()
+  let ws_str = ws_id.to_string()
+  let editable_pack : @app.WirePolicy = {
+    key: "root:./rules/docs-rubric.yaml",
+    name: "./rules/docs-rubric.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: Some(["./rules/docs-rubric.yaml"]),
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let builtin_policy : @app.WirePolicy = {
+    key: "root:okf-v0.3",
+    name: "okf-v0.3",
+    kind: BuiltInRuleSet,
+    layer: PolicyRoot,
+    declared_rule_count: 2,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: None,
+  }
+  let plan : @app.WorkspaceRulePlan = {
+    scope: PolicyRoot,
+    bundles: [],
+    policies: [builtin_policy, editable_pack],
+    rules: [],
+    gates: { digest: "", gates: [], },
+    problems: [],
+    completeness: Complete,
+  }
+  let (m1, _) = step(m0, RulePlanRead(ws_id, PolicyRoot, 0, Plan(plan)))
+  // Only editable workspace packs are returned (built-in excluded), with `./` normalized!
+  let opts = m1.editable_rule_pack_options()
+  assert_eq(opts.length(), 1)
+  assert_eq(opts[0].path.as_str(), "rules/docs-rubric.yaml")
+  assert_eq(
+    editable_rule_pack_path(editable_pack),
+    Some("rules/docs-rubric.yaml"),
+  )
+  // EnlistRulePack with `./rules/docs-rubric.yaml` normalizes cleanly and passes validation.
+  let (m_enlist, _) = step(
+    m1,
+    ActionChosen(
+      EnlistRulePack(
+        workspace_id=ws_str,
+        pack_path="./rules/docs-rubric.yaml",
+        label="./rules/docs-rubric.yaml",
+        trigger_id=None,
+      ),
+    ),
+  )
+  assert_eq(m_enlist.composer_target_validation_error(), None)
+  assert_eq(
+    m_enlist.agents.composer.target,
+    Some(
+      RulePackTarget(workspace_id=ws_str, pack_path="rules/docs-rubric.yaml"),
+    ),
+  )
+  // Switching to AuthorRegoRule in composer defaults to the first existing editable pack.
+  let (m2, _) = step(m1, ActionChosen(EnlistAgent))
+  let (m3, _) = step(m2, AgentComposerActionSelected(AuthorRegoRule))
+  assert_eq(
+    m3.agents.composer.rule_target_choice,
+    ExistingRulePack(try! RulePackTargetPath("rules/docs-rubric.yaml")),
+  )
+  assert_eq(
+    m3.agents.composer.target,
+    Some(
+      RulePackTarget(workspace_id=ws_str, pack_path="rules/docs-rubric.yaml"),
+    ),
+  )
+  // Clicking NewRulePackWithAgent opens composer directly in NewYamlRulePack mode.
+  let (m4, _) = step(
+    m1,
+    ActionChosen(
+      NewRulePackWithAgent(
+        workspace_id=ws_str,
+        trigger_id=Some(rules_new_pack_button_id),
+      ),
+    ),
+  )
+  assert_true(m4.agents.open)
+  assert_eq(m4.agents.composer.action, AuthorRegoRule)
+  assert_eq(m4.agents.composer.rule_target_choice, NewYamlRulePack)
+  assert_eq(m4.agents.composer.rule_target_input, canonical_yaml_rule_pack_path)
+  assert_eq(
+    m4.agents.composer.target,
+    Some(
+      RulePackTarget(
+        workspace_id=ws_str,
+        pack_path=canonical_yaml_rule_pack_path,
+      ),
+    ),
+  )
+}
+
+///|
+test "editable_rule_pack_path and editable_rule_pack_options resolve nested bundle paths without collapsing identically named packs" {
+  let (m0, _, ws_id) = agent_test_model()
+  let ws_str = ws_id.to_string()
+  let guide_src = @app.SourceId("urn:mc:src:kb-guide")
+  let billing_src = @app.SourceId("urn:mc:src:kb-billing")
+  let root_bundle_src = @app.SourceId("urn:mc:src:kb-root")
+  let readonly_src = @app.SourceId("urn:mc:src:kb-readonly")
+  let unknown_src = @app.SourceId("urn:mc:src:kb-unknown")
+  let ok_file : @app.WirePolicyFile = Read(
+    check=Passed,
+    tests=NoTests,
+    digest="fnv1a64:11223344",
+  )
+  let root_checks : @app.WirePolicy = {
+    key: "root:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: PolicyRoot,
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: true,
+    replaces_scoring: [],
+    in_root_plan: true,
+    in_bundle_plans: [],
+    file: Some(ok_file),
+  }
+  let guide_checks : @app.WirePolicy = {
+    key: "bundle:guide:pack:rules/checks.yaml",
+    name: "./rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="guide"),
+    declared_rule_count: 2,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [guide_src],
+    file: Some(ok_file),
+  }
+  let billing_checks : @app.WirePolicy = {
+    key: "bundle:billing:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="guide"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [billing_src],
+    file: Some(ok_file),
+  }
+  let root_bundle_rego : @app.WirePolicy = {
+    key: "bundle:root:rego:rules/root-guard.rego",
+    name: "rules/root-guard.rego",
+    kind: RegoPolicy,
+    layer: BundleLayer(label="root"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [root_bundle_src],
+    file: Some(ok_file),
+  }
+  let readonly_checks : @app.WirePolicy = {
+    key: "bundle:readonly:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="readonly-bundle"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [readonly_src],
+    file: Some(ok_file),
+  }
+  let unresolved_bundle_pack : @app.WirePolicy = {
+    key: "bundle:unknown:pack:rules/checks.yaml",
+    name: "rules/checks.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="missing"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [unknown_src],
+    file: Some(ok_file),
+  }
+  let plan : @app.WorkspaceRulePlan = {
+    scope: PolicyRoot,
+    bundles: [
+      {
+        source: guide_src,
+        location: "kb/guide",
+        label: "guide",
+        has_layer: true,
+      },
+      {
+        source: billing_src,
+        location: "kb/billing",
+        label: "guide",
+        has_layer: true,
+      },
+      {
+        source: root_bundle_src,
+        location: ".",
+        label: "root",
+        has_layer: true,
+      },
+      {
+        source: readonly_src,
+        location: "kb/readonly",
+        label: "readonly-bundle",
+        has_layer: true,
+      },
+    ],
+    policies: [
+      root_checks, guide_checks, billing_checks, root_bundle_rego, readonly_checks,
+      unresolved_bundle_pack,
+    ],
+    rules: [],
+    gates: { digest: "", gates: [], },
+    problems: [],
+    completeness: Complete,
+  }
+  let kb : @app.WorkspaceKnowledge = {
+    workspace: ws_id,
+    bundles: [
+      {
+        source: {
+          id: guide_src,
+          name: @app.SourceName("guide"),
+          kind: Folder,
+          container: Workspace,
+          location: Subpath(try! @app.TreePath("kb/guide")),
+          path: "kb/guide",
+          access: ReadWrite,
+          status: Available,
+          found_by: [],
+        },
+        title: "Guide",
+        description: "",
+        document_count: 1,
+      },
+      {
+        source: {
+          id: readonly_src,
+          name: @app.SourceName("readonly-bundle"),
+          kind: Folder,
+          container: Workspace,
+          location: Subpath(try! @app.TreePath("kb/readonly")),
+          path: "kb/readonly",
+          access: ReadOnly,
+          status: Available,
+          found_by: [],
+        },
+        title: "Readonly Bundle",
+        description: "",
+        document_count: 1,
+      },
+    ],
+    documents: [],
+    problems: [],
+  }
+  // Direct helper checks: resolves via `plan.bundles` even when `kb` is `None`.
+  assert_eq(
+    editable_rule_pack_path(guide_checks, plan=Some(plan)),
+    Some("kb/guide/rules/checks.yaml"),
+  )
+  // Also resolves via `kb.bundles` when `plan` is `None`.
+  assert_eq(
+    editable_rule_pack_path(guide_checks, kb=Some(kb)),
+    Some("kb/guide/rules/checks.yaml"),
+  )
+  // Two bundles with the same label ("guide") resolve distinctly via SourceId!
+  assert_eq(
+    editable_rule_pack_path(billing_checks, plan=Some(plan), kb=Some(kb)),
+    Some("kb/billing/rules/checks.yaml"),
+  )
+  // Root bundle (`location: "."`) does not prepend a dot or slash.
+  assert_eq(
+    editable_rule_pack_path(root_bundle_rego, plan=Some(plan)),
+    Some("rules/root-guard.rego"),
+  )
+  // Read-only bundle in `kb` is excluded even when listed in `plan.bundles`.
+  assert_eq(
+    editable_rule_pack_path(readonly_checks, plan=Some(plan), kb=Some(kb)),
+    None,
+  )
+  // BundleLayer policy with unknown bundle returns `None` rather than root path.
+  assert_eq(
+    editable_rule_pack_path(
+      unresolved_bundle_pack,
+      plan=Some(plan),
+      kb=Some(kb),
+    ),
+    None,
+  )
+  assert_eq(editable_rule_pack_path(guide_checks), None)
+
+  // Model picker options resolve all writable packs distinctly and preserve order.
+  let (m1, _) = step(m0, KnowledgeListed(ws_id, kb))
+  let (m2, _) = step(m1, RulePlanRead(ws_id, PolicyRoot, 0, Plan(plan)))
+  let paths = m2
+    .editable_rule_pack_options()
+    .iter()
+    .map(opt => opt.path.as_str())
+    .collect()
+  assert_eq(paths, [
+    "rules/checks.yaml", "kb/guide/rules/checks.yaml", "kb/billing/rules/checks.yaml",
+    "rules/root-guard.rego",
+  ])
+
+  // Selecting the nested bundle pack in the composer binds workspace-relative path.
+  let (m3, _) = step(m2, ActionChosen(EnlistAgent))
+  let (m4, _) = step(m3, AgentComposerActionSelected(AuthorRegoRule))
+  let (m5, _) = step(
+    m4,
+    AgentComposerRuleTargetChoiceSelected(
+      ExistingRulePack(try! RulePackTargetPath("kb/guide/rules/checks.yaml")),
+    ),
+  )
+  assert_eq(
+    m5.agents.composer.target,
+    Some(
+      RulePackTarget(
+        workspace_id=ws_str,
+        pack_path="kb/guide/rules/checks.yaml",
+      ),
+    ),
+  )
+
+  // Contextual enlist on the selected nested bundle rule pack also targets `kb/guide/rules/checks.yaml`.
+  let (m6, _) = step(m2, ActionChosen(SetPerspective(Knowledge)))
+  let (m7, _) = step(m6, ActionChosen(SetKnowledgeView(Rules)))
+  let (m8, _) = step(
+    m7,
+    RulesPolicyChosen(
+      Policy(try! PolicyKey("bundle:guide:pack:rules/checks.yaml")),
+    ),
+  )
+  let (ctx_act, ctx_target, _) = m8.active_contextual_enlist_target()
+  assert_eq(ctx_act, AuthorRegoRule)
+  assert_eq(
+    ctx_target,
+    Some(
+      RulePackTarget(
+        workspace_id=ws_str,
+        pack_path="kb/guide/rules/checks.yaml",
+      ),
+    ),
+  )
+}

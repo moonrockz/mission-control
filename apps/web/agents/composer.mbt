@@ -86,10 +86,12 @@ fn composer_view(
   }
   let submit_locked = agents.submit
     is (Submitting(..) | PendingReconciliation(..) | ReconciledMissing(..))
+  let target_error = model.composer_target_validation_error()
   let can_submit = connected &&
     has_ws &&
     selected_provider_ready &&
     !submit_locked &&
+    target_error is None &&
     !draft.prompt.trim().is_empty()
   // Provider picker with roving tabindex & arrow-key navigation across available providers.
   let available_provider_ids : Array[String] = agents.providers
@@ -371,6 +373,151 @@ fn composer_view(
       )
     _ => @html.nothing
   }
+  // Action-specific target selector / inline guidance.
+  let target_section : @html.Html = match draft.action {
+    AuthorRegoRule => {
+      let existing_opts = model.editable_rule_pack_options()
+      let select_groups : Array[@html.Html] = []
+      if !existing_opts.is_empty() {
+        let existing_nodes : Array[@html.Html] = []
+        for opt in existing_opts {
+          let is_sel = draft.rule_target_choice == ExistingRulePack(opt.path)
+          existing_nodes.push(
+            @html.option(
+              value="existing:" + opt.path.as_str(),
+              selected=is_sel,
+              opt.label,
+            ),
+          )
+        }
+        select_groups.push(
+          @html.optgroup(label="Existing rule packs", existing_nodes),
+        )
+      }
+      // If an existing path was bound (e.g. from Rules view before plan list
+      // populated), preserve it as a selectable option so the select stays in sync.
+      match draft.rule_target_choice {
+        ExistingRulePack(path) if !existing_opts.iter().any(o => o.path == path) =>
+          select_groups.push(
+            @html.optgroup(label="Selected rule pack", [
+              @html.option(
+                value="existing:" + path.as_str(),
+                selected=true,
+                path.as_str(),
+              ),
+            ]),
+          )
+        _ => ()
+      }
+      select_groups.push(
+        @html.optgroup(label="Create new rule file", [
+          @html.option(
+            value="__new_yaml__",
+            selected=draft.rule_target_choice is NewYamlRulePack,
+            "New YAML rule pack (\{@state.canonical_yaml_rule_pack_path})",
+          ),
+          @html.option(
+            value="__new_rego__",
+            selected=draft.rule_target_choice is NewRegoPolicy,
+            "New Rego policy (\{@state.canonical_rego_policy_path})",
+          ),
+          @html.option(
+            value="__custom__",
+            selected=draft.rule_target_choice is CustomRulePackPath,
+            "Custom path…",
+          ),
+        ]),
+      )
+      let show_path_input = !(draft.rule_target_choice is ExistingRulePack(_))
+      let hint_node : @html.Html = match target_error {
+        Some(err) =>
+          @html.p(
+            class="mc-agent-field-error",
+            attrs=@html.Attrs::build().role("status"),
+            err,
+          )
+        None =>
+          @html.p(
+            class="mc-agent-field-hint",
+            if show_path_input {
+              "Workspace-relative .yaml, .yml, or .rego file path (created if it does not exist yet)."
+            } else {
+              "Targets the selected editable workspace rule file."
+            },
+          )
+      }
+      @html.div(class="mc-agent-field", [
+        @html.label(
+          class="mc-agent-label",
+          for_=@state.agent_rule_target_select_id,
+          "Target rule pack or Rego file",
+        ),
+        @html.select(
+          id=@state.agent_rule_target_select_id,
+          class="mc-agent-select",
+          attrs=@ui.enabled_attrs(!submit_locked)
+            .aria_label("Target rule pack or Rego file")
+            .data_set("agent-rule-target-picker", "true"),
+          on_change=@cmd.Emit(raw => {
+            guard !submit_locked else { return @cmd.none }
+            if raw == "__new_yaml__" {
+              emit(
+                @state.AgentComposerRuleTargetChoiceSelected(NewYamlRulePack),
+              )
+            } else if raw == "__new_rego__" {
+              emit(@state.AgentComposerRuleTargetChoiceSelected(NewRegoPolicy))
+            } else if raw == "__custom__" {
+              emit(
+                @state.AgentComposerRuleTargetChoiceSelected(CustomRulePackPath),
+              )
+            } else if raw.has_prefix("existing:") {
+              match
+                (Some(@state.RulePackTargetPath(raw[9:].to_owned())) catch {
+                  _ => None
+                }) {
+                Some(clean) =>
+                  emit(
+                    @state.AgentComposerRuleTargetChoiceSelected(
+                      ExistingRulePack(clean),
+                    ),
+                  )
+                None => @cmd.none
+              }
+            } else {
+              @cmd.none
+            }
+          }),
+          select_groups,
+        ),
+        if show_path_input {
+          @html.input(
+            id=@state.agent_rule_target_path_id,
+            class="mc-agent-input",
+            value=draft.rule_target_input,
+            placeholder="rules/my-pack.yaml or rules/my-policy.rego",
+            attrs=@ui.enabled_attrs(!submit_locked)
+              .aria_label("Workspace-relative rule file path")
+              .data_set("agent-rule-target-path", "true"),
+            on_input=v => emit(@state.AgentComposerRuleTargetPathTyped(v)),
+          )
+        } else {
+          @html.nothing
+        },
+        hint_node,
+      ])
+    }
+    AuthorDocument | ResolveFindings | AuthorDataDictionary =>
+      match target_error {
+        Some(err) =>
+          @html.div(
+            class="mc-agent-alert mc-agent-alert-warn",
+            attrs=@html.Attrs::build().role("status"),
+            err,
+          )
+        None => @html.nothing
+      }
+    General => @html.nothing
+  }
   @html.div(class="mc-agent-body mc-agent-composer", [
     match target_summary_text(draft.target, draft.target_label) {
       Some(summary) =>
@@ -389,6 +536,7 @@ fn composer_view(
       @html.span(class="mc-agent-label", "Action"),
       action_section,
     ]),
+    target_section,
     policy_section,
     @html.label(class="mc-agent-field", [
       @html.span(class="mc-agent-label", "Model override (optional)"),
