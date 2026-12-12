@@ -150,7 +150,14 @@ impl @yaml.MarkedEventReceiver for TreeBuilder with fn on_event(
         mark~,
         info="a workflow pack cannot use YAML aliases",
       )
-    StreamStart | StreamEnd | DocumentStart | DocumentEnd => ()
+    DocumentStart =>
+      if self.root is Some(_) {
+        raise @yaml.YamlError(
+          mark~,
+          info="a workflow pack has one YAML document",
+        )
+      }
+    StreamStart | StreamEnd | DocumentEnd => ()
   }
 }
 
@@ -160,7 +167,7 @@ fn parse_tree(text : String) -> Node? raise @yaml.YamlError {
   let builder : TreeBuilder = { stack: [], root: None, }
   let parser = @yaml.Parser::Parser(text[:])
   parser.keep_tags(true)
-  parser.load(builder, false)
+  parser.load(builder, true)
   builder.root
 }
 

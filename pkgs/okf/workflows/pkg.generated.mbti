@@ -96,6 +96,8 @@ pub(all) suberror PackProblem {
   TestUnknownStage(test_name~ : String, stage~ : String)
   TestInvalidProducer(test_name~ : String, text~ : String)
   InvalidStatus(String)
+  InvalidTrigger(field~ : String, value~ : String, expected~ : String)
+  DuplicateTrigger(String)
 }
 pub fn PackProblem::message(Self) -> String
 
@@ -151,6 +153,7 @@ pub impl Show for ArtifactKind
 
 #derive(Eq, @debug.Debug)
 pub struct ChangePack {
+  triggers : ReadOnlyArray[TriggerChange]
   name : WorkflowName
   title : String
   description : String?
@@ -160,7 +163,7 @@ pub struct ChangePack {
   tests : ReadOnlyArray[PackTest]
   model_policy_yaml : String?
 }
-pub fn ChangePack::ChangePack(WorkflowName, base~ : WorkflowName, title? : String, description? : String, score_floor? : FloorChange, stages? : ArrayView[StageChange], tests? : ArrayView[PackTest], model_policy_yaml? : String) -> Self raise PackProblem
+pub fn ChangePack::ChangePack(WorkflowName, base~ : WorkflowName, title? : String, description? : String, score_floor? : FloorChange, stages? : ArrayView[StageChange], tests? : ArrayView[PackTest], triggers? : ArrayView[TriggerChange], model_policy_yaml? : String) -> Self raise PackProblem
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ContractEvaluation {
@@ -229,6 +232,7 @@ pub fn DefinedStep::DefinedStep(StepId, label? : String, description? : String, 
 
 #derive(Eq, @debug.Debug)
 pub struct Definition {
+  triggers : ReadOnlyArray[TriggerDeclaration]
   name : WorkflowName
   title : String
   description : String?
@@ -239,7 +243,7 @@ pub struct Definition {
   tests : ReadOnlyArray[PackTest]
   model_policy_yaml : String?
 }
-pub fn Definition::Definition(WorkflowName, title? : String, description? : String, score_floor? : FloorSetting, initial~ : StageId, stages~ : ArrayView[DefinedStage], transitions? : ArrayView[StageTransition], tests? : ArrayView[PackTest], model_policy_yaml? : String) -> Self raise PackProblem
+pub fn Definition::Definition(WorkflowName, title? : String, description? : String, score_floor? : FloorSetting, initial~ : StageId, stages~ : ArrayView[DefinedStage], transitions? : ArrayView[StageTransition], tests? : ArrayView[PackTest], triggers? : ArrayView[TriggerDeclaration], model_policy_yaml? : String) -> Self raise PackProblem
 pub fn Definition::effective(Self, source? : StepSource) -> EffectiveWorkflow
 pub fn Definition::run_tests(Self) -> Array[TestFailure]
 pub fn Definition::stage(Self, StageId) -> DefinedStage?
@@ -289,7 +293,18 @@ pub struct EffectiveStageStep {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct EffectiveTrigger {
+  rule : Trigger
+  revision : TriggerRevision
+  layer : Layer
+  source : StepSource
+  line : Int32
+  steps : ReadOnlyArray[TriggerStep]
+}
+
+#derive(Eq, @debug.Debug)
 pub struct EffectiveWorkflow {
+  triggers : ReadOnlyArray[EffectiveTrigger]
   name : WorkflowName
   title : String
   description : String?
@@ -311,6 +326,7 @@ pub fn EffectiveWorkflow::gate_iri(Self, GateId) -> @rdf.Iri
 pub fn EffectiveWorkflow::iri(Self) -> @rdf.Iri
 pub fn EffectiveWorkflow::next_stage(Self, StageId) -> StageId?
 pub fn EffectiveWorkflow::profile(Self, @okf.ConceptType, @okf.FieldKey) -> WorkflowProfile
+pub fn EffectiveWorkflow::qualified_triggers(Self, @rdf.Iri, parents? : ArrayView[(WorkflowName, StageId)]) -> ReadOnlyArray[QualifiedTrigger]
 pub fn EffectiveWorkflow::register(Self, @okf.ConceptType, @okf.FieldKey) -> @okf.Register raise @okf.ValueError
 pub fn EffectiveWorkflow::stage(Self, StageId) -> EffectiveStage?
 pub fn EffectiveWorkflow::stage_iri(Self, StageId) -> @rdf.Iri
@@ -436,6 +452,12 @@ pub fn Producer::actor(Self) -> @okf.Actor
 pub fn Producer::iri(Self) -> @rdf.Iri
 pub fn Producer::to_string(Self) -> String
 pub impl Show for Producer
+
+#derive(Eq, @debug.Debug)
+pub struct QualifiedTrigger {
+  identity : TriggerIdentity
+  effective : EffectiveTrigger
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RefusalReason {
@@ -584,6 +606,199 @@ pub(all) enum TestFailure {
   TestStageNotInWorkflow(test_name~ : String, stage~ : StageId)
 }
 pub fn TestFailure::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Trigger {
+  id : TriggerId
+  enabled : Bool
+  overridable : Bool
+  source : TriggerSource
+  conditions : ReadOnlyArray[TriggerCondition]
+  action : TriggerAction
+  policy : TriggerPolicy
+  cooldown : TriggerDuration?
+}
+pub fn Trigger::canonical(Self) -> String
+pub fn Trigger::parse(String) -> Self raise WorkflowPackError
+pub fn Trigger::revision(Self) -> TriggerRevision
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerAction {
+  RunCheck(TriggerRef)
+  EnlistAgent(Role)
+  CreateActionItem(TriggerTemplate)
+  OpenIssue(TriggerRef, TriggerTemplate)
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TriggerBudget {
+  Lines
+  Commits
+}
+
+#derive(Eq, @debug.Debug)
+pub enum TriggerChange {
+  Declare(TriggerDeclaration)
+  Restrict(TriggerRestriction)
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TriggerCheckResult {
+  Pending
+  Passed
+  Failed
+  Cancelled
+  Skipped
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerCondition {
+  Stage(StageId)
+  Step(StepId)
+  Health(TriggerHealth)
+  CheckResult(TriggerCheckResult)
+  ArtifactStatus(ArtifactKind, ContractStatus)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TriggerDeclaration {
+  rule : Trigger
+  line : Int32
+}
+
+#derive(Compare, Eq, @debug.Debug)
+type TriggerDuration
+pub fn TriggerDuration::millis(Self) -> Int64
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TriggerFileChange {
+  Added
+  Modified
+  Deleted
+  Renamed
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TriggerFiles {
+  root : TriggerRef
+  patterns : ReadOnlyArray[TriggerPattern]
+  exclude : ReadOnlyArray[TriggerPattern]
+  changes : ReadOnlyArray[TriggerFileChange]
+  debounce : TriggerDuration?
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TriggerHealth {
+  OffPlan
+  Stuck
+  Drifting
+  OnPlan
+  Idle
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerId
+pub fn TriggerId::to_string(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerIdentity
+pub fn TriggerIdentity::TriggerIdentity(@rdf.Iri, WorkflowName, TriggerId, parents? : ArrayView[(WorkflowName, StageId)]) -> Self
+pub fn TriggerIdentity::to_string(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerPattern
+pub fn TriggerPattern::to_string(Self) -> String
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TriggerPolicy {
+  Automatic
+  Notify
+  Approval
+  Prohibited
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerRef
+pub fn TriggerRef::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerRefusal {
+  Protected
+  ChangesTarget
+  ExpandsPolicy
+  ShortensCooldown
+  RemovesCondition
+  ChangesPermit
+  EnablesRule
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TriggerRestriction {
+  id : TriggerId
+  line : Int32
+  disable : Bool
+  conditions : ReadOnlyArray[TriggerCondition]
+  policy : TriggerPolicy?
+  cooldown : TriggerDuration?
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerRevision
+pub fn TriggerRevision::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct TriggerSchedule {
+  time : TriggerTime
+  weekdays : ReadOnlyArray[TriggerWeekday]
+  zone : TriggerZone
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerSource {
+  RunStarted
+  RunStageEntered(StageId?)
+  RunStepRecorded(StepId?)
+  RunBlocked
+  RunCompleted
+  RunCancelled
+  RunHealthChanged(TriggerHealth)
+  RunBudgetExceeded(TriggerBudget?)
+  PrChecksChanged(TriggerCheckResult?)
+  FilesystemChanged(TriggerFiles)
+  TimeElapsed(TriggerDuration, TriggerCondition)
+  TimeSchedule(TriggerSchedule)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TriggerStep {
+  layer : Layer
+  source : StepSource
+  line : Int32
+  result : Result[TriggerRevision, TriggerRefusal]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerTemplate
+pub fn TriggerTemplate::to_string(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerTime
+pub fn TriggerTime::to_string(Self) -> String
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum TriggerWeekday {
+  Monday
+  Tuesday
+  Wednesday
+  Thursday
+  Friday
+  Saturday
+  Sunday
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type TriggerZone
+pub fn TriggerZone::to_string(Self) -> String
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type WorkflowName

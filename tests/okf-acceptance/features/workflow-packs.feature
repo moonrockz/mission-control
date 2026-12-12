@@ -10,6 +10,78 @@ Feature: Workflow packs
 
   # Workflow pack parsing
 
+  Scenario: A legacy workflow has no triggers
+    When the running example is parsed
+    Then the definition has no effective triggers
+
+  Scenario: A budget review selects entry into Off plan
+    When the workflow pack is parsed:
+      """
+      workflow: budget
+      initial: work
+      stages: [{id: work}]
+      triggers:
+        - id: budget-review
+          on:
+            event: run.health_changed
+            to: OffPlan
+          action:
+            kind: enlist_agent
+            role: delivery-manager
+          policy: automatic
+      """
+    Then the budget review requests the delivery manager on entry into Off plan
+
+  Scenario: A workspace tightens one rule and cannot replace another
+    Given the workflow pack "policy.yaml" of the policy root:
+      """
+      workflow: reviews
+      extends: openspec-sdlc-v1
+      triggers:
+        - id: budget-review
+          on: {event: run.health_changed, to: OffPlan}
+          action: {kind: enlist_agent, role: delivery-manager}
+          policy: automatic
+        - id: confirm
+          on: {event: run.started}
+          action: {kind: run_check, check: lint}
+          policy: notify
+      """
+    And the workflow pack "team.yaml" of the workspace:
+      """
+      workflow: team
+      extends: reviews
+      triggers:
+        - id: budget-review
+          on: {event: run.health_changed, to: OffPlan}
+          action: {kind: open_issue, repository: tools, template: Review}
+          policy: automatic
+        - id: confirm
+          conditions: [{stage: propose}]
+          policy: approval_required
+          cooldown: 5m
+      """
+    And the workspace selects the workflow "team"
+    When the layers are merged
+    Then the merge reports the problems "workflow-override-refused"
+    And a "workflow-override-refused" problem names "budget-review"
+    And the trigger trace keeps the protected review and accepts the restriction
+
+  Scenario: Only the file source can set debounce
+    When the workflow pack is parsed:
+      """
+      workflow: reports
+      extends: openspec-sdlc-v1
+      triggers:
+        - id: report
+          on: {event: filesystem.changed, root: reports, patterns: ['*.md'], debounce: 1s}
+          debounce: 2s
+          action: {kind: run_check, check: lint}
+          policy: approval_required
+      """
+    Then the parse is refused with a problem that names "debounce"
+    And the parse is refused on line 6
+
   Scenario: Definition with two stages
     When the running example is parsed
     Then the parse gives a definition with the name "team-delivery"

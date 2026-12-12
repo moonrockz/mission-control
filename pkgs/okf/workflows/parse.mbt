@@ -636,7 +636,7 @@ fn DefinitionLines::line_of(
 ///|
 let pack_keys : Array[String] = [
   "workflow", "title", "description", "extends", "score-floor", "initial", "stages",
-  "transitions", "tests", "model",
+  "transitions", "tests", "model", "triggers",
 ]
 
 ///|
@@ -702,6 +702,7 @@ pub fn WorkflowPack::parse(
         None => None
       }
       let base = workflow_name(base_node, "extends")
+      let triggers = parse_triggers(get(entries, "triggers"), true)
       let pack = ChangePack(
         name,
         base~,
@@ -710,6 +711,7 @@ pub fn WorkflowPack::parse(
         score_floor?,
         stages~,
         tests~,
+        triggers~,
         model_policy_yaml?,
       ) catch {
         problem => raise problem_at(root.line(), problem)
@@ -742,6 +744,12 @@ pub fn WorkflowPack::parse(
         transitions: transitions.mapi((i, t) => (t, transition_nodes[i].line())),
         tests: tests_with_lines.map(pair => (pair.0.name, pair.1)),
       }
+      let triggers = parse_triggers(get(entries, "triggers"), false).map(t => {
+        guard t is Declare(d) else {
+          raise problem_at(root.line(), MissingKey("on"))
+        }
+        d
+      })
       let definition = Definition(
         name,
         title?,
@@ -751,6 +759,7 @@ pub fn WorkflowPack::parse(
         stages~,
         transitions~,
         tests~,
+        triggers~,
         model_policy_yaml?,
       ) catch {
         problem => raise problem_at(lines.line_of(problem), problem)

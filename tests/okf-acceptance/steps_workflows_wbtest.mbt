@@ -353,6 +353,60 @@ fn mentions_iri(dataset : @rdf.Dataset, text : String) -> Bool raise {
 ///|
 fn configure_workflow_packs(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   let state = world.workflows
+  setup.then0("the definition has no effective triggers", () => {
+    @expect.expect(state.definition().effective().triggers.length()).to_equal(0)
+  })
+  setup.then0(
+    "the budget review requests the delivery manager on entry into Off plan",
+    () => {
+      guard state.definition().effective().triggers is [review] else {
+        fail("expected one review")
+      }
+      let role = @workflows.Role("delivery-manager")
+      @expect.expect_all(s => {
+        s.expect(review.rule.id.to_string()).to_equal("budget-review")
+        s.expect(review.rule.source).to_equal(RunHealthChanged(OffPlan))
+        s.expect(review.rule.action).to_equal(EnlistAgent(role))
+        s.expect(review.rule.policy).to_equal(Automatic)
+        s.expect(review.line).to_equal(5)
+      })
+    },
+  )
+  setup.then0(
+    "the trigger trace keeps the protected review and accepts the restriction",
+    () => {
+      let workflow = state.workflow()
+      guard workflow.triggers is [review, check] &&
+        workflow.problems is [problem] &&
+        review.steps is [original, refused] &&
+        check.steps is [before, after] else {
+        fail("expected two decisions per rule")
+      }
+      let role = @workflows.Role("delivery-manager")
+      let policy = @workflows.PackPath("policy.yaml")
+      let team = @workflows.PackPath("team.yaml")
+      let stage = @workflows.StageId("propose")
+      @expect.expect_all(s => {
+        s.expect(review.rule.action).to_equal(EnlistAgent(role))
+        s.expect(review.layer).to_equal(PolicyRoot)
+        s.expect(review.source).to_equal(PackFile(policy))
+        s.expect(original.result).to_equal(Ok(review.revision))
+        s.expect(refused.result).to_equal(Err(Protected))
+        s.expect(refused.source).to_equal(PackFile(team))
+        s.expect(refused.line).to_equal(4)
+        s.expect(problem.sources).to_equal([PackFile(team), PackFile(policy)])
+        s.expect(check.layer).to_equal(Workspace)
+        s.expect(check.source).to_equal(PackFile(team))
+        s.expect(check.rule.policy).to_equal(Approval)
+        s.expect(check.rule.conditions).to_equal([Stage(stage)])
+        s
+        .expect(check.rule.cooldown.map(d => d.millis()))
+        .to_equal(Some(300000L))
+        s.expect(before.result == after.result).to_equal(false)
+        s.expect(after.result).to_equal(Ok(check.revision))
+      })
+    },
+  )
   // The layers.
   setup.given2("the workflow pack {string} of the workspace:", (
     path : String,

@@ -259,6 +259,8 @@ pub struct AppliedPack {
 /// The result of the merge of the layers for one selected workflow.
 #derive(Eq, Debug)
 pub struct EffectiveWorkflow {
+  /// The local rules and their provenance. Nested rules stay with the child.
+  triggers : ReadOnlyArray[EffectiveTrigger]
   /// The name of the selected workflow.
   name : WorkflowName
   title : String
