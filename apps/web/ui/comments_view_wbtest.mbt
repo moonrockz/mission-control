@@ -17,6 +17,7 @@ fn test_thread(
     state,
     range: exact.map(exact => { exact, prefix: "", suffix: "", position: None, }),
     root: test_comment(n, "Is this floor too strict?"),
+    preview: None,
     replies: [test_comment(n + 1, "Yes.")],
   }
 }
@@ -35,6 +36,7 @@ fn test_panel(
     threads,
     draft: "",
     workspace_threads: 3,
+    preview_snapshot: None,
     detached,
     problems,
     notes_log,

@@ -636,6 +636,45 @@ let comment_target_schema : ParamSchema = param_union(
       ]),
     ),
     Tagged(
+      name="Preview",
+      description="Comment on a reviewed HTML design preview snapshot.",
+      payload=param_object("Preview comment target.", [
+        ParamField::required(
+          "document",
+          param_string("Referring workspace-relative document path."),
+        ),
+        ParamField::required(
+          "revision",
+          param_string("Reviewed document revision identifier."),
+        ),
+        ParamField::required(
+          "snapshot",
+          param_string("Verified review snapshot digest."),
+        ),
+        ParamField::required(
+          "page",
+          param_string("Workspace-relative HTML preview page path."),
+        ),
+        ParamField::optional_omit_only(
+          "selection",
+          param_object("Optional source selection inside the HTML page.", [
+            ParamField::required(
+              "start",
+              param_int("Start code-point offset (inclusive).", min=Some(0)),
+            ),
+            ParamField::required(
+              "end",
+              param_int("End code-point offset (exclusive).", min=Some(0)),
+            ),
+            ParamField::required(
+              "exact",
+              param_string("Exact selected text observed by the caller."),
+            ),
+          ]),
+        ),
+      ]),
+    ),
+    Tagged(
       name="Reply",
       description="Reply to an existing comment.",
       payload=param_object("Reply target.", [
@@ -738,7 +777,7 @@ let expected_file_token_schema : ParamSchema = param_object(
 )
 
 ///|
-/// Canonical registry of all 69 Mission Control server commands in the exact
+/// Canonical registry of all 70 Mission Control server commands in the exact
 /// order of `server_commands` (REG-1).
 pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   // 1. app_info
@@ -1498,6 +1537,38 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
         ParamField::required(
           "path",
           param_string("Workspace-relative document path."),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // read_review_files
+  {
+    id: read_review_files.name(),
+    description: "Resolve review files and local preview assets from a selected document at its reviewed revision.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "documents",
+    tags: ["documents", "read", "review"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Read review files manifest or snapshot bytes for a reviewed document.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "document",
+          param_string("Workspace-relative referring document path."),
+        ),
+        ParamField::required(
+          "revision",
+          param_string("Reviewed document revision identifier."),
+        ),
+        ParamField::optional_omit_only(
+          "snapshot",
+          param_string(
+            "Optional snapshot digest returned by an initial manifest call to fetch file bytes.",
+          ),
         ),
       ],
     ),

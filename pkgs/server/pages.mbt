@@ -54,11 +54,60 @@ fn ui_page(
   let policy = [
     "default-src 'none'",
     "script-src 'self'",
+    "frame-src http://127.0.0.1:\{port.to_int()}/review-frame",
     "style-src 'self' 'unsafe-inline'",
     "connect-src 'self' ws://127.0.0.1:\{port.to_int()}",
     icon_rule,
     closed_rules,
   ].join("; ")
+  Reply(Success, kind=html, body=@utf8.encode(page), policy~)
+}
+
+///|
+/// A fixed renderer with no workspace data. Only this script runs in the
+/// frame. It receives the selected script over a private channel, starts
+/// an opaque worker and passes its display requests back for filtering.
+fn review_frame() -> Reply raise NoRandomBytes {
+  let nonce = new_secret().to_text()
+  let policy = [
+    "default-src 'none'",
+    "sandbox allow-scripts",
+    "frame-ancestors 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "script-src 'nonce-\{nonce}'",
+    "worker-src blob:",
+    "style-src 'unsafe-inline'",
+    "img-src data:",
+  ].join("; ")
+  let page =
+    $|<!doctype html><meta charset="utf-8"><title>Interactive example</title>
+    $|<body><script nonce="\{nonce}">
+    $|addEventListener("message",function connect(e) {
+    $|  if (parent === window || e.source !== parent || e.ports.length !== 1) return;
+    $|  removeEventListener("message",connect);
+    $|  const port = e.ports[0];
+    $|  document.body.innerHTML = e.data.initial;
+    $|  const url = URL.createObjectURL(new Blob([e.data.program],{type:"text/javascript"}));
+    $|  const worker = new Worker(url);
+    $|  URL.revokeObjectURL(url);
+    $|  worker.onerror = () => port.postMessage(null);
+    $|  worker.onmessage = ev => {
+    $|    if (typeof ev.data === "string") port.postMessage(ev.data);
+    $|  };
+    $|  port.onmessage = ev => {
+    $|    const root = document.getElementById("app") || document.body;
+    $|    root.innerHTML = ev.data;
+    $|    port.postMessage(true);
+    $|  };
+    $|  for (const type of ["click","change"]) document.addEventListener(type,ev=>{
+    $|    const attr = "data-on"+type;
+    $|    const target = ev.target.closest("["+attr+"]");
+    $|    if (target) worker.postMessage({action:target.getAttribute(attr),value:target.value});
+    $|  });
+    $|  addEventListener("pagehide",()=>worker.terminate(),{once:true});
+    $|});
+    $|</script>
   Reply(Success, kind=html, body=@utf8.encode(page), policy~)
 }
 

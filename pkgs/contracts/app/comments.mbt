@@ -216,6 +216,8 @@ pub(all) enum CommentTarget {
   /// text that the caller saw in the range. The server refuses the comment when the
   /// document now has a different text there.
   Range(path~ : String, start~ : Int32, end~ : Int32, exact~ : String)
+  /// The server resolves the page and its dependencies from this snapshot.
+  Preview(PreviewTarget)
   /// A reply to a comment of a thread.
   Reply(comment~ : CommentId)
 }
@@ -223,6 +225,7 @@ pub(all) enum CommentTarget {
 ///|
 pub impl ToJson for CommentTarget with fn to_json(self) {
   match self {
+    Preview(target) => union_variant("Preview", @json.to_json(target))
     Document(path~) =>
       Json::object({ "Document": Json::object({ "path": Json::string(path) }) })
     Range(path~, start~, end~, exact~) =>
@@ -248,6 +251,7 @@ pub impl @json.FromJson for CommentTarget with fn from_json(json, path) {
   }
   let at = path.add_key(name)
   match name {
+    "Preview" => Preview(@json.from_json(payload, path=at))
     "Document" => Document(path=required_field(payload, at, "path"))
     "Range" =>
       Range(
@@ -257,7 +261,10 @@ pub impl @json.FromJson for CommentTarget with fn from_json(json, path) {
         exact=required_field(payload, at, "exact"),
       )
     "Reply" => Reply(comment=required_field(payload, at, "comment"))
-    _ => raise path.error("\"\{name}\" is not one of: Document, Range, Reply")
+    _ =>
+      raise path.error(
+        "\"\{name}\" is not one of: Document, Range, Preview, Reply",
+      )
   }
 }
 
@@ -312,6 +319,7 @@ pub(all) struct WireComment {
 /// A thread: a first comment and its replies.
 #derive(Eq, Debug)
 pub(all) struct WireCommentThread {
+  preview : WirePreview?
   state : ThreadState
   /// The selectors of the first comment, when the thread is on a range of text.
   range : WireRangeSelectors?
@@ -351,6 +359,9 @@ pub impl ToJson for WireCommentThread with fn to_json(self) {
   if self.range is Some(range) {
     fields["range"] = range.to_json()
   }
+  if self.preview is Some(preview) {
+    fields["preview"] = @json.to_json(preview)
+  }
   Json::object(fields)
 }
 
@@ -359,6 +370,7 @@ pub impl @json.FromJson for WireCommentThread with fn from_json(json, path) {
   let replies : Array[WireComment] = required_field(json, path, "replies")
   {
     state: required_field(json, path, "state"),
+    preview: optional_field(json, path, "preview"),
     range: optional_field(json, path, "range"),
     root: required_field(json, path, "root"),
     replies: ReadOnlyArray::from_array(replies),

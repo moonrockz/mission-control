@@ -546,6 +546,15 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
           workspace: make_workspace_ref(d),
           path: d.pick(["README.md", "docs/guide.md"]),
         } : @app.ReadDocumentText).to_json()
+    "read_review_files" => {
+      let req : @app.ReadReviewFiles = {
+        workspace: make_workspace_ref(d),
+        document: "openspec/changes/demo/design.md",
+        revision: "rev-1",
+        snapshot: d.opt_str(),
+      }
+      ToJson::to_json(req)
+    }
     "read_resource_view" =>
       (
         {
@@ -569,9 +578,21 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
       ({ workspace: make_workspace_ref(d), scope, } : @app.ReadRulePlan).to_json()
     }
     "add_comment" => {
-      let target : @app.CommentTarget = match d.roll(3) {
+      let target : @app.CommentTarget = match d.roll(4) {
         0 => Document(path="README.md")
         1 => Range(path="README.md", start=0, end=5, exact="Hello")
+        2 =>
+          Preview({
+            document: "openspec/changes/demo/design.md",
+            revision: "rev-1",
+            snapshot: "snap-1",
+            page: "openspec/changes/demo/mockups/index.html",
+            selection: if d.bool() {
+              Some({ start: 0, end: 5, exact: "Hello", })
+            } else {
+              None
+            },
+          })
         _ => Reply(comment=make_comment_id(d))
       }
       (
@@ -813,6 +834,10 @@ fn decode_contract_request(
       }
       "read_document_text" => {
         let _ : @app.ReadDocumentText = @json.from_json(wire_json)
+        ()
+      }
+      "read_review_files" => {
+        let _ : @app.ReadReviewFiles = @json.from_json(wire_json)
         ()
       }
       "read_resource_view" => {

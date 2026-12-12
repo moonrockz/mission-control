@@ -113,32 +113,47 @@ fn target_json(target : CommentTarget) -> Json {
   match target {
     OnResource(resource) => Json::string(resource.to_text())
     OnComment(comment) => Json::string(comment.to_text())
-    OnRange(source~, selectors~) => {
-      let quote = selectors.quote()
-      let selector_list : Array[Json] = [
-        Json::object({
-          "type": Json::string("TextQuoteSelector"),
-          "exact": Json::string(quote.exact()),
-          "prefix": Json::string(quote.prefix()),
-          "suffix": Json::string(quote.suffix()),
-        }),
-      ]
-      if selectors.position() is Some(position) {
-        selector_list.push(
-          Json::object({
-            "type": Json::string("TextPositionSelector"),
-            "start": json_int(position.start()),
-            "end": json_int(position.end()),
-          }),
-        )
+    OnPreview(source~, preview~, selectors~) => {
+      let fields : Map[String, Json] = {
+        "type": Json::string("SpecificResource"),
+        "source": Json::string(source.to_text()),
+        "preview": preview.json(),
       }
+      if selectors is Some(range) {
+        fields["selector"] = selector_json(range)
+      }
+      Json::object(fields)
+    }
+    OnRange(source~, selectors~) =>
       Json::object({
         "type": Json::string("SpecificResource"),
         "source": Json::string(source.to_text()),
-        "selector": Json::array(selector_list),
+        "selector": selector_json(selectors),
       })
-    }
   }
+}
+
+///|
+fn selector_json(selectors : @text.RangeSelectors) -> Json {
+  let quote = selectors.quote()
+  let selector_list : Array[Json] = [
+    Json::object({
+      "type": Json::string("TextQuoteSelector"),
+      "exact": Json::string(quote.exact()),
+      "prefix": Json::string(quote.prefix()),
+      "suffix": Json::string(quote.suffix()),
+    }),
+  ]
+  if selectors.position() is Some(position) {
+    selector_list.push(
+      Json::object({
+        "type": Json::string("TextPositionSelector"),
+        "start": json_int(position.start()),
+        "end": json_int(position.end()),
+      }),
+    )
+  }
+  Json::array(selector_list)
 }
 
 ///|
@@ -228,7 +243,17 @@ fn decode_comment(object : Map[String, Json]) -> Comment raise DecodeFault {
       let source = parsed("source", () => {
         ResourceId(string_field(target, "source"))
       })
-      OnRange(source~, selectors=decode_selectors(target))
+      if target.contains("preview") {
+        let preview = decode_preview(object_field(target, "preview"))
+        let selectors = if target.contains("selector") {
+          Some(decode_selectors(target))
+        } else {
+          None
+        }
+        OnPreview(source~, preview~, selectors~)
+      } else {
+        OnRange(source~, selectors=decode_selectors(target))
+      }
     }
     _ => raise rule_broken("the target does not agree with the motivation")
   }
@@ -453,7 +478,7 @@ fn comment_event_ulids(event : CommentEvent) -> Array[Ulid] {
     CommentAdded(envelope, comment) => {
       let target = match comment.target() {
         OnResource(resource) => resource.ulid()
-        OnRange(source~, ..) => source.ulid()
+        OnRange(source~, ..) | OnPreview(source~, ..) => source.ulid()
         OnComment(parent) => parent.ulid()
       }
       [envelope.event().ulid(), comment.id().ulid(), target]

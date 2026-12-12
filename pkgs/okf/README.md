@@ -333,8 +333,10 @@ a requirement sentence that does not parse, with its line and the reason, and
 profile then parses with the other dialects. Archived changes are history, so
 the EARS check skips them.
 
-`import_openspec` plans a native OKF bundle from a tree, and `export_openspec`
-plans the tree again; the round trip keeps every file.
+`import_openspec` plans a native OKF bundle from a tree. Use
+`export_openspec` to restore the tree. For example, Review can show
+`design.html` as the Design document. OKF keeps that file as an asset with
+its original name and bytes, even if the change also has a `design.md` concept.
 
 ### Breaking changes (`moonrockz/okf/openspec` and `moonrockz/okf/packs`)
 

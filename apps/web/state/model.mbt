@@ -496,6 +496,8 @@ pub struct Model {
   live_review_target : LiveReviewTarget
   /// Active surface inside live Review (`ReviewLanding` or `ReviewReader`).
   review_surface : ReviewSurface
+  /// The local files of the open Review document.
+  review_files : ReviewFilesState
   /// Search query on the live Review landing page.
   review_landing_query : String
   /// Selected specification domain filter on the live Review landing page (`None` = All).
@@ -796,6 +798,7 @@ pub fn Model::Model(
     live_review_target: ActiveChangePacket,
     review_surface: ReviewLanding,
     review_landing_query: "",
+    review_files: ReviewFilesState::initial(),
     review_landing_domain: None,
     selected_live_doc: 0,
     review_change_picker_open: false,
@@ -2272,6 +2275,19 @@ pub(all) enum Msg {
   CommentWriteFailed(@app.WorkspaceId, CommentWrite, String)
   /// The server returned the text of a document (`read_document_text`).
   DocumentTextRead(CommentDocKey, @app.DocumentText)
+  /// A reply for one generation of the selected Review document.
+  ReviewFilesRead(Int32, Result[@app.ReviewFiles, String])
+  /// Retry file discovery after a live change.
+  RefreshReviewFiles
+  OpenReviewAttachment(String)
+  CloseReviewAttachment
+  ToggleAttachmentSource
+  TogglePreviewSize
+  StartReviewInteraction
+  StopReviewInteraction
+  ReviewInteractionReply(Int32, Result[Unit, String])
+  RecheckReviewInteraction(Int32)
+  ReviewAccessExpired(Int32)
   /// The server refused `read_document_text` for a document.
   DocumentTextFailed(CommentDocKey, String)
   /// The server returned the resource view of a document (`read_resource_view`).
@@ -2467,6 +2483,7 @@ pub(all) enum ServerCall {
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
   ReadDocumentText(@app.ReadDocumentText)
+  ReadReviewFiles(Int32, @app.ReadReviewFiles)
   ReadResourceView(@app.ReadResourceView)
   ReadScorecard(@app.ReadScorecardRequest)
   ReadRulePlan(@app.WorkspaceRef, @app.WireRuleScope, Int32)
@@ -5078,13 +5095,15 @@ pub fn step(
   }
   let (next, run_effects) = next.sync_runs(before=model, msg)
   let effects = [..effects, ..run_effects]
-  let next = next.reconcile_open_resource_view()
+  let (next, review_effects) = next.sync_review_files()
+  let next = next.sync_preview_drafts(model).reconcile_open_resource_view()
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
   let (next, text_effects) = next.ensure_open_document_text()
   let (next, rule_plan_effects) = next.sync_rule_plan_after_step()
   let effects = [
-    ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..rule_plan_effects,
+    ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..review_effects,
+    ..rule_plan_effects,
   ]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
@@ -5311,7 +5330,12 @@ fn step_alone(
         },
       }
       let scorecards = next.scorecards.without_workspace(workspace)
-      ({ ..next, comments, resource_views, scorecards, }, [])
+      let review_files = match next.review_files.load {
+        Unavailable(_) if next.active_workspace_value() is Some(ws) &&
+          ws.id == workspace => next.review_files.clear()
+        _ => next.review_files
+      }
+      ({ ..next, comments, resource_views, scorecards, review_files, }, [])
     }
     IntentFailed(workspace, message) =>
       if model.connection is Connected {
@@ -5590,6 +5614,62 @@ fn step_alone(
       model.take_comment_written(workspace, write, reply)
     CommentWriteFailed(_, write, message) =>
       model.take_comment_write_failed(write, message)
+    ReviewFilesRead(generation, reply) =>
+      model.receive_review_files(generation, reply)
+    RefreshReviewFiles => {
+      guard model.review_files_request() is Some(request) else {
+        return (model, [])
+      }
+      (model, [Call(ReadWorkspaceIntent(request.workspace))])
+    }
+    OpenReviewAttachment(destination) =>
+      ({ ..model, review_files: model.review_files.open(destination), }, [])
+    CloseReviewAttachment =>
+      (
+        {
+          ..model,
+          review_files: {
+            ..model.review_files,
+            attachment: None,
+            interaction: model.review_files.interaction.stop(),
+          },
+        },
+        [],
+      )
+    StartReviewInteraction => model.start_review_interaction()
+    RecheckReviewInteraction(generation) =>
+      model.recheck_interaction(generation)
+    ReviewAccessExpired(generation) => model.expire_review_access(generation)
+    StopReviewInteraction =>
+      (
+        {
+          ..model,
+          review_files: {
+            ..model.review_files,
+            interaction: model.review_files.interaction.stop(),
+          },
+        },
+        [],
+      )
+    ReviewInteractionReply(generation, result) => {
+      let interaction = model.review_files.interaction.host_reply(
+        generation, result,
+      )
+      ({ ..model, review_files: { ..model.review_files, interaction, }, }, [])
+    }
+    ToggleAttachmentSource =>
+      ({ ..model, review_files: model.review_files.toggle_source(), }, [])
+    TogglePreviewSize =>
+      (
+        {
+          ..model,
+          review_files: {
+            ..model.review_files,
+            expanded: !model.review_files.expanded,
+          },
+        },
+        [],
+      )
     DocumentTextRead(key, reply) => {
       let scorecards = model.scorecards.retry_text_settled(key)
       let effects : Array[Effect] = []
@@ -6353,7 +6433,19 @@ fn step_alone(
       } else {
         model.with_composer_closed()
       }
-      ({ ..model, read_mode, review_surface: ReviewReader, }, [])
+      (
+        {
+          ..model,
+          read_mode,
+          review_surface: ReviewReader,
+          review_files: {
+            ..model.review_files,
+            attachment: None,
+            interaction: model.review_files.interaction.stop(),
+          },
+        },
+        [],
+      )
     }
     ReviewDocChosen(review_doc) => {
       let target : NavTarget = { ..model.nav_target(), review_doc, }

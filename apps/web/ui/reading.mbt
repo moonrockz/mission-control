@@ -1765,7 +1765,7 @@ fn collect_spoken_chars(
           protected_flags.push(false)
         }
       Strong(t) | Em(t) => push_raw_spoken_fragment(t, chars, protected_flags)
-      Link(label~, ..) | InternalLink(label~, ..) => {
+      Link(label~, ..) | InternalLink(label~, ..) | LocalImage(label~, ..) => {
         // Strip the leading `!` of Markdown image syntax `![alt](url)` when
         // immediately preceding a tokenized link outside inline code.
         let len = chars.length()

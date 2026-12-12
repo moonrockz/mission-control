@@ -410,7 +410,7 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
       fail("expected 200 list reply")
     }
     let list_reply : @app.ToolListReply = @json.from_json(list_json)
-    assert_eq(list_reply.tools.length(), 30)
+    assert_eq(list_reply.tools.length(), 31)
 
     let ws_before = snapshot_tree(docs)
     let inst_before_non_bookkeeping = snapshot_tree(running.folder.path())
@@ -454,6 +454,7 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
             },
           }
         "read_document_text" | "read_resource_view" => { "path": "README.md" }
+        "read_review_files" => { "document": "README.md", "revision": "rev-1" }
         "read_scorecard" => { "target": "Workspace" }
         "read_rule_plan" => { "scope": "PolicyRoot" }
         "list_agent_providers" | "list_agent_actions" | "list_agent_sessions" =>
@@ -477,8 +478,9 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
       }
       if summary.id == "read_agent_session" ||
         summary.id == "show_live_run" ||
-        summary.id == "list_run_audit" {
-        // Nonexistent session/run returns structured Refusal (422), still read-only.
+        summary.id == "list_run_audit" ||
+        summary.id == "read_review_files" {
+        // Nonexistent session/run/review returns structured Refusal (422), still read-only.
         assert_eq(status, 422)
       } else {
         assert_eq(
