@@ -86,7 +86,7 @@ test "concept iri smart constructor validates scheme and whitespace" {
 
 ///|
 test "color scheme storage round-trips and falls back on unknown values" {
-  for scheme in [ColorScheme::Moonrockz, Minimal, WarmEditorial] {
+  for scheme in ColorScheme::all() {
     assert_eq(ColorScheme::of_stored(scheme.stored()), scheme)
   }
   assert_eq(ColorScheme::of_stored(""), Moonrockz)
