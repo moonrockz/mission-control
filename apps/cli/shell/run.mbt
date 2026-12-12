@@ -174,6 +174,9 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
       env_vars,
       platform: Some(platform),
       read_stdin: async fn() {
+        if args is ["dry", ..] {
+          return read_snapshot()
+        }
         @utf8.decode(@stdio.stdin.read_all()) catch {
           _ => ""
         }
@@ -203,7 +206,11 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
         machine: @server.RealMachine::RealMachine(reads),
       },
     }
-    let outcome = @command.execute(program_args(), host)
+    let outcome = @command.execute_with_provider(args, host, provider=(
+      permit,
+      collection,
+      input,
+    ) => source_provider(host, path_platform, permit, collection, input))
     write_lines(outcome.lines)
     @env.exit(outcome.exit.to_int())
   })

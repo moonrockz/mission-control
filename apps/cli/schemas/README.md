@@ -20,4 +20,7 @@ breaks compatibility and a change of the patch part only adds optional fields.
 Each field has `x-since`, the record version that added it. The top-level keys
 `v`, `seq`, `ts`, `run` and `src` are reserved.
 
+The `dry.report` record contains a versioned source assessment. See
+[Assess source reuse](../../../docs/guides/source-reuse.md) for its fields.
+
 `tests/cli-laws` checks each generated record against its schema.

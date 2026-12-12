@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/dry.report/0.1.json",
+  "title": "dry.report record, version 0.1",
+  "description": "The assessment for one authorized collection of source resources.",
+  "type": "object",
+  "required": ["assessment"],
+  "properties": {
+    "assessment": {
+      "description": "The versioned DRY assessment with findings, coverage and score.",
+      "type": "object",
+      "x-since": "0.1.0",
+      "required": ["format","mode","scope","rubric","files","symbols","findings","missing","excluded","coverage","withheld","change_score"],
+      "properties": {
+        "format": {"const":1,"x-since":"0.1.0"},
+        "mode": {"const":"report","x-since":"0.1.0"},
+        "scope": {"type":"string","x-since":"0.1.0"},
+        "rubric": {"type":"object","x-since":"0.1.0"},
+        "files": {"type":"array","x-since":"0.1.0"},
+        "symbols": {"type":"array","x-since":"0.1.0"},
+        "findings": {"type":"array","x-since":"0.1.0"},
+        "missing": {"type":"array","x-since":"0.1.0"},
+        "excluded": {"type":"array","x-since":"0.1.0"},
+        "coverage": {"enum":["partial","complete"],"x-since":"0.1.0"},
+        "withheld": {"type":"integer","minimum":0,"maximum":2147483647,"x-since":"0.1.0"},
+        "change_score": {"oneOf":[{"type":"integer","minimum":0,"maximum":100},{"type":"null"}],"x-since":"0.1.0"},
+        "provider": {"oneOf":[{"type":"string"},{"type":"null"}],"x-since":"0.1.0"},
+        "diagnostic": {"oneOf":[{"type":"string"},{"type":"null"}],"x-since":"0.1.0"}
+      }
+    }
+  }
+}

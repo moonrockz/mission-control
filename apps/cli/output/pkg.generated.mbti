@@ -514,6 +514,7 @@ pub(all) enum Record {
   ToolSummary(@app.ToolSummary)
   ToolDescription(@app.ToolDescription)
   ToolResult(ToolResultRecord)
+  DryReport(@json.Json)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -567,6 +568,7 @@ pub(all) enum RecordType {
   ToolSummaryType
   ToolDescriptionType
   ToolResultType
+  DryReportType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

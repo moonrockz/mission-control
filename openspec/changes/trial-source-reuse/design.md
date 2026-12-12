@@ -34,6 +34,10 @@ Keep the [sample rules](https://github.com/moonrockz/mission-control/blob/0c26e9
 
 Charge each new or expanded duplication once. Cap the debit and subtract from 100. Report the contributing keys. Withhold the score when required evidence is missing. Optional reference checks can be incomplete while a structural score is available. Report the distinction. Neither a low score nor partial evidence fails the draft check.
 
+The default report names the path and revision of each unsupported file. The JSONL form carries a single `dry.report` record. Validate the envelope and the assessment format separately. Format 1 requires the scope, rubric, file and symbol lists, findings, exclusions, missing evidence, withheld count, coverage and change score. A null score means required evidence is missing.
+
+The trial bundle `moonrockz/dry@0.1.0` distributes the four terms with stable identifiers under `https://moonrockz.org/standards/dry#` and the same `dry-trial/1` weights as the built-in defaults. Consumers explicitly select the bundle and pass the rubric with their inputs. Installing a bundle alone cannot enable enforcement.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |

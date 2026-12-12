@@ -14,6 +14,13 @@ Most commands are a noun and a verb, such as `mission-control kb validate`.
 on each line of standard output; see [the record schemas](schemas/README.md).
 Messages for people go to standard error.
 
+## Check a change for duplicate code
+
+Run `mission-control dry < snapshot.json` to compare selected source
+revisions. Use `--format jsonl` to get a versioned `dry.report` record
+with the evidence for each finding. See [Assess source reuse](../../docs/guides/source-reuse.md)
+for a MoonBit and Scala trial and the limits of the built-in scanners.
+
 ## Open Mission Control
 
 ```shell

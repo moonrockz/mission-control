@@ -1,4 +1,7 @@
 import {
+  "moonrockz/resource/analysis",
+  "moonrockz/mission-control-contracts/managed",
+  "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/command",

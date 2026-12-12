@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "files": [
+    {
+      "side": "base",
+      "repo": "trial",
+      "revision": "before",
+      "id": "urn:mc:res:01jf2m00000000000000000000",
+      "path": "Shared.scala",
+      "language": "scala3",
+      "package_name": "shared",
+      "targets": [
+        "jvm",
+        "js",
+        "native"
+      ],
+      "text": "package shared\nobject Shared:\n  def next(n: Int): Int = n + 1\n",
+      "tags": {
+        "next": "abstraction"
+      }
+    },
+    {
+      "side": "candidate",
+      "repo": "trial",
+      "revision": "after",
+      "id": "urn:mc:res:01jf2m00000000000000000000",
+      "path": "Shared.scala",
+      "language": "scala3",
+      "package_name": "shared",
+      "targets": [
+        "jvm",
+        "js",
+        "native"
+      ],
+      "text": "package shared\nobject Shared:\n  def next(n: Int): Int = n + 1\n",
+      "tags": {
+        "next": "abstraction"
+      }
+    },
+    {
+      "side": "candidate",
+      "repo": "trial",
+      "revision": "after",
+      "id": "urn:mc:res:01jf2m00000000000000000001",
+      "path": "Writer.scala",
+      "language": "scala3",
+      "package_name": "writer",
+      "targets": [
+        "jvm",
+        "js",
+        "native"
+      ],
+      "text": "package writer\nobject Writer:\n  private def advance(n: Int): Int = n - 1\n  def write(n: Int): Int = advance(n)\n",
+      "dependencies": {
+        "shared": "allow:build.sbt:4"
+      }
+    }
+  ]
+}

@@ -19,7 +19,7 @@ The Knowledge view repeats the public UI helper that labels a bundle. An enginee
 
 ### Modified Capabilities
 
-None.
+- `cli/jsonl-output` — include the versioned `dry.report` record for the source reuse trial.
 
 ## Impact
 

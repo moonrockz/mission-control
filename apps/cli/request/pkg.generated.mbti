@@ -8,6 +8,7 @@ import {
   "moonrockz/mission-control-server/core",
   "moonrockz/okf",
   "moonrockz/okf/packs",
+  "moonrockz/resource/extension",
 }
 
 // Values
@@ -513,6 +514,12 @@ pub fn ProjectAddRequest::not_equal(Self, Self) -> Bool
 pub fn ProjectAddRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProviderPermit {
+  Native(path~ : String, digest~ : @extension.Sha256Digest, input~ : @extension.Sha256Digest)
+  Wasm(path~ : String, digest~ : @extension.Sha256Digest, input~ : @extension.Sha256Digest)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Related {
   depth : @okf.RelatedDepth
   direction : @okf.LinkDirection
@@ -582,6 +589,7 @@ pub(all) enum Request {
   Stop(InstanceRequest)
   Serve(ServeRequest)
   Mcp(McpRequest)
+  Dry(ProviderPermit?, OutputFormat)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)

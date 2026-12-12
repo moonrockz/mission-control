@@ -1,0 +1,11 @@
+{
+  "version": "dry-trial/1",
+  "body": 60,
+  "signature": 20,
+  "visibility": 30,
+  "dependency": 30,
+  "targets": 20,
+  "compatible": 12,
+  "debit": 10,
+  "require_references": false
+}
