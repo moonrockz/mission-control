@@ -3232,3 +3232,88 @@ test("Products strip view renders Landscape Graph, suites, component interaction
   await expect(main.locator("img.mc-diagram-img").first()).toHaveAttribute("src", /^data:image\/svg\+xml/);
   await expect(main.getByRole("table", { name: "Connections" })).toContainText("Writes journal entries");
 });
+
+test("Rules header does not wrap vertically, New rule pack opens Author Rego Rule picker, and external links open on normal click", async ({ page, context, machine }) => {
+  const repo = machine.gitRepo("rules-and-links-demo");
+  const kbDir = path.join(repo, "kb", "guide");
+  fs.mkdirSync(kbDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(kbDir, "index.md"),
+    [
+      "---",
+      "okf_version: \"0.3\"",
+      "title: Guide",
+      "---",
+      "",
+      "# Guide",
+      "",
+      "Read the [External guide](https://example.invalid/guide) for reference.",
+      "",
+    ].join("\n"),
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("rules-and-links-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "rules-and-links-demo");
+
+  // 1. Open Knowledge -> Knowledge Base and verify normal click on an external
+  //    `@html.a(..., escape=true)` link opens a new tab instead of being swallowed.
+  await context.route("https://example.invalid/**", route =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><title>External Guide</title><h1>External Guide</h1>",
+    }),
+  );
+  await stripItem(page, "Knowledge").click();
+  await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
+  await page.getByRole("button", { name: /Guide/ }).first().click();
+  const extLink = page.locator('a.mc-md-link[href="https://example.invalid/guide"]');
+  await expect(extLink).toBeVisible({ timeout: 15_000 });
+  const [popup] = await Promise.all([
+    context.waitForEvent("page", { timeout: 10_000 }),
+    extLink.click(),
+  ]);
+  await popup.waitForLoadState("domcontentloaded");
+  expect(popup.url()).toBe("https://example.invalid/guide");
+  await popup.close();
+
+  // 2. Switch to Knowledge -> Rules on a workspace with ZERO custom rule packs.
+  //    Verify the `All rules` heading stays horizontal (never stacked 1-char per line).
+  await page.getByRole("button", { name: "Rules", exact: true }).click();
+  const allRulesHeading = page.locator("#mc-rules-list-heading");
+  await expect(allRulesHeading).toHaveText("All rules", { timeout: 15_000 });
+  const headingBox = await allRulesHeading.boundingBox();
+  expect(headingBox).toBeTruthy();
+  expect(headingBox.height).toBeLessThan(36);
+  expect(headingBox.width).toBeGreaterThan(45);
+
+  // 3. Click `New rule pack` from `All rules` -> opens Agents composer in Author Rego Rule
+  //    mode with grouped target picker, canonical default path, and inline path validation.
+  const newRuleBtn = page.locator("#mc-new-rule-pack");
+  await expect(newRuleBtn).toBeVisible();
+  await expect(newRuleBtn).not.toHaveAttribute("aria-disabled", "true");
+  await newRuleBtn.click();
+
+  const drawer = page.locator('[data-agent-drawer="open"]');
+  await expect(drawer).toBeVisible();
+  const ruleSelect = drawer.locator("#mc-agent-rule-target-select");
+  const rulePathInput = drawer.locator("#mc-agent-rule-target-path");
+  await expect(ruleSelect).toBeVisible();
+  await expect(rulePathInput).toHaveValue("rules/custom-rules.yaml");
+  await expect(drawer.locator("[data-agent-target]")).toContainText("rules/custom-rules.yaml");
+
+  await ruleSelect.selectOption("__new_rego__");
+  await expect(rulePathInput).toHaveValue("rules/custom-policy.rego");
+  await expect(drawer.locator("[data-agent-target]")).toContainText("rules/custom-policy.rego");
+
+  await ruleSelect.selectOption("__custom__");
+  await expect(rulePathInput).toHaveValue("");
+  await expect(drawer.locator(".mc-agent-field-error")).toContainText("workspace-relative");
+  await expect(drawer.locator('[data-agent-submit="start"]')).toHaveAttribute("aria-disabled", "true");
+
+  await rulePathInput.fill("rules/scala-rules.yaml");
+  await expect(drawer.locator(".mc-agent-field-error")).toHaveCount(0);
+  await expect(drawer.locator("[data-agent-target]")).toContainText("rules/scala-rules.yaml");
+});

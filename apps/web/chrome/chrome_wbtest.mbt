@@ -705,6 +705,7 @@ test "each button uses the action list" {
           | SetKnowledgeView(_)
           | OpenAgentSessions
           | EnlistAgent
+          | NewRulePackWithAgent(..)
           | ToggleSectionReadingTime(_)
           | ToggleVoiceNarration(_) => true
           // The keys `F8` and `Shift+F8` and the palette have the two problem

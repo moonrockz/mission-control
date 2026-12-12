@@ -1188,12 +1188,14 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
       model0,
       RulePlanRead(ws_id, PolicyRoot, 1, Plan(root_plan)),
     ).0
-  // All rules -> disabled with zero AuthorRegoRule RPC.
+  // All rules -> Enlist agent disabled on All rules, while New rule pack is enabled!
   let all_html = @knowledge.view(m_root, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
   assert_true(all_html.contains("data-enlist-rule-disabled=\"readonly\""))
   assert_false(all_html.contains("data-enlist-rule-pack="))
+  assert_true(all_html.contains("data-new-rule-pack=\"true\""))
+  assert_true(all_html.contains("id=\"mc-new-rule-pack\""))
 
-  // Built-in rule set (`okf-v0.2`) -> disabled.
+  // Built-in rule set (`okf-v0.2`) -> Enlist disabled, New rule pack enabled.
   let m_builtin = @state.step(
       m_root,
       RulesPolicyChosen(Policy(try! @state.PolicyKey("root:okf-v0.2"))),
@@ -1214,8 +1216,9 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
   ).canvas.render_to_string()
   assert_true(builtin_html.contains("data-enlist-rule-disabled=\"readonly\""))
   assert_false(builtin_html.contains("data-enlist-rule-pack="))
+  assert_true(builtin_html.contains("data-new-rule-pack=\"true\""))
 
-  // Gate policy (`root:mc.gates`) -> disabled.
+  // Gate policy (`root:mc.gates`) -> Enlist disabled, New rule pack enabled.
   let m_gates = @state.step(
       m_root,
       RulesPolicyChosen(Policy(try! @state.PolicyKey("root:mc.gates"))),
@@ -1223,8 +1226,9 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
   let gates_html = @knowledge.view(m_gates, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
   assert_true(gates_html.contains("data-enlist-rule-disabled=\"readonly\""))
   assert_false(gates_html.contains("data-enlist-rule-pack="))
+  assert_true(gates_html.contains("data-new-rule-pack=\"true\""))
 
-  // Editable workspace rule pack (`root:rules/decisions.yaml`) -> enabled!
+  // Editable workspace rule pack (`root:rules/decisions.yaml`) -> both enabled!
   let m_pack = @state.step(
       m_root,
       RulesPolicyChosen(
@@ -1236,4 +1240,5 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
     pack_html.contains("data-enlist-rule-pack=\"rules/decisions.yaml\""),
   )
   assert_false(pack_html.contains("data-enlist-rule-disabled="))
+  assert_true(pack_html.contains("data-new-rule-pack=\"true\""))
 }

@@ -17,6 +17,26 @@ pub let agent_drawer_toggle_id : String = "mc-agent-drawer-toggle"
 pub let agent_composer_prompt_id : String = "mc-agent-composer-prompt"
 
 ///|
+/// Element ID of the grouped rule-pack / Rego policy selector in the composer.
+pub let agent_rule_target_select_id : String = "mc-agent-rule-target-select"
+
+///|
+/// Element ID of the workspace-relative rule file path input in the composer.
+pub let agent_rule_target_path_id : String = "mc-agent-rule-target-path"
+
+///|
+/// Element ID of the Knowledge -> Rules button that starts a new rule pack session.
+pub let rules_new_pack_button_id : String = "mc-new-rule-pack"
+
+///|
+/// Canonical workspace-relative path for a newly authored YAML rule pack.
+pub let canonical_yaml_rule_pack_path : String = "rules/custom-rules.yaml"
+
+///|
+/// Canonical workspace-relative path for a newly authored standalone Rego policy.
+pub let canonical_rego_policy_path : String = "rules/custom-policy.rego"
+
+///|
 /// Maximum buffered live events kept per session while a snapshot read is in flight.
 let max_buffered_session_events : Int32 = 512
 
@@ -208,6 +228,105 @@ pub extend AgentApplyStatus with Eq::{equal, not_equal}
 pub extend AgentApplyStatus with @debug.Debug::{to_repr}
 
 ///|
+/// Typed rejection cause when parsing a workspace-relative rule file path.
+#derive(Eq, Debug)
+pub(all) suberror RulePackTargetPathError {
+  EmptyPath
+  ControlCharacter
+  AbsoluteOrDrivePath
+  ColonNotAllowed
+  EmptySegment
+  TraversalSegment
+  GitControlPath
+  InvalidOrReservedSegment
+  UnsupportedExtension
+}
+
+///|
+pub extend RulePackTargetPathError with Eq::{equal, not_equal}
+
+///|
+pub extend RulePackTargetPathError with @debug.Debug::{to_repr}
+
+///|
+/// Human-readable inline validation message for a rejected rule file path.
+pub fn RulePackTargetPathError::message(
+  self : RulePackTargetPathError,
+) -> String {
+  match self {
+    EmptyPath =>
+      "Enter a workspace-relative .yaml, .yml, or .rego path (for example rules/my-pack.yaml)."
+    ControlCharacter => "Rule file path cannot contain control characters."
+    AbsoluteOrDrivePath =>
+      "Rule file path must be relative to the workspace root (remove the leading '/' or drive prefix)."
+    ColonNotAllowed =>
+      "Rule file path must be a relative path without ':' or drive prefixes."
+    EmptySegment => "Rule file path cannot contain empty path segments ('//')."
+    TraversalSegment =>
+      "Rule file path cannot contain '.' or '..' traversal segments."
+    GitControlPath => "Rule file path cannot target .git control directories."
+    InvalidOrReservedSegment =>
+      "Rule file path contains an invalid or reserved segment name."
+    UnsupportedExtension =>
+      "Rule file path must name a .yaml, .yml, or .rego file (for example rules/my-pack.yaml or rules/my-policy.rego)."
+  }
+}
+
+///|
+/// Validated, normalized workspace-relative path to an editable `.yaml`,
+/// `.yml`, or `.rego` rule file.
+#derive(Eq, Debug)
+pub struct RulePackTargetPath {
+  priv value : String
+}
+
+///|
+pub extend RulePackTargetPath with Eq::{equal, not_equal}
+
+///|
+pub extend RulePackTargetPath with @debug.Debug::{to_repr}
+
+///|
+/// Returns the canonical normalized workspace-relative path string.
+pub fn RulePackTargetPath::as_str(self : RulePackTargetPath) -> String {
+  self.value
+}
+
+///|
+/// Selected target mode when composing an `AuthorRegoRule` session.
+#derive(Eq, Debug)
+pub(all) enum RulePackTargetChoice {
+  /// Existing editable workspace rule pack or standalone Rego policy.
+  ExistingRulePack(RulePackTargetPath)
+  /// New canonical YAML rule pack (`rules/custom-rules.yaml`, editable in path input).
+  NewYamlRulePack
+  /// New canonical standalone Rego policy (`rules/custom-policy.rego`, editable in path input).
+  NewRegoPolicy
+  /// User-entered custom workspace-relative `.yaml`, `.yml`, or `.rego` path.
+  CustomRulePackPath
+}
+
+///|
+pub extend RulePackTargetChoice with Eq::{equal, not_equal}
+
+///|
+pub extend RulePackTargetChoice with @debug.Debug::{to_repr}
+
+///|
+/// Selectable existing editable workspace rule pack or Rego policy option.
+#derive(Eq, Debug)
+pub struct EditableRulePackOption {
+  path : RulePackTargetPath
+  label : String
+}
+
+///|
+pub extend EditableRulePackOption with Eq::{equal, not_equal}
+
+///|
+pub extend EditableRulePackOption with @debug.Debug::{to_repr}
+
+///|
 /// Draft state for starting a new AI agent session from the composer.
 #derive(Eq, Debug)
 pub struct AgentComposerDraft {
@@ -216,6 +335,8 @@ pub struct AgentComposerDraft {
   action : AgentAuthoringAction
   target : @app.AgentActionTargetDto?
   target_label : String?
+  rule_target_choice : RulePackTargetChoice
+  rule_target_input : String
   mutation_policy : @app.AgentMutationPolicyDto
   model : String
   prompt : String
@@ -237,6 +358,8 @@ pub fn AgentComposerDraft::initial() -> AgentComposerDraft {
     action: General,
     target: None,
     target_label: None,
+    rule_target_choice: NewYamlRulePack,
+    rule_target_input: canonical_yaml_rule_pack_path,
     mutation_policy: ReadOnly,
     model: "",
     prompt: "",
@@ -1011,6 +1134,8 @@ pub fn AgentsState::open_composer(
   target_label~ : String?,
   prompt~ : String = "",
   workspace_id~ : String? = None,
+  rule_target_choice~ : RulePackTargetChoice? = None,
+  rule_target_input~ : String? = None,
   return_focus_id~ : String?,
 ) -> AgentsState {
   let allowed = self.effective_policies_for(self.composer.provider_id)
@@ -1025,6 +1150,88 @@ pub fn AgentsState::open_composer(
     Some(t) => Some(target_workspace_id(t))
     None => workspace_id
   }
+  let (next_rule_choice, next_rule_input, resolved_target, resolved_label) : (
+    RulePackTargetChoice,
+    String,
+    @app.AgentActionTargetDto?,
+    String?,
+  ) = if action is AuthorRegoRule {
+    match (rule_target_choice, rule_target_input, target) {
+      (Some(choice), Some(input), _) =>
+        match
+          (
+            bound_workspace_id,
+            Some(RulePackTargetPath(input)) catch {
+              _ => None
+            },
+          ) {
+          (Some(ws_id), Some(clean)) =>
+            (
+              choice,
+              input,
+              Some(RulePackTarget(workspace_id=ws_id, pack_path=clean.as_str())),
+              match target_label {
+                Some(_) => target_label
+                None => Some(clean.as_str())
+              },
+            )
+          _ => (choice, input, None, None)
+        }
+      (_, _, Some(RulePackTarget(workspace_id=t_ws, pack_path~))) =>
+        match (Some(RulePackTargetPath(pack_path)) catch { _ => None }) {
+          Some(clean) => {
+            let clean_str = clean.as_str()
+            let choice = rule_target_choice.unwrap_or(ExistingRulePack(clean))
+            let input = rule_target_input.unwrap_or(clean_str)
+            (
+              choice,
+              input,
+              Some(RulePackTarget(workspace_id=t_ws, pack_path=clean_str)),
+              target_label,
+            )
+          }
+          None =>
+            (
+              rule_target_choice.unwrap_or(CustomRulePackPath),
+              rule_target_input.unwrap_or(pack_path),
+              None,
+              None,
+            )
+        }
+      _ => {
+        let choice = rule_target_choice.unwrap_or(NewYamlRulePack)
+        let input = rule_target_input.unwrap_or(
+          default_rule_target_input(choice),
+        )
+        match
+          (
+            bound_workspace_id,
+            Some(RulePackTargetPath(input)) catch {
+              _ => None
+            },
+          ) {
+          (Some(ws_id), Some(clean)) =>
+            (
+              choice,
+              input,
+              Some(RulePackTarget(workspace_id=ws_id, pack_path=clean.as_str())),
+              match target_label {
+                Some(_) => target_label
+                None => Some(clean.as_str())
+              },
+            )
+          _ => (choice, input, None, None)
+        }
+      }
+    }
+  } else {
+    (
+      self.composer.rule_target_choice,
+      self.composer.rule_target_input,
+      target,
+      target_label,
+    )
+  }
   {
     ..self,
     open: true,
@@ -1038,8 +1245,10 @@ pub fn AgentsState::open_composer(
       ..self.composer,
       workspace_id: bound_workspace_id,
       action,
-      target,
-      target_label,
+      target: resolved_target,
+      target_label: resolved_label,
+      rule_target_choice: next_rule_choice,
+      rule_target_input: next_rule_input,
       mutation_policy: next_policy,
       prompt: if prompt.is_empty() {
         self.composer.prompt
@@ -1351,21 +1560,257 @@ pub fn kb_document_write_block_reason(
 }
 
 ///|
-fn looks_like_rule_file_path(raw : String) -> Bool {
-  let trimmed = raw.trim().to_owned()
-  !trimmed.is_empty() &&
-  (
-    trimmed.has_suffix(".yaml") ||
-    trimmed.has_suffix(".yml") ||
-    trimmed.has_suffix(".rego")
-  )
+fn default_rule_target_input(choice : RulePackTargetChoice) -> String {
+  match choice {
+    ExistingRulePack(path) => path.as_str()
+    NewYamlRulePack => canonical_yaml_rule_pack_path
+    NewRegoPolicy => canonical_rego_policy_path
+    CustomRulePackPath => ""
+  }
 }
 
 ///|
-/// Resolves the editable workspace-relative path of a `WirePolicy` when it is
-/// an editable workspace rule pack or standalone Rego policy, returning `None`
-/// for built-in rule sets, gates, profiles, mounted/read-only bundle layers,
-/// and entries without a real rule file path.
+fn is_windows_git_short_name_client(stripped : String) -> Bool {
+  let lower = stripped.to_lower()
+  match lower.find("~") {
+    Some(tilde) => {
+      let before = lower[:tilde].to_owned()
+      let after = lower[tilde + 1:].to_owned()
+      if (before != "git" && before != ".git") || after.is_empty() {
+        return false
+      }
+      for ch in after {
+        if ch < '0' || ch > '9' {
+          return false
+        }
+      }
+      true
+    }
+    None => false
+  }
+}
+
+///|
+fn is_windows_reserved_name_client(stripped : String) -> Bool {
+  let base = match stripped.find(".") {
+    Some(idx) => stripped[:idx].to_owned()
+    None => stripped
+  }
+  match base.to_upper() {
+    "CON"
+    | "PRN"
+    | "AUX"
+    | "NUL"
+    | "COM1"
+    | "COM2"
+    | "COM3"
+    | "COM4"
+    | "COM5"
+    | "COM6"
+    | "COM7"
+    | "COM8"
+    | "COM9"
+    | "LPT1"
+    | "LPT2"
+    | "LPT3"
+    | "LPT4"
+    | "LPT5"
+    | "LPT6"
+    | "LPT7"
+    | "LPT8"
+    | "LPT9" => true
+    _ => false
+  }
+}
+
+///|
+/// Parses and normalizes a workspace-relative rule pack or standalone Rego
+/// policy target path (`*.yaml`, `*.yml`, or `*.rego`). Strips benign leading
+/// `./` prefixes (matching `kb.use = ["./rules/..."]` config entries) while
+/// rejecting empty, absolute, drive-qualified, interior `.` / `..` traversal,
+/// `.git` / `git~<n>` / `.git~<n>`, control-character, trailing dot/space,
+/// Windows reserved-name, and non-rule-file paths.
+pub fn RulePackTargetPath::RulePackTargetPath(
+  raw : String,
+) -> RulePackTargetPath raise RulePackTargetPathError {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() {
+    raise EmptyPath
+  }
+  for ch in trimmed {
+    let code = ch.to_int()
+    if code < 0x20 || code == 0x7F {
+      raise ControlCharacter
+    }
+  }
+  let normalized = trimmed.replace_all(old="\\", new="/")
+  if normalized.has_prefix("/") || normalized.has_prefix("//") {
+    raise AbsoluteOrDrivePath
+  }
+  let chars = normalized.to_array()
+  if chars.length() >= 2 &&
+    (
+      (chars[0] >= 'a' && chars[0] <= 'z') ||
+      (chars[0] >= 'A' && chars[0] <= 'Z')
+    ) &&
+    chars[1] == ':' {
+    raise AbsoluteOrDrivePath
+  }
+  if normalized.contains(":") {
+    raise ColonNotAllowed
+  }
+  let mut rest = normalized
+  while rest.has_prefix("./") {
+    rest = rest[2:].to_owned()
+  }
+  if rest.is_empty() {
+    raise EmptyPath
+  }
+  let parts : Array[String] = []
+  for seg in rest.split("/") {
+    let s = seg.to_owned()
+    if s.is_empty() {
+      raise EmptySegment
+    }
+    if s == "." || s == ".." {
+      raise TraversalSegment
+    }
+    let stripped = s.trim_end(chars=". ").to_owned()
+    if stripped.to_lower() == ".git" ||
+      is_windows_git_short_name_client(stripped) {
+      raise GitControlPath
+    }
+    if stripped.length() < s.length() ||
+      is_windows_reserved_name_client(stripped) {
+      raise InvalidOrReservedSegment
+    }
+    parts.push(s)
+  }
+  if parts.is_empty() {
+    raise EmptyPath
+  }
+  let file_name = parts[parts.length() - 1]
+  let lower_name = file_name.to_lower()
+  let has_valid_ext = (lower_name.has_suffix(".yaml") && file_name.length() > 5) ||
+    (lower_name.has_suffix(".yml") && file_name.length() > 4) ||
+    (lower_name.has_suffix(".rego") && file_name.length() > 5)
+  if !has_valid_ext {
+    raise UnsupportedExtension
+  }
+  { value: parts.join("/"), }
+}
+
+///|
+/// Returns the deduplicated list of existing editable workspace rule packs and
+/// standalone Rego policies known for the active workspace (excluding built-in
+/// profiles, gates, and read-only/mounted bundles).
+pub fn Model::editable_rule_pack_options(
+  self : Model,
+) -> ReadOnlyArray[EditableRulePackOption] {
+  guard self.active_workspace_ref() is Some(ws_ref) else { return [] }
+  let kb_opt = self.active_live_knowledge()
+  let seen : Array[String] = []
+  let options : Array[EditableRulePackOption] = []
+  let collect_plan = (plan : @app.WorkspaceRulePlan) => {
+    for policy in plan.policies {
+      match
+        editable_rule_pack_path(policy, kb=kb_opt).bind(p => {
+          Some(RulePackTargetPath(p)) catch {
+            _ => None
+          }
+        }) {
+        Some(path) if !seen.contains(path.as_str()) => {
+          seen.push(path.as_str())
+          let label = if policy.name == path.as_str() {
+            path.as_str()
+          } else {
+            "\{policy.name} (\{path.as_str()})"
+          }
+          options.push({ path, label, })
+        }
+        _ => ()
+      }
+    }
+  }
+  if self.known_rule_plan() is Some(plan) {
+    collect_plan(plan)
+  }
+  for entry in self.rule_plans.loads {
+    if entry.0.workspace == ws_ref.workspace && entry.1 is RulePlanReady(plan) {
+      collect_plan(plan)
+    }
+  }
+  ReadOnlyArray::from_array(options)
+}
+
+///|
+/// Returns an inline validation message when the composer's current action
+/// requires a target that is missing or invalid, or `None` when the target is
+/// ready to submit.
+pub fn AgentComposerDraft::target_validation_error(
+  self : AgentComposerDraft,
+  dict_writable~ : Bool = true,
+) -> String? {
+  match self.action {
+    General => None
+    AuthorRegoRule =>
+      match self.rule_target_choice {
+        ExistingRulePack(_) => None
+        NewYamlRulePack | NewRegoPolicy | CustomRulePackPath =>
+          try {
+            ignore(RulePackTargetPath(self.rule_target_input))
+            None
+          } catch {
+            err => Some(err.message())
+          }
+      }
+    AuthorDataDictionary =>
+      match self.target {
+        Some(DictionaryTarget(..)) => None
+        _ =>
+          if dict_writable {
+            None
+          } else {
+            Some(
+              "No writable local Data Dictionary graph is available in this workspace.",
+            )
+          }
+      }
+    AuthorDocument =>
+      if target_compatible_with_action(AuthorDocument, self.target) {
+        None
+      } else {
+        Some(
+          "Select an editable document in Review or Knowledge Base and click Enlist agent, or switch the action to General.",
+        )
+      }
+    ResolveFindings =>
+      if target_compatible_with_action(ResolveFindings, self.target) {
+        None
+      } else {
+        Some(
+          "Select a finding in Review or Scoring and click Enlist agent, or switch the action to General.",
+        )
+      }
+  }
+}
+
+///|
+/// Returns an inline validation message for the composer's current target,
+/// incorporating live workspace dictionary writability.
+pub fn Model::composer_target_validation_error(self : Model) -> String? {
+  let dict_writable = dictionary_graph_is_writable(
+    self.active_live_dictionary(),
+    None,
+  )
+  self.agents.composer.target_validation_error(dict_writable~)
+}
+
+///|
+/// Resolves the normalized editable workspace-relative path of a `WirePolicy`
+/// when it is an editable workspace rule pack or standalone Rego policy,
+/// returning `None` for built-in rule sets, gates, profiles, mounted/read-only
+/// bundle layers, and entries without a valid rule file path.
 pub fn editable_rule_pack_path(
   policy : @app.WirePolicy,
   kb~ : @app.WorkspaceKnowledge? = None,
@@ -1388,15 +1833,18 @@ pub fn editable_rule_pack_path(
     }
     _ => ()
   }
+  let parse_str = (raw : String) => {
+    Some(RulePackTargetPath(raw).as_str()) catch {
+      _ => None
+    }
+  }
   match policy.files.bind(files => files.get(0)) {
-    Some(path) if looks_like_rule_file_path(path) => Some(path)
-    _ =>
+    Some(path) => parse_str(path)
+    None =>
       match policy.file {
-        Some(TooLarge(path~, ..)) | Some(Unreadable(path~, ..)) if looks_like_rule_file_path(
-            path,
-          ) => Some(path)
-        Some(Read(..)) if looks_like_rule_file_path(policy.name) =>
-          Some(policy.name)
+        Some(TooLarge(path~, ..)) | Some(Unreadable(path~, ..)) =>
+          parse_str(path)
+        Some(Read(..)) => parse_str(policy.name)
         _ => None
       }
   }
@@ -1562,6 +2010,8 @@ fn Model::open_agent_composer(
   target~ : @app.AgentActionTargetDto?,
   target_label~ : String?,
   prompt~ : String = "",
+  rule_target_choice~ : RulePackTargetChoice? = None,
+  rule_target_input~ : String? = None,
   return_focus_id~ : String?,
 ) -> (Model, Array[Effect]) {
   let was_open = self.agents.open
@@ -1571,11 +2021,35 @@ fn Model::open_agent_composer(
     target_label~,
     prompt~,
     workspace_id=self.active_agent_workspace_id(),
+    rule_target_choice~,
+    rule_target_input~,
     return_focus_id~,
   )
   let base = { ..self, agents: next_agents, sidebar_hover: None, }
-  let (next, catalog_effects) = base.ensure_agent_catalog(force=!was_open)
-  (next, [..catalog_effects, Focus(AgentComposerPrompt)])
+  let (with_catalog, catalog_effects) = base.ensure_agent_catalog(
+    force=!was_open,
+  )
+  let (with_plan, plan_effects) = if action is AuthorRegoRule {
+    with_catalog.ensure_policy_root_rule_plan_if_missing()
+  } else {
+    (with_catalog, [])
+  }
+  (with_plan, [..catalog_effects, ..plan_effects, Focus(AgentComposerPrompt)])
+}
+
+///|
+/// Fetches the workspace `PolicyRoot` rule plan when connected and not yet
+/// loaded so the `Author Rego Rule` target picker lists existing editable packs
+/// even when the Agents drawer is opened from another perspective.
+fn Model::ensure_policy_root_rule_plan_if_missing(
+  self : Model,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected else { return (self, []) }
+  guard self.active_workspace_ref() is Some(ws_ref) else { return (self, []) }
+  match self.rule_plan_load(ws_ref.workspace, PolicyRoot) {
+    Some(_) => (self, [])
+    None => self.start_rule_plan_read(ws_ref, PolicyRoot)
+  }
 }
 
 ///|
@@ -1755,6 +2229,85 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
         [],
       )
   }
+  let target : @app.AgentActionTargetDto? = match draft.action {
+    General => Some(WorkspaceTarget(workspace_id~))
+    AuthorRegoRule =>
+      match draft.rule_target_choice {
+        ExistingRulePack(clean) =>
+          Some(RulePackTarget(workspace_id~, pack_path=clean.as_str()))
+        NewYamlRulePack | NewRegoPolicy | CustomRulePackPath =>
+          try {
+            let clean = RulePackTargetPath(draft.rule_target_input)
+            Some(RulePackTarget(workspace_id~, pack_path=clean.as_str()))
+          } catch {
+            err =>
+              return (
+                {
+                  ..self,
+                  agents: {
+                    ..self.agents,
+                    composer: {
+                      ..draft,
+                      validation_error: Some(err.message()),
+                    },
+                  },
+                },
+                [],
+              )
+          }
+      }
+    AuthorDataDictionary =>
+      match draft.target {
+        Some(DictionaryTarget(..) as t) => Some(t)
+        _ =>
+          if dictionary_graph_is_writable(self.active_live_dictionary(), None) {
+            Some(
+              DictionaryTarget(
+                workspace_id~,
+                graph_id=Some("urn:mc:dict:local"),
+              ),
+            )
+          } else {
+            return (
+              {
+                ..self,
+                agents: {
+                  ..self.agents,
+                  composer: {
+                    ..draft,
+                    validation_error: Some(
+                      "No writable local Data Dictionary graph is available in this workspace.",
+                    ),
+                  },
+                },
+              },
+              [],
+            )
+          }
+      }
+    AuthorDocument | ResolveFindings =>
+      match draft.target {
+        Some(t) if target_compatible_with_action(draft.action, Some(t)) =>
+          Some(t)
+        _ => {
+          let err_msg = draft
+            .target_validation_error()
+            .unwrap_or(
+              "Select a compatible target before starting this authoring action, or switch to General.",
+            )
+          return (
+            {
+              ..self,
+              agents: {
+                ..self.agents,
+                composer: { ..draft, validation_error: Some(err_msg), },
+              },
+            },
+            [],
+          )
+        }
+      }
+  }
   let (agents_with_id, client_request_id) = self.agents.allocate_client_request_id()
   let model_opt : String? = {
     let trimmed = draft.model.trim().to_owned()
@@ -1763,10 +2316,6 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
     } else {
       Some(trimmed)
     }
-  }
-  let target : @app.AgentActionTargetDto? = match draft.target {
-    Some(t) => Some(t)
-    None => Some(WorkspaceTarget(workspace_id~))
   }
   let request : @app.StartAgentSessionRequest = {
     provider_id: draft.provider_id,

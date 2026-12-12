@@ -427,3 +427,163 @@ test "law: ApplyAgentProposalReply::Applied invalidates every cached Rules scope
   )
   assert_eq(m_stale.rule_plan_load(ws_a, PolicyRoot), None)
 }
+
+///|
+test "law: RulePackTargetPath parsing is idempotent on valid relative rule paths and never accepts unsafe paths" {
+  let dirs = ["rules", "kb/billing/rules", "policies/team", "a/b"]
+  let stems = ["checks", "my-pack", "scala_style", "v1.rules", "policy-🚀"]
+  let exts = [".yaml", ".yml", ".rego", ".YAML", ".REGO"]
+  @expect.for_all(
+    (tuple : (UInt32, UInt32, UInt32, Bool)) => {
+      let (d_raw, s_raw, e_raw, dot_prefix) = tuple
+      let dir = dirs[(d_raw % dirs.length().reinterpret_as_uint()).reinterpret_as_int()]
+      let stem = stems[(s_raw % stems.length().reinterpret_as_uint()).reinterpret_as_int()]
+      let ext = exts[(e_raw % exts.length().reinterpret_as_uint()).reinterpret_as_int()]
+      let raw = if dot_prefix {
+        "./\{dir}/\{stem}\{ext}"
+      } else {
+        "\{dir}/\{stem}\{ext}"
+      }
+      let parsed = @state.RulePackTargetPath(raw) catch { _ => panic() }
+      let reparsed = @state.RulePackTargetPath(parsed.as_str()) catch {
+        _ => panic()
+      }
+      @expect.expect(parsed).to_equal(reparsed)
+      @expect.expect(parsed.as_str().has_prefix("./")).to_be_false()
+      @expect.expect(parsed.as_str().contains("\\")).to_be_false()
+    },
+    count=80,
+    max_size=10,
+    max_shrinks=10,
+    seed=2026121201UL,
+  )
+  let unsafe_cases = [
+    "", "   ", "./", "/etc/rules.yaml", "C:/rules/a.yaml", "rules/../escape.yaml",
+    "./../escape.rego", "rules/./dot.yaml", ".git/hooks.yaml", "git~1/pack.yaml",
+    ".git~2/pack.rego", "rules/🚀./pack.yaml", "rules/CON.yaml", "rules/readme.md",
+    "rules/.yaml", "rules//double.yaml", "rules/bad\u{0000}.yaml",
+  ]
+  @expect.for_all(
+    (idx_raw : UInt32) => {
+      let raw = unsafe_cases[(idx_raw %
+        unsafe_cases.length().reinterpret_as_uint()).reinterpret_as_int()]
+      let parsed : @state.RulePackTargetPath? = Some(
+        @state.RulePackTargetPath(raw),
+      ) catch {
+        _ => None
+      }
+      @expect.expect(parsed is None).to_be_true()
+    },
+    count=80,
+    max_size=10,
+    max_shrinks=10,
+    seed=2026121202UL,
+  )
+}
+
+///|
+test "law: AuthorRegoRule submission never falls back to WorkspaceTarget across arbitrary typed inputs" {
+  let pid = @app.ProjectId("urn:mc:proj:law-00000002") catch { _ => panic() }
+  let ws_id = @app.WorkspaceId("urn:mc:ws:rego-00000001") catch { _ => panic() }
+  let proj : @app.Project = {
+    id: pid,
+    title: @app.ProjectTitle("RegoLaw") catch {
+      _ => panic()
+    },
+    caption: None,
+    name: "rego-law",
+    parent: Some("/work"),
+    path: "/work/rego-law",
+    backend: @app.BackendId::git(),
+    folder: Present,
+    added: @app.UnixMillis(1L),
+    opened: None,
+  }
+  let ws : @app.Workspace = {
+    id: ws_id,
+    name: @app.WorkspaceName("main") catch {
+      _ => panic()
+    },
+    path: "/work/rego-law",
+    backend: @app.BackendId::git(),
+    position: Unversioned,
+    folder: Present,
+    opened: None,
+  }
+  let ws_set = @app.WorkspaceSet([ws], default_id=ws_id) catch { _ => panic() }
+  let provider : @app.AgentProviderStatus = {
+    id: "claude",
+    display_name: "Claude",
+    availability: Available(version="2.0.0"),
+    declared_capabilities: {
+      allowed_mutations: [ReadOnly],
+      stream_granularity: TokenDeltas,
+      can_resume: true,
+      structured_output: true,
+    },
+    effective_allowed_mutations: [ReadOnly],
+    is_default: true,
+    is_preferred: true,
+  }
+  let mut base = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  for
+    msg in [
+      @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([proj]),
+      HashChanged(WorkspaceRoute(pid, ws_id)),
+      WorkspacesListed(pid, Populated(ws_set)),
+      AgentProvidersLoaded([provider]),
+      ActionChosen(EnlistAgent),
+      AgentComposerActionSelected(AuthorRegoRule),
+      AgentComposerPromptTyped("Author a check"),
+    ] {
+    base = @state.step(base, msg).0
+  }
+  let samples = [
+    "", "rules/good.yaml", "./rules/good.rego", "rules/bad.md", "../escape.yaml",
+    ".git~1/pack.yaml", "rules/🚀.yml", "rules/🚀./pack.yaml",
+  ]
+  @expect.for_all(
+    (idx_raw : UInt32) => {
+      let raw = samples[(idx_raw % samples.length().reinterpret_as_uint()).reinterpret_as_int()]
+      let (m1, _) = @state.step(base, AgentComposerRuleTargetPathTyped(raw))
+      let (m2, effs) = @state.step(m1, AgentStartSubmitted)
+      let start_req = effs
+        .iter()
+        .find_first(e => e is Call(StartAgentSession(_, _)))
+      let parsed : @state.RulePackTargetPath? = Some(
+        @state.RulePackTargetPath(raw),
+      ) catch {
+        _ => None
+      }
+      match parsed {
+        Some(clean) =>
+          match start_req {
+            Some(Call(StartAgentSession(_, req))) =>
+              @expect.expect(req.target).to_equal(
+                Some(
+                  RulePackTarget(
+                    workspace_id=ws_id.to_string(),
+                    pack_path=clean.as_str(),
+                  ),
+                ),
+              )
+            _ => @expect.expect(false).to_be_true()
+          }
+        None => {
+          @expect.expect(start_req is None).to_be_true()
+          @expect.expect(m2.agents.composer.validation_error is Some(_)).to_be_true()
+        }
+      }
+    },
+    count=80,
+    max_size=10,
+    max_shrinks=10,
+    seed=2026121203UL,
+  )
+}

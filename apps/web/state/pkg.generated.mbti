@@ -50,6 +50,10 @@ pub let agent_drawer_heading_id : String
 
 pub let agent_drawer_toggle_id : String
 
+pub let agent_rule_target_path_id : String
+
+pub let agent_rule_target_select_id : String
+
 pub let appearance_key : String
 
 pub fn assign_dock_roles(@app.PanelDockConfig, has_navigation~ : Bool, has_inspector~ : Bool, has_project~ : Bool) -> SlotRoleAssignment
@@ -57,6 +61,10 @@ pub fn assign_dock_roles(@app.PanelDockConfig, has_navigation~ : Bool, has_inspe
 pub let bottom_panel_key : String
 
 pub let brand_key : String
+
+pub let canonical_rego_policy_path : String
+
+pub let canonical_yaml_rule_pack_path : String
 
 pub fn clock_text(@app.UnixMillis, UtcOffset) -> String
 
@@ -276,6 +284,8 @@ pub fn rules_gate_option_id(GateName) -> String
 
 pub let rules_list_heading_id : String
 
+pub let rules_new_pack_button_id : String
+
 pub fn rules_policy_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, ReadOnlyArray[PolicyChoice], PolicyChoice) -> Msg?
 
 pub fn rules_policy_option_id(PolicyChoice) -> String
@@ -427,6 +437,23 @@ pub fn RuleNameError::not_equal(Self, Self) -> Bool
 pub fn RuleNameError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror RulePackTargetPathError {
+  EmptyPath
+  ControlCharacter
+  AbsoluteOrDrivePath
+  ColonNotAllowed
+  EmptySegment
+  TraversalSegment
+  GitControlPath
+  InvalidOrReservedSegment
+  UnsupportedExtension
+}
+pub fn RulePackTargetPathError::equal(Self, Self) -> Bool
+pub fn RulePackTargetPathError::message(Self) -> String
+pub fn RulePackTargetPathError::not_equal(Self, Self) -> Bool
+pub fn RulePackTargetPathError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror ScoreError {
   BelowZero(Int32)
   AboveMax(Int32)
@@ -507,6 +534,7 @@ pub(all) enum Action {
   EnlistFinding(workspace_id~ : String, document_path~ : String, document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32, label~ : String, trigger_id~ : String?)
   EnlistDictionary(workspace_id~ : String, graph_id~ : String?, label~ : String, trigger_id~ : String?)
   EnlistRulePack(workspace_id~ : String, pack_path~ : String, label~ : String, trigger_id~ : String?)
+  NewRulePackWithAgent(workspace_id~ : String, trigger_id~ : String?)
   SetPrimarySidebar(PrimarySidebar)
   ToggleNavigationPane(NavigationPane)
   ToggleInspectorPane(CompanionPanel)
@@ -590,6 +618,7 @@ pub(all) enum ActionId {
   EnlistFindingId(String, String, String, Int32)
   EnlistDictionaryId(String?)
   EnlistRulePackId(String)
+  NewRulePackWithAgentId
   PrimarySidebarId
   NavigationPaneId
   InspectorPaneId
@@ -659,6 +688,8 @@ pub struct AgentComposerDraft {
   action : AgentAuthoringAction
   target : @app.AgentActionTargetDto?
   target_label : String?
+  rule_target_choice : RulePackTargetChoice
+  rule_target_input : String
   mutation_policy : @app.AgentMutationPolicyDto
   model : String
   prompt : String
@@ -667,6 +698,7 @@ pub struct AgentComposerDraft {
 pub fn AgentComposerDraft::equal(Self, Self) -> Bool
 pub fn AgentComposerDraft::initial() -> Self
 pub fn AgentComposerDraft::not_equal(Self, Self) -> Bool
+pub fn AgentComposerDraft::target_validation_error(Self, dict_writable? : Bool) -> String?
 pub fn AgentComposerDraft::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -766,7 +798,7 @@ pub fn AgentsState::equal(Self, Self) -> Bool
 pub fn AgentsState::initial(client_nonce? : String) -> Self
 pub fn AgentsState::not_equal(Self, Self) -> Bool
 pub fn AgentsState::on_transport_dropped(Self) -> Self
-pub fn AgentsState::open_composer(Self, action~ : AgentAuthoringAction, target~ : @app.AgentActionTargetDto?, target_label~ : String?, prompt? : String, workspace_id? : String?, return_focus_id~ : String?) -> Self
+pub fn AgentsState::open_composer(Self, action~ : AgentAuthoringAction, target~ : @app.AgentActionTargetDto?, target_label~ : String?, prompt? : String, workspace_id? : String?, rule_target_choice? : RulePackTargetChoice?, rule_target_input? : String?, return_focus_id~ : String?) -> Self
 pub fn AgentsState::open_drawer(Self, return_focus_id~ : String?) -> Self
 pub fn AgentsState::prepare_rebase_prompt(Self, target_path~ : String) -> Self
 pub fn AgentsState::provider_by_id(Self, String) -> @app.AgentProviderStatus?
@@ -1506,6 +1538,15 @@ pub fn EarsKind::not_equal(Self, Self) -> Bool
 pub fn EarsKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct EditableRulePackOption {
+  path : RulePackTargetPath
+  label : String
+}
+pub fn EditableRulePackOption::equal(Self, Self) -> Bool
+pub fn EditableRulePackOption::not_equal(Self, Self) -> Bool
+pub fn EditableRulePackOption::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Effect {
   Call(ServerCall)
   ChooseFolder
@@ -2130,6 +2171,7 @@ pub fn Model::card_composer(Self) -> (String, @ui.ComposerView)?
 pub fn Model::comment_document_link(Self, String) -> CommentDocumentLink?
 pub fn Model::comments_load(Self, @app.WorkspaceId) -> CommentsLoad
 pub fn Model::comments_section(Self) -> @ui.CommentsSection?
+pub fn Model::composer_target_validation_error(Self) -> String?
 pub fn Model::config_editor_can_edit(Self, @app.ConfigFileScope) -> Bool
 pub fn Model::config_editor_is_dirty(Self, @app.ConfigFileScope) -> Bool
 pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
@@ -2139,6 +2181,7 @@ pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::document_destinations(Self) -> DocumentDestinations
 pub fn Model::document_reading(Self, doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> @ui.DocumentReading
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
+pub fn Model::editable_rule_pack_options(Self) -> ReadOnlyArray[EditableRulePackOption]
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::has_matching_problem(Self) -> Bool
@@ -2523,6 +2566,8 @@ pub(all) enum Msg {
   AgentSessionEventReceived(@app.AgentSessionEvent)
   AgentComposerProviderSelected(String)
   AgentComposerActionSelected(AgentAuthoringAction)
+  AgentComposerRuleTargetChoiceSelected(RulePackTargetChoice)
+  AgentComposerRuleTargetPathTyped(String)
   AgentComposerPolicySelected(@app.AgentMutationPolicyDto)
   AgentComposerModelTyped(String)
   AgentComposerPromptTyped(String)
@@ -3419,6 +3464,27 @@ pub fn RuleName::equal(Self, Self) -> Bool
 pub fn RuleName::not_equal(Self, Self) -> Bool
 pub fn RuleName::of_wire(String) -> Self?
 pub fn RuleName::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RulePackTargetChoice {
+  ExistingRulePack(RulePackTargetPath)
+  NewYamlRulePack
+  NewRegoPolicy
+  CustomRulePackPath
+}
+pub fn RulePackTargetChoice::equal(Self, Self) -> Bool
+pub fn RulePackTargetChoice::not_equal(Self, Self) -> Bool
+pub fn RulePackTargetChoice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RulePackTargetPath {
+  // private fields
+}
+pub fn RulePackTargetPath::RulePackTargetPath(String) -> Self raise RulePackTargetPathError
+pub fn RulePackTargetPath::as_str(Self) -> String
+pub fn RulePackTargetPath::equal(Self, Self) -> Bool
+pub fn RulePackTargetPath::not_equal(Self, Self) -> Bool
+pub fn RulePackTargetPath::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RulePlanLoad {

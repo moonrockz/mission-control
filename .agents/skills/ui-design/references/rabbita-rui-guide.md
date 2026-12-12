@@ -18,6 +18,7 @@ This reference documents real Rabbita and `@rui` idioms, patterns, and pitfalls 
 ## 3. Rabbita HTML & event type pitfalls
 
 - **Empty nodes:** Use `@html.nothing` (never `@html.text("")` or empty fragments when conditionally omitting a child).
+- **External links (`escape=true`):** In `rabbita@0.18.0`, `@html.a` defaults to `escape=false`, which intercepts normal unmodified clicks via `event.prevent_default()` and routes them through `BrowserHost.url_request` (a no-op in `apps/web`, silently swallowing external clicks). Always pass `escape=true` on every external `@html.a(...)` link (alongside `target=Blank` and `rel="noopener noreferrer"`).
 - **Explicit button types:** Always set `type_="button"` on non-submit `@html.button` elements inside forms or dialogs so pressing Enter does not trigger an unintended button.
 - **`@html.Keyboard` vs `@dom.KeyboardEvent`:**
   - `@html.div(on_keydown=...)` passes `@html.Keyboard` (which requires NO `@dom` import and works inside pure Layer 1/3 packages such as `apps/web/ui`).
