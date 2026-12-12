@@ -36,7 +36,7 @@ Tracking: GitHub issue #106, landing wave B. The campaign has no Beads issue. Th
 
 - [x] 6.1 Add a README to each kit folder with the contract version, the exports, the copy of the folder and the build command, and add the sections of DOC-1 to `docs/guides/extensions.md`; verify `mise run lint` passes.
 - [x] 6.2 Add the tasks `extension:kits` and `test:extension-kits` and the job of the smoke tests to the lists in `AGENTS.md` and in the test catalog of `.agents/skills/test-director/references/`; verify `mise run lint` and `mise run validate` pass.
-- [ ] 6.3 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch`, `mise run test:extension-kits` and `mise run build`; verify that each command passes.
+- [x] 6.3 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch`, `mise run test:extension-kits` and `mise run build`; verify that each command passes.
 
 ## Review findings
 
