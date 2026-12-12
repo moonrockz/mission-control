@@ -31,7 +31,7 @@
 
 ## 6. Cross-Suite Verification and Quality Gates
 
-- [ ] 6.1 Run full strict verification (`mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch`, `mise run test:browser`), verify `ci:windows` and `ci:macos` (or `ci:full`) smoke tests execute `products_authoring_wbtest.mbt` and `products_trash_wbtest.mbt`, and confirm clean `git status` with regenerated `pkgs/server/ui/bundle.mbt`.
+- [x] 6.1 Run full strict verification (`mise run lint`, `mise run validate`, `mise run test`, `mise run test:launch`, `mise run test:browser`), verify `ci:windows` and `ci:macos` (or `ci:full`) smoke tests execute `products_authoring_wbtest.mbt` and `products_trash_wbtest.mbt`, and confirm clean `git status` with regenerated `pkgs/server/ui/bundle.mbt`.
 
 ## Workflow follow-up
 
