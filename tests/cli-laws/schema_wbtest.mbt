@@ -1,4 +1,39 @@
 ///|
+/// Release v0.14.0 wrote `delivery.run`, `delivery.parked_run` and `product`
+/// on the line 0.1, and the command now writes them on the line 0.2 (design
+/// REC-10). The `0.1.json` file of each type keeps the bytes of v0.14.0 for
+/// the readers of the line 0.1. Each digest is the SHA-256 of
+/// `git show v0.14.0:apps/cli/schemas/<type>/0.1.json`. `.gitattributes`
+/// gives these files LF line ends on each system.
+test "the 0.1 schemas of the delivery and product records keep the bytes of v0.14.0" {
+  let pinned = [
+    (
+      "delivery.run", "f16dcc5879a2219be53afa76425196a462121c4ad15d9fd3b5618b5a566dce23",
+    ),
+    (
+      "delivery.parked_run", "e4fdcf3e0917937029d89113fe679621980fa80354af48f792a797a7fd948f52",
+    ),
+    (
+      "product", "cc392a8f3a719f14ddf794484852f8d67c2e388faa6c02ca498e23ca7f7c030b",
+    ),
+  ]
+  // Each file whose bytes differ from v0.14.0, with its digest.
+  let changed : Array[(String, String)] = []
+  for item in pinned {
+    let (key, digest) = item
+    let path = "../apps/cli/schemas/\{key}/0.1.json"
+    let bytes = @fs.read_file_to_bytes(path) catch {
+      _ => abort("cannot read \{path}")
+    }
+    let actual = @crypto.bytes_to_hex_string(@crypto.sha256(bytes))
+    if actual != digest {
+      changed.push((path, actual))
+    }
+  }
+  assert_eq(changed, [])
+}
+
+///|
 /// The checked-in schema of a record type.
 fn schema_of(t : @output.RecordType) -> Json {
   let path = "../apps/cli/schemas/\{t.key()}/\{t.version().line_name()}.json"
@@ -28,8 +63,8 @@ fn json_type(value : Json) -> String {
 /// The problems of `value` against the subset of draft-07 that the record
 /// schemas use: `type`, `const`, `enum`, `minimum`, `required`, `properties`,
 /// `minProperties`, `maxProperties`, `additionalProperties`, `dependencies`
-/// (a list of keys for a key), `oneOf`, `allOf` (`if`/`then`/`required`), and
-/// `items`.
+/// (a list of keys for a key), `oneOf`, `allOf` (`if` and `then`, see
+/// `then_problems`), `items` and `maxItems`.
 fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
   let out = []
   guard schema is Object(s) else {
@@ -111,44 +146,89 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
       out.push("\{at}: matched \{matches} branches of oneOf, expected 1")
     }
   }
-  // A rule of `allOf` with `if` and `then` adds the required keys of `then`
-  // when each `const` of `if` holds.
+  // A rule of `allOf` with `if` and `then` adds the rules of `then` when each
+  // property of `if` holds.
   if value is Object(fields) && s.get("allOf") is Some(Array(rules)) {
     for rule in rules {
       guard rule is Object(r) &&
         r.get("if") is Some(condition) &&
-        r.get("then") is Some(Object(then)) &&
-        then.get("required") is Some(Array(required)) else {
+        r.get("then") is Some(Object(then)) else {
         continue
       }
       if condition_holds(condition, fields) {
-        for key in required {
-          if key is String(k) && !fields.contains(k) {
-            out.push("\{at}: \{k} is missing")
-          }
-        }
+        out.append(then_problems(then, fields, at))
       }
     }
   }
-  if value is Array(items) && s.get("items") is Some(item_schema) {
-    for i, item in items {
-      out.append(schema_problems(item_schema, item, "\{at}[\{i}]"))
+  if value is Array(items) {
+    if s.get("maxItems") is Some(Number(max, ..)) &&
+      items.length().to_double() > max {
+      out.push("\{at}: has more than \{max.to_int()} items")
+    }
+    if s.get("items") is Some(item_schema) {
+      for i, item in items {
+        out.append(schema_problems(item_schema, item, "\{at}[\{i}]"))
+      }
     }
   }
   out
 }
 
 ///|
-/// True when each property of `condition` with a `const` has that value in `fields`.
+/// The problems of the fields of an object against the `then` of a rule whose
+/// condition holds: each key of `required` is present; the keys of `required`
+/// in `not` are not all present; and each property of `properties` that is
+/// present has no problem against its sub-schema. The properties of `then` add
+/// rules to the properties of the schema, so a field that `then` does not name
+/// is not a problem here (design REC-8).
+fn then_problems(
+  then : Map[String, Json],
+  fields : Map[String, Json],
+  at : String,
+) -> Array[String] {
+  let out = []
+  if then.get("required") is Some(Array(required)) {
+    for key in required {
+      if key is String(k) && !fields.contains(k) {
+        out.push("\{at}: \{k} is missing")
+      }
+    }
+  }
+  if then.get("not") is Some(Object(negated)) &&
+    negated.get("required") is Some(Array(forbidden)) {
+    let keys : Array[String] = []
+    for key in forbidden {
+      if key is String(k) {
+        keys.push(k)
+      }
+    }
+    if !keys.is_empty() && keys.iter().all(k => fields.contains(k)) {
+      for k in keys {
+        out.push("\{at}: \{k} is not allowed")
+      }
+    }
+  }
+  if then.get("properties") is Some(Object(properties)) {
+    for key, property in properties {
+      if fields.get(key) is Some(item) {
+        out.append(schema_problems(property, item, "\{at}.\{key}"))
+      }
+    }
+  }
+  out
+}
+
+///|
+/// True when each property of `condition` is in `fields`, and its value has no
+/// problem against the sub-schema of the property, such as a `const`.
 fn condition_holds(condition : Json, fields : Map[String, Json]) -> Bool {
   guard condition is Object(c) &&
     c.get("properties") is Some(Object(properties)) else {
     return false
   }
   for key, property in properties {
-    if property is Object(p) &&
-      p.get("const") is Some(expected) &&
-      fields.get(key) != Some(expected) {
+    guard fields.get(key) is Some(value) &&
+      schema_problems(property, value, key).is_empty() else {
       return false
     }
   }
@@ -233,6 +313,157 @@ test "the schema check enforces wrapper unions and refuses legacy discriminator 
   assert_eq(schema_problems(workspace_schema, legacy_position, "workspace"), [
     "workspace.position: matched 0 branches of oneOf, expected 1",
   ])
+}
+
+///|
+test "the delivery schemas enforce wrapper unions" {
+  let run_schema = schema_of(DeliveryRunType)
+  let parked_schema = schema_of(DeliveryParkedRunType)
+  let problems = (schema, text : String, at : String) => {
+    schema_problems(schema, @json.parse(text), at)
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(
+      problems(
+        run_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"a","kind":"campaign","health":"off_plan","branch":"a","tasks":[],"size":{"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"none"}}
+        ),
+        "run",
+      ),
+      label="old delivery.run",
+    )
+    .to_equal([
+      "run.kind: \"campaign\" is not in the enum", "run.health: \"off_plan\" is not in the enum",
+      "run.pull_request: matched 0 branches of oneOf, expected 1",
+    ])
+    s
+    .expect(
+      problems(
+        run_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"a","kind":"Campaign","health":"OffPlan","branch":"a","tasks":[],"size":{"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"t","draft":false,"url":"u","head_branch":"a"}}}
+        ),
+        "run",
+      ),
+      label="Open with head_branch",
+    )
+    .to_equal(["run.pull_request: matched 0 branches of oneOf, expected 1"])
+    s
+    .expect(
+      problems(
+        run_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"a","kind":"Campaign","health":"OffPlan","branch":"a","tasks":[],"size":{"commits":0,"requirement_lines":0,"delivery_lines":0,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"t","draft":false,"url":"u"}}}
+        ),
+        "run",
+      ),
+      label="Open",
+    )
+    .to_equal([])
+    s
+    .expect(
+      problems(
+        parked_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":"merged","merged_pull_request":96}
+        ),
+        "parked",
+      ),
+      label="old delivery.parked_run",
+    )
+    .to_equal([
+      "parked.reason: matched 0 branches of oneOf, expected 1", "parked: merged_pull_request is not in the schema",
+    ])
+    s
+    .expect(
+      problems(
+        parked_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"add-x","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":5}}
+        ),
+        "parked",
+      ),
+      label="merged change with no branch",
+    )
+    .to_equal(["parked: branch is missing"])
+    s
+    .expect(
+      problems(
+        parked_schema,
+        (
+          #|{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}
+        ),
+        "parked",
+      ),
+      label="idle change on the base",
+    )
+    .to_equal([])
+  })
+}
+
+///|
+test "the schema check reads then and maxItems" {
+  let rule = @json.parse(
+    (
+      #|{"type":"object","properties":{"kind":{"type":"string"},"suite":{"type":"string"},"list":{"type":"array"}},"allOf":[{"if":{"required":["kind"],"properties":{"kind":{"const":"C"}}},"then":{"not":{"required":["suite"]},"properties":{"list":{"maxItems":0}}}}]}
+    ),
+  )
+  let problems = (text : String) => {
+    schema_problems(rule, @json.parse(text), "x")
+  }
+  let short = @json.parse(
+    (
+      #|{"type":"array","maxItems":1}
+    ),
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(schema_problems(short, @json.parse("[1,2]"), "a"), label="maxItems")
+    .to_equal(["a: has more than 1 items"])
+    s
+    .expect(
+      schema_problems(short, @json.parse("[1]"), "a"),
+      label="in maxItems",
+    )
+    .to_equal([])
+    s
+    .expect(problems("{\"kind\":\"C\",\"list\":[]}"), label="then holds")
+    .to_equal([])
+    s
+    .expect(problems("{\"kind\":\"C\"}"), label="absent property of then")
+    .to_equal([])
+    s
+    .expect(problems("{\"kind\":\"C\",\"suite\":\"s\"}"), label="not required")
+    .to_equal(["x: suite is not allowed"])
+    s
+    .expect(problems("{\"kind\":\"C\",\"list\":[1]}"), label="property of then")
+    .to_equal(["x.list: has more than 0 items"])
+    s
+    .expect(
+      problems("{\"kind\":\"D\",\"suite\":\"s\",\"list\":[1]}"),
+      label="condition does not hold",
+    )
+    .to_equal([])
+  })
+}
+
+///|
+/// The fields of a `product` payload before `member_products`, with `kind` and
+/// the optional fields in `extra`.
+fn product_payload(
+  kind~ : String,
+  extra~ : String = "",
+  members~ : String = "[]",
+  charter~ : String = "\"Missing\"",
+  connections~ : String = "[]",
+  components~ : String = "[]",
+) -> Json {
+  let text = "{\"project\":\"urn:mc:proj:demo-01234567\",\"workspace\":\"urn:mc:ws:demo-01234567\",\"kind\":\{kind},\"title\":\"t\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/p.md\"\{extra},\"member_products\":\{members},\"attributes\":[],\"charter\":\{charter},\"requirements\":[],\"connections\":\{connections},\"components\":\{components},\"problem_count\":0}"
+  @json.parse(text) catch {
+    _ => abort("not JSON: \{text}")
+  }
 }
 
 ///|
@@ -340,6 +571,97 @@ test "the schema of dictionary.finding has the preferred label and its IRI toget
     }
     assert_true(refused, msg=line)
   }
+}
+
+///|
+test "the product schema enforces wrapper unions" {
+  let schema = schema_of(ProductType)
+  let item = "{\"title\":\"c\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\"problem_count\":0"
+  let suite = ",\"suite\":{\"title\":\"s\",\"bundle_label\":\"kb/x\",\"document_path\":\"/s.md\"}"
+  let one_member = "[{\"title\":\"m\",\"bundle_label\":\"kb/x\",\"document_path\":\"/m.md\"}]"
+  let example = @json.parse(
+    (
+      #|{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}
+    ),
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(
+      schema_problems(
+        schema,
+        product_payload(
+          kind="\"product\"",
+          extra=",\"versioning_strategy\":\"semver\",\"lifecycle\":\"active\"",
+          charter="{\"status\":\"present\",\"source\":\"inline\",\"title\":\"t\",\"body\":\"b\"}",
+          connections="[{\"target_title\":\"a\",\"target_bundle\":\"kb/x\",\"target_path\":\"a\",\"target_kind\":\"unresolved\",\"relation\":\"depends_on\"}]",
+          components="[\{item},\"lifecycle\":\"active\"}]",
+        ),
+        "p",
+      ),
+      label="old product",
+    )
+    .to_equal([
+      "p.kind: \"product\" is not in the enum", "p.versioning_strategy: matched 0 branches of oneOf, expected 1",
+      "p.lifecycle: matched 0 branches of oneOf, expected 1", "p.charter: matched 0 branches of oneOf, expected 1",
+      "p.connections[0].target_kind: \"unresolved\" is not in the enum", "p.components[0].lifecycle: matched 0 branches of oneOf, expected 1",
+    ])
+    s
+    .expect(
+      schema_problems(
+        schema,
+        product_payload(kind="\"Component\"", extra=suite),
+        "p",
+      ),
+      label="component with a suite",
+    )
+    .to_equal(["p: suite is not allowed"])
+    s
+    .expect(
+      schema_problems(
+        schema,
+        product_payload(kind="\"Component\"", members=one_member),
+        "p",
+      ),
+      label="component with a member product",
+    )
+    .to_equal(["p.member_products: has more than 0 items"])
+    s
+    .expect(
+      schema_problems(
+        schema,
+        product_payload(kind="\"Component\"", components="[\{item}}]"),
+        "p",
+      ),
+      label="component with a component",
+    )
+    .to_equal(["p.components: has more than 0 items"])
+    s
+    .expect(schema_problems(schema, example, "p"), label="worked example")
+    .to_equal([])
+    s
+    .expect(
+      schema_problems(
+        schema,
+        product_payload(
+          kind="\"Product\"",
+          extra=suite +
+            ",\"versioning_strategy\":\"DateBased\",\"lifecycle\":{\"Custom\":\"beta\"}",
+          members=one_member,
+          charter="{\"Present\":{\"source\":{\"LinkedDocument\":{\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\"}},\"title\":\"t\",\"body\":\"b\"}}",
+          components="[\{item},\"versioning_strategy\":\"SemVer\"}]",
+        ),
+        "p",
+      ),
+      label="linked charter",
+    )
+    .to_equal([])
+    s
+    .expect(
+      schema_problems(schema, product_payload(kind="\"Component\""), "p"),
+      label="standalone component",
+    )
+    .to_equal([])
+  })
 }
 
 ///|

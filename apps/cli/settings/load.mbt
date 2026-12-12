@@ -15,20 +15,31 @@ impl ConfigFiles with fn probe(_self, _path) {
 }
 
 ///|
-/// The configuration files in a store that is rooted at the file system root. It has no
-/// Windows paths.
+/// The configuration files in a store of the whole machine: the store path
+/// `w/a.toml` is `/w/a.toml`, and on Windows `C:/w/a.toml` is `C:\w\a.toml`.
 pub(all) struct StoreFiles(&@provider.DocumentStore)
 
 ///|
-/// The store path of a file tree path, for a store rooted at the file system
-/// root.
-fn store_names(path : @config.FileTreePath) -> String {
-  path.names().join("/")
+/// The store path of a file tree path, for a store of the whole machine: the
+/// drive of a Windows path is the first name. `None` for a network share, which
+/// has no store path.
+fn store_names(path : @config.FileTreePath) -> String? {
+  let volume = match path.root().to_string() {
+    "/" => []
+    [letter, ':', ..] =>
+      [
+        @provider.MachineVolume::Drive(letter.to_ascii_uppercase())
+        .segment()
+        .unwrap_or(""),
+      ]
+    _ => return None
+  }
+  Some((volume + path.names()).join("/"))
 }
 
 ///|
 pub impl ConfigFiles for StoreFiles with fn probe(self, path) {
-  let names = store_names(path)
+  guard store_names(path) is Some(names) else { return None }
   if names == "" {
     return Some((Directory, 0L))
   }
@@ -48,7 +59,7 @@ pub impl ConfigFiles for StoreFiles with fn probe(self, path) {
 
 ///|
 pub impl ConfigFiles for StoreFiles with fn read(self, path) {
-  let names = store_names(path)
+  guard store_names(path) is Some(names) else { return None }
   match self.probe(path) {
     Some((kind, size)) =>
       match
@@ -71,8 +82,8 @@ pub impl ConfigFiles for StoreFiles with fn read(self, path) {
 
 ///|
 pub impl ConfigFiles for StoreFiles with fn list(self, path) {
+  guard store_names(path) is Some(names) else { return None }
   try {
-    let names = store_names(path)
     let dir = if names == "" {
       @okf.StoreDir::root()
     } else {
@@ -80,12 +91,18 @@ pub impl ConfigFiles for StoreFiles with fn list(self, path) {
     }
     self.0
     .list(dir)
-    .map(entry => @config.DirEntry::{
-      name: entry.name.to_string(),
-      kind: match entry.kind {
-        File => File
-        Directory => Directory
-      },
+    .filter_map(entry => {
+      match entry.kind {
+        File =>
+          Some(@config.DirEntry::{ name: entry.name.to_string(), kind: File, })
+        Directory =>
+          Some(@config.DirEntry::{
+            name: entry.name.to_string(),
+            kind: Directory,
+          })
+        // The search cannot read it, so it counts as missing.
+        Unreadable(_) => None
+      }
     })
   } catch {
     _ => None

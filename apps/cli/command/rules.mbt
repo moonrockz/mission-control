@@ -102,77 +102,122 @@ async fn rules_show(
 }
 
 ///|
+/// The bundles whose packs `kb rules check` and `kb rules test` read: the
+/// bundle that holds the working folder, or the bundles below it, with the root
+/// of each.
+async fn working_bundles(
+  host : Host,
+  paths : KbPaths,
+) -> Array[(@core.FolderPath, @okf.Bundle)] raise Stop {
+  let working = paths.working()
+  let roots = match enclosing_root(host.store, paths, working) {
+    Some(root) => [root]
+    None => {
+      let under = paths.dir(working)
+      let set = @provider.load_set(host.store, under~) catch {
+        e => raise paths.unreadable(e)
+      }
+      @okf.discover(set, under~)
+      .bundles()
+      .iter()
+      .map(b => paths.of_dir(b.root()))
+      .collect()
+    }
+  }
+  let out = []
+  for root in roots {
+    let under = paths.dir(root)
+    let set = @provider.load_set(host.store, under~) catch {
+      e => raise paths.unreadable(e)
+    }
+    out.push((root, @okf.load_bundle(set, root=under)))
+  }
+  out
+}
+
+///|
 /// The packs that `kb rules check` and `kb rules test` read: the given paths,
 /// or the packs of the configuration and of the bundles at or below the
-/// working directory.
+/// working folder.
 async fn pack_paths(
   host : Host,
-  paths : ReadOnlyArray[String],
-) -> Array[String] raise Stop {
-  if paths.length() > 0 {
-    return paths.iter().map(p => store_text(host.working_dir, p)).collect()
+  paths : KbPaths,
+  given : ReadOnlyArray[String],
+) -> Array[@core.FolderPath] raise Stop {
+  let out : Array[@core.FolderPath] = []
+  // Two spellings of one file, such as `rules/n.yaml` and `RULES/N.YAML` on Windows, name
+  // one pack (OUT-3).
+  let add = (pack : @core.FolderPath) => {
+    if !out.iter().any(other => other.same_folder(pack)) {
+      out.push(pack)
+    }
+  }
+  if given.length() > 0 {
+    for text in given {
+      add(paths.resolve(text))
+    }
+    return out
   }
   let config = load_config(host) catch {
     e => raise Failure("cannot read the configuration: \{e.message()}")
   }
   let (settings, _) = @settings.kb_settings_of_config(config)
-  let base = config_base(config, host.working_dir)
-  let out = []
+  let base = config_base(config, paths)
   for u in settings.uses {
     if u is PackPath(text) {
-      out.push(store_text("/" + base, text))
+      add(paths.in_file(text, base))
     }
   }
-  // The bundle packs: the bundle that holds the working directory, or the
-  // bundles below it.
-  let cwd = store_text("/", host.working_dir)
-  let roots = match enclosing_root(host.store, cwd) {
-    Some(root) => [root]
-    None => {
-      let set = @provider.load_set(host.store, under=store_dir(cwd)) catch {
-        e => raise Failure("cannot read '\{cwd}': \{@debug.to_string(e)}")
-      }
-      @okf.discover(set)
-      .bundles()
-      .iter()
-      .map(b => b.root().to_string())
-      .collect()
-    }
-  }
-  for root in roots {
-    let set = @provider.load_set(host.store, under=store_dir(root)) catch {
-      e =>
-        raise Failure(
-          "cannot read the bundle at '\{root}': \{@debug.to_string(e)}",
-        )
-    }
-    let dir = store_dir(root) catch { _ => continue }
-    let bundle = @okf.load_bundle(set, root=dir)
+  for item in working_bundles(host, paths) {
+    let (_, bundle) = item
     for u in @settings.KbSettings::of_bundle(bundle).0.uses {
       guard u is PackPath(text) else { continue }
       let path = @settings.bundle_pack_path(bundle, text) catch {
         _ => continue
       }
-      let p = path.to_string()
-      if !out.contains(p) {
-        out.push(p)
-      }
+      add(paths.of_file(path))
     }
   }
   out
 }
 
 ///|
-async fn read_pack(host : Host, path : String) -> @packs.PackLoad {
-  let origin = @packs.PackOrigin(display_path(host.working_dir, path)) catch {
-    _ => panic()
+/// The text of a file of the machine, or the message of its read failure in the form of the
+/// output of the run.
+async fn read_file(
+  host : Host,
+  paths : KbPaths,
+  file : @core.FolderPath,
+) -> Result[String, String] {
+  let path = paths.file(file) catch {
+    Stop(message) | Failure(message) | FailureAt(message, _) =>
+      return Err(message)
   }
-  let text = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
-    e => Err(@debug.to_string(e))
+  Ok(host.store.read_text(path)) catch {
+    e => Err(paths.read_failure(e))
   }
-  match text {
+}
+
+///|
+async fn read_pack(
+  host : Host,
+  paths : KbPaths,
+  file : @core.FolderPath,
+) -> @packs.PackLoad {
+  let origin = @packs.PackOrigin(paths.form(file)) catch { _ => panic() }
+  match read_file(host, paths, file) {
     Ok(t) => @packs.PackLoad::read(origin, t)
     Err(why) => Invalid(origin, PackError(line=1, problem=Unreadable(why)))
+  }
+}
+
+///|
+/// The kind of a pack file.
+fn kind_of(file : @core.FolderPath) -> @packs.CandidateSourceKind {
+  if is_rego_path(file) {
+    StandaloneRego
+  } else {
+    YamlPack
   }
 }
 
@@ -182,10 +227,11 @@ async fn read_pack(host : Host, path : String) -> @packs.PackLoad {
 /// `@packs.load_plan_sources` after containment/kind checks.
 async fn rules_check(
   host : Host,
-  paths : ReadOnlyArray[String],
+  given : ReadOnlyArray[String],
   format : @request.OutputFormat,
 ) -> Outcome {
   let out = Writer::new(format)
+  let paths = kb_paths(host, format) catch { stop => return out.stop(stop) }
   let root_cands : Array[@packs.CandidateSource] = []
   let bundle_cands : Array[
     (@okf.BundleLabel, ReadOnlyArray[@packs.CandidateSource]),
@@ -194,24 +240,24 @@ async fn rules_check(
   let mut slot = 0
   let mut total_checked = 0
 
-  if paths.length() > 0 {
-    for raw in paths {
-      let path = store_text(host.working_dir, raw)
-      let shown = display_path(host.working_dir, path)
-      let origin = @packs.PackOrigin(shown) catch {
-        _ => return out.stop(Stop("the rule pack path is empty"))
+  if given.length() > 0 {
+    let seen : Map[String, Unit] = Map([])
+    for raw in given {
+      let file = paths.resolve(raw) catch { stop => return out.stop(stop) }
+      if seen.contains(file.canonical_key()) {
+        continue
       }
-      let kind : @packs.CandidateSourceKind = if is_rego_path(path) {
-        StandaloneRego
-      } else {
-        YamlPack
+      seen[file.canonical_key()] = ()
+      let origin = @packs.PackOrigin(paths.form(file)) catch {
+        _ => return out.stop(Stop("the rule pack path is empty"))
       }
       let cand = prepare_cli_candidate(
         host,
+        paths,
         origin,
-        path,
+        file,
         raw,
-        kind,
+        kind_of(file),
         false,
         None,
         slot,
@@ -227,25 +273,29 @@ async fn rules_check(
       e => return out.fail("cannot read the configuration: \{e.message()}")
     }
     let (settings, _) = @settings.kb_settings_of_config(config)
-    let base = config_base(config, host.working_dir)
+    let base = config_base(config, paths)
     let root_use_required_root = config_use_required_root(config, base)
-    let seen : Array[String] = []
+    let seen : Map[String, Unit] = Map([])
     for u in settings.uses {
       guard u is PackPath(text) else { continue }
-      let path = store_text("/" + base, text)
-      if seen.contains(path) {
+      let file = paths.in_file(text, base) catch {
+        stop => return out.stop(stop)
+      }
+      if seen.contains(file.canonical_key()) {
         continue
       }
-      seen.push(path)
-      let shown = display_path(host.working_dir, path)
-      let origin = @packs.PackOrigin(shown) catch { _ => continue }
-      let kind : @packs.CandidateSourceKind = if is_rego_path(path) {
-        StandaloneRego
-      } else {
-        YamlPack
-      }
+      seen[file.canonical_key()] = ()
+      let origin = @packs.PackOrigin(paths.form(file)) catch { _ => continue }
       let cand = prepare_cli_candidate(
-        host, origin, path, text, kind, false, root_use_required_root, slot,
+        host,
+        paths,
+        origin,
+        file,
+        text,
+        kind_of(file),
+        false,
+        root_use_required_root,
+        slot,
       ) catch {
         stop => return out.stop(stop)
       }
@@ -253,29 +303,11 @@ async fn rules_check(
       slot += 1
       total_checked += 1
     }
-    let cwd = store_text("/", host.working_dir)
-    let roots = match enclosing_root(host.store, cwd) {
-      Some(root) => [root]
-      None => {
-        let set = @provider.load_set(host.store, under=store_dir(cwd)) catch {
-          e => return out.fail("cannot read '\{cwd}': \{@debug.to_string(e)}")
-        }
-        @okf.discover(set)
-        .bundles()
-        .iter()
-        .map(b => b.root().to_string())
-        .collect()
-      }
+    let bundles = working_bundles(host, paths) catch {
+      stop => return out.stop(stop)
     }
-    for root in roots {
-      let set = @provider.load_set(host.store, under=store_dir(root)) catch {
-        e =>
-          return out.fail(
-            "cannot read the bundle at '\{root}': \{@debug.to_string(e)}",
-          )
-      }
-      let dir = store_dir(root) catch { _ => continue }
-      let bundle = @okf.load_bundle(set, root=dir)
+    for item in bundles {
+      let (root, bundle) = item
       let b_cands : Array[@packs.CandidateSource] = []
       // Each bundle gets its own independent ADMIT-1 slot budget starting after PolicyRoot.
       let mut b_slot = root_cands.length()
@@ -284,20 +316,15 @@ async fn rules_check(
         let path = @settings.bundle_pack_path(bundle, text) catch {
           _ => continue
         }
-        let p = path.to_string()
-        let shown = display_path(host.working_dir, p)
-        let origin = @packs.PackOrigin(shown) catch { _ => continue }
-        let kind : @packs.CandidateSourceKind = if is_rego_path(p) {
-          StandaloneRego
-        } else {
-          YamlPack
-        }
+        let file = paths.of_file(path)
+        let origin = @packs.PackOrigin(paths.form(file)) catch { _ => continue }
         let cand = prepare_cli_candidate(
           host,
+          paths,
           origin,
-          p,
+          file,
           text,
-          kind,
+          kind_of(file),
           false,
           Some(root),
           b_slot,
@@ -382,26 +409,86 @@ async fn rules_check(
 }
 
 ///|
-/// The findings of a pack's rules on a fixture directory.
-async fn run_fixture(
+/// The extensions of the test cases of a run of `kb rules test`. The command loads them one
+/// time for the run, with the declarations, the permit and the limits of `kb validate`.
+priv enum TestExtensions {
+  /// The source of the extensions that the packs of the run name.
+  Loaded(@packs.ExtensionSource)
+  /// The configuration did not load: the message of the fault of each test case of a pack
+  /// that names an extension.
+  NotLoaded(String)
+}
+
+///|
+/// Loads the extensions that the packs of a run name, one time for the run, and prints the
+/// warnings of the permit as `kb validate` does. Only a pack with a test case uses its
+/// extensions, so a run whose tested packs name no extension reads no configuration here.
+async fn test_extensions(
   host : Host,
-  pack : @packs.RulePack,
-  dir : String,
-) -> Array[@okf.Finding] raise Stop {
-  let set = @provider.load_set(host.store, under=store_dir(dir)) catch {
-    e => raise Stop("cannot read the fixture '\{dir}': \{@debug.to_string(e)}")
+  paths : KbPaths,
+  out : Writer,
+  packs : ArrayView[@packs.PackLoad],
+) -> TestExtensions {
+  let names : Array[@extension.ExtensionName] = []
+  for load in packs {
+    guard load is Loaded(pack) && !pack.tests().is_empty() else { continue }
+    for name in pack.extension_names() {
+      if !names.contains(name) {
+        names.push(name)
+      }
+    }
   }
-  let under = store_dir(dir) catch {
-    _ => raise Stop("the fixture path '\{dir}' is not valid")
+  guard !names.is_empty() else { return Loaded(@packs.ExtensionSource::none()) }
+  let run = run_extensions_in(host, paths, names[:]) catch {
+    e => return NotLoaded("cannot read the configuration: \{e.message()}")
+  }
+  out.warn_in(paths, run.warnings)
+  Loaded(run.source())
+}
+
+///|
+/// The knowledge of a fixture folder. The dot rule of `discover` applies below
+/// the folder only (DOT-1).
+async fn fixture_knowledge(
+  host : Host,
+  paths : KbPaths,
+  dir : @core.FolderPath,
+) -> @okf.Knowledge raise Stop {
+  let under = paths.dir(dir)
+  let set = @provider.load_set(host.store, under~) catch {
+    e => raise Stop(paths.read_failure(e))
   }
   let knowledge = @okf.discover(set, under~)
   if knowledge.bundles().length() == 0 {
-    raise Stop("the fixture '\{dir}' has no OKF bundle")
+    raise Stop("the fixture '\{paths.form(dir)}' has no OKF bundle")
   }
-  @okf.validate(knowledge, [], host.clock, profiles=[pack.profile()])
-  .findings()
-  .iter()
-  .collect()
+  knowledge
+}
+
+///|
+/// Runs a test case of a pack on its fixture folder: the outcome and the message of each
+/// extension fault. A pack that names an extension runs alone with the extensions of the run,
+/// and a test case of such a pack fails when the configuration did not load.
+async fn run_fixture(
+  host : Host,
+  paths : KbPaths,
+  pack : @packs.RulePack,
+  test_case : @packs.PackTest,
+  dir : @core.FolderPath,
+  extensions : TestExtensions,
+) -> (@packs.TestOutcome, Array[String]) raise Stop {
+  let source = match extensions {
+    Loaded(source) => source
+    NotLoaded(message) => {
+      if !pack.extension_names().is_empty() {
+        return ({ missing: test_case.expect(), unexpected: [], }, [message])
+      }
+      @packs.ExtensionSource::none()
+    }
+  }
+  let knowledge = fixture_knowledge(host, paths, dir)
+  let run = test_case.run(pack, knowledge, host.clock, extensions=source)
+  (run.outcome, run.fault_messages())
 }
 
 ///|
@@ -413,15 +500,19 @@ fn expected_text(e : @packs.ExpectedFinding) -> String {
 }
 
 ///|
-fn companion_rego_path(path : String) -> String? {
-  if path.has_suffix("_test.rego") {
-    let stem = path.unsafe_substring(start=0, end=path.length() - 10)
-    Some("\{stem}.rego")
-  } else if path.has_suffix(".rego") {
-    let stem = path.unsafe_substring(start=0, end=path.length() - 5)
-    Some("\{stem}_test.rego")
+/// The file of the tests of a Rego policy, or the policy of a file of tests.
+fn companion_rego_path(path : @core.FolderPath) -> @core.FolderPath? {
+  let name = path.name()
+  let sibling = if name.has_suffix("_test.rego") {
+    name.unsafe_substring(start=0, end=name.length() - 10) + ".rego"
+  } else if name.has_suffix(".rego") {
+    name.unsafe_substring(start=0, end=name.length() - 5) + "_test.rego"
   } else {
-    None
+    return None
+  }
+  guard path.parent() is Some(parent) else { return None }
+  Some(@core.FolderPath::resolve(sibling, parent)) catch {
+    _ => None
   }
 }
 
@@ -430,20 +521,34 @@ fn companion_rego_path(path : String) -> String? {
 /// Rego `test_*` / `todo_test_*` rule of each `.rego` policy file.
 async fn rules_test(
   host : Host,
-  paths : ReadOnlyArray[String],
+  given : ReadOnlyArray[String],
   format : @request.OutputFormat,
 ) -> Outcome {
   let out = Writer::new(format)
   let mut failed = 0
   let mut cases = 0
-  let packs = pack_paths(host, paths) catch { stop => return out.stop(stop) }
+  let paths = kb_paths(host, format) catch { stop => return out.stop(stop) }
+  let packs = pack_paths(host, paths, given) catch {
+    stop => return out.stop(stop)
+  }
+  // The command reads the packs first, so that it loads the extensions that they name one
+  // time for the run.
+  let loads : Map[String, @packs.PackLoad] = Map([])
+  for path in packs {
+    if !is_rego_path(path) && !loads.contains(path.canonical_key()) {
+      loads[path.canonical_key()] = read_pack(host, paths, path)
+    }
+  }
+  let extensions = test_extensions(
+    host,
+    paths,
+    out,
+    loads.values().collect()[:],
+  )
   for path in packs {
     if is_rego_path(path) {
-      let display = display_path(host.working_dir, path)
-      let main_res = Ok(host.store.read_text(@okf.StorePath::StorePath(path))) catch {
-        e => Err(@debug.to_string(e))
-      }
-      let main_src = match main_res {
+      let display = paths.form(path)
+      let main_src = match read_file(host, paths, path) {
         Ok(s) => s
         Err(why) => {
           failed += 1
@@ -452,13 +557,9 @@ async fn rules_test(
         }
       }
       let sources : Array[String] = [main_src]
-      if companion_rego_path(path) is Some(sib) {
-        let sib_res = Ok(host.store.read_text(@okf.StorePath::StorePath(sib))) catch {
-          _ => Err(())
-        }
-        if sib_res is Ok(sib_src) {
-          sources.push(sib_src)
-        }
+      if companion_rego_path(path) is Some(sibling) &&
+        read_file(host, paths, sibling) is Ok(sibling_src) {
+        sources.push(sibling_src)
       }
       let compiled = @rego.compile_sources(sources) catch {
         err => {
@@ -495,7 +596,8 @@ async fn rules_test(
       }
       continue
     }
-    let pack = match read_pack(host, path) {
+    guard loads.get(path.canonical_key()) is Some(load) else { continue }
+    let pack = match load {
       Loaded(pack) => pack
       Invalid(origin, PackError(line~, problem~)) => {
         failed += 1
@@ -503,17 +605,36 @@ async fn rules_test(
         continue
       }
     }
+    // A fixture path is relative to the folder of its pack, with `/` or `\` between names.
+    let folder = path.parent().unwrap_or(path)
     for test_case in pack.tests() {
       cases += 1
-      let dir = store_text("/" + parent_text(path), test_case.fixture())
+      let fixture = match
+        (Some(paths.in_file(test_case.fixture(), folder)) catch { _ => None }) {
+        Some(dir) => paths.form_in(folder, dir)
+        None => test_case.fixture()
+      }
       // A fixture that cannot be read fails the test case, whatever it expects.
-      let (outcome, error) : (@packs.TestOutcome, String?) = (
-        test_case.compare(pack, run_fixture(host, pack, dir)),
-        None,
-      ) catch {
-        Stop(message) | Failure(message) => {
+      // An extension fault fails the test case, whatever its findings are.
+      let (outcome, faults, error) : (
+        @packs.TestOutcome,
+        Array[String],
+        String?,
+      ) = try {
+        let dir = paths.in_file(test_case.fixture(), folder)
+        let (outcome, faults) = run_fixture(
+          host, paths, pack, test_case, dir, extensions,
+        )
+        let error = if faults.is_empty() {
+          None
+        } else {
+          Some(faults.join("; "))
+        }
+        (outcome, faults, error)
+      } catch {
+        Stop(message) | Failure(message) | FailureAt(message, _) => {
           out.message(message)
-          ({ missing: test_case.expect(), unexpected: [], }, Some(message))
+          ({ missing: test_case.expect(), unexpected: [], }, [], Some(message))
         }
       }
       let convert = (e : @packs.ExpectedFinding) => @output.ExpectedFinding::{
@@ -523,7 +644,7 @@ async fn rules_test(
       }
       let record : @output.TestRecord = {
         pack: pack.origin().to_string(),
-        fixture: test_case.fixture(),
+        fixture,
         missing: ReadOnlyArray::from_array(
           outcome.missing.iter().map(convert).collect(),
         ),
@@ -541,13 +662,17 @@ async fn rules_test(
       for e in outcome.unexpected {
         lines.push("  unexpected: \{expected_text(e)}")
       }
+      for fault in faults {
+        lines.push("  error: \{fault}")
+      }
       if !record.passed() {
         failed += 1
       }
       out.record(Test(record), lines.join("\n"))
     }
   }
-  out.message("\{cases} test cases, \{failed} failed")
+  let noun = if cases == 1 { "test case" } else { "test cases" }
+  out.message("\{cases} \{noun}, \{failed} failed")
   out.done(if failed > 0 { ExitCode::failure() } else { ExitCode::success() })
 }
 

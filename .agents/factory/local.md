@@ -23,6 +23,7 @@ Additional local notes for `domain-language` and `delivery-manager`:
 - Package-wide `moon test` excludes standalone `.mbtx` scripts. Test one script with `mise exec -- moon test scripts/<name>.mbtx`, or test all scripts with `mise run test:scripts`.
 - `mise run test` excludes `tests/launch-acceptance` because it requires built release CLI binaries; run it with `mise run test:launch`.
 - `mise run test` excludes `tests/extension-kits-acceptance` because it requires the example modules of the guest kits, which the tools of TypeScript and Scala build; run it with `mise run test:extension-kits`.
+- `mise run test` excludes `tests/tutorials-acceptance` because it runs the release build of the `mission-control` command and the tools of the kit tutorials; run it with `mise run test:tutorials`.
 
 ## Workspace test suite catalog
 
@@ -35,6 +36,7 @@ Verified against `.config/mise/config.toml`, `scripts/*.mbtx`, `lefthook.yml`, `
 | `tests/cli-acceptance` | `mission-control kb validate`, `kb rules`, config, JSONL output (in-memory FS) | `js+native` | `mise run test` / `moon test` |
 | `tests/ears-acceptance` | All six EARS patterns, malformed sentences, Markdown extraction, spans | `js+native` | `mise run test` / `moon test` |
 | `tests/extension-kits-acceptance` | The example extension of the guest kits (`kits/examples/release-notes`) in each language, through the real extension host: shared cases, the readers of Mission Control, two call orders | `native` | `mise run test:extension-kits` |
+| `tests/tutorials-acceptance` | The tutorial suite: its fixture tutorials, and each chain of `docs/tutorials/` with the real `mission-control` command, in a new empty folder with no setting of the machine | `native` | `mise run test:tutorials` |
 | `tests/launch-acceptance` | Real `mission-control web`, `status`, `stop`, `serve`, `project` processes | `native` | `mise run test:launch` |
 | `tests/mdc-acceptance` | MDC frontmatter, Markdown parsing, traversal, cursors, reducers, traits | `js+native` | `mise run test` / `moon test` |
 | `tests/okf-acceptance` | OKF documents, links, indexes, validation, rule layers, Rego rules, golden/morphir checks | `js+native` | `mise run test` / `moon test` |
@@ -92,6 +94,7 @@ Helper packages (not standalone test suites): `tests/launch-program` (`native+wa
 - **Cross-browser E2E and store conformance (`mise run test:browser`):** Required whenever `apps/web/`, server web UI endpoints or bundle, OKF browser storage, or Rego browser policy modules change. Runs `tests/okf-browser`, `tests/launch-browser`, and `tests/rego-wasm-sdk/browser` across headless Chromium, WebKit, and Firefox (`mise run test:browser -- --install` installs pinned browsers on a fresh machine).
 - **Rego WASM SDK and OPA oracle (`mise run test:rego-wasm`):** Required whenever Rego compilation, VM evaluation, WASM engine/bundler output, or policy modules change. Included in `mise run check`. Use `mise run rego:oracle` (pinned OPA `v1.23.0`) when adding or auditing Rego v1 syntax, negative syntax fixtures, or compliance corpus cases.
 - **Guest kits (`mise run test:extension-kits`):** Required whenever `kits/`, the extension contract or readers, the extension host, or `scripts/extension-kits.mbtx` change. Included in `mise run check`; `mise run extension:kits` only builds the modules.
+- **Tutorials (`mise run test:tutorials`):** Required whenever `docs/tutorials/`, `tests/tutorials-support`, `tests/tutorials-acceptance`, `scripts/test-tutorials.mbtx`, a kit of `kits/`, or the output of a command that a tutorial runs change. Runs each chain of tutorials in a new empty folder and compares the output with the tutorial (see [Tutorials](../../docs/WRITING_FOR_THE_SITE.md#tutorials)). Included in `mise run check`.
 - **Task scripts (`mise run test:scripts`):** Required whenever `scripts/*.mbtx` or `scripts/features/*.feature` change (tests scripts on `wasm` and verifies shared `ExitCode` and helper blocks).
 - **Docs site (`mise run test:site`):** Required whenever `apps/site/` or docs site generation changes.
 - **OpenSpec validation (`mise run validate:openspec`):** Included in `mise run validate`; runs `openspec validate --all --strict` and `moon test tests/okf-openspec-acceptance --deny-warn --target js`.
@@ -146,11 +149,12 @@ mise run test:launch
 mise run test:browser      # fresh machine: mise run test:browser -- --install
 mise run test:rego-wasm
 mise run test:extension-kits
+mise run test:tutorials
 mise run rego:oracle -- version   # subcommands: version | parse <file> | verify-negative [dir] | verify-corpus [dir]
 mise run test:scripts      # all task script tests and ExitCode / shared-block checks (scripts/test-scripts.mbtx)
 mise run test:native-zig   # native tests using Zig as the C compiler
 mise run test:site
-mise run check             # lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, build
+mise run check             # lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, test:tutorials, build
 mise run ci:local -- --level wave   # --level wave|check|full; --fail-fast; --report <file.json>; --linux (--linux-platform linux/amd64|linux/arm64)
 ```
 
@@ -179,5 +183,5 @@ Check these repository-specific items in addition to `.agents/skills/code-review
 - **Platform mapping singleton:** Do not add a new copy of the shell function that converts machine platform into `@core.Platform` (use `machine_platform()` in `pkgs/server` for server-importing packages).
 - **Task script shared blocks:** Verify shared `ExitCode` and helper blocks in `scripts/*.mbtx` with `mise run test:scripts` (`scripts/test-scripts.mbtx`).
 - **Scarce-runner workflow regressions:** Flag any workflow change violating `checks/baseline/ci-runner-budget/`, any OS-agnostic test added to `.github/actions/smoke-tests/action.yml`, or any PR touching OS-specific code without local cross-platform evidence or the minimal `ci:*` PR label.
-- **User documentation and UI screenshot parity:** Flag any change to visible user-facing UI (`apps/web/`, `apps/desktop*`), CLI commands (`apps/cli/`), or user workflows that omits paired user-documentation updates and refreshed orientation screenshots (or an explicit note explaining why no visible surface changed). Note when a `user-docs` doc review (`.agents/skills/user-docs/SKILL.md`) is needed.
+- **User documentation and UI screenshot parity:** Flag any change that a user or an integrator sees — visible UI (`apps/web/`, `apps/desktop*`), CLI commands (`apps/cli/`), a user workflow, the public API of a package, the extension contract, or a guest kit (`kits/`) — that omits a paired user-documentation update (a guide under `docs/guides/`, a tutorial under `docs/tutorials/`, or a module/package `README.md` or `README.mbt.md`) and has no explicit note. Visible UI changes also refresh their orientation screenshots. An explicit note must explain why no user or integrator surface changed, or name the page and section that already describe the new behavior (a note without a page and section does not close the finding). In a campaign flow (`SOFTWARE_FACTORY.md`), the update can land in the integration pull request of the wave rather than the release pull request (report a missing update on a working branch as a finding that must close before that integration pull request opens). Note when a `user-docs` doc review (`.agents/skills/user-docs/SKILL.md`) is needed.
 - **Adversarial review security examples:** Security boundaries in Mission Control include path containment, trust tiers, and user-supplied Rego policies (non-termination, unauthorized data reads, missing depth/size/count limits).

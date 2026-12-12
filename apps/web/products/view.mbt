@@ -481,15 +481,28 @@ fn landscape_view(
               style=["display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem"],
               [
                 if suite_count > 0 {
-                  @html.span(class="mc-pill-brand", "\{suite_count} suites")
+                  @html.span(
+                    class="mc-pill-brand",
+                    @ui.count_text(suite_count, "suite", "suites"),
+                  )
                 } else {
                   @html.nothing
                 },
-                @html.span(class="mc-chip-tag", "\{prod_count} products"),
-                @html.span(class="mc-chip-tag", "\{comp_count} components"),
                 @html.span(
                   class="mc-chip-tag",
-                  "\{conn_rows.length()} connections",
+                  @ui.count_text(prod_count, "product", "products"),
+                ),
+                @html.span(
+                  class="mc-chip-tag",
+                  @ui.count_text(comp_count, "component", "components"),
+                ),
+                @html.span(
+                  class="mc-chip-tag",
+                  @ui.count_text(
+                    conn_rows.length(),
+                    "connection",
+                    "connections",
+                  ),
                 ),
               ],
             ),

@@ -37,15 +37,15 @@ WHEN a user runs `mission-control product list [<project>] [--include-archived]`
 - **THEN** the command prints both rows, marks the archived row as `archived`, and exits with 0
 
 ### Requirement: Product list in JSONL
-WHEN a user runs `mission-control product list [<project>] [--include-archived] --format jsonl`, the command SHALL write one `product` record per active product, suite, or standalone component (plus archived records marked `archived: true` when `--include-archived` is passed) in contract order, and SHALL exit with 0. WHERE no records exist, it SHALL write no lines and SHALL exit with 0.
+WHEN a user runs `mission-control product list [<project>] [--include-archived] --format jsonl`, the command SHALL write one `product` record per declared product or suite (`kind` `"Product"` or `"Suite"`), then standalone components (`"Component"`), plus archived records marked `archived: true` when `--include-archived` is passed, in contract order, and SHALL exit with 0. WHERE no records exist, it SHALL write no lines and SHALL exit with 0.
 
 #### Scenario: JSONL output for a declared product
 - **WHEN** a user runs `mission-control product list --format jsonl` for a project with one declared product
-- **THEN** standard output has one `product` record with `kind` `product`, project ID, workspace ID, title, version, lifecycle, owner, bundle label, charter summary, requirements, connections, components, and problem count
+- **THEN** standard output has one `product` record at version `0.2.0` with `"kind":"Product"`, project ID, workspace ID, title, version, lifecycle, owner, bundle label, charter, requirements, connections, components, and problem count
 
 #### Scenario: JSONL output for a standalone component bundle
 - **WHEN** a user runs `mission-control product list --format jsonl` for a project with only one standalone component
-- **THEN** standard output has one `product` record with `kind` `component`, bundle label, charter summary, requirements, connections, and problem count, and the command exits with 0
+- **THEN** standard output has one `product` record at version `0.2.0` with `"kind":"Component"`, bundle label, charter, requirements, connections, and problem count, and the command exits with 0
 
 #### Scenario: Empty JSONL list
 - **WHEN** a user runs `mission-control product list --format jsonl` for a project with zero declared products and zero standalone components

@@ -23,6 +23,13 @@ pub let default_max_rego_test_steps : Int64 = 10_000_000L
 pub let default_max_reply_bytes : Int64 = 8_388_608L
 
 ///|
+/// Default maximum extension loads of the tests of the rule packs during one
+/// `read_rule_plan` request (RUN-8). One load is one extension for one test case.
+/// The number is a guess: no measurement of a request with many extension test
+/// cases exists.
+pub let default_max_extension_loads : Int32 = 32
+
+///|
 /// Which field of `RulePlanLimits` violated its domain constraint.
 #derive(Eq, Debug)
 pub(all) enum RulePlanLimitField {
@@ -30,6 +37,7 @@ pub(all) enum RulePlanLimitField {
   MaxFixtureBytes
   MaxRegoTestSteps
   MaxReplyBytes
+  MaxExtensionLoads
 }
 
 ///|
@@ -60,6 +68,7 @@ pub struct RulePlanLimits {
   priv max_fixture_bytes : Int64
   priv max_rego_test_steps : Int64
   priv max_reply_bytes : Int64
+  priv max_extension_loads : Int32
 }
 
 ///|
@@ -76,6 +85,7 @@ pub fn RulePlanLimits::RulePlanLimits(
   max_fixture_bytes~ : Int64 = default_max_fixture_bytes,
   max_rego_test_steps~ : Int64 = default_max_rego_test_steps,
   max_reply_bytes~ : Int64 = default_max_reply_bytes,
+  max_extension_loads~ : Int32 = default_max_extension_loads,
 ) -> RulePlanLimits raise RulePlanLimitsError {
   if max_fixture_files < 0 {
     raise NegativeLimit(
@@ -92,11 +102,18 @@ pub fn RulePlanLimits::RulePlanLimits(
   if max_reply_bytes <= 0L {
     raise NonPositiveReplyLimit(value=max_reply_bytes)
   }
+  if max_extension_loads < 0 {
+    raise NegativeLimit(
+      field=MaxExtensionLoads,
+      value=max_extension_loads.to_int64(),
+    )
+  }
   {
     max_fixture_files,
     max_fixture_bytes,
     max_rego_test_steps,
     max_reply_bytes,
+    max_extension_loads,
   }
 }
 
@@ -108,6 +125,7 @@ pub fn RulePlanLimits::default() -> RulePlanLimits {
     max_fixture_bytes: default_max_fixture_bytes,
     max_rego_test_steps: default_max_rego_test_steps,
     max_reply_bytes: default_max_reply_bytes,
+    max_extension_loads: default_max_extension_loads,
   }
 }
 
@@ -159,6 +177,13 @@ pub fn RulePlanLimits::max_rego_test_steps(self : RulePlanLimits) -> Int64 {
 /// Returns the maximum encoded JSON byte length of a `read_rule_plan` reply.
 pub fn RulePlanLimits::max_reply_bytes(self : RulePlanLimits) -> Int64 {
   self.max_reply_bytes
+}
+
+///|
+/// Returns the maximum extension loads of the tests of the rule packs during one
+/// `read_rule_plan` request (RUN-8).
+pub fn RulePlanLimits::max_extension_loads(self : RulePlanLimits) -> Int32 {
+  self.max_extension_loads
 }
 
 ///|
@@ -593,9 +618,85 @@ fn push_unique_string(items : Array[String], value : String) -> Unit {
 }
 
 ///|
+/// The inputs of the test cases of the rule packs of a request that the shell gives
+/// (RUN-7): the source of the extensions that it read, and the Rego classifier limits
+/// of its rule plans.
+priv struct PackTestEnv {
+  extensions : @packs.ExtensionSource
+  classifier_limits : @packs.RegoClassifierLimits
+  /// The extension loads that remain for the request (RUN-8). One load is one
+  /// extension for one test case.
+  remaining_loads : Ref[Int32]
+  /// True after a test case needed more loads than remained. No later test case of a
+  /// pack that names an extension runs then, also not one of a pack that the merge
+  /// refuses and that needs no load (RUN-8).
+  limit_reached : Ref[Bool]
+}
+
+///|
+/// The inputs of a run of the test cases of the rule packs of a request (RUN-7, RUN-8).
+fn PackTestEnv::new(
+  extensions : @packs.ExtensionSource,
+  classifier_limits : @packs.RegoClassifierLimits,
+  max_extension_loads : Int32,
+) -> PackTestEnv {
+  {
+    extensions,
+    classifier_limits,
+    remaining_loads: Ref(max_extension_loads),
+    limit_reached: Ref(false),
+  }
+}
+
+///|
+/// The inputs of a run without extensions, with the default classifier limits. A source
+/// without extensions loads no module, so the run has no limit of the loads: a test case
+/// of a pack that names an extension is an error with the reason of the source, and not
+/// a test that did not run.
+fn PackTestEnv::none() -> PackTestEnv {
+  PackTestEnv::new(
+    @packs.ExtensionSource::none(),
+    @packs.RegoClassifierLimits::default(),
+    2147483647,
+  )
+}
+
+///|
+/// The uses of the extensions of the test cases of the rule pack files that the shell
+/// read, in the layer that the caller gives: each name of each admitted pack that has
+/// a test case. A pack without a test case uses no extension in its tests, so the shell
+/// reads no file for it (RUN-7).
+pub fn pack_test_extension_uses(
+  inputs : ArrayView[PolicyFileInput],
+  layer : @packs.LayerOrigin,
+) -> Array[@packs.ExtensionUse] {
+  let uses : Array[@packs.ExtensionUse] = []
+  for input in inputs {
+    guard input
+      is Read(path~, is_rego=false, raw_text~, admission_refusal=None, ..) else {
+      continue
+    }
+    guard @packs.PackLoad::read(make_pack_origin(path), raw_text)
+      is Loaded(pack) &&
+      !pack.tests().is_empty() else {
+      continue
+    }
+    for name in pack.extension_names() {
+      let use_ = @packs.ExtensionUse(name, layer)
+      if !uses.contains(use_) {
+        uses.push(use_)
+      }
+    }
+  }
+  uses
+}
+
+///|
 /// Runs all fixture test cases of a loaded YAML `RulePack` using the shell's
 /// pre-read `PackFixtureSnapshot` entries and the shared SRV-6 Rego step
-/// budget (SRV-3, SRV-4, SRV-6).
+/// budget (SRV-3, SRV-4, SRV-6). A test case of a pack that names an extension
+/// runs the pack alone with the extensions of the request, and a test case with
+/// an extension fault is an error with one problem for each fault (RUN-7).
 fn run_pack_tests_pure(
   policy_key : String,
   pack : @packs.RulePack,
@@ -604,6 +705,7 @@ fn run_pack_tests_pure(
   remaining_steps : Ref[Int64],
   problems : Array[@app.WireRulePlanProblem],
   omitted_test_keys : Array[String],
+  env : PackTestEnv,
 ) -> @app.WirePolicyTests {
   let tests = pack.tests()
   if tests.is_empty() {
@@ -614,8 +716,10 @@ fn run_pack_tests_pure(
   let mut failed = 0
   let mut errors = 0
   let mut not_run : @app.WireTestsNotRun? = None
+  let names_extension = !pack.extension_names().is_empty()
   for idx, test_case in tests {
-    if uses_rego && remaining_steps.val <= 0L {
+    if (uses_rego && remaining_steps.val <= 0L) ||
+      (names_extension && env.limit_reached.val) {
       push_unique_string(omitted_test_keys, policy_key)
       if idx == 0 {
         return NotRun(LimitReached)
@@ -663,13 +767,32 @@ fn run_pack_tests_pure(
               let reason = "the fixture `\{fixture_name}` has no OKF bundle"
               errors += 1
               push_unique_problem(problems, File(path=fixture_name, reason~))
-            } else if uses_rego {
+              continue
+            }
+            // A test case spends the extension loads of its fixture plan, which a
+            // pack without an extension and a refused pack do not have (RUN-8).
+            let loads = test_case.extension_loads(pack)
+            if loads > env.remaining_loads.val {
+              env.remaining_loads.val = 0
+              env.limit_reached.val = true
+              push_unique_string(omitted_test_keys, policy_key)
+              if idx == 0 {
+                return NotRun(LimitReached)
+              }
+              not_run = Some({
+                count: tests.length() - idx,
+                reason: LimitReached,
+              })
+              break
+            }
+            env.remaining_loads.val -= loads
+            let step_budget = if uses_rego {
               let start_steps = if remaining_steps.val < 0L {
                 0L
               } else {
                 remaining_steps.val
               }
-              let pack_budget = @packs.PackStepBudget(start_steps) catch {
+              let budget = @packs.PackStepBudget(start_steps) catch {
                 _ => {
                   push_unique_string(omitted_test_keys, policy_key)
                   if idx == 0 {
@@ -682,11 +805,21 @@ fn run_pack_tests_pure(
                   break
                 }
               }
-              let report = @okf.validate(knowledge, [], clock, profiles=[
-                pack.profile_with_step_budget(pack_budget),
-              ])
-              remaining_steps.val = pack_budget.remaining()
-              if pack_budget.limit_reached() {
+              Some(budget)
+            } else {
+              None
+            }
+            let run = test_case.run(
+              pack,
+              knowledge,
+              clock,
+              extensions=env.extensions,
+              limits=env.classifier_limits,
+              step_budget?,
+            )
+            if step_budget is Some(budget) {
+              remaining_steps.val = budget.remaining()
+              if budget.limit_reached() {
                 remaining_steps.val = 0L
                 push_unique_string(omitted_test_keys, policy_key)
                 if idx == 0 {
@@ -698,22 +831,19 @@ fn run_pack_tests_pure(
                 })
                 break
               }
-              let outcome = test_case.compare(pack, report.findings()[:])
-              if outcome.passed() {
-                passed += 1
-              } else {
-                failed += 1
+            }
+            // An extension fault makes the test case an error, whatever its findings
+            // are, and each fault is a problem that names the fixture (RUN-5, RUN-7).
+            let faults = run.fault_messages()
+            if !faults.is_empty() {
+              errors += 1
+              for reason in faults {
+                push_unique_problem(problems, File(path=fixture_name, reason~))
               }
+            } else if run.outcome.passed() {
+              passed += 1
             } else {
-              let report = @okf.validate(knowledge, [], clock, profiles=[
-                pack.profile(),
-              ])
-              let outcome = test_case.compare(pack, report.findings()[:])
-              if outcome.passed() {
-                passed += 1
-              } else {
-                failed += 1
-              }
+              failed += 1
             }
           }
         }
@@ -857,6 +987,7 @@ fn evaluate_policy_file_input(
   remaining_steps : Ref[Int64],
   problems : Array[@app.WireRulePlanProblem],
   omitted_test_keys : Array[String],
+  pack_tests : PackTestEnv,
 ) -> (Int32, @app.WirePolicyFile) {
   match input {
     TooLarge(path~, size_bytes~, limit_bytes~, ..) => {
@@ -921,6 +1052,7 @@ fn evaluate_policy_file_input(
           Loaded(pack) => {
             let tests = run_pack_tests_pure(
               policy_key, pack, fixtures, clock, remaining_steps, problems, omitted_test_keys,
+              pack_tests,
             )
             (pack.rules().length(), Read(check=Passed, tests~, digest~))
           }
@@ -1537,6 +1669,8 @@ priv struct RulePlanEvalEnv {
   lexicon : @ears.Lexicon?
   classifier_limits : @packs.RegoClassifierLimits
   clock : &@okf.Clock
+  /// The inputs of the test cases of the rule packs (RUN-7).
+  pack_tests : PackTestEnv
 }
 
 ///|
@@ -1817,6 +1951,7 @@ fn assemble_root_policies(
       ctx.state.remaining_rego_steps,
       ctx.state.problems,
       ctx.state.omitted_test_keys,
+      ctx.env.pack_tests,
     )
     let kind : @app.WirePolicyKind = if is_rego { RegoPolicy } else { RulePack }
     ctx.state.policies.push({
@@ -1987,6 +2122,7 @@ fn assemble_bundle_and_gate_policies(
             ctx.state.remaining_rego_steps,
             ctx.state.problems,
             ctx.state.omitted_test_keys,
+            ctx.env.pack_tests,
           )
           let kind : @app.WirePolicyKind = if is_rego {
             RegoPolicy
@@ -2304,6 +2440,9 @@ pub struct RulePlanEvalOptions {
   classifier_limits : @packs.RegoClassifierLimits
   limits : RulePlanLimits
   clock : &@okf.Clock
+  /// The extensions of the test cases of the rule packs (RUN-7). The shell gives the
+  /// source of the extensions that it read for the request.
+  test_extensions : @packs.ExtensionSource
 }
 
 ///|
@@ -2316,8 +2455,16 @@ pub fn RulePlanEvalOptions::RulePlanEvalOptions(
   clock~ : &@okf.Clock = @okf.FixedClock(
     @okf.Instant::parse("2026-01-01T00:00:00Z").unwrap(),
   ),
+  test_extensions~ : @packs.ExtensionSource = @packs.ExtensionSource::none(),
 ) -> RulePlanEvalOptions {
-  { lexicon, precomputed_views, classifier_limits, limits, clock, }
+  {
+    lexicon,
+    precomputed_views,
+    classifier_limits,
+    limits,
+    clock,
+    test_extensions,
+  }
 }
 
 ///|
@@ -2376,6 +2523,11 @@ pub fn build_workspace_rule_plan(
     lexicon: options.lexicon,
     classifier_limits: options.classifier_limits,
     clock: options.clock,
+    pack_tests: PackTestEnv::new(
+      options.test_extensions,
+      options.classifier_limits,
+      options.limits.max_extension_loads(),
+    ),
   }
   let state = RulePlanBuildState::new(
     ReadOnlyArray::from_array(wire_bundles.map(b => b.source)),

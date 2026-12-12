@@ -61,8 +61,6 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
       )
       @env.exit(0)
     }
-    let root = @provider.StoreRoot("/") catch { _ => panic() }
-    let store : &@provider.DocumentStore = @okf_fs.FsStore(root)
     let env_vars = @env.get_env_vars()
     let (platform, path_platform) : (@config.Platform, @core.Platform) = match
       @async.platform {
@@ -70,6 +68,10 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
       MacOS => (MacOs, MacOs)
       Linux => (Linux, Linux)
     }
+    // The store of the whole machine: each drive on Windows, and `/` on the other systems.
+    let store : &@provider.DocumentStore = @okf_fs.MachineStore(
+      @paths.machine_layout(path_platform),
+    )
     let host : @command.Host = {
       store,
       config_files: MachineFiles::{ platform, },

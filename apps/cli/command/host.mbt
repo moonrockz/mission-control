@@ -3,11 +3,12 @@
 /// working directory, environment and standard input; tests give an in-memory
 /// store.
 pub(all) struct Host {
-  /// The file system, rooted at its root: the store path `w/a.md` is `/w/a.md`.
+  /// The file system of the whole machine: the store path `w/a.md` is `/w/a.md`, and on
+  /// Windows `C:/w/a.md` is `C:\w\a.md`.
   store : &@provider.DocumentStore
   /// The configuration files, with the paths of the platform.
   config_files : &@settings.ConfigFiles
-  /// The absolute working directory, with `/` between names.
+  /// The absolute working directory, in the form of the platform, such as `/w` or `C:\w`.
   working_dir : String
   env_vars : Map[String, String]
   platform : @config.Platform?
@@ -137,9 +138,15 @@ fn Writer::stderr_record(
 ///|
 /// A failure after the command started: an `error` record as the last JSONL
 /// line, and a message.
-fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
+fn Writer::fail(
+  self : Writer,
+  message : String,
+  path? : String,
+  record? : String,
+) -> Outcome {
   self.logger.error("{Failure}", [message])
   if self.format is Jsonl {
+    let message = record.unwrap_or(message)
     self.lines.push(
       Stdout(@output.Line::Line(Error({ message, path, })).to_text()),
     )

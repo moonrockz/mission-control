@@ -1,7 +1,7 @@
 name: Smoke tests
 
-# Consolidated platform smoke tests: desktop syntax/types, extension guest kits, and launch/platform tests
-# run sequentially in one job per OS so scarce runners are acquired once.
+# Consolidated platform smoke tests: desktop syntax/types, extension guest kits, docs tutorials,
+# and launch/platform tests run sequentially in one job per OS so scarce runners are acquired once.
 on:
   workflow_call:
     inputs:
