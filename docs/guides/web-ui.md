@@ -914,6 +914,27 @@ When a call fails and Mission Control has no list, the tab shows the reason and
 **Retry**. When it has a list and a call fails or the connection is lost, the
 list stays in view with the note `Not current`.
 
+## Agent sessions
+
+### Retry a failed or interrupted turn
+
+When a turn in the **Agent Sessions** drawer ends as **Failed** or
+**Interrupted**, the turn card displays the failure message once (omitting
+duplicate assistant text when it matches the error) together with a **Retry**
+button.
+
+- **What Retry does:** Resubmits that turn's original prompt as a **new
+  follow-up turn** in the same session, preserving any unrelated draft you have
+  typed in the follow-up prompt box.
+- **How it differs from Retry safely:** When a connection drop leaves an
+  in-flight submission unconfirmed, the yellow recovery banner offers **Retry
+  safely**, which replays the exact frozen request with its original idempotent
+  request ID so the server deduplicates it instead of starting a second turn.
+- **When Retry is enabled:** Available whenever Mission Control is connected,
+  the session can accept follow-up turns (**Ready** or **Failed**), no
+  submission is currently in flight or awaiting reconciliation, and the failed
+  turn has a non-empty prompt.
+
 ## See and stop the server
 
 ```shell
