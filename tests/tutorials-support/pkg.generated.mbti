@@ -1,0 +1,251 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tests/tutorials-support"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-server/core",
+}
+
+// Values
+pub fn actual_lines(String, @core.Platform) -> ReadOnlyArray[String]
+
+pub fn chains(ArrayView[Tutorial], broken? : ArrayView[TutorialName]) -> Chains
+
+pub let command_under_test : String
+
+pub let entry_page : String
+
+pub fn expected_lines(String) -> ReadOnlyArray[ExpectedLine]
+
+pub fn find_program(String, ArrayView[@core.FolderPath], ArrayView[String]) -> ProgramFile
+
+pub fn normalize(String) -> ReadOnlyArray[String]
+
+pub fn output_matches(ReadOnlyArray[ExpectedLine], ReadOnlyArray[String]) -> Bool
+
+pub fn path_folders(String, @core.Platform) -> ReadOnlyArray[@core.FolderPath]
+
+pub fn program_files(@core.FolderPath, String) -> ReadOnlyArray[String]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExitCodeError {
+  NotExitCode(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror FolderError {
+  OutsideFolder(String)
+}
+
+#derive(@debug.Debug)
+pub(all) suberror MarkupErrors {
+  MarkupErrors(ReadOnlyArray[MarkupError])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror NameError {
+  NotPageName(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PathError {
+  EmptyPath
+  AbsolutePath(String)
+  BackslashPath(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Block {
+  Run(RunBlock)
+  Expected(Stream, ReadOnlyArray[ExpectedLine])
+  File(TutorialPath, String)
+  Shown(Shell?, StandIn?)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Chain {
+  tutorials : ReadOnlyArray[Tutorial]
+}
+pub fn Chain::last(Self) -> Tutorial
+
+#derive(Eq, @debug.Debug)
+pub struct ChainFailure {
+  last : TutorialName
+  error : MarkupError
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Chains {
+  chains : ReadOnlyArray[Chain]
+  failures : ReadOnlyArray[ChainFailure]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Command {
+  ChangeFolder(TutorialPath)
+  MakeFolder(TutorialPath)
+  Start(ProgramCall)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CommandLine {
+  line : Int32
+  text : String
+  command : Command
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ExitCode {
+  // private fields
+}
+pub fn ExitCode::ExitCode(String) -> Self raise ExitCodeError
+pub fn ExitCode::code(Self) -> Int32
+pub fn ExitCode::success() -> Self
+
+#derive(Eq, @debug.Debug)
+pub enum ExpectedLine {
+  Text(ReadOnlyArray[Piece])
+  AnyLines
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Fence {
+  line : Int32
+  block : Block
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Folder {
+  // private fields
+}
+pub fn Folder::join(Self, TutorialPath) -> Self raise FolderError
+pub fn Folder::names(Self) -> ArrayView[String]
+pub fn Folder::parent(Self) -> Self?
+pub fn Folder::root() -> Self
+pub impl Show for Folder
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Kit {
+  TypeScript
+  Scala
+}
+pub fn Kit::source(Self) -> String
+pub fn Kit::stand_in_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct MarkupError {
+  file : TutorialName
+  line : Int32
+  problem : Problem
+}
+pub impl Show for MarkupError
+
+#derive(Eq, @debug.Debug)
+pub enum Piece {
+  Literal(String)
+  Any
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Problem {
+  NoFirstSection
+  SystemNotNamed(String)
+  ProgramNotNamed(String)
+  UnknownWord(String)
+  WordsInConflict(String, String)
+  NeedsNorun(String)
+  BadExitCode(String)
+  BadPath(PathError)
+  UnknownStandIn(String)
+  ShellCharacter(Char, String)
+  OpenQuote(String)
+  BadFolderCommand(String)
+  NoProgram(String)
+  NoCommand
+  OutputWithoutRun
+  OutputOfManyCommands(Int32)
+  NoPowerShellForm(String)
+  PowerShellDiffers(String, String)
+  OpenFence
+  UnknownComment(String)
+  NoSuchTutorial(String)
+  BrokenTutorial(String)
+  Loop(String)
+  ExitOfFolderCommand(String)
+}
+pub fn Problem::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ProgramCall {
+  variables : ReadOnlyArray[Variable]
+  program : String
+  args : ReadOnlyArray[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub enum ProgramFile {
+  Found(String)
+  NeedsCopy(String)
+  Absent
+}
+
+#derive(Eq, @debug.Debug)
+pub struct RunBlock {
+  commands : ReadOnlyArray[CommandLine]
+  exit : ExitCode
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Shell {
+  Posix
+  PowerShell
+}
+
+#derive(Eq, @debug.Debug)
+pub struct StandIn {
+  kit : Kit
+  folder : TutorialPath
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Stream {
+  Stdout
+  Stderr
+}
+pub impl Show for Stream
+
+#derive(Eq, @debug.Debug)
+pub struct Tutorial {
+  name : TutorialName
+  continues : TutorialName?
+  fences : ReadOnlyArray[Fence]
+  // private fields
+}
+pub fn Tutorial::parse(TutorialName, String) -> Self raise MarkupErrors
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct TutorialName {
+  // private fields
+}
+pub fn TutorialName::TutorialName(String) -> Self raise NameError
+pub impl Show for TutorialName
+
+#derive(Eq, @debug.Debug)
+pub struct TutorialPath {
+  // private fields
+}
+pub fn TutorialPath::TutorialPath(String) -> Self raise PathError
+pub fn TutorialPath::names(Self) -> ArrayView[String]
+pub impl Show for TutorialPath
+
+#derive(Eq, @debug.Debug)
+pub struct Variable {
+  name : String
+  value : String
+}
+
+// Type aliases
+
+// Traits

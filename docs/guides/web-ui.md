@@ -101,13 +101,14 @@ Today has these parts:
   a note gives the reason.
 - The table **Work in flight**, with one row for each active run: its name and
   branch, its tasks (the column **Tasks**), its size after the last delivery
-  commit against its budget, its idle time and its health. A full red bar means that the run is above the
-  budget of 2,000 requirement lines or 5 commits. When the list has more than one
-  project, each row names its project. The table ends with the folder
-  **Parked (N)**. It is closed when you open the page for the first time. Select
-  it, or press `Enter` or `Space` on it, to show one row for each parked run with
-  its branch, its reason and the time since its last commit. The browser keeps
-  your choice, and the same choice applies to the folder in **Delivery**.
+  commit against its budget, its idle time and its health. A full red bar means
+  that the run is above the budget of 2,000 requirement lines or 5 commits. When
+  the list has more than one project, each row names its project.
+- The folder **Parked (N)** at the end of the table. It is closed when you open
+  the page for the first time. Select it, or press `Enter` or `Space` on it, to
+  show one row for each parked run with its branch, its reason and the time
+  since its last commit. The browser keeps your choice, and the same choice
+  applies to the folder in **Delivery**.
 - The panel **Action items**: each open pull request that is not a draft, with
   **Open**, and each active run that is **Stuck** or **Off plan**, with **Show**. **Show**
   opens **Delivery** on the run.
@@ -196,9 +197,9 @@ children active** (detaching parent links), or **Cancel**.
 ### Intrinsic concepts in Data Dictionary
 
 Every workspace Data Dictionary includes Mission Control's read-only built-in
-`mc:` (`<urn:mc:vocab#>`) vocabulary defining `mc:Product`, `mc:ProductSuite`,
-`mc:Component`, `mc:Charter`, `mc:RequirementsDocument`, `mc:Connection`,
-`mc:Resource`, and `mc:KnowledgeBundle`.
+`mc:` (`<urn:mc:vocab#>`) vocabulary, with concepts such as `mc:Product`,
+`mc:ProductSuite`, `mc:Component`, `mc:Charter`, `mc:RequirementsDocument`,
+`mc:Connection`, `mc:Resource`, and `mc:KnowledgeBundle`.
 
 - By default, `[ui.dictionary] show_intrinsic` is `false`, so intrinsic
   concepts are hidden from **Knowledge** → **Data Dictionary** and the `@`
@@ -211,6 +212,8 @@ Every workspace Data Dictionary includes Mission Control's read-only built-in
   (**Default**, **Global**, **User**, **Project**, **Local Project**, or
   **Environment**), and save to a chosen **Save Scope** (**Local Project**,
   **User**, or **Global**).
+
+![Mission Control Knowledge Data Dictionary with Show intrinsic selected, listing the read-only Mission Control Intrinsic concepts and the Charter concept in the detail pane](/assets/screenshots/data-dictionary-intrinsic.png)
 
 To add, edit, format, and audit project terms from the terminal, see
 [Record and audit domain terms](domain-terms.md).
@@ -271,6 +274,7 @@ HEALTH    KIND      RUN                           BRANCH                      TA
 Off plan  Campaign  extensions-wave-a             campaign/extensions-wave-a  7/128  237 lines, 6 commits  6m    #121 draft    -
 Stuck     Change    add-factory-situation-ledger  -                           13/13  -                     1d    -             -
 -         -         feat/old                      feat/old                    -      -                     12d   -             merged #96
+-         -         add-docx-format-adapter       -                           -      -                     14d   -             idle
 ```
 
 The runs come in the order of health, then the newest commit first. The parked
@@ -285,13 +289,43 @@ commits of a parked branch, so its row has `-` in the columns of the numbers.
 | `PULL REQUEST` | the open pull request of the branch. `unknown` when the server cannot read the pull requests. |
 | `PARKED` | `merged #N` for a branch whose pull request merged, `idle` for a run with no recent work, or `-` for an active run |
 
-`--format jsonl` writes one `delivery.run` record for each run (schema
-`apps/cli/schemas/delivery.run/0.1.json`), and then one `delivery.parked_run`
-record for each parked run (schema
-`apps/cli/schemas/delivery.parked_run/0.1.json`). When `gh` is missing or has no login,
-the command still lists the runs, writes the reason to standard error, and exits
-with 0. When the folder of the project is not a Git repository, the command
-writes the reason and exits with 1.
+`--format jsonl` writes one `delivery.run` record for each run, and then one
+`delivery.parked_run` record for each parked run. These are the same four runs,
+read on 9 December 2026 at 10:00 UTC:
+
+```console
+$ mission-control run list --format jsonl
+{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2026-12-09T09:54:00.000Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/docs/pull/121"}}}}
+{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2026-12-08T09:30:00.000Z","pull_request":"NotOpen"}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+```
+
+A field with a fixed set of values is a text, such as `"Idle"`, or an object
+with one key that names the value, such as `{"Merged":96}`:
+
+| Field | JSON forms |
+| --- | --- |
+| `kind` | `"Spike"`, `"Campaign"`, `"Change"` or `"Branch"` |
+| `health` | `"OffPlan"`, `"Stuck"`, `"Drifting"`, `"OnPlan"` or `"Idle"` |
+| `pull_request` | `"NotOpen"` when the branch has no open pull request, `{"Unknown":"<reason>"}` when the server cannot read the pull requests, or `{"Open":{...}}` with the number, the title, the draft flag and the URL |
+| `reason` of a parked run | `{"Merged":<number>}` or `"Idle"` |
+
+The head branch of an open pull request is the `branch` of the run. A change on
+the base has no `branch` and no `size`. The schemas
+[`delivery.run`](../../apps/cli/schemas/delivery.run/0.2.json) and
+[`delivery.parked_run`](../../apps/cli/schemas/delivery.parked_run/0.2.json)
+give each field.
+
+These records have the version `0.2.0`. Mission Control 0.14.0 wrote them with
+the version `0.1.0` and other names, such as `"kind":"campaign"` and
+`"reason":"merged"`. `mission-control kb validate --stdin` refuses a line of
+these types at version `0.1.x` with an unsupported version error and exits
+with 2.
+
+When `gh` is missing or has no login, the command still lists the runs, writes
+the reason to standard error, and exits with 0. When the folder of the project
+is not a Git repository, the command writes the reason and exits with 1.
 
 ### Author and manage products from a terminal
 
@@ -329,12 +363,55 @@ payments-api  component  -        active     payments      0           1     ok 
 | `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
 | `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
 
-With `--format jsonl`, `product list` writes `product` records
-(`apps/cli/schemas/product/0.1.json`), mutation subcommands write
-`product-mutation` records (`apps/cli/schemas/product-mutation/0.1.json`), and
-`product trash` writes `product-trash` records
-(`apps/cli/schemas/product-trash/0.1.json`). To validate a bundle offline
-without starting the server, run `mission-control kb validate --use product` or
+With `--format jsonl`, `product list` writes one `product` record for each
+declared product or suite and then one `product` record for each standalone
+component, mutation subcommands write
+[`product-mutation`](../../apps/cli/schemas/product-mutation/0.1.json) records,
+and `product trash` writes
+[`product-trash`](../../apps/cli/schemas/product-trash/0.1.json) records. These
+are the two rows of the table above:
+
+```console
+$ mission-control product list --format jsonl
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Product","title":"Billing","description":"Customer invoicing and payment collection","bundle_label":"kb/billing","document_path":"/product.md","version":"2.1.0","versioning_strategy":"SemVer","lifecycle":"Active","owner":"finance-team","member_products":[],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Billing","preamble":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","body":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","why_it_exists":"Billing manages customer invoicing and payment collection.","who_it_serves":"Finance teams and customers.","what_it_does_not_do":"Card authorization."}},"requirements":[{"title":"Audit Trail","bundle_label":"kb/billing","document_path":"/req-3.md","date":"2026-06-01"},{"title":"Billing Spec v2","bundle_label":"kb/billing","document_path":"/req-1.md","version":"2.1.0"},{"title":"Tax Spec","bundle_label":"kb/billing","document_path":"/req-2.md","version":"2.0.0"}],"connections":[{"target_title":"payments-api","target_bundle":"kb/payments-api","target_path":"/component.md","target_kind":"Component","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Invoicing Engine","description":"Monthly PDF invoices","bundle_label":"kb/billing","document_path":"/invoicing/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"},{"title":"Ledger Service","description":"Double-entry financial records","bundle_label":"kb/billing","document_path":"/ledger/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"}],"problem_count":0}}
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Component","title":"payments-api","description":"Card authorizations","bundle_label":"kb/payments-api","document_path":"/component.md","lifecycle":"Active","owner":"payments","member_products":[],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"payments-api","preamble":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","body":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","why_it_exists":"Processes card authorizations.","who_it_serves":"Billing and the shop.","what_it_does_not_do":"Invoices."}},"requirements":[{"title":"Payments SLA","bundle_label":"kb/payments-api","document_path":"/req.md","version":"1.0.0"}],"connections":[],"components":[],"problem_count":1}}
+```
+
+As in `run list`, a field with a fixed set of values is a text, such as
+`"Active"`, or an object with one key that names the value, such as
+`{"Custom":"yearly"}`:
+
+| Field | JSON forms |
+| --- | --- |
+| `kind` | `"Product"`, `"Suite"` or `"Component"` (a standalone component) |
+| `versioning_strategy` | `"SemVer"`, `"CalVer"`, `"DateBased"` or `{"Custom":"<text>"}` |
+| `lifecycle` | `"Experimental"`, `"Active"`, `"Deprecated"` or `{"Custom":"<text>"}` |
+| `charter` | `"Missing"`, or `{"Present":{...}}` with the source, the title, the preamble and the body |
+| `source` of a charter | `"InlineSection"` for a `## Charter` section, or `{"LinkedDocument":{"bundle_label":"...","document_path":"..."}}` for a linked `type: Charter` document |
+| `target_kind` of a connection | `"Product"` for a product or a suite, `"Component"`, or `"Unresolved"` when the server cannot find the target |
+
+The text table shows the kind and the lifecycle in lower case, such as
+`component` and `active`, or the custom text. These fields are text as the
+frontmatter gives them:
+
+- the `version` and the `owner`
+- the `kind` of a component, such as `ui` or `service`
+- the `relation` of a connection
+- the `version`, the `date` and the `status` of a requirements document
+
+A standalone component has no `suite`, and its `member_products` and
+`components` are empty. The schema
+[`product`](../../apps/cli/schemas/product/0.2.json) gives each field.
+
+The record has the version `0.2.0`. Mission Control 0.14.0 wrote it with the
+version `0.1.0` and other names, such as the kind in lower case and a charter
+with a `status` field. `mission-control kb validate --stdin` refuses a
+`product` line at version `0.1.x` with an unsupported version error and exits
+with 2.
+
+To validate a knowledge bundle against the built-in product rules from the
+terminal without running the server, pass `--use product` to
+`mission-control kb validate`, or inspect the profile rules with
 `mission-control kb profiles show product`.
 
 ## Read documents

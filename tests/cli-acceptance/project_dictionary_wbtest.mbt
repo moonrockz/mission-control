@@ -69,8 +69,8 @@ fn project_dictionary_files() -> Map[String, String] raise {
 
 ///|
 /// A machine in memory whose workspace root `/w` has the dictionary files.
-fn project_machine(files : Map[String, String]) -> Machine {
-  let machine : Machine = {
+fn project_machine(files : Map[String, String]) -> DictionaryMachine {
+  let machine : DictionaryMachine = {
     files: @command.MemoryFiles::new(),
     env_vars: Map([]),
     platform: Linux,
@@ -85,7 +85,7 @@ fn project_machine(files : Map[String, String]) -> Machine {
 
 ///|
 async fn run_project_command(
-  machine : Machine,
+  machine : DictionaryMachine,
   args : Array[String],
 ) -> @command.Outcome {
   let (host, _) = machine.host()

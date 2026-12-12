@@ -1,0 +1,18 @@
+import {
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-tests/tutorials-support" @support,
+  "moonrockz/expect",
+  "moonrockz/moonspec/async" @moonspec,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+} for "wbtest"
+
+// Native only: the suite starts the real command and the tools of the tutorials, and
+// Moonspec reads the feature files from disk. `mise run test:tutorials` builds the
+// command and runs this package, so `mise run test` does not.
+
+supported_targets = "native"

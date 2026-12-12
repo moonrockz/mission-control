@@ -1287,7 +1287,7 @@ async test "serve says that the instance already runs" {
 }
 
 ///|
-async test "only the launch commands run on Windows" {
+async test "the launch commands and the kb commands run on Windows" {
   let cases = [["web"], ["desktop"], ["status"], ["stop"], ["serve"]]
   for args in cases {
     let fake = launcher()
@@ -1306,10 +1306,10 @@ async test "only the launch commands run on Windows" {
   assert_eq(fake.calls[1], "add_project {\"path\":\"C:\\\\code\\\\docs\"}")
   let outcome = @command.execute(
     ["kb", "validate"],
-    launcher().host(platform=Windows),
+    launcher().host(platform=Windows, working_dir="C:\\code"),
   )
   assert_eq(stderr(outcome), [
-    "mission-control: 'kb validate' does not support Windows yet",
+    "mission-control: no OKF bundle is at or above 'C:\\code'",
   ])
 }
 

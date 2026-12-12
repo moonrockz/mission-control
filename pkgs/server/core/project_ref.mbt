@@ -3,7 +3,7 @@
 /// absolute path on the platform.
 fn project_folder(project : @app.Project, platform : Platform) -> FolderPath? {
   Some(FolderPath::FolderPath(project.path, platform)) catch {
-    EmptyPath | RelativePath(_) => None
+    EmptyPath | RelativePath(_) | DriveRelative(_) => None
   }
 }
 
@@ -97,7 +97,7 @@ pub fn ProjectRef::ProjectRef(
     text == ".." ||
     text.iter().any(c => is_separator(c, current.platform)) {
     let folder = FolderPath::resolve(text, current) catch {
-      EmptyPath | RelativePath(_) => raise InvalidRef(text)
+      EmptyPath | RelativePath(_) | DriveRelative(_) => raise InvalidRef(text)
     }
     ByPath(folder)
   } else {

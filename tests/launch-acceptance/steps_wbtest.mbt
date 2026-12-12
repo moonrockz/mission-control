@@ -75,6 +75,46 @@ fn Place::the_scorecard(self : Place) -> @app.ScorecardReply raise {
 }
 
 ///|
+fn Place::the_rule_plan(self : Place) -> @app.WireRulePlanReply raise {
+  guard self.rule_plan is Some(reply) else { fail("no view read a rule plan") }
+  reply
+}
+
+///|
+/// The test results of a pack file of the policy root in a rule plan, such as
+/// `1 passed, 0 failed, 0 errors`, with the problems that name a fixture.
+fn pack_tests_text(reply : @app.WireRulePlanReply, path : String) -> String {
+  guard reply is Plan(plan) else {
+    return "no plan: \{reply.to_json().stringify()}"
+  }
+  guard plan.policies.iter().find_first(policy => policy.name == path)
+    is Some(policy) else {
+    return "no pack \{path} in \{plan.policies.iter().map(policy => policy.name).collect().join(", ")}"
+  }
+  let problems = plan.problems
+    .iter()
+    .filter_map(problem => {
+      match problem {
+        File(path~, reason~) if path.has_prefix("fixtures/") =>
+          Some("\{path}: \{reason}")
+        _ => None
+      }
+    })
+    .collect()
+  let text = match policy.file {
+    Some(Read(tests=Ran(passed~, failed~, errors~, ..), ..)) =>
+      "\{passed} passed, \{failed} failed, \{errors} errors"
+    Some(file) => "tests: \{file.to_json().stringify()}"
+    None => "no file"
+  }
+  if problems.is_empty() {
+    text
+  } else {
+    text + "; " + problems.join("; ")
+  }
+}
+
+///|
 /// The score of each entry of a scorecard, such as `98, 92`.
 fn scores_text(reply : @app.ScorecardReply) -> String {
   reply.entries
@@ -197,6 +237,29 @@ fn extension_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       })
     },
   )
+  setup.when2("the view {string} reads the rule plan of the project {string}", (
+    name : String,
+    project : String,
+  ) => {
+    world.step(place => {
+      let view = place.views[name]
+      let workspace = place.workspace_of(view, project)
+      let request : @app.ReadRulePlan = { workspace, scope: PolicyRoot, }
+      place.rule_plan = Some(
+        @json.from_json(view.ask(@app.read_rule_plan.name(), request.to_json())),
+      )
+    })
+  })
+  setup.then2("the rule plan gives the pack {string} the tests {string}", (
+    path : String,
+    tests : String,
+  ) => {
+    world.step(place => {
+      @expect.expect(pack_tests_text(place.the_rule_plan(), path)).to_equal(
+        tests,
+      )
+    })
+  })
   setup.then1("the scorecard has parts with the scores {string}", (
     scores : String,
   ) => {
@@ -660,6 +723,22 @@ fn output_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       let stdout = place.plain(place.last().stdout)
       let text = place.fill(text)
       @expect.expect(stdout.contains(text), label=text).to_equal(true)
+    })
+  })
+  // `plain` changes `\` to `/` on Windows, so a step about the form of a path of Windows
+  // reads the output as the command wrote it.
+  setup.then1("standard output has the raw text {string}", (text : String) => {
+    world.step(place => {
+      let stdout = place.last().stdout
+      @expect.expect(stdout.contains(text), label=stdout).to_equal(true)
+    })
+  })
+  setup.then1("standard output does not have the raw text {string}", (
+    text : String,
+  ) => {
+    world.step(place => {
+      let stdout = place.last().stdout
+      @expect.expect(stdout.contains(text), label=stdout).to_equal(false)
     })
   })
   setup.then1("standard output does not have {string}", (text : String) => {

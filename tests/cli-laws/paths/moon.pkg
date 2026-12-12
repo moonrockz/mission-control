@@ -1,0 +1,10 @@
+import {
+  "moonrockz/mission-control-cli/paths",
+  "moonrockz/mission-control-server/core",
+  "moonrockz/expect",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+} for "wbtest"
+
+// The laws of the paths of the `kb` commands. This package reads no file, so it
+// runs on each target, unlike `tests/cli-laws`.

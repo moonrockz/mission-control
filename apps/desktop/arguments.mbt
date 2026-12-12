@@ -164,7 +164,7 @@ pub fn ArgumentError::message(self : ArgumentError) -> String {
     WrongInstance(error) =>
       "The option --instance has a wrong value. \{name_problem(error)}"
     WrongFolder(EmptyPath) => "The option --folder has an empty value."
-    WrongFolder(RelativePath(text)) =>
+    WrongFolder(RelativePath(text) | DriveRelative(text)) =>
       "The option --folder has the value '\{text}', which is not a complete path."
   }
 }

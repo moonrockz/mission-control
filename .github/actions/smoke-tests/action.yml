@@ -93,6 +93,17 @@ runs:
         mise trust
         mise run test:extension-kits
 
+    # The task builds the native command for release and runs each chain of tutorials in a new
+    # folder.
+    - name: Run the tutorials with the real command
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        MISE_GITHUB_TOKEN: ${{ inputs.github-token }}
+        MISE_LOCKFILE: '0'
+        MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
+      run: mise run test:tutorials
+
     # 3. Launch scenarios and platform-specific tests, ~13-17 min.
     - name: Run the launch scenarios with the native build
       if: ${{ !cancelled() }}
@@ -113,6 +124,18 @@ runs:
       if: ${{ !cancelled() }}
       shell: bash
       run: moon test apps/cli/archives --deny-warn --target wasm
+
+    # The file system stores read the entries of each system: dot names, entries that the
+    # store cannot read, and junctions of Windows.
+    - name: Test the file system stores of moonrockz/okf
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/okf/fs --deny-warn --target native
+
+    - name: Test the file system stores of moonrockz/okf with the wasm build
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/okf/fs --deny-warn --target wasm
 
     - name: Test workspace comment files, path spelling and links
       if: ${{ !cancelled() }}

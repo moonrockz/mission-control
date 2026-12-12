@@ -527,7 +527,7 @@ Feature: Configuration
     When I run "mission-control kb validate docs --format jsonl"
     Then the findings include "warn config-invalid config"
     And standard output mentions "kb.extensions.team-notes.structure.file_extensions"
-    And standard output mentions "/w/mission-control.toml"
+    And standard output mentions "\"message\":\"mission-control.toml: "
 
   Scenario: Empty list of file extensions
     Given the file "mission-control.toml":
@@ -589,7 +589,7 @@ Feature: Configuration
     When I run "mission-control kb validate docs --format jsonl"
     Then the findings include "warn config-invalid config"
     And standard output mentions "`kb.extensions.team-notes.structure` has an effect only in a project file"
-    And standard output mentions "/w/mission-control.local.toml"
+    And standard output mentions "\"message\":\"mission-control.local.toml: "
 
   Scenario: Structure key in a project file and the key file in the user file
     Given the environment variable "HOME" is "/home/ada"
@@ -619,7 +619,7 @@ Feature: Configuration
     Then the findings include "warn config-invalid config"
     And standard output mentions "kb.extensions.team-notes.structure.file_extensions"
     And standard output mentions "the Markdown provider has the file extension `md`"
-    And standard output mentions "/w/mission-control.toml"
+    And standard output mentions "\"message\":\"mission-control.toml: "
     And the findings do not include "error link-broken /index.md"
     And the exit code is 0
 

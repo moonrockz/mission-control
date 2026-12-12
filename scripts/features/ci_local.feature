@@ -69,6 +69,7 @@ Feature: Local CI proxy
       mise run test:launch
       mise run test:rego-wasm
       mise run test:extension-kits
+      mise run test:tutorials
       mise run build
       """
 
@@ -90,6 +91,7 @@ Feature: Local CI proxy
       mise run test:browser -- --install
       mise run test:rego-wasm
       mise run test:extension-kits
+      mise run test:tutorials
       mise run test:launch -- native
       mise run test:launch -- wasm
       mise run build:site -- --main --tree next

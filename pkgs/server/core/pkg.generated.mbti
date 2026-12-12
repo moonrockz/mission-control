@@ -125,6 +125,8 @@ pub let default_gate_specs : ReadOnlyArray[GateSpec]
 
 pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
 
+pub let default_max_extension_loads : Int32
+
 pub let default_max_fixture_bytes : Int64
 
 pub let default_max_fixture_files : Int32
@@ -378,6 +380,8 @@ pub fn pack_document_context(target~ : @app.AgentActionTargetDto, target_rel_pat
 pub fn pack_rego_rule_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, policy_content~ : String, rule_plan_layers_summary? : String, companion_tests_summary? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
 
 pub fn pack_resolve_findings_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, finding~ : ResolvedFindingContext, full_document~ : String, ears_guidance? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
+
+pub fn pack_test_extension_uses(ArrayView[PolicyFileInput], @packs.LayerOrigin) -> Array[@packs.ExtensionUse]
 
 pub fn packet_artifact_facts(@app.WireIntentItem, subject_iri~ : (String) -> @rdf.Iri, observed~ : @okf.Instant) -> Array[PacketArtifactFact]
 
@@ -729,6 +733,7 @@ pub fn FileStampError::to_repr(Self) -> @debug.Repr
 pub(all) suberror FolderPathError {
   EmptyPath
   RelativePath(String)
+  DriveRelative(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1896,6 +1901,7 @@ pub fn FolderPath::hash(Self) -> Int32
 pub fn FolderPath::hash_combine(Self, Hasher) -> Unit
 pub fn FolderPath::join_tree(Self, @app.TreePath) -> Self
 pub fn FolderPath::name(Self) -> String
+pub fn FolderPath::names(Self) -> ReadOnlyArray[String]
 pub fn FolderPath::not_equal(Self, Self) -> Bool
 pub fn FolderPath::parent(Self) -> Self?
 pub fn FolderPath::parent_name(Self) -> String?
@@ -1905,11 +1911,19 @@ pub fn FolderPath::same_folder(Self, Self) -> Bool
 pub fn FolderPath::separator(Self) -> String
 pub fn FolderPath::to_repr(Self) -> @debug.Repr
 pub fn FolderPath::to_string(Self) -> String
+pub fn FolderPath::volume(Self) -> FolderVolume
 
 pub(all) struct FolderPathDeriver {
 }
 pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FolderVolume {
+  Slash
+  Drive(Char)
+  Share(server~ : String, share~ : String)
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct FrameByteLimit {
@@ -2752,8 +2766,9 @@ pub struct RulePlanEvalOptions {
   classifier_limits : @packs.RegoClassifierLimits
   limits : RulePlanLimits
   clock : &@okf.Clock
+  test_extensions : @packs.ExtensionSource
 }
-pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> Self
+pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock, test_extensions? : @packs.ExtensionSource) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RulePlanLimitField {
@@ -2761,6 +2776,7 @@ pub(all) enum RulePlanLimitField {
   MaxFixtureBytes
   MaxRegoTestSteps
   MaxReplyBytes
+  MaxExtensionLoads
 }
 pub fn RulePlanLimitField::equal(Self, Self) -> Bool
 pub fn RulePlanLimitField::not_equal(Self, Self) -> Bool
@@ -2770,9 +2786,10 @@ pub fn RulePlanLimitField::to_repr(Self) -> @debug.Repr
 pub struct RulePlanLimits {
   // private fields
 }
-pub fn RulePlanLimits::RulePlanLimits(max_fixture_files? : Int32, max_fixture_bytes? : Int64, max_rego_test_steps? : Int64, max_reply_bytes? : Int64) -> Self raise RulePlanLimitsError
+pub fn RulePlanLimits::RulePlanLimits(max_fixture_files? : Int32, max_fixture_bytes? : Int64, max_rego_test_steps? : Int64, max_reply_bytes? : Int64, max_extension_loads? : Int32) -> Self raise RulePlanLimitsError
 pub fn RulePlanLimits::default() -> Self
 pub fn RulePlanLimits::equal(Self, Self) -> Bool
+pub fn RulePlanLimits::max_extension_loads(Self) -> Int32
 pub fn RulePlanLimits::max_fixture_bytes(Self) -> Int64
 pub fn RulePlanLimits::max_fixture_files(Self) -> Int32
 pub fn RulePlanLimits::max_rego_test_steps(Self) -> Int64

@@ -100,6 +100,101 @@ test "an invalid pack becomes a rule-pack-invalid finding" {
 `PackTest::compare` compares the findings of a fixture run with what a test
 case expects. Only the findings of the pack's own rules count.
 
+## Run a test case
+
+`PackTest::run(pack, knowledge, clock, extensions?, limits?, step_budget?)`
+runs one test case on the knowledge of its fixture and gives a `PackTestRun`:
+
+- `outcome`: the comparison of `PackTest::compare`.
+- `faults`: at most 8 `ExtensionFault` values, in the order of the findings of
+  the run. Each one has a cause (`ExtensionFaultCause`) and the message of the
+  finding that reports it.
+- `more_faults`: the number of the faults after the first 8.
+  `PackTestRun::fault_messages()` gives the messages and then the text
+  `12 more faults`, or `1 more fault` for one.
+- `loads`: the extension loads of the test case, one for each extension that
+  the admitted pack names.
+
+A test case passes (`PackTestRun::passed()`) only when the outcome passed and
+it has no fault.
+
+A pack that names no extension runs as a profile, with the step budget of the
+caller, and the run asks `extensions` nothing. A pack that names an extension
+runs in a new rule plan for each test case: no built-in rule set, the pack alone
+in the policy root without settings, no other rule layer and no scope. So a rule
+runs at its default severity and weight, also a rule that a configuration
+turns off, and the test case gets new call ports from `extensions`. The plan
+uses the Rego classifier limits `limits`, and its Rego rule checks and Rego
+classifiers share `step_budget`.
+
+A finding of that plan is a fault when it shows that an extension did not run or
+failed:
+
+| Cause | Finding |
+| --- | --- |
+| `Unavailable` | `extension-unavailable`: the extension is unavailable or has no declaration |
+| `Stopped` | `extension-stopped`: the host stopped a call port |
+| `CheckFailed` | a finding about the pack of a rule with an extension check: a call failed or its reply is not valid |
+| `ClassifierFailed` | `rego-classifier-failed`: an extension classifier or a Rego classifier of the pack failed |
+| `PackRefused` | `rule-pack-invalid`: the merge refused the pack, for example for more than 64 extension checks |
+
+`PackTest::extension_loads(pack)` gives the loads of a test case without a run
+and without a question to a source. A caller with a limit of loads asks it
+before the run.
+
+```mbt check
+///|
+test "a test case of a program without an extension host" {
+  let pack = @packs.RulePack(
+    @packs.PackOrigin("rules/notes.yaml"),
+    (
+      #|pack: team-notes
+      #|rules:
+      #|  - name: release-note-fix-has-ticket
+      #|    select: { type: Release Note }
+      #|    extension: team-checks
+      #|tests:
+      #|  - fixture: fixtures/open-ticket
+      #|    expect:
+      #|      - { rule: release-note-fix-has-ticket, path: /releases/1.4.md }
+      #|
+    ),
+  )
+  let knowledge = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("notes/index.md", "---\nokf_version: \"0.3\"\n---\n"),
+      ("notes/releases/1.4.md", "---\ntype: Release Note\n---\nPAY-1042 Fix.\n"),
+    ]),
+  )
+  // The source of a program without a host: the declared extension is
+  // unavailable.
+  let extensions = @packs.ExtensionSource(() => {
+    @extension.ExtensionSet(_ => Some(Unavailable(NoHost)))
+  })
+  let test_case = pack.tests()[0]
+  let run = test_case.run(
+    pack,
+    knowledge,
+    @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    extensions~,
+  )
+  assert_false(run.passed())
+  assert_eq(run.loads, test_case.extension_loads(pack))
+  inspect(
+    run.outcome.missing.length(),
+    content=(
+      #|1
+    ),
+  )
+  inspect(
+    run.fault_messages().join("\n"),
+    content=(
+      #|the extension `team-checks` is unavailable: the program has no extension host
+    ),
+  )
+}
+```
+
 ## Embedded Rego check in a rule pack
 
 ```mbt check

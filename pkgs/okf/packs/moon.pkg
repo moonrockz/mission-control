@@ -27,3 +27,7 @@ import {
   "moonrockz/resource/text",
   "moonrockz/resource/view",
 } for "test"
+
+import {
+  "moonrockz/expect",
+} for "wbtest"

@@ -3,3 +3,9 @@ import {
   "moonrockz/okf/edit",
   "moonbitlang/core/debug",
 }
+
+import {
+  "moonrockz/okf",
+  "moonrockz/okf/provider",
+  "moonbitlang/async",
+} for "test"

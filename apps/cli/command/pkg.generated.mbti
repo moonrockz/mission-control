@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-cli/settings",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
@@ -23,7 +24,7 @@ pub fn command_usage(@mission-control-contracts.Command) -> String
 
 pub async fn execute(ArrayView[String], Host) -> Outcome
 
-pub async fn load_extensions(Host, ArrayView[@extension.ExtensionName]) -> RunExtensions raise @moon-lander-config.ConfigError
+pub async fn load_extensions(Host, ArrayView[@extension.ExtensionName], format? : @request.OutputFormat) -> RunExtensions raise @moon-lander-config.ConfigError
 
 pub let mcp_default_protocol_version : String
 

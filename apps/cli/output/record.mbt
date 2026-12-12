@@ -307,7 +307,8 @@ pub(all) struct DeliveryRunRecord {
   /// The run. Its pull request is the open pull request of its branch.
   run : @app.Run
   /// Whether the server knows the pull requests. With `Unknown`, the run has
-  /// no pull request, as in `@app.RunsReport`.
+  /// no pull request, as in `@app.RunsReport`. When the run has one, the line
+  /// gives `Unknown` and not the pull request.
   pull_requests : @app.PullRequestState
 }
 
@@ -360,7 +361,8 @@ pub(all) struct DoctorSummaryRecord {
 }
 
 ///|
-/// Kind of a `product` JSONL record.
+/// Kind of a `product` JSONL record. A standalone component is not a case of
+/// `@app.ProductKind`, so the record has its own union (design REC-7).
 #derive(Eq, Debug)
 pub(all) enum ProductRecordKind {
   Product
@@ -369,11 +371,24 @@ pub(all) enum ProductRecordKind {
 }
 
 ///|
-pub fn ProductRecordKind::wire_name(self : ProductRecordKind) -> String {
+/// The constructor name in a string, such as `"Suite"`.
+pub impl ToJson for ProductRecordKind with fn to_json(self) {
   match self {
-    Product => "product"
-    Suite => "suite"
-    Component => "component"
+    Product => Json::string("Product")
+    Suite => Json::string("Suite")
+    Component => Json::string("Component")
+  }
+}
+
+///|
+/// Reads only the constructor names, and refuses the lower-case names of
+/// earlier builds.
+pub impl @json.FromJson for ProductRecordKind with fn from_json(json, path) {
+  match json {
+    String("Product") => Product
+    String("Suite") => Suite
+    String("Component") => Component
+    _ => raise path.error("expected \"Product\", \"Suite\" or \"Component\"")
   }
 }
 
@@ -388,8 +403,8 @@ pub(all) struct ProductComponentSummary {
   document_path : String
   kind : String?
   version : String?
-  versioning_strategy : String?
-  lifecycle : String?
+  versioning_strategy : @app.VersioningStrategy?
+  lifecycle : @app.ProductLifecycle?
   owner : String?
   problem_count : Count
 }
@@ -437,7 +452,7 @@ priv enum ProductRecordShape {
 
 ///|
 /// One declared product, product suite, or standalone component of a project
-/// workspace (`product` JSONL record, version `0.1.0`).
+/// workspace (`product` JSONL record, version `0.2.0`).
 ///
 /// Standalone `Component` records cannot have a parent `suite`,
 /// `member_products`, or nested `components`. Construct values via
@@ -453,8 +468,8 @@ pub struct ProductRecord {
   priv bundle_label : String
   priv document_path : String
   priv version : String?
-  priv versioning_strategy : String?
-  priv lifecycle : String?
+  priv versioning_strategy : @app.VersioningStrategy?
+  priv lifecycle : @app.ProductLifecycle?
   priv owner : String?
   priv attributes : ReadOnlyArray[@app.ResourceAttribute]
   priv charter : @app.CharterStatus
@@ -479,8 +494,8 @@ pub fn ProductRecord::ProductRecord(
   bundle_label~ : String,
   document_path~ : String,
   version~ : String?,
-  versioning_strategy~ : String?,
-  lifecycle~ : String?,
+  versioning_strategy~ : @app.VersioningStrategy?,
+  lifecycle~ : @app.ProductLifecycle?,
   owner~ : String?,
   suite~ : @app.ProductRef?,
   member_products~ : ReadOnlyArray[@app.ProductRef],
@@ -545,8 +560,8 @@ pub fn ProductRecord::declared(
   bundle_label~ : String,
   document_path~ : String,
   version~ : String?,
-  versioning_strategy~ : String?,
-  lifecycle~ : String?,
+  versioning_strategy~ : @app.VersioningStrategy?,
+  lifecycle~ : @app.ProductLifecycle?,
   owner~ : String?,
   suite~ : @app.ProductRef?,
   member_products~ : ReadOnlyArray[@app.ProductRef],
@@ -595,8 +610,8 @@ pub fn ProductRecord::standalone_component(
   bundle_label~ : String,
   document_path~ : String,
   version~ : String?,
-  versioning_strategy~ : String?,
-  lifecycle~ : String?,
+  versioning_strategy~ : @app.VersioningStrategy?,
+  lifecycle~ : @app.ProductLifecycle?,
   owner~ : String?,
   attributes~ : ReadOnlyArray[@app.ResourceAttribute],
   charter~ : @app.CharterStatus,
@@ -685,16 +700,18 @@ pub fn ProductRecord::version(self : ProductRecord) -> String? {
 }
 
 ///|
-/// Returns the optional versioning strategy label (`semver`, `calver`, `date`,
-/// or a custom label).
-pub fn ProductRecord::versioning_strategy(self : ProductRecord) -> String? {
+/// Returns the optional versioning strategy (`SemVer`, `CalVer`, `DateBased`,
+/// or `Custom`).
+pub fn ProductRecord::versioning_strategy(
+  self : ProductRecord,
+) -> @app.VersioningStrategy? {
   self.versioning_strategy
 }
 
 ///|
-/// Returns the optional lifecycle stage label (`experimental`, `active`,
-/// `deprecated`, or a custom label).
-pub fn ProductRecord::lifecycle(self : ProductRecord) -> String? {
+/// Returns the optional lifecycle stage (`Experimental`, `Active`,
+/// `Deprecated`, or `Custom`).
+pub fn ProductRecord::lifecycle(self : ProductRecord) -> @app.ProductLifecycle? {
   self.lifecycle
 }
 
@@ -1118,8 +1135,6 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProjectRemovedType
     | DoctorCheckType
     | DoctorSummaryType
-    | DeliveryRunType
-    | DeliveryParkedRunType
     | ProductMutationType
     | ProductTrashType
     | DictionaryTermType
@@ -1131,10 +1146,14 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ToolDescriptionType
     | ToolResultType
     | ErrorType => RecordVersion::initial()
-    // Additive archive metadata and resource attribute scalar flag.
-    ProductType => RecordVersion::RecordVersion("0.1.1") catch { _ => panic() }
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
+      RecordVersion::RecordVersion("0.2.0") catch {
+        _ => panic()
+      }
+    // Wrapper union encoding of the run, parked run and product unions, after
+    // release v0.14.0 wrote the old forms on the line 0.1.
+    DeliveryRunType | DeliveryParkedRunType | ProductType =>
       RecordVersion::RecordVersion("0.2.0") catch {
         _ => panic()
       }
@@ -1377,6 +1396,12 @@ pub extend ProductRecordKind with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductRecordKind with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductRecordKind with ToJson::{to_json}
+
+///|
+pub extend ProductRecordKind with @json.FromJson::{from_json}
 
 ///|
 pub extend ProductRecordError with Eq::{not_equal, equal}

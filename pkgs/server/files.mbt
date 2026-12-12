@@ -271,7 +271,8 @@ async fn canonical_folder(text : String) -> @core.FolderPath raise Refusal {
     RelativePath(text) if platform is Windows &&
       starts_with_two_separators(text) =>
       raise Refusal("\{text} is not the path of a folder. Use a full path.")
-    RelativePath(text) => raise Refusal("Use a full path. \{text} is relative.")
+    RelativePath(text) | DriveRelative(text) =>
+      raise Refusal("Use a full path. \{text} is relative.")
   }
   let path = folder.to_string()
   try {

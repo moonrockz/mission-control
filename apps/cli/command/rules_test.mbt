@@ -183,6 +183,7 @@ async test "rules test: a passing and a failing test case" {
   assert_true(
     stdout(text).join("\n").contains("  unexpected: decision-needs-owner /a.md"),
   )
+  assert_eq(stderr(text), ["2 test cases, 1 failed"])
 }
 
 ///|
@@ -219,6 +220,10 @@ async test "rules test: a fixture that cannot be read fails the test case" {
   guard records(outcome) is [Test(t)] else { fail("one test record") }
   assert_false(t.passed())
   assert_true(t.error is Some(_))
+  let text = run(["kb", "rules", "test", "rules/p.yaml"], files=[
+    ("w/rules/p.yaml", pack),
+  ])
+  assert_eq(stderr(text).last(), Some("1 test case, 1 failed"))
 }
 
 ///|

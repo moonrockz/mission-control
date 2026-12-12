@@ -165,11 +165,13 @@ async test "--help after a command prints its usage" {
 }
 
 ///|
-async test "only the kb commands stop on Windows" {
+async test "the kb commands run on Windows" {
   let windows = { ..host(), platform: Some(Windows), working_dir: "C:\\w", }
   let outcome = @command.execute(["kb", "validate"], windows)
-  assert_eq(outcome.exit.to_int(), 1)
-  assert_true(stderr(outcome)[0].contains("does not support Windows yet"))
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_eq(stderr(outcome), [
+    "mission-control: no OKF bundle is at or above 'C:\\w'",
+  ])
   assert_eq(@command.execute(["version"], windows).exit.to_int(), 0)
   assert_eq(@command.execute(["config", "show"], windows).exit.to_int(), 0)
 }

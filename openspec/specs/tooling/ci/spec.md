@@ -144,19 +144,19 @@ WHEN the Release workflow releases a version, the Release workflow SHALL publish
 - **THEN** the Release workflow skips `verify-macos` and `smoke-darwin-x64`, `release-ok` passes, and `publish` and `release` both run after Linux and Windows checks pass
 
 ### Requirement: Extension run before a release
-WHEN the Release workflow builds the archives, the Release workflow SHALL run `mission-control kb validate` with each Linux and macOS archive on its target OS against an extension-classifier fixture, and SHALL publish only after each run succeeds. WHERE an administrator starts the Release workflow by hand with `skip_macos_smoke` set to `true`, the Release workflow SHALL skip the macOS archive runs.
+WHEN the Release workflow has built the archives, the Release workflow SHALL run `mission-control kb validate` with the program of each archive for Linux, macOS and Windows, on a runner of the system of that archive, in a project whose rule pack has an extension classifier with a real module. The Release workflow SHALL publish only after each of these runs reported the findings that the facts of the module give.
 
 #### Scenario: Program that does not run the module
-- **WHEN** the program of the archive `darwin-arm64` reports `rego-classifier-failed` or `extension-unavailable` for the project of the check in a normal release
-- **THEN** the Release workflow publishes no module and creates no GitHub release
+- **WHEN** the program of the archive `darwin-arm64` reports `rego-classifier-failed` or `extension-unavailable` for the project of the check
+- **THEN** the workflow publishes no module and creates no GitHub release
 
 #### Scenario: Dry run of a pull request
-- **WHEN** a maintainer starts a manual Release dry run for a pull request branch via `workflow_dispatch` with `dry_run` set to `true`
-- **THEN** the dry run builds the archives and runs the module with the program of each archive for Linux and macOS (ordinary pull request pushes do not trigger `release.yml`)
+- **WHEN** a pull request changes code, and its Release dry run builds the archives
+- **THEN** the dry run runs the module with the program of each archive for Linux, macOS and Windows
 
 #### Scenario: Archive for Windows
-- **WHEN** the Release workflow has built the archive `windows-x64`
-- **THEN** `verify-windows` runs `mission-control version` with its program, checks desktop installation, and runs the platform smoke tests on Windows
+- **WHEN** the Release workflow has built the archive `windows-arm64`
+- **THEN** the check of that archive runs `mission-control kb validate` on a Windows ARM64 runner, and the workflow publishes only after it reported the findings of the module
 
 ### Requirement: Linux-only default CI
 WHEN a pull request without `ci:*` platform labels or a push to `main` changes code, the CI workflow SHALL run only the Linux jobs, and SHALL skip the Windows smoke tests, the macOS smoke tests, and the native binary cross-builds.
@@ -216,3 +216,14 @@ The baseline factory validation (`mise run validate:factory`) SHALL run `ci-runn
 #### Scenario: Parallel macOS overlap across different depths
 - **WHEN** a workflow has a `macos-latest` job needing `plan` and a second `macos-latest` job needing `site` (neither an ancestor of the other)
 - **THEN** `mise run validate:factory` fails and names both jobs that can run concurrently
+
+### Requirement: Knowledge commands in the smoke tests on Windows
+WHEN the smoke tests run on Windows, the CI workflow SHALL run the launch scenarios of the `kb` commands with the real command in the native and the wasm forms, and the tests of the file system stores of `moonrockz/okf` on the native target.
+
+#### Scenario: Launch scenario of kb validate on Windows
+- **WHEN** a pull request breaks the read of a drive path by `mission-control kb validate`
+- **THEN** the launch job of the smoke tests on Windows fails, and `ci-ok` fails
+
+#### Scenario: Machine store on Windows
+- **WHEN** a pull request breaks the machine store for the layout of Windows drives
+- **THEN** the smoke tests on Windows fail in the tests of the file system stores
