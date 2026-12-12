@@ -236,7 +236,7 @@ pub fn LiveRunCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LiveRunEvent {
-  RunStarted(project~ : @app.ProjectId, run_id~ : @app.LiveRunId, binding~ : @app.LiveRunBinding, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, stage~ : @app.WireStageId, step~ : @app.WireStepId?, policy~ : @model_policy.LevelPolicy?, started_at~ : @app.UnixMillis)
+  RunStarted(project~ : @app.ProjectId, run_id~ : @app.LiveRunId, binding~ : @app.LiveRunBinding, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, initial_triggers~ : ReadOnlyArray[@workflows.Trigger], stage~ : @app.WireStageId, step~ : @app.WireStepId?, policy~ : @model_policy.LevelPolicy?, started_at~ : @app.UnixMillis)
   StageAdvanced(from_stage~ : @app.WireStageId, to_stage~ : @app.WireStageId, step~ : @app.WireStepId?, gate_satisfied~ : @app.WireGateId?, advanced_at~ : @app.UnixMillis)
   PolicyNarrowed(policy~ : @model_policy.LevelPolicy, narrowed_at~ : @app.UnixMillis)
   StepExecutionRecorded(stage~ : @app.WireStageId, step~ : @app.WireStepId, actor~ : @app.ActorRef?, outcome~ : @app.StepExecutionOutcome, detail~ : String?, audit~ : @model_policy.ModelAuditRecord, recorded_at~ : @app.UnixMillis)
@@ -289,6 +289,7 @@ pub fn LiveRunState::created_at(Self) -> @app.UnixMillis?
 pub fn LiveRunState::equal(Self, Self) -> Bool
 pub fn LiveRunState::has_action_item_id(Self, @app.ActionItemId) -> Bool
 pub fn LiveRunState::initial() -> Self
+pub fn LiveRunState::initial_triggers(Self) -> ReadOnlyArray[@workflows.Trigger]
 pub fn LiveRunState::is_started(Self) -> Bool
 pub fn LiveRunState::is_terminal(Self) -> Bool
 pub fn LiveRunState::last_model_audit(Self) -> @app.WireModelAuditSummary?

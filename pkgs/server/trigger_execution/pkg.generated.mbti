@@ -1,0 +1,282 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/trigger_execution"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+pub fn decode(@json.Json) -> Event raise ExecutionError
+
+pub fn encode(Event) -> @json.Json
+
+pub fn replay(ArrayView[Event]) -> Ledger raise ExecutionError
+
+pub fn verdict(@json.Json) -> Verdict raise ExecutionError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExecutionError {
+  InvalidReference
+  NegativeCooldown
+  DuplicateRule(Reference)
+  MissingSnapshot(@app.LiveRunId)
+  InvalidVersion
+  ConflictingStart
+  InvalidRecipient
+  InvalidTransition
+  MalformedRecord
+  InvalidVerdict
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Action {
+  RunCheck(Reference)
+  EnlistAgent(Reference)
+  CreateActionItem(String)
+  OpenIssue(Reference, String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Adoption {
+  Adopted
+  Stale
+  Refused
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Attempt {
+  request : Request
+  status : Status
+  generation : Int64
+  admitted : @app.UnixMillis
+  ancestors : ReadOnlyArray[Scope]
+  writes : ReadOnlyArray[Write]
+  decision : Reference?
+  resolution : Reference?
+}
+pub fn Attempt::attention(Self) -> Attention?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Attention {
+  ApprovalRequired
+  CheckReceipt
+  Answer(String)
+  ActionItem(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Cause {
+  Independent
+  FromAttempt(Reference)
+  Write(Reference, Reference)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Conditions {
+  Match
+  Cleared
+  Unknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Decision {
+  Allow(Reference)
+  Wait(Reference)
+  Deny(Reference)
+  Unavailable
+  Obsolete
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Event {
+  Bound(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
+  BoundLive(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
+  Advanced(@app.LiveRunId, Int64, Life)
+  Changed(@app.LiveRunId, Adoption, ReadOnlyArray[Rule], Reference, @app.UnixMillis)
+  Controlled(Scope, Bool, Reference)
+  Received(Observation, ReadOnlyArray[Recipient])
+  Evaluated(Reference, @app.UnixMillis)
+  Decided(Reference, Decision)
+  Lost(Reference)
+  Finished(Reference, Outcome, ReadOnlyArray[Write])
+  RetrySafe(Reference, Reference)
+  Resolved(Reference, Reference)
+}
+
+pub struct Ledger {
+  // private fields
+}
+pub fn Ledger::adoption(Self, Preview, ReadOnlyArray[Rule], Bool) -> Adoption raise ExecutionError
+pub fn Ledger::attempt(Self, Reference) -> Attempt?
+pub fn Ledger::awaiting_writer(Self, Request) -> Bool
+pub fn Ledger::bind(Self, @app.LiveRunId, Reference, Int64, StartSnapshot) -> Event? raise ExecutionError
+pub fn Ledger::current(Self, @app.LiveRunId) -> Snapshot?
+pub fn Ledger::handoff(Self, Observation, ReadOnlyArray[Recipient]) -> Event? raise ExecutionError
+pub fn Ledger::history(Self) -> ReadOnlyArray[Attempt]
+pub fn Ledger::lookup(Self, Recipient, Reference) -> Reference?
+pub fn Ledger::next(Self) -> Request?
+pub fn Ledger::paused(Self, Scope) -> Bool
+pub fn Ledger::relevant(Self, Request) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Life {
+  Active
+  Completed
+  Cancelled
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Observation {
+  observed : @app.UnixMillis
+  occurrence : Reference
+  inputs : ReadOnlyArray[Reference]
+  event : Life
+  cause : Cause
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Origin {
+  generation : Int64
+  rules : ReadOnlyArray[Rule]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Outcome {
+  Check(Bool, Reference)
+  Role(Reference, Verdict)
+  Agent(Reference)
+  Item(Reference)
+  Issue(Reference, Reference)
+  Failed(Reference)
+  Unavailable
+  Forbidden
+  Obsolete
+  InvalidResponse
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Policy {
+  Automatic
+  Notify
+  Approval
+  Prohibited
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Preview {
+  before : Snapshot
+  after : ReadOnlyArray[Rule]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Recipient {
+  run : @app.LiveRunId
+  rule : Reference
+  revision : Reference
+  source : Reference
+  conditions : Conditions
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct Reference {
+  text : String
+}
+pub fn Reference::Reference(String) -> Self raise ExecutionError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Request {
+  binding_generation : Int64
+  id : Reference
+  run : @app.LiveRunId
+  workflow : Reference
+  rule : Rule
+  observation : Observation
+  conditions : Conditions
+}
+pub fn Request::accepts(Self, Outcome) -> Bool
+pub fn Request::scope(Self) -> Scope
+
+#derive(Eq, @debug.Debug)
+pub struct Rule {
+  id : Reference
+  revision : Reference
+  source : Reference
+  action : Action
+  cooldown_ms : Int64
+  policy : Policy
+  canonical : String?
+}
+pub fn Rule::Rule(id~ : Reference, revision~ : Reference, source~ : Reference, action~ : Action, cooldown_ms~ : Int64, policy~ : Policy, canonical? : String) -> Self raise ExecutionError
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct Scope {
+  workflow : Reference
+  rule : Reference
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Snapshot {
+  live : Bool
+  run : @app.LiveRunId
+  workflow : Reference
+  version : Int64
+  life : Life
+  generation : Int64
+  rules : ReadOnlyArray[Rule]
+  baselines : ReadOnlyArray[(Reference, Int64, @app.UnixMillis?)]
+  origins : ReadOnlyArray[Origin]
+}
+pub fn Snapshot::adopted_at(Self, Reference) -> @app.UnixMillis?
+pub fn Snapshot::baseline(Self, Reference) -> Int64?
+pub fn Snapshot::origin(Self, Reference) -> Origin?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StartSnapshot {
+  Legacy
+  Missing
+  Confirmed(ReadOnlyArray[Rule])
+  Live(ReadOnlyArray[Rule])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Status {
+  Suppressed(Suppression)
+  Reserved
+  Pending
+  Started
+  Uncertain
+  Closed(Outcome)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Suppression {
+  Condition(Conditions)
+  Inactive
+  Replaced
+  Loop
+  DepthLimit
+  Cooldown(@app.UnixMillis)
+  Suspended
+  Prohibited
+}
+
+#derive(Eq, @debug.Debug)
+pub enum Verdict {
+  Continue(String)
+  CutScope(String)
+  AskOwner(String, String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Write {
+  artifact : Reference
+  fingerprint : Reference
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,18 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonrockz/expect",
+  "moonrockz/okf/workflows",
+  "moonrockz/rdf",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/trigger_execution" @execution,
+  "moonrockz/mission-control-agents/model_policy",
+  "moonrockz/moonspec/async" @moonspec,
+} for "wbtest"
+
+// The real private server journal needs async file locks.
+
+supported_targets = "native+wasm"

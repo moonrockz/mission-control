@@ -165,6 +165,7 @@ pub fn encode_live_run_event_json(event : LiveRunEvent) -> Json {
       binding~,
       workflow~,
       workflow_digest~,
+      initial_triggers~,
       stage~,
       step~,
       policy~,
@@ -179,6 +180,9 @@ pub fn encode_live_run_event_json(event : LiveRunEvent) -> Json {
         ("stage", stage.to_json()),
         ("started_at", Json::string(unix_millis_to_iso8601(started_at))),
       ])
+      if !initial_triggers.is_empty() {
+        obj["trigger_snapshot"] = encode_trigger_snapshot(initial_triggers)
+      }
       if step is Some(v) {
         obj["step"] = v.to_json()
       }
@@ -443,6 +447,11 @@ fn decode_event_json(
         binding=decode_req(stream, sequence, obj, "binding"),
         workflow=decode_req(stream, sequence, obj, "workflow"),
         workflow_digest=decode_req(stream, sequence, obj, "workflow_digest"),
+        initial_triggers=decode_trigger_snapshot(
+          stream,
+          sequence,
+          obj.get("trigger_snapshot"),
+        ),
         stage=decode_req(stream, sequence, obj, "stage"),
         step=decode_opt(stream, sequence, obj, "step"),
         policy~,

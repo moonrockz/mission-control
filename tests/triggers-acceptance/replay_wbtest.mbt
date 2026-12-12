@@ -54,6 +54,7 @@ fn records(
       binding=@app.LiveRunBinding(level=Change, branch=@app.LineName("feat/a")),
       workflow=@app.WireWorkflowName("flow"),
       workflow_digest=@app.WorkflowDigest("sha256:" + @runs.sha256_hex(b"wf")),
+      initial_triggers=[],
       stage=@app.WireStageId("start"),
       step=None,
       policy=None,

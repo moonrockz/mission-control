@@ -299,6 +299,21 @@ test "law: LiveRunEvent schema v1 envelope round-trips, rejects future versions,
             binding~,
             workflow=lr_wf_name("law-flow"),
             workflow_digest=digest,
+            initial_triggers=if dice.roll(2) == 0 {
+              []
+            } else {
+              let id = dice.roll(1000)
+              let text =
+                $|id: budget-\{id}
+                $|on:
+                $|  event: run.health_changed
+                $|  to: OffPlan
+                $|action:
+                $|  kind: enlist_agent
+                $|  role: delivery-manager
+                $|policy: automatic
+              [@workflows.Trigger::parse(text) catch { _ => panic() }]
+            },
             stage=lr_stage_id("propose"),
             step=Some(lr_step_id("design")),
             policy=Some(lr_level_policy(exclude=[lr_matcher(id="*-preview*")])),

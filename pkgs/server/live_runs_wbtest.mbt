@@ -29,6 +29,7 @@ fn wb_sample_start_event(
     ),
     workflow=@app.WireWorkflowName("openspec-sdlc-v1"),
     workflow_digest=@app.WorkflowDigest("sha256:" + "a".repeat(64)),
+    initial_triggers=[],
     stage=@app.WireStageId("explore"),
     step=None,
     policy=None,

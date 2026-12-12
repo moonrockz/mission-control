@@ -12,7 +12,10 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/trigger_execution",
+  "moonrockz/mission-control-server/trigger_plan",
   "moonrockz/mission-control-server/trigger_sources",
+  "moonrockz/okf/workflows",
   "moonrockz/resource/extension",
 }
 
@@ -49,6 +52,8 @@ pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> A
 
 pub let profiles_cache_millis : Int64
 
+pub fn project_trigger(@workflows.TriggerIdentity, @workflows.Trigger) -> @trigger_execution.Rule raise @trigger_execution.ExecutionError
+
 pub let pull_request_cache_millis : Int64
 
 pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
@@ -66,6 +71,8 @@ pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTra
 pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
 
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, extensions? : ServerExtensions, worker_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
+
+pub fn trigger_file_write(@app.LiveRunSummary, @trigger_sources.Root, String, String) -> @trigger_execution.Write raise @trigger_execution.ExecutionError
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
@@ -143,6 +150,13 @@ pub(all) suberror StartError {
 pub fn StartError::equal(Self, Self) -> Bool
 pub fn StartError::not_equal(Self, Self) -> Bool
 pub fn StartError::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug)
+pub(all) suberror TriggerExecutionError {
+  UnsupportedJournal(Int32)
+  CorruptJournal
+  ControlRefused
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkerPoolError {
@@ -294,6 +308,12 @@ pub(all) struct TriggerBinding {
   fresh : Bool
 }
 
+pub(all) struct TriggerCheckResult {
+  passed : Bool
+  result : @trigger_execution.Reference
+  writes : ReadOnlyArray[@trigger_execution.Write]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum TriggerCoverage {
   Current(@app.UnixMillis?)
@@ -303,16 +323,73 @@ pub(all) enum TriggerCoverage {
   Reconcile
 }
 
+pub(all) enum TriggerEvidence {
+  Unknown
+  Verified(@trigger_execution.Outcome, ReadOnlyArray[@trigger_execution.Write])
+  SafeToRetry(@trigger_execution.Reference)
+}
+
+pub struct TriggerExecution {
+  // private fields
+}
+pub fn TriggerExecution::TriggerExecution(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis, decision? : &TriggerDecisionPort, providers? : &TriggerProviders, live_runs? : LiveRunService) -> Self
+pub async fn TriggerExecution::accept_trigger(Self, @trigger_sources.Handoff, health? : @app.RunHealth, checks? : @trigger_sources.Checks, artifacts? : ReadOnlyArray[(@workflows.ArtifactKind, @workflows.ContractStatus)]) -> ReadOnlyArray[@trigger_execution.Reference]
+pub async fn TriggerExecution::adopt(Self, @app.ProjectId, ReadOnlyArray[@trigger_execution.Preview], (@trigger_execution.Snapshot) -> ReadOnlyArray[@trigger_execution.Rule]) -> ReadOnlyArray[@trigger_execution.Adoption]
+pub async fn TriggerExecution::advance(Self, @app.ProjectId, @app.LiveRunId, Int64, @trigger_execution.Life) -> Unit
+pub async fn TriggerExecution::bind(Self, @app.ProjectId, @app.LiveRunId, @trigger_execution.Reference, Int64, @trigger_execution.StartSnapshot) -> Unit
+pub async fn TriggerExecution::control(Self, @app.ProjectId, @trigger_execution.Scope, pause~ : Bool) -> ReadOnlyArray[@trigger_execution.Attempt]
+pub async fn TriggerExecution::current(Self, @app.ProjectId, @app.LiveRunId) -> @trigger_execution.Snapshot?
+pub async fn TriggerExecution::dispatch(Self, @app.ProjectId, @trigger_execution.Reference) -> @trigger_execution.Attempt?
+pub async fn TriggerExecution::handoff(Self, @app.ProjectId, @trigger_execution.Observation, ReadOnlyArray[@trigger_execution.Recipient]) -> ReadOnlyArray[@trigger_execution.Reference]
+pub async fn TriggerExecution::history(Self, @app.ProjectId) -> ReadOnlyArray[@trigger_execution.Attempt]
+pub async fn TriggerExecution::paused(Self, @app.ProjectId, @trigger_execution.Scope) -> Bool
+pub async fn TriggerExecution::recover(Self, @app.ProjectId, @trigger_execution.Reference) -> @trigger_execution.Attempt?
+pub async fn TriggerExecution::reserve_next(Self, @app.ProjectId) -> @trigger_execution.Attempt?
+pub async fn TriggerExecution::resolve(Self, @app.ProjectId, @trigger_execution.Reference, @trigger_execution.Reference) -> Unit
+pub async fn TriggerExecution::sync_live_run(Self, @app.ProjectId, @app.LiveRunId) -> TriggerRun
+
+pub(all) struct TriggerModel {
+  policy : @model_policy.ResolutionRequest
+  turn : TriggerTurn
+  remaining : Int32
+}
+
 pub struct TriggerObserver {
   // private fields
 }
 pub fn TriggerObserver::TriggerObserver(TriggerSourcePorts, &LiveRunStore, @core.FolderPath, &Machine, roots~ : () -> ReadOnlyArray[@core.FolderPath], github? : &@core.GitHubSource) -> Self
 pub async fn TriggerObserver::poll(Self, @app.UnixMillis) -> Unit
 
+pub(all) enum TriggerOperation {
+  Start(@trigger_execution.Attempt)
+  Reconcile(@trigger_execution.Attempt)
+  Control(@trigger_execution.Scope, Bool)
+  Adopt(@trigger_execution.Preview)
+  Resolve(@trigger_execution.Attempt, @trigger_execution.Reference)
+}
+
+pub struct TriggerRun {
+  summary : @app.LiveRunSummary
+  snapshot : @trigger_execution.Snapshot
+  targets : ReadOnlyArray[@trigger_plan.Target]
+}
+pub fn TriggerRun::plan(Self, zones? : ReadOnlyArray[@trigger_sources.Zone]) -> @trigger_plan.Plan
+
+pub(all) struct TriggerSessionResult {
+  session : @trigger_execution.Reference
+  response : @json.Json
+  writes : ReadOnlyArray[@trigger_execution.Write]
+}
+
 pub struct TriggerSourcePorts {
   // private fields
 }
 pub fn TriggerSourcePorts::TriggerSourcePorts(bindings? : async () -> ReadOnlyArray[TriggerBinding], accept? : async (@trigger_sources.Handoff) -> Bool, permit? : async (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, evidence? : async (TriggerBinding) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit) -> Self
+
+pub(all) enum TriggerTurn {
+  New
+  Resume(@trigger_execution.Reference)
+}
 
 pub struct WorkerPool {
   // private fields
@@ -340,6 +417,31 @@ pub(open) trait Machine {
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+}
+
+pub(open) trait TriggerCheck {
+  async fn run(Self, @app.ProjectId, @trigger_execution.Request) -> TriggerCheckResult
+}
+
+pub(open) trait TriggerDecisionPort {
+  fn decide(Self, @app.ProjectId, TriggerOperation) -> @trigger_execution.Decision
+  fn conditions(Self, @app.ProjectId, @trigger_execution.Request) -> @trigger_execution.Conditions
+}
+
+pub(open) trait TriggerIssues {
+  async fn open_issue(Self, @app.ProjectId, @trigger_execution.Request, String) -> (@trigger_execution.Reference, @trigger_execution.Reference)
+}
+
+pub(open) trait TriggerProviders {
+  fn check(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerCheck?
+  fn sessions(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerSessions?
+  fn repository(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerIssues?
+  async fn reconcile(Self, @app.ProjectId, @trigger_execution.Attempt) -> TriggerEvidence
+}
+
+pub(open) trait TriggerSessions {
+  fn model(Self, @app.ProjectId, @trigger_execution.Request) -> TriggerModel
+  async fn enlist(Self, @app.ProjectId, @trigger_execution.Request, TriggerTurn, @model_policy.ApprovedModelSelection, Int32) -> TriggerSessionResult
 }
 
 pub(open) trait WorkerDriver {

@@ -25,6 +25,7 @@ import {
   "moonrockz/mission-control-contracts@0.16.0",
   "moonrockz/eventing@0.2.0",
   "moonrockz/eventing-jsonl@0.2.0",
+  "moonrockz/expect@0.7.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/ion@0.8.0",

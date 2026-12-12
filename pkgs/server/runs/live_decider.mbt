@@ -14,6 +14,7 @@ pub(all) enum LiveRunEvent {
     binding~ : @app.LiveRunBinding,
     workflow~ : @app.WireWorkflowName,
     workflow_digest~ : @app.WorkflowDigest,
+    initial_triggers~ : ReadOnlyArray[@workflows.Trigger],
     stage~ : @app.WireStageId,
     step~ : @app.WireStepId?,
     policy~ : @model_policy.LevelPolicy?,
@@ -243,6 +244,7 @@ pub struct LiveRunState {
   priv binding : @app.LiveRunBinding?
   priv workflow : @app.WireWorkflowName?
   priv workflow_digest : @app.WorkflowDigest?
+  priv initial_triggers : ReadOnlyArray[@workflows.Trigger]
   priv stage : @app.WireStageId?
   priv step : @app.WireStepId?
   priv status : @app.LiveRunStatus
@@ -267,6 +269,7 @@ pub fn LiveRunState::initial() -> LiveRunState {
     binding: None,
     workflow: None,
     workflow_digest: None,
+    initial_triggers: [],
     stage: None,
     step: None,
     status: Active,
@@ -312,6 +315,15 @@ pub fn LiveRunState::workflow_digest(
   self : LiveRunState,
 ) -> @app.WorkflowDigest? {
   self.workflow_digest
+}
+
+///|
+/// Local rules selected when the run started. A child run has its own set.
+/// A subsequent adoption changes the execution history, never this baseline.
+pub fn LiveRunState::initial_triggers(
+  self : LiveRunState,
+) -> ReadOnlyArray[@workflows.Trigger] {
+  self.initial_triggers
 }
 
 ///|
@@ -692,6 +704,7 @@ pub fn live_run_evolve(
       binding~,
       workflow~,
       workflow_digest~,
+      initial_triggers~,
       stage~,
       step~,
       policy~,
@@ -708,6 +721,7 @@ pub fn live_run_evolve(
         binding: Some(binding),
         workflow: Some(workflow),
         workflow_digest: Some(workflow_digest),
+        initial_triggers,
         stage: Some(stage),
         step,
         status: Active,
@@ -1017,6 +1031,7 @@ pub fn live_run_decide(
           binding~,
           workflow=workflow_name,
           workflow_digest=digest,
+          initial_triggers=effective_workflow.triggers.map(entry => entry.rule),
           stage~,
           step~,
           policy~,
