@@ -486,6 +486,8 @@ test "workspace-affinity routing and interactive priority queue" {
   assert_eq(s1, s2)
   assert_true(s1 >= 0 && s1 < 2)
   assert_eq(@core.priority_for_op(ReadResourceView), Interactive)
+  assert_eq(@core.priority_for_op(ListProducts), Interactive)
+  assert_eq(@core.priority_for_op(PreviewProductDraft), Interactive)
   assert_eq(
     @core.priority_for_op(ReadScorecard, is_document_scorecard=true),
     Interactive,

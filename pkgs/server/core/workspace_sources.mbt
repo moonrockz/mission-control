@@ -450,6 +450,14 @@ pub fn MountProviders::MountProviders(
 }
 
 ///|
+/// Returns the registered mount providers in registration order.
+pub fn MountProviders::all(
+  self : MountProviders,
+) -> ReadOnlyArray[&MountProvider] {
+  self.list
+}
+
+///|
 /// Looks up a registered provider by mount kind.
 pub fn MountProviders::find(
   self : MountProviders,

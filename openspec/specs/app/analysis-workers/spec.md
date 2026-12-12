@@ -29,7 +29,7 @@ WHEN no analysis request has arrived for a workspace, the pool SHALL start no wo
 - **THEN** the supervisor closes the worker input pipe, waits for the worker to exit, and starts a fresh worker on the next analysis request
 
 ### Requirement: Workspace-affinity routing, default pool size, and interactive priority
-The worker pool SHALL default to pool size one, SHALL support a configurable pool size of one or more workers, and SHALL route every call for the same `WorkspaceId` to the same worker slot. WHEN a single-document interactive read (`read_resource_view` or `read_scorecard` for a document) queues behind pending board calls on a slot, the pool SHALL dispatch the interactive read ahead of queued board calls.
+The worker pool SHALL default to pool size one, SHALL support a configurable pool size of one or more workers, and SHALL route every call for the same `WorkspaceId` to the same worker slot. WHEN an interactive read (`read_resource_view`, `list_products`, `preview_product_draft`, or `read_scorecard` for a document) queues behind pending board calls on a slot, the pool SHALL dispatch the interactive read ahead of queued board calls.
 
 #### Scenario: Same workspace routes to one worker
 - **WHEN** a client invokes `list_workspace_intent`, `list_workspace_dictionary`, and `evaluate_workspace_sdlc` for one workspace against a pool of size two
@@ -81,7 +81,7 @@ The server SHALL dispatch all ten workspace-scaling analysis RPCs (`list_workspa
 
 #### Scenario: Worker and in-process executor agree on list_products
 - **WHEN** a workspace has local and mounted product bundles and a client invokes `list_products`
-- **THEN** the pooled worker executor and the in-process executor return identical `WorkspaceProducts` replies
+- **THEN** the pooled worker executor (at `Interactive` priority) and the in-process executor return identical `WorkspaceProducts` replies
 
 #### Scenario: Worker and in-process executor agree on list_workspace_problems
 - **WHEN** a workspace has a rule finding, a rule plan problem and a Prose Term Audit finding, and a client invokes `list_workspace_problems`
