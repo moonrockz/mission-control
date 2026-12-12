@@ -32,7 +32,7 @@ The contracts SHALL parse a command path, which is a noun and a verb such as `kb
 - **THEN** the parse raises the unknown command error with the path `kb nope`
 
 ### Requirement: Command tree
-The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, and `agent` nouns (including `workspace create`, `rename`, `reset`, and `delete`, `run list`, `product list`, and `dictionary show`, `add`, `alias`, `deprecate`, `audit`, and `format`), the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `doctor`, `help`, and `version`.
+The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, and `agent` nouns (including `workspace` and `product` lifecycle verbs, `run list`, and `dictionary` verbs), the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `doctor`, `help`, and `version`.
 
 #### Scenario: Help lists the nouns
 - **WHEN** the CLI prints its help text
@@ -55,8 +55,8 @@ The contracts SHALL list the commands as a tree covering the `kb`, `config`, `pr
 - **THEN** the result has the CLI path `run list` and the Proton ID `mission-control.run.list`
 
 #### Scenario: Product command
-- **WHEN** a caller parses the command path `product list`
-- **THEN** the result has the CLI path `product list` and the Proton ID `mission-control.product.list`
+- **WHEN** a caller parses the command paths `product list`, `product create`, `product update`, `product archive`, `product restore`, `product bin`, `product trash`, and `product purge`
+- **THEN** the Proton IDs are `mission-control.product.list`, `mission-control.product.create`, `mission-control.product.update`, `mission-control.product.archive`, `mission-control.product.restore`, `mission-control.product.bin`, `mission-control.product.trash`, and `mission-control.product.purge`
 
 #### Scenario: Token command
 - **WHEN** a caller parses the command path `token`
@@ -85,7 +85,7 @@ WHEN the CLI calls an app command, the server SHALL use the same definition, the
 - **THEN** both give the same message
 
 ### Requirement: Shared app commands
-The contracts SHALL give one typed definition of each command and each event that the server and the UI exchange, including workspace inspection, lifecycle mutation (`create_workspace`, `rename_workspace`, `reset_workspace`, `delete_workspace`), intent, dictionary, SDLC, and comments (`list_workspace_comments`, `read_document_text`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`) commands plus the `workspaces_changed` event.
+The contracts SHALL give one typed definition of each command and event that the server and the UI exchange, including workspace inspection and mutation, intent, dictionary, SDLC, product inspection, authoring, and lifecycle, and comments commands plus the `workspaces_changed` event.
 
 #### Scenario: JSON form
 - **WHEN** the server writes a reply as JSON and the UI reads it
@@ -762,3 +762,14 @@ The contracts SHALL recognize `<group> help`, `<group> --help`, `<group> -h`, an
 #### Scenario: Unknown help target
 - **WHEN** a user runs `mission-control help nope`
 - **THEN** the CLI reports an unknown command error naming `nope` on standard error and exits with 2
+
+### Requirement: Product authoring and lifecycle command contracts
+The contracts SHALL define typed DTOs and constructor-wrapper JSON codecs for `preview_product_draft`, `save_product_resource`, `archive_product_resource`, `restore_product_resource`, `bin_product_resource`, and `purge_product_trash`, and SHALL decode legacy `ProductsReport`, `DeclaredProduct`, and `DeclaredComponent` JSON payloads that omit the new optional fields.
+
+#### Scenario: Authoring and lifecycle payloads round-trip with union encoding
+- **WHEN** a client encodes `SaveProductResourceRequest`, `ArchiveProductResourceRequest`, `RestoreProductResourceRequest`, `BinProductResourceRequest`, `PurgeProductTrashRequest`, and each variant of `ProductMutationReply` as JSON and the server decodes them
+- **THEN** every decoded value equals its original value and every union uses constructor-wrapper or bare string encoding with no `"kind"` or `"type"` discriminator field
+
+#### Scenario: Legacy ProductsReport JSON decodes with empty defaults
+- **WHEN** a client decodes a `ProductsReport` JSON payload from an older server that omits `archived_products`, `archived_components`, `trashed_items`, `writable_bundles`, and `document_fingerprint`
+- **THEN** decoding succeeds with empty lists for the new arrays and `None` for `document_fingerprint`

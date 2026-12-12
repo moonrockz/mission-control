@@ -1237,15 +1237,32 @@ fn studio_form_body(
         ]),
       )
     } else {
+      let cross_bundle_badge : @html.Html = match row.bundle_label {
+        Some(b) if b != draft.bundle_dir =>
+          @html.span(class="mc-pill mc-prod-mono", b)
+        _ => @html.nothing
+      }
       req_rows.push(
         @html.div(class="mc-prod-row-item", [
+          cross_bundle_badge,
           @html.input(
             class="mc-prod-input mc-prod-mono",
             value=row.path,
             placeholder="/requirements/v1.md",
             on_input=v => {
+              let next_bundle = if v.trim().to_owned().has_prefix("..") {
+                None
+              } else {
+                row.bundle_label
+              }
               emit(
-                ProductsAction(UpdateDraftRequirement(idx, { ..row, path: v, })),
+                ProductsAction(
+                  UpdateDraftRequirement(idx, {
+                    ..row,
+                    bundle_label: next_bundle,
+                    path: v,
+                  }),
+                ),
               )
             },
           ),

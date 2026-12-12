@@ -158,9 +158,14 @@ workspace's knowledge bundles.
   - Toggle **Form | OKF Markdown** to preview the exact generated or losslessly
     patched Markdown and live `ProductProfile` findings before writing to disk.
   - Edit identity, placement, versioning, lifecycle, suite members, inline or
-    linked charters, linked or scaffolded `type: Requirements` documents,
-    connections, and custom `x-*` attributes (reserved OKF keys are blocked in
-    the footer, and untouched structured YAML attributes stay byte-identical).
+    linked charters (switching to **None** removes both the frontmatter
+    `charter` key and any inline `## Charter` section while leaving neighboring
+    sections untouched), linked or scaffolded `type: Requirements` documents
+    (requirements linked from another bundle display their bundle badge beside
+    the path input and preserve that target bundle when edited, unless you enter
+    a `..` relative path to point elsewhere), connections, and custom `x-*`
+    attributes (reserved OKF keys are blocked in the footer, and untouched
+    structured YAML attributes stay byte-identical).
   - Creating the first product in a repository without an OKF bundle defaults to
     the canonical workspace bundle `kb` (scaffolding `kb/index.md` with
     `okf_version: "0.3"` and placing products at `/products/<slug>/product.md`,

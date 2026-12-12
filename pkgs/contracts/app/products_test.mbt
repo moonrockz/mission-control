@@ -306,7 +306,8 @@ test "product authoring and lifecycle RPC DTOs round-trip with constructor-wrapp
         ),
       ),
       requirements: [
-        LinkExisting(path="/requirements/v0.md"),
+        LinkExisting(bundle_label=None, path="/requirements/v0.md"),
+        LinkExisting(bundle_label=Some("kb/shared"), path="/reqs/security.md"),
         ScaffoldNew(
           title="Core Runtime",
           path="requirements/core.md",
@@ -472,4 +473,10 @@ test "canonical bundle placement defaults consistently across empty, workspace, 
     @app.CanonicalBundlePreset::DocsKb.bundle_dir(slug="demo"),
     "docs/kb",
   )
+
+  // Legacy RequirementDraft LinkExisting without bundle_label decodes as None.
+  let legacy_req : @app.RequirementDraft = @json.from_json(
+    @json.parse("{\"LinkExisting\":{\"path\":\"/reqs/v1.md\"}}"),
+  )
+  assert_eq(legacy_req, LinkExisting(bundle_label=None, path="/reqs/v1.md"))
 }

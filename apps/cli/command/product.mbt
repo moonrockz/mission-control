@@ -601,7 +601,7 @@ async fn product_create(
   }
   let requirements : Array[@app.RequirementDraft] = req.requirements
     .iter()
-    .map(p => @app.RequirementDraft::LinkExisting(path=p))
+    .map(p => @app.RequirementDraft::LinkExisting(bundle_label=None, path=p))
     .collect()
   let attributes : Array[@app.ResourceAttribute] = req.attributes
     .iter()
