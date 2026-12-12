@@ -464,6 +464,7 @@ pub fn Request::parse(
     Stop => Stop(parse_instance_only(args))
     Serve => Serve(parse_serve(args))
     Mcp => parse_mcp(args)
+    Dry => parse_dry(args)
     Doctor => parse_doctor(args)
     Agent(Providers) => parse_agent_providers(args)
     Agent(Actions) => parse_agent_actions(args)

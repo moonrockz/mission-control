@@ -1,4 +1,5 @@
 import {
+  "moonrockz/resource/analysis",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",

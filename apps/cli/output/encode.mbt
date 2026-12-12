@@ -767,6 +767,7 @@ pub fn Record::payload(self : Record) -> Json {
           }
         _ => ()
       }
+    DryReport(report) => fields["assessment"] = report
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

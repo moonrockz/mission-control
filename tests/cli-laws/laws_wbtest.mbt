@@ -1358,7 +1358,7 @@ fn RecordCase::delivery_run_audit(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 43) {
+  match self.pick(0, 44) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1759,6 +1759,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         },
       })
     }
+    42 => DryReport(sample_assessment())
     41 =>
       ToolResult({
         tool: "app_info",

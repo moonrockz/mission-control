@@ -61,7 +61,7 @@ fn json_type(value : Json) -> String {
 
 ///|
 /// The problems of `value` against the subset of draft-07 that the record
-/// schemas use: `type`, `const`, `enum`, `minimum`, `required`, `properties`,
+/// schemas use: `type`, `const`, `enum`, `minimum`, `maximum`, `required`, `properties`,
 /// `minProperties`, `maxProperties`, `additionalProperties`, `dependencies`
 /// (a list of keys for a key), `oneOf`, `allOf` (`if` and `then`, see
 /// `then_problems`), `items` and `maxItems`.
@@ -90,6 +90,11 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
     value is Number(d, ..) &&
     d < min {
     out.push("\{at}: \{d} is less than \{min}")
+  }
+  if s.get("maximum") is Some(Number(max, ..)) &&
+    value is Number(d, ..) &&
+    d > max {
+    out.push("\{at}: \{d} is greater than \{max}")
   }
   if value is Object(fields) {
     if s.get("minProperties") is Some(Number(min, ..)) &&
@@ -1040,4 +1045,60 @@ test "intent sync schemas enforce constructor-wrapper unions and structured part
     @output.Line::parse(@output.Line::Line(partial_err).to_text()),
     @output.Line::Line(partial_err),
   )
+}
+
+///|
+fn sample_assessment() -> Json {
+  let input =
+    #|{"format":1,"files":[{"side":"candidate","repo":"trial","revision":"a","id":"urn:mc:res:01jf2m00000000000000000000","path":"a.mbt","language":"moonbit","package_name":"demo","targets":["js"],"text":"fn hello() { 1 }"}]}
+  @analysis.Collection::parse(@utf8.encode(input)).assess() catch {
+    e => abort(Show::to_string(e))
+  }
+}
+
+///|
+test "dry.report schema and reader agree on the assessment format and score" {
+  let schema = schema_of(DryReportType)
+  let valid = sample_assessment()
+  let cases : Array[Json] = [
+    Json::object({}),
+    { "format": [] },
+    { "format": 99, "change_score": 101 },
+  ]
+  guard valid is Object(data) else { fail("expected a source assessment") }
+  for
+    (field, bad) in (
+      [
+        ("format", 99),
+        ("mode", "gate"),
+        ("coverage", "unknown"),
+        ("withheld", -1),
+        ("change_score", 101),
+        ("change_score", -1),
+        ("change_score", 1.5),
+        ("files", false),
+      ] : Array[(String, Json)]) {
+    let altered = data.copy()
+    altered[field] = bad
+    cases.push(Json::object(altered))
+  }
+  for report in cases {
+    let payload : Json = { "assessment": report }
+    assert_false(schema_problems(schema, payload, "dry.report").is_empty())
+    let line = @output.Line::Line(DryReport(report)).to_text()
+    let refused = try @output.Line::parse(line) catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused, msg=line)
+  }
+  for score in ([0, 100, Json::null()] : Array[Json]) {
+    let altered = data.copy()
+    altered["change_score"] = score
+    let report = Json::object(altered)
+    let line = @output.Line::Line(DryReport(report))
+    assert_eq(schema_problems(schema, { "assessment": report }, "dry.report"), [])
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
 }

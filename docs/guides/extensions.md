@@ -15,6 +15,74 @@ reply.
 Mission Control loads an extension only when something uses it. A declaration that
 nothing uses costs nothing: the program reads no byte of its file.
 
+## Analyze source across files
+
+For a [DRY assessment](source-reuse.md), select one collection provider by
+setting `provider` to a name and version such as `notes@1` in the snapshot.
+The native CLI accepts one separate permit. Neither a document extension nor
+a bundle can grant it.
+
+Use the absolute path to a trusted installation, the SHA-256 digest of the
+provider file and the SHA-256 digest of the exact snapshot bytes. Check the
+digests independently before the call. Use 64 lowercase hexadecimal digits.
+
+```shell
+mission-control dry --permit-wasm "$MODULE" "$MODULE_SHA256" "$INPUT_SHA256" --format jsonl < snapshot.json
+mission-control dry --permit-native "$PROGRAM" "$PROGRAM_SHA256" "$INPUT_SHA256" --format jsonl < snapshot.json
+```
+
+A WebAssembly module exports `analyze_v1` on the existing bounded call port.
+The Wasm build of the CLI lacks this host. It retains the built-in findings
+and explains why the provider is unavailable.
+
+> [!WARNING]
+> A native executable runs as your user. Use a protected installation outside
+> the checkout. Keep it stable during the call. Its working directory is the
+> installation directory. It gets no arguments or inherited settings. The
+> three-second deadline covers the direct process. Only use programs you
+> trust with access to your machine and the selected source.
+
+### Collection contract
+
+Both adapters receive UTF-8 JSON. Native programs read standard input and
+write one JSON object to standard output. The size limits are 64 MiB for a
+provider, 512 KiB for a reply and 64 KiB for native diagnostics.
+
+| Field | Request and reply |
+| --- | --- |
+| `format` | Use the number 1. |
+| `scope` | Copy the request token to the reply. It correlates responses. |
+| `provider` | Return the requested name and version. |
+
+The request adds a `files` array. Each entry has an `index`, normalized
+`text` and a `source` object with the role, repository, revision, resource
+ID, path, language, package, targets and fingerprint. The host sends the
+authorized set without excluded resources.
+
+The reply adds a `definitions` array. For example, if file 0 contains
+`pub fn a() { 1 }` and file 1 contains `fn b() { a() }`, return this entry
+inside the array.
+
+```json
+{
+  "file": 0, "name": "a", "start": 7, "body": 11, "end": 16,
+  "visible": true, "complete": true,
+  "uses": [{"file": 1, "start": 9, "end": 10}]
+}
+```
+
+Count Unicode code points from zero. Start the definition at its name and
+the body at its first token. Stop before `end`. Each use spans just the
+name. Set `complete` only when the list covers all callers in the supplied
+scope and targets. Include `assessed_files` with the file indices for which
+you verified complete definition coverage. A complete caller list for one
+definition cannot establish coverage for another.
+
+If a lookup fails, return the successful definitions and a short
+`diagnostic`. The host marks caller counts unknown. It discards an invalid
+reply as a unit and retains independent observations. Limit a reply to 512
+definitions and 4,096 uses.
+
 ## Declare an extension
 
 A declaration is a table of the configuration, below `kb.extensions`. The name of the
@@ -111,6 +179,8 @@ makes sure that the module is the one that you reviewed. A table with a key from
 file of a project stays a declaration of the project, also when the user file has
 the same table, so the user file cannot make an extension of a project trusted.
 
+### Restart a server after a permit change
+
 A server keeps the permit that the command read when it started the server. A
 server in the background that you start with the variable in the environment keeps
 `allow` for each workspace that you open later, until `mission-control stop`. A
@@ -182,7 +252,7 @@ of the example gives a section with one paragraph, and the reply has these parts
 A classifier rule of a rule pack of the workspace then gives its facts to these parts,
 as it does for the parts of a Markdown file.
 
-These rules apply:
+### Select a structure provider
 
 - **Only a project file makes an extension a structure provider.** The key
   `structure` has an effect in `mission-control.toml` and in the other committed
@@ -210,6 +280,8 @@ These rules apply:
 - **Each request loads the module again.** The module of one request has the memory
   of a new instance, so a module that keeps state gives the same outline for the
   same text.
+
+### Diagnose a missing outline
 
 When the extension gives no outline, the server does not refuse the command. The
 reply has no parts and one problem of the kind `NoOutline`, with a reason that names
@@ -309,7 +381,7 @@ The rule `note-needs-fix` then finds one part with the type `Fix`, and `kb valid
 reports nothing for the note. A release note without a ticket gets no fact, and the
 rule reports it.
 
-These rules apply:
+### Keep classifier results repeatable
 
 - **An export is a function of its request.** Write the module so that an equal
   request gives an equal reply. Mission Control gives an equal request for an equal
@@ -338,6 +410,9 @@ These rules apply:
   one more rule plan, for the policy root, and this plan calls an extension classifier
   of the policy root for each Markdown file of the workspace that is outside each
   bundle. `kb validate` makes no request for such a file.
+
+### Check the reply and limits
+
 - **A reply is used as a whole or not at all.** When one fact object is not valid,
   the classifier gives no fact for that document.
 - **A rule plan has at most 32 extension classifiers.** The rule pack that goes above
@@ -360,6 +435,8 @@ classifier. The message names the rule, the rule pack, the extension and the cau
 | A range is outside its part | ``... extension team-facts: range 6..99 is outside part `0.0` `` |
 | The reply has a key that the contract does not have | ``... extension team-facts: the reply has the key `more`, which the contract does not have`` |
 
+### Read the cause of a classifier problem
+
 The cause has at most 1024 code points, and it is one line: Mission Control writes the
 character `�` (U+FFFD) in the place of each control character, such as a line end. A
 module thus cannot start a line that looks like a second finding with the text of its
@@ -370,6 +447,8 @@ An extension that is unavailable gives no fact and no `classifier-problem`: the 
 plan has the one finding `extension-unavailable`. After the host stops a call port,
 the classifier gives no fact for each later document, and the rule plan has the one
 finding `extension-stopped`. The facts of the documents before the stop stay.
+
+### Allow time for each document
 
 The time of the calls of one call port together has the limit `total_ms`, with the
 default of 120000 milliseconds. A call port is for one extension in one rule layer of
@@ -441,6 +520,8 @@ object:
 | `rule` | the name of the rule |
 | `view` | the document, as a classifier gets it: `resource.facts`, `parts`, `lines` and `ranges`. It has only the facts that the rule counts, so a fact of a layer that the rule does not trust is not in it |
 | `targets` | the keys of the parts that the rule selects, in the order of the outline. Only the request of a rule with a part selector has this key |
+
+### Read a check reply
 
 The reply is a JSON object with the one key `findings`, which has a list of finding
 objects. An empty list is a document without a finding. A finding object has these
@@ -916,7 +997,11 @@ the time bounds each call.
 The defaults are for a module of the Extism JavaScript kit that reads a file of
 1 MiB. Such a call was measured with about 1.84 billion instructions, 6 MiB of
 memory and 20 seconds for an outline, and with about 0.62 billion instructions and
-9 seconds for the facts of a classifier. A module that reads a larger file, or that
+9 seconds for the facts of a classifier.
+
+### Adjust the limits
+
+A module that reads a larger file, or that
 does more work for each character, needs a larger `instructions` and `deadline_ms`.
 A module whose work grows with the square of the size of a file reaches the limit of
 the instructions far below 1 MiB: read the lines of a request one time, and do not

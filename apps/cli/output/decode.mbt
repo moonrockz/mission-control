@@ -1691,6 +1691,41 @@ fn decode_record(
       }
       ToolDescription(decoded)
     }
+    DryReportType =>
+      match fields.get("assessment") {
+        Some(Object(data) as report) => {
+          let assessment = Fields::{ record_type: DryReportType, fields: data, }
+          guard report
+            is {
+              "format": 1,
+              "mode": "report",
+              "scope": String(_),
+              "rubric": Object(_),
+              "files": Array(_),
+              "symbols": Array(_),
+              "findings": Array(_),
+              "missing": Array(_),
+              "excluded": Array(_),
+              "coverage": String(coverage),
+              "change_score": _,
+              ..
+            } &&
+            (coverage == "partial" || coverage == "complete") else {
+            raise f.fail("assessment", "expected a format 1 source assessment")
+          }
+          ignore(assessment.count("withheld"))
+          ignore(assessment.text_opt("diagnostic"))
+          ignore(assessment.text_opt("provider"))
+          if assessment.int_opt("change_score") is Some(points) &&
+            (points < 0 || points > 100) {
+            raise f.fail(
+              "assessment.change_score", "expected null or an integer from 0 to 100",
+            )
+          }
+          DryReport(report)
+        }
+        _ => raise f.fail("assessment", "expected a source assessment object")
+      }
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

@@ -271,3 +271,45 @@ pub fn reserve_v1() -> Int32 {
   @guest.reply_text("\{mebibytes} MiB")
   0
 }
+
+///|
+/// A collection provider for the two small sources in the host scenario.
+/// Confirm the caller in the second source before citing it.
+#export_name("analyze_v1")
+pub fn analyze_v1() -> Int32 {
+  let request = @json.parse(@utf8.decode(@guest.request())) catch {
+    _ => return 1
+  }
+  guard request
+    is {
+      "format": 1,
+      "provider": "notes@1",
+      "scope": String(scope),
+      "files": [
+        { "text": "pub fn a() { 1 }", .. },
+        { "text": "fn b() { a() }", .. },
+      ],
+      ..
+    } else {
+    return 1
+  }
+  let reply : Json = {
+    "format": 1,
+    "provider": "notes@1",
+    "scope": scope,
+    "definitions": [
+      {
+        "file": 0,
+        "name": "a",
+        "start": 7,
+        "body": 11,
+        "end": 16,
+        "visible": true,
+        "complete": true,
+        "uses": [{ "file": 1, "start": 9, "end": 10 }],
+      },
+    ],
+  }
+  @guest.reply_text(reply.stringify())
+  0
+}
