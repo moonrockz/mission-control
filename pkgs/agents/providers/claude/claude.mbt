@@ -136,10 +136,15 @@ pub async fn probe_claude(
       )
     }
   }
-  Available(version~, executable=exe, supported_mutations=[
-    ReadOnly,
-    WorkspaceWrite,
-  ])
+  let supports_isolated_mcp = help_text.contains("--mcp-config") &&
+    help_text.contains("--allowedTools")
+  Available(
+    version~,
+    executable=exe,
+    supported_mutations=[ReadOnly, WorkspaceWrite],
+    supports_isolated_mcp~,
+    supports_ambient_mcp_isolation=true,
+  )
 }
 
 ///|
@@ -227,6 +232,14 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
     self.config.env_passthrough,
     self.platform,
   )
+  for pair in request.extra_env() {
+    child_env[pair.0] = pair.1
+  }
+  let stdin_text : String? = if request.stdin_prompt() {
+    Some(request.context().prompt().as_string())
+  } else {
+    None
+  }
   let clf = @claude_dialect.ClaudeStreamClassifier()
   let res = @common.run_streaming_cli(
     self.executable,
@@ -240,6 +253,7 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
       }
     },
     grace_ms=self.config.grace_ms,
+    stdin_text~,
     cancel_signal?,
   )
   match res {

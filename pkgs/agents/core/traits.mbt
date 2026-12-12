@@ -190,6 +190,9 @@ pub(all) enum AgentStreamItem {
   ToolActivity(name~ : String, status~ : ToolActivityStatus, detail~ : String)
   ExternalHandleObserved(ExternalSessionHandle)
   WorktreeObserved(WorktreeBinding)
+  /// Observed MCP server attachment statuses from a provider init frame
+  /// (e.g., Claude `system` init `mcp_servers`, including empty `[]`).
+  McpServerStatusObserved(servers~ : ReadOnlyArray[(String, String)])
   DiagnosticNotice(String)
 }
 
@@ -204,6 +207,11 @@ pub struct TurnRequest {
   priv model : ModelName?
   priv external_handle : ExternalSessionHandle?
   priv worktree_binding : WorktreeBinding?
+  priv mcp_config_path : WorkingDir?
+  priv allowed_mcp_tools : ReadOnlyArray[String]
+  priv stdin_prompt : Bool
+  priv isolate_ambient_mcp : Bool
+  priv extra_env : ReadOnlyArray[(String, String)]
 }
 
 ///|
@@ -216,6 +224,11 @@ pub fn TurnRequest::TurnRequest(
   model~ : ModelName? = None,
   external_handle~ : ExternalSessionHandle? = None,
   worktree_binding~ : WorktreeBinding? = None,
+  mcp_config_path~ : WorkingDir? = None,
+  allowed_mcp_tools~ : ReadOnlyArray[String] = [],
+  stdin_prompt~ : Bool = false,
+  isolate_ambient_mcp~ : Bool = false,
+  extra_env~ : ReadOnlyArray[(String, String)] = [],
 ) -> TurnRequest {
   {
     turn_id,
@@ -225,6 +238,11 @@ pub fn TurnRequest::TurnRequest(
     model,
     external_handle,
     worktree_binding,
+    mcp_config_path,
+    allowed_mcp_tools,
+    stdin_prompt,
+    isolate_ambient_mcp,
+    extra_env,
   }
 }
 
@@ -271,6 +289,44 @@ pub fn TurnRequest::external_handle(
 /// resumption.
 pub fn TurnRequest::worktree_binding(self : TurnRequest) -> WorktreeBinding? {
   self.worktree_binding
+}
+
+///|
+/// Returns the optional ephemeral isolated MCP config file path.
+pub fn TurnRequest::mcp_config_path(self : TurnRequest) -> WorkingDir? {
+  self.mcp_config_path
+}
+
+///|
+/// Returns the exact permitted MCP tool names (`mcp__mission-control__*`)
+/// paired with `mcp_config_path`.
+pub fn TurnRequest::allowed_mcp_tools(
+  self : TurnRequest,
+) -> ReadOnlyArray[String] {
+  self.allowed_mcp_tools
+}
+
+///|
+/// Returns whether the turn prompt should be piped over child stdin instead of
+/// passed as a single positional CLI argument.
+pub fn TurnRequest::stdin_prompt(self : TurnRequest) -> Bool {
+  self.stdin_prompt
+}
+
+///|
+/// Returns whether ambient user MCP servers and connectors should be isolated
+/// (e.g., Codex `--ignore-user-config --disable apps`).
+pub fn TurnRequest::isolate_ambient_mcp(self : TurnRequest) -> Bool {
+  self.isolate_ambient_mcp
+}
+
+///|
+/// Returns per-turn extra environment variables (such as a turn-scoped tool
+/// token) injected exclusively into this turn's child process.
+pub fn TurnRequest::extra_env(
+  self : TurnRequest,
+) -> ReadOnlyArray[(String, String)] {
+  self.extra_env
 }
 
 ///|

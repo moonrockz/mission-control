@@ -95,7 +95,7 @@ async fn run_planted_claude(args : ArrayView[String]) -> Unit {
     }
     ["--help", ..] => {
       @stdio.stdout.write(
-        "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages\n",
+        "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --mcp-config --allowedTools\n",
       )
       @env.exit(0)
     }

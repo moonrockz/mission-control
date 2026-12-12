@@ -401,6 +401,7 @@ pub(all) struct LoadedDictionary {
 ///|
 /// What the load of the graphs of a dictionary collects.
 priv struct DictLoad {
+  definitions : Array[DictionaryDefinition]
   source_roots : Array[SourceRoot]
   graphs : Array[@app.WireDictionaryGraph]
   concepts : Array[@app.WireDictionaryConcept]
@@ -491,6 +492,7 @@ fn load_graph_specs(
         return next()
       }
       read_rdf_files(spec, files, load.problems, on_file~).then(dataset => {
+        collect_definitions(dataset, spec, load.definitions)
         let terms = @rdf.extract_vocabulary_terms(dataset)
         for term in terms {
           load.concepts.push(render_concept_wire(term, spec))
@@ -792,6 +794,7 @@ pub fn load_workspace_dictionary(
         source_roots,
       )
       let load : DictLoad = {
+        definitions: [],
         source_roots,
         graphs: [],
         concepts: [],
@@ -800,13 +803,16 @@ pub fn load_workspace_dictionary(
         local_files: [],
         subjects: Map([]),
       }
-      load_graph_specs(specs, 0, load).map(_ => {
+      load_graph_specs(specs, 0, load)
+      .then(_ => load_standards_graphs(real_root_opt, load))
+      .map(_ => {
         let (intrinsic_graph, intrinsic_concepts) = intrinsic_dictionary_entries()
         load.graphs.push(intrinsic_graph)
         for c in intrinsic_concepts {
           load.concepts.push(c)
           load.subjects.set(c.iri, ())
         }
+        report_standards_conflicts(load)
         load.concepts.sort_by((a, b) => {
           a.pref_label.lexical_compare(b.pref_label)
         })

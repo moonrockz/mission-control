@@ -1,4 +1,13 @@
 ///|
+/// One bounded line read from standard input for interactive stdio protocols
+/// (`mission-control mcp`).
+#derive(Eq, Debug)
+pub(all) enum StdinLine {
+  Line(String)
+  Oversized
+}
+
+///|
 /// What a command needs from the world. The shell gives the real file system,
 /// working directory, environment and standard input; tests give an in-memory
 /// store.
@@ -14,6 +23,9 @@ pub(all) struct Host {
   platform : @config.Platform?
   /// Reads all of standard input.
   read_stdin : async () -> String
+  /// Optional incremental line reader for interactive stdio protocols (`mission-control mcp`).
+  /// When `None` (e.g. in-memory tests), commands split `read_stdin()` by newline.
+  read_stdin_line : (async () -> StdinLine?)?
   clock : &@okf.Clock
   /// The servers of Mission Control and the browser.
   launcher : &Launcher
@@ -163,6 +175,12 @@ fn Writer::fail(
 fn Writer::done(self : Writer, exit : ExitCode) -> Outcome {
   { lines: self.lines, exit, }
 }
+
+///|
+pub extend StdinLine with Eq::{not_equal, equal}
+
+///|
+pub extend StdinLine with @debug.Debug::{to_repr}
 
 ///|
 pub extend ReleaseAccess with Eq::{not_equal, equal}

@@ -2319,3 +2319,251 @@ pub extend AgentCliRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend AgentCliRecord with @debug.Debug::{to_repr}
+
+///|
+/// Trusted MCP transport policy for hosted AI agent sessions (CFG-1).
+/// Uses lowercase wire names (`"off"`, `"auto"`, `"required"`) per CFG-1 TOML
+/// and JSON configuration contracts.
+#derive(Eq, Debug)
+pub(all) enum AgentMcpMode {
+  /// Never attach MCP; use Hosted Non-MCP Mode directly.
+  Off
+  /// Attempt isolated MCP when supported; fall back cleanly to Hosted Non-MCP
+  /// Mode if managed policy or runtime prevents `mission-control` attachment.
+  Auto
+  /// Require `mission-control` MCP attachment (`status == "connected"`), failing
+  /// closed if unavailable or blocked.
+  Required
+}
+
+///|
+/// Returns the default trusted MCP mode (`Auto`).
+pub fn AgentMcpMode::default() -> AgentMcpMode {
+  Auto
+}
+
+///|
+/// Returns the canonical lowercase CFG-1 wire name (`"off"`, `"auto"`, `"required"`).
+pub fn AgentMcpMode::wire_name(self : AgentMcpMode) -> String {
+  match self {
+    Off => "off"
+    Auto => "auto"
+    Required => "required"
+  }
+}
+
+///|
+/// Parses a CFG-1 `AgentMcpMode` string (`"off"`, `"auto"`, or `"required"`).
+pub fn AgentMcpMode::of_wire_name(raw : String) -> AgentMcpMode? {
+  match raw {
+    "off" | "Off" => Some(Off)
+    "auto" | "Auto" => Some(Auto)
+    "required" | "Required" => Some(Required)
+    _ => None
+  }
+}
+
+///|
+pub impl ToJson for AgentMcpMode with fn to_json(self) {
+  Json::string(self.wire_name())
+}
+
+///|
+pub impl @json.FromJson for AgentMcpMode with fn from_json(json, path) {
+  match json {
+    String(raw) =>
+      match AgentMcpMode::of_wire_name(raw) {
+        Some(mode) => mode
+        None => raise path.error("expected AgentMcpMode (off|auto|required)")
+      }
+    _ => raise path.error("expected AgentMcpMode string")
+  }
+}
+
+///|
+/// Discriminator for provider-compatible root-object Hosted Non-MCP bridge
+/// responses (BRG-1). Uses lowercase wire strings `"tool_calls"` and `"final"`.
+#derive(Eq, Debug)
+pub(all) enum HostedBridgeKind {
+  ToolCalls
+  Final
+}
+
+///|
+/// Returns the canonical BRG-1 JSON wire name (`"tool_calls"` or `"final"`).
+pub fn HostedBridgeKind::wire_name(self : HostedBridgeKind) -> String {
+  match self {
+    ToolCalls => "tool_calls"
+    Final => "final"
+  }
+}
+
+///|
+/// Parses a BRG-1 `HostedBridgeKind` wire string (`"tool_calls"` or `"final"`).
+pub fn HostedBridgeKind::of_wire_name(raw : String) -> HostedBridgeKind? {
+  match raw {
+    "tool_calls" => Some(ToolCalls)
+    "final" => Some(Final)
+    _ => None
+  }
+}
+
+///|
+pub impl ToJson for HostedBridgeKind with fn to_json(self) {
+  Json::string(self.wire_name())
+}
+
+///|
+pub impl @json.FromJson for HostedBridgeKind with fn from_json(json, path) {
+  match json {
+    String(raw) =>
+      match HostedBridgeKind::of_wire_name(raw) {
+        Some(kind) => kind
+        None => raise path.error("expected HostedBridgeKind (tool_calls|final)")
+      }
+    _ => raise path.error("expected HostedBridgeKind string")
+  }
+}
+
+///|
+/// Single tool invocation emitted inside a Hosted Non-MCP bridge round.
+/// `arguments_json` is a JSON-encoded object string so strict provider schemas
+/// (Claude `--json-schema` and Codex `--output-schema`) never contain open objects.
+#derive(Eq, Debug)
+pub(all) struct HostedBridgeCall {
+  tool : String
+  arguments_json : String
+}
+
+///|
+pub impl ToJson for HostedBridgeCall with fn to_json(self) {
+  {
+    "tool": Json::string(self.tool),
+    "arguments_json": Json::string(self.arguments_json),
+  }
+}
+
+///|
+pub impl @json.FromJson for HostedBridgeCall with fn from_json(json, path) {
+  guard json is Object(obj) else {
+    raise path.error("expected HostedBridgeCall object")
+  }
+  {
+    tool: agent_req_str(obj, path, "tool"),
+    arguments_json: agent_req_str(obj, path, "arguments_json"),
+  }
+}
+
+///|
+/// Provider-compatible root-object envelope emitted by a hosted agent during
+/// Hosted Non-MCP Mode (BRG-1).
+#derive(Eq, Debug)
+pub(all) struct HostedBridgeEnvelope {
+  kind : HostedBridgeKind
+  calls : ReadOnlyArray[HostedBridgeCall]
+  final_answer : String?
+  final_structured_json : String?
+}
+
+///|
+pub impl ToJson for HostedBridgeEnvelope with fn to_json(self) {
+  let calls_json : Array[Json] = []
+  for c in self.calls {
+    calls_json.push(c.to_json())
+  }
+  let final_answer_json : Json = match self.final_answer {
+    Some(s) => Json::string(s)
+    None => Json::null()
+  }
+  let final_structured_json : Json = match self.final_structured_json {
+    Some(s) => Json::string(s)
+    None => Json::null()
+  }
+  {
+    "kind": self.kind.to_json(),
+    "calls": Json::array(calls_json),
+    "final_answer": final_answer_json,
+    "final_structured_json": final_structured_json,
+  }
+}
+
+///|
+pub impl @json.FromJson for HostedBridgeEnvelope with fn from_json(json, path) {
+  guard json is Object(obj) else {
+    raise path.error("expected HostedBridgeEnvelope object")
+  }
+  let kind : HostedBridgeKind = match obj.get("kind") {
+    Some(v) => @json.from_json(v, path=path.add_key("kind"))
+    None => raise path.add_key("kind").error("missing required field kind")
+  }
+  let calls : Array[HostedBridgeCall] = match obj.get("calls") {
+    Some(Array(items)) => {
+      let out : Array[HostedBridgeCall] = []
+      for i = 0; i < items.length(); i = i + 1 {
+        let item : HostedBridgeCall = @json.from_json(
+          items[i],
+          path=path.add_key("calls").add_index(i),
+        )
+        out.push(item)
+      }
+      out
+    }
+    _ => raise path.add_key("calls").error("expected calls array")
+  }
+  let final_answer = agent_opt_str(obj, path, "final_answer")
+  let final_structured_json = agent_opt_str(obj, path, "final_structured_json")
+  {
+    kind,
+    calls: ReadOnlyArray::from_array(calls),
+    final_answer,
+    final_structured_json,
+  }
+}
+
+///|
+pub extend AgentMcpMode with Eq::{not_equal, equal}
+
+///|
+pub extend AgentMcpMode with @debug.Debug::{to_repr}
+
+///|
+pub extend AgentMcpMode with ToJson::{to_json}
+
+///|
+pub extend AgentMcpMode with @json.FromJson::{from_json}
+
+///|
+pub extend HostedBridgeKind with Eq::{not_equal, equal}
+
+///|
+pub extend HostedBridgeKind with @debug.Debug::{to_repr}
+
+///|
+pub extend HostedBridgeKind with ToJson::{to_json}
+
+///|
+pub extend HostedBridgeKind with @json.FromJson::{from_json}
+
+///|
+pub extend HostedBridgeCall with Eq::{not_equal, equal}
+
+///|
+pub extend HostedBridgeCall with @debug.Debug::{to_repr}
+
+///|
+pub extend HostedBridgeCall with ToJson::{to_json}
+
+///|
+pub extend HostedBridgeCall with @json.FromJson::{from_json}
+
+///|
+pub extend HostedBridgeEnvelope with Eq::{not_equal, equal}
+
+///|
+pub extend HostedBridgeEnvelope with @debug.Debug::{to_repr}
+
+///|
+pub extend HostedBridgeEnvelope with ToJson::{to_json}
+
+///|
+pub extend HostedBridgeEnvelope with @json.FromJson::{from_json}

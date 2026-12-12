@@ -137,6 +137,14 @@ runs:
       shell: bash
       run: moon test pkgs/okf/fs --deny-warn --target wasm
 
+    # Exercise real links, directory renames, file locks and canonical paths.
+    - name: Test standards installation and dictionary reads on the host file system
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        moon test apps/openspec-ext/host/standards_install_wbtest.mbt --deny-warn --target native
+        moon test tests/products-acceptance/standards_wbtest.mbt --deny-warn --target native
+
     - name: Test workspace comment files, path spelling and links
       if: ${{ !cancelled() }}
       shell: bash

@@ -1679,6 +1679,26 @@ fn decode_record(
         findings: f.count("findings"),
       })
     DictionaryProblemType => DictionaryProblem({ message: f.text("message"), })
+    ToolSummaryType => {
+      let decoded : @app.ToolSummary = @json.from_json(Json::object(fields)) catch {
+        err => raise f.fail("tool.summary", err.to_string())
+      }
+      ToolSummary(decoded)
+    }
+    ToolDescriptionType => {
+      let decoded : @app.ToolDescription = @json.from_json(Json::object(fields)) catch {
+        err => raise f.fail("tool.description", err.to_string())
+      }
+      ToolDescription(decoded)
+    }
+    ToolResultType => {
+      let tool = f.text("tool")
+      let result = match fields.get("result") {
+        Some(v) => v
+        None => raise f.fail("result", "is missing")
+      }
+      ToolResult({ tool, result, })
+    }
     ErrorType => {
       let partial_sync_failure : @app.WirePartialSyncFailure? = match
         fields.get("partial_sync_failure") {

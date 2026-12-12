@@ -581,6 +581,8 @@ pub(all) enum ProviderAvailability {
     version~ : String,
     executable~ : AbsoluteExecutable,
     supported_mutations~ : ReadOnlyArray[@core.MutationPolicy],
+    supports_isolated_mcp~ : Bool,
+    supports_ambient_mcp_isolation~ : Bool,
   )
   NotFound
   Disabled
@@ -1014,25 +1016,35 @@ pub async fn run_streaming_cli(
   on_line~ : (String) -> Unit,
   grace_ms~ : Int32 = default_cancel_grace_ms,
   max_line_bytes~ : Int32 = max_stdout_line_bytes,
+  stdin_text~ : String? = None,
   cancel_signal? : async () -> Unit,
 ) -> StreamingCliResult {
   let (stdin_in, stdin_w) = @process.write_to_process() catch {
     _ =>
       return Exited(
         exit_code=1,
-        stderr_summary="failed to create closed child stdin pipe",
+        stderr_summary="failed to create child stdin pipe",
       )
   }
-  stdin_w.close()
+  if stdin_text is None {
+    stdin_w.close()
+  }
   let (stdout_r, stdout_w) = @process.read_from_process() catch {
-    _ =>
+    _ => {
+      if stdin_text is Some(_) {
+        stdin_w.close()
+      }
       return Exited(
         exit_code=1,
         stderr_summary="failed to create child stdout pipe",
       )
+    }
   }
   let (stderr_r, stderr_w) = @process.read_from_process() catch {
     _ => {
+      if stdin_text is Some(_) {
+        stdin_w.close()
+      }
       stdout_r.close()
       stdout_w.close()
       return Exited(
@@ -1048,6 +1060,7 @@ pub async fn run_streaming_cli(
   let exit_code_ref : Ref[Int32] = Ref(0)
   let exited : Ref[Bool] = Ref(false)
   let exited_cond = @cond_var.Cond()
+  let mut stdin_handed_off = false
   let argv = args.iter().collect()
   let handler = tree_cancel_handler(
     grace_ms~,
@@ -1073,6 +1086,18 @@ pub async fn run_streaming_cli(
       // Close parent's write ends so EOF is observed promptly when child exits.
       stdout_w.close()
       stderr_w.close()
+      // When piping a prompt over stdin, write UTF-8 payload asynchronously so
+      // large prompts never deadlock against stdout/stderr buffers, then close.
+      if stdin_text is Some(text) {
+        let payload = @utf8.encode(text)
+        stdin_handed_off = true
+        group.spawn_bg(no_wait=true, async fn() {
+          defer stdin_w.close()
+          stdin_w.write(payload) catch {
+            _ => ()
+          }
+        })
+      }
       // Drain stderr into bounded ring buffer in background.
       group.spawn_bg(no_wait=true, async fn() {
         let chunk_buf = FixedArray::make(4096, b'\x00')
@@ -1183,6 +1208,9 @@ pub async fn run_streaming_cli(
   } catch {
     err => Err(err)
   }
+  if stdin_text is Some(_) && !stdin_handed_off {
+    stdin_w.close()
+  }
   stdout_r.close()
   stderr_r.close()
   let stderr_summary = stderr_buf.to_string()
@@ -1194,6 +1222,13 @@ pub async fn run_streaming_cli(
   }
   match run_res {
     Ok(_) => Exited(exit_code=exit_code_ref.val, stderr_summary~)
-    Err(_) => Cancelled(stderr_summary~)
+    Err(err) => {
+      let summary = if stderr_summary.is_empty() {
+        "\{err}"
+      } else {
+        "\{stderr_summary}\n\{err}"
+      }
+      Cancelled(stderr_summary=summary)
+    }
   }
 }

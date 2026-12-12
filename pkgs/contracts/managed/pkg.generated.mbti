@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-contracts/managed"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
+}
+
+// Values
+
+// Errors
+pub suberror IdentityError {
+  InvalidDigest(String)
+  InvalidToolModule(String)
+}
+pub impl Show for IdentityError
+
+pub suberror PathError {
+  EmptyPath
+  EmptySegment(String)
+  DotSegment(String)
+  ForbiddenCharacter(String)
+  TrailingSpaceOrDot(String)
+  ReservedDeviceName(String)
+  GitMetadata(String)
+}
+pub fn PathError::message(Self) -> String
+pub impl Show for PathError
+
+// Types and methods
+#derive(Eq, Hash)
+pub struct Digest {
+  // private fields
+}
+pub fn Digest::Digest(String) -> Self raise IdentityError
+pub fn Digest::of(Bytes) -> Self
+pub fn Digest::text(Self) -> String
+pub impl Show for Digest
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct ManagedPath {
+  // private fields
+}
+pub fn ManagedPath::ManagedPath(String) -> Self raise PathError
+pub fn ManagedPath::next(Self) -> Self
+pub fn ManagedPath::segments(Self) -> Array[String]
+pub fn ManagedPath::text(Self) -> String
+pub impl Compare for ManagedPath
+pub impl Show for ManagedPath
+
+#derive(Eq)
+pub struct Tool {
+  // private fields
+}
+pub fn Tool::Tool(String, @mission-control-contracts.Version) -> Self raise IdentityError
+pub fn Tool::module_name(Self) -> String
+pub fn Tool::name(Self) -> String
+pub fn Tool::version(Self) -> @mission-control-contracts.Version
+
+// Type aliases
+
+// Traits

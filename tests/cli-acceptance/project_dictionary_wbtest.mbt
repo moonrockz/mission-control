@@ -316,7 +316,8 @@ async test "the project data dictionary has no defect" {
   names.sort_by((a, b) => a.lexical_compare(b))
   @expect.expect(names).to_equal([
     "artifact-kinds.ttl", "delivery-model.ttl", "frameworks/bmad.ttl", "frameworks/lid.ttl",
-    "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "roles.ttl", "software-factory.ttl",
+    "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "local.ttl", "roles.ttl",
+    "software-factory.ttl",
   ])
   @expect.expect(project_dictionary_defects(files)).to_equal([])
 }
@@ -582,7 +583,7 @@ async test "the scheme of the artifact kinds has the sixteen kinds, each with tw
 }
 
 ///|
-async test "the scheme of the software factory has the twenty-two terms and the four flows" {
+async test "the scheme of the software factory has the twenty-three terms and the four flows" {
   let files = project_dictionary_files()
   let text = files.get("software-factory.ttl").unwrap_or("")
   let triples = project_triples(text)
@@ -598,10 +599,10 @@ async test "the scheme of the software factory has the twenty-two terms and the 
       "CI-optimized campaign flow", "Spike flow", "Squash wave", "Landing wave",
       "Integration branch", "Working branch", "Orchestrator", "Worker", "Final pull request",
       "Delivery checkpoint", "Command role", "Core skill", "Language profile", "Local factory rules",
-      "Port manifest", "Source pin", "Capability parity", "Source drift",
+      "Port manifest", "Source pin", "Capability parity", "Source drift", "Standards bundle",
     ]),
   )
-  @expect.expect(labels.length()).to_equal(22)
+  @expect.expect(labels.length()).to_equal(23)
   let definition = (label : String) => {
     texts_of(triples, concepts.get(label).unwrap_or(""), skos_ns + "definition").join(
       " ",

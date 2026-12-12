@@ -68,6 +68,7 @@ async fn with_place(
           host_env: @core.HostEnv::empty(test_platform()),
           extensions: ServerExtensions(),
           worker_starter: None,
+          mcp_starter: None,
           worker_pool_size: @core.PoolSize::default(),
           now: () => {
             @app.UnixMillis::UnixMillis(clock.val) catch {
@@ -79,6 +80,8 @@ async fn with_place(
           drain_limit,
           after_proposal_staged_hook: None,
           after_proposal_rename_hook: None,
+          tool_tokens: ToolTokens::empty(),
+          test_provider_runner: None,
         },
       })
     })

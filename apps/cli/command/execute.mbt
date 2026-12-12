@@ -233,6 +233,7 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       }
     Stop(r) => stop(host, r) catch { e => usage_failure(command, e) }
     Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }
+    Mcp(r) => mcp_serve(host, r) catch { e => usage_failure(command, e) }
     Status(r) => status(host, r)
     Doctor(r) => doctor_run(host, r)
     AgentProviders(r) =>
@@ -261,6 +262,12 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       agent_apply(host, r) catch {
         e => usage_failure(command, e)
       }
+    ToolList(r) => tool_list(host, r) catch { e => usage_failure(command, e) }
+    ToolDescribe(r) =>
+      tool_describe(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ToolCall(r) => tool_call(host, r) catch { e => usage_failure(command, e) }
   }
 }
 

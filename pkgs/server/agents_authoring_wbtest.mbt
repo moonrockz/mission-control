@@ -575,6 +575,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
         },
         after_proposal_staged_hook: None,
         after_proposal_rename_hook: Some(crash_hook),
+        tool_tokens: ToolTokens::empty(),
       },
     }
     // Part 1: Fault injection right between atomic rename and `ProposalApplied` append.
@@ -662,6 +663,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
         },
         after_proposal_staged_hook: None,
         after_proposal_rename_hook: None,
+        tool_tokens: ToolTokens::empty(),
       },
     }
     let stable_name = @app.InstanceName("stable")
@@ -1223,6 +1225,7 @@ async test "apply_agent_proposal rechecks target fingerprint after staging and p
         },
         after_proposal_staged_hook: Some(staged_hook),
         after_proposal_rename_hook: None,
+        tool_tokens: ToolTokens::empty(),
       },
     }
     place_race.serve(place_race.options(), (running, _) => {

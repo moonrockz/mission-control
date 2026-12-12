@@ -209,6 +209,8 @@ fn term_text(
   let origin = match term.origin {
     Local => "local dictionary folder"
     Mount => "mounted source"
+    Bundle if concept.graph_id.has_prefix("urn:mc:dict:standards:") =>
+      "standards bundle"
     Bundle => "knowledge bundle"
     Intrinsic => "intrinsic vocabulary"
   }

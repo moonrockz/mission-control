@@ -205,8 +205,16 @@ async fn read_text_path(
       }
       offset += chunk.length()
     }
-    let text = @utf8.decode_lossy(Bytes::from_array(out)[:])
-    Found(text)
+    let bytes = Bytes::from_array(out)
+    if limit.strict_utf8() {
+      Found(
+        @utf8.decode(bytes) catch {
+          _ => return Failed("invalid UTF-8 in locked input")
+        },
+      )
+    } else {
+      Found(@utf8.decode_lossy(bytes))
+    }
   } catch {
     error if is_missing(error) => Missing
     error => Failed(reason_of(error))

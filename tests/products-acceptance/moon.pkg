@@ -1,4 +1,8 @@
 import {
+  "moonrockz/openspec-ext" @extension,
+  "moonrockz/openspec-ext/host",
+  "moonbitlang/core/encoding/utf8",
+  "moonrockz/mission-control-tests/standards-support" @sample,
   "moonbitlang/async",
   "moonbitlang/async/aqueue",
   "moonbitlang/async/fs",

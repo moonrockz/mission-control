@@ -339,3 +339,47 @@ Feature: Dictionary commands read the Data Dictionary without a server
       """
       mission-control: no term of the dictionary matches 'No Such Term'
       """
+
+  Scenario: Shared vocabulary and a local role have the same label
+    Given the locked team vocabulary
+    And the dictionary file "local.ttl":
+      """
+      @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      <urn:local:role> a skos:Concept ; skos:prefLabel "Reviewer" .
+      """
+    When I run "mission-control dictionary show Reviewer"
+    Then the exit code is 0
+    And standard output mentions "team/policy@1.0.0 from policy (standards bundle)"
+    And standard output mentions "https://mission-control.local/files/standards/team/policy/terms.ttl#Reviewer"
+    And standard output mentions "urn:local:role"
+
+  Scenario: A conflicting definition names both sources
+    Given the locked team vocabulary
+    And the dictionary file "local.ttl":
+      """
+      @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      <https://mission-control.local/files/standards/team/policy/terms.ttl#Reviewer> a skos:Concept ; skos:prefLabel "Reviewer" ; skos:definition "Different." .
+      """
+    When I run "mission-control dictionary show Reviewer"
+    Then the exit code is 1
+    And standard error mentions "conflicting definitions"
+    And standard error mentions "team/policy@1.0.0"
+    And standard error mentions "Local Dictionary"
+
+  Scenario: A conflicting statement has no local type or label
+    Given the locked team vocabulary
+    And the dictionary file "local.ttl":
+      """
+      <https://mission-control.local/files/standards/team/policy/terms.ttl#Reviewer> <http://www.w3.org/2004/02/skos/core#definition> "Different."@en .
+      """
+    When I run "mission-control dictionary show Reviewer"
+    Then the exit code is 1
+    And standard error mentions "conflicting definitions"
+    And standard error mentions "team/policy@1.0.0"
+    And standard error mentions "Local Dictionary"
+
+  Scenario: A consumer cannot edit a shared term
+    Given the locked team vocabulary
+    When I run "mission-control dictionary alias Reviewer 'my alias'"
+    Then the exit code is 1
+    And standard error mentions "not in the local dictionary"

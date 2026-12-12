@@ -38,6 +38,23 @@ impl Launcher for NoLauncher with fn call(_, _, _, _) {
 }
 
 ///|
+impl Launcher for NoLauncher with fn post_tool_json(_, _, _, _) {
+  raise no_server
+}
+
+///|
+impl Launcher for NoLauncher with fn post_hosted_tool_json(
+  _,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, path, body))
+  raise no_server
+}
+
+///|
 impl Launcher for NoLauncher with fn stream_agent_session(
   _,
   _,
@@ -97,6 +114,7 @@ fn plain_host(files : Array[(String, String)]) -> Host {
     env_vars: Map([]),
     platform: Some(Linux),
     read_stdin: fn() { "" },
+    read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher: NoLauncher::{ },
     desktop_app: (_, _) => {

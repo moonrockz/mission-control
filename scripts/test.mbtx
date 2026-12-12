@@ -312,6 +312,33 @@ async fn main {
       return
     }
   }
+  // The Windows hosted bridge tests probe a real native executable. Build
+  // it once for both server targets and pass the absolute path to the tests.
+  if @async.platform is Windows &&
+    (targets.contains(Wasm) || targets.contains(Native)) {
+    let code = @process.run(
+      "moon",
+      ["build", "tests/launch-program", "--target", "native"],
+      inherit_env=false,
+      extra_env=environment.values,
+      stdout=@stdio.stdout,
+      stderr=@stdio.stderr,
+    )
+    if code != 0 {
+      eprintln("Cannot build the Windows provider fixture.")
+      ExitCode::Failure.exit()
+      return
+    }
+    let bin = "_build/bridge-fixture"
+    @fs.mkdir(bin, recursive=true, allow_exist=true)
+    let program = "_build/native/debug/build/moonrockz/mission-control-tests/launch-program/launch-program.exe"
+    @fs.write_file(
+      "\{bin}/claude.exe",
+      @fs.read_file(program).binary(),
+      create_mode=CreateOrTruncate,
+    )
+    environment.values["MC_TEST_BRIDGE_BIN"] = @fs.realpath(bin)
+  }
   for target in targets {
     println("🧪 Testing for \{target.name()}...")
     let paths = []

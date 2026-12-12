@@ -3,6 +3,7 @@ package "moonrockz/mission-control-tools/factory_bundle"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/managed",
   "moonrockz/openspec-ext/bundle",
 }
 
@@ -27,7 +28,7 @@ pub let profile_destination : String
 
 pub fn profile_of(@bundle.Selection) -> Profile?
 
-pub fn refusal_message(@bundle.Refusal, @bundle.Tool) -> String
+pub fn refusal_message(@bundle.Refusal, @managed.Tool) -> String
 
 pub let retired : ReadOnlyArray[String]
 

@@ -177,8 +177,8 @@ test "the help lists each noun and each command without a noun" {
   }
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "product", "workflow", "intent",
-    "dictionary", "agent", "web", "token", "desktop", "status", "stop", "serve",
-    "doctor", "help", "version",
+    "dictionary", "agent", "tool", "web", "token", "desktop", "status", "stop", "serve",
+    "mcp", "doctor", "help", "version",
   ])
 }
 
@@ -192,7 +192,7 @@ test "the commands without a noun end the help" {
     .collect(),
     [
       "web", "token", "desktop", "desktop install", "desktop update", "status", "stop",
-      "serve", "doctor", "help", "version",
+      "serve", "mcp", "doctor", "help", "version",
     ],
   )
 }
@@ -334,6 +334,7 @@ test "nouns list their commands in help order" {
     Noun::Intent,
     Noun::Dictionary,
     Noun::Agent,
+    Noun::Tool,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
@@ -622,4 +623,46 @@ test "workflow is a noun with four verbs" {
   )
   assert_eq(refusal("workflow"), Some(MissingVerb(Workflow)))
   assert_eq(refusal("workflow nope"), Some(UnknownCommand("workflow nope")))
+}
+
+///|
+test "tool is a noun with three verbs" {
+  let verbs : Array[Command] = [Tool(List), Tool(Describe), Tool(Call)]
+  assert_eq(Noun::Tool.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "tool list", "tool describe", "tool call",
+  ])
+  for verb in verbs {
+    assert_eq(verb.noun(), Some(Tool))
+  }
+  inspect(
+    Command::Command("tool list").proton_id(),
+    content="mission-control.tool.list",
+  )
+  inspect(
+    Command::Command("tool describe").proton_id(),
+    content="mission-control.tool.describe",
+  )
+  inspect(
+    Command::Command("tool call").proton_id(),
+    content="mission-control.tool.call",
+  )
+  inspect(Noun::Tool.path_text(), content="tool")
+  let (command, rest) = Command::parse(["tool", "describe", "read_scorecard"])
+  assert_eq(command, Tool(Describe))
+  assert_eq(rest.iter().collect(), ["read_scorecard"])
+  assert_eq(refusal("tool"), Some(MissingVerb(Tool)))
+  assert_eq(refusal("tool nope"), Some(UnknownCommand("tool nope")))
+}
+
+///|
+test "mcp is a single command with canonical Proton ID" {
+  assert_eq(Command::Command("mcp"), Mcp)
+  assert_eq(Command::Mcp.noun(), None)
+  inspect(Command::Mcp.path_text(), content="mcp")
+  inspect(Command::Mcp.proton_id(), content="mission-control.mcp")
+  let (command, rest) = Command::parse(["mcp", "--progressive", "--read-only"])
+  assert_eq(command, Mcp)
+  assert_eq(rest.iter().collect(), ["--progressive", "--read-only"])
+  assert_eq(refusal("mcp extra"), Some(UnknownCommand("mcp extra")))
 }
