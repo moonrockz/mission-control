@@ -57,12 +57,20 @@ the project commands, instances, ports and files.
 ## Validate knowledge bundles
 
 ```shell
-mission-control kb validate docs                       # every bundle under docs
-mission-control kb validate docs/decisions/0001.md     # one document
-mission-control kb validate 0001.md --related          # and its linked documents
+mission-control kb help                                  # subcommands in this group (or `help kb`)
+mission-control kb validate .                            # OKF bundles and automatic `openspec/` discovery
+mission-control kb validate docs                         # every bundle under docs
+mission-control kb validate docs/decisions/0001.md       # one document
+mission-control kb validate 0001.md --related            # and its linked documents
 mission-control kb validate docs --use openspec --use rules/decisions.yaml
 mission-control kb validate docs --format jsonl | jq -c 'select(.finding)'
 ```
+
+Every command group supports `<group> help`, `<group> --help` (`-h`), and
+`help <group>` (exit 0 on standard output), while `help <command>` prints one
+command's usage. When a target is at, directly above, or inside an `openspec/`
+tree containing `specs/`, `changes/`, or `config.yaml`, `kb validate` discovers
+it and activates the built-in `openspec` profile automatically.
 
 `kb validate` takes directories and Markdown files as targets, or JSONL records
 and paths on standard input with `--stdin`. `--select KEY=VALUE` keeps the

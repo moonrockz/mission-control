@@ -333,23 +333,28 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       table_rows(table, ["severity", "rule", "path"]),
     )
   })
-  setup.then1("the findings include {string}", (text : String) => {
+  let has_finding = (text : String) => {
     let parts = text.split(" ").map(s => s.to_owned()).collect()
-    let found = world
-      .validated()
-      .findings()
-      .iter()
-      .any(f => {
-        (match f.severity {
-          Error => "error"
-          Warning => "warning"
-          Info => "info"
-        }) ==
-        parts[0] &&
-        f.rule.to_string() == parts[1] &&
-        f.subject.path_text() == Some(parts[2])
-      })
-    @expect.expect(found).to_equal(true)
+    world
+    .validated()
+    .findings()
+    .iter()
+    .any(f => {
+      (match f.severity {
+        Error => "error"
+        Warning => "warning"
+        Info => "info"
+      }) ==
+      parts[0] &&
+      f.rule.to_string() == parts[1] &&
+      f.subject.path_text() == Some(parts[2])
+    })
+  }
+  setup.then1("the findings include {string}", (text : String) => {
+    @expect.expect(has_finding(text)).to_equal(true)
+  })
+  setup.then1("the findings do not include {string}", (text : String) => {
+    @expect.expect(has_finding(text)).to_equal(false)
   })
   setup.then0("the result fails", () => {
     @expect.expect(world.validated().fails()).to_equal(true)

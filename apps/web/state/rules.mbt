@@ -873,6 +873,37 @@ pub fn rules_tab_key_msg(
 }
 
 ///|
+/// Specific policy and/or rule target inside `Knowledge -> Rules` when opening
+/// a `RulePlan` or `PolicyFile` problem (design NAV-3).
+#derive(Eq, Debug)
+pub(all) enum RulesTarget {
+  PolicyOnly(path~ : String)
+  RuleOnly(name~ : String)
+  PolicyAndRule(path~ : String, name~ : String)
+}
+
+///|
+pub extend RulesTarget with Eq::{equal, not_equal}
+
+///|
+pub extend RulesTarget with @debug.Debug::{to_repr}
+
+///|
+/// Pending `RulesTarget` bound to a `(workspace, scope)` rule-plan load so a
+/// late or cross-workspace reply can never apply a stale target.
+#derive(Eq, Debug)
+pub(all) struct PendingRulesTarget {
+  key : RulePlanScopeKey
+  target : RulesTarget
+}
+
+///|
+pub extend PendingRulesTarget with Eq::{equal, not_equal}
+
+///|
+pub extend PendingRulesTarget with @debug.Debug::{to_repr}
+
+///|
 /// Complete pure sub-state for the `Rules` view of the active workspace (UI-2).
 #derive(Eq, Debug)
 pub struct RulePlansState {
@@ -889,6 +920,9 @@ pub struct RulePlansState {
   filter : RuleFilter
   tab : RuleTab
   focused_list : RulesListFocus
+  /// Pending scoped policy/rule target from activating a problem row, applied
+  /// once the matching `(workspace, scope)` rule plan is ready.
+  pending_target : PendingRulesTarget?
 }
 
 ///|
@@ -911,6 +945,7 @@ fn RulePlansState::initial() -> RulePlansState {
     filter: AnyRule,
     tab: RuleTab,
     focused_list: NoRulesListFocus,
+    pending_target: None,
   }
 }
 
@@ -1021,6 +1056,10 @@ pub fn RulePlansState::invalidate_workspace(
       None
     } else {
       self.known_plan
+    },
+    pending_target: match self.pending_target {
+      Some(pending) if pending.key.workspace == workspace => None
+      other => other
     },
   }
   // Bump generation for every tracked key belonging to `workspace`.
@@ -1247,11 +1286,18 @@ fn Model::choose_rule_policy(
   if choice == rp.policy {
     if move_focus {
       return (
-        { ..self, rule_plans: { ..rp, focused_list: PolicyListFocus, }, },
+        {
+          ..self,
+          rule_plans: {
+            ..rp,
+            focused_list: PolicyListFocus,
+            pending_target: None,
+          },
+        },
         [Focus(RulesPolicyOption(choice))],
       )
     }
-    return (self, [])
+    return ({ ..self, rule_plans: { ..rp, pending_target: None, }, }, [])
   }
   let target_scope : @app.WireRuleScope = match choice {
     AllRules => rp.scope
@@ -1285,6 +1331,7 @@ fn Model::choose_rule_policy(
     } else {
       rp.focused_list
     },
+    pending_target: None,
   }
   let target_load = match self.active_workspace_ref() {
     Some(ws_ref) =>
@@ -1319,13 +1366,14 @@ fn Model::choose_rule_scope(
 ) -> (Model, Array[Effect]) {
   let rp = self.rule_plans
   if scope == rp.scope {
-    return (self, [])
+    return ({ ..self, rule_plans: { ..rp, pending_target: None, }, }, [])
   }
   let next_rp_base : RulePlansState = {
     ..rp,
     scope,
     selected_rule: None,
     selected_gate: None,
+    pending_target: None,
   }
   let target_load = match self.active_workspace_ref() {
     Some(ws_ref) =>
@@ -1377,6 +1425,182 @@ fn Model::choose_rule_filter(
 }
 
 ///|
+fn normalize_policy_path(raw : String) -> String {
+  let slash = raw.replace_all(old="\\", new="/")
+  let mut view = slash[:]
+  while view.has_prefix("./") {
+    view = view[2:]
+  }
+  view.to_owned()
+}
+
+///|
+fn policy_matches_path(policy : @app.WirePolicy, target_path : String) -> Bool {
+  let norm_target = normalize_policy_path(target_path)
+  if normalize_policy_path(policy.name) == norm_target {
+    return true
+  }
+  if policy.files is Some(files) &&
+    files.iter().any(f => normalize_policy_path(f) == norm_target) {
+    return true
+  }
+  match policy.file {
+    Some(TooLarge(path~, ..) | Unreadable(path~, ..)) =>
+      normalize_policy_path(path) == norm_target
+    _ => false
+  }
+}
+
+///|
+fn find_target_policy_entry(
+  plan : @app.WorkspaceRulePlan,
+  policy_path : String?,
+) -> @app.WirePolicy? {
+  guard policy_path is Some(path) else { return None }
+  match plan.policies.iter().find_first(p => policy_matches_path(p, path)) {
+    Some(p) => Some(p)
+    None =>
+      if config_scope_for_subject(Configuration(path~)) is Some(_) {
+        plan.policies.iter().find_first(p => p.kind is Configuration)
+      } else {
+        None
+      }
+  }
+}
+
+///|
+/// Applies a problem-navigation `RulesTarget` against a loaded
+/// `WorkspaceRulePlan`, selecting the matching policy and/or rule and
+/// resetting the filter to `AnyRule` when the target rule would otherwise be
+/// hidden (design NAV-3).
+fn apply_rules_problem_target(
+  state : RulePlansState,
+  plan : @app.WorkspaceRulePlan,
+  target : RulesTarget,
+) -> (RulePlansState, Array[Effect]) {
+  let (policy_path, rule_name) : (String?, String?) = match target {
+    PolicyOnly(path~) => (Some(path), None)
+    RuleOnly(name~) => (None, Some(name))
+    PolicyAndRule(path~, name~) => (Some(path), Some(name))
+  }
+  let matched_policy : PolicyChoice? = match
+    find_target_policy_entry(plan, policy_path) {
+    Some(p) => PolicyKey::of_wire(p.key).map(pk => Policy(pk))
+    None => None
+  }
+  let mut next_policy = matched_policy.unwrap_or(state.policy)
+  let mut next_filter = state.filter
+  let mut next_rule = state.selected_rule
+  let effects : Array[Effect] = []
+  if rule_name is Some(rn) {
+    let matched_rule = match matched_policy {
+      Some(Policy(pk)) =>
+        plan.rules
+        .iter()
+        .find_first(r => r.name == rn && r.policy == pk.as_str())
+      _ => {
+        next_policy = AllRules
+        plan.rules.iter().find_first(r => r.name == rn)
+      }
+    }
+    if matched_rule is Some(rule) &&
+      SelectedRule::of_rule(rule) is Some(selected) {
+      if !next_filter.matches(rule) {
+        next_filter = AnyRule
+      }
+      next_rule = Some(selected)
+      effects.push(ShowElement(rules_rule_option_id(selected)))
+    }
+  }
+  let base : RulePlansState = {
+    ..state,
+    policy: next_policy,
+    filter: next_filter,
+    selected_rule: next_rule,
+    pending_target: None,
+  }
+  let (reconciled, _, _) = reconcile_selection_with_plan(
+    base,
+    plan,
+    base.policy,
+    base.filter,
+  )
+  ({ ..reconciled, pending_target: None, }, effects)
+}
+
+///|
+/// Applies `target` against `plan` for `ws_ref`, switching to the matched
+/// policy's `WireRuleScope` (and loading its plan if not yet ready) when a
+/// bundle-layer policy lives outside the active scope (design NAV-3).
+fn Model::apply_or_switch_rules_target(
+  self : Model,
+  ws_ref : @app.WorkspaceRef,
+  plan : @app.WorkspaceRulePlan,
+  target : RulesTarget,
+) -> (Model, Array[Effect]) {
+  let policy_path : String? = match target {
+    PolicyOnly(path~) | PolicyAndRule(path~, ..) => Some(path)
+    RuleOnly(..) => None
+  }
+  if find_target_policy_entry(plan, policy_path) is Some(entry) {
+    let target_scope = target_scope_for_policy(
+      plan,
+      entry,
+      self.rule_plans.scope,
+    )
+    if target_scope != self.rule_plans.scope {
+      let target_key : RulePlanScopeKey = {
+        workspace: ws_ref.workspace,
+        scope: target_scope,
+      }
+      let next_policy = PolicyKey::of_wire(entry.key)
+        .map(pk => Policy(pk))
+        .unwrap_or(self.rule_plans.policy)
+      match self.rule_plans.load_of(target_key) {
+        Some(RulePlanReady(scoped_plan)) => {
+          let switched : RulePlansState = {
+            ..self.rule_plans,
+            scope: target_scope,
+            policy: next_policy,
+            selected_rule: None,
+            selected_gate: None,
+            pending_target: None,
+          }
+          let (targeted, target_effects) = apply_rules_problem_target(
+            switched, scoped_plan, target,
+          )
+          return ({ ..self, rule_plans: targeted, }, target_effects)
+        }
+        existing => {
+          let switched : Model = {
+            ..self,
+            rule_plans: {
+              ..self.rule_plans,
+              scope: target_scope,
+              policy: next_policy,
+              selected_rule: None,
+              selected_gate: None,
+              pending_target: Some({ key: target_key, target, }),
+            },
+          }
+          if existing is Some(RulePlanLoading) ||
+            !(self.connection is Connected) {
+            return (switched, [])
+          }
+          return switched.start_rule_plan_read(ws_ref, target_scope)
+        }
+      }
+    }
+  }
+  let (targeted, target_effects) = apply_rules_problem_target(
+    self.rule_plans,
+    plan,
+    target,
+  )
+  ({ ..self, rule_plans: targeted, }, target_effects)
+}
+
+///|
 /// Handles an incoming `read_rule_plan` reply (Plan, TooLarge, Refused, or
 /// Undecodable) for `(workspace, scope, generation)` (UI-2, UI-3).
 fn Model::apply_rule_plan_reply(
@@ -1412,6 +1636,14 @@ fn Model::apply_rule_plan_reply(
   }
   match load {
     RulePlanReady(plan) => {
+      if stored.pending_target is Some(pending) && pending.key == key {
+        let base_model : Model = { ..self, rule_plans: stored, notice, }
+        return base_model.apply_or_switch_rules_target(
+          ws_ref,
+          plan,
+          pending.target,
+        )
+      }
       let (reconciled, policy_removed, item_removed) = reconcile_selection_with_plan(
         stored,
         plan,
@@ -1449,9 +1681,20 @@ fn Model::apply_rule_plan_reply(
       }
       ({ ..self, rule_plans: reconciled, notice, }, effects)
     }
-    RulePlanTooLarge(..)
-    | RulePlanRefused(_)
-    | RulePlanUndecodable
-    | RulePlanLoading => ({ ..self, rule_plans: stored, notice, }, [])
+    RulePlanTooLarge(..) | RulePlanRefused(_) | RulePlanUndecodable => {
+      let cleared_pending = match stored.pending_target {
+        Some(pending) if pending.key == key => None
+        other => other
+      }
+      (
+        {
+          ..self,
+          rule_plans: { ..stored, pending_target: cleared_pending, },
+          notice,
+        },
+        [],
+      )
+    }
+    RulePlanLoading => ({ ..self, rule_plans: stored, notice, }, [])
   }
 }

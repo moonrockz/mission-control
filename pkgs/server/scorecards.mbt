@@ -520,7 +520,19 @@ fn should_skip_walk_dir(name : String) -> Bool {
   name == ".mooncakes" ||
   name == "target" ||
   name == ".mission-control" ||
-  name == ".dev"
+  name == ".dev" ||
+  name == ".agents" ||
+  name == ".claude" ||
+  name == ".codex" ||
+  name == ".cursor" ||
+  name == ".gemini" ||
+  name == ".grok" ||
+  name == ".opencode" ||
+  name == ".github" ||
+  name == ".beads" ||
+  name == ".bsp" ||
+  name == ".bloop" ||
+  name == ".metals"
 }
 
 ///|
@@ -770,6 +782,17 @@ priv struct LoadedWorkspaceRulePlans {
   bundle_uses : Map[String, ReadOnlyArray[@packs.ExtensionUse]]
   /// The file limit of the scan of the Markdown files of a bundle.
   max_bundle_files : Int32
+}
+
+///|
+/// True when the workspace has at least one OKF bundle (as opposed to an
+/// OpenSpec-only workspace with no `index.md` bundle, design PROB-1).
+fn LoadedWorkspaceRulePlans::has_okf_bundle(
+  self : LoadedWorkspaceRulePlans,
+) -> Bool {
+  self.bundles
+  .iter()
+  .any(b => b.root_rel != "openspec" || b.bundle.root_index() is Some(_))
 }
 
 ///|

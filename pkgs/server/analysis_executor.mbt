@@ -1078,9 +1078,8 @@ async fn exec_read_rule_plan(
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
   let loaded = loaded_base.with_dictionary(dictionary)
-  let stray_docs : Array[(String, String)] = if loaded.all_skip_dirs.contains(
-      "",
-    ) {
+  let stray_docs : Array[(String, String)] = if !loaded.has_okf_bundle() ||
+    loaded.all_skip_dirs.contains("") {
     []
   } else {
     let (strays, _) = read_bundle_markdown_files(

@@ -91,6 +91,7 @@ pub fn Command::equal(Self, Self) -> Bool
 pub fn Command::not_equal(Self, Self) -> Bool
 pub fn Command::noun(Self) -> Noun?
 pub fn Command::parse(ArrayView[String]) -> (Self, ArrayView[String]) raise CommandError
+pub fn Command::parse_help(ArrayView[String]) -> HelpTarget? raise CommandError
 pub fn Command::path(Self) -> Array[String]
 pub fn Command::path_text(Self) -> String
 pub fn Command::proton_id(Self) -> String
@@ -126,6 +127,16 @@ pub(all) enum DictionaryCommand {
 pub fn DictionaryCommand::equal(Self, Self) -> Bool
 pub fn DictionaryCommand::not_equal(Self, Self) -> Bool
 pub fn DictionaryCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HelpTarget {
+  TopLevel
+  Group(Noun)
+  CommandHelp(Command)
+}
+pub fn HelpTarget::equal(Self, Self) -> Bool
+pub fn HelpTarget::not_equal(Self, Self) -> Bool
+pub fn HelpTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IntentCommand {

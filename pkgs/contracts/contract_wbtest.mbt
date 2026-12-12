@@ -241,6 +241,70 @@ test "parse returns the arguments after the command" {
 }
 
 ///|
+test "parse_help recognizes group and command help forms" {
+  assert_eq(Command::parse_help([]), Some(TopLevel))
+  assert_eq(Command::parse_help(["help"]), Some(TopLevel))
+  assert_eq(Command::parse_help(["--help"]), Some(TopLevel))
+  assert_eq(Command::parse_help(["-h"]), Some(TopLevel))
+  assert_eq(Command::parse_help(["kb", "help"]), Some(Group(Kb)))
+  assert_eq(Command::parse_help(["kb", "--help"]), Some(Group(Kb)))
+  assert_eq(Command::parse_help(["kb", "-h"]), Some(Group(Kb)))
+  assert_eq(Command::parse_help(["kb", "rules", "help"]), Some(Group(KbRules)))
+  assert_eq(
+    Command::parse_help(["kb", "rules", "--help"]),
+    Some(Group(KbRules)),
+  )
+  assert_eq(
+    Command::parse_help(["kb", "profiles", "-h"]),
+    Some(Group(KbProfiles)),
+  )
+  assert_eq(Command::parse_help(["config", "help"]), Some(Group(Config)))
+  assert_eq(Command::parse_help(["project", "help"]), Some(Group(Project)))
+  assert_eq(Command::parse_help(["workspace", "help"]), Some(Group(Workspace)))
+  assert_eq(Command::parse_help(["run", "help"]), Some(Group(Run)))
+  assert_eq(Command::parse_help(["product", "help"]), Some(Group(Product)))
+  assert_eq(
+    Command::parse_help(["dictionary", "help"]),
+    Some(Group(Dictionary)),
+  )
+  assert_eq(Command::parse_help(["agent", "help"]), Some(Group(Agent)))
+  assert_eq(Command::parse_help(["help", "kb"]), Some(Group(Kb)))
+  assert_eq(Command::parse_help(["help", "kb", "rules"]), Some(Group(KbRules)))
+  assert_eq(
+    Command::parse_help(["help", "kb", "validate"]),
+    Some(CommandHelp(Kb(Validate))),
+  )
+  assert_eq(
+    Command::parse_help(["help", "desktop"]),
+    Some(CommandHelp(Desktop(Open))),
+  )
+  assert_eq(
+    Command::parse_help(["help", "desktop", "install"]),
+    Some(CommandHelp(Desktop(Install))),
+  )
+  // Bare nouns and `desktop help` (folder argument) are not intercepted.
+  assert_eq(Command::parse_help(["kb"]), None)
+  assert_eq(Command::parse_help(["kb", "rules"]), None)
+  assert_eq(Command::parse_help(["desktop", "help"]), None)
+  assert_eq(Command::parse_help(["kb", "validate", "--help"]), None)
+  // Unknown help targets raise UnknownCommand.
+  let bad = try Command::parse_help(["help", "nope"]) catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+  assert_eq(bad, Some(UnknownCommand("nope")))
+  let bad_trailing = try
+    Command::parse_help(["help", "desktop", "nope"])
+  catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+  assert_eq(bad_trailing, Some(UnknownCommand("desktop nope")))
+}
+
+///|
 test "desktop is a command that also has verbs" {
   let parse = (args : Array[String]) => {
     let (command, rest) = Command::parse(args)

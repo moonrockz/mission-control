@@ -990,7 +990,7 @@ fn Model::problems_replied(
 }
 
 ///|
-/// Where the UI goes when a user activates a problem (design UI-4).
+/// Where the UI goes when a user activates a problem (design UI-4, NAV-2, NAV-3).
 #derive(Eq, Debug)
 pub(all) enum ProblemDestination {
   /// A document of the packet of a live change, in Review.
@@ -999,8 +999,12 @@ pub(all) enum ProblemDestination {
   SpecDocument(index~ : Int32)
   /// A document of the Knowledge Base, in its reader.
   KnowledgeDocument(doc_id~ : String)
-  /// The `Rules` view of Knowledge.
-  RulesView
+  /// An active declared product, suite, or standalone component in `Products`.
+  ProductItem(selection~ : ProductsSelection)
+  /// A resolved scope in the main-canvas configuration code editor.
+  ConfigEditorTarget(scope~ : @app.ConfigFileScope)
+  /// The `Rules` view of Knowledge, with an optional matching policy/rule target.
+  RulesView(target~ : RulesTarget?)
   /// The Plan view that shows the effective workflow (`StateMachine`).
   WorkflowView
   /// The problem opens nothing: its row is text with no control.
@@ -1014,10 +1018,121 @@ pub extend ProblemDestination with Eq::{equal, not_equal}
 pub extend ProblemDestination with @debug.Debug::{to_repr}
 
 ///|
-/// Read-only lookup of documents in the active workspace that a reader can
-/// open, keyed by workspace-relative path.
+/// Normalizes path separators to `/` and lowercases ASCII characters for
+/// case-insensitive suffix and filename checks.
+fn normalize_config_path_ascii(raw : String) -> String {
+  let out = StringBuilder()
+  for ch in raw {
+    if ch == '\\' {
+      out.write_char('/')
+    } else if ch >= 'A' && ch <= 'Z' {
+      out.write_char((ch.to_int() + 32).unsafe_to_char())
+    } else {
+      out.write_char(ch)
+    }
+  }
+  out.to_string()
+}
+
+///|
+fn is_config_extension(lower_name : String) -> Bool {
+  lower_name.has_suffix(".toml") ||
+  lower_name.has_suffix(".yaml") ||
+  lower_name.has_suffix(".yml")
+}
+
+///|
+fn is_committed_project_config_path(lower_path : String) -> Bool {
+  match lower_path {
+    "mission-control.toml"
+    | "mission-control.yaml"
+    | "mission-control.yml"
+    | ".mission-control/mission-control.toml"
+    | ".mission-control/mission-control.yaml"
+    | ".mission-control/mission-control.yml"
+    | ".mission-control/config.toml"
+    | ".mission-control/config.yaml"
+    | ".mission-control/config.yml"
+    | ".config/mission-control/config.toml"
+    | ".config/mission-control/config.yaml"
+    | ".config/mission-control/config.yml" => true
+    _ => false
+  }
+}
+
+///|
+fn is_local_override_config_path(lower_path : String) -> Bool {
+  let (dir, name) = match lower_path.rev_find("/") {
+    Some(at) => (lower_path[:at].to_owned(), lower_path[at + 1:].to_owned())
+    None => ("", lower_path)
+  }
+  let valid_dir = dir == "" ||
+    dir == ".mission-control" ||
+    dir == ".config/mission-control"
+  valid_dir &&
+  is_config_extension(name) &&
+  (name.contains(".local.") || name.contains(".user."))
+}
+
+///|
+/// Maps a problem subject to its editable `ConfigFileScope`, covering all
+/// committed project config filenames, local/user override filenames, and the
+/// fixed `Other` configuration labels (design NAV-2).
+pub fn config_scope_for_subject(
+  subject : @app.WireFindingSubject,
+) -> @app.ConfigFileScope? {
+  match subject {
+    Other(label="User configuration") => Some(User)
+    Other(label="System configuration") => Some(Global)
+    Other(label="Workspace configuration") => Some(Project)
+    Configuration(path~) => {
+      let lower = normalize_config_path_ascii(path)
+      if is_local_override_config_path(lower) {
+        Some(LocalOverride)
+      } else if is_committed_project_config_path(lower) {
+        Some(Project)
+      } else {
+        None
+      }
+    }
+    _ => None
+  }
+}
+
+///|
+/// Verifies that opening `scope` in the configuration editor will open the same
+/// file named by `subject` once `config_files` are loaded (design NAV-2).
+fn Model::config_scope_matches_subject(
+  self : Model,
+  scope : @app.ConfigFileScope,
+  subject : @app.WireFindingSubject,
+) -> Bool {
+  match subject {
+    Other(_) => true
+    Configuration(path~) =>
+      match self.config_file_entry(scope) {
+        Some(entry) =>
+          match entry.path {
+            Some(resolved) => {
+              let norm_resolved = normalize_config_path_ascii(resolved)
+              let norm_subject = normalize_config_path_ascii(path)
+              norm_resolved == norm_subject ||
+              norm_resolved.has_suffix("/" + norm_subject)
+            }
+            None => false
+          }
+        None => true
+      }
+    _ => false
+  }
+}
+
+///|
+/// Read-only lookup of documents and declared products in the active workspace
+/// that a reader or Products view can open, keyed by workspace-relative path.
 pub struct DocumentDestinations {
   priv by_path : Map[String, ProblemDestination]
+  priv by_product_path : Map[String, ProductsSelection]
 }
 
 ///|
@@ -1030,22 +1145,50 @@ pub fn DocumentDestinations::get(
 }
 
 ///|
+/// Returns the declared product or standalone component selection for `path`,
+/// if any.
+pub fn DocumentDestinations::product_get(
+  self : DocumentDestinations,
+  path : String,
+) -> ProductsSelection? {
+  self.by_product_path.get(path)
+}
+
+///|
 /// Returns the number of indexed workspace documents.
 pub fn DocumentDestinations::length(self : DocumentDestinations) -> Int32 {
   self.by_path.length()
 }
 
 ///|
-/// The documents of the active workspace that a reader can show, by path. The
-/// order is the one of the links of the `Comments` surface
-/// (`Model::comment_document_link`): a document of a live change is also a
-/// file of the workspace, so the packets are first, then the current
-/// specifications, then the Knowledge Base. A document that no loaded list has
-/// is not in the result. The tab makes the result one time for its rows.
+fn product_workspace_path(
+  bundle_roots : Map[String, String],
+  bundle_label : String,
+  document_path : String,
+) -> String {
+  let mut rest = document_path[:]
+  while rest.has_prefix("/") {
+    rest = rest[1:]
+  }
+  let base = match bundle_roots.get(bundle_label) {
+    Some(root) => root
+    None => if bundle_label == "." { "" } else { bundle_label }
+  }
+  if base.is_empty() {
+    rest.to_owned()
+  } else {
+    "\{base}/\{rest}"
+  }
+}
+
+///|
+/// The documents and declared products of the active workspace that a reader or
+/// `Products` view can show, by workspace-relative path.
 pub fn Model::document_destinations(self : Model) -> DocumentDestinations {
   let found : Map[String, ProblemDestination] = Map([])
+  let products_by_path : Map[String, ProductsSelection] = Map([])
   guard self.active_workspace_value() is Some(ws) else {
-    return { by_path: found, }
+    return { by_path: found, by_product_path: products_by_path, }
   }
   let add = (path : String, destination : ProblemDestination) => {
     if !found.contains(path) {
@@ -1062,36 +1205,98 @@ pub fn Model::document_destinations(self : Model) -> DocumentDestinations {
       add(doc.path, SpecDocument(index~))
     }
   }
+  let bundle_roots : Map[String, String] = Map([])
   if self.knowledge_load(ws.id) is Ready(kb) {
+    for bundle in kb.bundles {
+      if bundle.source.container is Workspace {
+        let root_path = match bundle.source.location {
+          Root => ""
+          Subpath(folder) => folder.to_string()
+        }
+        bundle_roots[bundle.source.name.to_string()] = root_path
+      }
+    }
     for doc in kb.documents {
       if kb_document_path(kb, doc) is Some(WorkspaceDocument(key)) {
         add(key.path, KnowledgeDocument(doc_id=doc.id))
       }
     }
   }
-  { by_path: found, }
+  if self.active_products_report() is Some(report) {
+    for prod in report.products {
+      let ws_path = product_workspace_path(
+        bundle_roots,
+        prod.bundle_label,
+        prod.document_path,
+      )
+      if !products_by_path.contains(ws_path) {
+        products_by_path[ws_path] = SelectedProduct(
+          prod.bundle_label,
+          prod.document_path,
+        )
+      }
+    }
+    for comp in report.standalone_components {
+      let ws_path = product_workspace_path(
+        bundle_roots,
+        comp.bundle_label,
+        comp.document_path,
+      )
+      if !products_by_path.contains(ws_path) {
+        products_by_path[ws_path] = SelectedStandaloneComponent(
+          comp.bundle_label,
+          comp.document_path,
+        )
+      }
+    }
+  }
+  { by_path: found, by_product_path: products_by_path, }
 }
 
 ///|
-/// Where a problem opens, with the documents that a reader can show. A
-/// document of them wins. A workflow problem opens the Plan workflow view. A
-/// problem of the rule plan, or of a policy file, opens the `Rules` view. Each
-/// other problem opens nothing.
+/// Where a problem opens, with the documents and declared products that a
+/// reader or structured view can show (design UI-4, NAV-2, NAV-3).
 pub fn Model::problem_destination_among(
   self : Model,
   documents : DocumentDestinations,
   problem : @app.WireProblem,
 ) -> ProblemDestination {
-  if problem.subject is Document(path~) &&
-    documents.get(path) is Some(destination) {
-    return destination
+  if problem.subject is Document(path~) {
+    if problem.line is None &&
+      documents.product_get(path) is Some(selection) &&
+      self.has_perspectives() {
+      return ProductItem(selection~)
+    }
+    if documents.get(path) is Some(destination) {
+      return destination
+    }
   }
   if problem.source is Workflow(..) && self.has_perspectives() {
     return WorkflowView
   }
-  if (problem.source is RulePlan || problem.subject is PolicyFile(..)) &&
-    self.has_perspectives() {
-    return RulesView
+  if problem.source is RulePlan && self.has_perspectives() {
+    let target : RulesTarget? = match problem.subject {
+      PolicyFile(path~) | Configuration(path~) => Some(PolicyOnly(path~))
+      _ => None
+    }
+    return RulesView(target~)
+  }
+  if problem.subject is PolicyFile(path~) && self.has_perspectives() {
+    let target : RulesTarget = match problem.source {
+      Rule(rule~) => PolicyAndRule(path~, name=rule)
+      _ => PolicyOnly(path~)
+    }
+    return RulesView(target=Some(target))
+  }
+  if config_scope_for_subject(problem.subject) is Some(scope) &&
+    self.config_scope_matches_subject(scope, problem.subject) {
+    let allowed = match scope {
+      Project | LocalOverride => self.active_workspace_ref() is Some(_)
+      User | Global => self.connection is Connected
+    }
+    if allowed {
+      return ConfigEditorTarget(scope~)
+    }
   }
   NoDestination
 }
@@ -1139,6 +1344,133 @@ fn Model::open_workflow_view(self : Model) -> (Model, Array[Effect]) {
 }
 
 ///|
+/// Ensures `intent`, `knowledge`, and `products` loads start when the
+/// `Problems` drawer is open so document and product problem rows resolve their
+/// destinations from any starting perspective (design NAV-1).
+fn Model::ensure_problem_destinations(
+  self : Model,
+  project_id : @app.ProjectId,
+  workspace_id : @app.WorkspaceId,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected else { return (self, []) }
+  let (m1, e1) = self.ensure_intent(project_id, workspace_id)
+  let (m2, e2) = m1.ensure_knowledge(project_id, workspace_id)
+  let (m3, e3) = m2.ensure_products(project_id, workspace_id)
+  (m3, [..e1, ..e2, ..e3])
+}
+
+///|
+/// Switches to the `Products` strip item and selects `selection` (design NAV-3).
+fn Model::open_product_for_problem(
+  self : Model,
+  selection : ProductsSelection,
+) -> (Model, Array[Effect]) {
+  let moved : Model = {
+    ..self,
+    strip: Products,
+    main_surface: PerspectiveSurface,
+    settings: Closed,
+    sidebar_hover: None,
+    products_selection: selection,
+    product_detail_tab: Overview,
+  }
+  let history = self.history.push(moved.nav_target())
+  ({ ..moved, history, }, [])
+}
+
+///|
+/// Opens `scope` in the main-canvas configuration code editor and records a
+/// pending line jump when `line` is present (design NAV-2).
+fn Model::open_config_editor_for_problem(
+  self : Model,
+  scope : @app.ConfigFileScope,
+  subject : @app.WireFindingSubject,
+  line : Int32?,
+) -> (Model, Array[Effect]) {
+  let pending_config_problem : PendingConfigProblem? = match subject {
+    Configuration(path~) => Some({ scope, path, })
+    _ => None
+  }
+  let (opened, effects) = self.do_action(OpenConfigEditor(scope))
+  match line {
+    Some(n) => {
+      let req_id = opened.next_config_line_request + 1
+      let line_index = if n > 0 { n - 1 } else { 0 }
+      (
+        {
+          ..opened,
+          focused_config_line: Some({
+            scope,
+            line: line_index,
+            request_id: req_id,
+          }),
+          pending_config_problem,
+          next_config_line_request: req_id,
+          rule_plans: { ..opened.rule_plans, pending_target: None, },
+        },
+        effects,
+      )
+    }
+    None =>
+      (
+        {
+          ..opened,
+          focused_config_line: None,
+          pending_config_problem,
+          rule_plans: { ..opened.rule_plans, pending_target: None, },
+        },
+        effects,
+      )
+  }
+}
+
+///|
+/// Opens `Knowledge -> Rules` and selects the matching policy and/or rule
+/// immediately when the rule plan is ready, or stores `pending_target` bound
+/// to the active `(workspace, scope)` until `RulePlanRead` arrives (design NAV-3).
+fn Model::open_rules_view_for_problem(
+  self : Model,
+  target~ : RulesTarget?,
+) -> (Model, Array[Effect]) {
+  let (opened, effects) = self.do_action(SetKnowledgeView(Rules))
+  guard target is Some(t) else {
+    return (
+      { ..opened, rule_plans: { ..opened.rule_plans, pending_target: None, }, },
+      effects,
+    )
+  }
+  guard opened.active_workspace_ref() is Some(ws_ref) else {
+    return (
+      { ..opened, rule_plans: { ..opened.rule_plans, pending_target: None, }, },
+      effects,
+    )
+  }
+  let key : RulePlanScopeKey = {
+    workspace: ws_ref.workspace,
+    scope: opened.rule_plans.scope,
+  }
+  match opened.rule_plans.load_of(key) {
+    Some(RulePlanReady(plan)) => {
+      let (targeted, target_effects) = opened.apply_or_switch_rules_target(
+        ws_ref, plan, t,
+      )
+      (targeted, [..effects, ..target_effects])
+    }
+    _ =>
+      (
+        {
+          ..opened,
+          rule_plans: {
+            ..opened.rule_plans,
+            pending_target: Some({ key, target: t, }),
+          },
+        },
+        effects,
+      )
+  }
+}
+
+///|
 /// The model with the destination of a problem in view. A problem with a line
 /// gets the `Source` mode of its reader and the line in view, as a finding of
 /// the `Scoring` tab does.
@@ -1146,19 +1478,40 @@ fn Model::open_problem(
   self : Model,
   problem : @app.WireProblem,
 ) -> (Model, Array[Effect]) {
-  let (opened, effects) : (Model, Array[Effect]) = match
-    self.problem_destination(problem) {
+  let dest = self.problem_destination(problem)
+  if dest is ConfigEditorTarget(scope~) {
+    return self.open_config_editor_for_problem(
+      scope,
+      problem.subject,
+      problem.line,
+    )
+  }
+  let (opened, effects) : (Model, Array[Effect]) = match dest {
     ChangeDocument(item_id~, doc_index~) =>
       step_alone(self, LivePacketOpened(item_id, doc_index))
     SpecDocument(index~) => step_alone(self, LiveSpecOpened(index))
     KnowledgeDocument(doc_id~) => self.open_kb_document_from_elsewhere(doc_id)
-    RulesView => self.do_action(SetKnowledgeView(Rules))
+    ProductItem(selection~) => self.open_product_for_problem(selection)
+    RulesView(target~) => self.open_rules_view_for_problem(target~)
     WorkflowView => self.open_workflow_view()
-    NoDestination => return (self, [])
+    ConfigEditorTarget(..) | NoDestination => return (self, [])
   }
   // The destination is in the main area, also when a configuration editor
-  // was there.
-  let opened = { ..opened, main_surface: PerspectiveSurface, settings: Closed, }
+  // was there. Clear any stale pending Rules target when opening a non-Rules
+  // destination.
+  let next_rule_plans = if dest is RulesView(..) {
+    opened.rule_plans
+  } else {
+    { ..opened.rule_plans, pending_target: None, }
+  }
+  let opened = {
+    ..opened,
+    main_surface: PerspectiveSurface,
+    settings: Closed,
+    focused_config_line: None,
+    pending_config_problem: None,
+    rule_plans: next_rule_plans,
+  }
   guard problem.line is Some(line) &&
     opened.open_comment_document() is Some(WorkspaceDocument(key)) else {
     return (opened, effects)
@@ -1245,10 +1598,17 @@ fn Model::go_to_problem(
       }),
     },
   }
-  let (opened, effects) = shown.open_problem(key.problem)
+  let (with_dests, dest_effects) = match
+    (shown.open_id(), shown.active_workspace_value()) {
+    (Some(project_id), Some(ws)) =>
+      shown.ensure_problem_destinations(project_id, ws.id)
+    _ => (shown, [])
+  }
+  let (opened, effects) = with_dests.open_problem(key.problem)
+  let all_effects : Array[Effect] = [..dest_effects, ..effects]
   match tree_place_of(opened.active_problem_groups(), ProblemRow(key)) {
-    Some(place) => (opened, [..effects, ShowElement(place.id())])
-    None => (opened, effects)
+    Some(place) => (opened, [..all_effects, ShowElement(place.id())])
+    None => (opened, all_effects)
   }
 }
 
