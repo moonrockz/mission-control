@@ -46,11 +46,15 @@ Keep the selection and publisher directories outside the installed files. Use a 
 
 Stage immutable copies before replacing the lock with a same-directory rename. Keep the previous snapshots. The lock is the single activation point. A failed write can leave unused files that no reader selects. A retry verifies a complete existing copy before reuse. Never replace edited content. Validate the workspace parent folders and create the local dictionary folder on explicit installation. A repeat install can restore an absent dictionary folder from a checkout with the committed lock and snapshots. Neither a check nor a repeat install follows source locations. Do not touch the embedded factory lock.
 
+Write a managed `.gitattributes` in the standards folder with `* -text` before publishing a snapshot. Refuse conflicting attributes. Do not permit hidden names in payloads. The rule keeps both LF and CRLF bytes when Git checks out the files with line ending conversion. The lock is a single JSON line without a final newline.
+
 ### VOC-1. Preserve each definition and origin
 
 In both projects, `mission-control dictionary show` and the server use the [same vocabulary](specs/app/data-dictionary/spec.md). Feed only verified vocabulary exports to the existing folder and RDF reader. Verify the actual text used for parsing. An invalid snapshot yields a diagnostic. Give each bundle a stable graph identifier and show its release and source in the read-only bundle graph. Keep authoring and formatting local. Preserve explicit mappings in project files. Diagnose incompatible definitions of the same IRI with both origins. Keep both IRIs visible for an ambiguous label.
 
 Add intrinsic `mc:SourceCode` and `mc:Capability` classes. The second describes a product outcome. An OpenSpec capability still groups requirements. Publish the seven trial concepts under stable governance IRIs. The repository's existing Reviewer role describes an independent review role. The shared Reviewer concept describes a person or agent assigned to a specific artifact at a workflow stage or step. The assignment alone gives no approval authority. Keep the role IRI intact. No trial local file exists on the starting revision. Leave the catalog mappings to wave 5.
+
+Resolve relative RDF references against `https://mission-control.local/files/standards/<publisher>/<name>/<export-path>`. Keep the release, snapshot digest and host path out of the base. An edit to a guide can change the release digest without renaming the terms.
 
 ## Risks / Trade-offs
 

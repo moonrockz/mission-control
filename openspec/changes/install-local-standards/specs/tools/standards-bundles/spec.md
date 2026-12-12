@@ -44,6 +44,10 @@ WHEN a consumer repeats an install or checks an installed graph offline, the ins
 - **THEN** a repeat install restores the dictionary folder and retains the locked versions
 - **AND** the check detects a modified or missing managed file without repairing it
 
+#### Scenario: Offline checkout with line ending conversion
+- **WHEN** a consumer clones committed snapshots with Git line ending conversion enabled
+- **THEN** LF and CRLF exports retain their original bytes and offline verification succeeds
+
 ### Requirement: Failed installation preserves the previous version
 IF graph resolution, source verification, staging or activation fails, THEN the installer SHALL report the affected source and cause and preserve the previous complete installation, lock and local files.
 

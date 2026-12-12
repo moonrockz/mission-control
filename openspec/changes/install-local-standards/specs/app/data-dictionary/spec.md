@@ -31,3 +31,16 @@ WHEN a workspace extends a shared term, the dictionary SHALL retain the original
 #### Scenario: Conflicting definition
 - **WHEN** a local file gives an installed term identifier a different definition
 - **THEN** the conflict names both sources and a lookup cannot silently choose one
+
+## MODIFIED Requirements
+
+### Requirement: Stable base IRI for dictionary files
+WHEN the server parses a dictionary file, the server SHALL give the parser the base IRI `https://mission-control.local/files/<container>/<path>`. The server SHALL use `standards/<publisher>/<name>` and the export path for a locked vocabulary, `workspace` and the workspace-relative path for other in-tree files, and `mount/<mount-name>` and the mount-relative path for mounted files. The server SHALL NOT use a host file path in a base IRI.
+
+#### Scenario: Relative IRI in RDF/XML
+- **WHEN** the bundle `kb/finance` has `terms.rdf` with `<owl:Class rdf:about="#Loan">` and no `xml:base`
+- **THEN** `list_workspace_dictionary` returns an entry with the IRI `https://mission-control.local/files/workspace/kb/finance/terms.rdf#Loan` on each machine
+
+#### Scenario: Update only the guide
+- **WHEN** a new release changes a guide and retains a vocabulary with a relative term identifier
+- **THEN** the original local mapping still resolves to that term
