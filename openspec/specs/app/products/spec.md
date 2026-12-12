@@ -18,11 +18,11 @@ Project declared products, product suites, components, standalone component bund
 ## Requirements
 
 ### Requirement: Product derivation from workspace bundles
-WHEN a client invokes `list_products` for a workspace, the server SHALL execute it through `AnalysisExecutor`, SHALL read each available local and mounted OKF knowledge bundle with `ProductProfile` using stable bundle location keys, SHALL apply workspace `PolicyLayer` severities and disabled rules to `ProductProfile` findings, and SHALL return the report in contract order.
+WHEN a client invokes `list_products` for a workspace, the server SHALL execute it through `AnalysisExecutor`, SHALL load local and mounted OKF bundles with `ProductProfile` and `PolicyLayer` overrides, SHALL separate archived items into `archived_products` and `archived_components`, SHALL include validated trash entries, writable bundles, and raw byte fingerprints, and SHALL return the report in contract order.
 
 #### Scenario: Product suite with member products, version, and custom attributes
 - **WHEN** a workspace bundle `kb/office` declares `office.md` (`type: Product Suite`, `version: "365"`, `x-subscription: "Office 365"`, `x-license-tier: "enterprise"`, `products: [/word.md]`) and `word.md` (`type: Product`, inline `## Charter`)
-- **THEN** `list_products` returns `Microsoft Office` with `bundle_label` `kb/office`, kind `Suite`, version `"365"`, custom attributes `x-subscription` and `x-license-tier`, and member product `Word` linked back to its parent suite
+- **THEN** `list_products` returns `Microsoft Office` with `bundle_label` `kb/office`, kind `Suite`, version `"365"`, custom attributes `x-subscription` and `x-license-tier`, a raw byte `document_fingerprint`, and member product `Word` linked back to its parent suite
 
 #### Scenario: Whole-bundle product with inline charter, connections, and versioned requirements
 - **WHEN** a workspace has a bundle `kb/billing/` with `product.md` (`type: Product`, `versioning_strategy: semver`, `version: "2.1.0"`, inline `## Charter`), `requirements/v2.md` (`type: Requirements`, `version: "2.1.0"`, `date: "2026-12-09"`), `ledger/component.md` (`type: Component`, inline `## Charter`), and `api/component.md` (`type: Component` with connection `calls` over `gRPC` to `../ledger/component.md`)
@@ -35,6 +35,10 @@ WHEN a client invokes `list_products` for a workspace, the server SHALL execute 
 #### Scenario: Packages are not inferred as components
 - **WHEN** a workspace has `pkgs/` directories and one `type: Product` document with no `type: Component` documents
 - **THEN** `list_products` returns that product with zero components
+
+#### Scenario: Archived and trashed resources are separated from active catalog
+- **WHEN** a workspace has one active product, one `archived: true` component, and one valid entry in `.mission-control/trash/manifest.json`
+- **THEN** `list_products` returns only the active product in `products`, returns the archived component in `archived_components`, and returns the trashed entry in `trashed_items`
 
 ### Requirement: Opt-in scorecard activation and custom attributes
 The server SHALL keep `ProductProfile` opt-in through `uses` for workspace scorecards so workspaces that do not enable `product` keep unchanged `frontmatter-unknown-key` findings. WHEN `list_products` projects a product, suite, or component, the server SHALL include every non-OKF, non-core frontmatter key in `attributes` with scalar values as text and sequence or mapping values encoded canonically as compact JSON strings.
@@ -59,15 +63,19 @@ WHEN a declared product, suite, or component lacks a charter, or a workspace con
 - **THEN** `list_products` returns that component in `standalone_components` with its charter, its requirements, and the `component-missing-product` warning
 
 ### Requirement: Products strip view
-WHILE `Products` is selected in the left strip and a project is open, the UI SHALL request `list_products` for the active workspace, SHALL show `Landscape Graph`, declared suites and products, and any standalone components in the list column keyed by stable `(bundle_label, document_path)`, and SHALL show metadata, version and strategy, custom attributes, charter, versioned requirements, member products, components, and findings in the main area.
+WHILE `Products` is selected and a project is open, the UI SHALL request `list_products`, SHALL show catalog search and kind filters, `Landscape Graph`, active suites, products, and standalone components keyed by `(bundle_label, document_path)`, `Archive` and `Recycle bin` navigation, a `+ New` menu, and contextual authoring controls alongside metadata, attributes, charter, requirements, children, and findings.
 
 #### Scenario: Inspect a declared product suite with custom attributes
 - **WHEN** a user selects `Microsoft Office` in the `Products` list column
-- **THEN** the main area displays its `Suite` badge, version `"365"`, custom attributes (`x-subscription`, `x-license-tier`), charter content, member products, and requirements
+- **THEN** the main area displays its `Suite` badge, version `"365"`, custom attributes (`x-subscription`, `x-license-tier`), charter content, member products, requirements, `+ New member product`, and `Edit`
 
 #### Scenario: Selection survives bundle order changes
 - **WHEN** a user selects `Billing` (`kb/billing`, `/product.md`) and a refresh returns the bundles in a different order
 - **THEN** `Billing` remains selected because its key uses the stable bundle location key
+
+#### Scenario: Filter catalog by kind and query
+- **WHEN** a user selects the `Components` filter chip and types `cli` in the catalog search input
+- **THEN** the sidebar lists only active components matching `cli` without hiding `Archive` and `Recycle bin` utility navigation
 
 ### Requirement: Product and component relationship graphs
 WHILE `Products` is selected and the workspace has declared products or components, the UI SHALL provide a `Landscape Graph` view rendering suites, products, components, and their labeled connections as a pure SVG Mermaid diagram with zoom controls, and an `Overview` / `Graph` switch inside each product showing its component-to-component and external interactions paired with an accessible `Connections` table.
@@ -81,12 +89,123 @@ WHILE `Products` is selected and the workspace has declared products or componen
 - **THEN** the main area renders an SVG diagram of `Billing`'s components and their labeled connections (including any external component or product targets outside `Billing`) alongside an accessible `Connections` table
 
 ### Requirement: Products empty and no-project states
-WHILE `Products` is selected and the open workspace has no declared products or standalone components, the UI SHALL show an empty state explaining how to declare a `type: Product`, `type: Product Suite`, or `type: Component` document with a `## Charter` section in a knowledge bundle. WHILE `Products` is selected and no project is open, the UI SHALL show the project list in the list column and SHALL ask the user to select a project.
+WHILE `Products` is selected and the workspace has no active products or standalone components, the UI SHALL show an empty state with `Create product`, `Create product suite`, and `Create component` actions while keeping `Archive` and `Recycle bin` reachable. WHILE `Products` is selected and no project is open, the UI SHALL show the project list and SHALL ask the user to select a project.
 
 #### Scenario: Workspace has no declared products
-- **WHEN** a user selects `Products` in a workspace with zero declared products or components
-- **THEN** the main area explains that no products are declared yet and names `type: Product` and `## Charter`
+- **WHEN** a user selects `Products` in a workspace with zero declared products or components and no OKF bundle yet
+- **THEN** the main area explains that no products are declared yet and provides `Create product`, `Create product suite`, and `Create component` actions that open the in-place studio ready to bootstrap a bundle
 
 #### Scenario: No open project in Products
 - **WHEN** no project is open and a user selects `Products` or presses `2`
 - **THEN** the strip marks `Products`, the list column shows the project list, and the main area asks the user to select a project
+
+### Requirement: Product draft preview
+WHEN a client invokes `preview_product_draft` for a workspace, the server SHALL execute it through `AnalysisExecutor`, SHALL generate or losslessly patch the draft Markdown in memory, SHALL overlay it onto the loaded workspace knowledge graph without writing any file, and SHALL return the exact Markdown text and `ProductProfile` validation findings.
+
+#### Scenario: Preview shows lossless patch and live findings without writing disk
+- **WHEN** a client sends an edit draft for an existing product with an invalid SemVer version while `versioning_strategy` is `SemVer`
+- **THEN** `preview_product_draft` returns the patched Markdown preserving untouched sections and includes the `version-strategy-mismatch` finding while leaving the file on disk unchanged
+
+### Requirement: Lossless product authoring with optimistic concurrency
+WHEN a client invokes `save_product_resource`, the server SHALL lock the workspace, SHALL enforce symlink confinement and writable local bundle access, SHALL return `FingerprintConflict` when `expected_fingerprint` is stale, SHALL apply lossless patches, optional charter/requirements scaffolding, and suite sync atomically, SHALL invalidate caches, and SHALL return the refreshed `ProductsReport`.
+
+#### Scenario: External edit triggers fingerprint conflict
+- **WHEN** a user edits a product in the studio, an external editor modifies the file on disk before save, and the studio invokes `save_product_resource` with the earlier `expected_fingerprint`
+- **THEN** the server returns `FingerprintConflict` with the current fingerprint and leaves the external edit intact
+
+#### Scenario: Read-only or mounted bundle write is refused
+- **WHEN** a client invokes `save_product_resource` targeting a mounted or `ReadOnly` bundle
+- **THEN** the server returns `Refused` with code `ReadOnlySource` and writes no file
+
+#### Scenario: Symlinked target path is refused
+- **WHEN** a target bundle directory or parent folder inside the workspace is a symbolic link pointing outside the workspace root
+- **THEN** `save_product_resource` returns `Refused` with code `PathEscapesWorkspace` and writes no file
+
+### Requirement: Zero-bundle OKF bootstrap
+WHEN `save_product_resource` creates a resource in a local workspace directory that is not inside any existing OKF bundle and `bootstrap_bundle` is `true`, the server SHALL scaffold `<bundle_dir>/index.md` with `okf_version: "0.3"` atomically alongside the new document, and SHALL refuse to overwrite a pre-existing non-OKF `index.md` or create a nested `okf_version` `index.md` inside an existing bundle.
+
+#### Scenario: First product in a repository without OKF bundles scaffolds a discoverable bundle
+- **WHEN** a workspace has zero OKF bundles and a client creates `Eventing Scala` in `kb/eventing-scala` at `/product.md` with `bootstrap_bundle: true`
+- **THEN** the server creates `kb/eventing-scala/index.md` containing `okf_version: "0.3"` and `kb/eventing-scala/product.md`, and the returned `ProductsReport` contains `Eventing Scala`
+
+#### Scenario: Existing non-OKF index.md is not overwritten
+- **WHEN** `docs/index.md` already exists without `okf_version` (discovered as a legacy folder bundle) and a client invokes `save_product_resource` with `bootstrap_bundle: true` at `docs`
+- **THEN** the server returns `Refused` with code `BundleIndexMissingVersion` and modifies no file
+
+#### Scenario: Bootstrap refuses undiscoverable bundle when okf-scan is disabled
+- **WHEN** workspace configuration disables `okf-scan` and a client invokes `save_product_resource` with `bootstrap_bundle: true` at depth-2 `kb/eventing-scala`
+- **THEN** the server returns `Refused` with code `BundleDiscoveryDisabled` and writes no file
+
+### Requirement: Git-committed in-place product archive
+WHEN a client invokes `archive_product_resource` for an active local writable product, suite, or component with a matching `expected_fingerprint`, the server SHALL patch `archived: true`, `archived_at`, and optional `archived_note` in place without moving the file, preserving `.mission-control/resources.jsonl` comment bindings. WHEN a client invokes `restore_product_resource` with `FromArchive`, the server SHALL remove `archived`, `archived_at`, and `archived_note` in place.
+
+#### Scenario: Archive and restore preserve file path and comments
+- **WHEN** a user archives `kb/billing/components/legacy.md` that has an open review comment bound in `.mission-control/resources.jsonl`, and later restores it
+- **THEN** while archived it appears only in `archived_components` and is excluded from active `Landscape Graph` and gates, `.mission-control/resources.jsonl` stays bound to `kb/billing/components/legacy.md`, and after restore it returns to active components with its comment intact
+
+### Requirement: Move product resources to recycle bin
+WHEN a client invokes `bin_product_resource`, the server SHALL ensure `.mission-control/.gitignore` ignores `trash/`, SHALL enforce `follow_symlink=false` and workspace containment, SHALL stage exact file bytes under `.mission-control/trash/entries/<ulid>/` and commit `.mission-control/trash/manifest.json` atomically before removing workspace files, and SHALL return the refreshed `ProductsReport`.
+
+#### Scenario: Bin and restore round-trip exact file bytes
+- **WHEN** a user moves `kb/spike/product.md` to the recycle bin and then restores that trash entry
+- **THEN** `.mission-control/.gitignore` contains `trash/`, the file is absent from `kb/spike/` while binned, and restoring puts the exact original bytes back at `kb/spike/product.md` and removes the trash entry
+
+### Requirement: Restore and permanently delete recycle bin entries
+WHEN a client invokes `restore_product_resource` with `FromTrash`, the server SHALL validate manifest integrity, confinement, and path non-collision before restoring exact bytes. WHEN a client invokes `purge_product_trash`, the server SHALL verify `expected_entry_ids` for `All`, SHALL update `manifest.json`, and SHALL delete entry folders via `remove_tree`.
+
+#### Scenario: Restore refuses to overwrite an existing file at original path
+- **WHEN** a new file has been created at `kb/spike/product.md` while an older copy is in the recycle bin and the user restores the trash entry
+- **THEN** the server returns `Refused` with code `RestorePathCollision` and keeps both the workspace file and the trash entry intact
+
+#### Scenario: Tampered manifest path traversal is refused
+- **WHEN** `.mission-control/trash/manifest.json` contains an entry whose `original_path` or `payload_path` uses `..`, a Windows reserved name (`CON.md`), a hidden segment (`kb/.git/p.md`), or a symlinked parent directory outside the workspace
+- **THEN** restore and purge refuse with `TrashIntegrityError` or `PathEscapesWorkspace` and perform no filesystem write or delete outside `.mission-control/trash/`
+
+#### Scenario: Empty bin rejects stale entry list
+- **WHEN** a client invokes `purge_product_trash` with `All(expected_entry_ids)` after another entry was binned concurrently
+- **THEN** the server returns `Refused` with code `TrashSetChanged` and deletes nothing
+
+### Requirement: Active children lifecycle policy
+WHEN `archive_product_resource` or `bin_product_resource` targets a `Product Suite` with active member products or a `Product` with active components, the server SHALL return `BlockedByActiveChildren` listing those children under `RefuseIfActiveChildren`, SHALL archive or bin all active descendants together under `Cascade`, and SHALL archive or bin only the target while detaching explicit parent links from local writable active children under `Detach`.
+
+#### Scenario: Default archive of product with active components blocks with child list
+- **WHEN** a client invokes `archive_product_resource` on `Billing` with `RefuseIfActiveChildren` while `Billing` owns active components `api` and `ledger`
+- **THEN** the server writes nothing and returns `BlockedByActiveChildren` naming `api` and `ledger`
+
+#### Scenario: Cascaded bin stores parent and children in one restorable trash entry
+- **WHEN** a client invokes `bin_product_resource` on `Billing` with `Cascade` and then restores the resulting trash entry
+- **THEN** both `Billing` and its active components move into one manifest entry and restore together in a single `restore_product_resource` call
+
+#### Scenario: Detached archive leaves child components active as standalone
+- **WHEN** a client invokes `archive_product_resource` on `Billing` with `Detach`
+- **THEN** `Billing` is archived in place, explicit `product:` links pointing to `Billing` are removed from its active writable components, and those components remain active in `standalone_components`
+
+#### Scenario: Concurrent child addition rejects stale Cascade snapshot
+- **WHEN** a new active component is added under `Billing` after `BlockedByActiveChildren` and the client invokes `archive_product_resource` with the earlier `Cascade(expected_children)` snapshot
+- **THEN** the server returns `ChildSetChanged` listing the updated active children and modifies no file
+
+### Requirement: In-place product authoring studio
+WHILE a user creates or edits a product, suite, or component in `Products`, the UI SHALL render an in-place studio with a `Form | OKF Markdown` toggle, live validation footer, and structured inputs for identity, lifecycle, charter, requirements, connections, and custom `x-*` attributes. WHEN creating a resource, the studio SHALL present a grouped `Bundle directory` selector (`Existing bundles`, `Canonical locations`, `Custom path…`) defaulting zero-bundle workspaces to `kb`.
+
+#### Scenario: Zero-bundle studio defaults to canonical kb and shows grouped bundle picker
+- **WHEN** a user opens `+ New -> New Product` in a repository with zero OKF bundles and enters title `Eventing Scala`
+- **THEN** the studio defaults bundle directory to `kb`, defaults document path to `/products/eventing-scala/product.md`, and displays the grouped `Bundle directory` picker with `Canonical locations` (`kb`, `kb/eventing-scala`, `docs/kb`) and `Custom path…`
+
+#### Scenario: Toggle from Form to OKF Markdown displays server preview
+- **WHEN** a user edits a product in the in-place studio and clicks `OKF Markdown`
+- **THEN** the UI invokes `preview_product_draft` and displays the lossless Markdown source and any `ProductProfile` findings in the studio
+
+#### Scenario: Reserved custom attribute key blocks save in studio
+- **WHEN** a user adds a custom attribute with key `owner` in the studio
+- **THEN** the validation footer flags the reserved-key collision and disables the Save button until fixed
+
+### Requirement: Archive and recycle bin views
+WHILE `Archive` is selected in the `Products` sidebar, the UI SHALL list all archived suites, products, and components and SHALL provide read-only detail inspection with `Restore to active` and `Move to bin` actions. WHILE `Recycle bin` is selected, the UI SHALL list all trashed entries with `Restore`, two-step inline `Delete permanently`, and two-step `Empty bin` confirmations.
+
+#### Scenario: Permanent delete requires two-step confirmation
+- **WHEN** a user clicks `Delete permanently` on a recycle bin entry
+- **THEN** the UI does not call `purge_product_trash` until the user confirms `Delete file`, and clicking `Cancel` aborts without deleting
+
+#### Scenario: Archiving a suite with active members prompts for child policy
+- **WHEN** `archive_product_resource` returns `BlockedByActiveChildren` in the UI
+- **THEN** the UI shows the active member products and lets the user choose `Archive together`, `Keep children active`, or `Cancel`
