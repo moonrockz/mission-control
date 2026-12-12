@@ -788,17 +788,21 @@ through the list.
 
 | The problem is about | Mission Control opens |
 | --- | --- |
-| A document of a change, or a current specification | The document in **Review**. When the problem has a line, the reader changes to **Source** mode and shows that line |
+| A document of a change, or a current specification | The document in **Review**. When the problem has a line, the reader changes to **Source** mode and scrolls that line into view once the text loads |
+| An active declared product, suite, or standalone component (without a line) | The item in **Products** (when the problem has a line, it opens the Knowledge Base reader in **Source** mode) |
 | A Knowledge Base document | The document in the Knowledge Base reader, in **Source** mode at the line when the problem has one |
-| The rule plan, or a rule policy file | The **Rules** view |
+| A workspace, local override, user, or system configuration file | The configuration code editor on that scope, jumping to and highlighting the line when the problem has one |
+| The rule plan, or a rule policy file | The **Rules** view with the matching policy (and rule, when reported) selected |
 | The effective workflow, or a workflow pack | The **State Machine** view in **Plan** |
-| A different subject, such as a configuration file that does not load or a Markdown file in no bundle | Nothing. The row is only text |
+| A different subject, such as a Markdown file in no bundle or a scan limit | Nothing. The row is only text |
 
 `F8` and `Shift+F8` select the next and the previous problem and open its place.
 They also open the panel when it is closed. After the last problem, `F8` goes to
 the first one. The keys do not go to a problem that the filters hide, and they
-do nothing while a dialog, a diagram overlay, the Settings page, or a
-configuration editor is open, or while the panel is maximized.
+do nothing while a dialog, a diagram overlay, or the Settings page is open, or
+while the panel is maximized. While a configuration editor is open, `F8` and
+`Shift+F8` still advance when the **Problems** tab is visible, and do nothing
+when the panel is closed or shows another tab.
 
 ### When the list is current
 

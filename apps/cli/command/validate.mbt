@@ -93,29 +93,18 @@ async fn stdin_targets(
 }
 
 ///|
-/// The bundle roots that hold the targets.
+/// The bundle roots that hold the targets, and the canonical keys of any
+/// discovered OpenSpec tree roots.
 async fn roots_of(
   host : Host,
   paths : KbPaths,
   targets : Array[TargetRef],
-  openspec~ : Bool,
-) -> (Array[@core.FolderPath], Array[TargetRef]) raise Stop {
+) -> (Array[@core.FolderPath], Array[TargetRef], Map[String, Unit]) raise Stop {
   let resolved : Array[TargetRef] = []
-  // An OpenSpec tree is a bundle when the OpenSpec profile is active.
-  let fallback = async fn(dir : @core.FolderPath) -> @core.FolderPath? noraise {
-    match enclosing_root(host.store, paths, dir) {
-      Some(root) => Some(root)
-      None =>
-        if openspec {
-          enclosing_openspec_root(host.store, paths, dir)
-        } else {
-          None
-        }
-    }
-  }
   // One folder with two spellings is one root, with the first spelling (OUT-3).
   let roots : Array[@core.FolderPath] = []
   let keys : Map[String, Unit] = Map([])
+  let openspec_keys : Map[String, Unit] = Map([])
   let add = (root : @core.FolderPath) => {
     let key = root.canonical_key()
     if !keys.contains(key) {
@@ -123,43 +112,71 @@ async fn roots_of(
       roots.push(root)
     }
   }
+  let add_openspec = (root : @core.FolderPath) => {
+    openspec_keys[root.canonical_key()] = ()
+    add(root)
+  }
   for target in targets {
     match target {
       DirTarget(dir) =>
-        // A directory inside a bundle belongs to the outermost bundle that
-        // holds it; otherwise it holds its own bundles.
+        // A directory inside an OKF bundle belongs to the outermost bundle that
+        // holds it; otherwise check if it is `openspec/`, then scan for OKF
+        // bundles and a direct child `openspec/` before walking upward to an
+        // enclosing `openspec/` root (design KB-1).
         match enclosing_root(host.store, paths, dir) {
           Some(root) => add(root)
-          None => {
-            // The search for bundles needs only the Markdown files. It reads no other
-            // file, so it reads no module of an extension that is outside each bundle.
-            let under = paths.dir(dir)
-            // A target exists, so only the working folder can be missing here;
-            // it then holds no bundle, like an empty folder.
-            let set = @provider.load_set(host.store, under~, assets=false) catch {
-              NotFound(_) => @okf.DocumentSet([])
-              e => raise paths.unreadable(e)
-            }
-            let found = @okf.discover(set, under~).bundles()
-            for bundle in found {
-              add(paths.of_dir(bundle.root()))
-            }
-            if found.length() == 0 {
-              match fallback(dir) {
-                Some(root) => add(root)
-                None =>
-                  raise Stop(
-                    "no OKF bundle is at or above '\{paths.shown(dir)}'",
-                  )
+          None =>
+            if is_openspec_root(host.store, paths, dir) {
+              add_openspec(dir)
+            } else {
+              // The search for bundles needs only the Markdown files. It reads no other
+              // file, so it reads no module of an extension that is outside each bundle.
+              let under = paths.dir(dir)
+              // A target exists, so only the working folder can be missing here;
+              // it then holds no bundle, like an empty folder.
+              let set = @provider.load_set(host.store, under~, assets=false) catch {
+                NotFound(_) => @okf.DocumentSet([])
+                e => raise paths.unreadable(e)
+              }
+              let found = @okf.discover(set, under~).bundles()
+              for bundle in found {
+                add(paths.of_dir(bundle.root()))
+              }
+              let has_child_openspec = match
+                (Some(@core.FolderPath::resolve("openspec", dir)) catch {
+                  _ => None
+                }) {
+                Some(child_openspec) =>
+                  if is_openspec_root(host.store, paths, child_openspec) {
+                    add_openspec(child_openspec)
+                    true
+                  } else {
+                    false
+                  }
+                None => false
+              }
+              if found.length() == 0 && !has_child_openspec {
+                match enclosing_openspec_root(host.store, paths, dir) {
+                  Some(root) => add_openspec(root)
+                  None =>
+                    raise Stop(
+                      "no OKF bundle is at or above '\{paths.shown(dir)}'",
+                    )
+                }
               }
             }
-          }
         }
-      FileTarget(file) =>
-        match fallback(file.parent().unwrap_or(file)) {
+      FileTarget(file) => {
+        let parent = file.parent().unwrap_or(file)
+        match enclosing_root(host.store, paths, parent) {
           Some(root) => add(root)
-          None => raise Stop("no OKF bundle holds '\{paths.shown(file)}'")
+          None =>
+            match enclosing_openspec_root(host.store, paths, parent) {
+              Some(root) => add_openspec(root)
+              None => raise Stop("no OKF bundle holds '\{paths.shown(file)}'")
+            }
         }
+      }
       DocTarget(label, path) => {
         // A label is the root relative to the working folder, or from the root
         // of the machine when the run that wrote it had a bundle outside the
@@ -179,7 +196,11 @@ async fn roots_of(
             }
           _ => near
         }
-        add(root)
+        if is_openspec_root(host.store, paths, root) {
+          add_openspec(root)
+        } else {
+          add(root)
+        }
         // A bundle path is relative to the bundle root.
         let file = paths.dir(root).resolve(path)
         resolved.push(StoreDoc(paths.of_file(file)))
@@ -193,7 +214,7 @@ async fn roots_of(
   let outer = roots.filter(r => {
     !roots.iter().any(o => !o.same_folder(r) && o.contains(r))
   })
-  (outer, resolved)
+  (outer, resolved, openspec_keys)
 }
 
 ///|
@@ -824,6 +845,7 @@ priv struct Loaded {
   set : @okf.DocumentSet
   roots : Array[@core.FolderPath]
   targets : Array[TargetRef]
+  auto_openspec : Bool
 }
 
 ///|
@@ -853,7 +875,9 @@ async fn load_inputs(
     .iter()
     .any(u => u is Builtin(OpenSpec)) ||
     request.rules.uses.iter().any(u => u is Builtin(OpenSpec))
-  let (roots, targets) = roots_of(host, paths, targets, openspec=uses_openspec)
+  let (roots, targets, openspec_keys) = roots_of(host, paths, targets)
+  let auto_openspec = !uses_openspec &&
+    roots.iter().any(root => openspec_keys.contains(root.canonical_key()))
   let set = load_roots(host, paths, roots)
   // Labels are relative to the working folder when every bundle is at or below
   // it, and else each label is from the root of the machine (OUT-2).
@@ -887,8 +911,9 @@ async fn load_inputs(
       .iter()
       .any(u => u is Builtin(OpenSpec))
     }
+    let root_is_openspec = openspec_keys.contains(root.canonical_key())
     bundles.push(
-      if uses_openspec || own_openspec {
+      if uses_openspec || own_openspec || root_is_openspec {
         @okf.load_bundle(set, root=dir, label~, profiles=[openspec])
       } else {
         plain
@@ -907,6 +932,7 @@ async fn load_inputs(
     set,
     roots,
     targets,
+    auto_openspec,
   }
 }
 
@@ -1094,6 +1120,18 @@ async fn prepare(
       cli_source_spec(
         paths,
         source,
+        loaded.config_base,
+        openspec,
+        strict_file=false,
+        required_root=root_use_required_root,
+      ),
+    )
+  }
+  if loaded.auto_openspec {
+    root_specs.push(
+      cli_source_spec(
+        paths,
+        Builtin(OpenSpec),
         loaded.config_base,
         openspec,
         strict_file=false,

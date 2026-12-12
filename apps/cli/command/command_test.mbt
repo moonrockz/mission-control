@@ -76,6 +76,38 @@ async test "a noun without a verb prints the usage of the noun" {
 }
 
 ///|
+async test "group help forms print usage to stdout and exit 0" {
+  for args in [["kb", "help"], ["kb", "--help"], ["kb", "-h"], ["help", "kb"]] {
+    let outcome = @command.execute(args, host())
+    assert_eq(outcome.exit.to_int(), 0)
+    assert_eq(stderr(outcome), [])
+    let text = stdout(outcome)[0]
+    assert_true(text.has_prefix("Usage: mission-control kb <command>"))
+    assert_true(text.contains("  kb validate "))
+  }
+  let nested = @command.execute(["kb", "rules", "help"], host())
+  assert_eq(nested.exit.to_int(), 0)
+  assert_true(
+    stdout(nested)[0].has_prefix("Usage: mission-control kb rules <command>"),
+  )
+  let project_help = @command.execute(["project", "help"], host())
+  assert_eq(project_help.exit.to_int(), 0)
+  assert_true(
+    stdout(project_help)[0].has_prefix(
+      "Usage: mission-control project <command>",
+    ),
+  )
+  let cmd_help = @command.execute(["help", "kb", "validate"], host())
+  assert_eq(cmd_help.exit.to_int(), 0)
+  assert_true(
+    stdout(cmd_help)[0].has_prefix("Usage: mission-control kb validate "),
+  )
+  let bad = @command.execute(["help", "nope"], host())
+  assert_eq(bad.exit.to_int(), 2)
+  assert_eq(stderr(bad)[0], "mission-control: unknown command 'nope'")
+}
+
+///|
 async test "an invalid option is a usage error that names it" {
   let outcome = @command.execute(["kb", "validate", "--format", "xml"], host())
   assert_eq(outcome.exit.to_int(), 2)

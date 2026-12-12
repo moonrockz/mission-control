@@ -100,7 +100,9 @@ fn problem_destination_title(destination : ProblemDestination) -> String? {
   match destination {
     ChangeDocument(..) | SpecDocument(..) => Some("Open in Review")
     KnowledgeDocument(..) => Some("Open in the Knowledge Base")
-    RulesView => Some("Open the Rules view")
+    ProductItem(..) => Some("Open in Products")
+    ConfigEditorTarget(..) => Some("Open in the configuration editor")
+    RulesView(..) => Some("Open the Rules view")
     WorkflowView => Some("Open the workflow view")
     NoDestination => None
   }

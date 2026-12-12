@@ -811,3 +811,34 @@ async test "list_workspace_problems: workflow pack or committed workflow config 
     },
   )
 }
+
+///|
+async test "list_workspace_problems: OpenSpec-only workspace skips stray-markdown and hidden agent dirs until an OKF bundle is added" {
+  with_workspace_app(
+    "problems-cache-consumer-openspec",
+    async fn(ws_dir) {
+      write_workspace_file(ws_dir, "README.md", "# Consumer Project\n")
+      write_workspace_file(ws_dir, ".claude/guide.md", "# Agent Guide\n")
+      write_workspace_file(
+        ws_dir, "openspec/specs/events/spec.md", "# Events\n\n## Requirements\n\n### Requirement: Emit\nWHEN a user clicks, the system SHALL emit.\n\n#### Scenario: Ok\n- **WHEN** clicked\n- **THEN** emitted\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      // Without an OKF bundle, no stray-markdown or concept-missing-description is emitted.
+      let initial = call_problems(app, ws_ref)
+      let rows1 = problem_rows(initial)
+      assert_false(rows1.iter().any(r => r.contains("stray-markdown")))
+      assert_false(
+        rows1.iter().any(r => r.contains("concept-missing-description")),
+      )
+      // Adding an OKF bundle invalidates the cache and enables stray-markdown for README.md (still skipping .claude/).
+      write_workspace_file(
+        ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\n---\n# Knowledge\n",
+      )
+      let after_okf = call_problems(app, ws_ref)
+      let rows2 = problem_rows(after_okf)
+      assert_true(rows2.contains("warning stray-markdown README.md"))
+      assert_false(rows2.iter().any(r => r.contains(".claude")))
+    },
+  )
+}
