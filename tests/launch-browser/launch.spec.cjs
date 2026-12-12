@@ -3203,9 +3203,12 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   }
   await expect(targetRuleOpt).toHaveAttribute("aria-selected", "true");
 
-  // Open the Layers tab with keyboard and verify the refused replacement is visible.
+  // Open the Definition and Layers tabs with keyboard and verify the refused replacement is visible.
   const ruleTab = page.getByRole("tab", { name: "Rule", exact: true });
   await ruleTab.focus();
+  await page.keyboard.press("ArrowRight");
+  const definitionTab = page.getByRole("tab", { name: "Definition", exact: true });
+  await expect(definitionTab).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowRight");
   const layersTab = page.getByRole("tab", { name: "Layers", exact: true });
   await expect(layersTab).toHaveAttribute("aria-selected", "true");
