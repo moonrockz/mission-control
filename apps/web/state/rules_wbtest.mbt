@@ -1599,3 +1599,129 @@ test "stale RuleDefinitionRead replies are ignored across reconnect and A->B->A 
     None,
   )
 }
+
+///|
+test "ProblemRuleOpened switches between bundles defining a rule with the same name" {
+  let (view, _ws_id) = open_live_rules_view()
+  let _ = view.take("read_rule_plan")
+
+  let design_sid = src("urn:mc:src:design-3f9a12c0")
+  let ops_sid = src("urn:mc:src:ops-7a8b9c0d")
+  let design_key = "bundle:urn:mc:src:design-3f9a12c0:pack:rules/team.yaml"
+  let ops_key = "bundle:urn:mc:src:ops-7a8b9c0d:pack:rules/team.yaml"
+  let bundles : ReadOnlyArray[@app.WireRuleBundle] = [
+    {
+      source: design_sid,
+      location: "design",
+      label: "design",
+      has_layer: true,
+    },
+    { source: ops_sid, location: "ops", label: "ops", has_layer: true, },
+  ]
+  let p_design : @app.WirePolicy = {
+    key: design_key,
+    name: "rules/team.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="design"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [design_sid],
+    file: None,
+  }
+  let p_ops : @app.WirePolicy = {
+    key: ops_key,
+    name: "rules/team.yaml",
+    kind: RulePack,
+    layer: BundleLayer(label="ops"),
+    declared_rule_count: 1,
+    change_count: None,
+    files: None,
+    rules_can_have_weight: false,
+    replaces_scoring: [],
+    in_root_plan: false,
+    in_bundle_plans: [ops_sid],
+    file: None,
+  }
+  let r_design = sample_rule(
+    name="shared-team-rule",
+    policy=design_key,
+    defined_in=BundleLayer(label="design"),
+    definition_kind=Some(YamlRulePack),
+  )
+  let r_ops = sample_rule(
+    name="shared-team-rule",
+    policy=ops_key,
+    defined_in=BundleLayer(label="ops"),
+    definition_kind=Some(YamlRulePack),
+  )
+  let root_plan = sample_plan(
+    scope=PolicyRoot,
+    policies=[p_design, p_ops],
+    rules=[],
+    bundles~,
+  )
+  let design_plan = sample_plan(
+    scope=Bundle(source=design_sid),
+    policies=[p_design, p_ops],
+    rules=[r_design],
+    bundles~,
+  )
+  let ops_plan = sample_plan(
+    scope=Bundle(source=ops_sid),
+    policies=[p_design, p_ops],
+    rules=[r_ops],
+    bundles~,
+  )
+
+  // Start in design bundle scope with shared-team-rule selected.
+  view.send(
+    RulePlanRead(
+      view.model.active_workspace_id().unwrap(),
+      PolicyRoot,
+      1,
+      @app.WireRulePlanReply::Plan(root_plan),
+    ),
+  )
+  view.send(
+    ProblemRuleOpened(
+      try! RuleName("shared-team-rule"),
+      Document(path="design/guide.md"),
+    ),
+  )
+  assert_eq(view.model.rule_plans.scope, Bundle(source=design_sid))
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(design_plan))
+  assert_eq(
+    view.model.rule_plans.selected_rule,
+    Some(
+      SelectedRule(
+        policy=try! PolicyKey(design_key),
+        name=try! RuleName("shared-team-rule"),
+      ),
+    ),
+  )
+
+  // Now click a Problems rule pill for the SAME rule name in ops bundle:
+  // must switch scope to ops and select ops's policy key, NOT stay on design.
+  view.send(ActionChosen(SetPerspective(Review)))
+  view.send(
+    ProblemRuleOpened(
+      try! RuleName("shared-team-rule"),
+      Document(path="ops/runbook.md"),
+    ),
+  )
+  assert_eq(view.model.rule_plans.scope, Bundle(source=ops_sid))
+  view.reply("read_rule_plan", @app.WireRulePlanReply::Plan(ops_plan))
+  assert_eq(
+    view.model.rule_plans.selected_rule,
+    Some(
+      SelectedRule(
+        policy=try! PolicyKey(ops_key),
+        name=try! RuleName("shared-team-rule"),
+      ),
+    ),
+  )
+}

@@ -844,9 +844,9 @@ fn is_top_level_rego_continuation(line : String, max_indent : Int32) -> Bool {
 }
 
 ///|
-/// Updates running `{}` brace depth and multi-line raw-string (`` `...` ``)
-/// state across one Rego line while ignoring double-quoted strings and `#`
-/// comments outside raw strings.
+/// Updates running delimiter depth (`{}`, `[]`, `()`) and multi-line
+/// raw-string (`` `...` ``) state across one Rego line while ignoring
+/// double-quoted strings and `#` comments outside raw strings.
 fn update_rego_brace_depth(
   line : String,
   initial_depth : Int32,
@@ -883,9 +883,9 @@ fn update_rego_brace_depth(
       in_double = true
     } else if ch == '`' {
       in_raw = true
-    } else if ch == '{' {
+    } else if ch == '{' || ch == '[' || ch == '(' {
       depth += 1
-    } else if ch == '}' {
+    } else if ch == '}' || ch == ']' || ch == ')' {
       if depth > 0 {
         depth -= 1
       }

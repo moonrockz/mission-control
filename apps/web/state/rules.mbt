@@ -2002,10 +2002,14 @@ fn Model::apply_or_switch_rules_target(
     RuleOnly(..) | RuleWithSubject(..) => None
   }
   if target is RuleWithSubject(name~, subject~) &&
-    !plan.rules.iter().any(r => r.name == name) &&
     bundle_for_finding_subject(plan, subject) is Some(bundle) {
     let target_scope : @app.WireRuleScope = Bundle(source=bundle.source)
-    if target_scope != self.rule_plans.scope {
+    let needs_bundle_scope = match self.rule_plans.scope {
+      Bundle(source~) => source != bundle.source
+      PolicyRoot =>
+        !plan.rules.iter().any(r => r.name == name) || bundle.has_layer
+    }
+    if needs_bundle_scope {
       let target_key : RulePlanScopeKey = {
         workspace: ws_ref.workspace,
         scope: target_scope,

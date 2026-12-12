@@ -443,3 +443,47 @@ test "extract_rego_rule_definition handles multi-line object head, else, dotted 
   assert_true(src2.contains("warn contains finding"))
   assert_false(src2.contains("indented_helper"))
 }
+
+///|
+test "extract_rego_rule_definition includes closing bracket of multiline array-valued rule" {
+  let rego_src =
+    #|package okf.array_rule
+    #|
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     rule: array-rule
+    #|#     severity: error
+    #|deny := [
+    #|  {
+    #|    "bundle": doc.bundle,
+    #|    "path": doc.path,
+    #|    "message": "missing owner",
+    #|  } |
+    #|    some doc in input.documents
+    #|    not doc.fields.owner
+    #|]
+    #|
+    #|# METADATA
+    #|# custom:
+    #|#   okf:
+    #|#     rule: follow-up-rule
+    #|#     severity: warn
+    #|warn contains finding if {
+    #|  some doc in input.documents
+    #|  finding := { "bundle": doc.bundle, "path": doc.path, "message": "w" }
+    #|}
+    #|
+  let r = @core.extract_rego_rule_definition(
+    path="policies/array.rego",
+    raw_text=rego_src,
+    rule_name="array-rule",
+  )
+  guard r is Source(span=Some(sp), source=src, note=None, ..) else {
+    fail("expected Source for array-rule, got \{@debug.to_string(r)}")
+  }
+  assert_eq(sp.start_line(), 3)
+  assert_eq(sp.end_line(), 16)
+  assert_true(src.has_suffix("]"))
+  assert_false(src.contains("follow-up-rule"))
+}
