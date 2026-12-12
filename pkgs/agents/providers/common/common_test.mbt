@@ -196,7 +196,6 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
   @fs.write_file(
     script_path,
     @utf8.encode(
-      "#!/bin/sh\n" +
       "sh -c 'trap \"\" TERM; sleep 60' </dev/null >/dev/null 2>&1 &\n" +
       "HPID=$!\n" +
       "echo $HPID > \"\{helper_pid_file}\"\n" +
@@ -205,15 +204,15 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
       "while true; do sleep 1; done\n",
     ),
     create_mode=CreateOrTruncate,
-    permission=0o755,
+    permission=0o644,
   )
-  let exe = @common.AbsoluteExecutable(script_path, platform)
+  let exe = @common.AbsoluteExecutable("/bin/sh", platform)
   let ready_cond = @cond_var.Cond()
   let ready = Ref(false)
   let env : Map[String, String] = { "PATH": "/usr/bin:/bin" }
   let result = @common.run_streaming_cli(
     exe,
-    [],
+    [script_path],
     working_dir=@core.WorkingDir(root),
     env~,
     platform~,
@@ -229,6 +228,13 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
       @async.sleep(40)
     },
   )
+  let diag = match result {
+    Exited(exit_code~, stderr_summary~) =>
+      "Exited(\{exit_code}, \{stderr_summary})"
+    FramingFailed(stderr_summary~, ..) => "FramingFailed(\{stderr_summary})"
+    Cancelled(stderr_summary~) => "Cancelled(\{stderr_summary})"
+  }
+  assert_true(ready.val, msg="parent script never became ready: \{diag}")
   assert_true(result is Cancelled(..))
   // Give the init process time to collect the SIGKILLed helper, then assert it is gone!
   let helper = @testkit.ProcessId::read(helper_pid_file)
