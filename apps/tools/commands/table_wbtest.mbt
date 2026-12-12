@@ -20,6 +20,11 @@ test "the longest path wins and help aliases give the help rows" {
   assert_eq(name(["--help"]), Some("help"))
   assert_eq(name(["factory", "open", "install"]), Some("factory open"))
   assert_eq(name(["factory", "converge"]), Some("factory converge"))
+  assert_eq(name(["port", "help"]), Some("port help"))
+  assert_eq(name(["port", "--help"]), Some("port help"))
+  assert_eq(name(["port", "-h"]), Some("port help"))
+  assert_eq(name(["port", "status"]), Some("port status"))
+  assert_eq(name(["port", "check", "--source", "../src"]), Some("port check"))
   assert_eq(name(["factory", "unknown"]), None)
   assert_eq(name(["deploy"]), None)
 }
@@ -59,9 +64,24 @@ test "the factory help has one section for the bundle and one for the ledger" {
 test "the usage lists each command that is not a help row" {
   let text = usage()
   for row in table() {
-    if row.section() is (Main | OpenSpec | FactoryBundle | FactoryCheck) &&
+    if row.section() is (Main | OpenSpec | FactoryBundle | FactoryCheck | Port) &&
       row.path()[row.path().length() - 1] != "help" {
       assert_true(text.contains("  \{row.name()}"), msg=row.name())
     }
   }
+}
+
+///|
+test "port help lists status and check with their options" {
+  let help = port_help()
+  assert_true(
+    help.contains("  status [--repo PATH] [--manifest PATH] [--json]"),
+    msg=help,
+  )
+  assert_true(
+    help.contains(
+      "  check [--source PATH] [--compare REV] [--repo PATH] [--manifest PATH] [--json]",
+    ),
+    msg=help,
+  )
 }

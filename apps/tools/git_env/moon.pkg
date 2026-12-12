@@ -1,0 +1,4 @@
+// The package has no I/O, but the module `moonrockz/mission-control-tools` supports only wasm and
+// native (`apps/tools/moon.mod`), and `mise run test` reads the targets from this line only.
+
+supported_targets = "wasm+native"

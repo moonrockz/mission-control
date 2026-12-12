@@ -83,6 +83,9 @@ mission-control-tools factory check [--bundle] [--json] [--repo PATH]
 mission-control-tools factory <subcommand> [OPTIONS] [CHANGE]
 mission-control-tools factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]
 mission-control-tools factory help
+mission-control-tools port status [--repo PATH] [--manifest PATH] [--json]
+mission-control-tools port check --source PATH [--compare REV] [--repo PATH] [--manifest PATH] [--json]
+mission-control-tools port help
 ```
 
 `REPOSITORY` is the repository root. The default is the current directory. Options and the path can come
@@ -236,6 +239,127 @@ counts 0 requirement lines for them.
 
 Exit codes: 0 for success, 1 for a failure and 2 for a usage error. A usage error, such as
 `unknown schema 'spec-driven'`, stops before any file is read.
+
+### `port` command group
+
+The `port` group tracks cross-language port campaigns through a committed **port manifest** at
+`openspec/port.yaml` (`format: 1`). It validates the **source pin**, **capability parity** map, and
+target `openspec/specs/<target>/spec.md` files, reports parity counts in text or `--json`, and detects
+upstream **source drift** under `openspec/specs/` without requiring MoonBit or network access.
+
+```shell
+mission-control-tools port status
+mission-control-tools port status --json
+mission-control-tools port check --source .dev/ref/eventing
+mission-control-tools port check --source .dev/ref/eventing --compare origin/main --json
+```
+
+#### Port manifest schema (`openspec/port.yaml`)
+
+```yaml
+format: 1
+source:
+  repository: https://github.com/moonrockz/eventing
+  tag: v0.5.0
+  commit: 1b9a565a75929469951b1a0e41ad7e5273023b37
+capabilities:
+  - source: event-primitives
+    target: event-primitives
+    status: ported
+    wave: A
+    modules:
+      - eventing-core
+    note: Mapped to eventing-core.
+  - source: storage/jsonl
+    target: storage/jsonl
+    status: partial
+    wave: B
+    modules:
+      - eventing-store
+      - eventing-jsonl
+    note: Compaction pending.
+  - source: sqlite-event-store
+    status: not-started
+  - source: moonbit-native-ffi
+    status: out-of-scope
+    note: MoonBit-only native binding.
+```
+
+Schema rules (`format: 1`):
+
+- `format` must be integer `1`.
+- `source` requires `repository` (non-empty single-line string) and `commit` (40- or 64-character
+  lowercase hexadecimal SHA; branch names and short SHAs are rejected). `tag` is optional.
+- Every string field (`repository`, `tag`, `commit`, `source`, `target`, `status`, `note`, `wave`,
+  and each `modules` item) must be a YAML string scalar; quote numeric or boolean-like values such as
+  `tag: "1.0"`.
+- `capabilities` entries must have unique `source` capability paths under `openspec/specs/` (flat or
+  nested such as `storage/jsonl`). Multiple `source` capabilities may map to the same `target`
+  capability (many-to-one consolidation).
+- Allowed `status` values:
+  - `not-started` — `target` optional, `note` optional
+  - `in-progress` — `target` optional, `note` optional
+  - `ported` — `target` required (`openspec/specs/<target>/spec.md` must exist as a regular non-symlink file), `note` optional
+  - `partial` — `target` required (`openspec/specs/<target>/spec.md` must exist as a regular non-symlink file), non-empty `note` required
+  - `out-of-scope` — `target` optional, non-empty `note` required
+- Optional `wave` (non-empty single-line string) and `modules` (non-empty list of non-empty strings)
+  keep `openspec/port.yaml` as the single source of truth so `PORTING.md` does not duplicate a second
+  hand-maintained capability table.
+- Unknown keys at the top level, under `source`, or in any capability entry fail with exit code `1`.
+
+#### Subcommands and options
+
+| Command | Options | Behavior |
+| --- | --- | --- |
+| `port help` | none | Print usage for `port status` and `port check` and exit `0`. |
+| `port status` | `[--repo PATH] [--manifest PATH] [--json]` | Offline check: parse the manifest, verify `openspec/specs/<target>/spec.md` for every `ported` and `partial` entry, and print parity counts. Needs no source clone. |
+| `port check` | `--source PATH [--compare REV] [--repo PATH] [--manifest PATH] [--json]` | Run all `port status` checks, verify `--source PATH` is a Git repository root containing `source.commit`, require every pinned source capability to be mapped (and no unknown source capability listed), and optionally detect source drift between `source.commit` and `REV`. |
+
+Pass an upstream branch ref such as `--compare origin/main` (after fetching), not a pin-checked-out
+`HEAD`. When `--compare` resolves to `source.commit` itself, `port check` exits `0` and prints a note
+reminding you that the compared commit equals the source pin. When `--compare` resolves to a commit
+older than or unrelated to `source.commit`, `port check` fails with exit code `1`.
+
+#### JSON output and exit codes
+
+With `--json`, `port status` and `port check` print one compact JSON line with keys in fixed order:
+`tool`, `version`, `command` (`"port status"` or `"port check"`), `repository`, `manifest`, `ok`,
+`source` (`{"repository", "tag", "commit"}`), `compare` (`{"ref", "commit", "equals_pin"}` or `null`),
+`counts` (`{"total", "ported", "partial", "in_progress", "not_started", "out_of_scope"}`),
+`capabilities` (sorted by `source`), `drift` (sorted by `capability`, each `{"capability", "change"}`
+with `"added"`, `"modified"`, or `"deleted"`), and `problems` (sorted by `code` then `capability`).
+The exact problem codes are `missing-target-spec`, `source-drift`, `unknown-source-capability`, and
+`unmapped-source-capability`.
+
+Exit codes:
+
+- `0` when all checks pass (and zero drift when `--compare` is given).
+- `1` when a target spec is missing, a source capability is unmapped or unknown, source drift is
+  detected, or an I/O, YAML schema, symlink, or Git error occurs. When an I/O, schema, symlink, or
+  Git error prevents building a report, `--json` writes nothing to standard output and prints
+  `mission-control-tools port: <error>` to standard error.
+- `2` for a usage error before any file or Git read (missing `--source` on `port check`, `--compare`
+  starting with `-`, escaping `--manifest`, unknown/repeated/missing options, or extra arguments).
+
+`port check` resolves `git` from absolute `PATH` directories only, strips repository-local `GIT_*`
+environment variables (such as caller `GIT_DIR`), sets `GIT_ATTR_NOSYSTEM=1` and
+`GIT_CONFIG_NOSYSTEM=1`, passes `--no-replace-objects` and deterministic `-c` overrides with `-z`,
+refuses symbolic links on the manifest and target specs, and never runs network commands.
+
+#### CI dual-checkout drift detection
+
+In CI, check out the upstream source repository with `fetch-depth: 0` alongside your port repository
+and compare against `origin/main`:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: actions/checkout@v4
+  with:
+    repository: moonrockz/eventing
+    path: .dev/ref/eventing
+    fetch-depth: 0
+- run: mission-control-tools port check --source .dev/ref/eventing --compare origin/main
+```
 
 ### Schema of an install
 

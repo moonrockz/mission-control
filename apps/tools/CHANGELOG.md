@@ -5,6 +5,27 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
+Added the `mission-control-tools port` command group (`port help`, `port status`, `port check`) for
+tracking cross-language port campaigns through a committed `openspec/port.yaml` (`format: 1`) manifest.
+
+- `openspec/port.yaml` pins the upstream `source` repository, optional `tag`, and immutable 40- or
+  64-character hex `commit` SHA alongside per-capability parity status (`not-started`, `in-progress`,
+  `ported`, `partial`, `out-of-scope`), optional `target`, `note`, `wave`, and `modules`. Strict YAML
+  string checks reject unquoted non-string scalars such as `tag: 1.0`.
+- `port status` validates `openspec/port.yaml` and verifies non-symlink `openspec/specs/<target>/spec.md`
+  files for `ported` and `partial` entries offline without needing a source checkout.
+- `port check --source <path> [--compare <ref>]` verifies complete source capability coverage at the
+  pinned commit and detects upstream spec drift (`added`, `modified`, `deleted`) against descendant
+  revisions using isolated Git execution (`--no-replace-objects`, stripped local `GIT_*` env vars,
+  deterministic `-c` overrides, and zero network calls).
+- `--json` emits one compact JSON line with fixed key order and canonical problem codes
+  (`missing-target-spec`, `source-drift`, `unknown-source-capability`, `unmapped-source-capability`),
+  printing nothing to stdout on pre-report schema, I/O, symlink, or Git errors.
+- Updated the `mission-control` consumer skill and `apps/tools/README.md` with `port` commands,
+  manifest schema, and a CI dual-checkout drift example.
+
 ## [0.4.0] - 2026-12-11
 
 The factory bundle now ships all six software-factory skills (`mission-control`, `test-director`,
