@@ -94,6 +94,23 @@ impl @command.Launcher for LiveRunCliLauncher with fn stop(self, _) {
 }
 
 ///|
+impl @command.Launcher for LiveRunCliLauncher with fn post_tool_json(_, _, _, _) {
+  raise NotReachable("no tool")
+}
+
+///|
+impl @command.Launcher for LiveRunCliLauncher with fn post_hosted_tool_json(
+  _,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, path, body))
+  raise NotReachable("no hosted tool")
+}
+
+///|
 impl @command.Launcher for LiveRunCliLauncher with fn serve(
   self,
   _,

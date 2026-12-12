@@ -92,6 +92,18 @@ pub(all) struct IssuedCode {
 }
 
 ///|
+/// Reply returned by `Launcher::post_tool_json` against `POST /api/tools/*`.
+#derive(Eq, Debug)
+pub(all) enum ToolPostReply {
+  /// Structured JSON response from `/api/tools/*` (HTTP 200 or structured
+  /// `ToolError` JSON reply on 400/404/413/422/500).
+  JsonReply(status~ : Int32, body~ : Json)
+  /// Plain non-tool HTTP 404 returned by an older running server that does not
+  /// implement `/api/tools/*`.
+  OlderServerUnsupported
+}
+
+///|
 /// What `stop` found.
 #derive(Eq, Debug)
 pub(all) enum StopOutcome {
@@ -132,6 +144,17 @@ pub(open) trait Launcher {
   async fn code(Self, ServerInfo, @app.Surface) -> IssuedCode raise LaunchFailure
   /// Does a command of the server, such as `add_project`.
   async fn call(Self, ServerInfo, String, Json) -> Json raise LaunchFailure
+  /// Sends a JSON POST request to a `/api/tools/*` endpoint on the server.
+  async fn post_tool_json(Self, ServerInfo, String, Json) -> ToolPostReply raise LaunchFailure
+  /// Sends a JSON POST request to a loopback `/api/tools/*` endpoint using a
+  /// hosted turn-scoped `X-Mission-Control-Tool-Token`.
+  async fn post_hosted_tool_json(
+    Self,
+    server_url~ : @app.LoopbackServerUrl,
+    token~ : String,
+    path~ : String,
+    body~ : Json,
+  ) -> ToolPostReply raise LaunchFailure
   /// Streams cursor-ordered committed `AgentSessionEvent` lines from the
   /// server's authenticated local HTTP NDJSON endpoint.
   async fn stream_agent_session(
@@ -213,3 +236,9 @@ pub extend IssuedCode with Eq::{not_equal, equal}
 
 ///|
 pub extend IssuedCode with @debug.Debug::{to_repr}
+
+///|
+pub extend ToolPostReply with Eq::{not_equal, equal}
+
+///|
+pub extend ToolPostReply with @debug.Debug::{to_repr}

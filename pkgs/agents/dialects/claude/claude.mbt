@@ -49,6 +49,18 @@ pub fn build_args(
     }
     IsolatedWorktree => raise UnsupportedMutationPolicy(IsolatedWorktree)
   }
+  match request.mcp_config_path() {
+    Some(path) => {
+      args.push("--mcp-config")
+      args.push(path.as_string())
+      let allowed = request.allowed_mcp_tools()
+      if !allowed.is_empty() {
+        args.push("--allowedTools")
+        args.push(allowed.iter().collect().join(","))
+      }
+    }
+    None => ()
+  }
   let sys_ctx = request.context().system_context()
   if !sys_ctx.trim().is_empty() {
     args.push("--append-system-prompt")
@@ -75,8 +87,10 @@ pub fn build_args(
     }
     None => ()
   }
-  args.push("--")
-  args.push(request.context().prompt().as_string())
+  if !request.stdin_prompt() {
+    args.push("--")
+    args.push(request.context().prompt().as_string())
+  }
   ReadOnlyArray::from_array(args)
 }
 
@@ -474,7 +488,7 @@ pub fn ClaudeStreamClassifier::feed_line(
     }
   }
   match ev_type {
-    "system" =>
+    "system" => {
       match obj.get("cwd") {
         Some(String(cwd)) =>
           match (Some(@core.WorkingDir(cwd)) catch { _ => None }) {
@@ -483,6 +497,37 @@ pub fn ClaudeStreamClassifier::feed_line(
           }
         _ => ()
       }
+      let is_init = obj.get("subtype") is Some(String("init"))
+      match obj.get("mcp_servers") {
+        Some(Array(items)) => {
+          let servers : Array[(String, String)] = []
+          for item in items {
+            match item {
+              Object(sobj) => {
+                let name = match sobj.get("name") {
+                  Some(String(n)) => n
+                  _ => ""
+                }
+                let status = match sobj.get("status") {
+                  Some(String(s)) => s
+                  _ => "unknown"
+                }
+                if !name.is_empty() {
+                  servers.push((name, status))
+                }
+              }
+              _ => ()
+            }
+          }
+          out.push(
+            @core.McpServerStatusObserved(
+              servers=ReadOnlyArray::from_array(servers),
+            ),
+          )
+        }
+        _ => if is_init { out.push(@core.McpServerStatusObserved(servers=[])) }
+      }
+    }
     "stream_event" =>
       match obj.get("event") {
         Some(Object(ev)) => self.handle_stream_event(ev, out)

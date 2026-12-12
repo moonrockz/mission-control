@@ -197,6 +197,13 @@ pub fn InstanceFolder::projects(self : InstanceFolder) -> String {
 }
 
 ///|
+/// A named file directly inside this instance's private directory, using the
+/// path separator of the folder's platform.
+pub fn InstanceFolder::file(self : InstanceFolder, name : String) -> String {
+  self.folder.join([name]).to_string()
+}
+
+///|
 /// `intent-sync-links.jsonl`: durable outside-Git index of product-to-framework
 /// intent sync links for this instance.
 pub fn InstanceFolder::intent_sync_links(self : InstanceFolder) -> String {

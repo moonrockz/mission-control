@@ -15,6 +15,7 @@ fn host(
     env_vars: Map([]),
     platform: Some(Linux),
     read_stdin: fn() { stdin },
+    read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher: launcher(),
     desktop_app: (_, _) => {
@@ -53,7 +54,7 @@ async test "version prints the contract version" {
 async test "help is the default and lists the nouns" {
   let outcome = @command.execute([], host())
   assert_eq(stdout(outcome), [
-    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List and manage runs and live workflow runs of a project\n  product            List, author, archive, and manage products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
+    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List and manage runs and live workflow runs of a project\n  product            List, author, archive, and manage products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  tool               Discover, describe, and invoke Mission Control tools\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  mcp                Run the opt-in stdio MCP adapter for Mission Control tools\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
   ])
 }
 
@@ -335,6 +336,28 @@ impl @command.Launcher for WorkflowProbeLauncher with fn call(
 ///|
 impl @command.Launcher for WorkflowProbeLauncher with fn stop(_, _) {
   raise NotReachable("no stop")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn post_tool_json(
+  _,
+  _,
+  _,
+  _,
+) {
+  raise NotReachable("no tool")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn post_hosted_tool_json(
+  _,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, path, body))
+  raise NotReachable("no hosted tool")
 }
 
 ///|

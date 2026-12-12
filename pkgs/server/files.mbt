@@ -216,6 +216,16 @@ async fn remove_left_files(
       }
     }
   }
+  // Sweep any stale ephemeral hosted MCP config files (`mcp-*.json`) left
+  // behind after an abrupt crash (CFG-1).
+  for name in names {
+    if name.has_prefix("mcp-") && name.has_suffix(".json") {
+      let left = folder.file(name)
+      remove_made(left) catch {
+        error => log("\{left} is not removed: \{reason_of(error)}")
+      }
+    }
+  }
 }
 
 ///|

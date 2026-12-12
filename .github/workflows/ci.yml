@@ -221,6 +221,14 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Cache Zig compiler artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/zig
+          key: zig-cache-${{ runner.os }}-${{ hashFiles('.config/mise/config.toml') }}
+          restore-keys: |
+            zig-cache-${{ runner.os }}-
+
       - name: Run the native tests with zig as the C compiler
         run: mise run test:native-zig
 

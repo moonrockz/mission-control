@@ -1,0 +1,11 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix local: <https://mission-control.local/dict/> .
+
+local:tool a skos:Concept ;
+    skos:definition "A Mission Control contract command registered with a typed tool specification whose exposure policy controls programmatic or agent invocation."@en ;
+    skos:prefLabel "Tool"@en ;
+    skos:scopeNote "Distinct from the mission-control-tools software factory companion CLI (apps/tools) and from provider-native LLM tools."@en .
+
+local:tool-registry a skos:Concept ;
+    skos:definition "The canonical catalog of Mission Control contract commands annotated with parameter schemas, effect classes, workspace scope, and caller exposure."@en ;
+    skos:prefLabel "Tool registry"@en .

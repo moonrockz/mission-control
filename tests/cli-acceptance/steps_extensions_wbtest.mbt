@@ -284,6 +284,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     env_vars,
     platform: Some(Linux),
     read_stdin: fn() { "" },
+    read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
     launcher,
     desktop_app: (_, _) => {

@@ -86,6 +86,18 @@ async fn MachineLauncher::worker_starter(
 }
 
 ///|
+/// The absolute native CLI program that runs `mission-control mcp` for hosted
+/// agent turns. Returns `None` on wasm builds (CFG-1, closes P2-10).
+async fn MachineLauncher::mcp_starter(
+  _self : MachineLauncher,
+) -> @server.Starter? noraise {
+  match this_build() {
+    Native(program) => Some({ program, args: ["mcp"], })
+    Wasm(_) => None
+  }
+}
+
+///|
 /// The program that runs the server in the background, if there is one.
 async fn MachineLauncher::starter(
   self : MachineLauncher,
@@ -339,6 +351,40 @@ impl @command.Launcher for MachineLauncher with fn call(
 }
 
 ///|
+impl @command.Launcher for MachineLauncher with fn post_tool_json(
+  self,
+  info,
+  path,
+  body,
+) {
+  let server = self.server_of(info)
+  let reply = server.post_tool_json(path, body) catch {
+    error => raise call_failure(error)
+  }
+  match reply {
+    JsonReply(status~, body~) => JsonReply(status~, body~)
+    OlderServerUnsupported => OlderServerUnsupported
+  }
+}
+
+///|
+impl @command.Launcher for MachineLauncher with fn post_hosted_tool_json(
+  _self,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  let reply = @server.post_hosted_tool_json(server_url, token, path, body) catch {
+    error => raise call_failure(error)
+  }
+  match reply {
+    JsonReply(status~, body~) => JsonReply(status~, body~)
+    OlderServerUnsupported => OlderServerUnsupported
+  }
+}
+
+///|
 impl @command.Launcher for MachineLauncher with fn stream_agent_session(
   self,
   info,
@@ -395,9 +441,15 @@ impl @command.Launcher for MachineLauncher with fn serve(
   }
   let extensions = @server.ServerExtensions(permit~, host?=extension_host)
   let worker_starter = self.worker_starter()
-  @server.serve(options, reads=self.reads, extensions~, worker_starter?, server => {
-    ready(self.remember(server))
-  }) catch {
+  let mcp_starter = self.mcp_starter()
+  @server.serve(
+    options,
+    reads=self.reads,
+    extensions~,
+    worker_starter?,
+    mcp_starter?,
+    server => ready(self.remember(server)),
+  ) catch {
     NotStarted(failure) => raise start_failure(failure)
     Ended(reason) => raise Ended(reason)
     AlreadyRunning =>

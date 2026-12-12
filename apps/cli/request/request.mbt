@@ -352,6 +352,7 @@ pub(all) enum Request {
   Status(InstanceRequest)
   Stop(InstanceRequest)
   Serve(ServeRequest)
+  Mcp(McpRequest)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)
@@ -361,6 +362,9 @@ pub(all) enum Request {
   AgentShow(AgentShowRequest)
   AgentCancel(AgentCancelRequest)
   AgentApply(AgentApplyRequest)
+  ToolList(ToolListRequest)
+  ToolDescribe(ToolDescribeRequest)
+  ToolCall(ToolCallRequest)
 }
 
 ///|
@@ -415,6 +419,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     IntentMaterialize(r) => r.instance.format
     IntentReconcile(r) => r.instance.format
     Serve(r) => r.format
+    Mcp(_) => Text
     Doctor(r) => r.format
     DictionaryShow(r) => r.scope.format
     DictionaryAdd(r) => r.scope.format
@@ -430,6 +435,9 @@ pub fn Request::format(self : Request) -> OutputFormat {
     AgentShow(r) => r.instance.format
     AgentCancel(r) => r.instance.format
     AgentApply(r) => r.instance.format
+    ToolList(r) => r.instance.format
+    ToolDescribe(r) => r.instance.format
+    ToolCall(r) => r.instance.format
   }
 }
 

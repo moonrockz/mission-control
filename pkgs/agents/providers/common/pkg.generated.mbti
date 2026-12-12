@@ -36,7 +36,7 @@ pub fn resolve_path_folders(Map[String, String], HostPlatform) -> ReadOnlyArray[
 
 pub async fn run_probe_command(AbsoluteExecutable, ArrayView[String], Map[String, String], timeout_ms? : Int32) -> (Int32, String, String)?
 
-pub async fn run_streaming_cli(AbsoluteExecutable, ReadOnlyArray[String], working_dir~ : @core.WorkingDir, env~ : Map[String, String], platform~ : HostPlatform, on_line~ : (String) -> Unit, grace_ms? : Int32, max_line_bytes? : Int32, cancel_signal? : async () -> Unit) -> StreamingCliResult
+pub async fn run_streaming_cli(AbsoluteExecutable, ReadOnlyArray[String], working_dir~ : @core.WorkingDir, env~ : Map[String, String], platform~ : HostPlatform, on_line~ : (String) -> Unit, grace_ms? : Int32, max_line_bytes? : Int32, stdin_text? : String?, cancel_signal? : async () -> Unit) -> StreamingCliResult
 
 pub fn splice_extra_args(ReadOnlyArray[String], ReadOnlyArray[String]) -> ReadOnlyArray[String] raise ProviderLaunchError
 
@@ -97,7 +97,7 @@ pub fn HostPlatform::current() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProviderAvailability {
-  Available(version~ : String, executable~ : AbsoluteExecutable, supported_mutations~ : ReadOnlyArray[@core.MutationPolicy])
+  Available(version~ : String, executable~ : AbsoluteExecutable, supported_mutations~ : ReadOnlyArray[@core.MutationPolicy], supports_isolated_mcp~ : Bool, supports_ambient_mcp_isolation~ : Bool)
   NotFound
   Disabled
   Unusable(reason~ : String)

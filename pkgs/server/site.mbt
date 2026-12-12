@@ -84,6 +84,10 @@ fn Site::handlers(self : Site) -> Handlers {
     stream: (request, start_stream, send_chunk) => {
       self.stream_agent_session(request, start_stream, send_chunk)
     },
+    authenticate_tool: request => self.authenticate_tool(request),
+    tool: (request, caller, body) => {
+      self.handle_tool_request(request, caller, body)
+    },
     call: (name, request) => self.call(name, request),
   }
 }

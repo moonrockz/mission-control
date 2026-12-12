@@ -183,6 +183,152 @@ pub async fn RunningServer::call_json(
 }
 
 ///|
+/// Reply from `RunningServer::post_tool_json` against `POST /api/tools/*`.
+#derive(Eq, Debug)
+pub(all) enum ToolHttpReply {
+  /// Structured JSON response from `/api/tools/*` (HTTP 200 or structured
+  /// `ToolError` envelope on 400/404/413/422/500).
+  JsonReply(status~ : Int32, body~ : Json)
+  /// Plain non-tool HTTP 404 returned by an older running server that does not
+  /// implement `/api/tools/*`.
+  OlderServerUnsupported
+}
+
+///|
+pub extend ToolHttpReply with Eq::{equal, not_equal}
+
+///|
+pub extend ToolHttpReply with @debug.Debug::{to_repr}
+
+///|
+/// Sends an authenticated JSON POST request to a `/api/tools/*` endpoint on
+/// the running server, distinguishing an older server's plain 404 from a
+/// structured `ToolError` JSON 404 (`UnknownTool`).
+pub async fn RunningServer::post_tool_json(
+  self : RunningServer,
+  path : String,
+  body : Json,
+) -> ToolHttpReply raise ServerCallError {
+  let payload = @utf8.encode(body.stringify())
+  let late = NotReachable(
+    "The server did not answer in \{call_limit.to_text()}.",
+  )
+  let answer : ControlAnswer = @async.with_timeout(
+    call_limit.millis(),
+    error=late,
+    () => {
+      let client = @http.Client(self.address(), headers={
+        "X-Mission-Control-Secret": self.secret.to_text(),
+      })
+      defer client.close()
+      let response = client.post(path, payload, extra_headers={
+        "Content-Type": "application/json",
+        "Content-Length": payload.length().to_string(),
+        "Connection": "close",
+      })
+      {
+        status: response.code,
+        text: @utf8.decode_lossy(client.read_all().binary()),
+      }
+    },
+  ) catch {
+    NotReachable(_) as error => raise error
+    @os_error.OSError(_) as error => raise NotReachable(reason_of(error))
+    @http.HttpProtocolError::BadRequest
+    | @http.HttpProtocolError::HttpVersionNotSupported(_)
+    | @http.HttpProtocolError::NotImplemented =>
+      raise BadReply("The answer is not HTTP.")
+    _ => raise NotReachable("The connection ended before the answer.")
+  }
+  if answer.status == 403 {
+    raise NotReachable("Another server has the port now.")
+  }
+  if answer.status == 503 {
+    raise NotReachable("The server stops now.")
+  }
+  let parsed = Some(@json.parse(answer.text)) catch { _ => None }
+  if answer.status == 404 {
+    match parsed {
+      Some({ "ok": False, "error": { "code": String(_), .. }, .. } as json) =>
+        return JsonReply(status=404, body=json)
+      _ => return OlderServerUnsupported
+    }
+  }
+  match parsed {
+    Some(json) => JsonReply(status=answer.status, body=json)
+    None =>
+      raise BadReply(
+        "The tool endpoint answered with non-JSON status \{answer.status}.",
+      )
+  }
+}
+
+///|
+/// Sends a hosted-turn-token authenticated JSON POST request to a validated
+/// loopback `/api/tools/*` endpoint using `X-Mission-Control-Tool-Token`
+/// (SEC-1, MCP-1).
+pub async fn post_hosted_tool_json(
+  server_url : @app.LoopbackServerUrl,
+  token : String,
+  path : String,
+  body : Json,
+) -> ToolHttpReply raise ServerCallError {
+  let base_url = server_url.to_string()
+  let payload = @utf8.encode(body.stringify())
+  let late = NotReachable(
+    "The server did not answer in \{call_limit.to_text()}.",
+  )
+  let answer : ControlAnswer = @async.with_timeout(
+    call_limit.millis(),
+    error=late,
+    () => {
+      let client = @http.Client(base_url, headers={
+        "X-Mission-Control-Tool-Token": token,
+      })
+      defer client.close()
+      let response = client.post(path, payload, extra_headers={
+        "Content-Type": "application/json",
+        "Content-Length": payload.length().to_string(),
+        "Connection": "close",
+      })
+      {
+        status: response.code,
+        text: @utf8.decode_lossy(client.read_all().binary()),
+      }
+    },
+  ) catch {
+    NotReachable(_) as error => raise error
+    @os_error.OSError(_) as error => raise NotReachable(reason_of(error))
+    @http.HttpProtocolError::BadRequest
+    | @http.HttpProtocolError::HttpVersionNotSupported(_)
+    | @http.HttpProtocolError::NotImplemented =>
+      raise BadReply("The answer is not HTTP.")
+    _ => raise NotReachable("The connection ended before the answer.")
+  }
+  if answer.status == 403 {
+    raise Refused("Hosted turn tool token is invalid or expired.")
+  }
+  if answer.status == 503 {
+    raise NotReachable("The server stops now.")
+  }
+  let parsed = Some(@json.parse(answer.text)) catch { _ => None }
+  if answer.status == 404 {
+    match parsed {
+      Some({ "ok": False, "error": { "code": String(_), .. }, .. } as json) =>
+        return JsonReply(status=404, body=json)
+      _ => return OlderServerUnsupported
+    }
+  }
+  match parsed {
+    Some(json) => JsonReply(status=answer.status, body=json)
+    None =>
+      raise BadReply(
+        "The tool endpoint answered with non-JSON status \{answer.status}.",
+      )
+  }
+}
+
+///|
 /// Does a command of the contract, such as `@app.add_project`, and gives its reply.
 pub async fn[Req : ToJson, Res : @json.FromJson] RunningServer::call(
   self : RunningServer,

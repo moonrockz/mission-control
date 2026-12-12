@@ -521,6 +521,25 @@ fn options_of(
     Status => ("", [("--instance NAME", "Show this instance only"), format])
     Stop => ("", [instance, format])
     Serve => ("", [instance, port, format])
+    Mcp =>
+      (
+        "",
+        [
+          instance,
+          ("--workspace WORKSPACE", "Default workspace ID or folder path"),
+          ("--read-only", "Expose only ReadOnly tools (default)"),
+          ("--allow-writes", "Permit WorkspaceMutation tools"),
+          (
+            "--progressive", "Expose 3 compact discovery tools (mc_tool_search, mc_tool_describe, mc_tool_call)",
+          ),
+          (
+            "--hosted-token-env VAR", "Read hosted turn-scoped tool token from environment variable VAR",
+          ),
+          (
+            "--server-url URL", "Loopback Mission Control server URL for hosted token mode",
+          ),
+        ],
+      )
     Doctor =>
       ("", [("--fix", "Run safe non-destructive setup repairs"), format])
     Agent(Providers) =>
@@ -583,6 +602,44 @@ fn options_of(
         [
           (
             "--expected-fingerprint FP", "Require the target file to match this pre-turn raw-byte fingerprint",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Tool(List) =>
+      (
+        "",
+        [
+          ("--tag TAG", "Filter tools by tag"),
+          ("--namespace NAME", "Filter tools by namespace"),
+          (
+            "--allow-writes", "Include WorkspaceMutation tools (default lists ReadOnly tools only)",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Tool(Describe) =>
+      (
+        "TOOL_ID",
+        [
+          ("--schema FORMAT", "Schema format: json (default) or ts"),
+          instance,
+          format,
+        ],
+      )
+    Tool(Call) =>
+      (
+        "TOOL_ID",
+        [
+          ("--json-arg JSON", "Tool arguments as a JSON object string"),
+          ("--stdin", "Read tool arguments JSON object from standard input"),
+          (
+            "--workspace WORKSPACE", "Workspace ID, name, or folder path (defaults to current folder)",
+          ),
+          (
+            "--allow-writes", "Permit invoking WorkspaceMutation tools (default is ReadOnly)",
           ),
           instance,
           format,

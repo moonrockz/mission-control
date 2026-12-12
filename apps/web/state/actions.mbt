@@ -989,6 +989,54 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
 }
 
 ///|
+/// Canonical `ToolSpec` identifier from `@app.tool_registry` for server-backed
+/// Command Palette actions, or `None` for UI-local navigation, perspective,
+/// layout, and shortcut actions (PAL-1).
+pub fn Action::tool_id(self : Action) -> String? {
+  match self {
+    AddProject => Some("add_project")
+    RemoveProject(_) => Some("remove_project")
+    CreateWorkspaceAction(_) => Some("create_workspace")
+    RenameWorkspaceAction(_, _) => Some("rename_workspace")
+    ResetWorkspaceAction(_, _) => Some("reset_workspace")
+    DeleteWorkspaceAction(_, _) => Some("delete_workspace")
+    RefreshProblems => Some("list_workspace_problems")
+    OpenConfigEditor(_) => Some("list_config_files")
+    StopApp => Some("stop_app")
+    OpenProject(_)
+    | OpenWorkspace(_, _)
+    | JumpToSymbol(..)
+    | JumpToSpec(..)
+    | JumpToKbDoc(..)
+    | SelectStripItem(_)
+    | SetPerspective(_)
+    | SetKnowledgeView(_)
+    | NavigateBack
+    | NavigateForward
+    | OpenSettings
+    | ToggleDiagnostics(_)
+    | ToggleProblems(_)
+    | ToggleSectionReadingTime(_)
+    | ToggleVoiceNarration(_)
+    | GoToNextProblem
+    | GoToPreviousProblem
+    | OpenAgentSessions
+    | ToggleAgentDrawer
+    | EnlistAgent
+    | EnlistDocument(..)
+    | EnlistFinding(..)
+    | EnlistDictionary(..)
+    | EnlistRulePack(..)
+    | NewRulePackWithAgent(..)
+    | SetPrimarySidebar(_)
+    | ToggleNavigationPane(_)
+    | ToggleInspectorPane(_)
+    | ToggleSecondarySidebar(_)
+    | SetProjectHeader(_) => None
+  }
+}
+
+///|
 /// The action has each word of the query in its title or in one of its search words.
 /// The order of the words and their case make no difference.
 pub fn finds(query : String, title : String, words : Array[String]) -> Bool {

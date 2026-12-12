@@ -26,6 +26,123 @@ fn new_access_code() -> @core.AccessCode raise NoRandomBytes {
 }
 
 ///|
+/// Maximum number of `/api/tools/call` invocations permitted for one hosted
+/// turn-scoped capability token (`4 rounds × 8 calls`, SEC-1).
+let max_hosted_tool_calls_per_turn : Int32 = 32
+
+///|
+/// Typed capability grant bound to one active hosted agent turn.
+priv struct ToolTokenGrant {
+  session_id : @agents_core.SessionId
+  turn_id : @agents_core.TurnId
+  workspace : @app.WorkspaceRef
+  max_effect : @app.ToolEffect
+  mut remaining_calls : Int32
+}
+
+///|
+/// Result of authenticating a `X-Mission-Control-Tool-Token` header.
+priv enum ToolTokenAuth {
+  Authenticated(@core.ToolCallerSurface)
+  CallLimitExceeded(
+    session_id~ : @agents_core.SessionId,
+    turn_id~ : @agents_core.TurnId,
+  )
+  InvalidToken
+}
+
+///|
+/// In-memory table of active turn-scoped hosted tool capability tokens.
+priv struct ToolTokens {
+  entries : Array[(@core.Secret, ToolTokenGrant)]
+}
+
+///|
+fn ToolTokens::empty() -> ToolTokens {
+  { entries: [], }
+}
+
+///|
+/// Mints a random 32-byte base64url turn-scoped token bound to one session,
+/// turn, workspace, effective tool effect ceiling (`IsolatedWorktree` capped
+/// at `ReadOnly`), and call budget (`max_calls = 32`).
+fn ToolTokens::issue(
+  self : ToolTokens,
+  session_id~ : @agents_core.SessionId,
+  turn_id~ : @agents_core.TurnId,
+  workspace~ : @app.WorkspaceRef,
+  mutation_policy~ : @agents_core.MutationPolicy,
+  max_calls~ : Int32 = max_hosted_tool_calls_per_turn,
+) -> @core.Secret raise NoRandomBytes {
+  let max_effect : @app.ToolEffect = match mutation_policy {
+    ReadOnly | IsolatedWorktree => ReadOnly
+    WorkspaceWrite => WorkspaceMutation
+  }
+  let token = new_secret()
+  self.entries.push(
+    (
+      token,
+      {
+        session_id,
+        turn_id,
+        workspace,
+        max_effect,
+        remaining_calls: max_calls,
+      },
+    ),
+  )
+  token
+}
+
+///|
+/// Authenticates `raw_token` in constant time via `@core.Secret::matches`.
+/// When `consume_call` is true (on `/api/tools/call`), decrements the call
+/// budget and returns `CallLimitExceeded` once `remaining_calls == 0`.
+fn ToolTokens::authenticate(
+  self : ToolTokens,
+  raw_token : String,
+  consume_call~ : Bool,
+) -> ToolTokenAuth {
+  for entry in self.entries {
+    let (secret, grant) = entry
+    if secret.matches(raw_token) {
+      if consume_call {
+        if grant.remaining_calls <= 0 {
+          return CallLimitExceeded(
+            session_id=grant.session_id,
+            turn_id=grant.turn_id,
+          )
+        }
+        grant.remaining_calls -= 1
+      }
+      return Authenticated(
+        HostedCaller(
+          bound_workspace=grant.workspace,
+          max_effect=grant.max_effect,
+        ),
+      )
+    }
+  }
+  InvalidToken
+}
+
+///|
+/// Revokes one specific turn-scoped capability token immediately.
+fn ToolTokens::revoke(self : ToolTokens, token : @core.Secret) -> Unit {
+  let raw = token.to_text()
+  let kept : Array[(@core.Secret, ToolTokenGrant)] = []
+  for entry in self.entries {
+    if !entry.0.matches(raw) {
+      kept.push(entry)
+    }
+  }
+  self.entries.clear()
+  for entry in kept {
+    self.entries.push(entry)
+  }
+}
+
+///|
 /// Who can use the server: the programs that know its secret, and the views that
 /// opened a link or redeemed an access code.
 priv struct Login {
@@ -36,6 +153,7 @@ priv struct Login {
   mut links : @core.Links
   mut codes : @core.AccessCodes
   mut sessions : @core.Sessions
+  tool_tokens : ToolTokens
 }
 
 ///|
@@ -45,6 +163,7 @@ fn Login::Login(
   port~ : @core.Port,
   secret~ : @core.Secret,
   now~ : () -> @app.UnixMillis,
+  tool_tokens~ : ToolTokens = ToolTokens::empty(),
 ) -> Login {
   {
     port,
@@ -54,6 +173,7 @@ fn Login::Login(
     links: @core.Links::empty(),
     codes: @core.AccessCodes::empty(),
     sessions: @core.Sessions::empty(),
+    tool_tokens,
   }
 }
 

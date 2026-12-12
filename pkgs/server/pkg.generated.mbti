@@ -44,6 +44,8 @@ pub async fn make_shared_folder(@core.FolderPath) -> Unit raise Refusal
 
 pub let max_tools_at_a_time : Int32
 
+pub async fn post_hosted_tool_json(@app.LoopbackServerUrl, String, String, @json.Json) -> ToolHttpReply raise ServerCallError
+
 pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> Array[@app.AgentProviderStatus] noraise
 
 pub let profiles_cache_millis : Int64
@@ -62,7 +64,7 @@ pub async fn[X] run_analysis_worker(reads~ : @async.TaskGroup[X], app_version? :
 
 pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTransportError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions, worker_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
@@ -247,6 +249,7 @@ pub async fn RunningServer::code(Self, @app.Surface) -> IssuedAccessCode raise S
 pub fn RunningServer::instance(Self) -> @app.InstanceName
 pub async fn RunningServer::link(Self, @app.Surface, @app.ProjectId?) -> String raise ServerCallError
 pub fn RunningServer::port(Self) -> @core.Port
+pub async fn RunningServer::post_tool_json(Self, String, @json.Json) -> ToolHttpReply raise ServerCallError
 pub async fn RunningServer::stop(Self) -> Unit raise ServerCallError
 pub async fn RunningServer::stream_agent_session(Self, String, after~ : Int64, turn_id? : String?, async (@app.AgentSessionEvent) -> Unit noraise) -> Unit raise ServerCallError
 pub fn RunningServer::version(Self) -> @mission-control-contracts.Version
@@ -277,6 +280,15 @@ pub fn Starter::background_command(Self) -> (String, Array[String])
 pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolHttpReply {
+  JsonReply(status~ : Int32, body~ : @json.Json)
+  OlderServerUnsupported
+}
+pub fn ToolHttpReply::equal(Self, Self) -> Bool
+pub fn ToolHttpReply::not_equal(Self, Self) -> Bool
+pub fn ToolHttpReply::to_repr(Self) -> @debug.Repr
 
 pub struct WorkerPool {
   // private fields

@@ -1,0 +1,514 @@
+///|
+test "tool_registry has exact 1:1 order and name parity with server_commands" {
+  assert_eq(@app.tool_registry.length(), 69)
+  assert_eq(@app.tool_registry.length(), @app.server_commands.length())
+  for i = 0; i < @app.server_commands.length(); i = i + 1 {
+    let spec = @app.tool_registry[i]
+    assert_eq(spec.id, @app.server_commands[i])
+    assert_false(spec.description.trim().is_empty())
+    assert_false(spec.namespace_name.trim().is_empty())
+    assert_eq(@app.find_tool_spec(spec.id), Some(spec))
+  }
+  assert_eq(@app.find_tool_spec("nonexistent_tool"), None)
+}
+
+///|
+test "tool_registry matches all 69 rows of the approved REG-1 classification table" {
+  let expected : Array[
+    (String, @app.ToolEffect, @app.ToolScope, @app.ToolExposure, String),
+  ] = [
+    ("app_info", ReadOnly, InstanceScoped, ExternalOnly, "server"),
+    ("list_projects", ReadOnly, InstanceScoped, ExternalOnly, "projects"),
+    ("add_project", AdminOrControl, InstanceScoped, InternalRpcOnly, "projects"),
+    ("open_project", AdminOrControl, ProjectScoped, InternalRpcOnly, "projects"),
+    (
+      "remove_project",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "projects",
+    ),
+    ("show_project", AdminOrControl, ProjectScoped, InternalRpcOnly, "projects"),
+    ("list_workspaces", ReadOnly, ProjectScoped, ExternalOnly, "workspaces"),
+    ("list_runs", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    ("start_live_run", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
+    ("advance_live_run", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
+    ("record_run_step", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
+    ("show_live_run", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    ("list_run_audit", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    ("list_products", ReadOnly, WorkspaceScoped, HostedAndExternal, "products"),
+    (
+      "preview_product_draft",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "products",
+    ),
+    (
+      "save_product_resource",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "products",
+    ),
+    (
+      "archive_product_resource",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "products",
+    ),
+    (
+      "restore_product_resource",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "products",
+    ),
+    (
+      "bin_product_resource",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "products",
+    ),
+    (
+      "purge_product_trash",
+      DestructiveMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "products",
+    ),
+    ("list_profiles", ReadOnly, InstanceScoped, ExternalOnly, "profiles"),
+    (
+      "open_workspace",
+      AdminOrControl,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "list_workspace_sources",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "sources",
+    ),
+    (
+      "list_workspace_intent",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "intent",
+    ),
+    (
+      "intent_sync_status",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "intent",
+    ),
+    ("adopt_intent", WorkspaceMutation, WorkspaceScoped, ExternalOnly, "intent"),
+    (
+      "materialize_intent",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "intent",
+    ),
+    (
+      "plan_intent_reconcile",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "intent",
+    ),
+    (
+      "apply_intent_reconcile",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "intent",
+    ),
+    (
+      "list_workspace_dictionary",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "dictionary",
+    ),
+    (
+      "list_workspace_knowledge",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "knowledge",
+    ),
+    (
+      "add_dictionary_concept",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "dictionary",
+    ),
+    (
+      "evaluate_workspace_sdlc",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "sdlc",
+    ),
+    (
+      "save_workspace_workflow",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "sdlc",
+    ),
+    (
+      "list_workflows",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "workflows",
+    ),
+    ("show_workflow", ReadOnly, WorkspaceScoped, HostedAndExternal, "workflows"),
+    (
+      "validate_workflows",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "workflows",
+    ),
+    (
+      "inspect_effective_workflow",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "workflows",
+    ),
+    (
+      "list_workspace_comments",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "comments",
+    ),
+    (
+      "read_document_text",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "documents",
+    ),
+    (
+      "read_resource_view",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "documents",
+    ),
+    (
+      "read_scorecard",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "scorecard",
+    ),
+    ("read_rule_plan", ReadOnly, WorkspaceScoped, HostedAndExternal, "rules"),
+    (
+      "list_workspace_problems",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "problems",
+    ),
+    (
+      "add_comment",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "comments",
+    ),
+    (
+      "set_thread_state",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "comments",
+    ),
+    (
+      "attach_resource",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "comments",
+    ),
+    (
+      "convert_notes_log",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "comments",
+    ),
+    (
+      "create_workspace",
+      WorkspaceMutation,
+      ProjectScoped,
+      ExternalOnly,
+      "workspaces",
+    ),
+    (
+      "rename_workspace",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "workspaces",
+    ),
+    (
+      "reset_workspace",
+      DestructiveMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "delete_workspace",
+      DestructiveMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "list_diagnostics",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "diagnostics",
+    ),
+    (
+      "list_activity",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "activity",
+    ),
+    ("stop_instance", AdminOrControl, InstanceScoped, InternalRpcOnly, "server"),
+    (
+      "instance_launch_link",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "server",
+    ),
+    ("get_ui_config", AdminOrControl, InstanceScoped, InternalRpcOnly, "config"),
+    (
+      "save_ui_config",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "config",
+    ),
+    (
+      "list_config_files",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "config",
+    ),
+    (
+      "save_config_file",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "config",
+    ),
+    ("list_agent_providers", ReadOnly, InstanceScoped, ExternalOnly, "agents"),
+    ("list_agent_actions", ReadOnly, InstanceScoped, ExternalOnly, "agents"),
+    ("list_agent_sessions", ReadOnly, InstanceScoped, ExternalOnly, "agents"),
+    ("read_agent_session", ReadOnly, InstanceScoped, ExternalOnly, "agents"),
+    (
+      "start_agent_session",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "agents",
+    ),
+    (
+      "send_agent_turn",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "agents",
+    ),
+    (
+      "cancel_agent_session",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "agents",
+    ),
+    (
+      "apply_agent_proposal",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "agents",
+    ),
+    ("stop_app", AdminOrControl, InstanceScoped, InternalRpcOnly, "server"),
+  ]
+  assert_eq(@app.tool_registry.length(), expected.length())
+  let mut exposed_count = 0
+  let mut hosted_count = 0
+  for i = 0; i < expected.length(); i = i + 1 {
+    let spec = @app.tool_registry[i]
+    let (id, effect, scope, exposure, ns) = expected[i]
+    assert_eq(spec.id, id)
+    assert_eq(spec.effect, effect)
+    assert_eq(spec.scope, scope)
+    assert_eq(spec.exposure, exposure)
+    assert_eq(spec.namespace_name, ns)
+    if exposure != InternalRpcOnly {
+      exposed_count += 1
+      if exposure == HostedAndExternal {
+        hosted_count += 1
+      }
+      // Every exposed tool must emit an object root schema in both dialects and projections.
+      for
+        dialect in [
+          @app.JsonSchemaDialect::StandardJsonSchema,
+          @app.JsonSchemaDialect::StrictStructuredOutput,
+        ] {
+        for omit_ws in [false, true] {
+          let schema = spec.to_json_schema(
+            dialect~,
+            omit_bound_workspace=omit_ws,
+          )
+          guard schema is Object(obj) else {
+            fail("expected object schema for \{spec.id}")
+          }
+          assert_eq(obj.get("type"), Some(Json::string("object")))
+        }
+      }
+    }
+  }
+  assert_eq(exposed_count, 45)
+  assert_eq(hosted_count, 24)
+}
+
+///|
+test "tool wire DTOs round-trip losslessly and error status/exit tables hold" {
+  let list_req : @app.ToolListRequest = {
+    allow_writes: true,
+    namespace_filter: Some("products"),
+    tag: Some("read"),
+  }
+  let list_rt : @app.ToolListRequest = @json.from_json(list_req.to_json())
+  assert_eq(list_rt, list_req)
+  let list_default : @app.ToolListRequest = @json.from_json(Json::object({}))
+  assert_eq(list_default, {
+    allow_writes: false,
+    namespace_filter: None,
+    tag: None,
+  })
+  let desc_req : @app.ToolDescribeRequest = {
+    tool: "read_scorecard",
+    format: TypeScript,
+  }
+  let desc_rt : @app.ToolDescribeRequest = @json.from_json(desc_req.to_json())
+  assert_eq(desc_rt, desc_req)
+  let desc_default : @app.ToolDescribeRequest = @json.from_json(
+    Json::object({ "tool": Json::string("read_scorecard") }),
+  )
+  assert_eq(desc_default, { tool: "read_scorecard", format: JsonSchema, })
+  let ws : @app.WorkspaceRef = {
+    project: @app.ProjectId("urn:mc:proj:demo-12345678"),
+    workspace: @app.WorkspaceId("urn:mc:ws:demo-main-12345678"),
+  }
+  let call_req : @app.ToolCallRequest = {
+    tool: "read_document_text",
+    arguments: Json::object({ "path": Json::string("README.md") }),
+    allow_writes: false,
+    workspace: Some(ws),
+  }
+  let call_rt : @app.ToolCallRequest = @json.from_json(call_req.to_json())
+  assert_eq(call_rt, call_req)
+  let call_default : @app.ToolCallRequest = @json.from_json(
+    Json::object({ "tool": Json::string("app_info") }),
+  )
+  assert_eq(call_default, {
+    tool: "app_info",
+    arguments: Json::object({}),
+    allow_writes: false,
+    workspace: None,
+  })
+  let ok_reply = @app.ToolCallReply::Ok(
+    tool="app_info",
+    result=Json::object({ "version": Json::string("0.15.0") }),
+  )
+  let ok_rt : @app.ToolCallReply = @json.from_json(ok_reply.to_json())
+  assert_eq(ok_rt, ok_reply)
+  let err_reply = @app.ToolCallReply::Err(
+    tool="add_dictionary_concept",
+    error=@app.ToolError(
+      PolicyDenied,
+      "Writes are disabled.",
+      field=Some("allow_writes"),
+    ),
+  )
+  let err_rt : @app.ToolCallReply = @json.from_json(err_reply.to_json())
+  assert_eq(err_rt, err_reply)
+  assert_eq(@app.ToolErrorCode::UnknownTool.http_status(), 404)
+  assert_eq(@app.ToolErrorCode::ValidationError.http_status(), 400)
+  assert_eq(@app.ToolErrorCode::WorkspaceRequired.http_status(), 400)
+  assert_eq(@app.ToolErrorCode::PayloadTooLarge.http_status(), 413)
+  assert_eq(@app.ToolErrorCode::ToolNotExposed.http_status(), 422)
+  assert_eq(@app.ToolErrorCode::PolicyDenied.http_status(), 422)
+  assert_eq(@app.ToolErrorCode::WorkspaceMismatch.http_status(), 422)
+  assert_eq(@app.ToolErrorCode::Refusal.http_status(), 422)
+  assert_eq(@app.ToolErrorCode::InternalError.http_status(), 500)
+  assert_eq(@app.ToolErrorCode::ValidationError.cli_exit_code(), 2)
+  assert_eq(@app.ToolErrorCode::WorkspaceRequired.cli_exit_code(), 2)
+  assert_eq(@app.ToolErrorCode::PolicyDenied.cli_exit_code(), 1)
+}
+
+///|
+test "AgentMcpMode and HostedBridgeEnvelope JSON codecs round-trip cleanly" {
+  for
+    mode in [
+      @app.AgentMcpMode::Off,
+      @app.AgentMcpMode::Auto,
+      @app.AgentMcpMode::Required,
+    ] {
+    let rt : @app.AgentMcpMode = @json.from_json(mode.to_json())
+    assert_eq(rt, mode)
+    assert_eq(@app.AgentMcpMode::of_wire_name(mode.wire_name()), Some(mode))
+  }
+  assert_eq(@app.AgentMcpMode::default(), Auto)
+  assert_eq(@app.AgentMcpMode::of_wire_name("invalid"), None)
+
+  let calls_env : @app.HostedBridgeEnvelope = {
+    kind: ToolCalls,
+    calls: [
+      { tool: "list_workspace_dictionary", arguments_json: "{}", },
+      { tool: "read_scorecard", arguments_json: "{\"target\":\"Workspace\"}", },
+    ],
+    final_answer: None,
+    final_structured_json: None,
+  }
+  let calls_rt : @app.HostedBridgeEnvelope = @json.from_json(
+    calls_env.to_json(),
+  )
+  assert_eq(calls_rt, calls_env)
+
+  let final_env : @app.HostedBridgeEnvelope = {
+    kind: Final,
+    calls: [],
+    final_answer: Some("All checks passed."),
+    final_structured_json: Some("{\"summary\":\"ok\"}"),
+  }
+  let final_rt : @app.HostedBridgeEnvelope = @json.from_json(
+    final_env.to_json(),
+  )
+  assert_eq(final_rt, final_env)
+}

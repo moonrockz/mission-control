@@ -182,3 +182,57 @@ test "Codex classifier fails once on error followed by EOF/non-zero exit and sup
     s.expect(b2 is Some(_)).to_be_true()
   })
 }
+
+///|
+test "Codex build_args places --ignore-user-config --disable apps before resume and supports stdin (-)" {
+  let req = @core.TurnRequest(
+    turn_id=@core.TurnId("turn-2"),
+    context=@core.ContextPacket(
+      action_id=@core.ActionId::general(),
+      target=@core.Workspace(workspace_id="ws-1"),
+      prompt=@core.PromptText("bridge round 2"),
+      system_context="System context line",
+    ),
+    mutation_policy=ReadOnly,
+    working_dir=@core.WorkingDir("/repo"),
+    external_handle=Some(@core.ExternalSessionHandle("th-99")),
+    stdin_prompt=true,
+    isolate_ambient_mcp=true,
+  )
+  let args = @codex.build_args(req).iter().collect()
+  let idx_of = (needle : String) => {
+    for i = 0; i < args.length(); i = i + 1 {
+      if args[i] == needle {
+        return i
+      }
+    }
+    -1
+  }
+  let ignore_idx = idx_of("--ignore-user-config")
+  let disable_idx = idx_of("--disable")
+  let resume_idx = idx_of("resume")
+  assert_true(ignore_idx > 0 && ignore_idx < resume_idx)
+  assert_true(disable_idx > 0 && disable_idx < resume_idx)
+  assert_eq(args[disable_idx + 1], "apps")
+  assert_eq(args[args.length() - 1], "-")
+  assert_false(args.contains("--"))
+  assert_eq(
+    @codex.format_codex_prompt(req),
+    "System context line\n\nbridge round 2",
+  )
+
+  // Recorded real-CLI fixture: Codex root-object bridge envelope structured output.
+  let clf = @codex.CodexStreamClassifier(expect_structured_output=true)
+  let _ = clf.feed_line(
+    "{\"type\":\"thread.started\",\"thread_id\":\"th-bridge-1\"}",
+  )
+  let _ = clf.feed_line(
+    "{\"type\":\"item.completed\",\"item\":{\"id\":\"m1\",\"type\":\"agent_message\",\"text\":\"{\\\"kind\\\":\\\"final\\\",\\\"calls\\\":[],\\\"final_answer\\\":\\\"Done\\\",\\\"final_structured_json\\\":null}\"}}",
+  )
+  let _ = clf.feed_line(
+    "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":80,\"cached_input_tokens\":10,\"output_tokens\":15}}",
+  )
+  let outcome = clf.finish(exit_code=0)
+  assert_eq(outcome.status(), @core.Completed)
+  assert_true(outcome.structured_output() is Some(_))
+}

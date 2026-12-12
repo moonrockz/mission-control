@@ -217,6 +217,30 @@ impl @command.Launcher for WatchedLauncher with fn call(self, _, name, _) {
 }
 
 ///|
+impl @command.Launcher for WatchedLauncher with fn post_tool_json(
+  self,
+  _,
+  path,
+  _,
+) {
+  self.calls.push("post_tool_json \{path}")
+  raise no_launcher
+}
+
+///|
+impl @command.Launcher for WatchedLauncher with fn post_hosted_tool_json(
+  self,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, body))
+  self.calls.push("post_hosted_tool_json \{path}")
+  raise no_launcher
+}
+
+///|
 impl @command.Launcher for WatchedLauncher with fn stream_agent_session(
   self,
   _,

@@ -61,6 +61,8 @@ pub fn base_time_plan(FolderPath, BaseRef) -> Inquiry[Result[RunsBase, RunsUnava
 
 pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[Result[BranchBatch, RunsUnavailable]]
 
+pub fn build_hosted_bridge_schema(ReadOnlyArray[@app.ToolSpec], round~ : Int32) -> @json.Json
+
 pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
 
 pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
@@ -169,6 +171,8 @@ pub let default_workflow_label : String
 
 pub fn default_workspace_name(FolderPath) -> @app.WorkspaceName
 
+pub fn describe_tool_for_caller(ToolCallerSurface, @app.ToolDescribeRequest) -> Result[@app.ToolDescription, @app.ToolError]
+
 pub fn desktop_candidates(BaseFolder, @app.InstanceName, @mission-control-contracts.Channel, Map[String, String]) -> ReadOnlyArray[FolderPath]
 
 pub fn desktop_program(FolderPath) -> FolderPath
@@ -235,6 +239,10 @@ pub fn fold_profiles(ArrayView[@app.Profile?]) -> @app.Profiles
 
 pub fn fold_runs(RunsBase, RunCandidates, ArrayView[RunFact], GitHubReport, now~ : @app.UnixMillis) -> @app.ProjectRuns
 
+pub fn format_hosted_bridge_round_results(Int32, ReadOnlyArray[(String, Result[@json.Json, @app.ToolError])], max_total_bytes? : Int32) -> String
+
+pub fn format_hosted_tool_catalog_prompt(String, ReadOnlyArray[@app.ToolSpec], action_output_schema? : @json.Json?) -> String
+
 pub fn format_plan_merge_problems(@packs.RulePlan) -> Array[String]
 
 pub fn format_product_authoring_error(@product.ProductAuthoringError) -> String
@@ -254,6 +262,24 @@ pub fn gitignore_ignores_trash(String) -> Bool
 pub fn grade_to_wire(@scoring.Grade) -> @app.WireGrade
 
 pub fn has_active_ready_exit_gate(WorkspaceWorkflow) -> Bool
+
+pub fn hosted_allowed_mcp_tool_names(@app.AgentMutationPolicyDto) -> ReadOnlyArray[String]
+
+pub let hosted_bridge_max_calls_per_round : Int32
+
+pub let hosted_bridge_max_round_result_bytes : Int32
+
+pub let hosted_bridge_max_rounds : Int32
+
+pub fn hosted_max_effect_for_policy(@app.AgentMutationPolicyDto) -> @app.ToolEffect
+
+pub fn hosted_mcp_config_json(program~ : String, base_args~ : ReadOnlyArray[String], server_url~ : String, policy~ : @app.AgentMutationPolicyDto) -> @json.Json
+
+pub let hosted_mcp_server_name : String
+
+pub let hosted_mcp_token_env_var : String
+
+pub fn hosted_permitted_tools(@app.AgentMutationPolicyDto) -> ReadOnlyArray[@app.ToolSpec]
 
 pub fn index_okf_version(String) -> String?
 
@@ -281,11 +307,17 @@ pub let intrinsic_vocabulary_turtle : String
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
+pub fn is_mission_control_mcp_connected(ReadOnlyArray[(String, String)]) -> Bool
+
 pub fn is_physical_path_within_root(FolderPath, FolderPath) -> Bool
 
 pub fn is_skipped_folder(String) -> Bool
 
 pub fn is_term_audit_rule(@okf.RuleName) -> Bool
+
+pub fn is_tool_effect_permitted(ToolCallerSurface, @app.ToolSpec, Bool) -> Bool
+
+pub fn is_tool_exposed_to_caller(ToolCallerSurface, @app.ToolSpec) -> Bool
 
 pub fn is_valid_trash_ulid(String) -> Bool
 
@@ -310,6 +342,8 @@ pub let legacy_folder_limit : Int32
 pub fn lines_to_append(String, ArrayView[String]) -> Array[String]
 
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
+
+pub fn list_tools_for_caller(ToolCallerSurface, @app.ToolListRequest) -> @app.ToolListReply
 
 pub fn list_workspace_workflows(@app.WorkspaceId, WorkflowFiles) -> @app.WorkspaceWorkflows
 
@@ -356,6 +390,10 @@ pub let max_pool_size : Int32
 pub let max_product_authoring_file_bytes : Int32
 
 pub let max_product_trash_manifest_bytes : Int32
+
+pub let max_tool_body_bytes : Int32
+
+pub let max_tool_json_depth : Int32
 
 pub let max_workflow_pack_files : Int32
 
@@ -409,6 +447,8 @@ pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> Commi
 
 pub fn parse_committed_project_workflow_policy(ArrayView[(String, String)]) -> CommittedWorkflowPolicy
 
+pub fn parse_hosted_bridge_call_args(String) -> Result[@json.Json, @app.ToolError]
+
 pub fn parse_merged_pull_requests(String) -> ReadOnlyArray[MergedPullRequest] raise GhOutputError
 
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
@@ -430,6 +470,8 @@ pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_co
 pub fn planned_write_kind_to_wire(@intent.PlannedWriteKind) -> @app.WirePlannedWriteKind
 
 pub fn planned_write_to_wire(@intent.PlannedFileWrite) -> @app.WirePlannedFileWrite
+
+pub fn prepare_tool_call(ToolCallerSurface, @app.ToolCallRequest) -> Result[PreparedToolCall, @app.ToolError]
 
 pub fn preview_product_draft_against_loaded(LoadedWorkspaceProducts, @app.ProductSaveMode) -> @app.ProductDraftPreview
 
@@ -500,6 +542,8 @@ pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
 pub fn rule_severity_to_wire(@okf.Severity) -> @app.WireRuleSeverity
 
 pub fn same_relative_path(AuthoringRelPath, AuthoringRelPath, Platform) -> Bool
+
+pub fn schema_is_provider_strict_object(@json.Json) -> Bool
 
 pub fn scorecard_to_wire(target~ : @app.ScorecardTarget, card~ : @scoring.Scorecard, rubric~ : @scoring.Rubric, container? : @app.WireContainerSummary, problems? : ArrayView[String]) -> @app.ScorecardReply
 
@@ -1090,6 +1134,7 @@ pub(all) struct AgentProviderConfig {
   extra_args : ReadOnlyArray[String]
   env_passthrough : ReadOnlyArray[String]
   max_mutation_policy : @app.AgentMutationPolicyDto?
+  mcp_mode : @app.AgentMcpMode?
 }
 pub fn AgentProviderConfig::default() -> Self
 pub fn AgentProviderConfig::equal(Self, Self) -> Bool
@@ -1160,9 +1205,11 @@ pub(all) struct AgentsTrustedConfig {
   session_scope : AgentSessionScope
   default_provider : String?
   max_mutation_policy : @app.AgentMutationPolicyDto?
+  mcp_mode : @app.AgentMcpMode
   providers : ReadOnlyArray[(String, AgentProviderConfig)]
 }
 pub fn AgentsTrustedConfig::default() -> Self
+pub fn AgentsTrustedConfig::effective_mcp_mode(Self, String) -> @app.AgentMcpMode
 pub fn AgentsTrustedConfig::equal(Self, Self) -> Bool
 pub fn AgentsTrustedConfig::not_equal(Self, Self) -> Bool
 pub fn AgentsTrustedConfig::provider(Self, String) -> AgentProviderConfig
@@ -2114,6 +2161,7 @@ pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 type InstanceFolder
 pub fn InstanceFolder::base(Self) -> BaseFolder
 pub fn InstanceFolder::equal(Self, Self) -> Bool
+pub fn InstanceFolder::file(Self, String) -> String
 pub fn InstanceFolder::intent_sync_links(Self) -> String
 pub fn InstanceFolder::lock(Self) -> String
 pub fn InstanceFolder::log(Self) -> String
@@ -2599,6 +2647,15 @@ pub(all) struct PreferredTerm {
 pub fn PreferredTerm::equal(Self, Self) -> Bool
 pub fn PreferredTerm::not_equal(Self, Self) -> Bool
 pub fn PreferredTerm::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreparedToolCall {
+  command_name : String
+  wire_request : @json.Json
+}
+pub fn PreparedToolCall::equal(Self, Self) -> Bool
+pub fn PreparedToolCall::not_equal(Self, Self) -> Bool
+pub fn PreparedToolCall::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PresetSetting {
@@ -3214,6 +3271,15 @@ pub fn ToolCall::ToolCall(program~ : ToolName, args~ : ReadOnlyArray[String], cw
 pub fn ToolCall::equal(Self, Self) -> Bool
 pub fn ToolCall::not_equal(Self, Self) -> Bool
 pub fn ToolCall::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolCallerSurface {
+  ExternalCaller
+  HostedCaller(bound_workspace~ : @app.WorkspaceRef, max_effect~ : @app.ToolEffect)
+}
+pub fn ToolCallerSurface::equal(Self, Self) -> Bool
+pub fn ToolCallerSurface::not_equal(Self, Self) -> Bool
+pub fn ToolCallerSurface::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type ToolName

@@ -140,10 +140,16 @@ pub async fn probe_codex(
   if help_text.contains("--worktree") {
     supported.push(IsolatedWorktree)
   }
+  let supports_ambient_mcp_isolation = help_text.contains(
+      "--ignore-user-config",
+    ) &&
+    help_text.contains("--disable")
   Available(
     version~,
     executable=exe,
     supported_mutations=ReadOnlyArray::from_array(supported),
+    supports_isolated_mcp=false,
+    supports_ambient_mcp_isolation~,
   )
 }
 
@@ -154,6 +160,7 @@ pub struct CodexCliProvider {
   priv executable : @common.AbsoluteExecutable
   priv version : String
   priv supported_mutations : ReadOnlyArray[@core.MutationPolicy]
+  priv supports_ambient_mcp_isolation : Bool
   priv config : CodexProviderConfig
   priv env_vars : Map[String, String]
   priv platform : @common.HostPlatform
@@ -170,8 +177,22 @@ pub fn CodexCliProvider::CodexCliProvider(
 ) -> CodexCliProvider raise @common.ProviderLaunchError {
   @common.validate_extra_args(config.extra_args)
   match availability {
-    Available(version~, executable~, supported_mutations~) =>
-      { executable, version, supported_mutations, config, env_vars, platform, }
+    Available(
+      version~,
+      executable~,
+      supported_mutations~,
+      supports_ambient_mcp_isolation~,
+      ..
+    ) =>
+      {
+        executable,
+        version,
+        supported_mutations,
+        supports_ambient_mcp_isolation,
+        config,
+        env_vars,
+        platform,
+      }
     NotFound => raise @common.ProviderUnavailable("codex executable not found")
     Disabled => raise @common.ProviderUnavailable("codex provider is disabled")
     Unusable(reason~) => raise @common.ProviderUnavailable(reason)
@@ -340,8 +361,27 @@ pub async fn CodexCliProvider::run_turn_with_cancel(
       }
     None => None
   }
+  let effective_request = if self.supports_ambient_mcp_isolation &&
+    !request.isolate_ambient_mcp() {
+    @core.TurnRequest(
+      turn_id=request.turn_id(),
+      context=request.context(),
+      mutation_policy=request.mutation_policy(),
+      working_dir=request.working_dir(),
+      model=request.model(),
+      external_handle=request.external_handle(),
+      worktree_binding=request.worktree_binding(),
+      mcp_config_path=request.mcp_config_path(),
+      allowed_mcp_tools=request.allowed_mcp_tools(),
+      stdin_prompt=request.stdin_prompt(),
+      isolate_ambient_mcp=true,
+      extra_env=request.extra_env(),
+    )
+  } else {
+    request
+  }
   let base_args = @codex_dialect.build_args(
-    request,
+    effective_request,
     output_schema_path=schema_path_opt,
   ) catch {
     err => {
@@ -370,6 +410,14 @@ pub async fn CodexCliProvider::run_turn_with_cancel(
     self.config.env_passthrough,
     self.platform,
   )
+  for pair in request.extra_env() {
+    child_env[pair.0] = pair.1
+  }
+  let stdin_text : String? = if request.stdin_prompt() {
+    Some(@codex_dialect.format_codex_prompt(request))
+  } else {
+    None
+  }
   let clf = @codex_dialect.CodexStreamClassifier(
     base_workspace=Some(request.working_dir()),
     expect_structured_output=request.context().output_schema() is Some(_),
@@ -386,6 +434,7 @@ pub async fn CodexCliProvider::run_turn_with_cancel(
       }
     },
     grace_ms=self.config.grace_ms,
+    stdin_text~,
     cancel_signal?,
   )
   if schema_path_opt is Some(p) {

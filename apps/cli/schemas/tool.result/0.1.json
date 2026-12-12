@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/tool.result/0.1.json",
+  "title": "tool.result record, version 0.1",
+  "description": "Structured result returned by `mission-control tool call --format jsonl`. The object under the key \"tool.result\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "tool",
+    "result"
+  ],
+  "properties": {
+    "tool": {
+      "description": "Canonical tool identifier that was invoked.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "result": {
+      "description": "JSON result returned by the invoked tool command.",
+      "x-since": "0.1.0"
+    }
+  }
+}

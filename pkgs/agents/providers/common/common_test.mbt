@@ -251,7 +251,6 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
   @fs.write_file(
     script_path,
     @utf8.encode(
-      "#!/bin/sh\n" +
       "sh -c 'trap \"\" TERM; sleep 60' </dev/null >/dev/null 2>&1 &\n" +
       "HPID=$!\n" +
       "echo $HPID > \"\{helper_pid_file}\"\n" +
@@ -260,15 +259,15 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
       "while true; do sleep 1; done\n",
     ),
     create_mode=CreateOrTruncate,
-    permission=0o755,
+    permission=0o644,
   )
-  let exe = @common.AbsoluteExecutable(script_path, platform)
+  let exe = @common.AbsoluteExecutable("/bin/sh", platform)
   let ready_cond = @cond_var.Cond()
   let ready = Ref(false)
   let env : Map[String, String] = { "PATH": "/usr/bin:/bin" }
   let result = @common.run_streaming_cli(
     exe,
-    [],
+    [script_path],
     working_dir=@core.WorkingDir(root),
     env~,
     platform~,
@@ -284,6 +283,13 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
       @async.sleep(40)
     },
   )
+  let diag = match result {
+    Exited(exit_code~, stderr_summary~) =>
+      "Exited(\{exit_code}, \{stderr_summary})"
+    FramingFailed(stderr_summary~, ..) => "FramingFailed(\{stderr_summary})"
+    Cancelled(stderr_summary~) => "Cancelled(\{stderr_summary})"
+  }
+  assert_true(ready.val, msg="parent script never became ready: \{diag}")
   assert_true(result is Cancelled(..))
   // Give the init process time to collect the SIGKILLed helper, then assert it is gone!
   let helper = @testkit.ProcessId::read(helper_pid_file)
@@ -293,4 +299,38 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
     helper.kill()
   }
   @expect.expect(alive).to_be_false()
+}
+
+///|
+async test "run_streaming_cli pipes 36 KiB prompt payload over child stdin cleanly" {
+  let platform = @common.HostPlatform::current()
+  guard !(platform is Windows) else { return }
+  let root = @fs.tmpdir(prefix="mc-agents-stdin-pipe-")
+  defer (@async.protect_from_cancel(() => @fs.rmdir(root, recursive=true)) catch {
+    _ => ()
+  })
+  let script_path = "\{root}/echo_len.sh"
+  @fs.write_file(
+    script_path,
+    @utf8.encode(
+      "LEN=$(wc -c | tr -cd '0-9')\n" +
+      "printf '{\"stdin_bytes\":%s}\\n' \"${LEN:-0}\"\n",
+    ),
+    create_mode=CreateOrTruncate,
+    permission=0o644,
+  )
+  let payload = String::make(36_864, 'A')
+  let exe = @common.AbsoluteExecutable("/bin/sh", platform)
+  let lines : Array[String] = []
+  let res = @common.run_streaming_cli(
+    exe,
+    [script_path],
+    working_dir=@core.WorkingDir(root),
+    env={ "PATH": "/usr/bin:/bin" },
+    platform~,
+    stdin_text=Some(payload),
+    on_line=l => lines.push(l),
+  )
+  assert_eq(res, Exited(exit_code=0, stderr_summary=""))
+  assert_eq(lines, ["{\"stdin_bytes\":36864}"])
 }

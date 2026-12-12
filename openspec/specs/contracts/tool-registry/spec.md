@@ -1,0 +1,46 @@
+# contracts/tool-registry Specification
+
+## Purpose
+
+Provide one pure, transport-agnostic tool registry in the shared contracts module so every Mission Control contract command carries typed parameter schemas, a request adapter, effect classification, workspace scope, caller exposure policy, and Code-Mode-ready metadata across all four compilation targets.
+
+Running example: A caller inspects `read_scorecard` in the tool registry. Its metadata classifies it as `ReadOnly`, `WorkspaceScoped`, and `HostedAndExternal` under the `scorecard` namespace. Its `ParamSchema` emits a Draft 2020-12 JSON Schema, a strict structured-output JSON Schema, and a TypeScript declaration, while validating incoming JSON arguments in both directions against the command codec.
+
+## Requirements
+
+### Requirement: Complete command registration with three-axis classification
+The tool registry SHALL declare one `ToolSpec` for every command in the server command list in the same order, assigning each command a `ToolEffect` (`ReadOnly`, `WorkspaceMutation`, `DestructiveMutation`, or `AdminOrControl`), a `ToolScope` (`WorkspaceScoped`, `ProjectScoped`, or `InstanceScoped`), a fail-closed `ToolExposure` (`HostedAndExternal`, `ExternalOnly`, or `InternalRpcOnly`), a `namespace`, `tags`, a `ToolRequestAdapter`, an input `ParamSchema`, and an optional `output_schema`.
+
+#### Scenario: Every server command appears in the registry with complete metadata
+- **WHEN** a test compares the server command list with the canonical tool registry
+- **THEN** both lists have the exact same 55 command names in the same order, and every entry defines effect, scope, exposure, and namespace
+
+#### Scenario: Sensitive administrative, workflow, comment, and agent-control commands fail closed
+- **WHEN** a caller inspects exposure in the tool registry
+- **THEN** `stop_app`, `save_config_file`, `apply_agent_proposal`, `start_agent_session`, `reset_workspace`, `delete_workspace`, and `purge_product_trash` have exposure `InternalRpcOnly`, and `save_workspace_workflow`, `add_comment`, `set_thread_state`, `attach_resource`, and `convert_notes_log` have exposure `ExternalOnly`
+
+### Requirement: Direct contract-wire parameter schema and emitters
+The contracts SHALL provide an immutable `ParamSchema` model covering strings, integers, `Int64String` values, booleans, arrays, objects (whose optional fields accept both absence and `null`), constructor-wrapper tagged unions, and workspace context, and SHALL emit standard JSON Schema, strict structured-output JSON Schema, and TypeScript declarations with an object root (`"type": "object"`) for every exposed tool.
+
+#### Scenario: Tagged union emits constructor-wrapper JSON Schema
+- **WHEN** the standard JSON Schema emitter renders a `TaggedUnion` with unit case `Workspace` and payload case `Document(path)`
+- **THEN** the emitted schema accepts `"Workspace"` and `{"Document": {"path": "README.md"}}` and rejects unknown variant keys or extra properties
+
+#### Scenario: Hosted projection strips bound workspace context
+- **WHEN** the emitter projects a `WorkspaceScoped` tool schema for a session-bound hosted agent
+- **THEN** the emitted input schema omits the `workspace` context field while preserving all domain parameters
+
+#### Scenario: Bare-scalar command projects as an object root through its adapter
+- **WHEN** the emitter projects `list_workspaces` or `list_runs` for tool invocation
+- **THEN** the emitted root JSON Schema has `"type": "object"` with a required `"project"` string property and the command's adapter wraps and unwraps the scalar `ProjectId`
+
+### Requirement: Bidirectional parameter validation and wire parity
+WHEN a caller validates JSON arguments against a `ParamSchema`, the validator SHALL accept wrapped payloads serialized from valid contract requests (including `null` or omitted optional fields and `Int64String` values), SHALL reject missing required fields, wrong types, unknown union cases, or nesting depth above the limit with a field path, and every payload accepted by the validator SHALL decode via the command's `FromJson` codec after unwrapping.
+
+#### Scenario: Forward and reverse wire parity hold for all exposed tools
+- **WHEN** property laws validate wrapped `ToJson(req)` values and decode generated schema-valid payloads through `FromJson` after unwrapping for all 34 exposed tools
+- **THEN** both laws pass on all four compilation targets including `None`, `Some`, `Int64String`, and scalar-wrapped requests
+
+#### Scenario: Invalid or deeply nested payload fails with a field path
+- **WHEN** a caller passes a JSON argument missing a required field or exceeding maximum nesting depth
+- **THEN** validation fails with a structured `ValidationError` naming the invalid field path

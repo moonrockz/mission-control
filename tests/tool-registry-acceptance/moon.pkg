@@ -1,0 +1,25 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/aqueue",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/socket",
+  "moonbitlang/core/json",
+  "moonrockz/expect",
+  "moonrockz/mission-control-cli/command",
+  "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/settings",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moonspec/async" @moonspec,
+  "moonrockz/okf",
+  "moonrockz/okf/memory",
+} for "wbtest"
+
+// Native and wasm only: exercises a real running `@server.serve` loopback HTTP
+// listener and temporary workspace folders on disk.
+
+supported_targets = "native+wasm"
