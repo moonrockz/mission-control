@@ -78,13 +78,18 @@ extern "js" fn mount_review_example(
   #|       if (budget < 0) throw new Error("Preview is too large");
   #|       return s;
   #|     };
+  #|     // Match a whole import before considering an ordinary image URL.
+  #|     const cssUrl = /url\(\s*("[^"]*"|'[^']*'|[^\s"')]+)\s*\)/.source;
+  #|     const cssLinks = new RegExp(String.raw`@import\s+(?:${cssUrl}|("[^"]*"|'[^']*'))\s*;|${cssUrl}`, "gi");
   #|     const css = (text,from,depth=0) => {
   #|       if (depth>8 || /<\//.test(text)) return "";
   #|       bounded(text);
-  #|       return text.replace(/@import\s+["']([^"']+)["']\s*;|url\(\s*["']?([^"')]+)["']?\s*\)/gi, (_,sheet,img)=>{
-  #|         const file = get(from,sheet || img);
-  #|         if (sheet) return file?.media_type==="text/css" ? css(read(file),file.path,depth+1) : "";
-  #|         if (img.startsWith("#")) return _;
+  #|       return text.replace(cssLinks, (match,importUrl,quoted,img)=>{
+  #|         const ref = importUrl || quoted || img;
+  #|         const dest = /^["']/.test(ref) ? ref.slice(1,-1) : ref;
+  #|         const file = get(from,dest);
+  #|         if (!img) return file?.media_type==="text/css" ? css(read(file),file.path,depth+1) : "";
+  #|         if (dest.startsWith("#")) return match;
   #|         return 'url("'+bounded(uri(file))+'")';
   #|       });
   #|     };

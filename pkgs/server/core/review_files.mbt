@@ -140,7 +140,7 @@ fn collect_asset_links(text : StringView, links : Array[@okf.Link]) -> Unit {
   while !rest.is_empty() && links.length() < 257 {
     lexmatch rest {
       (
-        re"(?i:(?:src|href)[[:space:]]*=[[:space:]]*|url\([[:space:]]*|@import[[:space:]]+)",
+        re"(?i:(?:src|href)[[:space:]]*=[[:space:]]*|url\([[:space:]]*|@import[[:space:]]+(?:url\([[:space:]]*)?)",
         before=_,
         after=tail,
       ) => {

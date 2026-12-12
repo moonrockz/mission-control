@@ -135,6 +135,8 @@ async test "review files keep linked images and nested styles in one live change
     #|[Outside](%2e%2e/other/design.html)
     #|Inline code `[unrelated](unused.html)`
   let sheet = "openspec/changes/example/demo/styles/page.css"
+  let theme = "openspec/changes/example/demo/styles/theme.css"
+  let palette = "openspec/changes/example/demo/styles/colors.css"
   with_workspace_app(
     "review-files",
     async fn(root) {
@@ -148,7 +150,9 @@ async test "review files keep linked images and nested styles in one live change
           #|<link rel="stylesheet" href="styles/page.css"><img src='img.png'>
         ),
       )
-      write_below(root, sheet, "body { background: url('../img.png'); }")
+      write_below(root, sheet, "@import url(\"theme.css\");")
+      write_below(root, theme, "@import url( colors.css );")
+      write_below(root, palette, "body { background: url('../img.png'); }")
       write_below(root, "openspec/changes/example/demo/img.png", "sample")
     },
     async fn(app, ws, root) {
@@ -173,7 +177,7 @@ async test "review files keep linked images and nested styles in one live change
         fail("no packet snapshot")
       }
       assert_eq(review.snapshot, Some(manifest.snapshot))
-      assert_eq(manifest.files.length(), 3)
+      assert_eq(manifest.files.length(), 5)
       assert_true(manifest.files.iter().all(f => f.content is None))
       assert_eq(
         manifest.links.iter().filter(l => l.problem is Some(_)).count(),
@@ -183,7 +187,7 @@ async test "review files keep linked images and nested styles in one live change
         manifest.links
         .iter()
         .any(l => {
-          l.from_path == sheet &&
+          l.from_path == palette &&
           l.target == Some("openspec/changes/example/demo/img.png")
         }),
       )
@@ -202,7 +206,7 @@ async test "review files keep linked images and nested styles in one live change
       assert_true(stale)
       let refreshed = read(request)
       let pinned = { ..request, snapshot: Some(refreshed.snapshot), }
-      write_below(root, sheet, "body { color: blue; }")
+      write_below(root, palette, "body { color: blue; }")
       let refused = try {
         ignore(read(pinned))
         false

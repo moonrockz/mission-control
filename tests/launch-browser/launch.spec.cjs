@@ -1645,7 +1645,14 @@ test("HTML review restores either caller on a narrow screen and isolates the exa
       (doc === "design" ? "# Design of the queue" : "# Review queue") + "\n\n## Example\n\n[Open example](example.html)\n");
   }
   const examplePath = path.join(folder, "example.html");
+  const styles = path.join(folder, "styles");
+  fs.mkdirSync(styles);
+  fs.writeFileSync(path.join(styles, "main.css"), '@import url("theme.css");');
+  fs.writeFileSync(path.join(styles, "theme.css"), '@import url( type.css ); h1, p { color: rgb(31, 43, 57) }');
+  fs.writeFileSync(path.join(styles, "type.css"), '@import "spacing.css"; h1, p { font-size: 23px }');
+  fs.writeFileSync(path.join(styles, "spacing.css"), 'h1, p { letter-spacing: 2px }');
   fs.writeFileSync(examplePath, [
+    '<link rel="stylesheet" href="styles/main.css">',
     '<div id="app"><h1>Reading list</h1></div>',
     '<script>',
     'async function show() {',
@@ -1673,9 +1680,16 @@ test("HTML review restores either caller on a narrow screen and isolates the exa
   const start = example.getByRole("button", { name: "Start interactive preview" });
   await link.press("Enter");
   await expect(page.locator("#mc-example-back")).toBeFocused();
-  await expect(example.frameLocator("iframe").getByText("Reading list")).toBeVisible();
+  const expectTheme = async text => {
+    const content = example.frameLocator("iframe").getByText(text);
+    await expect(content).toBeVisible();
+    await expect(content).toHaveCSS("color", "rgb(31, 43, 57)");
+    await expect(content).toHaveCSS("font-size", "23px");
+    await expect(content).toHaveCSS("letter-spacing", "2px");
+  };
+  await expectTheme("Reading list");
   await start.press("Enter");
-  await expect(example.frameLocator("iframe").getByText("Local example")).toBeVisible();
+  await expectTheme("Local example");
   expect(external).toEqual([]);
   await page.locator("#mc-example-back").press("Enter");
   await expect(link).toBeFocused();
