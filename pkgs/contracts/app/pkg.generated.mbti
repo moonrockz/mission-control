@@ -16,6 +16,8 @@ pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, 
 
 pub let add_project : @proton_contract.Command[AddProject, AddedProject]
 
+pub let adopt_intent : @proton_contract.Command[AdoptIntentRequest, AdoptIntentReply]
+
 pub let agent_cli_wire_version : String
 
 pub let agent_session_event : @proton_contract.Event[AgentSessionEvent]
@@ -25,6 +27,8 @@ pub let app_info : @proton_contract.Command[@proton_contract.EmptyRequest, AppIn
 pub let app_stopping : @proton_contract.Event[Stopping]
 
 pub let apply_agent_proposal : @proton_contract.Command[ApplyAgentProposalRequest, ApplyAgentProposalReply]
+
+pub let apply_intent_reconcile : @proton_contract.Command[ApplyIntentReconcileRequest, ApplyIntentReconcileReply]
 
 pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComments]
 
@@ -61,6 +65,8 @@ pub let idle_after_millis : Int64
 pub let inspect_effective_workflow : @proton_contract.Command[InspectWorkflowRequest, EffectiveWorkflowReply]
 
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
+
+pub let intent_sync_status : @proton_contract.Command[IntentSyncStatusRequest, IntentSyncStatusReply]
 
 pub fn is_valid_iso_date(String) -> Bool
 
@@ -102,6 +108,8 @@ pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, Workspac
 
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 
+pub let materialize_intent : @proton_contract.Command[MaterializeIntentRequest, MaterializeIntentReply]
+
 pub let max_diagnostic_name_chars : Int32
 
 pub let max_problem_message_bytes : Int32
@@ -123,6 +131,8 @@ pub let off_plan_requirement_lines : Int32
 pub let open_project : @proton_contract.Command[ProjectId, Project]
 
 pub let open_workspace : @proton_contract.Command[WorkspaceRef, Workspace]
+
+pub let plan_intent_reconcile : @proton_contract.Command[PlanIntentReconcileRequest, IntentReconcileDraftReply]
 
 pub let problem_message_cut_mark : String
 
@@ -654,6 +664,7 @@ pub fn AdapterId::op_le(Self, Self) -> Bool
 pub fn AdapterId::op_lt(Self, Self) -> Bool
 pub fn AdapterId::openspec() -> Self
 pub fn AdapterId::output(Self, &Logger) -> Unit
+pub fn AdapterId::superpowers() -> Self
 pub fn AdapterId::to_json(Self) -> @json.Json
 pub fn AdapterId::to_repr(Self) -> @debug.Repr
 pub fn AdapterId::to_string(Self) -> String
@@ -738,6 +749,45 @@ pub fn Addition::to_json(Self) -> @json.Json
 pub fn Addition::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Addition
 pub impl @json.ToJson for Addition
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdoptIntentReply {
+  Planned(link~ : WireSyncLink, writes~ : ReadOnlyArray[WirePlannedFileWrite], expected_tokens~ : ReadOnlyArray[WireExpectedFileToken])
+  Adopted(link~ : WireSyncLink, written_files~ : ReadOnlyArray[String])
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  AlreadyLinked(existing~ : String, reason~ : String)
+  TargetAlreadyExists(path~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  StaleInput(path~ : String, reason~ : String)
+  PartialSyncFailure(WirePartialSyncFailure)
+  Failed(reason~ : String)
+}
+pub fn AdoptIntentReply::equal(Self, Self) -> Bool
+pub fn AdoptIntentReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AdoptIntentReply::not_equal(Self, Self) -> Bool
+pub fn AdoptIntentReply::to_json(Self) -> @json.Json
+pub fn AdoptIntentReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AdoptIntentReply
+pub impl @json.ToJson for AdoptIntentReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdoptIntentRequest {
+  workspace : WorkspaceRef
+  framework_path : String
+  bundle : String
+  framework : AdapterId?
+  source_workspace : WorkspaceRef?
+  intent_id : String?
+  dry_run : Bool
+}
+pub fn AdoptIntentRequest::equal(Self, Self) -> Bool
+pub fn AdoptIntentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AdoptIntentRequest::not_equal(Self, Self) -> Bool
+pub fn AdoptIntentRequest::to_json(Self) -> @json.Json
+pub fn AdoptIntentRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AdoptIntentRequest
+pub impl @json.ToJson for AdoptIntentRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AgentActionDescriptorDto {
@@ -1237,6 +1287,46 @@ pub fn ApplyAgentProposalRequest::to_json(Self) -> @json.Json
 pub fn ApplyAgentProposalRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ApplyAgentProposalRequest
 pub impl @json.ToJson for ApplyAgentProposalRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ApplyIntentReconcileReply {
+  Applied(link~ : WireSyncLink, written_files~ : ReadOnlyArray[String], draft_digest~ : String)
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  ApprovalRequired(reason~ : String)
+  UnresolvedConflicts(conflicts~ : ReadOnlyArray[WireSyncConflict], reason~ : String)
+  StaleInput(path~ : String, expected_digest~ : String?, current_digest~ : String?, reason~ : String)
+  DraftDigestMismatch(expected_digest~ : String, actual_digest~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  PartialSyncFailure(WirePartialSyncFailure)
+  Failed(reason~ : String)
+}
+pub fn ApplyIntentReconcileReply::equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ApplyIntentReconcileReply::not_equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileReply::to_json(Self) -> @json.Json
+pub fn ApplyIntentReconcileReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ApplyIntentReconcileReply
+pub impl @json.ToJson for ApplyIntentReconcileReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ApplyIntentReconcileRequest {
+  workspace : WorkspaceRef
+  product_intent : String
+  approved : Bool
+  draft_digest : String
+  expected_product_digest : String?
+  expected_framework_digest : String?
+  expected_tokens : ReadOnlyArray[WireExpectedFileToken]
+  resolutions : ReadOnlyArray[WireConflictDecision]
+}
+pub fn ApplyIntentReconcileRequest::equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ApplyIntentReconcileRequest::not_equal(Self, Self) -> Bool
+pub fn ApplyIntentReconcileRequest::to_json(Self) -> @json.Json
+pub fn ApplyIntentReconcileRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ApplyIntentReconcileRequest
+pub impl @json.ToJson for ApplyIntentReconcileRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct AttachResource {
@@ -2103,6 +2193,49 @@ pub fn InstanceRuntimeState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InstanceRuntimeState
 pub impl @json.ToJson for InstanceRuntimeState
 
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentReconcileDraftReply {
+  Draft(link~ : WireSyncLink, drift~ : WireDriftState, draft_digest~ : String, current_product_fingerprint~ : String?, current_framework_fingerprint~ : String?, product_exact_digest~ : String?, framework_exact_digest~ : String?, conflicts~ : ReadOnlyArray[WireSyncConflict], resolutions~ : ReadOnlyArray[WireConflictDecision], writes~ : ReadOnlyArray[WirePlannedFileWrite], expected_tokens~ : ReadOnlyArray[WireExpectedFileToken], approval_required~ : Bool)
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  Failed(reason~ : String)
+}
+pub fn IntentReconcileDraftReply::equal(Self, Self) -> Bool
+pub fn IntentReconcileDraftReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntentReconcileDraftReply::not_equal(Self, Self) -> Bool
+pub fn IntentReconcileDraftReply::to_json(Self) -> @json.Json
+pub fn IntentReconcileDraftReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for IntentReconcileDraftReply
+pub impl @json.ToJson for IntentReconcileDraftReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IntentSyncStatusReply {
+  Status(workspace~ : WorkspaceId, items~ : ReadOnlyArray[WireSyncStatusItem])
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  Unavailable(reason~ : String)
+}
+pub fn IntentSyncStatusReply::equal(Self, Self) -> Bool
+pub fn IntentSyncStatusReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntentSyncStatusReply::not_equal(Self, Self) -> Bool
+pub fn IntentSyncStatusReply::to_json(Self) -> @json.Json
+pub fn IntentSyncStatusReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for IntentSyncStatusReply
+pub impl @json.ToJson for IntentSyncStatusReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncStatusRequest {
+  workspace : WorkspaceRef
+  item : String?
+}
+pub fn IntentSyncStatusRequest::equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntentSyncStatusRequest::not_equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRequest::to_json(Self) -> @json.Json
+pub fn IntentSyncStatusRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for IntentSyncStatusRequest
+pub impl @json.ToJson for IntentSyncStatusRequest
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct LaunchInstanceLinkRequest {
   instance : InstanceName
@@ -2207,6 +2340,47 @@ pub fn ListConfigFilesRequest::to_json(Self) -> @json.Json
 pub fn ListConfigFilesRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ListConfigFilesRequest
 pub impl @json.ToJson for ListConfigFilesRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaterializeIntentReply {
+  Planned(link~ : WireSyncLink, writes~ : ReadOnlyArray[WirePlannedFileWrite], expected_tokens~ : ReadOnlyArray[WireExpectedFileToken])
+  Materialized(link~ : WireSyncLink, written_files~ : ReadOnlyArray[String])
+  UnauthorizedWorkspace(workspace~ : String, permission~ : String, reason~ : String)
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+  NotReady(reason~ : String)
+  AlreadyLinked(existing~ : String, reason~ : String)
+  TargetAlreadyExists(path~ : String, reason~ : String)
+  PathEscapesWorkspace(path~ : String, reason~ : String)
+  StaleInput(path~ : String, reason~ : String)
+  PartialSyncFailure(WirePartialSyncFailure)
+  Failed(reason~ : String)
+}
+pub fn MaterializeIntentReply::equal(Self, Self) -> Bool
+pub fn MaterializeIntentReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MaterializeIntentReply::not_equal(Self, Self) -> Bool
+pub fn MaterializeIntentReply::to_json(Self) -> @json.Json
+pub fn MaterializeIntentReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MaterializeIntentReply
+pub impl @json.ToJson for MaterializeIntentReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterializeIntentRequest {
+  workspace : WorkspaceRef
+  product_intent : String
+  framework : AdapterId
+  slug : String
+  target_workspace : WorkspaceRef?
+  capability : String?
+  date : String?
+  dry_run : Bool
+}
+pub fn MaterializeIntentRequest::equal(Self, Self) -> Bool
+pub fn MaterializeIntentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MaterializeIntentRequest::not_equal(Self, Self) -> Bool
+pub fn MaterializeIntentRequest::to_json(Self) -> @json.Json
+pub fn MaterializeIntentRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MaterializeIntentRequest
+pub impl @json.ToJson for MaterializeIntentRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Merge {
@@ -2408,6 +2582,20 @@ pub fn PartialPanelDockConfig::to_json(Self) -> @json.Json
 pub fn PartialPanelDockConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PartialPanelDockConfig
 pub impl @json.ToJson for PartialPanelDockConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanIntentReconcileRequest {
+  workspace : WorkspaceRef
+  product_intent : String
+  resolutions : ReadOnlyArray[WireConflictDecision]
+}
+pub fn PlanIntentReconcileRequest::equal(Self, Self) -> Bool
+pub fn PlanIntentReconcileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanIntentReconcileRequest::not_equal(Self, Self) -> Bool
+pub fn PlanIntentReconcileRequest::to_json(Self) -> @json.Json
+pub fn PlanIntentReconcileRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanIntentReconcileRequest
+pub impl @json.ToJson for PlanIntentReconcileRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Position {
@@ -3976,6 +4164,31 @@ pub fn WireCompleteness::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireCompleteness
 pub impl @json.ToJson for WireCompleteness
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireConflictDecision {
+  section : WireSyncConflictKind
+  resolution : WireConflictResolution
+}
+pub fn WireConflictDecision::equal(Self, Self) -> Bool
+pub fn WireConflictDecision::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireConflictDecision::not_equal(Self, Self) -> Bool
+pub fn WireConflictDecision::to_json(Self) -> @json.Json
+pub fn WireConflictDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireConflictResolution {
+  KeepProductScope
+  KeepFramework
+  ManualMergedDraft(String)
+}
+pub fn WireConflictResolution::equal(Self, Self) -> Bool
+pub fn WireConflictResolution::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireConflictResolution::not_equal(Self, Self) -> Bool
+pub fn WireConflictResolution::to_json(Self) -> @json.Json
+pub fn WireConflictResolution::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireConflictResolution
+pub impl @json.ToJson for WireConflictResolution
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WireContainerSummary {
   item_id : String
@@ -4124,6 +4337,26 @@ pub impl @json.FromJson for WireDocumentScorecard
 pub impl @json.ToJson for WireDocumentScorecard
 
 #derive(Eq, @debug.Debug)
+pub(all) enum WireDriftState {
+  InSync
+  ProductChanged
+  FrameworkChanged
+  BothChanged
+  MissingProduct
+  MissingFramework
+  PeerWorkspaceUnavailable(uri~ : String, reason~ : String)
+}
+pub fn WireDriftState::equal(Self, Self) -> Bool
+pub fn WireDriftState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDriftState::is_drifted_or_degraded(Self) -> Bool
+pub fn WireDriftState::label(Self) -> String
+pub fn WireDriftState::not_equal(Self, Self) -> Bool
+pub fn WireDriftState::to_json(Self) -> @json.Json
+pub fn WireDriftState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDriftState
+pub impl @json.ToJson for WireDriftState
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireEffectiveFloor {
   value : WireScoreFloor
   overridable : Bool
@@ -4157,6 +4390,20 @@ pub fn WireEffectiveWorkflow::to_json(Self) -> @json.Json
 pub fn WireEffectiveWorkflow::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireEffectiveWorkflow
 pub impl @json.ToJson for WireEffectiveWorkflow
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireExpectedFileToken {
+  workspace_role : WireSyncWorkspaceRole
+  path : String
+  expected_digest : String?
+}
+pub fn WireExpectedFileToken::equal(Self, Self) -> Bool
+pub fn WireExpectedFileToken::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireExpectedFileToken::not_equal(Self, Self) -> Bool
+pub fn WireExpectedFileToken::to_json(Self) -> @json.Json
+pub fn WireExpectedFileToken::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireExpectedFileToken
+pub impl @json.ToJson for WireExpectedFileToken
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireFact {
@@ -4763,6 +5010,35 @@ pub impl @json.FromJson for WirePartKind
 pub impl @json.ToJson for WirePartKind
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WirePartialSyncFailure {
+  succeeded_files : ReadOnlyArray[String]
+  rolled_back_files : ReadOnlyArray[String]
+  remaining_files : ReadOnlyArray[String]
+  reason : String
+  recovery_action : String
+}
+pub fn WirePartialSyncFailure::equal(Self, Self) -> Bool
+pub fn WirePartialSyncFailure::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePartialSyncFailure::not_equal(Self, Self) -> Bool
+pub fn WirePartialSyncFailure::to_json(Self) -> @json.Json
+pub fn WirePartialSyncFailure::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePartialSyncFailure
+pub impl @json.ToJson for WirePartialSyncFailure
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WirePlannedFileWrite {
+  workspace_role : WireSyncWorkspaceRole
+  path : String
+  write_kind : WirePlannedWriteKind
+  content : String
+}
+pub fn WirePlannedFileWrite::equal(Self, Self) -> Bool
+pub fn WirePlannedFileWrite::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePlannedFileWrite::not_equal(Self, Self) -> Bool
+pub fn WirePlannedFileWrite::to_json(Self) -> @json.Json
+pub fn WirePlannedFileWrite::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WirePlannedRule {
   name : String
   description : String?
@@ -4790,6 +5066,19 @@ pub fn WirePlannedRule::to_json(Self) -> @json.Json
 pub fn WirePlannedRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePlannedRule
 pub impl @json.ToJson for WirePlannedRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WirePlannedWriteKind {
+  CreateFile
+  UpdateFile
+}
+pub fn WirePlannedWriteKind::equal(Self, Self) -> Bool
+pub fn WirePlannedWriteKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePlannedWriteKind::not_equal(Self, Self) -> Bool
+pub fn WirePlannedWriteKind::to_json(Self) -> @json.Json
+pub fn WirePlannedWriteKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePlannedWriteKind
+pub impl @json.ToJson for WirePlannedWriteKind
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePolicy {
@@ -5412,6 +5701,83 @@ pub fn WireSubject::to_json(Self) -> @json.Json
 pub fn WireSubject::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireSubject
 pub impl @json.ToJson for WireSubject
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireSyncConflict {
+  section : WireSyncConflictKind
+  summary : String
+  product_excerpt : String
+  framework_excerpt : String
+}
+pub fn WireSyncConflict::equal(Self, Self) -> Bool
+pub fn WireSyncConflict::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncConflict::not_equal(Self, Self) -> Bool
+pub fn WireSyncConflict::to_json(Self) -> @json.Json
+pub fn WireSyncConflict::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireSyncConflictKind {
+  Purpose
+  Scope
+  Requirements
+}
+pub fn WireSyncConflictKind::equal(Self, Self) -> Bool
+pub fn WireSyncConflictKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncConflictKind::not_equal(Self, Self) -> Bool
+pub fn WireSyncConflictKind::to_json(Self) -> @json.Json
+pub fn WireSyncConflictKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSyncConflictKind
+pub impl @json.ToJson for WireSyncConflictKind
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WireSyncLink {
+  product_urn : String
+  intent_id : String
+  product_path : String
+  portable_uri : String
+  framework : AdapterId
+  target_workspace : String
+  origin_path : String
+  product_fingerprint : String
+  framework_fingerprint : String
+}
+pub fn WireSyncLink::equal(Self, Self) -> Bool
+pub fn WireSyncLink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncLink::not_equal(Self, Self) -> Bool
+pub fn WireSyncLink::to_json(Self) -> @json.Json
+pub fn WireSyncLink::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireSyncStatusItem {
+  link : WireSyncLink
+  drift : WireDriftState
+  current_product_fingerprint : String?
+  current_framework_fingerprint : String?
+  product_exact_digest : String?
+  framework_exact_digest : String?
+  relocated_product_path : String?
+  relocation_candidate : String?
+}
+pub fn WireSyncStatusItem::equal(Self, Self) -> Bool
+pub fn WireSyncStatusItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncStatusItem::not_equal(Self, Self) -> Bool
+pub fn WireSyncStatusItem::to_json(Self) -> @json.Json
+pub fn WireSyncStatusItem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSyncStatusItem
+pub impl @json.ToJson for WireSyncStatusItem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireSyncWorkspaceRole {
+  ProductWorkspace
+  FrameworkWorkspace
+}
+pub fn WireSyncWorkspaceRole::equal(Self, Self) -> Bool
+pub fn WireSyncWorkspaceRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSyncWorkspaceRole::not_equal(Self, Self) -> Bool
+pub fn WireSyncWorkspaceRole::to_json(Self) -> @json.Json
+pub fn WireSyncWorkspaceRole::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSyncWorkspaceRole
+pub impl @json.ToJson for WireSyncWorkspaceRole
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WireTaskItem {

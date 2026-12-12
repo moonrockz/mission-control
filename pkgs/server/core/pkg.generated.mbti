@@ -32,6 +32,8 @@ pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTa
 
 pub fn artifact_kind_labels(@app.WorkspaceDictionary) -> (@workflows.ArtifactKind) -> String
 
+pub fn artifact_kind_of_document_type(String) -> @workflows.ArtifactKind?
+
 pub fn assemble_run_facts(@app.RevisionId, BranchBatch, ArrayView[FinalFact]) -> Array[RunFact]
 
 pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.WorkspaceIntent, replaced_by? : Map[String, ReadOnlyArray[String]]) -> ReadOnlyArray[@app.WireTermAuditFinding]
@@ -58,6 +60,8 @@ pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.Wi
 
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
 
+pub fn bundle_document_artifact_facts(@okf.Bundle, String, work_item~ : @rdf.Iri, intent_id~ : String, subject_iri~ : (String) -> @rdf.Iri, observed~ : @okf.Instant) -> Array[@workflows.ArtifactFact]
+
 pub fn bundle_location_key(String) -> String
 
 pub fn bundle_uses_openspec_profile(String, @okf.Bundle) -> Bool
@@ -74,6 +78,8 @@ pub fn classifier_limits_key(@packs.RegoClassifierLimits) -> String
 
 pub fn code_point_compare(String, String) -> Int32
 
+pub fn combined_framework_exact_digest(ArrayView[(@intent.DocumentPath, @intent.ExactByteDigest)]) -> @intent.ExactByteDigest?
+
 pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]
 
 pub let committed_project_config_files : ReadOnlyArray[String]
@@ -83,6 +89,18 @@ pub fn compose_workspace_sources(@app.WorkspaceId, FolderPath, SourceAdapters, M
 pub fn configuration_problems_of(MountConfigResult, ReadOnlyArray[@app.SourceProblem], FolderPath) -> ReadOnlyArray[ConfigurationProblem]
 
 pub fn configuration_subject(ConfigLayer, @app.ConfigOrigin, FolderPath) -> @app.WireFindingSubject
+
+pub fn conflict_decision_from_wire(@app.WireConflictDecision) -> @intent.ConflictDecision
+
+pub fn conflict_decision_to_wire(@intent.ConflictDecision) -> @app.WireConflictDecision
+
+pub fn conflict_resolution_from_wire(@app.WireConflictResolution) -> @intent.ConflictResolution
+
+pub fn conflict_resolution_to_wire(@intent.ConflictResolution) -> @app.WireConflictResolution
+
+pub fn conflict_section_from_wire(@app.WireSyncConflictKind) -> @intent.ConflictSection
+
+pub fn conflict_section_to_wire(@intent.ConflictSection) -> @app.WireSyncConflictKind
 
 pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
 
@@ -142,13 +160,21 @@ pub fn diff_checkout_manifests(Map[String, String], Map[String, String], origin?
 
 pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDiscoveryStrategies, DiscoveryPlan) -> Inquiry[(ReadOnlyArray[DomainBundleSource], ReadOnlyArray[@app.SourceProblem])]
 
+pub fn drift_state_to_wire(@intent.DriftState) -> @app.WireDriftState
+
 pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @app.AgentMutationPolicyDto?, @app.AgentMutationPolicyDto?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 
 pub fn encode_frame(Bytes, FrameByteLimit) -> Bytes raise WorkerFrameError
 
+pub fn evaluate_ready_exit_gate(WorkspaceWorkflow, work_item~ : @rdf.Iri, facts~ : ArrayView[@workflows.ArtifactFact], time~ : @okf.Instant) -> ReadyGateCheck
+
+pub fn evaluate_ready_exit_gate_for_bundle(WorkspaceWorkflow, @okf.Bundle?, String, @intent.ProductUrn, @intent.IntentKey, ArrayView[@app.WireIntentItem], observed~ : @okf.Instant) -> ReadyGateCheck
+
 pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.WorkspaceDictionary, WorkspaceWorkflow, docs? : ArrayView[(String, String)], settings? : @packs.KbSettings, loaded_root_sources? : Map[String, @packs.RuleSource], config_failure? : (String, String), lexicon? : @ears.Lexicon, initial_notes? : Array[String], inject_error? : (String) -> @scoring.ScoringError?, problem_sources? : ProblemSources) -> WorkspaceScorecards raise @scoring.ScoringError
 
 pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : WorkspaceWorkflow, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?, problem_sources? : ProblemSources) -> WorkspaceScorecards raise @scoring.ScoringError
+
+pub fn expected_token_to_wire(@intent.ExpectedFileToken) -> @app.WireExpectedFileToken
 
 pub fn extension_absent_file_reason(String) -> String
 
@@ -163,6 +189,8 @@ pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? 
 pub fn extract_frames(Bytes, FrameByteLimit) -> (ReadOnlyArray[Bytes], Bytes) raise WorkerFrameError
 
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
+
+pub fn extract_superpowers_tasks(Array[String]) -> Array[@intent.TaskItem]
 
 pub fn final_facts_plan(FolderPath, @app.RevisionId, BranchBatch) -> Array[Inquiry[Result[FinalFact, RunsUnavailable]]]
 
@@ -192,13 +220,15 @@ pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquir
 
 pub fn grade_to_wire(@scoring.Grade) -> @app.WireGrade
 
+pub fn has_active_ready_exit_gate(WorkspaceWorkflow) -> Bool
+
 pub fn index_okf_version(String) -> String?
 
 pub fn inspect_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[@app.WorkspaceDictionary]
 
 pub fn inspect_workspace_effective_workflow(@app.WorkspaceId, @app.WireWorkflowName?, WorkflowFiles) -> @app.EffectiveWorkflowReply
 
-pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter]) -> Inquiry[@app.WorkspaceIntent]
+pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter], superpowers_options? : SuperpowersAdapterOptions) -> Inquiry[@app.WorkspaceIntent]
 
 pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
 
@@ -330,6 +360,10 @@ pub fn plan_dictionary_format(LoadedDictionary, ReadOnlyArray[DictionaryFilePath
 
 pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_count~ : Int32, findings~ : ReadOnlyArray[@app.WireRuleFinding]) -> @app.WirePlannedRule
 
+pub fn planned_write_kind_to_wire(@intent.PlannedWriteKind) -> @app.WirePlannedWriteKind
+
+pub fn planned_write_to_wire(@intent.PlannedFileWrite) -> @app.WirePlannedFileWrite
+
 pub fn priority_for_op(WorkerOp, is_document_scorecard? : Bool) -> CallPriority
 
 pub fn problems_of(workspace~ : @app.WorkspaceId, inputs~ : ProblemInputs) -> @app.WorkspaceProblems
@@ -347,6 +381,8 @@ pub let racy_clean_window_ms : Int64
 pub fn raw_byte_fingerprint(Bytes) -> String
 
 pub fn read_audit_files(ReadOnlyArray[AuditFile]) -> Inquiry[AuditDocuments]
+
+pub fn ready_gate_required_kinds(WorkspaceWorkflow) -> Array[@workflows.ArtifactKind]
 
 pub let recent_merge_window_millis : Int64
 
@@ -404,6 +440,8 @@ pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
 
 pub fn slot_for_workspace(@app.WorkspaceId, PoolSize) -> Int32
 
+pub fn sorted_workspace_lock_keys(ArrayView[String]) -> Array[String]
+
 pub fn source_id_bundle(@app.WorkspaceId, @app.BundleContainer, @app.BundleLocation, @app.SourceName) -> @app.SourceId
 
 pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app.InTreeLocation) -> @app.SourceId
@@ -411,6 +449,12 @@ pub fn source_id_in_tree(@app.WorkspaceId, @app.AdapterId, @app.SourceName, @app
 pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app.SourceName) -> @app.SourceId
 
 pub fn step_change_to_wire(@packs.StepChange) -> @app.WireStepChange
+
+pub fn sync_adapter_for(@intent.AdapterId, platform? : Platform, superpowers_options? : SuperpowersAdapterOptions) -> &@intent.IntentSyncAdapter raise @intent.IntentSyncError
+
+pub fn sync_conflict_to_wire(@intent.SyncConflict) -> @app.WireSyncConflict
+
+pub fn sync_link_to_wire(@intent.SyncLink) -> @app.WireSyncLink
 
 pub let system_configuration_label : String
 
@@ -427,6 +471,8 @@ pub fn upsert_ui_panels_toml(String, @app.PanelDockConfig) -> String
 pub let user_configuration_label : String
 
 pub fn validate_config_file_content(FolderPath, String) -> Unit raise ConfigFileSyntaxError
+
+pub fn validate_sync_slug(String, Platform) -> String raise @intent.IntentSyncError
 
 pub fn validate_workspace_workflows(@app.WorkspaceId, WorkflowFiles) -> @app.WorkflowValidationReply
 
@@ -465,6 +511,8 @@ pub let workspace_container_label : String
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
 pub fn workspace_relative_path(String, FolderPath) -> String?
+
+pub fn workspace_role_to_wire(@intent.SyncWorkspaceRole) -> @app.WireSyncWorkspaceRole
 
 pub let workspace_root_label : String
 
@@ -770,6 +818,16 @@ pub(all) suberror ServerRecordError {
 pub fn ServerRecordError::equal(Self, Self) -> Bool
 pub fn ServerRecordError::not_equal(Self, Self) -> Bool
 pub fn ServerRecordError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SyncLinkIndexError {
+  LinkIndexUnreadable(path~ : String, reason~ : String)
+  LinkIndexCorrupt(path~ : String, line~ : Int32, reason~ : String)
+}
+pub fn SyncLinkIndexError::equal(Self, Self) -> Bool
+pub fn SyncLinkIndexError::message(Self) -> String
+pub fn SyncLinkIndexError::not_equal(Self, Self) -> Bool
+pub fn SyncLinkIndexError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror TimestampError {
@@ -1906,6 +1964,17 @@ pub fn HostEnv::equal(Self, Self) -> Bool
 pub fn HostEnv::not_equal(Self, Self) -> Bool
 pub fn HostEnv::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub struct IndexedSyncLink {
+  // private fields
+}
+pub fn IndexedSyncLink::IndexedSyncLink(product_workspace~ : @intent.WorkspaceKey, link~ : @intent.SyncLink) -> Self
+pub fn IndexedSyncLink::equal(Self, Self) -> Bool
+pub fn IndexedSyncLink::link(Self) -> @intent.SyncLink
+pub fn IndexedSyncLink::not_equal(Self, Self) -> Bool
+pub fn IndexedSyncLink::product_workspace(Self) -> @intent.WorkspaceKey
+pub fn IndexedSyncLink::to_repr(Self) -> @debug.Repr
+
 pub(all) enum Inquiry[T] {
   Done(T)
   Run(ToolCall, (ToolAnswer) -> Inquiry[T])
@@ -1922,6 +1991,7 @@ pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 type InstanceFolder
 pub fn InstanceFolder::base(Self) -> BaseFolder
 pub fn InstanceFolder::equal(Self, Self) -> Bool
+pub fn InstanceFolder::intent_sync_links(Self) -> String
 pub fn InstanceFolder::lock(Self) -> String
 pub fn InstanceFolder::log(Self) -> String
 pub fn InstanceFolder::name(Self) -> @app.InstanceName
@@ -2246,6 +2316,16 @@ pub fn OpenSpecSourceAdapter::discover(Self, @app.WorkspaceId, FolderPath, Folde
 pub fn OpenSpecSourceAdapter::id(Self) -> @app.AdapterId
 pub impl SourceAdapter for OpenSpecSourceAdapter
 
+pub struct OpenSpecSyncAdapter {
+  // private fields
+}
+pub fn OpenSpecSyncAdapter::OpenSpecSyncAdapter(platform? : Platform) -> Self
+pub fn OpenSpecSyncAdapter::adapter_id(Self) -> @intent.AdapterId
+pub fn OpenSpecSyncAdapter::plan_adopt(Self, @intent.AdoptInput) -> @intent.AdoptPlan raise @intent.IntentSyncError
+pub fn OpenSpecSyncAdapter::plan_materialize(Self, @intent.MaterializeInput) -> @intent.MaterializePlan raise @intent.IntentSyncError
+pub fn OpenSpecSyncAdapter::plan_reconcile(Self, @intent.ReconcileInput) -> @intent.ReconcileDraft raise @intent.IntentSyncError
+pub impl @intent.IntentSyncAdapter for OpenSpecSyncAdapter
+
 pub struct OverlayBundleSnapshot {
   root_rel : String
   label : String
@@ -2504,6 +2584,16 @@ pub fn ReadLimit::ReadLimit(Int32) -> Self raise ReadLimitError
 pub fn ReadLimit::bytes(Self) -> Int32
 pub fn ReadLimit::dictionary() -> Self
 pub fn ReadLimit::standard() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReadyGateCheck {
+  GateNotActive
+  GateSatisfied
+  GateUnsatisfied(missing_kinds~ : ReadOnlyArray[String], reason~ : String)
+}
+pub fn ReadyGateCheck::equal(Self, Self) -> Bool
+pub fn ReadyGateCheck::not_equal(Self, Self) -> Bool
+pub fn ReadyGateCheck::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RealPathAnswer {
@@ -2810,6 +2900,54 @@ pub fn StartFailure::not_equal(Self, Self) -> Bool
 pub fn StartFailure::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct SuperpowersAdapterOptions {
+  // private fields
+}
+pub fn SuperpowersAdapterOptions::SuperpowersAdapterOptions(specs_dir? : @intent.DocumentPath, plans_dir? : @intent.DocumentPath) -> Self
+pub fn SuperpowersAdapterOptions::default() -> Self
+pub fn SuperpowersAdapterOptions::equal(Self, Self) -> Bool
+pub fn SuperpowersAdapterOptions::not_equal(Self, Self) -> Bool
+pub fn SuperpowersAdapterOptions::plans_dir(Self) -> @intent.DocumentPath
+pub fn SuperpowersAdapterOptions::specs_dir(Self) -> @intent.DocumentPath
+pub fn SuperpowersAdapterOptions::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SuperpowersDate {
+  // private fields
+}
+pub fn SuperpowersDate::SuperpowersDate(String) -> Self raise @intent.IntentSyncError
+pub fn SuperpowersDate::as_str(Self) -> String
+pub fn SuperpowersDate::compare(Self, Self) -> Int32
+pub fn SuperpowersDate::day(Self) -> Int32
+pub fn SuperpowersDate::equal(Self, Self) -> Bool
+pub fn SuperpowersDate::hash_combine(Self, Hasher) -> Unit
+pub fn SuperpowersDate::month(Self) -> Int32
+pub fn SuperpowersDate::not_equal(Self, Self) -> Bool
+pub fn SuperpowersDate::to_repr(Self) -> @debug.Repr
+pub fn SuperpowersDate::year(Self) -> Int32
+pub impl Show for SuperpowersDate
+
+pub struct SuperpowersIntentAdapter {
+  // private fields
+}
+pub fn SuperpowersIntentAdapter::SuperpowersIntentAdapter(options? : SuperpowersAdapterOptions) -> Self
+pub fn SuperpowersIntentAdapter::adapter_id(Self) -> @intent.AdapterId
+pub fn SuperpowersIntentAdapter::options(Self) -> SuperpowersAdapterOptions
+pub fn SuperpowersIntentAdapter::project(Self, workspace_urn~ : String, ReadOnlyArray[(@intent.DocumentPath, String)]) -> @intent.IntentProjection
+pub impl @intent.IntentAdapter for SuperpowersIntentAdapter
+
+pub struct SuperpowersSyncAdapter {
+  // private fields
+}
+pub fn SuperpowersSyncAdapter::SuperpowersSyncAdapter(options? : SuperpowersAdapterOptions, platform? : Platform) -> Self
+pub fn SuperpowersSyncAdapter::adapter_id(Self) -> @intent.AdapterId
+pub fn SuperpowersSyncAdapter::options(Self) -> SuperpowersAdapterOptions
+pub fn SuperpowersSyncAdapter::plan_adopt(Self, @intent.AdoptInput) -> @intent.AdoptPlan raise @intent.IntentSyncError
+pub fn SuperpowersSyncAdapter::plan_materialize(Self, @intent.MaterializeInput) -> @intent.MaterializePlan raise @intent.IntentSyncError
+pub fn SuperpowersSyncAdapter::plan_reconcile(Self, @intent.ReconcileInput) -> @intent.ReconcileDraft raise @intent.IntentSyncError
+pub impl @intent.IntentSyncAdapter for SuperpowersSyncAdapter
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SupervisorAction {
   SpawnWorker
   DispatchCall(call_id~ : CallId)
@@ -2859,6 +2997,23 @@ pub(all) enum SupervisorState {
 pub fn SupervisorState::equal(Self, Self) -> Bool
 pub fn SupervisorState::not_equal(Self, Self) -> Bool
 pub fn SupervisorState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SyncLinkIndex {
+  // private fields
+}
+pub fn SyncLinkIndex::empty() -> Self
+pub fn SyncLinkIndex::entries(Self) -> ReadOnlyArray[IndexedSyncLink]
+pub fn SyncLinkIndex::entries_for_product_workspace(Self, @intent.WorkspaceKey) -> Array[IndexedSyncLink]
+pub fn SyncLinkIndex::equal(Self, Self) -> Bool
+pub fn SyncLinkIndex::find_by_framework_origin(Self, target_workspace~ : @intent.WorkspaceKey, framework~ : @intent.AdapterId, origin_path~ : @intent.DocumentPath) -> IndexedSyncLink?
+pub fn SyncLinkIndex::find_by_portable_identity(Self, product_workspace~ : @intent.WorkspaceKey, product_urn~ : @intent.ProductUrn, intent_id~ : @intent.IntentKey) -> IndexedSyncLink?
+pub fn SyncLinkIndex::find_by_product_path(Self, product_workspace~ : @intent.WorkspaceKey, @intent.DocumentPath) -> IndexedSyncLink?
+pub fn SyncLinkIndex::not_equal(Self, Self) -> Bool
+pub fn SyncLinkIndex::parse_jsonl(String, path? : String) -> Self raise SyncLinkIndexError
+pub fn SyncLinkIndex::to_jsonl(Self) -> String
+pub fn SyncLinkIndex::to_repr(Self) -> @debug.Repr
+pub fn SyncLinkIndex::upsert(Self, product_workspace~ : @intent.WorkspaceKey, @intent.SyncLink) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TermOccurrence {
@@ -3255,6 +3410,26 @@ pub fn WorkflowUnreadableCause::equal(Self, Self) -> Bool
 pub fn WorkflowUnreadableCause::not_equal(Self, Self) -> Bool
 pub fn WorkflowUnreadableCause::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceAccessDecision {
+  Allowed
+  Denied(workspace~ : String, permission~ : WorkspacePermission, reason~ : String)
+}
+pub fn WorkspaceAccessDecision::equal(Self, Self) -> Bool
+pub fn WorkspaceAccessDecision::not_equal(Self, Self) -> Bool
+pub fn WorkspaceAccessDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkspaceAccessPolicy {
+  // private fields
+}
+pub fn WorkspaceAccessPolicy::WorkspaceAccessPolicy(denied_reads? : Array[String], denied_writes? : Array[String]) -> Self
+pub fn WorkspaceAccessPolicy::allow_all() -> Self
+pub fn WorkspaceAccessPolicy::check(Self, String, ArrayView[String], WorkspacePermission) -> WorkspaceAccessDecision
+pub fn WorkspaceAccessPolicy::equal(Self, Self) -> Bool
+pub fn WorkspaceAccessPolicy::not_equal(Self, Self) -> Bool
+pub fn WorkspaceAccessPolicy::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct WorkspaceCacheKey {
   workspace_id : @app.WorkspaceId
@@ -3269,6 +3444,16 @@ pub fn WorkspaceCacheKey::hash(Self) -> Int32
 pub fn WorkspaceCacheKey::hash_combine(Self, Hasher) -> Unit
 pub fn WorkspaceCacheKey::not_equal(Self, Self) -> Bool
 pub fn WorkspaceCacheKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspacePermission {
+  Read
+  Write
+}
+pub fn WorkspacePermission::as_str(Self) -> String
+pub fn WorkspacePermission::equal(Self, Self) -> Bool
+pub fn WorkspacePermission::not_equal(Self, Self) -> Bool
+pub fn WorkspacePermission::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceRoot {

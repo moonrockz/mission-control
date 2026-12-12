@@ -74,6 +74,7 @@ pub(all) enum Command {
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
+  Intent(IntentCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Web
@@ -127,6 +128,17 @@ pub fn DictionaryCommand::not_equal(Self, Self) -> Bool
 pub fn DictionaryCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum IntentCommand {
+  Status
+  Adopt
+  Materialize
+  Reconcile
+}
+pub fn IntentCommand::equal(Self, Self) -> Bool
+pub fn IntentCommand::not_equal(Self, Self) -> Bool
+pub fn IntentCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum KbCommand {
   Validate
   Rules(RulesCommand)
@@ -147,6 +159,7 @@ pub(all) enum Noun {
   Run
   Product
   Workflow
+  Intent
   Dictionary
   Agent
 }

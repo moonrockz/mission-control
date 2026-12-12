@@ -311,6 +311,7 @@ fn Machine::host(self : Machine) -> (@command.Host, Array[String]) {
     workflows_unavailable: None,
     server_version: None,
     server_workflow_version: None,
+    intent_replies: [],
     now: 0L,
     args: [],
   })

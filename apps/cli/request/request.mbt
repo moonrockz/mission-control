@@ -212,6 +212,60 @@ pub(all) struct WorkflowEffectiveRequest {
 }
 
 ///|
+/// `intent status [ITEM] [--workspace WS] [--check]`.
+#derive(Eq, Debug)
+pub(all) struct IntentStatusRequest {
+  item : String?
+  workspace : String?
+  check : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// `intent adopt FRAMEWORK_PATH --bundle BUNDLE ...`.
+#derive(Eq, Debug)
+pub(all) struct IntentAdoptRequest {
+  framework_path : String
+  bundle : String
+  framework : @app.AdapterId?
+  workspace : String?
+  source_workspace : String?
+  intent_id : String?
+  dry_run : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// `intent materialize PRODUCT_INTENT --framework FW --slug SLUG ...`.
+#derive(Eq, Debug)
+pub(all) struct IntentMaterializeRequest {
+  product_intent : String
+  framework : @app.AdapterId
+  slug : String
+  workspace : String?
+  target_workspace : String?
+  capability : String?
+  date : String?
+  dry_run : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// `intent reconcile PRODUCT_INTENT ...`.
+#derive(Eq, Debug)
+pub(all) struct IntentReconcileRequest {
+  product_intent : String
+  workspace : String?
+  resolve : @app.WireConflictResolution?
+  approve : Bool
+  draft_digest : String?
+  expected_product_digest : String?
+  expected_framework_digest : String?
+  check : Bool
+  instance : InstanceRequest
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum Request {
   Help
@@ -259,6 +313,14 @@ pub(all) enum Request {
   WorkflowValidate(String?, InstanceRequest)
   /// `workflow effective [<project>] [--preset <name>]`.
   WorkflowEffective(WorkflowEffectiveRequest)
+  /// `intent status [ITEM]`.
+  IntentStatus(IntentStatusRequest)
+  /// `intent adopt FRAMEWORK_PATH --bundle BUNDLE`.
+  IntentAdopt(IntentAdoptRequest)
+  /// `intent materialize PRODUCT_INTENT --framework FW --slug SLUG`.
+  IntentMaterialize(IntentMaterializeRequest)
+  /// `intent reconcile PRODUCT_INTENT`.
+  IntentReconcile(IntentReconcileRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -319,6 +381,10 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | Stop(r) => r.format
     WorkflowShow(r) => r.instance.format
     WorkflowEffective(r) => r.instance.format
+    IntentStatus(r) => r.instance.format
+    IntentAdopt(r) => r.instance.format
+    IntentMaterialize(r) => r.instance.format
+    IntentReconcile(r) => r.instance.format
     Serve(r) => r.format
     Doctor(r) => r.format
     DictionaryShow(r) => r.scope.format
@@ -429,6 +495,30 @@ pub extend WorkflowEffectiveRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkflowEffectiveRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentStatusRequest with Eq::{not_equal, equal}
+
+///|
+pub extend IntentStatusRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentAdoptRequest with Eq::{not_equal, equal}
+
+///|
+pub extend IntentAdoptRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentMaterializeRequest with Eq::{not_equal, equal}
+
+///|
+pub extend IntentMaterializeRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentReconcileRequest with Eq::{not_equal, equal}
+
+///|
+pub extend IntentReconcileRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend Request with Eq::{not_equal, equal}

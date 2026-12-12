@@ -636,6 +636,83 @@ pub fn Record::payload(self : Record) -> Json {
       fields["findings"] = int_json(v.findings.to_int())
       fields["valid"] = Json::boolean(v.valid)
     }
+    IntentSyncStatus(s) => {
+      fields["workspace"] = Json::string(s.workspace.to_string())
+      fields["link"] = s.item.link.to_json()
+      fields["drift"] = s.item.drift.to_json()
+      put_some(
+        fields,
+        "current_product_fingerprint",
+        s.item.current_product_fingerprint.map(Json::string),
+      )
+      put_some(
+        fields,
+        "current_framework_fingerprint",
+        s.item.current_framework_fingerprint.map(Json::string),
+      )
+      put_some(
+        fields,
+        "product_exact_digest",
+        s.item.product_exact_digest.map(Json::string),
+      )
+      put_some(
+        fields,
+        "framework_exact_digest",
+        s.item.framework_exact_digest.map(Json::string),
+      )
+      put_some(
+        fields,
+        "relocated_product_path",
+        s.item.relocated_product_path.map(Json::string),
+      )
+      put_some(
+        fields,
+        "relocation_candidate",
+        s.item.relocation_candidate.map(Json::string),
+      )
+    }
+    IntentSyncPlan(p) => {
+      fields["workspace"] = Json::string(p.workspace.to_string())
+      fields["operation"] = Json::string(p.operation)
+      fields["link"] = p.link.to_json()
+      put_some(fields, "drift", p.drift.map(d => d.to_json()))
+      put_some(fields, "draft_digest", p.draft_digest.map(Json::string))
+      put_some(
+        fields,
+        "product_exact_digest",
+        p.product_exact_digest.map(Json::string),
+      )
+      put_some(
+        fields,
+        "framework_exact_digest",
+        p.framework_exact_digest.map(Json::string),
+      )
+      fields["writes"] = Json::array(
+        p.writes.iter().map(w => w.to_json()).collect(),
+      )
+      fields["expected_tokens"] = Json::array(
+        p.expected_tokens.iter().map(t => t.to_json()).collect(),
+      )
+      fields["approval_required"] = Json::boolean(p.approval_required)
+      fields["dry_run"] = Json::boolean(p.dry_run)
+    }
+    IntentSyncConflict(c) => {
+      fields["workspace"] = Json::string(c.workspace.to_string())
+      fields["product_path"] = Json::string(c.product_path)
+      fields["section"] = c.conflict.section.to_json()
+      fields["summary"] = Json::string(c.conflict.summary)
+      fields["product_excerpt"] = Json::string(c.conflict.product_excerpt)
+      fields["framework_excerpt"] = Json::string(c.conflict.framework_excerpt)
+    }
+    IntentSyncResult(r) => {
+      fields["workspace"] = Json::string(r.workspace.to_string())
+      fields["operation"] = Json::string(r.operation)
+      fields["link"] = r.link.to_json()
+      fields["written_files"] = Json::array(
+        r.written_files.iter().map(Json::string).collect(),
+      )
+      put_some(fields, "draft_digest", r.draft_digest.map(Json::string))
+    }
     DictionaryTerm(t) => {
       fields["iri"] = Json::string(t.iri)
       fields["label"] = Json::string(t.label)
@@ -679,6 +756,11 @@ pub fn Record::payload(self : Record) -> Json {
     Error(e) => {
       fields["message"] = Json::string(e.message)
       put_some(fields, "path", e.path.map(Json::string))
+      put_some(
+        fields,
+        "partial_sync_failure",
+        e.partial_sync_failure.map(p => p.to_json()),
+      )
     }
   }
   Json::object(fields)

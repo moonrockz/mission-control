@@ -176,9 +176,9 @@ test "the help lists each noun and each command without a noun" {
     }
   }
   assert_eq(listed, [
-    "kb", "config", "project", "workspace", "run", "product", "workflow", "dictionary",
-    "agent", "web", "token", "desktop", "status", "stop", "serve", "doctor", "help",
-    "version",
+    "kb", "config", "project", "workspace", "run", "product", "workflow", "intent",
+    "dictionary", "agent", "web", "token", "desktop", "status", "stop", "serve",
+    "doctor", "help", "version",
   ])
 }
 
@@ -220,6 +220,7 @@ test "a noun without a verb is a missing verb" {
   assert_eq(refusal("project"), Some(MissingVerb(Project)))
   assert_eq(refusal("workspace"), Some(MissingVerb(Workspace)))
   assert_eq(refusal("dictionary"), Some(MissingVerb(Dictionary)))
+  assert_eq(refusal("intent"), Some(MissingVerb(Intent)))
 }
 
 ///|
@@ -266,6 +267,7 @@ test "nouns list their commands in help order" {
     Noun::Run,
     Noun::Product,
     Noun::Workflow,
+    Noun::Intent,
     Noun::Dictionary,
     Noun::Agent,
   ])

@@ -53,8 +53,32 @@ async test "version prints the contract version" {
 async test "help is the default and lists the nouns" {
   let outcome = @command.execute([], host())
   assert_eq(stdout(outcome), [
-    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List the work in flight of a project\n  product            List declared products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
+    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List the work in flight of a project\n  product            List declared products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
   ])
+}
+
+///|
+async test "intent noun without verb prints intent usage to stderr and exits 2" {
+  let outcome = @command.execute(["intent"], host())
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_eq(stdout(outcome), [])
+  let text = stderr(outcome)[0]
+  assert_true(text.has_prefix("Usage: mission-control intent <command>"))
+  assert_true(text.contains("intent status"))
+  assert_true(text.contains("intent adopt"))
+  assert_true(text.contains("intent materialize"))
+  assert_true(text.contains("intent reconcile"))
+}
+
+///|
+async test "intent reconcile --approve without --draft-digest exits 2" {
+  let outcome = @command.execute(
+    ["intent", "reconcile", "kb/bookmarks/removal.md", "--approve"],
+    host(),
+  )
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_eq(stdout(outcome), [])
+  assert_true(stderr(outcome)[0].contains("--draft-digest"))
 }
 
 ///|

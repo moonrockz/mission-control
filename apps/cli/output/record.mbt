@@ -884,6 +884,51 @@ pub(all) struct WorkflowValidationRecord {
 }
 
 ///|
+/// One linked intent item's live synchronization status (`intent.sync.status`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncStatusRecord {
+  workspace : @app.WorkspaceId
+  item : @app.WireSyncStatusItem
+}
+
+///|
+/// One planned or reviewable intent synchronization draft (`intent.sync.plan`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncPlanRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  drift : @app.WireDriftState?
+  draft_digest : String?
+  product_exact_digest : String?
+  framework_exact_digest : String?
+  writes : ReadOnlyArray[@app.WirePlannedFileWrite]
+  expected_tokens : ReadOnlyArray[@app.WireExpectedFileToken]
+  approval_required : Bool
+  dry_run : Bool
+}
+
+///|
+/// One explicit conflict emitted by `intent reconcile` (`intent.sync.conflict`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncConflictRecord {
+  workspace : @app.WorkspaceId
+  product_path : String
+  conflict : @app.WireSyncConflict
+}
+
+///|
+/// Applied intent synchronization result (`intent.sync.result`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncResultRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  written_files : ReadOnlyArray[String]
+  draft_digest : String?
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -891,6 +936,8 @@ pub(all) struct ErrorRecord {
   message : String
   /// The file that caused the failure, when there is one. Display text.
   path : String?
+  /// Structured recovery details when a multi-file intent sync fails mid-batch.
+  partial_sync_failure : @app.WirePartialSyncFailure?
 }
 
 ///|
@@ -923,6 +970,10 @@ pub(all) enum Record {
   WorkflowEffective(WorkflowEffectiveRecord)
   WorkflowFinding(WorkflowFindingRecord)
   WorkflowValidation(WorkflowValidationRecord)
+  IntentSyncStatus(IntentSyncStatusRecord)
+  IntentSyncPlan(IntentSyncPlanRecord)
+  IntentSyncConflict(IntentSyncConflictRecord)
+  IntentSyncResult(IntentSyncResultRecord)
   DictionaryTerm(DictionaryTermRecord)
   DictionaryWrite(DictionaryWriteRecord)
   DictionaryFinding(DictionaryFindingRecord)
@@ -961,6 +1012,10 @@ pub(all) enum RecordType {
   WorkflowEffectiveType
   WorkflowFindingType
   WorkflowValidationType
+  IntentSyncStatusType
+  IntentSyncPlanType
+  IntentSyncConflictType
+  IntentSyncResultType
   DictionaryTermType
   DictionaryWriteType
   DictionaryFindingType
@@ -998,6 +1053,10 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkflowEffectiveType,
   WorkflowFindingType,
   WorkflowValidationType,
+  IntentSyncStatusType,
+  IntentSyncPlanType,
+  IntentSyncConflictType,
+  IntentSyncResultType,
   DictionaryTermType,
   DictionaryWriteType,
   DictionaryFindingType,
@@ -1038,6 +1097,10 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkflowEffectiveType => "workflow.effective"
     WorkflowFindingType => "workflow.finding"
     WorkflowValidationType => "workflow.validation"
+    IntentSyncStatusType => "intent.sync.status"
+    IntentSyncPlanType => "intent.sync.plan"
+    IntentSyncConflictType => "intent.sync.conflict"
+    IntentSyncResultType => "intent.sync.result"
     DictionaryTermType => "dictionary.term"
     DictionaryWriteType => "dictionary.write"
     DictionaryFindingType => "dictionary.finding"
@@ -1079,6 +1142,10 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkflowEffectiveType
     | WorkflowFindingType
     | WorkflowValidationType
+    | IntentSyncStatusType
+    | IntentSyncPlanType
+    | IntentSyncConflictType
+    | IntentSyncResultType
     | DictionaryTermType
     | DictionaryWriteType
     | DictionaryFindingType
@@ -1127,6 +1194,10 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkflowEffective(_) => WorkflowEffectiveType
     WorkflowFinding(_) => WorkflowFindingType
     WorkflowValidation(_) => WorkflowValidationType
+    IntentSyncStatus(_) => IntentSyncStatusType
+    IntentSyncPlan(_) => IntentSyncPlanType
+    IntentSyncConflict(_) => IntentSyncConflictType
+    IntentSyncResult(_) => IntentSyncResultType
     DictionaryTerm(_) => DictionaryTermType
     DictionaryWrite(_) => DictionaryWriteType
     DictionaryFinding(_) => DictionaryFindingType
@@ -1406,6 +1477,30 @@ pub extend WorkflowValidationRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkflowValidationRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncStatusRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncStatusRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncPlanRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncPlanRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncConflictRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncConflictRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncResultRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncResultRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with @debug.Debug::{to_repr}

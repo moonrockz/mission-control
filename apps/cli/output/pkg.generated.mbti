@@ -215,6 +215,7 @@ pub fn DoctorSummaryRecord::to_repr(Self) -> @debug.Repr
 pub(all) struct ErrorRecord {
   message : String
   path : String?
+  partial_sync_failure : @app.WirePartialSyncFailure?
 }
 pub fn ErrorRecord::equal(Self, Self) -> Bool
 pub fn ErrorRecord::not_equal(Self, Self) -> Bool
@@ -242,6 +243,55 @@ pub(all) struct FindingRecord {
 pub fn FindingRecord::equal(Self, Self) -> Bool
 pub fn FindingRecord::not_equal(Self, Self) -> Bool
 pub fn FindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncConflictRecord {
+  workspace : @app.WorkspaceId
+  product_path : String
+  conflict : @app.WireSyncConflict
+}
+pub fn IntentSyncConflictRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncConflictRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncConflictRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncPlanRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  drift : @app.WireDriftState?
+  draft_digest : String?
+  product_exact_digest : String?
+  framework_exact_digest : String?
+  writes : ReadOnlyArray[@app.WirePlannedFileWrite]
+  expected_tokens : ReadOnlyArray[@app.WireExpectedFileToken]
+  approval_required : Bool
+  dry_run : Bool
+}
+pub fn IntentSyncPlanRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncPlanRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncPlanRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncResultRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  written_files : ReadOnlyArray[String]
+  draft_digest : String?
+}
+pub fn IntentSyncResultRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncResultRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncResultRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentSyncStatusRecord {
+  workspace : @app.WorkspaceId
+  item : @app.WireSyncStatusItem
+}
+pub fn IntentSyncStatusRecord::equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRecord::not_equal(Self, Self) -> Bool
+pub fn IntentSyncStatusRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type Line
@@ -378,6 +428,10 @@ pub(all) enum Record {
   WorkflowEffective(WorkflowEffectiveRecord)
   WorkflowFinding(WorkflowFindingRecord)
   WorkflowValidation(WorkflowValidationRecord)
+  IntentSyncStatus(IntentSyncStatusRecord)
+  IntentSyncPlan(IntentSyncPlanRecord)
+  IntentSyncConflict(IntentSyncConflictRecord)
+  IntentSyncResult(IntentSyncResultRecord)
   DictionaryTerm(DictionaryTermRecord)
   DictionaryWrite(DictionaryWriteRecord)
   DictionaryFinding(DictionaryFindingRecord)
@@ -420,6 +474,10 @@ pub(all) enum RecordType {
   WorkflowEffectiveType
   WorkflowFindingType
   WorkflowValidationType
+  IntentSyncStatusType
+  IntentSyncPlanType
+  IntentSyncConflictType
+  IntentSyncResultType
   DictionaryTermType
   DictionaryWriteType
   DictionaryFindingType

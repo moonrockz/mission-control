@@ -116,6 +116,22 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       workflow_effective(host, r) catch {
         e => usage_failure(command, e)
       }
+    IntentStatus(r) =>
+      intent_status(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    IntentAdopt(r) =>
+      intent_adopt(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    IntentMaterialize(r) =>
+      intent_materialize(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    IntentReconcile(r) =>
+      intent_reconcile(host, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

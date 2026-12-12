@@ -1,0 +1,178 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/intent.sync.plan/0.1.json",
+  "title": "intent.sync.plan record, version 0.1",
+  "description": "A dry-run sync plan or reviewable reconcile draft emitted by intent adopt --dry-run, intent materialize --dry-run, or intent reconcile. The object under the key \"intent.sync.plan\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "operation",
+    "link",
+    "writes",
+    "expected_tokens",
+    "approval_required",
+    "dry_run"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the product workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "operation": {
+      "description": "The sync operation planned (adopt, materialize, or reconcile).",
+      "type": "string",
+      "enum": [
+        "adopt",
+        "materialize",
+        "reconcile"
+      ],
+      "x-since": "0.1.0"
+    },
+    "link": {
+      "description": "The target sync link metadata and portable mc-intent URI.",
+      "type": "object",
+      "required": [
+        "product_urn",
+        "intent_id",
+        "product_path",
+        "portable_uri",
+        "framework",
+        "target_workspace",
+        "origin_path",
+        "product_fingerprint",
+        "framework_fingerprint"
+      ],
+      "properties": {
+        "product_urn": { "type": "string" },
+        "intent_id": { "type": "string" },
+        "product_path": { "type": "string" },
+        "portable_uri": { "type": "string" },
+        "framework": { "type": "string" },
+        "target_workspace": { "type": "string" },
+        "origin_path": { "type": "string" },
+        "product_fingerprint": { "type": "string" },
+        "framework_fingerprint": { "type": "string" }
+      },
+      "x-since": "0.1.0"
+    },
+    "drift": {
+      "description": "Optional drift state in constructor-wrapper form (present for reconcile drafts).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "InSync",
+            "ProductChanged",
+            "FrameworkChanged",
+            "BothChanged",
+            "MissingProduct",
+            "MissingFramework"
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "required": [
+            "PeerWorkspaceUnavailable"
+          ],
+          "properties": {
+            "PeerWorkspaceUnavailable": {
+              "type": "object",
+              "required": [
+                "uri",
+                "reason"
+              ],
+              "properties": {
+                "uri": { "type": "string" },
+                "reason": { "type": "string" }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    },
+    "draft_digest": {
+      "description": "Canonical draft_digest committing to planned writes, target paths, expected tokens, and resolutions.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "product_exact_digest": {
+      "description": "Reviewed raw-byte ExactByteDigest of the product intent document.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "framework_exact_digest": {
+      "description": "Reviewed combined raw-byte ExactByteDigest of the framework artifact files.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "writes": {
+      "description": "Planned file writes in the sync plan.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "workspace_role",
+          "path",
+          "write_kind",
+          "content"
+        ],
+        "properties": {
+          "workspace_role": {
+            "type": "string",
+            "enum": [
+              "ProductWorkspace",
+              "FrameworkWorkspace"
+            ]
+          },
+          "path": { "type": "string" },
+          "write_kind": {
+            "type": "string",
+            "enum": [
+              "CreateFile",
+              "UpdateFile"
+            ]
+          },
+          "content": { "type": "string" }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "expected_tokens": {
+      "description": "Expected raw-byte concurrency tokens captured during planning.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "workspace_role",
+          "path"
+        ],
+        "properties": {
+          "workspace_role": {
+            "type": "string",
+            "enum": [
+              "ProductWorkspace",
+              "FrameworkWorkspace"
+            ]
+          },
+          "path": { "type": "string" },
+          "expected_digest": { "type": "string" }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "approval_required": {
+      "description": "True when explicit human approval is required before applying the draft.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "dry_run": {
+      "description": "True when no files were written on disk.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    }
+  }
+}

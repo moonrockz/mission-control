@@ -503,7 +503,10 @@ test "a newer patch reads and ignores unknown fields and reserved keys" {
     ),
   )
   inspect(line.version(), content="0.1.3")
-  assert_eq(line.record(), Error({ message: "m", path: None, }))
+  assert_eq(
+    line.record(),
+    Error({ message: "m", path: None, partial_sync_failure: None, }),
+  )
 }
 
 ///|

@@ -151,6 +151,96 @@ fn options_of(
           format,
         ],
       )
+    Intent(Status) =>
+      (
+        "[ITEM]",
+        [
+          (
+            "--workspace WORKSPACE", "Inspect this workspace (defaults to current folder)",
+          ),
+          (
+            "--check", "Exit with 1 when any linked item is drifted, missing, or unavailable",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Intent(Adopt) =>
+      (
+        "FRAMEWORK_PATH --bundle BUNDLE",
+        [
+          (
+            "--bundle BUNDLE", "Product knowledge bundle path for the adopted intent document",
+          ),
+          (
+            "--framework NAME", "Framework adapter identifier (openspec or superpowers)",
+          ),
+          (
+            "--workspace WORKSPACE", "Product workspace (defaults to current folder)",
+          ),
+          (
+            "--source-workspace WORKSPACE", "Component workspace containing FRAMEWORK_PATH",
+          ),
+          ("--intent-id ID", "Explicit product intent identifier override"),
+          (
+            "--dry-run", "Show planned files and fingerprints without writing to disk",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Intent(Materialize) =>
+      (
+        "PRODUCT_INTENT --framework NAME --slug SLUG",
+        [
+          (
+            "--framework NAME", "Target framework adapter (openspec or superpowers)",
+          ),
+          (
+            "--slug SLUG", "Kebab-case slug for the materialized framework artifact",
+          ),
+          (
+            "--workspace WORKSPACE", "Product workspace (defaults to current folder)",
+          ),
+          (
+            "--target-workspace WORKSPACE", "Target component workspace for the framework files",
+          ),
+          ("--capability PATH", "Capability path for OpenSpec spec files"),
+          (
+            "--date YYYY-MM-DD", "Valid calendar date prefix for Superpowers spec/plan files",
+          ),
+          ("--dry-run", "Show planned framework files without writing to disk"),
+          instance,
+          format,
+        ],
+      )
+    Intent(Reconcile) =>
+      (
+        "PRODUCT_INTENT",
+        [
+          (
+            "--workspace WORKSPACE", "Product workspace (defaults to current folder)",
+          ),
+          (
+            "--resolve CHOICE", "Resolve conflicts with keep-product or keep-framework",
+          ),
+          ("--approve", "Apply the reviewed reconcile draft (requires digests)"),
+          (
+            "--draft-digest DIGEST", "Reviewed canonical draft digest for --approve",
+          ),
+          (
+            "--expected-product-digest DIGEST", "Reviewed product exact-byte digest for --approve",
+          ),
+          (
+            "--expected-framework-digest DIGEST", "Reviewed framework exact-byte digest for --approve",
+          ),
+          (
+            "--check", "Exit with 1 when unresolved conflicts exist in the draft",
+          ),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",

@@ -1029,8 +1029,142 @@ fn RecordCase::workflow_record(
 }
 
 ///|
+/// The records of the `mission-control intent` commands, which `kind` chooses.
+fn RecordCase::intent_sync_record(
+  self : RecordCase,
+  kind : Int32,
+) -> @output.Record {
+  let ws = self.workspace_id(1)
+  let fw = if self.pick(2, 2) == 0 {
+    @app.AdapterId::openspec()
+  } else {
+    @app.AdapterId::superpowers()
+  }
+  let link : @app.WireSyncLink = {
+    product_urn: "urn:mc:product:billing",
+    intent_id: "billing-alerts",
+    product_path: "kb/billing/alerts.md",
+    portable_uri: "mc-intent:urn:mc:product:billing/billing-alerts?path=kb%2Fbilling%2Falerts.md",
+    framework: fw,
+    target_workspace: "billing-service",
+    origin_path: "openspec/changes/add-billing-alerts",
+    product_fingerprint: "fnv1a64:0123456789abcdef",
+    framework_fingerprint: "fnv1a64:fedcba9876543210",
+  }
+  let drift : @app.WireDriftState = match self.pick(3, 7) {
+    0 => InSync
+    1 => ProductChanged
+    2 => FrameworkChanged
+    3 => BothChanged
+    4 => MissingProduct
+    5 => MissingFramework
+    _ => PeerWorkspaceUnavailable(uri=link.portable_uri, reason=self.text(4))
+  }
+  let role : @app.WireSyncWorkspaceRole = if self.pick(5, 2) == 0 {
+    ProductWorkspace
+  } else {
+    FrameworkWorkspace
+  }
+  let write_kind : @app.WirePlannedWriteKind = if self.pick(6, 2) == 0 {
+    CreateFile
+  } else {
+    UpdateFile
+  }
+  let writes : ReadOnlyArray[@app.WirePlannedFileWrite] = [
+    {
+      workspace_role: role,
+      path: "openspec/changes/add-billing-alerts/proposal.md",
+      write_kind,
+      content: self.text(7),
+    },
+  ]
+  let expected_tokens : ReadOnlyArray[@app.WireExpectedFileToken] = [
+    {
+      workspace_role: role,
+      path: "openspec/changes/add-billing-alerts/proposal.md",
+      expected_digest: if self.pick(8, 2) == 0 {
+        None
+      } else {
+        Some("fnv1a64:0123456789abcdef:42")
+      },
+    },
+  ]
+  match kind {
+    0 =>
+      IntentSyncStatus({
+        workspace: ws,
+        item: {
+          link,
+          drift,
+          current_product_fingerprint: self.text_opt(9),
+          current_framework_fingerprint: self.text_opt(10),
+          product_exact_digest: self.text_opt(11),
+          framework_exact_digest: self.text_opt(12),
+          relocated_product_path: self.text_opt(13),
+          relocation_candidate: self.text_opt(14),
+        },
+      })
+    1 =>
+      IntentSyncPlan({
+        workspace: ws,
+        operation: match self.pick(9, 3) {
+          0 => "adopt"
+          1 => "materialize"
+          _ => "reconcile"
+        },
+        link,
+        drift: if self.pick(10, 2) == 0 {
+          None
+        } else {
+          Some(drift)
+        },
+        draft_digest: if self.pick(11, 2) == 0 {
+          None
+        } else {
+          Some("fnv1a64:7b2e19c4081a3d55:412")
+        },
+        product_exact_digest: self.text_opt(12),
+        framework_exact_digest: self.text_opt(13),
+        writes,
+        expected_tokens,
+        approval_required: self.pick(14, 2) == 0,
+        dry_run: self.pick(15, 2) == 0,
+      })
+    2 =>
+      IntentSyncConflict({
+        workspace: ws,
+        product_path: link.product_path,
+        conflict: {
+          section: match self.pick(9, 3) {
+            0 => Purpose
+            1 => Scope
+            _ => Requirements
+          },
+          summary: self.text(10),
+          product_excerpt: self.text(11),
+          framework_excerpt: self.text(12),
+        },
+      })
+    _ =>
+      IntentSyncResult({
+        workspace: ws,
+        operation: match self.pick(9, 3) {
+          0 => "adopt"
+          1 => "materialize"
+          _ => "reconcile"
+        },
+        link,
+        written_files: [
+          "kb/billing/alerts.md", "openspec/changes/add-billing-alerts/proposal.md",
+        ],
+        draft_digest: self.text_opt(10),
+      })
+  }
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 32) {
+  match self.pick(0, 36) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1373,7 +1507,26 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
     28 => self.workflow_record(1)
     29 => self.workflow_record(2)
     30 => self.workflow_record(3)
-    _ => Error({ message: self.text(1), path: self.text_opt(2), })
+    31 => self.intent_sync_record(0)
+    32 => self.intent_sync_record(1)
+    33 => self.intent_sync_record(2)
+    34 => self.intent_sync_record(3)
+    _ =>
+      Error({
+        message: self.text(1),
+        path: self.text_opt(2),
+        partial_sync_failure: if self.pick(3, 2) == 0 {
+          None
+        } else {
+          Some({
+            succeeded_files: ["a.md"],
+            rolled_back_files: ["a.md"],
+            remaining_files: ["b.md"],
+            reason: self.text(4),
+            recovery_action: self.text(5),
+          })
+        },
+      })
   }
 }
 

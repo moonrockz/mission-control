@@ -6,9 +6,23 @@ import {
 }
 
 // Values
+pub fn classify_drift(recorded_product~ : SemanticFingerprint, recorded_framework~ : SemanticFingerprint, current_product~ : SemanticFingerprint?, current_framework~ : SemanticFingerprint?) -> DriftState
+
 pub fn compose_projections(Array[IntentProjection]) -> IntentProjection
 
+pub fn extract_portable_intent_uris(String) -> Array[PortableIntentUri]
+
+pub fn normalize_lf(String) -> String
+
+pub fn parse_intent_sync_frontmatter(DocumentPath, String) -> SyncLink?
+
+pub fn parse_product_intent_document(path~ : DocumentPath, raw_text~ : String, default_product_urn~ : ProductUrn, exact_digest? : ExactByteDigest) -> ProductIntentDoc raise IntentSyncError
+
 pub fn run_adapters(Array[&IntentAdapter], workspace_urn~ : String, ReadOnlyArray[(DocumentPath, String)]) -> IntentProjection
+
+pub fn strip_intent_sync_frontmatter(String) -> String
+
+pub fn upsert_intent_sync_frontmatter(String, SyncLink) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -36,6 +50,30 @@ pub fn IntentIdError::not_equal(Self, Self) -> Bool
 pub fn IntentIdError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror IntentKeyError {
+  InvalidIntentKey(input~ : String, rule~ : SlugRule)
+}
+pub fn IntentKeyError::equal(Self, Self) -> Bool
+pub fn IntentKeyError::not_equal(Self, Self) -> Bool
+pub fn IntentKeyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror IntentSyncError {
+  NotReady(reason~ : String)
+  AlreadyLinked(existing~ : String)
+  InvalidPath(input~ : String, reason~ : String)
+  InvalidDate(input~ : String, reason~ : String)
+  MissingArtifact(path~ : String, reason~ : String)
+  UnsupportedFramework(framework~ : String)
+  MalformedDocument(path~ : String, reason~ : String)
+  UnresolvedConflicts(conflicts~ : ReadOnlyArray[SyncConflict])
+}
+pub fn IntentSyncError::equal(Self, Self) -> Bool
+pub fn IntentSyncError::message(Self) -> String
+pub fn IntentSyncError::not_equal(Self, Self) -> Bool
+pub fn IntentSyncError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror IntentTitleError {
   InvalidIntentTitle(input~ : String, rule~ : IntentTitleRule)
 }
@@ -44,12 +82,46 @@ pub fn IntentTitleError::not_equal(Self, Self) -> Bool
 pub fn IntentTitleError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror PortableIntentUriError {
+  InvalidPortableIntentUri(input~ : String, rule~ : PortableIntentUriRule)
+}
+pub fn PortableIntentUriError::equal(Self, Self) -> Bool
+pub fn PortableIntentUriError::not_equal(Self, Self) -> Bool
+pub fn PortableIntentUriError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror ProductUrnError {
+  InvalidProductUrn(input~ : String, rule~ : ProductUrnRule)
+}
+pub fn ProductUrnError::equal(Self, Self) -> Bool
+pub fn ProductUrnError::not_equal(Self, Self) -> Bool
+pub fn ProductUrnError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror StageIdError {
   InvalidStageId(input~ : String, rule~ : SlugRule)
 }
 pub fn StageIdError::equal(Self, Self) -> Bool
 pub fn StageIdError::not_equal(Self, Self) -> Bool
 pub fn StageIdError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror SyncDigestError {
+  InvalidSemanticFingerprint(input~ : String, rule~ : SyncDigestRule)
+  InvalidExactByteDigest(input~ : String, rule~ : SyncDigestRule)
+  InvalidDraftDigest(input~ : String, rule~ : SyncDigestRule)
+}
+pub fn SyncDigestError::equal(Self, Self) -> Bool
+pub fn SyncDigestError::not_equal(Self, Self) -> Bool
+pub fn SyncDigestError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror WorkspaceKeyError {
+  InvalidWorkspaceKey(input~ : String, rule~ : IntentTitleRule)
+}
+pub fn WorkspaceKeyError::equal(Self, Self) -> Bool
+pub fn WorkspaceKeyError::not_equal(Self, Self) -> Bool
+pub fn WorkspaceKeyError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -63,8 +135,37 @@ pub fn AdapterId::equal(Self, Self) -> Bool
 pub fn AdapterId::hash_combine(Self, Hasher) -> Unit
 pub fn AdapterId::not_equal(Self, Self) -> Bool
 pub fn AdapterId::openspec() -> Self
+pub fn AdapterId::superpowers() -> Self
 pub fn AdapterId::to_repr(Self) -> @debug.Repr
 pub impl Show for AdapterId
+
+#derive(Eq, @debug.Debug)
+pub struct AdoptInput {
+  // private fields
+}
+pub fn AdoptInput::AdoptInput(product_urn~ : ProductUrn, bundle_path~ : DocumentPath, intent_id? : IntentKey?, target_workspace~ : WorkspaceKey, origin_path~ : DocumentPath, framework_files~ : Array[(DocumentPath, String)], framework_digests? : Array[(DocumentPath, ExactByteDigest)]) -> Self
+pub fn AdoptInput::bundle_path(Self) -> DocumentPath
+pub fn AdoptInput::equal(Self, Self) -> Bool
+pub fn AdoptInput::framework_digests(Self) -> ReadOnlyArray[(DocumentPath, ExactByteDigest)]
+pub fn AdoptInput::framework_files(Self) -> ReadOnlyArray[(DocumentPath, String)]
+pub fn AdoptInput::intent_id(Self) -> IntentKey?
+pub fn AdoptInput::not_equal(Self, Self) -> Bool
+pub fn AdoptInput::origin_path(Self) -> DocumentPath
+pub fn AdoptInput::product_urn(Self) -> ProductUrn
+pub fn AdoptInput::target_workspace(Self) -> WorkspaceKey
+pub fn AdoptInput::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct AdoptPlan {
+  // private fields
+}
+pub fn AdoptPlan::AdoptPlan(link~ : SyncLink, writes~ : Array[PlannedFileWrite], expected_tokens~ : Array[ExpectedFileToken]) -> Self
+pub fn AdoptPlan::equal(Self, Self) -> Bool
+pub fn AdoptPlan::expected_tokens(Self) -> ReadOnlyArray[ExpectedFileToken]
+pub fn AdoptPlan::link(Self) -> SyncLink
+pub fn AdoptPlan::not_equal(Self, Self) -> Bool
+pub fn AdoptPlan::to_repr(Self) -> @debug.Repr
+pub fn AdoptPlan::writes(Self) -> ReadOnlyArray[PlannedFileWrite]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ArtifactRole {
@@ -78,6 +179,40 @@ pub fn ArtifactRole::equal(Self, Self) -> Bool
 pub fn ArtifactRole::label(Self) -> String
 pub fn ArtifactRole::not_equal(Self, Self) -> Bool
 pub fn ArtifactRole::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ConflictDecision {
+  // private fields
+}
+pub fn ConflictDecision::ConflictDecision(section~ : ConflictSection, resolution~ : ConflictResolution) -> Self
+pub fn ConflictDecision::equal(Self, Self) -> Bool
+pub fn ConflictDecision::not_equal(Self, Self) -> Bool
+pub fn ConflictDecision::resolution(Self) -> ConflictResolution
+pub fn ConflictDecision::section(Self) -> ConflictSection
+pub fn ConflictDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConflictResolution {
+  KeepProductScope
+  KeepFramework
+  ManualMergedDraft(String)
+}
+pub fn ConflictResolution::equal(Self, Self) -> Bool
+pub fn ConflictResolution::not_equal(Self, Self) -> Bool
+pub fn ConflictResolution::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ConflictSection {
+  Purpose
+  Scope
+  Requirements
+}
+pub fn ConflictSection::as_str(Self) -> String
+pub fn ConflictSection::compare(Self, Self) -> Int32
+pub fn ConflictSection::equal(Self, Self) -> Bool
+pub fn ConflictSection::hash_combine(Self, Hasher) -> Unit
+pub fn ConflictSection::not_equal(Self, Self) -> Bool
+pub fn ConflictSection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct DocumentInput {
@@ -117,11 +252,79 @@ pub fn DocumentPathRule::equal(Self, Self) -> Bool
 pub fn DocumentPathRule::not_equal(Self, Self) -> Bool
 pub fn DocumentPathRule::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct DraftDigest {
+  // private fields
+}
+pub fn DraftDigest::DraftDigest(String) -> Self raise SyncDigestError
+pub fn DraftDigest::as_str(Self) -> String
+pub fn DraftDigest::compare(Self, Self) -> Int32
+pub fn DraftDigest::compute(link~ : SyncLink, writes~ : ArrayView[PlannedFileWrite], expected_tokens~ : ArrayView[ExpectedFileToken], resolutions~ : ArrayView[ConflictDecision]) -> Self
+pub fn DraftDigest::equal(Self, Self) -> Bool
+pub fn DraftDigest::hash_combine(Self, Hasher) -> Unit
+pub fn DraftDigest::not_equal(Self, Self) -> Bool
+pub fn DraftDigest::to_repr(Self) -> @debug.Repr
+pub impl Show for DraftDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DriftState {
+  InSync
+  ProductChanged
+  FrameworkChanged
+  BothChanged
+  MissingProduct
+  MissingFramework
+  PeerWorkspaceUnavailable(uri~ : PortableIntentUri, reason~ : String)
+}
+pub fn DriftState::equal(Self, Self) -> Bool
+pub fn DriftState::is_drifted_or_degraded(Self) -> Bool
+pub fn DriftState::label(Self) -> String
+pub fn DriftState::not_equal(Self, Self) -> Bool
+pub fn DriftState::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExactByteDigest {
+  // private fields
+}
+pub fn ExactByteDigest::ExactByteDigest(String) -> Self raise SyncDigestError
+pub fn ExactByteDigest::as_str(Self) -> String
+pub fn ExactByteDigest::byte_length(Self) -> Int32
+pub fn ExactByteDigest::compare(Self, Self) -> Int32
+pub fn ExactByteDigest::equal(Self, Self) -> Bool
+pub fn ExactByteDigest::hash_combine(Self, Hasher) -> Unit
+pub fn ExactByteDigest::not_equal(Self, Self) -> Bool
+pub fn ExactByteDigest::of_bytes(Bytes) -> Self
+pub fn ExactByteDigest::of_utf8(String) -> Self
+pub fn ExactByteDigest::to_repr(Self) -> @debug.Repr
+pub impl Show for ExactByteDigest
+
+#derive(Eq, @debug.Debug)
+pub struct ExpectedFileToken {
+  // private fields
+}
+pub fn ExpectedFileToken::ExpectedFileToken(workspace_role~ : SyncWorkspaceRole, path~ : DocumentPath, expected_digest~ : ExactByteDigest?) -> Self
+pub fn ExpectedFileToken::equal(Self, Self) -> Bool
+pub fn ExpectedFileToken::expected_digest(Self) -> ExactByteDigest?
+pub fn ExpectedFileToken::not_equal(Self, Self) -> Bool
+pub fn ExpectedFileToken::path(Self) -> DocumentPath
+pub fn ExpectedFileToken::to_repr(Self) -> @debug.Repr
+pub fn ExpectedFileToken::workspace_role(Self) -> SyncWorkspaceRole
+
 pub struct FnIntentAdapter {
   // private fields
 }
 pub fn FnIntentAdapter::FnIntentAdapter(id~ : AdapterId, (String, ReadOnlyArray[(DocumentPath, String)]) -> IntentProjection) -> Self
 pub impl IntentAdapter for FnIntentAdapter
+
+pub struct FnIntentSyncAdapter {
+  // private fields
+}
+pub fn FnIntentSyncAdapter::FnIntentSyncAdapter(id~ : AdapterId, adopt~ : (AdoptInput) -> AdoptPlan raise IntentSyncError, materialize~ : (MaterializeInput) -> MaterializePlan raise IntentSyncError, reconcile~ : (ReconcileInput) -> ReconcileDraft raise IntentSyncError) -> Self
+pub fn FnIntentSyncAdapter::adapter_id(Self) -> AdapterId
+pub fn FnIntentSyncAdapter::plan_adopt(Self, AdoptInput) -> AdoptPlan raise IntentSyncError
+pub fn FnIntentSyncAdapter::plan_materialize(Self, MaterializeInput) -> MaterializePlan raise IntentSyncError
+pub fn FnIntentSyncAdapter::plan_reconcile(Self, ReconcileInput) -> ReconcileDraft raise IntentSyncError
+pub impl IntentSyncAdapter for FnIntentSyncAdapter
 
 #derive(Eq, @debug.Debug)
 pub struct IntentDiagnostic {
@@ -189,6 +392,20 @@ pub fn IntentItem::task_progress(Self) -> TaskProgress
 pub fn IntentItem::title(Self) -> IntentTitle
 pub fn IntentItem::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct IntentKey {
+  // private fields
+}
+pub fn IntentKey::IntentKey(String) -> Self raise IntentKeyError
+pub fn IntentKey::as_str(Self) -> String
+pub fn IntentKey::compare(Self, Self) -> Int32
+pub fn IntentKey::equal(Self, Self) -> Bool
+pub fn IntentKey::from_label(String) -> Self
+pub fn IntentKey::hash_combine(Self, Hasher) -> Unit
+pub fn IntentKey::not_equal(Self, Self) -> Bool
+pub fn IntentKey::to_repr(Self) -> @debug.Repr
+pub impl Show for IntentKey
+
 #derive(Eq, @debug.Debug)
 pub struct IntentProjection {
   // private fields
@@ -238,6 +455,32 @@ pub fn IntentTitleRule::not_equal(Self, Self) -> Bool
 pub fn IntentTitleRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct MaterializeInput {
+  // private fields
+}
+pub fn MaterializeInput::MaterializeInput(product_doc~ : ProductIntentDoc, slug~ : String, target_workspace~ : WorkspaceKey, capability? : String?, date? : String?) -> Self
+pub fn MaterializeInput::capability(Self) -> String?
+pub fn MaterializeInput::date(Self) -> String?
+pub fn MaterializeInput::equal(Self, Self) -> Bool
+pub fn MaterializeInput::not_equal(Self, Self) -> Bool
+pub fn MaterializeInput::product_doc(Self) -> ProductIntentDoc
+pub fn MaterializeInput::slug(Self) -> String
+pub fn MaterializeInput::target_workspace(Self) -> WorkspaceKey
+pub fn MaterializeInput::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct MaterializePlan {
+  // private fields
+}
+pub fn MaterializePlan::MaterializePlan(link~ : SyncLink, writes~ : Array[PlannedFileWrite], expected_tokens~ : Array[ExpectedFileToken]) -> Self
+pub fn MaterializePlan::equal(Self, Self) -> Bool
+pub fn MaterializePlan::expected_tokens(Self) -> ReadOnlyArray[ExpectedFileToken]
+pub fn MaterializePlan::link(Self) -> SyncLink
+pub fn MaterializePlan::not_equal(Self, Self) -> Bool
+pub fn MaterializePlan::to_repr(Self) -> @debug.Repr
+pub fn MaterializePlan::writes(Self) -> ReadOnlyArray[PlannedFileWrite]
+
+#derive(Eq, @debug.Debug)
 pub struct PacketDocument {
   // private fields
 }
@@ -255,6 +498,116 @@ pub fn PacketDocument::title(Self) -> IntentTitle
 pub fn PacketDocument::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct PlannedFileWrite {
+  // private fields
+}
+pub fn PlannedFileWrite::PlannedFileWrite(workspace_role~ : SyncWorkspaceRole, path~ : DocumentPath, kind~ : PlannedWriteKind, content~ : String) -> Self
+pub fn PlannedFileWrite::content(Self) -> String
+pub fn PlannedFileWrite::equal(Self, Self) -> Bool
+pub fn PlannedFileWrite::kind(Self) -> PlannedWriteKind
+pub fn PlannedFileWrite::not_equal(Self, Self) -> Bool
+pub fn PlannedFileWrite::path(Self) -> DocumentPath
+pub fn PlannedFileWrite::to_repr(Self) -> @debug.Repr
+pub fn PlannedFileWrite::workspace_role(Self) -> SyncWorkspaceRole
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum PlannedWriteKind {
+  CreateFile
+  UpdateFile
+}
+pub fn PlannedWriteKind::compare(Self, Self) -> Int32
+pub fn PlannedWriteKind::equal(Self, Self) -> Bool
+pub fn PlannedWriteKind::not_equal(Self, Self) -> Bool
+pub fn PlannedWriteKind::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PortableIntentUri {
+  // private fields
+}
+pub fn PortableIntentUri::PortableIntentUri(String) -> Self raise PortableIntentUriError
+pub fn PortableIntentUri::as_str(Self) -> String
+pub fn PortableIntentUri::build(product_urn~ : ProductUrn, intent_id~ : IntentKey, path~ : DocumentPath) -> Self
+pub fn PortableIntentUri::compare(Self, Self) -> Int32
+pub fn PortableIntentUri::equal(Self, Self) -> Bool
+pub fn PortableIntentUri::hash_combine(Self, Hasher) -> Unit
+pub fn PortableIntentUri::intent_id(Self) -> IntentKey
+pub fn PortableIntentUri::not_equal(Self, Self) -> Bool
+pub fn PortableIntentUri::path(Self) -> DocumentPath
+pub fn PortableIntentUri::product_urn(Self) -> ProductUrn
+pub fn PortableIntentUri::to_repr(Self) -> @debug.Repr
+pub impl Show for PortableIntentUri
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortableIntentUriRule {
+  MissingScheme
+  MissingPathQuery
+  MissingIntentSegment
+  InvalidProductUrn
+  InvalidIntentKey
+  InvalidPercentEncoding
+  InvalidDocumentPath
+}
+pub fn PortableIntentUriRule::equal(Self, Self) -> Bool
+pub fn PortableIntentUriRule::not_equal(Self, Self) -> Bool
+pub fn PortableIntentUriRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ProductIntentDoc {
+  // private fields
+}
+pub fn ProductIntentDoc::ProductIntentDoc(path~ : DocumentPath, product_urn~ : ProductUrn, intent_id~ : IntentKey, title~ : IntentTitle, status~ : ProductIntentStatus, purpose~ : String, scope~ : String, raw_text~ : String, exact_digest? : ExactByteDigest, existing_link? : SyncLink?) -> Self
+pub fn ProductIntentDoc::equal(Self, Self) -> Bool
+pub fn ProductIntentDoc::exact_digest(Self) -> ExactByteDigest
+pub fn ProductIntentDoc::existing_link(Self) -> SyncLink?
+pub fn ProductIntentDoc::intent_id(Self) -> IntentKey
+pub fn ProductIntentDoc::not_equal(Self, Self) -> Bool
+pub fn ProductIntentDoc::path(Self) -> DocumentPath
+pub fn ProductIntentDoc::product_urn(Self) -> ProductUrn
+pub fn ProductIntentDoc::purpose(Self) -> String
+pub fn ProductIntentDoc::raw_text(Self) -> String
+pub fn ProductIntentDoc::scope(Self) -> String
+pub fn ProductIntentDoc::semantic_fingerprint(Self) -> SemanticFingerprint
+pub fn ProductIntentDoc::status(Self) -> ProductIntentStatus
+pub fn ProductIntentDoc::title(Self) -> IntentTitle
+pub fn ProductIntentDoc::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductIntentStatus {
+  Draft
+  Ready
+  Other(String)
+}
+pub fn ProductIntentStatus::as_str(Self) -> String
+pub fn ProductIntentStatus::equal(Self, Self) -> Bool
+pub fn ProductIntentStatus::not_equal(Self, Self) -> Bool
+pub fn ProductIntentStatus::parse(String) -> Self
+pub fn ProductIntentStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ProductUrn {
+  // private fields
+}
+pub fn ProductUrn::ProductUrn(String) -> Self raise ProductUrnError
+pub fn ProductUrn::as_str(Self) -> String
+pub fn ProductUrn::compare(Self, Self) -> Int32
+pub fn ProductUrn::equal(Self, Self) -> Bool
+pub fn ProductUrn::hash_combine(Self, Hasher) -> Unit
+pub fn ProductUrn::not_equal(Self, Self) -> Bool
+pub fn ProductUrn::to_repr(Self) -> @debug.Repr
+pub impl Show for ProductUrn
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductUrnRule {
+  MissingPrefix
+  TooShort
+  TooLong
+  InvalidCharacter
+}
+pub fn ProductUrnRule::equal(Self, Self) -> Bool
+pub fn ProductUrnRule::not_equal(Self, Self) -> Bool
+pub fn ProductUrnRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ReadingPacket {
   // private fields
 }
@@ -267,6 +620,39 @@ pub fn ReadingPacket::not_equal(Self, Self) -> Bool
 pub fn ReadingPacket::step_count(Self) -> Int32
 pub fn ReadingPacket::task_progress(Self) -> TaskProgress
 pub fn ReadingPacket::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ReconcileDraft {
+  // private fields
+}
+pub fn ReconcileDraft::ReconcileDraft(link~ : SyncLink, drift~ : DriftState, current_product_fingerprint~ : SemanticFingerprint?, current_framework_fingerprint~ : SemanticFingerprint?, conflicts? : Array[SyncConflict], resolutions? : Array[ConflictDecision], writes? : Array[PlannedFileWrite], expected_tokens? : Array[ExpectedFileToken], approval_required~ : Bool) -> Self
+pub fn ReconcileDraft::approval_required(Self) -> Bool
+pub fn ReconcileDraft::conflicts(Self) -> ReadOnlyArray[SyncConflict]
+pub fn ReconcileDraft::current_framework_fingerprint(Self) -> SemanticFingerprint?
+pub fn ReconcileDraft::current_product_fingerprint(Self) -> SemanticFingerprint?
+pub fn ReconcileDraft::draft_digest(Self) -> DraftDigest
+pub fn ReconcileDraft::drift(Self) -> DriftState
+pub fn ReconcileDraft::equal(Self, Self) -> Bool
+pub fn ReconcileDraft::expected_tokens(Self) -> ReadOnlyArray[ExpectedFileToken]
+pub fn ReconcileDraft::link(Self) -> SyncLink
+pub fn ReconcileDraft::not_equal(Self, Self) -> Bool
+pub fn ReconcileDraft::resolutions(Self) -> ReadOnlyArray[ConflictDecision]
+pub fn ReconcileDraft::to_repr(Self) -> @debug.Repr
+pub fn ReconcileDraft::writes(Self) -> ReadOnlyArray[PlannedFileWrite]
+
+#derive(Eq, @debug.Debug)
+pub struct ReconcileInput {
+  // private fields
+}
+pub fn ReconcileInput::ReconcileInput(link~ : SyncLink, product_doc~ : ProductIntentDoc?, framework_files~ : Array[(DocumentPath, String)], framework_digests? : Array[(DocumentPath, ExactByteDigest)], resolutions? : Array[ConflictDecision]) -> Self
+pub fn ReconcileInput::equal(Self, Self) -> Bool
+pub fn ReconcileInput::framework_digests(Self) -> ReadOnlyArray[(DocumentPath, ExactByteDigest)]
+pub fn ReconcileInput::framework_files(Self) -> ReadOnlyArray[(DocumentPath, String)]
+pub fn ReconcileInput::link(Self) -> SyncLink
+pub fn ReconcileInput::not_equal(Self, Self) -> Bool
+pub fn ReconcileInput::product_doc(Self) -> ProductIntentDoc?
+pub fn ReconcileInput::resolutions(Self) -> ReadOnlyArray[ConflictDecision]
+pub fn ReconcileInput::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Requirement {
@@ -303,6 +689,22 @@ pub fn ScenarioEntry::then_text(Self) -> String
 pub fn ScenarioEntry::title(Self) -> IntentTitle
 pub fn ScenarioEntry::to_repr(Self) -> @debug.Repr
 pub fn ScenarioEntry::when_text(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SemanticFingerprint {
+  // private fields
+}
+pub fn SemanticFingerprint::SemanticFingerprint(String) -> Self raise SyncDigestError
+pub fn SemanticFingerprint::as_str(Self) -> String
+pub fn SemanticFingerprint::compare(Self, Self) -> Int32
+pub fn SemanticFingerprint::equal(Self, Self) -> Bool
+pub fn SemanticFingerprint::hash_combine(Self, Hasher) -> Unit
+pub fn SemanticFingerprint::not_equal(Self, Self) -> Bool
+pub fn SemanticFingerprint::of_framework_files(ArrayView[(DocumentPath, String)]) -> Self
+pub fn SemanticFingerprint::of_product_document(String) -> Self
+pub fn SemanticFingerprint::of_text(String) -> Self
+pub fn SemanticFingerprint::to_repr(Self) -> @debug.Repr
+pub impl Show for SemanticFingerprint
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SlugRule {
@@ -346,6 +748,61 @@ pub fn StageId::verify() -> Self
 pub impl Show for StageId
 
 #derive(Eq, @debug.Debug)
+pub struct SyncConflict {
+  // private fields
+}
+pub fn SyncConflict::SyncConflict(section~ : ConflictSection, summary~ : String, product_excerpt~ : String, framework_excerpt~ : String) -> Self
+pub fn SyncConflict::equal(Self, Self) -> Bool
+pub fn SyncConflict::framework_excerpt(Self) -> String
+pub fn SyncConflict::not_equal(Self, Self) -> Bool
+pub fn SyncConflict::product_excerpt(Self) -> String
+pub fn SyncConflict::section(Self) -> ConflictSection
+pub fn SyncConflict::summary(Self) -> String
+pub fn SyncConflict::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SyncDigestRule {
+  MissingPrefix
+  InvalidHex
+  MissingLength
+  InvalidLength
+}
+pub fn SyncDigestRule::equal(Self, Self) -> Bool
+pub fn SyncDigestRule::not_equal(Self, Self) -> Bool
+pub fn SyncDigestRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SyncLink {
+  // private fields
+}
+pub fn SyncLink::SyncLink(product_urn~ : ProductUrn, intent_id~ : IntentKey, product_path~ : DocumentPath, framework~ : AdapterId, target_workspace~ : WorkspaceKey, origin_path~ : DocumentPath, product_fingerprint~ : SemanticFingerprint, framework_fingerprint~ : SemanticFingerprint) -> Self
+pub fn SyncLink::equal(Self, Self) -> Bool
+pub fn SyncLink::framework(Self) -> AdapterId
+pub fn SyncLink::framework_fingerprint(Self) -> SemanticFingerprint
+pub fn SyncLink::intent_id(Self) -> IntentKey
+pub fn SyncLink::not_equal(Self, Self) -> Bool
+pub fn SyncLink::origin_path(Self) -> DocumentPath
+pub fn SyncLink::portable_uri(Self) -> PortableIntentUri
+pub fn SyncLink::product_fingerprint(Self) -> SemanticFingerprint
+pub fn SyncLink::product_path(Self) -> DocumentPath
+pub fn SyncLink::product_urn(Self) -> ProductUrn
+pub fn SyncLink::target_workspace(Self) -> WorkspaceKey
+pub fn SyncLink::to_repr(Self) -> @debug.Repr
+pub fn SyncLink::with_fingerprints(Self, product_fingerprint~ : SemanticFingerprint, framework_fingerprint~ : SemanticFingerprint) -> Self
+pub fn SyncLink::with_product_path(Self, DocumentPath) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SyncWorkspaceRole {
+  ProductWorkspace
+  FrameworkWorkspace
+}
+pub fn SyncWorkspaceRole::compare(Self, Self) -> Int32
+pub fn SyncWorkspaceRole::equal(Self, Self) -> Bool
+pub fn SyncWorkspaceRole::hash_combine(Self, Hasher) -> Unit
+pub fn SyncWorkspaceRole::not_equal(Self, Self) -> Bool
+pub fn SyncWorkspaceRole::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct TaskItem {
   // private fields
 }
@@ -370,10 +827,30 @@ pub fn TaskProgress::percent(Self) -> Int32
 pub fn TaskProgress::to_repr(Self) -> @debug.Repr
 pub fn TaskProgress::total(Self) -> Int32
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WorkspaceKey {
+  // private fields
+}
+pub fn WorkspaceKey::WorkspaceKey(String) -> Self raise WorkspaceKeyError
+pub fn WorkspaceKey::as_str(Self) -> String
+pub fn WorkspaceKey::compare(Self, Self) -> Int32
+pub fn WorkspaceKey::equal(Self, Self) -> Bool
+pub fn WorkspaceKey::hash_combine(Self, Hasher) -> Unit
+pub fn WorkspaceKey::not_equal(Self, Self) -> Bool
+pub fn WorkspaceKey::to_repr(Self) -> @debug.Repr
+pub impl Show for WorkspaceKey
+
 // Type aliases
 
 // Traits
 pub(open) trait IntentAdapter {
   fn adapter_id(Self) -> AdapterId
   fn project(Self, workspace_urn~ : String, ReadOnlyArray[(DocumentPath, String)]) -> IntentProjection
+}
+
+pub(open) trait IntentSyncAdapter {
+  fn adapter_id(Self) -> AdapterId
+  fn plan_adopt(Self, AdoptInput) -> AdoptPlan raise IntentSyncError
+  fn plan_materialize(Self, MaterializeInput) -> MaterializePlan raise IntentSyncError
+  fn plan_reconcile(Self, ReconcileInput) -> ReconcileDraft raise IntentSyncError
 }

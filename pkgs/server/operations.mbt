@@ -126,6 +126,20 @@ priv struct App {
   worker_pool : Ref[WorkerPool?]
   /// Per-workspace mutation generation and pending `force_rehash` flag.
   workspace_generations : Map[@app.WorkspaceId, (@core.WorkerGeneration, Bool)]
+  /// Per-workspace read/write authorization policy for intent sync commands.
+  workspace_access_policy : Ref[@core.WorkspaceAccessPolicy]
+  /// Optional white-box hook invoked under lock after staging and before pre-publish verification.
+  intent_sync_before_publish_hook : Ref[(async (String) -> Unit noraise)?]
+  /// Optional white-box hook naming a relative path whose publish fails before opening/renaming.
+  intent_sync_fail_write_path : Ref[String?]
+  /// Optional white-box hook naming a relative CreateNew path whose write fails AFTER file creation.
+  intent_sync_fail_after_create_path : Ref[String?]
+  /// Optional white-box hook naming a relative path whose post-failure cleanup unlink fails.
+  intent_sync_fail_cleanup_path : Ref[String?]
+  /// Optional white-box hook invoked right after each individual file is published in a batch.
+  intent_sync_after_file_published_hook : Ref[(async (String) -> Unit noraise)?]
+  /// Optional white-box hook altering a recomputed reconcile write output under lock.
+  intent_sync_draft_tamper_hook : Ref[((String) -> String)?]
 }
 
 ///|
@@ -231,6 +245,13 @@ fn App::App(
     in_process_cache: AnalysisCache(now~),
     worker_pool: Ref(None),
     workspace_generations: Map([]),
+    workspace_access_policy: Ref(@core.WorkspaceAccessPolicy::allow_all()),
+    intent_sync_before_publish_hook: Ref(None),
+    intent_sync_fail_write_path: Ref(None),
+    intent_sync_fail_after_create_path: Ref(None),
+    intent_sync_fail_cleanup_path: Ref(None),
+    intent_sync_after_file_published_hook: Ref(None),
+    intent_sync_draft_tamper_hook: Ref(None),
   }
 }
 
@@ -394,6 +415,11 @@ let operations : ReadOnlyArray[Operation] = [
     _ => Batch,
     App::list_workspace_intent,
   ),
+  on(@app.intent_sync_status, (app, req) => app.intent_sync_status(req)),
+  on(@app.adopt_intent, (app, req) => app.adopt_intent(req)),
+  on(@app.materialize_intent, (app, req) => app.materialize_intent(req)),
+  on(@app.plan_intent_reconcile, (app, req) => app.plan_intent_reconcile(req)),
+  on(@app.apply_intent_reconcile, (app, req) => app.apply_intent_reconcile(req)),
   on_analysis(
     @app.list_workspace_dictionary,
     ListWorkspaceDictionary,

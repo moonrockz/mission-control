@@ -274,6 +274,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     workflows_unavailable: None,
     server_version: None,
     server_workflow_version: None,
+    intent_replies: [],
     served: [],
   }
   let host : @command.Host = {

@@ -1299,6 +1299,90 @@ fn decode_record(
         findings: f.count("findings"),
         valid: f.bool("valid"),
       })
+    IntentSyncStatusType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let item : @app.WireSyncStatusItem = @json.from_json(Json::object(fields)) catch {
+        err => raise f.fail("item", err.to_string())
+      }
+      IntentSyncStatus({ workspace, item, })
+    }
+    IntentSyncPlanType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let operation = f.text("operation")
+      let link : @app.WireSyncLink = match fields.get("link") {
+        Some(j) =>
+          @json.from_json(j) catch {
+            err => raise f.fail("link", err.to_string())
+          }
+        None => raise f.fail("link", "is missing")
+      }
+      let drift : @app.WireDriftState? = match fields.get("drift") {
+        Some(j) =>
+          Some(
+            @json.from_json(j) catch {
+              err => raise f.fail("drift", err.to_string())
+            },
+          )
+        None => None
+      }
+      let writes : Array[@app.WirePlannedFileWrite] = match
+        fields.get("writes") {
+        Some(j) =>
+          @json.from_json(j) catch {
+            err => raise f.fail("writes", err.to_string())
+          }
+        None => raise f.fail("writes", "is missing")
+      }
+      let expected_tokens : Array[@app.WireExpectedFileToken] = match
+        fields.get("expected_tokens") {
+        Some(j) =>
+          @json.from_json(j) catch {
+            err => raise f.fail("expected_tokens", err.to_string())
+          }
+        None => raise f.fail("expected_tokens", "is missing")
+      }
+      IntentSyncPlan({
+        workspace,
+        operation,
+        link,
+        drift,
+        draft_digest: f.text_opt("draft_digest"),
+        product_exact_digest: f.text_opt("product_exact_digest"),
+        framework_exact_digest: f.text_opt("framework_exact_digest"),
+        writes: ReadOnlyArray::from_array(writes),
+        expected_tokens: ReadOnlyArray::from_array(expected_tokens),
+        approval_required: f.bool("approval_required"),
+        dry_run: f.bool("dry_run"),
+      })
+    }
+    IntentSyncConflictType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let product_path = f.text("product_path")
+      let conflict : @app.WireSyncConflict = @json.from_json(
+        Json::object(fields),
+      ) catch {
+        err => raise f.fail("conflict", err.to_string())
+      }
+      IntentSyncConflict({ workspace, product_path, conflict, })
+    }
+    IntentSyncResultType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let operation = f.text("operation")
+      let link : @app.WireSyncLink = match fields.get("link") {
+        Some(j) =>
+          @json.from_json(j) catch {
+            err => raise f.fail("link", err.to_string())
+          }
+        None => raise f.fail("link", "is missing")
+      }
+      IntentSyncResult({
+        workspace,
+        operation,
+        link,
+        written_files: ReadOnlyArray::from_array(f.texts("written_files")),
+        draft_digest: f.text_opt("draft_digest"),
+      })
+    }
     DictionaryTermType =>
       DictionaryTerm({
         iri: f.text("iri"),
@@ -1370,8 +1454,23 @@ fn decode_record(
         findings: f.count("findings"),
       })
     DictionaryProblemType => DictionaryProblem({ message: f.text("message"), })
-    ErrorType =>
-      Error({ message: f.text("message"), path: f.text_opt("path"), })
+    ErrorType => {
+      let partial_sync_failure : @app.WirePartialSyncFailure? = match
+        fields.get("partial_sync_failure") {
+        Some(j) =>
+          Some(
+            @json.from_json(j) catch {
+              err => raise f.fail("partial_sync_failure", err.to_string())
+            },
+          )
+        None => None
+      }
+      Error({
+        message: f.text("message"),
+        path: f.text_opt("path"),
+        partial_sync_failure,
+      })
+    }
   }
 }
 

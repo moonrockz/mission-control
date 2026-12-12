@@ -336,6 +336,12 @@ pub fn AdapterId::openspec() -> AdapterId {
 }
 
 ///|
+/// The Superpowers source adapter identifier (`superpowers`).
+pub fn AdapterId::superpowers() -> AdapterId {
+  { text: "superpowers", }
+}
+
+///|
 /// The local dictionary source adapter identifier (`dictionary`).
 pub fn AdapterId::dictionary() -> AdapterId {
   { text: "dictionary", }

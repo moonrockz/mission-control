@@ -197,6 +197,13 @@ pub fn InstanceFolder::projects(self : InstanceFolder) -> String {
 }
 
 ///|
+/// `intent-sync-links.jsonl`: durable outside-Git index of product-to-framework
+/// intent sync links for this instance.
+pub fn InstanceFolder::intent_sync_links(self : InstanceFolder) -> String {
+  self.folder.join(["intent-sync-links.jsonl"]).to_string()
+}
+
+///|
 pub extend BaseFolder with Eq::{not_equal, equal}
 
 ///|

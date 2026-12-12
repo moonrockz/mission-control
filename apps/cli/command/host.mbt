@@ -141,7 +141,11 @@ fn Writer::fail(self : Writer, message : String, path? : String) -> Outcome {
   self.logger.error("{Failure}", [message])
   if self.format is Jsonl {
     self.lines.push(
-      Stdout(@output.Line::Line(Error({ message, path, })).to_text()),
+      Stdout(
+        @output.Line::Line(
+          Error({ message, path, partial_sync_failure: None, }),
+        ).to_text(),
+      ),
     )
   }
   self.message("mission-control: \{message}")

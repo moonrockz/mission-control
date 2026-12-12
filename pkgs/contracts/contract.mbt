@@ -13,6 +13,7 @@ pub(all) enum Command {
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
+  Intent(IntentCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   /// Opens Mission Control in the browser.
@@ -118,6 +119,17 @@ pub(all) enum WorkflowCommand {
 }
 
 ///|
+/// A verb of the `intent` noun, which inspects, adopts, materializes, and
+/// reconciles product-to-framework intent links.
+#derive(Eq, Debug)
+pub(all) enum IntentCommand {
+  Status
+  Adopt
+  Materialize
+  Reconcile
+}
+
+///|
 /// A verb of the `dictionary` noun, which reads, changes and audits the Data
 /// Dictionary of a workspace without a server.
 #derive(Eq, Debug)
@@ -169,6 +181,7 @@ pub(all) enum Noun {
   Run
   Product
   Workflow
+  Intent
   Dictionary
   Agent
 }
@@ -212,6 +225,10 @@ pub let commands : ReadOnlyArray[Command] = [
   Workflow(Show),
   Workflow(Validate),
   Workflow(Effective),
+  Intent(Status),
+  Intent(Adopt),
+  Intent(Materialize),
+  Intent(Reconcile),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -249,6 +266,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Run,
   Product,
   Workflow,
+  Intent,
   Dictionary,
   Agent,
 ]
@@ -372,6 +390,15 @@ pub fn Command::parse(
         Some("effective") => (Workflow(Effective), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("intent") =>
+      match verb(1) {
+        None => raise MissingVerb(Intent)
+        Some("status") => (Intent(Status), args[2:])
+        Some("adopt") => (Intent(Adopt), args[2:])
+        Some("materialize") => (Intent(Materialize), args[2:])
+        Some("reconcile") => (Intent(Reconcile), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("dictionary") =>
       match verb(1) {
         None => raise MissingVerb(Dictionary)
@@ -463,6 +490,16 @@ pub fn Command::path(self : Command) -> Array[String] {
           Effective => "effective"
         },
       ]
+    Intent(verb) =>
+      [
+        "intent",
+        match verb {
+          Status => "status"
+          Adopt => "adopt"
+          Materialize => "materialize"
+          Reconcile => "reconcile"
+        },
+      ]
     Dictionary(verb) =>
       [
         "dictionary",
@@ -530,6 +567,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Run(_) => Some(Run)
     Product(_) => Some(Product)
     Workflow(_) => Some(Workflow)
+    Intent(_) => Some(Intent)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
   }
@@ -578,6 +616,14 @@ pub fn Command::description(self : Command) -> String {
     Workflow(Validate) =>
       "Validate workflow packs, nested references, cycles, limits, and embedded tests"
     Workflow(Effective) => "Inspect the effective merged workflow of a project"
+    Intent(Status) =>
+      "Show synchronization status and drift for linked intent items"
+    Intent(Adopt) =>
+      "Adopt an unlinked framework artifact into a product knowledge bundle"
+    Intent(Materialize) =>
+      "Materialize a Ready product intent document into a framework repository"
+    Intent(Reconcile) =>
+      "Plan or apply digest-bound human-approved reconciliation for a drifted intent link"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -619,6 +665,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Run => ["run"]
     Product => ["product"]
     Workflow => ["workflow"]
+    Intent => ["intent"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
   }
@@ -643,6 +690,8 @@ pub fn Noun::description(self : Noun) -> String {
     Run => "List the work in flight of a project"
     Product => "List declared products, suites, and components"
     Workflow => "List, show, validate, and inspect workflows"
+    Intent =>
+      "Inspect, adopt, materialize, and reconcile product-to-framework intent"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
   }
@@ -941,3 +990,9 @@ pub extend WorkflowCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkflowCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentCommand with Eq::{not_equal, equal}
+
+///|
+pub extend IntentCommand with @debug.Debug::{to_repr}

@@ -35,6 +35,7 @@ Verified against `.config/mise/config.toml`, `scripts/*.mbtx`, `lefthook.yml`, `
 | `tests/cli-acceptance` | `mission-control kb validate`, `kb rules`, config, JSONL output (in-memory FS) | `js+native` | `mise run test` / `moon test` |
 | `tests/ears-acceptance` | All six EARS patterns, malformed sentences, Markdown extraction, spans | `js+native` | `mise run test` / `moon test` |
 | `tests/extension-kits-acceptance` | The example extension of the guest kits (`kits/examples/release-notes`) in each language, through the real extension host: shared cases, the readers of Mission Control, two call orders | `native` | `mise run test:extension-kits` |
+| `tests/intent-sync-acceptance` | End-to-end OpenSpec & Superpowers adopt, materialize (`Ready` vs `Draft`), `openspec validate --strict`, OKF `x-intent-sync` round-trip, drift, and digest-bound reconcile | `native` | `mise run test` / `moon test` |
 | `tests/launch-acceptance` | Real `mission-control web`, `status`, `stop`, `serve`, `project` processes | `native` | `mise run test:launch` |
 | `tests/mdc-acceptance` | MDC frontmatter, Markdown parsing, traversal, cursors, reducers, traits | `js+native` | `mise run test` / `moon test` |
 | `tests/okf-acceptance` | OKF documents, links, indexes, validation, rule layers, Rego rules, golden/morphir checks | `js+native` | `mise run test` / `moon test` |

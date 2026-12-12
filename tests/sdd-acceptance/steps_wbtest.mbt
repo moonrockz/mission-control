@@ -240,8 +240,14 @@ impl @moonspec.World for SddWorld with fn configure(self, setup) {
     @expect.expect(sorted(findings)).to_equal(sorted(lines_of(doc)))
   })
 
-  // OpenSpec projection
+  // OpenSpec and Superpowers projection
   setup.when0("the OpenSpec adapter projects the fixture", () => self.project())
+  setup.when0("the Superpowers adapter projects the fixture", () => {
+    self.project_superpowers()
+  })
+  setup.when0("the default adapters project the fixture", () => {
+    self.project_default_adapters()
+  })
   setup.then1("the projection has {int} items", (count : Int32) => {
     @expect.expect(self.projected().items().length()).to_equal(count)
   })

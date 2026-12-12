@@ -53,6 +53,10 @@ delivery:Workflow a rdfs:Class ;
     rdfs:comment "A named definition of stages, transitions and contracts. A preset supplies a workflow, or a team writes it."@en ;
     rdfs:label "Workflow"@en .
 
+delivery:adopt a skos:Concept ;
+    skos:definition "Import an existing unlinked framework artifact (such as an OpenSpec change or Superpowers spec and plan) into a product knowledge bundle, recording its x-intent-sync metadata and portable mc-intent URI."@en ;
+    skos:prefLabel "Adopt"@en .
+
 delivery:definedIn a rdf:Property ;
     rdfs:comment "Gives the layer that defines a workflow."@en ;
     rdfs:domain delivery:Workflow ;
@@ -118,6 +122,10 @@ delivery:inStage a rdf:Property ;
     rdfs:label "in stage"@en ;
     rdfs:range delivery:Stage .
 
+delivery:materialize a skos:Concept ;
+    skos:definition "Create native framework artifacts in a target component workspace from a Ready product intent document after verifying any active refine-to-deliver ready exit gate."@en ;
+    skos:prefLabel "Materialize"@en .
+
 delivery:model-catalog a skos:Concept ;
     skos:definition "A trusted canonical registry of up to 256 unique model descriptors keyed by provider and model identifier, rejecting conflicting family or version metadata so model policy evaluation is independent of input order."@en ;
     skos:prefLabel "Model catalog"@en .
@@ -143,6 +151,10 @@ delivery:produces a rdf:Property ;
     rdfs:domain delivery:Contract ;
     rdfs:label "produces"@en ;
     rdfs:range delivery:ArtifactKind .
+
+delivery:reconcile a skos:Concept ;
+    skos:definition "Compute semantic drift between a product intent document and its linked framework artifact, emit a reviewable draft bound to a canonical draft digest and exact-byte tokens, and apply changes only after explicit human approval."@en ;
+    skos:prefLabel "Reconcile"@en .
 
 delivery:requires a rdf:Property ;
     rdfs:comment "Gives an artifact kind that a contract requires before a work item enters the stage."@en ;
