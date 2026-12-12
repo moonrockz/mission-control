@@ -28,8 +28,10 @@ async fn LiveRunEnv::git(
   for k, v in self.env {
     env[k] = v
   }
-  env["GIT_AUTHOR_DATE"] = "@1796800000 +0000"
-  env["GIT_COMMITTER_DATE"] = "@1796800000 +0000"
+  let commit_sec = @async.now() / 1000L - 60L
+  let date = "@\{commit_sec} +0000"
+  env["GIT_AUTHOR_DATE"] = date
+  env["GIT_COMMITTER_DATE"] = date
   let (code, out, err) = @process.collect_output(
     "git",
     args,

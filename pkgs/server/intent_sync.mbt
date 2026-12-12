@@ -485,6 +485,22 @@ async fn scan_product_intent_docs(
 }
 
 ///|
+/// Enforces cross-platform portable workspace path safety (including Windows
+/// reserved device names, trailing dots/spaces, UNC, and `.git` checks on every
+/// host OS) followed by physical `RealPath` workspace containment.
+async fn verify_sync_workspace_target(
+  ws_root : @core.FolderPath,
+  rel_path : String,
+) -> Result[(@core.AuthoringRelPath, String, @core.FolderPath), String] noraise {
+  ignore(
+    @core.AuthoringRelPath(rel_path, @core.Platform::Windows) catch {
+      err => return Err(err.message())
+    },
+  )
+  verify_physical_workspace_target(ws_root, rel_path)
+}
+
+///|
 /// Reads a single contained Markdown file from `ws_root` returning lossless
 /// UTF-8 text and raw `ExactByteDigest`.
 async fn read_contained_markdown(
@@ -492,7 +508,7 @@ async fn read_contained_markdown(
   rel_path : String,
 ) -> Result[(@intent.DocumentPath, String, @intent.ExactByteDigest)?, String] noraise {
   let (clean_rel, target_abs, _) = match
-    verify_physical_workspace_target(ws_root, rel_path) {
+    verify_sync_workspace_target(ws_root, rel_path) {
     Ok(triple) => triple
     Err(reason) => return Err(reason)
   }
@@ -531,6 +547,11 @@ async fn read_framework_artifact_snapshot(
   let platform = ws_root.platform()
   let files : Array[(@intent.DocumentPath, String)] = []
   let digests : Array[(@intent.DocumentPath, @intent.ExactByteDigest)] = []
+  ignore(
+    @core.AuthoringRelPath(origin_path.as_str(), @core.Platform::Windows) catch {
+      err => return Err(err.message())
+    },
+  )
   let clean_origin = @core.AuthoringRelPath(origin_path.as_str(), platform) catch {
     err => return Err(err.message())
   }
@@ -1062,7 +1083,7 @@ async fn verify_expected_tokens_under_lock(
       FrameworkWorkspace => framework_root
     }
     let (clean_rel, target_abs, _) = match
-      verify_physical_workspace_target(ws_root, tok.path().as_str()) {
+      verify_sync_workspace_target(ws_root, tok.path().as_str()) {
       Ok(triple) => triple
       Err(reason) =>
         return Some(PublishPathEscapes(path=tok.path().as_str(), reason~))
@@ -1147,7 +1168,7 @@ async fn App::publish_sync_batch(
       FrameworkWorkspace => framework_root
     }
     let (clean_rel, target_abs, root_real) = match
-      verify_physical_workspace_target(ws_root, w.path().as_str()) {
+      verify_sync_workspace_target(ws_root, w.path().as_str()) {
       Ok(triple) => triple
       Err(reason) => return PublishPathEscapes(path=w.path().as_str(), reason~)
     }
@@ -1268,8 +1289,7 @@ async fn App::publish_sync_batch(
   // 7. Re-verify physical containment and live ExactByteDigests immediately
   //    before publishing any file.
   for item in staged_list {
-    match
-      verify_physical_workspace_target(item.ws_root, item.clean_rel.as_str()) {
+    match verify_sync_workspace_target(item.ws_root, item.clean_rel.as_str()) {
       Ok(_) => ()
       Err(reason) => {
         cleanup_unrenamed_temps()
@@ -1304,7 +1324,7 @@ async fn App::publish_sync_batch(
     let mut k = published.length() - 1
     while k >= 0 {
       let rec = published[k]
-      let still_contained = verify_physical_workspace_target(
+      let still_contained = verify_sync_workspace_target(
           rec.ws_root,
           rec.clean_rel.as_str(),
         )
@@ -1392,8 +1412,7 @@ async fn App::publish_sync_batch(
   for idx = 0; idx < staged_list.length(); idx = idx + 1 {
     let item = staged_list[idx]
     // Re-check containment immediately before opening/renaming each file.
-    match
-      verify_physical_workspace_target(item.ws_root, item.clean_rel.as_str()) {
+    match verify_sync_workspace_target(item.ws_root, item.clean_rel.as_str()) {
       Ok(_) => ()
       Err(reason) =>
         if published.is_empty() {
@@ -1850,10 +1869,25 @@ async fn App::adopt_intent(
   }
 
   let platform = prod_ws.root.platform()
+  ignore(
+    @core.AuthoringRelPath(request.bundle, @core.Platform::Windows) catch {
+      err =>
+        return PathEscapesWorkspace(path=request.bundle, reason=err.message())
+    },
+  )
   let bundle_rel = @core.AuthoringRelPath(request.bundle, platform) catch {
     err =>
       return PathEscapesWorkspace(path=request.bundle, reason=err.message())
   }
+  ignore(
+    @core.AuthoringRelPath(request.framework_path, @core.Platform::Windows) catch {
+      err =>
+        return PathEscapesWorkspace(
+          path=request.framework_path,
+          reason=err.message(),
+        )
+    },
+  )
   let origin_rel = @core.AuthoringRelPath(request.framework_path, platform) catch {
     err =>
       return PathEscapesWorkspace(
@@ -2524,7 +2558,7 @@ async fn App::apply_intent_reconcile(
         FrameworkWorkspace => fw_ws.root
       }
       let (_, target_abs, _) = match
-        verify_physical_workspace_target(ws_root, tok.path) {
+        verify_sync_workspace_target(ws_root, tok.path) {
         Ok(triple) => triple
         Err(reason) => return PathEscapesWorkspace(path=tok.path, reason~)
       }
