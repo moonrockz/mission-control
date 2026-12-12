@@ -12,6 +12,7 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/trigger_sources",
   "moonrockz/resource/extension",
 }
 
@@ -62,7 +63,9 @@ pub async fn[X] run_analysis_worker(reads~ : @async.TaskGroup[X], app_version? :
 
 pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTransportError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], extensions? : ServerExtensions, worker_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
+pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
+
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, extensions? : ServerExtensions, worker_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
@@ -103,6 +106,13 @@ pub(all) suberror Refusal {
 pub fn Refusal::equal(Self, Self) -> Bool
 pub fn Refusal::not_equal(Self, Self) -> Bool
 pub fn Refusal::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ScanError {
+  Refused
+  Incomplete
+  Unavailable
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ServeError {
@@ -277,6 +287,32 @@ pub fn Starter::background_command(Self) -> (String, Array[String])
 pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
+
+pub(all) struct TriggerBinding {
+  subscription : @trigger_sources.Subscription
+  worktree : @core.FolderPath
+  fresh : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerCoverage {
+  Current(@app.UnixMillis?)
+  Interrupted(@app.UnixMillis?, Int64)
+  ScanFailed(ScanError, @app.UnixMillis?, Int64)
+  AwaitingReceipt
+  Reconcile
+}
+
+pub struct TriggerObserver {
+  // private fields
+}
+pub fn TriggerObserver::TriggerObserver(TriggerSourcePorts, &LiveRunStore, @core.FolderPath, &Machine, roots~ : () -> ReadOnlyArray[@core.FolderPath], github? : &@core.GitHubSource) -> Self
+pub async fn TriggerObserver::poll(Self, @app.UnixMillis) -> Unit
+
+pub struct TriggerSourcePorts {
+  // private fields
+}
+pub fn TriggerSourcePorts::TriggerSourcePorts(bindings? : async () -> ReadOnlyArray[TriggerBinding], accept? : async (@trigger_sources.Handoff) -> Bool, permit? : async (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, evidence? : async (TriggerBinding) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit) -> Self
 
 pub struct WorkerPool {
   // private fields

@@ -47,3 +47,7 @@ Test observer contracts with fake clocks and complete and broken event histories
 ## Migration Plan
 
 Start observers only for permitted subscriptions. Stop them before downgrade and retain versioned checkpoints outside Git. A missing checkpoint for an existing subscription requires reconciliation.
+
+### Terms for source recovery
+
+The delivery model dictionary names the event record an **Observation**. A **Subscription** binds the source to revisions of triggers for one run. A **Handoff** carries one observation and all of its matching recipients. Acknowledging the handoff means the server can recover every recipient. It does not grant permission to perform an action.

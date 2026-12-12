@@ -8,9 +8,21 @@ local:action-item a skos:Concept ;
     skos:definition "A request for a person or an agent to act on pending work, with a reference to that work and a resolution status."@en ;
     skos:prefLabel "Action item"@en .
 
+local:handoff a skos:Concept ;
+    skos:definition "An observation and the full set of matching trigger revisions that the source retains until the server records them together."@en ;
+    skos:prefLabel "Handoff"@en .
+
+local:observation a skos:Concept ;
+    skos:definition "A record of an event or change detected for a run, with the time and an identifier for that occurrence."@en ;
+    skos:prefLabel "Observation"@en .
+
 local:pre-authorization a skos:Concept ;
     skos:definition "A revocable grant from the owner that permits a specified actor to perform a bounded action without a separate approval for each occurrence."@en ;
     skos:prefLabel "Pre-authorization"@en .
+
+local:subscription a skos:Concept ;
+    skos:definition "The link between one source and the trigger revisions that observe it for a run, including when observation begins."@en ;
+    skos:prefLabel "Subscription"@en .
 
 local:trigger a skos:Concept ;
     skos:definition "A rule in a workflow that requests an action for a run when an observation meets its conditions."@en ;

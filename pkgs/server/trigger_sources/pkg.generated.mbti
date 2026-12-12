@@ -1,0 +1,219 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/trigger_sources"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/runs",
+}
+
+// Values
+pub fn committed(@runs.StoredLiveRunEvent) -> Event?
+
+pub fn reserved(String) -> Bool
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror SourceError {
+  MissingIdentity
+  InvalidPattern(String)
+  InvalidDuration(Int64)
+  InvalidSchedule
+  UnsupportedZone(String)
+  BrokenStream(Int64)
+  InvalidCheckpoint
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Branch {
+  health : @app.RunHealth?
+  commits : Bool
+  lines : Bool
+}
+pub fn Branch::Branch(@app.RunHealth, @app.RunSize, pull_requests_known? : Bool) -> Self
+pub fn Branch::changes(Self, Self?) -> ReadOnlyArray[Event]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Budget {
+  Commits
+  RequirementLines
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Change {
+  Created(String)
+  Modified(String)
+  Deleted(String)
+  Renamed(String, String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Checkpoint {
+  last_success : @app.UnixMillis?
+  retry_at_ms : Int64
+  failures : Int32
+  // private fields
+}
+pub fn Checkpoint::Checkpoint(Subscription) -> Self
+pub fn Checkpoint::ack(Self, Handoff) -> Self raise SourceError
+pub fn Checkpoint::advance(Self, Subscription, Sample, @app.UnixMillis, gap? : Bool) -> Self raise SourceError
+pub fn Checkpoint::confirm_deadline(Self, Evidence, @app.UnixMillis, gap~ : Bool) -> Self raise SourceError
+pub fn Checkpoint::deadline_current(Self, Evidence, gap~ : Bool) -> Bool
+pub fn Checkpoint::encode(Self) -> String
+pub fn Checkpoint::next_sequence(Self) -> Int64?
+pub fn Checkpoint::pending(Self) -> Handoff?
+pub fn Checkpoint::restore(Subscription, String) -> Self raise SourceError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Checks {
+  Pending
+  Passed
+  Failed
+  Cancelled
+  Skipped
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Delay {
+  ms : Int64
+}
+pub fn Delay::Delay(Int64) -> Self raise SourceError
+pub fn Delay::sample(Self, Timer?, Evidence, @app.UnixMillis, gap~ : Bool) -> (Timer?, Bool)
+
+#derive(Eq, @debug.Debug)
+pub struct Due {
+  at_ms : Int64
+  wall : String
+  skipped : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Event {
+  Started
+  StageEntered(String)
+  StepRecorded(String)
+  Blocked
+  Completed
+  Cancelled
+  HealthChanged(@app.RunHealth, @app.RunHealth)
+  BudgetExceeded(Budget)
+  ChecksChanged(Checks, Checks, @app.RevisionId)
+  FileChanged(Root, Change)
+  Elapsed(Int64)
+  Scheduled(String, String, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Evidence {
+  Clear
+  Holding
+  ContinuousSince(@app.UnixMillis)
+  Unknown
+}
+
+#derive(Eq, @debug.Debug)
+pub struct FileState {
+  // private fields
+}
+pub fn FileState::FileState(Snapshot) -> Self
+pub fn FileState::observe(Self, Filter, Snapshot, @app.UnixMillis) -> (Self, ReadOnlyArray[Change])
+
+#derive(Eq, @debug.Debug)
+pub struct Filter {
+  root : Root
+  debounce_ms : Int64
+  // private fields
+}
+pub fn Filter::Filter(Root, ReadOnlyArray[String], ReadOnlyArray[String], Int64) -> Self raise SourceError
+pub fn Filter::includes(Self, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct Handoff {
+  observation : Observation
+  recipients : ReadOnlyArray[Recipient]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Observation {
+  project : @app.ProjectId
+  run : @app.LiveRunId
+  occurrence : String
+  at_ms : Int64
+  event : Event
+  fingerprint : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Recipient {
+  rule : String
+  revision : String
+}
+pub fn Recipient::Recipient(String, String) -> Self raise SourceError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Root {
+  Worktree
+  External(String)
+}
+
+pub(all) enum Sample {
+  Records(ReadOnlyArray[@runs.StoredLiveRunEvent])
+  Metrics(Branch)
+  Results(@app.RevisionId, Checks, @app.RevisionId)
+  Complete(Snapshot)
+  Condition(Evidence)
+  Tick
+  Unavailable
+}
+
+pub struct Schedule {
+  zone : Zone
+  // private fields
+}
+pub fn Schedule::Schedule(Int32, Int32, ReadOnlyArray[Int32], String, zones? : ReadOnlyArray[Zone]) -> Self raise SourceError
+pub fn Schedule::latest(Self, @app.UnixMillis, @app.UnixMillis) -> Due? raise SourceError
+
+#derive(Eq, @debug.Debug)
+pub struct Snapshot {
+  // private fields
+}
+pub fn Snapshot::Snapshot(Filter, Map[String, String], location? : String) -> Self
+
+pub(all) enum Source {
+  Stream(Int64)
+  Delivery(@app.LineName)
+  PullRequest(@app.LineName)
+  Files(Filter)
+  After(Delay)
+  Calendar(Schedule)
+}
+
+pub struct Subscription {
+  project : @app.ProjectId
+  run : @app.LiveRunId
+  source : Source
+  recipients : ReadOnlyArray[Recipient]
+  key : String
+  bound_at : @app.UnixMillis
+  // private fields
+}
+pub fn Subscription::Subscription(@app.ProjectId, @app.LiveRunId, Source, ReadOnlyArray[Recipient], @app.UnixMillis, select? : (Recipient, Event) -> Bool) -> Self raise SourceError
+pub fn Subscription::bound_evidence(Self, Evidence) -> Evidence
+
+#derive(Eq, @debug.Debug)
+pub struct Timer {
+  since : @app.UnixMillis
+  fired : Bool
+}
+
+pub struct Zone {
+  name : String
+  // private fields
+}
+pub fn Zone::Zone(String, (Int64) -> ReadOnlyArray[Int64]) -> Self raise SourceError
+pub fn Zone::utc() -> Self
+
+// Type aliases
+
+// Traits

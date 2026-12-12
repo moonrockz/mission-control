@@ -94,6 +94,7 @@ pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
+  trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   extensions~ : ServerExtensions = ServerExtensions(),
   worker_starter? : Starter,
   worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
@@ -119,7 +120,7 @@ pub async fn[X] serve(
     after_proposal_staged_hook: None,
     after_proposal_rename_hook: None,
   }
-  serve_with(options, runtime, ready)
+  serve_with(options, runtime, ready, trigger_sources~)
 }
 
 ///|
@@ -158,10 +159,13 @@ async fn serve_with(
   options : ServeOptions,
   machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
+  trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
 ) -> Unit raise ServeError {
   // After a cancellation, `handle_cancellation` gives `None`, so this function
   // returns, and the caller can end the process.
-  (@async.handle_cancellation(() => serve_instance(options, machine, ready))
+  (@async.handle_cancellation(() => {
+    serve_instance(options, machine, ready, trigger_sources)
+  })
   |> ignore) catch {
     AlreadyRunning => raise AlreadyRunning
     NotStarted(failure) => raise NotStarted(failure)
@@ -175,6 +179,7 @@ async fn serve_instance(
   options : ServeOptions,
   machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
+  trigger_sources : TriggerSourcePorts,
 ) -> Unit {
   let folder = options.folder
   make_private_folder(folder.path())
@@ -199,6 +204,7 @@ async fn serve_instance(
           site,
           hub,
           machine.drain_limit,
+          trigger_sources~,
           worker_starter=machine.worker_starter,
           worker_pool_size=machine.worker_pool_size,
         )
@@ -544,12 +550,16 @@ async fn run_until_stop(
   site : Site,
   hub : HubServer,
   drain_limit : Duration,
+  trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   worker_starter~ : Starter? = None,
   worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
 ) -> Unit {
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
+    let observer = group.spawn(no_wait=true, () => {
+      site.app.observe_triggers(trigger_sources)
+    })
     let worker_pool : WorkerPool? = match worker_starter {
       Some(starter) => {
         let pool = WorkerPool::from_starter(
@@ -572,6 +582,11 @@ async fn run_until_stop(
       site.stop.request()
     })
     site.stop.wait()
+    observer.cancel()
+    observer.wait() catch {
+      @async.WaitedTaskAlreadyCancelled => ()
+      err => failure.val = Some(err)
+    }
     if failure.val is Some(error) {
       site.app.agents.shutdown(drain_limit)
       site.app.live_runs.close()

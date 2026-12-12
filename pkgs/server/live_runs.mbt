@@ -14,6 +14,7 @@ priv struct CachedLiveRun {
 ///|
 /// Stateful server service for durable live workflow runs.
 pub struct LiveRunService {
+  priv source_wake : @cond_var.Cond
   priv store : Ref[&LiveRunStore]
   priv now : () -> @app.UnixMillis
   priv publish : (String, Json) -> Unit
@@ -41,6 +42,7 @@ pub fn LiveRunService::LiveRunService(
 ) -> LiveRunService {
   {
     store: Ref(store),
+    source_wake: @cond_var.Cond(),
     now,
     publish,
     random,
@@ -522,6 +524,7 @@ fn LiveRunService::broadcast_changed(
   status : @app.LiveRunStatus,
 ) -> Unit {
   let payload : @app.LiveRunChanged = { project, run_id, version, status, }
+  self.source_wake.signal()
   (self.publish)(@app.live_run_changed.name(), payload.to_json())
 }
 
