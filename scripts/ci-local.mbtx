@@ -310,6 +310,7 @@ fn coverage_table() -> Array[Entry] {
   }
   // test-native-zig
   add_setup(ci, "test-native-zig")
+  add(ci, "test-native-zig", "Cache Zig compiler artifacts", Setup)
   add(
     ci,
     "test-native-zig",

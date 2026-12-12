@@ -341,6 +341,9 @@ fn palette_entry(
     | ToggleVoiceNarration(_)
     | StopApp => ()
   }
+  if action.tool_id() is Some(tid) {
+    attrs.data_set("tool-id", tid) |> ignore
+  }
   @html.div(
     id=id.element(),
     class="mc-palette-entry",

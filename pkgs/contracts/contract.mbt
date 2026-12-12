@@ -16,6 +16,7 @@ pub(all) enum Command {
   Intent(IntentCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
+  Tool(ToolCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Issues a short-lived access code to reconnect a browser view.
@@ -28,6 +29,8 @@ pub(all) enum Command {
   Stop
   /// Runs the server of an instance in the foreground.
   Serve
+  /// Runs the opt-in stdio MCP adapter for Mission Control tools.
+  Mcp
   /// Checks host environment, configuration layers, mounts, and workspace readiness.
   Doctor
 }
@@ -172,6 +175,16 @@ pub(all) enum AgentCommand {
 }
 
 ///|
+/// A verb of the `tool` noun, which discovers, inspects, and invokes
+/// policy-gated Mission Control tools without MCP.
+#derive(Eq, Debug)
+pub(all) enum ToolCommand {
+  List
+  Describe
+  Call
+}
+
+///|
 /// What the `desktop` command does with the desktop app.
 #derive(Eq, Debug)
 pub(all) enum DesktopCommand {
@@ -198,6 +211,7 @@ pub(all) enum Noun {
   Intent
   Dictionary
   Agent
+  Tool
 }
 
 ///|
@@ -269,6 +283,9 @@ pub let commands : ReadOnlyArray[Command] = [
   Agent(Show),
   Agent(Cancel),
   Agent(Apply),
+  Tool(List),
+  Tool(Describe),
+  Tool(Call),
   Web,
   Token,
   Desktop(Open),
@@ -277,6 +294,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Status,
   Stop,
   Serve,
+  Mcp,
   Doctor,
   Help,
   Version,
@@ -295,6 +313,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Intent,
   Dictionary,
   Agent,
+  Tool,
 ]
 
 ///|
@@ -345,6 +364,7 @@ pub fn Command::parse(
     Some("status") => (Status, args[1:])
     Some("stop") => (Stop, args[1:])
     Some("serve") => (Serve, args[1:])
+    Some("mcp") => (Mcp, args[1:])
     Some("doctor") => (Doctor, args[1:])
     Some("kb") =>
       match verb(1) {
@@ -459,6 +479,14 @@ pub fn Command::parse(
         Some("show") => (Agent(Show), args[2:])
         Some("cancel") => (Agent(Cancel), args[2:])
         Some("apply") => (Agent(Apply), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("tool") =>
+      match verb(1) {
+        None => raise MissingVerb(Tool)
+        Some("list") => (Tool(List), args[2:])
+        Some("describe") => (Tool(Describe), args[2:])
+        Some("call") => (Tool(Call), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -660,6 +688,15 @@ pub fn Command::path(self : Command) -> Array[String] {
           Apply => "apply"
         },
       ]
+    Tool(verb) =>
+      [
+        "tool",
+        match verb {
+          List => "list"
+          Describe => "describe"
+          Call => "call"
+        },
+      ]
     Web => ["web"]
     Token => ["token"]
     Desktop(Open) => ["desktop"]
@@ -668,6 +705,7 @@ pub fn Command::path(self : Command) -> Array[String] {
     Status => ["status"]
     Stop => ["stop"]
     Serve => ["serve"]
+    Mcp => ["mcp"]
     Doctor => ["doctor"]
   }
 }
@@ -691,6 +729,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     | Status
     | Stop
     | Serve
+    | Mcp
     | Doctor => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
@@ -704,6 +743,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Intent(_) => Some(Intent)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
+    Tool(_) => Some(Tool)
   }
 }
 
@@ -796,6 +836,10 @@ pub fn Command::description(self : Command) -> String {
     Agent(Show) => "Show the transcript and status of one AI agent session"
     Agent(Cancel) => "Cancel the active turn of an AI agent session"
     Agent(Apply) => "Apply a verified read-only AI agent proposal atomically"
+    Tool(List) => "List exposed Mission Control tools"
+    Tool(Describe) =>
+      "Show the JSON Schema or TypeScript declaration of one tool"
+    Tool(Call) => "Invoke one exposed Mission Control tool"
     Web => "Open Mission Control in the browser"
     Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"
@@ -804,6 +848,7 @@ pub fn Command::description(self : Command) -> String {
     Status => "Show the instances of Mission Control that run"
     Stop => "Stop Mission Control"
     Serve => "Run the server of Mission Control in this terminal"
+    Mcp => "Run the opt-in stdio MCP adapter for Mission Control tools"
     Doctor => "Diagnose environment, configuration, mounts, and workspace setup"
   }
 }
@@ -824,6 +869,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Intent => ["intent"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
+    Tool => ["tool"]
   }
 }
 
@@ -851,6 +897,7 @@ pub fn Noun::description(self : Noun) -> String {
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
+    Tool => "Discover, describe, and invoke Mission Control tools"
   }
 }
 
@@ -1084,6 +1131,12 @@ pub extend AgentCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend AgentCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend ToolCommand with Eq::{not_equal, equal}
+
+///|
+pub extend ToolCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend DesktopCommand with Eq::{not_equal, equal}

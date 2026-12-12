@@ -329,3 +329,78 @@ test "is_physical_path_within_root enforces containment on POSIX and Windows" {
     ),
   )
 }
+
+///|
+test "trusted user config selects per-provider mcp_mode and untrusted repo cannot override it" {
+  let sys_dir = @core.FolderPath("/etc/mission-control", Linux)
+  let user_dir = @core.FolderPath("/home/alice/.config/mission-control", Linux)
+  let ws_root = @core.FolderPath("/work/repo", Linux)
+  let host_env : @core.HostEnv = {
+    platform: Linux,
+    system_config_dir: Some(sys_dir),
+    user_config_dir: Some(user_dir),
+    env_vars: [("HOME", "/home/alice")],
+  }
+  let user_toml =
+    #|[agents]
+    #|mcp_mode = "auto"
+    #|
+    #|[agents.providers.claude]
+    #|mcp_mode = "off"
+  let repo_toml =
+    #|[agents]
+    #|mcp_mode = "required"
+    #|
+    #|[agents.providers.claude]
+    #|mcp_mode = "required"
+  let files : Map[String, @core.FileText] = Map([
+    (
+      "/home/alice/.config/mission-control/mission-control.toml",
+      Found(user_toml),
+    ),
+    ("/work/repo/mission-control.toml", Found(repo_toml)),
+  ])
+  let result = run_agents_config_inquiry(
+    @core.load_agents_config(Some(ws_root), host_env),
+    files,
+  )
+  assert_false(result.has_errors())
+  assert_true(result.has_warnings())
+  assert_eq(result.trusted.mcp_mode, @app.AgentMcpMode::Auto)
+  assert_eq(result.trusted.effective_mcp_mode("claude"), @app.AgentMcpMode::Off)
+  assert_eq(result.trusted.effective_mcp_mode("codex"), @app.AgentMcpMode::Auto)
+  let refused_keys = result.warnings().iter().map(d => d.key).collect()
+  assert_true(refused_keys.contains("agents.mcp_mode"))
+  assert_true(refused_keys.contains("agents.providers.claude.mcp_mode"))
+}
+
+///|
+test "invalid trusted mcp_mode produces an Error diagnostic" {
+  let user_dir = @core.FolderPath("/home/alice/.config/mission-control", Linux)
+  let host_env : @core.HostEnv = {
+    platform: Linux,
+    system_config_dir: None,
+    user_config_dir: Some(user_dir),
+    env_vars: [("HOME", "/home/alice")],
+  }
+  let user_toml =
+    #|[agents]
+    #|mcp_mode = "always"
+    #|
+    #|[agents.providers.claude]
+    #|mcp_mode = "never"
+  let files : Map[String, @core.FileText] = Map([
+    (
+      "/home/alice/.config/mission-control/mission-control.toml",
+      Found(user_toml),
+    ),
+  ])
+  let result = run_agents_config_inquiry(
+    @core.load_agents_config(None, host_env),
+    files,
+  )
+  assert_true(result.has_errors())
+  let err_keys = result.errors().iter().map(d => d.key).collect()
+  assert_true(err_keys.contains("agents.mcp_mode"))
+  assert_true(err_keys.contains("agents.providers.claude.mcp_mode"))
+}

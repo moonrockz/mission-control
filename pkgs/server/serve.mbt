@@ -35,6 +35,8 @@ priv struct ServerRuntime {
   extensions : ServerExtensions
   /// Optional starter for supervised child analysis worker processes.
   worker_starter : Starter?
+  /// Optional starter for the native `mission-control mcp` child adapter (CFG-1).
+  mcp_starter : Starter?
   /// Number of worker slots when `worker_starter` is provided.
   worker_pool_size : @core.PoolSize
   now : () -> @app.UnixMillis
@@ -50,6 +52,15 @@ priv struct ServerRuntime {
   /// Optional white-box test hook invoked right after atomic proposal rename
   /// and before committing `ProposalApplied` to simulate mid-apply crashes.
   after_proposal_rename_hook : ((String) -> Unit raise Refusal)?
+  /// Shared in-memory table of turn-scoped hosted tool tokens (SEC-1).
+  tool_tokens : ToolTokens
+  /// Optional white-box test provider runner hook for deterministic MCP /
+  /// Non-MCP bridge testing.
+  test_provider_runner : (async (
+    @agents_core.TurnRequest,
+    (@agents_core.AgentStreamItem) -> Unit,
+    async () -> Unit,
+  ) -> @agents_core.TurnOutcome)?
 }
 
 ///|
@@ -96,6 +107,7 @@ pub async fn[X] serve(
   reads~ : @async.TaskGroup[X],
   extensions~ : ServerExtensions = ServerExtensions(),
   worker_starter? : Starter,
+  mcp_starter? : Starter,
   worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
 ) -> Unit raise ServeError {
   if @env.get_env_var("MISSION_CONTROL_BACKGROUND") == Some("1") {
@@ -111,6 +123,7 @@ pub async fn[X] serve(
     host_env: host_env_snapshot(),
     extensions,
     worker_starter,
+    mcp_starter,
     worker_pool_size,
     now: system_time,
     log: write_log,
@@ -118,6 +131,8 @@ pub async fn[X] serve(
     drain_limit: Duration(5000),
     after_proposal_staged_hook: None,
     after_proposal_rename_hook: None,
+    tool_tokens: ToolTokens::empty(),
+    test_provider_runner: None,
   }
   serve_with(options, runtime, ready)
 }
@@ -466,13 +481,34 @@ async fn open_server(
   )
   app.agents.after_proposal_staged_hook.val = machine.after_proposal_staged_hook
   app.agents.after_proposal_rename_hook.val = machine.after_proposal_rename_hook
+  app.agents.tool_tokens.val = machine.tool_tokens
+  app.agents.mcp_starter.val = machine.mcp_starter
+  app.agents.bound_address.val = bound_address
+  app.agents.record_diagnostic_cb.val = Some((name, summary) => {
+    app.record_diagnostic(
+      source=ServerLifecycle,
+      severity=Warn,
+      name~,
+      summary~,
+    )
+  })
+  app.agents.call_tool_cb.val = Some(async fn(name, wire_req) {
+    app.call(name, wire_req)
+  })
+  app.agents.test_provider_runner.val = machine.test_provider_runner
   app.agents.publish_run_nonce()
   let hub = listen(options.port, port => {
     HubServer::bind(port, views~, commands=app.operation_names(), handlers=port => {
       bound_address.val = port.address().to_string()
       let made = Site::{
         app,
-        login: Login(folder.name(), port~, secret~, now=machine.now),
+        login: Login(
+          folder.name(),
+          port~,
+          secret~,
+          now=machine.now,
+          tool_tokens=machine.tool_tokens,
+        ),
         views,
         stop,
         log: machine.log,

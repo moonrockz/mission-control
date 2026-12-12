@@ -61,6 +61,7 @@ pub(all) struct AgentProviderConfig {
   extra_args : ReadOnlyArray[String]
   env_passthrough : ReadOnlyArray[String]
   max_mutation_policy : @app.AgentMutationPolicyDto?
+  mcp_mode : @app.AgentMcpMode?
 }
 
 ///|
@@ -72,6 +73,7 @@ pub fn AgentProviderConfig::default() -> AgentProviderConfig {
     extra_args: [],
     env_passthrough: [],
     max_mutation_policy: None,
+    mcp_mode: None,
   }
 }
 
@@ -83,6 +85,7 @@ pub(all) struct AgentsTrustedConfig {
   session_scope : AgentSessionScope
   default_provider : String?
   max_mutation_policy : @app.AgentMutationPolicyDto?
+  mcp_mode : @app.AgentMcpMode
   providers : ReadOnlyArray[(String, AgentProviderConfig)]
 }
 
@@ -93,6 +96,7 @@ pub fn AgentsTrustedConfig::default() -> AgentsTrustedConfig {
     session_scope: Shared,
     default_provider: None,
     max_mutation_policy: None,
+    mcp_mode: @app.AgentMcpMode::default(),
     providers: [],
   }
 }
@@ -109,6 +113,16 @@ pub fn AgentsTrustedConfig::provider(
     }
   }
   AgentProviderConfig::default()
+}
+
+///|
+/// Resolves the effective trusted `AgentMcpMode` for `provider_id`, preferring
+/// a per-provider trusted override over the global trusted `[agents] mcp_mode`.
+pub fn AgentsTrustedConfig::effective_mcp_mode(
+  self : AgentsTrustedConfig,
+  provider_id : String,
+) -> @app.AgentMcpMode {
+  self.provider(provider_id).mcp_mode.unwrap_or(self.mcp_mode)
 }
 
 ///|
@@ -418,6 +432,7 @@ priv struct AgentsConfigAcc {
   mut session_scope : AgentSessionScope
   mut default_provider : String?
   mut max_mutation_policy : @app.AgentMutationPolicyDto?
+  mut mcp_mode : @app.AgentMcpMode
   providers : Map[String, AgentProviderConfig]
   mut preferred_provider : String?
   context_paths : Array[@app.TreePath]
@@ -430,6 +445,7 @@ fn AgentsConfigAcc::new() -> AgentsConfigAcc {
     session_scope: Shared,
     default_provider: None,
     max_mutation_policy: None,
+    mcp_mode: @app.AgentMcpMode::default(),
     providers: Map([]),
     preferred_provider: None,
     context_paths: [],
@@ -451,6 +467,7 @@ fn AgentsConfigAcc::to_trusted(self : AgentsConfigAcc) -> AgentsTrustedConfig {
     session_scope: self.session_scope,
     default_provider: self.default_provider,
     max_mutation_policy: self.max_mutation_policy,
+    mcp_mode: self.mcp_mode,
     providers: ReadOnlyArray::from_array(entries),
   }
 }
@@ -687,6 +704,39 @@ fn extract_file_agents(
               })
           }
         }
+      "mcp_mode" =>
+        if !trusted {
+          diagnostics.push({
+            key: full_key,
+            origin,
+            trust: tier,
+            severity: Warning,
+            message: "`\{full_key}` is refused in untrusted \{trust_tier_label(tier)} configuration.",
+          })
+        } else {
+          match val {
+            String(raw_mode) =>
+              match @app.AgentMcpMode::of_wire_name(raw_mode) {
+                Some(mode) => acc.mcp_mode = mode
+                None =>
+                  diagnostics.push({
+                    key: full_key,
+                    origin,
+                    trust: tier,
+                    severity: Error,
+                    message: "`\{full_key}` must be 'off', 'auto', or 'required'.",
+                  })
+              }
+            _ =>
+              diagnostics.push({
+                key: full_key,
+                origin,
+                trust: tier,
+                severity: Error,
+                message: "`\{full_key}` must be 'off', 'auto', or 'required'.",
+              })
+          }
+        }
       "preferred_provider" =>
         match val {
           String(raw_id) =>
@@ -879,6 +929,7 @@ fn extract_trusted_providers(
     let mut extra_args = prev.extra_args
     let mut env_passthrough = prev.env_passthrough
     let mut max_mutation_policy = prev.max_mutation_policy
+    let mut mcp_mode = prev.mcp_mode
     let pfkeys = pfields.keys().collect()
     pfkeys.sort()
     for pfk in pfkeys {
@@ -986,6 +1037,29 @@ fn extract_trusted_providers(
                 message: "`\{k}` must be read-only, isolated-worktree, or workspace-write.",
               })
           }
+        "mcp_mode" =>
+          match pval {
+            String(raw_mode) =>
+              match @app.AgentMcpMode::of_wire_name(raw_mode) {
+                Some(mode) => mcp_mode = Some(mode)
+                None =>
+                  diagnostics.push({
+                    key: k,
+                    origin,
+                    trust: tier,
+                    severity: Error,
+                    message: "`\{k}` must be 'off', 'auto', or 'required'.",
+                  })
+              }
+            _ =>
+              diagnostics.push({
+                key: k,
+                origin,
+                trust: tier,
+                severity: Error,
+                message: "`\{k}` must be 'off', 'auto', or 'required'.",
+              })
+          }
         _ =>
           diagnostics.push({
             key: k,
@@ -1003,6 +1077,7 @@ fn extract_trusted_providers(
       extra_args,
       env_passthrough,
       max_mutation_policy,
+      mcp_mode,
     }
   }
 }

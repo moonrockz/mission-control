@@ -28,6 +28,10 @@ priv struct Handlers {
   /// Streams an authenticated agent session NDJSON response. Returns `Some(reply)`
   /// for immediate non-streaming error replies, or `None` after streaming.
   stream : async (Request, async () -> Unit, async (Bytes) -> Unit) -> Reply?
+  /// Authenticates a `/api/tools/*` request before any request body bytes are read.
+  authenticate_tool : (Request) -> @core.ToolCallerSurface?
+  /// Handles an authenticated `/api/tools/*` JSON request with its bounded body.
+  tool : async (Request, @core.ToolCallerSurface, Bytes) -> Reply
   /// Does a command. The name is the name in the contract.
   call : async (String, Json) -> Json
 }
@@ -480,6 +484,481 @@ fn is_agent_stream_request_line(line : String) -> Bool {
 }
 
 ///|
+fn is_tool_request_line(line : String) -> Bool {
+  let parts : Array[String] = []
+  for part in line.split(" ") {
+    parts.push(part.to_owned())
+  }
+  guard parts.length() >= 2 else { return false }
+  let target = parts[1]
+  let path = match target.find("?") {
+    Some(q) => target[:q].to_owned()
+    None => target
+  }
+  path == "/api/tools/list" ||
+  path == "/api/tools/describe" ||
+  path == "/api/tools/call"
+}
+
+///|
+priv enum BodyLengthParse {
+  Valid(Int32)
+  TooLarge
+  Invalid
+}
+
+///|
+fn parse_decimal_body_len(raw : String, max_bytes : Int32) -> BodyLengthParse {
+  let s = raw.trim().to_owned()
+  if s.is_empty() {
+    return Invalid
+  }
+  let mut acc : Int64 = 0L
+  let limit = max_bytes.to_int64()
+  for ch in s {
+    if ch < '0' || ch > '9' {
+      return Invalid
+    }
+    let digit = (ch.to_int() - '0'.to_int()).to_int64()
+    if acc <= limit {
+      acc = acc * 10L + digit
+    }
+  }
+  if acc > limit {
+    TooLarge
+  } else {
+    Valid(acc.to_int())
+  }
+}
+
+///|
+fn parse_hex_chunk_len(raw : String, max_bytes : Int32) -> BodyLengthParse {
+  let before_ext = match raw.find(";") {
+    Some(semi) => raw[:semi].to_owned()
+    None => raw
+  }
+  let s = before_ext.trim().to_owned()
+  if s.is_empty() {
+    return Invalid
+  }
+  let mut acc : Int64 = 0L
+  let limit = max_bytes.to_int64()
+  for ch in s {
+    let digit : Int64 = if ch >= '0' && ch <= '9' {
+      (ch.to_int() - '0'.to_int()).to_int64()
+    } else if ch >= 'a' && ch <= 'f' {
+      (10 + ch.to_int() - 'a'.to_int()).to_int64()
+    } else if ch >= 'A' && ch <= 'F' {
+      (10 + ch.to_int() - 'A'.to_int()).to_int64()
+    } else {
+      return Invalid
+    }
+    if acc <= limit {
+      acc = acc * 16L + digit
+    }
+  }
+  if acc > limit {
+    TooLarge
+  } else {
+    Valid(acc.to_int())
+  }
+}
+
+///|
+fn pop_front_bytes(buf : Array[Byte], count : Int32) -> Unit {
+  if count <= 0 {
+    return
+  }
+  let total = buf.length()
+  if count >= total {
+    buf.clear()
+    return
+  }
+  let remaining : Array[Byte] = []
+  for i = count; i < total; i = i + 1 {
+    remaining.push(buf[i])
+  }
+  buf.clear()
+  for b in remaining {
+    buf.push(b)
+  }
+}
+
+///|
+async fn read_into_buf_until_deadline(
+  client : @socket.Tcp,
+  buf : Array[Byte],
+  deadline : Int64,
+) -> Bool {
+  let rem = (deadline - @async.now()).to_int()
+  if rem <= 0 {
+    return false
+  }
+  let chunk = @async.with_timeout_opt(rem, () => {
+    client.read_some(max_len=16_384)
+  }) catch {
+    _ => None
+  }
+  match chunk {
+    Some(Some(bytes)) => {
+      for b in bytes {
+        buf.push(b)
+      }
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+/// Reads a bounded HTTP request body (`Content-Length` or `Transfer-Encoding:
+/// chunked`) up to `max_bytes` within a 10-second deadline.
+async fn read_bounded_tool_body(
+  client : @socket.Tcp,
+  request : Request,
+  buf : Array[Byte],
+  max_bytes : Int32,
+) -> Result[Bytes, Reply] {
+  let deadline = @async.now() + 10_000L
+  if (request.header)("Transfer-Encoding") is Some(te) {
+    if !te.to_lower().contains("chunked") {
+      return Err(
+        tool_error_reply(
+          @app.ToolError(
+            ValidationError,
+            "Unsupported Transfer-Encoding header.",
+          ),
+        ),
+      )
+    }
+    let out : Array[Byte] = []
+    for ;; {
+      let mut line_end = find_subbytes(buf, b"\r\n")
+      while line_end is None {
+        if buf.length() > 256 {
+          return Err(
+            tool_error_reply(
+              @app.ToolError(
+                ValidationError,
+                "Malformed chunked request body: chunk header too long.",
+              ),
+            ),
+          )
+        }
+        if !read_into_buf_until_deadline(client, buf, deadline) {
+          return Err(
+            tool_error_reply(
+              @app.ToolError(
+                ValidationError,
+                "Timed out or disconnected while reading chunked body.",
+              ),
+            ),
+          )
+        }
+        line_end = find_subbytes(buf, b"\r\n")
+      }
+      let end_idx = line_end.unwrap()
+      let size_line = @utf8.decode_lossy(
+        Bytes::from_array(buf[:end_idx].iter().collect()),
+      )
+      pop_front_bytes(buf, end_idx + 2)
+      match parse_hex_chunk_len(size_line, max_bytes) {
+        Invalid =>
+          return Err(
+            tool_error_reply(
+              @app.ToolError(
+                ValidationError,
+                "Invalid chunk size in chunked request body.",
+              ),
+            ),
+          )
+        TooLarge =>
+          return Err(
+            tool_error_reply(
+              @app.ToolError(
+                PayloadTooLarge,
+                "Request body exceeded the \{max_bytes} byte limit.",
+              ),
+            ),
+          )
+        Valid(0) => {
+          // Consume trailing CRLF (or optional trailers ending with CRLFCRLF).
+          while buf.length() < 2 {
+            if !read_into_buf_until_deadline(client, buf, deadline) {
+              break
+            }
+          }
+          if buf.length() >= 2 && buf[0] == b'\r' && buf[1] == b'\n' {
+            pop_front_bytes(buf, 2)
+          }
+          return Ok(Bytes::from_array(out))
+        }
+        Valid(chunk_len) => {
+          if out.length() + chunk_len > max_bytes {
+            return Err(
+              tool_error_reply(
+                @app.ToolError(
+                  PayloadTooLarge,
+                  "Request body exceeded the \{max_bytes} byte limit.",
+                ),
+              ),
+            )
+          }
+          let needed = chunk_len + 2
+          while buf.length() < needed {
+            if !read_into_buf_until_deadline(client, buf, deadline) {
+              return Err(
+                tool_error_reply(
+                  @app.ToolError(
+                    ValidationError,
+                    "Unexpected end of chunked request body.",
+                  ),
+                ),
+              )
+            }
+          }
+          if buf[chunk_len] != b'\r' || buf[chunk_len + 1] != b'\n' {
+            return Err(
+              tool_error_reply(
+                @app.ToolError(
+                  ValidationError,
+                  "Malformed chunk terminator in request body.",
+                ),
+              ),
+            )
+          }
+          for i = 0; i < chunk_len; i = i + 1 {
+            out.push(buf[i])
+          }
+          pop_front_bytes(buf, needed)
+        }
+      }
+    }
+  }
+  match (request.header)("Content-Length") {
+    None => Ok(b"")
+    Some(raw_cl) =>
+      match parse_decimal_body_len(raw_cl, max_bytes) {
+        Invalid =>
+          Err(
+            tool_error_reply(
+              @app.ToolError(ValidationError, "Invalid Content-Length header."),
+            ),
+          )
+        TooLarge =>
+          Err(
+            tool_error_reply(
+              @app.ToolError(
+                PayloadTooLarge,
+                "Request body exceeded the \{max_bytes} byte limit.",
+              ),
+            ),
+          )
+        Valid(cl) => {
+          while buf.length() < cl {
+            if !read_into_buf_until_deadline(client, buf, deadline) {
+              return Err(
+                tool_error_reply(
+                  @app.ToolError(
+                    ValidationError,
+                    "Timed out or disconnected while reading request body.",
+                  ),
+                ),
+              )
+            }
+          }
+          let out : Array[Byte] = []
+          for i = 0; i < cl; i = i + 1 {
+            out.push(buf[i])
+          }
+          pop_front_bytes(buf, cl)
+          Ok(Bytes::from_array(out))
+        }
+      }
+  }
+}
+
+///|
+/// Rewrites an HTTP header block to set `Connection: close` for forwarding one
+/// non-WebSocket request to the internal SignalR server.
+fn rewrite_request_headers_for_backend(header_text : String) -> Bytes {
+  let sb = StringBuilder()
+  let mut first = true
+  for raw_line in header_text.split("\r\n") {
+    let line = raw_line.to_owned()
+    if first {
+      sb.write_string(line)
+      sb.write_string("\r\n")
+      first = false
+    } else if !line.is_empty() {
+      let lower = line.to_lower()
+      if lower.has_prefix("connection:") {
+        continue
+      }
+      sb.write_string(line)
+      sb.write_string("\r\n")
+    }
+  }
+  sb.write_string("Connection: close\r\n\r\n")
+  @utf8.encode(sb.to_string())
+}
+
+///|
+/// Reads one complete HTTP/1.1 response from the internal SignalR backend
+/// (framed by status 204/304, `Content-Length`, `Transfer-Encoding: chunked`,
+/// or EOF) without waiting for the backend to close a kept-alive socket.
+async fn read_one_backend_http_response(backend : @socket.Tcp) -> Array[Byte]? {
+  let buf : Array[Byte] = []
+  let mut header_end = find_subbytes(buf, b"\r\n\r\n")
+  while header_end is None {
+    match backend.read_some(max_len=16_384) {
+      Some(bytes) => {
+        for b in bytes {
+          buf.push(b)
+        }
+        header_end = find_subbytes(buf, b"\r\n\r\n")
+      }
+      None => return if buf.is_empty() { None } else { Some(buf) }
+    }
+  }
+  let end_idx = header_end.unwrap()
+  let header_text = @utf8.decode_lossy(
+    Bytes::from_array(buf[:end_idx].iter().collect()),
+  )
+  let lines : Array[String] = []
+  for l in header_text.split("\r\n") {
+    lines.push(l.to_owned())
+  }
+  let status_code : Int32 = if !lines.is_empty() {
+    let parts : Array[String] = []
+    for p in lines[0].split(" ") {
+      parts.push(p.to_owned())
+    }
+    if parts.length() >= 2 {
+      @string.parse_int(parts[1]) catch {
+        _ => 200
+      }
+    } else {
+      200
+    }
+  } else {
+    200
+  }
+  let mut content_length : Int32? = None
+  let mut is_chunked = false
+  for i = 1; i < lines.length(); i = i + 1 {
+    let lower = lines[i].to_lower()
+    if lower.has_prefix("content-length:") {
+      let raw = lines[i][15:].trim().to_owned()
+      match (@string.parse_int(raw) catch { _ => -1 }) {
+        n if n >= 0 => content_length = Some(n)
+        _ => ()
+      }
+    } else if lower.has_prefix("transfer-encoding:") &&
+      lower.contains("chunked") {
+      is_chunked = true
+    }
+  }
+  let body_start = end_idx + 4
+  if status_code == 204 ||
+    status_code == 304 ||
+    (status_code >= 100 && status_code < 200) {
+    return Some(buf[:body_start].iter().collect())
+  }
+  if content_length is Some(cl) {
+    let total_needed = body_start + cl
+    while buf.length() < total_needed {
+      match backend.read_some(max_len=16_384) {
+        Some(bytes) =>
+          for b in bytes {
+            buf.push(b)
+          }
+        None => break
+      }
+    }
+    let final_len = if buf.length() > total_needed {
+      total_needed
+    } else {
+      buf.length()
+    }
+    return Some(buf[:final_len].iter().collect())
+  }
+  if is_chunked {
+    while find_subbytes(buf, b"\r\n0\r\n\r\n") is None {
+      match backend.read_some(max_len=16_384) {
+        Some(bytes) =>
+          for b in bytes {
+            buf.push(b)
+          }
+        None => break
+      }
+    }
+    return Some(buf)
+  }
+  for ;; {
+    match backend.read_some(max_len=16_384) {
+      Some(bytes) =>
+        for b in bytes {
+          buf.push(b)
+        }
+      None => break
+    }
+  }
+  Some(buf)
+}
+
+///|
+/// Strips `Connection: close` from a backend HTTP/1.1 response header when the
+/// response is framed by `Content-Length` and the client wants keep-alive.
+fn maybe_strip_response_connection_close(
+  resp_bytes : Array[Byte],
+  keep_client_open : Bool,
+) -> (Bytes, Bool) {
+  if !keep_client_open {
+    return (Bytes::from_array(resp_bytes), false)
+  }
+  guard find_subbytes(resp_bytes, b"\r\n\r\n") is Some(header_end) else {
+    return (Bytes::from_array(resp_bytes), false)
+  }
+  let header_text = @utf8.decode_lossy(
+    Bytes::from_array(resp_bytes[:header_end].iter().collect()),
+  )
+  let mut has_content_length = false
+  let sb = StringBuilder()
+  let mut first = true
+  for raw_line in header_text.split("\r\n") {
+    let line = raw_line.to_owned()
+    if first {
+      sb.write_string(line)
+      sb.write_string("\r\n")
+      first = false
+    } else if !line.is_empty() {
+      let lower = line.to_lower()
+      if lower.has_prefix("content-length:") {
+        has_content_length = true
+      }
+      if lower.has_prefix("connection:") {
+        continue
+      }
+      sb.write_string(line)
+      sb.write_string("\r\n")
+    }
+  }
+  if !has_content_length {
+    return (Bytes::from_array(resp_bytes), false)
+  }
+  sb.write_string("\r\n")
+  let out : Array[Byte] = []
+  for b in @utf8.encode(sb.to_string()) {
+    out.push(b)
+  }
+  for i = header_end + 4; i < resp_bytes.length(); i = i + 1 {
+    out.push(resp_bytes[i])
+  }
+  (Bytes::from_array(out), true)
+}
+
+///|
 fn parse_raw_http_request(header_text : String) -> Request? {
   let lines : Array[String] = []
   for line in header_text.split("\r\n") {
@@ -588,119 +1067,12 @@ fn HubServer::close_frontend_once(self : HubServer) -> Unit {
 }
 
 ///|
-async fn HubServer::serve_frontend_client(
+async fn HubServer::splice_to_backend(
   self : HubServer,
   client : @socket.Tcp,
+  buf : Array[Byte],
+  is_hub_ws : Bool,
 ) -> Unit {
-  // Peek up to the first request line (bounded to 16 KiB total headers).
-  let buf : Array[Byte] = []
-  let mut line_end : Int32? = None
-  while line_end is None && buf.length() < 4096 {
-    let chunk = @async.with_timeout_opt(5_000, () => {
-      client.read_some(max_len=4096)
-    }) catch {
-      _ => None
-    }
-    match chunk {
-      Some(Some(bytes)) => {
-        for b in bytes {
-          buf.push(b)
-        }
-        line_end = find_subbytes(buf, b"\r\n")
-      }
-      _ => return
-    }
-  }
-  let (is_stream, is_hub_ws) = match line_end {
-    Some(end_idx) => {
-      let first_line = @utf8.decode_lossy(
-        Bytes::from_array(buf[:end_idx].iter().collect()),
-      )
-      let parts = first_line.split(" ").collect()
-      let is_hub = parts.length() >= 2 &&
-        parts[0] == "GET" &&
-        (parts[1] == hub_path || parts[1].has_prefix("\{hub_path}?"))
-      (is_agent_stream_request_line(first_line), is_hub)
-    }
-    None => (false, false)
-  }
-  if is_stream {
-    // Finish reading HTTP request headers up to `\r\n\r\n` (capped at 16 KiB).
-    let mut header_end = find_subbytes(buf, b"\r\n\r\n")
-    while header_end is None && buf.length() < 16_384 {
-      let chunk = @async.with_timeout_opt(5_000, () => {
-        client.read_some(max_len=4096)
-      }) catch {
-        _ => None
-      }
-      match chunk {
-        Some(Some(bytes)) => {
-          for b in bytes {
-            buf.push(b)
-          }
-          header_end = find_subbytes(buf, b"\r\n\r\n")
-        }
-        _ => return
-      }
-    }
-    guard header_end is Some(end_idx) else {
-      write_http_reply(
-        client,
-        Reply::error(BadInput, "Request headers exceeded limit."),
-      ) catch {
-        _ => ()
-      }
-      return
-    }
-    let header_text = @utf8.decode_lossy(
-      Bytes::from_array(buf[:end_idx].iter().collect()),
-    )
-    guard parse_raw_http_request(header_text) is Some(req) else {
-      write_http_reply(
-        client,
-        Reply::error(BadInput, "Malformed HTTP request."),
-      ) catch {
-        _ => ()
-      }
-      return
-    }
-    let handlers = self.handlers.val.unwrap()
-    if !(handlers.is_same_site)(req) {
-      write_http_reply(client, Reply::error(Forbidden, "another site")) catch {
-        _ => ()
-      }
-      return
-    }
-    let started : Ref[Bool] = Ref(false)
-    let start_stream : async () -> Unit = async fn() {
-      if !started.val {
-        started.val = true
-        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; \{closed_rules}\r\nConnection: close\r\n\r\n"
-        client.write(@utf8.encode(head))
-      }
-    }
-    let send_chunk : async (Bytes) -> Unit = async fn(payload) {
-      if payload.length() == 0 {
-        return
-      }
-      let frame_head = "\{int_to_hex(payload.length())}\r\n"
-      client.write(@utf8.encode(frame_head))
-      client.write(payload)
-      client.write(b"\r\n")
-    }
-    let result = (handlers.stream)(req, start_stream, send_chunk) catch {
-      _ => if !started.val { Some(Reply(InternalError)) } else { None }
-    }
-    match result {
-      Some(err_reply) if !started.val =>
-        write_http_reply(client, err_reply) catch {
-          _ => ()
-        }
-      _ => if started.val { client.write(b"0\r\n\r\n") catch { _ => () } }
-    }
-    return
-  }
-  // Splice all non-stream traffic transparently to the internal SignalR server.
   // Never close a socket while another coroutine is blocked in `read_some()` on
   // it (Windows IOCP requires cancelling and joining I/O coroutines first via
   // `sg.return_immediately()` before `defer` closes the sockets).
@@ -755,6 +1127,267 @@ async fn HubServer::serve_frontend_client(
     }
   }) catch {
     _ => ()
+  }
+}
+
+///|
+async fn HubServer::serve_frontend_client(
+  self : HubServer,
+  client : @socket.Tcp,
+) -> Unit {
+  let buf : Array[Byte] = []
+  for ;; {
+    // Peek up to the request line (bounded to 4 KiB line, 5s idle timeout).
+    // Requests with huge request lines (such as `/control/call?request=...`)
+    // are spliced directly to SignalR unless their prefix is `/api/tools/` or
+    // `/api/agents/sessions/`.
+    let mut line_end = find_subbytes(buf, b"\r\n")
+    while line_end is None && buf.length() < 4096 {
+      let chunk = @async.with_timeout_opt(5_000, () => {
+        client.read_some(max_len=4096)
+      }) catch {
+        _ => None
+      }
+      match chunk {
+        Some(Some(bytes)) => {
+          for b in bytes {
+            buf.push(b)
+          }
+          line_end = find_subbytes(buf, b"\r\n")
+        }
+        _ => return
+      }
+    }
+    let first_line = match line_end {
+      Some(first_line_end) =>
+        @utf8.decode_lossy(
+          Bytes::from_array(buf[:first_line_end].iter().collect()),
+        )
+      None => {
+        self.splice_to_backend(client, buf, false)
+        return
+      }
+    }
+    let first_parts = first_line.split(" ").collect()
+    let is_hub_ws = first_parts.length() >= 2 &&
+      first_parts[0] == "GET" &&
+      (first_parts[1] == hub_path || first_parts[1].has_prefix("\{hub_path}?"))
+    if is_hub_ws {
+      self.splice_to_backend(client, buf, true)
+      return
+    }
+    let is_stream = is_agent_stream_request_line(first_line)
+    let is_tool = is_tool_request_line(first_line)
+    // Finish reading HTTP request headers up to `\r\n\r\n` (capped at 16 KiB).
+    let mut header_end = find_subbytes(buf, b"\r\n\r\n")
+    while header_end is None && buf.length() < 16_384 {
+      let chunk = @async.with_timeout_opt(5_000, () => {
+        client.read_some(max_len=4096)
+      }) catch {
+        _ => None
+      }
+      match chunk {
+        Some(Some(bytes)) => {
+          for b in bytes {
+            buf.push(b)
+          }
+          header_end = find_subbytes(buf, b"\r\n\r\n")
+        }
+        _ => return
+      }
+    }
+    guard header_end is Some(end_idx) else {
+      if is_stream || is_tool {
+        write_http_reply(
+          client,
+          Reply::error(BadInput, "Request headers exceeded limit."),
+        ) catch {
+          _ => ()
+        }
+      } else {
+        self.splice_to_backend(client, buf, false)
+      }
+      return
+    }
+    let header_text = @utf8.decode_lossy(
+      Bytes::from_array(buf[:end_idx].iter().collect()),
+    )
+    if is_stream {
+      guard parse_raw_http_request(header_text) is Some(req) else {
+        write_http_reply(
+          client,
+          Reply::error(BadInput, "Malformed HTTP request."),
+        ) catch {
+          _ => ()
+        }
+        return
+      }
+      let handlers = self.handlers.val.unwrap()
+      if !(handlers.is_same_site)(req) {
+        write_http_reply(client, Reply::error(Forbidden, "another site")) catch {
+          _ => ()
+        }
+        return
+      }
+      let started : Ref[Bool] = Ref(false)
+      let start_stream : async () -> Unit = async fn() {
+        if !started.val {
+          started.val = true
+          let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; \{closed_rules}\r\nConnection: close\r\n\r\n"
+          client.write(@utf8.encode(head))
+        }
+      }
+      let send_chunk : async (Bytes) -> Unit = async fn(payload) {
+        if payload.length() == 0 {
+          return
+        }
+        let frame_head = "\{int_to_hex(payload.length())}\r\n"
+        client.write(@utf8.encode(frame_head))
+        client.write(payload)
+        client.write(b"\r\n")
+      }
+      let result = (handlers.stream)(req, start_stream, send_chunk) catch {
+        _ => if !started.val { Some(Reply(InternalError)) } else { None }
+      }
+      match result {
+        Some(err_reply) if !started.val =>
+          write_http_reply(client, err_reply) catch {
+            _ => ()
+          }
+        _ => if started.val { client.write(b"0\r\n\r\n") catch { _ => () } }
+      }
+      return
+    }
+    if is_tool {
+      pop_front_bytes(buf, end_idx + 4)
+      guard parse_raw_http_request(header_text) is Some(req) else {
+        write_http_reply(
+          client,
+          Reply::error(BadInput, "Malformed HTTP request."),
+        ) catch {
+          _ => ()
+        }
+        return
+      }
+      if !(req.method_ is Post) {
+        write_http_reply(client, Reply(MethodNotAllowed)) catch {
+          _ => ()
+        }
+        return
+      }
+      let handlers = self.handlers.val.unwrap()
+      // Enforce same-site and authentication BEFORE reading any body bytes.
+      if !(handlers.is_same_site)(req) {
+        write_http_reply(client, Reply::error(Forbidden, "another site")) catch {
+          _ => ()
+        }
+        return
+      }
+      guard (handlers.authenticate_tool)(req) is Some(caller) else {
+        write_http_reply(
+          client,
+          Reply::error(Forbidden, "The request has no valid login."),
+        ) catch {
+          _ => ()
+        }
+        return
+      }
+      let body_res = read_bounded_tool_body(
+        client, req, buf, @core.max_tool_body_bytes,
+      )
+      let reply = match body_res {
+        Err(err_reply) => err_reply
+        Ok(body_bytes) =>
+          (handlers.tool)(req, caller, body_bytes) catch {
+            _ =>
+              tool_error_reply(
+                @app.ToolError(
+                  InternalError,
+                  "Tool endpoint failed unexpectedly.",
+                ),
+              )
+          }
+      }
+      write_http_reply(client, reply) catch {
+        _ => ()
+      }
+      return
+    }
+    // Non-WebSocket, non-stream, non-tool HTTP request: check for Upgrade header
+    // or non-trivial body; otherwise proxy one request cleanly to SignalR so a
+    // subsequent request on the same keep-alive connection can still be intercepted.
+    let parsed_opt = parse_raw_http_request(header_text)
+    let is_upgrade = match parsed_opt {
+      Some(req) =>
+        match (req.header)("Upgrade") {
+          Some(u) => u.to_lower().contains("websocket")
+          None => false
+        }
+      None => false
+    }
+    if is_upgrade {
+      self.splice_to_backend(client, buf, true)
+      return
+    }
+    let has_te = match parsed_opt {
+      Some(req) => (req.header)("Transfer-Encoding") is Some(_)
+      None => true
+    }
+    let cl_res = match parsed_opt {
+      Some(req) =>
+        match (req.header)("Content-Length") {
+          None => Valid(0)
+          Some(raw) => parse_decimal_body_len(raw, 65_536)
+        }
+      None => Invalid
+    }
+    guard !has_te && cl_res is Valid(cl) else {
+      self.splice_to_backend(client, buf, false)
+      return
+    }
+    let client_wants_close = first_line.contains("HTTP/1.0") ||
+      (match parsed_opt {
+        Some(req) =>
+          match (req.header)("Connection") {
+            Some(c) => c.to_lower().contains("close")
+            None => false
+          }
+        None => true
+      })
+    pop_front_bytes(buf, end_idx + 4)
+    let deadline = @async.now() + 5_000L
+    while buf.length() < cl {
+      if !read_into_buf_until_deadline(client, buf, deadline) {
+        return
+      }
+    }
+    let req_body : Array[Byte] = []
+    for i = 0; i < cl; i = i + 1 {
+      req_body.push(buf[i])
+    }
+    pop_front_bytes(buf, cl)
+    let backend = @socket.Tcp::connect(self.internal_addr) catch { _ => return }
+    let resp_opt : Array[Byte]? = try {
+      backend.write(rewrite_request_headers_for_backend(header_text))
+      if !req_body.is_empty() {
+        backend.write(Bytes::from_array(req_body))
+      }
+      read_one_backend_http_response(backend)
+    } catch {
+      _ => None
+    }
+    backend.close()
+    guard resp_opt is Some(resp_bytes) && !resp_bytes.is_empty() else { return }
+    let (to_send, kept_open) = maybe_strip_response_connection_close(
+      resp_bytes,
+      !client_wants_close,
+    )
+    client.write(to_send) catch {
+      _ => return
+    }
+    if !kept_open {
+      return
+    }
   }
 }
 

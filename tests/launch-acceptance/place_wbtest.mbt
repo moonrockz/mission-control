@@ -457,14 +457,26 @@ async fn Place::command(self : Place, line : String) -> (String, Array[String]) 
 
 ///|
 /// Runs a command and keeps what it did.
-async fn Place::run(self : Place, line : String, folder~ : String = "/") -> Run {
+async fn Place::run(
+  self : Place,
+  line : String,
+  folder~ : String = "/",
+  stdin_text~ : String? = None,
+) -> Run {
   let (program, args) = self.command(line)
   self.transcript.push("$ \{line}   (in \{folder})")
+  let stdin_path : String? = match stdin_text {
+    Some(text) => {
+      let path = "\{self.root}\{separator}stdin-\{self.runs.length()}.txt"
+      @fs.write_file(path, @utf8.encode(text))
+      Some(path)
+    }
+    None => None
+  }
   let input = @process.redirect_from_file(
-    if @async.platform is Windows {
-      "NUL"
-    } else {
-      "/dev/null"
+    match stdin_path {
+      Some(path) => path
+      None => if @async.platform is Windows { "NUL" } else { "/dev/null" }
     },
   )
   let (exit, stdout, stderr) = @async.with_timeout(
@@ -481,6 +493,9 @@ async fn Place::run(self : Place, line : String, folder~ : String = "/") -> Run 
     },
     error=Failure("'\{line}' did not end in \{command_limit} ms"),
   )
+  if stdin_path is Some(path) {
+    ignore(@fs.remove(path, allow_missing=true) catch { _ => () })
+  }
   let run = { exit, stdout: stdout.text(), stderr: stderr.text(), }
   self.transcript.push(
     hide_secrets("\{run.stdout}\{run.stderr}exit \{run.exit}"),

@@ -128,7 +128,7 @@ test "Claude classifier reconciles stream_event deltas without duplication, pres
         ToolActivity(name~, status~, detail~) =>
           tool_events.push((name, status, detail))
         DiagnosticNotice(_) => notice_count += 1
-        WorktreeObserved(_) => ()
+        WorktreeObserved(_) | McpServerStatusObserved(..) => ()
       }
     }
   }
@@ -175,4 +175,106 @@ test "Claude classifier extracts error details from real error_during_execution 
       "No conversation found with session ID: 00000000-0000-0000-0000-000000000000",
     ),
   )
+}
+
+///|
+test "Claude build_args emits --mcp-config, exact --allowedTools, and stdin_prompt mode while preserving isolation" {
+  let req_mcp = @core.TurnRequest(
+    turn_id=@core.TurnId("turn-mcp"),
+    context=@core.ContextPacket(
+      action_id=@core.ActionId::general(),
+      target=@core.Workspace(workspace_id="ws-1"),
+      prompt=@core.PromptText("check scorecard"),
+    ),
+    mutation_policy=ReadOnly,
+    working_dir=@core.WorkingDir("/repo"),
+    mcp_config_path=Some(@core.WorkingDir("/private/mc-mcp.json")),
+    allowed_mcp_tools=[
+      "mcp__mission-control__read_scorecard", "mcp__mission-control__read_document_text",
+    ],
+  )
+  let args = @claude.build_args(req_mcp).iter().collect()
+  assert_true(args.contains("--restricted"))
+  assert_true(args.contains("--strict-mcp-config"))
+  assert_true(args.contains("--disable-slash-commands"))
+  assert_true(args.contains("--mcp-config"))
+  assert_true(args.contains("/private/mc-mcp.json"))
+  assert_true(args.contains("--allowedTools"))
+  assert_true(
+    args.contains(
+      "mcp__mission-control__read_scorecard,mcp__mission-control__read_document_text",
+    ),
+  )
+  assert_eq(args[args.length() - 2], "--")
+  assert_eq(args[args.length() - 1], "check scorecard")
+
+  // Stdin prompt omits positional `-- <prompt>` so large bridge rounds never hit argv limits.
+  let req_stdin = @core.TurnRequest(
+    turn_id=@core.TurnId("turn-stdin"),
+    context=@core.ContextPacket(
+      action_id=@core.ActionId::general(),
+      target=@core.Workspace(workspace_id="ws-1"),
+      prompt=@core.PromptText("bridge round prompt"),
+    ),
+    mutation_policy=ReadOnly,
+    working_dir=@core.WorkingDir("/repo"),
+    stdin_prompt=true,
+  )
+  let stdin_args = @claude.build_args(req_stdin).iter().collect()
+  assert_false(stdin_args.contains("--"))
+  assert_false(stdin_args.contains("bridge round prompt"))
+  assert_false(stdin_args.contains("--mcp-config"))
+  assert_false(stdin_args.contains("--allowedTools"))
+}
+
+///|
+test "Claude stream classifier observes connected, failed, and empty enterprise-blocked mcp_servers fixtures" {
+  // Recorded real-CLI fixture: enterprise policy excludes mission-control (`mcp_servers: []`, exit 0).
+  let clf_blocked = @claude.ClaudeStreamClassifier()
+  let blocked_items = clf_blocked.feed_line(
+    "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/repo\",\"session_id\":\"sess-blocked\",\"mcp_servers\":[]}",
+  )
+  assert_true(
+    blocked_items
+    .iter()
+    .any(i => i == @core.McpServerStatusObserved(servers=[])),
+  )
+
+  // Recorded real-CLI fixture: connected server executing mcp__mission-control__read_scorecard.
+  let clf_ok = @claude.ClaudeStreamClassifier()
+  let ok_items = clf_ok.feed_line(
+    "{\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/repo\",\"session_id\":\"sess-ok\",\"mcp_servers\":[{\"name\":\"mission-control\",\"status\":\"connected\"}]}",
+  )
+  assert_true(
+    ok_items
+    .iter()
+    .any(i => {
+      i ==
+      @core.McpServerStatusObserved(servers=[("mission-control", "connected")])
+    }),
+  )
+  let call_items = clf_ok.feed_line(
+    "{\"type\":\"assistant\",\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"tool_use\",\"id\":\"tu_1\",\"name\":\"mcp__mission-control__read_scorecard\",\"input\":{\"target\":\"Workspace\"}}]}}",
+  )
+  assert_true(
+    call_items
+    .iter()
+    .any(i => {
+      i
+      is @core.ToolActivity(
+        name="mcp__mission-control__read_scorecard",
+        status=Invoked,
+        ..
+      )
+    }),
+  )
+
+  // Recorded real-CLI fixture: root-object bridge envelope structured_output on resumed session.
+  let clf_bridge = @claude.ClaudeStreamClassifier()
+  let _ = clf_bridge.feed_line(
+    "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"sess-resumed\",\"result\":\"\",\"structured_output\":{\"kind\":\"tool_calls\",\"calls\":[{\"tool\":\"read_scorecard\",\"arguments_json\":\"{\\\"target\\\":\\\"Workspace\\\"}\"}],\"final_answer\":null,\"final_structured_json\":null},\"total_cost_usd\":0.002,\"usage\":{\"input_tokens\":50,\"output_tokens\":20}}",
+  )
+  let out = clf_bridge.finish(exit_code=0)
+  assert_eq(out.status(), @core.Completed)
+  assert_true(out.structured_output() is Some(_))
 }

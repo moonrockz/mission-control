@@ -306,6 +306,130 @@ impl @command.Launcher for FakeLauncher with fn stop(self, name) {
 }
 
 ///|
+impl @command.Launcher for FakeLauncher with fn post_hosted_tool_json(
+  self,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  self.check("post_hosted_tool_json \{server_url} \{path} \{token}")
+  let info = self.server
+  @command.Launcher::post_tool_json(self, info, path, body)
+}
+
+///|
+impl @command.Launcher for FakeLauncher with fn post_tool_json(
+  self,
+  info,
+  path,
+  body,
+) {
+  self.check("post_tool_json \{path} \{body.stringify()}")
+  if info.version.to_string() == "0.14.0" {
+    return OlderServerUnsupported
+  }
+  match path {
+    "/api/tools/list" => {
+      let req : @app.ToolListRequest = @json.from_json(body) catch {
+        err =>
+          return JsonReply(
+            status=400,
+            body=@app.ToolCallReply::Err(
+              tool="",
+              error=@app.ToolError(ValidationError, err.to_string()),
+            ).to_json(),
+          )
+      }
+      let reply = @core.list_tools_for_caller(ExternalCaller, req)
+      JsonReply(status=200, body=reply.to_json())
+    }
+    "/api/tools/describe" => {
+      let req : @app.ToolDescribeRequest = @json.from_json(body) catch {
+        err =>
+          return JsonReply(
+            status=400,
+            body=@app.ToolCallReply::Err(
+              tool="",
+              error=@app.ToolError(ValidationError, err.to_string()),
+            ).to_json(),
+          )
+      }
+      match @core.describe_tool_for_caller(ExternalCaller, req) {
+        Ok(desc) => JsonReply(status=200, body=desc.to_json())
+        Err(err) =>
+          JsonReply(
+            status=err.code.http_status(),
+            body=@app.ToolCallReply::Err(tool=req.tool, error=err).to_json(),
+          )
+      }
+    }
+    "/api/tools/call" => {
+      let req : @app.ToolCallRequest = @json.from_json(body) catch {
+        err =>
+          return JsonReply(
+            status=400,
+            body=@app.ToolCallReply::Err(
+              tool="",
+              error=@app.ToolError(ValidationError, err.to_string()),
+            ).to_json(),
+          )
+      }
+      match @core.prepare_tool_call(ExternalCaller, req) {
+        Err(err) =>
+          JsonReply(
+            status=err.code.http_status(),
+            body=@app.ToolCallReply::Err(tool=req.tool, error=err).to_json(),
+          )
+        Ok(prepared) =>
+          if prepared.command_name == "app_info" {
+            JsonReply(
+              status=200,
+              body=@app.ToolCallReply::Ok(tool="app_info", result={
+                "instance": info.instance.to_json(),
+                "version": info.version.to_json(),
+              }).to_json(),
+            )
+          } else if prepared.command_name == "read_document_text" {
+            JsonReply(
+              status=200,
+              body=@app.ToolCallReply::Ok(tool="read_document_text", result={
+                "text": "# Demo\n",
+                "fingerprint": "fnv1a64:0123456789abcdef",
+              }).to_json(),
+            )
+          } else {
+            let res = @command.Launcher::call(
+              self,
+              info,
+              prepared.command_name,
+              prepared.wire_request,
+            ) catch {
+              Refused(msg) =>
+                return JsonReply(
+                  status=422,
+                  body=@app.ToolCallReply::Err(
+                    tool=prepared.command_name,
+                    error=@app.ToolError(Refusal, msg),
+                  ).to_json(),
+                )
+              other => raise other
+            }
+            JsonReply(
+              status=200,
+              body=@app.ToolCallReply::Ok(
+                tool=prepared.command_name,
+                result=res,
+              ).to_json(),
+            )
+          }
+      }
+    }
+    _ => OlderServerUnsupported
+  }
+}
+
+///|
 impl @command.Launcher for FakeLauncher with fn serve(
   self,
   name,
