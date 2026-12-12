@@ -76,7 +76,8 @@ fn first_target(request : String) -> String? {
 ///   earlier requests.
 /// - Each other text is the guest of the example.
 ///
-/// Each guest reaches the instruction limit for a document with the text `instruction-limit`.
+/// Each guest reaches the instruction limit for a document with the text `instruction-limit`,
+/// and reports the error `ticket table is absent` for a document with the text `guest-error`.
 fn check_guest_reply(
   guest : String,
   earlier : Int32,
@@ -84,6 +85,9 @@ fn check_guest_reply(
 ) -> String raise @extension.ExtensionCallError {
   if request.contains("instruction-limit") {
     raise InstructionLimit
+  }
+  if request.contains("guest-error") {
+    raise Guest(@extension.GuestMessage("ticket table is absent"))
   }
   if guest.has_prefix("counting") {
     return match first_target(request) {

@@ -1,0 +1,98 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Run the tutorials of the docs site with the real `mission-control` command.
+///
+/// Usage: `mise run test:tutorials`, or `moonx scripts/test-tutorials.mbtx`.
+///
+/// It builds the native command for release, copies it to `_build/tutorials`, and runs
+/// `tests/tutorials-acceptance` with it. The task gives the tools of the tutorials, the
+/// same tools as `test:extension-kits`. The suite runs each chain of tutorials of
+/// `docs/tutorials/` in a new empty folder, and the fixture scenarios of the suite.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run test:tutorials"
+
+///|
+/// The folder of the command that the suite runs.
+let programs : String = "_build/tutorials"
+
+///|
+/// The program that `moon build` makes for the native entry package of the command. A
+/// native program has the ending `.exe` on each system.
+let built : String = "_build/native/release/build/moonrockz/mission-control-cli/native/native.exe"
+
+///|
+async fn run_or_exit(
+  args : Array[String],
+  env~ : Map[String, String] = {},
+) -> Unit {
+  let code = @process.run(
+    "moon",
+    args,
+    extra_env=env,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    println("❌ moon \{args.join(" ")} failed")
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+async fn main {
+  guard @env.args().length() <= 1 else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  // The native form has the engine of the extensions, so it is an entry package of its own.
+  println("🔨 Building apps/cli/native for native...")
+  run_or_exit(["build", "apps/cli/native", "--target", "native", "--release"])
+  // A copy, so that a later build cannot replace the file while the suite runs it.
+  @fs.mkdir(programs, recursive=true, allow_exist=true)
+  let copy = "\{programs}/mission-control.exe"
+  @fs.write_file(
+    copy,
+    @fs.read_file(built).binary(),
+    create_mode=CreateOrTruncate,
+    permission=0o755,
+  )
+  println("🧪 Running the tutorials with the native build...")
+  run_or_exit(["test", "tests/tutorials-acceptance", "--target", "native"], env={
+    "MISSION_CONTROL_TEST_CLI": @fs.realpath(copy),
+    "MISSION_CONTROL_TEST_REPO": @fs.realpath("."),
+  })
+  println("✅ The tutorials passed")
+}

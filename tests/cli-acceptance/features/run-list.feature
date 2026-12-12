@@ -53,11 +53,13 @@ Feature: Run list command
     And standard output has 1 "delivery.run" records
     And each line has the key v and one record key
     And standard output mentions "\"project\":\"urn:mc:proj:"
-    And standard output mentions "\"name\":\"extensions-wave-a\",\"kind\":\"campaign\",\"health\":\"off_plan\",\"branch\":\"campaign/extensions-wave-a\""
+    And standard output mentions "\"name\":\"extensions-wave-a\",\"kind\":\"Campaign\",\"health\":\"OffPlan\",\"branch\":\"campaign/extensions-wave-a\""
     And standard output mentions "\"tasks\":[{\"change\":\"add-a\",\"ticked\":4,\"total\":100}]"
     And standard output mentions "\"commits_after_delivery\":6,\"requirement_lines_after_delivery\":237"
     And standard output mentions "\"last_commit_at\":\"2026-12-09T09:54:00.000Z\""
-    And standard output mentions "\"pull_request\":{\"state\":\"open\",\"number\":121"
+    And standard output mentions "\"pull_request\":{\"Open\":{\"number\":121,\"title\":\"Extensions wave A\",\"draft\":false,\"url\":\"https://github.com/acme/payments/pull/121\"}}"
+    And standard output does not mention "head_branch"
+    And standard output does not mention "\"state\""
 
   Scenario: JSONL parked record
     Given the server gives the runs:
@@ -74,10 +76,43 @@ Feature: Run list command
     And standard output has 1 "delivery.run" records
     And standard output has 2 "delivery.parked_run" records
     And each line has the key v and one record key
-    And the "delivery.parked_run" records have the version "0.1.0"
+    And the "delivery.parked_run" records have the version "0.2.0"
     And standard output mentions "\"delivery.parked_run\":{\"project\":\"urn:mc:proj:"
-    And standard output mentions "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"last_commit_at\":\"2026-11-27T10:00:00.000Z\",\"reason\":\"merged\",\"merged_pull_request\":96"
-    And standard output mentions "\"name\":\"add-docx-format-adapter\",\"last_commit_at\":\"2026-11-25T10:00:00.000Z\",\"reason\":\"idle\""
+    And standard output mentions "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"last_commit_at\":\"2026-11-27T10:00:00.000Z\",\"reason\":{\"Merged\":96}}"
+    And standard output does not mention "merged_pull_request"
+    And standard output mentions "\"name\":\"add-docx-format-adapter\",\"last_commit_at\":\"2026-11-25T10:00:00.000Z\",\"reason\":\"Idle\"}"
+    And standard output does not mention "head_branch"
+    And standard output does not mention "\"state\""
+
+  Scenario: JSONL record with no open pull request
+    Given the server gives the runs:
+      """
+      {"Available":{"base":"origin/main","base_updated_at":"1796805000000","base_time_source":"Reflog","pull_requests":{"Known":"GhCli"},"open_pull_requests":[],"recent_merges":[],"parked":[],"runs":[
+        {"name":"extensions-wave-a","kind":"Campaign","branch":"campaign/extensions-wave-a","changes":[],"size":{"commits":1,"requirement_lines":0,"delivery_lines":5,"commits_after_delivery":0,"requirement_lines_after_delivery":0},"last_commit_at":"1796810040000","health":"OnPlan"}
+      ]}}
+      """
+    When I run "mission-control run list --format jsonl"
+    Then the exit code is 0
+    And standard output has 1 "delivery.run" records
+    And standard output mentions "\"kind\":\"Campaign\",\"health\":\"OnPlan\""
+    And standard output mentions "\"pull_request\":\"NotOpen\""
+    And standard output does not mention "head_branch"
+    And standard output does not mention "\"state\""
+
+  Scenario: JSONL record with unknown pull requests
+    Given the server gives the runs:
+      """
+      {"Available":{"base":"origin/main","base_updated_at":"1796805000000","base_time_source":"Reflog","pull_requests":{"Unknown":"gh is not installed"},"open_pull_requests":[],"recent_merges":[],"parked":[],"runs":[
+        {"name":"add-factory-situation-ledger","kind":"Change","changes":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"1796716800000","health":"Stuck"}
+      ]}}
+      """
+    When I run "mission-control run list --format jsonl"
+    Then the exit code is 0
+    And standard output has 1 "delivery.run" records
+    And standard output mentions "\"kind\":\"Change\",\"health\":\"Stuck\""
+    And standard output mentions "\"pull_request\":{\"Unknown\":\"gh is not installed\"}"
+    And standard output does not mention "head_branch"
+    And standard output does not mention "\"state\""
 
   Scenario: Three runs in JSONL
     Given the server gives the runs:
@@ -92,7 +127,7 @@ Feature: Run list command
     Then the exit code is 0
     And standard output has 3 "delivery.run" records
     And each line has the key v and one record key
-    And the "delivery.run" records have the version "0.1.0"
+    And the "delivery.run" records have the version "0.2.0"
 
   Scenario: Not a repository
     Given the server gives the runs:

@@ -273,7 +273,7 @@ impl @command.Launcher for WatchedLauncher with fn copy_to_clipboard(self, _) {
 
 ///|
 /// The machine of a script: its files, and what a command gets from it.
-priv struct Machine {
+priv struct DictionaryMachine {
   files : @command.MemoryFiles
   env_vars : Map[String, String]
   mut platform : @core.Platform
@@ -281,13 +281,16 @@ priv struct Machine {
 }
 
 ///|
-fn Machine::path(self : Machine, text : String) -> @core.FolderPath {
+fn DictionaryMachine::path(
+  self : DictionaryMachine,
+  text : String,
+) -> @core.FolderPath {
   machine_path(text, self.platform, self.working_dir)
 }
 
 ///|
 /// The text of each file of the machine, by its path.
-fn Machine::texts(self : Machine) -> Map[String, String] {
+fn DictionaryMachine::texts(self : DictionaryMachine) -> Map[String, String] {
   let texts : Map[String, String] = Map([])
   for path in self.files.file_paths() {
     if self.files.text(path) is Some(text) {
@@ -300,7 +303,9 @@ fn Machine::texts(self : Machine) -> Map[String, String] {
 ///|
 /// A host for one command on the machine. The second value has the calls that
 /// the command makes to the launcher of servers.
-fn Machine::host(self : Machine) -> (@command.Host, Array[String]) {
+fn DictionaryMachine::host(
+  self : DictionaryMachine,
+) -> (@command.Host, Array[String]) {
   let (base, _, _) = host_of({
     files: [],
     folders: [],
@@ -310,6 +315,7 @@ fn Machine::host(self : Machine) -> (@command.Host, Array[String]) {
     products: None,
     now: 0L,
     args: [],
+    machine: Machine::linux(),
   })
   let calls : Array[String] = []
   let host : @command.Host = {
@@ -330,7 +336,10 @@ fn Machine::host(self : Machine) -> (@command.Host, Array[String]) {
 ///|
 /// Answers an inquiry of the core with the files of the machine, as the server
 /// answers it with the files of the disk.
-async fn[T] Machine::answer(self : Machine, inquiry : @core.Inquiry[T]) -> T {
+async fn[T] DictionaryMachine::answer(
+  self : DictionaryMachine,
+  inquiry : @core.Inquiry[T],
+) -> T {
   let mut step = inquiry
   for _ in 0..<1000000 {
     match step {
@@ -353,8 +362,8 @@ async fn[T] Machine::answer(self : Machine, inquiry : @core.Inquiry[T]) -> T {
 /// directory, with the steps of `list_workspace_dictionary`: the mounts of the
 /// configuration files, the sources of the workspace, and the dictionary with
 /// the Prose Term Audit of `intent`.
-async fn Machine::server_dictionary(
-  self : Machine,
+async fn DictionaryMachine::server_dictionary(
+  self : DictionaryMachine,
   documents : Array[@app.WirePacketDocument],
 ) -> @app.WorkspaceDictionary {
   let root = self.path(self.working_dir)
@@ -418,7 +427,7 @@ fn text_lines(text : String) -> Array[String] {
 ///|
 /// Runs one script from an empty machine and keeps the result of its last step.
 async fn run_script(key : String, script : Array[ScriptStep]) -> Unit {
-  let machine : Machine = {
+  let machine : DictionaryMachine = {
     files: @command.MemoryFiles::new(),
     env_vars: Map([]),
     platform: Linux,

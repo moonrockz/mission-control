@@ -7,9 +7,9 @@
 # Wave 1 (build): at most 1 macos-latest runner (`build-desktop`) and 2 windows-latest runners
 # (`binaries`, `build-desktop`).
 # Wave 2 (clean post-build verify): 1 fresh macos-latest runner (`verify-macos`) and 1 fresh
-# windows-latest runner (`verify-windows`) run archive smoke and desktop install smoke BEFORE repo
-# checkout, then run `.github/actions/smoke-tests`. Linux smoke, `smoke-darwin-x64`, and
-# `smoke-windows-arm64` run as separate static jobs.
+# windows-latest runner (`verify-windows`) run archive smoke (with extension check) and desktop
+# install smoke BEFORE repo checkout, then run `.github/actions/smoke-tests`. Linux smoke,
+# `smoke-darwin-x64`, and `smoke-windows-arm64` run as separate static jobs.
 # `release-ok` (`if: always()`) checks every verification result against `plan` skip outputs so that
 # an admin `workflow_dispatch` smoke override reaches `publish` and `release`, while any failure,
 # queue cancellation, or unexpected skip blocks publication.
@@ -595,17 +595,24 @@ jobs:
           name: dist
           path: dist
 
+      - name: Download the project of the extension check
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-smoke
+          path: extension-smoke
+
       - name: Unpack windows-x64 archive
         shell: pwsh
         run: Expand-Archive -Path "dist/mission-control-windows-x64.zip" -DestinationPath smoke
 
-      - name: Verify windows-x64 archive version, desktop install, and HTTPS on clean runner
+      - name: Verify windows-x64 archive version, extension classifier, desktop install, and HTTPS on clean runner
         shell: bash
         env:
           EXPECTED: ${{ needs.plan.outputs.version }}
+          MISSION_CONTROL__EXTENSIONS__PROJECT: allow
         run: |
           set -euo pipefail
-          bin=smoke/mission-control.exe
+          bin="$PWD/smoke/mission-control.exe"
           out="$("$bin" version)"
           echo "$out"
           if [ -z "$EXPECTED" ]; then
@@ -615,6 +622,30 @@ jobs:
           if ! grep -Eq "$pattern" <<<"$out"; then
             echo "::error::mission-control version did not print $EXPECTED"; exit 1
           fi
+          (
+            cd extension-smoke
+            status=0
+            out="$("$bin" kb validate docs --format jsonl)" || status=$?
+            echo "$out"
+            if [ "$status" -ne 1 ]; then
+              echo "::error::kb validate ended with the exit code $status, and the check needs 1"; exit 1
+            fi
+            refusals="rego-classifier-failed extension-unavailable extension-stopped rule-pack-invalid config-invalid"
+            for rule in $refusals; do
+              if grep -q "$rule" <<<"$out"; then
+                echo "::error::kb validate reported $rule"; exit 1
+              fi
+            done
+            if grep -q '/releases/1.4.md' <<<"$out"; then
+              echo "::error::the module gave no fact for the release note 1.4"; exit 1
+            fi
+            if ! grep 'note-needs-fix' <<<"$out" | grep -q '/releases/1.5.md'; then
+              echo "::error::kb validate did not report note-needs-fix for the release note 1.5"; exit 1
+            fi
+            if ! grep -q '"summary"' <<<"$out"; then
+              echo "::error::kb validate printed no summary"; exit 1
+            fi
+          )
 
           mkdir base
           MISSION_CONTROL_HOME="$(cygpath -w "$PWD/base")"
@@ -649,7 +680,7 @@ jobs:
             echo "::error::the server of the app did not answer with the version $EXPECTED"; exit 1
           fi
           "$bin" stop --instance smoke
-          rm -rf dist smoke base server.txt
+          rm -rf dist extension-smoke smoke base server.txt
 
       - name: Checkout code
         uses: actions/checkout@v6
@@ -673,17 +704,24 @@ jobs:
           name: dist
           path: dist
 
+      - name: Download the project of the extension check
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-smoke
+          path: extension-smoke
+
       - name: Unpack the archive (zip)
         shell: pwsh
         run: Expand-Archive -Path "dist/mission-control-windows-arm64.zip" -DestinationPath smoke
 
-      - name: Run mission-control version and check the version
+      - name: Run mission-control version and extension classifier check
         shell: bash
         env:
           EXPECTED: ${{ needs.plan.outputs.version }}
+          MISSION_CONTROL__EXTENSIONS__PROJECT: allow
         run: |
           set -euo pipefail
-          bin=smoke/mission-control.exe
+          bin="$PWD/smoke/mission-control.exe"
           out="$("$bin" version)"
           echo "$out"
           if [ -z "$EXPECTED" ]; then
@@ -692,6 +730,28 @@ jobs:
           pattern="(^|[^0-9.])${EXPECTED//./\\.}([^0-9.]|$)"
           if ! grep -Eq "$pattern" <<<"$out"; then
             echo "::error::mission-control version did not print $EXPECTED"; exit 1
+          fi
+          cd extension-smoke
+          status=0
+          out="$("$bin" kb validate docs --format jsonl)" || status=$?
+          echo "$out"
+          if [ "$status" -ne 1 ]; then
+            echo "::error::kb validate ended with the exit code $status, and the check needs 1"; exit 1
+          fi
+          refusals="rego-classifier-failed extension-unavailable extension-stopped rule-pack-invalid config-invalid"
+          for rule in $refusals; do
+            if grep -q "$rule" <<<"$out"; then
+              echo "::error::kb validate reported $rule"; exit 1
+            fi
+          done
+          if grep -q '/releases/1.4.md' <<<"$out"; then
+            echo "::error::the module gave no fact for the release note 1.4"; exit 1
+          fi
+          if ! grep 'note-needs-fix' <<<"$out" | grep -q '/releases/1.5.md'; then
+            echo "::error::kb validate did not report note-needs-fix for the release note 1.5"; exit 1
+          fi
+          if ! grep -q '"summary"' <<<"$out"; then
+            echo "::error::kb validate printed no summary"; exit 1
           fi
 
   site:

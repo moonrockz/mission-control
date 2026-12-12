@@ -74,6 +74,8 @@ pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin,
 
 pub let max_policy_file_bytes : Int64
 
+pub let pack_test_max_faults : Int32
+
 pub fn policy_path_contained_in(String, String, style? : PolicyPathStyle?) -> Bool
 
 pub fn read_check_reply(BytesView, @view.Outline, @text.DocumentText, targets? : ArrayView[@view.PartKey]) -> ReadOnlyArray[CheckFinding] raise CheckReplyError
@@ -464,6 +466,27 @@ pub fn ExtensionDeclaration::not_equal(Self, Self) -> Bool
 pub fn ExtensionDeclaration::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct ExtensionFault {
+  cause : ExtensionFaultCause
+  message : String
+}
+pub fn ExtensionFault::equal(Self, Self) -> Bool
+pub fn ExtensionFault::not_equal(Self, Self) -> Bool
+pub fn ExtensionFault::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtensionFaultCause {
+  Unavailable
+  Stopped
+  CheckFailed
+  ClassifierFailed
+  PackRefused
+}
+pub fn ExtensionFaultCause::equal(Self, Self) -> Bool
+pub fn ExtensionFaultCause::not_equal(Self, Self) -> Bool
+pub fn ExtensionFaultCause::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ExtensionFile {
   // private fields
 }
@@ -664,8 +687,23 @@ pub fn PackStepBudget::remaining(Self) -> Int64
 type PackTest
 pub fn PackTest::compare(Self, RulePack, ArrayView[@okf.Finding]) -> TestOutcome
 pub fn PackTest::expect(Self) -> ReadOnlyArray[ExpectedFinding]
+pub fn PackTest::extension_loads(Self, RulePack) -> Int32
 pub fn PackTest::fixture(Self) -> String
 pub fn PackTest::line(Self) -> Int32
+pub fn PackTest::run(Self, RulePack, @okf.Knowledge, &@okf.Clock, extensions? : ExtensionSource, limits? : RegoClassifierLimits, step_budget? : PackStepBudget) -> PackTestRun
+
+#derive(Eq, @debug.Debug)
+pub struct PackTestRun {
+  outcome : TestOutcome
+  faults : ReadOnlyArray[ExtensionFault]
+  more_faults : Int32
+  loads : Int32
+}
+pub fn PackTestRun::equal(Self, Self) -> Bool
+pub fn PackTestRun::fault_messages(Self) -> Array[String]
+pub fn PackTestRun::not_equal(Self, Self) -> Bool
+pub fn PackTestRun::passed(Self) -> Bool
+pub fn PackTestRun::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct PartPattern {

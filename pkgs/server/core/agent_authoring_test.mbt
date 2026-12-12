@@ -738,3 +738,31 @@ test "verify_document_overlay worked case computes exact 92.5 -> 93.75 delta = 1
   assert_true(packed.system_context().contains("2.5 points"))
   assert_true(packed.system_context().contains("FIX_ME_EARS"))
 }
+
+///|
+test "verify_rego_rule_overlay: a pack with more test cases of an extension than the load limit is a failed suite, not a truncated one" {
+  // The verification runs without extensions. Each of the 33 test cases names an
+  // extension, which is unavailable, so each one is an error.
+  let yaml = rtc_check_pack +
+    rtc_tests(
+      "release-note-fix-has-ticket",
+      Array::make(33, ("fixtures/open", [])),
+    )
+  let result = @core.verify_rego_rule_overlay(
+    Read(
+      path="rules/notes.yaml",
+      is_rego=false,
+      raw_text=yaml,
+      admission_refusal=None,
+      fixtures=[("fixtures/open", rtc_fixture([("1.4", "PAY-2000")]))],
+      companion_rego_test=Absent,
+    ),
+  )
+  let ids = result.report.checks.iter().map(check => check.id).collect()
+  assert_eq(result.report.status, Failed)
+  assert_true(ids.contains("rego.tests.failed"), msg=@debug.to_string(ids))
+  assert_false(
+    ids.contains("rego.tests.budget_truncated"),
+    msg=@debug.to_string(ids),
+  )
+}
