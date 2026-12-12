@@ -48,9 +48,9 @@ Order: group 2 (the pure core) comes before group 3 (the suite), and the suite c
 
 - [x] 7.1 Get a code review of the change from the agent `code-reviewer` with a new context, correct each finding, and record the findings and the corrections in issue #106; verify that the record is in the issue.
 - [x] 7.2 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run test`, `mise run test:tutorials`, `mise run build:site -- --main` and `mise run check:site`; verify that each exits with 0, run `mise run test:tutorials` on Linux or macOS and on Windows, and record in issue #106 the systems and the commit of each run.
-- [ ] 7.3 Measure the time of the step of CI-2 in the first CI run of the integration pull request of wave C on Linux, Windows and macOS, and record it in issue #106 with the time of the job; verify that each job ends at least 10 minutes before its timeout, or move the step to its own job in `smoke-tests.yml` as CI-2 states.
+- [x] 7.3 Measure the time of the step of CI-2 in the first CI run of the integration pull request of wave C on Linux, Windows and macOS, and record it in issue #106 with the time of the job; verify that each job ends at least 10 minutes before its timeout, or move the step to its own job in `smoke-tests.yml` as CI-2 states.
 - [x] 7.4 Tick each task of this file after its code passes `Strict` on the integration branch of wave C, and put the ticks into the first push of the integration pull request of wave C, as `SOFTWARE_FACTORY.md` (section "Checks" of the campaign flow) states; verify that each ticked task has its code and its check on the integration branch, and that the first push of the pull request has the ticks.
-- [ ] 7.5 Archive this change in the integration pull request of wave C with `openspec-archive-change`; verify that `openspec/specs/docs-tutorials/spec.md` exists, that `openspec/specs/tooling/software-factory/spec.md` has the requirement "One rule for the documentation of a change", and that `mise run validate:openspec` passes.
+- [x] 7.5 Archive this change in the integration pull request of wave C with `openspec-archive-change`; verify that `openspec/specs/docs-tutorials/spec.md` exists, that `openspec/specs/tooling/software-factory/spec.md` has the requirement "One rule for the documentation of a change", and that `mise run validate:openspec` passes.
 
 ## Review findings
 

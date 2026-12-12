@@ -157,15 +157,19 @@ WHEN a user runs `mission-control config show`, the command SHALL print the valu
 - **THEN** the output has the name of the variable, and does not have its value
 
 ### Requirement: Configuration on Windows
-WHERE the command runs on Windows, the command SHALL find the system file in `%PROGRAMDATA%\mission-control`, the user file in `%APPDATA%\mission-control` and the project files from the current directory upward, and the command `config show` SHALL work.
+WHERE the command runs on Windows, the command SHALL find the system file in `%PROGRAMDATA%\mission-control`, the user file in `%APPDATA%\mission-control` and the project files from the current directory upward, and the commands `config show` and `kb` SHALL work.
 
 #### Scenario: User file on Windows
 - **WHEN** `%APPDATA%\mission-control\mission-control.toml` sets `download.proxy` and a user runs `mission-control config show`
 - **THEN** the output has the value and the path of the file, and the command exits with 0
 
 #### Scenario: Knowledge commands
-- **WHEN** a user runs `mission-control kb validate` on Windows
-- **THEN** the command says that it does not support Windows yet, and exits with 1
+- **WHEN** a user runs `mission-control kb validate docs` on Windows in `C:\code`, and `C:\code\docs` is a bundle with no finding
+- **THEN** the command reports the documents of the bundle and exits with 0
+
+#### Scenario: Project file of the knowledge commands on Windows
+- **WHEN** `C:\code\mission-control.toml` has `kb.use = ["rules/notes.yaml"]`, and a user runs `mission-control kb rules list` on Windows in `C:\code\docs`
+- **THEN** the output has the rules of `C:\code\rules\notes.yaml`, and the command exits with 0
 
 ### Requirement: Workspace mount settings
 The command SHALL read `workspace.mounts` tables from system, user, project, and local TOML or YAML files, loading each trust tier separately without merging one mount across trust boundaries. Each entry SHALL require `kind`, `role`, and `path`, and accept optional `access` (default `read-only`). The command SHALL NOT read `workspace.mounts` from environment variables.
