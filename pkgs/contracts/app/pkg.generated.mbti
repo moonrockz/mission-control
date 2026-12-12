@@ -146,6 +146,8 @@ pub let read_document_text : @proton_contract.Command[ReadDocumentText, Document
 
 pub let read_resource_view : @proton_contract.Command[ReadResourceView, ResourceViewReply]
 
+pub let read_review_files : @proton_contract.Command[ReadReviewFiles, ReviewFiles]
+
 pub let read_rule_plan : @proton_contract.Command[ReadRulePlan, WireRulePlanReply]
 
 pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, ScorecardReply]
@@ -1653,6 +1655,7 @@ pub impl @json.ToJson for CommentId
 pub(all) enum CommentTarget {
   Document(path~ : String)
   Range(path~ : String, start~ : Int32, end~ : Int32, exact~ : String)
+  Preview(PreviewTarget)
   Reply(comment~ : CommentId)
 }
 pub fn CommentTarget::equal(Self, Self) -> Bool
@@ -2501,6 +2504,14 @@ pub fn OpenIdRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for OpenIdRule
 pub impl @json.ToJson for OpenIdRule
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PacketReview {
+  snapshot : String?
+  media_type : String
+  revision : String
+  related_design : String?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct PanelDockConfig {
   navigation : DockSlot
@@ -2605,6 +2616,12 @@ pub fn Position::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Position
 pub impl @json.ToJson for Position
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PreviewDependency {
+  path : String
+  digest : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct PreviewProductDraftRequest {
   workspace : WorkspaceRef
@@ -2617,6 +2634,22 @@ pub fn PreviewProductDraftRequest::to_json(Self) -> @json.Json
 pub fn PreviewProductDraftRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PreviewProductDraftRequest
 pub impl @json.ToJson for PreviewProductDraftRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PreviewSelection {
+  start : Int32
+  end : Int32
+  exact : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PreviewTarget {
+  document : String
+  revision : String
+  snapshot : String
+  page : String
+  selection : PreviewSelection?
+}
 
 #derive(Eq, Hash, @debug.Debug)
 type ProblemMessage
@@ -3173,6 +3206,14 @@ pub fn ReadResourceView::to_json(Self) -> @json.Json
 pub fn ReadResourceView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReadReviewFiles {
+  workspace : WorkspaceRef
+  document : String
+  revision : String
+  snapshot : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ReadRulePlan {
   workspace : WorkspaceRef
   scope : WireRuleScope
@@ -3393,6 +3434,33 @@ pub fn RestoreTarget::to_json(Self) -> @json.Json
 pub fn RestoreTarget::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for RestoreTarget
 pub impl @json.ToJson for RestoreTarget
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReviewFile {
+  path : String
+  media_type : String
+  fingerprint : String
+  content : String?
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ReviewFiles {
+  document : String
+  revision : String
+  snapshot : String
+  files : ReadOnlyArray[ReviewFile]
+  links : ReadOnlyArray[ReviewLink]
+}
+pub impl @json.FromJson for ReviewFiles
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReviewLink {
+  from_path : String
+  destination : String
+  description : String
+  target : String?
+  problem : String?
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
@@ -4334,6 +4402,7 @@ pub fn WireComment::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireCommentThread {
+  preview : WirePreview?
   state : ThreadState
   range : WireRangeSelectors?
   root : WireComment
@@ -5019,6 +5088,7 @@ pub impl @json.ToJson for WireOmittedWork
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePacketDocument {
+  review : PacketReview?
   step : Int32
   role : WireArtifactRole
   title : String
@@ -5183,6 +5253,18 @@ pub fn WirePolicyTests::to_json(Self) -> @json.Json
 pub fn WirePolicyTests::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePolicyTests
 pub impl @json.ToJson for WirePolicyTests
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WirePreview {
+  item : String
+  document : String
+  revision : String
+  snapshot : String
+  page : String
+  digest : String
+  dependencies : ReadOnlyArray[PreviewDependency]
+}
+pub impl @json.FromJson for WirePreview
 
 #derive(Eq, @debug.Debug)
 pub struct WireProblem {

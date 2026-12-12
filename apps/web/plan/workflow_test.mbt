@@ -180,6 +180,7 @@ fn plan_item(slug : String, stage : String) -> @app.WireIntentItem {
     title: "Proposal",
     path: "openspec/changes/\{slug}/proposal.md",
     summary: "The proposal of \{slug}",
+    review: None,
     source_lines: ["# \{slug}"],
     requirements: [],
     tasks: [],

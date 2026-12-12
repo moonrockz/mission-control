@@ -283,6 +283,13 @@ pub let read_document_text : @proton_contract.Command[
 ] = @proton_contract.command("read_document_text")
 
 ///|
+/// Resolve review files from the selected document at its reviewed revision.
+pub let read_review_files : @proton_contract.Command[
+  ReadReviewFiles,
+  ReviewFiles,
+] = @proton_contract.command("read_review_files")
+
+///|
 /// Gives the resource view (outline, facts, and problems) of one document of a
 /// peer workspace. It writes nothing.
 pub let read_resource_view : @proton_contract.Command[
@@ -515,6 +522,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   save_workspace_workflow.name(),
   list_workspace_comments.name(),
   read_document_text.name(),
+  read_review_files.name(),
   read_resource_view.name(),
   read_scorecard.name(),
   read_rule_plan.name(),

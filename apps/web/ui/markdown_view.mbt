@@ -11,6 +11,7 @@ priv enum MdInline {
   Em(String)
   Link(label~ : String, href~ : String)
   InternalLink(label~ : String, href~ : String)
+  LocalImage(label~ : String, href~ : String)
 }
 
 ///|
@@ -772,9 +773,14 @@ fn parse_md_inlines(text : String) -> Array[MdInline] {
     }
     // 5. Links `[label](href)` with balanced brackets and parentheses. Classify
     // href before copying; each `[` has a unique balanced `bracket_close[i]`.
-    if ch == '[' && i + 1 < n {
+    let image = ch == '!' && i + 1 < n && chars[i + 1] == '['
+    if (ch == '[' || image) && i + 1 < n {
+      let start = i
+      if image {
+        i += 1
+      }
       let close_b = bracket_close[i]
-      if close_b > i + 1 &&
+      if (close_b > i + 1 || (image && close_b == i + 1)) &&
         close_b + 1 < n &&
         !protected_char[close_b + 1] &&
         chars[close_b + 1] == '(' {
@@ -814,10 +820,17 @@ fn parse_md_inlines(text : String) -> Array[MdInline] {
               }
               flush_plain()
               out.push(
-                InternalLink(
-                  label=label_buf.to_string(),
-                  href=href_buf.to_string(),
-                ),
+                if image {
+                  LocalImage(
+                    label=label_buf.to_string(),
+                    href=href_buf.to_string(),
+                  )
+                } else {
+                  InternalLink(
+                    label=label_buf.to_string(),
+                    href=href_buf.to_string(),
+                  )
+                },
               )
               i = close_p + 1
               continue
@@ -826,6 +839,7 @@ fn parse_md_inlines(text : String) -> Array[MdInline] {
           }
         }
       }
+      i = start
     }
     plain.write_char(ch)
     i = i + 1
@@ -2280,6 +2294,7 @@ fn link_label(label : String, pieces : Array[@html.Html]) -> @html.Html {
 fn render_inline_nodes(
   inlines : Array[MdInline],
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  image_source~ : (String) -> String? = _ => None,
   highlights~ : Array[ProseHighlight] = [],
   render~ : MarkRender? = None,
 ) -> @html.Html {
@@ -2304,6 +2319,12 @@ fn render_inline_nodes(
             attrs=@html.Attrs::build().rel("noopener noreferrer"),
             link_label(label, pieces),
           )
+        LocalImage(label~, href~) =>
+          match image_source(href) {
+            Some(src) =>
+              @html.img(src~, alt=label, style=["max-width:100%;height:auto"])
+            None => @html.fragment(pieces)
+          }
         InternalLink(label~, href~) =>
           match on_link(href) {
             Some(cmd) =>
@@ -2342,6 +2363,7 @@ fn render_md_block(
   on_diagram_overlay : (@diagrams.DiagramOverlay) -> @cmd.Cmd,
   diagram_host : @diagrams.DiagramHost,
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  image_source~ : (String) -> String? = _ => None,
   marks~ : BlockMarks? = None,
   render~ : MarkRender? = None,
 ) -> @html.Html {
@@ -2349,6 +2371,7 @@ fn render_md_block(
     render_inline_nodes(
       inlines,
       on_link~,
+      image_source~,
       highlights=unit_highlights(marks, unit),
       render~,
     )
@@ -2509,6 +2532,7 @@ pub fn render_md_section_cards(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  image_source~ : (String) -> String? = _ => None,
   card_comments? : CardComments,
   marks? : ProseMarks,
   show_section_times~ : SectionReadingTime = Hidden,
@@ -2571,6 +2595,7 @@ pub fn render_md_section_cards(
             on_diagram_overlay,
             diagram_host,
             on_link~,
+            image_source~,
             marks=block_marks,
             render~,
           ),
@@ -2688,6 +2713,7 @@ pub fn render_md_structured_sections(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  image_source~ : (String) -> String? = _ => None,
   card_comments? : CardComments,
   marks? : ProseMarks,
   show_section_times~ : SectionReadingTime = Hidden,
@@ -2714,6 +2740,7 @@ pub fn render_md_structured_sections(
       on_diagram_overlay~,
       diagram_host~,
       on_link~,
+      image_source~,
       card_comments?,
       marks?,
       show_section_times~,
@@ -2739,6 +2766,7 @@ pub fn render_md_structured(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  image_source~ : (String) -> String? = _ => None,
   card_comments? : CardComments,
   marks? : ProseMarks,
   show_section_times~ : SectionReadingTime = Hidden,
@@ -2757,6 +2785,7 @@ pub fn render_md_structured(
     on_diagram_overlay~,
     diagram_host~,
     on_link~,
+    image_source~,
     card_comments?,
     marks?,
     show_section_times~,
@@ -2780,6 +2809,7 @@ fn render_md_preview_blocks(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd,
   diagram_host~ : @diagrams.DiagramHost,
   on_link~ : (String) -> @cmd.Cmd?,
+  image_source~ : (String) -> String?,
   marks? : ProseMarks,
   show_section_times~ : SectionReadingTime,
   narration~ : SectionNarration,
@@ -2960,6 +2990,7 @@ fn render_md_preview_blocks(
                 on_diagram_overlay,
                 diagram_host,
                 on_link~,
+                image_source~,
                 marks=block_marks,
                 render~,
               ),
@@ -2990,6 +3021,7 @@ fn render_md_preview_blocks(
             on_diagram_overlay,
             diagram_host,
             on_link~,
+            image_source~,
             marks=block_marks,
             render~,
           )
@@ -3014,6 +3046,7 @@ fn render_md_preview_blocks(
             on_diagram_overlay,
             diagram_host,
             on_link~,
+            image_source~,
             marks=block_marks,
             render~,
           ),
@@ -3049,6 +3082,7 @@ pub fn render_md_preview_reading(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  image_source~ : (String) -> String? = _ => None,
   marks? : ProseMarks,
   show_section_times~ : SectionReadingTime = Hidden,
   narration~ : SectionNarration = Hidden,
@@ -3067,6 +3101,7 @@ pub fn render_md_preview_reading(
     on_diagram_overlay~,
     diagram_host~,
     on_link~,
+    image_source~,
     marks?,
     show_section_times~,
     narration~,
@@ -3089,6 +3124,7 @@ pub fn render_md_preview(
   on_diagram_overlay~ : (@diagrams.DiagramOverlay) -> @cmd.Cmd = _ => @cmd.none,
   diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   on_link~ : (String) -> @cmd.Cmd? = _ => None,
+  image_source~ : (String) -> String? = _ => None,
   marks? : ProseMarks,
   show_section_times~ : SectionReadingTime = Hidden,
   narration~ : SectionNarration = Hidden,
@@ -3114,6 +3150,7 @@ pub fn render_md_preview(
     on_diagram_overlay~,
     diagram_host~,
     on_link~,
+    image_source~,
     marks?,
     show_section_times~,
     narration~,

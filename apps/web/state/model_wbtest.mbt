@@ -486,6 +486,21 @@ fn TestApp::record_call(
         },
         failure: msg => send(CommentsFailed(ws_ref.workspace, msg)),
       })
+    ReadReviewFiles(generation, req) => {
+      let fail_read = msg => send(ReviewFilesRead(generation, Err(msg)))
+      self.calls.push({
+        route: @app.read_review_files.name(),
+        request: @json.to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            files => send(ReviewFilesRead(generation, Ok(files))),
+            fail_read,
+          )
+        },
+        failure: fail_read,
+      })
+    }
     ReadDocumentText(req) => {
       let key : CommentDocKey = {
         workspace: req.workspace.workspace,
@@ -2306,6 +2321,7 @@ test "live workspace intent loads and selects live items and documents" {
               title: "Add Audit Trail",
               path: "openspec/changes/add-audit/proposal.md",
               summary: "Record audit events.",
+              review: None,
               source_lines: ["# Add Audit Trail"],
               requirements: [],
               tasks: [],
@@ -2316,6 +2332,7 @@ test "live workspace intent loads and selects live items and documents" {
               title: "Tasks",
               path: "openspec/changes/add-audit/tasks.md",
               summary: "1/2 tasks completed",
+              review: None,
               source_lines: ["- [x] 1.1 Wire", "- [ ] 1.2 Test"],
               requirements: [],
               tasks: [
@@ -2334,6 +2351,7 @@ test "live workspace intent loads and selects live items and documents" {
         title: "Access Spec",
         path: "openspec/specs/app/access/spec.md",
         summary: "Session access",
+        review: None,
         source_lines: ["# Access Spec"],
         requirements: [],
         tasks: [],
@@ -2344,6 +2362,7 @@ test "live workspace intent loads and selects live items and documents" {
         title: "Launch Spec",
         path: "openspec/specs/cli/launch/spec.md",
         summary: "CLI launch",
+        review: None,
         source_lines: ["# Launch Spec"],
         requirements: [],
         tasks: [],

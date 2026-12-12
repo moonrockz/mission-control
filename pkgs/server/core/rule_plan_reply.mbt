@@ -278,6 +278,8 @@ fn PolicyFileInput::is_rego(self : PolicyFileInput) -> Bool {
 /// Pure description of one workspace-tree bundle passed to
 /// `build_workspace_rule_plan`.
 pub struct RulePlanBundleInput {
+  /// Design selection of the live OpenSpec bundle, if present.
+  designs : DesignSelection?
   /// Workspace-relative folder (`""` for workspace root, `"design"`, etc.).
   root_rel : String
   /// Deterministic workspace-tree `SourceId` (`workspace_bundle_source_id`).
@@ -305,6 +307,7 @@ pub struct RulePlanBundleInput {
 ///|
 /// Constructs a `RulePlanBundleInput`.
 pub fn RulePlanBundleInput::RulePlanBundleInput(
+  designs? : DesignSelection,
   root_rel~ : String,
   source~ : @app.SourceId,
   bundle~ : @okf.Bundle,
@@ -323,6 +326,7 @@ pub fn RulePlanBundleInput::RulePlanBundleInput(
   }
   {
     root_rel,
+    designs,
     source,
     bundle,
     plan,
@@ -1379,6 +1383,7 @@ fn lookup_planned_rule_in(
 
 ///|
 fn build_or_get_rule_plan_view(
+  designs? : DesignSelection,
   workspace : @app.WorkspaceId,
   rel_path : String,
   raw_text : String,
@@ -1395,7 +1400,7 @@ fn build_or_get_rule_plan_view(
       let text = @text.document_text(raw_text)
       let subject = make_unbound_subject(rel_path)
       let caller_facts : Array[(@view.Fact, @view.FactOrigin)] = match
-        live_intent_id_for_path(workspace, rel_path) {
+        live_intent_id_for_path(workspace, rel_path, designs?) {
         Some(id) =>
           match
             (Some(@scoring.ContainerRef(id=Show::to_string(id))) catch {
@@ -2217,6 +2222,7 @@ fn evaluate_bundle_scope_findings(
   let lookup_view = (bnd : @okf.Bundle, doc : @okf.Document) => {
     let rel = doc.store_path().to_string()
     build_or_get_rule_plan_view(
+      designs?=b.designs,
       ctx.env.workspace,
       rel,
       doc.text(),

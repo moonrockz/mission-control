@@ -10,6 +10,7 @@ pub(all) enum CodeLanguage {
   Mermaid
   BpmnXml
   Xml
+  Html
   Yaml
   Turtle
   JsonLd
@@ -32,6 +33,7 @@ pub fn CodeLanguage::label(self : CodeLanguage) -> String {
     Mermaid => "Mermaid"
     BpmnXml => "BPMN XML"
     Xml => "XML"
+    Html => "HTML"
     Yaml => "YAML"
     Turtle => "Turtle"
     JsonLd => "JSON-LD"
@@ -47,7 +49,7 @@ pub fn CodeLanguage::label(self : CodeLanguage) -> String {
 pub fn CodeLanguage::cm_mode(self : CodeLanguage) -> String {
   match self {
     Mermaid => "mermaid"
-    BpmnXml | Xml => "xml"
+    BpmnXml | Xml | Html => "xml"
     Yaml => "yaml"
     Turtle => "turtle"
     JsonLd => "application/ld+json"
@@ -313,7 +315,7 @@ fn CmLineTokenizer::for_language(lang : CodeLanguage) -> CmLineTokenizer {
   let driver = match lang {
     Mermaid => MermaidDriver
     Yaml => YamlDriver(@cm_yaml.State::new())
-    BpmnXml | Xml => XmlDriver(@cm_xml.State::new())
+    BpmnXml | Xml | Html => XmlDriver(@cm_xml.State::new())
     Turtle => TurtleDriver(@lang_turtle.State::new())
     JsonLd => JsonLdDriver(@lang_js.State::new(dialect=JsonLd))
     Markdown => MarkdownDriver(@lang_md.State::new())

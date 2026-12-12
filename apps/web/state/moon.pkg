@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
   "moonbit-community/casefold",
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",

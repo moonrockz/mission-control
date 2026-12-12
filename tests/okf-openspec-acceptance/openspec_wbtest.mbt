@@ -175,3 +175,84 @@ test "custom Markdown schema templates remain assets through import and export" 
     Some(definition),
   )
 }
+
+///|
+test "a standalone or alternative HTML design survives an OpenSpec round trip" {
+  let page = b"<!doctype html>\r\n<h1>Review</h1>\r\n"
+  for markdown in [false, true] {
+    let entries = [
+      @okf.FileEntry::{
+        path: @okf.StorePath("openspec/changes/example/design.html"),
+        content: Bytes(page),
+      },
+    ]
+    if markdown {
+      entries.push({
+        path: @okf.StorePath("openspec/changes/example/design.md"),
+        content: Text("# Alternative\n"),
+      })
+    }
+    let imported = @openspec.import_openspec(
+      @okf.DocumentSet(entries),
+      @okf.StoreDir("openspec"),
+      @okf.StoreDir("kb"),
+      @okf.LogDate("2026-12-12"),
+    ).apply_to(@okf.DocumentSet([]))
+    let exported = @openspec.export_openspec(
+      imported,
+      @okf.StoreDir("kb"),
+      @okf.StoreDir("out"),
+    ).apply_to(@okf.DocumentSet([]))
+    for entry in entries {
+      let relative = entry.path.to_string().strip_prefix("openspec/").unwrap()
+      assert_eq(
+        exported
+        .get(@okf.StorePath("out/" + relative.to_owned()))
+        .map(e => e.content),
+        Some(entry.content),
+      )
+    }
+    assert_eq(
+      exported.get(@okf.StorePath("out/changes/example/design.md")) is Some(_),
+      markdown,
+    )
+  }
+}
+
+///|
+test "the HTML review proposal and design refer to one local page and the same seven captures" {
+  let tree = repository_tree()
+  let bundle = @okf.load_bundle(tree, root=@okf.StoreDir("openspec"), profiles=[
+    @openspec.OpenSpecProfile(),
+  ])
+  let examples = bundle
+    .documents()
+    .iter()
+    .filter(doc => {
+      let path = doc.path().to_string()
+      path.has_suffix("review-html-designs/proposal.md") ||
+      path.has_suffix("review-html-designs/design.md")
+    })
+    .collect()
+  assert_eq(examples.length(), 2)
+  let expected = [
+    "mockups/approval.png", "mockups/capability.png", "mockups/compare.png", "mockups/finding.png",
+    "mockups/index.html", "mockups/reviews.png", "mockups/rules.png", "mockups/today.png",
+  ]
+  for document in examples {
+    let found = []
+    for link in document.linked_files() {
+      let name = link.path_part()
+      if name.has_prefix("mockups/") {
+        guard @okf.resolve_link(bundle, document, link)
+          is StoreTarget(path~, escapes=false, ..) else {
+          fail("The example must be a local file")
+        }
+        assert_true(tree.get(path) is Some(_))
+        found.push(name)
+      }
+    }
+    found.sort_by((a, b) => a.lexical_compare(b))
+    assert_eq(found, expected)
+  }
+}

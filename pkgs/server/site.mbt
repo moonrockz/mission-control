@@ -107,6 +107,10 @@ async fn Site::answer(self : Site, request : Request) -> Reply {
 async fn Site::route(self : Site, request : Request) -> Reply {
   match (request.path, request.method_) {
     ("/", Get) => self.page(request)
+    ("/review-frame", Get) =>
+      self.after_login(self.login.page_view(request) is Some(Browser), () => {
+        review_frame()
+      })
     ("/app.js", Get) =>
       self.after_login(self.login.page_view(request) is Some(_), () => {
         Reply(
@@ -133,6 +137,7 @@ async fn Site::route(self : Site, request : Request) -> Reply {
     (
       "/"
       | "/app.js"
+      | "/review-frame"
       | "/session"
       | "/session/redeem"
       | "/control/status"

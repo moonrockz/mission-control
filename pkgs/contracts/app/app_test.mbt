@@ -680,9 +680,9 @@ test "names of the commands and events" {
     "bin_product_resource", "purge_product_trash", "list_profiles", "open_workspace",
     "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
-    "save_workspace_workflow", "list_workspace_comments", "read_document_text", "read_resource_view",
-    "read_scorecard", "read_rule_plan", "list_workspace_problems", "add_comment",
-    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "save_workspace_workflow", "list_workspace_comments", "read_document_text", "read_review_files",
+    "read_resource_view", "read_scorecard", "read_rule_plan", "list_workspace_problems",
+    "add_comment", "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
     "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
     "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
     "list_config_files", "save_config_file", "list_agent_providers", "list_agent_actions",
@@ -957,6 +957,7 @@ test "workspace intent reply round-trips through JSON" {
               title: "Add Audit Trail",
               path: "openspec/changes/add-audit/proposal.md",
               summary: "Record audit events.",
+              review: None,
               source_lines: ["# Add Audit Trail", "Record audit events."],
               requirements: [],
               tasks: [],
@@ -967,6 +968,7 @@ test "workspace intent reply round-trips through JSON" {
               title: "Audit",
               path: "openspec/changes/add-audit/specs/audit/spec.md",
               summary: "Adds audit log requirements.",
+              review: None,
               source_lines: ["## ADDED Requirements"],
               requirements: [
                 {
@@ -996,6 +998,7 @@ test "workspace intent reply round-trips through JSON" {
               title: "Tasks",
               path: "openspec/changes/add-audit/tasks.md",
               summary: "2 tasks",
+              review: None,
               source_lines: ["- [x] 1.1 Wire logger", "- [ ] 1.2 Add tests"],
               requirements: [],
               tasks: [
@@ -1014,6 +1017,7 @@ test "workspace intent reply round-trips through JSON" {
         title: "CLI Version",
         path: "openspec/specs/cli/version/spec.md",
         summary: "Version printing.",
+        review: None,
         source_lines: ["# CLI Version"],
         requirements: [
           {
@@ -1983,18 +1987,21 @@ test "WorkspaceComments round-trips and gives the counts of the UI" {
       position: Some({ start: 412, end: 432, }),
     }),
     root: sample_comment("3", "Is this floor too strict?"),
+    preview: None,
     replies: [sample_comment("4", "No. It is the **floor**.")],
   }
   let open : @app.WireCommentThread = {
     state: Open,
     range: None,
     root: sample_comment("5", "A comment on the full document"),
+    preview: None,
     replies: [],
   }
   let without_position : @app.WireCommentThread = {
     state: Open,
     range: Some({ exact: "floor", prefix: "", suffix: "", position: None, }),
     root: sample_comment("6", "At the start and the end"),
+    preview: None,
     replies: [],
   }
   let comments : @app.WorkspaceComments = {

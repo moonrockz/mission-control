@@ -33,6 +33,7 @@ test "dictionary profile reports deprecated synonym (15) and normalization (8) o
               title: "Mask Logs",
               path: "openspec/changes/mask-logs/proposal.md",
               summary: "Never emit raw CC# or card digits.",
+              review: None,
               source_lines: [
                 "# Mask Logs", "", "Never emit raw CC# or card digits.",
               ],
@@ -143,6 +144,7 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
               title: "Mask Logs",
               path: "openspec/changes/mask-logs/proposal.md",
               summary: "Mask card numbers before logging.",
+              review: None,
               source_lines: [
                 "# Mask Logs", "", "Never emit raw CC# values to logs.",
               ],
@@ -155,6 +157,7 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
               title: "Mask Spec",
               path: "openspec/changes/mask-logs/specs/mask/spec.md",
               summary: "Redaction rules.",
+              review: None,
               source_lines: ReadOnlyArray::from_array(spec_lines),
               requirements: [
                 {
@@ -340,6 +343,7 @@ test "worked example: add-status scores 95.54, lowest 85, 4 members, 1 error fin
     title: p.0,
     path: p.0,
     summary: "",
+    review: None,
     source_lines: ReadOnlyArray::from_array(
       p.1.split("\n").map(s => s.to_owned()).collect(),
     ),

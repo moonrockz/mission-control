@@ -431,6 +431,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.save_workspace_workflow, App::save_workspace_workflow),
   on(@app.list_workspace_comments, App::list_workspace_comments),
   on(@app.read_document_text, App::read_document_text),
+  on(@app.read_review_files, App::read_review_files),
   on_analysis(
     @app.read_resource_view,
     ReadResourceView,

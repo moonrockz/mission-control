@@ -358,3 +358,17 @@ test "law: each position of a text agrees with a scan of the text from its start
     max_size=32U,
   )
 }
+
+///|
+test "law: a byte identity round-trips with its original byte count" {
+  @expect.for_all(
+    (seed : UInt32) => {
+      let raw = "fnv1a64:abcd1234ef567890:" + seed.to_string()
+      let parsed = @text.ByteFingerprint(raw)
+      @expect.expect(parsed.as_str()).to_equal(raw)
+    },
+    seed=0xa226_0011UL,
+    count=48U,
+    max_size=32U,
+  )
+}

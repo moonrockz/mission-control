@@ -359,6 +359,7 @@ test "live content refresh stops active narration when text changes and preserve
       title: "Demo Proposal",
       path: "openspec/changes/demo/proposal.md",
       summary: "",
+      review: None,
       source_lines: ["## Why", body_line],
       requirements: [],
       tasks: [],

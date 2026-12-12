@@ -763,6 +763,7 @@ test "command palette parses mode and category prefixes and filters accurately" 
         title: "cli/launch Specification",
         path: "openspec/specs/cli/launch/spec.md",
         summary: "Launch CLI.",
+        review: None,
         source_lines: ["# Launch"],
         requirements: [],
         tasks: [],

@@ -435,6 +435,31 @@ The cards of the Knowledge Base do not show the frontmatter of the document.
 
 ![Mission Control Review reading packet in Structured mode showing a requirement card of a proposed requirements specification with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
 
+### Read an HTML design
+
+Open a change in **Review** and select **Design**. If the design is an HTML
+page, you can follow its table of contents and expand sections in the preview.
+Choose **Source** to see the original HTML with line numbers.
+
+A proposal or design can also link to an example. Select the link to open
+the example inside the same review. Check the file name and revision above
+the page. **Back to document** returns you to the link you followed.
+
+The preview starts with scripts off. If a page needs a script to draw its
+contents, check the screen captures supplied with the document. You can
+still open **Source**. When a file is missing, the reader keeps its
+description and explains why it could not load. Choose **Refresh files**
+after restoring the file.
+
+In a browser, choose **Start interactive preview** to try a supported
+example. A sample approval changes only the example. **Reset** starts it
+again. **Close** stops it and shows the static page. The preview can use
+local images and styles. It cannot use the network, the project or the
+desktop folder picker. Examples that need a full browser environment may
+only work in part. The desktop app keeps scripts off.
+
+![A linked review queue example with Back to document, Source, Reset and Close above the preview](/assets/screenshots/html-review.png)
+
 ### Resource views, cards and tags
 
 In **Structured** mode, the server builds a resource view for a document in the
@@ -527,6 +552,14 @@ reply makes a thread, and a thread is open or resolved.
 - **Comments** in Review shows the comments of the whole project, with the counts of
   the threads, of the open threads and of the detached documents. It does not
   need an open document.
+
+For an HTML preview, open **Comments** to comment on the page. Describe
+the screen and the steps you took, or select text in **Source**. The thread
+records the page, the document you opened it from and the revision of its
+local files. Even a change to a style sheet can make a draft out of date.
+If the save fails, copy your draft before refreshing. Compare the new
+preview before you submit it again. Earlier threads stay in the history
+without highlighting text on the new preview.
 
 A comment stays with its document when you move or rename the file, for example
 when OpenSpec archives a change. When Mission Control cannot find the file, the
