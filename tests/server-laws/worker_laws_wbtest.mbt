@@ -267,7 +267,7 @@ impl @shrink.Shrink for FrameCase with fn shrink(self) {
 
 ///|
 fn op_of_index(idx : UInt32) -> @core.WorkerOp {
-  match (idx % 9U).reinterpret_as_int() {
+  match (idx % 10U).reinterpret_as_int() {
     0 => ListWorkspaceIntent
     1 => ListWorkspaceDictionary
     2 => EvaluateWorkspaceSdlc
@@ -276,6 +276,7 @@ fn op_of_index(idx : UInt32) -> @core.WorkerOp {
     5 => ReadRulePlan
     6 => ListWorkspaceKnowledge
     7 => ListProducts
+    8 => PreviewProductDraft
     _ => ListWorkspaceProblems
   }
 }
@@ -479,5 +480,23 @@ test "counterexample check: naive now - mtime < 2s fails the P1-2 HFS+ scenario 
     s
     .expect(hashed_at_rehash, label="hashed_at predicate catches stale edit")
     .to_equal(true)
+  })
+}
+
+///|
+test "preview_product_draft routes at Interactive priority and round-trips wire name" {
+  @expect.expect_all(s => {
+    s
+    .expect(
+      @core.WorkerOp::parse(@core.WorkerOp::PreviewProductDraft.wire_name()),
+      label="wire name round-trip",
+    )
+    .to_equal(Some(@core.WorkerOp::PreviewProductDraft))
+    s
+    .expect(
+      @core.priority_for_op(@core.WorkerOp::PreviewProductDraft),
+      label="interactive priority",
+    )
+    .to_equal(@core.CallPriority::Interactive)
   })
 }

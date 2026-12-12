@@ -196,6 +196,7 @@ test "Products list column shows projects with no open project and Landscape Gra
         bundle_label: "kb/office",
         document_path: "/suite.md",
         access: ReadWrite,
+        document_fingerprint: Some("fp-office"),
         lifecycle: Some(Active),
         owner: None,
         version: Some("365"),
@@ -224,6 +225,7 @@ test "Products list column shows projects with no open project and Landscape Gra
         bundle_label: "kb/office",
         document_path: "/word/product.md",
         access: ReadWrite,
+        document_fingerprint: Some("fp-word"),
         lifecycle: Some(Active),
         owner: None,
         version: Some("2024"),
@@ -251,6 +253,7 @@ test "Products list column shows projects with no open project and Landscape Gra
         bundle_label: "kb/cli",
         document_path: "/component.md",
         access: ReadWrite,
+        document_fingerprint: Some("fp-cli"),
         kind: Some("cli"),
         lifecycle: Some(Active),
         owner: None,
@@ -264,6 +267,10 @@ test "Products list column shows projects with no open project and Landscape Gra
         problem_count: 1,
       },
     ],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: ["kb/office", "kb/cli"],
     findings: [],
     problems: [],
   }
@@ -283,6 +290,20 @@ test "Products list column shows projects with no open project and Landscape Gra
   assert_true(open_html.contains("Word"))
   assert_true(open_html.contains("Standalone Components"))
   assert_true(open_html.contains("Standalone CLI"))
+  assert_true(open_html.contains("Archive"))
+  assert_true(open_html.contains("Recycle bin"))
+
+  // Filtering by Components + "cli" hides suites/products while keeping Archive & Recycle bin.
+  let filtered_m = apply_msgs(open_m, [
+    ProductsAction(SetKindFilter(Components)),
+    ProductsAction(SetQuery("cli")),
+  ])
+  let filtered_html = sidebar_html(filtered_m)
+  assert_true(filtered_html.contains("Standalone CLI"))
+  assert_false(filtered_html.contains("Microsoft Office"))
+  assert_false(filtered_html.contains("Word"))
+  assert_true(filtered_html.contains("Archive"))
+  assert_true(filtered_html.contains("Recycle bin"))
 }
 
 ///|

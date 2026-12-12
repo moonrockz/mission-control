@@ -116,6 +116,8 @@ pub fn is_changed_rule(@app.WirePlannedRule) -> Bool
 
 pub fn is_inactive_rule(@app.WirePlannedRule) -> Bool
 
+pub fn is_reserved_product_attribute_key(String) -> Bool
+
 pub fn is_scoring_rule(@app.WirePlannedRule) -> Bool
 
 pub fn kb_doc_matches_filter(KbDocument, KbSourceFilter, String) -> Bool
@@ -315,6 +317,8 @@ pub fn sidebar_splitter_key(key~ : String, shift~ : Bool, SidebarWidth) -> Msg?
 pub let sidebar_width_key : String
 
 pub fn slot_is_visible(@app.DockSlot, ReadOnlyArray[DockPanelRole], navigation_pane~ : NavigationPane, inspector_pane~ : CompanionPanel, secondary_sidebar~ : SecondarySidebar) -> Bool
+
+pub fn slugify_product_name(String, fallback? : String) -> String
 
 pub let source_view_root_id : String
 
@@ -1433,6 +1437,52 @@ pub fn DocumentTextLoad::not_equal(Self, Self) -> Bool
 pub fn DocumentTextLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DraftAttributeRow {
+  key : String
+  value : String
+  is_scalar : Bool
+  original_key : String?
+}
+pub fn DraftAttributeRow::equal(Self, Self) -> Bool
+pub fn DraftAttributeRow::not_equal(Self, Self) -> Bool
+pub fn DraftAttributeRow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DraftCharterMode {
+  NoCharter
+  Inline
+  Linked
+}
+pub fn DraftCharterMode::equal(Self, Self) -> Bool
+pub fn DraftCharterMode::not_equal(Self, Self) -> Bool
+pub fn DraftCharterMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DraftConnectionRow {
+  target : @app.ConnectionDraftTarget
+  relation : String
+  protocol : String
+  description : String
+  from_depends_on : Bool
+}
+pub fn DraftConnectionRow::equal(Self, Self) -> Bool
+pub fn DraftConnectionRow::not_equal(Self, Self) -> Bool
+pub fn DraftConnectionRow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DraftRequirementRow {
+  is_scaffold : Bool
+  path : String
+  title : String
+  version : String
+  date : String
+  status : String
+}
+pub fn DraftRequirementRow::equal(Self, Self) -> Bool
+pub fn DraftRequirementRow::not_equal(Self, Self) -> Bool
+pub fn DraftRequirementRow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum EarsKind {
   Ubiquitous
   EventDriven
@@ -2005,6 +2055,7 @@ pub struct Model {
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   products_selection : ProductsSelection
   product_detail_tab : ProductDetailTab
+  products_authoring : ProductsAuthoringState
   ui_config : UiConfigLoad
   ui_config_workspace : @app.WorkspaceRef?
   ui_config_scope : @app.UiConfigScope
@@ -2130,6 +2181,7 @@ pub fn Model::runs_load(Self, @app.ProjectId) -> RunsLoad?
 pub fn Model::scorecard_load(Self, CommentDocKey) -> ScorecardLoad?
 pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
+pub fn Model::selected_archived_resource(Self) -> @app.ArchivedProductResource?
 pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::selected_product(Self) -> @app.DeclaredProduct?
@@ -2322,6 +2374,11 @@ pub(all) enum Msg {
   ProductsSelectionChosen(ProductsSelection)
   ProductDetailTabChosen(ProductDetailTab)
   ProductsRefreshRequested
+  ProductsAction(ProductsMsg)
+  ProductPreviewReplied(@app.WorkspaceId, Int32, @app.ProductDraftPreview)
+  ProductPreviewFailed(@app.WorkspaceId, Int32, String)
+  ProductMutationReplied(@app.WorkspaceId, @app.ProductMutationReply)
+  ProductMutationFailed(@app.WorkspaceId, String)
   ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
   ConfigFilesFailed(@app.WorkspaceRef?, String)
   ConfigFileSaved(@app.WorkspaceRef?, @app.ConfigFileScope, String, @app.WorkspaceConfigFiles)
@@ -2857,6 +2914,30 @@ pub fn ProblemsTreeStep::not_equal(Self, Self) -> Bool
 pub fn ProblemsTreeStep::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProductChildrenAction {
+  ArchiveAction
+  BinAction
+}
+pub fn ProductChildrenAction::equal(Self, Self) -> Bool
+pub fn ProductChildrenAction::not_equal(Self, Self) -> Bool
+pub fn ProductChildrenAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductChildrenPrompt {
+  action : ProductChildrenAction
+  bundle_label : String
+  document_path : String
+  title : String
+  expected_fingerprint : String
+  note : String?
+  children : ReadOnlyArray[@app.ChildTargetSnapshot]
+  stale_notice : Bool
+}
+pub fn ProductChildrenPrompt::equal(Self, Self) -> Bool
+pub fn ProductChildrenPrompt::not_equal(Self, Self) -> Bool
+pub fn ProductChildrenPrompt::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProductDetailTab {
   Overview
   Graph
@@ -2865,6 +2946,164 @@ pub fn ProductDetailTab::equal(Self, Self) -> Bool
 pub fn ProductDetailTab::label(Self) -> String
 pub fn ProductDetailTab::not_equal(Self, Self) -> Bool
 pub fn ProductDetailTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductDraftIssue {
+  field : String
+  message : String
+}
+pub fn ProductDraftIssue::equal(Self, Self) -> Bool
+pub fn ProductDraftIssue::not_equal(Self, Self) -> Bool
+pub fn ProductDraftIssue::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductDraftSnapshot {
+  title : String
+  description : String
+  component_kind : String
+  version : String
+  versioning_strategy_text : String
+  lifecycle_text : String
+  owner : String
+  suite_ref : @app.ProductRef?
+  member_products : ReadOnlyArray[@app.ProductRef]
+  parent_product_ref : @app.ProductRef?
+  repositories_text : String
+  tags_text : String
+  charter_mode : DraftCharterMode
+  charter_preamble : String
+  charter_why : String
+  charter_who : String
+  charter_not : String
+  charter_path : String
+  requirements : ReadOnlyArray[DraftRequirementRow]
+  connections : ReadOnlyArray[DraftConnectionRow]
+  attributes : ReadOnlyArray[DraftAttributeRow]
+}
+pub fn ProductDraftSnapshot::equal(Self, Self) -> Bool
+pub fn ProductDraftSnapshot::not_equal(Self, Self) -> Bool
+pub fn ProductDraftSnapshot::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductMutationContext {
+  NoPendingMutation
+  SavingDraft
+  ArchivingResource(bundle_label~ : String, document_path~ : String, title~ : String, expected_fingerprint~ : String, note~ : String?)
+  BinningResource(bundle_label~ : String, document_path~ : String, title~ : String, expected_fingerprint~ : String)
+  RestoringResource
+  PurgingTrash
+}
+pub fn ProductMutationContext::equal(Self, Self) -> Bool
+pub fn ProductMutationContext::not_equal(Self, Self) -> Bool
+pub fn ProductMutationContext::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductPreviewLoad {
+  PreviewIdle
+  PreviewLoading(Int32)
+  PreviewReady(Int32, @app.ProductDraftPreview)
+  PreviewFailed(Int32, String)
+}
+pub fn ProductPreviewLoad::equal(Self, Self) -> Bool
+pub fn ProductPreviewLoad::not_equal(Self, Self) -> Bool
+pub fn ProductPreviewLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductPurgeConfirm {
+  ConfirmNone
+  ConfirmSingle(String)
+  ConfirmEmptyAll
+}
+pub fn ProductPurgeConfirm::equal(Self, Self) -> Bool
+pub fn ProductPurgeConfirm::not_equal(Self, Self) -> Bool
+pub fn ProductPurgeConfirm::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductStudioDraft {
+  is_create : Bool
+  kind : @app.ProductResourceKind
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  bundle_dir_touched : Bool
+  doc_path_touched : Bool
+  expected_fingerprint : String?
+  title : String
+  description : String
+  component_kind : String
+  version : String
+  versioning_strategy_text : String
+  lifecycle_text : String
+  owner : String
+  suite_ref : @app.ProductRef?
+  member_products : ReadOnlyArray[@app.ProductRef]
+  parent_product_ref : @app.ProductRef?
+  repositories_text : String
+  tags_text : String
+  charter_mode : DraftCharterMode
+  charter_preamble : String
+  charter_why : String
+  charter_who : String
+  charter_not : String
+  charter_path : String
+  charter_create_if_missing : Bool
+  requirements : ReadOnlyArray[DraftRequirementRow]
+  connections : ReadOnlyArray[DraftConnectionRow]
+  attributes : ReadOnlyArray[DraftAttributeRow]
+  original : ProductDraftSnapshot?
+  return_to : ProductsSelection
+}
+pub fn ProductStudioDraft::can_save(Self) -> Bool
+pub fn ProductStudioDraft::equal(Self, Self) -> Bool
+pub fn ProductStudioDraft::from_component(@app.DeclaredComponent, parent_product~ : @app.ProductRef?, focus_charter? : Bool) -> Self
+pub fn ProductStudioDraft::from_product(@app.DeclaredProduct, focus_charter? : Bool) -> Self
+pub fn ProductStudioDraft::new_create(kind~ : @app.ProductResourceKind, report~ : @app.ProductsReport?, suite? : @app.ProductRef?, parent_product? : @app.ProductRef?, default_bundle? : String?, return_to? : ProductsSelection) -> Self
+pub fn ProductStudioDraft::not_equal(Self, Self) -> Bool
+pub fn ProductStudioDraft::to_repr(Self) -> @debug.Repr
+pub fn ProductStudioDraft::to_save_mode(Self) -> @app.ProductSaveMode
+pub fn ProductStudioDraft::validation_issues(Self) -> ReadOnlyArray[ProductDraftIssue]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductStudioTab {
+  Form
+  OkfMarkdown
+}
+pub fn ProductStudioTab::equal(Self, Self) -> Bool
+pub fn ProductStudioTab::not_equal(Self, Self) -> Bool
+pub fn ProductStudioTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductsAuthoringState {
+  query : String
+  kind_filter : ProductsKindFilter
+  new_menu_open : Bool
+  draft : ProductStudioDraft?
+  studio_tab : ProductStudioTab
+  preview_seq : Int32
+  preview_load : ProductPreviewLoad
+  pending_mutation : ProductMutationContext
+  error : String?
+  notice : String?
+  fingerprint_conflict : String?
+  children_prompt : ProductChildrenPrompt?
+  purge_confirm : ProductPurgeConfirm
+}
+pub fn ProductsAuthoringState::equal(Self, Self) -> Bool
+pub fn ProductsAuthoringState::initial() -> Self
+pub fn ProductsAuthoringState::not_equal(Self, Self) -> Bool
+pub fn ProductsAuthoringState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductsKindFilter {
+  All
+  Suites
+  Products
+  Components
+}
+pub fn ProductsKindFilter::equal(Self, Self) -> Bool
+pub fn ProductsKindFilter::label(Self) -> String
+pub fn ProductsKindFilter::not_equal(Self, Self) -> Bool
+pub fn ProductsKindFilter::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductsLoad {
@@ -2878,10 +3117,80 @@ pub fn ProductsLoad::not_equal(Self, Self) -> Bool
 pub fn ProductsLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProductsMsg {
+  SetQuery(String)
+  SetKindFilter(ProductsKindFilter)
+  ToggleNewMenu
+  CloseNewMenu
+  StartCreate(kind~ : @app.ProductResourceKind, suite~ : @app.ProductRef?, parent_product~ : @app.ProductRef?, default_bundle~ : String?)
+  StartEditProduct(bundle_label~ : String, document_path~ : String, focus_charter~ : Bool)
+  StartEditComponent(bundle_label~ : String, document_path~ : String, focus_charter~ : Bool)
+  CancelDraft
+  SelectStudioTab(ProductStudioTab)
+  RefreshPreview
+  SetDraftKind(@app.ProductResourceKind)
+  SetDraftBundleDir(String)
+  SetDraftDocumentPath(String)
+  SetDraftBootstrapBundle(Bool)
+  SetDraftTitle(String)
+  SetDraftDescription(String)
+  SetDraftComponentKind(String)
+  SetDraftVersion(String)
+  SetDraftVersioningStrategy(String)
+  SetDraftLifecycle(String)
+  SetDraftOwner(String)
+  SetDraftSuite(@app.ProductRef?)
+  ToggleDraftMemberProduct(@app.ProductRef)
+  SetDraftParentProduct(@app.ProductRef?)
+  SetDraftRepositoriesText(String)
+  SetDraftTagsText(String)
+  SetDraftCharterMode(DraftCharterMode)
+  SetDraftCharterPreamble(String)
+  SetDraftCharterWhy(String)
+  SetDraftCharterWho(String)
+  SetDraftCharterNot(String)
+  SetDraftCharterPath(String)
+  SetDraftCharterCreateIfMissing(Bool)
+  AddDraftRequirement(is_scaffold~ : Bool)
+  UpdateDraftRequirement(Int32, DraftRequirementRow)
+  RemoveDraftRequirement(Int32)
+  AddDraftConnection
+  UpdateDraftConnection(Int32, DraftConnectionRow)
+  RemoveDraftConnection(Int32)
+  AddDraftAttribute
+  UpdateDraftAttributeKey(Int32, String)
+  UpdateDraftAttributeValue(Int32, String)
+  RemoveDraftAttribute(Int32)
+  SaveDraft
+  ReloadDraftFromReport
+  RequestArchive(bundle_label~ : String, document_path~ : String, title~ : String, expected_fingerprint~ : String, note~ : String?)
+  RequestBin(bundle_label~ : String, document_path~ : String, title~ : String, expected_fingerprint~ : String)
+  ConfirmChildrenCascade
+  ConfirmChildrenDetach
+  CancelChildrenPrompt
+  RequestRestoreArchive(bundle_label~ : String, document_path~ : String, expected_fingerprint~ : String)
+  RequestRestoreTrash(entry_id~ : String)
+  PromptPurgeSingle(entry_id~ : String)
+  PromptEmptyBin
+  CancelPurgeConfirm
+  ConfirmPurgeSingle(entry_id~ : String)
+  ConfirmEmptyBin
+  DismissProductsBanner
+}
+pub fn ProductsMsg::equal(Self, Self) -> Bool
+pub fn ProductsMsg::not_equal(Self, Self) -> Bool
+pub fn ProductsMsg::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProductsSelection {
   LandscapeGraph
   SelectedProduct(String, String)
   SelectedStandaloneComponent(String, String)
+  CreateDraft
+  EditDraft(String, String)
+  ArchiveList
+  ArchivedDetail(String, String)
+  RecycleBin
 }
 pub fn ProductsSelection::equal(Self, Self) -> Bool
 pub fn ProductsSelection::not_equal(Self, Self) -> Bool
@@ -3317,6 +3626,12 @@ pub(all) enum ServerCall {
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
+  PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
+  SaveProductResource(@app.SaveProductResourceRequest)
+  ArchiveProductResource(@app.ArchiveProductResourceRequest)
+  RestoreProductResource(@app.RestoreProductResourceRequest)
+  BinProductResource(@app.BinProductResourceRequest)
+  PurgeProductTrash(@app.PurgeProductTrashRequest)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
   ReadWorkspaceProblems(@app.WorkspaceRef, Int32)

@@ -1,4 +1,5 @@
-// State unit tests for the `Products` strip view (Task 7.1).
+// State unit tests for the `Products` strip view, in-place authoring studio,
+// Git-committed Archive, and local Recycle Bin (Tasks 7.1 / 5.2).
 
 ///|
 fn test_ws(n : Int32, path : String, name : String) -> @app.Workspace {
@@ -19,6 +20,8 @@ fn test_product(
   bundle_label : String,
   document_path : String,
   kind~ : @app.ProductKind = Product,
+  fingerprint~ : String = "fp-default",
+  attributes~ : ReadOnlyArray[@app.ResourceAttribute] = [],
 ) -> @app.DeclaredProduct {
   {
     kind,
@@ -27,6 +30,7 @@ fn test_product(
     bundle_label,
     document_path,
     access: ReadWrite,
+    document_fingerprint: Some(fingerprint),
     lifecycle: Some(Active),
     owner: Some("platform"),
     version: Some("1.0.0"),
@@ -35,7 +39,7 @@ fn test_product(
     member_products: [],
     tags: [],
     repositories: [],
-    attributes: [],
+    attributes,
     charter: Missing,
     requirements: [],
     connections: [],
@@ -56,6 +60,7 @@ fn test_standalone_component(
     bundle_label,
     document_path,
     access: ReadWrite,
+    document_fingerprint: Some("fp-comp"),
     kind: Some("service"),
     lifecycle: Some(Active),
     owner: Some("payments"),
@@ -67,6 +72,29 @@ fn test_standalone_component(
     requirements: [],
     connections: [],
     problem_count: 1,
+  }
+}
+
+///|
+fn empty_report(
+  workspace : @app.WorkspaceId,
+  products~ : ReadOnlyArray[@app.DeclaredProduct] = [],
+  standalone_components~ : ReadOnlyArray[@app.DeclaredComponent] = [],
+  archived_products~ : ReadOnlyArray[@app.ArchivedProductResource] = [],
+  archived_components~ : ReadOnlyArray[@app.ArchivedProductResource] = [],
+  trashed_items~ : ReadOnlyArray[@app.TrashedProductEntry] = [],
+  writable_bundles~ : ReadOnlyArray[String] = [],
+) -> @app.ProductsReport {
+  {
+    workspace,
+    products,
+    standalone_components,
+    archived_products,
+    archived_components,
+    trashed_items,
+    writable_bundles,
+    findings: [],
+    problems: [],
   }
 }
 
@@ -136,13 +164,12 @@ test "Products selection survives bundle order changes, switches Overview/Graph,
     "Standalone CLI", "kb/cli", "/component.md",
   )
 
-  let report1 : @app.ProductsReport = {
-    workspace: w1.id,
-    products: [auth, billing],
-    standalone_components: [cli],
-    findings: [],
-    problems: [],
-  }
+  let report1 = empty_report(
+    w1.id,
+    products=[auth, billing],
+    standalone_components=[cli],
+    writable_bundles=["kb/auth", "kb/billing"],
+  )
   view.send(ProductsListed(w1.id, Available(report1)))
   assert_eq(view.model.products_selection, LandscapeGraph)
 
@@ -160,13 +187,12 @@ test "Products selection survives bundle order changes, switches Overview/Graph,
   assert_eq(view.model.product_detail_tab, Overview)
 
   // Refresh returns products in a different order -> Billing stays selected!
-  let report2 : @app.ProductsReport = {
-    workspace: w1.id,
-    products: [billing, auth],
-    standalone_components: [cli],
-    findings: [],
-    problems: [],
-  }
+  let report2 = empty_report(
+    w1.id,
+    products=[billing, auth],
+    standalone_components=[cli],
+    writable_bundles=["kb/billing", "kb/auth"],
+  )
   view.send(ProductsListed(w1.id, Available(report2)))
   assert_eq(
     view.model.products_selection,
@@ -186,13 +212,7 @@ test "Products selection survives bundle order changes, switches Overview/Graph,
   )
 
   // Refresh removes that component -> falls back cleanly to LandscapeGraph.
-  let report3 : @app.ProductsReport = {
-    workspace: w1.id,
-    products: [billing],
-    standalone_components: [],
-    findings: [],
-    problems: [],
-  }
+  let report3 = empty_report(w1.id, products=[billing])
   view.send(ProductsListed(w1.id, Available(report3)))
   assert_eq(view.model.products_selection, LandscapeGraph)
 
@@ -200,4 +220,317 @@ test "Products selection survives bundle order changes, switches Overview/Graph,
   view.send(ProductsFailed(w1.id, "hub offline"))
   assert_eq(view.model.active_products_load(), Failed("hub offline"))
   assert_eq(view.model.active_products_report(), None)
+}
+
+///|
+test "create studio auto-slugs zero-bundle bootstrap, blocks reserved attribute keys, and previews OKF Markdown" {
+  let view = connected_view()
+  let w1 = test_ws(1, "/code/research", "main")
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(try! @app.WorkspaceSet([w1], default_id=w1.id)),
+    ),
+  )
+  view.send(ActionChosen(SelectStripItem(Products)))
+  view.send(ProductsListed(w1.id, Available(empty_report(w1.id))))
+
+  // Start creating a product in a zero-bundle workspace.
+  view.send(
+    ProductsAction(
+      StartCreate(
+        kind=Product,
+        suite=None,
+        parent_product=None,
+        default_bundle=None,
+      ),
+    ),
+  )
+  assert_eq(view.model.products_selection, CreateDraft)
+  guard view.model.products_authoring.draft is Some(d0) else {
+    fail("expected create draft")
+  }
+  assert_true(d0.bootstrap_bundle)
+  assert_eq(d0.bundle_dir, "kb/product")
+  assert_eq(d0.document_path, "/product.md")
+  // Empty title blocks Save.
+  assert_false(d0.can_save())
+
+  // Typing title auto-updates bundle_dir because neither path was manually touched.
+  view.send(ProductsAction(SetDraftTitle("Eventing Scala")))
+  guard view.model.products_authoring.draft is Some(d1) else {
+    fail("expected draft")
+  }
+  assert_eq(d1.bundle_dir, "kb/eventing-scala")
+  assert_eq(d1.document_path, "/product.md")
+  assert_true(d1.can_save())
+
+  // Adding a reserved custom attribute key ("owner") flags collision and blocks Save.
+  view.send(ProductsAction(AddDraftAttribute))
+  view.send(ProductsAction(UpdateDraftAttributeKey(0, "owner")))
+  view.send(ProductsAction(UpdateDraftAttributeValue(0, "team-a")))
+  guard view.model.products_authoring.draft is Some(d2) else {
+    fail("expected draft")
+  }
+  assert_false(d2.can_save())
+  assert_true(
+    d2.validation_issues().iter().any(i => i.message.contains("reserved")),
+  )
+  let (_, save_blocked_fx) = step(view.model, ProductsAction(SaveDraft))
+  assert_eq(save_blocked_fx.length(), 0)
+
+  // Fixing the key to x-tier unblocks Save.
+  view.send(ProductsAction(UpdateDraftAttributeKey(0, "x-tier")))
+  guard view.model.products_authoring.draft is Some(d3) else {
+    fail("expected draft")
+  }
+  assert_true(d3.can_save())
+
+  // Toggling Form -> OKF Markdown dispatches PreviewProductDraft.
+  let (m_preview, fx_preview) = step(
+    view.model,
+    ProductsAction(SelectStudioTab(OkfMarkdown)),
+  )
+  assert_eq(m_preview.products_authoring.studio_tab, OkfMarkdown)
+  assert_true(fx_preview.iter().any(e => e is Call(PreviewProductDraft(1, _))))
+
+  // Stale preview reply (seq 0) is ignored; matching seq 1 populates PreviewReady.
+  let (m_stale, _) = step(
+    m_preview,
+    ProductPreviewReplied(w1.id, 0, Unavailable("old")),
+  )
+  assert_eq(m_stale.products_authoring.preview_load, PreviewLoading(1))
+  let (m_ready, _) = step(
+    m_stale,
+    ProductPreviewReplied(
+      w1.id,
+      1,
+      Available(
+        markdown="---\ntype: Product\ntitle: Eventing Scala\n---\n",
+        target_bundle="kb/eventing-scala",
+        target_path="/product.md",
+        findings=[],
+        additional_files=["kb/eventing-scala/index.md"],
+      ),
+    ),
+  )
+  assert_true(m_ready.products_authoring.preview_load is PreviewReady(1, _))
+}
+
+///|
+test "edit draft emits sparse UpdateProductPatch preserving untouched fields and non-scalar attributes" {
+  let prod = test_product(
+    "Billing",
+    "kb/billing",
+    "/product.md",
+    fingerprint="fp-1",
+    attributes=[
+      { key: "x-tier", value: "gold", is_scalar: true, },
+      { key: "x-sla", value: "{\"p99\":200}", is_scalar: false, },
+    ],
+  )
+  let draft = ProductStudioDraft::from_product(prod)
+  // Unmodified edit produces an all-Keep patch with empty attribute changes.
+  guard draft.to_save_mode() is Update(noop_patch) else {
+    fail("expected Update patch")
+  }
+  assert_eq(noop_patch.title, Keep)
+  assert_eq(noop_patch.owner, Keep)
+  assert_eq(noop_patch.version, Keep)
+  assert_eq(noop_patch.attributes_upsert.length(), 0)
+  assert_eq(noop_patch.attributes_remove.length(), 0)
+
+  // Changing only version and x-tier leaves x-sla (non-scalar) completely untouched.
+  let edited : ProductStudioDraft = {
+    ..draft,
+    version: "2.0.0",
+    attributes: [
+      {
+        key: "x-tier",
+        value: "platinum",
+        is_scalar: true,
+        original_key: Some("x-tier"),
+      },
+      {
+        key: "x-sla",
+        value: "{\"p99\":200}",
+        is_scalar: false,
+        original_key: Some("x-sla"),
+      },
+    ],
+  }
+  guard edited.to_save_mode() is Update(patch) else {
+    fail("expected Update patch")
+  }
+  assert_eq(patch.title, Keep)
+  assert_eq(patch.version, Set("2.0.0"))
+  assert_eq(patch.attributes_remove.length(), 0)
+  assert_eq(patch.attributes_upsert.length(), 1)
+  assert_eq(patch.attributes_upsert[0].key, "x-tier")
+  assert_eq(patch.attributes_upsert[0].value, "platinum")
+}
+
+///|
+test "archive active-children prompt handles BlockedByActiveChildren, ChildSetChanged, and Cascade" {
+  let view = connected_view()
+  let w1 = test_ws(1, "/code/research", "main")
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(try! @app.WorkspaceSet([w1], default_id=w1.id)),
+    ),
+  )
+  view.send(ActionChosen(SelectStripItem(Products)))
+  let billing = test_product(
+    "Billing",
+    "kb/billing",
+    "/product.md",
+    fingerprint="fp-b",
+  )
+  view.send(
+    ProductsListed(w1.id, Available(empty_report(w1.id, products=[billing]))),
+  )
+
+  // Request archive -> sends RefuseIfActiveChildren.
+  let (m1, fx1) = step(
+    view.model,
+    ProductsAction(
+      RequestArchive(
+        bundle_label="kb/billing",
+        document_path="/product.md",
+        title="Billing",
+        expected_fingerprint="fp-b",
+        note=None,
+      ),
+    ),
+  )
+  assert_true(
+    fx1
+    .iter()
+    .any(e => {
+      e
+      is Call(ArchiveProductResource({ children: RefuseIfActiveChildren, .. }))
+    }),
+  )
+
+  // Server replies BlockedByActiveChildren -> opens children_prompt.
+  let child1 : @app.ChildTargetSnapshot = {
+    bundle_label: "kb/billing",
+    document_path: "/components/api.md",
+    title: "API",
+    document_fingerprint: "fp-api",
+  }
+  let (m2, _) = step(
+    m1,
+    ProductMutationReplied(w1.id, BlockedByActiveChildren(children=[child1])),
+  )
+  guard m2.products_authoring.children_prompt is Some(prompt) else {
+    fail("expected children prompt")
+  }
+  assert_eq(prompt.children.length(), 1)
+  assert_false(prompt.stale_notice)
+
+  // Confirm Cascade -> sends Cascade(expected_children=[child1]).
+  let (m3, fx3) = step(m2, ProductsAction(ConfirmChildrenCascade))
+  assert_true(
+    fx3
+    .iter()
+    .any(e => e is Call(ArchiveProductResource({ children: Cascade(..), .. }))),
+  )
+
+  // Server replies ChildSetChanged -> updates prompt with stale_notice=true.
+  let child2 : @app.ChildTargetSnapshot = {
+    bundle_label: "kb/billing",
+    document_path: "/components/ledger.md",
+    title: "Ledger",
+    document_fingerprint: "fp-ledger",
+  }
+  let (m4, _) = step(
+    m3,
+    ProductMutationReplied(
+      w1.id,
+      ChildSetChanged(current_children=[child1, child2]),
+    ),
+  )
+  guard m4.products_authoring.children_prompt is Some(prompt2) else {
+    fail("expected updated children prompt")
+  }
+  assert_eq(prompt2.children.length(), 2)
+  assert_true(prompt2.stale_notice)
+
+  // Confirm Detach -> sends Detach(expected_children=[child1, child2]).
+  let (_, fx5) = step(m4, ProductsAction(ConfirmChildrenDetach))
+  assert_true(
+    fx5
+    .iter()
+    .any(e => e is Call(ArchiveProductResource({ children: Detach(..), .. }))),
+  )
+}
+
+///|
+test "recycle bin permanent delete requires two-step confirmation" {
+  let view = connected_view()
+  let w1 = test_ws(1, "/code/research", "main")
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(try! @app.WorkspaceSet([w1], default_id=w1.id)),
+    ),
+  )
+  view.send(ActionChosen(SelectStripItem(Products)))
+  let entry : @app.TrashedProductEntry = {
+    id: "01JTRASH000000000000000001",
+    kind: Product,
+    title: "Spike",
+    bundle_label: "kb/spike",
+    document_path: "/product.md",
+    was_archived: false,
+    trashed_at: "2026-12-11T10:00:00Z",
+    files: [{ original_path: "kb/spike/product.md", fingerprint: "fp-s", }],
+  }
+  view.send(
+    ProductsListed(w1.id, Available(empty_report(w1.id, trashed_items=[entry]))),
+  )
+
+  // Step 1: clicking Delete permanently only sets ConfirmSingle, calls NO RPC.
+  let (m1, fx1) = step(
+    view.model,
+    ProductsAction(PromptPurgeSingle(entry_id=entry.id)),
+  )
+  assert_eq(m1.products_authoring.purge_confirm, ConfirmSingle(entry.id))
+  assert_eq(fx1.length(), 0)
+
+  // Cancelling aborts without RPC.
+  let (m_cancel, fx_cancel) = step(m1, ProductsAction(CancelPurgeConfirm))
+  assert_eq(m_cancel.products_authoring.purge_confirm, ConfirmNone)
+  assert_eq(fx_cancel.length(), 0)
+
+  // Step 2: confirming dispatches PurgeProductTrash(Single).
+  let (m2, fx2) = step(
+    m1,
+    ProductsAction(ConfirmPurgeSingle(entry_id=entry.id)),
+  )
+  assert_eq(m2.products_authoring.purge_confirm, ConfirmNone)
+  assert_true(
+    fx2
+    .iter()
+    .any(e => e is Call(PurgeProductTrash({ target: Single(..), .. }))),
+  )
+
+  // Empty bin also requires two-step confirmation and sends expected_entry_ids.
+  let (m_empty1, fx_empty1) = step(view.model, ProductsAction(PromptEmptyBin))
+  assert_eq(m_empty1.products_authoring.purge_confirm, ConfirmEmptyAll)
+  assert_eq(fx_empty1.length(), 0)
+  let (_, fx_empty2) = step(m_empty1, ProductsAction(ConfirmEmptyBin))
+  assert_true(
+    fx_empty2
+    .iter()
+    .any(e => {
+      e is Call(PurgeProductTrash({ target: All(expected_entry_ids~), .. })) &&
+      expected_entry_ids == [entry.id]
+    }),
+  )
 }

@@ -4,7 +4,7 @@
 // (`run_analysis_worker`) (BND-1, IPC-1, CACHE-1, CACHE-2).
 
 ///|
-/// Boundary trait separating hub RPC handlers from the 9 workspace-scaling
+/// Boundary trait separating hub RPC handlers from the 10 workspace-scaling
 /// analysis RPCs (BND-1, P1-1, P2-1).
 priv trait AnalysisExecutor {
   async fn list_workspace_intent(Self, @app.WorkspaceRef) -> @app.WorkspaceIntent raise Refusal
@@ -15,6 +15,7 @@ priv trait AnalysisExecutor {
   async fn read_rule_plan(Self, @app.ReadRulePlan) -> @app.WireRulePlanReply raise Refusal
   async fn list_workspace_knowledge(Self, @app.WorkspaceRef) -> @app.WorkspaceKnowledge raise Refusal
   async fn list_products(Self, @app.WorkspaceRef) -> @app.WorkspaceProducts raise Refusal
+  async fn preview_product_draft(Self, @app.PreviewProductDraftRequest) -> @app.ProductDraftPreview raise Refusal
   async fn list_workspace_problems(Self, @app.WorkspaceRef) -> @app.WorkspaceProblems raise Refusal
 }
 
@@ -224,8 +225,257 @@ async fn exec_list_workspace_knowledge(
 }
 
 ///|
+/// Reads raw file bytes directly from disk up to `max_bytes`, returning `None`
+/// if missing, non-regular, larger than `max_bytes`, or unreadable.
+async fn read_raw_file_bytes_capped(
+  path : @core.FolderPath,
+  max_bytes : Int64,
+) -> Bytes? noraise {
+  try {
+    let kind = @fs.kind(path.to_string(), follow_symlink=false)
+    guard kind is Regular else { return None }
+    let file = @fs.open(path.to_string(), mode=ReadOnly)
+    defer file.close()
+    if file.size() > max_bytes {
+      return None
+    }
+    let buf = Buffer()
+    let mut total : Int64 = 0L
+    while true {
+      match file.read_some(max_len=16384) {
+        None => break
+        Some(chunk) => {
+          total += chunk.length().to_int64()
+          if total > max_bytes {
+            return None
+          }
+          buf.write_bytesview(chunk[:])
+        }
+      }
+    }
+    Some(buf.to_bytes())
+  } catch {
+    _ => None
+  }
+}
+
+///|
+/// Typed physical confinement failure for product authoring and Recycle Bin
+/// filesystem checks so refusal codes never rely on matching error text.
+priv enum ConfinementFailure {
+  Symlink(String)
+  EscapesWorkspace(String)
+  WrongKind(String)
+  InvalidPath(String)
+  Io(String)
+}
+
+///|
+fn ConfinementFailure::message(self : ConfinementFailure) -> String {
+  match self {
+    Symlink(m) | EscapesWorkspace(m) | WrongKind(m) | InvalidPath(m) | Io(m) =>
+      m
+  }
+}
+
+///|
+fn ConfinementFailure::to_refusal_code(
+  self : ConfinementFailure,
+  non_escape~ : @app.ProductMutationRefusalCode,
+) -> @app.ProductMutationRefusalCode {
+  match self {
+    Symlink(_) | EscapesWorkspace(_) => PathEscapesWorkspace
+    WrongKind(_) | InvalidPath(_) | Io(_) => non_escape
+  }
+}
+
+///|
+/// Verifies one path under `.mission-control/` without following symlinks and
+/// confirms its physical `real_path` stays inside `real_root`.
+async fn check_trash_path_contained(
+  real_root : @core.FolderPath,
+  path : @core.FolderPath,
+  want_dir : Bool,
+  label : String,
+) -> Result[Bool, ConfinementFailure] noraise {
+  let kind = @fs.kind(path.to_string(), follow_symlink=false) catch {
+    err if is_missing(err) => return Ok(false)
+    err => return Err(Io("Cannot inspect \{label}: \{reason_of(err)}."))
+  }
+  match (want_dir, kind) {
+    (true, Directory) | (false, Regular) => ()
+    (_, SymLink) =>
+      return Err(
+        Symlink(
+          "Refused to read \{label}: it is a symlink. Recycle bin never follows symlinks.",
+        ),
+      )
+    (true, _) =>
+      return Err(WrongKind("Refused to read \{label}: it is not a folder."))
+    (false, _) =>
+      return Err(
+        WrongKind("Refused to read \{label}: it is not a regular file."),
+      )
+  }
+  let real = real_path(path) catch {
+    err =>
+      return Err(
+        Io("Could not verify canonical path of \{label}: \{reason_of(err)}."),
+      )
+  }
+  if !real_root.contains(real) {
+    return Err(
+      EscapesWorkspace(
+        "Refused to access \{label}: path escapes workspace root.",
+      ),
+    )
+  }
+  Ok(true)
+}
+
+///|
+/// Joins a single validated child segment onto `base`.
+fn child_folder_path(base : @core.FolderPath, seg : String) -> @core.FolderPath {
+  @core.FolderPath::resolve(seg, base) catch {
+    _ => abort("invalid child segment '\{seg}'")
+  }
+}
+
+///|
+/// Shell-level reader for `.mission-control/trash/manifest.json` using
+/// `follow_symlink=false` + `real_root.contains(real)` on every segment and
+/// payload file (design `SRV-BIN-1`, never relying on `Machine::look`).
+async fn read_workspace_trash_for_report(
+  ws_root : @core.FolderPath,
+) -> (ReadOnlyArray[@app.TrashedProductEntry], ReadOnlyArray[String]) noraise {
+  let real_root = real_path(ws_root) catch { _ => return ([], []) }
+  let mc_dir = child_folder_path(ws_root, ".mission-control")
+  match
+    check_trash_path_contained(real_root, mc_dir, true, ".mission-control") {
+    Ok(false) => return ([], [])
+    Ok(true) => ()
+    Err(err) => return ([], [err.message()])
+  }
+  let trash_dir = child_folder_path(mc_dir, "trash")
+  match
+    check_trash_path_contained(
+      real_root, trash_dir, true, ".mission-control/trash",
+    ) {
+    Ok(false) => return ([], [])
+    Ok(true) => ()
+    Err(err) => return ([], [err.message()])
+  }
+  let manifest_path = child_folder_path(trash_dir, "manifest.json")
+  match
+    check_trash_path_contained(
+      real_root, manifest_path, false, ".mission-control/trash/manifest.json",
+    ) {
+    Ok(false) => return ([], [])
+    Ok(true) => ()
+    Err(err) => return ([], [err.message()])
+  }
+  let raw = match
+    read_raw_file_bytes_capped(
+      manifest_path,
+      @core.max_product_trash_manifest_bytes.to_int64(),
+    ) {
+    Some(bytes) => bytes
+    None =>
+      return (
+        [],
+        [
+          "Recycle bin manifest could not be read or exceeds \{@core.max_product_trash_manifest_bytes} bytes.",
+        ],
+      )
+  }
+  let text = match @core.decode_lossless_utf8(raw) {
+    Some(t) => t
+    None => return ([], ["Recycle bin manifest has invalid UTF-8 encoding."])
+  }
+  let manifest = match @core.parse_and_validate_trash_manifest(text) {
+    Ok(m) => m
+    Err(msg) => return ([], ["Recycle bin manifest invalid: \{msg}"])
+  }
+  if !manifest.entries.is_empty() {
+    let entries_dir = child_folder_path(trash_dir, "entries")
+    match
+      check_trash_path_contained(
+        real_root, entries_dir, true, ".mission-control/trash/entries",
+      ) {
+      Ok(true) => ()
+      Ok(false) =>
+        return (
+          [],
+          ["Recycle bin entries folder is missing while manifest has entries."],
+        )
+      Err(err) => return ([], [err.message()])
+    }
+    for entry in manifest.entries {
+      let ed = child_folder_path(entries_dir, entry.id)
+      match
+        check_trash_path_contained(
+          real_root,
+          ed,
+          true,
+          ".mission-control/trash/entries/\{entry.id}",
+        ) {
+        Ok(true) => ()
+        Ok(false) =>
+          return (
+            [],
+            ["Recycle bin payload folder missing for entry '\{entry.id}'."],
+          )
+        Err(err) => return ([], [err.message()])
+      }
+      for fidx, _ in entry.files {
+        let pf = child_folder_path(ed, "\{fidx}.md")
+        match
+          check_trash_path_contained(
+            real_root,
+            pf,
+            false,
+            ".mission-control/trash/entries/\{entry.id}/\{fidx}.md",
+          ) {
+          Ok(true) => ()
+          Ok(false) =>
+            return (
+              [],
+              [
+                "Recycle bin payload file missing for entry '\{entry.id}' file \{fidx}.",
+              ],
+            )
+          Err(err) => return ([], [err.message()])
+        }
+      }
+    }
+  }
+  (@core.trash_entries_to_wire(manifest), [])
+}
+
+///|
+/// Computes raw-byte FNV-1a fingerprints for loaded workspace product files
+/// BEFORE lossy UTF-8 decode (design `SRV-AUTH-1`). Falls back to the text
+/// fingerprint map only when a file is not physically on disk (e.g. `FakeMachine`).
+async fn compute_raw_product_fingerprints(
+  loaded : @core.LoadedWorkspaceProducts,
+) -> Map[(@okf.BundleLabel, String), String] noraise {
+  let out : Map[(@okf.BundleLabel, String), String] = Map([])
+  for key, real_fp in loaded.file_paths {
+    if read_raw_file_bytes_capped(
+        real_fp,
+        @core.max_product_authoring_file_bytes.to_int64(),
+      )
+      is Some(raw) {
+      out[key] = @core.raw_byte_fingerprint(raw)
+    }
+  }
+  out
+}
+
+///|
 /// Runs `list_products` against a resolved workspace root inside the analysis
-/// boundary.
+/// boundary, computing raw-byte fingerprints before lossy UTF-8 decode and
+/// reading `.mission-control/trash/manifest.json` with `follow_symlink=false`.
 async fn exec_list_products(
   rt : AnalysisRuntime,
   workspace : @app.WorkspaceId,
@@ -247,10 +497,51 @@ async fn exec_list_products(
     ),
     rt.machine,
   )
-  answer(
-    @core.inspect_workspace_products(workspace, ws_root, composed),
+  let loaded = answer(
+    @core.load_workspace_product_bundles(ws_root, composed),
     rt.machine,
   )
+  let raw_fingerprints = compute_raw_product_fingerprints(loaded)
+  let (trashed_items, trash_problems) = read_workspace_trash_for_report(ws_root)
+  @core.project_loaded_workspace_products(
+    workspace,
+    loaded,
+    raw_fingerprints~,
+    trashed_items~,
+    extra_problems=trash_problems,
+  )
+}
+
+///|
+/// Runs `preview_product_draft` against a resolved workspace root inside the
+/// analysis boundary (`Interactive` priority) without writing any file.
+async fn exec_preview_product_draft(
+  rt : AnalysisRuntime,
+  workspace : @app.WorkspaceId,
+  ws_root : @core.FolderPath,
+  request : @app.PreviewProductDraftRequest,
+) -> @app.ProductDraftPreview noraise {
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
+    rt.machine,
+  )
+  let composed = answer(
+    @core.compose_workspace_sources(
+      workspace,
+      ws_root,
+      rt.source_adapters,
+      rt.mount_providers,
+      cfg.mounts,
+      cfg.source_problems(),
+      plan=cfg.plan,
+    ),
+    rt.machine,
+  )
+  let loaded = answer(
+    @core.load_workspace_product_bundles(ws_root, composed),
+    rt.machine,
+  )
+  @core.preview_product_draft_against_loaded(loaded, request.mode)
 }
 
 ///|
@@ -279,9 +570,18 @@ pub async fn derive_products(
     ),
     machine,
   )
-  answer(
-    @core.inspect_workspace_products(workspace, ws_root, composed),
+  let loaded = answer(
+    @core.load_workspace_product_bundles(ws_root, composed),
     machine,
+  )
+  let raw_fingerprints = compute_raw_product_fingerprints(loaded)
+  let (trashed_items, trash_problems) = read_workspace_trash_for_report(ws_root)
+  @core.project_loaded_workspace_products(
+    workspace,
+    loaded,
+    raw_fingerprints~,
+    trashed_items~,
+    extra_problems=trash_problems,
   )
 }
 
@@ -1040,6 +1340,16 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_products(
 }
 
 ///|
+impl AnalysisExecutor for InProcessAnalysisExecutor with fn preview_product_draft(
+  self,
+  request,
+) {
+  let ws_root = self.app.resolve_workspace_root(request.workspace)
+  let rt = self.app.in_process_analysis_runtime(request.workspace.workspace)
+  exec_preview_product_draft(rt, request.workspace.workspace, ws_root, request)
+}
+
+///|
 impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_workspace_problems(
   self,
   target,
@@ -1224,6 +1534,20 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn list_products(
 }
 
 ///|
+impl AnalysisExecutor for PooledWorkerExecutor with fn preview_product_draft(
+  self,
+  request,
+) {
+  let json = self.dispatch_raw(
+    request.workspace,
+    PreviewProductDraft,
+    Interactive,
+    request.to_json(),
+  )
+  decode_worker_ok(json)
+}
+
+///|
 impl AnalysisExecutor for PooledWorkerExecutor with fn list_workspace_problems(
   self,
   target,
@@ -1307,6 +1631,18 @@ async fn dispatch_worker_call(
       ListProducts => {
         let target : @app.WorkspaceRef = @json.from_json(req.payload)
         let res = exec_list_products(rt, target.workspace, ws_root)
+        Ok(res.to_json())
+      }
+      PreviewProductDraft => {
+        let request : @app.PreviewProductDraftRequest = @json.from_json(
+          req.payload,
+        )
+        let res = exec_preview_product_draft(
+          rt,
+          request.workspace.workspace,
+          ws_root,
+          request,
+        )
         Ok(res.to_json())
       }
       ListWorkspaceProblems => {

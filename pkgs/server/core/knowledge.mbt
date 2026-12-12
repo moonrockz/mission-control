@@ -261,6 +261,7 @@ fn read_kb_files(
   files : Array[KbFileToRead],
   index : Int32,
   entries : Array[@okf.FileEntry],
+  loaded_files : Array[(String, FolderPath, String)],
   problems : Array[String],
 ) -> Inquiry[Unit] {
   if index >= files.length() {
@@ -276,8 +277,10 @@ fn read_kb_files(
           _ => None
         }
         match store_path {
-          Some(path) =>
+          Some(path) => {
             entries.push({ path, content: @okf.FileContent::Text(text), })
+            loaded_files.push(("/\{file.rel}", file.real, text))
+          }
           None =>
             problems.push(
               "\{bundle_name}/\{file.rel}: skipped (unsupported store path)",
@@ -294,7 +297,15 @@ fn read_kb_files(
       Failed(reason) =>
         problems.push("\{bundle_name}/\{file.rel}: cannot read (\{reason})")
     }
-    read_kb_files(bundle_name, prefix, files, index + 1, entries, problems)
+    read_kb_files(
+      bundle_name,
+      prefix,
+      files,
+      index + 1,
+      entries,
+      loaded_files,
+      problems,
+    )
   })
 }
 
@@ -425,7 +436,10 @@ fn compare_kb_docs(a : @okf.Document, b : @okf.Document) -> Int32 {
 priv struct LoadedKbBundle {
   source : DomainBundleSource
   label : @okf.BundleLabel
+  store_prefix : String
+  store_root : @okf.StoreDir
   bundle : @okf.Bundle?
+  files : ReadOnlyArray[(String, FolderPath, String)]
 }
 
 ///|
@@ -443,8 +457,16 @@ fn load_kb_bundles(
   }
   let b = bundles[index]
   let label = kb_bundle_label(index)
+  let (store_prefix, store_root) = kb_bundle_store_root(b, index)
   if !(b.status is Available) {
-    loaded.push({ source: b, label, bundle: None, })
+    loaded.push({
+      source: b,
+      label,
+      store_prefix,
+      store_root,
+      bundle: None,
+      files: [],
+    })
     return load_kb_bundles(
       bundles,
       real_root,
@@ -479,7 +501,14 @@ fn load_kb_bundles(
   }
   match containment {
     None => {
-      loaded.push({ source: b, label, bundle: None, })
+      loaded.push({
+        source: b,
+        label,
+        store_prefix,
+        store_root,
+        bundle: None,
+        files: [],
+      })
       load_kb_bundles(
         bundles,
         real_root,
@@ -494,22 +523,36 @@ fn load_kb_bundles(
       let spec : KbBundleSpec = { bundle: b, containment_root, }
       walk_kb_markdown_files(spec, all_roots, problems).then(files => {
         let entries : Array[@okf.FileEntry] = []
-        let (prefix, root_dir) = kb_bundle_store_root(b, index)
-        read_kb_files(b.name.to_string(), prefix, files, 0, entries, problems).then(_ => {
-            let set = @okf.DocumentSet(entries)
-            let okf_bundle = @okf.load_bundle(set, root=root_dir, label~)
-            loaded.push({ source: b, label, bundle: Some(okf_bundle), })
-            load_kb_bundles(
-              bundles,
-              real_root,
-              mount_roots,
-              all_roots,
-              index + 1,
-              loaded,
-              problems,
-            )
-          },
-        )
+        let loaded_files : Array[(String, FolderPath, String)] = []
+        read_kb_files(
+          b.name.to_string(),
+          store_prefix,
+          files,
+          0,
+          entries,
+          loaded_files,
+          problems,
+        ).then(_ => {
+          let set = @okf.DocumentSet(entries)
+          let okf_bundle = @okf.load_bundle(set, root=store_root, label~)
+          loaded.push({
+            source: b,
+            label,
+            store_prefix,
+            store_root,
+            bundle: Some(okf_bundle),
+            files: ReadOnlyArray::from_array(loaded_files),
+          })
+          load_kb_bundles(
+            bundles,
+            real_root,
+            mount_roots,
+            all_roots,
+            index + 1,
+            loaded,
+            problems,
+          )
+        })
       })
     }
   }

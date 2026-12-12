@@ -121,7 +121,7 @@ priv struct App {
   agents : AgentService
   /// Bounded two-layer analysis cache used by `InProcessAnalysisExecutor`.
   in_process_cache : AnalysisCache
-  /// Optional supervised child worker pool; when `Some`, all nine analysis RPCs
+  /// Optional supervised child worker pool; when `Some`, all ten analysis RPCs
   /// execute out-of-process through `PooledWorkerExecutor`.
   worker_pool : Ref[WorkerPool?]
   /// Per-workspace mutation generation and pending `force_rehash` flag.
@@ -330,7 +330,7 @@ fn[Req : @json.FromJson, Res : ToJson] on_agent(
 }
 
 ///|
-/// Connects one of the nine workspace-scaling analysis commands so that when a
+/// Connects one of the ten workspace-scaling analysis commands so that when a
 /// `WorkerPool` is active, raw worker reply `Json` passes directly to SignalR
 /// without redundant hub-side deserialization and re-serialization.
 fn[Req : @json.FromJson + ToJson, Res : ToJson] on_analysis(
@@ -384,6 +384,18 @@ let operations : ReadOnlyArray[Operation] = [
     _ => Batch,
     App::list_products,
   ),
+  on_analysis(
+    @app.preview_product_draft,
+    PreviewProductDraft,
+    req => req.workspace,
+    _ => Interactive,
+    App::preview_product_draft,
+  ),
+  on(@app.save_product_resource, App::save_product_resource),
+  on(@app.archive_product_resource, App::archive_product_resource),
+  on(@app.restore_product_resource, App::restore_product_resource),
+  on(@app.bin_product_resource, App::bin_product_resource),
+  on(@app.purge_product_trash, App::purge_product_trash),
   on(@app.list_profiles, (app, _) => app.list_profiles()),
   on(@app.open_workspace, App::open_workspace),
   on(@app.list_workspace_sources, App::list_workspace_sources),
@@ -1030,6 +1042,16 @@ async fn App::list_products(
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceProducts raise Refusal {
   self.analysis_executor().list_products(target)
+}
+
+///|
+/// Previews a product create/edit draft in memory through `AnalysisExecutor`
+/// (`Interactive` priority) without writing any file.
+async fn App::preview_product_draft(
+  self : App,
+  request : @app.PreviewProductDraftRequest,
+) -> @app.ProductDraftPreview raise Refusal {
+  self.analysis_executor().preview_product_draft(request)
 }
 
 ///|

@@ -289,6 +289,148 @@ pub fn PortOption::not_equal(Self, Self) -> Bool
 pub fn PortOption::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProductArchiveRequest {
+  project : String?
+  bundle_label : String
+  document_path : String
+  note : String?
+  children : ProductChildrenMode
+  instance : InstanceRequest
+}
+pub fn ProductArchiveRequest::equal(Self, Self) -> Bool
+pub fn ProductArchiveRequest::not_equal(Self, Self) -> Bool
+pub fn ProductArchiveRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductBinRequest {
+  project : String?
+  bundle_label : String
+  document_path : String
+  children : ProductChildrenMode
+  instance : InstanceRequest
+}
+pub fn ProductBinRequest::equal(Self, Self) -> Bool
+pub fn ProductBinRequest::not_equal(Self, Self) -> Bool
+pub fn ProductBinRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductChildrenMode {
+  Refuse
+  Cascade
+  Detach
+}
+pub fn ProductChildrenMode::equal(Self, Self) -> Bool
+pub fn ProductChildrenMode::not_equal(Self, Self) -> Bool
+pub fn ProductChildrenMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductCreateRequest {
+  project : String?
+  kind : @app.ProductResourceKind
+  title : String
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  description : String?
+  component_kind : String?
+  version : String?
+  versioning_strategy : @app.VersioningStrategy?
+  lifecycle : @app.ProductLifecycle?
+  owner : String?
+  suite : String?
+  parent_product : String?
+  charter : String?
+  charter_path : String?
+  requirements : ReadOnlyArray[String]
+  tags : ReadOnlyArray[String]
+  repositories : ReadOnlyArray[String]
+  attributes : ReadOnlyArray[(String, String)]
+  instance : InstanceRequest
+}
+pub fn ProductCreateRequest::equal(Self, Self) -> Bool
+pub fn ProductCreateRequest::not_equal(Self, Self) -> Bool
+pub fn ProductCreateRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductListRequest {
+  project : String?
+  include_archived : Bool
+  instance : InstanceRequest
+}
+pub fn ProductListRequest::equal(Self, Self) -> Bool
+pub fn ProductListRequest::not_equal(Self, Self) -> Bool
+pub fn ProductListRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductPurgeRequest {
+  project : String?
+  target : ProductPurgeTarget
+  instance : InstanceRequest
+}
+pub fn ProductPurgeRequest::equal(Self, Self) -> Bool
+pub fn ProductPurgeRequest::not_equal(Self, Self) -> Bool
+pub fn ProductPurgeRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductPurgeTarget {
+  Single(entry_id~ : String)
+  All
+}
+pub fn ProductPurgeTarget::equal(Self, Self) -> Bool
+pub fn ProductPurgeTarget::not_equal(Self, Self) -> Bool
+pub fn ProductPurgeTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductRestoreRequest {
+  project : String?
+  target : ProductRestoreTarget
+  instance : InstanceRequest
+}
+pub fn ProductRestoreRequest::equal(Self, Self) -> Bool
+pub fn ProductRestoreRequest::not_equal(Self, Self) -> Bool
+pub fn ProductRestoreRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductRestoreTarget {
+  FromArchive(bundle_label~ : String, document_path~ : String)
+  FromTrash(entry_id~ : String)
+}
+pub fn ProductRestoreTarget::equal(Self, Self) -> Bool
+pub fn ProductRestoreTarget::not_equal(Self, Self) -> Bool
+pub fn ProductRestoreTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductTrashRequest {
+  project : String?
+  instance : InstanceRequest
+}
+pub fn ProductTrashRequest::equal(Self, Self) -> Bool
+pub fn ProductTrashRequest::not_equal(Self, Self) -> Bool
+pub fn ProductTrashRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductUpdateRequest {
+  project : String?
+  bundle_label : String
+  document_path : String
+  title : String?
+  description : String?
+  component_kind : String?
+  version : String?
+  versioning_strategy : @app.VersioningStrategy?
+  lifecycle : @app.ProductLifecycle?
+  owner : String?
+  charter : String?
+  charter_path : String?
+  attributes_set : ReadOnlyArray[(String, String)]
+  attributes_remove : ReadOnlyArray[String]
+  instance : InstanceRequest
+}
+pub fn ProductUpdateRequest::equal(Self, Self) -> Bool
+pub fn ProductUpdateRequest::not_equal(Self, Self) -> Bool
+pub fn ProductUpdateRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProjectAddRequest {
   folder : TargetPath
   title : @app.ProjectTitle?
@@ -333,7 +475,14 @@ pub(all) enum Request {
   WorkspaceReset(WorkspaceResetRequest)
   WorkspaceDelete(WorkspaceDeleteRequest)
   RunList(String?, InstanceRequest)
-  ProductList(String?, InstanceRequest)
+  ProductList(ProductListRequest)
+  ProductCreate(ProductCreateRequest)
+  ProductUpdate(ProductUpdateRequest)
+  ProductArchive(ProductArchiveRequest)
+  ProductRestore(ProductRestoreRequest)
+  ProductBin(ProductBinRequest)
+  ProductTrash(ProductTrashRequest)
+  ProductPurge(ProductPurgeRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)

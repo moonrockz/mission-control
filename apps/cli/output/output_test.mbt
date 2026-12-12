@@ -464,6 +464,7 @@ test "every record type is at its version" {
     let expected = match t {
       ProjectType | WorkspaceType => "0.2.0"
       WorkspaceSourceType | WorkspaceSourceProblemType => "0.3.0"
+      ProductType => "0.1.1"
       _ => "0.1.0"
     }
     inspect(t.version(), content=expected)
@@ -849,11 +850,12 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
       member_products=[
         { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
       ],
-      attributes=[{ key: "x-tier", value: "enterprise", }],
+      attributes=[{ key: "x-tier", value: "enterprise", is_scalar: true, }],
       charter=Present({
         source: InlineSection,
         title: "Office",
         body: "Charter body.",
+        preamble: "Charter body.",
         why_it_exists: Some("Reason"),
         who_it_serves: None,
         what_it_does_not_do: None,
@@ -877,6 +879,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
           relation: "calls",
           protocol: Some("HTTPS"),
           description: None,
+          from_depends_on: false,
         },
       ],
       components=[
@@ -897,7 +900,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
     ),
   )
   let line = @output.Line::Line(rec)
-  assert_eq(line.version().to_string(), "0.1.0")
+  assert_eq(line.version().to_string(), "0.1.1")
   assert_eq(@output.Line::parse(line.to_text()), line)
 }
 

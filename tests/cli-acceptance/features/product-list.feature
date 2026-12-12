@@ -177,7 +177,7 @@ Feature: Product list command
     Then the exit code is 0
     And standard output has 1 "product" records
     And each line has the key v and one record key
-    And the "product" records have the version "0.1.0"
+    And the "product" records have the version "0.1.1"
     And standard output mentions "\"project\":\"urn:mc:proj:"
     And standard output mentions "\"workspace\":\"urn:mc:ws:"
     And standard output mentions "\"kind\":\"product\""
@@ -215,7 +215,7 @@ Feature: Product list command
     Then the exit code is 0
     And standard output has 1 "product" records
     And each line has the key v and one record key
-    And the "product" records have the version "0.1.0"
+    And the "product" records have the version "0.1.1"
     And standard output mentions "\"kind\":\"component\""
     And standard output mentions "\"title\":\"payments-api\""
     And standard output mentions "\"bundle_label\":\"kb/payments-api\""

@@ -622,6 +622,8 @@ pub struct Model {
   products_selection : ProductsSelection
   /// Active detail tab (`Overview` or `Graph`) for a selected product, suite, or standalone component.
   product_detail_tab : ProductDetailTab
+  /// Authoring studio, catalog filters, Archive, and Recycle Bin sub-state for `Products`.
+  products_authoring : ProductsAuthoringState
   /// Server-resolved `moon-lander-config` UI layout configuration & provenance.
   ui_config : UiConfigLoad
   /// Workspace for which `ui_config` was last requested.
@@ -834,6 +836,7 @@ pub fn Model::Model(
     products: [],
     products_selection: LandscapeGraph,
     product_detail_tab: Overview,
+    products_authoring: ProductsAuthoringState::initial(),
     ui_config: Idle,
     ui_config_workspace: None,
     ui_config_scope: LocalProject,
@@ -2028,6 +2031,16 @@ pub(all) enum Msg {
   ProductDetailTabChosen(ProductDetailTab)
   /// User requested refreshing `list_products` for the active workspace.
   ProductsRefreshRequested
+  /// User interacted with `Products` authoring studio, filters, Archive, or Recycle Bin.
+  ProductsAction(ProductsMsg)
+  /// Server returned `preview_product_draft` for one workspace and preview sequence.
+  ProductPreviewReplied(@app.WorkspaceId, Int32, @app.ProductDraftPreview)
+  /// Calling `preview_product_draft` failed at the transport layer.
+  ProductPreviewFailed(@app.WorkspaceId, Int32, String)
+  /// Server returned a reply for save, archive, restore, bin, or purge product mutation.
+  ProductMutationReplied(@app.WorkspaceId, @app.ProductMutationReply)
+  /// Calling a product mutation RPC failed at the transport layer.
+  ProductMutationFailed(@app.WorkspaceId, String)
   /// Server returned all resolved configuration files for the Config Editor,
   /// tagged with the originating workspace reference so stale replies are ignored.
   ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
@@ -2374,6 +2387,12 @@ pub(all) enum ServerCall {
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
+  PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
+  SaveProductResource(@app.SaveProductResourceRequest)
+  ArchiveProductResource(@app.ArchiveProductResourceRequest)
+  RestoreProductResource(@app.RestoreProductResourceRequest)
+  BinProductResource(@app.BinProductResourceRequest)
+  PurgeProductTrash(@app.PurgeProductTrashRequest)
   CreateDictionaryConcept(@app.AddDictionaryConcept)
   EvaluateWorkspaceSdlc(@app.WorkspaceRef)
   /// Reads the problems of a workspace. The number is of this call: a reply
@@ -3147,6 +3166,18 @@ fn Model::show(
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
+    products_selection: if self.active_workspace_id() ==
+      resolved_route.workspace() {
+      self.products_selection
+    } else {
+      LandscapeGraph
+    },
+    products_authoring: if self.active_workspace_id() ==
+      resolved_route.workspace() {
+      self.products_authoring
+    } else {
+      ProductsAuthoringState::initial()
+    },
   }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
   let hash_route : Route = match workspace {
@@ -3192,6 +3223,16 @@ fn Model::show_workspace(
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
+    products_selection: if self.active_workspace_id() == Some(workspace_id) {
+      self.products_selection
+    } else {
+      LandscapeGraph
+    },
+    products_authoring: if self.active_workspace_id() == Some(workspace_id) {
+      self.products_authoring
+    } else {
+      ProductsAuthoringState::initial()
+    },
   }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
     next.ensure_workspaces(project_id, force=true)
@@ -6798,8 +6839,42 @@ fn step_alone(
     }
     ProductsFailed(ws_id, reason) =>
       (model.with_products_load(ws_id, Failed(reason)), [])
-    ProductsSelectionChosen(selection) =>
-      ({ ..model, products_selection: selection, }, [])
+    ProductsSelectionChosen(selection) => {
+      let pa = model.products_authoring
+      let clear_draft = !(selection is CreateDraft ||
+        selection is EditDraft(_, _))
+      (
+        {
+          ..model,
+          products_selection: selection,
+          products_authoring: {
+            ..pa,
+            new_menu_open: false,
+            draft: if clear_draft {
+              None
+            } else {
+              pa.draft
+            },
+            studio_tab: if clear_draft {
+              Form
+            } else {
+              pa.studio_tab
+            },
+            preview_load: if clear_draft {
+              PreviewIdle
+            } else {
+              pa.preview_load
+            },
+            error: None,
+            notice: None,
+            fingerprint_conflict: None,
+            children_prompt: None,
+            purge_confirm: ConfirmNone,
+          },
+        },
+        [],
+      )
+    }
     ProductDetailTabChosen(tab) => ({ ..model, product_detail_tab: tab, }, [])
     ProductsRefreshRequested =>
       match model.active_workspace_ref() {
@@ -6807,6 +6882,15 @@ fn step_alone(
           model.ensure_products(project, workspace, force=true)
         None => (model, [])
       }
+    ProductsAction(action) => step_products_msg(model, action)
+    ProductPreviewReplied(ws_id, seq, preview) =>
+      step_product_preview_replied(model, ws_id, seq, preview)
+    ProductPreviewFailed(ws_id, seq, reason) =>
+      step_product_preview_failed(model, ws_id, seq, reason)
+    ProductMutationReplied(ws_id, reply) =>
+      step_product_mutation_replied(model, ws_id, reply)
+    ProductMutationFailed(ws_id, reason) =>
+      step_product_mutation_failed(model, ws_id, reason)
     ConfigFilesLoaded(req_ws, files) => {
       guard req_ws == model.active_workspace_ref() else { return (model, []) }
       let next_scope = if model.active_workspace_ref() is None &&

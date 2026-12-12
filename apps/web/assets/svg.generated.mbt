@@ -31,6 +31,13 @@ let _embed_sun_svg : String =
   #|
 
 ///|
+let _embed_code_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M16 18l6-6-6-6M8 6l-6 6 6 6" />
+  #|</svg>
+  #|
+
+///|
 let _embed_copy_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M8 8h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 16H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h11a1 1 0 0 1 1 1v1" />
@@ -218,6 +225,13 @@ let _embed_target_svg : String =
 let _embed_wrench_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+  #|</svg>
+  #|
+
+///|
+let _embed_archive_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4" />
   #|</svg>
   #|
 
@@ -458,6 +472,7 @@ pub struct IconsFixture {
   bot_svg : String
   pin_svg : String
   sun_svg : String
+  code_svg : String
   copy_svg : String
   info_svg : String
   link_svg : String
@@ -485,6 +500,7 @@ pub struct IconsFixture {
   square_svg : String
   target_svg : String
   wrench_svg : String
+  archive_svg : String
   columns_svg : String
   monitor_svg : String
   package_svg : String
@@ -525,6 +541,7 @@ pub let svg : SvgFixture = {
     bot_svg: _embed_bot_svg,
     pin_svg: _embed_pin_svg,
     sun_svg: _embed_sun_svg,
+    code_svg: _embed_code_svg,
     copy_svg: _embed_copy_svg,
     info_svg: _embed_info_svg,
     link_svg: _embed_link_svg,
@@ -552,6 +569,7 @@ pub let svg : SvgFixture = {
     square_svg: _embed_square_svg,
     target_svg: _embed_target_svg,
     wrench_svg: _embed_wrench_svg,
+    archive_svg: _embed_archive_svg,
     columns_svg: _embed_columns_svg,
     monitor_svg: _embed_monitor_svg,
     package_svg: _embed_package_svg,

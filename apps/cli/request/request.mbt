@@ -230,7 +230,14 @@ pub(all) enum Request {
   /// `run list`. No project is the project of the current folder.
   RunList(String?, InstanceRequest)
   /// `product list`. No project is the project of the current folder.
-  ProductList(String?, InstanceRequest)
+  ProductList(ProductListRequest)
+  ProductCreate(ProductCreateRequest)
+  ProductUpdate(ProductUpdateRequest)
+  ProductArchive(ProductArchiveRequest)
+  ProductRestore(ProductRestoreRequest)
+  ProductBin(ProductBinRequest)
+  ProductTrash(ProductTrashRequest)
+  ProductPurge(ProductPurgeRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -284,9 +291,16 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | WorkspaceShow(_, r)
     | WorkspaceSources(_, r)
     | RunList(_, r)
-    | ProductList(_, r)
     | Status(r)
     | Stop(r) => r.format
+    ProductList(r) => r.instance.format
+    ProductCreate(r) => r.instance.format
+    ProductUpdate(r) => r.instance.format
+    ProductArchive(r) => r.instance.format
+    ProductRestore(r) => r.instance.format
+    ProductBin(r) => r.instance.format
+    ProductTrash(r) => r.instance.format
+    ProductPurge(r) => r.instance.format
     Serve(r) => r.format
     Doctor(r) => r.format
     DictionaryShow(r) => r.scope.format

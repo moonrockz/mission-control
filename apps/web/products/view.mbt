@@ -96,22 +96,35 @@ fn attributes_strip(
 fn charter_card(
   status : @app.CharterStatus,
   owner_bundle_label : String,
+  on_write_charter~ : @cmd.Cmd? = None,
 ) -> @html.Html {
   match status {
     Missing =>
       @html.div(
         class="mc-surface-card",
         style=[
-          "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem;border-color:var(--mc-wait)",
+          "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.5rem;border-color:var(--mc-wait)",
         ],
         [
           @html.div(
             style=[
-              "display:flex;align-items:center;justify-content:space-between;gap:0.5rem",
+              "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap",
             ],
             [
               @html.span(class="mc-kicker", "Charter"),
-              @html.span(class="mc-pill-warn", "Missing"),
+              @html.div(style=["display:flex;align-items:center;gap:0.4rem"], [
+                @html.span(class="mc-pill-warn", "Missing"),
+                match on_write_charter {
+                  Some(cmd) =>
+                    @html.button(
+                      type_="button",
+                      class="mc-prod-btn mc-prod-btn-primary",
+                      on_click=cmd,
+                      "Write charter",
+                    )
+                  None => @html.nothing
+                },
+              ]),
             ],
           ),
           @html.p(
@@ -152,6 +165,11 @@ fn charter_card(
       add_field("Why it exists", summary.why_it_exists)
       add_field("Who it serves", summary.who_it_serves)
       add_field("What it does not do", summary.what_it_does_not_do)
+      let main_text = if extra_fields.is_empty() {
+        summary.body
+      } else {
+        summary.preamble
+      }
       @html.div(
         class="mc-surface-card",
         style=[
@@ -167,12 +185,12 @@ fn charter_card(
               @html.span(class="mc-pill-good", source_label),
             ],
           ),
-          if !summary.body.is_empty() {
+          if !main_text.is_empty() {
             @html.p(
               style=[
                 "margin:0;font-size:0.875rem;line-height:1.6;white-space:pre-wrap",
               ],
-              summary.body,
+              main_text,
             )
           } else {
             @html.nothing
@@ -476,15 +494,22 @@ fn landscape_view(
               ],
             ),
           ]),
-          @rui.button(
-            id="mc-products-refresh",
-            variant=Outline,
-            size=Sm,
-            on_click=emit(ProductsRefreshRequested),
-            "Refresh",
+          @html.div(
+            style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
+            [
+              new_resource_menu(model, emit),
+              @rui.button(
+                id="mc-products-refresh",
+                variant=Outline,
+                size=Sm,
+                on_click=emit(ProductsRefreshRequested),
+                "Refresh",
+              ),
+            ],
           ),
         ],
       ),
+      products_feedback_banners(model, emit),
       if !report.problems.is_empty() {
         @html.div(
           class="mc-surface-card",
@@ -556,7 +581,16 @@ fn product_detail_view(
     })
     .collect()
 
-  let member_card : @html.Html = if prod.member_products.is_empty() {
+  let writable = !(prod.access is ReadOnly)
+  let busy = !(model.products_authoring.pending_mutation is NoPendingMutation)
+  let prod_ref : @app.ProductRef = {
+    title: prod.title,
+    bundle_label: prod.bundle_label,
+    document_path: prod.document_path,
+  }
+  let prod_fp = prod.document_fingerprint.unwrap_or("")
+  let member_card : @html.Html = if prod.member_products.is_empty() &&
+    !(prod.kind is Suite) {
     @html.nothing
   } else {
     let items = prod.member_products
@@ -580,23 +614,85 @@ fn product_detail_view(
         "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.5rem",
       ],
       [
-        @html.span(
-          class="mc-kicker",
-          "Member Products (\{prod.member_products.length()})",
+        @html.div(
+          style=[
+            "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap",
+          ],
+          [
+            @html.span(
+              class="mc-kicker",
+              "Member Products (\{prod.member_products.length()})",
+            ),
+            if prod.kind is Suite {
+              @html.button(
+                type_="button",
+                class="mc-prod-btn",
+                disabled=busy || !writable,
+                on_click=emit(
+                  ProductsAction(
+                    StartCreate(
+                      kind=Product,
+                      suite=Some(prod_ref),
+                      parent_product=None,
+                      default_bundle=Some(prod.bundle_label),
+                    ),
+                  ),
+                ),
+                "+ New member product",
+              )
+            } else {
+              @html.nothing
+            },
+          ],
         ),
-        @html.div(style=["display:flex;gap:0.4rem;flex-wrap:wrap"], items),
+        if items.is_empty() {
+          @html.p(
+            style=[
+              "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+            ],
+            "No member products assigned to this suite yet.",
+          )
+        } else {
+          @html.div(style=["display:flex;gap:0.4rem;flex-wrap:wrap"], items)
+        },
       ],
     )
+  }
+
+  let add_component_btn : @html.Html = if prod.kind is Product {
+    @html.button(
+      type_="button",
+      class="mc-prod-btn",
+      disabled=busy || !writable,
+      on_click=emit(
+        ProductsAction(
+          StartCreate(
+            kind=Component,
+            suite=None,
+            parent_product=Some(prod_ref),
+            default_bundle=Some(prod.bundle_label),
+          ),
+        ),
+      ),
+      "+ Add component",
+    )
+  } else {
+    @html.nothing
   }
 
   let components_card : @html.Html = if prod.components.is_empty() {
     @html.div(
       class="mc-surface-card",
       style=[
-        "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.35rem",
+        "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.45rem",
       ],
       [
-        @html.span(class="mc-kicker", "Components (0)"),
+        @html.div(
+          style=[
+            "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap",
+          ],
+          [@html.span(class="mc-kicker", "Components (0)"), add_component_btn],
+        ),
         @html.p(
           style=[
             "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
@@ -609,6 +705,8 @@ fn product_detail_view(
     let comp_rows = prod.components
       .iter()
       .map(comp => {
+        let comp_writable = !(comp.access is ReadOnly)
+        let comp_fp = comp.document_fingerprint.unwrap_or("")
         let charter_badge = match comp.charter {
           Present(_) => @html.span(class="mc-pill-good", "Charter ok")
           Missing => @html.span(class="mc-pill-warn", "Missing charter")
@@ -651,6 +749,54 @@ fn product_detail_view(
                     } else {
                       @html.nothing
                     },
+                    @html.button(
+                      type_="button",
+                      class="mc-prod-btn",
+                      disabled=busy || !comp_writable,
+                      on_click=emit(
+                        ProductsAction(
+                          StartEditComponent(
+                            bundle_label=comp.bundle_label,
+                            document_path=comp.document_path,
+                            focus_charter=false,
+                          ),
+                        ),
+                      ),
+                      "Edit",
+                    ),
+                    @html.button(
+                      type_="button",
+                      class="mc-prod-btn",
+                      disabled=busy || !comp_writable || comp_fp.is_empty(),
+                      on_click=emit(
+                        ProductsAction(
+                          RequestArchive(
+                            bundle_label=comp.bundle_label,
+                            document_path=comp.document_path,
+                            title=comp.title,
+                            expected_fingerprint=comp_fp,
+                            note=None,
+                          ),
+                        ),
+                      ),
+                      "Archive",
+                    ),
+                    @html.button(
+                      type_="button",
+                      class="mc-prod-btn mc-prod-btn-danger",
+                      disabled=busy || !comp_writable || comp_fp.is_empty(),
+                      on_click=emit(
+                        ProductsAction(
+                          RequestBin(
+                            bundle_label=comp.bundle_label,
+                            document_path=comp.document_path,
+                            title=comp.title,
+                            expected_fingerprint=comp_fp,
+                          ),
+                        ),
+                      ),
+                      "Move to bin",
+                    ),
                   ],
                 ),
               ],
@@ -682,9 +828,17 @@ fn product_detail_view(
         "padding:0.875rem 1rem;display:flex;flex-direction:column;gap:0.5rem",
       ],
       [
-        @html.span(
-          class="mc-kicker",
-          "Components (\{prod.components.length()})",
+        @html.div(
+          style=[
+            "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap",
+          ],
+          [
+            @html.span(
+              class="mc-kicker",
+              "Components (\{prod.components.length()})",
+            ),
+            add_component_btn,
+          ],
         ),
         @html.div(
           style=["display:flex;flex-direction:column;gap:0.5rem"],
@@ -694,10 +848,30 @@ fn product_detail_view(
     )
   }
 
+  let write_charter_cmd : @cmd.Cmd? = if writable {
+    Some(
+      emit(
+        ProductsAction(
+          StartEditProduct(
+            bundle_label=prod.bundle_label,
+            document_path=prod.document_path,
+            focus_charter=true,
+          ),
+        ),
+      ),
+    )
+  } else {
+    None
+  }
+
   let tab_body : @html.Html = match model.product_detail_tab {
     Overview =>
       @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-        charter_card(prod.charter, prod.bundle_label),
+        charter_card(
+          prod.charter,
+          prod.bundle_label,
+          on_write_charter=write_charter_cmd,
+        ),
         member_card,
         requirements_card(prod.requirements),
         components_card,
@@ -807,9 +981,82 @@ fn product_detail_view(
             ],
           ),
           @html.div(
-            style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
+            style=["display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap"],
             [
               detail_tab_switch(model.product_detail_tab, emit),
+              @html.button(
+                id="mc-product-edit-btn",
+                type_="button",
+                class="mc-prod-btn",
+                disabled=busy || !writable,
+                title=if writable {
+                  "Edit in studio"
+                } else {
+                  "Read-only or mounted source"
+                },
+                on_click=emit(
+                  ProductsAction(
+                    StartEditProduct(
+                      bundle_label=prod.bundle_label,
+                      document_path=prod.document_path,
+                      focus_charter=false,
+                    ),
+                  ),
+                ),
+                [@assets.decorative_icon(Pencil, size=Sm), @html.text("Edit")],
+              ),
+              @html.button(
+                id="mc-product-archive-btn",
+                type_="button",
+                class="mc-prod-btn",
+                disabled=busy || !writable || prod_fp.is_empty(),
+                title=if writable {
+                  "Archive in Git (keeps path and comments)"
+                } else {
+                  "Read-only or mounted source"
+                },
+                on_click=emit(
+                  ProductsAction(
+                    RequestArchive(
+                      bundle_label=prod.bundle_label,
+                      document_path=prod.document_path,
+                      title=prod.title,
+                      expected_fingerprint=prod_fp,
+                      note=None,
+                    ),
+                  ),
+                ),
+                [
+                  @assets.decorative_icon(Archive, size=Sm),
+                  @html.text("Archive"),
+                ],
+              ),
+              @html.button(
+                id="mc-product-bin-btn",
+                type_="button",
+                class="mc-prod-btn mc-prod-btn-danger",
+                disabled=busy || !writable || prod_fp.is_empty(),
+                title=if writable {
+                  "Move to local recycle bin"
+                } else {
+                  "Read-only or mounted source"
+                },
+                on_click=emit(
+                  ProductsAction(
+                    RequestBin(
+                      bundle_label=prod.bundle_label,
+                      document_path=prod.document_path,
+                      title=prod.title,
+                      expected_fingerprint=prod_fp,
+                    ),
+                  ),
+                ),
+                [
+                  @assets.decorative_icon(Trash, size=Sm),
+                  @html.text("Move to bin"),
+                ],
+              ),
+              new_resource_menu(model, emit),
               @rui.button(
                 id="mc-products-refresh",
                 variant=Outline,
@@ -821,6 +1068,7 @@ fn product_detail_view(
           ),
         ],
       ),
+      products_feedback_banners(model, emit),
       tab_body,
     ],
   )
@@ -851,10 +1099,32 @@ fn standalone_component_detail_view(
       owned_keys.contains(resource_key(f.bundle_label, f.document_path))
     })
     .collect()
+  let writable = !(comp.access is ReadOnly)
+  let busy = !(model.products_authoring.pending_mutation is NoPendingMutation)
+  let comp_fp = comp.document_fingerprint.unwrap_or("")
+  let write_charter_cmd : @cmd.Cmd? = if writable {
+    Some(
+      emit(
+        ProductsAction(
+          StartEditComponent(
+            bundle_label=comp.bundle_label,
+            document_path=comp.document_path,
+            focus_charter=true,
+          ),
+        ),
+      ),
+    )
+  } else {
+    None
+  }
   let tab_body : @html.Html = match model.product_detail_tab {
     Overview =>
       @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-        charter_card(comp.charter, comp.bundle_label),
+        charter_card(
+          comp.charter,
+          comp.bundle_label,
+          on_write_charter=write_charter_cmd,
+        ),
         requirements_card(comp.requirements),
         connections_table_card(conn_rows),
         findings_card(scoped_findings),
@@ -948,9 +1218,67 @@ fn standalone_component_detail_view(
             ],
           ),
           @html.div(
-            style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
+            style=["display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap"],
             [
               detail_tab_switch(model.product_detail_tab, emit),
+              @html.button(
+                id="mc-component-edit-btn",
+                type_="button",
+                class="mc-prod-btn",
+                disabled=busy || !writable,
+                on_click=emit(
+                  ProductsAction(
+                    StartEditComponent(
+                      bundle_label=comp.bundle_label,
+                      document_path=comp.document_path,
+                      focus_charter=false,
+                    ),
+                  ),
+                ),
+                [@assets.decorative_icon(Pencil, size=Sm), @html.text("Edit")],
+              ),
+              @html.button(
+                id="mc-component-archive-btn",
+                type_="button",
+                class="mc-prod-btn",
+                disabled=busy || !writable || comp_fp.is_empty(),
+                on_click=emit(
+                  ProductsAction(
+                    RequestArchive(
+                      bundle_label=comp.bundle_label,
+                      document_path=comp.document_path,
+                      title=comp.title,
+                      expected_fingerprint=comp_fp,
+                      note=None,
+                    ),
+                  ),
+                ),
+                [
+                  @assets.decorative_icon(Archive, size=Sm),
+                  @html.text("Archive"),
+                ],
+              ),
+              @html.button(
+                id="mc-component-bin-btn",
+                type_="button",
+                class="mc-prod-btn mc-prod-btn-danger",
+                disabled=busy || !writable || comp_fp.is_empty(),
+                on_click=emit(
+                  ProductsAction(
+                    RequestBin(
+                      bundle_label=comp.bundle_label,
+                      document_path=comp.document_path,
+                      title=comp.title,
+                      expected_fingerprint=comp_fp,
+                    ),
+                  ),
+                ),
+                [
+                  @assets.decorative_icon(Trash, size=Sm),
+                  @html.text("Move to bin"),
+                ],
+              ),
+              new_resource_menu(model, emit),
               @rui.button(
                 id="mc-products-refresh",
                 variant=Outline,
@@ -962,6 +1290,7 @@ fn standalone_component_detail_view(
           ),
         ],
       ),
+      products_feedback_banners(model, emit),
       tab_body,
     ],
   )
@@ -1020,7 +1349,58 @@ fn empty_products_view(
             on_copy=(id, text) => emit(CopyCodeRequested(id, text)),
             compact=true,
           ),
-          @html.div(style=["display:flex;gap:0.5rem"], [
+          @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
+            @html.button(
+              id="mc-empty-create-product",
+              type_="button",
+              class="mc-prod-btn mc-prod-btn-primary",
+              on_click=emit(
+                ProductsAction(
+                  StartCreate(
+                    kind=Product,
+                    suite=None,
+                    parent_product=None,
+                    default_bundle=None,
+                  ),
+                ),
+              ),
+              [
+                @assets.decorative_icon(Plus, size=Sm),
+                @html.text("Create product"),
+              ],
+            ),
+            @html.button(
+              id="mc-empty-create-suite",
+              type_="button",
+              class="mc-prod-btn",
+              on_click=emit(
+                ProductsAction(
+                  StartCreate(
+                    kind=Suite,
+                    suite=None,
+                    parent_product=None,
+                    default_bundle=None,
+                  ),
+                ),
+              ),
+              "Create product suite",
+            ),
+            @html.button(
+              id="mc-empty-create-component",
+              type_="button",
+              class="mc-prod-btn",
+              on_click=emit(
+                ProductsAction(
+                  StartCreate(
+                    kind=Component,
+                    suite=None,
+                    parent_product=None,
+                    default_bundle=None,
+                  ),
+                ),
+              ),
+              "Create component",
+            ),
             @rui.button(
               id="mc-products-refresh",
               variant=Outline,
@@ -1029,6 +1409,7 @@ fn empty_products_view(
               "Refresh",
             ),
           ]),
+          products_feedback_banners(model, emit),
         ],
       ),
     ],
@@ -1109,25 +1490,49 @@ pub fn view(
         ),
       ])
     Ready(Available(report)) =>
-      if report.products.is_empty() && report.standalone_components.is_empty() {
-        empty_products_view(model, emit)
-      } else {
-        match model.products_selection {
-          LandscapeGraph => landscape_view(model, report, emit, host)
-          SelectedProduct(_, _) =>
-            match model.selected_product() {
-              Some(prod) => product_detail_view(model, report, prod, emit, host)
-              None => landscape_view(model, report, emit, host)
+      match model.products_selection {
+        CreateDraft | EditDraft(_, _) =>
+          match model.products_authoring.draft {
+            Some(draft) => studio_view(model, report, draft, emit)
+            None =>
+              if report.products.is_empty() &&
+                report.standalone_components.is_empty() {
+                empty_products_view(model, emit)
+              } else {
+                landscape_view(model, report, emit, host)
+              }
+          }
+        ArchiveList => archive_list_view(model, report, emit)
+        ArchivedDetail(_, _) =>
+          match model.selected_archived_resource() {
+            Some(item) => archived_detail_view(model, item, emit)
+            None => archive_list_view(model, report, emit)
+          }
+        RecycleBin => recycle_bin_view(model, report, emit)
+        _ =>
+          if report.products.is_empty() &&
+            report.standalone_components.is_empty() {
+            empty_products_view(model, emit)
+          } else {
+            match model.products_selection {
+              LandscapeGraph => landscape_view(model, report, emit, host)
+              SelectedProduct(_, _) =>
+                match model.selected_product() {
+                  Some(prod) =>
+                    product_detail_view(model, report, prod, emit, host)
+                  None => landscape_view(model, report, emit, host)
+                }
+              SelectedStandaloneComponent(_, _) =>
+                match model.selected_standalone_component() {
+                  Some(comp) =>
+                    standalone_component_detail_view(
+                      model, report, comp, emit, host,
+                    )
+                  None => landscape_view(model, report, emit, host)
+                }
+              _ => landscape_view(model, report, emit, host)
             }
-          SelectedStandaloneComponent(_, _) =>
-            match model.selected_standalone_component() {
-              Some(comp) =>
-                standalone_component_detail_view(
-                  model, report, comp, emit, host,
-                )
-              None => landscape_view(model, report, emit, host)
-            }
-        }
+          }
       }
   }
 }

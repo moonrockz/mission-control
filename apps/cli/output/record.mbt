@@ -461,6 +461,9 @@ pub struct ProductRecord {
   priv requirements : ReadOnlyArray[@app.ProductRequirementDoc]
   priv connections : ReadOnlyArray[@app.ResourceConnection]
   priv problem_count : Count
+  priv archived : Bool
+  priv archived_at : String?
+  priv archived_note : String?
 }
 
 ///|
@@ -487,6 +490,9 @@ pub fn ProductRecord::ProductRecord(
   connections~ : ReadOnlyArray[@app.ResourceConnection],
   components~ : ReadOnlyArray[ProductComponentSummary],
   problem_count~ : Count,
+  archived~ : Bool = false,
+  archived_at~ : String? = None,
+  archived_note~ : String? = None,
 ) -> ProductRecord raise ProductRecordError {
   let shape : ProductRecordShape = match kind {
     Product => Declared(kind=Product, suite~, member_products~, components~)
@@ -521,6 +527,9 @@ pub fn ProductRecord::ProductRecord(
     requirements,
     connections,
     problem_count,
+    archived,
+    archived_at,
+    archived_note,
   }
 }
 
@@ -547,6 +556,9 @@ pub fn ProductRecord::declared(
   connections~ : ReadOnlyArray[@app.ResourceConnection],
   components~ : ReadOnlyArray[ProductComponentSummary],
   problem_count~ : Count,
+  archived~ : Bool = false,
+  archived_at~ : String? = None,
+  archived_note~ : String? = None,
 ) -> ProductRecord {
   {
     project,
@@ -565,6 +577,9 @@ pub fn ProductRecord::declared(
     requirements,
     connections,
     problem_count,
+    archived,
+    archived_at,
+    archived_note,
   }
 }
 
@@ -588,6 +603,9 @@ pub fn ProductRecord::standalone_component(
   requirements~ : ReadOnlyArray[@app.ProductRequirementDoc],
   connections~ : ReadOnlyArray[@app.ResourceConnection],
   problem_count~ : Count,
+  archived~ : Bool = false,
+  archived_at~ : String? = None,
+  archived_note~ : String? = None,
 ) -> ProductRecord {
   {
     project,
@@ -606,6 +624,9 @@ pub fn ProductRecord::standalone_component(
     requirements,
     connections,
     problem_count,
+    archived,
+    archived_at,
+    archived_note,
   }
 }
 
@@ -755,6 +776,72 @@ pub fn ProductRecord::problem_count(self : ProductRecord) -> Count {
 }
 
 ///|
+/// True when this resource is archived in place.
+pub fn ProductRecord::archived(self : ProductRecord) -> Bool {
+  self.archived
+}
+
+///|
+/// Optional ISO date when this resource was archived.
+pub fn ProductRecord::archived_at(self : ProductRecord) -> String? {
+  self.archived_at
+}
+
+///|
+/// Optional archive note explaining why this resource was retired.
+pub fn ProductRecord::archived_note(self : ProductRecord) -> String? {
+  self.archived_note
+}
+
+///|
+/// Mutation verb recorded in a `product-mutation` JSONL line.
+#derive(Eq, Debug)
+pub(all) enum ProductMutationAction {
+  Create
+  Update
+  Archive
+  Restore
+  Bin
+  Purge
+}
+
+///|
+pub fn ProductMutationAction::wire_name(self : ProductMutationAction) -> String {
+  match self {
+    Create => "create"
+    Update => "update"
+    Archive => "archive"
+    Restore => "restore"
+    Bin => "bin"
+    Purge => "purge"
+  }
+}
+
+///|
+/// Result of a product authoring or lifecycle mutation (`product-mutation`
+/// JSONL record, version `0.1.0`).
+#derive(Eq, Debug)
+pub(all) struct ProductMutationRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  action : ProductMutationAction
+  bundle_label : String?
+  document_path : String?
+  trash_id : String?
+  written_files : ReadOnlyArray[String]
+}
+
+///|
+/// One entry in the local gitignored Recycle Bin (`product-trash` JSONL record,
+/// version `0.1.0`).
+#derive(Eq, Debug)
+pub(all) struct ProductTrashRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  entry : @app.TrashedProductEntry
+}
+
+///|
 /// One term of the Data Dictionary, as `dictionary show` writes it.
 #derive(Eq, Debug)
 pub(all) struct DictionaryTermRecord {
@@ -860,6 +947,8 @@ pub(all) enum Record {
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
   Product(ProductRecord)
+  ProductMutation(ProductMutationRecord)
+  ProductTrash(ProductTrashRecord)
   DictionaryTerm(DictionaryTermRecord)
   DictionaryWrite(DictionaryWriteRecord)
   DictionaryFinding(DictionaryFindingRecord)
@@ -894,6 +983,8 @@ pub(all) enum RecordType {
   DeliveryRunType
   DeliveryParkedRunType
   ProductType
+  ProductMutationType
+  ProductTrashType
   DictionaryTermType
   DictionaryWriteType
   DictionaryFindingType
@@ -927,6 +1018,8 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DeliveryRunType,
   DeliveryParkedRunType,
   ProductType,
+  ProductMutationType,
+  ProductTrashType,
   DictionaryTermType,
   DictionaryWriteType,
   DictionaryFindingType,
@@ -963,6 +1056,8 @@ pub fn RecordType::key(self : RecordType) -> String {
     DeliveryRunType => "delivery.run"
     DeliveryParkedRunType => "delivery.parked_run"
     ProductType => "product"
+    ProductMutationType => "product-mutation"
+    ProductTrashType => "product-trash"
     DictionaryTermType => "dictionary.term"
     DictionaryWriteType => "dictionary.write"
     DictionaryFindingType => "dictionary.finding"
@@ -999,13 +1094,16 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DoctorSummaryType
     | DeliveryRunType
     | DeliveryParkedRunType
-    | ProductType
+    | ProductMutationType
+    | ProductTrashType
     | DictionaryTermType
     | DictionaryWriteType
     | DictionaryFindingType
     | DictionaryAuditType
     | DictionaryProblemType
     | ErrorType => RecordVersion::initial()
+    // Additive archive metadata and resource attribute scalar flag.
+    ProductType => RecordVersion::RecordVersion("0.1.1") catch { _ => panic() }
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
       RecordVersion::RecordVersion("0.2.0") catch {
@@ -1044,6 +1142,8 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DeliveryRun(_) => DeliveryRunType
     DeliveryParkedRun(_) => DeliveryParkedRunType
     Product(_) => ProductType
+    ProductMutation(_) => ProductMutationType
+    ProductTrash(_) => ProductTrashType
     DictionaryTerm(_) => DictionaryTermType
     DictionaryWrite(_) => DictionaryWriteType
     DictionaryFinding(_) => DictionaryFindingType
@@ -1329,3 +1429,21 @@ pub extend Count with Compare::{op_lt, op_le, op_ge, compare, op_gt}
 
 ///|
 pub extend Count with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductMutationAction with Eq::{not_equal, equal}
+
+///|
+pub extend ProductMutationAction with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductMutationRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProductMutationRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductTrashRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProductTrashRecord with @debug.Debug::{to_repr}

@@ -7,6 +7,8 @@ priv struct WorkspaceFixture {
   root : @core.FolderPath
   mount_dir : @core.FolderPath
   user_cfg_dir : @core.FolderPath
+  mut server : @server.RunningServer?
+  mut ws_ref : @app.WorkspaceRef?
   mut products : @app.WorkspaceProducts?
   mut dictionary : @app.WorkspaceDictionary?
 }
@@ -40,6 +42,7 @@ async fn with_workspace(run : async (WorkspaceFixture) -> Unit) -> Unit {
   let root = parent.join_tree(@app.TreePath("repo"))
   let mount_dir = parent.join_tree(@app.TreePath("mounted-kb"))
   let user_cfg_dir = parent.join_tree(@app.TreePath("user-cfg"))
+  let home_dir = parent.join_tree(@app.TreePath("mc-home"))
   @fs.mkdir(
     root.to_string(),
     permission=0o755,
@@ -58,7 +61,66 @@ async fn with_workspace(run : async (WorkspaceFixture) -> Unit) -> Unit {
     recursive=true,
     allow_exist=true,
   )
-  run({ root, mount_dir, user_cfg_dir, products: None, dictionary: None, })
+  @fs.mkdir(
+    home_dir.to_string(),
+    permission=0o755,
+    recursive=true,
+    allow_exist=true,
+  )
+  let ws : WorkspaceFixture = {
+    root,
+    mount_dir,
+    user_cfg_dir,
+    server: None,
+    ws_ref: None,
+    products: None,
+    dictionary: None,
+  }
+  let ready = @aqueue.Queue(kind=Unbounded)
+  let instance = @core.BaseFolder::of_env(platform, {
+    "MISSION_CONTROL_HOME": home_dir.to_string(),
+  }).instance(@app.InstanceName::dev())
+  @async.with_task_group(group => {
+    let serving = group.spawn(no_wait=true, () => {
+      @server.serve(
+        {
+          folder: instance,
+          port: Free,
+          version: @contracts.Version::current(),
+        },
+        running => ignore(ready.try_put(running) catch { _ => false }),
+        reads=group,
+      )
+    })
+    let running = ready.get()
+    ws.server = Some(running)
+    run(ws)
+    running.stop()
+    serving.wait()
+  })
+}
+
+///|
+async fn ensure_registered(
+  ws : WorkspaceFixture,
+) -> (@server.RunningServer, @app.WorkspaceRef) {
+  guard ws.server is Some(server) else { fail("server is not running") }
+  if ws.ws_ref is Some(ws_ref) {
+    return (server, ws_ref)
+  }
+  let added = server.call(@app.add_project, {
+    path: ws.root.to_string(),
+    title: None,
+    caption: None,
+  })
+  let listed = server.call(@app.list_workspaces, added.project.id)
+  guard listed is Populated(set) else { fail("project has no workspace") }
+  let ws_ref : @app.WorkspaceRef = {
+    project: added.project.id,
+    workspace: set.default_id(),
+  }
+  ws.ws_ref = Some(ws_ref)
+  (server, ws_ref)
 }
 
 ///|
@@ -240,6 +302,291 @@ impl @moonspec.World for ProductsWorld with fn configure(self, setup) {
     },
   )
   setup.given("an empty real temporary workspace", _ => self.step(_ws => ()))
+  setup.given(
+    "an empty real temporary workspace registered on a running server",
+    _ => self.step(async fn(ws) { ignore(ensure_registered(ws)) }),
+  )
+  setup.when3(
+    "I create product {string} in bundle {string} at {string} with bootstrap enabled",
+    (title : String, bundle_dir : String, doc_path : String) => {
+      self.step(async fn(ws) {
+        let (server, ws_ref) = ensure_registered(ws)
+        let reply = server.call(@app.save_product_resource, {
+          workspace: ws_ref,
+          mode: Create({
+            kind: Product,
+            bundle_dir,
+            document_path: doc_path,
+            bootstrap_bundle: true,
+            title,
+            description: Some("Acceptance product."),
+            component_kind: None,
+            version: Some("1.0.0"),
+            versioning_strategy: Some(SemVer),
+            lifecycle: Some(Active),
+            owner: Some("platform"),
+            suite: None,
+            member_products: [],
+            parent_product: None,
+            repositories: [],
+            tags: [],
+            charter: Some(
+              Inline(
+                preamble="Acceptance charter.",
+                why_it_exists=Some("End-to-end verification."),
+                who_it_serves=None,
+                what_it_does_not_do=None,
+              ),
+            ),
+            requirements: [],
+            connections: [],
+            depends_on: [],
+            attributes: [],
+          }),
+        })
+        guard reply is Applied(report~, ..) else {
+          fail("expected Applied on create, got \{@debug.to_string(reply)}")
+        }
+        ws.products = Some(Available(report))
+      })
+    },
+  )
+  setup.when3("I update product {string} {string} to version {string}", (
+    bundle_label : String,
+    doc_path : String,
+    version : String,
+  ) => {
+    self.step(async fn(ws) {
+      let (server, ws_ref) = ensure_registered(ws)
+      let report = require_report(ws)
+      let prod = report.products
+        .iter()
+        .find_first(p => {
+          p.bundle_label == bundle_label && p.document_path == doc_path
+        })
+        .unwrap()
+      let patch : @app.UpdateProductPatch = {
+        ..@app.UpdateProductPatch::empty(
+          bundle_label~,
+          document_path=doc_path,
+          expected_fingerprint=prod.document_fingerprint.unwrap(),
+        ),
+        version: Set(version),
+      }
+      let reply = server.call(@app.save_product_resource, {
+        workspace: ws_ref,
+        mode: Update(patch),
+      })
+      guard reply is Applied(report=next, ..) else {
+        fail("expected Applied on update, got \{@debug.to_string(reply)}")
+      }
+      ws.products = Some(Available(next))
+    })
+  })
+  setup.when3("I archive product {string} {string} with note {string}", (
+    bundle_label : String,
+    doc_path : String,
+    note : String,
+  ) => {
+    self.step(async fn(ws) {
+      let (server, ws_ref) = ensure_registered(ws)
+      let report = require_report(ws)
+      let prod = report.products
+        .iter()
+        .find_first(p => {
+          p.bundle_label == bundle_label && p.document_path == doc_path
+        })
+        .unwrap()
+      let reply = server.call(@app.archive_product_resource, {
+        workspace: ws_ref,
+        bundle_label,
+        document_path: doc_path,
+        expected_fingerprint: prod.document_fingerprint.unwrap(),
+        note: Some(note),
+        children: RefuseIfActiveChildren,
+      })
+      guard reply is Applied(report=next, ..) else {
+        fail("expected Applied on archive, got \{@debug.to_string(reply)}")
+      }
+      ws.products = Some(Available(next))
+    })
+  })
+  setup.when2("I restore archived product {string} {string}", (
+    bundle_label : String,
+    doc_path : String,
+  ) => {
+    self.step(async fn(ws) {
+      let (server, ws_ref) = ensure_registered(ws)
+      let report = require_report(ws)
+      let arch = report.archived_products
+        .iter()
+        .find_first(a => {
+          a.bundle_label == bundle_label && a.document_path == doc_path
+        })
+        .unwrap()
+      let reply = server.call(@app.restore_product_resource, {
+        workspace: ws_ref,
+        target: FromArchive(
+          bundle_label~,
+          document_path=doc_path,
+          expected_fingerprint=arch.document_fingerprint,
+        ),
+      })
+      guard reply is Applied(report=next, ..) else {
+        fail(
+          "expected Applied on archive restore, got \{@debug.to_string(reply)}",
+        )
+      }
+      ws.products = Some(Available(next))
+    })
+  })
+  setup.when2("I move product {string} {string} to the recycle bin", (
+    bundle_label : String,
+    doc_path : String,
+  ) => {
+    self.step(async fn(ws) {
+      let (server, ws_ref) = ensure_registered(ws)
+      let report = require_report(ws)
+      let prod = report.products
+        .iter()
+        .find_first(p => {
+          p.bundle_label == bundle_label && p.document_path == doc_path
+        })
+        .unwrap()
+      let reply = server.call(@app.bin_product_resource, {
+        workspace: ws_ref,
+        bundle_label,
+        document_path: doc_path,
+        expected_fingerprint: prod.document_fingerprint.unwrap(),
+        children: RefuseIfActiveChildren,
+      })
+      guard reply is Applied(report=next, ..) else {
+        fail("expected Applied on bin, got \{@debug.to_string(reply)}")
+      }
+      ws.products = Some(Available(next))
+    })
+  })
+  setup.when("I restore the first recycle bin entry", _ => {
+    self.step(async fn(ws) {
+      let (server, ws_ref) = ensure_registered(ws)
+      let report = require_report(ws)
+      let entry_id = report.trashed_items[0].id
+      let reply = server.call(@app.restore_product_resource, {
+        workspace: ws_ref,
+        target: FromTrash(entry_id~),
+      })
+      guard reply is Applied(report=next, ..) else {
+        fail(
+          "expected Applied on trash restore, got \{@debug.to_string(reply)}",
+        )
+      }
+      ws.products = Some(Available(next))
+    })
+  })
+  setup.when("I permanently purge all recycle bin entries", _ => {
+    self.step(async fn(ws) {
+      let (server, ws_ref) = ensure_registered(ws)
+      let report = require_report(ws)
+      let ids = ReadOnlyArray::from_array(
+        report.trashed_items.iter().map(e => e.id).collect(),
+      )
+      let reply = server.call(@app.purge_product_trash, {
+        workspace: ws_ref,
+        target: All(expected_entry_ids=ids),
+      })
+      guard reply is Applied(report=next, ..) else {
+        fail("expected Applied on purge, got \{@debug.to_string(reply)}")
+      }
+      ws.products = Some(Available(next))
+    })
+  })
+  setup.then2("{string} and {string} exist on disk", (p1 : String, p2 : String) => {
+    self.step(async fn(ws) {
+      let e1 = @fs.exists(ws.root.join_tree(@app.TreePath(p1)).to_string())
+      let e2 = @fs.exists(ws.root.join_tree(@app.TreePath(p2)).to_string())
+      @expect.expect_all(s => {
+        s.expect(e1, label=p1).to_equal(true)
+        s.expect(e2, label=p2).to_equal(true)
+      })
+    })
+  })
+  setup.then2("active product {string} is reported with version {string}", (
+    title : String,
+    version : String,
+  ) => {
+    self.step(ws => {
+      let report = require_report(ws)
+      let prod = report.products
+        .iter()
+        .find_first(p => p.title == title)
+        .unwrap()
+      @expect.expect(prod.version, label="version").to_equal(Some(version))
+    })
+  })
+  setup.then2(
+    "archived product {string} is reported and active products count is {int}",
+    (title : String, active_count : Int32) => {
+      self.step(ws => {
+        let report = require_report(ws)
+        let has_arch = report.archived_products
+          .iter()
+          .any(a => a.title == title)
+        @expect.expect_all(s => {
+          s.expect(has_arch, label="archived").to_equal(true)
+          s
+          .expect(report.products.length(), label="active count")
+          .to_equal(active_count)
+        })
+      })
+    },
+  )
+  setup.then2("{string} is absent from disk and recycle bin has {int} entry", (
+    rel : String,
+    count : Int32,
+  ) => {
+    self.step(async fn(ws) {
+      let exists = @fs.exists(ws.root.join_tree(@app.TreePath(rel)).to_string())
+      let report = require_report(ws)
+      @expect.expect_all(s => {
+        s.expect(exists, label="exists").to_equal(false)
+        s
+        .expect(report.trashed_items.length(), label="trash count")
+        .to_equal(count)
+      })
+    })
+  })
+  setup.then2(
+    "{string} is absent from disk and recycle bin has {int} entries",
+    (rel : String, count : Int32) => {
+      self.step(async fn(ws) {
+        let exists = @fs.exists(
+          ws.root.join_tree(@app.TreePath(rel)).to_string(),
+        )
+        let report = require_report(ws)
+        @expect.expect_all(s => {
+          s.expect(exists, label="exists").to_equal(false)
+          s
+          .expect(report.trashed_items.length(), label="trash count")
+          .to_equal(count)
+        })
+      })
+    },
+  )
+  setup.then2("{string} exists on disk and recycle bin has {int} entries", (
+    rel : String,
+    count : Int32,
+  ) => {
+    self.step(async fn(ws) {
+      let exists = @fs.exists(ws.root.join_tree(@app.TreePath(rel)).to_string())
+      let report = require_report(ws)
+      @expect.expect_all(s => {
+        s.expect(exists, label="exists").to_equal(true)
+        s
+        .expect(report.trashed_items.length(), label="trash count")
+        .to_equal(count)
+      })
+    })
+  })
   setup.when("the server inspects workspace products", _ => {
     self.step(async fn(ws) { ws.products = Some(inspect_products_on(ws)) })
   })
@@ -260,7 +607,11 @@ impl @moonspec.World for ProductsWorld with fn configure(self, setup) {
           s.expect(suite.version, label="version").to_equal(Some(version))
           s
           .expect(
-            suite.attributes.contains({ key: attr_key, value: attr_val, }),
+            suite.attributes.contains({
+              key: attr_key,
+              value: attr_val,
+              is_scalar: true,
+            }),
             label="attribute",
           )
           .to_equal(true)

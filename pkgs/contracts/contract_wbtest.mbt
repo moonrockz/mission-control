@@ -450,13 +450,57 @@ test "the help nouns and single commands include run" {
 }
 
 ///|
-test "product is a noun with the verb list" {
-  let list = Command::Command("product list")
-  assert_eq(list, Product(List))
-  inspect(list.path_text(), content="product list")
-  inspect(list.proton_id(), content="mission-control.product.list")
-  assert_eq(list.noun(), Some(Noun::Product))
-  assert_eq(Noun::Product.commands(), [Product(List)])
+test "product is a noun with eight verbs" {
+  let verbs : Array[Command] = [
+    Product(List),
+    Product(Create),
+    Product(Update),
+    Product(Archive),
+    Product(Restore),
+    Product(Bin),
+    Product(Trash),
+    Product(Purge),
+  ]
+  assert_eq(Noun::Product.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "product list", "product create", "product update", "product archive", "product restore",
+    "product bin", "product trash", "product purge",
+  ])
+  for verb in verbs {
+    assert_eq(verb.noun(), Some(Noun::Product))
+  }
+  inspect(
+    Command::Command("product list").proton_id(),
+    content="mission-control.product.list",
+  )
+  inspect(
+    Command::Command("product create").proton_id(),
+    content="mission-control.product.create",
+  )
+  inspect(
+    Command::Command("product update").proton_id(),
+    content="mission-control.product.update",
+  )
+  inspect(
+    Command::Command("product archive").proton_id(),
+    content="mission-control.product.archive",
+  )
+  inspect(
+    Command::Command("product restore").proton_id(),
+    content="mission-control.product.restore",
+  )
+  inspect(
+    Command::Command("product bin").proton_id(),
+    content="mission-control.product.bin",
+  )
+  inspect(
+    Command::Command("product trash").proton_id(),
+    content="mission-control.product.trash",
+  )
+  inspect(
+    Command::Command("product purge").proton_id(),
+    content="mission-control.product.purge",
+  )
   inspect(Noun::Product.path_text(), content="product")
   let (command, rest) = Command::parse(["product", "list", "billing"])
   assert_eq(command, Product(List))

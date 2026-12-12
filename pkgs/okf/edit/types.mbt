@@ -37,6 +37,30 @@ pub fn RawYaml::list(values : ArrayView[String]) -> RawYaml {
 }
 
 ///|
+/// A block sequence of YAML mappings (such as `connections`). Returns `[]` when
+/// `entries` is empty. Raises `InvalidValue` if any mapping entry is empty.
+/// Every scalar is encoded with `yaml_scalar` and every continuation line is
+/// indented so the value cannot add top-level keys or close frontmatter.
+pub fn RawYaml::mapping_list(
+  entries : ArrayView[ArrayView[(@okf.FieldKey, String)]],
+) -> RawYaml raise EditError {
+  if entries.is_empty() {
+    return { text: "[]", }
+  }
+  let lines : Array[String] = [""]
+  for entry in entries {
+    if entry.is_empty() {
+      raise InvalidValue("mapping list entry cannot be empty")
+    }
+    for i, pair in entry {
+      let prefix = if i == 0 { "  - " } else { "    " }
+      lines.push("\{prefix}\{pair.0.to_string()}: \{yaml_scalar(pair.1)}")
+    }
+  }
+  { text: lines.join("\n"), }
+}
+
+///|
 pub fn RawYaml::to_string(self : RawYaml) -> String {
   self.text
 }
@@ -44,6 +68,45 @@ pub fn RawYaml::to_string(self : RawYaml) -> String {
 ///|
 pub impl Show for RawYaml with fn output(self, logger) {
   logger.write_string(self.text)
+}
+
+///|
+/// A Markdown ATX heading level from `1` (`#`) through `6` (`######`).
+#derive(Eq, Hash, Debug)
+struct HeadingLevel {
+  level : Int32
+}
+
+///|
+/// Validates a Markdown ATX heading level (`1` through `6`).
+pub fn HeadingLevel::HeadingLevel(
+  level : Int32,
+) -> HeadingLevel raise EditError {
+  if level < 1 || level > 6 {
+    raise InvalidHeadingLevel(level)
+  }
+  { level, }
+}
+
+///|
+/// Returns the integer heading level (`1` through `6`).
+pub fn HeadingLevel::value(self : HeadingLevel) -> Int32 {
+  self.level
+}
+
+///|
+/// Returns the `#` prefix string for this heading level.
+pub fn HeadingLevel::hashes(self : HeadingLevel) -> String {
+  let out = StringBuilder()
+  for _ in 0..<self.level {
+    out.write_char('#')
+  }
+  out.to_string()
+}
+
+///|
+pub impl Show for HeadingLevel with fn output(self, logger) {
+  logger.write_string(self.level.to_string())
 }
 
 ///|
@@ -165,6 +228,18 @@ pub extend RawYaml with @debug.Debug::{to_repr}
 
 ///|
 pub extend RawYaml with Show::{output}
+
+///|
+pub extend HeadingLevel with Eq::{not_equal, equal}
+
+///|
+pub extend HeadingLevel with Hash::{hash, hash_combine}
+
+///|
+pub extend HeadingLevel with @debug.Debug::{to_repr}
+
+///|
+pub extend HeadingLevel with Show::{output}
 
 ///|
 pub extend SectionName with Eq::{not_equal, equal}
