@@ -7,6 +7,8 @@ import {
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
+  "moonrockz/okf/workflows",
+  "moonrockz/rdf",
   "moonrockz/rego/vm",
   "moonrockz/resource",
   "moonrockz/resource/extension",

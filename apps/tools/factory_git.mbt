@@ -32,13 +32,26 @@ async fn next_sync_token(salt : String) -> String {
 }
 
 ///|
+/// Resolve the `git` executable strictly from absolute `PATH` directories in
+/// `env` so Windows `CreateProcessW` never falls back to searching the current
+/// working directory for a planted `git.exe`.
+async fn resolve_git_bin(env : Map[String, String]) -> @host.ProgramPath {
+  let program = @host.ProgramName("git") catch { err => fail(err.message()) }
+  match @host.resolve_executable(program, env~) {
+    Some(found) => found
+    None => fail("git was not found on PATH")
+  }
+}
+
+///|
 /// Build a clean child environment for ledger Git commands by querying Git for
 /// its own `--local-env-vars` list and stripping them (case-insensitively on
 /// Windows). Preserves `PATH` and all non-repository-local variables.
 pub async fn clean_git_environment() -> Map[String, String] {
   let inherited = @env.get_env_vars()
+  let git_bin = resolve_git_bin(inherited)
   let (code, stdout, _) = @process.collect_output(
-    "git",
+    git_bin.text(),
     ["rev-parse", "--local-env-vars"],
     inherit_env=false,
     extra_env=inherited,
@@ -169,8 +182,9 @@ async fn run_git(
   args : Array[String],
   clean_env : Map[String, String],
 ) -> (Int32, String, String) {
+  let git_bin = resolve_git_bin(clean_env)
   let (code, stdout, stderr) = @process.collect_output(
-    "git",
+    git_bin.text(),
     args,
     inherit_env=false,
     extra_env=clean_env,
@@ -464,9 +478,10 @@ async fn must_read_blob_from_rev(
   rel_path : String,
   clean_env : Map[String, String],
 ) -> Bytes {
+  let git_bin = resolve_git_bin(clean_env)
   let spec = "\{sha}:\{rel_path}"
   let (code, stdout, stderr) = @process.collect_output(
-    "git",
+    git_bin.text(),
     ["-C", repo_root, "-c", "core.hooksPath=\{hooks_dir}", "show", spec],
     inherit_env=false,
     extra_env=clean_env,

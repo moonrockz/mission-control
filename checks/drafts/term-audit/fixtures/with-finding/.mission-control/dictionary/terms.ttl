@@ -1,0 +1,8 @@
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+delivery:Stage a rdfs:Class ;
+    rdfs:comment "A place where a work item is."@en ;
+    rdfs:label "Stage"@en ;
+    skos:altLabel "workflow state"@en .

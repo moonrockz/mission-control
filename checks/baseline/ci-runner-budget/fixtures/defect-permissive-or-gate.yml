@@ -1,0 +1,14 @@
+name: Defect Permissive OR Gate
+on:
+  pull_request: {}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  sneaky-macos:
+    needs: [lint]
+    if: github.event_name == 'pull_request' || needs.lint.outputs.macos-scope == 'run'
+    runs-on: macos-latest
+    steps:
+      - run: echo ok

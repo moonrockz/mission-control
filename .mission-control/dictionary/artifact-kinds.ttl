@@ -1,0 +1,91 @@
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix kind: <https://mission-control.local/ns/artifact-kind#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+kind:approval a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A recorded decision of a person with authority that a piece of work can continue."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Approval"@en .
+
+kind:check-result a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "The result of one automatic check on one commit."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Check result"@en .
+
+kind:code a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "The source files of the product and of its tools."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Code"@en .
+
+kind:design a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A document that states how a change does its work, with the decisions and their reasons."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Design"@en .
+
+kind:documentation a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "Text that tells a user or a contributor how to use or change the product."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Documentation"@en .
+
+kind:issue a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A tracked record of a piece of work or of a defect."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Issue"@en .
+
+kind:owner-approval a skos:Concept, delivery:ArtifactKind ;
+    skos:broader kind:approval ;
+    skos:definition "An approval by the owner of the repository or of the campaign."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Owner approval"@en .
+
+kind:proposal a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A document that states why a change is necessary and what it changes."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Proposal"@en .
+
+kind:pull-request a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A request to merge the commits of a branch into a target branch."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Pull request"@en .
+
+kind:release a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A published version of the product."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Release"@en .
+
+kind:requirements-specification a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A document that states what a system shall do, in requirements that a test can check."@en ;
+    skos:inScheme kind:scheme ;
+    skos:note "A requirements specification has a baseline: proposed when a change proposes it, and current when it is accepted. A requirement of a proposed specification can state its change: added, modified or removed."@en, "The term is from ISO/IEC/IEEE 29148. The definition is in the words of this project."@en ;
+    skos:prefLabel "Requirements specification"@en .
+
+kind:review-verdict a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "The result of a review of a piece of work by a person or an agent that did not write it."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Review verdict"@en .
+
+kind:scheme a skos:ConceptScheme ;
+    rdfs:comment "The categories of the artifacts that a stage of a workflow can require or produce."@en ;
+    rdfs:label "Artifact kinds"@en .
+
+kind:security-sign-off a skos:Concept, delivery:ArtifactKind ;
+    skos:broader kind:approval ;
+    skos:definition "An approval that the work obeys the security rules."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Security sign-off"@en .
+
+kind:task-list a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "The steps of the work of a change, each with a mark for done or not done."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Task list"@en .
+
+kind:test a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "An automatic procedure that shows that code obeys a requirement."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Test"@en .
+
+kind:wave-plan a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "The list of the changes of a campaign, in the order and the groups in which they land."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Wave plan"@en .

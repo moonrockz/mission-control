@@ -334,7 +334,7 @@ pub(all) enum SidebarHoverTarget {
   HoveredProject(@app.ProjectId)
   HoveredWorkspace(@app.ProjectId, @app.WorkspaceId)
   HoveredPacketDoc(Int32)
-  HoveredMainSpec(Int32)
+  HoveredCurrentSpec(Int32)
 }
 
 ///|

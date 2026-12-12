@@ -4,12 +4,12 @@
 
 Hold what Mission Control knows about a resource as facts: statements about the full resource, about one of its parts, or about a range of text in a part. The resource view puts the outline and the facts of one text of a resource together, and it is the one read model for rules, scores and the web UI.
 
-Example, for the requirement `Score floor` in a spec delta whose resource has the identifier `urn:mc:res:01jf2k…`:
+Example, for the requirement `Score floor` in a proposed requirements specification whose resource has the identifier `urn:mc:res:01jf2k…`:
 
 | Target | Fact |
 | --- | --- |
-| The full resource | `type: Spec Delta` |
-| The part `0.0` | `type: Requirement`, `name: Score floor` |
+| The full resource | `type: Requirements Specification`, `baseline: proposed` |
+| The part `0.0` | `type: Requirement`, `name: Score floor`, `requirement-change: added` |
 | The range of the words `WHEN a score is below the floor` in the part `0.0.0` | `ears-role: trigger` |
 
 Each fact has an origin: the resource itself, built-in code, or a rule layer. A rule or a classifier of a layer reads only the facts that the layer trusts, so a lower layer cannot change what a higher layer reads.
@@ -48,8 +48,8 @@ The IRI of the full resource SHALL be the IRI of the subject. The IRI of a part 
 The library SHALL give each fact key the IRI `urn:mc:fact:` followed by the key in percent encoding. The library SHALL hold a fact with the key `type` as an `rdf:type` statement whose object is the IRI `urn:mc:type:` followed by the type name in percent encoding. The library SHALL hold the value of each other fact as a plain literal.
 
 #### Scenario: Type name with a space
-- **WHEN** a fact has the key `type` and the value `Spec Delta`
-- **THEN** its statement has the predicate `rdf:type` and the object `urn:mc:type:Spec%20Delta`
+- **WHEN** a fact has the key `type` and the value `Requirements Specification`
+- **THEN** its statement has the predicate `rdf:type` and the object `urn:mc:type:Requirements%20Specification`
 
 #### Scenario: Name of a requirement
 - **WHEN** a fact has the key `name` and the value `Score floor`
@@ -121,7 +121,7 @@ The library SHALL make no resource identifier and no binding event when it makes
 A classification SHALL hold the subject, the fingerprint of the text and the digest of the outline that its facts are about. The digest of an outline SHALL be a fingerprint of the key, the kind, the title and the selector of each part, in the order of the outline.
 
 #### Scenario: Classification of a spec delta
-- **WHEN** a caller makes the empty classification for a subject, for the fingerprint of the text of a spec delta and for its outline
+- **WHEN** a caller makes the empty classification for a subject, for the fingerprint of the text of a requirements specification and for its outline
 - **THEN** the classification gives that subject, that fingerprint and the digest of that outline, and it has no fact
 
 ### Requirement: Classification merge

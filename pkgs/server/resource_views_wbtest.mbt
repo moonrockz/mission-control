@@ -146,7 +146,10 @@ async test "read_resource_view handles symlinked binding log as Unbound with Inp
     let outside = below(comments.folder, "outside_log.jsonl")
     @fs.write_file(outside, "")
     @fs.mkdir(comments.at(".mission-control"))
-    @fs.symlink(target=outside, comments.at(".mission-control/resources.jsonl"))
+    // Windows without the privilege of a link cannot make the linked log.
+    if !file_link(outside, comments.at(".mission-control/resources.jsonl")) {
+      return
+    }
     let reply : @app.ResourceViewReply = comments.call(
       @app.read_resource_view,
       { workspace: comments.workspace, path: "docs/guide.md", },
@@ -278,7 +281,10 @@ async test "read_resource_view handles all five openspec/ears.yaml lexicon cases
     comments.write(spec_path, spec_text)
     let outside = below(comments.folder, "outside_ears.yaml")
     @fs.write_file(outside, "systems:\n  - Mission Control\n")
-    @fs.symlink(target=outside, comments.at("openspec/ears.yaml"))
+    // Only this case returns when Windows refuses the link; case 5 still runs.
+    if !file_link(outside, comments.at("openspec/ears.yaml")) {
+      return
+    }
     let reply : @app.ResourceViewReply = comments.call(
       @app.read_resource_view,
       { workspace: comments.workspace, path: spec_path, },

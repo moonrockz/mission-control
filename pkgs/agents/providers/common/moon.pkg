@@ -13,6 +13,7 @@ import {
 
 import {
   "moonrockz/expect",
+  "moonrockz/mission-control-agents/providers/testkit",
 } for "test"
 
 // Native and wasm only: CLI provider runners spawn subprocesses and inspect

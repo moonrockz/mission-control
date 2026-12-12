@@ -92,6 +92,44 @@ The command reads its settings from TOML (preferred) or YAML configuration files
 such as `.config/mission-control/config.toml` in a repository, and from the root
 `index.md` of each bundle. See [Configuration](settings/README.mbt.md).
 
+## Record and audit domain terms
+
+```shell
+mission-control dictionary show                        # the terms of the workspace
+mission-control dictionary show "workflow state"       # one term, by a label or by its IRI
+mission-control dictionary add "Stage" --definition "A place where a work item is." --alt "workflow state"
+mission-control dictionary alias Stage "workflow node" # one more non-preferred label
+mission-control dictionary deprecate "Spec Delta" --replaced-by "Requirements specification"
+mission-control dictionary audit docs/guides           # the lines that use a label that is not preferred
+mission-control dictionary format                      # write each dictionary file in the canonical form
+mission-control dictionary format --check              # change no file, and name each file that is not in that form
+```
+
+The `dictionary` commands read and write the Turtle files of
+`.mission-control/dictionary` in the workspace root. The workspace root is the
+working directory, or the folder of `--root FOLDER`. The commands do not search
+the folders above it. They start no server and connect to no server, and they
+run on Linux, macOS and Windows.
+
+| Command | What it does |
+| --- | --- |
+| `show [TERM]` | Lists the terms, or shows each term that `TERM` matches with its labels, its definition, its source and its Turtle text. `--intrinsic` adds the built-in terms. |
+| `add LABEL --definition TEXT` | Adds a concept to `local.ttl`, or to the file of `--file PATH`. `--alt LABEL` adds a non-preferred label, and `--iri IRI` gives the IRI. With `--root`, it makes the dictionary folder of a new workspace. |
+| `alias TERM LABEL` | Adds a non-preferred label to a term. |
+| `deprecate TERM` | Marks a term as deprecated. `--replaced-by OTHER` names its replacement. |
+| `audit PATH...` | Reads each Markdown file of the paths and reports each line with a non-preferred label or the label of a deprecated term. A relative path is from the workspace root. |
+| `format [FILE...]` | Writes the files in the canonical form, without their comments. `--check` changes no file. |
+
+| Exit code | The `dictionary` commands |
+| --- | --- |
+| 0 | The command did its work, and an audit that read one or more files has no finding. |
+| 1 | An audit has a finding or read no Markdown file, `format --check` named a file, a dictionary file has a problem, or the command refused a change. |
+| 2 | A usage error, which includes a path that does not exist or is outside the workspace root, and a workspace root with no dictionary folder. |
+
+See [Record and audit domain terms](../../docs/guides/domain-terms.md).
+
+## Exit codes and systems
+
 The command exits with 0 for success, 1 for a failure and 2 for a usage error,
 such as an unknown command. `--help` after any command prints its options.
 

@@ -210,9 +210,9 @@ pub impl @core.VcsBackend for GitBackend with fn id(_) {
 ///|
 pub impl @core.VcsBackend for GitBackend with fn locate(_, folder) {
   let platform = folder.platform()
-  let rev_parse : @core.ToolCall = {
-    program: @core.ToolName::git(),
-    args: [
+  let rev_parse = @core.ToolCall(
+    program=@core.ToolName::git(),
+    args=[
       "-C",
       folder.to_string(),
       "rev-parse",
@@ -220,8 +220,8 @@ pub impl @core.VcsBackend for GitBackend with fn locate(_, folder) {
       "--git-common-dir",
       "--is-bare-repository",
     ],
-    cwd: folder,
-  }
+    cwd=folder,
+  )
   @core.Inquiry::Run(rev_parse, answer => {
     match answer {
       Exited(code=0, stdout~, ..) => {
@@ -233,17 +233,17 @@ pub impl @core.VcsBackend for GitBackend with fn locate(_, folder) {
         match lines[1] {
           "true" => Done(Some(BareStore(backend=@app.BackendId::git(), store~)))
           "false" => {
-            let toplevel_call : @core.ToolCall = {
-              program: @core.ToolName::git(),
-              args: [
+            let toplevel_call = @core.ToolCall(
+              program=@core.ToolName::git(),
+              args=[
                 "-C",
                 folder.to_string(),
                 "rev-parse",
                 "--path-format=absolute",
                 "--show-toplevel",
               ],
-              cwd: folder,
-            }
+              cwd=folder,
+            )
             Run(toplevel_call, top_answer => {
               match top_answer {
                 Exited(code=0, stdout=top_out, ..) => {
@@ -272,16 +272,25 @@ pub impl @core.VcsBackend for GitBackend with fn locate(_, folder) {
 
 ///|
 pub impl @core.VcsBackend for GitBackend with fn observe(_, store) {
-  let call : @core.ToolCall = {
-    program: @core.ToolName::git(),
-    args: ["-C", store.to_string(), "worktree", "list", "--porcelain", "-z"],
-    cwd: store,
-  }
+  let call = @core.ToolCall(
+    program=@core.ToolName::git(),
+    args=["-C", store.to_string(), "worktree", "list", "--porcelain", "-z"],
+    cwd=store,
+  )
   @core.Inquiry::Run(call, answer => {
     match answer {
       NotInstalled => Done(NoAnswer(ToolMissing))
       TimedOut => Done(NoAnswer(TimedOut))
       Failed(msg) => Done(NoAnswer(Failed(msg)))
+      ExitedBytes(code~, stderr~, ..) => {
+        let detail = trim_ascii_whitespace(stderr)
+        let msg = if detail.is_empty() {
+          "git worktree list exited with code \{code}"
+        } else {
+          detail
+        }
+        Done(NoAnswer(Failed(msg)))
+      }
       Exited(code~, stdout~, stderr~) =>
         if code != 0 {
           let detail = trim_ascii_whitespace(stderr)
@@ -403,17 +412,17 @@ pub impl @core.MetadataDeriver for GitMetadataDeriver with fn infer(_, located) 
   match store {
     None => Done(@core.DerivedMetadata::empty())
     Some(store_path) => {
-      let call : @core.ToolCall = {
-        program: @core.ToolName::git(),
-        args: [
+      let call = @core.ToolCall(
+        program=@core.ToolName::git(),
+        args=[
           "-C",
           store_path.to_string(),
           "config",
           "--get",
           "remote.origin.url",
         ],
-        cwd: store_path,
-      }
+        cwd=store_path,
+      )
       Run(call, answer => {
         match answer {
           Exited(code=0, stdout~, ..) =>

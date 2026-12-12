@@ -1,0 +1,4 @@
+# The build context is the root of the repository. The image needs only these two files.
+*
+!.config/mise/config.toml
+!scripts/ci-local.mbtx

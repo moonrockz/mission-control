@@ -4,12 +4,15 @@
 
 ///|
 /// Renders a BPMN swimlane border and header label.
-pub fn workflow_svg_lane(label : String) -> ReadOnlyArray[@svg.Svg] {
+pub fn workflow_svg_lane(
+  label : String,
+  width~ : Int32 = 936,
+) -> ReadOnlyArray[@svg.Svg] {
   [
     @svg.rect(
       x=12,
       y=12,
-      width=936,
+      width~,
       height=216,
       rx=10,
       fill="none",

@@ -1104,6 +1104,245 @@ async fn run_factory_converge_smoke(
 }
 
 ///|
+/// Failure of the `port` smoke check.
+suberror PortSmokeError {
+  PortSmokeFailed(String)
+}
+
+///|
+fn PortSmokeError::message(self : PortSmokeError) -> String {
+  match self {
+    PortSmokeFailed(msg) => msg
+  }
+}
+
+///|
+/// Validate the single-line JSON output of `port check --compare ... --json`
+/// when `expected_capability` drifted with `expected_change`.
+fn validate_port_drift_json(
+  stdout : String,
+  expected_version : String,
+  expected_capability : String,
+  expected_change : String,
+) -> Unit raise PortSmokeError {
+  let line = stdout.trim_end(chars="\r\n").to_owned()
+  if line.is_empty() {
+    raise PortSmokeFailed("expected JSON output, got empty stdout")
+  }
+  if line.contains("\n") || line.contains("\r") {
+    raise PortSmokeFailed("expected single-line JSON output, got multiple lines")
+  }
+  let json = @json.parse(line) catch {
+    error => raise PortSmokeFailed("malformed JSON: \{error}")
+  }
+  guard json
+    is {
+      "tool": String(tool),
+      "version": String(version),
+      "command": String(command),
+      "ok": False,
+      "drift": [
+        {
+          "capability": String(cap),
+          "change": String(change),
+          ..
+        },
+      ],
+      "problems": [
+        {
+          "code": String(code),
+          "capability": String(prob_cap),
+          ..
+        },
+      ],
+      ..
+    } else {
+    raise PortSmokeFailed("unexpected port drift JSON shape: \{line}")
+  }
+  if tool != "mission-control-tools" ||
+    version != expected_version ||
+    command != "port check" {
+    raise PortSmokeFailed("unexpected port JSON metadata: \{line}")
+  }
+  if cap != expected_capability ||
+    change != expected_change ||
+    code != "source-drift" ||
+    prob_cap != expected_capability {
+    raise PortSmokeFailed("unexpected port drift JSON payload: \{line}")
+  }
+}
+
+///|
+async fn port_smoke_git(
+  args : Array[String],
+  env : Map[String, String],
+) -> String raise PortSmokeError {
+  let (code, stdout, stderr) = collect_command("git", args, env) catch {
+    e => raise PortSmokeFailed("git \{args.join(" ")}: \{e}")
+  }
+  if code != 0 {
+    raise PortSmokeFailed(
+      "git \{args.join(" ")} exited with \{code}: \{stderr.trim()}",
+    )
+  }
+  stdout
+}
+
+///|
+/// Run the real-binary `port` smoke round-trip in temporary source and target
+/// Git repositories with isolated Git settings and no `moon`/`moonx` on `PATH`.
+async fn run_port_smoke(
+  abs_binary : String,
+  expected_version : String,
+  tmp : String,
+  bare_env : Map[String, String],
+) -> Unit raise PortSmokeError {
+  let src = "\{tmp}/port-source"
+  let dst = "\{tmp}/port-target"
+  ignore(port_smoke_git(["init", "-b", "main", src], bare_env))
+  ignore(port_smoke_git(["-C", src, "config", "user.name", "Smoke Test"], bare_env))
+  ignore(
+    port_smoke_git(["-C", src, "config", "user.email", "smoke@example.org"], bare_env),
+  )
+  for
+    spec in [
+      ("event-primitives", "# Event Primitives\n"),
+      ("testing-kits", "# Testing Kits\n"),
+    ] {
+    let dir = "\{src}/openspec/specs/\{spec.0}"
+    @fs.mkdir(dir, recursive=true) catch {
+      e => raise PortSmokeFailed("mkdir \{dir}: \{e}")
+    }
+    @fs.write_file("\{dir}/spec.md", spec.1) catch {
+      e => raise PortSmokeFailed("write \{dir}/spec.md: \{e}")
+    }
+  }
+  ignore(port_smoke_git(["-C", src, "add", "openspec"], bare_env))
+  ignore(port_smoke_git(["-C", src, "commit", "-m", "docs: add specs"], bare_env))
+  let pin = port_smoke_git(["-C", src, "rev-parse", "HEAD"], bare_env)
+    .trim()
+    .to_owned()
+
+  ignore(port_smoke_git(["init", "-b", "main", dst], bare_env))
+  @fs.mkdir("\{dst}/openspec/specs/event-primitives", recursive=true) catch {
+    e => raise PortSmokeFailed("mkdir target spec: \{e}")
+  }
+  @fs.write_file(
+    "\{dst}/openspec/specs/event-primitives/spec.md",
+    "# Event Primitives (target)\n",
+  ) catch {
+    e => raise PortSmokeFailed("write target spec: \{e}")
+  }
+  let full_manifest = "format: 1\nsource:\n  repository: https://github.com/example/source\n  tag: v0.5.0\n  commit: \{pin}\ncapabilities:\n  - source: event-primitives\n    target: event-primitives\n    status: ported\n  - source: testing-kits\n    status: not-started\n"
+  @fs.write_file("\{dst}/openspec/port.yaml", full_manifest) catch {
+    e => raise PortSmokeFailed("write port.yaml: \{e}")
+  }
+
+  // 1. Offline `port status` passes
+  let (st_code, st_out, st_err) = collect_command(
+    abs_binary,
+    ["port", "status", "--repo", dst],
+    bare_env,
+  ) catch {
+    e => raise PortSmokeFailed("port status failed: \{e}")
+  }
+  if st_code != 0 ||
+    !st_err.trim().is_empty() ||
+    !st_out.contains("total: 2") ||
+    !st_out.contains("ported: 1") {
+    raise PortSmokeFailed(
+      "unexpected port status result (\{st_code}): stdout=\{st_out} stderr=\{st_err}",
+    )
+  }
+
+  // 2. `port check --source` passes at pinned commit
+  let (ok_code, ok_out, ok_err) = collect_command(
+    abs_binary,
+    ["port", "check", "--source", src, "--repo", dst],
+    bare_env,
+  ) catch {
+    e => raise PortSmokeFailed("port check pass failed: \{e}")
+  }
+  if ok_code != 0 || !ok_err.trim().is_empty() || !ok_out.contains("total: 2") {
+    raise PortSmokeFailed(
+      "unexpected port check pass result (\{ok_code}): stdout=\{ok_out} stderr=\{ok_err}",
+    )
+  }
+
+  // 3. Omitting a capability fails naming the unmapped capability
+  let partial_manifest = "format: 1\nsource:\n  repository: https://github.com/example/source\n  commit: \{pin}\ncapabilities:\n  - source: event-primitives\n    target: event-primitives\n    status: ported\n"
+  @fs.write_file("\{dst}/openspec/port.yaml", partial_manifest) catch {
+    e => raise PortSmokeFailed("write partial port.yaml: \{e}")
+  }
+  let (unmap_code, _, unmap_err) = collect_command(
+    abs_binary,
+    ["port", "check", "--source", src, "--repo", dst],
+    bare_env,
+  ) catch {
+    e => raise PortSmokeFailed("port check unmapped failed: \{e}")
+  }
+  if unmap_code != 1 || !unmap_err.contains("testing-kits") {
+    raise PortSmokeFailed(
+      "expected unmapped failure naming testing-kits, got (\{unmap_code}): \{unmap_err}",
+    )
+  }
+
+  // 4. Restore full manifest, edit source spec on main, verify drift in text and --json
+  @fs.write_file("\{dst}/openspec/port.yaml", full_manifest) catch {
+    e => raise PortSmokeFailed("restore port.yaml: \{e}")
+  }
+  @fs.write_file(
+    "\{src}/openspec/specs/event-primitives/spec.md",
+    "# Event Primitives v2\n",
+  ) catch {
+    e => raise PortSmokeFailed("update source spec: \{e}")
+  }
+  ignore(
+    port_smoke_git(
+      ["-C", src, "add", "openspec/specs/event-primitives/spec.md"],
+      bare_env,
+    ),
+  )
+  ignore(
+    port_smoke_git(["-C", src, "commit", "-m", "docs: update spec"], bare_env),
+  )
+
+  let (drift_code, drift_out, drift_err) = collect_command(
+    abs_binary,
+    ["port", "check", "--source", src, "--compare", "main", "--repo", dst],
+    bare_env,
+  ) catch {
+    e => raise PortSmokeFailed("port check drift text failed: \{e}")
+  }
+  if drift_code != 1 ||
+    !drift_err.contains("event-primitives") ||
+    !drift_out.contains("event-primitives: modified") {
+    raise PortSmokeFailed(
+      "expected drift text naming event-primitives, got (\{drift_code}): stdout=\{drift_out} stderr=\{drift_err}",
+    )
+  }
+
+  let (drift_json_code, drift_json_out, drift_json_err) = collect_command(
+    abs_binary,
+    [
+      "port", "check", "--source", src, "--compare", "main", "--repo", dst, "--json",
+    ],
+    bare_env,
+  ) catch {
+    e => raise PortSmokeFailed("port check drift json failed: \{e}")
+  }
+  if drift_json_code != 1 || !drift_json_err.trim().is_empty() {
+    raise PortSmokeFailed(
+      "expected drift json exit 1 with empty stderr, got (\{drift_json_code}): \{drift_json_err}",
+    )
+  }
+  validate_port_drift_json(
+    drift_json_out, expected_version, "event-primitives", "modified",
+  )
+  println("✅ port smoke check passed")
+}
+
+///|
 async fn main {
   let command = match parse_smoke_args(@env.args()[1:]) {
     Some(cmd) => cmd
@@ -1240,10 +1479,42 @@ async fn main {
         args in [
           ["openspec", "install", "--schema", "moonrockz-design", consumer],
           ["openspec", "check", "--bundle", consumer],
-          ["factory", "install", "--agents", "all", "--repo", consumer],
+          [
+            "factory", "install", "--agents", "all", "--profile", "scala3-sbt-kyo",
+            "--repo", consumer,
+          ],
           ["factory", "check", "--bundle", "--repo", consumer],
         ] {
         println(must_run(abs_binary, args, bare_env).trim())
+      }
+      for
+        rel in [
+          ".agents/factory/profile.md",
+          ".agents/factory/SOFTWARE_FACTORY.template.md",
+          ".agents/skills/domain-language/SKILL.md",
+          ".claude/skills/domain-language/SKILL.md",
+        ] {
+        if !@fs.exists("\{consumer}/\{rel}") {
+          eprintln(
+            "Expected \{rel} after factory install --agents all --profile scala3-sbt-kyo",
+          )
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+      for
+        args in [
+          ["factory", "install", "--profile", "custom", "--repo", consumer],
+          ["factory", "check", "--bundle", "--repo", consumer],
+        ] {
+        println(must_run(abs_binary, args, bare_env).trim())
+      }
+      if @fs.exists("\{consumer}/.agents/factory/profile.md") {
+        eprintln(
+          "Expected .agents/factory/profile.md to be retired after switching to --profile custom",
+        )
+        ExitCode::Failure.exit()
+        return
       }
       let consumer_subset = "\{tmp}/consumer-claude-codex"
       ignore(must_run("git", ["init", "-b", "main", consumer_subset], bare_env))
@@ -1251,19 +1522,24 @@ async fn main {
         must_run(
           abs_binary,
           [
-            "factory", "install", "--agents", "claude,codex", "--repo", consumer_subset,
+            "factory", "install", "--agents", "claude,codex", "--profile", "scala3-sbt-kyo",
+            "--repo", consumer_subset,
           ],
           bare_env,
         ).trim(),
       )
       for
         rel in [
+          ".agents/factory/profile.md",
+          ".agents/factory/SOFTWARE_FACTORY.template.md",
           ".agents/skills/mission-control/SKILL.md",
           ".claude/skills/mission-control/SKILL.md",
+          ".agents/skills/domain-language/SKILL.md",
+          ".claude/skills/domain-language/SKILL.md",
         ] {
         if !@fs.exists("\{consumer_subset}/\{rel}") {
           eprintln(
-            "Expected \{rel} after factory install --agents claude,codex",
+            "Expected \{rel} after factory install --agents claude,codex --profile scala3-sbt-kyo",
           )
           ExitCode::Failure.exit()
           return
@@ -1271,7 +1547,7 @@ async fn main {
       }
       if @fs.exists("\{consumer_subset}/.cursor/skills/mission-control/SKILL.md") {
         eprintln(
-          "Unexpected .cursor wrapper after factory install --agents claude,codex",
+          "Unexpected .cursor wrapper after factory install --agents claude,codex --profile scala3-sbt-kyo",
         )
         ExitCode::Failure.exit()
         return
@@ -1392,6 +1668,15 @@ async fn main {
       run_factory_converge_smoke(
         abs_binary, expected_version, tmp, env, platform,
       ) catch {
+        error => {
+          eprintln("❌ \{error.message()}")
+          ExitCode::Failure.exit()
+          return
+        }
+      }
+
+      // 5. Real-binary port parity round-trip with isolated Git env and no MoonBit on PATH
+      run_port_smoke(abs_binary, expected_version, tmp, bare_env) catch {
         error => {
           eprintln("❌ \{error.message()}")
           ExitCode::Failure.exit()
@@ -1882,4 +2167,34 @@ test "path_without_moon removes the MoonBit directories and keeps the order" {
     ),
     "C:\\Windows;C:\\Program Files\\Git\\cmd",
   )
+}
+
+///|
+fn check_port_drift_json_ok(
+  stdout : String,
+  version : String,
+  cap : String,
+  change : String,
+) -> Bool {
+  try {
+    validate_port_drift_json(stdout, version, cap, change)
+    true
+  } catch {
+    _ => false
+  }
+}
+
+///|
+test "validate_port_drift_json accepts valid single-line drift JSON and rejects mismatches" {
+  let valid = "{\"tool\":\"mission-control-tools\",\"version\":\"0.4.0\",\"command\":\"port check\",\"repository\":\"/repo\",\"manifest\":\"openspec/port.yaml\",\"ok\":false,\"source\":{\"repository\":\"https://example.com/r\",\"tag\":null,\"commit\":\"1b9a565a75929469951b1a0e41ad7e5273023b37\"},\"compare\":{\"ref\":\"main\",\"commit\":\"2222222222222222222222222222222222222222\",\"equals_pin\":false},\"counts\":{\"total\":1,\"ported\":1,\"partial\":0,\"in_progress\":0,\"not_started\":0,\"out_of_scope\":0},\"capabilities\":[],\"drift\":[{\"capability\":\"event-primitives\",\"change\":\"modified\"}],\"problems\":[{\"code\":\"source-drift\",\"capability\":\"event-primitives\",\"message\":\"source drift\"}]}\n"
+  assert_true(
+    check_port_drift_json_ok(valid, "0.4.0", "event-primitives", "modified"),
+  )
+  assert_false(
+    check_port_drift_json_ok(valid, "0.9.9", "event-primitives", "modified"),
+  )
+  assert_false(
+    check_port_drift_json_ok(valid, "0.4.0", "other-cap", "modified"),
+  )
+  assert_false(check_port_drift_json_ok("{bad", "0.4.0", "event-primitives", "modified"))
 }

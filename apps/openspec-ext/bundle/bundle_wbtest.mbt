@@ -639,3 +639,144 @@ test "a lock with an unknown top-level field is unsupported across all layouts w
     )
   }
 }
+
+///|
+fn profile_layout(required_at_same_version~ : Bool = true) -> LockLayout {
+  factory_layout([
+    SelectionRule("agents", ["claude", "codex"]),
+    SelectionRule::single(
+      "profile",
+      ["moonbit", "scala3-sbt-kyo", "custom"],
+      required_at_same_version~,
+    ),
+  ])
+}
+
+///|
+test "single-valued selection rules enforce LockTarget cardinality and same-version presence" {
+  let layout = profile_layout()
+  let bundle = example_bundle(false)
+  // Valid single profile passes.
+  let valid = Selection([("agents", ["claude"]), ("profile", ["moonbit"])])
+  let _ = LockTarget(layout, bundle, valid)
+  // Missing, empty, or multi-valued profile is rejected.
+  for
+    bad in [
+      agents(["claude"]),
+      Selection([("agents", ["claude"]), ("profile", [])]),
+      Selection([("agents", ["claude"]), ("profile", ["moonbit", "custom"])]),
+    ] {
+    let rejected = try {
+      let _ = LockTarget(layout, bundle, bad)
+      false
+    } catch {
+      InvalidTargetSelection => true
+      _ => false
+    }
+    assert_true(rejected)
+  }
+  // Unknown single value reports UnknownTargetChoice.
+  let unknown = try {
+    let _ = LockTarget(
+      layout,
+      bundle,
+      Selection([("agents", ["claude"]), ("profile", ["rust-cargo"])]),
+    )
+    false
+  } catch {
+    UnknownTargetChoice(Value(key="profile", value="rust-cargo")) => true
+    _ => false
+  }
+  assert_true(unknown)
+  // Optional single rule allows omission, but still rejects empty or two values when present.
+  let optional = profile_layout(required_at_same_version=false)
+  let _ = LockTarget(optional, bundle, agents(["claude"]))
+  for
+    bad in [
+      Selection([("agents", ["claude"]), ("profile", [])]),
+      Selection([("agents", ["claude"]), ("profile", ["moonbit", "custom"])]),
+    ] {
+    let rejected = try {
+      let _ = LockTarget(optional, bundle, bad)
+      false
+    } catch {
+      InvalidTargetSelection => true
+      _ => false
+    }
+    assert_true(rejected)
+  }
+}
+
+///|
+test "a single-valued rule keeps 0.3.0 locks backward-compatible and rejects malformed same-version locks with zero reads" {
+  let layout_030 = example_layout()
+  let layout_040 = profile_layout()
+  let tool_030 = test_tool("0.3.0")
+  let tool_040 = test_tool("0.4.0")
+  let disk : Map[String, Bytes] = {
+    ".agents/skills/example/SKILL.md": b"skill\n",
+  }
+  // 0.3.0 lock without profile: snapshot passes, cross-version bundle reports only ToolVersion.
+  let lock_030 = lock_text(example_target(false, ["codex"]), tool_030)
+  let snap_problems = check(
+    layout=layout_040,
+    bundle=_ => try! example_bundle(false),
+    expected=Factory,
+    lock=Some(lock_030),
+    file=p => disk.get(p.text()),
+    level=SnapshotLevel,
+  )
+  assert_eq(snap_problems.length(), 0)
+  let cross_problems = check(
+    layout=layout_040,
+    bundle=_ => try! example_bundle(false),
+    expected=Factory,
+    lock=Some(lock_030),
+    file=p => disk.get(p.text()),
+    level=BundleLevel(tool_040),
+  )
+  assert_eq(cross_problems.map(p => p.code()), ["tool-version"])
+  // Same-version 0.4.0 locks that omit profile, set [], or set two profiles report
+  // UnsupportedLock and perform zero file reads.
+  let same_ver_no_profile = lock_text(
+    LockTarget(layout_030, example_bundle(false), agents(["codex"])),
+    tool_040,
+  )
+  let valid_040 = lock_text(
+    LockTarget(
+      layout_040,
+      example_bundle(false),
+      Selection([("agents", ["codex"]), ("profile", ["moonbit"])]),
+    ),
+    tool_040,
+  )
+  let empty_profile = valid_040.replace(old="\"moonbit\"", new="")
+  let two_profiles = valid_040.replace(
+    old="\"moonbit\"",
+    new="\"moonbit\", \"custom\"",
+  )
+  for bad_lock in [same_ver_no_profile, empty_profile, two_profiles] {
+    let reads = []
+    let problems = check(
+      layout=layout_040,
+      bundle=_ => try! example_bundle(false),
+      expected=Factory,
+      lock=Some(bad_lock),
+      file=p => {
+        reads.push(p.text())
+        disk.get(p.text())
+      },
+      level=BundleLevel(tool_040),
+    )
+    assert_eq(problems.map(p => p.code()), ["unsupported-lock"], msg=bad_lock)
+    assert_eq(reads.length(), 0, msg=bad_lock)
+    let planned_reads = check_reads(
+      layout=layout_040,
+      bundle=_ => try! example_bundle(false),
+      expected=Factory,
+      lock=Some(bad_lock),
+      level=BundleLevel(tool_040),
+    )
+    assert_eq(planned_reads.length(), 0, msg=bad_lock)
+  }
+}

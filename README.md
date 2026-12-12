@@ -125,7 +125,7 @@ Then install the git hooks, which [lefthook](https://lefthook.dev/) manages from
 mise run hooks:install
 ```
 
-The pre-commit hook checks formatting and runs `moon check`. The pre-push hook runs lint, validate and test.
+The pre-commit hook checks formatting and runs `moon check`. The pre-push hook runs `mise run ci:local -- --level wave`: lint, validate and test.
 
 ## Tasks
 

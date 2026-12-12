@@ -1,0 +1,141 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/dictionary.write/0.1.json",
+  "title": "dictionary.write record, version 0.1",
+  "description": "What the command dictionary add, alias, deprecate or format did to one dictionary file. The object under the key \"dictionary.write\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "file",
+    "changed",
+    "change"
+  ],
+  "properties": {
+    "file": {
+      "description": "The path of the dictionary file from the workspace root, with / between the names.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "changed": {
+      "description": "False when the command did not write the file.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "change": {
+      "description": "The change in wrapper union form: an object with the name of the case as its one key.",
+      "x-since": "0.1.0",
+      "oneOf": [
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Add"
+          ],
+          "properties": {
+            "Add": {
+              "type": "object",
+              "required": [
+                "iri",
+                "label"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "iri": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Alias"
+          ],
+          "properties": {
+            "Alias": {
+              "type": "object",
+              "required": [
+                "iri",
+                "label",
+                "alt_label"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "iri": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "alt_label": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Deprecate"
+          ],
+          "properties": {
+            "Deprecate": {
+              "type": "object",
+              "required": [
+                "iri",
+                "label"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "iri": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "replaced_by": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Format"
+          ],
+          "properties": {
+            "Format": {
+              "type": "object",
+              "required": [
+                "canonical"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "canonical": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

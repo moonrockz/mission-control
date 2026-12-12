@@ -69,7 +69,7 @@ The server SHALL make the view with the structure provider, metadata facts, buil
 The server SHALL make each resource view with one pure function that takes the text of a document and a prepared context: the subject, the provider registry, the classifiers with their origins, the project lexicon and the facts of the caller. The pure function SHALL read no file. The server SHALL call that function for `read_resource_view`, and for each other operation of the server that needs the view of a text that the operation already has.
 
 #### Scenario: Function without a workspace folder
-- **WHEN** a test gives the function the text of a spec delta and a context without a project lexicon, and no workspace folder exists
+- **WHEN** a test gives the function the text of a requirements specification and a context without a project lexicon, and no workspace folder exists
 - **THEN** the function gives the view of that text, with the fingerprint of that text
 
 #### Scenario: Same text and same context
@@ -159,7 +159,7 @@ WHILE a user views a workspace document in the Structured mode of Review or of t
 WHILE the UI shows requirement cards for a document, the UI SHALL draw the lines of each requirement card in no section card. The UI SHALL show a section card for a section of level 2 that has requirement cards only when the section has a line with text, below its heading, that is in no requirement card. The UI SHALL show that section card before the requirement cards of the section.
 
 #### Scenario: Section with only requirements
-- **WHEN** the section `ADDED Requirements` of a spec delta has two requirements and no other text, and a user opens the spec delta in the Structured mode of Review
+- **WHEN** the section `ADDED Requirements` of a proposed requirements specification has two requirements and no other text, and a user opens the document in the Structured mode of Review
 - **THEN** the UI shows two requirement cards and no section card for `ADDED Requirements`
 
 #### Scenario: Text before the first requirement
@@ -186,11 +186,19 @@ The UI SHALL show, on each section card that it makes from a part, one tag for e
 - **THEN** the card of that section has one tag `Step`
 
 ### Requirement: Requirement cards from the structured content
-WHILE a user views a document in the Structured mode of Review, the UI SHALL show one requirement card for each part that has the type `Requirement` and a name among the facts that the built-in origin trusts, with its name and the operation of its delta section. The UI SHALL show in that card one scenario card for each of its parts with the type `Scenario` among those facts, and one row in a scenario card for each part of the type `Clause`, with the keyword and the text that the facts give.
+WHILE a user views a document in the Structured mode of Review, the UI SHALL show one requirement card for each part that has the type `Requirement` and a name among the facts that the built-in origin trusts, with its name and its `requirement-change` fact. The UI SHALL show in that card one scenario card for each of its parts with the type `Scenario` among those facts, and one row in a scenario card for each part of the type `Clause`, with the keyword and the text that the facts give.
 
 #### Scenario: Modified requirement
-- **WHEN** a spec delta has the requirement `Score floor` in the section `MODIFIED Requirements`, with two scenarios
-- **THEN** the UI shows one card with the name `Score floor`, the badge `MODIFIED` and two scenario cards
+- **WHEN** the view of a proposed requirements specification has the fact `requirement-change: modified` with the built-in origin about the part of the requirement `Score floor`, which has two scenarios
+- **THEN** the UI shows one card with the name `Score floor`, the badge `Modified` and two scenario cards
+
+#### Scenario: Requirement without a change
+- **WHEN** the view of a current requirements specification has the requirement `Score floor` and no fact `requirement-change` about its part
+- **THEN** the UI shows one card with the name `Score floor` and no change badge
+
+#### Scenario: Change from a pack of a bundle
+- **WHEN** the view of a document has the fact `requirement-change: removed` about the part of the requirement `Score floor`, with only the origin of the bundle layer of `team-x`
+- **THEN** the card `Score floor` has no change badge
 
 #### Scenario: Clause of a scenario
 - **WHEN** a scenario has the item `- **WHEN** a score is 80 and the floor is 95`, and the view has the fact `keyword: WHEN` about the item and the fact `clause-role: text` about the range of `a score is 80 and the floor is 95`
@@ -205,7 +213,7 @@ WHILE a user views a document in the Structured mode of Review, the UI SHALL sho
 - **THEN** the UI shows no requirement card for `Notes`, and the section card `Notes` has the tag `Requirement`
 
 #### Scenario: Spec delta in the Knowledge Base reader
-- **WHEN** a user opens a spec delta in the Structured mode of the Knowledge Base reader
+- **WHEN** a user opens a proposed requirements specification of an OpenSpec change in the Structured mode of the Knowledge Base reader
 - **THEN** the reader shows section cards and no requirement card, and the card `ADDED Requirements` has the tag `Delta Section`
 
 ### Requirement: EARS highlights from facts
@@ -231,7 +239,7 @@ The UI SHALL show, on each card that it makes from a part, the add-comment contr
 - **THEN** the title of the card `Definition` has a pin that counts 1 thread
 
 #### Scenario: Requirement card has no mark
-- **WHEN** a range thread starts in the text of the requirement `Score floor`, and a user opens the spec delta in the Structured mode of Review
+- **WHEN** a range thread starts in the text of the requirement `Score floor`, and a user opens the requirements specification in the Structured mode of Review
 - **THEN** the requirement card `Score floor` has the add-comment control, no mark and no pin
 
 ### Requirement: Text and view of one fingerprint

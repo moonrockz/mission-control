@@ -1,17 +1,44 @@
-// Core canonical intent domain types: artifacts, requirement deltas, task
-// checklists, monotonic reading packets, workflow items, and diagnostics.
+// Core canonical intent domain types: artifacts, requirements with their
+// changes, task checklists, monotonic reading packets, workflow items, and
+// diagnostics.
+
+///|
+/// Baseline of a requirements specification: `Proposed` when a change
+/// proposes the specification, and `Current` when the specification is
+/// accepted. The word is the baseline vocabulary of ISO/IEC/IEEE 29148.
+#derive(Eq, Debug)
+pub(all) enum SpecificationBaseline {
+  Proposed
+  Current
+}
+
+///|
+pub extend SpecificationBaseline with Eq::{equal, not_equal}
+
+///|
+pub extend SpecificationBaseline with @debug.Debug::{to_repr}
+
+///|
+/// Human-readable label for a `SpecificationBaseline`: `Proposed` or
+/// `Current`.
+pub fn SpecificationBaseline::label(self : SpecificationBaseline) -> String {
+  match self {
+    Proposed => "Proposed"
+    Current => "Current"
+  }
+}
 
 ///|
 /// Role of a document inside a canonical reading packet. Built-in roles cover
 /// standard SDD artifacts while `Custom` keeps the axis open for additional
-/// adapters.
+/// adapters. A requirements specification holds its baseline, because no
+/// other role has one.
 #derive(Eq, Debug)
 pub(all) enum ArtifactRole {
   Proposal
   Design
-  SpecDelta
+  RequirementsSpecification(SpecificationBaseline)
   Tasks
-  MainSpec
   Custom(AdapterId)
 }
 
@@ -22,33 +49,35 @@ pub extend ArtifactRole with Eq::{equal, not_equal}
 pub extend ArtifactRole with @debug.Debug::{to_repr}
 
 ///|
-/// Human-readable label for an `ArtifactRole`.
+/// Human-readable label for an `ArtifactRole`. A requirements specification
+/// has the label `Requirements specification` for each baseline; read the
+/// baseline with `SpecificationBaseline::label`.
 pub fn ArtifactRole::label(self : ArtifactRole) -> String {
   match self {
     Proposal => "Proposal"
     Design => "Design"
-    SpecDelta => "Spec Delta"
+    RequirementsSpecification(_) => "Requirements specification"
     Tasks => "Tasks"
-    MainSpec => "Specification"
     Custom(id) => id.as_str()
   }
 }
 
 ///|
-/// Change operation for a requirement entry in a delta specification.
+/// Change that a document states for one requirement. `Renamed` holds the
+/// earlier title of the requirement, so a rename always has its two titles.
 #derive(Eq, Debug)
-pub(all) enum RequirementDeltaKind {
+pub(all) enum RequirementChange {
   Added
   Modified
   Removed
-  Renamed
+  Renamed(from~ : IntentTitle)
 }
 
 ///|
-pub extend RequirementDeltaKind with Eq::{equal, not_equal}
+pub extend RequirementChange with Eq::{equal, not_equal}
 
 ///|
-pub extend RequirementDeltaKind with @debug.Debug::{to_repr}
+pub extend RequirementChange with @debug.Debug::{to_repr}
 
 ///|
 /// A single Gherkin-style acceptance scenario attached to a requirement.
@@ -96,55 +125,59 @@ pub fn ScenarioEntry::then_text(self : ScenarioEntry) -> String {
 }
 
 ///|
-/// A requirement delta extracted from a specification or delta document.
+/// A requirement of a requirements specification. `change` is the change
+/// that the document states for the requirement, and is absent when the
+/// document states none, as for a requirement of a current specification.
 /// `text` holds arbitrary EARS requirement prose.
 #derive(Eq, Debug)
-pub struct RequirementDelta {
-  priv kind : RequirementDeltaKind
+pub struct Requirement {
+  priv change : RequirementChange?
   priv title : IntentTitle
   priv text : String
   priv scenarios : ReadOnlyArray[ScenarioEntry]
 }
 
 ///|
-pub extend RequirementDelta with Eq::{equal, not_equal}
+pub extend Requirement with Eq::{equal, not_equal}
 
 ///|
-pub extend RequirementDelta with @debug.Debug::{to_repr}
+pub extend Requirement with @debug.Debug::{to_repr}
 
 ///|
-/// Constructs an immutable `RequirementDelta`.
-pub fn RequirementDelta::RequirementDelta(
-  kind~ : RequirementDeltaKind,
+/// Constructs an immutable `Requirement`. Leave out `change` for a
+/// requirement that has no stated change.
+pub fn Requirement::Requirement(
+  change? : RequirementChange,
   title~ : IntentTitle,
   text~ : String,
   scenarios~ : Array[ScenarioEntry] = [],
-) -> RequirementDelta {
-  { kind, title, text, scenarios: ReadOnlyArray::from_array(scenarios), }
+) -> Requirement {
+  { change, title, text, scenarios: ReadOnlyArray::from_array(scenarios), }
 }
 
 ///|
-/// Delta kind (`Added`, `Modified`, `Removed`, or `Renamed`).
-pub fn RequirementDelta::kind(self : RequirementDelta) -> RequirementDeltaKind {
-  self.kind
+/// The stated change (`Added`, `Modified`, `Removed`, or `Renamed`), or
+/// `None` when the document states no change for the requirement.
+pub fn Requirement::change(self : Requirement) -> RequirementChange? {
+  self.change
 }
 
 ///|
 /// Requirement heading title.
-pub fn RequirementDelta::title(self : RequirementDelta) -> IntentTitle {
+pub fn Requirement::title(self : Requirement) -> IntentTitle {
   self.title
 }
 
 ///|
 /// Requirement EARS prose text.
-pub fn RequirementDelta::text(self : RequirementDelta) -> String {
+pub fn Requirement::text(self : Requirement) -> String {
   self.text
 }
 
 ///|
 /// Immutable list of scenarios for this requirement.
-pub fn RequirementDelta::scenarios(
-  self : RequirementDelta,
+pub fn Requirement::scenarios(
+  self : Requirement,
 ) -> ReadOnlyArray[ScenarioEntry] {
   self.scenarios
 }
@@ -259,7 +292,7 @@ pub struct DocumentInput {
   priv path : DocumentPath
   priv summary : String
   priv source_lines : ReadOnlyArray[String]
-  priv requirements : ReadOnlyArray[RequirementDelta]
+  priv requirements : ReadOnlyArray[Requirement]
   priv tasks : ReadOnlyArray[TaskItem]
 }
 
@@ -278,7 +311,7 @@ pub fn DocumentInput::DocumentInput(
   path~ : DocumentPath,
   summary~ : String = "",
   source_lines~ : Array[String] = [],
-  requirements~ : Array[RequirementDelta] = [],
+  requirements~ : Array[Requirement] = [],
   tasks~ : Array[TaskItem] = [],
 ) -> DocumentInput {
   {
@@ -303,7 +336,7 @@ pub struct PacketDocument {
   priv path : DocumentPath
   priv summary : String
   priv source_lines : ReadOnlyArray[String]
-  priv requirements : ReadOnlyArray[RequirementDelta]
+  priv requirements : ReadOnlyArray[Requirement]
   priv tasks : ReadOnlyArray[TaskItem]
 }
 
@@ -314,7 +347,7 @@ pub extend PacketDocument with Eq::{equal, not_equal}
 pub extend PacketDocument with @debug.Debug::{to_repr}
 
 ///|
-/// Constructs a standalone `PacketDocument` (such as a main specification
+/// Constructs a standalone `PacketDocument` (such as a current specification
 /// outside a change reading packet) at step `1`.
 pub fn PacketDocument::standalone(input : DocumentInput) -> PacketDocument {
   {
@@ -368,10 +401,10 @@ pub fn PacketDocument::source_lines(
 }
 
 ///|
-/// Requirement deltas contained in the document.
+/// Requirements contained in the document.
 pub fn PacketDocument::requirements(
   self : PacketDocument,
-) -> ReadOnlyArray[RequirementDelta] {
+) -> ReadOnlyArray[Requirement] {
   self.requirements
 }
 
@@ -636,7 +669,7 @@ pub fn IntentDiagnostic::message(self : IntentDiagnostic) -> String {
 
 ///|
 /// Complete canonical intent projection for a workspace: active/archived work
-/// items, main specification documents, and diagnostics.
+/// items, current requirements specifications, and diagnostics.
 #derive(Eq, Debug)
 pub struct IntentProjection {
   priv items : ReadOnlyArray[IntentItem]
@@ -679,7 +712,7 @@ pub fn IntentProjection::items(
 }
 
 ///|
-/// All standalone main specifications in the workspace.
+/// All standalone current requirements specifications in the workspace.
 pub fn IntentProjection::specs(
   self : IntentProjection,
 ) -> ReadOnlyArray[PacketDocument] {

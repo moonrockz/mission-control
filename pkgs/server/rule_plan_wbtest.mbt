@@ -74,7 +74,7 @@ let wb_decisions_yaml : String =
   #|    description: A requirement has more than three scenarios.
   #|    severity: info
   #|    weight: 0.25
-  #|    select: { type: Spec Delta, part: { type: Requirement } }
+  #|    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }
   #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
   #|tests:
   #|  - fixture: tests/owner
@@ -138,7 +138,7 @@ let wb_team_design_yaml : String =
   #|    description: Checks wording of requirements.
   #|    severity: warn
   #|    replaces: openspec-requirement-no-shall
-  #|    select: { type: Specification }
+  #|    select: { type: Requirements Specification, baseline: current }
   #|    section: Requirements
   #|
 
@@ -206,7 +206,7 @@ async test "Task 4.3 & 4.4: design.md example, Same rules as the score, score ch
         "---\ntype: Decision\ntitle: ADR 1\n---\n# ADR 1\n",
       )
 
-      // OpenSpec tree with a spec delta triggering `requirement-scenario-limit`
+      // OpenSpec tree with a change for `requirement-scenario-limit`
       let os_dir = below(ws_dir, "openspec")
       mkdir_p(os_dir)
       let changes_dir = below(os_dir, "changes")
@@ -1513,6 +1513,9 @@ async test "Symlink existence oracle eliminated across policy, companion Rego, a
       fail("expected InspectRefused for sym_dir/missing.yaml")
     }
     assert_true(r_anc_e.contains("escapes"))
+    assert_false(r_anc_e.contains(ws_dir), msg=r_anc_e)
+    assert_false(r_anc_e.contains(real_ws.to_string()), msg=r_anc_e)
+    assert_false(r_anc_e.contains(outside_dir), msg=r_anc_e)
     assert_eq(r_anc_e, r_anc_m)
 
     // 2. Companion Rego test under escaping symlink_dir/missing MUST return Refused (NOT Absent)!
@@ -1558,6 +1561,9 @@ async test "Symlink existence oracle eliminated across policy, companion Rego, a
     }
     assert_true(f_ae.contains("escapes"))
     assert_true(f_am.contains("escapes"))
+    assert_false(f_ae.contains(ws_dir), msg=f_ae)
+    assert_false(f_ae.contains(real_ws.to_string()), msg=f_ae)
+    assert_false(f_ae.contains(outside_dir), msg=f_ae)
     assert_false(f_am.contains("not found"))
 
     if created_file_links {
@@ -1641,6 +1647,9 @@ async test "Symlink existence oracle eliminated across policy, companion Rego, a
         fail("expected Failed for fixture with dangling escaping entry")
       }
       assert_true(r_em.contains("escapes"))
+      assert_false(r_em.contains(ws_dir), msg=r_em)
+      assert_false(r_em.contains(real_ws.to_string()), msg=r_em)
+      assert_false(r_em.contains(outside_dir), msg=r_em)
       assert_false(r_em.contains("does not exist"))
     }
   })

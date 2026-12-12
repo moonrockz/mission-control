@@ -3,6 +3,53 @@
 The tools CLI has its own version and its own tags (`tools-vX.Y.Z`). A section `## [X.Y.Z] - YYYY-MM-DD`
 with its highlights written releases that version when it reaches main (see `apps/tools/README.md`).
 
+## [Unreleased]
+
+## [0.5.0] - 2026-12-11
+
+Added the `mission-control-tools port` command group (`port help`, `port status`, `port check`) for
+tracking cross-language port campaigns through a committed `openspec/port.yaml` (`format: 1`) manifest.
+
+- `openspec/port.yaml` pins the upstream `source` repository, optional `tag`, and immutable 40- or
+  64-character hex `commit` SHA alongside per-capability parity status (`not-started`, `in-progress`,
+  `ported`, `partial`, `out-of-scope`), optional `target`, `note`, `wave`, and `modules`. Strict YAML
+  string checks reject unquoted non-string scalars such as `tag: 1.0`.
+- `port status` validates `openspec/port.yaml` and verifies non-symlink `openspec/specs/<target>/spec.md`
+  files for `ported` and `partial` entries offline without needing a source checkout.
+- `port check --source <path> [--compare <ref>]` verifies complete source capability coverage at the
+  pinned commit and detects upstream spec drift (`added`, `modified`, `deleted`) against descendant
+  revisions using isolated Git execution (`--no-replace-objects`, stripped local `GIT_*` env vars,
+  deterministic `-c` overrides, and zero network calls).
+- `--json` emits one compact JSON line with fixed key order and canonical problem codes
+  (`missing-target-spec`, `source-drift`, `unknown-source-capability`, `unmapped-source-capability`),
+  printing nothing to stdout on pre-report schema, I/O, symlink, or Git errors.
+- Updated the `mission-control` consumer skill and `apps/tools/README.md` with `port` commands,
+  manifest schema, and a CI dual-checkout drift example.
+
+## [0.4.0] - 2026-12-11
+
+The factory bundle now ships all six software-factory skills (`mission-control`, `test-director`,
+`code-review`, `adversarial-review`, `delivery-manager`, and `domain-language`), selectable language
+profiles via `--profile moonbit|scala3-sbt-kyo|custom`, and a managed `SOFTWARE_FACTORY.template.md`
+skeleton so repositories in any language can install and verify the full factory without MoonBit.
+
+- `factory install` adds `--profile moonbit|scala3-sbt-kyo|custom`, storing `"profile": ["<id>"]` in
+  `.config/factory.lock.json` (backward-compatible with `0.3.0` snapshot and cross-version bundle checks).
+  Fresh installs and first upgrades from `0.3.0` require `--profile` once (while preserving recorded
+  `--agents`); later installs keep both selections automatically.
+- Built-in profiles map all 14 standard command roles, targets, suite invariants, formatting rules, and
+  language review items (`moonbit` for MoonBit/`mise` and `scala3-sbt-kyo` for Scala 3/sbt 2/`kyo-test`/`scalafmt`/Kyo).
+  `--profile custom` omits `.agents/factory/profile.md` (retiring it if switching from a named profile)
+  so consumers can author their own profile using the documented six-section format.
+- `factory install` writes `.agents/factory/SOFTWARE_FACTORY.template.md` as a managed reference skeleton
+  while leaving `SOFTWARE_FACTORY.md` and optional `.agents/factory/local.md` unlocked and consumer-owned.
+- Updated the `mission-control` consumer skill for `--profile`, all six factory skills, `.agents/factory/`
+  paths, `mission-control dictionary` (`>= 0.15.0`), `mission-control run list`, `mission-control doctor`,
+  switching an edited `profile.md` to `--profile custom`, and updated `.gitattributes` lines.
+- Additive `SelectionRule::single` API in `moonrockz/openspec-ext` (`apps/openspec-ext/bundle`) enforces
+  single-value cardinality and same-version presence on `profile` while preserving `0.3.0` lock
+  compatibility.
+
 ## [0.3.0] - 2026-12-10
 
 `openspec install --schema moonrockz-design` installs the Markdown design schema that Mission Control

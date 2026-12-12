@@ -1,8 +1,13 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-cli/command",
   "moonrockz/mission-control-cli/output",
   "moonrockz/mission-control-cli/settings",
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/okf/memory",
+  "moonbitlang/async",
   "moonrockz/moon-lander-config" @config,
   "moonbitlang/core/debug",
   "moonrockz/mission-control-server/core",

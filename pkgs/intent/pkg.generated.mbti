@@ -70,9 +70,8 @@ pub impl Show for AdapterId
 pub(all) enum ArtifactRole {
   Proposal
   Design
-  SpecDelta
+  RequirementsSpecification(SpecificationBaseline)
   Tasks
-  MainSpec
   Custom(AdapterId)
 }
 pub fn ArtifactRole::equal(Self, Self) -> Bool
@@ -84,7 +83,7 @@ pub fn ArtifactRole::to_repr(Self) -> @debug.Repr
 pub struct DocumentInput {
   // private fields
 }
-pub fn DocumentInput::DocumentInput(role~ : ArtifactRole, title~ : IntentTitle, path~ : DocumentPath, summary? : String, source_lines? : Array[String], requirements? : Array[RequirementDelta], tasks? : Array[TaskItem]) -> Self
+pub fn DocumentInput::DocumentInput(role~ : ArtifactRole, title~ : IntentTitle, path~ : DocumentPath, summary? : String, source_lines? : Array[String], requirements? : Array[Requirement], tasks? : Array[TaskItem]) -> Self
 pub fn DocumentInput::equal(Self, Self) -> Bool
 pub fn DocumentInput::not_equal(Self, Self) -> Bool
 pub fn DocumentInput::to_repr(Self) -> @debug.Repr
@@ -245,7 +244,7 @@ pub struct PacketDocument {
 pub fn PacketDocument::equal(Self, Self) -> Bool
 pub fn PacketDocument::not_equal(Self, Self) -> Bool
 pub fn PacketDocument::path(Self) -> DocumentPath
-pub fn PacketDocument::requirements(Self) -> ReadOnlyArray[RequirementDelta]
+pub fn PacketDocument::requirements(Self) -> ReadOnlyArray[Requirement]
 pub fn PacketDocument::role(Self) -> ArtifactRole
 pub fn PacketDocument::source_lines(Self) -> ReadOnlyArray[String]
 pub fn PacketDocument::standalone(DocumentInput) -> Self
@@ -270,28 +269,28 @@ pub fn ReadingPacket::task_progress(Self) -> TaskProgress
 pub fn ReadingPacket::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct RequirementDelta {
+pub struct Requirement {
   // private fields
 }
-pub fn RequirementDelta::RequirementDelta(kind~ : RequirementDeltaKind, title~ : IntentTitle, text~ : String, scenarios? : Array[ScenarioEntry]) -> Self
-pub fn RequirementDelta::equal(Self, Self) -> Bool
-pub fn RequirementDelta::kind(Self) -> RequirementDeltaKind
-pub fn RequirementDelta::not_equal(Self, Self) -> Bool
-pub fn RequirementDelta::scenarios(Self) -> ReadOnlyArray[ScenarioEntry]
-pub fn RequirementDelta::text(Self) -> String
-pub fn RequirementDelta::title(Self) -> IntentTitle
-pub fn RequirementDelta::to_repr(Self) -> @debug.Repr
+pub fn Requirement::Requirement(change? : RequirementChange, title~ : IntentTitle, text~ : String, scenarios? : Array[ScenarioEntry]) -> Self
+pub fn Requirement::change(Self) -> RequirementChange?
+pub fn Requirement::equal(Self, Self) -> Bool
+pub fn Requirement::not_equal(Self, Self) -> Bool
+pub fn Requirement::scenarios(Self) -> ReadOnlyArray[ScenarioEntry]
+pub fn Requirement::text(Self) -> String
+pub fn Requirement::title(Self) -> IntentTitle
+pub fn Requirement::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum RequirementDeltaKind {
+pub(all) enum RequirementChange {
   Added
   Modified
   Removed
-  Renamed
+  Renamed(from~ : IntentTitle)
 }
-pub fn RequirementDeltaKind::equal(Self, Self) -> Bool
-pub fn RequirementDeltaKind::not_equal(Self, Self) -> Bool
-pub fn RequirementDeltaKind::to_repr(Self) -> @debug.Repr
+pub fn RequirementChange::equal(Self, Self) -> Bool
+pub fn RequirementChange::not_equal(Self, Self) -> Bool
+pub fn RequirementChange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ScenarioEntry {
@@ -317,6 +316,16 @@ pub(all) enum SlugRule {
 pub fn SlugRule::equal(Self, Self) -> Bool
 pub fn SlugRule::not_equal(Self, Self) -> Bool
 pub fn SlugRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpecificationBaseline {
+  Proposed
+  Current
+}
+pub fn SpecificationBaseline::equal(Self, Self) -> Bool
+pub fn SpecificationBaseline::label(Self) -> String
+pub fn SpecificationBaseline::not_equal(Self, Self) -> Bool
+pub fn SpecificationBaseline::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct StageId {

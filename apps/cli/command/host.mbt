@@ -39,6 +39,9 @@ pub(all) struct Host {
   /// The host that loads the module of an extension. A form of the program without an engine
   /// has none, and each extension is then unavailable.
   extension_host : &@extension.ExtensionHost?
+  /// The files of a workspace, with the paths of the platform. The dictionary commands read
+  /// and write through them.
+  workspace_files : &WorkspaceFiles
 }
 
 ///|

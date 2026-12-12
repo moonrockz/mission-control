@@ -66,6 +66,17 @@ pub impl Show for ToolName with fn output(self, logger) {
 }
 
 ///|
+/// How a tool call expects its standard output to be returned.
+#derive(Eq, Debug)
+pub(all) enum ToolOutput {
+  /// UTF-8 text decoded lossily into a string (`ToolAnswer::Exited`).
+  Text
+  /// Unmodified raw bytes for byte-framed protocols such as `git cat-file --batch`
+  /// (`ToolAnswer::ExitedBytes`).
+  RawBytes
+}
+
+///|
 /// A command request issued by a pure `Inquiry[T]` decision tree.
 #derive(Eq, Debug)
 pub(all) struct ToolCall {
@@ -73,6 +84,23 @@ pub(all) struct ToolCall {
   program : ToolName
   args : ReadOnlyArray[String]
   cwd : FolderPath
+  /// UTF-8 text written to standard input before closing it (empty for none).
+  stdin : String
+  /// Whether standard output is returned as decoded text or raw bytes.
+  output : ToolOutput
+}
+
+///|
+/// Constructs a `ToolCall` with optional standard input and output mode
+/// (defaults to empty standard input and UTF-8 text output).
+pub fn ToolCall::ToolCall(
+  program~ : ToolName,
+  args~ : ReadOnlyArray[String],
+  cwd~ : FolderPath,
+  stdin~ : String = "",
+  output~ : ToolOutput = Text,
+) -> ToolCall {
+  { program, args, cwd, stdin, output, }
 }
 
 ///|
@@ -80,6 +108,7 @@ pub(all) struct ToolCall {
 #derive(Eq, Debug)
 pub(all) enum ToolAnswer {
   Exited(code~ : Int32, stdout~ : String, stderr~ : String)
+  ExitedBytes(code~ : Int32, stdout~ : Bytes, stderr~ : String)
   NotInstalled
   TimedOut
   Failed(String)
@@ -455,6 +484,12 @@ pub extend ToolName with @debug.Debug::{to_repr}
 
 ///|
 pub extend ToolName with Show::{output}
+
+///|
+pub extend ToolOutput with Eq::{not_equal, equal}
+
+///|
+pub extend ToolOutput with @debug.Debug::{to_repr}
 
 ///|
 pub extend ToolCall with Eq::{not_equal, equal}

@@ -108,6 +108,7 @@ fn plain_host(files : Array[(String, String)]) -> Host {
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: None,
+    workspace_files: MemoryFiles::new(),
   }
 }
 
@@ -257,10 +258,8 @@ async test "on Windows the file of a project is inside the project folder" {
     is Err(reason) else {
     fail("a file next to the project folder is accepted")
   }
-  assert_true(
-    reason.contains("is outside the project folder `C:\\w`"),
-    msg=reason,
-  )
+  assert_true(reason.contains("is outside the project folder"), msg=reason)
+  assert_false(reason.contains("C:\\w"), msg=reason)
 }
 
 ///|

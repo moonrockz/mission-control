@@ -565,7 +565,7 @@ priv struct FrozenWorkspaceEvalSnapshot {
   overlay_bundles : ReadOnlyArray[@core.OverlayBundleSnapshot]
   intent : @app.WorkspaceIntent
   dict : @app.WorkspaceDictionary
-  workflow : @app.WireWorkflowConfig
+  workflow : @core.WorkspaceWorkflow
   rule_plan_limits : @core.RulePlanLimits
 }
 
@@ -834,7 +834,7 @@ async fn App::freeze_workspace_eval_snapshot(
     self.machine,
   )
   let dict = self.read_dictionary_for_folder(ws_id, ws_folder, intent)
-  let (workflow, _) = read_workspace_workflow_config(paths, listings)
+  let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
   let loaded = loaded_base.with_dictionary(dictionary)
   let overlay_bundles : Array[@core.OverlayBundleSnapshot] = []
@@ -884,7 +884,7 @@ async fn App::read_dictionary_for_folder(
       self.source_adapters,
       self.mount_providers,
       cfg.mounts,
-      cfg.problems,
+      cfg.source_problems(),
       plan=cfg.plan,
     ),
     self.machine,

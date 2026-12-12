@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/dictionary.problem/0.1.json",
+  "title": "dictionary.problem record, version 0.1",
+  "description": "A problem of the load of the Data Dictionary, or of the walk of an audit, such as a file with a syntax error or an entry that links out of the workspace root. The command continues after it. The object under the key \"dictionary.problem\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "message"
+  ],
+  "properties": {
+    "message": {
+      "description": "Text for people. It names the file.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

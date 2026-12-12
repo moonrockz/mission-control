@@ -39,6 +39,7 @@ test "the help aliases parse as the help rows of their level" {
     assert_true(parse([word]) is Help)
     assert_true(parse(["openspec", word]) is Help)
     assert_true(parse(["factory", word]) is FactoryHelp)
+    assert_true(parse(["port", word]) is PortHelp)
   }
 }
 
@@ -64,7 +65,9 @@ test "factory help has the bundle section and the ledger section" {
   assert_true(outcome.exit_code is Success)
   let text = outcome.stdout[0]
   assert_true(
-    text.contains("Factory bundle:\n  install [--agents LIST] [--repo PATH]"),
+    text.contains(
+      "Factory bundle:\n  install [--agents LIST] [--profile PROFILE] [--repo PATH]",
+    ),
   )
   assert_true(text.contains("Factory ledger:\n  open CHANGE"))
 }

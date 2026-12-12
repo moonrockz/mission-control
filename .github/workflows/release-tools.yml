@@ -1,22 +1,13 @@
-# Release the tools CLI (apps/tools): plan, validate, build-windows, build, smoke, release.
+# Release the tools CLI (apps/tools): plan, validate, build-windows, build, smoke-{linux,macos,windows},
+# release-tools-ok, release.
 #
 # The tools CLI has its own version (apps/tools/moon.mod), its own tags (tools-vX.Y.Z) and its own
 # changelog (apps/tools/CHANGELOG.md). The main Release workflow (release.yml) does not build it, and its
 # tag filter 'v*' does not match a tools-v tag.
 #
-# The flow:
-#   plan           decides if this run releases. It writes release, dry_run, version and tag.
-#   validate       runs lint, the tools tests and the version check of the tools family.
-#   build-windows  builds the windows-x64 executable natively. A cross-built Windows binary reads its
-#                  arguments wrongly.
-#   build          builds the other four with zig, packs dist-tools/ and attests the seven assets.
-#   smoke          verifies each binary on its OS, and checks the Markdown schema on Linux.
-#   release        creates the GitHub release tools-vX.Y.Z from the dist-tools artifact. It is never
-#                  marked as the latest release, so releases/latest stays on the main CLI.
-#
-# This workflow has no pull_request or merge_group trigger. A manual run with dry_run runs plan, validate,
-# build-windows, build (with the attestations) and smoke, and never creates a tag or a release.
-# Re-run failed jobs after a transient failure: release uploads only the assets that are missing.
+# `smoke-macos` tests both `darwin-arm64` (native) and `darwin-x64` (Rosetta 2) on one `macos-latest` runner.
+# `release-tools-ok` (`if: always()`) checks every smoke result against `plan` skip outputs so an admin
+# `workflow_dispatch` smoke override reaches `release` while any failure or cancellation stops publication.
 
 name: Release tools
 
@@ -30,6 +21,14 @@ on:
     inputs:
       dry_run:
         description: Plan, validate, build, attest and smoke check, but do not create a tag or a release
+        type: boolean
+        default: false
+      skip_macos_smoke:
+        description: Admin-only guard — skip macOS smoke verification
+        type: boolean
+        default: false
+      skip_windows_smoke:
+        description: Admin-only guard — skip Windows smoke verification (Windows build still runs)
         type: boolean
         default: false
 
@@ -53,6 +52,8 @@ jobs:
       dry_run: ${{ steps.plan.outputs.dry_run }}
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
+      skip-macos-smoke: ${{ steps.plan.outputs.skip-macos-smoke }}
+      skip-windows-smoke: ${{ steps.plan.outputs.skip-windows-smoke }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -69,6 +70,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          SKIP_MACOS_SMOKE: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
+          SKIP_WINDOWS_SMOKE: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
         run: mise run release:tools-plan
 
   validate:
@@ -97,15 +100,19 @@ jobs:
           moon test --target wasm --deny-warn \
             apps/tools apps/tools/commands apps/tools/factory_bundle \
             apps/tools/converge apps/tools/converge/git \
+            apps/tools/git_env apps/tools/port apps/tools/port/git \
             apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
             tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
-            tests/factory-converge-acceptance tests/factory-converge-laws
+            tests/factory-converge-acceptance tests/factory-converge-laws \
+            tests/port-parity-acceptance tests/port-parity-laws
           moon test --target native --deny-warn \
             apps/tools apps/tools/commands apps/tools/factory_bundle \
             apps/tools/converge apps/tools/converge/git \
+            apps/tools/git_env apps/tools/port apps/tools/port/git \
             apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
             tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
-            tests/factory-converge-acceptance tests/factory-converge-laws
+            tests/factory-converge-acceptance tests/factory-converge-laws \
+            tests/port-parity-acceptance tests/port-parity-laws
 
       - name: Run the task script tests
         run: mise run test:scripts
@@ -198,14 +205,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Each runner verifies and runs its binary. Linux x64 also uses the pinned OpenSpec CLI to
-  # verify that a consumer can load the Markdown schema without the Mission Control checkout.
-  #
-  # The smoke script needs only MoonBit and Git. The job uses the setup action only on Linux x64, for
-  # the schema check. hustcer/setup-moonbit installs MoonBit on the other runners: the mise pin has no
-  # linux-arm64 build, and the setup action does not run on Windows. MoonBit has no build for macOS
-  # x64, so the darwin-x64 binary runs on an arm64 macOS runner in Rosetta 2, which the image has.
-  smoke:
+  # Linux smoke checks always run (linux-x64 also verifies moonrockz-design.zip parity and OpenSpec schema).
+  smoke-linux:
     name: Smoke (${{ matrix.asset }})
     runs-on: ${{ matrix.runner }}
     needs: [plan, build]
@@ -223,17 +224,7 @@ jobs:
           - runner: ubuntu-24.04-arm
             asset: linux-arm64
             archive: mission-control-tools-linux-arm64.tar.gz
-          - runner: macos-latest
-            asset: darwin-arm64
-            archive: mission-control-tools-darwin-arm64.tar.gz
-          - runner: macos-latest
-            asset: darwin-x64
-            archive: mission-control-tools-darwin-x64.tar.gz
-          - runner: windows-latest
-            asset: windows-x64
-            archive: mission-control-tools-windows-x64.zip
     steps:
-      # The managed files are compared byte for byte, so a CRLF checkout on Windows would be drift.
       - name: Keep LF line endings
         shell: bash
         run: git config --global core.autocrlf false
@@ -257,27 +248,16 @@ jobs:
           --signer-workflow "${{ github.repository }}/.github/workflows/release-tools.yml"
 
       - name: Unpack the archive (tar)
-        if: matrix.asset != 'windows-x64'
         shell: bash
         run: |
           mkdir smoke
           tar -xzf "dist-tools/${{ matrix.archive }}" -C smoke
 
-      - name: Unpack the archive (zip)
-        if: matrix.asset == 'windows-x64'
-        shell: pwsh
-        run: Expand-Archive -Path "dist-tools/${{ matrix.archive }}" -DestinationPath smoke
-
-      # Linux x64 also needs mise, for the OpenSpec CLI and Node.js of the schema check.
       - name: Install mise and the pinned toolchain
         if: matrix.asset == 'linux-x64'
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Provide unzip on Windows
-        if: matrix.asset != 'linux-x64'
-        uses: ./.github/actions/windows-unzip
 
       - name: Install the pinned MoonBit toolchain
         if: matrix.asset != 'linux-x64'
@@ -290,17 +270,6 @@ jobs:
         if: matrix.asset != 'linux-x64'
         run: moon update
 
-      # The darwin-x64 binary must run in Rosetta 2 on the arm64 runner, not as an arm64 binary.
-      - name: Check that the darwin-x64 binary runs in Rosetta 2
-        if: matrix.asset == 'darwin-x64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = arm64
-          test "$(lipo -archs smoke/mission-control-tools)" = x86_64
-          arch -x86_64 /usr/bin/true
-
-      # The command is the command of `mise run smoke:tools`. Windows has no mise here.
       - name: Run version, openspec bundle, and factory smoke checks
         shell: bash
         env:
@@ -308,7 +277,6 @@ jobs:
         run: |
           set -euo pipefail
           bin=smoke/mission-control-tools
-          if [ "${{ matrix.asset }}" = "windows-x64" ]; then bin=smoke/mission-control-tools.exe; fi
           chmod +x "$bin" || true
           moonx scripts/smoke-tools.mbtx "$bin" "$EXPECTED"
 
@@ -336,11 +304,222 @@ jobs:
           printf 'schema: moonrockz-design\n' > openspec/config.yaml
           "$openspec_bin" schema validate moonrockz-design
 
+  # Consolidated macOS smoke job: runs both darwin-arm64 (native) and darwin-x64 (Rosetta 2)
+  # on one macos-latest runner so release-tools acquires at most one macOS machine.
+  smoke-macos:
+    name: Smoke (macOS arm64 + x64 Rosetta 2)
+    runs-on: macos-latest
+    needs: [plan, build]
+    if: needs.plan.outputs.skip-macos-smoke != 'true'
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Download dist-tools/
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-tools
+          path: dist-tools
+
+      - name: Verify attestations of darwin-arm64 and darwin-x64 archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for archive in mission-control-tools-darwin-arm64.tar.gz mission-control-tools-darwin-x64.tar.gz; do
+            gh attestation verify "dist-tools/$archive" \
+              --repo "${{ github.repository }}" \
+              --signer-workflow "${{ github.repository }}/.github/workflows/release-tools.yml"
+          done
+
+      - name: Install the pinned MoonBit toolchain
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
+
+      - name: Update the registry
+        run: moon update
+
+      - name: Run smoke checks on darwin-arm64 (native)
+        shell: bash
+        env:
+          EXPECTED: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p smoke-arm64
+          tar -xzf "dist-tools/mission-control-tools-darwin-arm64.tar.gz" -C smoke-arm64
+          bin=smoke-arm64/mission-control-tools
+          chmod +x "$bin" || true
+          moonx scripts/smoke-tools.mbtx "$bin" "$EXPECTED"
+
+      - name: Run smoke checks on darwin-x64 (Rosetta 2)
+        shell: bash
+        env:
+          EXPECTED: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p smoke-x64
+          tar -xzf "dist-tools/mission-control-tools-darwin-x64.tar.gz" -C smoke-x64
+          bin=smoke-x64/mission-control-tools
+          chmod +x "$bin" || true
+          test "$(uname -m)" = arm64
+          test "$(lipo -archs "$bin")" = x86_64
+          arch -x86_64 /usr/bin/true
+          moonx scripts/smoke-tools.mbtx "$bin" "$EXPECTED"
+
+  smoke-windows:
+    name: Smoke (windows-x64)
+    runs-on: windows-latest
+    needs: [plan, build]
+    if: needs.plan.outputs.skip-windows-smoke != 'true'
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Download dist-tools/
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-tools
+          path: dist-tools
+
+      - name: Verify the attestation of the archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          gh attestation verify "dist-tools/mission-control-tools-windows-x64.zip"
+          --repo "${{ github.repository }}"
+          --signer-workflow "${{ github.repository }}/.github/workflows/release-tools.yml"
+
+      - name: Unpack the archive (zip)
+        shell: pwsh
+        run: Expand-Archive -Path "dist-tools/mission-control-tools-windows-x64.zip" -DestinationPath smoke
+
+      - name: Provide unzip on Windows
+        uses: ./.github/actions/windows-unzip
+
+      - name: Install the pinned MoonBit toolchain
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
+
+      - name: Update the registry
+        run: moon update
+
+      - name: Run version, openspec bundle, and factory smoke checks
+        shell: bash
+        env:
+          EXPECTED: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          bin=smoke/mission-control-tools.exe
+          moonx scripts/smoke-tools.mbtx "$bin" "$EXPECTED"
+
+  # Explicit release gate: allows `skipped` ONLY for jobs skipped by an admin override,
+  # and fails on any failure, cancellation, or unexpected skip.
+  release-tools-ok:
+    name: Release tools gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs:
+      - plan
+      - validate
+      - build
+      - smoke-linux
+      - smoke-macos
+      - smoke-windows
+    steps:
+      - name: Check all required tools release verification jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          IS_RELEASE: ${{ needs.plan.outputs.release }}
+          IS_DRY_RUN: ${{ needs.plan.outputs.dry_run }}
+          SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
+          SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
+          EVENT_NAME: ${{ github.event_name }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          FALLBACK_ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          plan_result="$(jq -r '.plan.result' <<<"$NEEDS")"
+          if [ "$plan_result" != "success" ]; then
+            echo "::error::plan job did not succeed ($plan_result)"
+            exit 1
+          fi
+          if [ "$IS_RELEASE" != "true" ] && [ "$IS_DRY_RUN" != "true" ]; then
+            echo "Plan skipped tools release and dry run."
+            exit 0
+          fi
+          if [ "$SKIP_MACOS" = "true" ] || [ "$SKIP_WINDOWS" = "true" ]; then
+            if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+              echo "::error::smoke override requires workflow_dispatch, got '$EVENT_NAME'"
+              exit 1
+            fi
+            actor="${TRIGGERING_ACTOR:-$FALLBACK_ACTOR}"
+            if [ -z "$actor" ]; then
+              echo "::error::could not determine triggering actor for smoke override"
+              exit 1
+            fi
+            perm="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)"
+            if [ "$perm" != "admin" ]; then
+              echo "::error::actor '$actor' has permission '$perm'; only an admin may skip smoke checks"
+              exit 1
+            fi
+          fi
+          failed="$(jq -r \
+            --arg skip_macos "$SKIP_MACOS" \
+            --arg skip_windows "$SKIP_WINDOWS" '
+            def expected($job):
+              if $job == "smoke-macos" then
+                (if $skip_macos == "true" then "skipped" else "success" end)
+              elif $job == "smoke-windows" then
+                (if $skip_windows == "true" then "skipped" else "success" end)
+              else "success"
+              end;
+            to_entries[]
+            | .key as $k
+            | .value.result as $r
+            | expected($k) as $e
+            | select($r != $e)
+            | "\($k): \($r) (expected \($e))"
+          ' <<<"$NEEDS")"
+          if [ -n "$failed" ]; then
+            echo "::error::Tools release verification gate failed"
+            echo "$failed"
+            exit 1
+          fi
+          echo "All required tools release verification jobs passed."
+
   release:
     name: GitHub release
     runs-on: ubuntu-latest
-    needs: [plan, validate, smoke]
-    if: needs.plan.outputs.release == 'true'
+    needs: [plan, release-tools-ok]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.release-tools-ok.result == 'success'
+      && needs.plan.outputs.release == 'true'
     timeout-minutes: 15
     permissions:
       contents: write

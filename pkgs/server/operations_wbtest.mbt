@@ -1452,6 +1452,160 @@ async test "evaluate_workspace_sdlc and save_workspace_workflow evaluate Rego ga
 }
 
 ///|
+/// The text of the workflow settings file of the workspace folder.
+async fn saved_workflow_settings(ws_dir : String) -> String {
+  @fs.read_file(below(below(ws_dir, ".mission-control"), "workflow.toml")).text()
+}
+
+///|
+async test "save_workspace_workflow: preset that is a pack of the workspace" {
+  with_workspace_app(
+    "save-pack-preset",
+    async fn(ws_dir) { write_below(ws_dir, wf_team_file, wf_team_strict_pack) },
+    async fn(app, ws_ref, ws_dir) {
+      let reply = app.save_workspace_workflow({
+        workspace: ws_ref,
+        preset: "team-strict",
+        min_scorecard: 85,
+        require_security_gate: false,
+      })
+      assert_true(
+        saved_workflow_settings(ws_dir).contains("preset = \"team-strict\""),
+      )
+      assert_eq(reply.workflow.preset, "team-strict")
+      assert_eq(reply.effective_workflow.name.to_string(), "team-strict")
+      assert_eq(reply.effective_workflow.problems.length(), 0)
+    },
+  )
+}
+
+///|
+async test "save_workspace_workflow: preset that no pack has" {
+  with_workspace_app(
+    "save-no-such-flow",
+    async fn(ws_dir) {
+      write_below(ws_dir, wf_team_file, wf_team_strict_pack)
+      write_below(
+        ws_dir, ".mission-control/workflow.toml", "[workflow]\npreset = \"team-strict\"\nmin_scorecard = 70\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let before = saved_workflow_settings(ws_dir)
+      let refusal = try {
+        let _ = app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "no-such-flow",
+          min_scorecard: 85,
+          require_security_gate: false,
+        })
+        ""
+      } catch {
+        Refusal(message) => message
+      }
+      assert_true(refusal.contains("no-such-flow"))
+      assert_eq(saved_workflow_settings(ws_dir), before)
+      // The name of a pack that does not parse is not a valid preset.
+      write_below(
+        ws_dir, ".mission-control/workflows/broken.yaml", "workflow: broken-flow\nextends: [\n",
+      )
+      let broken = try {
+        let _ = app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "broken-flow",
+          min_scorecard: 85,
+          require_security_gate: false,
+        })
+        ""
+      } catch {
+        Refusal(message) => message
+      }
+      assert_true(broken.contains("broken-flow"))
+      assert_eq(saved_workflow_settings(ws_dir), before)
+    },
+  )
+}
+
+///|
+async test "save_workspace_workflow: pack of the workspace with a project configuration that the server cannot read" {
+  with_workspace_app(
+    "save-config-unreadable",
+    async fn(ws_dir) {
+      write_below(ws_dir, "mission-control.toml", "workflow = 1\n")
+      write_below(
+        ws_dir, ".mission-control/workflows/loose.yaml", wf_team_loose_pack,
+      )
+      write_below(
+        ws_dir, ".mission-control/workflow.toml", "[workflow]\nmin_scorecard = 70\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let before = saved_workflow_settings(ws_dir)
+      let refusal = try {
+        let _ = app.save_workspace_workflow({
+          workspace: ws_ref,
+          preset: "team-loose",
+          min_scorecard: 85,
+          require_security_gate: false,
+        })
+        ""
+      } catch {
+        Refusal(message) => message
+      }
+      assert_true(refusal.contains("team-loose"))
+      assert_eq(saved_workflow_settings(ws_dir), before)
+      // Without the file, the server accepts the pack of the workspace.
+      @fs.remove(below(ws_dir, "mission-control.toml"))
+      let reply = app.save_workspace_workflow({
+        workspace: ws_ref,
+        preset: "team-loose",
+        min_scorecard: 85,
+        require_security_gate: false,
+      })
+      assert_eq(reply.effective_workflow.name.to_string(), "team-loose")
+      assert_eq(reply.effective_workflow.problems.length(), 0)
+    },
+  )
+}
+
+///|
+async test "save_workspace_workflow: setting that a layer refuses" {
+  with_workspace_app(
+    "save-refused-setting",
+    async fn(ws_dir) {
+      write_below(
+        ws_dir, "mission-control.toml", "[workflow]\nuse = [\"policies/delivery.yaml\"]\n",
+      )
+      write_below(ws_dir, "policies/delivery.yaml", wf_delivery_policy_pack)
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let reply = app.save_workspace_workflow({
+        workspace: ws_ref,
+        preset: "openspec-sdlc-v1",
+        min_scorecard: 60,
+        require_security_gate: false,
+      })
+      // The file has the setting, and the reply shows the refused step.
+      assert_true(
+        saved_workflow_settings(ws_dir).contains("min_scorecard = 60"),
+      )
+      assert_eq(reply.workflow.min_scorecard, 60)
+      assert_eq(reply.effective_workflow.score_floor.value.to_int(), 90)
+      assert_eq(wf_problem_codes(reply.effective_workflow), ["OverrideRefused"])
+      let steps = reply.effective_workflow.score_floor.steps
+      assert_eq(steps[steps.length() - 1], {
+        layer: Workspace,
+        source: Setting(
+          file=".mission-control/workflow.toml",
+          key="min_scorecard",
+        ),
+        change: ScoreFloorSet(@app.WireScoreFloor::WireScoreFloor(60)),
+        result: Refused(NotOverridable),
+      })
+    },
+  )
+}
+
+///|
 async test "create_workspace, rename_workspace, reset_workspace, and delete_workspace manage real Git worktrees" {
   with_case(async fn(case) {
     let repo_dir = case.make("lifecycle-repo")
@@ -2044,4 +2198,446 @@ async test "get_ui_config and save_ui_config persist across Global, User, and Lo
       assert_eq(saved_raw.effective_ui.panels.inspector, Inspector)
     })
   })
+}
+
+///|
+/// The reply of `list_workspace_problems`, as a view gets it.
+async fn call_problems(
+  app : App,
+  ws_ref : @app.WorkspaceRef,
+) -> @app.WorkspaceProblems {
+  @json.from_json(
+    app.call(@app.list_workspace_problems.name(), ws_ref.to_json()),
+  )
+}
+
+///|
+/// One line for each problem of a reply: the severity, the source, the subject
+/// and the line.
+fn problem_rows(reply : @app.WorkspaceProblems) -> Array[String] {
+  let rows = []
+  for problem in reply.problems {
+    let severity = match problem.severity {
+      Error => "error"
+      Warning => "warning"
+      Info => "info"
+    }
+    let source = match problem.source {
+      Rule(rule~) => rule
+      RulePlan => "rule-plan"
+      Configuration => "configuration"
+      TermAudit => "term-audit"
+      Workflow(code~) => "workflow:\{code.to_string()}"
+    }
+    let subject = match problem.subject {
+      Document(path~) | PolicyFile(path~) | Configuration(path~) => path
+      Other(label~) => label
+    }
+    let line = match problem.line {
+      Some(line) => ":\{line}"
+      None => ""
+    }
+    rows.push("\{severity} \{source} \{subject}\{line}")
+  }
+  rows
+}
+
+///|
+/// Writes a file of a test workspace, and makes its folder first.
+async fn write_workspace_file(
+  ws_dir : String,
+  path : String,
+  text : String,
+) -> Unit {
+  let folder = match path.rev_find("/") {
+    Some(end) => "\{ws_dir}/\{path[:end]}"
+    None => ws_dir
+  }
+  @fs.mkdir(folder, permission=0o755, recursive=true, allow_exist=true)
+  @fs.write_file("\{ws_dir}/\{path}", text, create_mode=CreateOrTruncate)
+}
+
+///|
+/// A knowledge bundle `kb` with one concept. No check reports a problem for it.
+async fn write_notes_bundle(ws_dir : String) -> Unit {
+  write_workspace_file(
+    ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Notes\n---\n# Notes\n\n* [Term](term.md) - A term of the notes.\n",
+  )
+  write_workspace_file(
+    ws_dir, "kb/term.md", "---\ntype: Concept\ntitle: Term\ndescription: A term of the notes.\n---\n# Term\n\nA term of the notes.\n",
+  )
+}
+
+///|
+/// The path of the spec delta of the change `add-status`.
+let status_delta_path : String = "openspec/changes/add-status/specs/status/spec.md"
+
+///|
+/// Writes the change `add-status` of the running example. Line 14 of its spec
+/// delta has `sentence`.
+async fn write_status_change(
+  ws_dir : String,
+  sentence~ : String = "Status display SHALL show the value.",
+) -> Unit {
+  write_workspace_file(
+    ws_dir, "openspec/changes/add-status/proposal.md", "# Add status\n\n## Why\n\nShow the workflow state.\n\n## What Changes\n\n- Status.\n",
+  )
+  let delta =
+    #|# Spec Delta
+    #|
+    #|## Purpose
+    #|
+    #|Show the status of a workflow.
+    #|
+    #|## ADDED Requirements
+    #|
+    #|### Requirement: Status
+    #|WHEN a user opens a change, the server SHALL show the status of its workflow.
+    #|
+    #|The server SHALL show the status as text.
+    #|
+    #|SENTENCE
+    #|
+    #|#### Scenario: One
+    #|- **WHEN** a user opens the change
+    #|- **THEN** the server shows the status
+    #|
+  write_workspace_file(
+    ws_dir,
+    status_delta_path,
+    delta.replace(old="SENTENCE", new=sentence),
+  )
+}
+
+///|
+/// The rows of a reply that are about a subject.
+fn rows_about(
+  reply : @app.WorkspaceProblems,
+  subject : String,
+) -> Array[String] {
+  problem_rows(reply).filter(row => row.contains(" \{subject}"))
+}
+
+///|
+async test "list_workspace_problems: request without a session" {
+  with_server(async fn(_, running) {
+    let call = "POST /control/call?command=list_workspace_problems&request=%7B%7D"
+    let session = open_session(running)
+    let wrong : Array[Array[(String, String)]] = [
+      [],
+      [("X-Mission-Control-Secret", "nope")],
+      [session.cookie_header(), bearer(session.key)],
+    ]
+    for i, headers in wrong {
+      assert_eq(send(running.port, call, headers~).status, 403, msg="case \{i}")
+    }
+    // The hub is the way of a view to the command. It needs the cookie and
+    // the view key.
+    let negotiate = "POST /hub/negotiate?negotiateVersion=1"
+    assert_eq(send(running.port, negotiate).status, 403)
+    assert_eq(
+      send(running.port, negotiate, headers=[session.cookie_header()]).status,
+      403,
+    )
+    assert_eq(
+      send(running.port, negotiate, headers=[bearer(session.key)]).status,
+      403,
+    )
+    // With the secret the server knows the command, and refuses the request
+    // because it names no workspace.
+    assert_eq(control(running, call).status, 400)
+  })
+}
+
+///|
+async test "list_workspace_problems: workspace with no problem" {
+  with_workspace_app("problems-none", write_notes_bundle, async fn(
+    app,
+    ws_ref,
+    _,
+  ) {
+    let reply = call_problems(app, ws_ref)
+    assert_eq(reply.workspace, ws_ref.workspace)
+    assert_eq(problem_rows(reply), [])
+    assert_eq(reply.counts, @app.WireProblemCounts::zero())
+    assert_eq(reply.omitted, 0)
+  })
+}
+
+///|
+async test "list_workspace_problems: Markdown file outside the bundles" {
+  with_workspace_app(
+    "problems-outside",
+    async fn(ws_dir) {
+      // Two bundles: `kb` and `openspec`.
+      write_notes_bundle(ws_dir)
+      write_status_change(ws_dir)
+      write_workspace_file(
+        ws_dir, "README.md", "# Readme\n\nSee [the guide](missing.md).\n",
+      )
+      write_workspace_file(ws_dir, "notes/todo.md", "# Todo\n")
+    },
+    async fn(app, ws_ref, _) {
+      let reply = call_problems(app, ws_ref)
+      // No rule reads the text of a file that is in no bundle. The list has
+      // the file one time, and not its broken link. The validation of each
+      // bundle reports the file again, and the list does not repeat it.
+      assert_eq(rows_about(reply, "README.md"), [
+        "warning stray-markdown README.md",
+      ])
+      assert_eq(rows_about(reply, "notes/todo.md"), [
+        "warning stray-markdown notes/todo.md",
+      ])
+      assert_eq(
+        problem_rows(reply)
+        .filter(row => row.contains(" stray-markdown "))
+        .length(),
+        2,
+      )
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: workspace with no document" {
+  with_workspace_app(
+    "problems-no-document",
+    async fn(ws_dir) {
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[kb]\nuse = [\"rules/bad.yaml\"]\n",
+      )
+      write_workspace_file(ws_dir, "rules/bad.yaml", "rules:\n  - id: 3\n")
+    },
+    async fn(app, ws_ref, _) {
+      let reply = call_problems(app, ws_ref)
+      assert_eq(problem_rows(reply), [
+        "error rule-pack-invalid rules/bad.yaml:1",
+      ])
+      assert_true(
+        reply.problems[0].subject is PolicyFile(path="rules/bad.yaml"),
+      )
+      assert_eq(reply.counts.errors, 1)
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: scoring error" {
+  with_workspace_app(
+    "problems-scoring-error",
+    async fn(ws_dir) { write_status_change(ws_dir) },
+    async fn(app, ws_ref, _) {
+      app.scoring_error_hook.val = Some(_ => {
+        Some(
+          @scoring.ScoringError::Arithmetic(
+            target="test",
+            error=@numerics.DecimalError::DivisionByZero,
+          ),
+        )
+      })
+      let refusal = try {
+        ignore(call_problems(app, ws_ref))
+        None
+      } catch {
+        Refusal(text) => Some(text)
+        error => fail("not a refusal: \{error}")
+      }
+      guard refusal is Some(text) else { fail("the server returned a list") }
+      // The text of the refusal is the text of the scoring error.
+      assert_true(text.contains("test"), msg=text)
+      // The list comes back when the checks can run again.
+      app.scoring_error_hook.val = None
+      assert_true(call_problems(app, ws_ref).problems.length() > 0)
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: problem that a user corrected" {
+  with_workspace_app(
+    "problems-corrected",
+    async fn(ws_dir) { write_status_change(ws_dir) },
+    async fn(app, ws_ref, ws_dir) {
+      let not_ears = "warning openspec-requirement-not-ears \{status_delta_path}:14"
+      let before = call_problems(app, ws_ref)
+      assert_true(problem_rows(before).contains(not_ears))
+      // A text editor writes the file. No command of the server changes it.
+      write_status_change(
+        ws_dir,
+        sentence="WHEN a user opens a change, the server SHALL show the value.",
+      )
+      let after = call_problems(app, ws_ref)
+      assert_false(
+        problem_rows(after).any(row => {
+          row.contains("openspec-requirement-not-ears")
+        }),
+      )
+      assert_eq(after.counts.warnings, before.counts.warnings - 1)
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: three kinds of problem of a real workspace" {
+  with_workspace_app("problems-three-kinds", write_three_problem_kinds, async fn(
+    app,
+    ws_ref,
+    _,
+  ) {
+    let reply = call_problems(app, ws_ref)
+    let rows = problem_rows(reply)
+    // The setting that names no rule: one problem of the rule plan. The
+    // validation of the policy root and of each bundle report it again as a
+    // finding, and the list does not repeat it.
+    assert_eq(rows_about(reply, "mission-control.toml"), [
+      "error rule-plan mission-control.toml",
+    ])
+    assert_false(rows.any(row => row.contains("validation-config")))
+    // The deprecated term: one problem of the Prose Term Audit, and no
+    // problem of the dictionary rule that reports the same term.
+    assert_eq(rows.filter(row => row.contains(" term-audit ")), [
+      "warning term-audit openspec/changes/add-status/proposal.md",
+    ])
+    assert_false(rows.any(row => row.contains(" dictionary-")))
+    // The sentence that is not in EARS form.
+    assert_true(
+      rows.contains(
+        "warning openspec-requirement-not-ears \{status_delta_path}:14",
+      ),
+    )
+    assert_eq(reply.counts.errors, 1)
+  })
+}
+
+///|
+async test "list_workspace_problems: configuration file that does not parse" {
+  with_workspace_app(
+    "problems-bad-toml",
+    async fn(ws_dir) {
+      write_notes_bundle(ws_dir)
+      write_workspace_file(ws_dir, "mission-control.toml", "[kb\nuse = 3\n")
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let reply = call_problems(app, ws_ref)
+      // One problem for the file, and not a second one from the rule plan or
+      // the workflow section reader.
+      assert_eq(rows_about(reply, "mission-control.toml"), [
+        "error configuration mission-control.toml",
+      ])
+      // The workflow policy cannot be read, so the fallback to the default
+      // workflow is reported under the effective workflow name.
+      assert_true(
+        problem_rows(reply).contains(
+          "error workflow:NotUsable openspec-sdlc-v1",
+        ),
+      )
+      // The message names the file and has no path of the host.
+      let config_problem = reply.problems
+        .iter()
+        .find_first(p => p.subject == Configuration(path="mission-control.toml"))
+        .unwrap()
+      let message = config_problem.message.as_str()
+      assert_true(message.contains("mission-control.toml"), msg=message)
+      let host_folder = ws_dir.replace_all(old="\\", new="/")
+      assert_false(message.contains(ws_dir), msg=message)
+      assert_false(message.contains(host_folder), msg=message)
+    },
+  )
+}
+
+///|
+async test "list_workspace_problems: workflow pack problems appear with exact severity and relative paths" {
+  with_workspace_app(
+    "problems-workflow-packs",
+    async fn(ws_dir) {
+      write_notes_bundle(ws_dir)
+      // Committed policy pins `org-strict` (score floor 90, not overridable).
+      write_workspace_file(
+        ws_dir, "policies/strict.yaml", "workflow: org-strict\nextends: regulated-bpmn-v1\nscore-floor: { value: 90, overridable: false }\n",
+      )
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[workflow]\npreset = \"org-strict\"\nuse = [\"policies/strict.yaml\"]\n",
+      )
+      // Workspace tries to lower score floor (OverrideRefused -> Warning) and
+      // has an invalid workflow pack file (PackInvalid -> Error).
+      write_workspace_file(
+        ws_dir, ".mission-control/workflow.toml", "min_scorecard = 60\n",
+      )
+      write_workspace_file(
+        ws_dir, ".mission-control/workflows/broken.yaml", "workflow: broken\nextends: [\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let reply = call_problems(app, ws_ref)
+      let rows = problem_rows(reply)
+      assert_true(
+        rows.contains(
+          "error workflow:PackInvalid .mission-control/workflows/broken.yaml",
+        ),
+        msg=rows.join("\n"),
+      )
+      assert_true(
+        rows.contains(
+          "warning workflow:OverrideRefused .mission-control/workflow.toml",
+        ),
+        msg=rows.join("\n"),
+      )
+      // No host path leaks into workflow problem messages.
+      let host_folder = ws_dir.replace_all(old="\\", new="/")
+      for p in reply.problems {
+        if p.source is Workflow(..) {
+          let message = p.message.as_str()
+          assert_false(message.contains(ws_dir), msg=message)
+          assert_false(message.contains(host_folder), msg=message)
+        }
+      }
+    },
+  )
+}
+
+///|
+async test "ADV-1: list_workspace_problems scrubs host paths from refused workflow packs, rule packs, and extensions" {
+  let host = KeepingHost::{ modules: [], }
+  with_workspace_app(
+    "problems-outside-root",
+    async fn(ws_dir) {
+      write_notes_bundle(ws_dir)
+      // Reference a rule pack outside the root, a workflow pack outside the
+      // root, and a Wasm extension outside the root (used by a valid rule pack).
+      write_workspace_file(
+        ws_dir, "rules/ext.yaml", "pack: ext-demo\nrules:\n  - name: demo-check\n    select: { type: Concept }\n    extension: demo\n",
+      )
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[kb]\nuse = [\"../outside.yaml\", \"rules/ext.yaml\"]\n\n[kb.extensions.demo]\nfile = \"../outside.wasm\"\n\n[workflow]\nuse = [\"../outside.yaml\"]\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let reply = call_problems(app, ws_ref)
+      let rows = problem_rows(reply)
+      assert_true(
+        rows.contains("error workflow:PackInvalid ../outside.yaml"),
+        msg=rows.join("\n"),
+      )
+      assert_true(
+        rows.any(row => row.contains("rule-pack-invalid ../outside.yaml")),
+        msg=rows.join("\n"),
+      )
+      assert_true(
+        rows.any(row => row.contains("extension-unavailable")),
+        msg=rows.join("\n"),
+      )
+      let serialized = reply.to_json().stringify()
+      let host_forward = ws_dir.replace_all(old="\\", new="/")
+      assert_false(serialized.contains(ws_dir), msg=serialized)
+      assert_false(serialized.contains(host_forward), msg=serialized)
+      let real_ws = @fs.realpath(ws_dir) catch { _ => ws_dir }
+      let real_forward = real_ws.replace_all(old="\\", new="/")
+      assert_false(serialized.contains(real_ws), msg=serialized)
+      assert_false(serialized.contains(real_forward), msg=serialized)
+    },
+    extensions=ServerExtensions(
+      permit=Allow,
+      host=host as &@extension.ExtensionHost,
+    ),
+  )
 }

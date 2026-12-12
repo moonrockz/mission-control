@@ -16,6 +16,7 @@ struct OkfWorld {
   packs : Array[@packs.PackLoad]
   layers : LayerDrafts
   scoring : ScoringState
+  workflows : WorkflowState
 }
 
 ///|
@@ -36,6 +37,7 @@ fn OkfWorld::OkfWorld() -> OkfWorld {
     packs: [],
     layers: LayerDrafts::empty(),
     scoring: ScoringState::empty(),
+    workflows: WorkflowState::empty(),
   }
 }
 
@@ -170,6 +172,7 @@ impl @moonspec.World for OkfWorld with fn configure(self, setup) {
   configure_rule_packs(self, setup)
   configure_rule_layers(self, setup)
   configure_scoring(self, setup)
+  configure_workflow_packs(self, setup)
 }
 
 ///|

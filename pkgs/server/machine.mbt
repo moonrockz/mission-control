@@ -282,25 +282,48 @@ async fn[T] run_detached(
 }
 
 ///|
-/// Runs an allowed tool with an empty standard input, no console window on
-/// Windows, and the prompts of the tools turned off, so a tool cannot wait for
-/// input.
+/// Runs an allowed tool with optional standard input (or an empty standard
+/// input when `call.stdin` is empty), no console window on Windows, and the
+/// prompts of the tools turned off, so a tool cannot wait for input.
 pub impl Machine for RealMachine with fn run(self, call) {
   if tool_refusal(call) is Some(reason) {
     return Failed(reason)
   }
   let res = @async.with_timeout_opt(self.timeout.millis(), () => {
     let (input, writer) = @process.write_to_process()
-    // The tool reads the end of the input at once.
-    writer.close()
-    @process.collect_output(
-      call.program.to_string(),
-      call.args.iter().collect(),
-      extra_env=self.tool_env,
-      stdin=input,
-      cwd=call.cwd.to_string(),
-      no_console_window=true,
-    )
+    if call.stdin.is_empty() {
+      // The tool reads the end of the input at once.
+      writer.close()
+      @process.collect_output(
+        call.program.to_string(),
+        call.args.iter().collect(),
+        extra_env=self.tool_env,
+        stdin=input,
+        cwd=call.cwd.to_string(),
+        no_console_window=true,
+      )
+    } else {
+      @async.with_task_group(group => {
+        group.spawn_bg(no_wait=true, () => {
+          try {
+            defer writer.close()
+            writer.write(@utf8.encode(call.stdin))
+          } catch {
+            // If the child exited before reading all input, `collect_output`
+            // reports its exit code and stderr.
+            _ => ()
+          }
+        })
+        @process.collect_output(
+          call.program.to_string(),
+          call.args.iter().collect(),
+          extra_env=self.tool_env,
+          stdin=input,
+          cwd=call.cwd.to_string(),
+          no_console_window=true,
+        )
+      })
+    }
   }) catch {
     @os_error.OSError(_) as err if err.is_ENOENT() =>
       return @core.ToolAnswer::NotInstalled
@@ -309,9 +332,14 @@ pub impl Machine for RealMachine with fn run(self, call) {
   match res {
     None => TimedOut
     Some((code, out_data, err_data)) => {
-      let stdout = @utf8.decode_lossy(out_data.binary()[:])
       let stderr = @utf8.decode_lossy(err_data.binary()[:])
-      Exited(code~, stdout~, stderr~)
+      match call.output {
+        Text => {
+          let stdout = @utf8.decode_lossy(out_data.binary()[:])
+          Exited(code~, stdout~, stderr~)
+        }
+        RawBytes => ExitedBytes(code~, stdout=out_data.binary(), stderr~)
+      }
     }
   }
 }

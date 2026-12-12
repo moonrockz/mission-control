@@ -1,0 +1,5 @@
+# The workflow of this repository in Mission Control.
+# The preset names a pack of `.mission-control/workflows/`.
+# See docs/guides/workflow-packs.md.
+[workflow]
+preset = "standard-flow"

@@ -102,15 +102,8 @@ fn requirement_parts_of(
   models : SpecModels,
 ) -> Array[(Requirement, @view.PartKey)] {
   let trusted = view.trusted_by(BuiltIn)
-  let type_key = @view.FactKey::type_key()
-  match trusted.value_of(Whole, type_key) {
-    Some(t) => {
-      let parsed_type = (Some(@okf.ConceptType(t)) catch { _ => None }).bind(
-        OpenSpecType::of_concept_type,
-      )
-      guard parsed_type is Some(Specification | SpecDelta) else { return [] }
-    }
-    None => return []
+  guard OpenSpecType::of_view(view) is Some(Specification | SpecDelta) else {
+    return []
   }
   let cap : CapabilityPath = match capability {
     Some(c) => c
@@ -126,6 +119,7 @@ fn requirement_parts_of(
       }
   }
   let model = models.of_view(view, text, capability=cap)
+  let type_key = @view.FactKey::type_key()
   let by_line : Map[Int32, @view.PartKey] = Map([])
   for part in trusted.outline().all_parts() {
     if trusted.has_fact(Part(part.key()), type_key, "Requirement") {
@@ -410,6 +404,39 @@ fn name_keys(t : OpenSpecType) -> Array[String] {
 }
 
 ///|
+/// Whether the concept type has the name `name`, compared as concept types.
+fn concept_type_is(t : @okf.ConceptType, name : String) -> Bool {
+  try @okf.ConceptType(name) catch {
+    _ => false
+  } noraise {
+    other => other == t
+  }
+}
+
+///|
+/// The finding for the type and the baseline of a concept, when the profile
+/// cannot find the kind of a requirements specification: a type name of an
+/// earlier version (`Specification` or `Spec Delta`), or the type
+/// `Requirements Specification` without a valid `baseline`.
+fn specification_kind_issue(
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+) -> @okf.Issue? {
+  guard SpecificationKindProblem::of_document(doc) is Some(problem) else {
+    return None
+  }
+  let meta = doc.metadata()
+  // A concept with no `baseline` has no line for that key.
+  let line = match meta.line_of(problem.key()) {
+    Some(line) => Some(line)
+    None => meta.line_of("type")
+  }
+  Some(
+    @okf.Issue::at(bundle, doc, problem.message(), line?, hint?=problem.hint()),
+  )
+}
+
+///|
 fn check_invalid_names(
   ctx : @okf.ValidationContext,
   models : SpecModels,
@@ -417,6 +444,9 @@ fn check_invalid_names(
   let out = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
+    if specification_kind_issue(bundle, doc) is Some(issue) {
+      out.push(issue)
+    }
     guard type_of(doc) is Some(t) else { continue }
     for key in name_keys(t) {
       let valid = match key {
@@ -546,15 +576,7 @@ fn active_openspec_docs(
 ///|
 fn view_openspec_type(view : @view.ResourceView) -> (OpenSpecType, Bool)? {
   let trusted = view.trusted_by(BuiltIn)
-  let type_key = @view.FactKey::type_key()
-  let doc_type = match trusted.value_of(Whole, type_key) {
-    Some(t) =>
-      (Some(@okf.ConceptType(t)) catch { _ => None }).bind(
-        OpenSpecType::of_concept_type,
-      )
-    None => None
-  }
-  match doc_type {
+  match OpenSpecType::of_view(view) {
     Some(t) => {
       let archived = trusted
         .value_of(Whole, openspec_fact_key("state"))

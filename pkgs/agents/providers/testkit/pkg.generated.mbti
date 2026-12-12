@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-agents/providers/testkit"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct ProcessId {
+  value : Int32
+}
+pub fn ProcessId::ProcessId(String) -> Self raise
+pub async fn ProcessId::ends_within(Self, limit_ms? : Int32) -> Bool
+pub async fn ProcessId::kill(Self) -> Unit
+pub async fn ProcessId::read(String) -> Self
+pub fn ProcessId::to_string(Self) -> String
+
+// Type aliases
+
+// Traits

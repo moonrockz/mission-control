@@ -1219,10 +1219,22 @@ test "law: wrapper-encoded contract unions round-trip losslessly via JSON" {
       let role : @app.WireArtifactRole = match pick(input.tag, 6) {
         0 => Proposal
         1 => Design
-        2 => SpecDelta
+        2 => RequirementsSpecification(Proposed)
         3 => Tasks
-        4 => MainSpec
+        4 => RequirementsSpecification(Current)
         _ => Custom("custom-\{n}")
+      }
+      let requirement : @app.WireRequirement = {
+        change: match pick(input.tag, 5) {
+          0 => None
+          1 => Some(Added)
+          2 => Some(Modified)
+          3 => Some(Removed)
+          _ => Some(Renamed(from="earlier-\{n}"))
+        },
+        title: "requirement-\{n}",
+        text: "",
+        scenarios: [],
       }
       let intent_status : @app.WireIntentStatus = match pick(input.tag, 4) {
         0 => Active
@@ -1273,6 +1285,9 @@ test "law: wrapper-encoded contract unions round-trip losslessly via JSON" {
         .expect(json_round_trip(bundle_status), label="BundleStatus")
         .to_equal(bundle_status)
         s.expect(json_round_trip(role), label="WireArtifactRole").to_equal(role)
+        s
+        .expect(json_round_trip(requirement), label="WireRequirement")
+        .to_equal(requirement)
         s
         .expect(json_round_trip(intent_status), label="WireIntentStatus")
         .to_equal(intent_status)

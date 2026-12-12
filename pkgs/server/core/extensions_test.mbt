@@ -94,13 +94,15 @@ test "an absolute path of each system is absolute on each system" {
 }
 
 ///|
-test "the sentence of a refused file names the path" {
-  inspect(
-    @core.extension_refused_file_reason(
-      OutsideRoot(path="../a.wasm", root="/w"),
-    ),
-    content="the file `../a.wasm` is outside the project folder `/w`",
+test "the sentence of a refused file names the path without leaking the host root" {
+  let ext_outside = @core.extension_refused_file_reason(
+    OutsideRoot(path="../a.wasm", root="/secret/host/w"),
   )
+  inspect(
+    ext_outside,
+    content="the file `../a.wasm` is outside the project folder",
+  )
+  assert_false(ext_outside.contains("/secret/host/w"))
   inspect(
     @core.extension_refused_file_reason(
       NotRegularFile(path="ext", kind=Directory),
@@ -114,6 +116,14 @@ test "the sentence of a refused file names the path" {
     content="the file `a.wasm` has 67108865 bytes, and the limit is 67108864 bytes",
   )
   assert_eq(@core.max_extension_file_bytes, 67108864L)
+  let policy_outside = @core.server_policy_file_error_reason(
+    OutsideRoot(path="rules/escape.yaml", root="/secret/host/w"),
+  )
+  inspect(
+    policy_outside,
+    content="refused policy file `rules/escape.yaml`: real path escapes the workspace root",
+  )
+  assert_false(policy_outside.contains("/secret/host/w"))
 }
 
 ///|

@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-tools/port/git"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-tools/port",
+}
+
+// Values
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror PortReadError {
+  ManifestNotFound(String)
+  ManifestReadError(String)
+  ManifestInvalid(@port.ManifestError)
+  Symlink(String)
+  CannotInspect(String)
+  SourceNotGitRoot(String)
+  CommitNotFound(String)
+  CompareNotDescendant(rev~ : String, commit~ : String)
+  GitNotStarted(String)
+  GitFailed(String)
+  UnreadableOutput(String)
+}
+pub fn PortReadError::message(Self) -> String
+
+// Types and methods
+pub(all) enum PortGitEnvironment {
+  Caller
+  Exactly(Map[String, String])
+}
+
+pub struct PortReader {
+  // private fields
+}
+pub fn PortReader::PortReader(environment? : PortGitEnvironment) -> Self
+pub async fn PortReader::read_check(Self, @port.PortCheckOptions) -> @port.PortReport raise PortReadError
+pub async fn PortReader::read_status(Self, @port.PortStatusOptions) -> @port.PortReport raise PortReadError
+
+// Type aliases
+
+// Traits

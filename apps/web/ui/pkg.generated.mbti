@@ -68,6 +68,14 @@ pub fn comments_section(CommentsSection, (CommentAction) -> @cmd.Cmd) -> @html.H
 
 pub let composer_input_id : String
 
+pub let contract_inputs_heading_id : String
+
+pub let contract_outputs_heading_id : String
+
+pub fn contract_panel_view(ContractPanel) -> @html.Html
+
+pub fn contract_rows(ReadOnlyArray[@app.WireContractEntry], statuses? : ReadOnlyArray[@app.WireStatusEntry]) -> ReadOnlyArray[ContractRow]
+
 pub fn count_text(Int32, String, String) -> String
 
 pub fn curate_speech_voices(ReadOnlyArray[SpeechVoiceInfo], browser_lang~ : LanguageTag, saved~ : VoiceChoice, max_pref_variants? : Int32) -> ReadOnlyArray[SpeechVoiceInfo]
@@ -200,7 +208,21 @@ pub let word_wrap_key : String
 
 pub fn word_wrap_toggle_btn(WordWrap, @cmd.Cmd) -> @html.Html
 
-pub fn workflow_diagram_panel(project_name~ : String, preset_id~ : String, floor_val~ : Int32, is_bpmn~ : Bool, active_label~ : String, nodes~ : ReadOnlyArray[WorkflowDiagramNode], stage_buttons~ : Array[@html.Html], active_stage_title~ : String, active_inputs~ : ReadOnlyArray[String], active_outputs~ : ReadOnlyArray[String]) -> @html.Html
+pub fn workflow_diagram_nodes(@app.WireEffectiveWorkflow, count_in~ : (@app.WireStageId) -> Int32, active? : @app.WireStageId) -> ReadOnlyArray[WorkflowDiagramNode]
+
+pub fn workflow_diagram_panel(project_name~ : String, preset_id~ : String, floor_val~ : Int32, is_bpmn~ : Bool, active_label~ : String, nodes~ : ReadOnlyArray[WorkflowDiagramNode], stage_buttons~ : Array[@html.Html], contract~ : ContractPanel, problems? : ReadOnlyArray[@app.WireWorkflowProblem]) -> @html.Html
+
+pub fn workflow_layer_label(@app.WireWorkflowLayer) -> String
+
+pub fn workflow_problems_view(ReadOnlyArray[@app.WireWorkflowProblem]) -> @html.Html
+
+pub fn workflow_refusal_text(@app.WireWorkflowStep) -> String?
+
+pub fn workflow_source_text(@app.WireWorkflowSource) -> String
+
+pub fn workflow_stage_accent(@app.WireStageId) -> String
+
+pub fn workflow_stage_is_gate(@app.WireStageId) -> Bool
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -351,6 +373,44 @@ pub(all) struct ComposerView {
 pub fn ComposerView::equal(Self, Self) -> Bool
 pub fn ComposerView::not_equal(Self, Self) -> Bool
 pub fn ComposerView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContractPanel {
+  StageContract(stage_title~ : String, inputs~ : ReadOnlyArray[ContractRow], outputs~ : ReadOnlyArray[ContractRow])
+  StageNotInWorkflow(stage~ : String, workflow~ : String)
+  NoContract
+}
+pub fn ContractPanel::equal(Self, Self) -> Bool
+pub fn ContractPanel::not_equal(Self, Self) -> Bool
+pub fn ContractPanel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContractRow {
+  label : String
+  producer : String?
+  status : ContractRowStatus?
+  paths : ReadOnlyArray[String]
+  set_by : @app.WireWorkflowStep?
+  refused : ReadOnlyArray[@app.WireWorkflowStep]
+}
+pub fn ContractRow::equal(Self, Self) -> Bool
+pub fn ContractRow::not_equal(Self, Self) -> Bool
+pub fn ContractRow::of_entry(@app.WireContractEntry, status? : @app.WireStatusEntry) -> Self
+pub fn ContractRow::of_text(String) -> Self
+pub fn ContractRow::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContractRowStatus {
+  Present
+  Stale
+  Missing(expected_producer~ : String?)
+  NotTracked
+}
+pub fn ContractRowStatus::equal(Self, Self) -> Bool
+pub fn ContractRowStatus::not_equal(Self, Self) -> Bool
+pub fn ContractRowStatus::of_wire(@app.WireContractStatus) -> Self
+pub fn ContractRowStatus::text(Self) -> String
+pub fn ContractRowStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DetachedChoice {
@@ -533,6 +593,20 @@ pub fn ReadingDuration::section_label(Self) -> String
 pub fn ReadingDuration::tenths(Self) -> Int32
 pub fn ReadingDuration::to_repr(Self) -> @debug.Repr
 pub fn ReadingDuration::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequirementChange {
+  Added
+  Modified
+  Removed
+}
+pub fn RequirementChange::css_class(Self) -> String
+pub fn RequirementChange::equal(Self, Self) -> Bool
+pub fn RequirementChange::fact_key() -> @view.FactKey
+pub fn RequirementChange::label(Self) -> String
+pub fn RequirementChange::not_equal(Self, Self) -> Bool
+pub fn RequirementChange::of_fact_value(String) -> Self?
+pub fn RequirementChange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScoringAction {
@@ -825,7 +899,7 @@ pub fn SpeechVoiceInfo::uri(Self) -> VoiceUri
 
 pub(all) enum StructuredCard {
   SectionCard(MdSection)
-  RequirementCard(part_key~ : @view.PartKey, name~ : String, delta_op~ : String?)
+  RequirementCard(part_key~ : @view.PartKey, name~ : String, change~ : RequirementChange?)
 }
 
 #derive(Eq, @debug.Debug)
@@ -899,6 +973,17 @@ pub fn WordWrap::of_stored(String) -> Self
 pub fn WordWrap::other(Self) -> Self
 pub fn WordWrap::stored(Self) -> String
 pub fn WordWrap::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkflowDiagramLayout {
+  step_x : Int32
+  width : Int32
+}
+pub fn WorkflowDiagramLayout::centre(Self, Int32) -> Int32
+pub fn WorkflowDiagramLayout::equal(Self, Self) -> Bool
+pub fn WorkflowDiagramLayout::is_wide(Self) -> Bool
+pub fn WorkflowDiagramLayout::not_equal(Self, Self) -> Bool
+pub fn WorkflowDiagramLayout::of_count(Int32) -> Self
 
 pub(all) struct WorkflowDiagramNode {
   title : String

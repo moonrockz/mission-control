@@ -218,6 +218,23 @@ pub fn start_server_call(
         snapshot => send(@state.ActivityLoaded(snapshot)),
         error => send(@state.ActivityFailed(failure_text(error))),
       )
+    ReadWorkspaceProblems(ws_ref, generation) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_problems,
+        ws_ref,
+        reply => {
+          send(@state.ProblemsLoaded(ws_ref.workspace, generation, reply))
+        },
+        error => {
+          send(
+            @state.ProblemsFailed(
+              ws_ref.workspace,
+              generation,
+              failure_text(error),
+            ),
+          )
+        },
+      )
     StopInstance(instance) =>
       client.invoke_with_callbacks(
         @app.stop_instance,

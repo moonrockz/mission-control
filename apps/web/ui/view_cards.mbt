@@ -89,13 +89,70 @@ fn section_heading_end_line(
 }
 
 ///|
+/// The change that a requirements specification states for one requirement.
+/// It comes from the fact `requirement-change` about the part of the
+/// requirement.
+#derive(Eq, Debug)
+pub(all) enum RequirementChange {
+  Added
+  Modified
+  Removed
+}
+
+///|
+pub extend RequirementChange with Eq::{equal, not_equal}
+
+///|
+pub extend RequirementChange with @debug.Debug::{to_repr}
+
+///|
+/// The key of the fact that gives the change of a requirement. A reader gets
+/// the value about the part of the requirement, among the facts that the
+/// built-in origin trusts, and does not read the facts of a different part.
+pub fn RequirementChange::fact_key() -> @view.FactKey {
+  ui_fact_key("requirement-change")
+}
+
+///|
+/// The change for a value of the fact `requirement-change`. A value that is
+/// not `added`, `modified` or `removed` gives `None`.
+pub fn RequirementChange::of_fact_value(value : String) -> RequirementChange? {
+  match value {
+    "added" => Some(Added)
+    "modified" => Some(Modified)
+    "removed" => Some(Removed)
+    _ => None
+  }
+}
+
+///|
+/// The text of the badge of a requirement card.
+pub fn RequirementChange::label(self : RequirementChange) -> String {
+  match self {
+    Added => "Added"
+    Modified => "Modified"
+    Removed => "Removed"
+  }
+}
+
+///|
+/// The CSS class of a requirement card with this change.
+pub fn RequirementChange::css_class(self : RequirementChange) -> String {
+  match self {
+    Added => "change-added"
+    Modified => "change-modified"
+    Removed => "change-removed"
+  }
+}
+
+///|
 /// One item in the ordered structured-mode card stream built from a view.
 pub(all) enum StructuredCard {
   SectionCard(MdSection)
   RequirementCard(
     part_key~ : @view.PartKey,
     name~ : String,
-    delta_op~ : String?,
+    change~ : RequirementChange?,
   )
 }
 
@@ -103,7 +160,7 @@ pub(all) enum StructuredCard {
 priv struct ReqCardInfo {
   part_key : @view.PartKey
   name : String
-  delta_op : String?
+  change : RequirementChange?
   span : MdLineSpan
   mut attached_to_section : Bool
 }
@@ -143,7 +200,7 @@ pub fn build_structured_cards(
   let trusted = view.trusted_by(BuiltIn)
   let type_key = @view.FactKey::type_key()
   let name_key = ui_fact_key("name")
-  let op_key = ui_fact_key("operation")
+  let change_key = RequirementChange::fact_key()
 
   // 1. Collect built-in Requirement cards (only when requested, i.e. Review).
   let reqs : Array[ReqCardInfo] = []
@@ -154,19 +211,12 @@ pub fn build_structured_cards(
         if trusted.value_of(target, name_key) is Some(req_name) &&
           !req_name.trim().is_empty() {
           if part_line_span(text, part) is Some(span) {
-            let mut delta_op : String? = None
-            for anc in trusted.outline().ancestors_of(part.key()) {
-              let at = @view.Target::Part(anc.key())
-              if trusted.has_fact(at, type_key, "Delta Section") {
-                if trusted.value_of(at, op_key) is Some(op) {
-                  delta_op = Some(op)
-                }
-              }
-            }
             reqs.push({
               part_key: part.key(),
               name: req_name,
-              delta_op,
+              change: trusted
+              .value_of(target, change_key)
+              .bind(RequirementChange::of_fact_value),
               span,
               attached_to_section: false,
             })
@@ -362,18 +412,14 @@ pub fn build_structured_cards(
           RequirementCard(
             part_key=req.part_key,
             name=req.name,
-            delta_op=req.delta_op,
+            change=req.change,
           ),
         )
       }
     } else {
       let req = reqs[idx]
       out.push(
-        RequirementCard(
-          part_key=req.part_key,
-          name=req.name,
-          delta_op=req.delta_op,
-        ),
+        RequirementCard(part_key=req.part_key, name=req.name, change=req.change),
       )
     }
   }

@@ -1,5 +1,5 @@
 // Dedicated Review landing page for browsing active OpenSpec change packets,
-// specification domains, and main specifications before entering the reader.
+// specification domains, and current specifications before entering the reader.
 
 ///|
 /// Returns the top-level specification domain folder (for example `"app"`,
@@ -181,7 +181,7 @@ fn live_review_landing_view(
     })
     .collect()
 
-  let resume_label : String? = if model.resolves_main_specs_review(intent) {
+  let resume_label : String? = if model.resolves_current_specs_review(intent) {
     intent.specs.get(model.selected_live_doc).map(s => s.title)
   } else {
     model.selected_live_intent_item(intent).map(item => item.title)
@@ -189,7 +189,7 @@ fn live_review_landing_view(
 
   let summary_text = match (intent.items.length(), intent.specs.length()) {
     (0, specs_n) =>
-      "\{specs_n} main specifications across \{domains.length()} domains. Pick a domain or jump directly into any specification."
+      "\{specs_n} current specifications across \{domains.length()} domains. Pick a domain or jump directly into any specification."
     (changes_n, 0) => {
       let change_word = if changes_n == 1 {
         "1 active change"
@@ -204,7 +204,7 @@ fn live_review_landing_view(
       } else {
         "\{changes_n} active changes"
       }
-      "\{change_word}, \{specs_n} main specifications. Pick a change packet or jump directly into any specification."
+      "\{change_word}, \{specs_n} current specifications. Pick a change packet or jump directly into any specification."
     }
   }
 
@@ -683,7 +683,7 @@ fn live_review_landing_view(
           style=["display:flex;flex-direction:column;gap:0.625rem"],
           [
             @ui.landing_section_header(
-              "Main Specifications (\{spec_rows.length()})",
+              "Current specifications (\{spec_rows.length()})",
               expanded=!model.is_landing_section_collapsed(ReviewSpecs),
               on_toggle=emit(LandingSectionToggled(ReviewSpecs)),
               trailing=if model.is_landing_section_collapsed(ReviewSpecs) ||

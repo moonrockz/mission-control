@@ -1,0 +1,740 @@
+----
+import {
+  "moonbit-community/yaml@0.0.10",
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Enforce the scarce-runner CI budget across `.github/workflows/*.yml`.
+/// Run from the repository root via `mise run checks` or `mise run validate:factory`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: moonx checks/baseline/ci-runner-budget/check.mbtx"
+
+///|
+/// Parsed runner label class.
+#derive(Eq, Debug)
+enum RunnerKind {
+  Linux(String)
+  MacOSLatest
+  MacOSOther(String)
+  WindowsLatest
+  WindowsOther(String)
+}
+
+///|
+fn RunnerKind::parse(raw : StringView) -> RunnerKind? {
+  let label = raw.trim().to_lower().to_owned()
+  if label == "" || label.contains("${{") {
+    return None
+  }
+  if label == "macos-latest" {
+    Some(MacOSLatest)
+  } else if label.has_prefix("macos-") {
+    Some(MacOSOther(label))
+  } else if label == "windows-latest" {
+    Some(WindowsLatest)
+  } else if label.has_prefix("windows-") {
+    Some(WindowsOther(label))
+  } else if label.has_prefix("ubuntu-") {
+    Some(Linux(label))
+  } else {
+    None
+  }
+}
+
+///|
+fn RunnerKind::label(self : RunnerKind) -> String {
+  match self {
+    Linux(s) => s
+    MacOSLatest => "macos-latest"
+    MacOSOther(s) => s
+    WindowsLatest => "windows-latest"
+    WindowsOther(s) => s
+  }
+}
+
+///|
+fn RunnerKind::is_macos(self : RunnerKind) -> Bool {
+  self is (MacOSLatest | MacOSOther(_))
+}
+
+///|
+fn RunnerKind::is_windows(self : RunnerKind) -> Bool {
+  self is (WindowsLatest | WindowsOther(_))
+}
+
+///|
+/// One scarce-runner budget finding.
+#derive(Eq, Debug)
+enum BudgetViolation {
+  ParseFailure(workflow~ : String, detail~ : String)
+  ForbiddenReleasePullRequest(workflow~ : String)
+  UngatedScarceCiJob(job~ : String, runner~ : String)
+  UnresolvedRunner(workflow~ : String, job~ : String, expr~ : String)
+  SmokeTestsMultipleJobs(count~ : Int32)
+  ConcurrentMacOSLatest(workflow~ : String, first~ : String, second~ : String)
+}
+
+///|
+fn BudgetViolation::describe(self : BudgetViolation) -> String {
+  match self {
+    ParseFailure(workflow~, detail~) =>
+      "\{workflow}: cannot parse workflow YAML (\{detail})"
+    ForbiddenReleasePullRequest(workflow~) =>
+      "\{workflow}: release workflow must not define an `on.pull_request` trigger"
+    UngatedScarceCiJob(job~, runner~) =>
+      "ci.yml job `\{job}` uses scarce runner `\{runner}` without the required slice scope gate"
+    UnresolvedRunner(workflow~, job~, expr~) =>
+      "\{workflow} job `\{job}` has unresolved runner expression `\{expr}` (fail-closed)"
+    SmokeTestsMultipleJobs(count~) =>
+      "smoke-tests.yml defines \{count} jobs; at most 1 consolidated job per OS is allowed"
+    ConcurrentMacOSLatest(workflow~, first~, second~) =>
+      if first == second {
+        "\{workflow} job `\{first}` schedules multiple concurrent `macos-latest` matrix instances"
+      } else {
+        "\{workflow} jobs `\{first}` and `\{second}` both use `macos-latest` with no `needs` ordering between them"
+      }
+  }
+}
+
+///|
+fn yaml_string(value : @yaml.Yaml?) -> String? {
+  match value {
+    Some(String(s)) => Some(s)
+    _ => None
+  }
+}
+
+///|
+fn yaml_map(value : @yaml.Yaml?) -> Map[String, @yaml.Yaml]? {
+  match value {
+    Some(Map(m)) => Some(m)
+    _ => None
+  }
+}
+
+///|
+fn yaml_array(value : @yaml.Yaml?) -> Array[@yaml.Yaml]? {
+  match value {
+    Some(Array(a)) => Some(a)
+    _ => None
+  }
+}
+
+///|
+fn needs_of(job : Map[String, @yaml.Yaml]) -> Array[String] {
+  match job.get("needs") {
+    Some(String(name)) => [name]
+    Some(Array(items)) =>
+      items.filter_map(item => {
+        if item is String(name) {
+          Some(name)
+        } else {
+          None
+        }
+      })
+    _ => []
+  }
+}
+
+///|
+/// Checks whether a workflow's `on` block defines a `pull_request` trigger.
+fn has_pull_request_trigger(doc : Map[String, @yaml.Yaml]) -> Bool {
+  // YAML 1.1 parsers may map `on:` to either `"on"` or `"true"`.
+  let on_node = match doc.get("on") {
+    Some(v) => Some(v)
+    None => doc.get("true")
+  }
+  match on_node {
+    Some(String(s)) => s.trim() == "pull_request"
+    Some(Array(items)) =>
+      items.any(item => item is String(s) && s.trim() == "pull_request")
+    Some(Map(m)) => m.contains("pull_request")
+    _ => false
+  }
+}
+
+///|
+/// True when a workflow declares `on.workflow_call`.
+fn is_reusable_workflow(doc : Map[String, @yaml.Yaml]) -> Bool {
+  let on_node = match doc.get("on") {
+    Some(v) => Some(v)
+    None => doc.get("true")
+  }
+  match on_node {
+    Some(String(s)) => s.trim() == "workflow_call"
+    Some(Array(items)) =>
+      items.any(item => item is String(s) && s.trim() == "workflow_call")
+    Some(Map(m)) => m.contains("workflow_call")
+    _ => false
+  }
+}
+
+///|
+/// Parses a JSON array of runner labels such as `'["ubuntu-latest", "windows-latest"]'`.
+fn parse_runners_json(text : String) -> Array[RunnerKind]? {
+  let parsed = @json.parse(text) catch { _ => return None }
+  guard parsed is Array(items) else { return None }
+  let out : Array[RunnerKind] = []
+  for item in items {
+    guard item is String(label) else { return None }
+    guard RunnerKind::parse(label) is Some(kind) else { return None }
+    out.push(kind)
+  }
+  Some(out)
+}
+
+///|
+/// Extracts `field` from `${{ matrix.<field> }}`.
+fn matrix_field_expr(expr : StringView) -> String? {
+  let trimmed = expr.trim()
+  guard trimmed.has_prefix("${{") && trimmed.has_suffix("}}") else {
+    return None
+  }
+  let inner = trimmed[3:trimmed.length() - 2].trim()
+  guard inner.has_prefix("matrix.") else { return None }
+  let field = inner[7:].trim().to_owned()
+  if field != "" && !field.contains(" ") {
+    Some(field)
+  } else {
+    None
+  }
+}
+
+///|
+/// Resolves all runner instances of a single job.
+fn resolve_job_runners(
+  workflow_name : String,
+  job_name : String,
+  job : Map[String, @yaml.Yaml],
+  parsed_workflows : Map[String, Map[String, @yaml.Yaml]],
+  is_reusable : Bool,
+  violations : Array[BudgetViolation],
+) -> Array[RunnerKind] {
+  // Local reusable workflow call (`uses: ./.github/workflows/<file>`).
+  if yaml_string(job.get("uses")) is Some(uses) {
+    if uses.has_prefix("./.github/workflows/") {
+      let callee_name = uses[20:].to_owned()
+      guard parsed_workflows.get(callee_name) is Some(callee_doc) else {
+        violations.push(
+          UnresolvedRunner(workflow=workflow_name, job=job_name, expr=uses),
+        )
+        return []
+      }
+      // If caller passes `with.runners`, resolve the JSON runner list directly,
+      // multiplied by the number of matrix jobs in the callee.
+      if yaml_map(job.get("with")).bind(w => yaml_string(w.get("runners")))
+        is Some(runners_json) {
+        match parse_runners_json(runners_json) {
+          Some(runners) => {
+            let callee_jobs = yaml_map(callee_doc.get("jobs")).unwrap_or({})
+            let count = if callee_jobs.length() == 0 {
+              1
+            } else {
+              callee_jobs.length()
+            }
+            let expanded : Array[RunnerKind] = []
+            for _ in 0..<count {
+              for r in runners {
+                expanded.push(r)
+              }
+            }
+            return expanded
+          }
+          None => {
+            violations.push(
+              UnresolvedRunner(
+                workflow=workflow_name,
+                job=job_name,
+                expr=runners_json,
+              ),
+            )
+            return []
+          }
+        }
+      }
+      // Otherwise resolve all jobs declared inside the callee workflow.
+      let callee_jobs = yaml_map(callee_doc.get("jobs")).unwrap_or({})
+      let expanded : Array[RunnerKind] = []
+      for c_name, c_val in callee_jobs {
+        if c_val is Map(c_job) {
+          for
+            r in resolve_job_runners(
+              callee_name, c_name, c_job, parsed_workflows, false, violations,
+            ) {
+            expanded.push(r)
+          }
+        }
+      }
+      return expanded
+    }
+    violations.push(
+      UnresolvedRunner(workflow=workflow_name, job=job_name, expr=uses),
+    )
+    return []
+  }
+
+  // Standard `runs-on` job.
+  guard yaml_string(job.get("runs-on")) is Some(runs_on) else {
+    violations.push(
+      UnresolvedRunner(
+        workflow=workflow_name,
+        job=job_name,
+        expr="<missing runs-on>",
+      ),
+    )
+    return []
+  }
+  if RunnerKind::parse(runs_on) is Some(kind) {
+    // Count static matrix rows if a static matrix also exists on this job.
+    let mult = static_matrix_multiplier(job)
+    let out : Array[RunnerKind] = []
+    for _ in 0..<mult {
+      out.push(kind)
+    }
+    return out
+  }
+  guard matrix_field_expr(runs_on) is Some(field) else {
+    violations.push(
+      UnresolvedRunner(workflow=workflow_name, job=job_name, expr=runs_on),
+    )
+    return []
+  }
+  let matrix = yaml_map(job.get("strategy")).bind(s => yaml_map(s.get("matrix")))
+  guard matrix is Some(mat) else {
+    violations.push(
+      UnresolvedRunner(workflow=workflow_name, job=job_name, expr=runs_on),
+    )
+    return []
+  }
+  let out : Array[RunnerKind] = []
+  if yaml_array(mat.get(field)) is Some(items) {
+    // Compute the multiplier from every other static axis in the matrix.
+    let mut other_mult = 1
+    for k, v in mat {
+      if k != field && k != "include" && k != "exclude" {
+        match v {
+          Array(arr) =>
+            if arr.length() > 0 {
+              other_mult = other_mult * arr.length()
+            }
+          _ => {
+            violations.push(
+              UnresolvedRunner(
+                workflow=workflow_name,
+                job=job_name,
+                expr=runs_on,
+              ),
+            )
+            return []
+          }
+        }
+      }
+    }
+    for item in items {
+      guard item is String(s) && RunnerKind::parse(s) is Some(kind) else {
+        violations.push(
+          UnresolvedRunner(workflow=workflow_name, job=job_name, expr=runs_on),
+        )
+        return []
+      }
+      for _ in 0..<other_mult {
+        out.push(kind)
+      }
+    }
+    // Also inspect any `matrix.include` rows that declare this runner field.
+    if yaml_array(mat.get("include")) is Some(rows) {
+      for row in rows {
+        guard row is Map(rm) else {
+          violations.push(
+            UnresolvedRunner(workflow=workflow_name, job=job_name, expr=runs_on),
+          )
+          return []
+        }
+        if rm.get(field) is Some(val) {
+          guard val is String(s) && RunnerKind::parse(s) is Some(kind) else {
+            violations.push(
+              UnresolvedRunner(
+                workflow=workflow_name,
+                job=job_name,
+                expr=runs_on,
+              ),
+            )
+            return []
+          }
+          out.push(kind)
+        }
+      }
+    }
+    return out
+  }
+  if yaml_string(mat.get(field)) is Some(expr) {
+    // A reusable workflow such as `smoke-tests.yml` receives `fromJSON(inputs.runners)` from its callers.
+    if is_reusable && expr.contains("fromJSON(inputs.runners)") {
+      return []
+    }
+    violations.push(
+      UnresolvedRunner(workflow=workflow_name, job=job_name, expr~),
+    )
+    return []
+  }
+  if yaml_array(mat.get("include")) is Some(rows) {
+    for row in rows {
+      guard row is Map(rm) &&
+        yaml_string(rm.get(field)) is Some(s) &&
+        RunnerKind::parse(s) is Some(kind) else {
+        violations.push(
+          UnresolvedRunner(workflow=workflow_name, job=job_name, expr=runs_on),
+        )
+        return []
+      }
+      out.push(kind)
+    }
+    return out
+  }
+  violations.push(
+    UnresolvedRunner(workflow=workflow_name, job=job_name, expr=runs_on),
+  )
+  []
+}
+
+///|
+fn static_matrix_multiplier(job : Map[String, @yaml.Yaml]) -> Int32 {
+  let matrix = yaml_map(job.get("strategy")).bind(s => yaml_map(s.get("matrix")))
+  guard matrix is Some(mat) else { return 1 }
+  let mut base_axes = 0
+  let mut base_mult = 1
+  for k, v in mat {
+    if k != "include" &&
+      k != "exclude" &&
+      v is Array(items) &&
+      items.length() > 0 {
+      base_axes += 1
+      base_mult = base_mult * items.length()
+    }
+  }
+  let include_count = match yaml_array(mat.get("include")) {
+    Some(rows) => rows.length()
+    None => 0
+  }
+  if base_axes == 0 {
+    if include_count > 0 {
+      include_count
+    } else {
+      1
+    }
+  } else {
+    base_mult + include_count
+  }
+}
+
+///|
+/// Computes transitive `needs` ancestors for every job in a workflow DAG.
+fn compute_ancestors(
+  jobs : Map[String, @yaml.Yaml],
+) -> Map[String, Set[String]] {
+  let ancestors : Map[String, Set[String]] = Map([])
+  for name, val in jobs {
+    let deps = match val {
+      Map(job) => needs_of(job)
+      _ => []
+    }
+    ancestors[name] = Set::from_iter(deps.iter())
+  }
+  let mut changed = true
+  while changed {
+    changed = false
+    for name, _ in jobs {
+      let current = ancestors.get(name).unwrap_or(Set([]))
+      let to_add : Array[String] = []
+      for dep in current {
+        match ancestors.get(dep) {
+          Some(dep_anc) =>
+            for anc in dep_anc {
+              if !current.contains(anc) {
+                to_add.push(anc)
+              }
+            }
+          None => ()
+        }
+      }
+      for anc in to_add {
+        current.insert(anc)
+        changed = true
+      }
+    }
+  }
+  ancestors
+}
+
+///|
+/// Normalizes whitespace and strips optional `${{ ... }}` or outer parentheses from a condition.
+fn normalize_expr(text : String) -> String {
+  let parts : Array[String] = []
+  let buf = StringBuilder()
+  for ch in text {
+    if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+      let s = buf.to_string()
+      if !s.is_empty() {
+        parts.push(s)
+        buf.reset()
+      }
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  let tail = buf.to_string()
+  if !tail.is_empty() {
+    parts.push(tail)
+  }
+  let mut norm = parts.join(" ")
+  if norm.has_prefix("${{") && norm.has_suffix("}}") {
+    norm = norm[3:norm.length() - 2].trim().to_owned()
+  }
+  while norm.has_prefix("(") && norm.has_suffix(")") {
+    norm = norm[1:norm.length() - 1].trim().to_owned()
+  }
+  norm
+}
+
+///|
+/// Checks whether a `ci.yml` job's `if` condition strictly gates a scarce runner behind its slice scope.
+/// Rejects permissive `||` branches and requires an exact equality conjunct.
+fn ci_condition_gates_runner(cond : String, runner : RunnerKind) -> Bool {
+  if !runner.is_macos() && !runner.is_windows() {
+    return true
+  }
+  let norm = normalize_expr(cond)
+  if norm.is_empty() || norm.contains("||") {
+    return false
+  }
+  let conjuncts = norm
+    .split("&&")
+    .map(part => normalize_expr(part.to_owned()))
+    .collect()
+  if runner.is_macos() {
+    conjuncts.contains("needs.lint.outputs.macos-scope == 'run'")
+  } else {
+    conjuncts.contains("needs.lint.outputs.windows-scope == 'run'") ||
+    conjuncts.contains("needs.lint.outputs.binaries-scope == 'run'")
+  }
+}
+
+///|
+/// Pure checker over a map of `<filename>.yml` -> YAML source text.
+fn check_workflows(raw : Map[String, String]) -> Array[BudgetViolation] {
+  let violations : Array[BudgetViolation] = []
+  let parsed : Map[String, Map[String, @yaml.Yaml]] = Map([])
+  let names = raw.keys().to_array()
+  names.sort()
+  for name in names {
+    let text = raw.get(name).unwrap_or("")
+    let docs = @yaml.Yaml::load_from_string(text) catch {
+      _ => {
+        violations.push(ParseFailure(workflow=name, detail="invalid YAML"))
+        continue
+      }
+    }
+    match docs {
+      [Map(doc)] => parsed[name] = doc
+      _ =>
+        violations.push(
+          ParseFailure(workflow=name, detail="expected one YAML mapping"),
+        )
+    }
+  }
+
+  for name in names {
+    guard parsed.get(name) is Some(doc) else { continue }
+    // Rule 1: release workflows must never trigger on pull_request.
+    if (name == "release.yml" || name == "release-tools.yml") &&
+      has_pull_request_trigger(doc) {
+      violations.push(ForbiddenReleasePullRequest(workflow=name))
+    }
+
+    let jobs = yaml_map(doc.get("jobs")).unwrap_or({})
+    // Rule 5: smoke-tests.yml must consolidate all platform smoke steps into 1 job.
+    if name == "smoke-tests.yml" && jobs.length() > 1 {
+      violations.push(SmokeTestsMultipleJobs(count=jobs.length()))
+    }
+
+    let reusable = is_reusable_workflow(doc)
+    let job_names = jobs.keys().to_array()
+    job_names.sort()
+    let macos_latest_jobs : Array[(String, Int32)] = []
+
+    for job_name in job_names {
+      guard jobs.get(job_name) is Some(Map(job)) else { continue }
+      let runners = resolve_job_runners(
+        name, job_name, job, parsed, reusable, violations,
+      )
+      let cond = yaml_string(job.get("if")).unwrap_or("")
+      let mut macos_latest_count = 0
+      for r in runners {
+        if r is MacOSLatest {
+          macos_latest_count += 1
+        }
+        // Rule 3: scarce runners in ci.yml must be gated by their non-Linux slice scope.
+        if name == "ci.yml" && !ci_condition_gates_runner(cond, r) {
+          violations.push(UngatedScarceCiJob(job=job_name, runner=r.label()))
+        }
+      }
+      if macos_latest_count > 1 {
+        violations.push(
+          ConcurrentMacOSLatest(workflow=name, first=job_name, second=job_name),
+        )
+      }
+      if macos_latest_count > 0 {
+        macos_latest_jobs.push((job_name, macos_latest_count))
+      }
+    }
+
+    // Rule 4: any two macos-latest jobs with no transitive `needs` ordering can run concurrently.
+    let ancestors = compute_ancestors(jobs)
+    for i in 0..<macos_latest_jobs.length() {
+      let (a, _) = macos_latest_jobs[i]
+      let anc_a = ancestors.get(a).unwrap_or(Set([]))
+      for j in (i + 1)..<macos_latest_jobs.length() {
+        let (b, _) = macos_latest_jobs[j]
+        let anc_b = ancestors.get(b).unwrap_or(Set([]))
+        if !anc_a.contains(b) && !anc_b.contains(a) {
+          violations.push(
+            ConcurrentMacOSLatest(workflow=name, first=a, second=b),
+          )
+        }
+      }
+    }
+  }
+  violations
+}
+
+///|
+async fn load_repo_workflows(dir : String) -> Map[String, String] {
+  let out : Map[String, String] = Map([])
+  for name in @fs.readdir(dir, sort=true) {
+    guard name.has_suffix(".yml") || name.has_suffix(".yaml") else { continue }
+    out[name] = @fs.read_file("\{dir}/\{name}").text()
+  }
+  out
+}
+
+///|
+async fn main {
+  guard @env.args().length() <= 1 else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  let workflows = load_repo_workflows(".github/workflows")
+  let violations = check_workflows(workflows)
+  if violations.is_empty() {
+    println(
+      "✅ CI runner budget passed across \{workflows.length()} workflows.",
+    )
+  } else {
+    for v in violations {
+      eprintln("❌ \{v.describe()}")
+    }
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+async test "valid sequential release fixture passes" {
+  let text = @fs.read_file("fixtures/valid-sequential-release.yml").text()
+  let violations = check_workflows({ "release.yml": text })
+  @expect.expect(violations).to_equal([])
+}
+
+///|
+async test "defective fixtures fail with the expected typed violations" {
+  let release_pr = @fs.read_file("fixtures/defect-release-pr.yml").text()
+  let depth_overlap = @fs.read_file("fixtures/defect-depth-overlap.yml").text()
+  let ungated_bin = @fs.read_file("fixtures/defect-ungated-binaries.yml").text()
+  let multi_smoke = @fs.read_file("fixtures/defect-multi-smoke.yml").text()
+  let unresolved = @fs.read_file("fixtures/defect-unresolved-runner.yml").text()
+  let include_macos = @fs.read_file("fixtures/defect-matrix-include-macos.yml").text()
+  let multi_axis = @fs.read_file("fixtures/defect-matrix-multi-axis-macos.yml").text()
+  let permissive_or = @fs.read_file("fixtures/defect-permissive-or-gate.yml").text()
+  let real_binaries = @fs.read_file("../../../.github/workflows/binaries.yml").text()
+  @expect.expect_all(s => {
+    s
+    .expect(check_workflows({ "release.yml": release_pr }))
+    .to_equal([ForbiddenReleasePullRequest(workflow="release.yml")])
+    s
+    .expect(check_workflows({ "release.yml": depth_overlap }))
+    .to_equal([
+      ConcurrentMacOSLatest(
+        workflow="release.yml",
+        first="mac-depth-1",
+        second="mac-depth-2",
+      ),
+    ])
+    s
+    .expect(
+      check_workflows({ "ci.yml": ungated_bin, "binaries.yml": real_binaries }),
+    )
+    .to_equal([UngatedScarceCiJob(job="binaries", runner="windows-latest")])
+    s
+    .expect(check_workflows({ "smoke-tests.yml": multi_smoke }))
+    .to_equal([SmokeTestsMultipleJobs(count=2)])
+    s
+    .expect(check_workflows({ "release.yml": unresolved }))
+    .to_equal([
+      UnresolvedRunner(
+        workflow="release.yml",
+        job="dynamic-smoke",
+        expr="${{ fromJSON(needs.plan.outputs.runners) }}",
+      ),
+    ])
+    s
+    .expect(check_workflows({ "ci.yml": include_macos }))
+    .to_equal([UngatedScarceCiJob(job="mixed", runner="macos-latest")])
+    s
+    .expect(check_workflows({ "release.yml": multi_axis }))
+    .to_equal([
+      ConcurrentMacOSLatest(
+        workflow="release.yml",
+        first="multi",
+        second="multi",
+      ),
+    ])
+    s
+    .expect(check_workflows({ "ci.yml": permissive_or }))
+    .to_equal([UngatedScarceCiJob(job="sneaky-macos", runner="macos-latest")])
+  })
+}
+
+///|
+async test "real repository workflows pass the scarce-runner budget" {
+  let workflows = load_repo_workflows("../../../.github/workflows")
+  @expect.expect(check_workflows(workflows)).to_equal([])
+}

@@ -1,0 +1,13 @@
+generated: 11-03-2026 10:00
+last_updated: 12-01-2026 16:30
+project: bookmarks
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+
+development_status:
+  epic-1: in-progress
+  1-1-save-a-bookmark: done
+  1-2-list-bookmarks: done
+  1-3-remove-a-bookmark: in-progress
+  epic-1-retrospective: optional

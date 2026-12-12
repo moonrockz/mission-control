@@ -7,6 +7,7 @@ fn build_openspec_view(
   content : String,
   lexicon? : @ears.Lexicon,
   extra_classifiers? : Array[(&@view.Classifier, @view.FactOrigin)],
+  leading_classifiers? : Array[(&@view.Classifier, @view.FactOrigin)],
 ) -> (@text.DocumentText, @view.ResourceView) raise {
   let text = @text.document_text(content)
   let subject = @view.Subject::Unbound(
@@ -14,6 +15,12 @@ fn build_openspec_view(
   )
   let profile = @openspec.OpenSpecProfile(lexicon?)
   let classifiers : Array[(&@view.Classifier, @view.FactOrigin)] = []
+  // Classifiers that run before the classifiers of the profile.
+  if leading_classifiers is Some(first) {
+    for pair in first {
+      classifiers.push(pair)
+    }
+  }
   for c in @openspec.openspec_classifiers(dialects=profile.dialects()[:]) {
     classifiers.push((c, @view.FactOrigin::BuiltIn))
   }
@@ -82,7 +89,9 @@ test "openspec profile classifiers classify the worked example" {
     .ranges_in(then_key, clause_role_key)
     .map(p => (p.0.start(), p.0.end(), text.slice(p.0), p.1))
   @expect.expect_all(check => {
-    check.expect(view.value_of(Whole, type_key)).to_equal(Some("Spec Delta"))
+    check
+    .expect(view.value_of(Whole, type_key))
+    .to_equal(Some("Requirements Specification"))
     check
     .expect(view.value_of(@view.Target::Part(delta_key), type_key))
     .to_equal(Some("Delta Section"))

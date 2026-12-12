@@ -194,9 +194,9 @@ fn packet_role_rank(role : @intent.ArtifactRole) -> Int32 {
   match role {
     Proposal => 0
     Design => 1
-    SpecDelta => 2
+    RequirementsSpecification(Proposed) => 2
     Tasks => 3
-    MainSpec => 4
+    RequirementsSpecification(Current) => 4
     Custom(_) => 5
   }
 }
@@ -315,7 +315,7 @@ pub fn live_openspec_change_role(
   } else if inner == "tasks.md" {
     Tasks
   } else if inner.has_prefix("specs/") && inner.has_suffix("/spec.md") {
-    SpecDelta
+    RequirementsSpecification(Proposed)
   } else {
     return None
   }
@@ -363,20 +363,36 @@ fn collapse_requirement_text(raw : String) -> String {
 }
 
 ///|
-fn map_delta_op(op : @openspec.DeltaOp) -> @intent.RequirementDeltaKind {
+/// The change that a delta section states for the requirements below it. A
+/// `RENAMED` section states its renames in `FROM:` and `TO:` lines, thus a
+/// requirement heading in it has no change.
+fn change_of_delta_op(op : @openspec.DeltaOp) -> @intent.RequirementChange? {
   match op {
-    Added => Added
-    Modified => Modified
-    Removed => Removed
-    Renamed => Renamed
+    Added => Some(Added)
+    Modified => Some(Modified)
+    Removed => Some(Removed)
+    Renamed => None
   }
 }
 
 ///|
-fn map_requirement_to_delta(
-  kind : @intent.RequirementDeltaKind,
+/// The requirement of one complete rename: the new title, the earlier title
+/// in the change, no text and no scenarios.
+fn map_rename_to_requirement(rename : @openspec.Rename) -> @intent.Requirement {
+  @intent.Requirement(
+    change=Renamed(
+      from=sanitize_title_text(rename.from.to_string(), "Requirement"),
+    ),
+    title=sanitize_title_text(rename.to.to_string(), "Requirement"),
+    text="",
+  )
+}
+
+///|
+fn map_requirement(
+  change : @intent.RequirementChange?,
   req : @openspec.Requirement,
-) -> @intent.RequirementDelta {
+) -> @intent.Requirement {
   let scenarios : Array[@intent.ScenarioEntry] = []
   for s in req.scenarios {
     scenarios.push(
@@ -387,8 +403,8 @@ fn map_requirement_to_delta(
       ),
     )
   }
-  @intent.RequirementDelta(
-    kind~,
+  @intent.Requirement(
+    change?,
     title=sanitize_title_text(req.name.to_string(), "Requirement"),
     text=collapse_requirement_text(req.text),
     scenarios~,
@@ -396,24 +412,37 @@ fn map_requirement_to_delta(
 }
 
 ///|
+/// The requirements of one requirements specification, in the order of their
+/// lines, and whether the document has content. Only a proposed specification
+/// states changes: each requirement of a current specification has no change,
+/// and a current specification gives no renamed requirement.
 fn project_requirements_from_view(
   view : @view.ResourceView,
   text : @text.DocumentText,
   dialects : ArrayView[&@ears.Dialect],
-) -> (Array[@intent.RequirementDelta], Bool) {
+  baseline : @intent.SpecificationBaseline,
+) -> (Array[@intent.Requirement], Bool) {
   let model = @openspec.SpecModel::of_view(view, text, dialects~)
-  let entries : Array[(Int32, @intent.RequirementDelta)] = []
+  let entries : Array[(Int32, @intent.Requirement)] = []
   for r in model.requirements {
-    entries.push((r.line, map_requirement_to_delta(Added, r)))
+    entries.push((r.line, map_requirement(None, r)))
   }
   let mut has_renames = false
   for d in model.deltas {
     if !d.renames.is_empty() || !d.incomplete_renames.is_empty() {
       has_renames = true
     }
-    let kind = map_delta_op(d.op)
+    let change = match baseline {
+      Proposed => change_of_delta_op(d.op)
+      Current => None
+    }
     for r in d.requirements {
-      entries.push((r.line, map_requirement_to_delta(kind, r)))
+      entries.push((r.line, map_requirement(change, r)))
+    }
+    if baseline is Proposed {
+      for rename in d.renames {
+        entries.push((rename.line, map_rename_to_requirement(rename)))
+      }
     }
   }
   entries.sort_by((a, b) => a.0.compare(b.0))
@@ -579,7 +608,7 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
         Proposal => humanize_slug(slug)
         Design => "Design: " + humanize_slug(slug)
         Tasks => "Tasks: " + humanize_slug(slug)
-        SpecDelta => humanize_spec_domain(inner)
+        RequirementsSpecification(_) => humanize_spec_domain(inner)
         _ => inner
       }
       let title = extract_heading_title(lines, fallback_title)
@@ -588,8 +617,13 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
       )
       append_classifier_problem_diagnostics(doc_view, doc_path, diagnostics)
       let (requirements, has_spec_content) = match role {
-        SpecDelta =>
-          project_requirements_from_view(doc_view, doc_text, dialects[:])
+        RequirementsSpecification(baseline) =>
+          project_requirements_from_view(
+            doc_view,
+            doc_text,
+            dialects[:],
+            baseline,
+          )
         _ => ([], true)
       }
       let tasks = match role {
@@ -630,9 +664,9 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
       }
       change_flags[slug] = (
         prev_design || role is Design,
-        prev_spec || role is SpecDelta,
+        prev_spec || role is RequirementsSpecification(_),
       )
-      if role is SpecDelta && !has_spec_content {
+      if role is RequirementsSpecification(_) && !has_spec_content {
         diagnostics.push(
           @intent.IntentDiagnostic(
             kind=EmptySpec,
@@ -652,11 +686,12 @@ pub impl @intent.IntentAdapter for OpenSpecIntentAdapter with fn project(
         doc_view,
         doc_text,
         dialects[:],
+        Current,
       )
       let summary = extract_summary(lines)
       let doc = @intent.PacketDocument::standalone(
         @intent.DocumentInput(
-          role=MainSpec,
+          role=RequirementsSpecification(Current),
           title~,
           path=doc_path,
           summary~,
@@ -941,28 +976,50 @@ fn role_to_wire(role : @intent.ArtifactRole) -> @app.WireArtifactRole {
   match role {
     Proposal => Proposal
     Design => Design
-    SpecDelta => SpecDelta
+    RequirementsSpecification(baseline) =>
+      RequirementsSpecification(baseline_to_wire(baseline))
     Tasks => Tasks
-    MainSpec => MainSpec
     Custom(id) => Custom(id.as_str())
   }
 }
 
 ///|
-fn delta_kind_to_wire(
-  kind : @intent.RequirementDeltaKind,
-) -> @app.WireRequirementDeltaKind {
-  match kind {
+fn baseline_to_wire(
+  baseline : @intent.SpecificationBaseline,
+) -> @app.WireSpecificationBaseline {
+  match baseline {
+    Proposed => Proposed
+    Current => Current
+  }
+}
+
+///|
+fn change_to_wire(
+  change : @intent.RequirementChange,
+) -> @app.WireRequirementChange {
+  match change {
     Added => Added
     Modified => Modified
     Removed => Removed
-    Renamed => Renamed
+    Renamed(from~) => Renamed(from=from.as_str())
+  }
+}
+
+///|
+/// The role text of a `missing_artifact` diagnostic kind. The label of a
+/// requirements specification is the same for each baseline, thus the text
+/// adds the baseline in parentheses.
+fn missing_artifact_text(role : @intent.ArtifactRole) -> String {
+  match role {
+    RequirementsSpecification(baseline) =>
+      "\{role.label()} (\{baseline.label().to_lower()})"
+    Proposal | Design | Tasks | Custom(_) => role.label()
   }
 }
 
 ///|
 fn document_to_wire(doc : @intent.PacketDocument) -> @app.WirePacketDocument {
-  let reqs : Array[@app.WireRequirementDelta] = []
+  let reqs : Array[@app.WireRequirement] = []
   for r in doc.requirements() {
     let scens : Array[@app.WireScenario] = []
     for s in r.scenarios() {
@@ -973,7 +1030,7 @@ fn document_to_wire(doc : @intent.PacketDocument) -> @app.WirePacketDocument {
       })
     }
     reqs.push({
-      kind: delta_kind_to_wire(r.kind()),
+      change: r.change().map(change_to_wire),
       title: r.title().as_str(),
       text: r.text(),
       scenarios: ReadOnlyArray::from_array(scens),
@@ -1014,7 +1071,7 @@ fn diagnostic_to_wire(
   diag : @intent.IntentDiagnostic,
 ) -> @app.WireIntentDiagnostic {
   let kind = match diag.kind() {
-    MissingArtifact(role) => "missing_artifact:\{role.label()}"
+    MissingArtifact(role) => "missing_artifact:\{missing_artifact_text(role)}"
     ParseProblem(code) => "parse_problem:\{code}"
     EmptySpec => "empty_spec"
     DuplicateId(id) => "duplicate_id:\{id.as_str()}"

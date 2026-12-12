@@ -168,16 +168,16 @@ pub fn with_jsonl_attributes(text : String) -> String? {
 /// `Ana <ana@example.org>`, so a value that is not valid does not stop a comment.
 pub fn comments_actor(root : FolderPath) -> Inquiry[@resource.Actor] {
   let fallback = @resource.Actor::local_human()
-  let inside : ToolCall = {
-    program: ToolName::git(),
-    args: ["rev-parse", "--is-inside-work-tree"],
-    cwd: root,
-  }
-  let email : ToolCall = {
-    program: ToolName::git(),
-    args: ["config", "--get", "user.email"],
-    cwd: root,
-  }
+  let inside = ToolCall(
+    program=ToolName::git(),
+    args=["rev-parse", "--is-inside-work-tree"],
+    cwd=root,
+  )
+  let email = ToolCall(
+    program=ToolName::git(),
+    args=["config", "--get", "user.email"],
+    cwd=root,
+  )
   Run(inside, answer => {
     guard answer is Exited(code=0, stdout~, ..) && stdout.trim() == "true" else {
       return Done(fallback)

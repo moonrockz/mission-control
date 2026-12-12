@@ -78,11 +78,14 @@ mission-control-tools version [--json]
 mission-control-tools openspec check [--bundle] [--json] [REPOSITORY]
 mission-control-tools openspec install [--schema SCHEMA] [REPOSITORY]
 mission-control-tools openspec setup [REPOSITORY]
-mission-control-tools factory install [--agents LIST] [--repo PATH]
+mission-control-tools factory install [--agents LIST] [--profile PROFILE] [--repo PATH]
 mission-control-tools factory check [--bundle] [--json] [--repo PATH]
 mission-control-tools factory <subcommand> [OPTIONS] [CHANGE]
 mission-control-tools factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]
 mission-control-tools factory help
+mission-control-tools port status [--repo PATH] [--manifest PATH] [--json]
+mission-control-tools port check --source PATH [--compare REV] [--repo PATH] [--manifest PATH] [--json]
+mission-control-tools port help
 ```
 
 `REPOSITORY` is the repository root. The default is the current directory. Options and the path can come
@@ -236,6 +239,127 @@ counts 0 requirement lines for them.
 
 Exit codes: 0 for success, 1 for a failure and 2 for a usage error. A usage error, such as
 `unknown schema 'spec-driven'`, stops before any file is read.
+
+### `port` command group
+
+The `port` group tracks cross-language port campaigns through a committed **port manifest** at
+`openspec/port.yaml` (`format: 1`). It validates the **source pin**, **capability parity** map, and
+target `openspec/specs/<target>/spec.md` files, reports parity counts in text or `--json`, and detects
+upstream **source drift** under `openspec/specs/` without requiring MoonBit or network access.
+
+```shell
+mission-control-tools port status
+mission-control-tools port status --json
+mission-control-tools port check --source .dev/ref/eventing
+mission-control-tools port check --source .dev/ref/eventing --compare origin/main --json
+```
+
+#### Port manifest schema (`openspec/port.yaml`)
+
+```yaml
+format: 1
+source:
+  repository: https://github.com/moonrockz/eventing
+  tag: v0.5.0
+  commit: 1b9a565a75929469951b1a0e41ad7e5273023b37
+capabilities:
+  - source: event-primitives
+    target: event-primitives
+    status: ported
+    wave: A
+    modules:
+      - eventing-core
+    note: Mapped to eventing-core.
+  - source: storage/jsonl
+    target: storage/jsonl
+    status: partial
+    wave: B
+    modules:
+      - eventing-store
+      - eventing-jsonl
+    note: Compaction pending.
+  - source: sqlite-event-store
+    status: not-started
+  - source: moonbit-native-ffi
+    status: out-of-scope
+    note: MoonBit-only native binding.
+```
+
+Schema rules (`format: 1`):
+
+- `format` must be integer `1`.
+- `source` requires `repository` (non-empty single-line string) and `commit` (40- or 64-character
+  lowercase hexadecimal SHA; branch names and short SHAs are rejected). `tag` is optional.
+- Every string field (`repository`, `tag`, `commit`, `source`, `target`, `status`, `note`, `wave`,
+  and each `modules` item) must be a YAML string scalar; quote numeric or boolean-like values such as
+  `tag: "1.0"`.
+- `capabilities` entries must have unique `source` capability paths under `openspec/specs/` (flat or
+  nested such as `storage/jsonl`). Multiple `source` capabilities may map to the same `target`
+  capability (many-to-one consolidation).
+- Allowed `status` values:
+  - `not-started` — `target` optional, `note` optional
+  - `in-progress` — `target` optional, `note` optional
+  - `ported` — `target` required (`openspec/specs/<target>/spec.md` must exist as a regular non-symlink file), `note` optional
+  - `partial` — `target` required (`openspec/specs/<target>/spec.md` must exist as a regular non-symlink file), non-empty `note` required
+  - `out-of-scope` — `target` optional, non-empty `note` required
+- Optional `wave` (non-empty single-line string) and `modules` (non-empty list of non-empty strings)
+  keep `openspec/port.yaml` as the single source of truth so `PORTING.md` does not duplicate a second
+  hand-maintained capability table.
+- Unknown keys at the top level, under `source`, or in any capability entry fail with exit code `1`.
+
+#### Subcommands and options
+
+| Command | Options | Behavior |
+| --- | --- | --- |
+| `port help` | none | Print usage for `port status` and `port check` and exit `0`. |
+| `port status` | `[--repo PATH] [--manifest PATH] [--json]` | Offline check: parse the manifest, verify `openspec/specs/<target>/spec.md` for every `ported` and `partial` entry, and print parity counts. Needs no source clone. |
+| `port check` | `--source PATH [--compare REV] [--repo PATH] [--manifest PATH] [--json]` | Run all `port status` checks, verify `--source PATH` is a Git repository root containing `source.commit`, require every pinned source capability to be mapped (and no unknown source capability listed), and optionally detect source drift between `source.commit` and `REV`. |
+
+Pass an upstream branch ref such as `--compare origin/main` (after fetching), not a pin-checked-out
+`HEAD`. When `--compare` resolves to `source.commit` itself, `port check` exits `0` and prints a note
+reminding you that the compared commit equals the source pin. When `--compare` resolves to a commit
+older than or unrelated to `source.commit`, `port check` fails with exit code `1`.
+
+#### JSON output and exit codes
+
+With `--json`, `port status` and `port check` print one compact JSON line with keys in fixed order:
+`tool`, `version`, `command` (`"port status"` or `"port check"`), `repository`, `manifest`, `ok`,
+`source` (`{"repository", "tag", "commit"}`), `compare` (`{"ref", "commit", "equals_pin"}` or `null`),
+`counts` (`{"total", "ported", "partial", "in_progress", "not_started", "out_of_scope"}`),
+`capabilities` (sorted by `source`), `drift` (sorted by `capability`, each `{"capability", "change"}`
+with `"added"`, `"modified"`, or `"deleted"`), and `problems` (sorted by `code` then `capability`).
+The exact problem codes are `missing-target-spec`, `source-drift`, `unknown-source-capability`, and
+`unmapped-source-capability`.
+
+Exit codes:
+
+- `0` when all checks pass (and zero drift when `--compare` is given).
+- `1` when a target spec is missing, a source capability is unmapped or unknown, source drift is
+  detected, or an I/O, YAML schema, symlink, or Git error occurs. When an I/O, schema, symlink, or
+  Git error prevents building a report, `--json` writes nothing to standard output and prints
+  `mission-control-tools port: <error>` to standard error.
+- `2` for a usage error before any file or Git read (missing `--source` on `port check`, `--compare`
+  starting with `-`, escaping `--manifest`, unknown/repeated/missing options, or extra arguments).
+
+`port check` resolves `git` from absolute `PATH` directories only, strips repository-local `GIT_*`
+environment variables (such as caller `GIT_DIR`), sets `GIT_ATTR_NOSYSTEM=1` and
+`GIT_CONFIG_NOSYSTEM=1`, passes `--no-replace-objects` and deterministic `-c` overrides with `-z`,
+refuses symbolic links on the manifest and target specs, and never runs network commands.
+
+#### CI dual-checkout drift detection
+
+In CI, check out the upstream source repository with `fetch-depth: 0` alongside your port repository
+and compare against `origin/main`:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: actions/checkout@v4
+  with:
+    repository: moonrockz/eventing
+    path: .dev/ref/eventing
+    fetch-depth: 0
+- run: mission-control-tools port check --source .dev/ref/eventing --compare origin/main
+```
 
 ### Schema of an install
 
@@ -430,19 +554,21 @@ The download works with the OpenSpec CLI alone, but nothing then checks the file
 
 ## Install the factory skills
 
-The factory bundle ships the portable skills of the Mission Control software factory. Its first skill
-is `mission-control`, the entry skill for AI agents in a consumer repository. It tells an agent which
-`mission-control-tools` and `mission-control` commands to run, and how OpenSpec setup and managed
-files work. It links to the factory flow and ledger guides at the matching `tools-vX.Y.Z` tag and
-states that your repository's `AGENTS.md` always has priority. Because it names no MoonBit commands,
-it works in repositories of any language.
+The factory bundle ships the six portable skills of the Mission Control software factory:
 
-Each skill has its canonical files under `.agents/skills/<skill>/`. Each agent tool that does not
-read `.agents/skills/` also gets a short wrapper that points to the canonical `SKILL.md`. In the root
-of your repository:
+- `mission-control` — consumer entry skill (commands, managed files, OpenSpec setup, factory flow links, ledger, domain dictionary).
+- `test-director` — verification modes (`Strict`, `Focused`, `Rapid Prototyping`), non-negotiable invariants, graduation checklists, and contract/proof discipline.
+- `code-review` — language-neutral DMMF, purity, immutability, testing, cross-platform, scarce-runner, and domain-term review checklist.
+- `adversarial-review` — independent evidence-based review method for proposals, formats, security boundaries, and platform claims.
+- `delivery-manager` — checkpoint-driven delivery convergence method using `mission-control-tools factory converge`.
+- `domain-language` — project data dictionary workflow using `mission-control dictionary` (`mission-control >= 0.15.0`).
+
+The five shared method skills name commands only by **role** (such as `format`, `type-check`, `unit-tests`, `full-check`) and contain no MoonBit commands. A **language profile** installed at `.agents/factory/profile.md` maps each role to concrete commands and language review rules, and an optional consumer-owned `.agents/factory/local.md` holds repository-specific test catalogs, extra CI gates, and local overrides. `factory install` also installs `.agents/factory/SOFTWARE_FACTORY.template.md`, a managed starter skeleton you can copy to your own unlocked `SOFTWARE_FACTORY.md`.
+
+Each skill has its canonical files under `.agents/skills/<skill>/`. Each agent tool that does not read `.agents/skills/` also gets a short wrapper that points to the canonical `SKILL.md`. In the root of your repository:
 
 ```shell
-mission-control-tools factory install --agents claude,codex
+mission-control-tools factory install --agents claude,codex --profile scala3-sbt-kyo
 mission-control-tools factory check --bundle
 ```
 
@@ -460,62 +586,114 @@ mission-control-tools factory check --bundle
 | `antigravity` | Antigravity | none: Antigravity reads `.agents/skills/` |
 | `muse` | Muse | none: Muse reads `.agents/skills/` |
 
-The first install needs `--agents`. Without it, the install stops with
-`The first factory install needs --agents, for example --agents claude,codex or --agents all.` A later
-install without `--agents` keeps the selection of the lock, so an update is
-`mission-control-tools factory install` after you change the version in your mise entry. An install
-with a smaller selection deletes the unedited wrappers of the agent tools that it drops. A list with an
-empty item, a repeated id or `all` with a different id stops with `invalid agent list '<value>'`, and
-an unknown id stops with `unknown agent '<id>'`. Both are usage errors (exit 2).
+`--profile` selects the language profile:
 
-Add the line-ending rules of the installed folders to `.gitattributes` before you commit the files,
-for example:
+| Profile id | Installed `.agents/factory/profile.md` | Use it for |
+| --- | --- | --- |
+| `moonbit` | Managed MoonBit + `mise` profile (`wasm`, `wasm-gc`, `js`, `native`, `.mbtx`, `declare`/`moon prove`) | MoonBit repositories |
+| `scala3-sbt-kyo` | Managed Scala 3 + sbt 2 + `kyo-test` + `scalafmt` + Kyo profile (JVM, Scala.js, Scala Native) | Scala 3 / Kyo repositories |
+| `custom` | None (omitted and unlocked; you author and own `.agents/factory/profile.md`) | Any other language or custom toolchain |
+
+The first install needs both `--agents` and `--profile`. Without `--agents`, the install stops with
+`The first factory install needs --agents, for example --agents claude,codex or --agents all.` Without
+`--profile` (on a fresh install or when upgrading a `0.3.0` lock that has no `"profile"` key), the install
+stops with `Factory install needs --profile, for example --profile moonbit, --profile scala3-sbt-kyo or --profile custom.`
+A later install without `--agents` or `--profile` keeps the selection recorded in the lock, so a routine
+update is `mission-control-tools factory install` after you bump the version in your mise entry. An install
+with a smaller `--agents` selection deletes the unedited wrappers of dropped agent tools. An unknown agent
+id (`unknown agent '<id>'`), malformed agent list (`invalid agent list '<value>'`), unknown profile id
+(`unknown profile '<id>'`), or `--profile` passed to `factory check` (`unknown option '--profile'`) stops
+with exit code 2 before reading any file.
+
+### Custom profile format (`--profile custom`)
+
+When you select `--profile custom`, author your own `.agents/factory/profile.md` (unlocked by the bundle)
+using the six-section contract expected by the core skills:
+
+1. `# Factory language profile: <id>`
+2. `## Command roles` — Markdown table mapping all 14 standard roles (`format`, `format-check`, `type-check`, `lint`, `validate`, `unit-tests`, `filtered-tests`, `property-laws`, `acceptance-tests`, `build`, `full-check`, `wave-gate`, `clean-build`, `contracts-and-proofs`) to concrete commands or `n/a`.
+3. `## Targets and build rules` — supported targets, warning flags, and target-restriction rules.
+4. `## Suites and test invariants` — test framework, zero-test failure rules, property-based laws, and isolation rules.
+5. `## File kinds and formatting` — source/build file kinds and pre-commit formatting rules.
+6. `## Language review checklist` — language-specific additions to `.agents/skills/code-review/SKILL.md`.
+
+### Switching between named profiles and `custom`
+
+- **Named profile to `custom` (unedited `profile.md`):** Run `mission-control-tools factory install --profile custom`. The install deletes `.agents/factory/profile.md`, removes it from `.config/factory.lock.json`, and records `"profile": ["custom"]`. You can then write your own `.agents/factory/profile.md`.
+- **Named profile to `custom` (locally edited `profile.md`):** `factory install --profile custom` refuses with `Edited retired file: .agents/factory/profile.md`. Move `.agents/factory/profile.md` aside, run `mission-control-tools factory install --profile custom`, and then move your edited file back to `.agents/factory/profile.md`.
+- **`custom` back to a named profile:** If you created a consumer-written `.agents/factory/profile.md`, move it aside first (otherwise `factory install` refuses it as a local unmanaged file), then run `mission-control-tools factory install --profile <id>`.
+
+### Line endings (`.gitattributes`)
+
+Add the line-ending rules for `.agents/skills/**`, `.agents/factory/**`, and your selected agent wrapper folders to `.gitattributes` before committing the managed files:
 
 ```text
-.agents/skills/mission-control/** text eol=lf
-.claude/skills/mission-control/** text eol=lf
+.agents/skills/** text eol=lf
+.agents/factory/** text eol=lf
+.claude/skills/** text eol=lf
+.cursor/skills/** text eol=lf
+.github/skills/** text eol=lf
+.gemini/skills/** text eol=lf
+.grok/skills/** text eol=lf
+.opencode/skills/** text eol=lf
 ```
 
-### Migrate from a hand copy
+### Migrate from hand copies or upgrade from `0.3.0`
 
-If your repository already has a hand-written `.agents/skills/mission-control/SKILL.md`, `factory
-install` refuses it as a local file before writing anything. Migrate in one pull request:
+**Adopting in a repository with hand-copied skills (no factory lock yet):**
 
-1. Move any repository-specific rules from your hand copy into `AGENTS.md` or another local file.
-2. Remove the hand-written `.agents/skills/mission-control/SKILL.md` (and any hand-written wrappers).
-3. Pin `mission-control-tools` (`0.3.0` or later) in `.config/mise/config.toml` and run
-   `mission-control-tools factory install --agents <list>`.
-4. Add the `.gitattributes` lines above, commit the managed files and `.config/factory.lock.json`,
-   and add `mission-control-tools factory check --bundle` to CI.
+1. Move repository-specific module lists, task commands, and CI overrides into `AGENTS.md` and optional `.agents/factory/local.md`.
+2. Remove the hand-copied skills under `.agents/skills/` (`mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`) AND remove any per-tool symlinks (for example, `.claude/skills/<skill>`) so the symlink guard does not refuse the install.
+3. Pin `mission-control-tools` in `.config/mise/config.toml` (and main `mission-control >= 0.15.0` if adopting `mission-control dictionary`), then run `mission-control-tools factory install --agents claude,codex --profile scala3-sbt-kyo`.
+4. Add the `.gitattributes` lines above, commit the managed files and `.config/factory.lock.json`, and add `mission-control-tools factory check --bundle` to CI.
+
+**Upgrading an existing `0.3.0` factory lock:**
+
+1. Bump `mission-control-tools` in `.config/mise/config.toml` and run `mise install`.
+2. If the repository also keeps hand-copied skills (`test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`) next to the `0.3.0` lock, move any local rules into `.agents/factory/local.md` and remove those hand copies and any per-tool symlinks first (otherwise `factory install` stops with a local-file or symlink refusal before writing).
+3. Run `mission-control-tools factory install --profile <id>` once (for example, `--profile scala3-sbt-kyo`, `--profile moonbit`, or `--profile custom`). Your recorded `--agents` list is preserved automatically, all six skills plus `.agents/factory/SOFTWARE_FACTORY.template.md` (and `.agents/factory/profile.md` for named profiles) are installed, and `.config/factory.lock.json` records `"profile": ["<id>"]`.
+4. Run `mission-control-tools factory check --bundle`.
 
 To roll back, remove the installed files and `.config/factory.lock.json`, or revert the pull request.
 
 ### The factory lock
 
 `factory install` writes `.config/factory.lock.json`. It records the tool, the version, the selection
-and the SHA-256 of each file of the install:
+(`"agents"` and one-element `"profile"` list), and the SHA-256 of each managed file:
 
 ```json
 {
   "format": 1,
   "bundle": "factory",
   "tool": "moonrockz/mission-control-tools",
-  "version": "0.3.0",
-  "selection": { "agents": ["claude", "codex"] },
+  "version": "0.4.0",
+  "selection": {
+    "agents": ["claude", "codex"],
+    "profile": ["scala3-sbt-kyo"]
+  },
   "files": {
+    ".agents/factory/SOFTWARE_FACTORY.template.md": "…",
+    ".agents/factory/profile.md": "…",
+    ".agents/skills/adversarial-review/SKILL.md": "…",
+    ".agents/skills/code-review/SKILL.md": "…",
+    ".agents/skills/delivery-manager/SKILL.md": "…",
+    ".agents/skills/domain-language/SKILL.md": "…",
     ".agents/skills/mission-control/SKILL.md": "…",
+    ".agents/skills/test-director/SKILL.md": "…",
     ".claude/skills/mission-control/SKILL.md": "…"
   }
 }
 ```
 
-The ids are in the order of the table above, whatever the order of `--agents`. A later release can add
-a skill, a file, an agent id or a selection key without a new format. An install stops when the lock
-has a selection key or an agent id that the binary does not know, before it reads a managed file:
+The agent ids are recorded in table order regardless of `--agents` order. A later release can add
+a skill, a file, an agent id, a profile id, or a selection key without a new format. An install stops
+when the lock has a selection key, agent id, or profile id that the binary does not know, before it reads
+a managed file:
 
 ```text
-mission-control-tools factory: Factory lock selects profile, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.
-mission-control-tools factory: Factory lock selects agent zed, which mission-control-tools 0.3.0 does not know. Use the tool version that the lock records.
+mission-control-tools factory: Factory lock selects tier, which mission-control-tools 0.4.0 does not know. Use the tool version that the lock records.
+mission-control-tools factory: Factory lock selects agent zed, which mission-control-tools 0.4.0 does not know. Use the tool version that the lock records.
+mission-control-tools factory: Factory lock selects profile rust-cargo, which mission-control-tools 0.4.0 does not know. Use the tool version that the lock records.
 ```
 
 The install has the safety rules of `openspec install`: it refuses a local edit, a CRLF copy, an
@@ -531,10 +709,13 @@ or a newer tool version when nothing is edited. Success is `factory snapshot: OK
 `factory check --bundle` also compares the tool version of the lock with the binary:
 
 - When they are the same, it also reports a file set that is different from the bundle for the
-  recorded selection, and a file that differs from the bundle in the binary. A selection key or an
-  agent id that the binary does not know is `Unsupported factory lock`.
-- When they are different, it reports the tool-version line first and then only the problems of the
-  snapshot check. Run `mission-control-tools factory install` to move the files to your version.
+  recorded selection, and a file that differs from the bundle in the binary. A selection key, agent id,
+  or profile id that the binary does not know — or a same-version lock that omits `"profile"` or records
+  zero or multiple values in `"profile"` — reports `Unsupported factory lock` without reading managed files.
+- When they are different (for example, checking a `0.3.0` lock without `"profile"` with a `0.4.0` binary),
+  it reports the tool-version line first and then only the problems of the snapshot check. Run
+  `mission-control-tools factory install` (passing `--profile <id>` on a `0.3.0` -> `0.4.0` upgrade) to
+  update the files to your version.
 
 Each problem is one line on standard error, after `mission-control-tools factory: `, in the order
 lock, then files by path:

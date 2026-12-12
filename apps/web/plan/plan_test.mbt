@@ -57,8 +57,8 @@ test "plan live_view renders empty live intent across all plan views" {
 ///|
 fn sample_specs_intent() -> @app.WorkspaceIntent {
   let make_spec = (step : Int32, path : String, title : String) => {
-    let req : @app.WireRequirementDelta = {
-      kind: Added,
+    let req : @app.WireRequirement = {
+      change: None,
       title: "Requirement for \{title}",
       text: "The system SHALL honor \{title}.",
       scenarios: [
@@ -71,7 +71,7 @@ fn sample_specs_intent() -> @app.WorkspaceIntent {
     }
     let doc : @app.WirePacketDocument = {
       step,
-      role: MainSpec,
+      role: RequirementsSpecification(Current),
       title,
       path,
       summary: "Summary for \{title}",
@@ -136,7 +136,14 @@ test "plan live_view renders Specifications across SmallCards, DataGrid, and 1/2
     let (next, _) = @state.step(model, PlanSpecsLayoutChosen(layout))
     model = next
     assert_eq(model.plan_specs_layout, layout)
-    @plan.live_view(project, ws, intent, model, Specs, emit) |> ignore
+    let specs_html = @plan.live_view(project, ws, intent, model, Specs, emit).render_to_string()
+    // The title of the list has the word `current` for the baseline.
+    assert_true(specs_html.contains("Current specifications (9)"))
+    assert_false(specs_html.contains("Main Spec"))
+    if layout is DataGrid {
+      // The column of the table has the neutral name of the kind.
+      assert_true(specs_html.contains(">Requirements specification<"))
+    }
   }
   // Switching back to SmallCards preserves the last chosen panel column count.
   let (back_to_cards, _) = @state.step(model, PlanSpecsLayoutChosen(SmallCards))
@@ -146,8 +153,20 @@ test "plan live_view renders Specifications across SmallCards, DataGrid, and 1/2
   // Board summary bar renders the spec count as a link without the redundant Specifications button.
   let board_html = @plan.live_view(project, ws, intent, model, Board, emit).render_to_string()
   assert_true(board_html.contains("mc-md-link-btn"))
-  assert_true(board_html.contains("9 main spec(s)"))
+  assert_true(board_html.contains("9 current specification(s)"))
   assert_false(board_html.contains("Specifications (9)"))
+  assert_false(board_html.contains("main spec"))
+
+  // A workspace with no current specification has the empty state.
+  let empty_html = @plan.live_view(
+    project,
+    ws,
+    { ..intent, specs: [], },
+    model,
+    Specs,
+    emit,
+  ).render_to_string()
+  assert_true(empty_html.contains("No current specifications"))
 }
 
 ///|
@@ -203,10 +222,10 @@ test "plan Board links active changes to Intents and renders SmallCards, DataGri
     primary_sidebar=Shown,
     window=Wide,
   )
-  // Board summary bar renders active changes as a clickable link alongside main specs.
+  // Board summary bar renders active changes as a clickable link alongside the current specifications.
   let board_html = @plan.live_view(project, ws, intent, model, Board, emit).render_to_string()
   assert_true(board_html.contains("2 active change(s)"))
-  assert_true(board_html.contains("9 main spec(s)"))
+  assert_true(board_html.contains("9 current specification(s)"))
 
   // View switcher includes Intents.
   let switch_html = @plan.view_switch(Intents, emit).render_to_string()
@@ -281,6 +300,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
       require_security_gate: false,
       source_origin: "default",
     },
+    effective_workflow: openspec_workflow(),
     evaluations: [
       {
         item_id: "urn:mc:intent:dock-1",
@@ -296,6 +316,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
         documents: [],
         gates: [],
         gates_passed: true,
+        contract: StageNotInWorkflow,
       },
       {
         item_id: "urn:mc:intent:audit-2",
@@ -311,6 +332,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
         documents: [],
         gates: [],
         gates_passed: true,
+        contract: StageNotInWorkflow,
       },
     ],
     policy_notes: [],

@@ -186,6 +186,9 @@ Every workspace Data Dictionary includes Mission Control's read-only built-in
 
 ![Mission Control Knowledge Data Dictionary with Show intrinsic selected, listing the read-only Mission Control Intrinsic concepts and the Charter concept in the detail pane](/assets/screenshots/data-dictionary-intrinsic.png)
 
+To add, edit, format, and audit project terms from the terminal, see
+[Record and audit domain terms](domain-terms.md).
+
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each
@@ -389,7 +392,7 @@ mode above the document:
 The cards of the Knowledge Base do not show the frontmatter of the document.
 **Source** shows it.
 
-![Mission Control Review reading packet in Structured mode showing a spec delta requirement card with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
+![Mission Control Review reading packet in Structured mode showing a requirement card of a proposed requirements specification with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
 
 ### Resource views, cards and tags
 
@@ -405,38 +408,47 @@ and pairs them only when their fingerprints match.
   cards.
 - **Tags:** A section card shows one tag for each `type` fact attached to its
   part (for example, `Purpose` or `Delta Section`).
-- **Requirements in Review:** For an OpenSpec specification or delta in Review,
-  each trusted `Requirement` part with a `name` renders as a requirement card
-  with its delta badge, EARS pattern badge, highlighted EARS role spans, marks
-  for sentences that do not parse as EARS, and scenario cards with one row per
-  clause. Any prose before the first requirement of a section stays in a section
-  card above those requirement cards. The Knowledge Base reader renders the same
-  file as section cards with tags only.
-- **One OpenSpec reader across Plan, Build, Review, and `kb validate`:** The
-  server OpenSpec adapter builds its requirement deltas, scenario clauses, task
-  items, and diagnostics from the same `ResourceView` projections (including
-  the built-in Rego classifiers `openspec-renames` and `openspec-tasks`) that
-  Review cards and `kb validate` read. A heading without a name (`### Requirement:`)
-  or a section tagged `type: Requirement` only by a workspace pack produces no
-  requirement card and is not counted. If a Rego classifier fails or exceeds a
-  host limit, the view records a `classifier-problem` fact and the intent
-  projection records a `ParseProblem` diagnostic for that document.
+- **Requirements in Review:** Review names each specification file a
+  **Requirements specification** and shows its baseline: **Current** for an
+  accepted specification, and **Proposed** for a specification that a change
+  proposes. Each trusted `Requirement` part with a `name` renders as a
+  requirement card with its EARS pattern badge, highlighted EARS role spans,
+  marks for sentences that do not parse as EARS, and scenario cards with one row
+  per clause. Any prose before the first requirement of a section stays in a
+  section card above those requirement cards. The Knowledge Base reader renders
+  the same file as section cards with tags only.
+- **Change badges:** A requirement card of a proposed requirements
+  specification shows the badge **Added**, **Modified** or **Removed**, from
+  the built-in `requirement-change` fact about its part. A requirement of a
+  current requirements specification, and a requirement outside each delta
+  section, has no change badge.
 
-  | Text | Before | After |
-  | --- | --- | --- |
-  | `## added requirements` in lower case | Not read | Read |
-  | `### Requirement:` before the first delta heading or under another level-2 heading | Not read | Read with kind `Added` |
-  | `### Requirement:` with no name | Card titled `Requirement` | No card and not counted |
-  | A requirement heading or task line in a fenced code block | Read | Not read |
-  | `- WHEN ...` without `**` marks | Read | Not read |
-  | `- **when** ...` in lower case or `- **GIVEN** ...` | Not read | Read as a WHEN clause |
-  | Two `- **WHEN**` clauses in one scenario | Joined with a space | Joined with ` AND ` |
-  | `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
-  | `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
-  | A spec delta with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
+#### One OpenSpec reader across Plan, Build, Review, and `kb validate`
 
-  For the full table of intended differences from the removed line parsers, see
-  [OKF and OpenSpec](okf-and-openspec.md#one-reader-for-openspec-files).
+The server OpenSpec adapter builds its requirements, scenario clauses, task
+items, and diagnostics from the same `ResourceView` projections (including
+the built-in Rego classifiers `openspec-renames` and `openspec-tasks`) that
+Review cards and `kb validate` read. A heading without a name (`### Requirement:`)
+or a section tagged `type: Requirement` only by a workspace pack produces no
+requirement card and is not counted. If a Rego classifier fails or exceeds a
+host limit, the view records a `classifier-problem` fact and the intent
+projection records a `ParseProblem` diagnostic for that document.
+
+| Text | Before | After |
+| --- | --- | --- |
+| `## added requirements` in lower case | Not read | Read |
+| `### Requirement:` before the first delta section or under another level-2 heading | Not read | Read, with no change badge |
+| `### Requirement:` with no name | Card titled `Requirement` | No card and not counted |
+| A requirement heading or task line in a fenced code block | Read | Not read |
+| `- WHEN ...` without `**` marks | Read | Not read |
+| `- **when** ...` in lower case or `- **GIVEN** ...` | Not read | Read as a WHEN clause |
+| Two `- **WHEN**` clauses in one scenario | Joined with a space | Joined with ` AND ` |
+| `* [x] 2.1 ...` and `- [~] 2.2 ...` | Not a task | Read as tasks (the second is not done) |
+| `- [ ] 1. Write the docs` | Code `1.` | Empty code; label keeps `1.` |
+| A proposed requirements specification with only renames | `EmptySpec` diagnostic | No `EmptySpec` diagnostic |
+
+For the full table of intended differences from the removed line parsers, see
+[OKF and OpenSpec](okf-and-openspec.md#one-reader-for-openspec-files).
 - **Documents without a view:** While the first view is loading, **Structured**
   mode shows untagged section cards from the document lines. Documents from a
   mounted folder outside the workspace tree also use those untagged section
@@ -501,6 +513,52 @@ save a new comment. Select **Convert** in the **Comments** tab, or in **Comments
 in Review. Mission Control adds the comments of the old file to
 `.mission-control/comments.jsonl` with their identifiers, and then removes the
 old file. Commit the two files together.
+
+## See the workflow and its contracts in Plan
+
+**Plan** has five views: `Board`, `Intents`, `Specifications`, `State Machine`
+and `BPMN 2.0`. The last two draw the workflow of the workspace and show what
+each stage needs.
+
+![Mission Control Plan State Machine view showing the five stages of the workflow with Propose active, one workflow problem for a refused waiver, and the State Contract panel with Proposal present and Task list missing](/assets/screenshots/plan-state-machine.png)
+
+| Part | What it shows |
+| --- | --- |
+| Diagram | One node for each stage of the workflow that is on, in order, with the number of changes in the stage. A workflow with more than six stages scrolls sideways. |
+| Stage controls | One button for each stage, below the diagram. A stage with a change opens its first change. A stage without a change shows its contract with no status. |
+| **State Contract** panel | The **Required Inputs** and the **Expected Outputs** of the stage of the selected change. |
+| **Workflow problems** | The number of problems of the workflow, and each problem with its message and its source. It shows only when there is a problem. |
+
+Each entry of the panel has the label of its artifact kind and, when the
+workflow names one, its producer. For the selected change, an entry also has a
+status as text:
+
+| Status | Meaning |
+| --- | --- |
+| `Present` | Mission Control found the artifact. The panel shows its path in the workspace. |
+| `Stale` | The artifact is there, and it is not valid now. |
+| `Missing` | The change does not have the artifact. When the stage expects it from one producer, the panel names that producer. |
+| `Not tracked` | Mission Control has no source for this kind. The artifact can exist. |
+
+Below each entry, the panel names the layer and the file that set it, such as
+`Preset` and `openspec-sdlc-v1`. When a layer tried a change that it has no
+permit for, the entry shows that refused step with its file and its reason.
+
+- **Workflow that does not have the stage of a change:** The panel names the
+  stage and the workflow, and shows no entry. This occurs when the selected
+  workflow is for a different method, such as `lid-v1` for an OpenSpec change.
+- **Reply that did not load:** The panel says that the workflow is not loaded,
+  and shows no entry.
+- **Name of the workflow:** The top bar and the project facts show the title of
+  the effective workflow and the score floor that the gates use.
+- **Workflow of your own:** `Settings` lists three built-in workflows
+  (`openspec-sdlc-v1`, `regulated-bpmn-v1`, `lightweight-rfc-v1`) plus
+  `Custom Project Diagram`. When `.mission-control/workflow.toml` selects
+  another workflow (a workspace or policy pack, or `lid-v1`), `Settings` shows
+  its name first and keeps it when you save a different setting.
+
+The [workflow packs guide](workflow-packs.md) has the format of a pack, the
+layers and their permits, and each problem of a workflow.
 
 ## Scorecards, gates and the Scoring tab
 
@@ -618,6 +676,127 @@ for validation and scoring in a live workspace.
 When the main area is at most `48rem` wide, the policy list switches to a native
 grouped picker (`<select>` with one `<optgroup>` per group) and the rule list
 stacks above the rule detail in a single column.
+
+## See the problems of a workspace
+
+The **Problems** tab is one list of what the checks of the open workspace found:
+the findings of the rules, the terms that the Prose Term Audit reports, the
+problems of the configuration and of the rule plan, and the problems of the
+effective workflow. You do not open each view to find what is wrong.
+
+![Mission Control bottom panel open on the Problems tab below a Knowledge Base document, showing the severity toggles, the filter field, the problems in one group for each document with the selected error first, and the counts of the Problems control in the status bar](/assets/screenshots/problems-tab.png)
+
+The tab is in the bottom panel, which opens above the status bar. The panel also
+has the tabs **Events** and **Activity** of the diagnostics.
+
+### Open the list
+
+| To do this | Use |
+| --- | --- |
+| Show or hide the tab | **Problems** in the status bar, or `View: Show Problems` and `View: Hide Problems` in the command palette |
+| Go to the next problem | `F8`, or `Navigation: Go to Next Problem` |
+| Go to the previous problem | `Shift+F8`, or `Navigation: Go to Previous Problem` |
+| Check the workspace again | **Refresh** in the tab, or `View: Refresh Problems` |
+
+**Problems** in the status bar shows the number of errors and the number of
+warnings of the open workspace. It shows no number while no workspace is open,
+or while Mission Control has no list for the workspace. **Diagnostics**, next
+to it, opens the tab **Events** or **Activity**, the one that you used last.
+
+The browser keeps the state of the panel: open or closed, the tab, and the
+height. A page that you load again shows the panel as you left it.
+
+> [!NOTE]
+> On a Mac keyboard, `F8` is a media key. Press Fn+F8, or run the command from
+> the command palette.
+
+### Read and filter the list
+
+Each group is one subject: a document, a configuration file, a policy or
+workflow pack file, a workflow name, `User configuration`, `System
+configuration`, or a folder. A group with an error is first, then a group with
+a warning, then a group with only infos.
+
+Each row shows the severity, the message, the source, and the line (as `Ln 14`)
+when the check gave one. The source is the rule name for rule findings, or
+`Rule plan`, `Configuration`, `Prose Term Audit`, or a `workflow-*` code for
+other checks. Each severity has an icon with its own shape, so you do not need
+color alone to read it.
+
+- **Errors**, **Warnings** and **Infos:** Each toggle hides or shows the
+  problems of one severity. The number on a toggle counts the problems of the
+  workspace, and does not change with the filters.
+- **The filter field:** Type a text to keep only the problems whose message,
+  source or path contains it. Letter case does not matter.
+- **A group header:** Select it to collapse or expand its group. **Collapse
+  all** collapses each group.
+
+The list is one tab stop for the keyboard:
+
+| Key | What it does |
+| --- | --- |
+| `ArrowDown`, `ArrowUp` | Move between the headers and the rows |
+| `Home`, `End` | Go to the first and to the last |
+| `ArrowLeft`, `ArrowRight` | Collapse and expand a group |
+| `Enter`, `Space` | Open the place of a problem, or collapse or expand a group |
+
+### Go to the place of a problem
+
+Select a row, or press `Enter` on it. The panel stays open, so you can go
+through the list.
+
+| The problem is about | Mission Control opens |
+| --- | --- |
+| A document of a change, or a current specification | The document in **Review**. When the problem has a line, the reader changes to **Source** mode and shows that line |
+| A Knowledge Base document | The document in the Knowledge Base reader, in **Source** mode at the line when the problem has one |
+| The rule plan, or a rule policy file | The **Rules** view |
+| The effective workflow, or a workflow pack | The **State Machine** view in **Plan** |
+| A different subject, such as a configuration file that does not load or a Markdown file in no bundle | Nothing. The row is only text |
+
+`F8` and `Shift+F8` select the next and the previous problem and open its place.
+They also open the panel when it is closed. After the last problem, `F8` goes to
+the first one. The keys do not go to a problem that the filters hide, and they
+do nothing while a dialog, a diagram overlay, the Settings page, or a
+configuration editor is open, or while the panel is maximized.
+
+### When the list is current
+
+Mission Control gets the list again at these times:
+
+- when it loads the data of the workspace, for example when you open the
+  workspace
+- each 30 seconds while the **Problems** tab is in view, the page is visible and
+  the server is connected
+- when you select **Refresh**
+
+Each call reads the files as they are at that time. A problem that you corrected
+in your editor is not in the next list.
+
+> [!IMPORTANT]
+> The list has five limits.
+>
+> - **The counts can be old while the panel is closed.** Mission Control makes
+>   no timed call while the panel is closed or shows a different tab. Opening the
+>   **Problems** tab resumes the 30-second timer (and refreshes immediately only
+>   if no list is loaded yet). To update cached numbers immediately, select
+>   **Refresh** or run `View: Refresh Problems`.
+> - **The list has at most 1,000 problems.** When a workspace has more, Mission
+>   Control keeps errors first, then warnings, then infos, and shows a line such
+>   as `Showing 1,000 of 1,240 problems. Errors show first.` The numbers on the
+>   toggles and in the status bar still count every problem in the workspace.
+> - **Markdown scans cap at 1,024 files.** Each bundle scan and the outside-bundle
+>   scan stop at 1,024 Markdown files (depth 16) and emit a `Configuration`
+>   warning naming the folder and limit.
+> - **Messages cap at 4,096 bytes (4 KiB).** Control characters are replaced with
+>   spaces, and longer messages are truncated with `…`.
+> - **A configuration problem opens no file yet.** Selecting a configuration
+>   problem row does not open the file, so open it in your editor or run
+>   `Preferences: Open Project Config (TOML)` (or the Local Override, User, or
+>   Global command) in the command palette.
+
+When a call fails and Mission Control has no list, the tab shows the reason and
+**Retry**. When it has a list and a call fails or the connection is lost, the
+list stays in view with the note `Not current`.
 
 ## See and stop the server
 

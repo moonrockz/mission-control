@@ -82,14 +82,14 @@ test "review landing page renders active changes, spec domains, and transitions 
     specs: [
       {
         step: 0,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "Workspace Shell",
         path: "openspec/specs/app/workspace-shell/spec.md",
         summary: "Calm adaptive workspace shell.",
         source_lines: ["# Workspace Shell", "", "## Purpose", "", "Calm shell."],
         requirements: [
           {
-            kind: Added,
+            change: None,
             title: "Activity perspectives",
             text: "The UI SHALL switch perspectives cleanly.",
             scenarios: [
@@ -105,7 +105,7 @@ test "review landing page renders active changes, spec domains, and transitions 
       },
       {
         step: 1,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "Launch CLI",
         path: "openspec/specs/cli/launch/spec.md",
         summary: "Launch Mission Control from the terminal.",
@@ -130,7 +130,7 @@ test "review landing page renders active changes, spec domains, and transitions 
   assert_true(landing_html.contains("Active Change Packets (1)"))
   assert_true(landing_html.contains("Add Audit Trail"))
   assert_true(landing_html.contains("Specification Domains (2)"))
-  assert_true(landing_html.contains("Main Specifications (2)"))
+  assert_true(landing_html.contains("Current specifications (2)"))
   assert_true(landing_html.contains("Workspace Shell"))
   assert_true(landing_html.contains("Launch CLI"))
 
@@ -143,7 +143,7 @@ test "review landing page renders active changes, spec domains, and transitions 
   )
   assert_true(collapsed_html.contains("Active Change Packets (1)"))
   assert_true(collapsed_html.contains("Specification Domains (2)"))
-  assert_true(collapsed_html.contains("Main Specifications (2)"))
+  assert_true(collapsed_html.contains("Current specifications (2)"))
   assert_false(collapsed_html.contains("mc-kb-bundle-grid"))
   assert_false(collapsed_html.contains("mc-kb-entry-list"))
 
@@ -155,7 +155,7 @@ test "review landing page renders active changes, spec domains, and transitions 
   let filtered_html = whole_html(
     @review.live_view(filtered_model, intent, Structured, emit),
   )
-  assert_true(filtered_html.contains("Main Specifications (1)"))
+  assert_true(filtered_html.contains("Current specifications (1)"))
   assert_true(filtered_html.contains("Launch CLI"))
   assert_false(
     filtered_html.contains("openspec/specs/app/workspace-shell/spec.md"),
@@ -169,7 +169,7 @@ test "review landing page renders active changes, spec domains, and transitions 
     fail("the reader has no navigation panel")
   }
   assert_eq(spec_panel.id, "specs")
-  assert_eq(spec_panel.title, "Main Specifications")
+  assert_eq(spec_panel.title, "Current specifications")
   assert_eq(spec_panel.label, "Specs")
   guard spec.inspector is [spec_insp, ..] else {
     fail("the reader has no inspector panel")
@@ -218,13 +218,138 @@ test "review landing page renders active changes, spec domains, and transitions 
 }
 
 ///|
-/// A Review model with the main spec `Workspace Shell` open and one open and
+test "Review shows the role Requirements specification with the baseline of the document" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let item_id = "urn:mc:intent:add-thing-11111111"
+  let intent : @app.WorkspaceIntent = {
+    workspace: ws_id,
+    items: [
+      {
+        id: item_id,
+        slug: "add-thing",
+        title: "Add Thing",
+        adapter: @app.AdapterId::openspec(),
+        stage: "propose",
+        status: Active,
+        origin_path: "openspec/changes/add-thing",
+        task_progress: { completed: 0, total: 0, },
+        packet: {
+          documents: [
+            {
+              step: 0,
+              role: Proposal,
+              title: "Proposal",
+              path: "openspec/changes/add-thing/proposal.md",
+              summary: "Add the thing.",
+              source_lines: ["# Proposal", "", "Add the thing."],
+              requirements: [],
+              tasks: [],
+            },
+            // A proposed specification with no requirement.
+            {
+              step: 1,
+              role: RequirementsSpecification(Proposed),
+              title: "Gates",
+              path: "openspec/changes/add-thing/specs/app/gates/spec.md",
+              summary: "",
+              source_lines: ["# Gates", "", "## ADDED Requirements"],
+              requirements: [],
+              tasks: [],
+            },
+          ],
+        },
+      },
+    ],
+    specs: [
+      {
+        step: 0,
+        role: RequirementsSpecification(Current),
+        title: "Gates",
+        path: "openspec/specs/app/gates/spec.md",
+        summary: "Gates of a change.",
+        source_lines: ["# Gates", "", "## Purpose", "", "Gates."],
+        requirements: [],
+        tasks: [],
+      },
+    ],
+    diagnostics: [],
+  }
+  let base = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  // The proposed specification of the live change, in Review.
+  let (packet_model, _) = @state.step(base, LivePacketOpened(item_id, 1))
+  let proposed_html = whole_html(
+    @review.live_view(packet_model, intent, Structured, emit),
+  )
+  assert_true(proposed_html.contains("Role: "))
+  assert_true(proposed_html.contains(">Requirements specification<"))
+  assert_true(proposed_html.contains("Baseline: "))
+  assert_true(proposed_html.contains(">Proposed<"))
+  assert_false(proposed_html.contains(">Current<"))
+  // The row of a proposed specification with no requirement.
+  assert_true(proposed_html.contains("Requirements specification · app/gates"))
+  assert_false(proposed_html.contains("Spec delta"))
+  assert_false(proposed_html.contains("Spec Delta"))
+  assert_false(proposed_html.contains("Main Spec"))
+
+  // The current specification, which a user opens from Plan.
+  let (spec_model, _) = @state.step(base, LiveSpecOpened(0))
+  let current_html = whole_html(
+    @review.live_view(spec_model, intent, Structured, emit),
+  )
+  assert_true(current_html.contains("Role: "))
+  assert_true(current_html.contains(">Requirements specification<"))
+  assert_true(current_html.contains("Baseline: "))
+  assert_true(current_html.contains(">Current<"))
+  assert_false(current_html.contains(">Proposed<"))
+  assert_false(current_html.contains("Main Spec"))
+}
+
+///|
+test "Review with the mockup data names its EARS documents Requirements specification" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let ws = @state.MockupWorkspace::seed()
+  let model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  assert_eq(
+    @state.DocKind::RequirementsSpecDoc.label(),
+    "Requirements specification",
+  )
+  for mode in [@state.ReadMode::Structured, Preview, Source] {
+    let html = whole_html(@review.mockup_view(model, ws, Spec, mode, emit))
+    // The row of the reading packet and the header of the document.
+    assert_true(html.contains("Requirements specification · "))
+    assert_false(html.contains("Spec Delta"))
+  }
+  // The selected item has an EARS document, and its title has the neutral name.
+  let ears_docs = ws
+    .docs()
+    .iter()
+    .filter(doc => doc.kind == RequirementsSpecDoc)
+    .collect()
+  assert_true(ears_docs.length() > 0)
+  for doc in ws.docs() {
+    assert_false(doc.title.contains("Spec Delta"))
+  }
+}
+
+///|
+/// A Review model with the current specification `Workspace Shell` open and one open and
 /// one resolved thread on it. With `range`, the open thread is on that range,
 /// there is no resolved thread, and the server returned the lines of the spec
 /// as the text of the document.
 fn commented_spec_model(
   source_lines : ReadOnlyArray[String],
-  requirements : ReadOnlyArray[@app.WireRequirementDelta],
+  requirements : ReadOnlyArray[@app.WireRequirement],
   range? : @app.WireRangeSelectors,
 ) -> (@state.Model, @app.WorkspaceIntent) raise {
   let project = @app.ProjectId("urn:mc:proj:p-00000001")
@@ -247,7 +372,7 @@ fn commented_spec_model(
     specs: [
       {
         step: 0,
-        role: MainSpec,
+        role: RequirementsSpecification(Current),
         title: "Workspace Shell",
         path,
         summary: "Calm adaptive workspace shell.",
@@ -348,8 +473,8 @@ test "a Review document of the workspace has a Comments tab after the Metadata t
 ///|
 test "each card of a Review spec has a Comment button that opens the composer in its card" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
-  let requirement : @app.WireRequirementDelta = {
-    kind: Added,
+  let requirement : @app.WireRequirement = {
+    change: None,
     title: "Activity perspectives",
     text: "The UI SHALL switch perspectives cleanly.",
     scenarios: [],
@@ -491,15 +616,15 @@ test "a click on a highlight of Preview or Structured selects the Comments tab w
 ///|
 test "mixed ADDED Requirements and generic Requirements render each requirement once, and Preview marks implicit Overview section 0" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
-  let reqs : ReadOnlyArray[@app.WireRequirementDelta] = [
+  let reqs : ReadOnlyArray[@app.WireRequirement] = [
     {
-      kind: Added,
+      change: None,
       title: "Alpha",
       text: "The system SHALL enforce Alpha.",
       scenarios: [],
     },
     {
-      kind: Added,
+      change: None,
       title: "Beta",
       text: "The system SHALL enforce Beta.",
       scenarios: [],
@@ -539,15 +664,15 @@ test "mixed ADDED Requirements and generic Requirements render each requirement 
 ///|
 test "table immediately before pipe-containing requirement heading keeps requirements in their exact sections" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
-  let reqs : ReadOnlyArray[@app.WireRequirementDelta] = [
+  let reqs : ReadOnlyArray[@app.WireRequirement] = [
     {
-      kind: Added,
+      change: None,
       title: "A | B",
       text: "The system SHALL enforce A | B.",
       scenarios: [],
     },
     {
-      kind: Added,
+      change: None,
       title: "C",
       text: "The system SHALL enforce C.",
       scenarios: [],
@@ -664,7 +789,7 @@ test "structured checklist cards include Add comment controls with stable card I
 }
 
 ///|
-test "Review inspector tab order is Metadata, Comments, Scoring for both change documents and main specs" {
+test "Review inspector tab order is Metadata, Comments, Scoring for both change documents and current specifications" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   let project = @app.ProjectId("urn:mc:proj:p-00000003")
   let w1 : @app.Workspace = {
@@ -691,7 +816,7 @@ test "Review inspector tab order is Metadata, Comments, Scoring for both change 
   }
   let spec_doc : @app.WirePacketDocument = {
     step: 0,
-    role: MainSpec,
+    role: RequirementsSpecification(Current),
     title: "Orders Spec",
     path: "openspec/specs/orders/spec.md",
     summary: "Orders specification.",
@@ -749,7 +874,7 @@ test "Review inspector tab order is Metadata, Comments, Scoring for both change 
     Some("metadata"),
   )
 
-  // Main spec inspector tab order: Metadata, Comments, Scoring.
+  // Current specification inspector tab order: Metadata, Comments, Scoring.
   let (spec_model, _) = @state.step(base, LiveSpecOpened(0))
   let spec_view = @review.live_view(spec_model, intent, Structured, emit)
   assert_eq(spec_view.inspector.map(p => (p.id, p.label)), [

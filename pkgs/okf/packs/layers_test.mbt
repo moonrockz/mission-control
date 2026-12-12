@@ -398,7 +398,7 @@ test "LIB-1: policy-root weight records setting file and normalized section key"
       #|  - name: requirement-scenario-limit
       #|    severity: info
       #|    weight: 0.25
-      #|    select: { type: Spec Delta, part: { type: Requirement } }
+      #|    select: { type: Requirements Specification, part: { type: Requirement } }
       #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
       #|
     ),
@@ -1278,10 +1278,10 @@ test "LIB-2: pack selector and check text use canonical YAML flow form and match
       #|pack: a
       #|rules:
       #|  - name: rule-a
-      #|    select: { part: { name: Main, type: Requirement }, owner: platform, type: Spec Delta }
+      #|    select: { part: { name: Main, type: Requirement }, owner: platform, type: Requirements Specification }
       #|    parts: { max: 3, min: 0, of: { role: trigger, type: Scenario } }
       #|  - name: rule-spec-example
-      #|    select: { part: { type: Requirement }, type: Spec Delta }
+      #|    select: { part: { type: Requirement }, type: Requirements Specification }
       #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
       #|
     ),
@@ -1293,7 +1293,7 @@ test "LIB-2: pack selector and check text use canonical YAML flow form and match
       #|rules:
       #|  - name: rule-b
       #|    select:
-      #|      type: Spec Delta
+      #|      type: Requirements Specification
       #|      owner: platform
       #|      part:
       #|        type: Requirement
@@ -1318,7 +1318,9 @@ test "LIB-2: pack selector and check text use canonical YAML flow form and match
   @expect.expect_all(s => {
     s
     .expect(ex.selector_text())
-    .to_equal(Some("{ type: Spec Delta, part: { type: Requirement } }"))
+    .to_equal(
+      Some("{ type: Requirements Specification, part: { type: Requirement } }"),
+    )
     s
     .expect(ex.check_text())
     .to_equal("parts: { of: { type: Scenario }, min: 0, max: 3 }")
@@ -1326,7 +1328,7 @@ test "LIB-2: pack selector and check text use canonical YAML flow form and match
     .expect(ra.selector_text())
     .to_equal(
       Some(
-        "{ type: Spec Delta, owner: platform, part: { type: Requirement, name: Main } }",
+        "{ type: Requirements Specification, owner: platform, part: { type: Requirement, name: Main } }",
       ),
     )
     s.expect(ra.selector_text()).to_equal(rb.selector_text())

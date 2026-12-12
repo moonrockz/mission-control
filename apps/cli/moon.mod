@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-cli"
 
-version = "0.14.0"
+version = "0.15.0"
 
 description = "Mission Control command-line application"
 
@@ -15,13 +15,13 @@ preferred_target = "wasm"
 keywords = [ "mission-control", "command-line", "moonx" ]
 
 import {
-  "moonrockz/mission-control-contracts@0.14.0",
-  "moonrockz/mission-control-server@0.14.0",
-  "moonrockz/mission-control-desktop@0.14.0",
-  "moonrockz/okf@0.14.0",
-  "moonrockz/rego@0.14.0",
-  "moonrockz/resource@0.14.0",
-  "moonrockz/resource-extism@0.14.0",
+  "moonrockz/mission-control-contracts@0.15.0",
+  "moonrockz/mission-control-server@0.15.0",
+  "moonrockz/mission-control-desktop@0.15.0",
+  "moonrockz/okf@0.15.0",
+  "moonrockz/rego@0.15.0",
+  "moonrockz/resource@0.15.0",
+  "moonrockz/resource-extism@0.15.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-logging@0.20.0",

@@ -35,17 +35,6 @@ pub fn live_eval_for(
 }
 
 ///|
-/// Human-readable title for a live workflow preset identifier.
-pub fn live_preset_title(preset : String) -> String {
-  match preset {
-    "regulated-bpmn-v1" => "Regulated BPMN v1"
-    "lightweight-rfc-v1" => "Lightweight RFC v1"
-    "custom-file" => "Custom Project Workflow"
-    _ => "OpenSpec SDLC v1"
-  }
-}
-
-///|
 /// CSS color variable accent for a workflow stage column or indicator.
 pub fn stage_accent(stage : StageId) -> String {
   match stage {
@@ -66,12 +55,7 @@ pub fn workflow_stages_for_live(
 ) -> ReadOnlyArray[StageSpec] {
   match live_sdlc {
     Some(sdlc) => {
-      let preset : WorkflowPreset = match sdlc.workflow.preset {
-        "regulated-bpmn-v1" => RegulatedBpmnV1
-        "lightweight-rfc-v1" => LightweightRfcV1
-        "custom-file" => CustomProjectFile
-        _ => OpenSpecSdlcV1
-      }
+      let preset = WorkflowPreset::of_settings_name(sdlc.workflow.preset)
       let configured = ws.with_preset(preset)
       let adjusted = if configured.has_security_gate() !=
         sdlc.workflow.require_security_gate {

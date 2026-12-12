@@ -31,7 +31,7 @@ pub fn workflow_svg_connector(x1~ : Int32, x2~ : Int32) -> @svg.Svg
 
 pub fn workflow_svg_gate_loop(cx~ : Int32, prev_cx~ : Int32, label~ : String) -> ReadOnlyArray[@svg.Svg]
 
-pub fn workflow_svg_lane(String) -> ReadOnlyArray[@svg.Svg]
+pub fn workflow_svg_lane(String, width? : Int32) -> ReadOnlyArray[@svg.Svg]
 
 pub fn workflow_svg_stage(cx~ : Int32, title~ : String, subtitle~ : String, is_bpmn~ : Bool, fill~ : String, stroke~ : String, active~ : Bool) -> ReadOnlyArray[@svg.Svg]
 
@@ -124,6 +124,8 @@ pub(all) enum Icon {
   Target
   Bot
   Workflow
+  OctagonX
+  Info
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -177,6 +179,7 @@ pub struct IconsFixture {
   pin_svg : String
   sun_svg : String
   copy_svg : String
+  info_svg : String
   link_svg : String
   list_svg : String
   menu_svg : String
@@ -218,6 +221,7 @@ pub struct IconsFixture {
   workflow_svg : String
   book_open_svg : String
   file_text_svg : String
+  octagon_x_svg : String
   wrap_text_svg : String
   chevron_up_svg : String
   rotate_ccw_svg : String

@@ -28,11 +28,15 @@ fn wb_concept(
 }
 
 ///|
-test "audit_terms_of keeps the terms that can give a finding" {
-  let deprecated = audit_terms_of(
-    wb_concept("CC#", ["Card No", "x", " PAN "], true),
-  )
-  let synonyms = audit_terms_of(wb_concept("Ledger", ["Book", "y"], false))
+/// The audit labels of one concept of the wire.
+fn wb_labels(concept : @app.WireDictionaryConcept) -> AuditLabels? {
+  audit_labels_of(audit_terms([concept])[0])
+}
+
+///|
+test "audit_labels_of keeps the labels that can give a finding" {
+  let deprecated = wb_labels(wb_concept("CC#", ["Card No", "x", " PAN "], true))
+  let synonyms = wb_labels(wb_concept("Ledger", ["Book", "y"], false))
   assert_true(
     deprecated
     is Some(
@@ -42,7 +46,7 @@ test "audit_terms_of keeps the terms that can give a finding" {
   assert_true(
     synonyms is Some(AltLabels(pref_lower="ledger", alts=[("Book", "book")])),
   )
-  assert_true(audit_terms_of(wb_concept("Key", [], false)) is None)
-  assert_true(audit_terms_of(wb_concept("Key", ["k"], false)) is None)
-  assert_true(audit_terms_of(wb_concept("K", [], true)) is None)
+  assert_true(wb_labels(wb_concept("Key", [], false)) is None)
+  assert_true(wb_labels(wb_concept("Key", ["k"], false)) is None)
+  assert_true(wb_labels(wb_concept("K", [], true)) is None)
 }

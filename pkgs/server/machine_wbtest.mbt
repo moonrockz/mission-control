@@ -18,11 +18,9 @@ async test "RealMachine::run rejects tools outside the allow-list" {
     @async.with_task_group(async fn(reads) {
       let machine = RealMachine::RealMachine(reads)
       let disallowed = @core.ToolName::ToolName("sh")
-      let answer = machine.run({
-        program: disallowed,
-        args: ["-c", "true"],
-        cwd,
-      })
+      let answer = machine.run(
+        @core.ToolCall(program=disallowed, args=["-c", "true"], cwd~),
+      )
       assert_eq(
         answer,
         @core.ToolAnswer::Failed("tool \"sh\" is not in the allowed tool list"),
@@ -199,11 +197,11 @@ async test "RealMachine::real_path resolves canonical folders and reports Missin
 ///|
 /// A call of `program` with `args` in a folder of the test.
 fn tool_call(program : String, args : Array[String]) -> @core.ToolCall raise {
-  {
-    program: @core.ToolName::ToolName(program),
-    args: ReadOnlyArray::from_array(args),
-    cwd: @core.FolderPath::FolderPath("/repo", Linux),
-  }
+  @core.ToolCall(
+    program=@core.ToolName::ToolName(program),
+    args=ReadOnlyArray::from_array(args),
+    cwd=@core.FolderPath::FolderPath("/repo", Linux),
+  )
 }
 
 ///|
@@ -265,16 +263,61 @@ async test "RealMachine::run gives a tool an empty standard input" {
       let machine = RealMachine::RealMachine(reads)
       // `git hash-object --stdin` reads the standard input to its end. With
       // the input of a terminal it would wait, and the call would time out.
-      let answer = machine.run({
-        program: @core.ToolName::git(),
-        args: ["hash-object", "--stdin"],
-        cwd,
-      })
+      let answer = machine.run(
+        @core.ToolCall(
+          program=@core.ToolName::git(),
+          args=["hash-object", "--stdin"],
+          cwd~,
+        ),
+      )
       assert_eq(
         answer,
         Exited(
           code=0,
           stdout="e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n",
+          stderr="",
+        ),
+      )
+    })
+  })
+}
+
+///|
+async test "RealMachine::run delivers standard input and returns raw bytes when requested" {
+  with_limited_folder("mc-machine-stdin-bytes-", async fn(folder) {
+    let cwd = @core.FolderPath::FolderPath(folder, test_platform())
+    @async.with_task_group(async fn(reads) {
+      let machine = RealMachine::RealMachine(reads)
+      let text_answer = machine.run(
+        @core.ToolCall(
+          program=@core.ToolName::git(),
+          args=["hash-object", "--stdin"],
+          cwd~,
+          stdin="hello\n",
+        ),
+      )
+      assert_eq(
+        text_answer,
+        Exited(
+          code=0,
+          stdout="ce013625030ba8dba906f756967f9e9ca394464a\n",
+          stderr="",
+        ),
+      )
+      let bytes_answer = machine.run(
+        @core.ToolCall(
+          program=@core.ToolName::git(),
+          args=["hash-object", "--stdin"],
+          cwd~,
+          stdin="hello\n",
+          output=RawBytes,
+        ),
+      )
+      assert_eq(
+        bytes_answer,
+        ExitedBytes(
+          code=0,
+          stdout=@utf8.encode("ce013625030ba8dba906f756967f9e9ca394464a\n"),
           stderr="",
         ),
       )

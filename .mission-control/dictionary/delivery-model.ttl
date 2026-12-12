@@ -1,0 +1,124 @@
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+delivery:Artifact a rdfs:Class ;
+    rdfs:comment "A thing with an identity, a producer and a status that a check can read. Examples: a file, a pull request, a check result, a review verdict, an approval."@en ;
+    rdfs:label "Artifact"@en .
+
+delivery:ArtifactKind a rdfs:Class ;
+    rdfs:comment "A category of artifacts, such as a design or a pull request. The scheme of the artifact kinds lists the categories."@en ;
+    rdfs:label "Artifact kind"@en .
+
+delivery:Contract a rdfs:Class ;
+    rdfs:comment "The artifact kinds that a stage requires before a work item enters it, and the artifact kinds that the stage produces before the work item leaves it."@en ;
+    rdfs:label "Contract"@en .
+
+delivery:Gate a rdfs:Class ;
+    rdfs:comment "A check on a transition: a Rego policy, a score floor or an approval."@en ;
+    rdfs:label "Gate"@en .
+
+delivery:Layer a rdfs:Class ;
+    rdfs:comment "A source of workflow definitions: a preset, a workspace or the policy root. A layer can only make the layer below it stricter, unless the policy allows more."@en ;
+    rdfs:label "Layer"@en .
+
+delivery:Producer a rdfs:Class ;
+    rdfs:comment "The actor who owes an artifact: a person, a team, an agent or CI."@en ;
+    rdfs:label "Producer"@en .
+
+delivery:Stage a rdfs:Class ;
+    rdfs:comment "A place where a work item is. A stage maps to a state of an OKF register."@en ;
+    rdfs:label "Stage"@en ;
+    skos:altLabel "workflow node"@en, "workflow state"@en .
+
+delivery:Transition a rdfs:Class ;
+    rdfs:comment "A permitted move of a work item from one stage to a different stage."@en ;
+    rdfs:label "Transition"@en .
+
+delivery:WorkItem a rdfs:Class ;
+    rdfs:comment "One thing that moves through a workflow, such as a change or a wave of a campaign. A work item does not need a change folder. A run is the record of the work on a work item, and is not a work item."@en ;
+    rdfs:label "Work item"@en ;
+    skos:altLabel "workflow item"@en .
+
+delivery:Workflow a rdfs:Class ;
+    rdfs:comment "A named definition of stages, transitions and contracts. A preset supplies a workflow, or a team writes it."@en ;
+    rdfs:label "Workflow"@en .
+
+delivery:definedIn a rdf:Property ;
+    rdfs:comment "Gives the layer that defines a workflow."@en ;
+    rdfs:domain delivery:Workflow ;
+    rdfs:label "defined in"@en ;
+    rdfs:range delivery:Layer .
+
+delivery:followsWorkflow a rdf:Property ;
+    rdfs:comment "Gives the workflow that a work item moves through."@en ;
+    rdfs:domain delivery:WorkItem ;
+    rdfs:label "follows workflow"@en ;
+    rdfs:range delivery:Workflow .
+
+delivery:fromStage a rdf:Property ;
+    rdfs:comment "Gives the stage that a work item leaves in a transition."@en ;
+    rdfs:domain delivery:Transition ;
+    rdfs:label "from stage"@en ;
+    rdfs:range delivery:Stage .
+
+delivery:hasContract a rdf:Property ;
+    rdfs:comment "Gives the contract of a stage."@en ;
+    rdfs:domain delivery:Stage ;
+    rdfs:label "has contract"@en ;
+    rdfs:range delivery:Contract .
+
+delivery:hasGate a rdf:Property ;
+    rdfs:comment "Gives a gate that a work item must pass in a transition."@en ;
+    rdfs:domain delivery:Transition ;
+    rdfs:label "has gate"@en ;
+    rdfs:range delivery:Gate .
+
+delivery:hasStage a rdf:Property ;
+    rdfs:comment "Gives a stage of a workflow."@en ;
+    rdfs:domain delivery:Workflow ;
+    rdfs:label "has stage"@en ;
+    rdfs:range delivery:Stage .
+
+delivery:hasTransition a rdf:Property ;
+    rdfs:comment "Gives a transition of a workflow."@en ;
+    rdfs:domain delivery:Workflow ;
+    rdfs:label "has transition"@en ;
+    rdfs:range delivery:Transition .
+
+delivery:inStage a rdf:Property ;
+    rdfs:comment "Gives the stage where a work item is."@en ;
+    rdfs:domain delivery:WorkItem ;
+    rdfs:label "in stage"@en ;
+    rdfs:range delivery:Stage .
+
+delivery:ofKind a rdf:Property ;
+    rdfs:comment "Gives the artifact kind of an artifact."@en ;
+    rdfs:domain delivery:Artifact ;
+    rdfs:label "of kind"@en ;
+    rdfs:range delivery:ArtifactKind .
+
+delivery:producedBy a rdf:Property ;
+    rdfs:comment "Gives the producer who owes an artifact."@en ;
+    rdfs:domain delivery:Artifact ;
+    rdfs:label "produced by"@en ;
+    rdfs:range delivery:Producer .
+
+delivery:produces a rdf:Property ;
+    rdfs:comment "Gives an artifact kind that the stage of a contract produces before a work item leaves the stage."@en ;
+    rdfs:domain delivery:Contract ;
+    rdfs:label "produces"@en ;
+    rdfs:range delivery:ArtifactKind .
+
+delivery:requires a rdf:Property ;
+    rdfs:comment "Gives an artifact kind that a contract requires before a work item enters the stage."@en ;
+    rdfs:domain delivery:Contract ;
+    rdfs:label "requires"@en ;
+    rdfs:range delivery:ArtifactKind .
+
+delivery:toStage a rdf:Property ;
+    rdfs:comment "Gives the stage that a work item enters in a transition."@en ;
+    rdfs:domain delivery:Transition ;
+    rdfs:label "to stage"@en ;
+    rdfs:range delivery:Stage .

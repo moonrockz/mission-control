@@ -1,0 +1,193 @@
+name: Platform smoke tests
+description: >-
+  Run desktop syntax and type checks, extension guest kits, and launch/platform smoke tests on one runner.
+  Callers must run actions/checkout@v6 before invoking this action.
+
+inputs:
+  github-token:
+    description: Token for mise tool installs on Linux and macOS and extension-kit setup.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install mise and the pinned toolchain
+      if: runner.os != 'Windows'
+      uses: ./.github/actions/setup
+      with:
+        github-token: ${{ inputs.github-token }}
+        include-task-tools: 'true'
+
+    - name: Provide unzip on Windows
+      uses: ./.github/actions/windows-unzip
+
+    # The setup action is for Linux and macOS. On Windows, MoonBit comes from its own action,
+    # because the archive that mise installs has no core library.
+    - name: Install the pinned MoonBit toolchain
+      if: runner.os == 'Windows'
+      uses: hustcer/setup-moonbit@v1
+      with:
+        version: '1.0.0-rc1+3c0520448'
+        core-version: '1.0.0-rc1+3c0520448'
+
+    - name: Update the registry
+      if: runner.os == 'Windows'
+      shell: bash
+      run: moon update
+
+    # The extension-kits task installs its tools via mise. Version matches .github/actions/setup.
+    - name: Install mise on Windows
+      if: runner.os == 'Windows'
+      uses: jdx/mise-action@v5
+      with:
+        version: 2026.12.0
+        install: false
+        env: false
+        export_path: false
+
+    # scala-cli gets the compiler, the linker and the test library from Maven Central.
+    - name: Keep the store of Coursier between runs
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/coursier
+          ~/Library/Caches/Coursier
+          ~/AppData/Local/Coursier/cache
+        key: >-
+          coursier-${{ runner.os }}-${{ runner.arch }}-${{
+          hashFiles('.config/mise/config.toml', 'kits/scala/project.scala') }}
+        restore-keys: coursier-${{ runner.os }}-${{ runner.arch }}-
+
+    # 1. Desktop app C syntax and MoonBit type checks (fast fail-first, ~30s).
+    - name: Check the syntax of the desktop C files
+      working-directory: apps/desktop-host
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -n "${MOON_HOME:-}" ] && [ -d "$MOON_HOME/include" ]; then
+          include="$MOON_HOME/include"
+        else
+          include="$(dirname "$(command -v moon)")/../include"
+        fi
+        clang -fsyntax-only -Wall -Wextra -Werror -I "$include" ./*.c
+
+    - name: Check the types of the desktop app
+      if: ${{ !cancelled() }}
+      working-directory: apps/desktop-host
+      shell: bash
+      env:
+        PROTON_CEF_SETUP_BOOTSTRAP: '1'
+      run: moon check --deny-warn --target native
+
+    # 2. Extension guest kits (`kits/`), ~2-3 min.
+    - name: Test the guest kits and their example modules
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        MISE_GITHUB_TOKEN: ${{ inputs.github-token }}
+        MISE_LOCKFILE: '0'
+        # mise must not put its MoonBit before the complete one on Windows.
+        MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
+      run: |
+        set -euo pipefail
+        mise trust
+        mise run test:extension-kits
+
+    # The task builds the native command for release and runs each chain of tutorials in a new
+    # folder.
+    - name: Run the tutorials with the real command
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        MISE_GITHUB_TOKEN: ${{ inputs.github-token }}
+        MISE_LOCKFILE: '0'
+        MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
+      run: mise run test:tutorials
+
+    # 3. Launch scenarios and platform-specific tests, ~13-17 min.
+    - name: Run the launch scenarios with the native build
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moonx scripts/test-launch.mbtx native
+
+    - name: Run the launch scenarios with the wasm build
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moonx scripts/test-launch.mbtx wasm
+
+    - name: Test the installation of the desktop app with the native build
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test apps/cli/archives --deny-warn --target native
+
+    - name: Test the installation of the desktop app with the wasm build
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test apps/cli/archives --deny-warn --target wasm
+
+    # The file system stores read the entries of each system: dot names, entries that the
+    # store cannot read, and junctions of Windows.
+    - name: Test the file system stores of moonrockz/okf
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/okf/fs --deny-warn --target native
+
+    - name: Test the file system stores of moonrockz/okf with the wasm build
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/okf/fs --deny-warn --target wasm
+
+    - name: Test workspace comment files, path spelling and links
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/comments_wbtest.mbt --deny-warn --target native
+
+    - name: Test the Git union merge of workspace comments
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test tests/resource-acceptance --deny-warn --target native -f 'workspace comments Git union merge'
+
+    - name: Test the conversion of a notes log of v0.9.0
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/comments_convert_wbtest.mbt --deny-warn --target native
+
+    - name: Test the conversion of a notes log of v0.9.0 with Git merges
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test tests/resource-acceptance --deny-warn --target native -f 'conversion of a v0.9.0 notes log'
+
+    - name: Test rule plan fixture reads, policy file reads and gate evaluation
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/rule_plan_wbtest.mbt --deny-warn --target native
+
+    # The runs of a project start one git process for each branch, and a process starts
+    # slower on Windows. The suite prints the time of the list of runs with 60 branches on
+    # each system. Only Linux has a limit (2 s); on the other systems the time is a record.
+    - name: Time the list of runs on a repository with 60 branches
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test tests/runs-acceptance --deny-warn --target native
+
+    # The engine of the extension host is C code, which each system compiles in its own way.
+    - name: Test the extension host with the real engine
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test tests/resource-extism-acceptance --deny-warn --target native
+
+    # The server checks the file of an extension of a workspace: path inside project, link, size, permit.
+    - name: Test the extensions of a workspace in the server
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/extensions_wbtest.mbt --deny-warn --target native
+
+    - name: Test the structure providers of a workspace in the server
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/structure_views_wbtest.mbt --deny-warn --target native
+
+    - name: Test the extension classifiers of a workspace in the server
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: moon test pkgs/server/extension_classifiers_wbtest.mbt --deny-warn --target native

@@ -1,0 +1,57 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix kind: <https://mission-control.local/ns/artifact-kind#> .
+@prefix openspec: <https://mission-control.local/ns/framework/openspec#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+openspec:Change a rdfs:Class ;
+    dcterms:source <https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md> ;
+    rdfs:comment "A proposed modification of a system, in one folder with each document that is necessary to understand and implement it."@en ;
+    rdfs:label "Change"@en ;
+    rdfs:subClassOf delivery:WorkItem .
+
+openspec:delta-spec a skos:Concept ;
+    dcterms:source <https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md> ;
+    skos:closeMatch kind:requirements-specification ;
+    skos:definition "A spec of a change that states the requirements that the change adds, modifies or removes, and does not repeat the full spec."@en ;
+    skos:inScheme openspec:scheme ;
+    skos:note "File: specs/<domain>/spec.md in the folder of a change."@en, "Mission Control reads it as a requirements specification with the baseline proposed."@en ;
+    skos:prefLabel "Delta spec"@en .
+
+openspec:design a skos:Concept ;
+    dcterms:source <https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md> ;
+    skos:definition "The document of a change that gives the technical approach and the architecture decisions."@en ;
+    skos:exactMatch kind:design ;
+    skos:inScheme openspec:scheme ;
+    skos:note "File: design.md."@en ;
+    skos:prefLabel "Design"@en .
+
+openspec:proposal a skos:Concept ;
+    dcterms:source <https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md> ;
+    skos:definition "The document of a change that gives its intent, its scope and its approach."@en ;
+    skos:exactMatch kind:proposal ;
+    skos:inScheme openspec:scheme ;
+    skos:note "File: proposal.md."@en ;
+    skos:prefLabel "Proposal"@en .
+
+openspec:scheme a skos:ConceptScheme ;
+    dcterms:source <https://github.com/Fission-AI/OpenSpec> ;
+    rdfs:comment "The artifact terms of the framework OpenSpec, with their mappings to the artifact kinds."@en ;
+    rdfs:label "OpenSpec"@en .
+
+openspec:spec a skos:Concept ;
+    dcterms:source <https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md> ;
+    skos:closeMatch kind:requirements-specification ;
+    skos:definition "The document that states the behavior of one part of a system, in requirements and scenarios."@en ;
+    skos:inScheme openspec:scheme ;
+    skos:note "File: openspec/specs/<domain>/spec.md."@en, "Mission Control reads it as a requirements specification with the baseline current."@en ;
+    skos:prefLabel "Spec"@en .
+
+openspec:tasks a skos:Concept ;
+    dcterms:source <https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md> ;
+    skos:definition "The checklist of the implementation steps of a change, each with a checkbox."@en ;
+    skos:exactMatch kind:task-list ;
+    skos:inScheme openspec:scheme ;
+    skos:note "File: tasks.md."@en ;
+    skos:prefLabel "Tasks"@en .

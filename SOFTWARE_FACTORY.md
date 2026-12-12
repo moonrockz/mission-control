@@ -10,8 +10,9 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | --- | --- | --- |
 | Entry guidance | Tells an agent which file to read for a task | [AGENTS.md](AGENTS.md). `CLAUDE.md` imports it |
 | Coding standards | The rules for architecture, domain types, tests, task scripts and platforms | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
-| Domain language | The terms of the product | [CONTEXT.md](CONTEXT.md) |
-| Skills | The method for one kind of work | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
+| Domain language | The terms of the product, of the delivery model and of the software factory | The project data dictionary in [.mission-control/dictionary/](.mission-control/dictionary/). `mission-control dictionary show` lists the terms |
+| Skills | The method for one kind of work (language-neutral core for shared factory skills) | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
+| Language profile and local rules | Maps command roles, targets, suites, and language review rules (`moonbit`), plus Mission Control's workspace test catalog and multi-suite gates | [.agents/factory/profile.md](.agents/factory/profile.md) and [.agents/factory/local.md](.agents/factory/local.md) |
 | Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director`, `delivery-manager`, `docs-writer` | The agent tables in [AGENTS.md](AGENTS.md) |
 | User documentation | Progressive-disclosure authoring blueprints, read-only doc review mode, UI-change documentation and screenshot parity triggers, anti-wall-of-text rubric, reusable OKF rule pack, and draft docs quality check | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md), `rules/user-docs.yaml`, and `checks/drafts/user-docs-quality/` |
 | Delivery manager | Compares the work with the approved plan at each delivery checkpoint, from the facts of `mission-control-tools factory converge`, and gives one verdict. The draft check `delivery-convergence` is the trial of the check | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md), `apps/tools/converge/` and `checks/drafts/delivery-convergence/` |
@@ -53,15 +54,26 @@ An agent that is off track does not know it. So the checkpoint is fixed, and the
 
 ## Delivery flows
 
-A delivery flow is the path of the work from a branch to `main`.
+A delivery flow is the path of a piece of work from a branch to its result: code on `main`, or for a spike a written finding.
 
 CI runs for a pull request to `main`, for `main` and for the merge queue. It does not run for a branch that has no pull request. So the number of pull requests sets the load on CI and on the reviewers.
+
+There are four delivery flows:
+
+| Flow | Use it for |
+| --- | --- |
+| [Standard flow](#standard-flow) | A single change, a fix, and work that is not a part of a campaign. This is the default |
+| [CI-optimized campaign flow](#ci-optimized-campaign-flow) | A campaign. This is the default campaign flow |
+| [Campaign flow with landing waves](#campaign-flow-with-landing-waves) | A campaign that needs a change on `main` early, or whose diff is too large for one review |
+| [Spike flow](#spike-flow) | A time-limited investigation that answers concrete architectural or performance questions with measured evidence before a change is designed |
+
+The workflow packs `.mission-control/workflows/standard-flow.yaml` and `.mission-control/workflows/ci-optimized-campaign-flow.yaml` give the stages of the standard flow and of the CI-optimized campaign flow to Mission Control, and when a pack and this guide disagree, this guide wins.
 
 ### Work during a wait
 
 This rule applies to each delivery flow.
 
-- While a step waits for CI, for a review or for a merge, start the next task that does not need that step. For example, in the standard flow, start the next task of the change while CI runs for its pull request. In the campaign flow, while CI runs for the requirements pull request, make the integration branch of the first wave from the requirements branch and the working branch of a change from it, and rebase the integration branch on `main` after the merge.
+- While a step waits for CI, for a review or for a merge, start the next task that does not need that step. For example, in the standard flow, start the next task of the change while CI runs for its pull request. In the campaign flow with landing waves, while CI runs for the requirements pull request, make the integration branch of the first wave from the requirements branch and the working branch of a change from it, and rebase the integration branch on `main` after the merge. In the CI-optimized campaign flow, while a worker corrects a change, integrate a different change that is complete and reviewed.
 - An agent that works without a user ends its turn only when no task can start. It then names the step that blocks each remaining task, for example a merge that waits for the owner.
 - Before an agent without a user ends its turn, it runs the `delivery-manager` agent. See [Stages of a change](#stages-of-a-change).
 
@@ -69,11 +81,33 @@ This rule applies to each delivery flow.
 
 One change has one branch and one pull request. This is the default. Use it for a single change, for a fix, and for work that is not a part of a campaign.
 
-### Campaign flow
+### Campaign flows
 
 A campaign is a group of related changes that one or more agents make in the same period and deliver together.
 
-When many agents each open a pull request, the pull requests wait for CI and for each other. Then the queue sets the delivery time, and the work does not. The campaign flow keeps the work on branches, where no CI run is necessary, and delivers it in a small number of pull requests. The work sets that number, through the landing waves.
+When many agents each open a pull request, the pull requests wait for CI and for each other. Then the queue sets the delivery time, and the work does not. A campaign flow keeps the work on branches, where no CI run is necessary, and delivers it in a small number of pull requests.
+
+There are two campaign flows:
+
+- The **CI-optimized campaign flow** integrates the changes on one integration branch in squash waves, without pull requests, and delivers them in one final pull request. See [CI-optimized campaign flow](#ci-optimized-campaign-flow).
+- The **campaign flow with landing waves** delivers the changes in one integration pull request for each landing wave. See [Campaign flow with landing waves](#campaign-flow-with-landing-waves).
+
+#### Names
+
+- A rule that names "the campaign flow", "a landing wave" or "a wave" without the word "squash" applies only to the campaign flow with landing waves.
+- A rule of the CI-optimized campaign flow says "squash wave". That flow has its own rules for checks, ticks and reviews. A rule of the other flow does not apply to it.
+- A rule that names "a campaign flow" or "each campaign flow" applies to both flows.
+
+#### Selection of a campaign flow
+
+- When a user selects a campaign flow and does not name it, use the CI-optimized campaign flow.
+- Use the campaign flow with landing waves when one of these is true:
+  - Other changes need a change of the campaign on the target branch early, so that they can build on it.
+  - The diff of the campaign is too large for one review.
+
+### Campaign flow with landing waves
+
+The campaign flow with landing waves delivers the work in a small number of pull requests. The work sets that number, through the landing waves.
 
 A landing wave is a group of changes of the campaign that land together in one integration pull request. Each change in a wave needs only `main` or a different change of the same wave.
 
@@ -92,14 +126,14 @@ flowchart LR
 | Pull request | Contents | Cost in CI |
 | --- | --- | --- |
 | Requirements, one | The OpenSpec changes of the first wave: proposals, designs, delta specs and tasks. A change of a later wave has only a scope note in the issue of the campaign | A light run of lint and validate for each push, when the pull request changes only `openspec/changes/`, `openspec/specs/` or `openspec/ears.yaml`. When it also changes a different file, the same runs as an integration pull request |
-| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived. For a later wave, also the OpenSpec changes of the wave | A full run for the first push. A later push gets a light run only when the pull request comes from a branch of this repository and the same code already passed in this pull request (CI has a record of that passed code). The code of a run is the code files of the merge with `main`, so other code that merges into `main` gives a full run, while a change of only requirement files on `main` keeps the same code and can still get a light run. A pull request from a fork with code always gets a full run; a pull request from a fork that changes only requirement files gets a light run for each push |
+| Integration, one for each wave | The code of the changes of the wave, from the integration branch of the wave. Each complete change is archived. For a later wave, also the OpenSpec changes of the wave | A Linux-only CI run (`0` macOS, `0` Windows) for the first push when no `ci:*` label is set. Optional non-Linux slices (`ci:windows`, `ci:macos`, `ci:binaries`, `ci:full`) are selected additively by pull request labels; toggling a label and selecting **Re-run all jobs** reads the live labels and reuses per-slice cache records (`ci-linux`, `ci-windows`, `ci-macos`, `ci-binaries`) so passed slices do not run again. A later push gets a light run when the pull request comes from a branch of this repository and the same code already passed for every selected slice. Other code merged into `main` changes the merge commit and triggers a fresh run, while a change of only requirement files on `main` keeps the same code. A pull request from a fork with code always runs its selected slices in full; a pull request from a fork that changes only requirement files gets a light run for each push |
 | Release, one | The release pull request, with the document updates and the archive of each change that no wave archived | The same as an integration pull request |
 
-CI keeps a separate record for the macOS smoke tests. A later push with code that passed can thus still run them, until they passed for that code. Such a run skips most jobs and still takes minutes.
+CI keeps a separate cache record for each slice (`ci-linux`, `ci-windows`, `ci-macos`, `ci-binaries`), saved by `ci-ok` when that slice runs and passes. Adding `ci:macos` after the Linux slice passed and clicking **Re-run all jobs** skips all Linux jobs and runs only `smoke-tests-macos`.
 
-Each merge also starts one run for the push to `main`. That run is a full run when the merge has code, and a light run when the merge has only requirement files. CI keeps the record of the code that passed only for a pull request, so the run for `main` does not use it.
+Each merge also starts one Linux-only run for the push to `main` (or a light run when the merge has only requirement files), so `ci.yml` never competes with `release.yml` for macOS or Windows runners on release commits. CI keeps slice cache records only for a pull request, so the run for `main` does not reuse them.
 
-A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two full CI runs: one for the pull request and one for the push to `main`. A fix that is not related to the campaign uses the standard flow.
+A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two Linux-only CI runs: one for the pull request and one for the push to `main`. A fix that is not related to the campaign uses the standard flow.
 
 A file of the factory is code for CI. A requirements pull request that also changes `SOFTWARE_FACTORY.md`, `AGENTS.md`, a skill, or a different file outside `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml` gets a full run, and its merge gets a full run for `main`. Estimate the cost of a campaign from the files that its pull requests change.
 
@@ -130,12 +164,12 @@ A file of the factory is code for CI. A requirements pull request that also chan
 #### Checks
 
 - A yes to the question at the start of a campaign is the explicit signal that [test-director](.agents/skills/test-director/SKILL.md) needs. After a yes, a working branch can use `Focused` mode for the capabilities of its change, or `Rapid Prototyping` mode. Report the mode and each check that you defer, as that skill tells you.
-- A merge of a working branch into the integration branch of its wave is not the merge that needs `Strict`. The testing skill has this exception for the campaign flow, in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md). Each other invariant of that file applies to a working branch.
-- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`: lint, validate and test. The campaign flow does not change the hook. No CI run starts for that push, because the branch has no pull request to `main`.
+- A merge of a working branch into the integration branch of its wave is not the merge that needs `Strict`. The testing skill has this exception for the campaign flow with landing waves, in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md). Each other invariant of that file applies to a working branch.
+- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`: lint, validate and test. The campaign flow with landing waves does not change the hook. No CI run starts for that push, because the branch has no pull request to `main`.
 - The landing is strict. The integration branch of a wave graduates to `Strict` mode before its pull request opens. It passes the [pre-push and pre-PR gate](.agents/skills/test-director/references/strict-mode.md), which includes `mise run check`. The same rule applies to each later push.
 - Tick a task in `tasks.md` after its code passes `Strict`. Put the ticks into the first push of the integration pull request of its wave, because a later push cancels a run that is in progress.
 - A task must not need text in the description of a pull request, because the description does not exist before the first push. Record a measurement or other evidence of a task in the issue of the campaign, and verify it there. The description of the pull request then copies it.
-- Look at `smoke-tests-macos` before you merge an integration pull request. Its failure does not stop the merge. The Release workflow runs the smoke tests for macOS and Windows again on the release commit, and the publication needs them to pass. A fault that the pull request showed thus stops the release until it is corrected.
+- Apply the minimal matching `ci:*` label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) on an integration pull request when the wave touches OS-specific behavior (processes, paths/links, C files, `apps/desktop-host/`, `kits/`, `scripts/dist.mbtx`, or `.github/workflows/`). `ci-ok` gates on every selected slice; if a labeled macOS runner is starved during an outage, removing `ci:macos` and selecting **Re-run all jobs** unblocks `ci-ok`. Normal releases run consolidated macOS and Windows verification before publication (with an admin-only `workflow_dispatch` `skip_macos_smoke` / `skip_windows_smoke` guard available during prolonged runner outages).
 
 #### Reviews
 
@@ -150,15 +184,190 @@ A file of the factory is code for CI. A requirements pull request that also chan
 - The release pull request has the title `chore(release): vX.Y.Z`, so its contents get no line of their own in the changelog. Code that needs a line goes into an integration pull request.
 - Merge an integration pull request with a squash merge. It gives one line in the changelog for its wave. Write its title for the changelog, and name each change in the highlights of the release.
 
+### CI-optimized campaign flow
+
+The CI-optimized campaign flow integrates the changes of a campaign on one integration branch, in squash waves, without pull requests. It delivers them in one final pull request to the target branch, usually `main`. A squash wave is one squash commit on the integration branch.
+
+A push of a branch other than `main` starts no CI run (see [Branches](#branches-1) for one exception), and a squash wave opens no pull request. So the campaign gets one full CI run, for the final pull request, on the complete result, and one run for the merge.
+
+A campaign with four changes has these squash waves, in this order:
+
+1. The requirements wave: the OpenSpec changes of the four changes.
+2. One squash wave for each change, in the order of their dependencies.
+3. The archive wave: the ticks and the archive of each complete change.
+
+Then one final pull request goes from the integration branch to the target branch.
+
+```mermaid
+flowchart LR
+  T["main"] --> I["campaign/name/integration"]
+  I --> A["campaign/name/change-a"]
+  I --> B["campaign/name/change-b"]
+  A --> C["campaign/name/change-c"]
+  A -- "squash wave" --> I
+  B -- "squash wave" --> I
+  C -- "rebase --onto, then squash wave" --> I
+  T -- "merge of main" --> I
+  I -- "final pull request, merge commit" --> T
+```
+
+The requirements wave and the archive wave are not in the diagram. `change-c` needs `change-a`, so its branch starts from the branch of `change-a`.
+
+#### Roles
+
+- One orchestrator owns the integration branch. It makes the branches, starts the workers, integrates the squash waves in the order of their dependencies, merges the target branch, and opens the final pull request.
+- A worker owns one change, in its own worktree and on its own working branch. A worker does not push to the integration branch.
+- An orchestrated environment can run each worker, for example a T3 Code thread or an Orca workspace. The rules of the flow are the same in each environment.
+- When one agent does each change in sequence, it has the role of the orchestrator and of each worker. The rules of the flow do not change.
+
+#### Branches
+
+- Make the integration branch `campaign/<name>/integration` from the target branch. For the campaign `extensions`, it is `campaign/extensions/integration`. Do not name it `campaign/<name>`: Git cannot keep a branch `campaign/<name>` and a branch `campaign/<name>/<change>` together.
+- Make one working branch `campaign/<name>/<change>` for each change, in its own worktree, from the integration branch. For the change `add-kits`, it is `campaign/extensions/add-kits`.
+- A worker pushes its working branch to a remote only to share it with a worker on a different machine. The push runs the pre-push hook of `lefthook.yml`. It starts no CI run, unless it changes the file of a workflow that has a path trigger, for example `.github/workflows/copilot-setup-steps.yml`.
+- Push to the integration branch only squash waves and merges from the target branch. Do not rebase or force push the integration branch, because each working branch starts from it.
+- When the target branch moves, merge it into the integration branch. Run the tasks that make generated files, for example `mise run web:bundle`, and add their result to the same merge commit.
+- When a worker starts a working branch from the working branch of a different change, it records the fork commit F in the issue of the campaign. After the squash wave of that change, the worker runs `git rebase --onto campaign/<name>/integration F`. Then no commit of the other change is in the branch a second time. A `git merge-base` at the time of the rebase does not give F when the other change was amended.
+
+#### Squash waves
+
+- Integrate a change when it is complete and reviewed. Run `git merge --squash` of its working branch into the local integration branch. Do not open a pull request.
+- Run the tasks that make generated files, for example `mise run web:bundle`, and put each generated file that the wave changes into the squash commit. Do not merge a generated file by hand.
+- Give the squash commit a Conventional Commits title, for example `feat(extensions): add guest kits`. The title is the changelog line of the wave.
+
+#### Gate of a squash wave
+
+- Before you push a squash wave, the integration branch with the wave passes `mise run ci:local` (the `wave` level: lint, validate and test) on the platform that runs the work. See [Local CI proxy](#local-ci-proxy).
+- A run on a different platform is optional, unless the user asks for strict checks on each system. Then each squash wave also passes on each system that the user names, before you push it. `mise run ci:local -- --linux` is optional. See [Execution environments](#execution-environments).
+- Record the platform and the commit of each run: put the text report of `mise run ci:local` in the body of the squash commit and in the comment on the issue of the campaign.
+
+#### Recovery of a squash wave
+
+- When a squash wave fails its gate, or its squash merge has a conflict, do not push it. Reset the local integration branch to its last pushed commit, for example `git reset --hard origin/campaign/<name>/integration`, and give the change back to its worker.
+- The worker merges the integration branch into its working branch, corrects the change or resolves the conflict there, and reports the change again. The orchestrator then tries the squash merge again.
+
+#### Checks and ticks
+
+- A yes to the question at the start of a campaign is the explicit signal that [test-director](.agents/skills/test-director/SKILL.md) needs. A working branch can use `Focused` mode for the capabilities of its change. Report the mode and each check that you defer, as that skill tells you.
+- A squash wave does not need the `Strict` gate. Its gate is the gate of a squash wave above.
+- The integration branch passes the `Strict` gate before the final pull request opens, and again before each later push to that pull request. The testing skill has the same exception, in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md).
+- Record the platform and the commit of each `Strict` run in the issue of the campaign.
+- Tick the tasks after the integration branch passes the `Strict` gate. The ticks go into the archive wave, in the first push of the final pull request. No squash wave before it has a tick.
+- Record a measurement or other evidence of a task in the issue of the campaign, not only in the description of the pull request.
+
+#### Reviews and records
+
+- Each squash wave gets the code review of its diff before its squash merge. The reviewer reads the diff of one change. When the review gives a blocking finding, do not integrate the wave until the worker closes the finding.
+- Record the change, the review verdict, and the platforms and commit of the gate in the body of the squash commit and in a comment on the issue of the campaign.
+
+#### Delivery checks
+
+- Run the `delivery-manager` agent at the checkpoints of [Stages of a change](#stages-of-a-change). The [delivery manager skill](.agents/skills/delivery-manager/SKILL.md) gives the method.
+- For a working branch, the base is the integration branch, so the check reads only that change. For the integration branch, the base is the target branch.
+- For the requirements wave, the line budget is 2,000 lines for each change of the wave. For example, a requirements wave of five changes has a budget of 10,000 lines. Without it, the check asks to cut a campaign only because it has more than one change.
+- Run it on the integration branch before the final pull request opens.
+
+#### Requirements wave
+
+- The first squash wave has the OpenSpec changes of the campaign: proposals, designs, delta specs and tasks. Its gate is the gate of a squash wave.
+- Run the adversarial review of each change before its first code task, and thus before a squash wave with its code. Run one review of each change: the section "Number of reviews" of `.agents/skills/adversarial-review/SKILL.md` gives the rule.
+
+#### Order before the final pull request
+
+1. The squash wave of each change.
+2. The `Strict` gate on the integration branch, with its record in the issue of the campaign.
+3. The archive wave.
+4. The ticks, in the archive wave.
+5. The `delivery-manager` agent on the integration branch.
+6. The final pull request. Its first push has the archive wave with the ticks.
+
+#### Archive wave
+
+- The archive wave is the one squash wave after the `Strict` gate. Tick each complete task, and archive each complete OpenSpec change of the campaign, in one squash wave.
+- The archive wave changes only `openspec/`. It needs no second `Strict` run, but it passes `mise run validate:openspec` before the push.
+- Keep each change that is not complete in `openspec/changes/`. Name it and its open tasks in the description of the final pull request.
+
+#### Final pull request
+
+- When the steps of [Order before the final pull request](#order-before-the-final-pull-request) are done, open one pull request from the integration branch to the target branch.
+- Its description lists each squash wave with its change, its review verdict and the platforms of its gate, from the comments on the issue of the campaign.
+- The reviewer checks the integration of the squash waves. Each squash wave already had its code review, so do not review each wave again.
+- When a CI job fails, add a squash wave with the correction to the integration branch. The integration branch passes the `Strict` gate again before you push it, as before each later push to the final pull request. The pull request then runs CI again.
+- Merge it with a merge commit after `ci-ok` passes. The target branch then has each wave commit, and the changelog has one line for each squash wave and none for a merge commit. A squash merge gives one line for the whole campaign.
+- Apply the minimal matching `ci:*` label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) on the final pull request when the campaign touches OS-specific behavior. `ci-ok` gates on every selected slice.
+
+#### Release
+
+- When the owner wants a release, cut it after the merge with the [release process](docs/guides/release-process.md), from the target branch, in its own release pull request. For `main`, run `mise run release:prepare`.
+- The release pull request is the second and last pull request of the campaign.
+
+#### Cleanup
+
+Stale worktrees and branches hide the state of a campaign and fill the disk of each machine.
+
+- When you push a squash wave, or a change of the campaign stops, remove the worktree of the change. Delete its working branch on each machine and on each remote. Do this after each dependent working branch has its fork commit recorded.
+- When the final pull request merges, or the campaign stops, delete the integration branch and each remaining working branch of the campaign, on each machine and on each remote. Remove each remaining worktree. Then run `git worktree prune` and `git fetch --prune`.
+- For a campaign that stops, record the last commit of the integration branch in the issue of the campaign first.
+- When an orchestrated environment, for example a T3 Code thread or an Orca workspace, made a worktree, remove it with the tool of that environment. `git worktree remove` alone can leave a stale record there.
+- To check, run these three commands. They show no worktree and no branch of the campaign:
+
+  ```shell
+  git worktree list
+  git branch --list "campaign/<name>/*"
+  git ls-remote --heads origin "campaign/<name>/*"
+  ```
+
 ### Start of a campaign
 
 When the work has more than one change, ask the user before the first task:
 
-> Does this campaign use the campaign flow? It has one requirements pull request for the first wave, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing.
+> Does this campaign use a campaign flow, and which one? The CI-optimized campaign flow is the default: one integration branch with a squash wave for each change, no pull request for a wave, a gate on the platform that runs the work, `Strict` checks before one final pull request, and one release pull request. The campaign flow with landing waves has one requirements pull request for the first wave, one integration pull request for each landing wave, one release pull request, narrowed checks on the working branches, and `Strict` checks at the landing.
 
-When the answer is yes, propose the wave plan and ask the owner to approve it. Record the answer and the plan in the issue that tracks the campaign.
+Record the answer and the name of the flow in the issue that tracks the campaign. For the campaign flow with landing waves, also propose the wave plan, ask the owner to approve it, and record the plan in the issue.
 
-Do not select the campaign flow without an answer. An agent that works without a user decides with the metrics below.
+Do not select a campaign flow before the user answers. An agent that works without a user decides with the metrics below.
+
+### Spike flow
+
+A spike is a time-limited investigation that answers concrete architectural, design or performance questions with real code and measured evidence before a change or campaign is designed. Its result is a written finding, not merged code.
+
+#### Before a spike starts
+
+- Open a tracking issue for the spike that states the concrete questions it must answer, what it will build to answer them, and the wall-clock time limit.
+- Get the owner's approval for the plan and the time limit before starting work, and record the approval in the tracking issue.
+
+#### Time limit
+
+- Every spike has an explicit wall-clock time limit (for example, 2 hours).
+- When the time limit ends, stop work at once and write the findings, finished or not. Do not extend the spike quietly or polish unfinished spike code.
+- Record the actual wall time used alongside the time limit in the findings.
+
+#### Branches and cleanup
+
+- Make the branch `spike/<name>` from `main` (for example, `spike/shell-home`).
+- A spike branch is never merged into `main` or any integration branch, and opens no pull request.
+- Pushing a spike branch to a remote is optional (for example, to inspect or run it on another machine). Because it has no pull request, pushing it starts no CI run unless it changes a workflow file with a path trigger.
+- After the findings are recorded and any resulting decisions are settled, delete `spike/<name>` locally and on each remote, remove any worktree created for the spike (using the tool of an orchestrated environment when one created it), and stop and clear any temporary test instance.
+- If screenshots or other visual evidence were pushed to a separate `evidence/<name>` branch (for example, `evidence/spike-shell-home`), keep that evidence branch when links in issues or documents point to it.
+
+#### What a spike skips and what still applies
+
+- A spike skips unit, law and acceptance tests, code review, adversarial review, OpenSpec changes (`openspec/`), delivery checkpoints, pull requests, release files and the `Strict` gate. The testing skill states the same exception for a spike branch that is never merged in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md).
+- Build only the generated or bundled artifacts needed to run the spike and answer its questions. For example, a web UI spike can skip release artifacts while still building `pkgs/server/ui/bundle.mbt` so the server can serve the running prototype.
+- The pre-commit hook of `lefthook.yml` (`moon fmt --check` and `moon check --deny-warn`) still runs on every commit. Never use `--no-verify`.
+- Security and secret-handling rules still apply: never commit tokens, secrets, cookies or view keys, and never include them in screenshots, logs or findings.
+
+#### Written findings
+
+A spike is not complete until its findings are written, even when the time limit ends before every planned piece is built.
+
+- Record the findings in the tracking issue of the spike. Record the decisions settled from the spike in the product knowledge bundle (when the work belongs to a product with one) or in the tracking issue, so they feed directly into the proposal and design of the next change.
+- Include each of these in the written finding:
+  - **Branch, commit and wall time:** the spike branch name, head commit SHA (and evidence branch, if any), and actual wall time used against the time limit.
+  - **Answers and measurements:** a direct answer to each question of the spike, backed by measured numbers, the commands run and concrete code references (`path:line`).
+  - **What was built and what is hard-coded:** what actually ran versus what was stubbed or hard-coded, so nobody mistakes spike output for live behavior.
+  - **Design inputs and open decisions:** concrete facts, rough scope and the open decisions that the proposal and design of the next change must settle.
+  - **Rules followed:** confirmation that the spike followed the rules above (no merge, no pull request, pre-commit hook passed without `--no-verify`).
 
 ## Factory check lifecycle
 
@@ -195,12 +404,31 @@ GitHub is not the only place that can run a check. Each check is a mise task or 
 
 Some users have a shared environment for agents, such as Rex, Orca, T3 Code or Herdr, with machines of more than one system. An agent in such an environment can run a scenario on a machine of the system that the scenario needs. This helps most for macOS, because GitHub often has no free macOS machine and cancels a job that waits for 15 minutes.
 
-- `.github/workflows/smoke-tests.yml` lists the tests that are different on each system. Each `run` step there is a command that you can run on a machine of that system.
-- In the campaign flow, a run on a different system is an option and not a gate. Use it when a change touches code that is different on each system, or when the queue for a macOS machine is long. See the [cross-platform rules](CODING_STANDARDS.md#6-cross-platform-rules).
+- `.github/actions/smoke-tests/action.yml` lists the tests that are different on each system. Each `run` step there is a command that you can run on a machine of that system.
+- In each campaign flow, a run on a different system is an option and not a gate. Use it when a change touches code that is different on each system, or when the queue for a macOS machine is long. See the [cross-platform rules](CODING_STANDARDS.md#6-cross-platform-rules).
 - The run becomes a gate when the user asks for strict checks on each system.
+- In the CI-optimized campaign flow, the gate of a squash wave runs on the platform that runs the work. See [Gate of a squash wave](#gate-of-a-squash-wave).
 - Say in the pull request which systems you used, and for which commit.
-- Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the smoke tests of the Release workflow for macOS and Windows stay the gate for a publication.
+- Such a run is evidence for the pull request. It does not replace a CI job. `ci-ok` stays the gate for a merge, and the consolidated macOS and Windows verification of the Release workflow stays the gate for publication unless an administrator explicitly invokes `skip_macos_smoke` or `skip_windows_smoke` via `workflow_dispatch`.
 - The machines of one user are not a resource of the project. Ask the user which systems are available. Do not write the name of a machine into this file, a requirement or a script.
+
+### Local CI proxy
+
+`mise run ci:local` runs the CI checks on a local machine, as a proxy for GitHub CI. It runs mise tasks, one after the other, and gives a report with the platform and the result of each step.
+
+| Level | Command | Steps |
+| --- | --- | --- |
+| `wave` (default) | `mise run ci:local -- --level wave` | `lint`, `validate`, `test`. The pre-push hook runs this level. |
+| `check` | `mise run ci:local -- --level check` | The steps of `wave`, then `test:launch`, `test:rego-wasm`, `test:extension-kits`, `build`. `mise run check` runs this level. |
+| `full` | `mise run ci:local -- --level full` | One step for each check of the jobs of `ci-ok` and of the smoke tests. The report names the steps that it does not run, with the reason. |
+
+- `--fail-fast` stops after the first failed step. Without it, the proxy runs each step and reports each result.
+- `--report <file>` writes the report as JSON. The text report goes to the standard output.
+- `--linux` also runs the level in a Linux container of Docker Compose (`.config/ci-local/`), from a new clone of the commit of `HEAD`. `--linux-platform linux/amd64` or `linux/arm64` selects the platform of the container. When no container runtime answers in 60 seconds, the report shows the Linux run as unavailable with the reason, and the native run alone gives the exit code.
+- The container is as a GitHub Linux runner: the user `runner`, an init process, and 4 processors. The container runtime needs at least 4 processors; with fewer, the report shows the Linux run as unavailable with the reason `TooFewProcessors`. On a Linux host, `.git` must be readable by UID 1001 (`runner`), so repositories created under `umask 0077` need `chmod a+rX` on `.git`. The container run passed with Docker Desktop on a Windows arm64 machine, on the default platform. A run with `--linux-platform linux/amd64` and a run on a Linux or macOS host are not yet verified.
+- A run of the proxy is evidence. It does not replace a CI job, and `ci-ok` stays the gate for a merge.
+- `Strict` mode stays `mise run check`. A `full` run is optional evidence and not a gate.
+- When the orchestrator of a CI-optimized campaign gates a squash wave, it runs `mise run ci:local` on the integration branch, on the platform that runs the work. `--linux` is optional. The orchestrator puts the text report in the body of the squash commit and in the comment on the issue of the campaign.
 
 ## Metrics
 
@@ -224,8 +452,8 @@ An agent that works without a user needs facts to select a flow. The facts come 
 - For light runs that passed, `run_time.light_with_macos` holds the runs in which at least one job started on a macOS runner, and `run_time.light` holds the other light runs. A skipped macOS job does not move a run into `light_with_macos`: for example, run `47599030270` passed in 56 seconds with a skipped macOS job, so it is in `run_time.light`.
 - A pull request without a run in the window is not in `runs_per_pull_request` and does not add a 0 value.
 - This file has no thresholds at this time. The first results of the script give the baseline, and the thresholds come after that.
-- While this file has no thresholds, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected the campaign flow. The agent runs `mise run factory:metrics` and records the report in the issue of the campaign.
-- When a campaign shows that a rule in this file is incorrect or missing, change the rule in the release pull request of that campaign. When a new measurement is necessary, add it to the script.
+- While this file has no thresholds, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected a campaign flow. Then the agent uses that flow. The agent runs `mise run factory:metrics` and records the report in the issue of the campaign.
+- When a campaign shows that a rule in this file is incorrect or missing, change the rule in the release pull request or the final pull request of that campaign. When a new measurement is necessary, add it to the script.
 
 ## Changes to the factory
 

@@ -85,9 +85,16 @@ test "factory help lists factory converge and its four options" {
   let help = help_outcome()
   assert_true(help.exit_code() is Success)
   assert_true(
-    help.stdout()[0].contains(
-      "  factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]  Report the delivery convergence facts of the current branch",
-    ),
+    help.stdout()[0]
+    .split("\n")
+    .any(line => {
+      line.contains(
+        "  factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]  ",
+      ) &&
+      line.contains(
+        "Report the delivery convergence facts of the current branch",
+      )
+    }),
   )
   let factory_help = factory_help_outcome()
   assert_true(factory_help.exit_code() is Success)

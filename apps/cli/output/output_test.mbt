@@ -1125,71 +1125,75 @@ fn product_line(
 test "the product record writes the kind, the charter and the target kind in the wrapper form" {
   let project = @app.ProjectId("urn:mc:proj:demo-01234567")
   let workspace = @app.WorkspaceId("urn:mc:ws:demo-01234567")
-  let product : @output.Record = Product({
-    project,
-    workspace,
-    kind: Product,
-    title: "Billing",
-    description: "",
-    bundle_label: "kb/billing",
-    document_path: "/product.md",
-    version: None,
-    versioning_strategy: None,
-    lifecycle: None,
-    owner: None,
-    suite: Some({
-      title: "Office",
-      bundle_label: "kb/office",
-      document_path: "/suite.md",
-    }),
-    member_products: [],
-    attributes: [],
-    charter: Present({
-      source: LinkedDocument(
-        bundle_label="kb/billing",
-        document_path="/charter.md",
-      ),
-      title: "Billing charter",
-      body: "Invoices.",
-      why_it_exists: None,
-      who_it_serves: None,
-      what_it_does_not_do: None,
-    }),
-    requirements: [],
-    connections: [],
-    components: [],
-    problem_count: @output.Count::Count(0),
-  })
-  let suite : @output.Record = Product({
-    project,
-    workspace,
-    kind: Suite,
-    title: "Office",
-    description: "",
-    bundle_label: "kb/office",
-    document_path: "/suite.md",
-    version: None,
-    versioning_strategy: None,
-    lifecycle: None,
-    owner: None,
-    suite: None,
-    member_products: [
-      { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
-    ],
-    attributes: [],
-    charter: Present({
-      source: InlineSection,
-      title: "Office",
-      body: "Charter body.",
-      why_it_exists: None,
-      who_it_serves: None,
-      what_it_does_not_do: None,
-    }),
-    requirements: [],
-    connections: [],
-    components: [],
-    problem_count: @output.Count::Count(0),
-  })
+  let product : @output.Record = Product(
+    @output.ProductRecord::declared(
+      project~,
+      workspace~,
+      kind=Product,
+      title="Billing",
+      description="",
+      bundle_label="kb/billing",
+      document_path="/product.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=Some({
+        title: "Office",
+        bundle_label: "kb/office",
+        document_path: "/suite.md",
+      }),
+      member_products=[],
+      attributes=[],
+      charter=Present({
+        source: LinkedDocument(
+          bundle_label="kb/billing",
+          document_path="/charter.md",
+        ),
+        title: "Billing charter",
+        body: "Invoices.",
+        why_it_exists: None,
+        who_it_serves: None,
+        what_it_does_not_do: None,
+      }),
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=@output.Count::Count(0),
+    ),
+  )
+  let suite : @output.Record = Product(
+    @output.ProductRecord::declared(
+      project~,
+      workspace~,
+      kind=Suite,
+      title="Office",
+      description="",
+      bundle_label="kb/office",
+      document_path="/suite.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=None,
+      member_products=[
+        { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
+      ],
+      attributes=[],
+      charter=Present({
+        source: InlineSection,
+        title: "Office",
+        body: "Charter body.",
+        why_it_exists: None,
+        who_it_serves: None,
+        what_it_does_not_do: None,
+      }),
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=@output.Count::Count(0),
+    ),
+  )
   let connection = (title : String, kind : @app.ConnectionTargetKind) => {
     let c : @app.ResourceConnection = {
       target_title: title,
@@ -1202,31 +1206,29 @@ test "the product record writes the kind, the charter and the target kind in the
     }
     c
   }
-  let component : @output.Record = Product({
-    project,
-    workspace,
-    kind: Component,
-    title: "payments-api",
-    description: "",
-    bundle_label: "kb/pay",
-    document_path: "/component.md",
-    version: None,
-    versioning_strategy: None,
-    lifecycle: None,
-    owner: None,
-    suite: None,
-    member_products: [],
-    attributes: [],
-    charter: Missing,
-    requirements: [],
-    connections: [
-      connection("billing", Product),
-      connection("ledger", Component),
-      connection("nowhere", Unresolved),
-    ],
-    components: [],
-    problem_count: @output.Count::Count(1),
-  })
+  let component : @output.Record = Product(
+    @output.ProductRecord::standalone_component(
+      project~,
+      workspace~,
+      title="payments-api",
+      description="",
+      bundle_label="kb/pay",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[
+        connection("billing", Product),
+        connection("ledger", Component),
+        connection("nowhere", Unresolved),
+      ],
+      problem_count=@output.Count::Count(1),
+    ),
+  )
   assert_eq(
     @output.Line::Line(product).to_text(),
     (
@@ -1362,10 +1364,10 @@ test "a product line with no or null versioning strategy and lifecycle has no va
   guard @output.Line::parse(text).record() is Product(p) else {
     fail("not a product record")
   }
-  assert_true(p.versioning_strategy is None)
-  assert_true(p.lifecycle is None)
-  assert_true(p.components[0].versioning_strategy is None)
-  assert_true(p.components[0].lifecycle is None)
+  assert_true(p.versioning_strategy() is None)
+  assert_true(p.lifecycle() is None)
+  assert_true(p.components()[0].versioning_strategy is None)
+  assert_true(p.components()[0].lifecycle is None)
 }
 
 ///|
@@ -1375,68 +1377,70 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
   assert_eq(@output.RecordType::of_key("product"), Some(ProductType))
   let proj = @app.ProjectId("urn:mc:proj:demo-01234567")
   let ws = @app.WorkspaceId("urn:mc:ws:demo-01234567")
-  let rec : @output.Record = Product({
-    project: proj,
-    workspace: ws,
-    kind: Suite,
-    title: "Office",
-    description: "Suite",
-    bundle_label: "kb/office",
-    document_path: "/suite.md",
-    version: Some("365"),
-    versioning_strategy: Some(Custom("yearly")),
-    lifecycle: Some(Active),
-    owner: Some("it"),
-    suite: None,
-    member_products: [
-      { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
-    ],
-    attributes: [{ key: "x-tier", value: "enterprise", }],
-    charter: Present({
-      source: InlineSection,
-      title: "Office",
-      body: "Charter body.",
-      why_it_exists: Some("Reason"),
-      who_it_serves: None,
-      what_it_does_not_do: None,
-    }),
-    requirements: [
-      {
-        title: "v1",
-        bundle_label: "kb/office",
-        document_path: "/reqs/v1.md",
-        version: Some("1.0.0"),
-        date: Some("2026-12-09"),
-        status: Some("stable"),
-      },
-    ],
-    connections: [
-      {
-        target_title: "Auth",
-        target_bundle: "kb/auth",
-        target_path: "/product.md",
-        target_kind: Product,
-        relation: "calls",
-        protocol: Some("HTTPS"),
-        description: None,
-      },
-    ],
-    components: [
-      {
-        title: "Editor",
-        description: "UI",
-        bundle_label: "kb/office",
-        document_path: "/editor.md",
-        kind: Some("ui"),
-        version: None,
-        versioning_strategy: None,
-        lifecycle: Some(Active),
-        owner: None,
-        problem_count: @output.Count::Count(0),
-      },
-    ],
-    problem_count: @output.Count::Count(1),
-  })
+  let rec : @output.Record = Product(
+    @output.ProductRecord::declared(
+      project=proj,
+      workspace=ws,
+      kind=Suite,
+      title="Office",
+      description="Suite",
+      bundle_label="kb/office",
+      document_path="/suite.md",
+      version=Some("365"),
+      versioning_strategy=Some(Custom("yearly")),
+      lifecycle=Some(Active),
+      owner=Some("it"),
+      suite=None,
+      member_products=[
+        { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
+      ],
+      attributes=[{ key: "x-tier", value: "enterprise", }],
+      charter=Present({
+        source: InlineSection,
+        title: "Office",
+        body: "Charter body.",
+        why_it_exists: Some("Reason"),
+        who_it_serves: None,
+        what_it_does_not_do: None,
+      }),
+      requirements=[
+        {
+          title: "v1",
+          bundle_label: "kb/office",
+          document_path: "/reqs/v1.md",
+          version: Some("1.0.0"),
+          date: Some("2026-12-09"),
+          status: Some("stable"),
+        },
+      ],
+      connections=[
+        {
+          target_title: "Auth",
+          target_bundle: "kb/auth",
+          target_path: "/product.md",
+          target_kind: Product,
+          relation: "calls",
+          protocol: Some("HTTPS"),
+          description: None,
+        },
+      ],
+      components=[
+        {
+          title: "Editor",
+          description: "UI",
+          bundle_label: "kb/office",
+          document_path: "/editor.md",
+          kind: Some("ui"),
+          version: None,
+          versioning_strategy: None,
+          lifecycle: Some(Active),
+          owner: None,
+          problem_count: @output.Count::Count(0),
+        },
+      ],
+      problem_count=@output.Count::Count(1),
+    ),
+  )
   let line = @output.Line::Line(rec)
   assert_eq(line.version().to_string(), "0.2.0")
   // The worked example of design REC-7.
@@ -1466,40 +1470,42 @@ test "the product record writes each versioning strategy and lifecycle in the wr
   ]
   for case in cases {
     let (versioning_strategy, lifecycle, strategy_json, lifecycle_json) = case
-    let rec : @output.Record = Product({
-      project: @app.ProjectId("urn:mc:proj:demo-01234567"),
-      workspace: @app.WorkspaceId("urn:mc:ws:demo-01234567"),
-      kind: Product,
-      title: "t",
-      description: "",
-      bundle_label: "kb/x",
-      document_path: "/p.md",
-      version: None,
-      versioning_strategy,
-      lifecycle,
-      owner: None,
-      suite: None,
-      member_products: [],
-      attributes: [],
-      charter: Missing,
-      requirements: [],
-      connections: [],
-      components: [
-        {
-          title: "c",
-          description: "",
-          bundle_label: "kb/x",
-          document_path: "/c.md",
-          kind: None,
-          version: None,
-          versioning_strategy,
-          lifecycle,
-          owner: None,
-          problem_count: @output.Count::Count(0),
-        },
-      ],
-      problem_count: @output.Count::Count(0),
-    })
+    let rec : @output.Record = Product(
+      @output.ProductRecord::declared(
+        project=@app.ProjectId("urn:mc:proj:demo-01234567"),
+        workspace=@app.WorkspaceId("urn:mc:ws:demo-01234567"),
+        kind=Product,
+        title="t",
+        description="",
+        bundle_label="kb/x",
+        document_path="/p.md",
+        version=None,
+        versioning_strategy~,
+        lifecycle~,
+        owner=None,
+        suite=None,
+        member_products=[],
+        attributes=[],
+        charter=Missing,
+        requirements=[],
+        connections=[],
+        components=[
+          {
+            title: "c",
+            description: "",
+            bundle_label: "kb/x",
+            document_path: "/c.md",
+            kind: None,
+            version: None,
+            versioning_strategy,
+            lifecycle,
+            owner: None,
+            problem_count: @output.Count::Count(0),
+          },
+        ],
+        problem_count=@output.Count::Count(0),
+      ),
+    )
     let line = @output.Line::Line(rec)
     let fields = "\"versioning_strategy\":\{strategy_json},\"lifecycle\":\{lifecycle_json}"
     assert_eq(
@@ -1510,5 +1516,197 @@ test "the product record writes each versioning strategy and lifecycle in the wr
       ),
     )
     assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+}
+
+///|
+test "ProductRecord smart constructor and decoder enforce standalone component invariants" {
+  let proj = @app.ProjectId("urn:mc:proj:demo-01234567")
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-01234567")
+  let valid_component = @output.ProductRecord::standalone_component(
+    project=proj,
+    workspace=ws,
+    title="payments-api",
+    description="API",
+    bundle_label="kb/payments",
+    document_path="/component.md",
+    version=None,
+    versioning_strategy=None,
+    lifecycle=Some(Active),
+    owner=Some("payments"),
+    attributes=[],
+    charter=Missing,
+    requirements=[],
+    connections=[],
+    problem_count=@output.Count::Count(0),
+  )
+  assert_eq(valid_component.kind(), Component)
+  assert_eq(valid_component.suite(), None)
+  assert_eq(valid_component.member_products(), [])
+  assert_eq(valid_component.components(), [])
+  let comp_line = @output.Line::Line(Product(valid_component))
+  assert_eq(@output.Line::parse(comp_line.to_text()), comp_line)
+
+  let suite_ref : @app.ProductRef = {
+    title: "Core Suite",
+    bundle_label: "kb/core",
+    document_path: "/suite.md",
+  }
+  let nested_comp : @output.ProductComponentSummary = {
+    title: "Sub",
+    description: "Nested",
+    bundle_label: "kb/payments",
+    document_path: "/sub.md",
+    kind: None,
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    problem_count: @output.Count::Count(0),
+  }
+
+  let zero = @output.Count::Count(0)
+  let with_suite : Result[@output.ProductRecord, @output.ProductRecordError] = Ok(
+    @output.ProductRecord::ProductRecord(
+      project=proj,
+      workspace=ws,
+      kind=Component,
+      title="payments-api",
+      description="",
+      bundle_label="kb/payments",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=Some(suite_ref),
+      member_products=[],
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=zero,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(with_suite, Err(ComponentWithSuite(suite_ref)))
+
+  let with_members : Result[@output.ProductRecord, @output.ProductRecordError] = Ok(
+    @output.ProductRecord::ProductRecord(
+      project=proj,
+      workspace=ws,
+      kind=Component,
+      title="payments-api",
+      description="",
+      bundle_label="kb/payments",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=None,
+      member_products=[suite_ref],
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=zero,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(with_members, Err(ComponentWithMemberProducts(1)))
+
+  let with_nested : Result[@output.ProductRecord, @output.ProductRecordError] = Ok(
+    @output.ProductRecord::ProductRecord(
+      project=proj,
+      workspace=ws,
+      kind=Component,
+      title="payments-api",
+      description="",
+      bundle_label="kb/payments",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=None,
+      member_products=[],
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[],
+      components=[nested_comp],
+      problem_count=zero,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(with_nested, Err(ComponentWithNestedComponents(1)))
+
+  // Positive boundary test: smart constructor accepts Component with empty
+  // suite, member_products, and components.
+  let constructed_component = @output.ProductRecord::ProductRecord(
+    project=proj,
+    workspace=ws,
+    kind=Component,
+    title="payments-api",
+    description="API",
+    bundle_label="kb/payments",
+    document_path="/component.md",
+    version=None,
+    versioning_strategy=None,
+    lifecycle=Some(Active),
+    owner=Some("payments"),
+    suite=None,
+    member_products=[],
+    attributes=[],
+    charter=Missing,
+    requirements=[],
+    connections=[],
+    components=[],
+    problem_count=zero,
+  )
+  assert_eq(constructed_component, valid_component)
+
+  // Decoder also rejects invalid standalone component JSONL lines with exact
+  // typed `InvalidField` errors naming the violating field.
+  let base_json = comp_line.to_text()
+  let bad_suite_json = base_json.replace(
+    old="\"member_products\":[]",
+    new="\"suite\":{\"title\":\"Core\",\"bundle_label\":\"kb/core\",\"document_path\":\"/suite.md\"},\"member_products\":[]",
+  )
+  let bad_members_json = base_json.replace(
+    old="\"member_products\":[]",
+    new="\"member_products\":[{\"title\":\"Word\",\"bundle_label\":\"kb/office\",\"document_path\":\"/word.md\"}]",
+  )
+  let bad_components_json = base_json.replace(
+    old="\"components\":[]",
+    new="\"components\":[{\"title\":\"Sub\",\"description\":\"Nested\",\"bundle_label\":\"kb/payments\",\"document_path\":\"/sub.md\",\"problem_count\":0}]",
+  )
+  for
+    sample in [
+      ("suite", bad_suite_json),
+      ("member_products", bad_members_json),
+      ("components", bad_components_json),
+    ] {
+    let (expected_field, mutated_json) = sample
+    assert_not_eq(mutated_json, base_json, msg=expected_field)
+    let parsed : Result[@output.Line, @output.LineError] = Ok(
+      @output.Line::parse(mutated_json),
+    ) catch {
+      err => Err(err)
+    }
+    match parsed {
+      Err(InvalidField(ProductType, field, _)) =>
+        assert_eq(field, expected_field)
+      other =>
+        fail(
+          "expected InvalidField(ProductType, \{expected_field}, _), got \{@debug.to_string(other)}",
+        )
+    }
   }
 }

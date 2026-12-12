@@ -141,8 +141,10 @@ fn studio_diagram_card(
     active_label="Editing stage: \{active_stage_id.label()}",
     nodes~,
     stage_buttons~,
-    active_stage_title=active_stage.id.label(),
-    active_inputs=active_stage.inputs,
-    active_outputs=active_stage.outputs,
+    contract=StageContract(
+      stage_title=active_stage.id.label(),
+      inputs=active_stage.inputs.map(@ui.ContractRow::of_text),
+      outputs=active_stage.outputs.map(@ui.ContractRow::of_text),
+    ),
   )
 }

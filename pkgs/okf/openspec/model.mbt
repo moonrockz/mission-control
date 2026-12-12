@@ -38,6 +38,19 @@ pub(all) enum DeltaOp {
 }
 
 ///|
+/// The value of the `requirement-change` fact for a requirement of a delta
+/// section with this operation: the operation in lower case. `Renamed` has no
+/// value, because a rename has no requirement part in the text.
+pub fn DeltaOp::requirement_change(self : DeltaOp) -> String? {
+  match self {
+    Added => Some("added")
+    Modified => Some("modified")
+    Removed => Some("removed")
+    Renamed => None
+  }
+}
+
+///|
 /// One complete rename of a `RENAMED Requirements` section: a `FROM:` line and
 /// the `TO:` line after it.
 #derive(Eq, Debug)

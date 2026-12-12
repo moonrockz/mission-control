@@ -187,10 +187,24 @@ pub async fn isolated_init(
 let setup_tools : String = "agents,codex,claude,github-copilot,cursor,grok,gemini,opencode"
 
 ///|
-/// The version that `openspec --version` prints in `root`, or `None` when it cannot run.
-async fn openspec_version_in(root : String) -> String? {
+/// Resolves the `openspec` executable strictly from absolute `PATH` entries in
+/// `env` so Windows never falls back to searching the repository directory.
+async fn resolve_openspec_in_env(
+  env : Map[String, String],
+) -> ProgramPath? noraise {
+  let program = ProgramName("openspec") catch { _ => return None }
+  resolve_executable(program, env~)
+}
+
+///|
+/// Runs `<program> --version` in `root` and returns the trimmed version text,
+/// or `None` when the command cannot run or exits non-zero.
+async fn openspec_version_with_program(
+  root : String,
+  program : ProgramPath,
+) -> String? {
   let (code, output, _) = @process.collect_output(
-    "openspec",
+    program.text(),
     ["--version"],
     cwd=root,
   ) catch {
@@ -201,6 +215,61 @@ async fn openspec_version_in(root : String) -> String? {
   } else {
     None
   }
+}
+
+///|
+/// The version that `openspec --version` prints in `root` using `env` for
+/// absolute `PATH` resolution, or `None` when `openspec` is absent from
+/// absolute `PATH` directories or cannot run. Also returns the resolved
+/// `ProgramPath` when found so `setup` reuses the exact same executable.
+async fn openspec_version_in_env(
+  root : String,
+  env : Map[String, String],
+) -> (ProgramPath?, String?) {
+  guard resolve_openspec_in_env(env) is Some(program) else {
+    return (None, None)
+  }
+  (Some(program), openspec_version_with_program(root, program))
+}
+
+///|
+/// Creates a paired `(version_in, run_init)` runner set that resolves
+/// `openspec` once from absolute `PATH` entries and reuses that resolved
+/// executable for both `--version` and `init`.
+fn openspec_setup_runners() -> (
+  async (String) -> String?,
+  async (String, String, Map[String, String], Array[String]) -> Int32,
+) {
+  let resolved : Ref[ProgramPath?] = { val: None, }
+  let version_in : async (String) -> String? = root => {
+    let (bin, version) = openspec_version_in_env(root, @env.get_env_vars())
+    resolved.val = bin
+    version
+  }
+  let run_init : async (String, String, Map[String, String], Array[String]) -> Int32 = (
+    root,
+    _,
+    environment,
+    arguments,
+  ) => {
+    let program = match resolved.val {
+      Some(p) => p
+      None =>
+        match resolve_openspec_in_env(@env.get_env_vars()) {
+          Some(p) => p
+          None => raise OpenSpecVersion
+        }
+    }
+    @process.run(
+      program.text(),
+      arguments,
+      cwd=root,
+      extra_env=environment,
+      stdout=@stdio.stdout,
+      stderr=@stdio.stderr,
+    )
+  }
+  (version_in, run_init)
 }
 
 ///|
@@ -222,16 +291,8 @@ pub fn init_arguments(openspec : @extension.SupportedOpenSpec) -> Array[String] 
 /// the core skills in the repository with isolated preferences. User preferences are untouched.
 /// Setup does not install.
 pub async fn setup(repository : @extension.RepositoryPath) -> Unit {
-  setup_with(repository, openspec_version_in, (root, _, environment, arguments) => {
-    @process.run(
-      "openspec",
-      arguments,
-      cwd=root,
-      extra_env=environment,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
-  })
+  let (version_in, run_init) = openspec_setup_runners()
+  setup_with(repository, version_in, run_init)
 }
 
 ///|

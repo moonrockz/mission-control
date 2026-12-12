@@ -133,6 +133,55 @@ test "workspace is a noun with seven verbs" {
 }
 
 ///|
+test "the dictionary noun has six commands" {
+  let paths = [
+    "dictionary show", "dictionary add", "dictionary alias", "dictionary deprecate",
+    "dictionary audit", "dictionary format",
+  ]
+  assert_eq(paths.map(path => Command::Command(path).proton_id()), [
+    "mission-control.dictionary.show", "mission-control.dictionary.add", "mission-control.dictionary.alias",
+    "mission-control.dictionary.deprecate", "mission-control.dictionary.audit", "mission-control.dictionary.format",
+  ])
+  assert_eq(paths.map(path => Command::Command(path).path_text()), paths)
+  assert_eq(Noun::Dictionary.commands(), [
+    Dictionary(Show),
+    Dictionary(Add),
+    Dictionary(Alias),
+    Dictionary(Deprecate),
+    Dictionary(Audit),
+    Dictionary(Format),
+  ])
+  let (command, rest) = Command::parse(["dictionary", "audit", "docs", "--root"])
+  assert_eq(command, Dictionary(Audit))
+  assert_eq(rest.iter().collect(), ["docs", "--root"])
+  assert_eq(refusal("dictionary nope"), Some(UnknownCommand("dictionary nope")))
+}
+
+///|
+test "the token command has its own Proton ID" {
+  let token = Command::Command("token")
+  assert_eq(token.path_text(), "token")
+  assert_eq(token.proton_id(), "mission-control.token")
+}
+
+///|
+test "the help lists each noun and each command without a noun" {
+  let listed : Array[String] = nouns
+    .iter()
+    .map(noun => noun.path_text())
+    .collect()
+  for command in commands {
+    if command.noun() is None && command.path().length() == 1 {
+      listed.push(command.path_text())
+    }
+  }
+  assert_eq(listed, [
+    "kb", "config", "project", "workspace", "run", "product", "dictionary", "agent",
+    "web", "token", "desktop", "status", "stop", "serve", "doctor", "help", "version",
+  ])
+}
+
+///|
 test "the commands without a noun end the help" {
   assert_eq(
     commands
@@ -169,6 +218,7 @@ test "a noun without a verb is a missing verb" {
   assert_eq(refusal("config"), Some(MissingVerb(Config)))
   assert_eq(refusal("project"), Some(MissingVerb(Project)))
   assert_eq(refusal("workspace"), Some(MissingVerb(Workspace)))
+  assert_eq(refusal("dictionary"), Some(MissingVerb(Dictionary)))
 }
 
 ///|
@@ -214,6 +264,7 @@ test "nouns list their commands in help order" {
     Noun::Workspace,
     Noun::Run,
     Noun::Product,
+    Noun::Dictionary,
     Noun::Agent,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
@@ -235,7 +286,7 @@ test "nouns list their commands in help order" {
 
 ///|
 test "version is the workspace version" {
-  inspect(version(), content="0.14.0")
+  inspect(version(), content="0.15.0")
 }
 
 ///|

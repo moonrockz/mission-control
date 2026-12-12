@@ -329,11 +329,11 @@ fn[T] gh_call(
   args : Array[String],
   parse : (String) -> T raise GhOutputError,
 ) -> Inquiry[Result[T, GitHubFailure]] {
-  let call : ToolCall = {
-    program: ToolName::gh(),
-    args: ReadOnlyArray::from_array(args),
-    cwd: folder,
-  }
+  let call = ToolCall(
+    program=ToolName::gh(),
+    args=ReadOnlyArray::from_array(args),
+    cwd=folder,
+  )
   Run(call, answer => {
     let result : Result[T, GitHubFailure] = match answer {
       NotInstalled => Err(NotInstalled)
@@ -345,7 +345,7 @@ fn[T] gh_call(
           GhOutputError(detail) =>
             Err(Failed("the output is not correct: \{detail}"))
         }
-      Exited(code~, stderr~, ..) => {
+      Exited(code~, stderr~, ..) | ExitedBytes(code~, stderr~, ..) => {
         let detail = stderr.trim().to_owned()
         Err(
           Failed(

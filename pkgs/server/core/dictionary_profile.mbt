@@ -47,6 +47,24 @@ pub fn DictionaryProfile::of_workspace(
 }
 
 ///|
+/// The name of the rule that reports a deprecated synonym of the Prose Term
+/// Audit.
+let deprecated_synonym_rule : String = "dictionary-deprecated-synonym"
+
+///|
+/// The name of the rule that reports each other finding of the Prose Term
+/// Audit.
+let synonym_normalization_rule : String = "dictionary-synonym-normalization"
+
+///|
+/// True when the rule is one of the two rules of the `dictionary` profile.
+/// Each finding of these rules is one finding of the Prose Term Audit.
+pub fn is_term_audit_rule(rule : @okf.RuleName) -> Bool {
+  let name = rule.to_string()
+  name == deprecated_synonym_rule || name == synonym_normalization_rule
+}
+
+///|
 fn dict_rule_name(name : String) -> @okf.RuleName {
   @okf.RuleName(name) catch {
     _ => abort("invalid dictionary rule name: \{name}")
@@ -96,7 +114,7 @@ fn dictionary_rule_set(profile : DictionaryProfile) -> @okf.RuleSet {
   }
   let findings = profile.findings
   let deprecated_rule = @okf.Rule(
-      dict_rule_name("dictionary-deprecated-synonym"),
+      dict_rule_name(deprecated_synonym_rule),
       Warning,
       ctx => {
         let out : Array[@okf.Issue] = []
@@ -113,7 +131,7 @@ fn dictionary_rule_set(profile : DictionaryProfile) -> @okf.RuleSet {
     .with_weight(dict_points("15"))
     .with_scored_parts(select_audited)
   let normalization_rule = @okf.Rule(
-      dict_rule_name("dictionary-synonym-normalization"),
+      dict_rule_name(synonym_normalization_rule),
       Warning,
       ctx => {
         let out : Array[@okf.Issue] = []

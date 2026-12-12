@@ -302,7 +302,7 @@ Feature: The kb commands on Windows
     And the command runs on Linux in "/code"
     And I run "mission-control kb validate docs --format jsonl"
     Then the report has 1 findings of the rule "extension-unavailable"
-    And standard output mentions "`../other/team_checks.wasm` is outside the project folder `.`"
+    And standard output mentions "`../other/team_checks.wasm` is outside the project folder"
     And the "finding" records of the two runs are equal
 
   Scenario: Setting that is not a setting on Windows

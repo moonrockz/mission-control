@@ -182,6 +182,77 @@ pub fn DesktopUpdateRequest::not_equal(Self, Self) -> Bool
 pub fn DesktopUpdateRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DictionaryAddRequest {
+  label : @core.DictionaryText
+  definition : @core.DictionaryText
+  alt_labels : ReadOnlyArray[@core.DictionaryText]
+  file : @core.DictionaryFilePath
+  iri : @core.DictionaryText?
+  scope : DictionaryScope
+}
+pub fn DictionaryAddRequest::equal(Self, Self) -> Bool
+pub fn DictionaryAddRequest::not_equal(Self, Self) -> Bool
+pub fn DictionaryAddRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryAliasRequest {
+  term : @core.DictionaryText
+  label : @core.DictionaryText
+  scope : DictionaryScope
+}
+pub fn DictionaryAliasRequest::equal(Self, Self) -> Bool
+pub fn DictionaryAliasRequest::not_equal(Self, Self) -> Bool
+pub fn DictionaryAliasRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryAuditRequest {
+  paths : ReadOnlyArray[String]
+  scope : DictionaryScope
+}
+pub fn DictionaryAuditRequest::equal(Self, Self) -> Bool
+pub fn DictionaryAuditRequest::not_equal(Self, Self) -> Bool
+pub fn DictionaryAuditRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryDeprecateRequest {
+  term : @core.DictionaryText
+  replaced_by : @core.DictionaryText?
+  scope : DictionaryScope
+}
+pub fn DictionaryDeprecateRequest::equal(Self, Self) -> Bool
+pub fn DictionaryDeprecateRequest::not_equal(Self, Self) -> Bool
+pub fn DictionaryDeprecateRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryFormatRequest {
+  files : ReadOnlyArray[@core.DictionaryFilePath]
+  check : Bool
+  scope : DictionaryScope
+}
+pub fn DictionaryFormatRequest::equal(Self, Self) -> Bool
+pub fn DictionaryFormatRequest::not_equal(Self, Self) -> Bool
+pub fn DictionaryFormatRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryScope {
+  root : TargetPath?
+  format : OutputFormat
+}
+pub fn DictionaryScope::equal(Self, Self) -> Bool
+pub fn DictionaryScope::not_equal(Self, Self) -> Bool
+pub fn DictionaryScope::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryShowRequest {
+  term : @core.DictionaryText?
+  intrinsic : Bool
+  scope : DictionaryScope
+}
+pub fn DictionaryShowRequest::equal(Self, Self) -> Bool
+pub fn DictionaryShowRequest::not_equal(Self, Self) -> Bool
+pub fn DictionaryShowRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DoctorRequest {
   fix : Bool
   format : OutputFormat
@@ -263,6 +334,12 @@ pub(all) enum Request {
   WorkspaceDelete(WorkspaceDeleteRequest)
   RunList(String?, InstanceRequest)
   ProductList(String?, InstanceRequest)
+  DictionaryShow(DictionaryShowRequest)
+  DictionaryAdd(DictionaryAddRequest)
+  DictionaryAlias(DictionaryAliasRequest)
+  DictionaryDeprecate(DictionaryDeprecateRequest)
+  DictionaryAudit(DictionaryAuditRequest)
+  DictionaryFormat(DictionaryFormatRequest)
   Web(WebRequest)
   Token(TokenRequest)
   Desktop(DesktopRequest)

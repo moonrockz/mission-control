@@ -1,0 +1,66 @@
+@prefix bmad: <https://mission-control.local/ns/framework/bmad#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix kind: <https://mission-control.local/ns/artifact-kind#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+bmad:Epic a rdfs:Class ;
+    dcterms:source <https://docs.bmad-method.org/start/how-bmad-works/> ;
+    rdfs:comment "One capability that a person can see working by itself, made of one or a few stories."@en ;
+    rdfs:label "Epic"@en ;
+    rdfs:subClassOf delivery:WorkItem .
+
+bmad:Story a rdfs:Class ;
+    dcterms:source <https://docs.bmad-method.org/start/how-bmad-works/> ;
+    rdfs:comment "One complete, bounded piece of behavior for a user that a person can verify from end to end."@en ;
+    rdfs:label "Story"@en ;
+    rdfs:subClassOf delivery:WorkItem .
+
+bmad:architecture a skos:Concept ;
+    dcterms:source <https://docs.bmad-method.org/plan/design-ux-and-architecture/> ;
+    skos:closeMatch kind:design ;
+    skos:definition "A short document with the architecture that the work of one initiative shares."@en ;
+    skos:inScheme bmad:scheme ;
+    skos:prefLabel "Architecture"@en .
+
+bmad:business-requirements-document a skos:Concept ;
+    dcterms:source <https://docs.bmad-method.org/plan/write-a-prd/> ;
+    skos:broadMatch kind:requirements-specification ;
+    skos:definition "A document that the business stakeholders approve before a PRD, when an external party builds the product."@en ;
+    skos:inScheme bmad:scheme ;
+    skos:prefLabel "Business requirements document"@en .
+
+bmad:code-review a skos:Concept ;
+    dcterms:source <https://docs.bmad-method.org/build/review-a-change/> ;
+    skos:broadMatch kind:review-verdict ;
+    skos:definition "A review of a change that verifies each finding against the code and corrects the clear findings."@en ;
+    skos:inScheme bmad:scheme ;
+    skos:prefLabel "Code review"@en .
+
+bmad:prd a skos:Concept ;
+    dcterms:source <https://docs.bmad-method.org/start/how-bmad-works/> ;
+    skos:closeMatch kind:requirements-specification ;
+    skos:definition "The product requirements document: a written agreement on what a product or a feature must do, who it serves, and what is out of scope."@en ;
+    skos:inScheme bmad:scheme ;
+    skos:prefLabel "PRD"@en .
+
+bmad:product-brief a skos:Concept ;
+    dcterms:source <https://docs.bmad-method.org/plan/write-a-prd/> ;
+    skos:closeMatch kind:proposal ;
+    skos:definition "A document of one or two pages that explains why to build a product."@en ;
+    skos:inScheme bmad:scheme ;
+    skos:prefLabel "Product brief"@en .
+
+bmad:scheme a skos:ConceptScheme ;
+    dcterms:source <https://docs.bmad-method.org/> ;
+    rdfs:comment "The artifact terms of the framework BMAD Method, with their mappings to the artifact kinds."@en ;
+    rdfs:label "BMAD Method"@en .
+
+bmad:ux-design a skos:Concept ;
+    dcterms:source <https://docs.bmad-method.org/plan/design-ux-and-architecture/> ;
+    skos:broadMatch kind:design ;
+    skos:definition "The documents that give the user experience of a product, written before the architecture."@en ;
+    skos:inScheme bmad:scheme ;
+    skos:note "Files: DESIGN.md and EXPERIENCE.md."@en ;
+    skos:prefLabel "UX design"@en .

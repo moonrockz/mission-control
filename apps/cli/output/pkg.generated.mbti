@@ -42,6 +42,17 @@ pub fn LineError::equal(Self, Self) -> Bool
 pub fn LineError::not_equal(Self, Self) -> Bool
 pub fn LineError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProductRecordError {
+  ComponentWithSuite(@app.ProductRef)
+  ComponentWithMemberProducts(Int32)
+  ComponentWithNestedComponents(Int32)
+}
+pub fn ProductRecordError::equal(Self, Self) -> Bool
+pub fn ProductRecordError::message(Self) -> String
+pub fn ProductRecordError::not_equal(Self, Self) -> Bool
+pub fn ProductRecordError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Compatibility {
@@ -107,6 +118,64 @@ pub(all) struct DesktopStartedRecord {
 pub fn DesktopStartedRecord::equal(Self, Self) -> Bool
 pub fn DesktopStartedRecord::not_equal(Self, Self) -> Bool
 pub fn DesktopStartedRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryAuditRecord {
+  files : Count
+  findings : Count
+}
+pub fn DictionaryAuditRecord::equal(Self, Self) -> Bool
+pub fn DictionaryAuditRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryAuditRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryFindingRecord {
+  file : String
+  line : @core.LineNumber
+  label : String
+  kind : @core.TermOccurrenceKind
+  iri : String
+  excerpt : String
+  preferred : @core.PreferredTerm?
+}
+pub fn DictionaryFindingRecord::equal(Self, Self) -> Bool
+pub fn DictionaryFindingRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryFindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryProblemRecord {
+  message : String
+}
+pub fn DictionaryProblemRecord::equal(Self, Self) -> Bool
+pub fn DictionaryProblemRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryProblemRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryTermRecord {
+  iri : String
+  label : String
+  kind : @app.DictionaryTermKind
+  deprecated : Bool
+  alt_labels : ReadOnlyArray[String]
+  origin : @app.DictionaryGraphOrigin
+  graph : String
+  definition : String?
+  replaced_by : ReadOnlyArray[String]
+  file : String?
+}
+pub fn DictionaryTermRecord::equal(Self, Self) -> Bool
+pub fn DictionaryTermRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryTermRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryWriteRecord {
+  file : String
+  changed : Bool
+  change : @core.DictionaryChange
+}
+pub fn DictionaryWriteRecord::equal(Self, Self) -> Bool
+pub fn DictionaryWriteRecord::not_equal(Self, Self) -> Bool
+pub fn DictionaryWriteRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DoctorCheckRecord {
@@ -204,30 +273,34 @@ pub fn ProductComponentSummary::not_equal(Self, Self) -> Bool
 pub fn ProductComponentSummary::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ProductRecord {
-  project : @app.ProjectId
-  workspace : @app.WorkspaceId
-  kind : ProductRecordKind
-  title : String
-  description : String
-  bundle_label : String
-  document_path : String
-  version : String?
-  versioning_strategy : @app.VersioningStrategy?
-  lifecycle : @app.ProductLifecycle?
-  owner : String?
-  suite : @app.ProductRef?
-  member_products : ReadOnlyArray[@app.ProductRef]
-  attributes : ReadOnlyArray[@app.ResourceAttribute]
-  charter : @app.CharterStatus
-  requirements : ReadOnlyArray[@app.ProductRequirementDoc]
-  connections : ReadOnlyArray[@app.ResourceConnection]
-  components : ReadOnlyArray[ProductComponentSummary]
-  problem_count : Count
+pub struct ProductRecord {
+  // private fields
 }
+pub fn ProductRecord::ProductRecord(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, kind~ : ProductRecordKind, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, suite~ : @app.ProductRef?, member_products~ : ReadOnlyArray[@app.ProductRef], attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], components~ : ReadOnlyArray[ProductComponentSummary], problem_count~ : Count) -> Self raise ProductRecordError
+pub fn ProductRecord::attributes(Self) -> ReadOnlyArray[@app.ResourceAttribute]
+pub fn ProductRecord::bundle_label(Self) -> String
+pub fn ProductRecord::charter(Self) -> @app.CharterStatus
+pub fn ProductRecord::components(Self) -> ReadOnlyArray[ProductComponentSummary]
+pub fn ProductRecord::connections(Self) -> ReadOnlyArray[@app.ResourceConnection]
+pub fn ProductRecord::declared(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, kind~ : @app.ProductKind, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, suite~ : @app.ProductRef?, member_products~ : ReadOnlyArray[@app.ProductRef], attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], components~ : ReadOnlyArray[ProductComponentSummary], problem_count~ : Count) -> Self
+pub fn ProductRecord::description(Self) -> String
+pub fn ProductRecord::document_path(Self) -> String
 pub fn ProductRecord::equal(Self, Self) -> Bool
+pub fn ProductRecord::kind(Self) -> ProductRecordKind
+pub fn ProductRecord::lifecycle(Self) -> @app.ProductLifecycle?
+pub fn ProductRecord::member_products(Self) -> ReadOnlyArray[@app.ProductRef]
 pub fn ProductRecord::not_equal(Self, Self) -> Bool
+pub fn ProductRecord::owner(Self) -> String?
+pub fn ProductRecord::problem_count(Self) -> Count
+pub fn ProductRecord::project(Self) -> @app.ProjectId
+pub fn ProductRecord::requirements(Self) -> ReadOnlyArray[@app.ProductRequirementDoc]
+pub fn ProductRecord::standalone_component(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], problem_count~ : Count) -> Self
+pub fn ProductRecord::suite(Self) -> @app.ProductRef?
+pub fn ProductRecord::title(Self) -> String
 pub fn ProductRecord::to_repr(Self) -> @debug.Repr
+pub fn ProductRecord::version(Self) -> String?
+pub fn ProductRecord::versioning_strategy(Self) -> @app.VersioningStrategy?
+pub fn ProductRecord::workspace(Self) -> @app.WorkspaceId
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductRecordKind {
@@ -304,6 +377,11 @@ pub(all) enum Record {
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
   Product(ProductRecord)
+  DictionaryTerm(DictionaryTermRecord)
+  DictionaryWrite(DictionaryWriteRecord)
+  DictionaryFinding(DictionaryFindingRecord)
+  DictionaryAudit(DictionaryAuditRecord)
+  DictionaryProblem(DictionaryProblemRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -337,6 +415,11 @@ pub(all) enum RecordType {
   DeliveryRunType
   DeliveryParkedRunType
   ProductType
+  DictionaryTermType
+  DictionaryWriteType
+  DictionaryFindingType
+  DictionaryAuditType
+  DictionaryProblemType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

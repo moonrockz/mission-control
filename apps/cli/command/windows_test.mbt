@@ -765,7 +765,7 @@ async test "the reason of an extension file outside the project names no folder 
   let lines = unavailable_lines(on_windows)
   assert_eq(lines.length(), 1, msg=stdout(on_windows).join("\n"))
   assert_true(lines[0].contains("`../other/team-checks.wasm`"), msg=lines[0])
-  assert_true(lines[0].contains("project folder `.`"), msg=lines[0])
+  assert_true(lines[0].contains("is outside the project folder"), msg=lines[0])
   assert_false(lines[0].contains("C:"), msg=lines[0])
   assert_eq(lines, unavailable_lines(on_linux))
 }

@@ -142,7 +142,7 @@ Feature: Extensions of a run of the command
       """
     And the module file "/shared/team-notes.wasm" of 8 bytes
     When a run uses the extension "team-notes"
-    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    Then the extension "team-notes" is unavailable because "is outside the project folder"
     And the reason of "team-notes" names "/shared/team-notes.wasm"
     And the command reads the file "/shared/team-notes.wasm" 0 times
 
@@ -155,7 +155,7 @@ Feature: Extensions of a run of the command
       """
     And the module file "/shared/team-notes.wasm" of 8 bytes
     When a run uses the extension "team-notes"
-    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    Then the extension "team-notes" is unavailable because "is outside the project folder"
     And the reason of "team-notes" names "/shared/absent.wasm"
     And the command lists the folder "/shared" 0 times
 
@@ -169,7 +169,7 @@ Feature: Extensions of a run of the command
     And the module file "/shared/team-notes.wasm" of 8 bytes
     And the path "/w/extensions" is a link to "/shared"
     When a run uses the extension "team-notes"
-    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    Then the extension "team-notes" is unavailable because "is outside the project folder"
     And the command lists the folder "/shared" 0 times
     And the command lists the folder "/w/extensions" 0 times
 
@@ -183,7 +183,7 @@ Feature: Extensions of a run of the command
     And the module file "/shared/team-notes.wasm" of 8 bytes
     And the path "/w/extensions/team-notes.wasm" is a link to "/shared/team-notes.wasm"
     When a run uses the extension "team-notes"
-    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    Then the extension "team-notes" is unavailable because "is outside the project folder"
     And the reason of "team-notes" names "extensions/team-notes.wasm"
     And the command reads the file "/shared/team-notes.wasm" 0 times
     And the command reads the file "/w/extensions/team-notes.wasm" 0 times
@@ -215,7 +215,7 @@ Feature: Extensions of a run of the command
       """
     And the module file "/shared/team-notes.wasm" of 8 bytes
     When a run uses the extension "team-notes"
-    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    Then the extension "team-notes" is unavailable because "is outside the project folder"
     And the command reads the file "/shared/team-notes.wasm" 0 times
 
   Scenario: Project file that changes the file of a user declaration
@@ -233,7 +233,7 @@ Feature: Extensions of a run of the command
     And the module file "/opt/ext/team-notes.wasm" of 8 bytes
     And the module file "/shared/other.wasm" of 8 bytes
     When a run uses the extension "team-notes"
-    Then the extension "team-notes" is unavailable because "is outside the project folder `/w`"
+    Then the extension "team-notes" is unavailable because "is outside the project folder"
     And the command reads the file "/shared/other.wasm" 0 times
     And the command reads the file "/opt/ext/team-notes.wasm" 0 times
 

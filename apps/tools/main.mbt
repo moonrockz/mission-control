@@ -4,6 +4,7 @@ async fn execute(command : Command) -> Outcome {
   match command {
     Help => help_outcome()
     FactoryHelp => factory_help_outcome()
+    PortHelp => port_help_outcome()
     Version(format) => version_outcome(format)
     OpenSpec(Check(scope, format), repository) => {
       let report = @host.check_schema(repository, check_level(scope)) catch {
@@ -26,8 +27,8 @@ async fn execute(command : Command) -> Outcome {
     OpenSpec(Install(schema), repository) =>
       install_outcome(@host.install_schema(repository, tool(), schema))
     OpenSpec(Setup, repository) => setup_outcome(@host.setup_schema(repository))
-    FactoryBundle(FactoryInstall(agents), repository) =>
-      install_factory(repository, agents)
+    FactoryBundle(FactoryInstall(agents, profile), repository) =>
+      install_factory(repository, agents, profile)
     FactoryBundle(FactoryCheck(scope, format), repository) =>
       check_factory(repository, scope, format)
     FactoryConverge(options) => {
@@ -40,6 +41,15 @@ async fn execute(command : Command) -> Outcome {
       execute_factory(factory_cmd) catch {
         err => factory_failure_outcome(["\{err}"])
       }
+    Port(port_cmd) => {
+      let reader = @port_git.PortReader()
+      execute_port(port_cmd, cmd => {
+        match cmd {
+          PortStatus(opts) => reader.read_status(opts)
+          PortCheck(opts) => reader.read_check(opts)
+        }
+      })
+    }
   }
 }
 

@@ -295,9 +295,14 @@ fn build_scoring_bundle_from_files(
       _ => @okf.StoreDir::root()
     }
   }
-  let bundle = @okf.load_bundle(set, root~, label~, profiles=[
-    @openspec.OpenSpecProfile(lexicon?),
-  ])
+  let plain = @okf.load_bundle(set, root~, label~)
+  let bundle = if bundle_uses_openspec_profile(snap.root_rel, plain) {
+    @okf.load_bundle(set, root~, label~, profiles=[
+      @openspec.OpenSpecProfile(lexicon?),
+    ])
+  } else {
+    plain
+  }
   let plan = override_plan.unwrap_or(snap.plan)
   Ok(ScoringBundleInput(root_rel=snap.root_rel, bundle~, plan~))
 }
@@ -337,7 +342,7 @@ pub fn verify_document_overlay(
   after_bundle_plans~ : Map[String, @packs.RulePlan] = Map([]),
   intent? : @app.WorkspaceIntent,
   dict? : @app.WorkspaceDictionary,
-  workflow? : @app.WireWorkflowConfig,
+  workflow? : WorkspaceWorkflow,
   lexicon? : @ears.Lexicon,
   platform~ : Platform = Linux,
   clock~ : &@okf.Clock = @okf.FixedClock(
@@ -441,7 +446,7 @@ pub fn verify_document_overlay(
   }
   let intent = intent.unwrap_or(empty_workspace_intent(workspace))
   let dict = dict.unwrap_or(empty_workspace_dictionary(workspace))
-  let workflow = workflow.unwrap_or(default_workflow_config())
+  let workflow = workflow.unwrap_or(WorkspaceWorkflow::default())
   let before_eval = evaluate_workspace_scorecards(
     workspace~,
     intent~,
@@ -996,9 +1001,12 @@ pub fn verify_data_dictionary_overlay(
       jsonld: @rdf.serialize_jsonld(ro_triples, prefixes~),
     })
   }
+  let replaced : Map[String, Array[String]] = Map([])
+  collect_replacements(terms, replaced)
   let prose_findings = audit_intent_prose(
     ReadOnlyArray::from_array(concepts),
     intent,
+    replaced_by=read_only_replacements(replaced),
   )
   let checks : Array[@app.AgentVerificationCheckDto] = [
     {

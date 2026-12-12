@@ -2,6 +2,8 @@
 package "moonrockz/openspec-ext/host"
 
 import {
+  "moonbitlang/async/types",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/openspec-ext",
   "moonrockz/openspec-ext/bundle",
@@ -22,7 +24,13 @@ pub async fn install_bundle(@openspec-ext.RepositoryPath, @bundle.LockLayout, @b
 
 pub async fn install_schema(@openspec-ext.RepositoryPath, @openspec-ext.Tool, @openspec-ext.SchemaName?) -> @openspec-ext.SchemaName
 
+pub async fn is_executable_file(@types.Platform, String) -> Bool noraise
+
 pub async fn isolated_init(async (String, Map[String, String]) -> Int32) -> Unit
+
+pub async fn resolve_executable(ProgramName, env? : Map[String, String]) -> ProgramPath? noraise
+
+pub async fn resolve_executable_with(@types.Platform, Map[String, String], ProgramName, async (String) -> Bool noraise) -> ProgramPath? noraise
 
 pub async fn setup(@openspec-ext.RepositoryPath) -> Unit
 
@@ -55,6 +63,13 @@ pub fn InstallError::output(Self, &Logger) -> Unit
 pub fn InstallError::to_string(Self) -> String
 pub impl Show for InstallError
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProgramNameError {
+  EmptyName
+  InvalidProgramName(String)
+}
+pub fn ProgramNameError::message(Self) -> String
+
 // Types and methods
 pub struct BundleReport {
   // private fields
@@ -72,6 +87,19 @@ pub struct Choice {
   // private fields
 }
 pub fn Choice::Choice(@bundle.Bundle, selection~ : @bundle.Selection, writes? : Array[@bundle.ManagedFile]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ProgramName {
+  // private fields
+}
+pub fn ProgramName::ProgramName(String) -> Self raise ProgramNameError
+pub fn ProgramName::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ProgramPath {
+  // private fields
+}
+pub fn ProgramPath::text(Self) -> String
 
 pub struct SchemaReport {
   // private fields

@@ -19,6 +19,12 @@ using @state {
   type PaletteQuery,
   type Perspective,
   type PrimarySidebar,
+  type DocumentDestinations,
+  type ProblemDestination,
+  type ProblemGroup,
+  type ProblemKey,
+  type ProblemsTreeItem,
+  type ProblemsTreePlace,
   type ProjectHeader,
   type SecondarySidebar,
   type SettingsTab,
@@ -38,7 +44,6 @@ using @state {
   inspector_pane_control_id,
   inspector_splitter_key,
   live_eval_for,
-  live_preset_title,
   live_stage_of,
   live_status_label,
   main_title_id,
@@ -55,6 +60,16 @@ using @state {
   navigation_pane_control_id,
   navigation_splitter_key,
   perspective_panel_id,
+  problem_line_label,
+  problem_row_label,
+  problem_severities,
+  problem_severity_label,
+  problem_severity_plural,
+  problem_source_label,
+  problems_control_label,
+  problems_omitted_text,
+  problems_tree_id,
+  problems_tree_key,
   project_header_control_id,
   project_header_details_id,
   resolve_slot_role,
@@ -62,6 +77,7 @@ using @state {
   secondary_splitter_key,
   sidebar_splitter_key,
   slot_is_visible,
+  tree_tab_stop,
   workspace_dialog_primary_input_id,
   workspace_primary_label,
 }
@@ -134,11 +150,11 @@ fn diagnostics_splitter_view(
   @ui.horizontal_splitter(
     id=@state.DiagnosticsSplitterId,
     title=if maximized {
-      "Drag down to restore and resize Diagnostics · Double-click to reset"
+      "Drag down to restore and resize the bottom panel · Double-click to reset"
     } else {
-      "Drag to resize Diagnostics · Double-click to reset"
+      "Drag to resize the bottom panel · Double-click to reset"
     },
-    aria_label="Resize Diagnostics Monitor",
+    aria_label="Resize bottom panel",
     min_px=min_diagnostics_height,
     max_px=max_diagnostics_height,
     now_px=height.pixels(),

@@ -1,0 +1,36 @@
+# The Linux container of the local CI proxy. `mise run ci:local -- --linux` runs
+# `docker compose -f .config/ci-local/compose.yaml run --rm --build ci-local` and gives each CI_LOCAL_* value.
+# See scripts/ci-local.mbtx. The container has no volume: each run starts from a new clone.
+name: mission-control-ci-local
+
+services:
+  ci-local:
+    # An init process as PID 1, as on a GitHub runner: it collects each process whose parent ended. Without it such
+    # a process stays as a zombie after its end, and the tests that wait for the end of a helper process fail.
+    init: true
+    # The 4 processors of a GitHub Linux runner: `nproc` and the runtimes see 4 processors, as on a runner. With the
+    # 12 processors of an arm64 host, a start test of the server on wasm missed its limit of 3 seconds in 3 of 6
+    # runs, because its program got no processor time while many wasm programs started; with 4, in none of 6.
+    # The host needs at least 4 processors.
+    cpuset: "0-3"
+    build:
+      context: ../..
+      dockerfile: .config/ci-local/Dockerfile
+      secrets:
+        - github_token
+    environment:
+      CI_LOCAL_COMMIT: ${CI_LOCAL_COMMIT:?the commit under test}
+      CI_LOCAL_LEVEL: ${CI_LOCAL_LEVEL:?the level}
+      CI_LOCAL_FAIL_FAST: ${CI_LOCAL_FAIL_FAST:-false}
+    volumes:
+      - type: bind
+        source: ${CI_LOCAL_GIT_DIR:?the Git directory of the repository}
+        target: /source.git
+        read_only: true
+      - type: bind
+        source: ${CI_LOCAL_REPORT_DIR:?the report folder}
+        target: /report
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN

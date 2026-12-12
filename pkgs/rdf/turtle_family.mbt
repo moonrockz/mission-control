@@ -687,6 +687,20 @@ fn parse_turtle_family(
   graph : GraphName,
   base : Iri?,
 ) -> Dataset raise TurtleParseError {
+  Dataset(run_turtle_family(text, mode, graph, base).quads)
+}
+
+///|
+/// Reads a whole document and gives the parser with its final state: the
+/// quads, and the prefix declarations in the order of their first declaration
+/// (`Map` keeps the order of insertion, and a new value keeps the place of its
+/// key).
+fn run_turtle_family(
+  text : String,
+  mode : TurtleMode,
+  graph : GraphName,
+  base : Iri?,
+) -> TurtleParser raise TurtleParseError {
   let parser = TurtleParser(text, mode, graph, base)
   match mode {
     Turtle =>
@@ -704,5 +718,5 @@ fn parse_turtle_family(
       }
     NTriples | NQuads => parser.line_document()
   }
-  Dataset(parser.quads)
+  parser
 }

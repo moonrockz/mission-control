@@ -20,15 +20,6 @@ let example_check_pack : String =
   #|
 
 ///|
-/// The lines of the text output of a command, also the lines of an entry with several lines.
-fn output_lines(o : @command.Outcome) -> Array[String] {
-  stdout_lines(o)
-  .iter()
-  .flat_map(entry => entry.split("\n").map(line => line.to_owned()))
-  .collect()
-}
-
-///|
 fn configure_rule_test_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
   setup.given3(
     "the pack {string} of the example has {int} test cases of the fixture {string}",

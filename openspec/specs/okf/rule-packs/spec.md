@@ -193,8 +193,12 @@ WHERE a fact that a rule counts is about the full resource of a document, is not
 WHERE the selector of a pack rule has the key `part` with a mapping of facts, the library SHALL select, in each document that matches the other keys of the selector, each part that has every one of those facts among the facts that the rule counts. Each finding of the rule SHALL have the path of the document and the key of the part.
 
 #### Scenario: Requirements of spec deltas
-- **WHEN** a rule has `select: { type: Spec Delta, part: { type: Requirement } }` and a spec delta has two parts of the type `Requirement`
+- **WHEN** a rule has `select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }` and a proposed requirements specification has two parts of the type `Requirement`
 - **THEN** the rule has two targets in that document, one for each requirement
+
+#### Scenario: Current requirements specification and a selector with a baseline
+- **WHEN** a rule has `select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }` and a current requirements specification has two parts of the type `Requirement`
+- **THEN** the rule has no target in that document
 
 #### Scenario: Two parts on one line
 - **WHEN** a rule selects a list and its first list item, which start on one line, and reports each of them
@@ -336,7 +340,7 @@ The library SHALL accept the key `weight` for a pack rule, SHALL read its points
 - **THEN** the parse of each pack raises an error that names its rule and the line of the key
 
 #### Scenario: Weight of a rule that selects parts
-- **WHEN** a pack rule has `select: { type: Spec Delta, part: { type: Requirement } }`, `parts: { of: { type: Scenario }, min: 0, max: 3 }` and `weight: 0.25`
+- **WHEN** a pack rule has `select: { type: Requirements Specification, part: { type: Requirement } }`, `parts: { of: { type: Scenario }, min: 0, max: 3 }` and `weight: 0.25`
 - **THEN** the parse accepts the rule with the weight 0.25
 
 #### Scenario: Weight does not change the checks of a part selector
@@ -521,8 +525,8 @@ The library SHALL return from a merge, for each planned rule, the kind of facts 
 The library SHALL return from a merge, for each pack rule, the text of its selector and of its check in the YAML flow form with the keys in a fixed order, and, for each rule of a profile or of a standalone Rego policy, a text that names the kind of its check. The library SHALL give the same texts for two pack rules with the same selector and check.
 
 #### Scenario: Pack rule with a part selector
-- **WHEN** a pack rule has `select: { part: { type: Requirement }, type: Spec Delta }` and `parts: { of: { type: Scenario }, min: 0, max: 3 }`
-- **THEN** the selector text is `{ type: Spec Delta, part: { type: Requirement } }`, and the check text names the check `parts` with its keys `of`, `min` and `max`
+- **WHEN** a pack rule has `select: { part: { type: Requirement }, type: Requirements Specification }` and `parts: { of: { type: Scenario }, min: 0, max: 3 }`
+- **THEN** the selector text is `{ type: Requirements Specification, part: { type: Requirement } }`, and the check text names the check `parts` with its keys `of`, `min` and `max`
 
 #### Scenario: Rule of a standalone Rego policy
 - **WHEN** a standalone Rego policy `policies/review.rego` defines the rule `review-open-question`

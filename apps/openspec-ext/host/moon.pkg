@@ -8,6 +8,7 @@ import {
   "moonbitlang/async/stdio",
   "moonbitlang/async/types",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
 }
 
 import {

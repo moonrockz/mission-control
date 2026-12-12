@@ -5,15 +5,26 @@
 //
 // The order of the reads:
 //
-// 1. `base_plan`: the base and the time of its last update, one call after
-//    the other, because each later read needs the object ID of the base.
-// 2. `candidate_plan`: the branches with commits after the base, and the
-//    change folders of the base.
-// 3. `RunCandidates::park`: the branches that are parked, from the pull
-//    requests and the time of the tip only (design RUN-6).
-// 4. `run_fact_plan`: one inquiry for each branch and for each change of the
-//    base. A parked branch gets only `git merge-base`.
-// 5. `fold_runs`: the reply.
+// 1. `base_ref_plan`: resolves the base reference (`origin/HEAD`,
+//    `origin/main`, or `main`), its tip object ID, and its tip committer time
+//    in one `git for-each-ref` call.
+// 2. In parallel:
+//    - `base_time_plan`: reads the reflog update time of the base (falling
+//      back to the tip committer time from step 1 with no extra call).
+//    - `candidate_plan`: lists unmerged branches (`git for-each-ref`) and base
+//      change folders (`git ls-tree`).
+// 3. `RunCandidates::park`: partitions parked branches from pull requests and
+//    tip committer time only (design RUN-6).
+// 4. `branch_batch_plan`:
+//    - one `git rev-list --parents --timestamp --stdin` call for all candidate
+//      branch tips (active and parked) to check merge bases and build exact
+//      per-branch `--date-order` non-merge commit lists;
+//    - one `git log --no-merges --numstat --stdin --` call for live active
+//      branches only (never parked, orphan, or merge-only branches).
+// 5. `final_facts_plan`: in parallel, one `git cat-file --batch` call for all
+//    needed `tasks.md` blobs (active branches and unclaimed base changes) and
+//    one `git log -1` call per unclaimed base change folder.
+// 6. `assemble_run_facts` and `fold_runs`: produce the `ProjectRuns` reply.
 
 ///|
 /// The settings of each `git` call. A setting of the user cannot change the
@@ -57,6 +68,17 @@ pub fn RunsUnavailable::reason(self : RunsUnavailable) -> String {
 }
 
 ///|
+/// The resolved base reference before reading its reflog update time.
+#derive(Eq, Debug)
+pub(all) struct BaseRef {
+  /// The name of the reference, such as `origin/main`.
+  name : @app.LineName
+  tip : @app.RevisionId
+  /// The committer time of `tip`, used when the reference has no reflog.
+  tip_committed_at : @app.UnixMillis
+}
+
+///|
 /// The base of the runs of a project: its name, the object ID of its tip, and
 /// the time of its last update.
 #derive(Eq, Debug)
@@ -83,13 +105,21 @@ pub(all) struct BranchTip {
 }
 
 ///|
-/// A call of `git` in `folder` with the fixed settings and `args`.
-fn git_call(folder : FolderPath, args : ArrayView[String]) -> ToolCall {
-  {
-    program: ToolName::git(),
-    args: ReadOnlyArray::from_array([..git_settings, ..args]),
-    cwd: folder,
-  }
+/// A call of `git` in `folder` with the fixed settings, `args`, optional
+/// standard input, and expected output mode.
+fn git_call(
+  folder : FolderPath,
+  args : ArrayView[String],
+  stdin~ : String = "",
+  output~ : ToolOutput = Text,
+) -> ToolCall {
+  ToolCall(
+    program=ToolName::git(),
+    args=ReadOnlyArray::from_array([..git_settings, ..args]),
+    cwd=folder,
+    stdin~,
+    output~,
+  )
 }
 
 ///|
@@ -97,8 +127,10 @@ fn git_call(folder : FolderPath, args : ArrayView[String]) -> ToolCall {
 fn git_answer(
   folder : FolderPath,
   args : ArrayView[String],
+  stdin~ : String = "",
+  output~ : ToolOutput = Text,
 ) -> Inquiry[ToolAnswer] {
-  Run(git_call(folder, args), answer => Done(answer))
+  Run(git_call(folder, args, stdin~, output~), answer => Done(answer))
 }
 
 ///|
@@ -109,7 +141,7 @@ fn git_failure(command : String, answer : ToolAnswer) -> RunsUnavailable {
     NotInstalled => "git is not installed"
     TimedOut => "git timed out"
     Failed(reason) => reason
-    Exited(code~, stderr~, ..) => {
+    Exited(code~, stderr~, ..) | ExitedBytes(code~, stderr~, ..) => {
       let text = stderr.trim().to_owned()
       if text.is_empty() {
         "git exited with code \{code}"
@@ -138,113 +170,139 @@ fn millis_of_seconds(text : StringView) -> @app.UnixMillis? {
 }
 
 ///|
-/// The base of the runs in `folder`: the reference that `origin/HEAD` points
-/// to, or `origin/main`, or `main`, with the time of its last update (spec
-/// "Base reference", design RUN-4).
-pub fn base_plan(
+/// Resolves the base reference in `folder` (`refs/remotes/origin/HEAD`,
+/// `origin/main`, or `main`), its tip commit, and the tip committer time in
+/// one `git for-each-ref` call (spec "Base reference").
+pub fn base_ref_plan(
   folder : FolderPath,
-) -> Inquiry[Result[RunsBase, RunsUnavailable]] {
-  git_answer(folder, ["rev-parse", "--git-dir"]).then(answer => {
+) -> Inquiry[Result[BaseRef, RunsUnavailable]] {
+  git_answer(folder, [
+    "for-each-ref", "--format=%(refname)%09%(symref:short)%09%(objectname)%09%(objecttype)%09%(committerdate:unix)",
+    "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/heads/main",
+  ]).map(answer => {
     match answer {
-      Exited(code=0, ..) =>
-        git_answer(folder, [
-          "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD",
-        ]).then(answer => {
-          match answer {
-            Exited(code=0, stdout~, ..) => {
-              let names = [stdout.trim().to_owned(), "origin/main", "main"]
-              verify_base(folder, names.filter(name => !name.is_empty()), 0)
-            }
-            Exited(code=1, ..) =>
-              verify_base(folder, ["origin/main", "main"], 0)
-            other => Done(Err(git_failure("symbolic-ref", other)))
-          }
-        })
-      Exited(stderr~, ..) => Done(Err(NotRepository(stderr.trim().to_owned())))
-      other => Done(Err(git_failure("rev-parse", other)))
+      Exited(code=0, stdout~, ..) => parse_base_ref(stdout)
+      Exited(stderr~, ..) => {
+        let trimmed = stderr.trim().to_owned()
+        if trimmed.to_lower().contains("not a git repository") {
+          Err(NotRepository(trimmed))
+        } else {
+          Err(git_failure("for-each-ref", answer))
+        }
+      }
+      other => Err(git_failure("for-each-ref", other))
     }
   })
 }
 
 ///|
-/// The first name of `names` from `index` that names a commit, with the time
-/// of its last update.
-fn verify_base(
-  folder : FolderPath,
-  names : Array[String],
-  index : Int32,
-) -> Inquiry[Result[RunsBase, RunsUnavailable]] {
-  guard names.get(index) is Some(name) else { return Done(Err(NoBase)) }
-  git_answer(folder, ["rev-parse", "--verify", "--quiet", "\{name}^{commit}"]).then(answer => {
-      match answer {
-        Exited(code=0, stdout~, ..) => {
-          let tip = @app.RevisionId::RevisionId(stdout.trim().to_owned()) catch {
-            _ => return Done(Err(BadOutput(command="rev-parse", detail=stdout)))
-          }
-          let line = @app.LineName::LineName(name) catch {
-            _ =>
-              return Done(
-                Err(
-                  BadOutput(command="symbolic-ref", detail="the name \{name}"),
-                ),
-              )
-          }
-          base_time(folder, line, tip)
+/// Parses the output of `base_ref_plan`'s `git for-each-ref` call and picks
+/// the highest-priority valid commit reference (`origin/HEAD` symref, then
+/// `origin/main`, then `main`).
+fn parse_base_ref(text : String) -> Result[BaseRef, RunsUnavailable] {
+  let mut origin_head : BaseRef? = None
+  let mut origin_main : BaseRef? = None
+  let mut local_main : BaseRef? = None
+  for line in lines_of(text) {
+    guard line.split("\t").collect()
+      is [refname, symref_short, objectname, objecttype, date] else {
+      return Err(BadOutput(command="for-each-ref", detail=line))
+    }
+    if objecttype != "commit" {
+      continue
+    }
+    let (slot, raw_name) = match refname {
+      "refs/remotes/origin/HEAD" => {
+        if symref_short.is_empty() {
+          continue
         }
-        Exited(code=1, ..) => verify_base(folder, names, index + 1)
-        other => Done(Err(git_failure("rev-parse", other)))
+        (0, symref_short.to_owned())
       }
-    },
-  )
+      "refs/remotes/origin/main" => (1, "origin/main")
+      "refs/heads/main" => (2, "main")
+      _ => continue
+    }
+    let tip = @app.RevisionId::RevisionId(objectname.to_owned()) catch {
+      _ => return Err(BadOutput(command="for-each-ref", detail=line))
+    }
+    let name = @app.LineName::LineName(raw_name) catch {
+      _ =>
+        return Err(
+          BadOutput(command="for-each-ref", detail="the name \{raw_name}"),
+        )
+    }
+    guard millis_of_seconds(date) is Some(tip_committed_at) else {
+      return Err(BadOutput(command="for-each-ref", detail=line))
+    }
+    let candidate : BaseRef = { name, tip, tip_committed_at, }
+    match slot {
+      0 => origin_head = Some(candidate)
+      1 => origin_main = Some(candidate)
+      _ => local_main = Some(candidate)
+    }
+  }
+  match (origin_head, origin_main, local_main) {
+    (Some(found), _, _) | (None, Some(found), _) | (None, None, Some(found)) =>
+      Ok(found)
+    (None, None, None) => Err(NoBase)
+  }
 }
 
 ///|
-/// The time of the last update of the base from its reflog, such as
-/// `origin/main@{1796839893}`, or the committer time of its tip when it has
-/// no reflog.
-fn base_time(
+/// The time of the last update of `base_ref` from its reflog, such as
+/// `origin/main@{1796839893}`, or the committer time of its tip from
+/// `base_ref` when the reference has no reflog.
+pub fn base_time_plan(
   folder : FolderPath,
-  name : @app.LineName,
-  tip : @app.RevisionId,
+  base_ref : BaseRef,
 ) -> Inquiry[Result[RunsBase, RunsUnavailable]] {
   git_answer(folder, [
     "reflog",
     "-1",
     "--date=unix",
     "--format=%gd",
-    name.to_string(),
+    base_ref.name.to_string(),
     "--",
-  ]).then(answer => {
+  ]).map(answer => {
     match answer {
       Exited(code=0, stdout~, ..) => {
         let text = stdout.trim().to_owned()
         if text.is_empty() {
-          git_answer(folder, [
-            "log",
-            "-1",
-            "--format=%ct",
-            tip.to_string(),
-            "--",
-          ]).map(answer => {
-            match answer {
-              Exited(code=0, stdout~, ..) =>
-                match millis_of_seconds(stdout.trim()) {
-                  Some(updated_at) =>
-                    Ok({ name, tip, updated_at, time_source: TipCommit, })
-                  None => Err(BadOutput(command="log", detail=stdout))
-                }
-              other => Err(git_failure("log", other))
-            }
+          Ok({
+            name: base_ref.name,
+            tip: base_ref.tip,
+            updated_at: base_ref.tip_committed_at,
+            time_source: TipCommit,
           })
         } else {
           match reflog_seconds(text) {
             Some(updated_at) =>
-              Done(Ok({ name, tip, updated_at, time_source: Reflog, }))
-            None => Done(Err(BadOutput(command="reflog", detail=text)))
+              Ok({
+                name: base_ref.name,
+                tip: base_ref.tip,
+                updated_at,
+                time_source: Reflog,
+              })
+            None => Err(BadOutput(command="reflog", detail=text))
           }
         }
       }
-      other => Done(Err(git_failure("reflog", other)))
+      other => Err(git_failure("reflog", other))
+    }
+  })
+}
+
+///|
+/// The base of the runs in `folder`: the reference that `origin/HEAD` points
+/// to, or `origin/main`, or `main`, with the time of its last update (spec
+/// "Base reference", design RUN-4).
+pub fn base_plan(
+  folder : FolderPath,
+) -> Inquiry[Result[RunsBase, RunsUnavailable]] {
+  base_ref_plan(folder).then(res => {
+    match res {
+      Ok(base_ref) => base_time_plan(folder, base_ref)
+      Err(failure) => Done(Err(failure))
     }
   })
 }
@@ -273,12 +331,12 @@ pub(all) enum CandidateFact {
 /// base, and the change folders of the base.
 pub fn candidate_plan(
   folder : FolderPath,
-  base : RunsBase,
+  base_tip : @app.RevisionId,
 ) -> Array[Inquiry[Result[CandidateFact, RunsUnavailable]]] {
   [
     git_answer(folder, [
       "for-each-ref",
-      "--no-merged=\{base.tip}",
+      "--no-merged=\{base_tip}",
       "--format=%(refname)%09%(objectname)%09%(committerdate:unix)",
       "refs/heads",
       "refs/remotes/origin",
@@ -295,7 +353,7 @@ pub fn candidate_plan(
       "ls-tree",
       "-d",
       "--name-only",
-      base.tip.to_string(),
+      base_tip.to_string(),
       "--",
       changes_folder,
     ]).map(answer => {
@@ -458,7 +516,40 @@ pub fn RunCandidates::park(
 }
 
 ///|
-/// What one inquiry of `run_fact_plan` gives.
+/// An active branch with its ordered non-merge commits after the base and the
+/// changes named by those commits.
+#derive(Eq, Debug)
+pub(all) struct ActiveBranchCommits {
+  branch : BranchTip
+  commits : ReadOnlyArray[@runs.Commit]
+  changes : ReadOnlyArray[@app.ChangeName]
+}
+
+///|
+/// Result of the batched branch graph and commit-log phase.
+#derive(Eq, Debug)
+pub(all) struct BranchBatch {
+  active : ReadOnlyArray[ActiveBranchCommits]
+  parked : ReadOnlyArray[ParkedBranch]
+  no_runs : ReadOnlyArray[@app.LineName]
+  /// Base changes not named by any active branch run.
+  unclaimed_base_changes : ReadOnlyArray[@app.ChangeName]
+}
+
+///|
+/// What one inquiry of `final_facts_plan` gives.
+#derive(Eq, Debug)
+pub(all) enum FinalFact {
+  /// Task counts for all requested `(commit, change)` `tasks.md` blobs read in
+  /// one `git cat-file --batch` call.
+  TasksBatch(ReadOnlyArray[(@runs.TasksFileKey, @app.ChangeTasks)])
+  /// Committer time of the last commit on the base that changed an unclaimed
+  /// base change folder.
+  BaseChangeTime(change~ : @app.ChangeName, last_commit_at~ : @app.UnixMillis)
+}
+
+///|
+/// What one run read produces for `fold_runs`.
 #derive(Eq, Debug)
 pub(all) enum RunFact {
   /// A branch with commits after the base that are not merge commits, and
@@ -479,58 +570,89 @@ pub(all) enum RunFact {
 }
 
 ///|
-/// The independent reads of each candidate: one inquiry for each branch and
-/// one for each change of the base. A parked branch gets only `git
-/// merge-base`. Each call names a commit by its object ID, so the name of a
-/// branch never becomes an option.
-pub fn run_fact_plan(
+/// Reads the commit graph for all candidate branches in one `git rev-list`
+/// call (checking merge bases and excluding orphans and merge-only branches),
+/// then reads commit diffs for live active branches only in one `git log`
+/// call. Parked branches never reach `git log`.
+pub fn branch_batch_plan(
   folder : FolderPath,
-  base : RunsBase,
+  base_tip : @app.RevisionId,
   candidates : RunCandidates,
-) -> Array[Inquiry[Result[RunFact, RunsUnavailable]]] {
-  let plans = candidates.branches
-    .iter()
-    .map(branch => branch_plan(folder, base, branch))
-    .collect()
+) -> Inquiry[Result[BranchBatch, RunsUnavailable]] {
+  if candidates.branches.is_empty() && candidates.parked.is_empty() {
+    return Done(
+      Ok({
+        active: [],
+        parked: [],
+        no_runs: [],
+        unclaimed_base_changes: candidates.base_changes,
+      }),
+    )
+  }
+  let all_tips : Array[@app.RevisionId] = []
+  for branch in candidates.branches {
+    all_tips.push(branch.tip)
+  }
   for parked in candidates.parked {
-    plans.push(parked_plan(folder, base, parked))
+    all_tips.push(parked.branch.tip)
   }
-  for change in candidates.base_changes {
-    plans.push(base_change_plan(folder, base, change))
-  }
-  plans
-}
-
-///|
-/// The reads of one branch: its merge base, its commits after the base, and
-/// the `tasks.md` at its tip of each change that its commits name.
-fn branch_plan(
-  folder : FolderPath,
-  base : RunsBase,
-  branch : BranchTip,
-) -> Inquiry[Result[RunFact, RunsUnavailable]] {
-  git_answer(folder, [
-    "merge-base",
-    base.tip.to_string(),
-    branch.tip.to_string(),
-  ]).then(answer => {
+  git_answer(
+    folder,
+    @runs.rev_list_arguments()[:],
+    stdin=@runs.rev_list_stdin(base_tip, all_tips[:]),
+  ).then(answer => {
     match answer {
-      Exited(code=0, ..) =>
+      Exited(code=0, stdout~, ..) => {
+        let graph = @runs.parse_rev_list(stdout) catch {
+          BadRevListLine(line) =>
+            return Done(Err(BadOutput(command="rev-list", detail=line)))
+        }
+        let parked_ok : Array[ParkedBranch] = []
+        let no_runs : Array[@app.LineName] = []
+        for parked in candidates.parked {
+          if graph.has_merge_base(parked.branch.tip) {
+            parked_ok.push(parked)
+          } else {
+            no_runs.push(parked.branch.name)
+          }
+        }
+        let live : Array[(BranchTip, Array[@app.RevisionId])] = []
+        for branch in candidates.branches {
+          if !graph.has_merge_base(branch.tip) {
+            no_runs.push(branch.name)
+            continue
+          }
+          let commit_ids = graph.non_merge_commits_in_date_order(branch.tip)
+          if commit_ids.is_empty() {
+            no_runs.push(branch.name)
+          } else {
+            live.push((branch, commit_ids))
+          }
+        }
+        if live.is_empty() {
+          return Done(
+            Ok({
+              active: [],
+              parked: ReadOnlyArray::from_array(parked_ok),
+              no_runs: ReadOnlyArray::from_array(no_runs),
+              unclaimed_base_changes: candidates.base_changes,
+            }),
+          )
+        }
+        let live_tips = live.map(item => item.0.tip)
         Run(
-          {
-            program: ToolName::git(),
-            args: ReadOnlyArray::from_array(
-              [
-                "--no-optional-locks",
-                ..@runs.log_arguments(base.tip, branch.tip),
-              ],
+          ToolCall(
+            program=ToolName::git(),
+            args=ReadOnlyArray::from_array(
+              ["--no-optional-locks", ..@runs.log_batch_arguments()],
             ),
-            cwd: folder,
-          },
-          answer => {
-            match answer {
-              Exited(code=0, stdout~, ..) => {
-                let commits = @runs.parse_log(stdout) catch {
+            cwd=folder,
+            stdin=@runs.rev_list_stdin(base_tip, live_tips[:]),
+          ),
+          log_answer => {
+            match log_answer {
+              Exited(code=0, stdout=log_out, ..) => {
+                let parsed = @runs.parse_log(log_out) catch {
                   error =>
                     return Done(
                       Err(
@@ -538,52 +660,205 @@ fn branch_plan(
                       ),
                     )
                 }
-                guard !commits.is_empty() else {
-                  return Done(Ok(NoRun(branch.name)))
+                let by_id : Map[@app.RevisionId, @runs.Commit] = Map([])
+                for commit in parsed {
+                  by_id[commit.id] = commit
                 }
-                let changes = @runs.changes_of(commits[:])
-                tasks_at(folder, branch.tip, changes).map(tasks => {
-                  tasks.map(tasks => {
-                    BranchRead(
-                      branch~,
-                      commits=ReadOnlyArray::from_array(commits),
-                      tasks=ReadOnlyArray::from_array(tasks),
-                    )
+                let active : Array[ActiveBranchCommits] = []
+                let named : Map[@app.ChangeName, Unit] = Map([])
+                for item in live {
+                  let (branch, commit_ids) = item
+                  let commits : Array[@runs.Commit] = []
+                  for id in commit_ids {
+                    match by_id.get(id) {
+                      Some(commit) => commits.push(commit)
+                      None =>
+                        return Done(
+                          Err(
+                            BadOutput(
+                              command="log",
+                              detail="missing commit \{id}",
+                            ),
+                          ),
+                        )
+                    }
+                  }
+                  let changes = @runs.changes_of(commits[:])
+                  for change in changes {
+                    named[change] = ()
+                  }
+                  active.push({
+                    branch,
+                    commits: ReadOnlyArray::from_array(commits),
+                    changes: ReadOnlyArray::from_array(changes),
                   })
-                })
+                }
+                let unclaimed : Array[@app.ChangeName] = []
+                for change in candidates.base_changes {
+                  if !named.contains(change) {
+                    unclaimed.push(change)
+                  }
+                }
+                Done(
+                  Ok({
+                    active: ReadOnlyArray::from_array(active),
+                    parked: ReadOnlyArray::from_array(parked_ok),
+                    no_runs: ReadOnlyArray::from_array(no_runs),
+                    unclaimed_base_changes: ReadOnlyArray::from_array(unclaimed),
+                  }),
+                )
               }
               other => Done(Err(git_failure("log", other)))
             }
           },
         )
-      // Git gives exit code 1 when the commits have no common ancestor.
-      Exited(code=1, ..) => Done(Ok(NoRun(branch.name)))
-      other => Done(Err(git_failure("merge-base", other)))
+      }
+      other => Done(Err(git_failure("rev-list", other)))
     }
   })
 }
 
 ///|
-/// The read of one parked branch: only its merge base, so that a branch with
-/// no common commit with the base stays out of the reply (spec "No reads of a
-/// parked branch").
-fn parked_plan(
+/// The final parallel reads after `branch_batch_plan`: one `git cat-file
+/// --batch` inquiry for all needed `tasks.md` blobs (active branches and
+/// unclaimed base changes), plus one `git log -1` inquiry per unclaimed base
+/// change folder.
+pub fn final_facts_plan(
   folder : FolderPath,
-  base : RunsBase,
-  parked : ParkedBranch,
-) -> Inquiry[Result[RunFact, RunsUnavailable]] {
-  git_answer(folder, [
-    "merge-base",
-    base.tip.to_string(),
-    parked.branch.tip.to_string(),
-  ]).map(answer => {
-    match answer {
-      Exited(code=0, ..) => Ok(ParkedBranchRead(parked))
-      // Git gives exit code 1 when the commits have no common ancestor.
-      Exited(code=1, ..) => Ok(NoRun(parked.branch.name))
-      other => Err(git_failure("merge-base", other))
+  base_tip : @app.RevisionId,
+  batch : BranchBatch,
+) -> Array[Inquiry[Result[FinalFact, RunsUnavailable]]] {
+  let requests : Array[@runs.TasksFileKey] = []
+  let seen : Map[@runs.TasksFileKey, Unit] = Map([])
+  for item in batch.active {
+    for change in item.changes {
+      let key : @runs.TasksFileKey = { commit: item.branch.tip, change, }
+      if !seen.contains(key) {
+        seen[key] = ()
+        requests.push(key)
+      }
     }
-  })
+  }
+  for change in batch.unclaimed_base_changes {
+    let key : @runs.TasksFileKey = { commit: base_tip, change, }
+    if !seen.contains(key) {
+      seen[key] = ()
+      requests.push(key)
+    }
+  }
+  let plans : Array[Inquiry[Result[FinalFact, RunsUnavailable]]] = []
+  if !requests.is_empty() {
+    plans.push(
+      git_answer(
+        folder,
+        @runs.cat_file_batch_arguments()[:],
+        stdin=@runs.cat_file_batch_stdin(requests[:]),
+        output=RawBytes,
+      ).map(answer => {
+        match answer {
+          ExitedBytes(code=0, stdout~, ..) => {
+            let texts = @runs.parse_cat_file_batch(
+              stdout,
+              expected_count=requests.length(),
+            ) catch {
+              error =>
+                return Err(
+                  BadOutput(
+                    command="cat-file",
+                    detail=cat_file_error_text(error),
+                  ),
+                )
+            }
+            let pairs : Array[(@runs.TasksFileKey, @app.ChangeTasks)] = []
+            for i in 0..<requests.length() {
+              let key = requests[i]
+              pairs.push((key, @runs.count_tasks(key.change, texts[i])))
+            }
+            Ok(TasksBatch(ReadOnlyArray::from_array(pairs)))
+          }
+          other => Err(git_failure("cat-file", other))
+        }
+      }),
+    )
+  }
+  for change in batch.unclaimed_base_changes {
+    plans.push(
+      git_answer(folder, [
+        "log",
+        "-1",
+        "--format=%ct",
+        base_tip.to_string(),
+        "--",
+        "\{changes_folder}\{change}/",
+      ]).map(answer => {
+        match answer {
+          Exited(code=0, stdout~, ..) =>
+            match millis_of_seconds(stdout.trim()) {
+              Some(last_commit_at) =>
+                Ok(BaseChangeTime(change~, last_commit_at~))
+              None => Err(BadOutput(command="log", detail=stdout))
+            }
+          other => Err(git_failure("log", other))
+        }
+      }),
+    )
+  }
+  plans
+}
+
+///|
+/// Assembles `RunFact` values for `fold_runs` from the batched branch reads
+/// and final `tasks.md` / base-change time facts.
+pub fn assemble_run_facts(
+  base_tip : @app.RevisionId,
+  batch : BranchBatch,
+  final_facts : ArrayView[FinalFact],
+) -> Array[RunFact] {
+  let tasks_by_key : Map[@runs.TasksFileKey, @app.ChangeTasks] = Map([])
+  let base_times : Map[@app.ChangeName, @app.UnixMillis] = Map([])
+  for fact in final_facts {
+    match fact {
+      TasksBatch(pairs) =>
+        for pair in pairs {
+          tasks_by_key[pair.0] = pair.1
+        }
+      BaseChangeTime(change~, last_commit_at~) =>
+        base_times[change] = last_commit_at
+    }
+  }
+  let facts : Array[RunFact] = []
+  for item in batch.active {
+    let tasks = item.changes
+      .iter()
+      .map(change => {
+        tasks_by_key
+        .get({ commit: item.branch.tip, change, })
+        .unwrap_or(@app.ChangeTasks::no_file(change))
+      })
+      .collect()
+    facts.push(
+      BranchRead(
+        branch=item.branch,
+        commits=item.commits,
+        tasks=ReadOnlyArray::from_array(tasks),
+      ),
+    )
+  }
+  for parked in batch.parked {
+    facts.push(ParkedBranchRead(parked))
+  }
+  for name in batch.no_runs {
+    facts.push(NoRun(name))
+  }
+  for change in batch.unclaimed_base_changes {
+    if base_times.get(change) is Some(last_commit_at) {
+      let tasks = tasks_by_key
+        .get({ commit: base_tip, change, })
+        .unwrap_or(@app.ChangeTasks::no_file(change))
+      facts.push(BaseChangeRead(tasks~, last_commit_at~))
+    }
+  }
+  facts
 }
 
 ///|
@@ -597,107 +872,16 @@ fn log_error_text(error : @runs.LogError) -> String {
 }
 
 ///|
-/// The tasks of each change at `commit`. One call of `git ls-tree` lists the
-/// `tasks.md` files that the commit has, and `git show` reads only those
-/// files, so the rules read no error text of Git: a change with no `tasks.md`
-/// has 0 of 0 tasks, and each failure of `git show` is a failure.
-fn tasks_at(
-  folder : FolderPath,
-  commit : @app.RevisionId,
-  changes : Array[@app.ChangeName],
-) -> Inquiry[Result[Array[@app.ChangeTasks], RunsUnavailable]] {
-  guard !changes.is_empty() else { return Done(Ok([])) }
-  let paths = changes.map(change => @runs.tasks_path(change))
-  git_answer(
-    folder,
-    ["ls-tree", "--name-only", commit.to_string(), "--", ..paths],
-  ).then(answer => {
-    match answer {
-      Exited(code=0, stdout~, ..) => {
-        let listed = lines_of(stdout).filter_map(line => {
-          @runs.unquote_path(line)
-        })
-        read_tasks(folder, commit, changes, listed, 0, [])
-      }
-      other => Done(Err(git_failure("ls-tree", other)))
-    }
-  })
-}
-
-///|
-/// The tasks of each change from `index`, one read after the other. `listed`
-/// has the paths of the `tasks.md` files that the commit has.
-fn read_tasks(
-  folder : FolderPath,
-  commit : @app.RevisionId,
-  changes : Array[@app.ChangeName],
-  listed : Array[String],
-  index : Int32,
-  done : Array[@app.ChangeTasks],
-) -> Inquiry[Result[Array[@app.ChangeTasks], RunsUnavailable]] {
-  guard changes.get(index) is Some(change) else { return Done(Ok(done)) }
-  let path = @runs.tasks_path(change)
-  guard listed.contains(path) else {
-    return read_tasks(
-      folder,
-      commit,
-      changes,
-      listed,
-      index + 1,
-      [..done, @runs.count_tasks(change, None)],
-    )
+/// A human-readable description of a `git cat-file --batch` parse error.
+fn cat_file_error_text(error : @runs.CatFileError) -> String {
+  match error {
+    BadHeader(line) => "bad batch header: \{line}"
+    TruncatedBody(expected~, remaining~) =>
+      "truncated object body: expected \{expected} bytes, got \{remaining}"
+    MissingTrailingNewline => "missing newline after object body"
+    CountMismatch(expected~, actual~) =>
+      "expected \{expected} objects, got \{actual}"
   }
-  git_answer(folder, ["show", "--no-textconv", "\{commit}:\{path}"]).then(answer => {
-    match answer {
-      Exited(code=0, stdout~, ..) =>
-        read_tasks(
-          folder,
-          commit,
-          changes,
-          listed,
-          index + 1,
-          [..done, @runs.count_tasks(change, Some(stdout))],
-        )
-      other => Done(Err(git_failure("show", other)))
-    }
-  })
-}
-
-///|
-/// The reads of one change of the base: its `tasks.md` at the base, and the
-/// committer time of the last commit of the base that changed its folder.
-fn base_change_plan(
-  folder : FolderPath,
-  base : RunsBase,
-  change : @app.ChangeName,
-) -> Inquiry[Result[RunFact, RunsUnavailable]] {
-  tasks_at(folder, base.tip, [change]).then(tasks => {
-    match tasks {
-      Err(failure) => Done(Err(failure))
-      Ok(tasks) => {
-        // `tasks_at` gives one count for each change that it gets.
-        let tasks = tasks.get(0).unwrap_or(@app.ChangeTasks::no_file(change))
-        git_answer(folder, [
-          "log",
-          "-1",
-          "--format=%ct",
-          base.tip.to_string(),
-          "--",
-          "\{changes_folder}\{change}/",
-        ]).map(answer => {
-          match answer {
-            Exited(code=0, stdout~, ..) =>
-              match millis_of_seconds(stdout.trim()) {
-                Some(last_commit_at) =>
-                  Ok(BaseChangeRead(tasks~, last_commit_at~))
-                None => Err(BadOutput(command="log", detail=stdout))
-              }
-            other => Err(git_failure("log", other))
-          }
-        })
-      }
-    }
-  })
 }
 
 ///|
@@ -786,6 +970,12 @@ pub extend RunsUnavailable with Eq::{not_equal, equal}
 pub extend RunsUnavailable with @debug.Debug::{to_repr}
 
 ///|
+pub extend BaseRef with Eq::{not_equal, equal}
+
+///|
+pub extend BaseRef with @debug.Debug::{to_repr}
+
+///|
 pub extend RunsBase with Eq::{not_equal, equal}
 
 ///|
@@ -814,6 +1004,24 @@ pub extend RunCandidates with Eq::{not_equal, equal}
 
 ///|
 pub extend RunCandidates with @debug.Debug::{to_repr}
+
+///|
+pub extend ActiveBranchCommits with Eq::{not_equal, equal}
+
+///|
+pub extend ActiveBranchCommits with @debug.Debug::{to_repr}
+
+///|
+pub extend BranchBatch with Eq::{not_equal, equal}
+
+///|
+pub extend BranchBatch with @debug.Debug::{to_repr}
+
+///|
+pub extend FinalFact with Eq::{not_equal, equal}
+
+///|
+pub extend FinalFact with @debug.Debug::{to_repr}
 
 ///|
 pub extend RunFact with Eq::{not_equal, equal}

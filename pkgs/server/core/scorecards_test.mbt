@@ -72,7 +72,7 @@ test "dictionary profile reports deprecated synonym (15) and normalization (8) o
     ],
     problems: [],
   }
-  let wf = @core.default_workflow_config()
+  let wf = @core.WorkspaceWorkflow::default()
   let res = @core.evaluate_sdlc_pure(ws_id, intent, dict, wf, docs=[
     (
       "openspec/changes/mask-logs/proposal.md", "# Mask Logs\n\nNever emit raw CC# or card digits.\n",
@@ -151,14 +151,14 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
             },
             {
               step: 2,
-              role: SpecDelta,
+              role: RequirementsSpecification(Proposed),
               title: "Mask Spec",
               path: "openspec/changes/mask-logs/specs/mask/spec.md",
               summary: "Redaction rules.",
               source_lines: ReadOnlyArray::from_array(spec_lines),
               requirements: [
                 {
-                  kind: Added,
+                  change: Some(Added),
                   title: "Mask",
                   text: "The server SHALL mask PANs.",
                   scenarios: [
@@ -196,12 +196,12 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
     ],
     problems: [],
   }
-  let wf_strict : @app.WireWorkflowConfig = {
-    preset: "openspec-sdlc-v1",
-    min_scorecard: 95,
-    require_security_gate: false,
-    source_origin: "test",
-  }
+  let wf_strict = @core.WorkspaceWorkflow::of_settings({
+    preset: Some(@core.PresetSetting::parse("openspec-sdlc-v1")),
+    min_scorecard: Some(@workflows.ScoreFloor(95)),
+    require_security_gate: Some(false),
+    origin: "test",
+  })
   let failed_eval = @core.evaluate_sdlc_pure(
     ws_id, intent, dict_with_finding, wf_strict,
   )
@@ -220,12 +220,12 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
     findings: [],
     problems: [],
   }
-  let wf_relaxed : @app.WireWorkflowConfig = {
-    preset: "openspec-sdlc-v1",
-    min_scorecard: 85,
-    require_security_gate: false,
-    source_origin: "test",
-  }
+  let wf_relaxed = @core.WorkspaceWorkflow::of_settings({
+    preset: Some(@core.PresetSetting::parse("openspec-sdlc-v1")),
+    min_scorecard: Some(@workflows.ScoreFloor(85)),
+    require_security_gate: Some(false),
+    origin: "test",
+  })
   let passed_eval = @core.evaluate_sdlc_pure(
     ws_id, intent, clean_dict, wf_relaxed,
   )
@@ -276,7 +276,8 @@ test "worked example: add-status scores 95.54, lowest 85, 4 members, 1 error fin
     #|    severity: info
     #|    weight: 0.5
     #|    select:
-    #|      type: Spec Delta
+    #|      type: Requirements Specification
+    #|      baseline: proposed
     #|      part:
     #|        type: Requirement
     #|    parts:
@@ -380,12 +381,12 @@ test "worked example: add-status scores 95.54, lowest 85, 4 members, 1 error fin
     ],
     problems: [],
   }
-  let wf : @app.WireWorkflowConfig = {
-    preset: "openspec-sdlc-v1",
-    min_scorecard: 95,
-    require_security_gate: false,
-    source_origin: "test",
-  }
+  let wf = @core.WorkspaceWorkflow::of_settings({
+    preset: Some(@core.PresetSetting::parse("openspec-sdlc-v1")),
+    min_scorecard: Some(@workflows.ScoreFloor(95)),
+    require_security_gate: Some(false),
+    origin: "test",
+  })
   let loaded_sources : Map[String, @packs.RuleSource] = Map([
     ("./rules/team.yaml", PackSource(team_pack)),
   ])
@@ -428,11 +429,15 @@ test "workflow TOML round-trips and validates preset and scorecard floor" {
     min_scorecard=92,
     require_security_gate=true,
   )
-  let (parsed, notes) = @core.parse_workflow_toml(toml)
+  let (parsed, notes) = @core.parse_workflow_settings(toml)
   assert_eq(notes.length(), 0)
-  assert_eq(parsed.preset, "regulated-bpmn-v1")
-  assert_eq(parsed.min_scorecard, 92)
-  assert_true(parsed.require_security_gate)
+  assert_eq(
+    parsed.preset.map(preset => preset.text()),
+    Some("regulated-bpmn-v1"),
+  )
+  assert_eq(parsed.min_scorecard.map(floor => floor.to_int()), Some(92))
+  assert_eq(parsed.require_security_gate, Some(true))
+  assert_eq(parsed.origin, ".mission-control/workflow.toml")
 
   let bad_score = try {
     let _ = @core.serialize_workflow_toml(
@@ -495,7 +500,7 @@ test "evaluate_workspace_scorecards returns InvalidContainer on blank item id in
       workspace=ws_id,
       intent~,
       dict~,
-      workflow=@core.default_workflow_config(),
+      workflow=@core.WorkspaceWorkflow::default(),
       root_plan~,
       bundles=[],
       stray_docs=[],

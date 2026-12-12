@@ -84,7 +84,7 @@ fn rp_empty_gates() -> @app.WireGatePolicy {
       ws_id,
       intent,
       dict,
-      @core.default_workflow_config(),
+      @core.WorkspaceWorkflow::default(),
     ),
   ) catch {
     err => Err("\{err}")
@@ -126,7 +126,7 @@ let rp_decisions_yaml : String =
   #|    description: A requirement has more than three scenarios.
   #|    severity: info
   #|    weight: 0.25
-  #|    select: { type: Spec Delta, part: { type: Requirement } }
+  #|    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }
   #|    parts: { of: { type: Scenario }, min: 0, max: 3 }
   #|
 
@@ -167,7 +167,7 @@ let rp_team_design_yaml : String =
   #|    description: Checks wording of requirements.
   #|    severity: warn
   #|    replaces: openspec-requirement-no-shall
-  #|    select: { type: Specification }
+  #|    select: { type: Requirements Specification, baseline: current }
   #|    section: Requirements
   #|
 
@@ -1657,7 +1657,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
     workspace=ws_id,
     intent~,
     dict=ws_dict,
-    workflow=@core.default_workflow_config(),
+    workflow=@core.WorkspaceWorkflow::default(),
     root_plan~,
     bundles=[
       @core.ScoringBundleInput(root_rel="openspec", bundle=b_os, plan=root_plan),

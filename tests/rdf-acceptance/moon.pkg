@@ -1,5 +1,6 @@
 import {
   "moonbitlang/async",
+  "moonbitlang/core/debug",
   "moonbitlang/x/fs",
   "moonrockz/rdf",
   "moonrockz/mission-control-tests/rdf-support" @support,

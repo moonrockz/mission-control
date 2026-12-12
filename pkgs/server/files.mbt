@@ -49,15 +49,73 @@ let config_file_mode : Int32 = 0o644
 ///|
 /// Writes a configuration file atomically (write-beside + rename) with standard
 /// readable file permissions (`0o644` on Unix).
+///
+/// The new file is private while the function writes it, and the function
+/// sets its rights before the rename. The rights that `open` gets are not
+/// sufficient: the mask of the process (`umask`) removes rights from a new
+/// file, so a mask such as `077` would give a file that only the owner can
+/// read. On Windows the rights of the folder apply.
 async fn write_config_file(path : String, text : String) -> Unit nocancel {
   @async.protect_from_cancel <| () => {
-    let (made, file) = create_beside_with_mode(path, config_file_mode)
+    let (made, file) = create_beside(path)
     errdefer (remove_made(made) catch { _ => () })
     {
       defer file.close()
       file.write(text)
     }
+    if !(@async.platform is Windows) {
+      @fs.chmod(made, config_file_mode)
+    }
     replace_file(made, path)
+  }
+}
+
+///|
+/// The rights of a shared folder on Linux and macOS: the owner can change it,
+/// and each user can read it.
+let shared_folder_mode : Int32 = 0o755
+
+///|
+/// Replaces a file of a workspace that each user can read, such as a file of
+/// the Data Dictionary, with the rights `0o644` on Linux and macOS. The text
+/// goes to a new file in the same folder, which then replaces the old file, so
+/// a reader gets the old text or the new text. After a failure the old file is
+/// the same. The refusal has the reason of the system as a text for people.
+pub async fn write_shared_file(
+  path : @core.FolderPath,
+  text : String,
+) -> Unit raise Refusal {
+  write_config_file(path.to_string(), text) catch {
+    error => raise Refusal(reason_of(error))
+  }
+}
+
+///|
+/// Makes one folder of a workspace that each user can read, in a folder that
+/// exists, with the rights `0o755` on Linux and macOS. A folder that exists is
+/// no failure, and it keeps its rights. The refusal has the reason of the
+/// system as a text for people.
+///
+/// The new folder is private until the function sets its rights, because the
+/// mask of the process (`umask`) removes rights from a new folder.
+pub async fn make_shared_folder(path : @core.FolderPath) -> Unit raise Refusal {
+  let folder = path.to_string()
+  try {
+    let made = try @fs.mkdir(folder, permission=private_folder_mode) catch {
+      @os_error.OSError(_) as error if error.is_EEXIST() => {
+        // A file at the path is a failure.
+        guard @fs.kind(folder) is Directory else { raise error }
+        false
+      }
+      error => raise error
+    } noraise {
+      _ => true
+    }
+    if made && !(@async.platform is Windows) {
+      @fs.chmod(folder, shared_folder_mode)
+    }
+  } catch {
+    error => raise Refusal(reason_of(error))
   }
 }
 
@@ -238,23 +296,26 @@ fn is_missing(error : Error) -> Bool {
 }
 
 ///|
-/// The reason of a failure as a text for people, such as `Permission denied`.
+/// The reason of a failure as a text for people, such as `Permission denied`,
+/// without ever exposing a host filesystem path.
 ///
 /// `OSError` gives the text of the system only as
 /// `OSError("<context>: <text>")`, so the function makes the error again without
-/// a context, and removes the part around the text.
+/// a context, and removes the part around the text. Non-OS errors return a
+/// generic message so arbitrary error strings cannot leak host paths.
 fn reason_of(error : Error) -> String {
-  let text = match error {
-    @os_error.OSError(code, ..) =>
-      @os_error.OSError(code, context="").to_string()
-    _ => error.to_string()
-  }
-  match text.strip_prefix("OSError(\": ") {
-    Some(rest) =>
-      match rest.strip_suffix("\")") {
-        Some(reason) => reason.to_owned()
-        None => text
+  match error {
+    @os_error.OSError(code, ..) => {
+      let text = @os_error.OSError(code, context="").to_string()
+      match text.strip_prefix("OSError(\": ") {
+        Some(rest) =>
+          match rest.strip_suffix("\")") {
+            Some(reason) => reason.to_owned()
+            None => "OS error \{code}"
+          }
+        None => "OS error \{code}"
       }
-    None => text
+    }
+    _ => "I/O error"
   }
 }

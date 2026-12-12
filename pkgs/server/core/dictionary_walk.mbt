@@ -382,10 +382,13 @@ fn resolve_found_files(walk : DictWalk) -> Inquiry[Array[RdfFileToRead]] {
 ///|
 /// Reads and parses the files that the walk kept, and gives one dataset with
 /// the quads of all files. A file that cannot be read or parsed adds a problem.
+/// `on_file` gets each file that the function read, with its text, and with
+/// its dataset when the file has no error.
 fn read_rdf_files(
   spec : DictGraphSpec,
   files : Array[RdfFileToRead],
   problems : Array[String],
+  on_file~ : (RdfFileToRead, String, @rdf.Dataset?) -> Unit = (_, _, _) => (),
 ) -> Inquiry[@rdf.Dataset] {
   let quads : Array[@rdf.Quad] = []
   fn read_at(index : Int32) -> Inquiry[@rdf.Dataset] {
@@ -398,11 +401,16 @@ fn read_rdf_files(
       match text {
         Found(content) =>
           match parse_dictionary_file(spec, file.rel, index, content) {
-            Ok(dataset) =>
+            Ok(dataset) => {
+              on_file(file, content, Some(dataset))
               for quad in dataset.quads() {
                 quads.push(quad)
               }
-            Err(problem) => problems.push("\{label}: \{problem}")
+            }
+            Err(problem) => {
+              on_file(file, content, None)
+              problems.push("\{label}: \{problem}")
+            }
           }
         TooLarge => problems.push("\{label}: skipped (exceeds 16 MiB)")
         TimedOut => problems.push("\{label}: cannot read (timed out)")

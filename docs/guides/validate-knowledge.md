@@ -139,6 +139,27 @@ rules:
     parts: { of: { type: Step }, min: 1 }
 ```
 
+### Select requirements specifications by baseline
+
+The OpenSpec profile gives each specification file the type
+`Requirements Specification` and the field `baseline`. The value `current` is
+for a specification that is accepted, and `proposed` is for a specification
+that a change proposes. Put the `baseline` key in a selector to select one of
+the two:
+
+```yaml
+rules:
+  - name: proposed-requirement-needs-scenario
+    select: { type: Requirements Specification, baseline: proposed, part: { type: Requirement } }
+    parts: { of: { type: Scenario }, min: 1 }
+```
+
+A selector with no `baseline` selects the two baselines.
+[OKF and OpenSpec](okf-and-openspec.md#requirements-specifications-baselines-and-changes)
+has the facts, and the table of the selectors that an earlier pack must change.
+
+### Fact origins and trust
+
 Every fact keeps the origin that stated it: the resource itself (frontmatter),
 built-in code and profiles, the configuration (`PolicyRoot`), one bundle layer
 (`BundleLayer`), or the command line (`CommandLine`). A rule counts only facts
@@ -278,7 +299,7 @@ default to `100`, existing scores can shift:
 | Proposal with 1 deprecated synonym (`-15`) | `85` | `85` |
 | Change with 4 documents (`85`, `100`, `97.17`, `100`) | `95` (integer truncation) | `95.54` (exact decimal mean) |
 | Knowledge Base document selected by no scoring rule | `100` (default) | `No score` (`Unscored`) |
-| Spec delta with no requirements (`-25`, error) | `75` | `75`, and **Error Findings** gate fails |
+| Proposed requirements specification with no requirements (`-25`, error) | `75` | `75`, and **Error Findings** gate fails |
 
 Review the `min_scorecard` floor in `.mission-control/workflow.toml` after
 upgrading, because per-part averaging raises scores on specs with many clean
