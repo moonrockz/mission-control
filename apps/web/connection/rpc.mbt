@@ -125,6 +125,105 @@ pub fn start_server_call(
           send(@state.ProductsFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    PreviewProductDraft(seq, req) =>
+      client.invoke_with_callbacks(
+        @app.preview_product_draft,
+        req,
+        preview => {
+          send(
+            @state.ProductPreviewReplied(req.workspace.workspace, seq, preview),
+          )
+        },
+        error => {
+          send(
+            @state.ProductPreviewFailed(
+              req.workspace.workspace,
+              seq,
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    SaveProductResource(req) =>
+      client.invoke_with_callbacks(
+        @app.save_product_resource,
+        req,
+        reply => {
+          send(@state.ProductMutationReplied(req.workspace.workspace, reply))
+        },
+        error => {
+          send(
+            @state.ProductMutationFailed(
+              req.workspace.workspace,
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    ArchiveProductResource(req) =>
+      client.invoke_with_callbacks(
+        @app.archive_product_resource,
+        req,
+        reply => {
+          send(@state.ProductMutationReplied(req.workspace.workspace, reply))
+        },
+        error => {
+          send(
+            @state.ProductMutationFailed(
+              req.workspace.workspace,
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    RestoreProductResource(req) =>
+      client.invoke_with_callbacks(
+        @app.restore_product_resource,
+        req,
+        reply => {
+          send(@state.ProductMutationReplied(req.workspace.workspace, reply))
+        },
+        error => {
+          send(
+            @state.ProductMutationFailed(
+              req.workspace.workspace,
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    BinProductResource(req) =>
+      client.invoke_with_callbacks(
+        @app.bin_product_resource,
+        req,
+        reply => {
+          send(@state.ProductMutationReplied(req.workspace.workspace, reply))
+        },
+        error => {
+          send(
+            @state.ProductMutationFailed(
+              req.workspace.workspace,
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    PurgeProductTrash(req) =>
+      client.invoke_with_callbacks(
+        @app.purge_product_trash,
+        req,
+        reply => {
+          send(@state.ProductMutationReplied(req.workspace.workspace, reply))
+        },
+        error => {
+          send(
+            @state.ProductMutationFailed(
+              req.workspace.workspace,
+              failure_text(error),
+            ),
+          )
+        },
+      )
     CreateDictionaryConcept(req) =>
       client.invoke_with_callbacks(
         @app.add_dictionary_concept,

@@ -221,7 +221,114 @@ fn options_of(
       )
     Run(Show) => ("RUN_ID [PROJECT]", [instance, format])
     Run(Audit) => ("RUN_ID [PROJECT]", [instance, format])
-    Product(List) => ("[PROJECT]", [instance, format])
+    Product(List) =>
+      (
+        "[PROJECT]",
+        [
+          (
+            "--include-archived", "Include archived products, suites, and components",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Product(Create) =>
+      (
+        "[PROJECT] --kind KIND --title TITLE",
+        [
+          ("--kind KIND", "Resource kind: product, suite, or component"),
+          ("--title TITLE", "Display title"),
+          ("--bundle DIR", "Target OKF bundle directory (default kb/<slug>)"),
+          ("--path PATH", "Document path inside bundle (default /product.md)"),
+          (
+            "--no-bootstrap", "Do not scaffold index.md when target bundle does not exist",
+          ),
+          ("--description TEXT", "Short description"),
+          ("--version VER", "Version label"),
+          (
+            "--versioning-strategy STRAT", "Versioning strategy (semver, calver, date, or custom)",
+          ),
+          (
+            "--lifecycle STAGE", "Lifecycle stage (experimental, active, deprecated, or custom)",
+          ),
+          ("--owner OWNER", "Owning team or person"),
+          ("--charter TEXT", "Inline charter preamble text"),
+          ("--charter-path PATH", "Linked charter document path"),
+          ("--attr KEY=VALUE", "Custom frontmatter attribute (repeatable)"),
+          instance,
+          format,
+        ],
+      )
+    Product(Update) =>
+      (
+        "[PROJECT] --bundle BUNDLE --path PATH",
+        [
+          ("--bundle BUNDLE", "Target bundle label"),
+          ("--path PATH", "Target document path inside bundle"),
+          ("--title TITLE", "Update display title"),
+          ("--description TEXT", "Update description"),
+          ("--version VER", "Update version label"),
+          ("--versioning-strategy STRAT", "Update versioning strategy"),
+          ("--lifecycle STAGE", "Update lifecycle stage"),
+          ("--owner OWNER", "Update owner"),
+          ("--charter TEXT", "Update inline charter preamble"),
+          ("--charter-path PATH", "Switch to linked charter document"),
+          ("--attr KEY=VALUE", "Upsert custom attribute (repeatable)"),
+          ("--remove-attr KEY", "Remove custom attribute (repeatable)"),
+          instance,
+          format,
+        ],
+      )
+    Product(Archive) =>
+      (
+        "[PROJECT] --bundle BUNDLE --path PATH",
+        [
+          ("--bundle BUNDLE", "Target bundle label"),
+          ("--path PATH", "Target document path inside bundle"),
+          ("--note TEXT", "Optional archive note"),
+          (
+            "--children MODE", "Active children policy: refuse (default), cascade, or detach",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Product(Restore) =>
+      (
+        "[PROJECT] (--bundle BUNDLE --path PATH | --trash-id ID)",
+        [
+          ("--bundle BUNDLE", "Archived resource bundle label"),
+          ("--path PATH", "Archived resource document path"),
+          ("--trash-id ID", "Recycle bin entry ULID to restore"),
+          instance,
+          format,
+        ],
+      )
+    Product(Bin) =>
+      (
+        "[PROJECT] --bundle BUNDLE --path PATH",
+        [
+          ("--bundle BUNDLE", "Target bundle label"),
+          ("--path PATH", "Target document path inside bundle"),
+          (
+            "--children MODE", "Active children policy: refuse (default), cascade, or detach",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Product(Trash) => ("[PROJECT]", [instance, format])
+    Product(Purge) =>
+      (
+        "[PROJECT] (--trash-id ID | --all) --yes",
+        [
+          ("--trash-id ID", "Permanently delete one recycle bin entry"),
+          ("--all", "Permanently delete every recycle bin entry"),
+          ("--yes", "Required confirmation for permanent deletion"),
+          instance,
+          format,
+        ],
+      )
     Workflow(List) => ("[PROJECT]", [instance, format])
     Workflow(Show) => ("NAME [PROJECT]", [instance, format])
     Workflow(Validate) => ("[PROJECT]", [instance, format])

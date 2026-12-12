@@ -443,70 +443,71 @@ fn[T : @json.FromJson] Fields::decoded(
 }
 
 ///|
-fn Fields::run_kind(self : Fields) -> @app.RunKind raise LineError {
-  match self.text("kind") {
-    "spike" => Spike
-    "campaign" => Campaign
-    "change" => Change
-    "branch" => Branch
-    other =>
-      raise self.fail(
-        "kind",
-        "`\{other}` is not spike, campaign, change or branch",
-      )
+/// A field that a contract union decodes in the wrapper form, such as the kind
+/// of a run.
+fn[T : @json.FromJson] Fields::union(
+  self : Fields,
+  key : String,
+  what : String,
+) -> T raise LineError {
+  guard self.fields.get(key) is Some(json) else {
+    raise self.fail(key, "is missing")
   }
+  self.decoded(key, json, what)
 }
 
 ///|
-fn Fields::run_health(self : Fields) -> @app.RunHealth raise LineError {
-  match self.text("health") {
-    "off_plan" => OffPlan
-    "stuck" => Stuck
-    "drifting" => Drifting
-    "on_plan" => OnPlan
-    "idle" => Idle
-    other =>
-      raise self.fail(
-        "health",
-        "`\{other}` is not off_plan, stuck, drifting, on_plan or idle",
-      )
-  }
-}
-
-///|
-/// The pull request of a run, and whether the server knows the pull requests.
-/// The head of an open pull request is the branch of the run.
+/// The pull request of a run (design REC-2). The head of an open pull request is
+/// the branch of the run (design REC-3), so an open pull request needs a branch.
 fn Fields::run_pull_request(
   self : Fields,
   branch : @app.LineName?,
-) -> (@app.PullRequestState, @app.PullRequest?) raise LineError {
+) -> RunPullRequest raise LineError {
   let key = "pull_request"
-  guard self.fields.get(key) is Some(Object(pr)) else {
-    raise self.fail(key, "is not an object")
+  let forms = "is not \"NotOpen\", {\"Unknown\": reason} or {\"Open\": pull request}"
+  guard self.fields.get(key) is Some(json) else {
+    raise self.fail(key, "is missing")
   }
-  let f : Fields = { record_type: self.record_type, fields: pr, }
-  match f.text("state") {
-    "unknown" => (Unknown(f.text("reason")), None)
-    "none" => (Known(GhCli), None)
-    "open" => {
-      guard branch is Some(head_branch) else {
-        raise self.fail(key, "is open, but the run has no branch")
+  match json {
+    String("NotOpen") => NotOpen
+    Object(cases) => {
+      guard cases.length() == 1 && cases.iter().head() is Some((name, payload)) else {
+        raise self.fail(key, forms)
       }
-      let n = f.int("number")
-      let number = @app.PullRequestNumber(n) catch {
-        _ => raise self.fail(key, "the number \{n} is not 1 or more")
+      match (name, payload) {
+        ("Unknown", String(reason)) => Unknown(reason)
+        ("Unknown", _) =>
+          raise self.fail(key, "has a reason that is not a text")
+        ("Open", Object(pr)) => {
+          guard branch is Some(head_branch) else {
+            raise self.fail(key, "is open, but the run has no branch")
+          }
+          let part = (name : String) => pr.get(name).unwrap_or(Json::null())
+          let n = self.int_of(key, part("number"))
+          Open({
+            number: @app.PullRequestNumber(n) catch {
+              _ => raise self.fail(key, "the number \{n} is not 1 or more")
+            },
+            title: self.decoded(
+              key,
+              part("title"),
+              "a pull request with a title",
+            ),
+            draft: self.decoded(
+              key,
+              part("draft"),
+              "a pull request with a draft flag",
+            ),
+            url: self.decoded(key, part("url"), "a pull request with a URL"),
+            head_branch,
+          })
+        }
+        ("Open", _) =>
+          raise self.fail(key, "has an open pull request that is not an object")
+        _ => raise self.fail(key, forms)
       }
-      let pull_request : @app.PullRequest = {
-        number,
-        title: f.text("title"),
-        draft: f.bool("draft"),
-        url: f.text("url"),
-        head_branch,
-      }
-      (Known(GhCli), Some(pull_request))
     }
-    other =>
-      raise self.fail(key, "the state `\{other}` is not unknown, none or open")
+    _ => raise self.fail(key, forms)
   }
 }
 
@@ -529,21 +530,21 @@ fn Fields::delivery_run(self : Fields) -> DeliveryRunRecord raise LineError {
   let changes : Array[@app.ChangeTasks] = self
     .array("tasks")
     .map(json => self.decoded("tasks", json, "the tasks of a change"))
-  let size : @app.RunSize? = match self.fields.get("size") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("size", json, "the size of a run"))
-  }
+  let size : @app.RunSize? = self.decoded_opt("size", "the size of a run")
   let last_commit_at = self.time_of(
     "last_commit_at",
     self.text("last_commit_at"),
   )
-  let (pull_requests, pull_request) = self.run_pull_request(branch)
-  let kind = self.run_kind()
-  let health = self.run_health()
-  let live : @app.LiveRunOverlay? = match self.fields.get("live") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("live", json, "a live workflow overlay"))
-  }
+  let (pull_requests, pull_request) = self.run_pull_request(branch).facts()
+  let kind : @app.RunKind = self.union(
+    "kind", "\"Spike\", \"Campaign\", \"Change\" or \"Branch\"",
+  )
+  let health : @app.RunHealth = self.union(
+    "health", "\"OffPlan\", \"Stuck\", \"Drifting\", \"OnPlan\" or \"Idle\"",
+  )
+  let live : @app.LiveRunOverlay? = self.decoded_opt(
+    "live", "a live workflow overlay",
+  )
   let run = (@app.Run(
     name~,
     kind~,
@@ -618,10 +619,7 @@ fn Fields::delivery_live_run(
     Some(json) => self.decoded("stage", json, "a stage id")
     None => raise self.fail("stage", "is missing")
   }
-  let step : @app.WireStepId? = match self.fields.get("step") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("step", json, "a step id"))
-  }
+  let step : @app.WireStepId? = self.decoded_opt("step", "a step id")
   let status : @app.LiveRunStatus = match self.fields.get("status") {
     Some(json) => self.decoded("status", json, "a live run status")
     None => raise self.fail("status", "is missing")
@@ -629,18 +627,14 @@ fn Fields::delivery_live_run(
   let version = self.positive_int64("version")
   let open_blocked_count = self.count("open_blocked_count").to_int()
   let audit_count = self.count("audit_count").to_int()
-  let last_model_audit : @app.WireModelAuditSummary? = match
-    self.fields.get("last_model_audit") {
-    None | Some(Null) => None
-    Some(json) =>
-      Some(self.decoded("last_model_audit", json, "a model audit summary"))
-  }
+  let last_model_audit : @app.WireModelAuditSummary? = self.decoded_opt(
+    "last_model_audit", "a model audit summary",
+  )
   let created_at = self.time_of("created_at", self.text("created_at"))
   let updated_at = self.time_of("updated_at", self.text("updated_at"))
-  let policy : @app.WirePolicyLayer? = match self.fields.get("policy") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("policy", json, "a policy layer"))
-  }
+  let policy : @app.WirePolicyLayer? = self.decoded_opt(
+    "policy", "a policy layer",
+  )
   let open_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem] = match
     self.fields.get("open_blocked_items") {
     None | Some(Null) => []
@@ -724,76 +718,62 @@ fn Fields::delivery_run_audit(
 }
 
 ///|
-fn Fields::product_charter(self : Fields) -> @app.CharterStatus raise LineError {
-  let obj : Fields = match self.fields.get("charter") {
-    Some(Object(map)) => { record_type: self.record_type, fields: map, }
-    Some(_) => raise self.fail("charter", "is not an object")
-    None => raise self.fail("charter", "is missing")
-  }
-  let status = obj.text("status")
-  match status {
-    "missing" => Missing
-    "present" => {
-      let source : @app.CharterSource = match obj.text("source") {
-        "inline" => InlineSection
-        "linked" =>
-          LinkedDocument(
-            bundle_label=obj.text("bundle_label"),
-            document_path=obj.text("document_path"),
-          )
-        other =>
-          raise self.fail("charter", "`\{other}` is not inline or linked")
-      }
-      Present({
-        source,
-        title: obj.text("title"),
-        body: obj.text("body"),
-        why_it_exists: obj.text_opt("why_it_exists"),
-        who_it_serves: obj.text_opt("who_it_serves"),
-        what_it_does_not_do: obj.text_opt("what_it_does_not_do"),
-      })
-    }
-    other => raise self.fail("charter", "`\{other}` is not present or missing")
+/// The text of each wrapper form of a versioning strategy, for an error.
+let versioning_strategy_forms = "\"SemVer\", \"CalVer\", \"DateBased\" or {\"Custom\": text}"
+
+///|
+/// The text of each wrapper form of a lifecycle, for an error.
+let lifecycle_forms = "\"Experimental\", \"Active\", \"Deprecated\" or {\"Custom\": text}"
+
+///|
+/// An optional field that the contracts decode, such as the size of a run or
+/// the lifecycle of a product. An absent field and `null` give `None` (design
+/// REC-7).
+fn[T : @json.FromJson] Fields::decoded_opt(
+  self : Fields,
+  key : String,
+  what : String,
+) -> T? raise LineError {
+  match self.fields.get(key) {
+    None | Some(Null) => None
+    Some(json) => Some(self.decoded(key, json, what))
   }
 }
 
 ///|
+/// A connection of a product. The target kind is read first, so that an error
+/// names the target kind only when the target kind is wrong.
 fn Fields::product_connection(
   self : Fields,
   json : Json,
 ) -> @app.ResourceConnection raise LineError {
-  guard json is Object(map) else {
-    raise self.fail("connections", "expected a connection object")
+  let key = "connections"
+  guard json is Object(item) else {
+    raise self.fail(key, "has an item that is not an object")
   }
-  let sub : Fields = { record_type: self.record_type, fields: map, }
-  let target_kind : @app.ConnectionTargetKind = match sub.text("target_kind") {
-    "product" => Product
-    "component" => Component
-    "unresolved" => Unresolved
-    other =>
+  guard item.get("target_kind") is Some(kind) else {
+    raise self.fail(key, "has an item with no target_kind")
+  }
+  let _ : @app.ConnectionTargetKind = @json.from_json(kind) catch {
+    _ =>
       raise self.fail(
-        "connections",
-        "`\{other}` is not product, component or unresolved",
+        key, "has a target_kind that is not \"Product\", \"Component\" or \"Unresolved\"",
       )
   }
-  {
-    target_title: sub.text("target_title"),
-    target_bundle: sub.text("target_bundle"),
-    target_path: sub.text("target_path"),
-    target_kind,
-    relation: sub.text("relation"),
-    protocol: sub.text_opt("protocol"),
-    description: sub.text_opt("description"),
-  }
+  self.decoded(
+    key, json, "a connection with the texts target_title, target_bundle, target_path and relation",
+  )
 }
 
 ///|
+/// A component of a product. Each error names the field `components` of the
+/// record (design REC-7).
 fn Fields::product_component_summary(
   self : Fields,
   json : Json,
 ) -> ProductComponentSummary raise LineError {
   guard json is Object(map) else {
-    raise self.fail("components", "expected a component summary object")
+    raise self.fail("components", "has an item that is not an object")
   }
   let sub : Fields = { record_type: self.record_type, fields: map, }
   {
@@ -803,10 +783,16 @@ fn Fields::product_component_summary(
     document_path: sub.text("document_path"),
     kind: sub.text_opt("kind"),
     version: sub.text_opt("version"),
-    versioning_strategy: sub.text_opt("versioning_strategy"),
-    lifecycle: sub.text_opt("lifecycle"),
+    versioning_strategy: sub.decoded_opt(
+      "versioning_strategy", versioning_strategy_forms,
+    ),
+    lifecycle: sub.decoded_opt("lifecycle", lifecycle_forms),
     owner: sub.text_opt("owner"),
     problem_count: sub.count("problem_count"),
+  } catch {
+    InvalidField(_, key, problem) =>
+      raise self.fail("components", "has an item whose \{key} \{problem}")
+    other => raise other
   }
 }
 
@@ -818,24 +804,21 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     _ =>
       raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
   }
-  let kind : ProductRecordKind = match self.text("kind") {
-    "product" => Product
-    "suite" => Suite
-    "component" => Component
-    other =>
-      raise self.fail("kind", "`\{other}` is not product, suite or component")
-  }
-  let suite : @app.ProductRef? = match self.fields.get("suite") {
-    None | Some(Null) => None
-    Some(json) => Some(self.decoded("suite", json, "a product reference"))
-  }
+  let kind : ProductRecordKind = self.union(
+    "kind", "\"Product\", \"Suite\" or \"Component\"",
+  )
+  let suite : @app.ProductRef? = self.decoded_opt(
+    "suite", "a product reference",
+  )
   let member_products : Array[@app.ProductRef] = self
     .array("member_products")
     .map(json => self.decoded("member_products", json, "a product reference"))
   let attributes : Array[@app.ResourceAttribute] = self
     .array("attributes")
     .map(json => self.decoded("attributes", json, "a resource attribute"))
-  let charter = self.product_charter()
+  let charter : @app.CharterStatus = self.union(
+    "charter", "\"Missing\" or {\"Present\": charter}",
+  )
   let requirements : Array[@app.ProductRequirementDoc] = self
     .array("requirements")
     .map(json => self.decoded("requirements", json, "a requirement document"))
@@ -850,10 +833,21 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
   let bundle_label = self.text("bundle_label")
   let document_path = self.text("document_path")
   let version = self.text_opt("version")
-  let versioning_strategy = self.text_opt("versioning_strategy")
-  let lifecycle = self.text_opt("lifecycle")
+  let versioning_strategy : @app.VersioningStrategy? = self.decoded_opt(
+    "versioning_strategy", versioning_strategy_forms,
+  )
+  let lifecycle : @app.ProductLifecycle? = self.decoded_opt(
+    "lifecycle", lifecycle_forms,
+  )
   let owner = self.text_opt("owner")
   let problem_count = self.count("problem_count")
+  let archived = match self.fields.get("archived") {
+    Some(True) => true
+    Some(False) | None | Some(Null) => false
+    Some(_) => raise self.fail("archived", "expected a boolean")
+  }
+  let archived_at = self.text_opt("archived_at")
+  let archived_note = self.text_opt("archived_note")
   ProductRecord(
     project~,
     workspace~,
@@ -874,12 +868,85 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     connections=ReadOnlyArray::from_array(connections),
     components=ReadOnlyArray::from_array(components),
     problem_count~,
+    archived~,
+    archived_at~,
+    archived_note~,
   ) catch {
     ComponentWithSuite(_) as err => raise self.fail("suite", err.message())
     ComponentWithMemberProducts(_) as err =>
       raise self.fail("member_products", err.message())
     ComponentWithNestedComponents(_) as err =>
       raise self.fail("components", err.message())
+  }
+}
+
+///|
+fn Fields::product_mutation_record(
+  self : Fields,
+) -> ProductMutationRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let workspace_text = self.text("workspace")
+  let workspace = @app.WorkspaceId(workspace_text) catch {
+    _ =>
+      raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
+  }
+  let action : ProductMutationAction = match self.text("action") {
+    "create" => Create
+    "update" => Update
+    "archive" => Archive
+    "restore" => Restore
+    "bin" => Bin
+    "purge" => Purge
+    other =>
+      raise self.fail(
+        "action",
+        "`\{other}` is not create, update, archive, restore, bin or purge",
+      )
+  }
+  {
+    project,
+    workspace,
+    action,
+    bundle_label: self.text_opt("bundle_label"),
+    document_path: self.text_opt("document_path"),
+    trash_id: self.text_opt("trash_id"),
+    written_files: ReadOnlyArray::from_array(self.texts("written_files")),
+  }
+}
+
+///|
+fn Fields::product_trash_record(
+  self : Fields,
+) -> ProductTrashRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let workspace_text = self.text("workspace")
+  let workspace = @app.WorkspaceId(workspace_text) catch {
+    _ =>
+      raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
+  }
+  let kind : @app.ProductResourceKind = match self.text("kind") {
+    "product" => Product
+    "suite" => Suite
+    "component" => Component
+    other =>
+      raise self.fail("kind", "`\{other}` is not product, suite or component")
+  }
+  let files : Array[@app.TrashedFileRecord] = self
+    .array("files")
+    .map(json => self.decoded("files", json, "a trashed file record"))
+  {
+    project,
+    workspace,
+    entry: {
+      id: self.text("id"),
+      kind,
+      title: self.text("title"),
+      bundle_label: self.text("bundle_label"),
+      document_path: self.text("document_path"),
+      was_archived: self.bool("was_archived"),
+      trashed_at: self.text("trashed_at"),
+      files: ReadOnlyArray::from_array(files),
+    },
   }
 }
 
@@ -910,23 +977,9 @@ fn Fields::delivery_parked_run(
     "last_commit_at",
     self.text("last_commit_at"),
   )
-  let reason : @app.ParkedReason = match self.text("reason") {
-    "idle" => Idle
-    "merged" => {
-      let n = self.int("merged_pull_request")
-      Merged(
-        @app.PullRequestNumber(n) catch {
-          _ =>
-            raise self.fail(
-              "merged_pull_request",
-              "the number \{n} is not 1 or more",
-            )
-        },
-      )
-    }
-    other =>
-      raise self.fail("reason", "the reason `\{other}` is not merged or idle")
-  }
+  let reason : @app.ParkedReason = self.union(
+    "reason", "\"Idle\" or {\"Merged\": number}, with a number of 1 or more",
+  )
   let parked = @app.ParkedRun(subject~, last_commit_at~, reason~) catch {
     MergedWithoutBranch(_) =>
       raise self.fail("reason", "a change with no branch cannot be merged")
@@ -1324,6 +1377,8 @@ fn decode_record(
     DeliveryLiveRunType => DeliveryLiveRun(f.delivery_live_run())
     DeliveryRunAuditType => DeliveryRunAudit(f.delivery_run_audit())
     ProductType => Product(f.product_record())
+    ProductMutationType => ProductMutation(f.product_mutation_record())
+    ProductTrashType => ProductTrash(f.product_trash_record())
     WorkflowPackType => {
       let workspace = f.workspace_id("workspace", f.text("workspace"))
       let name = @app.WireWorkflowName::WireWorkflowName(f.text("name")) catch {

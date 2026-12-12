@@ -129,7 +129,7 @@ pub(all) enum CallPriority {
 }
 
 ///|
-/// The nine workspace-scaling RPC operations dispatched across the
+/// The ten workspace-scaling RPC operations dispatched across the
 /// `AnalysisExecutor` boundary (BND-1, P1-1).
 #derive(Eq, Hash, Debug)
 pub(all) enum WorkerOp {
@@ -141,6 +141,7 @@ pub(all) enum WorkerOp {
   ReadRulePlan
   ListWorkspaceKnowledge
   ListProducts
+  PreviewProductDraft
   ListWorkspaceProblems
 }
 
@@ -156,6 +157,7 @@ pub fn WorkerOp::wire_name(self : WorkerOp) -> String {
     ReadRulePlan => "read_rule_plan"
     ListWorkspaceKnowledge => "list_workspace_knowledge"
     ListProducts => "list_products"
+    PreviewProductDraft => "preview_product_draft"
     ListWorkspaceProblems => "list_workspace_problems"
   }
 }
@@ -172,21 +174,22 @@ pub fn WorkerOp::parse(name : String) -> WorkerOp? {
     "read_rule_plan" => Some(ReadRulePlan)
     "list_workspace_knowledge" => Some(ListWorkspaceKnowledge)
     "list_products" => Some(ListProducts)
+    "preview_product_draft" => Some(PreviewProductDraft)
     "list_workspace_problems" => Some(ListWorkspaceProblems)
     _ => None
   }
 }
 
 ///|
-/// Computes the dispatch priority for a `WorkerOp`. `read_resource_view` and
-/// single-document `read_scorecard` calls get `Interactive` priority; all
-/// other operations get `Batch` priority.
+/// Computes the dispatch priority for a `WorkerOp`. `read_resource_view`,
+/// `preview_product_draft`, and single-document `read_scorecard` calls get
+/// `Interactive` priority; all other operations get `Batch` priority.
 pub fn priority_for_op(
   op : WorkerOp,
   is_document_scorecard~ : Bool = false,
 ) -> CallPriority {
   match op {
-    ReadResourceView => Interactive
+    ReadResourceView | PreviewProductDraft => Interactive
     ReadScorecard if is_document_scorecard => Interactive
     _ => Batch
   }

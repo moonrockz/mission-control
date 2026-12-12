@@ -217,6 +217,52 @@ pub let list_products : @proton_contract.Command[
 ] = @proton_contract.command("list_products")
 
 ///|
+/// Previews a product, product suite, or component create/update draft against
+/// the workspace knowledge graph without writing any file to disk.
+pub let preview_product_draft : @proton_contract.Command[
+  PreviewProductDraftRequest,
+  ProductDraftPreview,
+] = @proton_contract.command("preview_product_draft")
+
+///|
+/// Creates or losslessly updates a product, product suite, or component in a
+/// local writable workspace bundle under optimistic concurrency.
+pub let save_product_resource : @proton_contract.Command[
+  SaveProductResourceRequest,
+  ProductMutationReply,
+] = @proton_contract.command("save_product_resource")
+
+///|
+/// Archives a product, product suite, or component in place (`archived: true`).
+pub let archive_product_resource : @proton_contract.Command[
+  ArchiveProductResourceRequest,
+  ProductMutationReply,
+] = @proton_contract.command("archive_product_resource")
+
+///|
+/// Restores a product, product suite, or component from in-place archive or
+/// from the local Recycle Bin.
+pub let restore_product_resource : @proton_contract.Command[
+  RestoreProductResourceRequest,
+  ProductMutationReply,
+] = @proton_contract.command("restore_product_resource")
+
+///|
+/// Moves a product, product suite, or component into the local gitignored
+/// Recycle Bin (`.mission-control/trash/`).
+pub let bin_product_resource : @proton_contract.Command[
+  BinProductResourceRequest,
+  ProductMutationReply,
+] = @proton_contract.command("bin_product_resource")
+
+///|
+/// Permanently deletes one entry or empties the local Recycle Bin.
+pub let purge_product_trash : @proton_contract.Command[
+  PurgeProductTrashRequest,
+  ProductMutationReply,
+] = @proton_contract.command("purge_product_trash")
+
+///|
 /// Gives the profiles of the person who uses this computer, each with its
 /// source, and the default profile (design ACC-1).
 pub let list_profiles : @proton_contract.Command[
@@ -561,6 +607,12 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_live_run.name(),
   list_run_audit.name(),
   list_products.name(),
+  preview_product_draft.name(),
+  save_product_resource.name(),
+  archive_product_resource.name(),
+  restore_product_resource.name(),
+  bin_product_resource.name(),
+  purge_product_trash.name(),
   list_profiles.name(),
   open_workspace.name(),
   list_workspace_sources.name(),

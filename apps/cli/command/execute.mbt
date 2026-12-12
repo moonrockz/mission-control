@@ -16,19 +16,6 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
   let request = @request.Request::parse(command, rest) catch {
     e => return usage_failure(command, e)
   }
-  // The kb commands read paths with `/` between names only.
-  if host.platform is Some(Windows) &&
-    command is Kb(_) &&
-    !(request is CommandHelp(_)) {
-    return {
-      lines: [
-        Stderr(
-          "mission-control: '\{command.path_text()}' does not support Windows yet",
-        ),
-      ],
-      exit: ExitCode::failure(),
-    }
-  }
   match request {
     Help => { lines: [Stdout(usage())], exit: ExitCode::success(), }
     CommandHelp(c) =>
@@ -107,8 +94,36 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       }
     RunShow(r) => run_show(host, r) catch { e => usage_failure(command, e) }
     RunAudit(r) => run_audit(host, r) catch { e => usage_failure(command, e) }
-    ProductList(project, r) =>
-      product_list(host, project, r) catch {
+    ProductList(r) =>
+      product_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductCreate(r) =>
+      product_create(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductUpdate(r) =>
+      product_update(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductArchive(r) =>
+      product_archive(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductRestore(r) =>
+      product_restore(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductBin(r) =>
+      product_bin(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductTrash(r) =>
+      product_trash(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ProductPurge(r) =>
+      product_purge(host, r) catch {
         e => usage_failure(command, e)
       }
     WorkflowList(project, r) =>

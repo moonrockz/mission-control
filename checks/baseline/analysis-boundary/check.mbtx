@@ -43,12 +43,12 @@ let forbidden_calls : ReadOnlyArray[String] = [
 ]
 
 ///|
-/// The nine workspace-scaling RPCs that must be wired through `on_analysis`
+/// The ten workspace-scaling RPCs that must be wired through `on_analysis`
 /// in `pkgs/server/operations.mbt`.
 let required_analysis_rpcs : ReadOnlyArray[String] = [
   "@app.list_workspace_intent", "@app.list_workspace_dictionary", "@app.evaluate_workspace_sdlc",
   "@app.read_scorecard", "@app.read_resource_view", "@app.read_rule_plan", "@app.list_workspace_knowledge",
-  "@app.list_products", "@app.list_workspace_problems",
+  "@app.list_products", "@app.preview_product_draft", "@app.list_workspace_problems",
 ]
 
 ///|
@@ -125,7 +125,7 @@ fn scan_file_for_violations(
 }
 
 ///|
-/// Verifies that `operations.mbt` registers all nine workspace-scaling RPCs
+/// Verifies that `operations.mbt` registers all ten workspace-scaling RPCs
 /// via `on_analysis(...)`.
 fn check_operations_wiring(
   file_path : String,
@@ -196,7 +196,7 @@ async fn main {
     }
     ExitCode::Failure.exit()
   }
-  println("analysis-boundary: ok (9 RPCs routed through AnalysisExecutor)")
+  println("analysis-boundary: ok (10 RPCs routed through AnalysisExecutor)")
 }
 
 ///|
@@ -222,7 +222,7 @@ async test "direct analysis helper call fails boundary scan with line number" {
 }
 
 ///|
-test "operations wiring requires all nine RPCs to use on_analysis" {
+test "operations wiring requires all ten RPCs to use on_analysis" {
   let incomplete =
     #|let operations = [
     #|  on_analysis(@app.list_workspace_intent, ...),
@@ -231,7 +231,10 @@ test "operations wiring requires all nine RPCs to use on_analysis" {
   let findings = check_operations_wiring(
     "pkgs/server/operations.mbt", incomplete,
   )
-  @expect.expect(findings.length()).to_equal(8)
+  @expect.expect(findings.length()).to_equal(9)
+  @expect.expect(
+    findings.iter().any(f => f.contains("`@app.preview_product_draft`")),
+  ).to_equal(true)
   @expect.expect(
     findings.iter().any(f => f.contains("`@app.list_workspace_problems`")),
   ).to_equal(true)

@@ -19,6 +19,7 @@ fn mk_comp(
     bundle_label,
     document_path,
     access: ReadWrite,
+    document_fingerprint: Some("fp-comp"),
     kind,
     lifecycle: Some(Active),
     owner: Some("team"),
@@ -52,6 +53,7 @@ fn mk_prod(
     bundle_label,
     document_path,
     access: ReadWrite,
+    document_fingerprint: Some("fp-prod"),
     lifecycle: Some(Active),
     owner: Some("team"),
     version,
@@ -91,6 +93,7 @@ test "landscape_graph_mermaid renders suite, nested products, components, and la
       relation: "calls",
       protocol: Some("gRPC"),
       description: Some("Writes journal entries"),
+      from_depends_on: false,
     },
   ])
   let report : @app.ProductsReport = {
@@ -118,6 +121,10 @@ test "landscape_graph_mermaid renders suite, nested products, components, and la
     standalone_components: [
       mk_comp("CLI Tool", "kb/cli", "/component.md", kind=Some("cli")),
     ],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: ["kb/office", "kb/billing", "kb/cli"],
     findings: [],
     problems: [],
   }
@@ -169,6 +176,10 @@ test "landscape_graph_mermaid terminates and renders cleanly on cyclic suites" {
       ]),
     ],
     standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
     findings: [],
     problems: [],
   }
@@ -216,6 +227,7 @@ test "product_connections includes outgoing external connections of a suite's me
         relation: "authenticates_with",
         protocol: Some("OIDC"),
         description: Some("Single sign-on"),
+        from_depends_on: false,
       },
     ],
   )
@@ -224,6 +236,10 @@ test "product_connections includes outgoing external connections of a suite's me
     workspace: mk_ws(),
     products: [identity, suite, word],
     standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
     findings: [],
     problems: [],
   }
@@ -254,12 +270,17 @@ test "product_graph_mermaid registers focused product with components for incomi
       relation: "submits_invoices",
       protocol: Some("HTTPS"),
       description: Some("Creates monthly invoices"),
+      from_depends_on: false,
     },
   ])
   let report : @app.ProductsReport = {
     workspace: mk_ws(),
     products: [billing, portal],
     standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
     findings: [],
     problems: [],
   }

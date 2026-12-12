@@ -437,6 +437,61 @@ test "a project or workspace line with a value that breaks a rule is refused" {
 }
 
 ///|
+/// Release v0.14.0 writes these record types on the line 0.1 (design REC-10).
+/// The reader refuses a line of that line in the old form and in the wrapper
+/// form, before it reads a field.
+test "a delivery or product line of the line 0.1 is refused" {
+  // Each case that the reader does not refuse with the expected error.
+  let wrong : Array[(String, @output.LineError?)] = []
+  for
+    item in [
+      (
+        (
+          #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"campaign","health":"off_plan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"open","number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}
+        ),
+        @output.RecordType::DeliveryRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Unknown":"gh is not installed"}}}
+        ),
+        DeliveryRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":"merged","merged_pull_request":96}}
+        ),
+        DeliveryParkedRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+        ),
+        DeliveryParkedRunType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":{"status":"missing"},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+        ),
+        ProductType,
+      ),
+      (
+        (
+          #|{"v":"0.1.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":"Missing","requirements":[],"connections":[],"components":[],"problem_count":0}}
+        ),
+        ProductType,
+      ),
+    ] {
+    let (text, record_type) = item
+    let got = refusal(text)
+    if got != Some(UnsupportedVersion(record_type, version("0.1.0"))) {
+      wrong.push((text, got))
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
 test "the text of a time is RFC 3339 in UTC" {
   for
     item in [
@@ -462,7 +517,11 @@ test "a written line reads back as the same line" {
 test "every record type is at its version" {
   for t in @output.record_types {
     let expected = match t {
-      ProjectType | WorkspaceType => "0.2.0"
+      ProjectType
+      | WorkspaceType
+      | DeliveryRunType
+      | DeliveryParkedRunType
+      | ProductType => "0.2.0"
       WorkspaceSourceType | WorkspaceSourceProblemType => "0.3.0"
       _ => "0.1.0"
     }
@@ -712,7 +771,7 @@ test "the lines of the run list command" {
   inspect(
     text(open),
     content=(
-      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"campaign","health":"off_plan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"open","number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}
+      #|{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/payments/pull/121"}}}}
     ),
   )
   let change : @output.Record = DeliveryRun({
@@ -738,7 +797,7 @@ test "the lines of the run list command" {
   inspect(
     text(change),
     content=(
-      #|{"v":"0.1.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"change","health":"stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"state":"unknown","reason":"gh is not installed"}}}
+      #|{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":{"Unknown":"gh is not installed"}}}
     ),
   )
   let none : @output.Record = DeliveryRun({
@@ -746,10 +805,78 @@ test "the lines of the run list command" {
     run: campaign_run(pull_request=false),
     pull_requests: Known(GhCli),
   })
+  inspect(
+    text(none),
+    content=(
+      #|{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2025-12-03T10:11:12.345Z","pull_request":"NotOpen"}}
+    ),
+  )
   for record in [open, change, none] {
     assert_eq(@output.Line::parse(text(record)).record(), record)
+    assert_false(text(record).contains("head_branch"))
   }
-  assert_true(text(none).contains("\"pull_request\":{\"state\":\"none\"}"))
+}
+
+///|
+test "the record of a run with unknown pull requests gives no open pull request" {
+  // The reply cannot give this value, but the record type can hold it. The
+  // reason has precedence, and the pull request of the run is not written.
+  let record : @output.Record = DeliveryRun({
+    project: project_id(),
+    run: campaign_run(pull_request=true),
+    pull_requests: Unknown("gh is not installed"),
+  })
+  let text = @output.Line(record).to_text()
+  assert_true(
+    text.contains("\"pull_request\":{\"Unknown\":\"gh is not installed\"}"),
+  )
+  assert_false(text.contains("Open"))
+  assert_false(text.contains("\"number\""))
+  assert_eq(
+    @output.Line::parse(text).record(),
+    DeliveryRun({
+      project: project_id(),
+      run: campaign_run(pull_request=false),
+      pull_requests: Unknown("gh is not installed"),
+    }),
+  )
+}
+
+///|
+test "the lines of the parked runs of the run list command" {
+  let text = record => @output.Line(record).to_text()
+  let merged : @output.Record = DeliveryParkedRun({
+    project: project_id(),
+    parked: @app.ParkedRun(
+      subject=Branch(@app.LineName("feat/old")),
+      last_commit_at=@app.UnixMillis(1795773600000L),
+      reason=Merged(@app.PullRequestNumber(96)),
+    ),
+  })
+  inspect(
+    text(merged),
+    content=(
+      #|{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+    ),
+  )
+  let idle : @output.Record = DeliveryParkedRun({
+    project: project_id(),
+    parked: @app.ParkedRun(
+      subject=BaseChange(@app.ChangeName("add-docx-format-adapter")),
+      last_commit_at=@app.UnixMillis(1795600800000L),
+      reason=Idle,
+    ),
+  })
+  inspect(
+    text(idle),
+    content=(
+      #|{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+    ),
+  )
+  for record in [merged, idle] {
+    assert_eq(@output.Line::parse(text(record)).record(), record)
+    assert_false(text(record).contains("merged_pull_request"))
+  }
 }
 
 ///|
@@ -764,43 +891,175 @@ test "the record key of a run is delivery.run, which is not reserved" {
 }
 
 ///|
+/// The union fields of a `delivery.run` line, and its branch and size, as JSON
+/// text. `branch` and `size` are empty or start with a comma.
+fn run_fields(
+  kind~ : String,
+  health~ : String,
+  branch~ : String,
+  size~ : String,
+  pull_request~ : String,
+) -> String {
+  "\"kind\":\{kind},\"health\":\{health}\{branch}\{size},\"pull_request\":\{pull_request}"
+}
+
+///|
 test "a delivery.run line with a value that breaks a rule is refused" {
   let base = "\"project\":\"urn:mc:proj:a-01234567\",\"name\":\"a\",\"tasks\":[],\"last_commit_at\":\"2025-12-03T10:11:12Z\""
+  let size = "\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0}"
+  let open = "{\"Open\":{\"number\":1,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}}"
+  // Each line has the new form in each field except the field of its case.
+  let branch = ",\"branch\":\"a\""
+  let with_size = ",\{size}"
   for
     item in [
       (
-        "\"kind\":\"wave\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"wave\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
         "kind",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"late\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"campaign\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
+        "kind",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"late\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
         "health",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":-1,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"off_plan\"",
+          branch~,
+          size=with_size,
+          pull_request="\"NotOpen\"",
+        ),
+        "health",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size.replace(old="\"commits\":0", new="\"commits\":-1"),
+          pull_request="\"NotOpen\"",
+        ),
         "size",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"size\":{\"commits\":0,\"requirement_lines\":0,\"delivery_lines\":0,\"commits_after_delivery\":0,\"requirement_lines_after_delivery\":0},\"pull_request\":{\"state\":\"merged\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"state\":\"merged\"}",
+        ),
         "pull_request",
       ),
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"pull_request\":{\"state\":\"open\",\"number\":1,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"state\":\"none\"}",
+        ),
+        "pull_request",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"state\":\"open\",\"number\":121,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}",
+        ),
+        "pull_request",
+      ),
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"Unknown\":\"x\",\"Open\":{}}",
+        ),
+        "pull_request",
+      ),
+      // The number of a pull request is an integer.
+      (
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size=with_size,
+          pull_request="{\"Open\":{\"number\":121.5,\"title\":\"t\",\"draft\":false,\"url\":\"u\"}}",
+        ),
+        "pull_request",
+      ),
+      // An open pull request needs the branch of the run.
+      (
+        run_fields(
+          kind="\"Change\"",
+          health="\"Idle\"",
+          branch="",
+          size="",
+          pull_request=open,
+        ),
         "pull_request",
       ),
       // A branch run needs a size.
       (
-        "\"kind\":\"branch\",\"health\":\"idle\",\"branch\":\"a\",\"pull_request\":{\"state\":\"none\"}",
+        run_fields(
+          kind="\"Branch\"",
+          health="\"Idle\"",
+          branch~,
+          size="",
+          pull_request="\"NotOpen\"",
+        ),
         "name",
       ),
     ] {
     let (fields, field) = item
-    let text = "{\"v\":\"0.1.0\",\"delivery.run\":{\{base},\{fields}}}"
+    let text = "{\"v\":\"0.2.0\",\"delivery.run\":{\{base},\{fields}}}"
     guard refusal(text) is Some(InvalidField(DeliveryRunType, name, _)) else {
       fail("no refusal: \{text}")
     }
     assert_eq(name, field)
   }
+  // The same fields with no fault give a run.
+  let good_fields = run_fields(
+    kind="\"Branch\"",
+    health="\"Idle\"",
+    branch~,
+    size=with_size,
+    pull_request=open,
+  )
+  let good = "{\"v\":\"0.2.0\",\"delivery.run\":{\{base},\{good_fields}}}"
+  guard @output.Line::parse(good).record() is DeliveryRun(record) else {
+    fail("not a delivery.run record")
+  }
+  assert_eq(
+    record.run.pull_request.map(pr => pr.head_branch.to_string()),
+    Some("a"),
+  )
 }
 
 ///|
@@ -821,11 +1080,300 @@ test "the record key of a parked run is delivery.parked_run, which is not reserv
 }
 
 ///|
-test "a delivery.parked_run line with a change and the reason merged is refused" {
-  let text = "{\"v\":\"0.1.0\",\"delivery.parked_run\":{\"project\":\"urn:mc:proj:docs-01234567\",\"name\":\"add-x\",\"last_commit_at\":\"2025-12-03T10:11:12.345Z\",\"reason\":\"merged\",\"merged_pull_request\":5}}"
-  guard refusal(text) is Some(InvalidField(DeliveryParkedRunType, "reason", _)) else {
-    fail("not refused")
+test "a delivery.parked_run line with a value that breaks a rule is refused" {
+  let base = "\"project\":\"urn:mc:proj:docs-01234567\",\"last_commit_at\":\"2025-12-03T10:11:12.345Z\""
+  for
+    item in [
+      // A change on the base cannot be merged.
+      ("\"name\":\"add-x\",\"reason\":{\"Merged\":5}", "reason"),
+      (
+        "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":\"merged\",\"merged_pull_request\":96",
+        "reason",
+      ),
+      ("\"name\":\"add-x\",\"reason\":\"idle\"", "reason"),
+      // The number of a pull request is an integer.
+      (
+        "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":{\"Merged\":96.5}",
+        "reason",
+      ),
+      (
+        "\"name\":\"feat/old\",\"branch\":\"feat/old\",\"reason\":{\"Merged\":0}",
+        "reason",
+      ),
+    ] {
+    let (fields, field) = item
+    let text = "{\"v\":\"0.2.0\",\"delivery.parked_run\":{\{base},\{fields}}}"
+    guard refusal(text) is Some(InvalidField(DeliveryParkedRunType, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
   }
+}
+
+///|
+/// A `product` line in the new form. `extra` is empty or starts with a comma,
+/// and goes after `document_path`.
+fn product_line(
+  kind~ : String = "\"Product\"",
+  extra~ : String = "",
+  members~ : String = "[]",
+  charter~ : String = "\"Missing\"",
+  connections~ : String = "[]",
+  components~ : String = "[]",
+) -> String {
+  "{\"v\":\"0.2.0\",\"product\":{\"project\":\"urn:mc:proj:demo-01234567\",\"workspace\":\"urn:mc:ws:demo-01234567\",\"kind\":\{kind},\"title\":\"t\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/p.md\"\{extra},\"member_products\":\{members},\"attributes\":[],\"charter\":\{charter},\"requirements\":[],\"connections\":\{connections},\"components\":\{components},\"problem_count\":0}}"
+}
+
+///|
+test "the product record writes the kind, the charter and the target kind in the wrapper form" {
+  let project = @app.ProjectId("urn:mc:proj:demo-01234567")
+  let workspace = @app.WorkspaceId("urn:mc:ws:demo-01234567")
+  let product : @output.Record = Product(
+    @output.ProductRecord::declared(
+      project~,
+      workspace~,
+      kind=Product,
+      title="Billing",
+      description="",
+      bundle_label="kb/billing",
+      document_path="/product.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=Some({
+        title: "Office",
+        bundle_label: "kb/office",
+        document_path: "/suite.md",
+      }),
+      member_products=[],
+      attributes=[],
+      charter=Present({
+        source: LinkedDocument(
+          bundle_label="kb/billing",
+          document_path="/charter.md",
+        ),
+        title: "Billing charter",
+        preamble: "Invoices.",
+        body: "Invoices.",
+        why_it_exists: None,
+        who_it_serves: None,
+        what_it_does_not_do: None,
+      }),
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=@output.Count::Count(0),
+    ),
+  )
+  let suite : @output.Record = Product(
+    @output.ProductRecord::declared(
+      project~,
+      workspace~,
+      kind=Suite,
+      title="Office",
+      description="",
+      bundle_label="kb/office",
+      document_path="/suite.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      suite=None,
+      member_products=[
+        { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
+      ],
+      attributes=[],
+      charter=Present({
+        source: InlineSection,
+        title: "Office",
+        preamble: "Charter body.",
+        body: "Charter body.",
+        why_it_exists: None,
+        who_it_serves: None,
+        what_it_does_not_do: None,
+      }),
+      requirements=[],
+      connections=[],
+      components=[],
+      problem_count=@output.Count::Count(0),
+    ),
+  )
+  let connection = (title : String, kind : @app.ConnectionTargetKind) => {
+    let c : @app.ResourceConnection = {
+      target_title: title,
+      target_bundle: "kb/pay",
+      target_path: "/\{title}.md",
+      target_kind: kind,
+      relation: "depends_on",
+      protocol: None,
+      description: None,
+      from_depends_on: false,
+    }
+    c
+  }
+  let component : @output.Record = Product(
+    @output.ProductRecord::standalone_component(
+      project~,
+      workspace~,
+      title="payments-api",
+      description="",
+      bundle_label="kb/pay",
+      document_path="/component.md",
+      version=None,
+      versioning_strategy=None,
+      lifecycle=None,
+      owner=None,
+      attributes=[],
+      charter=Missing,
+      requirements=[],
+      connections=[
+        connection("billing", Product),
+        connection("ledger", Component),
+        connection("nowhere", Unresolved),
+      ],
+      problem_count=@output.Count::Count(1),
+    ),
+  )
+  assert_eq(
+    @output.Line::Line(product).to_text(),
+    (
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Product","title":"Billing","description":"","bundle_label":"kb/billing","document_path":"/product.md","suite":{"title":"Office","bundle_label":"kb/office","document_path":"/suite.md"},"member_products":[],"attributes":[],"charter":{"Present":{"source":{"LinkedDocument":{"bundle_label":"kb/billing","document_path":"/charter.md"}},"title":"Billing charter","preamble":"Invoices.","body":"Invoices."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+    ),
+  )
+  assert_eq(
+    @output.Line::Line(suite).to_text(),
+    (
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"","bundle_label":"kb/office","document_path":"/suite.md","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"Office","preamble":"Charter body.","body":"Charter body."}},"requirements":[],"connections":[],"components":[],"problem_count":0}}
+    ),
+  )
+  assert_eq(
+    @output.Line::Line(component).to_text(),
+    (
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Component","title":"payments-api","description":"","bundle_label":"kb/pay","document_path":"/component.md","member_products":[],"attributes":[],"charter":"Missing","requirements":[],"connections":[{"target_title":"billing","target_bundle":"kb/pay","target_path":"/billing.md","target_kind":"Product","relation":"depends_on"},{"target_title":"ledger","target_bundle":"kb/pay","target_path":"/ledger.md","target_kind":"Component","relation":"depends_on"},{"target_title":"nowhere","target_bundle":"kb/pay","target_path":"/nowhere.md","target_kind":"Unresolved","relation":"depends_on"}],"components":[],"problem_count":1}}
+    ),
+  )
+  for record in [product, suite, component] {
+    let line = @output.Line::Line(record)
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+}
+
+///|
+test "a product line with an old form is refused" {
+  let item = "{\"title\":\"c\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\"problem_count\":0"
+  let suite = ",\"suite\":{\"title\":\"s\",\"bundle_label\":\"kb/x\",\"document_path\":\"/s.md\"}"
+  let one_member = "[{\"title\":\"m\",\"bundle_label\":\"kb/x\",\"document_path\":\"/m.md\"}]"
+  let present = "\"title\":\"t\",\"body\":\"b\""
+  for
+    case in [
+      (product_line(kind="\"product\""), "kind"),
+      (product_line(kind="\"suite\""), "kind"),
+      (product_line(kind="\"component\""), "kind"),
+      (product_line(charter="{\"status\":\"missing\"}"), "charter"),
+      (
+        product_line(
+          charter="{\"status\":\"present\",\"source\":\"inline\",\{present}}",
+        ),
+        "charter",
+      ),
+      (
+        product_line(
+          charter="{\"Present\":{\"source\":\"linked\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\{present}}}",
+        ),
+        "charter",
+      ),
+      (
+        product_line(extra=",\"versioning_strategy\":\"semver\""),
+        "versioning_strategy",
+      ),
+      (
+        product_line(extra=",\"versioning_strategy\":\"yearly\""),
+        "versioning_strategy",
+      ),
+      (
+        product_line(extra=",\"versioning_strategy\":{\"Custom\":\" \"}"),
+        "versioning_strategy",
+      ),
+      (product_line(extra=",\"lifecycle\":\"active\""), "lifecycle"),
+      (product_line(extra=",\"lifecycle\":\"beta\""), "lifecycle"),
+      (
+        product_line(
+          connections="[{\"target_title\":\"a\",\"target_bundle\":\"kb/x\",\"target_path\":\"a\",\"target_kind\":\"unresolved\",\"relation\":\"depends_on\"}]",
+        ),
+        "connections",
+      ),
+      (
+        product_line(components="[\{item},\"lifecycle\":\"active\"}]"),
+        "components",
+      ),
+      (
+        product_line(components="[\{item},\"versioning_strategy\":\"semver\"}]"),
+        "components",
+      ),
+      // A standalone component has no suite, no member products and no
+      // components.
+      (product_line(kind="\"Component\"", extra=suite), "suite"),
+      (
+        product_line(kind="\"Component\"", members=one_member),
+        "member_products",
+      ),
+      (
+        product_line(kind="\"Component\"", components="[\{item}}]"),
+        "components",
+      ),
+    ] {
+    let (text, field) = case
+    guard refusal(text) is Some(InvalidField(ProductType, name, _)) else {
+      fail("no refusal: \{text}")
+    }
+    assert_eq(name, field)
+  }
+  // The same fields with no fault give a record.
+  for
+    text in [
+      product_line(kind="\"Suite\"", extra=suite, members=one_member),
+      product_line(components="[\{item}}]"),
+      product_line(kind="\"Component\""),
+    ] {
+    guard refusal(text) is None else { fail("refused: \{text}") }
+  }
+}
+
+///|
+test "the error of a connection names the target kind only when it is wrong" {
+  let connection = (target_kind : String) => {
+    product_line(
+      connections="[{\"target_title\":\"a\",\"target_bundle\":\"kb/x\",\"target_path\":\"a\",\"target_kind\":\{target_kind}}]",
+    )
+  }
+  // No relation, with a correct target kind.
+  guard refusal(connection("\"Product\""))
+    is Some(InvalidField(ProductType, "connections", problem)) else {
+    fail("no refusal on connections")
+  }
+  assert_false(problem.contains("target_kind"))
+  assert_true(problem.contains("relation"))
+  guard refusal(connection("\"product\""))
+    is Some(InvalidField(ProductType, "connections", problem)) else {
+    fail("no refusal on connections")
+  }
+  assert_true(problem.contains("target_kind"))
+}
+
+///|
+test "a product line with no or null versioning strategy and lifecycle has no value for them" {
+  let text = product_line(
+    extra=",\"lifecycle\":null",
+    components="[{\"title\":\"c\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\"problem_count\":0,\"lifecycle\":null}]",
+  )
+  guard @output.Line::parse(text).record() is Product(p) else {
+    fail("not a product record")
+  }
+  assert_true(p.versioning_strategy() is None)
+  assert_true(p.lifecycle() is None)
+  assert_true(p.components()[0].versioning_strategy is None)
+  assert_true(p.components()[0].lifecycle is None)
 }
 
 ///|
@@ -845,18 +1393,19 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
       bundle_label="kb/office",
       document_path="/suite.md",
       version=Some("365"),
-      versioning_strategy=Some("custom"),
-      lifecycle=Some("active"),
+      versioning_strategy=Some(Custom("yearly")),
+      lifecycle=Some(Active),
       owner=Some("it"),
       suite=None,
       member_products=[
         { title: "Word", bundle_label: "kb/office", document_path: "/word.md", },
       ],
-      attributes=[{ key: "x-tier", value: "enterprise", }],
+      attributes=[{ key: "x-tier", value: "enterprise", is_scalar: true, }],
       charter=Present({
         source: InlineSection,
         title: "Office",
         body: "Charter body.",
+        preamble: "Charter body.",
         why_it_exists: Some("Reason"),
         who_it_serves: None,
         what_it_does_not_do: None,
@@ -880,6 +1429,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
           relation: "calls",
           protocol: Some("HTTPS"),
           description: None,
+          from_depends_on: false,
         },
       ],
       components=[
@@ -891,7 +1441,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
           kind: Some("ui"),
           version: None,
           versioning_strategy: None,
-          lifecycle: Some("active"),
+          lifecycle: Some(Active),
           owner: None,
           problem_count: @output.Count::Count(0),
         },
@@ -900,8 +1450,81 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
     ),
   )
   let line = @output.Line::Line(rec)
-  assert_eq(line.version().to_string(), "0.1.0")
+  assert_eq(line.version().to_string(), "0.2.0")
+  // The worked example of design REC-7.
+  assert_eq(
+    line.to_text(),
+    (
+      #|{"v":"0.2.0","product":{"project":"urn:mc:proj:demo-01234567","workspace":"urn:mc:ws:demo-01234567","kind":"Suite","title":"Office","description":"Suite","bundle_label":"kb/office","document_path":"/suite.md","version":"365","versioning_strategy":{"Custom":"yearly"},"lifecycle":"Active","owner":"it","member_products":[{"title":"Word","bundle_label":"kb/office","document_path":"/word.md"}],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Office","preamble":"Charter body.","body":"Charter body.","why_it_exists":"Reason"}},"requirements":[{"title":"v1","bundle_label":"kb/office","document_path":"/reqs/v1.md","version":"1.0.0","date":"2026-12-09","status":"stable"}],"connections":[{"target_title":"Auth","target_bundle":"kb/auth","target_path":"/product.md","target_kind":"Product","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Editor","description":"UI","bundle_label":"kb/office","document_path":"/editor.md","problem_count":0,"kind":"ui","lifecycle":"Active"}],"problem_count":1}}
+    ),
+  )
   assert_eq(@output.Line::parse(line.to_text()), line)
+}
+
+///|
+test "the product record writes each versioning strategy and lifecycle in the wrapper form" {
+  let cases : Array[
+    (@app.VersioningStrategy?, @app.ProductLifecycle?, String, String),
+  ] = [
+    (Some(SemVer), Some(Experimental), "\"SemVer\"", "\"Experimental\""),
+    (Some(CalVer), Some(Active), "\"CalVer\"", "\"Active\""),
+    (Some(DateBased), Some(Deprecated), "\"DateBased\"", "\"Deprecated\""),
+    (
+      Some(Custom("yearly")),
+      Some(Custom("beta")),
+      "{\"Custom\":\"yearly\"}",
+      "{\"Custom\":\"beta\"}",
+    ),
+  ]
+  for case in cases {
+    let (versioning_strategy, lifecycle, strategy_json, lifecycle_json) = case
+    let rec : @output.Record = Product(
+      @output.ProductRecord::declared(
+        project=@app.ProjectId("urn:mc:proj:demo-01234567"),
+        workspace=@app.WorkspaceId("urn:mc:ws:demo-01234567"),
+        kind=Product,
+        title="t",
+        description="",
+        bundle_label="kb/x",
+        document_path="/p.md",
+        version=None,
+        versioning_strategy~,
+        lifecycle~,
+        owner=None,
+        suite=None,
+        member_products=[],
+        attributes=[],
+        charter=Missing,
+        requirements=[],
+        connections=[],
+        components=[
+          {
+            title: "c",
+            description: "",
+            bundle_label: "kb/x",
+            document_path: "/c.md",
+            kind: None,
+            version: None,
+            versioning_strategy,
+            lifecycle,
+            owner: None,
+            problem_count: @output.Count::Count(0),
+          },
+        ],
+        problem_count=@output.Count::Count(0),
+      ),
+    )
+    let line = @output.Line::Line(rec)
+    let fields = "\"versioning_strategy\":\{strategy_json},\"lifecycle\":\{lifecycle_json}"
+    assert_eq(
+      line.to_text(),
+      product_line(
+        extra="," + fields,
+        components="[{\"title\":\"c\",\"description\":\"\",\"bundle_label\":\"kb/x\",\"document_path\":\"/c.md\",\"problem_count\":0,\{fields}}]",
+      ),
+    )
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
 }
 
 ///|
@@ -917,7 +1540,7 @@ test "ProductRecord smart constructor and decoder enforce standalone component i
     document_path="/component.md",
     version=None,
     versioning_strategy=None,
-    lifecycle=Some("active"),
+    lifecycle=Some(Active),
     owner=Some("payments"),
     attributes=[],
     charter=Missing,
@@ -1044,7 +1667,7 @@ test "ProductRecord smart constructor and decoder enforce standalone component i
     document_path="/component.md",
     version=None,
     versioning_strategy=None,
-    lifecycle=Some("active"),
+    lifecycle=Some(Active),
     owner=Some("payments"),
     suite=None,
     member_products=[],

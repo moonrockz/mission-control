@@ -49,7 +49,7 @@ field or a dialog has the focus.
 | Item | Key | List in the primary sidebar | Main area |
 | --- | --- | --- | --- |
 | **Home** | `1` | **Today** and the views of each persona | Today |
-| **Products** | `2` | **Landscape Graph**, suites, products, and **Standalone Components** (or the projects when none is open) | Landscape Graph or the **Overview** / **Graph** view of the selected product, suite, or component |
+| **Products** | `2` | Search, kind filters, **Landscape Graph**, suites, products, **Standalone Components**, **Archive**, and **Recycle bin** (or the projects when none is open) | Landscape Graph, **Overview** / **Graph**, in-place authoring studio, **Archive**, or **Recycle bin** |
 | **Intent** | `3` | the projects | **Plan** of the open project |
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
 | **Knowledge** | `5` | the projects | **Knowledge** of the open project |
@@ -101,13 +101,14 @@ Today has these parts:
   a note gives the reason.
 - The table **Work in flight**, with one row for each active run: its name and
   branch, its tasks (the column **Tasks**), its size after the last delivery
-  commit against its budget, its idle time and its health. A full red bar means that the run is above the
-  budget of 2,000 requirement lines or 5 commits. When the list has more than one
-  project, each row names its project. The table ends with the folder
-  **Parked (N)**. It is closed when you open the page for the first time. Select
-  it, or press `Enter` or `Space` on it, to show one row for each parked run with
-  its branch, its reason and the time since its last commit. The browser keeps
-  your choice, and the same choice applies to the folder in **Delivery**.
+  commit against its budget, its idle time and its health. A full red bar means
+  that the run is above the budget of 2,000 requirement lines or 5 commits. When
+  the list has more than one project, each row names its project.
+- The folder **Parked (N)** at the end of the table. It is closed when you open
+  the page for the first time. Select it, or press `Enter` or `Space` on it, to
+  show one row for each parked run with its branch, its reason and the time
+  since its last commit. The browser keeps your choice, and the same choice
+  applies to the folder in **Delivery**.
 - The panel **Action items**: each open pull request that is not a draft, with
   **Open**, and each active run that is **Stuck** or **Off plan**, with **Show**. **Show**
   opens **Delivery** on the run.
@@ -134,40 +135,71 @@ change.
 
 ### Products
 
-Select **Products** in the strip (or press `2`) to inspect the products,
-product suites, and standalone components declared in the open workspace's
-knowledge bundles.
+Select **Products** in the strip (or press `2`) to inspect, author, archive, and
+manage the products, product suites, and components declared in the open
+workspace's knowledge bundles.
 
-- **List column:** When a project is open and at least one product, suite, or
-  component is declared, the primary sidebar shows **Landscape Graph** first,
-  then declared suites and products (with member products indented under their
-  suite), and then **Standalone Components** when a bundle declares a component
-  without a parent product. When no project is open, the sidebar shows the
-  project list and the main area asks you to select a project.
-- **Landscape Graph:** Renders a Mermaid relationship diagram grouping member
-  products inside suites and components inside products, with labeled
-  connections and zoom controls, paired with an accessible **Connections**
-  table (`From`, `Relation`, `Protocol`, `To`, `Description`).
-- **Product, suite, and component detail (`Overview` | `Graph`):**
-  - **Overview** shows the resource badge (`Product`, `Suite`, or
-    `Standalone Component`), version and versioning strategy, lifecycle, owner,
-    bundle location, open custom **Attributes**, the **Charter** (inline
-    `## Charter` or linked `type: Charter`), **Member Products** for suites,
-    versioned **Requirements**, **Components**, **Connections**, and any
-    **Validation Findings** from `ProductProfile`.
-  - **Graph** shows the focused **Component Interaction Graph** for the
-    selected product, suite, or standalone component together with external
-    connected targets and the **Connections** table.
-- **Empty workspace:** When no `type: Product`, `type: Product Suite`, or
-  `type: Component` document exists in the workspace, the view explains how to
-  declare one with a `## Charter` section and shows an example.
+![Mission Control Products view showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with authoring controls](/assets/screenshots/products-catalog.png)
+
+- **Catalog sidebar:** Search by title, path, owner, or component kind and
+  filter with **All**, **Suites**, **Products**, and **Components** chips.
+  Validation problem badges appear beside affected items, and **Archive** and
+  **Recycle bin** remain reachable even when a filter is active or the active
+  catalog is empty.
+- **Landscape Graph and detail views (`Overview` | `Graph`):** Inspect the
+  workspace relationship diagram, scoped **Component Interaction Graph**,
+  accessible **Connections** tables, custom `x-*` **Attributes**, **Charter**,
+  **Member Products**, versioned **Requirements**, **Components**, and
+  `ProductProfile` **Validation Findings**.
+- **In-place authoring studio:** Use **+ New** (**New Product**, **New Product
+  Suite**, **New Component**), contextual triggers (**+ New member product**,
+  **+ Add component**, **Write charter**, **Edit**), or the empty-workspace
+  creation buttons to open the studio right in the main canvas.
+  - Toggle **Form | OKF Markdown** to preview the exact generated or losslessly
+    patched Markdown and live `ProductProfile` findings before writing to disk.
+  - Edit identity, placement, versioning, lifecycle, suite members, inline or
+    linked charters, linked or scaffolded `type: Requirements` documents,
+    connections, and custom `x-*` attributes (reserved OKF keys are blocked in
+    the footer, and untouched structured YAML attributes stay byte-identical).
+  - Creating the first product in a repository without an OKF bundle defaults to
+    the canonical workspace bundle `kb` (scaffolding `kb/index.md` with
+    `okf_version: "0.3"` and placing products at `/products/<slug>/product.md`,
+    suites at `/suites/<slug>/suite.md`, and components at
+    `/components/<slug>.md`). The studio uses a grouped **Bundle directory**
+    picker (**Existing bundles**, **Canonical locations** `kb` / `kb/<slug>` /
+    `docs/kb`, and **Custom path…**) so workspaces with zero or many bundles
+    stay scannable. Subsequent resources reuse `kb` (or create sibling
+    `kb/<slug>` bundles when a repo already uses per-product bundles). Edits use
+    file fingerprints so external edits are never silently overwritten.
+
+![Mission Control Products in-place authoring studio open on Billing showing the Form and OKF Markdown toggle, structured metadata fields, and live validation footer](/assets/screenshots/products-studio.png)
+
+#### Archive and Recycle bin
+
+Mission Control replaces bare destructive deletes with two explicit lifecycle
+stages:
+
+| Stage | Storage | Behavior | Recovery |
+| --- | --- | --- | --- |
+| **Archive** | Committed in Git (`archived: true` in place) | Keeps the file path and `.mission-control/resources.jsonl` comment bindings intact while excluding the resource from active graphs and gates | **Restore to active** removes `archived` fields in place; **Move to bin** stages it locally |
+| **Recycle bin** | Local gitignored `.mission-control/trash/` | Removes the file from the workspace while staging exact original bytes and paths in `manifest.json` | **Restore** returns the exact bytes; **Delete permanently** and **Empty bin** require two-step confirmation |
+
+When you archive or bin a **Product Suite** with active member products or a
+**Product** with active components, Mission Control pauses and lists the active
+children so you can choose **Archive together** / **Move all to bin**, **Keep
+children active** (detaching parent links), or **Cancel**.
+
+> [!NOTE]
+> Resources loaded from read-only or mounted external sources show disabled
+> **Edit**, **Archive**, and **Move to bin** controls so local mutations stay
+> confined to the active workspace.
 
 ### Intrinsic concepts in Data Dictionary
 
 Every workspace Data Dictionary includes Mission Control's read-only built-in
-`mc:` (`<urn:mc:vocab#>`) vocabulary defining `mc:Product`, `mc:ProductSuite`,
-`mc:Component`, `mc:Charter`, `mc:RequirementsDocument`, `mc:Connection`,
-`mc:Resource`, and `mc:KnowledgeBundle`.
+`mc:` (`<urn:mc:vocab#>`) vocabulary, with concepts such as `mc:Product`,
+`mc:ProductSuite`, `mc:Component`, `mc:Charter`, `mc:RequirementsDocument`,
+`mc:Connection`, `mc:Resource`, and `mc:KnowledgeBundle`.
 
 - By default, `[ui.dictionary] show_intrinsic` is `false`, so intrinsic
   concepts are hidden from **Knowledge** → **Data Dictionary** and the `@`
@@ -180,6 +212,8 @@ Every workspace Data Dictionary includes Mission Control's read-only built-in
   (**Default**, **Global**, **User**, **Project**, **Local Project**, or
   **Environment**), and save to a chosen **Save Scope** (**Local Project**,
   **User**, or **Global**).
+
+![Mission Control Knowledge Data Dictionary with Show intrinsic selected, listing the read-only Mission Control Intrinsic concepts and the Charter concept in the detail pane](/assets/screenshots/data-dictionary-intrinsic.png)
 
 To add, edit, format, and audit project terms from the terminal, see
 [Record and audit domain terms](domain-terms.md).
@@ -240,6 +274,7 @@ HEALTH    KIND      RUN                           BRANCH                      TA
 Off plan  Campaign  extensions-wave-a             campaign/extensions-wave-a  7/128  237 lines, 6 commits  6m    #121 draft    -
 Stuck     Change    add-factory-situation-ledger  -                           13/13  -                     1d    -             -
 -         -         feat/old                      feat/old                    -      -                     12d   -             merged #96
+-         -         add-docx-format-adapter       -                           -      -                     14d   -             idle
 ```
 
 The runs come in the order of health, then the newest commit first. The parked
@@ -255,10 +290,10 @@ commits of a parked branch, so its row has `-` in the columns of the numbers.
 | `PARKED` | `merged #N` for a branch whose pull request merged, `idle` for a run with no recent work, or `-` for an active run |
 
 `--format jsonl` writes one `delivery.run` record for each run (schema
-`apps/cli/schemas/delivery.run/0.1.json`, carrying an optional `live` overlay
+`apps/cli/schemas/delivery.run/0.2.json`, carrying an optional `live` overlay
 when matched to a durable live workflow run), then one `delivery.parked_run`
 record for each parked run (schema
-`apps/cli/schemas/delivery.parked_run/0.1.json`), and then one
+`apps/cli/schemas/delivery.parked_run/0.2.json`), and then one
 `delivery.live_run` record (schema
 `apps/cli/schemas/delivery.live_run/0.1.json`) for each project live run that is
 not overlaid on a derived Git run (such as a container campaign run). When a
@@ -267,7 +302,16 @@ columns and prints live-only runs after parked runs. When `gh` is missing or has
 no login, or when the live run store is unavailable, the command still lists the
 derived runs, writes the reason to standard error, and exits with 0. When the
 folder of the project is not a Git repository, the command writes the reason and
-exits with 1.
+exits with 1. These are the same four derived runs, read on 9 December 2026 at
+10:00 UTC:
+
+```console
+$ mission-control run list --format jsonl
+{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2026-12-09T09:54:00.000Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/docs/pull/121"}}}}
+{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2026-12-08T09:30:00.000Z","pull_request":"NotOpen"}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+```
 
 ### Manage live workflow runs
 
@@ -305,19 +349,49 @@ mission-control run audit lr-change-3 --format jsonl
   `delivery.run_audit` JSONL records (schema
   `apps/cli/schemas/delivery.run_audit/0.1.json`).
 
-### List the products of a project
+A field with a fixed set of values is a text, such as `"Idle"`, or an object
+with one key that names the value, such as `{"Merged":96}`:
 
-`product list` shows the declared products, product suites, and standalone
-components of a project's default workspace, using the same `list_products`
-server operation that the **Products** view shows. Without an argument, the
-command uses the project that contains the current folder. It accepts an ID, a
-path, or a name, as `project show` does.
+| Field | JSON forms |
+| --- | --- |
+| `kind` | `"Spike"`, `"Campaign"`, `"Change"` or `"Branch"` |
+| `health` | `"OffPlan"`, `"Stuck"`, `"Drifting"`, `"OnPlan"` or `"Idle"` |
+| `pull_request` | `"NotOpen"` when the branch has no open pull request, `{"Unknown":"<reason>"}` when the server cannot read the pull requests, or `{"Open":{...}}` with the number, the title, the draft flag and the URL |
+| `reason` of a parked run | `{"Merged":<number>}` or `"Idle"` |
+
+The head branch of an open pull request is the `branch` of the run. A change on
+the base has no `branch` and no `size`. The schemas
+[`delivery.run`](../../apps/cli/schemas/delivery.run/0.2.json) and
+[`delivery.parked_run`](../../apps/cli/schemas/delivery.parked_run/0.2.json)
+give each field.
+
+These records have the version `0.2.0`. Mission Control 0.14.0 wrote them with
+the version `0.1.0` and other names, such as `"kind":"campaign"` and
+`"reason":"merged"`. `mission-control kb validate --stdin` refuses a line of
+these types at version `0.1.x` with an unsupported version error and exits
+with 2.
+
+When `gh` is missing or has no login, the command still lists the runs, writes
+the reason to standard error, and exits with 0. When the folder of the project
+is not a Git repository, the command writes the reason and exits with 1.
+
+### Author and manage products from a terminal
+
+The `mission-control product` command family shares the same server operations,
+lossless OKF patcher, Archive semantics, and Recycle bin safety checks as the
+**Products** web view. Without a project argument, each subcommand targets the
+project that contains the current folder (or accepts an ID, path, or name).
 
 ```shell
 mission-control product list
-mission-control product list --format jsonl
-mission-control kb validate --use product kb/billing
-mission-control kb profiles show product
+mission-control product list --include-archived --format jsonl
+mission-control product create --kind product --title "Billing" --version 2.4.0 --versioning-strategy semver --owner finance
+mission-control product update --bundle kb --path /products/billing/product.md --version 2.5.0 --attr x-tier=tier-1
+mission-control product archive --bundle kb --path /products/billing/product.md --children detach
+mission-control product restore --bundle kb --path /products/billing/product.md
+mission-control product bin --bundle kb --path /products/spike/product.md
+mission-control product trash
+mission-control product purge --all --yes
 ```
 
 ```console
@@ -326,24 +400,67 @@ Billing       product    2.1.0    active     finance-team  2           3     ok 
 payments-api  component  -        active     payments      0           1     ok       1         kb/payments-api
 ```
 
-| Column | Meaning |
+| Subcommand | Purpose |
 | --- | --- |
-| `KIND` | `product`, `suite`, or `component` (for a standalone component) |
-| `VERSION` | declared `version` of the product, suite, or component, or `-` when omitted |
-| `LIFECYCLE` | declared `lifecycle` (`experimental`, `active`, `deprecated`, or a custom value), or `-` |
-| `OWNER` | declared `owner`, or `-` |
-| `COMPONENTS` | count of components linked to the product or suite (`0` for standalone components) |
-| `REQS` | count of requirements documents linked to the product, suite, or standalone component |
-| `CHARTER` | `ok` when an inline `## Charter` or linked `type: Charter` exists, or `missing` |
-| `PROBLEMS` | count of validation problems on the resource and its owned children |
-| `BUNDLE` | stable bundle location label |
+| `product list [--include-archived]` | Lists active products, suites, and standalone components (and archived items with `--include-archived`) |
+| `product create` | Creates a product, suite, or component (defaulting to canonical workspace bundle `kb` with `/products/<slug>/product.md` when `--bundle` is omitted), scaffolding `index.md` (`okf_version: "0.3"`) when bootstrapping a new bundle |
+| `product update` | Applies a sparse lossless patch (untouched frontmatter keys, comments, and Markdown sections stay intact) |
+| `product archive` | Marks a resource `archived: true` in place (`--children refuse\|cascade\|detach`) |
+| `product restore` | Restores an archived resource (`--bundle <bundle> --path <path>`) or a Recycle bin entry (`--trash-id <id>`) |
+| `product bin` | Stages one resource (and optional cascaded children) in gitignored `.mission-control/trash/` |
+| `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
+| `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
 
-`--format jsonl` writes one `product` record for each declared product or suite
-and then one `product` record for each standalone component (schema
-`apps/cli/schemas/product/0.1.json`). To validate a knowledge bundle against
-the built-in product rules from the terminal without running the server, pass
-`--use product` to `mission-control kb validate`, or inspect the profile rules
-with `mission-control kb profiles show product`.
+With `--format jsonl`, `product list` writes one `product` record for each
+declared product or suite and then one `product` record for each standalone
+component, mutation subcommands write
+[`product-mutation`](../../apps/cli/schemas/product-mutation/0.1.json) records,
+and `product trash` writes
+[`product-trash`](../../apps/cli/schemas/product-trash/0.1.json) records. These
+are the two rows of the table above:
+
+```console
+$ mission-control product list --format jsonl
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Product","title":"Billing","description":"Customer invoicing and payment collection","bundle_label":"kb/billing","document_path":"/product.md","version":"2.1.0","versioning_strategy":"SemVer","lifecycle":"Active","owner":"finance-team","member_products":[],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Billing","preamble":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","body":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","why_it_exists":"Billing manages customer invoicing and payment collection.","who_it_serves":"Finance teams and customers.","what_it_does_not_do":"Card authorization."}},"requirements":[{"title":"Audit Trail","bundle_label":"kb/billing","document_path":"/req-3.md","date":"2026-06-01"},{"title":"Billing Spec v2","bundle_label":"kb/billing","document_path":"/req-1.md","version":"2.1.0"},{"title":"Tax Spec","bundle_label":"kb/billing","document_path":"/req-2.md","version":"2.0.0"}],"connections":[{"target_title":"payments-api","target_bundle":"kb/payments-api","target_path":"/component.md","target_kind":"Component","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Invoicing Engine","description":"Monthly PDF invoices","bundle_label":"kb/billing","document_path":"/invoicing/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"},{"title":"Ledger Service","description":"Double-entry financial records","bundle_label":"kb/billing","document_path":"/ledger/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"}],"problem_count":0}}
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Component","title":"payments-api","description":"Card authorizations","bundle_label":"kb/payments-api","document_path":"/component.md","lifecycle":"Active","owner":"payments","member_products":[],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"payments-api","preamble":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","body":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","why_it_exists":"Processes card authorizations.","who_it_serves":"Billing and the shop.","what_it_does_not_do":"Invoices."}},"requirements":[{"title":"Payments SLA","bundle_label":"kb/payments-api","document_path":"/req.md","version":"1.0.0"}],"connections":[],"components":[],"problem_count":1}}
+```
+
+As in `run list`, a field with a fixed set of values is a text, such as
+`"Active"`, or an object with one key that names the value, such as
+`{"Custom":"yearly"}`:
+
+| Field | JSON forms |
+| --- | --- |
+| `kind` | `"Product"`, `"Suite"` or `"Component"` (a standalone component) |
+| `versioning_strategy` | `"SemVer"`, `"CalVer"`, `"DateBased"` or `{"Custom":"<text>"}` |
+| `lifecycle` | `"Experimental"`, `"Active"`, `"Deprecated"` or `{"Custom":"<text>"}` |
+| `charter` | `"Missing"`, or `{"Present":{...}}` with the source, the title, the preamble and the body |
+| `source` of a charter | `"InlineSection"` for a `## Charter` section, or `{"LinkedDocument":{"bundle_label":"...","document_path":"..."}}` for a linked `type: Charter` document |
+| `target_kind` of a connection | `"Product"` for a product or a suite, `"Component"`, or `"Unresolved"` when the server cannot find the target |
+
+The text table shows the kind and the lifecycle in lower case, such as
+`component` and `active`, or the custom text. These fields are text as the
+frontmatter gives them:
+
+- the `version` and the `owner`
+- the `kind` of a component, such as `ui` or `service`
+- the `relation` of a connection
+- the `version`, the `date` and the `status` of a requirements document
+
+A standalone component has no `suite`, and its `member_products` and
+`components` are empty. The schema
+[`product`](../../apps/cli/schemas/product/0.2.json) gives each field.
+
+The record has the version `0.2.0`. Mission Control 0.14.0 wrote it with the
+version `0.1.0` and other names, such as the kind in lower case and a charter
+with a `status` field. `mission-control kb validate --stdin` refuses a
+`product` line at version `0.1.x` with an unsupported version error and exits
+with 2.
+
+To validate a knowledge bundle against the built-in product rules from the
+terminal without running the server, pass `--use product` to
+`mission-control kb validate`, or inspect the profile rules with
+`mission-control kb profiles show product`.
 
 ## Read documents
 

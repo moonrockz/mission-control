@@ -29,6 +29,8 @@ pub(all) suberror EditError {
   LineBreak(field~ : String, text~ : String)
   /// A text that must not be blank, such as a section name, is blank.
   BlankText(field~ : String, text~ : String)
+  /// A Markdown ATX heading level outside `1..=6`.
+  InvalidHeadingLevel(Int32)
 }
 
 ///|
@@ -138,6 +140,24 @@ fn raw_block(loc : Located) -> String {
 }
 
 ///|
+/// Normalizes any embedded line breaks inside a raw YAML value to `ending`, and
+/// formats `key: value` without a trailing space after `:` when `raw` begins
+/// with a line break (block value).
+fn format_key_value(
+  key : String,
+  raw : String,
+  ending : @okf.LineEnding,
+) -> String {
+  let lf = raw.replace_all(old="\r\n", new="\n").replace_all(old="\r", new="\n")
+  let normalized = lf.replace_all(old="\n", new=ending.text())
+  if lf.has_prefix("\n") {
+    "\{key}:\{normalized}"
+  } else {
+    "\{key}: \{normalized}"
+  }
+}
+
+///|
 /// Sets top-level frontmatter keys to raw YAML values (`Some`) or removes them
 /// (`None`). A new key goes after the last non-blank frontmatter line. Every
 /// other byte stays the same. Without a block, a new block is added. The key
@@ -161,7 +181,8 @@ pub fn set_raw_keys(
           let rest = if bom { current[1:].to_owned() } else { current }
           let prefix = if bom { "\u{FEFF}" } else { "" }
           let e = loc.ending.text()
-          current = "\{prefix}---\{e}\{key}: \{v}\{e}---\{e}\{rest}"
+          let kv = format_key_value(key, v, loc.ending)
+          current = "\{prefix}---\{e}\{kv}\{e}---\{e}\{rest}"
         }
       }
       continue
@@ -171,7 +192,10 @@ pub fn set_raw_keys(
       (Some(i), Some(v)) => {
         let first = loc.open + 1 + entries[i].first_line
         let last = loc.open + 1 + entries[i].last_line
-        let new_line = line("\{key}: \{v}", lines[last].ending)
+        let new_line = line(
+          format_key_value(key, v, loc.ending),
+          lines[last].ending,
+        )
         let out = lines[:first].to_owned()
         out.push(new_line)
         for l in lines[last + 1:] {
@@ -197,7 +221,7 @@ pub fn set_raw_keys(
         // The line before the insertion point may lack an ending when the
         // block was empty; a delimiter line always has one.
         let out = lines[:at].to_owned()
-        out.push(line("\{key}: \{v}", Some(loc.ending)))
+        out.push(line(format_key_value(key, v, loc.ending), Some(loc.ending)))
         for l in lines[at:] {
           out.push(l)
         }
@@ -453,6 +477,207 @@ pub fn add_log_entry(
   }
   let sep = if base.length() == 0 || base.has_suffix(e + e) { "" } else { e }
   result_of(text, "\{base}\{sep}## \{date}\{e}\{e}\{entry}\{e}")
+}
+
+///|
+/// Updates CommonMark fenced code block state for one line, tracking opening
+/// fence character (`` ` `` or `~`) and run length (`>= 3`). Returns the next
+/// fence state and whether this line is inside (or delimiting) a fence.
+fn update_commonmark_fence(
+  fence : (Char, Int32)?,
+  raw_line : String,
+) -> ((Char, Int32)?, Bool) {
+  let chars = raw_line.to_array()
+  let n = chars.length()
+  let mut indent = 0
+  while indent < n && indent < 4 && chars[indent] == ' ' {
+    indent += 1
+  }
+  if indent >= 4 || indent >= n {
+    return (fence, fence is Some(_))
+  }
+  let ch = chars[indent]
+  match fence {
+    None =>
+      if ch == '`' || ch == '~' {
+        let mut run = 0
+        while indent + run < n && chars[indent + run] == ch {
+          run += 1
+        }
+        if run >= 3 {
+          // CommonMark: backtick fence info strings cannot contain backticks.
+          if ch == '`' {
+            for i in (indent + run)..<n {
+              if chars[i] == '`' {
+                return (None, false)
+              }
+            }
+          }
+          (Some((ch, run)), true)
+        } else {
+          (None, false)
+        }
+      } else {
+        (None, false)
+      }
+    Some((open_ch, open_len)) => {
+      if ch == open_ch {
+        let mut run = 0
+        while indent + run < n && chars[indent + run] == open_ch {
+          run += 1
+        }
+        if run >= open_len {
+          let mut only_ws = true
+          for i in (indent + run)..<n {
+            if chars[i] != ' ' && chars[i] != '\t' {
+              only_ws = false
+              break
+            }
+          }
+          if only_ws {
+            return (None, true)
+          }
+        }
+      }
+      (fence, true)
+    }
+  }
+}
+
+///|
+fn normalize_section_heading_key(title : String) -> String {
+  let mut s = title.trim().to_owned().to_lower()
+  while s.has_suffix("?") || s.has_suffix(":") {
+    s = s[:s.length() - 1].to_owned().trim().to_owned()
+  }
+  s
+}
+
+///|
+fn parse_atx_heading_line(raw_line : String) -> (Int32, String)? {
+  let chars = raw_line.to_array()
+  let n = chars.length()
+  let mut indent = 0
+  while indent < n && indent < 4 && chars[indent] == ' ' {
+    indent += 1
+  }
+  if indent >= 4 || indent >= n || chars[indent] != '#' {
+    return None
+  }
+  let trimmed = raw_line[indent:].to_owned()
+  let mut level = 0
+  while level < trimmed.length() && level < 7 && trimmed[level] == '#' {
+    level += 1
+  }
+  if level == 0 ||
+    level > 6 ||
+    (
+      level < trimmed.length() &&
+      trimmed[level] != ' ' &&
+      trimmed[level] != '\t'
+    ) {
+    return None
+  }
+  let mut rest = trimmed[level:].to_owned().trim(chars=" \t").to_owned()
+  while rest.has_suffix("#") {
+    let without = rest[:rest.length() - 1].to_owned()
+    if without.length() == 0 ||
+      without[without.length() - 1] == ' ' ||
+      without[without.length() - 1] == '\t' ||
+      without[without.length() - 1] == '#' {
+      rest = without.trim(chars=" \t").to_owned()
+    } else {
+      break
+    }
+  }
+  Some((level, rest))
+}
+
+///|
+/// Replaces the body of the first ATX Markdown heading section matching
+/// `heading` at `level` outside CommonMark fenced code blocks, or appends the
+/// section at the end of the body when absent. Keeps frontmatter, detected line
+/// endings (LF or CRLF), and every byte outside that section unchanged.
+pub fn upsert_section(
+  text : String,
+  heading : SectionName,
+  level : HeadingLevel,
+  body : String,
+) -> EditResult raise EditError {
+  let loc = locate(text)
+  let lines = loc.lines.copy()
+  let target_level = level.value()
+  let target_key = normalize_section_heading_key(heading.to_string())
+  let body_start = if loc.open < 0 { 0 } else { loc.close + 1 }
+  let mut fence : (Char, Int32)? = None
+  let mut heading_at = -1
+  let mut section_end = lines.length()
+  for i in body_start..<lines.length() {
+    let (next_fence, in_fence) = update_commonmark_fence(fence, lines[i].text)
+    fence = next_fence
+    if in_fence {
+      continue
+    }
+    match parse_atx_heading_line(lines[i].text) {
+      Some((lv, title)) =>
+        if heading_at < 0 {
+          if lv == target_level &&
+            normalize_section_heading_key(title) == target_key {
+            heading_at = i
+          }
+        } else if lv <= target_level {
+          section_end = i
+          break
+        }
+      None => ()
+    }
+  }
+  let normalized_body = body
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+  let trimmed_body = normalized_body.trim(chars="\n").to_owned()
+  let body_content_lines : Array[String] = if trimmed_body.trim().is_empty() {
+    []
+  } else {
+    trimmed_body.split("\n").map(v => v.to_owned()).collect()
+  }
+  let heading_line_text = "\{level.hashes()} \{heading.to_string()}"
+  if heading_at >= 0 {
+    let out = lines[:heading_at].to_owned()
+    let has_following = section_end < lines.length()
+    out.push(line(heading_line_text, Some(loc.ending)))
+    if !body_content_lines.is_empty() {
+      out.push(line("", Some(loc.ending)))
+      for bl in body_content_lines {
+        out.push(line(bl, Some(loc.ending)))
+      }
+    }
+    if has_following {
+      out.push(line("", Some(loc.ending)))
+      for l in lines[section_end:] {
+        out.push(l)
+      }
+    }
+    return result_of(text, join_lines(out))
+  }
+  let out = lines.copy()
+  if !out.is_empty() {
+    let last_idx = out.length() - 1
+    if out[last_idx].ending is None {
+      out[last_idx] = { ..out[last_idx], ending: Some(loc.ending), }
+    }
+    if !out[last_idx].text.trim(chars=" \t").is_empty() {
+      out.push(line("", Some(loc.ending)))
+    }
+  }
+  out.push(line(heading_line_text, Some(loc.ending)))
+  if !body_content_lines.is_empty() {
+    out.push(line("", Some(loc.ending)))
+    for bl in body_content_lines {
+      out.push(line(bl, Some(loc.ending)))
+    }
+  }
+  result_of(text, join_lines(out))
 }
 
 ///|

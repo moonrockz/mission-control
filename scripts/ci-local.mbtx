@@ -160,6 +160,7 @@ fn Level::steps(self : Level) -> Array[Step] {
         Step("test:launch"),
         Step("test:rego-wasm"),
         Step("test:extension-kits"),
+        Step("test:tutorials"),
         Step("build"),
       ]
     Full => full_steps(coverage_table())
@@ -370,6 +371,12 @@ fn coverage_table() -> Array[Entry] {
   add(
     smoke,
     smoke_job,
+    "Run the tutorials with the real command",
+    Check([Step("test:tutorials")]),
+  )
+  add(
+    smoke,
+    smoke_job,
     "Run the launch scenarios with the native build",
     Check([Step("test:launch", args=["native"])]),
   )
@@ -382,11 +389,13 @@ fn coverage_table() -> Array[Entry] {
   for
     step in [
       "Test the installation of the desktop app with the native build", "Test the installation of the desktop app with the wasm build",
+      "Test the file system stores of moonrockz/okf", "Test the file system stores of moonrockz/okf with the wasm build",
       "Test workspace comment files, path spelling and links", "Test the Git union merge of workspace comments",
       "Test the conversion of a notes log of v0.9.0", "Test the conversion of a notes log of v0.9.0 with Git merges",
       "Test rule plan fixture reads, policy file reads and gate evaluation", "Time the list of runs on a repository with 60 branches",
       "Test the extension host with the real engine", "Test the extensions of a workspace in the server",
       "Test the structure providers of a workspace in the server", "Test the extension classifiers of a workspace in the server",
+      "Test product authoring, bootstrap, and archive lifecycle in the server", "Test local gitignored product recycle bin storage in the server",
     ] {
     add(smoke, smoke_job, step, NotRun(moon_test_reason))
   }

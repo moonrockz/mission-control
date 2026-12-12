@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-tools/port",
+  "moonrockz/openspec-ext" @extension,
+} for "wbtest"
+
+// Native and wasm only: the module `moonrockz/mission-control-tools` supports
+// only these targets.
+
+supported_targets = "wasm+native"

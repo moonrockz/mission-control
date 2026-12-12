@@ -314,7 +314,14 @@ pub(all) enum Request {
   /// `run audit`.
   RunAudit(RunAuditRequest)
   /// `product list`. No project is the project of the current folder.
-  ProductList(String?, InstanceRequest)
+  ProductList(ProductListRequest)
+  ProductCreate(ProductCreateRequest)
+  ProductUpdate(ProductUpdateRequest)
+  ProductArchive(ProductArchiveRequest)
+  ProductRestore(ProductRestoreRequest)
+  ProductBin(ProductBinRequest)
+  ProductTrash(ProductTrashRequest)
+  ProductPurge(ProductPurgeRequest)
   /// `workflow list`. No project is the project of the current folder.
   WorkflowList(String?, InstanceRequest)
   /// `workflow show <name> [<project>]`.
@@ -384,7 +391,6 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | WorkspaceShow(_, r)
     | WorkspaceSources(_, r)
     | RunList(_, r)
-    | ProductList(_, r)
     | WorkflowList(_, r)
     | WorkflowValidate(_, r)
     | Status(r)
@@ -394,6 +400,14 @@ pub fn Request::format(self : Request) -> OutputFormat {
     RunRecordStep(r) => r.instance.format
     RunShow(r) => r.instance.format
     RunAudit(r) => r.instance.format
+    ProductList(r) => r.instance.format
+    ProductCreate(r) => r.instance.format
+    ProductUpdate(r) => r.instance.format
+    ProductArchive(r) => r.instance.format
+    ProductRestore(r) => r.instance.format
+    ProductBin(r) => r.instance.format
+    ProductTrash(r) => r.instance.format
+    ProductPurge(r) => r.instance.format
     WorkflowShow(r) => r.instance.format
     WorkflowEffective(r) => r.instance.format
     IntentStatus(r) => r.instance.format

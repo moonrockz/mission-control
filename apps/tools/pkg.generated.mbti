@@ -7,6 +7,7 @@ import {
   "moonrockz/mission-control-factory",
   "moonrockz/mission-control-tools/converge",
   "moonrockz/mission-control-tools/factory_bundle",
+  "moonrockz/mission-control-tools/port",
   "moonrockz/openspec-ext",
   "moonrockz/openspec-ext/bundle",
 }
@@ -78,6 +79,8 @@ pub fn parse_git_local_env_vars(Int32, String) -> Result[ReadOnlyArray[String], 
 
 pub fn parse_input_digest_override(String) -> Result[(@mission-control-factory.CheckName, @mission-control-factory.InputDigest), String]
 
+pub fn port_help_outcome() -> Outcome
+
 pub async fn recover_pending_checkout_locked(LedgerWorktree, Map[String, String]) -> Unit
 
 pub fn relative_path_within_repo(String, String, EnvHost) -> String?
@@ -119,6 +122,7 @@ pub suberror UsageError {
   UnexpectedArgument(String)
   MissingCommand
   MissingFactoryCommand
+  MissingPortCommand
   MissingOptionValue(String)
   MissingRequiredOption(String)
   MissingRequiredArgument(String)
@@ -150,11 +154,13 @@ pub fn CheckScope::not_equal(Self, Self) -> Bool
 pub enum Command {
   Help
   FactoryHelp
+  PortHelp
   Version(Format)
   OpenSpec(OpenSpecCommand, @openspec-ext.RepositoryPath)
   Factory(FactoryCommand)
   FactoryConverge(@converge.Options)
   FactoryBundle(FactoryBundleCommand, @openspec-ext.RepositoryPath)
+  Port(@port.PortCommand)
 }
 
 #derive(Eq, @debug.Debug)

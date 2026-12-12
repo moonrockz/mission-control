@@ -100,15 +100,19 @@ jobs:
           moon test --target wasm --deny-warn \
             apps/tools apps/tools/commands apps/tools/factory_bundle \
             apps/tools/converge apps/tools/converge/git \
+            apps/tools/git_env apps/tools/port apps/tools/port/git \
             apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
             tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
-            tests/factory-converge-acceptance tests/factory-converge-laws
+            tests/factory-converge-acceptance tests/factory-converge-laws \
+            tests/port-parity-acceptance tests/port-parity-laws
           moon test --target native --deny-warn \
             apps/tools apps/tools/commands apps/tools/factory_bundle \
             apps/tools/converge apps/tools/converge/git \
+            apps/tools/git_env apps/tools/port apps/tools/port/git \
             apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
             tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
-            tests/factory-converge-acceptance tests/factory-converge-laws
+            tests/factory-converge-acceptance tests/factory-converge-laws \
+            tests/port-parity-acceptance tests/port-parity-laws
 
       - name: Run the task script tests
         run: mise run test:scripts

@@ -408,7 +408,31 @@ test "resolve on windows" {
     @core.FolderPath::resolve("\\a", win("\\\\srv\\sh\\x")).to_string(),
     "\\\\srv\\sh\\a",
   )
-  assert_eq(resolve_error("C:a", base), Some(RelativePath("C:a")))
+  assert_eq(resolve_error("C:a", base), Some(DriveRelative("C:a")))
+  assert_eq(resolve_error("\"c:x\\y\"", base), Some(DriveRelative("c:x\\y")))
+}
+
+///|
+test "the volume and the names of a folder path" {
+  let cases : Array[(@core.FolderPath, @core.FolderVolume, Array[String])] = [
+    (linux("/"), Slash, []),
+    (linux("/a/b"), Slash, ["a", "b"]),
+    (@core.FolderPath::FolderPath("/a\\b", MacOs), Slash, ["a\\b"]),
+    (win("C:\\"), Drive('C'), []),
+    (win("c:/a"), Drive('C'), ["a"]),
+    (win("\\\\?\\C:\\a"), Drive('C'), ["a"]),
+    (win("\\\\server\\share\\a"), Share(server="server", share="share"), ["a"]),
+    (
+      win("\\\\?\\UNC\\srv\\sh\\a\\b"),
+      Share(server="srv", share="sh"),
+      ["a", "b"],
+    ),
+  ]
+  for case in cases {
+    let (path, volume, names) = case
+    assert_eq(path.volume(), volume, msg=path.to_string())
+    assert_eq(path.names().iter().collect(), names, msg=path.to_string())
+  }
 }
 
 ///|

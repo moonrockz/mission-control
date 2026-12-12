@@ -49,7 +49,7 @@ The canonical `SKILL.md` SHALL state the tools version that ships it, and that v
 - **THEN** `mise run validate:versions` fails and names the skill file
 
 ### Requirement: Topics of the skill
-The `mission-control` skill SHALL list consumer commands (`mission-control-tools` with `--profile`, `mission-control dictionary`), managed factory paths (six skills, `.agents/factory/profile.md`, `SOFTWARE_FACTORY.template.md`), optional `.agents/factory/local.md`, factory ledger, and OpenSpec setup, and SHALL point to `SOFTWARE_FACTORY.md` for stages, checkpoints, and delivery flows without copying their rules.
+The `mission-control` skill SHALL list consumer commands (`mission-control-tools` including `--profile` and `port status`/`port check`, and `mission-control dictionary`), managed factory paths (six skills, `.agents/factory/profile.md`, `SOFTWARE_FACTORY.template.md`), optional `.agents/factory/local.md`, factory ledger, and OpenSpec setup, and SHALL point to `SOFTWARE_FACTORY.md` for stages, checkpoints, and delivery flows without copying their rules.
 
 #### Scenario: Agent asks how to check the OpenSpec schema
 - **WHEN** an agent in a consumer repository reads the skill to check its OpenSpec files
@@ -62,6 +62,10 @@ The `mission-control` skill SHALL list consumer commands (`mission-control-tools
 #### Scenario: No copy of the checkpoint rules
 - **WHEN** a maintainer reads the factory flow section of the skill
 - **THEN** it has links to the headings `Stages of a change` and `Delivery flows` of `SOFTWARE_FACTORY.md` and no list of the delivery checkpoints or of the rules of a flow
+
+#### Scenario: Agent asks how to check port parity
+- **WHEN** an agent in a port repository reads the skill to verify `openspec/port.yaml`
+- **THEN** the skill names `mission-control-tools port status` and `mission-control-tools port check --source <path>`
 
 ### Requirement: Consumer files first
 The `mission-control` skill SHALL tell an agent that the consumer's own `AGENTS.md` and its own rule files have priority over the skill, and that a local rule goes into a consumer file and not into a managed file.

@@ -18,3 +18,26 @@ Feature: Workspace products and intrinsic vocabulary from real folders
     Given an empty real temporary workspace
     When the server inspects workspace dictionary
     Then graph "urn:mc:dict:intrinsic" is present with origin "Intrinsic" and class "ProductSuite"
+
+  Scenario: Zero-bundle product creation, sparse update, Git archive, and restore
+    Given an empty real temporary workspace registered on a running server
+    When I create product "Eventing Scala" in bundle "kb/eventing-scala" at "/product.md" with bootstrap enabled
+    Then "kb/eventing-scala/index.md" and "kb/eventing-scala/product.md" exist on disk
+    And active product "Eventing Scala" is reported with version "1.0.0"
+    When I update product "kb/eventing-scala" "/product.md" to version "1.1.0"
+    Then active product "Eventing Scala" is reported with version "1.1.0"
+    When I archive product "kb/eventing-scala" "/product.md" with note "Sunset"
+    Then archived product "Eventing Scala" is reported and active products count is 0
+    When I restore archived product "kb/eventing-scala" "/product.md"
+    Then active product "Eventing Scala" is reported with version "1.1.0"
+
+  Scenario: Recycle bin soft-delete, byte-exact restore, and permanent purge
+    Given an empty real temporary workspace registered on a running server
+    When I create product "Pricing Spike" in bundle "kb/spike" at "/product.md" with bootstrap enabled
+    And I move product "kb/spike" "/product.md" to the recycle bin
+    Then "kb/spike/product.md" is absent from disk and recycle bin has 1 entry
+    When I restore the first recycle bin entry
+    Then "kb/spike/product.md" exists on disk and recycle bin has 0 entries
+    When I move product "kb/spike" "/product.md" to the recycle bin
+    And I permanently purge all recycle bin entries
+    Then "kb/spike/product.md" is absent from disk and recycle bin has 0 entries

@@ -8,6 +8,10 @@ order: 1
 Mission Control is an app for your projects, a command for the terminal and a set
 of MoonBit libraries. They come from one repository.
 
+> [!TIP]
+> New to Mission Control? [Where to start](../tutorials/start-here.md) gives the
+> pages to read, in order, for your work.
+
 ## Install the command
 
 Install the `mission-control` binary with [mise](https://mise.jdx.dev/) from a
@@ -90,7 +94,7 @@ mise run hooks:install
 Run the standard verification tasks from the repository root:
 
 ```shell
-mise run check         # lint, validate, test, test:launch, test:rego-wasm, test:extension-kits and build
+mise run check         # lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, test:tutorials and build
 mise run test          # run tests across wasm, wasm-gc, js and native
 mise run test:scripts  # run MoonBit task script tests
 mise run build:site    # build this documentation site into _site/

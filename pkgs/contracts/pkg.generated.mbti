@@ -174,6 +174,13 @@ pub fn Noun::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductCommand {
   List
+  Create
+  Update
+  Archive
+  Restore
+  Bin
+  Trash
+  Purge
 }
 pub fn ProductCommand::equal(Self, Self) -> Bool
 pub fn ProductCommand::not_equal(Self, Self) -> Bool

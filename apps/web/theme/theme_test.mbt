@@ -84,6 +84,7 @@ test "theme tokens and page styles emit CSS variables and scheme overrides" {
   assert_true(@theme.theme_tokens.contains("--rui-primary-foreground:"))
   assert_true(@theme.page_styles.contains("data-scheme=\"minimal\""))
   assert_true(@theme.page_styles.contains("data-scheme=\"warm-editorial\""))
+  assert_true(@theme.page_styles.contains("data-scheme=\"cobalt\""))
   assert_true(@theme.page_styles.contains("scrollbar-gutter:auto !important"))
 }
 

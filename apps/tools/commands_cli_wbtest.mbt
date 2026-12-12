@@ -39,6 +39,7 @@ test "the help aliases parse as the help rows of their level" {
     assert_true(parse([word]) is Help)
     assert_true(parse(["openspec", word]) is Help)
     assert_true(parse(["factory", word]) is FactoryHelp)
+    assert_true(parse(["port", word]) is PortHelp)
   }
 }
 

@@ -177,16 +177,18 @@ Feature: Product list command
     Then the exit code is 0
     And standard output has 1 "product" records
     And each line has the key v and one record key
-    And the "product" records have the version "0.1.0"
+    And the "product" records have the version "0.2.0"
     And standard output mentions "\"project\":\"urn:mc:proj:"
     And standard output mentions "\"workspace\":\"urn:mc:ws:"
-    And standard output mentions "\"kind\":\"product\""
+    And standard output mentions "\"kind\":\"Product\""
     And standard output mentions "\"title\":\"Billing\""
     And standard output mentions "\"version\":\"2.1.0\""
-    And standard output mentions "\"lifecycle\":\"active\""
+    And standard output mentions "\"versioning_strategy\":\"SemVer\""
+    And standard output mentions "\"lifecycle\":\"Active\""
     And standard output mentions "\"owner\":\"finance-team\""
     And standard output mentions "\"bundle_label\":\"kb/billing\""
-    And standard output mentions "\"charter\":{\"status\":\"present\""
+    And standard output mentions "\"charter\":{\"Present\":{\"source\":\"InlineSection\""
+    And standard output does not mention "\"status\":\"present\""
     And standard output mentions "\"requirements\":[{\"title\":\"Billing Spec\""
     And standard output mentions "\"connections\":[]"
     And standard output mentions "\"components\":[{\"title\":\"Ledger Service\""
@@ -215,11 +217,15 @@ Feature: Product list command
     Then the exit code is 0
     And standard output has 1 "product" records
     And each line has the key v and one record key
-    And the "product" records have the version "0.1.0"
-    And standard output mentions "\"kind\":\"component\""
+    And the "product" records have the version "0.2.0"
+    And standard output mentions "\"kind\":\"Component\""
+    And standard output mentions "\"lifecycle\":\"Active\""
+    And standard output mentions "\"member_products\":[]"
+    And standard output does not mention "\"suite\""
     And standard output mentions "\"title\":\"payments-api\""
     And standard output mentions "\"bundle_label\":\"kb/payments-api\""
-    And standard output mentions "\"charter\":{\"status\":\"present\""
+    And standard output mentions "\"charter\":{\"Present\":{\"source\":\"InlineSection\""
+    And standard output does not mention "\"status\":\"present\""
     And standard output mentions "\"requirements\":[]"
     And standard output mentions "\"connections\":[]"
     And standard output mentions "\"problem_count\":1"

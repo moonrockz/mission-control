@@ -153,6 +153,96 @@ fn TestApp::record_call(
         },
         failure: msg => send(ProductsFailed(ws_ref.workspace, msg)),
       })
+    PreviewProductDraft(seq, req) =>
+      self.calls.push({
+        route: @app.wire_name("preview_product_draft"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProductPreviewReplied(req.workspace.workspace, seq, v)),
+            msg => send(ProductPreviewFailed(req.workspace.workspace, seq, msg)),
+          )
+        },
+        failure: msg => {
+          send(ProductPreviewFailed(req.workspace.workspace, seq, msg))
+        },
+      })
+    SaveProductResource(req) =>
+      self.calls.push({
+        route: @app.wire_name("save_product_resource"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProductMutationReplied(req.workspace.workspace, v)),
+            msg => send(ProductMutationFailed(req.workspace.workspace, msg)),
+          )
+        },
+        failure: msg => {
+          send(ProductMutationFailed(req.workspace.workspace, msg))
+        },
+      })
+    ArchiveProductResource(req) =>
+      self.calls.push({
+        route: @app.wire_name("archive_product_resource"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProductMutationReplied(req.workspace.workspace, v)),
+            msg => send(ProductMutationFailed(req.workspace.workspace, msg)),
+          )
+        },
+        failure: msg => {
+          send(ProductMutationFailed(req.workspace.workspace, msg))
+        },
+      })
+    RestoreProductResource(req) =>
+      self.calls.push({
+        route: @app.wire_name("restore_product_resource"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProductMutationReplied(req.workspace.workspace, v)),
+            msg => send(ProductMutationFailed(req.workspace.workspace, msg)),
+          )
+        },
+        failure: msg => {
+          send(ProductMutationFailed(req.workspace.workspace, msg))
+        },
+      })
+    BinProductResource(req) =>
+      self.calls.push({
+        route: @app.wire_name("bin_product_resource"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProductMutationReplied(req.workspace.workspace, v)),
+            msg => send(ProductMutationFailed(req.workspace.workspace, msg)),
+          )
+        },
+        failure: msg => {
+          send(ProductMutationFailed(req.workspace.workspace, msg))
+        },
+      })
+    PurgeProductTrash(req) =>
+      self.calls.push({
+        route: @app.wire_name("purge_product_trash"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ProductMutationReplied(req.workspace.workspace, v)),
+            msg => send(ProductMutationFailed(req.workspace.workspace, msg)),
+          )
+        },
+        failure: msg => {
+          send(ProductMutationFailed(req.workspace.workspace, msg))
+        },
+      })
     CreateDictionaryConcept(req) =>
       self.calls.push({
         route: @app.wire_name("add_dictionary_concept"),

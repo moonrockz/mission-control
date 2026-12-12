@@ -963,7 +963,7 @@ fn settings_workbench_layout_card(
 
 ///|
 fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  let scheme_btns = [ColorScheme::Moonrockz, Minimal, WarmEditorial]
+  let scheme_btns = ColorScheme::all()
     .iter()
     .map(scheme => {
       let active = model.color_scheme == scheme

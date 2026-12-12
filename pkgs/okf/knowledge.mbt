@@ -51,7 +51,9 @@ pub fn Knowledge::Knowledge(
 /// Finds each bundle under the directory `under`: each directory whose
 /// `index.md` frontmatter contains `okf_version`. It does not look for bundles
 /// inside a bundle. Markdown files outside every bundle, except `README.md`,
-/// are strays.
+/// are strays. The rule for names that start with `.` applies only to the names
+/// below `under`: a set loaded below `/home/ana/.t3/w` finds its bundles when
+/// `under` is that folder, and finds none with the default `under`, the root.
 pub fn discover(
   set : DocumentSet,
   under~ : StoreDir = StoreDir::root(),

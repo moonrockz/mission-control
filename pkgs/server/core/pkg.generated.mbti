@@ -15,6 +15,7 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
+  "moonrockz/okf/product",
   "moonrockz/okf/scoring",
   "moonrockz/okf/workflows",
   "moonrockz/rdf",
@@ -27,6 +28,8 @@ import {
 
 // Values
 pub let access_code_life_seconds : Int32
+
+pub fn active_descendants_of(@app.ProductsReport, String, String) -> ReadOnlyArray[@app.ChildTargetSnapshot]
 
 pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTargetKindDto
 
@@ -43,6 +46,8 @@ pub fn audit_intent_prose(ReadOnlyArray[@app.WireDictionaryConcept], @app.Worksp
 pub fn audit_prose(ReadOnlyArray[AuditTerm], ReadOnlyArray[AuditDocument]) -> ReadOnlyArray[TermOccurrence]
 
 pub fn audit_terms(ReadOnlyArray[@app.WireDictionaryConcept], replaced_by? : Map[String, ReadOnlyArray[String]]) -> ReadOnlyArray[AuditTerm]
+
+pub fn authoring_kind_of(@app.ProductResourceKind) -> @product.ProductAuthoringKind
 
 pub fn base_plan(FolderPath) -> Inquiry[Result[RunsBase, RunsUnavailable]]
 
@@ -62,7 +67,11 @@ pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.Wi
 
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
 
+pub fn bundle_dir_is_discoverable(String, DiscoveryPlan) -> Bool
+
 pub fn bundle_document_artifact_facts(@okf.Bundle, String, work_item~ : @rdf.Iri, intent_id~ : String, subject_iri~ : (String) -> @rdf.Iri, observed~ : @okf.Instant) -> Array[@workflows.ArtifactFact]
+
+pub fn bundle_index_rel_path(String) -> Result[AuthoringRelPath, String]
 
 pub fn bundle_location_key(String) -> String
 
@@ -73,6 +82,8 @@ pub fn candidate_plan(FolderPath, @app.RevisionId) -> Array[Inquiry[Result[Candi
 pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 
 pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
+
+pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@product.CharterSpec, String]
 
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
 
@@ -106,7 +117,11 @@ pub fn conflict_section_from_wire(@app.WireSyncConflictKind) -> @intent.Conflict
 
 pub fn conflict_section_to_wire(@intent.ConflictSection) -> @app.WireSyncConflictKind
 
+pub fn connection_draft_to_spec(String, String, @app.ConnectionDraft) -> @product.ConnectionSpec
+
 pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
+
+pub fn create_draft_to_spec(String, String, @app.CreateProductDraft) -> Result[@product.CreateProductDocSpec, String]
 
 pub let custom_file_preset : String
 
@@ -129,6 +144,8 @@ pub fn default_gate_policy_text() -> String
 pub let default_gate_specs : ReadOnlyArray[GateSpec]
 
 pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter]
+
+pub let default_max_extension_loads : Int32
 
 pub let default_max_fixture_bytes : Int64
 
@@ -162,6 +179,8 @@ pub fn dictionary_term_matches(@app.WireDictionaryConcept, DictionaryText) -> Bo
 
 pub fn diff_checkout_manifests(Map[String, String], Map[String, String], origin? : ManifestOrigin, status? : ManifestScanStatus) -> CheckoutManifestDiff
 
+pub fn direct_active_children_of(@app.ProductsReport, String, String) -> ReadOnlyArray[@app.ChildTargetSnapshot]
+
 pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDiscoveryStrategies, DiscoveryPlan) -> Inquiry[(ReadOnlyArray[DomainBundleSource], ReadOnlyArray[@app.SourceProblem])]
 
 pub fn drift_state_to_wire(@intent.DriftState) -> @app.WireDriftState
@@ -169,6 +188,10 @@ pub fn drift_state_to_wire(@intent.DriftState) -> @app.WireDriftState
 pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @app.AgentMutationPolicyDto?, @app.AgentMutationPolicyDto?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 
 pub fn encode_frame(Bytes, FrameByteLimit) -> Bytes raise WorkerFrameError
+
+pub fn encode_trash_manifest(TrashManifest) -> String
+
+pub fn ensure_gitignore_ignores_trash(String) -> String
 
 pub fn evaluate_ready_exit_gate(WorkspaceWorkflow, work_item~ : @rdf.Iri, facts~ : ArrayView[@workflows.ArtifactFact], time~ : @okf.Instant) -> ReadyGateCheck
 
@@ -212,6 +235,8 @@ pub fn fold_runs(RunsBase, RunCandidates, ArrayView[RunFact], GitHubReport, now~
 
 pub fn format_plan_merge_problems(@packs.RulePlan) -> Array[String]
 
+pub fn format_product_authoring_error(@product.ProductAuthoringError) -> String
+
 pub fn format_utc_timestamp(@app.UnixMillis) -> String
 
 pub fn git_create_worktree(FolderPath, String, String, start_point? : String?) -> Inquiry[LifecycleOutcome]
@@ -221,6 +246,8 @@ pub fn git_delete_worktree(FolderPath, FolderPath, force? : Bool) -> Inquiry[Lif
 pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
 
 pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
+
+pub fn gitignore_ignores_trash(String) -> Bool
 
 pub fn grade_to_wire(@scoring.Grade) -> @app.WireGrade
 
@@ -258,9 +285,13 @@ pub fn is_skipped_folder(String) -> Bool
 
 pub fn is_term_audit_rule(@okf.RuleName) -> Bool
 
+pub fn is_valid_trash_ulid(String) -> Bool
+
 pub fn is_workspace_mount_key(String) -> Bool
 
 pub fn isolated_git_settings() -> ReadOnlyArray[GitSetting]
+
+pub fn join_bundle_and_doc_rel(String, String) -> Result[AuthoringRelPath, String]
 
 pub let jsonl_attributes_line : String
 
@@ -282,11 +313,15 @@ pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 
 pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
+pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
+
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
 
 pub fn load_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[LoadedDictionary]
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
+
+pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn local_dictionary_file(FolderPath, DictionaryFilePath) -> FolderPath
 
@@ -308,6 +343,10 @@ pub let max_frame_byte_limit : Int32
 
 pub let max_pool_size : Int32
 
+pub let max_product_authoring_file_bytes : Int32
+
+pub let max_product_trash_manifest_bytes : Int32
+
 pub let max_workflow_pack_files : Int32
 
 pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : String, alt_labels? : ReadOnlyArray[String]) -> String raise DictionaryConceptError
@@ -323,6 +362,8 @@ pub fn mount_refusal_summary(@app.MountRefusalReason) -> String
 pub fn nearest_project(ArrayView[@app.Project], FolderPath) -> @app.Project?
 
 pub fn needs_rehash(CachedFileHash?, FileStamp, force_rehash~ : Bool) -> Bool
+
+pub fn normalize_product_bundle_doc_path(String) -> Result[String, String]
 
 pub fn not_applied_reason_to_wire(@packs.NotAppliedReason) -> @app.WireNotAppliedReason
 
@@ -340,11 +381,15 @@ pub fn pack_rego_rule_context(target~ : @app.AgentActionTargetDto, target_rel_pa
 
 pub fn pack_resolve_findings_context(target~ : @app.AgentActionTargetDto, target_rel_path~ : AuthoringRelPath, prompt~ : String, finding~ : ResolvedFindingContext, full_document~ : String, ears_guidance? : String, extra_sections? : ArrayView[ContextSection], budget_bytes? : Int32, include_proposal_schema? : Bool) -> PackedAuthoringContext raise ContextPackError
 
+pub fn pack_test_extension_uses(ArrayView[PolicyFileInput], @packs.LayerOrigin) -> Array[@packs.ExtensionUse]
+
 pub fn packet_artifact_facts(@app.WireIntentItem, subject_iri~ : (String) -> @rdf.Iri, observed~ : @okf.Instant) -> Array[PacketArtifactFact]
 
 pub fn packet_tracked_kinds() -> Array[@workflows.ArtifactKind]
 
 pub fn parse_active_login(String) -> GitHubLogin? raise GhOutputError
+
+pub fn parse_and_validate_trash_manifest(String) -> Result[TrashManifest, String]
 
 pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> CommittedProjectKbConfig
 
@@ -355,6 +400,10 @@ pub fn parse_merged_pull_requests(String) -> ReadOnlyArray[MergedPullRequest] ra
 pub fn parse_offset_datetime(String) -> @app.UnixMillis raise TimestampError
 
 pub fn parse_open_pull_requests(String) -> ReadOnlyArray[OpenPullRequest] raise GhOutputError
+
+pub fn parse_product_authoring_rel_path(String) -> Result[AuthoringRelPath, String]
+
+pub fn parse_product_bundle_dir(String) -> Result[String, String]
 
 pub fn parse_workflow_settings(String, origin? : String) -> (WorkflowSettings, Array[String])
 
@@ -368,15 +417,23 @@ pub fn planned_write_kind_to_wire(@intent.PlannedWriteKind) -> @app.WirePlannedW
 
 pub fn planned_write_to_wire(@intent.PlannedFileWrite) -> @app.WirePlannedFileWrite
 
+pub fn preview_product_draft_against_loaded(LoadedWorkspaceProducts, @app.ProductSaveMode) -> @app.ProductDraftPreview
+
 pub fn priority_for_op(WorkerOp, is_document_scorecard? : Bool) -> CallPriority
 
 pub fn problems_of(workspace~ : @app.WorkspaceId, inputs~ : ProblemInputs) -> @app.WorkspaceProblems
+
+pub fn product_lifecycle_text(@app.ProductLifecycle) -> String
+
+pub let product_trash_manifest_version : Int32
 
 pub fn project_extension_step(@packs.ExtensionDeclaration, has_host~ : Bool, permit~ : ProjectExtensions, project_file~ : String?) -> ProjectExtensionStep
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
 
-pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)], problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
+pub fn project_loaded_workspace_products(@app.WorkspaceId, LoadedWorkspaceProducts, raw_fingerprints? : Map[(@okf.BundleLabel, String), String], trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], extra_problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
+
+pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
 
 pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 
@@ -396,9 +453,15 @@ pub fn rego_gate_input_of(@app.WireIntentItem, @scoring.Scorecard, WorkspaceWork
 
 pub fn rejoin_real_path(FolderPath, ArrayView[String]) -> FolderPath
 
+pub fn requirements_draft_to_paths(String, String, ReadOnlyArray[@app.RequirementDraft]) -> Result[ReadOnlyArray[String], String]
+
 pub fn resolve_agent_sessions_dir(AgentsConfigResult, InstanceFolder) -> FolderPath
 
+pub fn resolve_bundle_file_ref(String, String, String) -> Result[(String, AuthoringRelPath), String]
+
 pub fn resolve_config_files(FolderPath?, HostEnv) -> Inquiry[ConfigFilesResolution]
+
+pub fn resolve_create_bundle_target(LoadedWorkspaceProducts, @app.CreateProductDraft) -> CreateBundleResolution
 
 pub fn resolve_finding_ref_in_scorecard(@app.ScorecardReply, String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32) -> ResolvedFindingContext?
 
@@ -464,9 +527,13 @@ pub fn sync_link_to_wire(@intent.SyncLink) -> @app.WireSyncLink
 
 pub let system_configuration_label : String
 
+pub fn trash_entries_to_wire(TrashManifest) -> ReadOnlyArray[@app.TrashedProductEntry]
+
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
 
 pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
+
+pub fn update_patch_to_spec(String, String, @app.UpdateProductPatch) -> Result[@product.ProductDocPatch, String]
 
 pub fn upsert_ui_dictionary_toml(String, @app.PartialDictionaryDisplayConfig) -> String
 
@@ -489,6 +556,8 @@ pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ :
 pub fn verify_hello_ack(ProtocolVersion, String, WorkerReplyEnvelope) -> Unit raise WorkerHandshakeError
 
 pub fn verify_rego_rule_overlay(PolicyFileInput, limits? : RulePlanLimits, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
+
+pub fn versioning_strategy_text(@app.VersioningStrategy) -> String
 
 pub fn wire_gate_policy_of(Result[WorkspaceScorecards, String]) -> @app.WireGatePolicy
 
@@ -682,6 +751,7 @@ pub fn FileStampError::to_repr(Self) -> @debug.Repr
 pub(all) suberror FolderPathError {
   EmptyPath
   RelativePath(String)
+  DriveRelative(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -854,6 +924,21 @@ pub(all) suberror ToolNameError {
 pub fn ToolNameError::equal(Self, Self) -> Bool
 pub fn ToolNameError::not_equal(Self, Self) -> Bool
 pub fn ToolNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TrashManifestError {
+  InvalidJson(String)
+  InvalidVersion(String)
+  InvalidEntryId(String)
+  DuplicateEntryId(String)
+  InvalidField(String)
+  InvalidPath(String)
+  InvalidFingerprint(String)
+}
+pub fn TrashManifestError::equal(Self, Self) -> Bool
+pub fn TrashManifestError::message(Self) -> String
+pub fn TrashManifestError::not_equal(Self, Self) -> Bool
+pub fn TrashManifestError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror TreeRemovalError {
@@ -1428,6 +1513,14 @@ pub fn CookieName::not_equal(Self, Self) -> Bool
 pub fn CookieName::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CreateBundleResolution {
+  ExistingOkfBundle(bundle_label~ : String, document_path~ : String, existing_bundle_idx~ : Int32)
+  ExistingFolderBundle(bundle_label~ : String, document_path~ : String, existing_bundle_idx~ : Int32)
+  BootstrapNewBundle(bundle_label~ : String, document_path~ : String)
+  Refused(code~ : @app.ProductMutationRefusalCode, message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclaredRoot {
   name : @app.SourceName
   path : @app.TreePath
@@ -1834,6 +1927,7 @@ pub fn FolderPath::hash(Self) -> Int32
 pub fn FolderPath::hash_combine(Self, Hasher) -> Unit
 pub fn FolderPath::join_tree(Self, @app.TreePath) -> Self
 pub fn FolderPath::name(Self) -> String
+pub fn FolderPath::names(Self) -> ReadOnlyArray[String]
 pub fn FolderPath::not_equal(Self, Self) -> Bool
 pub fn FolderPath::parent(Self) -> Self?
 pub fn FolderPath::parent_name(Self) -> String?
@@ -1843,11 +1937,19 @@ pub fn FolderPath::same_folder(Self, Self) -> Bool
 pub fn FolderPath::separator(Self) -> String
 pub fn FolderPath::to_repr(Self) -> @debug.Repr
 pub fn FolderPath::to_string(Self) -> String
+pub fn FolderPath::volume(Self) -> FolderVolume
 
 pub(all) struct FolderPathDeriver {
 }
 pub fn FolderPathDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FolderPathDeriver
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FolderVolume {
+  Slash
+  Drive(Char)
+  Share(server~ : String, share~ : String)
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct FrameByteLimit {
@@ -2099,6 +2201,29 @@ pub(all) struct LoadedDictionary {
   replaced_by : Map[String, ReadOnlyArray[String]]
   local_files : ReadOnlyArray[LocalDictionaryFile]
   subjects : Map[String, Unit]
+}
+
+pub(all) struct LoadedProductBundleEntry {
+  source : DomainBundleSource
+  label : @okf.BundleLabel
+  stable_label : String
+  store_prefix : String
+  store_root : @okf.StoreDir
+  bundle : @okf.Bundle
+  files : ReadOnlyArray[(String, FolderPath, String)]
+}
+
+pub(all) struct LoadedWorkspaceProducts {
+  knowledge : @okf.Knowledge
+  bundles : ReadOnlyArray[LoadedProductBundleEntry]
+  label_map : Map[@okf.BundleLabel, String]
+  access_map : Map[@okf.BundleLabel, @app.SourceAccess]
+  file_paths : Map[(@okf.BundleLabel, String), FolderPath]
+  text_fingerprints : Map[(@okf.BundleLabel, String), String]
+  writable_bundles : ReadOnlyArray[String]
+  disabled_rules : ReadOnlyArray[@okf.RuleName]
+  severity_overrides : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  problems : ReadOnlyArray[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -2690,8 +2815,9 @@ pub struct RulePlanEvalOptions {
   classifier_limits : @packs.RegoClassifierLimits
   limits : RulePlanLimits
   clock : &@okf.Clock
+  test_extensions : @packs.ExtensionSource
 }
-pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock) -> Self
+pub fn RulePlanEvalOptions::RulePlanEvalOptions(lexicon? : @ears.Lexicon, precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], classifier_limits? : @packs.RegoClassifierLimits, limits? : RulePlanLimits, clock? : &@okf.Clock, test_extensions? : @packs.ExtensionSource) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RulePlanLimitField {
@@ -2699,6 +2825,7 @@ pub(all) enum RulePlanLimitField {
   MaxFixtureBytes
   MaxRegoTestSteps
   MaxReplyBytes
+  MaxExtensionLoads
 }
 pub fn RulePlanLimitField::equal(Self, Self) -> Bool
 pub fn RulePlanLimitField::not_equal(Self, Self) -> Bool
@@ -2708,9 +2835,10 @@ pub fn RulePlanLimitField::to_repr(Self) -> @debug.Repr
 pub struct RulePlanLimits {
   // private fields
 }
-pub fn RulePlanLimits::RulePlanLimits(max_fixture_files? : Int32, max_fixture_bytes? : Int64, max_rego_test_steps? : Int64, max_reply_bytes? : Int64) -> Self raise RulePlanLimitsError
+pub fn RulePlanLimits::RulePlanLimits(max_fixture_files? : Int32, max_fixture_bytes? : Int64, max_rego_test_steps? : Int64, max_reply_bytes? : Int64, max_extension_loads? : Int32) -> Self raise RulePlanLimitsError
 pub fn RulePlanLimits::default() -> Self
 pub fn RulePlanLimits::equal(Self, Self) -> Bool
+pub fn RulePlanLimits::max_extension_loads(Self) -> Int32
 pub fn RulePlanLimits::max_fixture_bytes(Self) -> Int64
 pub fn RulePlanLimits::max_fixture_files(Self) -> Int32
 pub fn RulePlanLimits::max_rego_test_steps(Self) -> Int64
@@ -3111,6 +3239,42 @@ pub fn ToolOutput::not_equal(Self, Self) -> Bool
 pub fn ToolOutput::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct TrashEntryId {
+  // private fields
+}
+pub fn TrashEntryId::TrashEntryId(String) -> Self raise TrashManifestError
+pub fn TrashEntryId::as_str(Self) -> String
+pub fn TrashEntryId::equal(Self, Self) -> Bool
+pub fn TrashEntryId::not_equal(Self, Self) -> Bool
+pub fn TrashEntryId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrashEntryManifestRecord {
+  id : String
+  kind : @app.ProductResourceKind
+  title : String
+  bundle_label : String
+  document_path : String
+  was_archived : Bool
+  trashed_at : String
+  files : ReadOnlyArray[TrashFileManifestRecord]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrashFileManifestRecord {
+  original_path : String
+  payload_path : String
+  fingerprint : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrashManifest {
+  version : Int32
+  entries : ReadOnlyArray[TrashEntryManifestRecord]
+}
+pub fn TrashManifest::empty() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TreeRemains {
   NoLink
   WithLink
@@ -3280,6 +3444,7 @@ pub(all) enum WorkerOp {
   ReadRulePlan
   ListWorkspaceKnowledge
   ListProducts
+  PreviewProductDraft
   ListWorkspaceProblems
 }
 pub fn WorkerOp::equal(Self, Self) -> Bool

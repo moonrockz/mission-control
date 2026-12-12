@@ -53,7 +53,7 @@ async test "version prints the contract version" {
 async test "help is the default and lists the nouns" {
   let outcome = @command.execute([], host())
   assert_eq(stdout(outcome), [
-    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List and manage runs and live workflow runs of a project\n  product            List declared products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
+    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List and manage runs and live workflow runs of a project\n  product            List, author, archive, and manage products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
   ])
 }
 
@@ -188,11 +188,13 @@ async test "--help after a command prints its usage" {
 }
 
 ///|
-async test "only the kb commands stop on Windows" {
+async test "the kb commands run on Windows" {
   let windows = { ..host(), platform: Some(Windows), working_dir: "C:\\w", }
   let outcome = @command.execute(["kb", "validate"], windows)
-  assert_eq(outcome.exit.to_int(), 1)
-  assert_true(stderr(outcome)[0].contains("does not support Windows yet"))
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_eq(stderr(outcome), [
+    "mission-control: no OKF bundle is at or above 'C:\\w'",
+  ])
   assert_eq(@command.execute(["version"], windows).exit.to_int(), 0)
   assert_eq(@command.execute(["config", "show"], windows).exit.to_int(), 0)
 }

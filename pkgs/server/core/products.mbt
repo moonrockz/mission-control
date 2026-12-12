@@ -62,11 +62,15 @@ fn extract_custom_attributes(
       Scalar(text) => {
         let trimmed = text.trim().to_owned()
         if !trimmed.is_empty() {
-          out.push({ key, value: trimmed, })
+          out.push({ key, value: trimmed, is_scalar: true, })
         }
       }
       Seq(_) | Mapping(_) =>
-        out.push({ key, value: okf_value_to_canonical_json(value).stringify(), })
+        out.push({
+          key,
+          value: okf_value_to_canonical_json(value).stringify(),
+          is_scalar: false,
+        })
     }
   }
   out.sort_by(@app.ResourceAttribute::compare)
@@ -137,6 +141,7 @@ fn charter_status_of_resolved(
         source: InlineSection,
         title: ch.title,
         body: ch.body,
+        preamble: ch.preamble,
         why_it_exists: ch.why_it_exists,
         who_it_serves: ch.who_it_serves,
         what_it_does_not_do: ch.what_it_does_not_do,
@@ -149,6 +154,7 @@ fn charter_status_of_resolved(
         ),
         title: charter.title,
         body: charter.body,
+        preamble: charter.preamble,
         why_it_exists: charter.why_it_exists,
         who_it_serves: charter.who_it_serves,
         what_it_does_not_do: charter.what_it_does_not_do,
@@ -191,11 +197,16 @@ fn connections_of(
     let wire : @app.ResourceConnection = match
       @product.resolve_path_ref(knowledge, bundle, doc, conn.target) {
       Some((tb, td)) => {
-        let target_kind : @app.ConnectionTargetKind = match
-          @product.doc_type(td) {
-          Some(Product | ProductSuite) => Product
-          Some(Component) => Component
-          _ => Unresolved
+        let target_kind : @app.ConnectionTargetKind = if @product.is_archived(
+            td,
+          ) {
+          Unresolved
+        } else {
+          match @product.doc_type(td) {
+            Some(Product | ProductSuite) => Product
+            Some(Component) => Component
+            _ => Unresolved
+          }
         }
         {
           target_title: td.display_title(),
@@ -205,6 +216,7 @@ fn connections_of(
           relation: conn.relation,
           protocol: conn.protocol,
           description: conn.description,
+          from_depends_on: conn.from_depends_on,
         }
       }
       None =>
@@ -216,6 +228,7 @@ fn connections_of(
           relation: conn.relation,
           protocol: conn.protocol,
           description: conn.description,
+          from_depends_on: conn.from_depends_on,
         }
     }
     if !out.contains(wire) {
@@ -273,6 +286,11 @@ pub fn project_products_from_knowledge(
   disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
   severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
   problems~ : ReadOnlyArray[String] = [],
+  fingerprint_of~ : (@okf.BundleLabel, @okf.BundlePath) -> String? = (_, _) => {
+    None
+  },
+  trashed_items~ : ReadOnlyArray[@app.TrashedProductEntry] = [],
+  writable_bundles~ : ReadOnlyArray[String] = [],
 ) -> @app.WorkspaceProducts {
   // 1. Validate with `ProductProfile` rules and apply workspace PolicyLayer
   //    disabled rules and severity overrides.
@@ -313,17 +331,33 @@ pub fn project_products_from_knowledge(
   }
   wire_findings.sort_by(compare_product_findings)
 
-  // 2. Index products/suites, components, and requirements documents.
+  // 2. Index active and archived products/suites, components, and requirements
+  //    documents.
   let product_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([])
+  let archived_product_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([],
+  )
   let component_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([])
+  let archived_component_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([],
+  )
   let req_docs : Array[(@okf.Bundle, @okf.Document)] = []
   for pair in knowledge.concepts() {
     let (bundle, doc) = pair
     let key = @okf.DocKey::of(bundle, doc)
+    let archived = @product.is_archived(doc)
     match @product.doc_type(doc) {
-      Some(Product | ProductSuite) => product_docs[key] = (bundle, doc)
-      Some(Component) => component_docs[key] = (bundle, doc)
-      Some(Requirements) => req_docs.push((bundle, doc))
+      Some(Product | ProductSuite) =>
+        if archived {
+          archived_product_docs[key] = (bundle, doc)
+        } else {
+          product_docs[key] = (bundle, doc)
+        }
+      Some(Component) =>
+        if archived {
+          archived_component_docs[key] = (bundle, doc)
+        } else {
+          component_docs[key] = (bundle, doc)
+        }
+      Some(Requirements) => if !archived { req_docs.push((bundle, doc)) }
       _ => ()
     }
   }
@@ -433,8 +467,8 @@ pub fn project_products_from_knowledge(
     let explicit_suite : @okf.DocKey? = match meta.text("suite") {
       Some(raw) if raw.trim().length() > 0 =>
         match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
-          Some((tb, td)) if @product.doc_type(td)
-            is Some(Product | ProductSuite) => {
+          Some((tb, td)) if !@product.is_archived(td) &&
+            @product.doc_type(td) is Some(Product | ProductSuite) => {
             let sk = @okf.DocKey::of(tb, td)
             if sk != key {
               Some(sk)
@@ -458,8 +492,8 @@ pub fn project_products_from_knowledge(
       Some(val) =>
         for raw in val.as_texts() {
           match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
-            Some((tb, td)) if @product.doc_type(td)
-              is Some(Product | ProductSuite) => {
+            Some((tb, td)) if !@product.is_archived(td) &&
+              @product.doc_type(td) is Some(Product | ProductSuite) => {
               let mk = @okf.DocKey::of(tb, td)
               if mk != key {
                 add_member(key, mk)
@@ -524,6 +558,7 @@ pub fn project_products_from_knowledge(
       bundle_label: bl,
       document_path: dp,
       access: access_of(bundle.label()),
+      document_fingerprint: fingerprint_of(bundle.label(), doc.path()),
       kind: clean_meta_opt(doc, "kind"),
       version: clean_meta_opt(doc, "version"),
       versioning_strategy: clean_meta_opt(doc, "versioning_strategy").bind(
@@ -591,6 +626,7 @@ pub fn project_products_from_knowledge(
       bundle_label: bl,
       document_path: dp,
       access: access_of(bundle.label()),
+      document_fingerprint: fingerprint_of(bundle.label(), doc.path()),
       version: clean_meta_opt(doc, "version"),
       versioning_strategy: clean_meta_opt(doc, "versioning_strategy").bind(
         @app.VersioningStrategy::of_text,
@@ -612,13 +648,156 @@ pub fn project_products_from_knowledge(
     })
   }
   products.sort_by(@app.DeclaredProduct::compare)
+
+  // 7. Project archived products/suites and archived components.
+  let project_archived = (
+    bundle : @okf.Bundle,
+    doc : @okf.Document,
+    kind : @app.ProductResourceKind,
+  ) => {
+    let bl = stable_label_of(bundle.label())
+    let dp = doc.path().to_string()
+    let resolved_ch = @product.resolve_charter(knowledge, bundle, doc)
+    let explicit_reqs : Array[@app.ProductRequirementDoc] = []
+    match doc.metadata().get("requirements") {
+      Some(val) =>
+        for raw in val.as_texts() {
+          match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
+            Some((tb, td)) => {
+              let req = requirement_doc_of(stable_label_of(tb.label()), td)
+              if !explicit_reqs.contains(req) {
+                explicit_reqs.push(req)
+              }
+            }
+            None => ()
+          }
+        }
+      None => ()
+    }
+    explicit_reqs.sort_by(@app.ProductRequirementDoc::compare)
+    let suite_ref : @app.ProductRef? = match clean_meta_opt(doc, "suite") {
+      Some(raw) =>
+        match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
+          Some((tb, td)) =>
+            Some({
+              title: td.display_title(),
+              bundle_label: stable_label_of(tb.label()),
+              document_path: td.path().to_string(),
+            })
+          None => None
+        }
+      None => None
+    }
+    let members : Array[@app.ProductRef] = []
+    match doc.metadata().get("products") {
+      Some(val) =>
+        for raw in val.as_texts() {
+          match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
+            Some((tb, td)) => {
+              let r : @app.ProductRef = {
+                title: td.display_title(),
+                bundle_label: stable_label_of(tb.label()),
+                document_path: td.path().to_string(),
+              }
+              if !members.contains(r) {
+                members.push(r)
+              }
+            }
+            None => ()
+          }
+        }
+      None => ()
+    }
+    members.sort_by(@app.ProductRef::compare)
+    let fp = fingerprint_of(bundle.label(), doc.path()).unwrap_or("")
+    @app.ArchivedProductResource::{
+      kind,
+      title: doc.display_title(),
+      description: doc.metadata().description().unwrap_or(""),
+      bundle_label: bl,
+      document_path: dp,
+      access: access_of(bundle.label()),
+      document_fingerprint: fp,
+      version: clean_meta_opt(doc, "version"),
+      versioning_strategy: clean_meta_opt(doc, "versioning_strategy").bind(
+        @app.VersioningStrategy::of_text,
+      ),
+      lifecycle: clean_meta_opt(doc, "lifecycle").bind(
+        @app.ProductLifecycle::of_text,
+      ),
+      owner: clean_meta_opt(doc, "owner"),
+      component_kind: match kind {
+        Component => clean_meta_opt(doc, "kind")
+        Product | Suite => None
+      },
+      archived_at: clean_meta_opt(doc, "archived_at"),
+      archived_note: clean_meta_opt(doc, "archived_note"),
+      suite: suite_ref,
+      member_products: ReadOnlyArray::from_array(members),
+      attributes: extract_custom_attributes(doc),
+      charter: charter_status_of_resolved(resolved_ch, stable_label_of),
+      requirements: ReadOnlyArray::from_array(explicit_reqs),
+      connections: connections_of(knowledge, bundle, doc, stable_label_of),
+    }
+  }
+  let archived_products : Array[@app.ArchivedProductResource] = []
+  for entry in archived_product_docs {
+    let (_, (bundle, doc)) = entry
+    let kind : @app.ProductResourceKind = match @product.doc_type(doc) {
+      Some(ProductSuite) => Suite
+      _ => Product
+    }
+    archived_products.push(project_archived(bundle, doc, kind))
+  }
+  archived_products.sort_by(@app.ArchivedProductResource::compare)
+  let archived_components : Array[@app.ArchivedProductResource] = []
+  for entry in archived_component_docs {
+    let (_, (bundle, doc)) = entry
+    archived_components.push(project_archived(bundle, doc, Component))
+  }
+  archived_components.sort_by(@app.ArchivedProductResource::compare)
+
   Available({
     workspace: workspace_id,
     products: ReadOnlyArray::from_array(products),
     standalone_components: ReadOnlyArray::from_array(standalone_components),
+    archived_products: ReadOnlyArray::from_array(archived_products),
+    archived_components: ReadOnlyArray::from_array(archived_components),
+    trashed_items,
+    writable_bundles,
     findings: ReadOnlyArray::from_array(wire_findings),
     problems,
   })
+}
+
+///|
+/// One loaded workspace or mounted OKF bundle with its physical file paths and
+/// store-root metadata.
+pub(all) struct LoadedProductBundleEntry {
+  source : DomainBundleSource
+  label : @okf.BundleLabel
+  stable_label : String
+  store_prefix : String
+  store_root : @okf.StoreDir
+  bundle : @okf.Bundle
+  files : ReadOnlyArray[(String, FolderPath, String)]
+}
+
+///|
+/// Loaded workspace product bundles, physical document paths (for raw-byte
+/// fingerprinting before lossy UTF-8 decode), writable local bundle labels, and
+/// merged policy overrides.
+pub(all) struct LoadedWorkspaceProducts {
+  knowledge : @okf.Knowledge
+  bundles : ReadOnlyArray[LoadedProductBundleEntry]
+  label_map : Map[@okf.BundleLabel, String]
+  access_map : Map[@okf.BundleLabel, @app.SourceAccess]
+  file_paths : Map[(@okf.BundleLabel, String), FolderPath]
+  text_fingerprints : Map[(@okf.BundleLabel, String), String]
+  writable_bundles : ReadOnlyArray[String]
+  disabled_rules : ReadOnlyArray[@okf.RuleName]
+  severity_overrides : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  problems : ReadOnlyArray[String]
 }
 
 ///|
@@ -642,17 +821,14 @@ fn read_committed_kb_files(
 }
 
 ///|
-/// Pure `Inquiry` loading all available OKF bundles of a workspace (reusing the
-/// bounded loader of `knowledge.mbt` with symlink confinement) and projecting
-/// declared products, product suites, components, charters, requirements,
-/// connections, and `PolicyLayer`-filtered `ProductProfile` findings.
-pub fn inspect_workspace_products(
-  workspace_id : @app.WorkspaceId,
+/// Pure `Inquiry` loading all available OKF bundles of a workspace with
+/// physical paths and merged `PolicyLayer` settings.
+pub fn load_workspace_product_bundles(
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
   disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
   severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
-) -> Inquiry[@app.WorkspaceProducts] {
+) -> Inquiry[LoadedWorkspaceProducts] {
   RealPath(workspace_root, root_ans => {
     let problems : Array[String] = []
     let real_root_opt : FolderPath? = match root_ans {
@@ -706,30 +882,137 @@ pub fn inspect_workspace_products(
             merged_severities.push(pair)
           }
           let okf_bundles : Array[@okf.Bundle] = []
+          let entries : Array[LoadedProductBundleEntry] = []
           let label_map : Map[@okf.BundleLabel, String] = Map([])
           let access_map : Map[@okf.BundleLabel, @app.SourceAccess] = Map([])
+          let file_paths : Map[(@okf.BundleLabel, String), FolderPath] = Map([])
+          let text_fingerprints : Map[(@okf.BundleLabel, String), String] = Map([],
+          )
+          let writable : Array[String] = []
           for item in loaded {
             if item.bundle is Some(b) {
+              let stable_label = stable_bundle_label_of(item.source, sources)
               okf_bundles.push(b)
-              label_map[item.label] = stable_bundle_label_of(
-                item.source,
-                sources,
-              )
+              label_map[item.label] = stable_label
               access_map[item.label] = item.source.access
+              entries.push({
+                source: item.source,
+                label: item.label,
+                stable_label,
+                store_prefix: item.store_prefix,
+                store_root: item.store_root,
+                bundle: b,
+                files: item.files,
+              })
+              if item.source.container is Workspace &&
+                item.source.access is ReadWrite &&
+                item.source.status is Available {
+                if !writable.contains(stable_label) {
+                  writable.push(stable_label)
+                }
+              }
+              for f in item.files {
+                let (doc_path, real_fp, text) = f
+                file_paths[(item.label, doc_path)] = real_fp
+                text_fingerprints[(item.label, doc_path)] = raw_byte_fingerprint(
+                  @utf8.encode(text),
+                )
+              }
             }
           }
-          let knowledge = @okf.Knowledge(okf_bundles)
-          project_products_from_knowledge(
-            workspace_id,
-            knowledge,
-            lbl => label_map.get(lbl).unwrap_or(lbl.to_string()),
-            lbl => access_map.get(lbl).unwrap_or(ReadOnly),
-            disabled_rules=ReadOnlyArray::from_array(merged_disabled),
-            severity_overrides=ReadOnlyArray::from_array(merged_severities),
-            problems=ReadOnlyArray::from_array(problems),
-          )
+          writable.sort_by(code_point_compare)
+          {
+            knowledge: @okf.Knowledge(okf_bundles),
+            bundles: ReadOnlyArray::from_array(entries),
+            label_map,
+            access_map,
+            file_paths,
+            text_fingerprints,
+            writable_bundles: ReadOnlyArray::from_array(writable),
+            disabled_rules: ReadOnlyArray::from_array(merged_disabled),
+            severity_overrides: ReadOnlyArray::from_array(merged_severities),
+            problems: ReadOnlyArray::from_array(problems),
+          }
         })
       })
     })
   })
+}
+
+///|
+/// Dedicated loader for hub product write and lifecycle handlers (design
+/// `SRV-AUTH-1`), avoiding direct calls to `inspect_workspace_products(`
+/// outside the `AnalysisExecutor` boundary.
+pub fn load_local_writable_product_bundles(
+  workspace_root : FolderPath,
+  sources : DomainWorkspaceSources,
+  disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
+  severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
+) -> Inquiry[LoadedWorkspaceProducts] {
+  load_workspace_product_bundles(
+    workspace_root,
+    sources,
+    disabled_rules~,
+    severity_overrides~,
+  )
+}
+
+///|
+/// Projects a `WorkspaceProducts` reply from `LoadedWorkspaceProducts`,
+/// preferring shell-computed raw-byte `raw_fingerprints` over decoded text
+/// fingerprints and merging shell-validated `trashed_items` and `extra_problems`.
+pub fn project_loaded_workspace_products(
+  workspace_id : @app.WorkspaceId,
+  loaded : LoadedWorkspaceProducts,
+  raw_fingerprints~ : Map[(@okf.BundleLabel, String), String] = Map([]),
+  trashed_items~ : ReadOnlyArray[@app.TrashedProductEntry] = [],
+  extra_problems~ : ReadOnlyArray[String] = [],
+) -> @app.WorkspaceProducts {
+  let all_problems : Array[String] = []
+  for p in loaded.problems {
+    all_problems.push(p)
+  }
+  for p in extra_problems {
+    if !all_problems.contains(p) {
+      all_problems.push(p)
+    }
+  }
+  project_products_from_knowledge(
+    workspace_id,
+    loaded.knowledge,
+    lbl => loaded.label_map.get(lbl).unwrap_or(lbl.to_string()),
+    lbl => loaded.access_map.get(lbl).unwrap_or(ReadOnly),
+    disabled_rules=loaded.disabled_rules,
+    severity_overrides=loaded.severity_overrides,
+    problems=ReadOnlyArray::from_array(all_problems),
+    fingerprint_of=(lbl, doc_path) => {
+      let key = (lbl, doc_path.to_string())
+      match raw_fingerprints.get(key) {
+        Some(fp) => Some(fp)
+        None => loaded.text_fingerprints.get(key)
+      }
+    },
+    trashed_items~,
+    writable_bundles=loaded.writable_bundles,
+  )
+}
+
+///|
+/// Pure `Inquiry` loading all available OKF bundles of a workspace (reusing the
+/// bounded loader of `knowledge.mbt` with symlink confinement) and projecting
+/// declared products, product suites, components, charters, requirements,
+/// connections, and `PolicyLayer`-filtered `ProductProfile` findings.
+pub fn inspect_workspace_products(
+  workspace_id : @app.WorkspaceId,
+  workspace_root : FolderPath,
+  sources : DomainWorkspaceSources,
+  disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
+  severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
+) -> Inquiry[@app.WorkspaceProducts] {
+  load_workspace_product_bundles(
+    workspace_root,
+    sources,
+    disabled_rules~,
+    severity_overrides~,
+  ).map(loaded => project_loaded_workspace_products(workspace_id, loaded))
 }

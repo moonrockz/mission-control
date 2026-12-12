@@ -37,6 +37,8 @@ pub fn set_raw_keys(String, ArrayView[(@okf.FieldKey, RawYaml?)]) -> EditResult 
 
 pub fn target_index(@okf.Bundle, @okf.BundlePath) -> @okf.BundlePath?
 
+pub fn upsert_section(String, SectionName, HeadingLevel, String) -> EditResult raise EditError
+
 pub fn yaml_scalar(String) -> String
 
 // Errors
@@ -48,6 +50,7 @@ pub(all) suberror EditError {
   InvalidValue(String)
   LineBreak(field~ : String, text~ : String)
   BlankText(field~ : String, text~ : String)
+  InvalidHeadingLevel(Int32)
 }
 pub fn EditError::equal(Self, Self) -> Bool
 pub fn EditError::not_equal(Self, Self) -> Bool
@@ -92,6 +95,19 @@ pub fn FileChange::path(Self) -> @okf.StorePath
 pub fn FileChange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
+type HeadingLevel
+pub fn HeadingLevel::HeadingLevel(Int32) -> Self raise EditError
+pub fn HeadingLevel::equal(Self, Self) -> Bool
+pub fn HeadingLevel::hash(Self) -> Int32
+pub fn HeadingLevel::hash_combine(Self, Hasher) -> Unit
+pub fn HeadingLevel::hashes(Self) -> String
+pub fn HeadingLevel::not_equal(Self, Self) -> Bool
+pub fn HeadingLevel::output(Self, &Logger) -> Unit
+pub fn HeadingLevel::to_repr(Self) -> @debug.Repr
+pub fn HeadingLevel::value(Self) -> Int32
+pub impl Show for HeadingLevel
+
+#derive(Eq, Hash, @debug.Debug)
 type IndexEntryLine
 pub fn IndexEntryLine::IndexEntryLine(String, String, description? : String) -> Self raise EditError
 pub fn IndexEntryLine::equal(Self, Self) -> Bool
@@ -121,6 +137,7 @@ pub fn RawYaml::equal(Self, Self) -> Bool
 pub fn RawYaml::hash(Self) -> Int32
 pub fn RawYaml::hash_combine(Self, Hasher) -> Unit
 pub fn RawYaml::list(ArrayView[String]) -> Self
+pub fn RawYaml::mapping_list(ArrayView[ArrayView[(@okf.FieldKey, String)]]) -> Self raise EditError
 pub fn RawYaml::not_equal(Self, Self) -> Bool
 pub fn RawYaml::output(Self, &Logger) -> Unit
 pub fn RawYaml::scalar(String) -> Self

@@ -1671,3 +1671,25 @@ test "skill text checks reject unknown options, reference/tree links, uppercase 
   let mb_failures = check_no_moonbit("Run Moon build and MOONX on x.MBTX.")
   assert_true(mb_failures.length() >= 3, msg=mb_failures.join("\n"))
 }
+
+///|
+test "mission-control consumer skill documents port status and port check commands" {
+  guard embedded_files()
+    .iter()
+    .find_first(entry => entry.0 == "skills/mission-control/SKILL.md")
+    is Some((_, content)) else {
+    fail("skills/mission-control/SKILL.md is missing from embedded_files()")
+  }
+  assert_true(
+    content.contains("mission-control-tools port help"),
+    msg="missing 'mission-control-tools port help' in mission-control/SKILL.md",
+  )
+  assert_true(
+    content.contains("mission-control-tools port status"),
+    msg="missing 'mission-control-tools port status' in mission-control/SKILL.md",
+  )
+  assert_true(
+    content.contains("mission-control-tools port check --source <path>"),
+    msg="missing 'mission-control-tools port check --source <path>' in mission-control/SKILL.md",
+  )
+}

@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/product-mutation/0.1.json",
+  "title": "product-mutation record, version 0.1",
+  "description": "Result of a product authoring or lifecycle mutation (`create`, `update`, `archive`, `restore`, `bin`, or `purge`). The object under the key \"product-mutation\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "project",
+    "workspace",
+    "action",
+    "written_files"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "action": {
+      "description": "The mutation verb that was applied.",
+      "type": "string",
+      "enum": [
+        "create",
+        "update",
+        "archive",
+        "restore",
+        "bin",
+        "purge"
+      ],
+      "x-since": "0.1.0"
+    },
+    "bundle_label": {
+      "description": "Optional stable bundle label of the affected resource.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "document_path": {
+      "description": "Optional bundle-rooted document path of the affected resource.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "trash_id": {
+      "description": "Optional recycle bin entry ULID created, restored, or purged.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "written_files": {
+      "description": "Workspace-relative file paths created, updated, restored, or moved.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}
