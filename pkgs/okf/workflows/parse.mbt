@@ -13,7 +13,7 @@ fn mapping(
   match node {
     Mapping(entries, _) => entries
     // An empty value reads as an empty mapping.
-    Scalar("", true, _) => []
+    Scalar("", true, None, _) => []
     _ => raise problem_at(node.line(), WrongShape(key~, expected="a mapping"))
   }
 }
@@ -22,7 +22,7 @@ fn mapping(
 fn sequence(node : Node, key : String) -> Array[Node] raise WorkflowPackError {
   match node {
     Seq(items, _) => items
-    Scalar("", true, _) => []
+    Scalar("", true, None, _) => []
     _ => raise problem_at(node.line(), WrongShape(key~, expected="a list"))
   }
 }
@@ -31,7 +31,7 @@ fn sequence(node : Node, key : String) -> Array[Node] raise WorkflowPackError {
 /// The text of a scalar, which can be blank.
 fn raw_text(node : Node, key : String) -> String raise WorkflowPackError {
   match node {
-    Scalar(t, _, _) => t
+    Scalar(t, _, _, _) => t
     _ => raise problem_at(node.line(), WrongShape(key~, expected="a text"))
   }
 }
@@ -48,8 +48,8 @@ fn text(node : Node, key : String) -> String raise WorkflowPackError {
 ///|
 fn boolean(node : Node, key : String) -> Bool raise WorkflowPackError {
   match node {
-    Scalar("true", true, _) => true
-    Scalar("false", true, _) => false
+    Scalar("true", true, None, _) => true
+    Scalar("false", true, None, _) => false
     _ =>
       raise problem_at(node.line(), WrongShape(key~, expected="true or false"))
   }
@@ -127,6 +127,22 @@ fn stage_id(node : Node, key : String) -> StageId raise WorkflowPackError {
 }
 
 ///|
+fn step_id(node : Node, key : String) -> StepId raise WorkflowPackError {
+  let t = raw_text(node, key)
+  StepId(t) catch {
+    _ => raise problem_at(node.line(), InvalidStep(t))
+  }
+}
+
+///|
+fn gate_id(node : Node, key : String) -> GateId raise WorkflowPackError {
+  let t = raw_text(node, key)
+  GateId(t) catch {
+    _ => raise problem_at(node.line(), InvalidGate(t))
+  }
+}
+
+///|
 fn artifact_kind(
   node : Node,
   key : String,
@@ -138,8 +154,60 @@ fn artifact_kind(
 }
 
 ///|
+fn role_value(node : Node, key : String) -> Role raise WorkflowPackError {
+  let t = raw_text(node, key)
+  Role(t) catch {
+    _ => raise problem_at(node.line(), InvalidRole(t))
+  }
+}
+
+///|
+let model_policy_keys : Array[String] = [
+  "default", "allow", "exclude", "different-family-from", "different-model-from",
+  "rego",
+]
+
+///|
+/// Validates an optional `model:` YAML mapping key set and preserves its
+/// canonical YAML mapping text for downstream model-policy evaluation.
+fn optional_model_policy(
+  entries : Array[(String, Int32, Node)],
+) -> String? raise WorkflowPackError {
+  match get(entries, "model") {
+    None => None
+    Some(node) => {
+      let model_entries = mapping(node, "model")
+      only_keys(model_entries, model_policy_keys)
+      Some(node_to_yaml(Mapping(model_entries, node.line())))
+    }
+  }
+}
+
+///|
+fn optional_roles(
+  entries : Array[(String, Int32, Node)],
+  key : String,
+) -> Array[Role] raise WorkflowPackError {
+  match get(entries, key) {
+    Some(node) => sequence(node, key).map(item => role_value(item, key))
+    None => []
+  }
+}
+
+///|
+fn optional_workflows(
+  entries : Array[(String, Int32, Node)],
+  key : String,
+) -> Array[WorkflowName] raise WorkflowPackError {
+  match get(entries, key) {
+    Some(node) => sequence(node, key).map(item => workflow_name(item, key))
+    None => []
+  }
+}
+
+///|
 fn floor_value(node : Node) -> ScoreFloor raise WorkflowPackError {
-  guard node is Scalar(t, true, line) else {
+  guard node is Scalar(t, true, None, line) else {
     raise problem_at(
       node.line(),
       WrongShape(key="value", expected="a whole number"),
@@ -257,21 +325,115 @@ fn entry_changes(raw : Array[RawEntry]) -> Array[EntryChange] {
 }
 
 ///|
-let stage_keys : Array[String] = [
-  "id", "label", "enabled", "overridable", "requires", "produces",
+let defined_step_keys : Array[String] = [
+  "id", "label", "description", "enabled", "overridable", "roles", "model",
+]
+
+///|
+let step_change_keys : Array[String] = [
+  "id", "label", "description", "enabled", "overridable", "roles", "remove-roles",
+  "model",
+]
+
+///|
+fn defined_step(
+  node : Node,
+  stage : StageId,
+) -> DefinedStep raise WorkflowPackError {
+  let entries = mapping(node, "steps")
+  only_keys(entries, defined_step_keys)
+  let id = step_id(require(entries, "id", node.line()), "id")
+  let label = optional_text(entries, "label")
+  let description = optional_text(entries, "description")
+  let enabled = optional_bool(entries, "enabled").unwrap_or(true)
+  let overridable = optional_bool(entries, "overridable").unwrap_or(false)
+  let roles = optional_roles(entries, "roles")
+  let model_policy_yaml = optional_model_policy(entries)
+  DefinedStep(
+    id,
+    label?,
+    description?,
+    enabled~,
+    overridable~,
+    roles~,
+    model_policy_yaml?,
+    stage~,
+  ) catch {
+    problem => raise problem_at(node.line(), problem)
+  }
+}
+
+///|
+fn stage_step_change(
+  node : Node,
+  stage : StageId,
+) -> StageStepChange raise WorkflowPackError {
+  let entries = mapping(node, "steps")
+  only_keys(entries, step_change_keys)
+  let id = step_id(require(entries, "id", node.line()), "id")
+  let label = optional_text(entries, "label")
+  let description = optional_text(entries, "description")
+  let enabled = optional_bool(entries, "enabled")
+  let overridable = optional_bool(entries, "overridable")
+  let roles = optional_roles(entries, "roles")
+  let remove_roles = optional_roles(entries, "remove-roles")
+  let model_policy_yaml = optional_model_policy(entries)
+  StageStepChange(
+    id,
+    label?,
+    description?,
+    enabled?,
+    overridable?,
+    roles~,
+    remove_roles~,
+    model_policy_yaml?,
+    stage~,
+  ) catch {
+    problem => raise problem_at(node.line(), problem)
+  }
+}
+
+///|
+let defined_stage_keys : Array[String] = [
+  "id", "label", "enabled", "overridable", "requires", "produces", "steps", "roles",
+  "workflows", "model",
+]
+
+///|
+let stage_change_keys : Array[String] = [
+  "id", "label", "enabled", "overridable", "requires", "produces", "steps", "roles",
+  "remove-roles", "workflows", "remove-workflows", "model",
 ]
 
 ///|
 fn defined_stage(node : Node) -> DefinedStage raise WorkflowPackError {
   let entries = mapping(node, "stages")
-  only_keys(entries, stage_keys)
+  only_keys(entries, defined_stage_keys)
   let id = stage_id(require(entries, "id", node.line()), "id")
   let requires = defined_entries(raw_entries(entries, id, Requires), id)
   let produces = defined_entries(raw_entries(entries, id, Produces), id)
   let label = optional_text(entries, "label")
   let enabled = optional_bool(entries, "enabled").unwrap_or(true)
   let overridable = optional_bool(entries, "overridable").unwrap_or(false)
-  DefinedStage(id, label?, enabled~, overridable~, requires~, produces~) catch {
+  let stage_steps = match get(entries, "steps") {
+    Some(n) => sequence(n, "steps").map(item => defined_step(item, id))
+    None => []
+  }
+  let roles = optional_roles(entries, "roles")
+  let nested_workflows = optional_workflows(entries, "workflows")
+  let model_policy_yaml = optional_model_policy(entries)
+  DefinedStage(
+    id,
+    label?,
+    enabled~,
+    overridable~,
+    requires~,
+    produces~,
+    stage_steps~,
+    roles~,
+    nested_workflows~,
+    model_policy_yaml?,
+  ) catch {
     problem => raise problem_at(node.line(), problem)
   }
 }
@@ -279,7 +441,7 @@ fn defined_stage(node : Node) -> DefinedStage raise WorkflowPackError {
 ///|
 fn stage_change(node : Node) -> StageChange raise WorkflowPackError {
   let entries = mapping(node, "stages")
-  only_keys(entries, stage_keys)
+  only_keys(entries, stage_change_keys)
   if entries.iter().find_first(e => e.0 == "label") is Some(entry) {
     raise problem_at(entry.1, NotInChangePack("label"))
   }
@@ -288,7 +450,28 @@ fn stage_change(node : Node) -> StageChange raise WorkflowPackError {
   let overridable = optional_bool(entries, "overridable")
   let requires = entry_changes(raw_entries(entries, id, Requires))
   let produces = entry_changes(raw_entries(entries, id, Produces))
-  StageChange(id, enabled?, overridable?, requires~, produces~) catch {
+  let stage_steps = match get(entries, "steps") {
+    Some(n) => sequence(n, "steps").map(item => stage_step_change(item, id))
+    None => []
+  }
+  let roles = optional_roles(entries, "roles")
+  let remove_roles = optional_roles(entries, "remove-roles")
+  let nested_workflows = optional_workflows(entries, "workflows")
+  let remove_workflows = optional_workflows(entries, "remove-workflows")
+  let model_policy_yaml = optional_model_policy(entries)
+  StageChange(
+    id,
+    enabled?,
+    overridable?,
+    requires~,
+    produces~,
+    stage_steps~,
+    roles~,
+    remove_roles~,
+    nested_workflows~,
+    remove_workflows~,
+    model_policy_yaml?,
+  ) catch {
     problem => raise problem_at(node.line(), problem)
   }
 }
@@ -296,10 +479,14 @@ fn stage_change(node : Node) -> StageChange raise WorkflowPackError {
 ///|
 fn stage_transition(node : Node) -> StageTransition raise WorkflowPackError {
   let entries = mapping(node, "transitions")
-  only_keys(entries, ["from", "to"])
+  only_keys(entries, ["from", "to", "gate"])
   let from = stage_id(require(entries, "from", node.line()), "from")
   let to = stage_id(require(entries, "to", node.line()), "to")
-  StageTransition(from~, to~) catch {
+  let gate = match get(entries, "gate") {
+    Some(n) => Some(gate_id(n, "gate"))
+    None => None
+  }
+  StageTransition(from~, to~, gate?) catch {
     problem => raise problem_at(node.line(), problem)
   }
 }
@@ -416,6 +603,7 @@ fn DefinitionLines::line_of(
   match problem {
     DuplicateStage(id) | UnreachableStage(id) | InitialStageOff(id) =>
       self.stage_line(id)
+    SelfNestedWorkflow(stage~, ..) => self.stage_line(stage)
     UnknownStage(id) => {
       for pair in self.transitions {
         if pair.0.from.to_string() == id || pair.0.to.to_string() == id {
@@ -448,7 +636,7 @@ fn DefinitionLines::line_of(
 ///|
 let pack_keys : Array[String] = [
   "workflow", "title", "description", "extends", "score-floor", "initial", "stages",
-  "transitions", "tests",
+  "transitions", "tests", "model",
 ]
 
 ///|
@@ -480,6 +668,7 @@ pub fn WorkflowPack::parse(
   )
   let title = optional_text(entries, "title")
   let description = optional_text(entries, "description")
+  let model_policy_yaml = optional_model_policy(entries)
   let tests_with_lines = match get(entries, "tests") {
     Some(node) => sequence(node, "tests").map(pack_test)
     None => []
@@ -521,6 +710,7 @@ pub fn WorkflowPack::parse(
         score_floor?,
         stages~,
         tests~,
+        model_policy_yaml?,
       ) catch {
         problem => raise problem_at(root.line(), problem)
       }
@@ -561,6 +751,7 @@ pub fn WorkflowPack::parse(
         stages~,
         transitions~,
         tests~,
+        model_policy_yaml?,
       ) catch {
         problem => raise problem_at(lines.line_of(problem), problem)
       }

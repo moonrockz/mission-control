@@ -27,10 +27,18 @@ delivery:Producer a rdfs:Class ;
     rdfs:comment "The actor who owes an artifact: a person, a team, an agent or CI."@en ;
     rdfs:label "Producer"@en .
 
+delivery:Role a rdfs:Class ;
+    rdfs:comment "A participant responsibility attached to a workflow stage or step, distinct from an artifact producer."@en ;
+    rdfs:label "Role"@en .
+
 delivery:Stage a rdfs:Class ;
     rdfs:comment "A place where a work item is. A stage maps to a state of an OKF register."@en ;
     rdfs:label "Stage"@en ;
     skos:altLabel "workflow node"@en, "workflow state"@en .
+
+delivery:Step a rdfs:Class ;
+    rdfs:comment "An ordered unit of work inside a stage of a workflow."@en ;
+    rdfs:label "Step"@en .
 
 delivery:Transition a rdfs:Class ;
     rdfs:comment "A permitted move of a work item from one stage to a different stage."@en ;
@@ -75,11 +83,28 @@ delivery:hasGate a rdf:Property ;
     rdfs:label "has gate"@en ;
     rdfs:range delivery:Gate .
 
+delivery:hasNestedWorkflow a rdf:Property ;
+    rdfs:comment "Gives a child workflow that runs inside a stage."@en ;
+    rdfs:domain delivery:Stage ;
+    rdfs:label "has nested workflow"@en ;
+    rdfs:range delivery:Workflow .
+
+delivery:hasRole a rdf:Property ;
+    rdfs:comment "Gives a participant role of a delivery:Stage or delivery:Step."@en ;
+    rdfs:label "has role"@en ;
+    rdfs:range delivery:Role .
+
 delivery:hasStage a rdf:Property ;
     rdfs:comment "Gives a stage of a workflow."@en ;
     rdfs:domain delivery:Workflow ;
     rdfs:label "has stage"@en ;
     rdfs:range delivery:Stage .
+
+delivery:hasStep a rdf:Property ;
+    rdfs:comment "Gives an ordered step inside a stage."@en ;
+    rdfs:domain delivery:Stage ;
+    rdfs:label "has step"@en ;
+    rdfs:range delivery:Step .
 
 delivery:hasTransition a rdf:Property ;
     rdfs:comment "Gives a transition of a workflow."@en ;

@@ -1098,12 +1098,17 @@ fn workflow_problem_severity(
   code : @app.WireWorkflowProblemCode,
 ) -> @app.WireFindingSeverity {
   match code {
-    NotUsable | PackInvalid => Error
+    NotUsable
+    | PackInvalid
+    | NestedWorkflowUnknown
+    | NestedWorkflowCycle
+    | NestedWorkflowLimitExceeded => Error
     OverrideRefused
     | ChangeRefused
     | ChangeNotApplied
     | NameConflict
-    | PolicyNotApplied => Warning
+    | PolicyNotApplied
+    | Unknown(_) => Warning
   }
 }
 

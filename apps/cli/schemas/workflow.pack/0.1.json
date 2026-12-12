@@ -1,0 +1,162 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.pack/0.1.json",
+  "title": "workflow.pack record, version 0.1",
+  "description": "One workflow pack emitted by workflow list (summary) or workflow show (detail). The object under the key \"workflow.pack\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "name",
+    "title",
+    "kind",
+    "layer",
+    "source",
+    "active",
+    "stage_count",
+    "nested_count"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The canonical workflow pack identifier.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "title": {
+      "description": "The display title of the workflow pack.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "description": {
+      "description": "Optional summary description of the workflow pack.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "kind": {
+      "description": "Whether the pack is a full workflow definition or a change pack.",
+      "type": "string",
+      "enum": [
+        "definition",
+        "change-pack"
+      ],
+      "x-since": "0.1.0"
+    },
+    "extends": {
+      "description": "The parent workflow name extended by a change pack.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "layer": {
+      "description": "The governance layer that supplies this pack.",
+      "type": "string",
+      "enum": [
+        "preset",
+        "policy-root",
+        "workspace"
+      ],
+      "x-since": "0.1.0"
+    },
+    "source": {
+      "description": "The origin of this workflow pack as a wrapper union.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "BuiltIn"
+          ],
+          "properties": {
+            "BuiltIn": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "PackFile"
+          ],
+          "properties": {
+            "PackFile": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "Setting"
+          ],
+          "properties": {
+            "Setting": {
+              "type": "object",
+              "required": [
+                "file",
+                "key"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    },
+    "active": {
+      "description": "True when this workflow pack is the active workflow for the workspace.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "stage_count": {
+      "description": "The number of stages declared by this pack.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "nested_count": {
+      "description": "The number of nested sub-workflow references declared across this pack's stages.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "score_floor": {
+      "description": "Optional minimum scorecard floor declared by this pack (present on detail records).",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "initial": {
+      "description": "Optional initial stage identifier declared by this pack (present on detail records).",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "stages": {
+      "description": "Stages declared by this pack, including contracts, steps (with optional label/enabled/overridable on change packs), roles, remove_roles, nested_workflows, and remove_workflows (present on detail records).",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "transitions": {
+      "description": "Transitions and optional exit gates declared by this pack (present on detail records).",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

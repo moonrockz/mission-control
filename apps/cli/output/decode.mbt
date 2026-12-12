@@ -1154,6 +1154,151 @@ fn decode_record(
     DeliveryRunType => DeliveryRun(f.delivery_run())
     DeliveryParkedRunType => DeliveryParkedRun(f.delivery_parked_run())
     ProductType => Product(f.product_record())
+    WorkflowPackType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let name = @app.WireWorkflowName::WireWorkflowName(f.text("name")) catch {
+        _ => raise f.fail("name", "is not a valid workflow name")
+      }
+      let title = f.text("title")
+      let description = f.text_opt("description")
+      let kind : @app.WirePackKind = match f.text("kind") {
+        "definition" => Definition
+        "change-pack" => ChangePack
+        other =>
+          raise f.fail("kind", "`\{other}` is not definition or change-pack")
+      }
+      let extends : @app.WireWorkflowName? = match f.text_opt("extends") {
+        Some(raw) =>
+          Some(
+            @app.WireWorkflowName::WireWorkflowName(raw) catch {
+              _ => raise f.fail("extends", "is not a valid workflow name")
+            },
+          )
+        None => None
+      }
+      let layer : @app.WireWorkflowLayer = match f.text("layer") {
+        "preset" => Preset
+        "policy-root" => PolicyRoot
+        "workspace" => Workspace
+        other =>
+          raise f.fail(
+            "layer",
+            "`\{other}` is not preset, policy-root or workspace",
+          )
+      }
+      let source : @app.WireWorkflowSource = match fields.get("source") {
+        Some(json) =>
+          @json.from_json(json) catch {
+            _ => raise f.fail("source", "is not a workflow source")
+          }
+        None => raise f.fail("source", "is missing")
+      }
+      let active = f.bool("active")
+      let shape : WorkflowPackShape = if fields.contains("stages") {
+        let score_floor : @app.WireScoreFloor? = match
+          fields.get("score_floor") {
+          Some(json) =>
+            Some(
+              @json.from_json(json) catch {
+                _ => raise f.fail("score_floor", "is not a valid score floor")
+              },
+            )
+          None => None
+        }
+        let initial : @app.WireStageId? = match fields.get("initial") {
+          Some(json) =>
+            Some(
+              @json.from_json(json) catch {
+                _ => raise f.fail("initial", "is not a valid stage id")
+              },
+            )
+          None => None
+        }
+        let stages : Array[@app.WirePackStage] = match fields.get("stages") {
+          Some(json) =>
+            @json.from_json(json) catch {
+              _ => raise f.fail("stages", "is not a list of pack stages")
+            }
+          None => []
+        }
+        let transitions : Array[@app.WireStageTransition] = match
+          fields.get("transitions") {
+          Some(json) =>
+            @json.from_json(json) catch {
+              _ => raise f.fail("transitions", "is not a list of transitions")
+            }
+          None => []
+        }
+        Detail(
+          score_floor~,
+          initial~,
+          stages=ReadOnlyArray::from_array(stages),
+          transitions=ReadOnlyArray::from_array(transitions),
+        )
+      } else {
+        Summary(
+          stage_count=f.count("stage_count"),
+          nested_count=f.count("nested_count"),
+        )
+      }
+      WorkflowPack({
+        workspace,
+        name,
+        title,
+        description,
+        kind,
+        extends,
+        layer,
+        source,
+        active,
+        shape,
+      })
+    }
+    WorkflowEffectiveType => {
+      let workspace = f.workspace_id("workspace", f.text("workspace"))
+      let workflow : @app.WireEffectiveWorkflow = @json.from_json(
+        Json::object(fields),
+      ) catch {
+        err => raise f.fail("workflow", err.to_string())
+      }
+      let applied : Array[@app.WireAppliedPack] = match fields.get("applied") {
+        Some(json) =>
+          @json.from_json(json) catch {
+            _ => raise f.fail("applied", "is not a list of applied packs")
+          }
+        None => raise f.fail("applied", "is missing")
+      }
+      WorkflowEffective({
+        workspace,
+        workflow,
+        applied: ReadOnlyArray::from_array(applied),
+      })
+    }
+    WorkflowFindingType => {
+      let source : @app.WireWorkflowSource? = match fields.get("source") {
+        Some(json) =>
+          Some(
+            @json.from_json(json) catch {
+              _ => raise f.fail("source", "is not a workflow source")
+            },
+          )
+        None => None
+      }
+      WorkflowFinding({
+        pack: f.text_opt("pack"),
+        stage: f.text_opt("stage"),
+        code: f.text("code"),
+        message: f.text("message"),
+        source,
+      })
+    }
+    WorkflowValidationType =>
+      WorkflowValidation({
+        workspace: f.workspace_id("workspace", f.text("workspace")),
+        packs_checked: f.count("packs_checked"),
+        findings: f.count("findings"),
+        valid: f.bool("valid"),
+      })
     DictionaryTermType =>
       DictionaryTerm({
         iri: f.text("iri"),

@@ -308,6 +308,9 @@ fn Machine::host(self : Machine) -> (@command.Host, Array[String]) {
     stdin: "",
     runs: None,
     products: None,
+    workflows_unavailable: None,
+    server_version: None,
+    server_workflow_version: None,
     now: 0L,
     args: [],
   })

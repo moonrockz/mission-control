@@ -176,8 +176,9 @@ test "the help lists each noun and each command without a noun" {
     }
   }
   assert_eq(listed, [
-    "kb", "config", "project", "workspace", "run", "product", "dictionary", "agent",
-    "web", "token", "desktop", "status", "stop", "serve", "doctor", "help", "version",
+    "kb", "config", "project", "workspace", "run", "product", "workflow", "dictionary",
+    "agent", "web", "token", "desktop", "status", "stop", "serve", "doctor", "help",
+    "version",
   ])
 }
 
@@ -264,6 +265,7 @@ test "nouns list their commands in help order" {
     Noun::Workspace,
     Noun::Run,
     Noun::Product,
+    Noun::Workflow,
     Noun::Dictionary,
     Noun::Agent,
   ])
@@ -463,4 +465,39 @@ test "product is a noun with the verb list" {
   assert_eq(rest.iter().collect(), ["billing"])
   assert_eq(refusal("product"), Some(MissingVerb(Product)))
   assert_eq(refusal("product nope"), Some(UnknownCommand("product nope")))
+}
+
+///|
+test "workflow is a noun with four verbs" {
+  let verbs : Array[Command] = [
+    Workflow(List),
+    Workflow(Show),
+    Workflow(Validate),
+    Workflow(Effective),
+  ]
+  assert_eq(Noun::Workflow.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "workflow list", "workflow show", "workflow validate", "workflow effective",
+  ])
+  for verb in verbs {
+    assert_eq(verb.noun(), Some(Workflow))
+  }
+  inspect(
+    Command::Command("workflow list").proton_id(),
+    content="mission-control.workflow.list",
+  )
+  inspect(
+    Command::Command("workflow show").proton_id(),
+    content="mission-control.workflow.show",
+  )
+  inspect(
+    Command::Command("workflow validate").proton_id(),
+    content="mission-control.workflow.validate",
+  )
+  inspect(
+    Command::Command("workflow effective").proton_id(),
+    content="mission-control.workflow.effective",
+  )
+  assert_eq(refusal("workflow"), Some(MissingVerb(Workflow)))
+  assert_eq(refusal("workflow nope"), Some(UnknownCommand("workflow nope")))
 }

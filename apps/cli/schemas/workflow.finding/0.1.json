@@ -1,0 +1,87 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.finding/0.1.json",
+  "title": "workflow.finding record, version 0.1",
+  "description": "One validation finding reported by workflow validate. The object under the key \"workflow.finding\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "code",
+    "message"
+  ],
+  "properties": {
+    "pack": {
+      "description": "Optional workflow pack name or file path where the finding occurred.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "stage": {
+      "description": "Optional stage identifier associated with the finding.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "code": {
+      "description": "Stable kebab-case diagnostic code for the finding.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "message": {
+      "description": "Human-readable explanation of the finding.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "source": {
+      "description": "Optional workflow source wrapper union naming the file, built-in, or setting.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "BuiltIn"
+          ],
+          "properties": {
+            "BuiltIn": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "PackFile"
+          ],
+          "properties": {
+            "PackFile": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "Setting"
+          ],
+          "properties": {
+            "Setting": {
+              "type": "object",
+              "required": [
+                "file",
+                "key"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    }
+  }
+}

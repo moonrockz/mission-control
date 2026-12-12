@@ -83,9 +83,10 @@ pub let delivery_namespace : String = "https://mission-control.local/ns/delivery
 /// The classes and the properties of the delivery model that the datasets
 /// use, by their local names in `delivery_namespace`.
 pub let delivery_term_names : ReadOnlyArray[String] = [
-  "Workflow", "Stage", "Transition", "Contract", "Artifact", "Producer", "hasStage",
-  "hasTransition", "fromStage", "toStage", "hasContract", "requires", "produces",
-  "ofKind", "producedBy",
+  "Workflow", "Stage", "Step", "Transition", "Gate", "Contract", "Artifact", "Producer",
+  "Role", "hasStage", "hasStep", "hasNestedWorkflow", "hasRole", "hasTransition",
+  "hasGate", "fromStage", "toStage", "hasContract", "requires", "produces", "ofKind",
+  "producedBy",
 ]
 
 ///|
@@ -137,9 +138,15 @@ pub fn Producer::iri(self : Producer) -> @rdf.Iri {
 }
 
 ///|
+/// The IRI of a workflow by its name: `urn:mc:workflow:<name>`.
+pub fn workflow_iri(name : WorkflowName) -> @rdf.Iri {
+  mechanical_iri("urn:mc:workflow:\{name}")
+}
+
+///|
 /// The IRI of the workflow: `urn:mc:workflow:<name>`.
 pub fn EffectiveWorkflow::iri(self : EffectiveWorkflow) -> @rdf.Iri {
-  mechanical_iri("urn:mc:workflow:\{self.name}")
+  workflow_iri(self.name)
 }
 
 ///|
@@ -150,6 +157,27 @@ pub fn EffectiveWorkflow::stage_iri(
   stage : StageId,
 ) -> @rdf.Iri {
   mechanical_iri("urn:mc:workflow:\{self.name}:stage:\{stage}")
+}
+
+///|
+/// The IRI of a step of a stage of the workflow:
+/// `urn:mc:workflow:<name>:stage:<stage>:step:<step>`.
+pub fn EffectiveWorkflow::step_iri(
+  self : EffectiveWorkflow,
+  stage : StageId,
+  step : StepId,
+) -> @rdf.Iri {
+  mechanical_iri("urn:mc:workflow:\{self.name}:stage:\{stage}:step:\{step}")
+}
+
+///|
+/// The IRI of a transition exit gate of the workflow:
+/// `urn:mc:workflow:<name>:gate:<gate>`.
+pub fn EffectiveWorkflow::gate_iri(
+  self : EffectiveWorkflow,
+  gate : GateId,
+) -> @rdf.Iri {
+  mechanical_iri("urn:mc:workflow:\{self.name}:gate:\{gate}")
 }
 
 ///|
@@ -225,6 +253,29 @@ pub fn EffectiveWorkflow::to_dataset(self : EffectiveWorkflow) -> @rdf.Dataset {
         quads.push(statement(contract, delivery("produces"), entry.kind.iri()))
       }
     }
+    for role in stage.roles {
+      quads.push(statement(stage_iri, delivery("hasRole"), role.iri()))
+    }
+    for nested in stage.nested_workflows {
+      if self.children.iter().any(entry => entry.0 == nested) {
+        quads.push(
+          statement(
+            stage_iri,
+            delivery("hasNestedWorkflow"),
+            workflow_iri(nested),
+          ),
+        )
+      }
+    }
+    for step in stage.stage_steps {
+      guard step.enabled else { continue }
+      let step_iri = self.step_iri(stage.id, step.id)
+      quads.push(statement(stage_iri, delivery("hasStep"), step_iri))
+      quads.push(statement(step_iri, rdf_type, delivery("Step")))
+      for role in step.roles {
+        quads.push(statement(step_iri, delivery("hasRole"), role.iri()))
+      }
+    }
   }
   for transition in self.transitions {
     let iri = self.transition_iri(transition)
@@ -236,6 +287,11 @@ pub fn EffectiveWorkflow::to_dataset(self : EffectiveWorkflow) -> @rdf.Dataset {
     quads.push(
       statement(iri, delivery("toStage"), self.stage_iri(transition.to)),
     )
+    if transition.gate is Some(gate) {
+      let gate_iri = self.gate_iri(gate)
+      quads.push(statement(iri, delivery("hasGate"), gate_iri))
+      quads.push(statement(gate_iri, rdf_type, delivery("Gate")))
+    }
   }
   @rdf.Dataset(quads)
 }

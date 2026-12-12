@@ -139,6 +139,18 @@ fn options_of(
       )
     Run(List) => ("[PROJECT]", [instance, format])
     Product(List) => ("[PROJECT]", [instance, format])
+    Workflow(List) => ("[PROJECT]", [instance, format])
+    Workflow(Show) => ("NAME [PROJECT]", [instance, format])
+    Workflow(Validate) => ("[PROJECT]", [instance, format])
+    Workflow(Effective) =>
+      (
+        "[PROJECT]",
+        [
+          ("--preset NAME", "Inspect the effective workflow for this preset"),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",

@@ -192,6 +192,26 @@ pub(all) struct DoctorRequest {
 
 ///|
 /// A parsed command line.
+
+///|
+/// `workflow show <name> [<project>]`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowShowRequest {
+  name : String
+  project : String?
+  instance : InstanceRequest
+}
+
+///|
+/// `workflow effective [<project>] [--preset <name>]`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowEffectiveRequest {
+  project : String?
+  preset : String?
+  instance : InstanceRequest
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum Request {
   Help
@@ -231,6 +251,14 @@ pub(all) enum Request {
   RunList(String?, InstanceRequest)
   /// `product list`. No project is the project of the current folder.
   ProductList(String?, InstanceRequest)
+  /// `workflow list`. No project is the project of the current folder.
+  WorkflowList(String?, InstanceRequest)
+  /// `workflow show <name> [<project>]`.
+  WorkflowShow(WorkflowShowRequest)
+  /// `workflow validate`. No project is the project of the current folder.
+  WorkflowValidate(String?, InstanceRequest)
+  /// `workflow effective [<project>] [--preset <name>]`.
+  WorkflowEffective(WorkflowEffectiveRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -285,8 +313,12 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | WorkspaceSources(_, r)
     | RunList(_, r)
     | ProductList(_, r)
+    | WorkflowList(_, r)
+    | WorkflowValidate(_, r)
     | Status(r)
     | Stop(r) => r.format
+    WorkflowShow(r) => r.instance.format
+    WorkflowEffective(r) => r.instance.format
     Serve(r) => r.format
     Doctor(r) => r.format
     DictionaryShow(r) => r.scope.format
@@ -383,6 +415,20 @@ pub extend DoctorRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend ProjectAddRequest with @debug.Debug::{to_repr}
+
+///|
+
+///|
+pub extend WorkflowShowRequest with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowShowRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowEffectiveRequest with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowEffectiveRequest with @debug.Debug::{to_repr}
 
 ///|
 pub extend Request with Eq::{not_equal, equal}

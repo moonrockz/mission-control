@@ -1,0 +1,38 @@
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix role: <https://mission-control.local/ns/role#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+role:architect a skos:Concept, delivery:Role ;
+    skos:definition "The role responsible for technical design, system boundaries, and architectural decisions."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Architect"@en .
+
+role:developer a skos:Concept, delivery:Role ;
+    skos:definition "The role responsible for building code, tests, and implementation changes."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Developer"@en .
+
+role:product-owner a skos:Concept, delivery:Role ;
+    skos:definition "The role responsible for product direction, scope priority, and readiness decisions."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Product owner"@en .
+
+role:release-manager a skos:Concept, delivery:Role ;
+    skos:definition "The role responsible for coordinating releases, verification gates, and publication."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Release manager"@en .
+
+role:reviewer a skos:Concept, delivery:Role ;
+    skos:definition "The role responsible for independent review of proposals, code, and specifications."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Reviewer"@en .
+
+role:scheme a skos:ConceptScheme ;
+    rdfs:comment "The participant roles that a stage or step of a workflow can name."@en ;
+    rdfs:label "Roles"@en .
+
+role:security-reviewer a skos:Concept, delivery:Role ;
+    skos:definition "The role responsible for reviewing security boundaries, threats, and sign-off rules."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Security reviewer"@en .

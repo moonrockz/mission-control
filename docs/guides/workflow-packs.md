@@ -30,7 +30,7 @@ refuses a link that leaves the workspace and reads no byte of its target.
 
 ## Start with a built-in pack
 
-Four packs are in Mission Control. Select one with `preset` in
+Five packs are in Mission Control. Select one with `preset` in
 `.mission-control/workflow.toml`. `Settings` lists the first three:
 
 ```toml
@@ -46,6 +46,7 @@ require_security_gate = false
 | `regulated-bpmn-v1` | The same stages with `security` on, and an owner approval in `verify`. |
 | `lightweight-rfc-v1` | The same stages with a proposal and a task list, and no design. |
 | `lid-v1` | The six phases of Linked-Intent Development, each with a review stop, then `done`. |
+| `product-lifecycle-v1` | Overarching product lifecycle (`intake`, `explore`, `refine`, `deliver`, `release`, `improve`) with `gate: ready` on `refine -> deliver` and nested built-in delivery workflows on `deliver`. |
 
 `min_scorecard` sets the score floor, and `require_security_gate` turns the
 stage `security` on or off. A key that the file does not state changes nothing:
@@ -393,7 +394,31 @@ cannot use becomes a problem, which `Plan` shows with its message and its source
 | `workflow-change-not-applied` | A change names a stage or an entry that the workflow does not have. |
 | `workflow-name-conflict` | A pack has a name that a pack with the right to it has, or two packs of one layer have one name. |
 | `workflow-not-usable` | The selected name has no pack, its chain of `extends` has a cycle or more than 8 packs, the workflow that the policy root names extends a workspace file, the `preset` of the policy root is not the name of a workflow, or Mission Control cannot read the policy root. Mission Control uses `openspec-sdlc-v1`. |
-| `workflow-policy-not-applied` | A change pack of the policy root does not extend the selected workflow, or it extends a workspace file when the policy root names the workflow. |
+| `workflow-policy-not-applied` | A change pack of the policy root does not extend the selected workflow or any resolved child workflow, or it extends a workspace file when the policy root names the workflow. |
+| `workflow-nested-unknown` | A stage references a nested workflow that does not exist or whose chain cannot be used. |
+| `workflow-nested-cycle` | Nested workflows form a cycle on the active ancestor stack. |
+| `workflow-nested-limit-exceeded` | Nested workflow resolution exceeded depth 8, 64 distinct workflows, 512 total stages, or 2048 total steps. |
+
+## Nested sub-workflows, steps, roles, gates, and model hooks
+
+Stages and transitions accept optional keys that leave existing packs valid with no edits:
+
+- **Nested sub-workflows (`workflows:`, `remove-workflows:`):** A stage can list child workflow names in `workflows:`. During merge, each distinct child resolves once into the normalized root `children` table in deterministic pre-order (capped at depth 8, 64 distinct workflows, 512 total stages, and 2048 total steps). Under a policy pin, the pin governs root selection only; nested children resolve by their own name while preserving `BuiltIn > PolicyRoot > Workspace` name precedence.
+- **Stage steps (`steps:`):** A stage can declare ordered named steps (`id`, `label`, `description`, `enabled`, `overridable`, `roles`, `model`). Workspace change packs may add steps or turn steps on without `overridable`; disabling a step or setting `overridable` requires policy-root permission or `overridable: true`.
+- **Roles (`roles:`, `remove-roles:`):** Stages and steps accept RDF-backed role lists. Local names resolve in `https://mission-control.local/ns/role#` (defined in `.mission-control/dictionary/roles.ttl`); full absolute IRIs are also accepted. Enabled stages and enabled steps project `delivery:hasRole` in RDF; disabled stages and disabled steps are omitted.
+- **Transition exit gates (`gate:`):** A transition can declare an optional `gate:` identifier (for example `gate: ready` on `refine -> deliver`), projected as `delivery:hasGate` to a `delivery:Gate`.
+- **Optional `model:` policy hook:** Packs, stages, and steps accept an optional `model:` YAML mapping whose keys belong to `default`, `allow`, `exclude`, `different-family-from`, `different-model-from`, and `rego`.
+
+## Inspect workflows from the CLI
+
+Use `mission-control workflow` to inspect packs and merged effective workflows from the terminal or scripts (both `--format text` and `--format jsonl`):
+
+```console
+$ mission-control workflow list
+$ mission-control workflow show product-lifecycle-v1
+$ mission-control workflow validate
+$ mission-control workflow effective --preset product-lifecycle-v1 --format jsonl
+```
 
 ## Test a pack
 
@@ -412,11 +437,11 @@ The library `moonrockz/okf/workflows` runs the tests: `Definition::run_tests`
 for a definition, and `run_tests` for an effective workflow. Its
 [README](../../pkgs/okf/workflows/README.mbt.md) has an example.
 
-The two packs of this repository,
-`.mission-control/workflows/standard-flow.yaml` and
-`.mission-control/workflows/ci-optimized-campaign-flow.yaml`, are complete
-examples with tests. `mise run test` parses them, merges them and runs their
-tests.
+The repository workflow packs under `.mission-control/workflows/`
+(`standard-flow.yaml`, `ci-optimized-campaign-flow.yaml`,
+`campaign-flow-with-landing-waves.yaml`, `spike-flow.yaml`, and
+`product-lifecycle.yaml`) are complete examples with tests. `mise run test`
+parses them, merges them together, and runs their tests.
 
 ## Next steps
 

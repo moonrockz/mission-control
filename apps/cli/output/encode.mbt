@@ -561,6 +561,81 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["problem_count"] = int_json(p.problem_count.to_int())
     }
+    WorkflowPack(w) => {
+      fields["workspace"] = Json::string(w.workspace.to_string())
+      fields["name"] = Json::string(w.name.to_string())
+      fields["title"] = Json::string(w.title)
+      put_some(fields, "description", w.description.map(Json::string))
+      fields["kind"] = Json::string(w.kind.label())
+      put_some(
+        fields,
+        "extends",
+        w.extends.map(e => Json::string(e.to_string())),
+      )
+      fields["layer"] = Json::string(w.layer.label())
+      fields["source"] = w.source.to_json()
+      fields["active"] = Json::boolean(w.active)
+      match w.shape {
+        Summary(stage_count~, nested_count~) => {
+          fields["stage_count"] = int_json(stage_count.to_int())
+          fields["nested_count"] = int_json(nested_count.to_int())
+        }
+        Detail(score_floor~, initial~, stages~, transitions~) => {
+          let mut nested_total = 0
+          for s in stages {
+            nested_total = nested_total + s.nested_workflows.length()
+          }
+          fields["stage_count"] = int_json(stages.length())
+          fields["nested_count"] = int_json(nested_total)
+          put_some(fields, "score_floor", score_floor.map(sf => sf.to_json()))
+          put_some(fields, "initial", initial.map(id => id.to_json()))
+          fields["stages"] = Json::array(
+            stages.iter().map(s => s.to_json()).collect(),
+          )
+          fields["transitions"] = Json::array(
+            transitions.iter().map(t => t.to_json()).collect(),
+          )
+        }
+      }
+    }
+    WorkflowEffective(e) => {
+      let wf = e.workflow
+      fields["workspace"] = Json::string(e.workspace.to_string())
+      fields["name"] = wf.name.to_json()
+      fields["title"] = Json::string(wf.title)
+      fields["score_floor"] = wf.score_floor.to_json()
+      fields["stages"] = Json::array(
+        wf.stages.iter().map(s => s.to_json()).collect(),
+      )
+      fields["transitions"] = Json::array(
+        wf.transitions.iter().map(t => t.to_json()).collect(),
+      )
+      fields["children"] = Json::array(
+        wf.children.iter().map(c => c.to_json()).collect(),
+      )
+      fields["gates"] = Json::array(
+        wf.gates.iter().map(g => g.to_json()).collect(),
+      )
+      fields["problems"] = Json::array(
+        wf.problems.iter().map(p => p.to_json()).collect(),
+      )
+      fields["applied"] = Json::array(
+        e.applied.iter().map(a => a.to_json()).collect(),
+      )
+    }
+    WorkflowFinding(wf) => {
+      put_some(fields, "pack", wf.pack.map(Json::string))
+      put_some(fields, "stage", wf.stage.map(Json::string))
+      fields["code"] = Json::string(wf.code)
+      fields["message"] = Json::string(wf.message)
+      put_some(fields, "source", wf.source.map(s => s.to_json()))
+    }
+    WorkflowValidation(v) => {
+      fields["workspace"] = Json::string(v.workspace.to_string())
+      fields["packs_checked"] = int_json(v.packs_checked.to_int())
+      fields["findings"] = int_json(v.findings.to_int())
+      fields["valid"] = Json::boolean(v.valid)
+    }
     DictionaryTerm(t) => {
       fields["iri"] = Json::string(t.iri)
       fields["label"] = Json::string(t.label)

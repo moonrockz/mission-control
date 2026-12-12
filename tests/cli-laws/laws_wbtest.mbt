@@ -756,8 +756,281 @@ fn RecordCase::dictionary_record(
 }
 
 ///|
+/// The records of the `mission-control workflow` commands, which `kind` chooses.
+fn RecordCase::workflow_record(
+  self : RecordCase,
+  kind : Int32,
+) -> @output.Record {
+  let ws = self.workspace_id(1)
+  let wf_name = (raw : String) => {
+    @app.WireWorkflowName::WireWorkflowName(raw) catch {
+      _ => abort("valid workflow name")
+    }
+  }
+  let stage_id = (raw : String) => {
+    @app.WireStageId::WireStageId(raw) catch {
+      _ => abort("valid stage id")
+    }
+  }
+  let step_id = (raw : String) => {
+    @app.WireStepId::WireStepId(raw) catch {
+      _ => abort("valid step id")
+    }
+  }
+  let gate_id = (raw : String) => {
+    @app.WireGateId::WireGateId(raw) catch {
+      _ => abort("valid gate id")
+    }
+  }
+  let floor = (n : Int32) => {
+    @app.WireScoreFloor::WireScoreFloor(n) catch {
+      _ => abort("valid score floor")
+    }
+  }
+  let iri = (raw : String) => {
+    @app.WireIri::WireIri(raw) catch {
+      _ => abort("valid iri")
+    }
+  }
+  let source : @app.WireWorkflowSource = match self.pick(2, 3) {
+    0 => BuiltIn(wf_name("product-lifecycle-v1"))
+    1 => PackFile(".mission-control/workflows/team.yaml")
+    _ => Setting(file=".mission-control/workflow.toml", key="preset")
+  }
+  let layer : @app.WireWorkflowLayer = match self.pick(3, 3) {
+    0 => Preset
+    1 => PolicyRoot
+    _ => Workspace
+  }
+  let role : @app.WireWorkflowRole = {
+    iri: iri("https://mission-control.local/ns/role#developer"),
+    label: "Developer",
+  }
+  let art_kind : @app.WireArtifactKind = {
+    iri: iri("https://mission-control.local/ns/artifact#proposal"),
+    label: "Proposal",
+  }
+  let count = (i : Int32) => {
+    @output.Count::of_length(Array::make(self.pick(i, 20), 0))
+  }
+  match kind {
+    0 => {
+      let pack_kind : @app.WirePackKind = if self.pick(4, 2) == 0 {
+        Definition
+      } else {
+        ChangePack
+      }
+      let shape : @output.WorkflowPackShape = if self.pick(5, 2) == 0 {
+        Summary(stage_count=count(6), nested_count=count(7))
+      } else {
+        Detail(
+          score_floor=if self.pick(8, 2) == 0 { Some(floor(85)) } else { None },
+          initial=Some(stage_id("refine")),
+          stages=[
+            {
+              id: stage_id("refine"),
+              label: "Refine",
+              enabled: Some(true),
+              overridable: Some(false),
+              requires: [
+                {
+                  artifact_kind: art_kind,
+                  producer: None,
+                  overridable: None,
+                  waive: false,
+                },
+              ],
+              produces: [],
+              stage_steps: [
+                {
+                  id: step_id("review-step"),
+                  label: if pack_kind is ChangePack && self.pick(13, 2) == 0 {
+                    None
+                  } else {
+                    Some("Review")
+                  },
+                  description: self.text_opt(9),
+                  enabled: if pack_kind is ChangePack && self.pick(14, 2) == 0 {
+                    None
+                  } else {
+                    Some(true)
+                  },
+                  overridable: if pack_kind is ChangePack &&
+                    self.pick(15, 2) == 0 {
+                    None
+                  } else {
+                    Some(true)
+                  },
+                  roles: [role],
+                },
+              ],
+              roles: [role],
+              remove_roles: if pack_kind is ChangePack {
+                [role]
+              } else {
+                []
+              },
+              nested_workflows: [wf_name("openspec-sdlc-v1")],
+              remove_workflows: if pack_kind is ChangePack {
+                [wf_name("lid-v1")]
+              } else {
+                []
+              },
+            },
+          ],
+          transitions=[
+            {
+              from: stage_id("refine"),
+              to: stage_id("deliver"),
+              gate: Some(gate_id("ready")),
+            },
+          ],
+        )
+      }
+      WorkflowPack({
+        workspace: ws,
+        name: wf_name("product-lifecycle-v1"),
+        title: self.text(10),
+        description: self.text_opt(11),
+        kind: pack_kind,
+        extends: if pack_kind is ChangePack {
+          Some(wf_name("openspec-sdlc-v1"))
+        } else {
+          None
+        },
+        layer,
+        source,
+        active: self.pick(12, 2) == 0,
+        shape,
+      })
+    }
+    1 => {
+      let child_wf = @app.WireEffectiveWorkflow::WireEffectiveWorkflow(
+        name=wf_name("openspec-sdlc-v1"),
+        title="OpenSpec SDLC",
+        score_floor={ value: floor(85), overridable: true, steps: [], },
+        stages=[
+          {
+            id: stage_id("propose"),
+            label: "Propose",
+            enabled: true,
+            overridable: true,
+            requires: [],
+            produces: [],
+            stage_steps: [],
+            roles: [],
+            nested_workflows: [],
+            steps: [],
+          },
+        ],
+        transitions=[],
+        children=[],
+        gates=[],
+        problems=[],
+      ) catch {
+        _ => abort("valid child workflow")
+      }
+      let wf = @app.WireEffectiveWorkflow::WireEffectiveWorkflow(
+        name=wf_name("product-lifecycle-v1"),
+        title=self.text(4),
+        score_floor={ value: floor(85), overridable: true, steps: [], },
+        stages=[
+          {
+            id: stage_id("refine"),
+            label: "Refine",
+            enabled: true,
+            overridable: true,
+            requires: [],
+            produces: [],
+            stage_steps: [],
+            roles: [],
+            nested_workflows: [],
+            steps: [],
+          },
+          {
+            id: stage_id("deliver"),
+            label: "Deliver",
+            enabled: true,
+            overridable: true,
+            requires: [],
+            produces: [],
+            stage_steps: [
+              {
+                id: step_id("build"),
+                label: "Build",
+                description: None,
+                enabled: true,
+                overridable: true,
+                roles: [role],
+                steps: [],
+              },
+            ],
+            roles: [role],
+            nested_workflows: [wf_name("openspec-sdlc-v1")],
+            steps: [],
+          },
+        ],
+        transitions=[
+          {
+            from: stage_id("refine"),
+            to: stage_id("deliver"),
+            gate: Some(gate_id("ready")),
+          },
+        ],
+        children=[{ name: wf_name("openspec-sdlc-v1"), workflow: child_wf, }],
+        gates=[],
+        problems=if self.pick(5, 2) == 0 {
+          []
+        } else {
+          [
+            {
+              code: match self.pick(6, 4) {
+                0 => NestedWorkflowUnknown
+                1 => NestedWorkflowCycle
+                2 => NestedWorkflowLimitExceeded
+                _ => Unknown("FutureCode")
+              },
+              message: self.text(7),
+              source: Some(source),
+            },
+          ]
+        },
+      ) catch {
+        _ => abort("valid workflow")
+      }
+      WorkflowEffective({
+        workspace: ws,
+        workflow: wf,
+        applied: [{ layer, source, name: wf_name("product-lifecycle-v1"), }],
+      })
+    }
+    2 =>
+      WorkflowFinding({
+        pack: self.text_opt(4),
+        stage: self.text_opt(5),
+        code: "workflow-nested-cycle",
+        message: self.text(6),
+        source: if self.pick(7, 2) == 0 {
+          Some(source)
+        } else {
+          None
+        },
+      })
+    _ => {
+      let findings_count = count(4)
+      WorkflowValidation({
+        workspace: ws,
+        packs_checked: count(5),
+        findings: findings_count,
+        valid: findings_count.to_int() == 0,
+      })
+    }
+  }
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 28) {
+  match self.pick(0, 32) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1096,6 +1369,10 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
     24 => self.dictionary_record(2)
     25 => self.dictionary_record(3)
     26 => self.dictionary_record(4)
+    27 => self.workflow_record(0)
+    28 => self.workflow_record(1)
+    29 => self.workflow_record(2)
+    30 => self.workflow_record(3)
     _ => Error({ message: self.text(1), path: self.text_opt(2), })
   }
 }

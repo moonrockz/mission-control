@@ -22,6 +22,9 @@ fn law_workflow(flags : ReadOnlyArray[Bool]) -> @app.WireEffectiveWorkflow {
       steps: [step],
       requires: [],
       produces: [],
+      stage_steps: [],
+      roles: [],
+      nested_workflows: [],
     })
   }
   try! @app.WireEffectiveWorkflow(

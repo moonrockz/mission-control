@@ -28,6 +28,9 @@ let delivery_ns : String = "https://mission-control.local/ns/delivery#"
 let kind_ns : String = "https://mission-control.local/ns/artifact-kind#"
 
 ///|
+let role_ns : String = "https://mission-control.local/ns/role#"
+
+///|
 let factory_ns : String = "https://mission-control.local/ns/factory#"
 
 ///|
@@ -244,6 +247,17 @@ async fn project_dictionary_defects(
       }
     }
   }
+  // The two types of each role.
+  if files.get("roles.ttl") is Some(text) {
+    let triples = project_triples(text) catch { _ => [] }
+    for concept in subjects_of_type(triples, skos_ns + "Concept") {
+      if !has_type(triples, concept, delivery_ns + "Role") {
+        defects.push(
+          "role: <\{concept}> of roles.ttl has no type delivery:Role",
+        )
+      }
+    }
+  }
   // The evidence of each exact or close mapping of a framework.
   for id in framework_ids {
     let file = "frameworks/\{id}.ttl"
@@ -302,7 +316,7 @@ async test "the project data dictionary has no defect" {
   names.sort_by((a, b) => a.lexical_compare(b))
   @expect.expect(names).to_equal([
     "artifact-kinds.ttl", "delivery-model.ttl", "frameworks/bmad.ttl", "frameworks/lid.ttl",
-    "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "software-factory.ttl",
+    "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "roles.ttl", "software-factory.ttl",
   ])
   @expect.expect(project_dictionary_defects(files)).to_equal([])
 }
@@ -331,7 +345,7 @@ async test "each file of the project data dictionary has LF line ends and the la
 }
 
 ///|
-async test "the command shows the terms of the seven files with no problem" {
+async test "the command shows the terms of the eight files with no problem" {
   let machine = project_machine(project_dictionary_files())
   let shown = run_project_command(machine, ["dictionary", "show"])
   @expect.expect(shown.exit.to_int(), label=stderr_text(shown)).to_equal(0)
@@ -342,6 +356,7 @@ async test "the command shows the terms of the seven files with no problem" {
       "Stage  class  current  <https://mission-control.local/ns/delivery#Stage>",
       "produced by  property  current  <https://mission-control.local/ns/delivery#producedBy>",
       "Requirements specification  concept  current  <https://mission-control.local/ns/artifact-kind#requirements-specification>",
+      "Product owner  concept  current  <https://mission-control.local/ns/role#product-owner>",
       "Landing wave  concept  current  <https://mission-control.local/ns/factory#landing-wave>",
       "Delta spec  concept  current  <https://mission-control.local/ns/framework/openspec#delta-spec>",
       "PRD  concept  current  <https://mission-control.local/ns/framework/bmad#prd>",
@@ -353,7 +368,7 @@ async test "the command shows the terms of the seven files with no problem" {
 }
 
 ///|
-async test "the delivery model has the ten classes with their definitions" {
+async test "the delivery model has the twelve classes with their definitions" {
   let files = project_dictionary_files()
   let triples = project_triples(files.get("delivery-model.ttl").unwrap_or(""))
   let classes : Map[String, String] = Map([])
@@ -367,12 +382,14 @@ async test "the delivery model has the ten classes with their definitions" {
   let expected : Array[(String, String)] = [
     ("Workflow", "Workflow"),
     ("Stage", "Stage"),
+    ("Step", "Step"),
     ("Transition", "Transition"),
     ("Gate", "Gate"),
     ("Contract", "Contract"),
     ("Artifact", "Artifact"),
     ("Artifact kind", "ArtifactKind"),
     ("Producer", "Producer"),
+    ("Role", "Role"),
     ("Work item", "WorkItem"),
     ("Layer", "Layer"),
   ]
@@ -418,24 +435,27 @@ async test "the delivery model has the ten classes with their definitions" {
 }
 
 ///|
-async test "the delivery model has the thirteen properties with a domain and a range" {
+async test "the delivery model has the sixteen properties with their domains and ranges" {
   let files = project_dictionary_files()
   let triples = project_triples(files.get("delivery-model.ttl").unwrap_or(""))
   let classes = subjects_of_type(triples, rdfs_ns + "Class")
-  let expected : Array[(String, String, String)] = [
-    ("hasStage", "Workflow", "Stage"),
-    ("hasTransition", "Workflow", "Transition"),
-    ("definedIn", "Workflow", "Layer"),
-    ("fromStage", "Transition", "Stage"),
-    ("toStage", "Transition", "Stage"),
-    ("hasGate", "Transition", "Gate"),
-    ("hasContract", "Stage", "Contract"),
-    ("requires", "Contract", "ArtifactKind"),
-    ("produces", "Contract", "ArtifactKind"),
-    ("ofKind", "Artifact", "ArtifactKind"),
-    ("producedBy", "Artifact", "Producer"),
-    ("inStage", "WorkItem", "Stage"),
-    ("followsWorkflow", "WorkItem", "Workflow"),
+  let expected : Array[(String, String?, String)] = [
+    ("hasStage", Some("Workflow"), "Stage"),
+    ("hasStep", Some("Stage"), "Step"),
+    ("hasNestedWorkflow", Some("Stage"), "Workflow"),
+    ("hasRole", None, "Role"),
+    ("hasTransition", Some("Workflow"), "Transition"),
+    ("definedIn", Some("Workflow"), "Layer"),
+    ("fromStage", Some("Transition"), "Stage"),
+    ("toStage", Some("Transition"), "Stage"),
+    ("hasGate", Some("Transition"), "Gate"),
+    ("hasContract", Some("Stage"), "Contract"),
+    ("requires", Some("Contract"), "ArtifactKind"),
+    ("produces", Some("Contract"), "ArtifactKind"),
+    ("ofKind", Some("Artifact"), "ArtifactKind"),
+    ("producedBy", Some("Artifact"), "Producer"),
+    ("inStage", Some("WorkItem"), "Stage"),
+    ("followsWorkflow", Some("WorkItem"), "Workflow"),
   ]
   let properties = subjects_of_type(triples, @rdf.Iri::rdf_property().as_str())
   @expect.expect(sorted_distinct(properties)).to_equal(
@@ -447,16 +467,54 @@ async test "the delivery model has the thirteen properties with a domain and a r
       texts_of(triples, property, rdfs_ns + "label").length(),
       label=property,
     ).to_equal(1)
-    @expect.expect(
-      texts_of(triples, property, rdfs_ns + "comment").length(),
-      label=property,
-    ).to_equal(1)
+    let comments = texts_of(triples, property, rdfs_ns + "comment")
+    @expect.expect(comments.length(), label=property).to_equal(1)
     let domain = iris_of(triples, property, rdfs_ns + "domain")
     let range = iris_of(triples, property, rdfs_ns + "range")
-    @expect.expect(domain, label=property).to_equal([delivery_ns + entry.1])
+    match entry.1 {
+      Some(dom) => {
+        @expect.expect(domain, label=property).to_equal([delivery_ns + dom])
+        @expect.expect(classes.contains(domain[0]), label=property).to_equal(
+          true,
+        )
+      }
+      None => {
+        // `hasRole` omits conjunctive `rdfs:domain` and documents its
+        // `delivery:Stage` or `delivery:Step` subjects in `rdfs:comment`.
+        @expect.expect(domain, label=property).to_equal([])
+        @expect.expect(
+          comments[0].contains("delivery:Stage") &&
+          comments[0].contains("delivery:Step"),
+          label=property,
+        ).to_equal(true)
+      }
+    }
     @expect.expect(range, label=property).to_equal([delivery_ns + entry.2])
-    @expect.expect(classes.contains(domain[0]), label=property).to_equal(true)
     @expect.expect(classes.contains(range[0]), label=property).to_equal(true)
+  }
+}
+
+///|
+async test "the scheme of the roles has the six roles, each with two types" {
+  let files = project_dictionary_files()
+  let triples = project_triples(files.get("roles.ttl").unwrap_or(""))
+  @expect.expect(subjects_of_type(triples, skos_ns + "ConceptScheme")).to_equal([
+      role_ns + "scheme",
+    ],
+  )
+  let concepts = concepts_by_label(triples, role_ns + "scheme")
+  let labels : Array[String] = concepts.keys().collect()
+  @expect.expect(sorted_distinct(labels)).to_equal(
+    sorted_distinct([
+      "Product owner", "Architect", "Developer", "Reviewer", "Release manager", "Security reviewer",
+    ]),
+  )
+  @expect.expect(labels.length()).to_equal(6)
+  for label, concept in concepts {
+    @expect.expect(concept.has_prefix(role_ns), label~).to_equal(true)
+    @expect.expect(has_type(triples, concept, delivery_ns + "Role"), label~).to_equal(
+      true,
+    )
   }
 }
 

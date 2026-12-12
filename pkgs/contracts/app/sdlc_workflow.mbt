@@ -9,6 +9,24 @@
 // payload and `"Variant"` for a case without one.
 
 ///|
+/// Workflow wire contract revision advertised in `AppInfo.workflow_contract_version`.
+/// Incremented whenever the workflow wire DTOs or shared workflow commands evolve
+/// within a workspace version (base `0.15.0` omits this field).
+pub let workflow_contract_version : Int32 = 2
+
+///|
+/// Maximum total workflows in a `WireEffectiveWorkflow` (root plus `children`).
+pub let max_wire_workflows : Int32 = 64
+
+///|
+/// Maximum total stages across root and `children` in a `WireEffectiveWorkflow`.
+pub let max_wire_stages : Int32 = 512
+
+///|
+/// Maximum total stage steps across root and `children` in a `WireEffectiveWorkflow`.
+pub let max_wire_steps : Int32 = 2048
+
+///|
 /// A value that an effective workflow on the wire cannot have.
 #derive(Eq, Debug)
 pub(all) suberror WireWorkflowError {
@@ -16,14 +34,30 @@ pub(all) suberror WireWorkflowError {
   WorkflowNameNotValid(String)
   /// The text is not a stage identifier.
   StageIdNotValid(String)
+  /// The text is not a stage step identifier.
+  StepIdNotValid(String)
+  /// The text is not a transition exit gate identifier.
+  GateIdNotValid(String)
   /// The number is not from 0 through 100.
   ScoreFloorNotInRange(Int32)
   /// The text is not an absolute IRI.
   IriNotAbsolute(String)
   /// Two stages of the workflow have this identifier.
   StageTwice(WireStageId)
+  /// Two steps of a stage have this identifier.
+  StepTwice(stage~ : WireStageId, step~ : WireStepId)
   /// A transition has this end, and the workflow has no stage with it.
   TransitionEndNotStage(WireStageId)
+  /// Two entries in `children` have this workflow name.
+  ChildTwice(WireWorkflowName)
+  /// A child entry in `children` itself declares nested `children` instead of a flat normalized table.
+  ChildHasChildren(WireWorkflowName)
+  /// Total workflows (root plus `children`) exceeds `max_wire_workflows`.
+  TooManyWorkflows(Int32)
+  /// Total stages across root and `children` exceeds `max_wire_stages`.
+  TooManyStages(Int32)
+  /// Total stage steps across root and `children` exceeds `max_wire_steps`.
+  TooManySteps(Int32)
 }
 
 ///|
@@ -34,12 +68,28 @@ pub fn WireWorkflowError::message(self : WireWorkflowError) -> String {
       "the workflow name \"\{text}\" must have 1 through 64 characters of a-z, digits and hyphens, and must start with a letter"
     StageIdNotValid(text) =>
       "the stage identifier \"\{text}\" must have 1 through 64 characters of a-z, digits and hyphens, and must start with a letter"
+    StepIdNotValid(text) =>
+      "the step identifier \"\{text}\" must have 1 through 64 characters of a-z, digits and hyphens, and must start with a letter"
+    GateIdNotValid(text) =>
+      "the gate identifier \"\{text}\" must have 1 through 64 characters of a-z, digits and hyphens, and must start with a letter"
     ScoreFloorNotInRange(value) =>
       "the score floor \{value} must be from 0 through 100"
     IriNotAbsolute(text) => "\"\{text}\" is not an absolute IRI"
     StageTwice(id) => "two stages have the identifier \"\{id}\""
+    StepTwice(stage~, step~) =>
+      "the stage \"\{stage}\" has two steps with the identifier \"\{step}\""
     TransitionEndNotStage(id) =>
       "a transition has the end \"\{id}\", which is not a stage of the workflow"
+    ChildTwice(name) =>
+      "two entries in children have the workflow name \"\{name}\""
+    ChildHasChildren(name) =>
+      "the nested child workflow \"\{name}\" cannot declare its own children; children must be normalized on the root workflow"
+    TooManyWorkflows(count) =>
+      "the workflow payload has \{count} workflows, exceeding the limit of \{max_wire_workflows}"
+    TooManyStages(count) =>
+      "the workflow payload has \{count} stages, exceeding the limit of \{max_wire_stages}"
+    TooManySteps(count) =>
+      "the workflow payload has \{count} stage steps, exceeding the limit of \{max_wire_steps}"
   }
 }
 
@@ -186,6 +236,90 @@ pub impl ToJson for WireStageId with fn to_json(self) {
 pub impl @json.FromJson for WireStageId with fn from_json(json, path) {
   let text : String = @json.from_json(json, path~)
   WireStageId::WireStageId(text) catch {
+    err => raise path.error(err.message())
+  }
+}
+
+///|
+/// The identifier of a stage step on the wire, such as `adversarial-review`.
+#derive(Eq, Compare, Hash, Debug)
+struct WireStepId {
+  text : String
+}
+
+///|
+/// Makes a step identifier. Raises `StepIdNotValid` when the text is not 1
+/// through 64 characters of `a`-`z`, digits and hyphens that start with a
+/// letter.
+pub fn WireStepId::WireStepId(
+  text : String,
+) -> WireStepId raise WireWorkflowError {
+  guard is_workflow_name_text(text) else { raise StepIdNotValid(text) }
+  { text, }
+}
+
+///|
+/// The text of the step identifier.
+pub fn WireStepId::to_string(self : WireStepId) -> String {
+  self.text
+}
+
+///|
+pub impl Show for WireStepId with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl ToJson for WireStepId with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WireStepId with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  WireStepId::WireStepId(text) catch {
+    err => raise path.error(err.message())
+  }
+}
+
+///|
+/// The identifier of a transition exit gate on the wire, such as `ready`.
+#derive(Eq, Compare, Hash, Debug)
+struct WireGateId {
+  text : String
+}
+
+///|
+/// Makes a gate identifier. Raises `GateIdNotValid` when the text is not 1
+/// through 64 characters of `a`-`z`, digits and hyphens that start with a
+/// letter.
+pub fn WireGateId::WireGateId(
+  text : String,
+) -> WireGateId raise WireWorkflowError {
+  guard is_workflow_name_text(text) else { raise GateIdNotValid(text) }
+  { text, }
+}
+
+///|
+/// The text of the gate identifier.
+pub fn WireGateId::to_string(self : WireGateId) -> String {
+  self.text
+}
+
+///|
+pub impl Show for WireGateId with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl ToJson for WireGateId with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WireGateId with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  WireGateId::WireGateId(text) catch {
     err => raise path.error(err.message())
   }
 }
@@ -367,6 +501,13 @@ pub(all) enum WireWorkflowChange {
   StageTurnedOn
   StageTurnedOff
   MarkSet(Bool)
+  StepAdded
+  StepTurnedOn
+  StepTurnedOff
+  RoleAdded(WireIri)
+  RoleRemoved(WireIri)
+  NestedWorkflowAdded(WireWorkflowName)
+  NestedWorkflowRemoved(WireWorkflowName)
 }
 
 ///|
@@ -381,6 +522,15 @@ pub impl ToJson for WireWorkflowChange with fn to_json(self) {
     StageTurnedOn => Json::string("StageTurnedOn")
     StageTurnedOff => Json::string("StageTurnedOff")
     MarkSet(mark) => Json::object({ "MarkSet": Json::boolean(mark) })
+    StepAdded => Json::string("StepAdded")
+    StepTurnedOn => Json::string("StepTurnedOn")
+    StepTurnedOff => Json::string("StepTurnedOff")
+    RoleAdded(role) => Json::object({ "RoleAdded": role.to_json() })
+    RoleRemoved(role) => Json::object({ "RoleRemoved": role.to_json() })
+    NestedWorkflowAdded(wf) =>
+      Json::object({ "NestedWorkflowAdded": wf.to_json() })
+    NestedWorkflowRemoved(wf) =>
+      Json::object({ "NestedWorkflowRemoved": wf.to_json() })
   }
 }
 
@@ -392,6 +542,9 @@ pub impl @json.FromJson for WireWorkflowChange with fn from_json(json, path) {
     String("Waived") => Waived
     String("StageTurnedOn") => StageTurnedOn
     String("StageTurnedOff") => StageTurnedOff
+    String("StepAdded") => StepAdded
+    String("StepTurnedOn") => StepTurnedOn
+    String("StepTurnedOff") => StepTurnedOff
     String(name) =>
       raise path.error("unknown WireWorkflowChange variant \"\{name}\"")
     _ => {
@@ -402,6 +555,12 @@ pub impl @json.FromJson for WireWorkflowChange with fn from_json(json, path) {
         "ProducerSet" => ProducerSet(@json.from_json(payload, path=at))
         "ScoreFloorSet" => ScoreFloorSet(@json.from_json(payload, path=at))
         "MarkSet" => MarkSet(@json.from_json(payload, path=at))
+        "RoleAdded" => RoleAdded(@json.from_json(payload, path=at))
+        "RoleRemoved" => RoleRemoved(@json.from_json(payload, path=at))
+        "NestedWorkflowAdded" =>
+          NestedWorkflowAdded(@json.from_json(payload, path=at))
+        "NestedWorkflowRemoved" =>
+          NestedWorkflowRemoved(@json.from_json(payload, path=at))
         _ => raise at.error("unknown WireWorkflowChange variant \"\{name}\"")
       }
     }
@@ -546,6 +705,83 @@ fn[T : @json.FromJson] required_list(
 }
 
 ///|
+fn[T : @json.FromJson] optional_list(
+  json : Json,
+  path : @json.JsonPath,
+  key : String,
+) -> ReadOnlyArray[T] raise @json.JsonDecodeError {
+  match optional_field(json, path, key) {
+    Some(values) => ReadOnlyArray::from_array(values)
+    None => []
+  }
+}
+
+///|
+/// A participant role on the wire: its IRI and its label.
+#derive(Eq, Debug)
+pub(all) struct WireWorkflowRole {
+  iri : WireIri
+  label : String
+}
+
+///|
+pub impl ToJson for WireWorkflowRole with fn to_json(self) {
+  Json::object({ "iri": self.iri.to_json(), "label": Json::string(self.label) })
+}
+
+///|
+pub impl @json.FromJson for WireWorkflowRole with fn from_json(json, path) {
+  {
+    iri: required_field(json, path, "iri"),
+    label: required_field(json, path, "label"),
+  }
+}
+
+///|
+/// One ordered execution step inside a workflow stage on the wire.
+#derive(Eq, Debug)
+pub(all) struct WireStageStep {
+  id : WireStepId
+  label : String
+  description : String?
+  enabled : Bool
+  overridable : Bool
+  roles : ReadOnlyArray[WireWorkflowRole]
+  steps : ReadOnlyArray[WireWorkflowStep]
+}
+
+///|
+pub impl ToJson for WireStageStep with fn to_json(self) {
+  let obj : Map[String, Json] = Map([
+    ("id", self.id.to_json()),
+    ("label", Json::string(self.label)),
+  ])
+  if self.description is Some(desc) {
+    obj["description"] = Json::string(desc)
+  }
+  obj["enabled"] = Json::boolean(self.enabled)
+  obj["overridable"] = Json::boolean(self.overridable)
+  obj["roles"] = Json::array(
+    self.roles.iter().map(role => role.to_json()).collect(),
+  )
+  obj["steps"] = workflow_steps_json(self.steps)
+  Json::object(obj)
+}
+
+///|
+pub impl @json.FromJson for WireStageStep with fn from_json(json, path) {
+  {
+    id: required_field(json, path, "id"),
+    label: required_field(json, path, "label"),
+    description: optional_field(json, path, "description"),
+    enabled: required_field(json, path, "enabled"),
+    overridable: required_field(json, path, "overridable"),
+    roles: optional_list(json, path, "roles"),
+    steps: optional_list(json, path, "steps"),
+  }
+}
+
+///|
 /// An artifact kind on the wire: its IRI and its label.
 #derive(Eq, Debug)
 pub(all) struct WireArtifactKind {
@@ -604,7 +840,8 @@ pub impl @json.FromJson for WireContractEntry with fn from_json(json, path) {
 }
 
 ///|
-/// One stage of an effective workflow, with the entries of its contract.
+/// One stage of an effective workflow, with the entries of its contract,
+/// ordered stage steps, roles, and ordered nested sub-workflow references.
 #derive(Eq, Debug)
 pub(all) struct WireWorkflowStage {
   id : WireStageId
@@ -614,6 +851,9 @@ pub(all) struct WireWorkflowStage {
   steps : ReadOnlyArray[WireWorkflowStep]
   requires : ReadOnlyArray[WireContractEntry]
   produces : ReadOnlyArray[WireContractEntry]
+  stage_steps : ReadOnlyArray[WireStageStep]
+  roles : ReadOnlyArray[WireWorkflowRole]
+  nested_workflows : ReadOnlyArray[WireWorkflowName]
 }
 
 ///|
@@ -630,6 +870,15 @@ pub impl ToJson for WireWorkflowStage with fn to_json(self) {
     "produces": Json::array(
       self.produces.iter().map(entry => entry.to_json()).collect(),
     ),
+    "stage_steps": Json::array(
+      self.stage_steps.iter().map(step => step.to_json()).collect(),
+    ),
+    "roles": Json::array(
+      self.roles.iter().map(role => role.to_json()).collect(),
+    ),
+    "nested_workflows": Json::array(
+      self.nested_workflows.iter().map(wf => wf.to_json()).collect(),
+    ),
   })
 }
 
@@ -643,6 +892,9 @@ pub impl @json.FromJson for WireWorkflowStage with fn from_json(json, path) {
     steps: required_list(json, path, "steps"),
     requires: required_list(json, path, "requires"),
     produces: required_list(json, path, "produces"),
+    stage_steps: optional_list(json, path, "stage_steps"),
+    roles: optional_list(json, path, "roles"),
+    nested_workflows: optional_list(json, path, "nested_workflows"),
   }
 }
 
@@ -674,16 +926,24 @@ pub impl @json.FromJson for WireEffectiveFloor with fn from_json(json, path) {
 }
 
 ///|
-/// One transition of an effective workflow.
+/// One transition of an effective workflow, with an optional exit gate.
 #derive(Eq, Debug)
 pub(all) struct WireStageTransition {
   from : WireStageId
   to : WireStageId
+  gate : WireGateId?
 }
 
 ///|
 pub impl ToJson for WireStageTransition with fn to_json(self) {
-  Json::object({ "from": self.from.to_json(), "to": self.to.to_json() })
+  let obj : Map[String, Json] = Map([
+    ("from", self.from.to_json()),
+    ("to", self.to.to_json()),
+  ])
+  if self.gate is Some(gate) {
+    obj["gate"] = gate.to_json()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -691,6 +951,7 @@ pub impl @json.FromJson for WireStageTransition with fn from_json(json, path) {
   {
     from: required_field(json, path, "from"),
     to: required_field(json, path, "to"),
+    gate: optional_field(json, path, "gate"),
   }
 }
 
@@ -704,7 +965,8 @@ pub(all) struct WireWorkflowGate {
 }
 
 ///|
-/// The code of a problem of an effective workflow on the wire.
+/// The code of a problem of an effective workflow on the wire. Unrecognized
+/// non-empty strings decode forward-compatibly to `Unknown(raw)`.
 #derive(Eq, Debug)
 pub(all) enum WireWorkflowProblemCode {
   OverrideRefused
@@ -714,6 +976,10 @@ pub(all) enum WireWorkflowProblemCode {
   NotUsable
   PolicyNotApplied
   PackInvalid
+  NestedWorkflowUnknown
+  NestedWorkflowCycle
+  NestedWorkflowLimitExceeded
+  Unknown(String)
 }
 
 ///|
@@ -729,6 +995,10 @@ pub fn WireWorkflowProblemCode::to_string(
     NotUsable => "NotUsable"
     PolicyNotApplied => "PolicyNotApplied"
     PackInvalid => "PackInvalid"
+    NestedWorkflowUnknown => "NestedWorkflowUnknown"
+    NestedWorkflowCycle => "NestedWorkflowCycle"
+    NestedWorkflowLimitExceeded => "NestedWorkflowLimitExceeded"
+    Unknown(raw) => raw
   }
 }
 
@@ -750,7 +1020,15 @@ pub impl @json.FromJson for WireWorkflowProblemCode with fn from_json(
     String("NotUsable") => NotUsable
     String("PolicyNotApplied") => PolicyNotApplied
     String("PackInvalid") => PackInvalid
-    _ => raise path.error("unknown WireWorkflowProblemCode")
+    String("NestedWorkflowUnknown") => NestedWorkflowUnknown
+    String("NestedWorkflowCycle") => NestedWorkflowCycle
+    String("NestedWorkflowLimitExceeded") => NestedWorkflowLimitExceeded
+    String(raw) if !raw.is_empty() => Unknown(raw)
+    String(_) => raise path.error("WireWorkflowProblemCode cannot be empty")
+    _ =>
+      raise path.error(
+        "expected a non-empty string for WireWorkflowProblemCode",
+      )
   }
 }
 
@@ -786,8 +1064,45 @@ pub impl @json.FromJson for WireWorkflowProblem with fn from_json(json, path) {
 }
 
 ///|
+/// One resolved nested child workflow entry in the normalized `children` table.
+#derive(Eq, Debug)
+pub(all) struct WireWorkflowChild {
+  name : WireWorkflowName
+  workflow : WireEffectiveWorkflow
+}
+
+///|
+pub impl ToJson for WireWorkflowChild with fn to_json(self) {
+  Json::object({
+    "name": self.name.to_json(),
+    "workflow": self.workflow.to_json(),
+  })
+}
+
+///|
+pub impl @json.FromJson for WireWorkflowChild with fn from_json(json, path) {
+  guard json is Object(fields) else {
+    raise path.error("expected an object for WireWorkflowChild")
+  }
+  let name : WireWorkflowName = required_field(json, path, "name")
+  let wf_json = match fields.get("workflow") {
+    Some(v) => v
+    None => raise path.add_key("workflow").error("is missing")
+  }
+  let workflow = decode_wire_effective_workflow(
+    wf_json,
+    path.add_key("workflow"),
+    false,
+    { workflows: 1, stages: 0, steps: 0, },
+  )
+  { name, workflow, }
+}
+
+///|
 /// The effective workflow of a workspace on the wire. Each stage has a
-/// different identifier, and each end of a transition is a stage.
+/// different identifier, each end of a transition is a stage, and cumulative
+/// workflow, stage, and step counts stay within `max_wire_workflows`,
+/// `max_wire_stages`, and `max_wire_steps`.
 #derive(Eq, Debug)
 pub struct WireEffectiveWorkflow {
   name : WireWorkflowName
@@ -797,12 +1112,14 @@ pub struct WireEffectiveWorkflow {
   transitions : ReadOnlyArray[WireStageTransition]
   gates : ReadOnlyArray[WireWorkflowGate]
   problems : ReadOnlyArray[WireWorkflowProblem]
+  children : ReadOnlyArray[WireWorkflowChild]
 }
 
 ///|
-/// Makes an effective workflow. Raises `StageTwice` when two stages have one
-/// identifier, and `TransitionEndNotStage` when an end of a transition is not
-/// a stage of the workflow.
+/// Makes an effective workflow. Raises `StageTwice`, `StepTwice`,
+/// `TransitionEndNotStage`, `ChildTwice`, `ChildHasChildren`,
+/// `TooManyWorkflows`, `TooManyStages`, or `TooManySteps` on invalid
+/// structure or cap violations.
 pub fn WireEffectiveWorkflow::WireEffectiveWorkflow(
   name~ : WireWorkflowName,
   title~ : String,
@@ -811,13 +1128,23 @@ pub fn WireEffectiveWorkflow::WireEffectiveWorkflow(
   transitions~ : ReadOnlyArray[WireStageTransition],
   gates~ : ReadOnlyArray[WireWorkflowGate],
   problems~ : ReadOnlyArray[WireWorkflowProblem],
+  children~ : ReadOnlyArray[WireWorkflowChild] = [],
 ) -> WireEffectiveWorkflow raise WireWorkflowError {
   let ids : Array[WireStageId] = []
+  let mut total_steps = 0
   for stage in stages {
     if ids.contains(stage.id) {
       raise StageTwice(stage.id)
     }
     ids.push(stage.id)
+    let step_ids : Array[WireStepId] = []
+    for st in stage.stage_steps {
+      if step_ids.contains(st.id) {
+        raise StepTwice(stage=stage.id, step=st.id)
+      }
+      step_ids.push(st.id)
+    }
+    total_steps += stage.stage_steps.length()
   }
   for transition in transitions {
     for end in [transition.from, transition.to] {
@@ -826,7 +1153,31 @@ pub fn WireEffectiveWorkflow::WireEffectiveWorkflow(
       }
     }
   }
-  { name, title, score_floor, stages, transitions, gates, problems, }
+  let child_names : Array[WireWorkflowName] = []
+  let mut total_workflows = 1
+  let mut total_stages = stages.length()
+  for child in children {
+    if child_names.contains(child.name) {
+      raise ChildTwice(child.name)
+    }
+    if !child.workflow.children.is_empty() {
+      raise ChildHasChildren(child.name)
+    }
+    child_names.push(child.name)
+    total_workflows += 1
+    total_stages += child.workflow.stages.length()
+    for st in child.workflow.stages {
+      total_steps += st.stage_steps.length()
+    }
+  }
+  guard total_workflows <= max_wire_workflows else {
+    raise TooManyWorkflows(total_workflows)
+  }
+  guard total_stages <= max_wire_stages else {
+    raise TooManyStages(total_stages)
+  }
+  guard total_steps <= max_wire_steps else { raise TooManySteps(total_steps) }
+  { name, title, score_floor, stages, transitions, gates, problems, children, }
 }
 
 ///|
@@ -856,11 +1207,92 @@ pub impl ToJson for WireEffectiveWorkflow with fn to_json(self) {
     "problems": Json::array(
       self.problems.iter().map(problem => problem.to_json()).collect(),
     ),
+    "children": Json::array(
+      self.children.iter().map(child => child.to_json()).collect(),
+    ),
   })
 }
 
 ///|
-pub impl @json.FromJson for WireEffectiveWorkflow with fn from_json(json, path) {
+priv struct WireDecodeBudget {
+  mut workflows : Int32
+  mut stages : Int32
+  mut steps : Int32
+}
+
+///|
+/// Decodes one `WireEffectiveWorkflow` while eagerly enforcing flat normalized
+/// `children` (depth <= 1) and cumulative `max_wire_workflows`, `max_wire_stages`,
+/// and `max_wire_steps` budgets before descending into arrays or child entries.
+fn decode_wire_effective_workflow(
+  json : Json,
+  path : @json.JsonPath,
+  allow_children : Bool,
+  budget : WireDecodeBudget,
+) -> WireEffectiveWorkflow raise @json.JsonDecodeError {
+  guard json is Object(fields) else {
+    raise path.error("expected an object for WireEffectiveWorkflow")
+  }
+  budget.workflows += 1
+  if budget.workflows > max_wire_workflows {
+    raise path.error(
+      "the workflow payload has more than \{max_wire_workflows} workflows",
+    )
+  }
+  // Eagerly check stage and step array budgets before decoding stage elements.
+  match fields.get("stages") {
+    Some(Array(raw_stages)) => {
+      budget.stages += raw_stages.length()
+      if budget.stages > max_wire_stages {
+        raise path
+          .add_key("stages")
+          .error(
+            "the workflow payload has \{budget.stages} stages, exceeding the limit of \{max_wire_stages}",
+          )
+      }
+      for i, raw_stage in raw_stages {
+        if raw_stage is Object(s_fields) &&
+          s_fields.get("stage_steps") is Some(Array(raw_steps)) {
+          budget.steps += raw_steps.length()
+          if budget.steps > max_wire_steps {
+            raise path
+              .add_key("stages")
+              .add_index(i)
+              .add_key("stage_steps")
+              .error(
+                "the workflow payload has \{budget.steps} stage steps, exceeding the limit of \{max_wire_steps}",
+              )
+          }
+        }
+      }
+    }
+    _ => ()
+  }
+  // Eagerly validate and bound `children` before decoding any child workflow.
+  let raw_children : Array[Json] = match fields.get("children") {
+    None | Some(Null) => []
+    Some(Array(items)) => {
+      if !allow_children && !items.is_empty() {
+        raise path
+          .add_key("children")
+          .error(
+            "nested child workflow cannot declare its own children; children must be normalized on the root workflow",
+          )
+      }
+      if budget.workflows + items.length() > max_wire_workflows {
+        raise path
+          .add_key("children")
+          .error(
+            "the workflow payload has \{budget.workflows + items.length()} workflows, exceeding the limit of \{max_wire_workflows}",
+          )
+      }
+      items
+    }
+    Some(_) =>
+      raise path
+        .add_key("children")
+        .error("expected an array for WireEffectiveWorkflow.children")
+  }
   let name : WireWorkflowName = required_field(json, path, "name")
   let title : String = required_field(json, path, "title")
   let score_floor : WireEffectiveFloor = required_field(
@@ -878,6 +1310,28 @@ pub impl @json.FromJson for WireEffectiveWorkflow with fn from_json(json, path) 
   let problems : ReadOnlyArray[WireWorkflowProblem] = required_list(
     json, path, "problems",
   )
+  let decoded_children : Array[WireWorkflowChild] = []
+  let children_path = path.add_key("children")
+  for i, raw_child in raw_children {
+    let child_path = children_path.add_index(i)
+    guard raw_child is Object(c_fields) else {
+      raise child_path.error("expected an object for WireWorkflowChild")
+    }
+    let child_name : WireWorkflowName = required_field(
+      raw_child, child_path, "name",
+    )
+    let child_wf_json = match c_fields.get("workflow") {
+      Some(v) => v
+      None => raise child_path.add_key("workflow").error("is missing")
+    }
+    let child_wf = decode_wire_effective_workflow(
+      child_wf_json,
+      child_path.add_key("workflow"),
+      false,
+      budget,
+    )
+    decoded_children.push({ name: child_name, workflow: child_wf, })
+  }
   WireEffectiveWorkflow::WireEffectiveWorkflow(
     name~,
     title~,
@@ -886,9 +1340,19 @@ pub impl @json.FromJson for WireEffectiveWorkflow with fn from_json(json, path) 
     transitions~,
     gates~,
     problems~,
+    children=ReadOnlyArray::from_array(decoded_children),
   ) catch {
     err => raise path.error(err.message())
   }
+}
+
+///|
+pub impl @json.FromJson for WireEffectiveWorkflow with fn from_json(json, path) {
+  decode_wire_effective_workflow(json, path, true, {
+    workflows: 0,
+    stages: 0,
+    steps: 0,
+  })
 }
 
 ///|
@@ -1407,3 +1871,81 @@ pub extend WireContractStatus with Eq::{not_equal, equal}
 
 ///|
 pub extend WireContractStatus with @debug.Debug::{to_repr}
+
+///|
+pub extend WireStepId with Eq::{not_equal, equal}
+
+///|
+pub extend WireStepId with Compare::{compare, op_lt, op_le, op_gt, op_ge}
+
+///|
+pub extend WireStepId with Hash::{hash, hash_combine}
+
+///|
+pub extend WireStepId with @debug.Debug::{to_repr}
+
+///|
+pub extend WireStepId with Show::{output}
+
+///|
+pub extend WireStepId with ToJson::{to_json}
+
+///|
+pub extend WireStepId with @json.FromJson::{from_json}
+
+///|
+pub extend WireGateId with Eq::{not_equal, equal}
+
+///|
+pub extend WireGateId with Compare::{compare, op_lt, op_le, op_gt, op_ge}
+
+///|
+pub extend WireGateId with Hash::{hash, hash_combine}
+
+///|
+pub extend WireGateId with @debug.Debug::{to_repr}
+
+///|
+pub extend WireGateId with Show::{output}
+
+///|
+pub extend WireGateId with ToJson::{to_json}
+
+///|
+pub extend WireGateId with @json.FromJson::{from_json}
+
+///|
+pub extend WireWorkflowRole with Eq::{not_equal, equal}
+
+///|
+pub extend WireWorkflowRole with @debug.Debug::{to_repr}
+
+///|
+pub extend WireWorkflowRole with ToJson::{to_json}
+
+///|
+pub extend WireWorkflowRole with @json.FromJson::{from_json}
+
+///|
+pub extend WireStageStep with Eq::{not_equal, equal}
+
+///|
+pub extend WireStageStep with @debug.Debug::{to_repr}
+
+///|
+pub extend WireStageStep with ToJson::{to_json}
+
+///|
+pub extend WireStageStep with @json.FromJson::{from_json}
+
+///|
+pub extend WireWorkflowChild with Eq::{not_equal, equal}
+
+///|
+pub extend WireWorkflowChild with @debug.Debug::{to_repr}
+
+///|
+pub extend WireWorkflowChild with ToJson::{to_json}
+
+///|
+pub extend WireWorkflowChild with @json.FromJson::{from_json}

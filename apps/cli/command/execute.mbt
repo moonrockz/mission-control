@@ -100,6 +100,22 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
       product_list(host, project, r) catch {
         e => usage_failure(command, e)
       }
+    WorkflowList(project, r) =>
+      workflow_list(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkflowShow(r) =>
+      workflow_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkflowValidate(project, r) =>
+      workflow_validate(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkflowEffective(r) =>
+      workflow_effective(host, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

@@ -66,7 +66,7 @@ There are four delivery flows:
 | [Campaign flow with landing waves](#campaign-flow-with-landing-waves) | A campaign that needs a change on `main` early, or whose diff is too large for one review |
 | [Spike flow](#spike-flow) | A time-limited investigation that answers concrete architectural or performance questions with measured evidence before a change is designed |
 
-The workflow packs `.mission-control/workflows/standard-flow.yaml` and `.mission-control/workflows/ci-optimized-campaign-flow.yaml` give the stages of the standard flow and of the CI-optimized campaign flow to Mission Control, and when a pack and this guide disagree, this guide wins.
+The workflow packs `.mission-control/workflows/standard-flow.yaml`, `.mission-control/workflows/ci-optimized-campaign-flow.yaml`, `.mission-control/workflows/campaign-flow-with-landing-waves.yaml`, `.mission-control/workflows/spike-flow.yaml`, and `.mission-control/workflows/product-lifecycle.yaml` give the stages of the delivery flows and the overarching product lifecycle to Mission Control, and when a pack and this guide disagree, this guide wins.
 
 ### Work during a wait
 

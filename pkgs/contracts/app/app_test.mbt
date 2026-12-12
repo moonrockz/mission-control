@@ -570,8 +570,17 @@ test "JSON of each request, reply and payload" {
     @app.AppInfo::{
       instance: @app.InstanceName::of_channel(Nightly),
       version: @contracts.Version::Version("1.20.3"),
+      workflow_contract_version: None,
     },
     "{\"instance\":\"nightly\",\"version\":\"1.20.3\"}",
+  )
+  assert_json(
+    @app.AppInfo::{
+      instance: @app.InstanceName::of_channel(Nightly),
+      version: @contracts.Version::Version("1.20.3"),
+      workflow_contract_version: Some(@app.workflow_contract_version),
+    },
+    "{\"instance\":\"nightly\",\"version\":\"1.20.3\",\"workflow_contract_version\":2}",
   )
   assert_json(
     @app.AddProject::{ path: "../a b&c#é", title: None, caption: None, },
@@ -678,9 +687,10 @@ test "names of the commands and events" {
     "show_project", "list_workspaces", "list_runs", "list_products", "list_profiles",
     "open_workspace", "list_workspace_sources", "list_workspace_intent", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
-    "save_workspace_workflow", "list_workspace_comments", "read_document_text", "read_resource_view",
-    "read_scorecard", "read_rule_plan", "list_workspace_problems", "add_comment",
-    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "save_workspace_workflow", "list_workflows", "show_workflow", "validate_workflows",
+    "inspect_effective_workflow", "list_workspace_comments", "read_document_text",
+    "read_resource_view", "read_scorecard", "read_rule_plan", "list_workspace_problems",
+    "add_comment", "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
     "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
     "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
     "list_config_files", "save_config_file", "list_agent_providers", "list_agent_actions",

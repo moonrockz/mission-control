@@ -56,6 +56,9 @@ fn plan_stage(
     steps: [plan_step(pack)],
     requires: entries(requires),
     produces: entries(produces),
+    stage_steps: [],
+    roles: [],
+    nested_workflows: [],
   }
 }
 
@@ -71,7 +74,7 @@ fn plan_workflow(
   let on = stages.filter(stage => stage.enabled)
   let transitions : Array[@app.WireStageTransition] = []
   for index in 1..<on.length() {
-    transitions.push({ from: on[index - 1].id, to: on[index].id, })
+    transitions.push({ from: on[index - 1].id, to: on[index].id, gate: None, })
   }
   try! @app.WireEffectiveWorkflow(
     name=try! @app.WireWorkflowName(name),

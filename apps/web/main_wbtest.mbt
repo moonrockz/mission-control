@@ -59,6 +59,7 @@ test "top-level perspective composition wires Review Concept Peek and Knowledge 
   let info : @app.AppInfo = {
     version: @contracts.Version::Version("0.5.0"),
     instance: @app.InstanceName::of_channel(Stable),
+    workflow_contract_version: Some(@app.workflow_contract_version),
   }
   let mut model = @state.Model(
     surface=Browser,

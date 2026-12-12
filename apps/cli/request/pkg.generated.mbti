@@ -334,6 +334,10 @@ pub(all) enum Request {
   WorkspaceDelete(WorkspaceDeleteRequest)
   RunList(String?, InstanceRequest)
   ProductList(String?, InstanceRequest)
+  WorkflowList(String?, InstanceRequest)
+  WorkflowShow(WorkflowShowRequest)
+  WorkflowValidate(String?, InstanceRequest)
+  WorkflowEffective(WorkflowEffectiveRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -446,6 +450,26 @@ pub(all) struct WebRequest {
 pub fn WebRequest::equal(Self, Self) -> Bool
 pub fn WebRequest::not_equal(Self, Self) -> Bool
 pub fn WebRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowEffectiveRequest {
+  project : String?
+  preset : String?
+  instance : InstanceRequest
+}
+pub fn WorkflowEffectiveRequest::equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRequest::not_equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowShowRequest {
+  name : String
+  project : String?
+  instance : InstanceRequest
+}
+pub fn WorkflowShowRequest::equal(Self, Self) -> Bool
+pub fn WorkflowShowRequest::not_equal(Self, Self) -> Bool
+pub fn WorkflowShowRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceCreateRequest {

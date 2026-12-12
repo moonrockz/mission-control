@@ -219,6 +219,13 @@ fn workflow_change_text(change : @app.WireWorkflowChange) -> String {
     StageTurnedOff => "turn this stage off"
     MarkSet(true) => "add the mark overridable"
     MarkSet(false) => "remove the mark overridable"
+    StepAdded => "add this step"
+    StepTurnedOn => "turn this step on"
+    StepTurnedOff => "turn this step off"
+    RoleAdded(role) => "add the role \{role}"
+    RoleRemoved(role) => "remove the role \{role}"
+    NestedWorkflowAdded(wf) => "nest the workflow \{wf}"
+    NestedWorkflowRemoved(wf) => "remove the nested workflow \{wf}"
   }
 }
 

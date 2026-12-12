@@ -374,6 +374,10 @@ pub(all) enum Record {
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
   Product(ProductRecord)
+  WorkflowPack(WorkflowPackRecord)
+  WorkflowEffective(WorkflowEffectiveRecord)
+  WorkflowFinding(WorkflowFindingRecord)
+  WorkflowValidation(WorkflowValidationRecord)
   DictionaryTerm(DictionaryTermRecord)
   DictionaryWrite(DictionaryWriteRecord)
   DictionaryFinding(DictionaryFindingRecord)
@@ -412,6 +416,10 @@ pub(all) enum RecordType {
   DeliveryRunType
   DeliveryParkedRunType
   ProductType
+  WorkflowPackType
+  WorkflowEffectiveType
+  WorkflowFindingType
+  WorkflowValidationType
   DictionaryTermType
   DictionaryWriteType
   DictionaryFindingType
@@ -550,6 +558,65 @@ pub(all) struct WebReadyRecord {
 pub fn WebReadyRecord::equal(Self, Self) -> Bool
 pub fn WebReadyRecord::not_equal(Self, Self) -> Bool
 pub fn WebReadyRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowEffectiveRecord {
+  workspace : @app.WorkspaceId
+  workflow : @app.WireEffectiveWorkflow
+  applied : ReadOnlyArray[@app.WireAppliedPack]
+}
+pub fn WorkflowEffectiveRecord::equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowFindingRecord {
+  pack : String?
+  stage : String?
+  code : String
+  message : String
+  source : @app.WireWorkflowSource?
+}
+pub fn WorkflowFindingRecord::equal(Self, Self) -> Bool
+pub fn WorkflowFindingRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowFindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowPackRecord {
+  workspace : @app.WorkspaceId
+  name : @app.WireWorkflowName
+  title : String
+  description : String?
+  kind : @app.WirePackKind
+  extends : @app.WireWorkflowName?
+  layer : @app.WireWorkflowLayer
+  source : @app.WireWorkflowSource
+  active : Bool
+  shape : WorkflowPackShape
+}
+pub fn WorkflowPackRecord::equal(Self, Self) -> Bool
+pub fn WorkflowPackRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowPackRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowPackShape {
+  Summary(stage_count~ : Count, nested_count~ : Count)
+  Detail(score_floor~ : @app.WireScoreFloor?, initial~ : @app.WireStageId?, stages~ : ReadOnlyArray[@app.WirePackStage], transitions~ : ReadOnlyArray[@app.WireStageTransition])
+}
+pub fn WorkflowPackShape::equal(Self, Self) -> Bool
+pub fn WorkflowPackShape::not_equal(Self, Self) -> Bool
+pub fn WorkflowPackShape::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowValidationRecord {
+  workspace : @app.WorkspaceId
+  packs_checked : Count
+  findings : Count
+  valid : Bool
+}
+pub fn WorkflowValidationRecord::equal(Self, Self) -> Bool
+pub fn WorkflowValidationRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowValidationRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceRecord {

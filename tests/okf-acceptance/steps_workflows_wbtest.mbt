@@ -281,6 +281,13 @@ fn step_row(step : @workflows.MergeStep) -> Array[String] {
     StageTurnedOn => "stage on"
     StageTurnedOff => "stage off"
     MarkSet(mark) => "mark \{mark}"
+    StepAdded => "step added"
+    StepTurnedOn => "step on"
+    StepTurnedOff => "step off"
+    RoleAdded(role) => "role added \{role.pack_text()}"
+    RoleRemoved(role) => "role removed \{role.pack_text()}"
+    NestedWorkflowAdded(wf) => "nested workflow added \{wf}"
+    NestedWorkflowRemoved(wf) => "nested workflow removed \{wf}"
   }
   let result = match step.result {
     Applied => "applied"
@@ -300,6 +307,8 @@ fn prefixed_iri(text : String) -> @rdf.Iri raise {
     @workflows.delivery_namespace + text[9:].to_owned()
   } else if text.has_prefix("kind:") {
     @workflows.artifact_kind_namespace + text[5:].to_owned()
+  } else if text.has_prefix("role:") {
+    @workflows.role_namespace + text[5:].to_owned()
   } else if text == "rdf:type" {
     @rdf.Iri::rdf_type().as_str()
   } else if text == "dcterms:isPartOf" {
@@ -1018,4 +1027,134 @@ fn configure_workflow_packs(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       .length(),
     ).to_equal(0)
   })
+  setup.given1(
+    "an 8-level diamond DAG of workspace workflows rooted at {string}",
+    (root_name : String) => {
+      let make_def = (wf_name : String, nested : Array[String]) => {
+        let joined = nested.join(", ")
+        let body = if nested.is_empty() {
+          "workflow: \{wf_name}\ninitial: work\nstages:\n  - id: work\n"
+        } else {
+          "workflow: \{wf_name}\ninitial: work\nstages:\n  - id: work\n    workflows: [\{joined}]\n"
+        }
+        ("\{wf_name}.yaml", body)
+      }
+      state.workspace_packs.push(make_def(root_name, ["d1a", "d1b"]))
+      for level in 1..<8 {
+        let next_a = "d\{level + 1}a"
+        let next_b = "d\{level + 1}b"
+        state.workspace_packs.push(make_def("d\{level}a", [next_a, next_b]))
+        state.workspace_packs.push(make_def("d\{level}b", [next_a, next_b]))
+      }
+      state.workspace_packs.push(make_def("d8a", []))
+      state.workspace_packs.push(make_def("d8b", []))
+    },
+  )
+  setup.given1("a depth-{int} chain of workspace workflows rooted at \"c0\"", (
+    depth : Int32,
+  ) => {
+    for i in 0..<=depth {
+      let body = if i < depth {
+        "workflow: c\{i}\ninitial: work\nstages:\n  - id: work\n    workflows: [c\{i + 1}]\n"
+      } else {
+        "workflow: c\{i}\ninitial: work\nstages:\n  - id: work\n"
+      }
+      state.workspace_packs.push(("c\{i}.yaml", body))
+    }
+  })
+  setup.then1("the effective workflow has {int} resolved children", (
+    count : Int32,
+  ) => {
+    let wf = state.workflow()
+    @expect.expect(wf.children.length()).to_equal(count)
+    for child in wf.children {
+      @expect.expect(child.1.children.length()).to_equal(0)
+    }
+  })
+  setup.then1("the effective workflow has the resolved children {string}", (
+    list : String,
+  ) => {
+    let wf = state.workflow()
+    @expect.expect(
+      wf.children.iter().map(entry => entry.0.to_string()).collect(),
+    ).to_equal(items(list))
+  })
+  setup.then2("the resolved child {string} has score floor {int}", (
+    child_name : String,
+    expected : Int32,
+  ) => {
+    guard state.workflow().child(@workflows.WorkflowName(child_name))
+      is Some(child) else {
+      fail("missing resolved child \{child_name}")
+    }
+    @expect.expect(child.score_floor.value.to_int()).to_equal(expected)
+  })
+  setup.then3(
+    "the transition from {string} to {string} has the gate {string}",
+    (from : String, to : String, gate : String) => {
+      let found = state.workflow().transitions
+        .iter()
+        .find_first(t => t.from.to_string() == from && t.to.to_string() == to)
+      @expect.expect(found.bind(t => t.gate).map(g => g.to_string())).to_equal(
+        Some(gate),
+      )
+    },
+  )
+  setup.then2("the stage {string} has the nested workflows {string}", (
+    stage_id : String,
+    list : String,
+  ) => {
+    let stage = state.stage(stage_id)
+    @expect.expect(
+      stage.nested_workflows.iter().map(w => w.to_string()).collect(),
+    ).to_equal(items(list))
+  })
+  setup.then2("the stage {string} has the roles {string}", (
+    stage_id : String,
+    list : String,
+  ) => {
+    let stage = state.stage(stage_id)
+    @expect.expect(stage.roles.iter().map(r => r.pack_text()).collect()).to_equal(
+      items(list),
+    )
+  })
+  setup.then2("the stage {string} has the steps {string}", (
+    stage_id : String,
+    list : String,
+  ) => {
+    let stage = state.stage(stage_id)
+    @expect.expect(
+      stage.stage_steps.iter().map(st => st.id.to_string()).collect(),
+    ).to_equal(items(list))
+  })
+  setup.then3("the step {string} of stage {string} is {string}", (
+    step_id : String,
+    stage_id : String,
+    expected : String,
+  ) => {
+    let stage = state.stage(stage_id)
+    guard stage.stage_steps
+      .iter()
+      .find_first(st => st.id.to_string() == step_id)
+      is Some(st) else {
+      fail("missing step \{step_id} in stage \{stage_id}")
+    }
+    @expect.expect(if st.enabled { "on" } else { "off" }).to_equal(expected)
+  })
+  setup.then0(
+    "the effective workflow preserves the model policy hooks on pack, stage, and step",
+    () => {
+      let wf = state.workflow()
+      @expect.expect(wf.model_policy_yaml is Some(_)).to_equal(true)
+      let refine = state.stage("refine")
+      @expect.expect(refine.model_policy_yaml is Some(_)).to_equal(true)
+      guard refine.stage_steps
+        .iter()
+        .find_first(st => st.id.to_string() == "adversarial-review")
+        is Some(st) else {
+        fail("missing adversarial-review step")
+      }
+      @expect.expect(st.model_policy_yaml is Some(_)).to_equal(true)
+    },
+  )
 }

@@ -825,6 +825,65 @@ pub(all) struct DictionaryProblemRecord {
 }
 
 ///|
+/// Summary vs detail shape of one `workflow.pack` record.
+#derive(Eq, Debug)
+pub(all) enum WorkflowPackShape {
+  Summary(stage_count~ : Count, nested_count~ : Count)
+  Detail(
+    score_floor~ : @app.WireScoreFloor?,
+    initial~ : @app.WireStageId?,
+    stages~ : ReadOnlyArray[@app.WirePackStage],
+    transitions~ : ReadOnlyArray[@app.WireStageTransition],
+  )
+}
+
+///|
+/// One workflow pack emitted by `workflow list` (summary) or `workflow show` (detail).
+#derive(Eq, Debug)
+pub(all) struct WorkflowPackRecord {
+  workspace : @app.WorkspaceId
+  name : @app.WireWorkflowName
+  title : String
+  description : String?
+  kind : @app.WirePackKind
+  extends : @app.WireWorkflowName?
+  layer : @app.WireWorkflowLayer
+  source : @app.WireWorkflowSource
+  active : Bool
+  shape : WorkflowPackShape
+}
+
+///|
+/// The effective merged workflow emitted by `workflow effective`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowEffectiveRecord {
+  workspace : @app.WorkspaceId
+  workflow : @app.WireEffectiveWorkflow
+  applied : ReadOnlyArray[@app.WireAppliedPack]
+}
+
+///|
+/// One validation finding emitted by `workflow validate`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowFindingRecord {
+  pack : String?
+  stage : String?
+  code : String
+  message : String
+  source : @app.WireWorkflowSource?
+}
+
+///|
+/// Final summary record emitted by `workflow validate`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowValidationRecord {
+  workspace : @app.WorkspaceId
+  packs_checked : Count
+  findings : Count
+  valid : Bool
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -860,6 +919,10 @@ pub(all) enum Record {
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
   Product(ProductRecord)
+  WorkflowPack(WorkflowPackRecord)
+  WorkflowEffective(WorkflowEffectiveRecord)
+  WorkflowFinding(WorkflowFindingRecord)
+  WorkflowValidation(WorkflowValidationRecord)
   DictionaryTerm(DictionaryTermRecord)
   DictionaryWrite(DictionaryWriteRecord)
   DictionaryFinding(DictionaryFindingRecord)
@@ -894,6 +957,10 @@ pub(all) enum RecordType {
   DeliveryRunType
   DeliveryParkedRunType
   ProductType
+  WorkflowPackType
+  WorkflowEffectiveType
+  WorkflowFindingType
+  WorkflowValidationType
   DictionaryTermType
   DictionaryWriteType
   DictionaryFindingType
@@ -927,6 +994,10 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DeliveryRunType,
   DeliveryParkedRunType,
   ProductType,
+  WorkflowPackType,
+  WorkflowEffectiveType,
+  WorkflowFindingType,
+  WorkflowValidationType,
   DictionaryTermType,
   DictionaryWriteType,
   DictionaryFindingType,
@@ -963,6 +1034,10 @@ pub fn RecordType::key(self : RecordType) -> String {
     DeliveryRunType => "delivery.run"
     DeliveryParkedRunType => "delivery.parked_run"
     ProductType => "product"
+    WorkflowPackType => "workflow.pack"
+    WorkflowEffectiveType => "workflow.effective"
+    WorkflowFindingType => "workflow.finding"
+    WorkflowValidationType => "workflow.validation"
     DictionaryTermType => "dictionary.term"
     DictionaryWriteType => "dictionary.write"
     DictionaryFindingType => "dictionary.finding"
@@ -1000,6 +1075,10 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DeliveryRunType
     | DeliveryParkedRunType
     | ProductType
+    | WorkflowPackType
+    | WorkflowEffectiveType
+    | WorkflowFindingType
+    | WorkflowValidationType
     | DictionaryTermType
     | DictionaryWriteType
     | DictionaryFindingType
@@ -1044,6 +1123,10 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DeliveryRun(_) => DeliveryRunType
     DeliveryParkedRun(_) => DeliveryParkedRunType
     Product(_) => ProductType
+    WorkflowPack(_) => WorkflowPackType
+    WorkflowEffective(_) => WorkflowEffectiveType
+    WorkflowFinding(_) => WorkflowFindingType
+    WorkflowValidation(_) => WorkflowValidationType
     DictionaryTerm(_) => DictionaryTermType
     DictionaryWrite(_) => DictionaryWriteType
     DictionaryFinding(_) => DictionaryFindingType
@@ -1293,6 +1376,36 @@ pub extend DictionaryProblemRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend DictionaryProblemRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowPackShape with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowPackShape with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowPackRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowPackRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowEffectiveRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowEffectiveRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowFindingRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowFindingRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowValidationRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowValidationRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with @debug.Debug::{to_repr}

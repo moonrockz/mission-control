@@ -608,3 +608,50 @@ test "agent actions, authoring start flags, and agent apply parse cleanly" {
     Some(MissingArgument("PROPOSAL_ID")),
   )
 }
+
+///|
+test "workflow list, show, validate, and effective parse options and arguments" {
+  let plain : @request.InstanceRequest = { instance: None, format: Text, }
+  let jsonl : @request.InstanceRequest = { instance: None, format: Jsonl, }
+  assert_eq(
+    @request.Request::parse(Workflow(List), []),
+    WorkflowList(None, plain),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(List), ["payments", "--format", "jsonl"]),
+    WorkflowList(Some("payments"), jsonl),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(Show), ["product-lifecycle-v1"]),
+    WorkflowShow({
+      name: "product-lifecycle-v1",
+      project: None,
+      instance: plain,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(Show), [
+      "product-lifecycle-v1", "payments", "--format", "jsonl",
+    ]),
+    WorkflowShow({
+      name: "product-lifecycle-v1",
+      project: Some("payments"),
+      instance: jsonl,
+    }),
+  )
+  assert_eq(refusal(Workflow(Show), []), Some(MissingArgument("NAME")))
+  assert_eq(
+    @request.Request::parse(Workflow(Validate), ["--format", "jsonl"]),
+    WorkflowValidate(None, jsonl),
+  )
+  assert_eq(
+    @request.Request::parse(Workflow(Effective), [
+      "payments", "--preset", "product-lifecycle-v1", "--format", "jsonl",
+    ]),
+    WorkflowEffective({
+      project: Some("payments"),
+      preset: Some("product-lifecycle-v1"),
+      instance: jsonl,
+    }),
+  )
+}

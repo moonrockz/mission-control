@@ -1,0 +1,142 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.effective/0.1.json",
+  "title": "workflow.effective record, version 0.1",
+  "description": "The effective merged workflow of a workspace, including stages, steps, roles, ordered nested workflow references, normalized children table, transitions with exit gates, gates, problems, and applied packs. The object under the key \"workflow.effective\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "name",
+    "title",
+    "score_floor",
+    "stages",
+    "transitions",
+    "children",
+    "gates",
+    "problems",
+    "applied"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "name": {
+      "description": "The canonical name of the effective workflow.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "title": {
+      "description": "The display title of the effective workflow.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "score_floor": {
+      "description": "The effective score floor and its merge provenance steps.",
+      "type": "object",
+      "required": [
+        "value",
+        "overridable",
+        "steps"
+      ],
+      "properties": {
+        "value": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "overridable": {
+          "type": "boolean"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "stages": {
+      "description": "The effective stages with contracts, stage steps, roles, nested workflow references, and merge provenance.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "transitions": {
+      "description": "The effective stage transitions and optional exit gates.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "children": {
+      "description": "The normalized table of resolved nested sub-workflows keyed by workflow name.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "workflow"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "object"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "gates": {
+      "description": "Legacy stage gate projections of the effective workflow.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "problems": {
+      "description": "Merge and resolution problems encountered while computing the effective workflow.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "applied": {
+      "description": "The workflow packs applied during the merge, in merge order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "layer",
+          "source",
+          "name"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string",
+            "enum": [
+              "Preset",
+              "PolicyRoot",
+              "Workspace"
+            ]
+          },
+          "source": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

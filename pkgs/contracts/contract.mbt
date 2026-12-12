@@ -12,6 +12,7 @@ pub(all) enum Command {
   Workspace(WorkspaceCommand)
   Run(RunCommand)
   Product(ProductCommand)
+  Workflow(WorkflowCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   /// Opens Mission Control in the browser.
@@ -106,6 +107,17 @@ pub(all) enum ProductCommand {
 }
 
 ///|
+/// A verb of the `workflow` noun, which lists, shows, validates, and inspects
+/// effective merged workflows of a project.
+#derive(Eq, Debug)
+pub(all) enum WorkflowCommand {
+  List
+  Show
+  Validate
+  Effective
+}
+
+///|
 /// A verb of the `dictionary` noun, which reads, changes and audits the Data
 /// Dictionary of a workspace without a server.
 #derive(Eq, Debug)
@@ -156,6 +168,7 @@ pub(all) enum Noun {
   Workspace
   Run
   Product
+  Workflow
   Dictionary
   Agent
 }
@@ -195,6 +208,10 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Delete),
   Run(List),
   Product(List),
+  Workflow(List),
+  Workflow(Show),
+  Workflow(Validate),
+  Workflow(Effective),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -231,6 +248,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Workspace,
   Run,
   Product,
+  Workflow,
   Dictionary,
   Agent,
 ]
@@ -345,6 +363,15 @@ pub fn Command::parse(
         Some("list") => (Product(List), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("workflow") =>
+      match verb(1) {
+        None => raise MissingVerb(Workflow)
+        Some("list") => (Workflow(List), args[2:])
+        Some("show") => (Workflow(Show), args[2:])
+        Some("validate") => (Workflow(Validate), args[2:])
+        Some("effective") => (Workflow(Effective), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("dictionary") =>
       match verb(1) {
         None => raise MissingVerb(Dictionary)
@@ -426,6 +453,16 @@ pub fn Command::path(self : Command) -> Array[String] {
       ]
     Run(List) => ["run", "list"]
     Product(List) => ["product", "list"]
+    Workflow(verb) =>
+      [
+        "workflow",
+        match verb {
+          List => "list"
+          Show => "show"
+          Validate => "validate"
+          Effective => "effective"
+        },
+      ]
     Dictionary(verb) =>
       [
         "dictionary",
@@ -492,6 +529,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Workspace(_) => Some(Workspace)
     Run(_) => Some(Run)
     Product(_) => Some(Product)
+    Workflow(_) => Some(Workflow)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
   }
@@ -534,6 +572,12 @@ pub fn Command::description(self : Command) -> String {
     Run(List) => "List the runs of a project and the health of each run"
     Product(List) =>
       "List declared products, suites, and standalone components of a project"
+    Workflow(List) => "List available workflow packs of a project"
+    Workflow(Show) =>
+      "Show the metadata, stages, steps, roles, and transitions of one workflow pack"
+    Workflow(Validate) =>
+      "Validate workflow packs, nested references, cycles, limits, and embedded tests"
+    Workflow(Effective) => "Inspect the effective merged workflow of a project"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -574,6 +618,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Workspace => ["workspace"]
     Run => ["run"]
     Product => ["product"]
+    Workflow => ["workflow"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
   }
@@ -597,6 +642,7 @@ pub fn Noun::description(self : Noun) -> String {
     Workspace => "List and show peer workspaces"
     Run => "List the work in flight of a project"
     Product => "List declared products, suites, and components"
+    Workflow => "List, show, validate, and inspect workflows"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
   }
@@ -889,3 +935,9 @@ pub extend Channel with ToJson::{to_json}
 
 ///|
 pub extend Channel with @json.FromJson::{from_json}
+
+///|
+pub extend WorkflowCommand with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowCommand with @debug.Debug::{to_repr}

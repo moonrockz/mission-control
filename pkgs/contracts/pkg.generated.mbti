@@ -73,6 +73,7 @@ pub(all) enum Command {
   Workspace(WorkspaceCommand)
   Run(RunCommand)
   Product(ProductCommand)
+  Workflow(WorkflowCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Web
@@ -145,6 +146,7 @@ pub(all) enum Noun {
   Workspace
   Run
   Product
+  Workflow
   Dictionary
   Agent
 }
@@ -227,6 +229,17 @@ pub fn Version::to_string(Self) -> String
 pub impl Show for Version
 pub impl @json.FromJson for Version
 pub impl @json.ToJson for Version
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowCommand {
+  List
+  Show
+  Validate
+  Effective
+}
+pub fn WorkflowCommand::equal(Self, Self) -> Bool
+pub fn WorkflowCommand::not_equal(Self, Self) -> Bool
+pub fn WorkflowCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceCommand {

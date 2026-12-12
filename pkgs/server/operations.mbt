@@ -417,6 +417,12 @@ let operations : ReadOnlyArray[Operation] = [
     App::evaluate_workspace_sdlc,
   ),
   on(@app.save_workspace_workflow, App::save_workspace_workflow),
+  on(@app.list_workflows, (app, req) => app.list_workflows(req)),
+  on(@app.show_workflow, (app, req) => app.show_workflow(req)),
+  on(@app.validate_workflows, (app, req) => app.validate_workflows(req)),
+  on(@app.inspect_effective_workflow, (app, req) => {
+    app.inspect_effective_workflow(req)
+  }),
   on(@app.list_workspace_comments, App::list_workspace_comments),
   on(@app.read_document_text, App::read_document_text),
   on_analysis(
@@ -670,7 +676,11 @@ async fn App::call(self : App, name : String, request : Json) -> Json {
 
 ///|
 fn App::info(self : App) -> @app.AppInfo {
-  { instance: self.folder.name(), version: self.version, }
+  {
+    instance: self.folder.name(),
+    version: self.version,
+    workflow_contract_version: Some(@app.workflow_contract_version),
+  }
 }
 
 ///|
