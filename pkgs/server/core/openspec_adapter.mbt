@@ -56,9 +56,13 @@ pub fn OpenSpecIntentAdapter::OpenSpecIntentAdapter(
 }
 
 ///|
-/// Returns the default registered intent adapters (`OpenSpecIntentAdapter`).
+/// Returns the default registered intent adapters (`OpenSpecIntentAdapter` and
+/// `SuperpowersIntentAdapter`).
 pub fn default_intent_adapters() -> Array[&@intent.IntentAdapter] {
-  [OpenSpecIntentAdapter() as &@intent.IntentAdapter]
+  [
+    OpenSpecIntentAdapter() as &@intent.IntentAdapter,
+    SuperpowersIntentAdapter() as &@intent.IntentAdapter,
+  ]
 }
 
 ///|
@@ -1125,12 +1129,20 @@ pub fn intent_projection_to_wire(
 }
 
 ///|
-/// Pure `Inquiry` inspecting a workspace root's `openspec/` directory under
-/// strict symlink confinement and running registered `@intent.IntentAdapter`s.
+fn join_doc_path(base : FolderPath, rel : @intent.DocumentPath) -> FolderPath {
+  let segs = rel.as_str().split("/").map(s => s.to_owned()).collect()
+  base.join(segs)
+}
+
+///|
+/// Pure `Inquiry` inspecting a workspace root's `openspec/` and configured
+/// Superpowers spec/plan directories under strict symlink confinement and
+/// running registered `@intent.IntentAdapter`s.
 pub fn inspect_workspace_intent(
   workspace_id : @app.WorkspaceId,
   workspace_root : FolderPath,
   adapters~ : Array[&@intent.IntentAdapter] = default_intent_adapters(),
+  superpowers_options~ : SuperpowersAdapterOptions = SuperpowersAdapterOptions::default(),
 ) -> Inquiry[@app.WorkspaceIntent] {
   RealPath(workspace_root, root_real => {
     match root_real {
@@ -1163,45 +1175,66 @@ pub fn inspect_workspace_intent(
           ],
         })
       Resolved(real_root) => {
+        let collected : Array[(@intent.DocumentPath, String)] = []
+        let extra_diags : Array[@intent.IntentDiagnostic] = []
         let openspec_dir = workspace_root.join(["openspec"])
-        Look(openspec_dir, looked => {
+        let changes_dir = openspec_dir.join(["changes"])
+        let specs_dir = openspec_dir.join(["specs"])
+        let sp_specs_rel = superpowers_options.specs_dir()
+        let sp_plans_rel = superpowers_options.plans_dir()
+        let sp_specs_dir = join_doc_path(workspace_root, sp_specs_rel)
+        let sp_plans_dir = join_doc_path(workspace_root, sp_plans_rel)
+        let walk_openspec = Look(openspec_dir, looked => {
           match looked {
-            Folder => {
-              let collected : Array[(@intent.DocumentPath, String)] = []
-              let extra_diags : Array[@intent.IntentDiagnostic] = []
-              let changes_dir = openspec_dir.join(["changes"])
-              let specs_dir = openspec_dir.join(["specs"])
+            Folder =>
               walk_openspec_dir(
                 changes_dir, "openspec/changes", real_root, 0, true, collected, extra_diags,
               ).then(_ => {
                 walk_openspec_dir(
                   specs_dir, "openspec/specs", real_root, 0, false, collected, extra_diags,
-                ).map(_ => {
-                  let base = @intent.run_adapters(
-                    adapters,
-                    workspace_urn=workspace_id.to_string(),
-                    ReadOnlyArray::from_array(collected),
-                  )
-                  let combined = if extra_diags.is_empty() {
-                    base
-                  } else {
-                    @intent.compose_projections([
-                      base,
-                      @intent.IntentProjection(diagnostics=extra_diags),
-                    ])
-                  }
-                  intent_projection_to_wire(workspace_id, combined)
-                })
+                )
               })
-            }
-            File | Missing | TimedOut | Failed(_) =>
-              Done({
-                workspace: workspace_id,
-                items: [],
-                specs: [],
-                diagnostics: [],
-              })
+            File | Missing | TimedOut | Failed(_) => Done(())
           }
+        })
+        walk_openspec
+        .then(_ => {
+          walk_openspec_dir(
+            sp_specs_dir,
+            sp_specs_rel.as_str(),
+            real_root,
+            0,
+            false,
+            collected,
+            extra_diags,
+          )
+        })
+        .then(_ => {
+          walk_openspec_dir(
+            sp_plans_dir,
+            sp_plans_rel.as_str(),
+            real_root,
+            0,
+            false,
+            collected,
+            extra_diags,
+          )
+        })
+        .map(_ => {
+          let base = @intent.run_adapters(
+            adapters,
+            workspace_urn=workspace_id.to_string(),
+            ReadOnlyArray::from_array(collected),
+          )
+          let combined = if extra_diags.is_empty() {
+            base
+          } else {
+            @intent.compose_projections([
+              base,
+              @intent.IntentProjection(diagnostics=extra_diags),
+            ])
+          }
+          intent_projection_to_wire(workspace_id, combined)
         })
       }
     }

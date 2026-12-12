@@ -271,6 +271,64 @@ pub fn InstanceRequest::not_equal(Self, Self) -> Bool
 pub fn InstanceRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct IntentAdoptRequest {
+  framework_path : String
+  bundle : String
+  framework : @app.AdapterId?
+  workspace : String?
+  source_workspace : String?
+  intent_id : String?
+  dry_run : Bool
+  instance : InstanceRequest
+}
+pub fn IntentAdoptRequest::equal(Self, Self) -> Bool
+pub fn IntentAdoptRequest::not_equal(Self, Self) -> Bool
+pub fn IntentAdoptRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentMaterializeRequest {
+  product_intent : String
+  framework : @app.AdapterId
+  slug : String
+  workspace : String?
+  target_workspace : String?
+  capability : String?
+  date : String?
+  dry_run : Bool
+  instance : InstanceRequest
+}
+pub fn IntentMaterializeRequest::equal(Self, Self) -> Bool
+pub fn IntentMaterializeRequest::not_equal(Self, Self) -> Bool
+pub fn IntentMaterializeRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentReconcileRequest {
+  product_intent : String
+  workspace : String?
+  resolve : @app.WireConflictResolution?
+  approve : Bool
+  draft_digest : String?
+  expected_product_digest : String?
+  expected_framework_digest : String?
+  check : Bool
+  instance : InstanceRequest
+}
+pub fn IntentReconcileRequest::equal(Self, Self) -> Bool
+pub fn IntentReconcileRequest::not_equal(Self, Self) -> Bool
+pub fn IntentReconcileRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IntentStatusRequest {
+  item : String?
+  workspace : String?
+  check : Bool
+  instance : InstanceRequest
+}
+pub fn IntentStatusRequest::equal(Self, Self) -> Bool
+pub fn IntentStatusRequest::not_equal(Self, Self) -> Bool
+pub fn IntentStatusRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct McpRequest {
   instance : @app.InstanceName?
   workspace : String?
@@ -488,6 +546,11 @@ pub(all) enum Request {
   WorkspaceReset(WorkspaceResetRequest)
   WorkspaceDelete(WorkspaceDeleteRequest)
   RunList(String?, InstanceRequest)
+  RunStart(RunStartRequest)
+  RunAdvance(RunAdvanceRequest)
+  RunRecordStep(RunRecordStepRequest)
+  RunShow(RunShowRequest)
+  RunAudit(RunAuditRequest)
   ProductList(ProductListRequest)
   ProductCreate(ProductCreateRequest)
   ProductUpdate(ProductUpdateRequest)
@@ -496,6 +559,14 @@ pub(all) enum Request {
   ProductBin(ProductBinRequest)
   ProductTrash(ProductTrashRequest)
   ProductPurge(ProductPurgeRequest)
+  WorkflowList(String?, InstanceRequest)
+  WorkflowShow(WorkflowShowRequest)
+  WorkflowValidate(String?, InstanceRequest)
+  WorkflowEffective(WorkflowEffectiveRequest)
+  IntentStatus(IntentStatusRequest)
+  IntentAdopt(IntentAdoptRequest)
+  IntentMaterialize(IntentMaterializeRequest)
+  IntentReconcile(IntentReconcileRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -539,6 +610,76 @@ pub(all) struct RuleOptions {
 pub fn RuleOptions::equal(Self, Self) -> Bool
 pub fn RuleOptions::not_equal(Self, Self) -> Bool
 pub fn RuleOptions::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunAdvanceRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  action : @app.LiveRunAdvanceAction
+  expected_version : Int64?
+  instance : InstanceRequest
+}
+pub fn RunAdvanceRequest::equal(Self, Self) -> Bool
+pub fn RunAdvanceRequest::not_equal(Self, Self) -> Bool
+pub fn RunAdvanceRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunAuditRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  instance : InstanceRequest
+}
+pub fn RunAuditRequest::equal(Self, Self) -> Bool
+pub fn RunAuditRequest::not_equal(Self, Self) -> Bool
+pub fn RunAuditRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunRecordStepRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  stage : @app.WireStageId
+  step : @app.WireStepId
+  actor : @app.ActorRef?
+  available_models : ReadOnlyArray[@app.WireExactModelSelector]?
+  outcome : @app.StepExecutionOutcome
+  detail : String?
+  expected_version : Int64?
+  instance : InstanceRequest
+}
+pub fn RunRecordStepRequest::equal(Self, Self) -> Bool
+pub fn RunRecordStepRequest::not_equal(Self, Self) -> Bool
+pub fn RunRecordStepRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunShowRequest {
+  run_id : @app.LiveRunId
+  project : String?
+  instance : InstanceRequest
+}
+pub fn RunShowRequest::equal(Self, Self) -> Bool
+pub fn RunShowRequest::not_equal(Self, Self) -> Bool
+pub fn RunShowRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RunStartRequest {
+  project : String?
+  run_id : @app.LiveRunId?
+  workflow : @app.WireWorkflowName
+  stage : @app.WireStageId
+  step : @app.WireStepId?
+  level : @app.LiveRunLevel
+  branch : @app.LineName?
+  change : @app.ChangeName?
+  work_item : @app.WorkItemRef?
+  product : @app.RunProductRef?
+  parent : @app.LiveRunId?
+  parent_stage : @app.WireStageId?
+  policy : @app.WirePolicyLayer?
+  instance : InstanceRequest
+}
+pub fn RunStartRequest::equal(Self, Self) -> Bool
+pub fn RunStartRequest::not_equal(Self, Self) -> Bool
+pub fn RunStartRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServeRequest {
@@ -646,6 +787,26 @@ pub(all) struct WebRequest {
 pub fn WebRequest::equal(Self, Self) -> Bool
 pub fn WebRequest::not_equal(Self, Self) -> Bool
 pub fn WebRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowEffectiveRequest {
+  project : String?
+  preset : String?
+  instance : InstanceRequest
+}
+pub fn WorkflowEffectiveRequest::equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRequest::not_equal(Self, Self) -> Bool
+pub fn WorkflowEffectiveRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowShowRequest {
+  name : String
+  project : String?
+  instance : InstanceRequest
+}
+pub fn WorkflowShowRequest::equal(Self, Self) -> Bool
+pub fn WorkflowShowRequest::not_equal(Self, Self) -> Bool
+pub fn WorkflowShowRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceCreateRequest {

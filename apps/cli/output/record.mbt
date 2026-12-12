@@ -321,6 +321,61 @@ pub(all) struct DeliveryParkedRunRecord {
 }
 
 ///|
+/// One live workflow run of a project (`delivery.live_run`, version `0.1.0`).
+#derive(Eq, Debug)
+pub(all) struct DeliveryLiveRunRecord {
+  project : @app.ProjectId
+  summary : @app.LiveRunSummary
+  policy : @app.WirePolicyLayer?
+  open_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  resolved_blocked_items : ReadOnlyArray[@app.WireBlockedActionItem]
+  children : ReadOnlyArray[@app.LiveRunChildNode]
+  workflow_drifted : Bool
+}
+
+///|
+/// Builds a `DeliveryLiveRunRecord` from a `LiveRunSummary`.
+pub fn DeliveryLiveRunRecord::from_summary(
+  summary : @app.LiveRunSummary,
+) -> DeliveryLiveRunRecord {
+  {
+    project: summary.project,
+    summary,
+    policy: None,
+    open_blocked_items: [],
+    resolved_blocked_items: [],
+    children: [],
+    workflow_drifted: false,
+  }
+}
+
+///|
+/// Builds a `DeliveryLiveRunRecord` from a `LiveRunDetail`.
+pub fn DeliveryLiveRunRecord::from_detail(
+  detail : @app.LiveRunDetail,
+) -> DeliveryLiveRunRecord {
+  {
+    project: detail.summary.project,
+    summary: detail.summary,
+    policy: detail.policy,
+    open_blocked_items: detail.open_blocked_items,
+    resolved_blocked_items: detail.resolved_blocked_items,
+    children: detail.children,
+    workflow_drifted: detail.workflow_drifted,
+  }
+}
+
+///|
+/// One sequenced audit event of a live workflow run (`delivery.run_audit`,
+/// version `0.1.0`).
+#derive(Eq, Debug)
+pub(all) struct DeliveryRunAuditRecord {
+  project : @app.ProjectId
+  run_id : @app.LiveRunId
+  entry : @app.LiveRunAuditEntry
+}
+
+///|
 /// Status of a single `mission-control doctor` diagnostic check.
 #derive(Eq, Debug)
 pub(all) enum DoctorCheckStatus {
@@ -929,6 +984,110 @@ pub(all) struct DictionaryProblemRecord {
 }
 
 ///|
+/// Summary vs detail shape of one `workflow.pack` record.
+#derive(Eq, Debug)
+pub(all) enum WorkflowPackShape {
+  Summary(stage_count~ : Count, nested_count~ : Count)
+  Detail(
+    score_floor~ : @app.WireScoreFloor?,
+    initial~ : @app.WireStageId?,
+    stages~ : ReadOnlyArray[@app.WirePackStage],
+    transitions~ : ReadOnlyArray[@app.WireStageTransition],
+  )
+}
+
+///|
+/// One workflow pack emitted by `workflow list` (summary) or `workflow show` (detail).
+#derive(Eq, Debug)
+pub(all) struct WorkflowPackRecord {
+  workspace : @app.WorkspaceId
+  name : @app.WireWorkflowName
+  title : String
+  description : String?
+  kind : @app.WirePackKind
+  extends : @app.WireWorkflowName?
+  layer : @app.WireWorkflowLayer
+  source : @app.WireWorkflowSource
+  active : Bool
+  shape : WorkflowPackShape
+}
+
+///|
+/// The effective merged workflow emitted by `workflow effective`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowEffectiveRecord {
+  workspace : @app.WorkspaceId
+  workflow : @app.WireEffectiveWorkflow
+  applied : ReadOnlyArray[@app.WireAppliedPack]
+}
+
+///|
+/// One validation finding emitted by `workflow validate`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowFindingRecord {
+  pack : String?
+  stage : String?
+  code : String
+  message : String
+  source : @app.WireWorkflowSource?
+}
+
+///|
+/// Final summary record emitted by `workflow validate`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowValidationRecord {
+  workspace : @app.WorkspaceId
+  packs_checked : Count
+  findings : Count
+  valid : Bool
+}
+
+///|
+/// One linked intent item's live synchronization status (`intent.sync.status`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncStatusRecord {
+  workspace : @app.WorkspaceId
+  item : @app.WireSyncStatusItem
+}
+
+///|
+/// One planned or reviewable intent synchronization draft (`intent.sync.plan`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncPlanRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  drift : @app.WireDriftState?
+  draft_digest : String?
+  product_exact_digest : String?
+  framework_exact_digest : String?
+  writes : ReadOnlyArray[@app.WirePlannedFileWrite]
+  expected_tokens : ReadOnlyArray[@app.WireExpectedFileToken]
+  approval_required : Bool
+  dry_run : Bool
+}
+
+///|
+/// One explicit conflict emitted by `intent reconcile` (`intent.sync.conflict`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncConflictRecord {
+  workspace : @app.WorkspaceId
+  product_path : String
+  conflict : @app.WireSyncConflict
+}
+
+///|
+/// Applied intent synchronization result (`intent.sync.result`).
+#derive(Eq, Debug)
+pub(all) struct IntentSyncResultRecord {
+  workspace : @app.WorkspaceId
+  operation : String
+  link : @app.WireSyncLink
+  written_files : ReadOnlyArray[String]
+  draft_digest : String?
+}
+
+///|
 /// A failure that stopped a command.
 #derive(Eq, Debug)
 pub(all) struct ErrorRecord {
@@ -936,6 +1095,8 @@ pub(all) struct ErrorRecord {
   message : String
   /// The file that caused the failure, when there is one. Display text.
   path : String?
+  /// Structured recovery details when a multi-file intent sync fails mid-batch.
+  partial_sync_failure : @app.WirePartialSyncFailure?
 }
 
 ///|
@@ -963,9 +1124,19 @@ pub(all) enum Record {
   DoctorSummary(DoctorSummaryRecord)
   DeliveryRun(DeliveryRunRecord)
   DeliveryParkedRun(DeliveryParkedRunRecord)
+  DeliveryLiveRun(DeliveryLiveRunRecord)
+  DeliveryRunAudit(DeliveryRunAuditRecord)
   Product(ProductRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
+  WorkflowPack(WorkflowPackRecord)
+  WorkflowEffective(WorkflowEffectiveRecord)
+  WorkflowFinding(WorkflowFindingRecord)
+  WorkflowValidation(WorkflowValidationRecord)
+  IntentSyncStatus(IntentSyncStatusRecord)
+  IntentSyncPlan(IntentSyncPlanRecord)
+  IntentSyncConflict(IntentSyncConflictRecord)
+  IntentSyncResult(IntentSyncResultRecord)
   DictionaryTerm(DictionaryTermRecord)
   DictionaryWrite(DictionaryWriteRecord)
   DictionaryFinding(DictionaryFindingRecord)
@@ -1016,9 +1187,19 @@ pub(all) enum RecordType {
   DoctorSummaryType
   DeliveryRunType
   DeliveryParkedRunType
+  DeliveryLiveRunType
+  DeliveryRunAuditType
   ProductType
   ProductMutationType
   ProductTrashType
+  WorkflowPackType
+  WorkflowEffectiveType
+  WorkflowFindingType
+  WorkflowValidationType
+  IntentSyncStatusType
+  IntentSyncPlanType
+  IntentSyncConflictType
+  IntentSyncResultType
   DictionaryTermType
   DictionaryWriteType
   DictionaryFindingType
@@ -1054,9 +1235,19 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DoctorSummaryType,
   DeliveryRunType,
   DeliveryParkedRunType,
+  DeliveryLiveRunType,
+  DeliveryRunAuditType,
   ProductType,
   ProductMutationType,
   ProductTrashType,
+  WorkflowPackType,
+  WorkflowEffectiveType,
+  WorkflowFindingType,
+  WorkflowValidationType,
+  IntentSyncStatusType,
+  IntentSyncPlanType,
+  IntentSyncConflictType,
+  IntentSyncResultType,
   DictionaryTermType,
   DictionaryWriteType,
   DictionaryFindingType,
@@ -1095,9 +1286,19 @@ pub fn RecordType::key(self : RecordType) -> String {
     // command.
     DeliveryRunType => "delivery.run"
     DeliveryParkedRunType => "delivery.parked_run"
+    DeliveryLiveRunType => "delivery.live_run"
+    DeliveryRunAuditType => "delivery.run_audit"
     ProductType => "product"
     ProductMutationType => "product-mutation"
     ProductTrashType => "product-trash"
+    WorkflowPackType => "workflow.pack"
+    WorkflowEffectiveType => "workflow.effective"
+    WorkflowFindingType => "workflow.finding"
+    WorkflowValidationType => "workflow.validation"
+    IntentSyncStatusType => "intent.sync.status"
+    IntentSyncPlanType => "intent.sync.plan"
+    IntentSyncConflictType => "intent.sync.conflict"
+    IntentSyncResultType => "intent.sync.result"
     DictionaryTermType => "dictionary.term"
     DictionaryWriteType => "dictionary.write"
     DictionaryFindingType => "dictionary.finding"
@@ -1135,8 +1336,18 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProjectRemovedType
     | DoctorCheckType
     | DoctorSummaryType
+    | DeliveryLiveRunType
+    | DeliveryRunAuditType
     | ProductMutationType
     | ProductTrashType
+    | WorkflowPackType
+    | WorkflowEffectiveType
+    | WorkflowFindingType
+    | WorkflowValidationType
+    | IntentSyncStatusType
+    | IntentSyncPlanType
+    | IntentSyncConflictType
+    | IntentSyncResultType
     | DictionaryTermType
     | DictionaryWriteType
     | DictionaryFindingType
@@ -1189,9 +1400,19 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DoctorSummary(_) => DoctorSummaryType
     DeliveryRun(_) => DeliveryRunType
     DeliveryParkedRun(_) => DeliveryParkedRunType
+    DeliveryLiveRun(_) => DeliveryLiveRunType
+    DeliveryRunAudit(_) => DeliveryRunAuditType
     Product(_) => ProductType
     ProductMutation(_) => ProductMutationType
     ProductTrash(_) => ProductTrashType
+    WorkflowPack(_) => WorkflowPackType
+    WorkflowEffective(_) => WorkflowEffectiveType
+    WorkflowFinding(_) => WorkflowFindingType
+    WorkflowValidation(_) => WorkflowValidationType
+    IntentSyncStatus(_) => IntentSyncStatusType
+    IntentSyncPlan(_) => IntentSyncPlanType
+    IntentSyncConflict(_) => IntentSyncConflictType
+    IntentSyncResult(_) => IntentSyncResultType
     DictionaryTerm(_) => DictionaryTermType
     DictionaryWrite(_) => DictionaryWriteType
     DictionaryFinding(_) => DictionaryFindingType
@@ -1381,6 +1602,18 @@ pub extend DeliveryParkedRunRecord with Eq::{not_equal, equal}
 pub extend DeliveryParkedRunRecord with @debug.Debug::{to_repr}
 
 ///|
+pub extend DeliveryLiveRunRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DeliveryLiveRunRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DeliveryRunAuditRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DeliveryRunAuditRecord with @debug.Debug::{to_repr}
+
+///|
 pub extend DeliveryRunRecord with Eq::{not_equal, equal}
 
 ///|
@@ -1450,6 +1683,60 @@ pub extend DictionaryProblemRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend DictionaryProblemRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowPackShape with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowPackShape with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowPackRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowPackRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowEffectiveRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowEffectiveRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowFindingRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowFindingRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkflowValidationRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowValidationRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncStatusRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncStatusRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncPlanRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncPlanRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncConflictRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncConflictRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend IntentSyncResultRecord with Eq::{not_equal, equal}
+
+///|
+pub extend IntentSyncResultRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend ErrorRecord with @debug.Debug::{to_repr}

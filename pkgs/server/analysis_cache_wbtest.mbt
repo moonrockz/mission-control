@@ -842,3 +842,271 @@ async test "list_workspace_problems: OpenSpec-only workspace skips stray-markdow
     },
   )
 }
+
+///|
+async test "AnalysisCache shares composed sources and product bundles across RPCs and invalidates on edits, new bundles, config, and trash" {
+  with_workspace_app(
+    "cache-products-sources",
+    async fn(ws_dir) {
+      write_workspace_file(
+        ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\n---\n# Catalog\n",
+      )
+      write_workspace_file(
+        ws_dir, "kb/alpha.md", "---\ntype: Product\ntitle: Alpha\ndescription: First product\nversion: \"1.0.0\"\n---\n# Alpha\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let stats = app.in_process_cache.stats
+      // 1. Cold list_products composes sources once and loads product bundles once.
+      let p1 = app.list_products(ws_ref)
+      assert_eq(stats.source_compositions, 1)
+      assert_eq(stats.product_bundle_loads, 1)
+      let alpha_fp1 = match p1 {
+        Available(r) => {
+          assert_eq(r.products.length(), 1)
+          assert_eq(r.products[0].title, "Alpha")
+          assert_eq(r.products[0].version, Some("1.0.0"))
+          guard r.products[0].document_fingerprint is Some(fp) else {
+            fail("expected fingerprint for Alpha")
+          }
+          fp
+        }
+        _ => fail("expected Available products report")
+      }
+
+      // 2. Warm repeat of list_products, preview_product_draft, list_workspace_sources,
+      //    list_workspace_knowledge, and list_workspace_dictionary all reuse cached sources & product bundles!
+      let p2 = app.list_products(ws_ref)
+      assert_eq(p2, p1)
+      let preview = app.preview_product_draft({
+        workspace: ws_ref,
+        mode: Update({
+          ..@app.UpdateProductPatch::empty(
+            bundle_label="kb",
+            document_path="/alpha.md",
+            expected_fingerprint=alpha_fp1,
+          ),
+          version: Set("1.1.0"),
+        }),
+      })
+      assert_true(preview is Available(..))
+      ignore(app.list_workspace_sources(ws_ref))
+      ignore(app.list_workspace_knowledge(ws_ref))
+      ignore(app.list_workspace_dictionary(ws_ref))
+      assert_eq(stats.source_compositions, 1)
+      assert_eq(stats.product_bundle_loads, 1)
+
+      // 3. Editing an existing product document invalidates product_bundle_loads without
+      //    repeating the full workspace source walk (source_compositions stays 1!).
+      write_workspace_file(
+        ws_dir, "kb/alpha.md", "---\ntype: Product\ntitle: Alpha Renamed\ndescription: Updated\nversion: \"2.0.0\"\n---\n# Alpha Renamed\n",
+      )
+      let p3 = app.list_products(ws_ref)
+      assert_eq(stats.source_compositions, 1)
+      assert_eq(stats.product_bundle_loads, 2)
+      let alpha_fp2 = match p3 {
+        Available(r) => {
+          assert_eq(r.products.length(), 1)
+          assert_eq(r.products[0].title, "Alpha Renamed")
+          assert_eq(r.products[0].version, Some("2.0.0"))
+          guard r.products[0].document_fingerprint is Some(fp) else {
+            fail("expected updated fingerprint for Alpha Renamed")
+          }
+          assert_true(fp != alpha_fp1)
+          fp
+        }
+        _ => fail("expected updated Available products report")
+      }
+
+      // 4. Adding a new product bundle invalidates BOTH sources and product bundles.
+      write_workspace_file(
+        ws_dir, "extra/index.md", "---\nokf_version: \"0.3\"\ntitle: Extra\n---\n# Extra\n",
+      )
+      write_workspace_file(
+        ws_dir, "extra/beta.md", "---\ntype: Product\ntitle: Beta\ndescription: Second product\nversion: \"0.1.0\"\n---\n# Beta\n",
+      )
+      let p4 = app.list_products(ws_ref)
+      assert_eq(stats.source_compositions, 2)
+      assert_eq(stats.product_bundle_loads, 3)
+      match p4 {
+        Available(r) => assert_eq(r.products.length(), 2)
+        _ => fail("expected 2 products after adding extra bundle")
+      }
+
+      // 5. Committed KB config edit invalidates product bundle loads.
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[kb]\ndisabled = [\"product-missing-owner\"]\n",
+      )
+      ignore(app.list_products(ws_ref))
+      assert_eq(stats.product_bundle_loads, 4)
+
+      // 6. Binning and restoring a product via hub mutations reflects immediately in products & trash!
+      let bin_reply = app.bin_product_resource({
+        workspace: ws_ref,
+        bundle_label: "kb",
+        document_path: "/alpha.md",
+        expected_fingerprint: alpha_fp2,
+        children: RefuseIfActiveChildren,
+      })
+      let trash_id = match bin_reply {
+        Applied(report=r, ..) => {
+          assert_eq(r.products.length(), 1)
+          assert_eq(r.trashed_items.length(), 1)
+          r.trashed_items[0].id
+        }
+        _ => fail("expected bin_product_resource Applied")
+      }
+      let p_binned = app.list_products(ws_ref)
+      match p_binned {
+        Available(r) => {
+          assert_eq(r.products.length(), 1)
+          assert_eq(r.trashed_items.length(), 1)
+        }
+        _ => fail("expected Available after bin")
+      }
+      let restore_reply = app.restore_product_resource({
+        workspace: ws_ref,
+        target: FromTrash(entry_id=trash_id),
+      })
+      match restore_reply {
+        Applied(report=r, ..) => {
+          assert_eq(r.products.length(), 2)
+          assert_eq(r.trashed_items.length(), 0)
+        }
+        _ => fail("expected restore_product_resource Applied")
+      }
+    },
+  )
+}
+
+///|
+async test "Worker and in-process executor agree on list_products with warm reuse and invalidation" {
+  with_workspace_app(
+    "products-worker-parity",
+    async fn(ws_dir) {
+      write_workspace_file(
+        ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\n---\n# Catalog\n",
+      )
+      write_workspace_file(
+        ws_dir, "kb/alpha.md", "---\ntype: Product\ntitle: Alpha\ndescription: First product\nversion: \"1.0.0\"\n---\n# Alpha\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let in_process = app.list_products(ws_ref)
+      assert_true(in_process is Available(_))
+      @async.with_task_group(group => {
+        let driver = InMemoryPipeWorkerDriver::{
+          group,
+          app_version: app.version.to_string(),
+          frame_limit: @core.FrameByteLimit::default(),
+          next_pid: Ref(9201),
+        }
+        let pool = WorkerPool(
+          group,
+          driver as &WorkerDriver,
+          app_version=app.version.to_string(),
+        )
+        app.worker_pool.val = Some(pool)
+        // Cold worker call matches in-process executor.
+        let from_worker_cold = app.list_products(ws_ref)
+        assert_eq(from_worker_cold, in_process)
+        // Warm worker repeat matches too.
+        let from_worker_warm = app.list_products(ws_ref)
+        assert_eq(from_worker_warm, in_process)
+        // Editing a product invalidates the worker's cache immediately.
+        write_workspace_file(
+          ws_dir, "kb/alpha.md", "---\ntype: Product\ntitle: Alpha v2\ndescription: Updated\nversion: \"2.0.0\"\n---\n# Alpha v2\n",
+        )
+        let after_edit = app.list_products(ws_ref)
+        match after_edit {
+          Available(r) => {
+            assert_eq(r.products.length(), 1)
+            assert_eq(r.products[0].title, "Alpha v2")
+            assert_eq(r.products[0].version, Some("2.0.0"))
+          }
+          _ => fail("expected Available after edit on worker")
+        }
+        pool.shutdown()
+        app.worker_pool.val = None
+      })
+    },
+  )
+}
+
+///|
+async test "AnalysisCache detects depth-18 bundles, index.md directories, and confined mounts without clobbering" {
+  with_workspace_app(
+    "cache-edge-cases",
+    async fn(ws_dir) {
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[workspace.mounts.docs-mount]\nkind = \"folder\"\nrole = \"knowledge-base\"\npath = \"docs\"\n",
+      )
+      write_workspace_file(
+        ws_dir, "docs/guide/index.md", "---\nokf_version: \"0.3\"\ntitle: Guide\n---\n# Guide\n",
+      )
+      write_workspace_file(
+        ws_dir, "docs/guide/prod.md", "---\ntype: Product\ntitle: Guide Product\ndescription: Mounted\nversion: \"1.0.0\"\n---\n# Guide Product\n",
+      )
+    },
+    async fn(app, ws_ref, ws_dir) {
+      let stats = app.in_process_cache.stats
+      // 1. Cold call discovers the confined mount bundle; warm repeat hits
+      //    without spurious `is_root` directory-cache clobbering.
+      let p1 = app.list_products(ws_ref)
+      assert_eq(stats.source_compositions, 1)
+      assert_eq(stats.product_bundle_loads, 1)
+      match p1 {
+        Available(r) => assert_eq(r.products.length(), 1)
+        _ => fail("expected Available with 1 mounted product")
+      }
+      let p2 = app.list_products(ws_ref)
+      assert_eq(p2, p1)
+      assert_eq(stats.source_compositions, 1)
+      assert_eq(stats.product_bundle_loads, 1)
+
+      // 2. Adding an OKF bundle at depth 18 (> 16, <= okf_scan_depth_limit=32)
+      //    invalidates cached sources and surfaces the new product.
+      let deep_rel = "d01/d02/d03/d04/d05/d06/d07/d08/d09/d10/d11/d12/d13/d14/d15/d16/d17/d18"
+      write_workspace_file(
+        ws_dir,
+        "\{deep_rel}/index.md",
+        "---\nokf_version: \"0.3\"\ntitle: Deep\n---\n# Deep\n",
+      )
+      write_workspace_file(
+        ws_dir,
+        "\{deep_rel}/deep_prod.md",
+        "---\ntype: Product\ntitle: Deep Product\ndescription: Depth 18\nversion: \"1.0.0\"\n---\n# Deep Product\n",
+      )
+      let p3 = app.list_products(ws_ref)
+      assert_eq(stats.source_compositions, 2)
+      assert_eq(stats.product_bundle_loads, 2)
+      match p3 {
+        Available(r) => assert_eq(r.products.length(), 2)
+        _ => fail("expected 2 products after adding depth-18 bundle")
+      }
+
+      // 3. A directory literally named `index.md` containing a nested bundle is
+      //    still walked and detected on cache refresh.
+      write_workspace_file(
+        ws_dir, "holder/index.md/sub/index.md", "---\nokf_version: \"0.3\"\ntitle: Nested\n---\n# Nested\n",
+      )
+      write_workspace_file(
+        ws_dir, "holder/index.md/sub/nested.md", "---\ntype: Product\ntitle: Nested Product\ndescription: Under dir named index.md\nversion: \"1.0.0\"\n---\n# Nested Product\n",
+      )
+      let p4 = app.list_products(ws_ref)
+      assert_eq(stats.source_compositions, 3)
+      assert_eq(stats.product_bundle_loads, 3)
+      match p4 {
+        Available(r) => assert_eq(r.products.length(), 3)
+        _ => fail("expected 3 products after adding bundle under index.md/ dir")
+      }
+
+      // 4. Hub `list_workspace_sources` uses peek_workspace_generation and does
+      //    not consume a pending `force_rehash` flag meant for workers.
+      app.bump_workspace_generation(ws_ref.workspace)
+      ignore(app.list_workspace_sources(ws_ref))
+      let (_, pending_force) = app.take_workspace_generation(ws_ref.workspace)
+      assert_true(pending_force)
+    },
+  )
+}

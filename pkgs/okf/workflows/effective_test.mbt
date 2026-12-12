@@ -217,9 +217,9 @@ let dictionary_kinds : Array[String] = [
 ///|
 test "each built-in pack parses, merges with no problem and passes its tests" {
   let names = [
-    "openspec-sdlc-v1", "regulated-bpmn-v1", "lightweight-rfc-v1", "lid-v1",
+    "openspec-sdlc-v1", "regulated-bpmn-v1", "lightweight-rfc-v1", "lid-v1", "product-lifecycle-v1",
   ]
-  assert_eq(@workflows.builtin_pack_texts().length(), 4)
+  assert_eq(@workflows.builtin_pack_texts().length(), 5)
   assert_eq(
     @workflows.builtin_definitions()
     .iter()

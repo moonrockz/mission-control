@@ -277,3 +277,134 @@ test "the facts of two origins are in two graphs" {
     3,
   )
 }
+
+///|
+test "the dataset projects stage roles, enabled step roles, nested workflows, and transition gates, excluding disabled steps and stages" {
+  let yaml =
+    #|workflow: full-projection
+    #|initial: refine
+    #|stages:
+    #|  - id: refine
+    #|    label: Refine
+    #|    roles: [product-owner]
+    #|    steps:
+    #|      - id: draft-proposal
+    #|        label: Draft proposal
+    #|        roles: [architect]
+    #|      - id: adversarial-review
+    #|        label: Adversarial review
+    #|        roles: [security-reviewer]
+    #|      - id: optional-audit
+    #|        label: Optional audit
+    #|        enabled: false
+    #|        roles: [security-reviewer]
+    #|  - id: off-stage
+    #|    label: Off stage
+    #|    enabled: false
+    #|    roles: [developer]
+    #|    workflows: [lid-v1]
+    #|    steps:
+    #|      - id: hidden-step
+    #|        roles: [reviewer]
+    #|  - id: deliver
+    #|    label: Deliver
+    #|    workflows: [openspec-sdlc-v1]
+    #|transitions:
+    #|  - { from: refine, to: deliver, gate: ready }
+    #|  - { from: refine, to: off-stage, gate: skipped }
+    #|  - { from: off-stage, to: deliver }
+    #|
+  let workflow = effective_of(yaml)
+  let dataset = workflow.to_dataset()
+  let rdf_type = @rdf.Iri::rdf_type()
+  let role_ns = @workflows.role_namespace
+  let refine = "urn:mc:workflow:full-projection:stage:refine"
+  let deliver = "urn:mc:workflow:full-projection:stage:deliver"
+  let off_stage = "urn:mc:workflow:full-projection:stage:off-stage"
+  let draft_step = refine + ":step:draft-proposal"
+  let review_step = refine + ":step:adversarial-review"
+  let disabled_step = refine + ":step:optional-audit"
+  let hidden_step = off_stage + ":step:hidden-step"
+  let transition = "urn:mc:workflow:full-projection:transition:refine:deliver"
+  let ready_gate = "urn:mc:workflow:full-projection:gate:ready"
+  let skipped_gate = "urn:mc:workflow:full-projection:gate:skipped"
+  @expect.expect_all(s => {
+    s
+    .expect(objects(dataset, refine, delivery("hasRole")), label="stage role")
+    .to_equal([role_ns + "product-owner"])
+    s
+    .expect(
+      objects(dataset, refine, delivery("hasStep")),
+      label="enabled steps only",
+    )
+    .to_equal([draft_step, review_step])
+    s
+    .expect(
+      has(dataset, draft_step, rdf_type, delivery("Step").as_str()) &&
+      has(dataset, review_step, rdf_type, delivery("Step").as_str()),
+      label="step types",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      objects(dataset, draft_step, delivery("hasRole")),
+      label="draft step role",
+    )
+    .to_equal([role_ns + "architect"])
+    s
+    .expect(
+      objects(dataset, review_step, delivery("hasRole")),
+      label="review step role",
+    )
+    .to_equal([role_ns + "security-reviewer"])
+    s
+    .expect(mentions(dataset, disabled_step), label="disabled step omitted")
+    .to_equal(false)
+    s
+    .expect(mentions(dataset, off_stage), label="disabled stage omitted")
+    .to_equal(false)
+    s
+    .expect(mentions(dataset, hidden_step), label="disabled stage step omitted")
+    .to_equal(false)
+    s
+    .expect(
+      objects(dataset, deliver, delivery("hasNestedWorkflow")),
+      label="nested workflow",
+    )
+    .to_equal(["urn:mc:workflow:openspec-sdlc-v1"])
+    s
+    .expect(
+      objects(dataset, transition, delivery("hasGate")),
+      label="transition gate",
+    )
+    .to_equal([ready_gate])
+    s
+    .expect(
+      has(dataset, ready_gate, rdf_type, delivery("Gate").as_str()),
+      label="gate type",
+    )
+    .to_equal(true)
+    s
+    .expect(mentions(dataset, skipped_gate), label="bypassed gate omitted")
+    .to_equal(false)
+  })
+}
+
+///|
+test "every term emitted by product-lifecycle-v1 to_dataset is in delivery_term_names" {
+  let dataset = merged(select="product-lifecycle-v1").to_dataset()
+  let terms = @workflows.delivery_term_names
+    .iter()
+    .map(local_name => delivery(local_name))
+    .collect()
+  let rdf_type = @rdf.Iri::rdf_type()
+  for quad in dataset.quads() {
+    let predicate = quad.predicate()
+    if predicate == rdf_type {
+      guard quad.object() is IriObject(class) else { fail("an IRI class") }
+      assert_true(terms.contains(class))
+    } else {
+      assert_true(terms.contains(predicate))
+    }
+  }
+}

@@ -23,14 +23,26 @@ delivery:Layer a rdfs:Class ;
     rdfs:comment "A source of workflow definitions: a preset, a workspace or the policy root. A layer can only make the layer below it stricter, unless the policy allows more."@en ;
     rdfs:label "Layer"@en .
 
+delivery:LiveRun a skos:Concept ;
+    skos:definition "A durable, event-sourced execution of a workflow bound to a project and optionally linked to a parent live run or Git, change, work item, or product target, stored outside Git repositories with a pinned effective workflow digest, monotonic model policy narrowing, and an immutable step and blocked-action audit trail."@en ;
+    skos:prefLabel "Live run"@en .
+
 delivery:Producer a rdfs:Class ;
     rdfs:comment "The actor who owes an artifact: a person, a team, an agent or CI."@en ;
     rdfs:label "Producer"@en .
+
+delivery:Role a rdfs:Class ;
+    rdfs:comment "A participant responsibility attached to a workflow stage or step, distinct from an artifact producer."@en ;
+    rdfs:label "Role"@en .
 
 delivery:Stage a rdfs:Class ;
     rdfs:comment "A place where a work item is. A stage maps to a state of an OKF register."@en ;
     rdfs:label "Stage"@en ;
     skos:altLabel "workflow node"@en, "workflow state"@en .
+
+delivery:Step a rdfs:Class ;
+    rdfs:comment "An ordered unit of work inside a stage of a workflow."@en ;
+    rdfs:label "Step"@en .
 
 delivery:Transition a rdfs:Class ;
     rdfs:comment "A permitted move of a work item from one stage to a different stage."@en ;
@@ -44,6 +56,10 @@ delivery:WorkItem a rdfs:Class ;
 delivery:Workflow a rdfs:Class ;
     rdfs:comment "A named definition of stages, transitions and contracts. A preset supplies a workflow, or a team writes it."@en ;
     rdfs:label "Workflow"@en .
+
+delivery:adopt a skos:Concept ;
+    skos:definition "Import an existing unlinked framework artifact (such as an OpenSpec change or Superpowers spec and plan) into a product knowledge bundle, recording its x-intent-sync metadata and portable mc-intent URI."@en ;
+    skos:prefLabel "Adopt"@en .
 
 delivery:definedIn a rdf:Property ;
     rdfs:comment "Gives the layer that defines a workflow."@en ;
@@ -75,11 +91,28 @@ delivery:hasGate a rdf:Property ;
     rdfs:label "has gate"@en ;
     rdfs:range delivery:Gate .
 
+delivery:hasNestedWorkflow a rdf:Property ;
+    rdfs:comment "Gives a child workflow that runs inside a stage."@en ;
+    rdfs:domain delivery:Stage ;
+    rdfs:label "has nested workflow"@en ;
+    rdfs:range delivery:Workflow .
+
+delivery:hasRole a rdf:Property ;
+    rdfs:comment "Gives a participant role of a delivery:Stage or delivery:Step."@en ;
+    rdfs:label "has role"@en ;
+    rdfs:range delivery:Role .
+
 delivery:hasStage a rdf:Property ;
     rdfs:comment "Gives a stage of a workflow."@en ;
     rdfs:domain delivery:Workflow ;
     rdfs:label "has stage"@en ;
     rdfs:range delivery:Stage .
+
+delivery:hasStep a rdf:Property ;
+    rdfs:comment "Gives an ordered step inside a stage."@en ;
+    rdfs:domain delivery:Stage ;
+    rdfs:label "has step"@en ;
+    rdfs:range delivery:Step .
 
 delivery:hasTransition a rdf:Property ;
     rdfs:comment "Gives a transition of a workflow."@en ;
@@ -92,6 +125,18 @@ delivery:inStage a rdf:Property ;
     rdfs:domain delivery:WorkItem ;
     rdfs:label "in stage"@en ;
     rdfs:range delivery:Stage .
+
+delivery:materialize a skos:Concept ;
+    skos:definition "Create native framework artifacts in a target component workspace from a Ready product intent document after verifying any active refine-to-deliver ready exit gate."@en ;
+    skos:prefLabel "Materialize"@en .
+
+delivery:model-catalog a skos:Concept ;
+    skos:definition "A trusted canonical registry of up to 256 unique model descriptors keyed by provider and model identifier, rejecting conflicting family or version metadata so model policy evaluation is independent of input order."@en ;
+    skos:prefLabel "Model catalog"@en .
+
+delivery:model-policy a skos:Concept ;
+    skos:definition "A five-level monotonic rule stack (workspace, workflow chain, stage, step, and run chain) that bounds which AI models a workflow step may select, enforces cross-step separation of duties and optional strict Rego rules, and fails closed without silent fallback."@en ;
+    skos:prefLabel "Model policy"@en .
 
 delivery:ofKind a rdf:Property ;
     rdfs:comment "Gives the artifact kind of an artifact."@en ;
@@ -110,6 +155,10 @@ delivery:produces a rdf:Property ;
     rdfs:domain delivery:Contract ;
     rdfs:label "produces"@en ;
     rdfs:range delivery:ArtifactKind .
+
+delivery:reconcile a skos:Concept ;
+    skos:definition "Compute semantic drift between a product intent document and its linked framework artifact, emit a reviewable draft bound to a canonical draft digest and exact-byte tokens, and apply changes only after explicit human approval."@en ;
+    skos:prefLabel "Reconcile"@en .
 
 delivery:requires a rdf:Property ;
     rdfs:comment "Gives an artifact kind that a contract requires before a work item enters the stage."@en ;

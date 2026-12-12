@@ -1,0 +1,112 @@
+# The overarching product lifecycle workflow pack of this repository.
+#
+# SOFTWARE_FACTORY.md is the single source of truth for the delivery flows.
+# When this pack and the guide disagree, the guide wins: correct the pack.
+# docs/guides/workflow-packs.md gives the format.
+workflow: product-lifecycle
+title: Product lifecycle
+description: >-
+  Overarching product lifecycle from intake through release and improvement,
+  nesting the four repository delivery flows inside deliver.
+score-floor:
+  value: 85
+initial: intake
+stages:
+  - id: intake
+    label: Intake
+    roles: [product-owner]
+    produces:
+      - kind: issue
+  - id: explore
+    label: Explore
+    roles: [product-owner, architect]
+    requires:
+      - kind: issue
+    produces:
+      - kind: proposal
+  - id: refine
+    label: Refine
+    roles: [product-owner, architect]
+    steps:
+      - id: draft-proposal
+        label: Draft proposal
+        roles: [product-owner, architect]
+      - id: adversarial-review
+        label: Adversarial review
+        roles: [reviewer]
+    requires:
+      - kind: proposal
+    produces:
+      - kind: design
+      - kind: requirements-specification
+      - kind: task-list
+      - kind: review-verdict
+  - id: deliver
+    label: Deliver
+    roles: [developer, reviewer]
+    workflows:
+      - standard-flow
+      - ci-optimized-campaign-flow
+      - campaign-flow-with-landing-waves
+      - spike-flow
+    requires:
+      - kind: requirements-specification
+      - kind: task-list
+    produces:
+      - kind: code
+      - kind: test
+      - kind: check-result
+  - id: release
+    label: Release
+    roles: [release-manager]
+    requires:
+      - kind: code
+      - kind: test
+      - kind: check-result
+    produces:
+      - kind: release
+  - id: improve
+    label: Improve
+    roles: [product-owner, architect]
+    requires:
+      - kind: release
+    produces:
+      - kind: issue
+transitions:
+  - from: intake
+    to: explore
+  - from: explore
+    to: refine
+  - from: refine
+    to: deliver
+    gate: ready
+  - from: deliver
+    to: release
+  - from: release
+    to: improve
+tests:
+  - name: refine requires a proposal before ready gate artifacts are produced
+    stage: refine
+    facts:
+      - kind: proposal
+    expect:
+      requires:
+        proposal: present
+      produces:
+        design: missing
+        requirements-specification: missing
+        task-list: missing
+        review-verdict: missing
+  - name: deliver requires specification and task list before code and checks
+    stage: deliver
+    facts:
+      - kind: requirements-specification
+      - kind: task-list
+    expect:
+      requires:
+        requirements-specification: present
+        task-list: present
+      produces:
+        code: missing
+        test: missing
+        check-result: missing

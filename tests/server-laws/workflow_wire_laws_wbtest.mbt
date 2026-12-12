@@ -204,3 +204,141 @@ test "law: each artifact kind of the workflow package has an IRI that the contra
     seed=4105,
   )
 }
+
+///|
+test "law: the contracts and the workflow package accept the same step and gate identifiers" {
+  @expect.for_all(
+    (raw : (UInt32, ReadOnlyArray[UInt32], UInt32)) => {
+      let text = name_like_text(raw.0, raw.1, raw.2)
+      let wire_step : String? = Some(
+        @app.WireStepId::WireStepId(text).to_string(),
+      ) catch {
+        _ => None
+      }
+      let owner_step : String? = Some(
+        @workflows.StepId::StepId(text).to_string(),
+      ) catch {
+        _ => None
+      }
+      let wire_gate : String? = Some(
+        @app.WireGateId::WireGateId(text).to_string(),
+      ) catch {
+        _ => None
+      }
+      let owner_gate : String? = Some(
+        @workflows.GateId::GateId(text).to_string(),
+      ) catch {
+        _ => None
+      }
+      @expect.expect_all(s => {
+        s.expect(wire_step, label="step id `\{text}`").to_equal(owner_step)
+        s.expect(wire_gate, label="gate id `\{text}`").to_equal(owner_gate)
+      })
+    },
+    count=400,
+    max_size=12,
+    max_shrinks=100,
+    seed=4106,
+  )
+}
+
+///|
+test "law: each role of the workflow package has an IRI that the contracts accept" {
+  @expect.for_all(
+    (raw : (UInt32, ReadOnlyArray[UInt32], UInt32)) => {
+      let text = name_like_text(raw.0, raw.1, raw.2)
+      let role : String? = Some(@workflows.Role::Role(text).to_string()) catch {
+        _ => None
+      }
+      let wire : String? = match role {
+        None => None
+        Some(iri) =>
+          Some(@app.WireIri::WireIri(iri).to_string()) catch {
+            _ => Some("the contracts refuse `\{iri}`")
+          }
+      }
+      @expect.expect_all(s => {
+        s.expect(wire, label="role `\{text}`").to_equal(role)
+      })
+    },
+    count=400,
+    max_size=12,
+    max_shrinks=100,
+    seed=4107,
+  )
+}
+
+///|
+test "law: unrecognized non-empty WireWorkflowProblemCode strings decode to Unknown and round-trip" {
+  let known = [
+    "OverrideRefused", "ChangeRefused", "ChangeNotApplied", "NameConflict", "NotUsable",
+    "PolicyNotApplied", "PackInvalid", "NestedWorkflowUnknown", "NestedWorkflowCycle",
+    "NestedWorkflowLimitExceeded",
+  ]
+  @expect.for_all(
+    (raw : (UInt32, ReadOnlyArray[UInt32])) => {
+      let suffix = text_of_codes(valid_name_characters, raw.1, 0)
+      let code_text = if suffix.is_empty() {
+        "FutureCode\{raw.0 % 100U}"
+      } else {
+        "Future-\{suffix}"
+      }
+      guard !known.contains(code_text) else { return }
+      let decoded : @app.WireWorkflowProblemCode = @json.from_json(
+        Json::string(code_text),
+      )
+      @expect.expect_all(s => {
+        s.expect(decoded, label="decoded").to_equal(Unknown(code_text))
+        s
+        .expect(decoded.to_json(), label="re-encoded")
+        .to_equal(Json::string(code_text))
+      })
+    },
+    count=200,
+    max_size=16,
+    max_shrinks=50,
+    seed=4108,
+  )
+}
+
+///|
+test "law: WireEffectiveWorkflow::from_json rejects non-normalized nested child JSON at any depth >= 2" {
+  @expect.for_all(
+    (raw : UInt32) => {
+      let depth = 2 + (raw % 24U).reinterpret_as_int()
+      fn node_json(name : String, children : Array[Json]) -> Json {
+        Json::object({
+          "name": Json::string(name),
+          "title": Json::string(name),
+          "score_floor": Json::object({
+            "value": Json::number(85.0),
+            "overridable": Json::boolean(true),
+            "steps": Json::array([]),
+          }),
+          "stages": Json::array([]),
+          "transitions": Json::array([]),
+          "gates": Json::array([]),
+          "problems": Json::array([]),
+          "children": Json::array(children),
+        })
+      }
+      let mut cur = node_json("w\{depth}", [])
+      for d = depth - 1; d >= 0; d = d - 1 {
+        cur = node_json("w\{d}", [
+          Json::object({ "name": Json::string("w\{d + 1}"), "workflow": cur }),
+        ])
+      }
+      let ok = try {
+        let _ : @app.WireEffectiveWorkflow = @json.from_json(cur)
+        true
+      } catch {
+        _ => false
+      }
+      @expect.expect(ok, label="depth \{depth}").to_equal(false)
+    },
+    count=50,
+    max_size=10,
+    max_shrinks=10,
+    seed=4109,
+  )
+}

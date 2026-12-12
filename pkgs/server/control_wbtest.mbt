@@ -107,6 +107,9 @@ async test "a control call does a command of the app" {
     assert_eq(control_call(running, "app_info", {}).json(), {
       "instance": "dev",
       "version": "1.2.3",
+      "workflow_contract_version": ToJson::to_json(
+        @app.workflow_contract_version,
+      ),
     })
   })
 }

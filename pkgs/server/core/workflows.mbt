@@ -691,6 +691,19 @@ fn wire_workflow_step(
       StageTurnedOn => StageTurnedOn
       StageTurnedOff => StageTurnedOff
       MarkSet(mark) => MarkSet(mark)
+      StepAdded => StepAdded
+      StepTurnedOn => StepTurnedOn
+      StepTurnedOff => StepTurnedOff
+      RoleAdded(role) => RoleAdded(@app.WireIri::WireIri(role.to_string()))
+      RoleRemoved(role) => RoleRemoved(@app.WireIri::WireIri(role.to_string()))
+      NestedWorkflowAdded(wf) =>
+        NestedWorkflowAdded(
+          @app.WireWorkflowName::WireWorkflowName(wf.to_string()),
+        )
+      NestedWorkflowRemoved(wf) =>
+        NestedWorkflowRemoved(
+          @app.WireWorkflowName::WireWorkflowName(wf.to_string()),
+        )
     },
     result: match step.result {
       Applied => Applied
@@ -750,13 +763,83 @@ fn wire_problem_code(
     NameConflict => NameConflict
     NotUsable => NotUsable
     PolicyNotApplied => PolicyNotApplied
+    NestedWorkflowUnknown => NestedWorkflowUnknown
+    NestedWorkflowCycle => NestedWorkflowCycle
+    NestedWorkflowLimitExceeded => NestedWorkflowLimitExceeded
   }
 }
 
 ///|
+fn wire_role(
+  role : @workflows.Role,
+) -> @app.WireWorkflowRole raise @app.WireWorkflowError {
+  { iri: @app.WireIri::WireIri(role.to_string()), label: role.default_label(), }
+}
+
+///|
+fn wire_roles(
+  roles : ReadOnlyArray[@workflows.Role],
+) -> ReadOnlyArray[@app.WireWorkflowRole] raise @app.WireWorkflowError {
+  let out : Array[@app.WireWorkflowRole] = []
+  for role in roles {
+    out.push(wire_role(role))
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+fn wire_stage_steps(
+  steps : ReadOnlyArray[@workflows.EffectiveStageStep],
+) -> ReadOnlyArray[@app.WireStageStep] raise @app.WireWorkflowError {
+  let out : Array[@app.WireStageStep] = []
+  for step in steps {
+    out.push({
+      id: @app.WireStepId::WireStepId(step.id.to_string()),
+      label: step.label,
+      description: step.description,
+      enabled: step.enabled,
+      overridable: step.overridable,
+      roles: wire_roles(step.roles),
+      steps: wire_workflow_steps(step.steps),
+    })
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+fn wire_nested_names(
+  names : ReadOnlyArray[@workflows.WorkflowName],
+) -> ReadOnlyArray[@app.WireWorkflowName] raise @app.WireWorkflowError {
+  let out : Array[@app.WireWorkflowName] = []
+  for name in names {
+    out.push(@app.WireWorkflowName::WireWorkflowName(name.to_string()))
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+fn wire_transitions(
+  transitions : ReadOnlyArray[@workflows.StageTransition],
+) -> ReadOnlyArray[@app.WireStageTransition] raise @app.WireWorkflowError {
+  let out : Array[@app.WireStageTransition] = []
+  for transition in transitions {
+    let gate = match transition.gate {
+      Some(g) => Some(@app.WireGateId::WireGateId(g.to_string()))
+      None => None
+    }
+    out.push({
+      from: @app.WireStageId::WireStageId(transition.from.to_string()),
+      to: @app.WireStageId::WireStageId(transition.to.to_string()),
+      gate,
+    })
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
 /// The wire form of an effective workflow, with the problems of the files
-/// before the problems of the merge, the gates of the gate policy, and a
-/// label for each kind.
+/// before the problems of the merge, the gates of the gate policy, normalized
+/// `children`, and a label for each kind.
 fn wire_effective_workflow(
   effective : @workflows.EffectiveWorkflow,
   file_problems : ReadOnlyArray[@app.WireWorkflowProblem],
@@ -772,15 +855,12 @@ fn wire_effective_workflow(
       steps: wire_workflow_steps(stage.steps),
       requires: wire_contract_entries(stage.requires, label),
       produces: wire_contract_entries(stage.produces, label),
+      stage_steps: wire_stage_steps(stage.stage_steps),
+      roles: wire_roles(stage.roles),
+      nested_workflows: wire_nested_names(stage.nested_workflows),
     })
   }
-  let transitions : Array[@app.WireStageTransition] = []
-  for transition in effective.transitions {
-    transitions.push({
-      from: @app.WireStageId::WireStageId(transition.from.to_string()),
-      to: @app.WireStageId::WireStageId(transition.to.to_string()),
-    })
-  }
+  let transitions = wire_transitions(effective.transitions)
   let problems : Array[@app.WireWorkflowProblem] = file_problems
     .iter()
     .collect()
@@ -804,6 +884,14 @@ fn wire_effective_workflow(
       gate
     })
     .collect()
+  let children : Array[@app.WireWorkflowChild] = []
+  for entry in effective.children {
+    let (child_name, child_wf) = entry
+    children.push({
+      name: @app.WireWorkflowName::WireWorkflowName(child_name.to_string()),
+      workflow: wire_effective_workflow(child_wf, [], label),
+    })
+  }
   @app.WireEffectiveWorkflow::WireEffectiveWorkflow(
     name=@app.WireWorkflowName::WireWorkflowName(effective.name.to_string()),
     title=effective.title,
@@ -815,9 +903,10 @@ fn wire_effective_workflow(
       steps: wire_workflow_steps(effective.score_floor.steps),
     },
     stages=ReadOnlyArray::from_array(stages),
-    transitions=ReadOnlyArray::from_array(transitions),
+    transitions~,
     gates=ReadOnlyArray::from_array(gates),
     problems=ReadOnlyArray::from_array(problems),
+    children=ReadOnlyArray::from_array(children),
   )
 }
 
@@ -1012,4 +1101,514 @@ pub fn WorkspaceWorkflow::item_contract(
         contract => contract
       }
   }
+}
+
+///|
+fn count_pack_nested(pack : @workflows.WorkflowPack) -> Int32 {
+  let seen : Array[@workflows.WorkflowName] = []
+  match pack {
+    Defines(def) =>
+      for stage in def.stages {
+        for wf in stage.nested_workflows {
+          if !seen.contains(wf) {
+            seen.push(wf)
+          }
+        }
+      }
+    Changes(cp) =>
+      for stage in cp.stages {
+        for wf in stage.nested_workflows {
+          if !seen.contains(wf) {
+            seen.push(wf)
+          }
+        }
+      }
+  }
+  seen.length()
+}
+
+///|
+fn pack_stage_count(pack : @workflows.WorkflowPack) -> Int32 {
+  match pack {
+    Defines(def) => def.stages.length()
+    Changes(cp) => cp.stages.length()
+  }
+}
+
+///|
+fn wire_pack_summary(
+  pack : @workflows.WorkflowPack,
+  layer : @app.WireWorkflowLayer,
+  source : @app.WireWorkflowSource,
+  active_name : @workflows.WorkflowName,
+) -> @app.WireWorkflowPackSummary raise @app.WireWorkflowError {
+  let (kind, extends) : (@app.WirePackKind, @app.WireWorkflowName?) = match
+    pack {
+    Defines(_) => (Definition, None)
+    Changes(cp) =>
+      (
+        ChangePack,
+        Some(@app.WireWorkflowName::WireWorkflowName(cp.base.to_string())),
+      )
+  }
+  {
+    name: @app.WireWorkflowName::WireWorkflowName(pack.name().to_string()),
+    title: pack.title(),
+    description: pack.description(),
+    kind,
+    extends,
+    layer,
+    source,
+    active: pack.name() == active_name,
+    stage_count: pack_stage_count(pack),
+    nested_count: count_pack_nested(pack),
+  }
+}
+
+///|
+fn wire_pack_detail(
+  pack : @workflows.WorkflowPack,
+  layer : @app.WireWorkflowLayer,
+  source : @app.WireWorkflowSource,
+  active_name : @workflows.WorkflowName,
+) -> @app.WireWorkflowPackDetail raise @app.WireWorkflowError {
+  let default_kind = (k : @workflows.ArtifactKind) => k.default_label()
+  match pack {
+    Defines(def) => {
+      let stages : Array[@app.WirePackStage] = []
+      for stage in def.stages {
+        let reqs : Array[@app.WirePackEntry] = []
+        for e in stage.requires {
+          reqs.push({
+            artifact_kind: wire_artifact_kind(e.kind, default_kind),
+            producer: e.producer.map(p => p.to_string()),
+            overridable: Some(e.overridable),
+            waive: false,
+          })
+        }
+        let prods : Array[@app.WirePackEntry] = []
+        for e in stage.produces {
+          prods.push({
+            artifact_kind: wire_artifact_kind(e.kind, default_kind),
+            producer: e.producer.map(p => p.to_string()),
+            overridable: Some(e.overridable),
+            waive: false,
+          })
+        }
+        let steps : Array[@app.WirePackStep] = []
+        for st in stage.stage_steps {
+          steps.push({
+            id: @app.WireStepId::WireStepId(st.id.to_string()),
+            label: Some(st.label),
+            description: st.description,
+            enabled: Some(st.enabled),
+            overridable: Some(st.overridable),
+            roles: wire_roles(st.roles),
+          })
+        }
+        stages.push({
+          id: @app.WireStageId::WireStageId(stage.id.to_string()),
+          label: stage.label,
+          enabled: Some(stage.enabled),
+          overridable: Some(stage.overridable),
+          requires: ReadOnlyArray::from_array(reqs),
+          produces: ReadOnlyArray::from_array(prods),
+          stage_steps: ReadOnlyArray::from_array(steps),
+          roles: wire_roles(stage.roles),
+          remove_roles: [],
+          nested_workflows: wire_nested_names(stage.nested_workflows),
+          remove_workflows: [],
+        })
+      }
+      {
+        name: @app.WireWorkflowName::WireWorkflowName(def.name.to_string()),
+        title: def.title,
+        description: def.description,
+        kind: Definition,
+        extends: None,
+        layer,
+        source,
+        active: def.name == active_name,
+        score_floor: Some(
+          @app.WireScoreFloor::WireScoreFloor(def.score_floor.value.to_int()),
+        ),
+        score_floor_overridable: Some(def.score_floor.overridable),
+        initial: Some(@app.WireStageId::WireStageId(def.initial.to_string())),
+        stages: ReadOnlyArray::from_array(stages),
+        transitions: wire_transitions(def.transitions),
+      }
+    }
+    Changes(cp) => {
+      let stages : Array[@app.WirePackStage] = []
+      for stage in cp.stages {
+        let reqs : Array[@app.WirePackEntry] = []
+        for e in stage.requires {
+          reqs.push({
+            artifact_kind: wire_artifact_kind(e.kind, default_kind),
+            producer: e.producer.map(p => p.to_string()),
+            overridable: e.overridable,
+            waive: e.waive,
+          })
+        }
+        let prods : Array[@app.WirePackEntry] = []
+        for e in stage.produces {
+          prods.push({
+            artifact_kind: wire_artifact_kind(e.kind, default_kind),
+            producer: e.producer.map(p => p.to_string()),
+            overridable: e.overridable,
+            waive: e.waive,
+          })
+        }
+        let steps : Array[@app.WirePackStep] = []
+        for st in stage.stage_steps {
+          steps.push({
+            id: @app.WireStepId::WireStepId(st.id.to_string()),
+            label: st.label,
+            description: st.description,
+            enabled: st.enabled,
+            overridable: st.overridable,
+            roles: wire_roles(st.roles),
+          })
+        }
+        stages.push({
+          id: @app.WireStageId::WireStageId(stage.id.to_string()),
+          label: stage.id.to_string(),
+          enabled: stage.enabled,
+          overridable: stage.overridable,
+          requires: ReadOnlyArray::from_array(reqs),
+          produces: ReadOnlyArray::from_array(prods),
+          stage_steps: ReadOnlyArray::from_array(steps),
+          roles: wire_roles(stage.roles),
+          remove_roles: wire_roles(stage.remove_roles),
+          nested_workflows: wire_nested_names(stage.nested_workflows),
+          remove_workflows: wire_nested_names(stage.remove_workflows),
+        })
+      }
+      {
+        name: @app.WireWorkflowName::WireWorkflowName(cp.name.to_string()),
+        title: cp.title,
+        description: cp.description,
+        kind: ChangePack,
+        extends: Some(
+          @app.WireWorkflowName::WireWorkflowName(cp.base.to_string()),
+        ),
+        layer,
+        source,
+        active: cp.name == active_name,
+        score_floor: match cp.score_floor.bind(f => f.value) {
+          Some(v) => Some(@app.WireScoreFloor::WireScoreFloor(v.to_int()))
+          None => None
+        },
+        score_floor_overridable: cp.score_floor.bind(f => f.overridable),
+        initial: None,
+        stages: ReadOnlyArray::from_array(stages),
+        transitions: [],
+      }
+    }
+  }
+}
+
+///|
+/// Lists all available workflow packs (built-in, policy root, and workspace)
+/// for one workspace in contract order.
+pub fn list_workspace_workflows(
+  workspace : @app.WorkspaceId,
+  files : WorkflowFiles,
+) -> @app.WorkspaceWorkflows {
+  let ws_wf = WorkspaceWorkflow::of_files(files)
+  let active_name = ws_wf.effective.name
+  let ignored : Array[@app.WireWorkflowProblem] = []
+  let policy_packs = match files.policy {
+    Loaded(..) => usable_workflow_packs(files.policy_packs, ignored)
+    NotReadable(..) => []
+  }
+  let workspace_packs = usable_workflow_packs(files.workspace_packs, ignored)
+  let summaries : Array[@app.WireWorkflowPackSummary] = []
+  let seen : Array[@workflows.WorkflowName] = []
+  let push_pack = (
+    pack : @workflows.WorkflowPack,
+    layer : @app.WireWorkflowLayer,
+    source : @app.WireWorkflowSource,
+  ) => {
+    if seen.contains(pack.name()) {
+      return
+    }
+    if (Some(wire_pack_summary(pack, layer, source, active_name)) catch {
+        _ => None
+      })
+      is Some(summary) {
+      seen.push(pack.name())
+      summaries.push(summary)
+    }
+  }
+  for def in @workflows.builtin_definitions() {
+    let source : @app.WireWorkflowSource = BuiltIn(
+      @app.WireWorkflowName::WireWorkflowName(def.name.to_string()) catch {
+        _ => continue
+      },
+    )
+    push_pack(Defines(def), Preset, source)
+  }
+  for sourced in policy_packs {
+    push_pack(sourced.pack, PolicyRoot, PackFile(sourced.path.to_string()))
+  }
+  for sourced in workspace_packs {
+    push_pack(sourced.pack, Workspace, PackFile(sourced.path.to_string()))
+  }
+  let active_wire = @app.WireWorkflowName::WireWorkflowName(
+    active_name.to_string(),
+  ) catch {
+    _ =>
+      @app.WireWorkflowName::WireWorkflowName("openspec-sdlc-v1") catch {
+        _ => abort("openspec-sdlc-v1 is a valid WireWorkflowName")
+      }
+  }
+  Ready(
+    workspace~,
+    active_workflow=active_wire,
+    packs=ReadOnlyArray::from_array(summaries),
+  )
+}
+
+///|
+/// Shows the detailed structure of one workflow pack by name, respecting layer
+/// precedence (`BuiltIn > PolicyRoot > Workspace`).
+pub fn show_workspace_workflow(
+  workspace : @app.WorkspaceId,
+  name : @app.WireWorkflowName,
+  files : WorkflowFiles,
+) -> @app.WorkflowDetailReply {
+  let wanted = @workflows.WorkflowName::WorkflowName(name.to_string()) catch {
+    _ => return NotFound(workspace~, name~)
+  }
+  let ws_wf = WorkspaceWorkflow::of_files(files)
+  let active_name = ws_wf.effective.name
+  if @workflows.builtin_definition(wanted) is Some(def) {
+    let detail = wire_pack_detail(
+      Defines(def),
+      Preset,
+      BuiltIn(name),
+      active_name,
+    ) catch {
+      err => return Unavailable(workspace~, reason=err.message())
+    }
+    return Ready(workspace~, pack=detail)
+  }
+  let ignored : Array[@app.WireWorkflowProblem] = []
+  let policy_packs = match files.policy {
+    Loaded(..) => usable_workflow_packs(files.policy_packs, ignored)
+    NotReadable(..) => []
+  }
+  for sourced in policy_packs {
+    if sourced.pack.name() == wanted {
+      let detail = wire_pack_detail(
+        sourced.pack,
+        PolicyRoot,
+        PackFile(sourced.path.to_string()),
+        active_name,
+      ) catch {
+        err => return Unavailable(workspace~, reason=err.message())
+      }
+      return Ready(workspace~, pack=detail)
+    }
+  }
+  let workspace_packs = usable_workflow_packs(files.workspace_packs, ignored)
+  for sourced in workspace_packs {
+    if sourced.pack.name() == wanted {
+      let detail = wire_pack_detail(
+        sourced.pack,
+        Workspace,
+        PackFile(sourced.path.to_string()),
+        active_name,
+      ) catch {
+        err => return Unavailable(workspace~, reason=err.message())
+      }
+      return Ready(workspace~, pack=detail)
+    }
+  }
+  NotFound(workspace~, name~)
+}
+
+///|
+fn wire_problem_code_key(code : @app.WireWorkflowProblemCode) -> String {
+  match code {
+    OverrideRefused => "workflow-override-refused"
+    ChangeRefused => "workflow-change-refused"
+    ChangeNotApplied => "workflow-change-not-applied"
+    NameConflict => "workflow-name-conflict"
+    NotUsable => "workflow-not-usable"
+    PolicyNotApplied => "workflow-policy-not-applied"
+    PackInvalid => "workflow-pack-invalid"
+    NestedWorkflowUnknown => "workflow-nested-unknown"
+    NestedWorkflowCycle => "workflow-nested-cycle"
+    NestedWorkflowLimitExceeded => "workflow-nested-limit-exceeded"
+    Unknown(raw) => raw
+  }
+}
+
+///|
+/// Validates all workflow packs, nested references, cycles, caps, merge
+/// problems, and embedded pack tests for one workspace.
+pub fn validate_workspace_workflows(
+  workspace : @app.WorkspaceId,
+  files : WorkflowFiles,
+) -> @app.WorkflowValidationReply {
+  let ws_wf = WorkspaceWorkflow::of_files(files)
+  let findings : Array[@app.WireWorkflowFinding] = []
+  let seen_keys : Array[String] = []
+  let push_finding = (finding : @app.WireWorkflowFinding) => {
+    let pack_label = finding.pack.unwrap_or("")
+    let key = "\{pack_label}|\{finding.code}|\{finding.message}"
+    if !seen_keys.contains(key) {
+      seen_keys.push(key)
+      findings.push(finding)
+    }
+  }
+  // 1. File-level and configuration problems.
+  for p in ws_wf.file_problems {
+    let pack_name = match p.source {
+      Some(PackFile(path)) => Some(path)
+      Some(BuiltIn(n)) => Some(n.to_string())
+      Some(Setting(file~, ..)) => Some(file)
+      None => None
+    }
+    push_finding({
+      pack: pack_name,
+      stage: None,
+      code: wire_problem_code_key(p.code),
+      message: p.message,
+      source: p.source,
+    })
+  }
+  // 2. Active merged workflow problems.
+  for p in ws_wf.effective.problems {
+    let src : @app.WireWorkflowSource? = match p.sources {
+      [first, ..] => Some(wire_workflow_source(first)) catch { _ => None }
+      [] => None
+    }
+    push_finding({
+      pack: Some(ws_wf.effective.name.to_string()),
+      stage: None,
+      code: p.code.key(),
+      message: p.message,
+      source: src,
+    })
+  }
+  // 3. Validate each policy and workspace pack together with all companion packs,
+  //    checking merge problems (nested references, cycles, caps) and embedded tests.
+  let ignored : Array[@app.WireWorkflowProblem] = []
+  let policy_packs = match files.policy {
+    Loaded(..) => usable_workflow_packs(files.policy_packs, ignored)
+    NotReadable(..) => []
+  }
+  let workspace_packs = usable_workflow_packs(files.workspace_packs, ignored)
+  let policy_preset = resolved_policy_preset(files.policy)
+  let validate_one = (
+    sourced : @workflows.SourcedPack,
+    all_policy : Array[@workflows.SourcedPack],
+    all_ws : Array[@workflows.SourcedPack],
+  ) => {
+    let pname = sourced.pack.name()
+    let source : @app.WireWorkflowSource = PackFile(sourced.path.to_string())
+    let merged = @workflows.merge(
+      policy=@workflows.PolicyLayer(preset=NoPreset, packs=all_policy[:]),
+      workspace=@workflows.WorkspaceLayer(preset=pname, packs=all_ws[:]),
+    )
+    for p in merged.problems {
+      // Skip `PolicyNotApplied` when probing an individual workspace pack
+      // against unrelated policy packs.
+      if p.code is PolicyNotApplied {
+        continue
+      }
+      let p_src : @app.WireWorkflowSource? = match p.sources {
+        [first, ..] =>
+          Some(wire_workflow_source(first)) catch {
+            _ => Some(source)
+          }
+        [] => Some(source)
+      }
+      push_finding({
+        pack: Some(pname.to_string()),
+        stage: None,
+        code: p.code.key(),
+        message: p.message,
+        source: p_src,
+      })
+    }
+    if merged.name == pname {
+      for
+        failure in @workflows.run_tests(
+          merged,
+          sourced.pack.tests().iter().collect(),
+        ) {
+        let stage_name = match failure {
+          TestStageNotInWorkflow(stage~, ..) => Some(stage.to_string())
+          StatusDiffers(..) | KindNotInContract(..) => None
+        }
+        push_finding({
+          pack: Some(pname.to_string()),
+          stage: stage_name,
+          code: "workflow-test-failed",
+          message: failure.message(),
+          source: Some(source),
+        })
+      }
+    }
+  }
+  ignore(policy_preset)
+  for sourced in policy_packs {
+    validate_one(sourced, policy_packs, workspace_packs)
+  }
+  for sourced in workspace_packs {
+    validate_one(sourced, policy_packs, workspace_packs)
+  }
+  let packs_checked = files.policy_packs.length() +
+    files.workspace_packs.length()
+  Ready(
+    workspace~,
+    packs_checked~,
+    findings=ReadOnlyArray::from_array(findings),
+  )
+}
+
+///|
+/// Inspects the effective merged workflow (with optional `--preset` override),
+/// returning normalized `children`, steps, roles, gates, applied packs, and
+/// merge problems.
+pub fn inspect_workspace_effective_workflow(
+  workspace : @app.WorkspaceId,
+  preset : @app.WireWorkflowName?,
+  files : WorkflowFiles,
+) -> @app.EffectiveWorkflowReply {
+  let (base_settings, notes) = match files.settings_text {
+    Some(text) => parse_workflow_settings(text)
+    None => (WorkflowSettings::none(), [])
+  }
+  let settings : WorkflowSettings = match preset {
+    Some(p) =>
+      { ..base_settings, preset: Some(PresetSetting::parse(p.to_string())), }
+    None => base_settings
+  }
+  let ws_wf = build_workspace_workflow(settings, notes, files)
+  let wire_wf = ws_wf.to_wire(label=kind => kind.default_label())
+  let applied : Array[@app.WireAppliedPack] = []
+  for pack in ws_wf.effective.applied {
+    let layer : @app.WireWorkflowLayer = match pack.layer {
+      Preset => Preset
+      PolicyRoot => PolicyRoot
+      Workspace => Workspace
+    }
+    let source = wire_workflow_source(pack.source) catch {
+      err => return Unavailable(workspace~, reason=err.message())
+    }
+    let name = @app.WireWorkflowName::WireWorkflowName(pack.name.to_string()) catch {
+      err => return Unavailable(workspace~, reason=err.message())
+    }
+    applied.push({ layer, source, name, })
+  }
+  Ready(
+    workspace~,
+    workflow=wire_wf,
+    applied=ReadOnlyArray::from_array(applied),
+  )
 }

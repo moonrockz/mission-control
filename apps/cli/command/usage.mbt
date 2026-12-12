@@ -138,6 +138,89 @@ fn options_of(
         ],
       )
     Run(List) => ("[PROJECT]", [instance, format])
+    Run(Start) =>
+      (
+        "[PROJECT] --workflow NAME --stage ID",
+        [
+          ("--workflow NAME", "Workflow pack to bind and pin by digest"),
+          ("--stage ID", "Initial stage identifier"),
+          ("--step ID", "Optional initial step identifier"),
+          (
+            "--level LEVEL", "Run hierarchy level: campaign, wave, change, or sub-workflow",
+          ),
+          ("--id RUN_ID", "Explicit live run identifier (generated if omitted)"),
+          ("--branch NAME", "Bind to a Git branch"),
+          ("--change NAME", "Bind to an OpenSpec change"),
+          ("--work-item REF", "Bind to an issue or work item reference"),
+          ("--product REF", "Bind to a product reference"),
+          ("--parent RUN_ID", "Parent live run identifier"),
+          (
+            "--parent-stage ID", "Stage in the parent workflow declaring this sub-workflow",
+          ),
+          (
+            "--default-model PROVIDER/ID", "Default model for this run policy layer",
+          ),
+          (
+            "--allow-model MATCHER", "Allow matcher for this run policy layer (repeatable)",
+          ),
+          (
+            "--exclude-model MATCHER", "Exclude matcher for this run policy layer (repeatable)",
+          ),
+          ("--policy-yaml YAML", "Inline YAML PolicyLayer for this run"),
+          instance,
+          format,
+        ],
+      )
+    Run(Advance) =>
+      (
+        "RUN_ID [PROJECT]",
+        [
+          ("--stage ID", "Target stage identifier for a stage transition"),
+          ("--step ID", "Optional step identifier in the target stage"),
+          ("--gate-satisfied ID", "Gate satisfied for a gated stage transition"),
+          (
+            "--default-model PROVIDER/ID", "Narrow default model in the run policy layer",
+          ),
+          (
+            "--allow-model MATCHER", "Narrow allow matcher in the run policy layer (repeatable)",
+          ),
+          (
+            "--exclude-model MATCHER", "Add exclude matcher to the run policy layer (repeatable)",
+          ),
+          ("--policy-yaml YAML", "Narrowing YAML PolicyLayer update"),
+          ("--resolve-block ID", "Blocked action item identifier to resolve"),
+          ("--resolution TEXT", "Explanation for resolving the blocked item"),
+          ("--complete", "Mark the live run as completed"),
+          ("--cancel", "Mark the live run as cancelled"),
+          ("--reason TEXT", "Optional reason when cancelling"),
+          (
+            "--expected-version N", "Optimistic concurrency check against stream version",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Run(RecordStep) =>
+      (
+        "RUN_ID [PROJECT] --stage ID --step ID",
+        [
+          ("--stage ID", "Stage identifier of the executed step"),
+          ("--step ID", "Step identifier within the stage"),
+          ("--actor REF", "Optional actor or role reference"),
+          (
+            "--available-model PROVIDER/ID", "Candidate available model (repeatable)",
+          ),
+          ("--outcome OUTCOME", "Step outcome: succeeded, failed, or cancelled"),
+          ("--detail TEXT", "Optional human-readable detail note"),
+          (
+            "--expected-version N", "Optimistic concurrency check against stream version",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Run(Show) => ("RUN_ID [PROJECT]", [instance, format])
+    Run(Audit) => ("RUN_ID [PROJECT]", [instance, format])
     Product(List) =>
       (
         "[PROJECT]",
@@ -242,6 +325,108 @@ fn options_of(
           ("--trash-id ID", "Permanently delete one recycle bin entry"),
           ("--all", "Permanently delete every recycle bin entry"),
           ("--yes", "Required confirmation for permanent deletion"),
+          instance,
+          format,
+        ],
+      )
+    Workflow(List) => ("[PROJECT]", [instance, format])
+    Workflow(Show) => ("NAME [PROJECT]", [instance, format])
+    Workflow(Validate) => ("[PROJECT]", [instance, format])
+    Workflow(Effective) =>
+      (
+        "[PROJECT]",
+        [
+          ("--preset NAME", "Inspect the effective workflow for this preset"),
+          instance,
+          format,
+        ],
+      )
+    Intent(Status) =>
+      (
+        "[ITEM]",
+        [
+          (
+            "--workspace WORKSPACE", "Inspect this workspace (defaults to current folder)",
+          ),
+          (
+            "--check", "Exit with 1 when any linked item is drifted, missing, or unavailable",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Intent(Adopt) =>
+      (
+        "FRAMEWORK_PATH --bundle BUNDLE",
+        [
+          (
+            "--bundle BUNDLE", "Product knowledge bundle path for the adopted intent document",
+          ),
+          (
+            "--framework NAME", "Framework adapter identifier (openspec or superpowers)",
+          ),
+          (
+            "--workspace WORKSPACE", "Product workspace (defaults to current folder)",
+          ),
+          (
+            "--source-workspace WORKSPACE", "Component workspace containing FRAMEWORK_PATH",
+          ),
+          ("--intent-id ID", "Explicit product intent identifier override"),
+          (
+            "--dry-run", "Show planned files and fingerprints without writing to disk",
+          ),
+          instance,
+          format,
+        ],
+      )
+    Intent(Materialize) =>
+      (
+        "PRODUCT_INTENT --framework NAME --slug SLUG",
+        [
+          (
+            "--framework NAME", "Target framework adapter (openspec or superpowers)",
+          ),
+          (
+            "--slug SLUG", "Kebab-case slug for the materialized framework artifact",
+          ),
+          (
+            "--workspace WORKSPACE", "Product workspace (defaults to current folder)",
+          ),
+          (
+            "--target-workspace WORKSPACE", "Target component workspace for the framework files",
+          ),
+          ("--capability PATH", "Capability path for OpenSpec spec files"),
+          (
+            "--date YYYY-MM-DD", "Valid calendar date prefix for Superpowers spec/plan files",
+          ),
+          ("--dry-run", "Show planned framework files without writing to disk"),
+          instance,
+          format,
+        ],
+      )
+    Intent(Reconcile) =>
+      (
+        "PRODUCT_INTENT",
+        [
+          (
+            "--workspace WORKSPACE", "Product workspace (defaults to current folder)",
+          ),
+          (
+            "--resolve CHOICE", "Resolve conflicts with keep-product or keep-framework",
+          ),
+          ("--approve", "Apply the reviewed reconcile draft (requires digests)"),
+          (
+            "--draft-digest DIGEST", "Reviewed canonical draft digest for --approve",
+          ),
+          (
+            "--expected-product-digest DIGEST", "Reviewed product exact-byte digest for --approve",
+          ),
+          (
+            "--expected-framework-digest DIGEST", "Reviewed framework exact-byte digest for --approve",
+          ),
+          (
+            "--check", "Exit with 1 when unresolved conflicts exist in the draft",
+          ),
           instance,
           format,
         ],

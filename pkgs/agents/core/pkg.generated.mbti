@@ -11,6 +11,16 @@ import {
 // Values
 pub fn agent_session_decider() -> @eventing.Decider[SessionCommand, SessionState, SessionEvent, SessionRejection]
 
+pub fn decode_model_descriptor_json(@json.Json) -> ModelDescriptor raise ModelDescriptorCodecError
+
+pub fn decode_model_descriptor_string(String) -> ModelDescriptor raise ModelDescriptorCodecError
+
+pub fn encode_model_descriptor_json(ModelDescriptor) -> @json.Json
+
+pub fn encode_model_descriptor_string(ModelDescriptor) -> String
+
+pub let model_descriptor_schema_version : Int32
+
 pub fn session_event_codec() -> @eventing.EventCodec[SessionEvent]
 
 pub fn session_summary_view() -> @eventing.View[SessionSummaryView, SequencedSessionEvent]
@@ -33,6 +43,15 @@ pub(all) suberror IdentifierError {
   InvalidCharacter(field~ : String, input~ : String)
   ValueOutOfRange(field~ : String, value~ : Int64)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ModelDescriptorCodecError {
+  InvalidJson(reason~ : String)
+  UnsupportedSchemaVersion(version~ : Int32)
+  MalformedPayload(reason~ : String)
+  InvalidField(field~ : String, cause~ : IdentifierError)
+}
+pub impl Show for ModelDescriptorCodecError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror UsageError {
@@ -129,12 +148,39 @@ pub fn GeneralAction::GeneralAction() -> Self
 pub impl AgentAction for GeneralAction
 
 #derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ModelDescriptor {
+  // private fields
+}
+pub fn ModelDescriptor::ModelDescriptor(provider~ : ProviderId, id~ : ModelName, family? : ModelFamily, version? : ModelVersion) -> Self
+pub fn ModelDescriptor::family(Self) -> ModelFamily?
+pub fn ModelDescriptor::from_raw(provider~ : ProviderId, id~ : ModelName) -> Self
+pub fn ModelDescriptor::id(Self) -> ModelName
+pub fn ModelDescriptor::provider(Self) -> ProviderId
+pub fn ModelDescriptor::version(Self) -> ModelVersion?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ModelFamily {
+  // private fields
+}
+pub fn ModelFamily::ModelFamily(String) -> Self raise IdentifierError
+pub fn ModelFamily::as_string(Self) -> String
+pub impl Show for ModelFamily
+
+#derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ModelName {
   // private fields
 }
 pub fn ModelName::ModelName(String) -> Self raise IdentifierError
 pub fn ModelName::as_string(Self) -> String
 pub impl Show for ModelName
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ModelVersion {
+  // private fields
+}
+pub fn ModelVersion::ModelVersion(String) -> Self raise IdentifierError
+pub fn ModelVersion::as_string(Self) -> String
+pub impl Show for ModelVersion
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum MutationPolicy {

@@ -82,13 +82,15 @@ pub fn ModuleDefinition::sources(Self) -> ReadOnlyArray[String]
 pub fn ModuleDefinition::step_budget(Self) -> @vm.StepBudget
 
 type PreparedPolicy
-pub fn PreparedPolicy::PreparedPolicy(sources~ : ArrayView[String], entrypoints~ : ArrayView[Entrypoint], host_builtins? : ArrayView[HostBuiltin], step_budget? : @vm.StepBudget) -> Self raise PrepareError
+pub fn PreparedPolicy::PreparedPolicy(sources~ : ArrayView[String], entrypoints~ : ArrayView[Entrypoint], host_builtins? : ArrayView[HostBuiltin], step_budget? : @vm.StepBudget, strict_builtin_errors? : Bool) -> Self raise PrepareError
 pub fn PreparedPolicy::entrypoint_at(Self, Int32) -> EntrypointId?
 pub fn PreparedPolicy::entrypoint_id(Self, Entrypoint) -> EntrypointId?
 pub fn PreparedPolicy::entrypoints(Self) -> ReadOnlyArray[Entrypoint]
 pub fn PreparedPolicy::evaluate(Self, EntrypointId, input? : @value.Value, data? : @value.RegoObject) -> @value.Value? raise EvaluateError
+pub fn PreparedPolicy::evaluate_counted(Self, EntrypointId, input? : @value.Value, data? : @value.RegoObject, step_budget? : @vm.StepBudget) -> (Result[@value.Value?, EvaluateError], Int32)
 pub fn PreparedPolicy::host_builtins(Self) -> ReadOnlyArray[HostSignature]
 pub fn PreparedPolicy::step_budget(Self) -> @vm.StepBudget
+pub fn PreparedPolicy::strict_builtin_errors(Self) -> Bool
 
 // Type aliases
 

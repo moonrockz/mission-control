@@ -36,7 +36,7 @@ async test "tool list emits versioned tool.summary JSONL records and filters by 
   let ro = @command.execute(["tool", "list", "--format", "jsonl"], host)
   assert_eq(ro.exit, @command.ExitCode::success())
   let ro_lines = stdout_lines(ro)
-  assert_eq(ro_lines.length(), 22)
+  assert_eq(ro_lines.length(), 30)
   for raw in ro_lines {
     let parsed = @output.Line::parse(raw)
     assert_eq(parsed.version().to_string(), "0.1.0")

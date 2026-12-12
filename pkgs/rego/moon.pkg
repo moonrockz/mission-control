@@ -15,5 +15,6 @@ import {
   "moonrockz/rego/syntax",
   "moonrockz/rego/value",
   "moonrockz/rego/builtins",
+  "moonrockz/rego/pattern",
   "moonrockz/rego/policy",
 } for "test"

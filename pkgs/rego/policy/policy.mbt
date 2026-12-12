@@ -18,6 +18,7 @@ pub fn PreparedPolicy::PreparedPolicy(
   entrypoints~ : ArrayView[Entrypoint],
   host_builtins~ : ArrayView[HostBuiltin] = [],
   step_budget~ : @vm.StepBudget = @vm.StepBudget::default(),
+  strict_builtin_errors~ : Bool = false,
 ) -> PreparedPolicy raise PrepareError {
   if entrypoints.is_empty() {
     raise NoEntrypoint
@@ -53,7 +54,9 @@ pub fn PreparedPolicy::PreparedPolicy(
     compiled,
     entrypoints: ReadOnlyArray::from_array(unique),
     host_builtins: ReadOnlyArray::from_array(used),
-    options: @vm.EngineOptions::default().with_step_budget(step_budget),
+    options: @vm.EngineOptions::default()
+    .with_step_budget(step_budget)
+    .with_strict_builtin_errors(strict_builtin_errors),
   }
 }
 
@@ -101,6 +104,47 @@ pub fn PreparedPolicy::host_builtins(
 /// The largest number of steps of one evaluation.
 pub fn PreparedPolicy::step_budget(self : PreparedPolicy) -> @vm.StepBudget {
   self.options.step_budget()
+}
+
+///|
+/// Reports whether built-in failures abort evaluation instead of producing
+/// undefined.
+pub fn PreparedPolicy::strict_builtin_errors(self : PreparedPolicy) -> Bool {
+  self.options.strict_builtin_errors()
+}
+
+///|
+/// Evaluates one entrypoint and returns both the evaluation outcome and the
+/// exact number of VM steps consumed.
+///
+/// When `step_budget` is provided, it overrides the policy's configured step
+/// budget for this call so callers can deduct steps from a shared aggregate
+/// budget.
+pub fn PreparedPolicy::evaluate_counted(
+  self : PreparedPolicy,
+  entrypoint : EntrypointId,
+  input? : @value.Value,
+  data~ : @value.RegoObject = @value.RegoObject::empty(),
+  step_budget? : @vm.StepBudget,
+) -> (Result[@value.Value?, EvaluateError], Int32) {
+  guard entrypoint.index >= 0 && entrypoint.index < self.entrypoints.length() else {
+    return (Err(UnknownEntrypoint(entrypoint)), 0)
+  }
+  let options = match step_budget {
+    Some(budget) => self.options.with_step_budget(budget)
+    None => self.options
+  }
+  let (result, steps) = @vm.eval_rule_counted(
+    self.compiled,
+    self.entrypoints[entrypoint.index].path(),
+    input~,
+    data=Object(data),
+    options~,
+  )
+  match result {
+    Ok(value) => (Ok(value), steps)
+    Err(cause) => (Err(EvaluationFailed(cause)), steps)
+  }
 }
 
 ///|

@@ -6,7 +6,7 @@ Feature: Non-MCP Tool Registry discovery, schema inspection, and policy-gated in
     Given a running server with a registered demo workspace
     When I run CLI tool command "tool list --format jsonl"
     Then the CLI exits with status 0
-    And stdout emits 22 valid "tool.summary" records at version "0.1.0" with only ReadOnly exposed tools
+    And stdout emits 30 valid "tool.summary" records at version "0.1.0" with only ReadOnly exposed tools
 
   Scenario: Describe a tool as JSON Schema and as TypeScript
     Given a running server with a registered demo workspace

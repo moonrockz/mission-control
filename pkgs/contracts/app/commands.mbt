@@ -1,9 +1,35 @@
 ///|
 /// What a server tells about itself.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug)
 pub(all) struct AppInfo {
   instance : InstanceName
   version : @contracts.Version
+  /// Workflow wire contract revision supported by this server (`None` on a base
+  /// `0.15.0` server that pre-dates workflow nesting and roles).
+  workflow_contract_version : Int32?
+}
+
+///|
+pub impl ToJson for AppInfo with fn to_json(self) {
+  let obj : Map[String, Json] = Map([
+    ("instance", self.instance.to_json()),
+    ("version", self.version.to_json()),
+  ])
+  if self.workflow_contract_version is Some(v) {
+    obj["workflow_contract_version"] = @json.to_json(v)
+  }
+  Json::object(obj)
+}
+
+///|
+pub impl @json.FromJson for AppInfo with fn from_json(json, path) {
+  {
+    instance: required_field(json, path, "instance"),
+    version: required_field(json, path, "version"),
+    workflow_contract_version: optional_field(
+      json, path, "workflow_contract_version",
+    ),
+  }
 }
 
 ///|
@@ -143,6 +169,45 @@ pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns] = @proton_c
 )
 
 ///|
+/// Starts a durable live workflow run for a project outside Git (design LRUN-5).
+pub let start_live_run : @proton_contract.Command[
+  StartLiveRunRequest,
+  LiveRunDetail,
+] = @proton_contract.command("start_live_run")
+
+///|
+/// Advances stage/step, narrows policy, resolves a blocked action item,
+/// completes, or cancels a live workflow run (design LRUN-5).
+pub let advance_live_run : @proton_contract.Command[
+  AdvanceLiveRunRequest,
+  LiveRunDetail,
+] = @proton_contract.command("advance_live_run")
+
+///|
+/// Records a live workflow run step after authoritative server-side model
+/// policy evaluation (design LRUN-3, LRUN-5).
+pub let record_run_step : @proton_contract.Command[
+  RecordRunStepRequest,
+  LiveRunDetail,
+] = @proton_contract.command("record_run_step")
+
+///|
+/// Shows the projected state, pinned workflow digest, hierarchy subtree,
+/// active model policy, and blocked action items of one live run (design LRUN-5).
+pub let show_live_run : @proton_contract.Command[
+  ShowLiveRunRequest,
+  LiveRunDetail,
+] = @proton_contract.command("show_live_run")
+
+///|
+/// Lists the ordered event-sourced audit trail of one live workflow run
+/// (design LRUN-5).
+pub let list_run_audit : @proton_contract.Command[
+  ListRunAuditRequest,
+  RunAuditReport,
+] = @proton_contract.command("list_run_audit")
+
+///|
 /// Lists the declared products, product suites, standalone components,
 /// charters, versioned requirements, connections, and validation findings of a
 /// workspace.
@@ -265,6 +330,38 @@ pub let save_workspace_workflow : @proton_contract.Command[
   SaveWorkspaceWorkflow,
   WorkspaceSdlc,
 ] = @proton_contract.command("save_workspace_workflow")
+
+///|
+/// Lists all available workflow packs (built-in, policy root, and workspace)
+/// for one peer workspace.
+pub let list_workflows : @proton_contract.Command[
+  WorkspaceRef,
+  WorkspaceWorkflows,
+] = @proton_contract.command("list_workflows")
+
+///|
+/// Shows the detailed structure of one workflow pack by name for one peer
+/// workspace.
+pub let show_workflow : @proton_contract.Command[
+  ShowWorkflowRequest,
+  WorkflowDetailReply,
+] = @proton_contract.command("show_workflow")
+
+///|
+/// Validates all workflow packs, nested references, cycles, caps, merge
+/// problems, and embedded pack tests for one peer workspace.
+pub let validate_workflows : @proton_contract.Command[
+  WorkspaceRef,
+  WorkflowValidationReply,
+] = @proton_contract.command("validate_workflows")
+
+///|
+/// Inspects the effective merged workflow (with normalized `children`, steps,
+/// roles, gates, applied packs, and problems) for one peer workspace.
+pub let inspect_effective_workflow : @proton_contract.Command[
+  InspectWorkflowRequest,
+  EffectiveWorkflowReply,
+] = @proton_contract.command("inspect_effective_workflow")
 
 ///|
 /// Lists the comments of one peer workspace: the documents with their threads, the
@@ -473,6 +570,13 @@ pub let diagnostic_recorded : @proton_contract.Event[DiagnosticEntry] = @proton_
 )
 
 ///|
+/// A live workflow run changed (started, advanced, narrowed, recorded step,
+/// blocked, resolved, completed, or cancelled).
+pub let live_run_changed : @proton_contract.Event[LiveRunChanged] = @proton_contract.event(
+  "live_run_changed",
+)
+
+///|
 /// The server stops.
 pub let app_stopping : @proton_contract.Event[Stopping] = @proton_contract.event(
   "app_stopping",
@@ -497,6 +601,11 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_project.name(),
   list_workspaces.name(),
   list_runs.name(),
+  start_live_run.name(),
+  advance_live_run.name(),
+  record_run_step.name(),
+  show_live_run.name(),
+  list_run_audit.name(),
   list_products.name(),
   preview_product_draft.name(),
   save_product_resource.name(),
@@ -508,11 +617,20 @@ pub let server_commands : ReadOnlyArray[String] = [
   open_workspace.name(),
   list_workspace_sources.name(),
   list_workspace_intent.name(),
+  intent_sync_status.name(),
+  adopt_intent.name(),
+  materialize_intent.name(),
+  plan_intent_reconcile.name(),
+  apply_intent_reconcile.name(),
   list_workspace_dictionary.name(),
   list_workspace_knowledge.name(),
   add_dictionary_concept.name(),
   evaluate_workspace_sdlc.name(),
   save_workspace_workflow.name(),
+  list_workflows.name(),
+  show_workflow.name(),
+  validate_workflows.name(),
+  inspect_effective_workflow.name(),
   list_workspace_comments.name(),
   read_document_text.name(),
   read_resource_view.name(),

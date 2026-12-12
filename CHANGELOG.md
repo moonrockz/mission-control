@@ -6,6 +6,67 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.16.0] - 2026-12-12
+
+Mission Control 0.16.0 completes the Extensions campaign, brings full `kb` command support to Windows, adds in-place product authoring with Git archive and recycle-bin lifecycle management, and improves consumer workspace and agent ergonomics.
+
+Teams can now write structure provider, classifier, and check extensions in TypeScript (`kits/typescript`) or Scala (`kits/scala`), run extension classifiers and checks inside `mission-control kb rules test` and server rule-test views under permit and load limits, and follow four runnable step-by-step tutorials under `docs/tutorials/` (verified continuously with `mise run test:tutorials`).
+
+`mission-control kb` (`validate`, `rules`, `profiles`) and `moonrockz/okf` file-system stores now run on Windows with unified typed paths, per-drive stores, consistent dot-folder and unreadable-entry handling, native `\` text output, and cross-platform `/` JSONL records.
+
+The **Products** view gains an in-place authoring studio with **Form | OKF Markdown** preview and canonical `kb` bundle bootstrapping, Git-committed **Archive** (`archived: true`), a local gitignored **Recycle bin** (`.mission-control/trash/`), full `mission-control product` CLI parity (`create`, `update`, `archive`, `restore`, `bin`, `trash`, `purge`), and the Cobalt color theme.
+
+Consumer workspaces benefit from uniform CLI command-group help, automatic OpenSpec discovery without noisy OKF findings on non-OKF repositories, direct navigation from web **Problems** entries to source files, configuration, rules, and products, fixes to Author Rego Rule targeting, Rules header wrapping, and external link clicks, and OS user env-var passthrough for agent CLI auth plus a Retry action for failed turns.
+
+This release includes breaking changes to the `delivery.run`, `delivery.parked_run`, and `product` JSONL records (now on compatibility line `0.2`, `"v":"0.2.0"`, with wrapper union encoding; `0.1.x` lines are refused with exit 2) and to `ProductRecord` construction in `moonrockz/mission-control-cli/output`. Reload open web UI pages after upgrading the server.
+
+For this repository's software factory and CI, the release adds scarce-runner consolidation gated by `ci:windows`, `ci:macos`, and `ci:binaries` labels, language-split factory skills (`tools-v0.4.0`), port parity commands (`tools-v0.5.0`), the spike flow, and batched Git reads in `list_runs`.
+
+### ⚠️ Breaking changes
+
+- *(cli)* `moonrockz/mission-control-cli/output`: `ProductRecord` fields are now private and values must be constructed via `ProductRecord::ProductRecord`, `ProductRecord::declared`, or `ProductRecord::standalone_component`, rejecting standalone `Component` records with a parent suite, member products, or nested components.
+- *(extensions)* `delivery.run`, `delivery.parked_run`, and `product` JSONL records now use compatibility line `0.2` (`v 0.2.0`) with wrapper union encoding; `0.1.x` lines of these three record types are refused with `UnsupportedVersion` (exit 2). ([#173](https://github.com/moonrockz/mission-control/pull/173))
+
+### 🚀 Features
+
+- *(factory)* Split shared skills by language profile and release tools 0.4.0 (Wave B) ([#169](https://github.com/moonrockz/mission-control/pull/169)) by @DamianReeves
+- *(tools)* Add port manifest and port parity commands and release tools 0.5.0 (Wave C) ([#170](https://github.com/moonrockz/mission-control/pull/170)) by @DamianReeves
+- *(products)* Add product authoring studio, Git archive, recycle bin, CLI parity, and Cobalt theme ([#171](https://github.com/moonrockz/mission-control/pull/171)) by @DamianReeves
+- *(extensions)* [**breaking**] Run extensions in rule tests, support kb on Windows, add tutorials, and move delivery/product JSONL records to 0.2 ([#173](https://github.com/moonrockz/mission-control/pull/173)) by @DamianReeves
+- Improve consumer workspace ergonomics across CLI, OKF, and web Problems (#148) ([#177](https://github.com/moonrockz/mission-control/pull/177)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(release)* Wait up to 10 minutes for prebuilt wasm in verify-cli by @DamianReeves
+- *(tools)* Resolve git and openspec from absolute PATH entries on Windows by @DamianReeves
+- *(server)* Omit absolute host paths from unusable extension and policy file reasons by @DamianReeves
+- *(hardening)* Address adversarial and code review findings by @DamianReeves
+- *(products)* Clear inline charter on Clear and preserve cross-bundle requirement links ([#174](https://github.com/moonrockz/mission-control/pull/174)) by @DamianReeves
+- *(web)* Fix Author Rego Rule targeting, Rules header wrapping, and external link clicks (#172) ([#181](https://github.com/moonrockz/mission-control/pull/181)) by @DamianReeves
+- *(agents)* Pass OS user env vars for CLI auth and add Retry for failed turns (#182) ([#183](https://github.com/moonrockz/mission-control/pull/183)) by @DamianReeves
+
+### ⚡ Performance
+
+- *(server)* Batch git reads in list_runs to reduce process spawns ([#168](https://github.com/moonrockz/mission-control/pull/168)) by @DamianReeves
+
+### 🚜 Refactoring
+
+- *(cli)* [**breaking**] Enforce standalone component invariants in ProductRecord by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Record cross-platform evidence and archive add-local-ci-proxy ([#164](https://github.com/moonrockz/mission-control/pull/164)) by @DamianReeves
+- *(openspec)* Archive consolidate-scarce-ci-runners ([#165](https://github.com/moonrockz/mission-control/pull/165)) by @DamianReeves
+- *(factory)* Define the spike flow in SOFTWARE_FACTORY.md ([#167](https://github.com/moonrockz/mission-control/pull/167)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- Consolidate scarce runners and gate non-Linux slices behind labels ([#161](https://github.com/moonrockz/mission-control/pull/161)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.15.0...v0.16.0
+
+
+
 ## [0.15.0] - 2026-12-11
 
 Mission Control 0.15.0 brings delivery visibility across workflows, workspace diagnostics, and domain language.

@@ -332,20 +332,153 @@ fn make_child_policy(d : Dice) -> @app.ChildLifecyclePolicy {
 }
 
 ///|
-/// Builds a real contract request `ToJson` for any of the 34 exposed tools.
+/// Builds a real contract request `ToJson` for any of the 45 exposed tools.
 fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
   match tool_id {
     "app_info" | "list_projects" | "list_profiles" => Json::object({})
     "list_workspaces" | "list_runs" => make_project_id(d).to_json()
+    "show_live_run" =>
+      (
+        {
+          project: make_project_id(d),
+          run_id: @app.LiveRunId(d.pick(["lr-alpha", "lr-beta-1"])) catch {
+            _ => abort("valid live run id")
+          },
+        } : @app.ShowLiveRunRequest).to_json()
+    "list_run_audit" =>
+      (
+        {
+          project: make_project_id(d),
+          run_id: @app.LiveRunId(d.pick(["lr-alpha", "lr-beta-1"])) catch {
+            _ => abort("valid live run id")
+          },
+        } : @app.ListRunAuditRequest).to_json()
     "list_products"
     | "list_workspace_sources"
     | "list_workspace_intent"
     | "list_workspace_dictionary"
     | "list_workspace_knowledge"
     | "evaluate_workspace_sdlc"
+    | "list_workflows"
+    | "validate_workflows"
     | "list_workspace_comments"
     | "list_workspace_problems"
     | "convert_notes_log" => make_workspace_ref(d).to_json()
+    "intent_sync_status" =>
+      (
+        { workspace: make_workspace_ref(d), item: d.opt_str(), } :
+        @app.IntentSyncStatusRequest).to_json()
+    "adopt_intent" =>
+      (
+        {
+          workspace: make_workspace_ref(d),
+          framework_path: "openspec/changes/demo/proposal.md",
+          bundle: "kb",
+          framework: if d.bool() {
+            Some(@app.AdapterId::openspec())
+          } else {
+            None
+          },
+          source_workspace: if d.bool() {
+            Some(make_workspace_ref(d))
+          } else {
+            None
+          },
+          intent_id: d.opt_str(),
+          dry_run: d.bool(),
+        } : @app.AdoptIntentRequest).to_json()
+    "materialize_intent" =>
+      (
+        {
+          workspace: make_workspace_ref(d),
+          product_intent: "intent-1",
+          framework: if d.bool() {
+            @app.AdapterId::openspec()
+          } else {
+            @app.AdapterId::superpowers()
+          },
+          slug: "add-demo-feature",
+          target_workspace: if d.bool() {
+            Some(make_workspace_ref(d))
+          } else {
+            None
+          },
+          capability: d.opt_str(),
+          date: if d.bool() {
+            Some("2026-12-12")
+          } else {
+            None
+          },
+          dry_run: d.bool(),
+        } : @app.MaterializeIntentRequest).to_json()
+    "plan_intent_reconcile" =>
+      (
+        {
+          workspace: make_workspace_ref(d),
+          product_intent: "intent-1",
+          resolutions: if d.bool() {
+            [
+              {
+                section: Purpose,
+                resolution: if d.bool() {
+                  KeepProductScope
+                } else {
+                  ManualMergedDraft("Merged purpose.")
+                },
+              },
+            ]
+          } else {
+            []
+          },
+        } : @app.PlanIntentReconcileRequest).to_json()
+    "apply_intent_reconcile" =>
+      (
+        {
+          workspace: make_workspace_ref(d),
+          product_intent: "intent-1",
+          approved: d.bool(),
+          draft_digest: "sha256:abcdef0123456789",
+          expected_product_digest: d.opt_str(),
+          expected_framework_digest: d.opt_str(),
+          expected_tokens: if d.bool() {
+            [
+              {
+                workspace_role: ProductWorkspace,
+                path: "kb/intent.md",
+                expected_digest: d.opt_str(),
+              },
+            ]
+          } else {
+            []
+          },
+          resolutions: if d.bool() {
+            [{ section: Scope, resolution: KeepFramework, }]
+          } else {
+            []
+          },
+        } : @app.ApplyIntentReconcileRequest).to_json()
+    "show_workflow" =>
+      (
+        {
+          workspace: make_workspace_ref(d),
+          name: @app.WireWorkflowName(d.pick(["standard", "strict"])) catch {
+            _ => abort("valid workflow name")
+          },
+        } : @app.ShowWorkflowRequest).to_json()
+    "inspect_effective_workflow" =>
+      (
+        {
+          workspace: make_workspace_ref(d),
+          preset: if d.bool() {
+            Some(
+              @app.WireWorkflowName("standard") catch {
+                _ => abort("valid workflow name")
+              },
+            )
+          } else {
+            None
+          },
+        } : @app.InspectWorkflowRequest).to_json()
     "preview_product_draft" =>
       (
         { workspace: make_workspace_ref(d), mode: make_product_save_mode(d), } :
@@ -600,16 +733,54 @@ fn decode_contract_request(
         let _ : @app.ProjectId = @json.from_json(wire_json)
         ()
       }
+      "show_live_run" => {
+        let _ : @app.ShowLiveRunRequest = @json.from_json(wire_json)
+        ()
+      }
+      "list_run_audit" => {
+        let _ : @app.ListRunAuditRequest = @json.from_json(wire_json)
+        ()
+      }
       "list_products"
       | "list_workspace_sources"
       | "list_workspace_intent"
       | "list_workspace_dictionary"
       | "list_workspace_knowledge"
       | "evaluate_workspace_sdlc"
+      | "list_workflows"
+      | "validate_workflows"
       | "list_workspace_comments"
       | "list_workspace_problems"
       | "convert_notes_log" => {
         let _ : @app.WorkspaceRef = @json.from_json(wire_json)
+        ()
+      }
+      "intent_sync_status" => {
+        let _ : @app.IntentSyncStatusRequest = @json.from_json(wire_json)
+        ()
+      }
+      "adopt_intent" => {
+        let _ : @app.AdoptIntentRequest = @json.from_json(wire_json)
+        ()
+      }
+      "materialize_intent" => {
+        let _ : @app.MaterializeIntentRequest = @json.from_json(wire_json)
+        ()
+      }
+      "plan_intent_reconcile" => {
+        let _ : @app.PlanIntentReconcileRequest = @json.from_json(wire_json)
+        ()
+      }
+      "apply_intent_reconcile" => {
+        let _ : @app.ApplyIntentReconcileRequest = @json.from_json(wire_json)
+        ()
+      }
+      "show_workflow" => {
+        let _ : @app.ShowWorkflowRequest = @json.from_json(wire_json)
+        ()
+      }
+      "inspect_effective_workflow" => {
+        let _ : @app.InspectWorkflowRequest = @json.from_json(wire_json)
         ()
       }
       "preview_product_draft" => {

@@ -18,6 +18,8 @@ fn repository_text(path : String) -> String raise {
 /// root.
 let repository_pack_paths : ReadOnlyArray[String] = [
   ".mission-control/workflows/standard-flow.yaml", ".mission-control/workflows/ci-optimized-campaign-flow.yaml",
+  ".mission-control/workflows/campaign-flow-with-landing-waves.yaml", ".mission-control/workflows/spike-flow.yaml",
+  ".mission-control/workflows/product-lifecycle.yaml",
 ]
 
 ///|
@@ -34,7 +36,11 @@ let delivery_kind_names : ReadOnlyArray[String] = [
 /// its line, each problem of the merge of the pack, and each test of the pack
 /// that fails. Each fault starts with the path of the file, so the output of
 /// the task names the pack.
-fn repository_pack_faults(path : String, text : String) -> Array[String] {
+fn repository_pack_faults(
+  path : String,
+  text : String,
+  companion_packs~ : Array[@workflows.SourcedPack] = [],
+) -> Array[String] {
   let pack = @workflows.WorkflowPack::parse(text) catch {
     error => return ["\{path}: \{error.message()}"]
   }
@@ -44,10 +50,16 @@ fn repository_pack_faults(path : String, text : String) -> Array[String] {
   let pack_path = @workflows.PackPath::PackPath(path) catch {
     _ => return ["\{path}: the path of the pack is blank"]
   }
+  let packs : Array[@workflows.SourcedPack] = [
+    @workflows.SourcedPack(pack, pack_path),
+  ]
+  for other in companion_packs {
+    if other.pack.name() != definition.name {
+      packs.push(other)
+    }
+  }
   let workflow = @workflows.merge(
-    workspace=@workflows.WorkspaceLayer(preset=definition.name, packs=[
-      @workflows.SourcedPack(pack, pack_path),
-    ]),
+    workspace=@workflows.WorkspaceLayer(preset=definition.name, packs~),
   )
   let faults : Array[String] = []
   for problem in workflow.problems {
@@ -97,11 +109,7 @@ fn line_number(text : String, line : String) -> Int32? {
 
 ///|
 test "packs that pass: each pack of the delivery flows parses, merges with no problem and passes its tests" {
-  for path in repository_pack_paths {
-    assert_eq(repository_pack_faults(path, repository_text(path)), [])
-  }
-  // The two packs are in one folder, and the settings of the repository
-  // select the standard flow.
+  // Load all repository packs together so nested workflow references resolve.
   let packs : Array[@workflows.SourcedPack] = []
   for path in repository_pack_paths {
     packs.push(
@@ -111,12 +119,22 @@ test "packs that pass: each pack of the delivery flows parses, merges with no pr
       ),
     )
   }
+  for path in repository_pack_paths {
+    assert_eq(
+      repository_pack_faults(path, repository_text(path), companion_packs=packs),
+      [],
+    )
+  }
   assert_eq(packs.map(sourced => sourced.pack.name().to_string()), [
-    "standard-flow", "ci-optimized-campaign-flow",
+    "standard-flow", "ci-optimized-campaign-flow", "campaign-flow-with-landing-waves",
+    "spike-flow", "product-lifecycle",
   ])
   let settings = repository_text(".mission-control/workflow.toml")
   assert_true(settings.contains("\npreset = \"standard-flow\"\n"))
-  for selected in ["standard-flow", "ci-optimized-campaign-flow"] {
+  for
+    selected in [
+      "standard-flow", "ci-optimized-campaign-flow", "campaign-flow-with-landing-waves",
+    ] {
     let workflow = @workflows.merge(
       workspace=@workflows.WorkspaceLayer(
         preset=@workflows.WorkflowName(selected),
@@ -138,9 +156,28 @@ test "packs that pass: each pack of the delivery flows parses, merges with no pr
       workflow
       .next_stage(@workflows.StageId("verify"))
       .map(stage => stage.to_string()),
-      Some(if selected == "standard-flow" { "land" } else { "wave-gate" }),
+      Some(
+        if selected == "standard-flow" {
+          "land"
+        } else if selected == "ci-optimized-campaign-flow" {
+          "wave-gate"
+        } else {
+          "land-wave"
+        },
+      ),
     )
   }
+  let lifecycle = @workflows.merge(
+    workspace=@workflows.WorkspaceLayer(
+      preset=@workflows.WorkflowName("product-lifecycle"),
+      packs~,
+    ),
+  )
+  assert_eq(lifecycle.problems.map(problem => problem.message), [])
+  assert_eq(lifecycle.children.map(entry => entry.0.to_string()), [
+    "standard-flow", "ci-optimized-campaign-flow", "campaign-flow-with-landing-waves",
+    "spike-flow",
+  ])
   let campaign = @workflows.merge(
     workspace=@workflows.WorkspaceLayer(
       preset=@workflows.WorkflowName("ci-optimized-campaign-flow"),

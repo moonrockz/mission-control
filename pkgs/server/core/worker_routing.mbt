@@ -120,11 +120,13 @@ pub fn CallId::to_int64(self : CallId) -> Int64 {
 /// Dispatch priority tier for queued worker calls (SUP-2, P2-4).
 #derive(Eq, Debug)
 pub(all) enum CallPriority {
-  /// Single-document interactive reads (`read_resource_view`,
-  /// `read_scorecard(Document)`) dequeue ahead of queued batch calls.
+  /// Interactive UI reads (`read_resource_view`, `read_scorecard(Document)`,
+  /// `list_products`, `preview_product_draft`) dequeue ahead of queued batch
+  /// calls.
   Interactive
   /// Workspace-wide analysis calls (`intent`, `dictionary`, `sdlc`,
-  /// workspace/item scorecards, `read_rule_plan`, `knowledge`).
+  /// workspace/item scorecards, `list_workspace_problems`, `read_rule_plan`,
+  /// `knowledge`).
   Batch
 }
 
@@ -182,14 +184,15 @@ pub fn WorkerOp::parse(name : String) -> WorkerOp? {
 
 ///|
 /// Computes the dispatch priority for a `WorkerOp`. `read_resource_view`,
-/// `preview_product_draft`, and single-document `read_scorecard` calls get
-/// `Interactive` priority; all other operations get `Batch` priority.
+/// `list_products`, `preview_product_draft`, and single-document
+/// `read_scorecard` calls get `Interactive` priority; all other operations
+/// get `Batch` priority.
 pub fn priority_for_op(
   op : WorkerOp,
   is_document_scorecard~ : Bool = false,
 ) -> CallPriority {
   match op {
-    ReadResourceView | PreviewProductDraft => Interactive
+    ReadResourceView | ListProducts | PreviewProductDraft => Interactive
     ReadScorecard if is_document_scorecard => Interactive
     _ => Batch
   }

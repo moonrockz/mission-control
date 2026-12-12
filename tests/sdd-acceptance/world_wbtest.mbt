@@ -401,6 +401,39 @@ fn SddWorld::project(self : SddWorld) -> Unit raise {
 }
 
 ///|
+fn SddWorld::project_superpowers(self : SddWorld) -> Unit raise {
+  let fixture = self.loaded()
+  let files = []
+  for pair in fixture.files {
+    files.push((@intent.DocumentPath(pair.0), pair.1))
+  }
+  let urn = @core.workspace_id_of(workspace_root()).to_string()
+  self.projection = Some(
+    @core.SuperpowersIntentAdapter().project(
+      workspace_urn=urn,
+      ReadOnlyArray::from_array(files),
+    ),
+  )
+}
+
+///|
+fn SddWorld::project_default_adapters(self : SddWorld) -> Unit raise {
+  let fixture = self.loaded()
+  let files = []
+  for pair in fixture.files {
+    files.push((@intent.DocumentPath(pair.0), pair.1))
+  }
+  let urn = @core.workspace_id_of(workspace_root()).to_string()
+  self.projection = Some(
+    @intent.run_adapters(
+      @core.default_intent_adapters(),
+      workspace_urn=urn,
+      ReadOnlyArray::from_array(files),
+    ),
+  )
+}
+
+///|
 fn SddWorld::projected(self : SddWorld) -> @intent.IntentProjection raise {
   guard self.projection is Some(p) else { fail("project the fixture first") }
   p

@@ -946,6 +946,7 @@ fn info(instance~ : String = "stable") -> @app.AppInfo raise {
   {
     instance: @app.InstanceName::InstanceName(instance),
     version: @contracts.Version::Version("0.5.0"),
+    workflow_contract_version: Some(@app.workflow_contract_version),
   }
 }
 

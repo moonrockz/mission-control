@@ -1704,3 +1704,208 @@ Feature: Workflow packs
     Then the dataset of the facts has 5 statements, each in the graph of the built-in origin
     And the dataset of the facts has the statement "https://mission-control.local/files/workspace/artifact-0.md" "delivery:producedBy" "urn:mc:actor:team%3Asecurity"
     And the dataset of the facts has the statement "urn:mc:actor:team%3Asecurity" "rdf:type" "delivery:Producer"
+
+  # Product lifecycle, nested sub-workflows, steps, roles, model hook, and RDF
+
+  Scenario: Overarching product lifecycle built-in pack with ready exit gate and nested delivery workflows
+    Given the workspace selects the workflow "product-lifecycle-v1"
+    When the layers are merged
+    Then the effective workflow has the stages "intake, explore, refine, deliver, release, improve"
+    And the transition from "refine" to "deliver" has the gate "ready"
+    And the stage "deliver" has the nested workflows "openspec-sdlc-v1, regulated-bpmn-v1, lightweight-rfc-v1, lid-v1"
+    And the effective workflow has the resolved children "openspec-sdlc-v1, regulated-bpmn-v1, lightweight-rfc-v1, lid-v1"
+    And the merge reports no problem
+
+  Scenario: Wide 8-level acyclic diamond DAG resolves each distinct child once in bounded deterministic order
+    Given an 8-level diamond DAG of workspace workflows rooted at "d0"
+    And the workspace selects the workflow "d0"
+    When the layers are merged
+    Then the effective workflow has 16 resolved children
+    And the merge reports no problem
+
+  Scenario: Exceeding nested depth cap stops expansion and reports workflow-nested-limit-exceeded
+    Given a depth-9 chain of workspace workflows rooted at "c0"
+    And the workspace selects the workflow "c0"
+    When the layers are merged
+    Then the effective workflow has 8 resolved children
+    And the merge reports the problems "workflow-nested-limit-exceeded"
+
+  Scenario: Indirect cyclic workflow nesting is rejected without infinite recursion
+    Given the workflow pack "a.yaml" of the workspace:
+      """
+      workflow: flow-a
+      initial: deliver
+      stages:
+        - id: deliver
+          workflows: [flow-b]
+      """
+    And the workflow pack "b.yaml" of the workspace:
+      """
+      workflow: flow-b
+      initial: implement
+      stages:
+        - id: implement
+          workflows: [flow-a]
+      """
+    And the workspace selects the workflow "flow-a"
+    When the layers are merged
+    Then the merge reports the problems "workflow-nested-cycle"
+    And a "workflow-nested-cycle" problem names "flow-a"
+    And a "workflow-nested-cycle" problem names "flow-b"
+
+  Scenario: Unknown nested workflow reference is omitted and reported
+    Given the workflow pack "parent.yaml" of the workspace:
+      """
+      workflow: parent-flow
+      initial: deliver
+      stages:
+        - id: deliver
+          workflows: [missing-flow]
+      """
+    And the workspace selects the workflow "parent-flow"
+    When the layers are merged
+    Then the effective workflow has 0 resolved children
+    And the merge reports the problems "workflow-nested-unknown"
+    And a "workflow-nested-unknown" problem names "deliver"
+    And a "workflow-nested-unknown" problem names "missing-flow"
+
+  Scenario: Pinned parent resolves built-in child and applies eligible policy-root change pack
+    Given the policy root names the workflow "product-lifecycle-v1"
+    And the workflow pack "policies/openspec.yaml" of the policy root:
+      """
+      workflow: org-openspec-strict
+      extends: openspec-sdlc-v1
+      score-floor: { value: 94 }
+      """
+    When the layers are merged
+    Then the effective workflow has the name "product-lifecycle-v1"
+    And the resolved child "openspec-sdlc-v1" has score floor 94
+    And the merge reports no problem
+
+  Scenario: Pinned parent with workspace extension root adding workspace child
+    Given the policy root names the workflow "product-lifecycle-v1"
+    And the workflow pack "team-flow.yaml" of the workspace:
+      """
+      workflow: team-flow
+      initial: work
+      stages:
+        - id: work
+      """
+    And the workflow pack "team-lifecycle.yaml" of the workspace:
+      """
+      workflow: team-lifecycle
+      extends: product-lifecycle-v1
+      stages:
+        - id: deliver
+          workflows: [team-flow]
+      """
+    And the workspace selects the workflow "team-lifecycle"
+    When the layers are merged
+    Then the effective workflow has the name "team-lifecycle"
+    And the effective workflow has 5 resolved children
+    And the merge reports no problem
+
+  Scenario: Pinned parent with unusable child policy chain reports workflow-nested-unknown
+    Given the policy root names the workflow "product-lifecycle-v1"
+    And the workflow pack "team-base.yaml" of the workspace:
+      """
+      workflow: team-base
+      initial: work
+      stages:
+        - id: work
+      """
+    And the workflow pack "policies/bad-child.yaml" of the policy root:
+      """
+      workflow: org-bad-child
+      extends: team-base
+      score-floor: { value: 90 }
+      """
+    And the workflow pack "team-bad.yaml" of the workspace:
+      """
+      workflow: team-bad
+      extends: product-lifecycle-v1
+      stages:
+        - id: deliver
+          workflows: [org-bad-child]
+      """
+    And the workspace selects the workflow "team-bad"
+    When the layers are merged
+    Then the merge reports the problems "workflow-nested-unknown, workflow-policy-not-applied"
+    And a "workflow-nested-unknown" problem names "deliver"
+    And a "workflow-nested-unknown" problem names "org-bad-child"
+    And a "workflow-nested-unknown" problem names "policies/bad-child.yaml"
+    And a "workflow-nested-unknown" problem names "team-base.yaml"
+
+  Scenario: Workspace layer monotonicity for stage steps and roles
+    Given the workflow pack "team-steps.yaml" of the workspace:
+      """
+      workflow: team-steps
+      extends: product-lifecycle-v1
+      stages:
+        - id: refine
+          roles: [security-reviewer]
+          remove-roles: [product-owner]
+          steps:
+            - id: threat-model
+              label: Threat model
+            - id: adversarial-review
+              enabled: false
+      """
+    And the workspace selects the workflow "team-steps"
+    When the layers are merged
+    Then the stage "refine" has the roles "product-owner, architect, security-reviewer"
+    And the stage "refine" has the steps "draft-proposal, adversarial-review, threat-model"
+    And the step "adversarial-review" of stage "refine" is "on"
+    And the merge reports the problems "workflow-override-refused, workflow-override-refused"
+
+  Scenario: Model policy hooks preserved on pack, stage, and step
+    Given the workflow pack "model-hooks.yaml" of the workspace:
+      """
+      workflow: model-hooks
+      model:
+        default: claude/claude-sonnet-4
+        allow: [claude/*]
+      initial: refine
+      stages:
+        - id: refine
+          model:
+            exclude: ["*-preview*"]
+          steps:
+            - id: adversarial-review
+              model:
+                different-family-from: explore
+      """
+    And the workspace selects the workflow "model-hooks"
+    When the layers are merged
+    Then the effective workflow preserves the model policy hooks on pack, stage, and step
+    And the merge reports no problem
+
+  Scenario: RDF projection of stage roles, enabled step roles, nested workflows, gates, and disabled-step exclusion
+    Given the workflow pack "rdf-roles.yaml" of the workspace:
+      """
+      workflow: rdf-roles
+      initial: refine
+      stages:
+        - id: refine
+          roles: [product-owner]
+          steps:
+            - id: draft-proposal
+              roles: [architect]
+            - id: optional-audit
+              enabled: false
+              roles: [security-reviewer]
+        - id: deliver
+          workflows: [openspec-sdlc-v1]
+      transitions:
+        - { from: refine, to: deliver, gate: ready }
+      """
+    And the workspace selects the workflow "rdf-roles"
+    When the layers are merged
+    Then the dataset of the workflow has the statement "urn:mc:workflow:rdf-roles:stage:refine" "delivery:hasRole" "role:product-owner"
+    And the dataset of the workflow has the statement "urn:mc:workflow:rdf-roles:stage:refine" "delivery:hasStep" "urn:mc:workflow:rdf-roles:stage:refine:step:draft-proposal"
+    And the dataset of the workflow has the statement "urn:mc:workflow:rdf-roles:stage:refine:step:draft-proposal" "rdf:type" "delivery:Step"
+    And the dataset of the workflow has the statement "urn:mc:workflow:rdf-roles:stage:refine:step:draft-proposal" "delivery:hasRole" "role:architect"
+    And the dataset of the workflow has no statement about "urn:mc:workflow:rdf-roles:stage:refine:step:optional-audit"
+    And the dataset of the workflow has the statement "urn:mc:workflow:rdf-roles:stage:deliver" "delivery:hasNestedWorkflow" "urn:mc:workflow:openspec-sdlc-v1"
+    And the dataset of the workflow has the statement "urn:mc:workflow:rdf-roles:transition:refine:deliver" "delivery:hasGate" "urn:mc:workflow:rdf-roles:gate:ready"
+    And the dataset of the workflow has the statement "urn:mc:workflow:rdf-roles:gate:ready" "rdf:type" "delivery:Gate"

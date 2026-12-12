@@ -1,0 +1,168 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/delivery.live_run/0.1.json",
+  "title": "delivery.live_run record, version 0.1",
+  "description": "One durable live workflow run of a project, emitted by run start, run advance, run record-step, run show, and unmatched live runs in run list. The object under the key \"delivery.live_run\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "run_id",
+    "binding",
+    "workflow",
+    "workflow_digest",
+    "stage",
+    "status",
+    "version",
+    "open_blocked_count",
+    "audit_count",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project, such as urn:mc:proj:payments-a1b2c3d4.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "run_id": {
+      "description": "The unique identifier of the live workflow run within the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "binding": {
+      "description": "Hierarchy level, optional parent run link, optional parent stage, and optional Git/change/work-item/product target bindings.",
+      "type": "object",
+      "required": [
+        "level"
+      ],
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "Campaign",
+            "Wave",
+            "Change",
+            "SubWorkflow"
+          ]
+        },
+        "branch": {
+          "type": "string"
+        },
+        "change": {
+          "type": "string"
+        },
+        "work_item": {
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "parent_run_id": {
+          "type": "string"
+        },
+        "parent_stage_id": {
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "workflow": {
+      "description": "The name of the effective workflow bound to this live run.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "workflow_digest": {
+      "description": "The SHA-256 digest of the effective workflow pinned when the run started.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "stage": {
+      "description": "The current workflow stage identifier.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "step": {
+      "description": "The current or most recently recorded step identifier, when present.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "status": {
+      "description": "Current lifecycle status of the live run.",
+      "type": "string",
+      "enum": [
+        "Active",
+        "Blocked",
+        "Completed",
+        "Cancelled"
+      ],
+      "x-since": "0.1.0"
+    },
+    "version": {
+      "description": "Current event stream version of the live run.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "open_blocked_count": {
+      "description": "Number of unresolved fail-closed blocked action items on this live run.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "audit_count": {
+      "description": "Total number of recorded audit events on this live run.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "last_model_audit": {
+      "description": "Summary of the most recent server-evaluated model audit record, when present.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "created_at": {
+      "description": "Creation time of the live run, in RFC 3339 and UTC.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "updated_at": {
+      "description": "Last update time of the live run, in RFC 3339 and UTC.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "policy": {
+      "description": "Structured narrowing model policy layer active on this live run, when present.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "open_blocked_items": {
+      "description": "Open fail-closed blocked action items on this live run, included when non-empty.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "resolved_blocked_items": {
+      "description": "Resolved fail-closed blocked action items on this live run, included when non-empty.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "children": {
+      "description": "Nested child live run hierarchy nodes, included when non-empty.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "workflow_drifted": {
+      "description": "True when the workspace effective workflow digest currently differs from the pinned workflow_digest.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    }
+  }
+}

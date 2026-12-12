@@ -4,7 +4,8 @@ let features : Array[String] = [
   "cli-acceptance/features/jsonl-output.feature", "cli-acceptance/features/rules.feature",
   "cli-acceptance/features/workspace-sources.feature", "cli-acceptance/features/extension-classifiers.feature",
   "cli-acceptance/features/extension-checks.feature", "cli-acceptance/features/run-list.feature",
-  "cli-acceptance/features/product-list.feature", "cli-acceptance/features/windows.feature",
+  "cli-acceptance/features/product-list.feature", "cli-acceptance/features/workflow.feature",
+  "cli-acceptance/features/intent.feature", "cli-acceptance/features/windows.feature",
 ]
 
 ///|

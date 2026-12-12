@@ -204,6 +204,20 @@ pub fn InstanceFolder::file(self : InstanceFolder, name : String) -> String {
 }
 
 ///|
+/// `intent-sync-links.jsonl`: durable outside-Git index of product-to-framework
+/// intent sync links for this instance.
+pub fn InstanceFolder::intent_sync_links(self : InstanceFolder) -> String {
+  self.folder.join(["intent-sync-links.jsonl"]).to_string()
+}
+
+///|
+/// `runs/`: the local event-sourced live workflow run store directory outside
+/// Git (design LRUN-1).
+pub fn InstanceFolder::runs_dir(self : InstanceFolder) -> FolderPath {
+  self.folder.join(["runs"])
+}
+
+///|
 pub extend BaseFolder with Eq::{not_equal, equal}
 
 ///|

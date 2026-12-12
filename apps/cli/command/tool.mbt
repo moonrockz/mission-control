@@ -18,7 +18,11 @@ fn fail_tool_with_exit(
   match writer.format {
     Jsonl =>
       writer.lines.push(
-        Stdout(@output.Line::Line(Error({ message, path: None, })).to_text()),
+        Stdout(
+          @output.Line::Line(
+            Error({ message, path: None, partial_sync_failure: None, }),
+          ).to_text(),
+        ),
       )
     Text => writer.message("mission-control: \{message}")
   }

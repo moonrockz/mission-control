@@ -77,10 +77,26 @@ pub(all) suberror PackProblem {
   InvalidName(String)
   /// The text is not the identifier of a stage.
   InvalidStage(String)
+  /// The text is not the identifier of a stage step.
+  InvalidStep(String)
+  /// The text is not the identifier of a transition exit gate.
+  InvalidGate(String)
   /// Two stages of the pack have this identifier.
   DuplicateStage(String)
+  /// Two steps of the stage have this identifier.
+  DuplicateStep(stage~ : String, step~ : String)
   /// The text is not an artifact kind.
   InvalidKind(String)
+  /// The text is not a role.
+  InvalidRole(String)
+  /// One role list of the stage names this role two times.
+  DuplicateRole(stage~ : String, role~ : String)
+  /// One role list of the step names this role two times.
+  DuplicateStepRole(stage~ : String, step~ : String, role~ : String)
+  /// One nested workflow list of the stage names this workflow two times.
+  DuplicateNestedWorkflow(stage~ : String, workflow~ : String)
+  /// A stage of a definition nests its own workflow.
+  SelfNestedWorkflow(stage~ : String, workflow~ : String)
   /// The key `by` of the entry of `kind` in `stage` is not a valid OKF actor.
   InvalidProducerOf(stage~ : String, kind~ : String, text~ : String)
   /// An entry of the list of `stage` has no key `kind`.
@@ -130,9 +146,29 @@ pub fn PackProblem::message(self : PackProblem) -> String {
       "`\{text}` is not a workflow name: use 1 through 64 characters of a-z, digits and hyphens, with a letter first"
     InvalidStage(text) =>
       "`\{text}` is not a stage identifier: use 1 through 64 characters of a-z, digits and hyphens, with a letter first"
+    InvalidStep(text) =>
+      "`\{text}` is not a step identifier: use 1 through 64 characters of a-z, digits and hyphens, with a letter first"
+    InvalidGate(text) =>
+      "`\{text}` is not a gate identifier: use 1 through 64 characters of a-z, digits and hyphens, with a letter first"
     DuplicateStage(id) => "two stages have the identifier `\{id}`"
+    DuplicateStep(stage~, step~) =>
+      "the stage `\{stage}` has the step `\{step}` two times"
     InvalidKind(text) =>
       "`\{text}` is not an artifact kind: use a local name of lower-case letters, digits and hyphens, or an absolute IRI"
+    InvalidRole(text) =>
+      "`\{text}` is not a role: use a local name of lower-case letters, digits and hyphens, or an absolute IRI"
+    DuplicateRole(stage~, role~) =>
+      "the stage `\{stage}` has the role `\{role}` two times"
+    DuplicateStepRole(stage~, step~, role~) =>
+      if stage.is_empty() {
+        "the step `\{step}` has the role `\{role}` two times"
+      } else {
+        "the step `\{step}` of the stage `\{stage}` has the role `\{role}` two times"
+      }
+    DuplicateNestedWorkflow(stage~, workflow~) =>
+      "the stage `\{stage}` has the nested workflow `\{workflow}` two times"
+    SelfNestedWorkflow(stage~, workflow~) =>
+      "the stage `\{stage}` cannot nest its own workflow `\{workflow}`"
     InvalidProducerOf(stage~, kind~, text~) =>
       "the producer `\{text}` of `\{kind}` in the stage `\{stage}` is not a valid actor: use `<scheme>:<id>` or `<producer>/<version>`"
     EntryWithoutKind(stage~, list~) =>
@@ -201,7 +237,87 @@ pub fn DefinedEntry::DefinedEntry(
 }
 
 ///|
-/// One stage of a definition, with its contract.
+fn duplicate_role(roles : ArrayView[Role]) -> Role? {
+  for i, role in roles {
+    for j in 0..<i {
+      if roles[j] == role {
+        return Some(role)
+      }
+    }
+  }
+  None
+}
+
+///|
+fn duplicate_workflow(workflows : ArrayView[WorkflowName]) -> WorkflowName? {
+  for i, wf in workflows {
+    for j in 0..<i {
+      if workflows[j] == wf {
+        return Some(wf)
+      }
+    }
+  }
+  None
+}
+
+///|
+/// One ordered execution step inside a defined stage.
+#derive(Eq, Debug)
+pub struct DefinedStep {
+  id : StepId
+  /// The label of the step. It is the identifier when the pack gives none.
+  label : String
+  description : String?
+  /// False when the step is off.
+  enabled : Bool
+  /// True when the workspace layer can turn the step off or remove its roles.
+  overridable : Bool
+  roles : ReadOnlyArray[Role]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
+}
+
+///|
+/// Makes a defined step of a stage. Raises `BlankText` for a blank label or
+/// description, or `DuplicateStepRole` when the role list names one role two
+/// times.
+pub fn DefinedStep::DefinedStep(
+  id : StepId,
+  label? : String,
+  description? : String,
+  enabled~ : Bool = true,
+  overridable~ : Bool = false,
+  roles~ : ArrayView[Role] = [],
+  model_policy_yaml? : String,
+  stage? : StageId,
+) -> DefinedStep raise PackProblem {
+  if label is Some(text) && text.trim(chars=" \t").length() == 0 {
+    raise BlankText("label")
+  }
+  if description is Some(text) && text.trim(chars=" \t").length() == 0 {
+    raise BlankText("description")
+  }
+  if duplicate_role(roles) is Some(role) {
+    raise DuplicateStepRole(
+      stage=stage.map(s => s.to_string()).unwrap_or(""),
+      step=id.to_string(),
+      role=role.pack_text(),
+    )
+  }
+  {
+    id,
+    label: label.unwrap_or(id.to_string()),
+    description,
+    enabled,
+    overridable,
+    roles: ReadOnlyArray::from_array(roles.to_owned()),
+    model_policy_yaml,
+  }
+}
+
+///|
+/// One stage of a definition, with its contract, steps, roles, and nested
+/// sub-workflows.
 #derive(Eq, Debug)
 pub struct DefinedStage {
   id : StageId
@@ -209,10 +325,19 @@ pub struct DefinedStage {
   label : String
   /// False when the stage is off.
   enabled : Bool
-  /// True when the workspace layer can turn the stage off.
+  /// True when the workspace layer can turn the stage off or remove its roles
+  /// or nested workflows.
   overridable : Bool
   requires : ReadOnlyArray[DefinedEntry]
   produces : ReadOnlyArray[DefinedEntry]
+  /// Ordered execution steps inside this stage (`steps:` in YAML).
+  stage_steps : ReadOnlyArray[DefinedStep]
+  /// Participant roles assigned to this stage (`roles:` in YAML).
+  roles : ReadOnlyArray[Role]
+  /// Ordered child workflow names nested inside this stage (`workflows:` in YAML).
+  nested_workflows : ReadOnlyArray[WorkflowName]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
 }
 
 ///|
@@ -228,8 +353,8 @@ fn duplicate_kind(kinds : ArrayView[ArtifactKind]) -> ArtifactKind? {
 }
 
 ///|
-/// Makes a stage of a definition. Raises `DuplicateEntry` when one list has
-/// one kind two times.
+/// Makes a stage of a definition. Raises `DuplicateEntry`, `DuplicateStep`,
+/// `DuplicateRole`, or `DuplicateNestedWorkflow` on duplicates.
 pub fn DefinedStage::DefinedStage(
   id : StageId,
   label? : String,
@@ -237,6 +362,10 @@ pub fn DefinedStage::DefinedStage(
   overridable~ : Bool = false,
   requires~ : ArrayView[DefinedEntry] = [],
   produces~ : ArrayView[DefinedEntry] = [],
+  stage_steps~ : ArrayView[DefinedStep] = [],
+  roles~ : ArrayView[Role] = [],
+  nested_workflows~ : ArrayView[WorkflowName] = [],
+  model_policy_yaml? : String,
 ) -> DefinedStage raise PackProblem {
   if label is Some(text) && text.trim(chars=" \t").length() == 0 {
     raise BlankText("label")
@@ -255,6 +384,19 @@ pub fn DefinedStage::DefinedStage(
       )
     }
   }
+  for i, step in stage_steps {
+    for j in 0..<i {
+      if stage_steps[j].id == step.id {
+        raise DuplicateStep(stage=id.to_string(), step=step.id.to_string())
+      }
+    }
+  }
+  if duplicate_role(roles) is Some(role) {
+    raise DuplicateRole(stage=id.to_string(), role=role.pack_text())
+  }
+  if duplicate_workflow(nested_workflows) is Some(wf) {
+    raise DuplicateNestedWorkflow(stage=id.to_string(), workflow=wf.to_string())
+  }
   {
     id,
     label: label.unwrap_or(id.to_string()),
@@ -262,15 +404,21 @@ pub fn DefinedStage::DefinedStage(
     overridable,
     requires: ReadOnlyArray::from_array(requires.to_owned()),
     produces: ReadOnlyArray::from_array(produces.to_owned()),
+    stage_steps: ReadOnlyArray::from_array(stage_steps.to_owned()),
+    roles: ReadOnlyArray::from_array(roles.to_owned()),
+    nested_workflows: ReadOnlyArray::from_array(nested_workflows.to_owned()),
+    model_policy_yaml,
   }
 }
 
 ///|
-/// A transition from one stage to a different stage.
+/// A transition from one stage to a different stage, with an optional exit gate.
 #derive(Eq, Hash, Debug)
 pub struct StageTransition {
   from : StageId
   to : StageId
+  /// Optional exit gate that a work item must pass on this transition.
+  gate : GateId?
 }
 
 ///|
@@ -278,9 +426,10 @@ pub struct StageTransition {
 pub fn StageTransition::StageTransition(
   from~ : StageId,
   to~ : StageId,
+  gate? : GateId,
 ) -> StageTransition raise PackProblem {
   guard from != to else { raise SelfTransition(from.to_string()) }
-  { from, to, }
+  { from, to, gate, }
 }
 
 ///|
@@ -371,14 +520,17 @@ pub struct Definition {
   stages : ReadOnlyArray[DefinedStage]
   transitions : ReadOnlyArray[StageTransition]
   tests : ReadOnlyArray[PackTest]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
 }
 
 ///|
 /// Makes a definition. Raises a `PackProblem` when the definition has no
 /// stage, two stages have one identifier, `initial` or an end of a transition
 /// names no stage, the list has one transition two times, a stage cannot be
-/// reached from the initial stage, the initial stage is off, or a test names
-/// a stage that the definition does not have.
+/// reached from the initial stage, the initial stage is off, a stage directly
+/// nests its own workflow, or a test names a stage that the definition does
+/// not have.
 pub fn Definition::Definition(
   name : WorkflowName,
   title? : String,
@@ -388,6 +540,7 @@ pub fn Definition::Definition(
   stages~ : ArrayView[DefinedStage],
   transitions~ : ArrayView[StageTransition] = [],
   tests~ : ArrayView[PackTest] = [],
+  model_policy_yaml? : String,
 ) -> Definition raise PackProblem {
   if title is Some(text) && text.trim(chars=" \t").length() == 0 {
     raise BlankText("title")
@@ -402,6 +555,12 @@ pub fn Definition::Definition(
         raise DuplicateStage(stage.id.to_string())
       }
     }
+    if stage.nested_workflows.contains(name) {
+      raise SelfNestedWorkflow(
+        stage=stage.id.to_string(),
+        workflow=name.to_string(),
+      )
+    }
   }
   let has = (id : StageId) => stages.iter().any(s => s.id == id)
   guard has(initial) else { raise UnknownStage(initial.to_string()) }
@@ -409,7 +568,7 @@ pub fn Definition::Definition(
     guard has(t.from) else { raise UnknownStage(t.from.to_string()) }
     guard has(t.to) else { raise UnknownStage(t.to.to_string()) }
     for j in 0..<i {
-      if transitions[j] == t {
+      if transitions[j].from == t.from && transitions[j].to == t.to {
         raise DuplicateTransition(from=t.from.to_string(), to=t.to.to_string())
       }
     }
@@ -452,6 +611,7 @@ pub fn Definition::Definition(
     stages: ReadOnlyArray::from_array(stages.to_owned()),
     transitions: ReadOnlyArray::from_array(transitions.to_owned()),
     tests: ReadOnlyArray::from_array(tests.to_owned()),
+    model_policy_yaml,
   }
 }
 
@@ -486,6 +646,69 @@ pub fn EntryChange::EntryChange(
 }
 
 ///|
+/// A change to one stage step from a change pack (matches an existing step by
+/// `id` or appends a new step).
+#derive(Eq, Debug)
+pub struct StageStepChange {
+  id : StepId
+  label : String?
+  description : String?
+  enabled : Bool?
+  overridable : Bool?
+  roles : ReadOnlyArray[Role]
+  remove_roles : ReadOnlyArray[Role]
+  model_policy_yaml : String?
+}
+
+///|
+/// Makes a change to one stage step. Raises `BlankText` for a blank label or
+/// description, or `DuplicateStepRole` when a role list names one role two
+/// times.
+pub fn StageStepChange::StageStepChange(
+  id : StepId,
+  label? : String,
+  description? : String,
+  enabled? : Bool,
+  overridable? : Bool,
+  roles~ : ArrayView[Role] = [],
+  remove_roles~ : ArrayView[Role] = [],
+  model_policy_yaml? : String,
+  stage? : StageId,
+) -> StageStepChange raise PackProblem {
+  if label is Some(text) && text.trim(chars=" \t").length() == 0 {
+    raise BlankText("label")
+  }
+  if description is Some(text) && text.trim(chars=" \t").length() == 0 {
+    raise BlankText("description")
+  }
+  let stage_name = stage.map(s => s.to_string()).unwrap_or("")
+  if duplicate_role(roles) is Some(role) {
+    raise DuplicateStepRole(
+      stage=stage_name,
+      step=id.to_string(),
+      role=role.pack_text(),
+    )
+  }
+  if duplicate_role(remove_roles) is Some(role) {
+    raise DuplicateStepRole(
+      stage=stage_name,
+      step=id.to_string(),
+      role=role.pack_text(),
+    )
+  }
+  {
+    id,
+    label,
+    description,
+    enabled,
+    overridable,
+    roles: ReadOnlyArray::from_array(roles.to_owned()),
+    remove_roles: ReadOnlyArray::from_array(remove_roles.to_owned()),
+    model_policy_yaml,
+  }
+}
+
+///|
 /// The changes of a change pack to one stage.
 #derive(Eq, Debug)
 pub struct StageChange {
@@ -496,17 +719,35 @@ pub struct StageChange {
   overridable : Bool?
   requires : ReadOnlyArray[EntryChange]
   produces : ReadOnlyArray[EntryChange]
+  /// Added or updated steps of the stage (`steps:` in YAML).
+  stage_steps : ReadOnlyArray[StageStepChange]
+  /// Roles to append to the stage (`roles:` in YAML).
+  roles : ReadOnlyArray[Role]
+  /// Roles to remove from the stage (`remove-roles:` in YAML).
+  remove_roles : ReadOnlyArray[Role]
+  /// Nested sub-workflows to append to the stage (`workflows:` in YAML).
+  nested_workflows : ReadOnlyArray[WorkflowName]
+  /// Nested sub-workflows to remove from the stage (`remove-workflows:` in YAML).
+  remove_workflows : ReadOnlyArray[WorkflowName]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
 }
 
 ///|
-/// Makes the changes to one stage. Raises `DuplicateEntry` when one list has
-/// one kind two times.
+/// Makes the changes to one stage. Raises `DuplicateEntry`, `DuplicateStep`,
+/// `DuplicateRole`, or `DuplicateNestedWorkflow` on duplicates.
 pub fn StageChange::StageChange(
   id : StageId,
   enabled? : Bool,
   overridable? : Bool,
   requires~ : ArrayView[EntryChange] = [],
   produces~ : ArrayView[EntryChange] = [],
+  stage_steps~ : ArrayView[StageStepChange] = [],
+  roles~ : ArrayView[Role] = [],
+  remove_roles~ : ArrayView[Role] = [],
+  nested_workflows~ : ArrayView[WorkflowName] = [],
+  remove_workflows~ : ArrayView[WorkflowName] = [],
+  model_policy_yaml? : String,
 ) -> StageChange raise PackProblem {
   let lists : Array[(ContractList, ArrayView[EntryChange])] = [
     (Requires, requires),
@@ -522,12 +763,37 @@ pub fn StageChange::StageChange(
       )
     }
   }
+  for i, step in stage_steps {
+    for j in 0..<i {
+      if stage_steps[j].id == step.id {
+        raise DuplicateStep(stage=id.to_string(), step=step.id.to_string())
+      }
+    }
+  }
+  if duplicate_role(roles) is Some(role) {
+    raise DuplicateRole(stage=id.to_string(), role=role.pack_text())
+  }
+  if duplicate_role(remove_roles) is Some(role) {
+    raise DuplicateRole(stage=id.to_string(), role=role.pack_text())
+  }
+  if duplicate_workflow(nested_workflows) is Some(wf) {
+    raise DuplicateNestedWorkflow(stage=id.to_string(), workflow=wf.to_string())
+  }
+  if duplicate_workflow(remove_workflows) is Some(wf) {
+    raise DuplicateNestedWorkflow(stage=id.to_string(), workflow=wf.to_string())
+  }
   {
     id,
     enabled,
     overridable,
     requires: ReadOnlyArray::from_array(requires.to_owned()),
     produces: ReadOnlyArray::from_array(produces.to_owned()),
+    stage_steps: ReadOnlyArray::from_array(stage_steps.to_owned()),
+    roles: ReadOnlyArray::from_array(roles.to_owned()),
+    remove_roles: ReadOnlyArray::from_array(remove_roles.to_owned()),
+    nested_workflows: ReadOnlyArray::from_array(nested_workflows.to_owned()),
+    remove_workflows: ReadOnlyArray::from_array(remove_workflows.to_owned()),
+    model_policy_yaml,
   }
 }
 
@@ -564,6 +830,8 @@ pub struct ChangePack {
   score_floor : FloorChange?
   stages : ReadOnlyArray[StageChange]
   tests : ReadOnlyArray[PackTest]
+  /// Optional raw `model:` policy YAML mapping text for downstream evaluation.
+  model_policy_yaml : String?
 }
 
 ///|
@@ -577,6 +845,7 @@ pub fn ChangePack::ChangePack(
   score_floor? : FloorChange,
   stages~ : ArrayView[StageChange] = [],
   tests~ : ArrayView[PackTest] = [],
+  model_policy_yaml? : String,
 ) -> ChangePack raise PackProblem {
   if title is Some(text) && text.trim(chars=" \t").length() == 0 {
     raise BlankText("title")
@@ -599,6 +868,7 @@ pub fn ChangePack::ChangePack(
     score_floor,
     stages: ReadOnlyArray::from_array(stages.to_owned()),
     tests: ReadOnlyArray::from_array(tests.to_owned()),
+    model_policy_yaml,
   }
 }
 
@@ -643,5 +913,14 @@ pub fn WorkflowPack::tests(self : WorkflowPack) -> ReadOnlyArray[PackTest] {
   match self {
     Defines(d) => d.tests
     Changes(c) => c.tests
+  }
+}
+
+///|
+/// The optional raw `model:` policy YAML mapping text on the pack.
+pub fn WorkflowPack::model_policy_yaml(self : WorkflowPack) -> String? {
+  match self {
+    Defines(d) => d.model_policy_yaml
+    Changes(c) => c.model_policy_yaml
   }
 }

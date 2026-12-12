@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 55)
+  assert_eq(@app.tool_registry.length(), 69)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -13,7 +13,7 @@ test "tool_registry has exact 1:1 order and name parity with server_commands" {
 }
 
 ///|
-test "tool_registry matches all 55 rows of the approved REG-1 classification table" {
+test "tool_registry matches all 69 rows of the approved REG-1 classification table" {
   let expected : Array[
     (String, @app.ToolEffect, @app.ToolScope, @app.ToolExposure, String),
   ] = [
@@ -31,6 +31,11 @@ test "tool_registry matches all 55 rows of the approved REG-1 classification tab
     ("show_project", AdminOrControl, ProjectScoped, InternalRpcOnly, "projects"),
     ("list_workspaces", ReadOnly, ProjectScoped, ExternalOnly, "workspaces"),
     ("list_runs", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    ("start_live_run", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
+    ("advance_live_run", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
+    ("record_run_step", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
+    ("show_live_run", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    ("list_run_audit", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
     ("list_products", ReadOnly, WorkspaceScoped, HostedAndExternal, "products"),
     (
       "preview_product_draft",
@@ -97,6 +102,35 @@ test "tool_registry matches all 55 rows of the approved REG-1 classification tab
       "intent",
     ),
     (
+      "intent_sync_status",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "intent",
+    ),
+    ("adopt_intent", WorkspaceMutation, WorkspaceScoped, ExternalOnly, "intent"),
+    (
+      "materialize_intent",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "intent",
+    ),
+    (
+      "plan_intent_reconcile",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "intent",
+    ),
+    (
+      "apply_intent_reconcile",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      ExternalOnly,
+      "intent",
+    ),
+    (
       "list_workspace_dictionary",
       ReadOnly,
       WorkspaceScoped,
@@ -130,6 +164,28 @@ test "tool_registry matches all 55 rows of the approved REG-1 classification tab
       WorkspaceScoped,
       ExternalOnly,
       "sdlc",
+    ),
+    (
+      "list_workflows",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "workflows",
+    ),
+    ("show_workflow", ReadOnly, WorkspaceScoped, HostedAndExternal, "workflows"),
+    (
+      "validate_workflows",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "workflows",
+    ),
+    (
+      "inspect_effective_workflow",
+      ReadOnly,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "workflows",
     ),
     (
       "list_workspace_comments",
@@ -336,8 +392,8 @@ test "tool_registry matches all 55 rows of the approved REG-1 classification tab
       }
     }
   }
-  assert_eq(exposed_count, 34)
-  assert_eq(hosted_count, 18)
+  assert_eq(exposed_count, 45)
+  assert_eq(hosted_count, 24)
 }
 
 ///|

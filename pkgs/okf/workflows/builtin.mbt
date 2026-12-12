@@ -313,10 +313,114 @@ pub let lid_v1_text : String =
   #|
 
 ///|
+/// The text of the built-in pack `product-lifecycle-v1`.
+pub let product_lifecycle_v1_text : String =
+  #|workflow: product-lifecycle-v1
+  #|title: Product Lifecycle v1
+  #|description: Overarching product lifecycle from intake through release and continuous improvement, nesting delivery sub-workflows in deliver.
+  #|score-floor: { value: 85, overridable: true }
+  #|initial: intake
+  #|stages:
+  #|  - id: intake
+  #|    label: Intake
+  #|    roles: [product-owner]
+  #|    produces:
+  #|      - kind: issue
+  #|  - id: explore
+  #|    label: Explore
+  #|    roles: [product-owner, architect]
+  #|    requires:
+  #|      - kind: issue
+  #|    produces:
+  #|      - kind: proposal
+  #|  - id: refine
+  #|    label: Refine
+  #|    roles: [product-owner, architect]
+  #|    steps:
+  #|      - id: draft-proposal
+  #|        label: Draft proposal
+  #|        roles: [product-owner, architect]
+  #|      - id: adversarial-review
+  #|        label: Adversarial review
+  #|        roles: [reviewer]
+  #|    requires:
+  #|      - kind: proposal
+  #|    produces:
+  #|      - kind: design
+  #|      - kind: requirements-specification
+  #|      - kind: task-list
+  #|      - kind: review-verdict
+  #|  - id: deliver
+  #|    label: Deliver
+  #|    roles: [developer, reviewer]
+  #|    workflows:
+  #|      - openspec-sdlc-v1
+  #|      - regulated-bpmn-v1
+  #|      - lightweight-rfc-v1
+  #|      - lid-v1
+  #|    requires:
+  #|      - kind: requirements-specification
+  #|      - kind: task-list
+  #|    produces:
+  #|      - kind: code
+  #|      - kind: test
+  #|      - kind: check-result
+  #|  - id: release
+  #|    label: Release
+  #|    roles: [release-manager]
+  #|    requires:
+  #|      - kind: code
+  #|      - kind: test
+  #|      - kind: check-result
+  #|    produces:
+  #|      - kind: release
+  #|  - id: improve
+  #|    label: Improve
+  #|    roles: [product-owner, architect]
+  #|    requires:
+  #|      - kind: release
+  #|    produces:
+  #|      - kind: issue
+  #|transitions:
+  #|  - { from: intake, to: explore }
+  #|  - { from: explore, to: refine }
+  #|  - { from: refine, to: deliver, gate: ready }
+  #|  - { from: deliver, to: release }
+  #|  - { from: release, to: improve }
+  #|tests:
+  #|  - name: refine requires a proposal before ready gate artifacts are produced
+  #|    stage: refine
+  #|    facts:
+  #|      - kind: proposal
+  #|    expect:
+  #|      requires:
+  #|        proposal: present
+  #|      produces:
+  #|        design: missing
+  #|        requirements-specification: missing
+  #|        task-list: missing
+  #|        review-verdict: missing
+  #|  - name: release requires delivered code, tests, and checks
+  #|    stage: release
+  #|    facts:
+  #|      - kind: code
+  #|      - kind: test
+  #|      - kind: check-result
+  #|    expect:
+  #|      requires:
+  #|        code: present
+  #|        test: present
+  #|        check-result: present
+  #|      produces:
+  #|        release: missing
+  #|
+
+///|
 /// The texts of the built-in packs, in the order of `builtin_definitions`.
 pub fn builtin_pack_texts() -> ReadOnlyArray[String] {
   [
     openspec_sdlc_v1_text, regulated_bpmn_v1_text, lightweight_rfc_v1_text, lid_v1_text,
+    product_lifecycle_v1_text,
   ]
 }
 
@@ -347,10 +451,15 @@ fn last_resort_definition() -> Definition {
         overridable: false,
         requires: [],
         produces: [],
+        stage_steps: [],
+        roles: [],
+        nested_workflows: [],
+        model_policy_yaml: None,
       },
     ],
     transitions: [],
     tests: [],
+    model_policy_yaml: None,
   }
 }
 
@@ -371,7 +480,7 @@ let parsed_builtin_definitions : ReadOnlyArray[Definition] = {
 
 ///|
 /// The built-in workflows: `openspec-sdlc-v1`, `regulated-bpmn-v1`,
-/// `lightweight-rfc-v1` and `lid-v1`.
+/// `lightweight-rfc-v1`, `lid-v1`, and `product-lifecycle-v1`.
 pub fn builtin_definitions() -> ReadOnlyArray[Definition] {
   parsed_builtin_definitions
 }

@@ -917,3 +917,127 @@ test "every workspace.source and workspace.source.problem variant matches its 0.
     assert_eq(@output.Line::parse(line.to_text()), line)
   }
 }
+
+///|
+test "intent sync schemas enforce constructor-wrapper unions and structured partial_sync_failure" {
+  let ws_id = @app.WorkspaceId("urn:mc:ws:payments-a1b2c3d4")
+  let link : @app.WireSyncLink = {
+    product_urn: "urn:mc:product:billing",
+    intent_id: "billing-alerts",
+    product_path: "kb/billing/alerts.md",
+    portable_uri: "mc-intent:urn:mc:product:billing/billing-alerts?path=kb%2Fbilling%2Falerts.md",
+    framework: @app.AdapterId::openspec(),
+    target_workspace: "billing-service",
+    origin_path: "openspec/changes/add-billing-alerts",
+    product_fingerprint: "fnv1a64:0123456789abcdef",
+    framework_fingerprint: "fnv1a64:fedcba9876543210",
+  }
+  let status_schema = schema_of(IntentSyncStatusType)
+  let plan_schema = schema_of(IntentSyncPlanType)
+  let conflict_schema = schema_of(IntentSyncConflictType)
+  let result_schema = schema_of(IntentSyncResultType)
+  let error_schema = schema_of(ErrorType)
+  let drift_cases : Array[@app.WireDriftState] = [
+    InSync,
+    ProductChanged,
+    FrameworkChanged,
+    BothChanged,
+    MissingProduct,
+    MissingFramework,
+    PeerWorkspaceUnavailable(
+      uri=link.portable_uri,
+      reason="target workspace is not checked out",
+    ),
+  ]
+  for drift in drift_cases {
+    let rec = @output.Record::IntentSyncStatus({
+      workspace: ws_id,
+      item: {
+        link,
+        drift,
+        current_product_fingerprint: Some("fnv1a64:0123456789abcdef"),
+        current_framework_fingerprint: None,
+        product_exact_digest: Some("fnv1a64:0123456789abcdef:100"),
+        framework_exact_digest: None,
+        relocated_product_path: None,
+        relocation_candidate: None,
+      },
+    })
+    let line = @output.Line::Line(rec)
+    assert_eq(schema_problems(status_schema, rec.payload(), "status"), [])
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+  let legacy_drift = @json.parse(
+    (
+      #|{"workspace":"urn:mc:ws:payments-a1b2c3d4","item":{"link":{"product_urn":"urn:mc:product:billing","intent_id":"billing-alerts","product_path":"kb/billing/alerts.md","portable_uri":"mc-intent:urn:mc:product:billing/billing-alerts?path=kb%2Fbilling%2Falerts.md","framework":"openspec","target_workspace":"billing-service","origin_path":"openspec/changes/add-billing-alerts","product_fingerprint":"fnv1a64:0123456789abcdef","framework_fingerprint":"fnv1a64:fedcba9876543210"},"drift":{"kind":"peer_workspace_unavailable","uri":"mc-intent:x","reason":"gone"}}}
+    ),
+  )
+  assert_false(
+    schema_problems(status_schema, legacy_drift, "status").is_empty(),
+  )
+  let plan_rec = @output.Record::IntentSyncPlan({
+    workspace: ws_id,
+    operation: "reconcile",
+    link,
+    drift: Some(BothChanged),
+    draft_digest: Some("fnv1a64:7b2e19c4081a3d55:412"),
+    product_exact_digest: Some("fnv1a64:0123456789abcdef:240"),
+    framework_exact_digest: Some("fnv1a64:fedcba9876543210:518"),
+    writes: [
+      {
+        workspace_role: FrameworkWorkspace,
+        path: "openspec/changes/add-billing-alerts/proposal.md",
+        write_kind: UpdateFile,
+        content: "# Proposal\n",
+      },
+    ],
+    expected_tokens: [
+      {
+        workspace_role: ProductWorkspace,
+        path: "kb/billing/alerts.md",
+        expected_digest: Some("fnv1a64:0123456789abcdef:240"),
+      },
+    ],
+    approval_required: true,
+    dry_run: true,
+  })
+  assert_eq(schema_problems(plan_schema, plan_rec.payload(), "plan"), [])
+  let conflict_rec = @output.Record::IntentSyncConflict({
+    workspace: ws_id,
+    product_path: link.product_path,
+    conflict: {
+      section: Scope,
+      summary: "Both sides modified scope",
+      product_excerpt: "product",
+      framework_excerpt: "framework",
+    },
+  })
+  assert_eq(
+    schema_problems(conflict_schema, conflict_rec.payload(), "conflict"),
+    [],
+  )
+  let result_rec = @output.Record::IntentSyncResult({
+    workspace: ws_id,
+    operation: "reconcile",
+    link,
+    written_files: ["kb/billing/alerts.md"],
+    draft_digest: Some("fnv1a64:7b2e19c4081a3d55:412"),
+  })
+  assert_eq(schema_problems(result_schema, result_rec.payload(), "result"), [])
+  let partial_err = @output.Record::Error({
+    message: "write failed on tasks.md",
+    path: None,
+    partial_sync_failure: Some({
+      succeeded_files: ["proposal.md"],
+      rolled_back_files: ["proposal.md"],
+      remaining_files: ["tasks.md"],
+      reason: "injected failure",
+      recovery_action: "re-run intent sync after inspecting workspace",
+    }),
+  })
+  assert_eq(schema_problems(error_schema, partial_err.payload(), "error"), [])
+  assert_eq(
+    @output.Line::parse(@output.Line::Line(partial_err).to_text()),
+    @output.Line::Line(partial_err),
+  )
+}

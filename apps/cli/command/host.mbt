@@ -160,7 +160,11 @@ fn Writer::fail(
   if self.format is Jsonl {
     let message = record.unwrap_or(message)
     self.lines.push(
-      Stdout(@output.Line::Line(Error({ message, path, })).to_text()),
+      Stdout(
+        @output.Line::Line(
+          Error({ message, path, partial_sync_failure: None, }),
+        ).to_text(),
+      ),
     )
   }
   self.message("mission-control: \{message}")

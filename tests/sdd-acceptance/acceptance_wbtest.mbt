@@ -11,6 +11,9 @@ async test "SDD framework acceptance scenarios" {
       @moonspec.FeatureSource::File(
         "sdd-acceptance/features/openspec-projection.feature",
       ),
+      @moonspec.FeatureSource::File(
+        "sdd-acceptance/features/superpowers-projection.feature",
+      ),
     ]),
   )
 }

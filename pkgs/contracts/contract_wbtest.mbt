@@ -176,9 +176,9 @@ test "the help lists each noun and each command without a noun" {
     }
   }
   assert_eq(listed, [
-    "kb", "config", "project", "workspace", "run", "product", "dictionary", "agent",
-    "tool", "web", "token", "desktop", "status", "stop", "serve", "mcp", "doctor",
-    "help", "version",
+    "kb", "config", "project", "workspace", "run", "product", "workflow", "intent",
+    "dictionary", "agent", "tool", "web", "token", "desktop", "status", "stop", "serve",
+    "mcp", "doctor", "help", "version",
   ])
 }
 
@@ -220,6 +220,7 @@ test "a noun without a verb is a missing verb" {
   assert_eq(refusal("project"), Some(MissingVerb(Project)))
   assert_eq(refusal("workspace"), Some(MissingVerb(Workspace)))
   assert_eq(refusal("dictionary"), Some(MissingVerb(Dictionary)))
+  assert_eq(refusal("intent"), Some(MissingVerb(Intent)))
 }
 
 ///|
@@ -329,6 +330,8 @@ test "nouns list their commands in help order" {
     Noun::Workspace,
     Noun::Run,
     Noun::Product,
+    Noun::Workflow,
+    Noun::Intent,
     Noun::Dictionary,
     Noun::Agent,
     Noun::Tool,
@@ -352,7 +355,7 @@ test "nouns list their commands in help order" {
 
 ///|
 test "version is the workspace version" {
-  inspect(version(), content="0.15.0")
+  inspect(version(), content="0.16.0")
 }
 
 ///|
@@ -480,18 +483,30 @@ test "agent is a noun with eight verbs" {
 }
 
 ///|
-test "run is a noun with the verb list" {
+test "run is a noun with live-run verbs" {
   // Scenario "Run command" of the requirement "Command tree".
   let list = Command::Command("run list")
   assert_eq(list, Run(List))
   inspect(list.path_text(), content="run list")
   inspect(list.proton_id(), content="mission-control.run.list")
   assert_eq(list.noun(), Some(Noun::Run))
-  assert_eq(Noun::Run.commands(), [Run(List)])
+  assert_eq(Noun::Run.commands(), [
+    Run(List),
+    Run(Start),
+    Run(Advance),
+    Run(RecordStep),
+    Run(Show),
+    Run(Audit),
+  ])
   inspect(Noun::Run.path_text(), content="run")
   let (command, rest) = Command::parse(["run", "list", "payments"])
   assert_eq(command, Run(List))
   assert_eq(rest.iter().collect(), ["payments"])
+  assert_eq(Command::Command("run start"), Run(Start))
+  assert_eq(Command::Command("run advance"), Run(Advance))
+  assert_eq(Command::Command("run record-step"), Run(RecordStep))
+  assert_eq(Command::Command("run show"), Run(Show))
+  assert_eq(Command::Command("run audit"), Run(Audit))
   assert_eq(refusal("run"), Some(MissingVerb(Run)))
   assert_eq(refusal("run nope"), Some(UnknownCommand("run nope")))
 }
@@ -573,6 +588,41 @@ test "product is a noun with eight verbs" {
   assert_eq(rest.iter().collect(), ["billing"])
   assert_eq(refusal("product"), Some(MissingVerb(Product)))
   assert_eq(refusal("product nope"), Some(UnknownCommand("product nope")))
+}
+
+///|
+test "workflow is a noun with four verbs" {
+  let verbs : Array[Command] = [
+    Workflow(List),
+    Workflow(Show),
+    Workflow(Validate),
+    Workflow(Effective),
+  ]
+  assert_eq(Noun::Workflow.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "workflow list", "workflow show", "workflow validate", "workflow effective",
+  ])
+  for verb in verbs {
+    assert_eq(verb.noun(), Some(Workflow))
+  }
+  inspect(
+    Command::Command("workflow list").proton_id(),
+    content="mission-control.workflow.list",
+  )
+  inspect(
+    Command::Command("workflow show").proton_id(),
+    content="mission-control.workflow.show",
+  )
+  inspect(
+    Command::Command("workflow validate").proton_id(),
+    content="mission-control.workflow.validate",
+  )
+  inspect(
+    Command::Command("workflow effective").proton_id(),
+    content="mission-control.workflow.effective",
+  )
+  assert_eq(refusal("workflow"), Some(MissingVerb(Workflow)))
+  assert_eq(refusal("workflow nope"), Some(UnknownCommand("workflow nope")))
 }
 
 ///|

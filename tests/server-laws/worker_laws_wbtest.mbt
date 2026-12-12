@@ -484,18 +484,30 @@ test "counterexample check: naive now - mtime < 2s fails the P1-2 HFS+ scenario 
 }
 
 ///|
-test "preview_product_draft routes at Interactive priority and round-trips wire name" {
+test "list_products and preview_product_draft route at Interactive priority and round-trip wire names" {
   @expect.expect_all(s => {
     s
     .expect(
+      @core.WorkerOp::parse(@core.WorkerOp::ListProducts.wire_name()),
+      label="list_products wire name round-trip",
+    )
+    .to_equal(Some(@core.WorkerOp::ListProducts))
+    s
+    .expect(
+      @core.priority_for_op(@core.WorkerOp::ListProducts),
+      label="list_products interactive priority",
+    )
+    .to_equal(@core.CallPriority::Interactive)
+    s
+    .expect(
       @core.WorkerOp::parse(@core.WorkerOp::PreviewProductDraft.wire_name()),
-      label="wire name round-trip",
+      label="preview_product_draft wire name round-trip",
     )
     .to_equal(Some(@core.WorkerOp::PreviewProductDraft))
     s
     .expect(
       @core.priority_for_op(@core.WorkerOp::PreviewProductDraft),
-      label="interactive priority",
+      label="preview_product_draft interactive priority",
     )
     .to_equal(@core.CallPriority::Interactive)
   })

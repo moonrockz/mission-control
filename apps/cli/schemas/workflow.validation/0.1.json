@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.validation/0.1.json",
+  "title": "workflow.validation record, version 0.1",
+  "description": "The final summary record emitted by workflow validate after all workflow.finding records. The object under the key \"workflow.validation\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "packs_checked",
+    "findings",
+    "valid"
+  ],
+  "properties": {
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "packs_checked": {
+      "description": "The number of workspace and policy-root workflow packs checked.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "findings": {
+      "description": "The total number of findings reported.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "valid": {
+      "description": "True when zero findings were reported.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    }
+  }
+}

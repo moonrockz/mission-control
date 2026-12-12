@@ -24,40 +24,40 @@ fn sample_ws_b() -> @app.WorkspaceRef {
 
 ///|
 test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag" {
-  // External ReadOnly: 13 HostedAndExternal ReadOnly + 9 ExternalOnly ReadOnly = 22
+  // External ReadOnly: 19 HostedAndExternal ReadOnly + 11 ExternalOnly ReadOnly = 30
   let ext_ro = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: false,
     namespace_filter: None,
     tag: None,
   })
-  assert_eq(ext_ro.tools.length(), 22)
+  assert_eq(ext_ro.tools.length(), 30)
   for t in ext_ro.tools {
     assert_eq(t.effect, ReadOnly)
     assert_true(t.exposure != InternalRpcOnly)
   }
-  // External with allow_writes=true: all 34 exposed tools
+  // External with allow_writes=true: all 45 exposed tools
   let ext_rw = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: true,
     namespace_filter: None,
     tag: None,
   })
-  assert_eq(ext_rw.tools.length(), 34)
-  // Hosted ReadOnly: 13 HostedAndExternal ReadOnly (ignores allow_writes=true)
+  assert_eq(ext_rw.tools.length(), 45)
+  // Hosted ReadOnly: 19 HostedAndExternal ReadOnly (ignores allow_writes=true)
   let hosted_ro = @core.list_tools_for_caller(
     HostedCaller(bound_workspace=sample_ws_a(), max_effect=ReadOnly),
     { allow_writes: true, namespace_filter: None, tag: None, },
   )
-  assert_eq(hosted_ro.tools.length(), 13)
+  assert_eq(hosted_ro.tools.length(), 19)
   for t in hosted_ro.tools {
     assert_eq(t.exposure, HostedAndExternal)
     assert_eq(t.effect, ReadOnly)
   }
-  // Hosted WorkspaceMutation with allow_writes=true: 18 HostedAndExternal tools
+  // Hosted WorkspaceMutation with allow_writes=true: 24 HostedAndExternal tools
   let hosted_rw = @core.list_tools_for_caller(
     HostedCaller(bound_workspace=sample_ws_a(), max_effect=WorkspaceMutation),
     { allow_writes: true, namespace_filter: None, tag: None, },
   )
-  assert_eq(hosted_rw.tools.length(), 18)
+  assert_eq(hosted_rw.tools.length(), 24)
   // Namespace and tag filters
   let prod_tools = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: false,

@@ -54,8 +54,32 @@ async test "version prints the contract version" {
 async test "help is the default and lists the nouns" {
   let outcome = @command.execute([], host())
   assert_eq(stdout(outcome), [
-    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List the work in flight of a project\n  product            List, author, archive, and manage products, suites, and components\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  tool               Discover, describe, and invoke Mission Control tools\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  mcp                Run the opt-in stdio MCP adapter for Mission Control tools\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
+    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List and manage runs and live workflow runs of a project\n  product            List, author, archive, and manage products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  tool               Discover, describe, and invoke Mission Control tools\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  mcp                Run the opt-in stdio MCP adapter for Mission Control tools\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
   ])
+}
+
+///|
+async test "intent noun without verb prints intent usage to stderr and exits 2" {
+  let outcome = @command.execute(["intent"], host())
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_eq(stdout(outcome), [])
+  let text = stderr(outcome)[0]
+  assert_true(text.has_prefix("Usage: mission-control intent <command>"))
+  assert_true(text.contains("intent status"))
+  assert_true(text.contains("intent adopt"))
+  assert_true(text.contains("intent materialize"))
+  assert_true(text.contains("intent reconcile"))
+}
+
+///|
+async test "intent reconcile --approve without --draft-digest exits 2" {
+  let outcome = @command.execute(
+    ["intent", "reconcile", "kb/bookmarks/removal.md", "--approve"],
+    host(),
+  )
+  assert_eq(outcome.exit.to_int(), 2)
+  assert_eq(stdout(outcome), [])
+  assert_true(stderr(outcome)[0].contains("--draft-digest"))
 }
 
 ///|
@@ -206,4 +230,321 @@ async test "the kb commands run on Windows" {
   ])
   assert_eq(@command.execute(["version"], windows).exit.to_int(), 0)
   assert_eq(@command.execute(["config", "show"], windows).exit.to_int(), 0)
+}
+
+///|
+priv struct WorkflowProbeLauncher {
+  calls : Array[String]
+  info_reply : @app.AppInfo
+  show_reply : @app.WorkflowDetailReply?
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn start(
+  _,
+  name,
+  _,
+  late~,
+) {
+  ignore(late)
+  {
+    instance: name,
+    version: @contracts.version(),
+    port: @core.Port(3090) catch {
+      _ => panic()
+    },
+  }
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn start_desktop(
+  _,
+  _,
+  folder~,
+  late~,
+) {
+  ignore((folder, late))
+  raise NotReachable("no desktop")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn running(_, _) {
+  []
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn link(_, _, _, _) {
+  raise NotReachable("no link")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn call(
+  self,
+  _,
+  name,
+  _request,
+) {
+  self.calls.push(name)
+  let root = @core.FolderPath::FolderPath("/w", Linux) catch { _ => panic() }
+  let proj_id = @core.project_id_of(Folder(root))
+  let ws_id = @core.workspace_id_of(root)
+  match name {
+    "app_info" => self.info_reply.to_json()
+    "list_projects" => {
+      let p : @app.Project = {
+        id: proj_id,
+        title: @app.ProjectTitle("demo") catch {
+          _ => panic()
+        },
+        caption: None,
+        name: "w",
+        parent: None,
+        backend: @app.BackendId::folder(),
+        path: "/w",
+        folder: Present,
+        added: @app.UnixMillis(1000L) catch {
+          _ => panic()
+        },
+        opened: None,
+      }
+      ToJson::to_json([p])
+    }
+    "list_workspaces" => {
+      let ws : @app.Workspace = {
+        id: ws_id,
+        name: @app.WorkspaceName("main") catch {
+          _ => panic()
+        },
+        path: "/w",
+        backend: @app.BackendId::folder(),
+        folder: Present,
+        position: Unversioned,
+        opened: None,
+      }
+      let set = @app.WorkspaceSet([ws], default_id=ws.id) catch { _ => panic() }
+      @app.ProjectWorkspaces::Populated(set).to_json()
+    }
+    "show_workflow" =>
+      match self.show_reply {
+        Some(reply) => reply.to_json()
+        None => raise Refused("no show reply")
+      }
+    _ => raise Refused("unexpected call: \{name}")
+  }
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn stop(_, _) {
+  raise NotReachable("no stop")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn post_tool_json(
+  _,
+  _,
+  _,
+  _,
+) {
+  raise NotReachable("no tool")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn post_hosted_tool_json(
+  _,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, path, body))
+  raise NotReachable("no hosted tool")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn serve(
+  _,
+  _,
+  _,
+  ready~,
+  permit~,
+  extension_host~,
+) {
+  ignore((ready, permit, extension_host))
+  raise NotReachable("no serve")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn open_browser(_, _) {
+  Opened
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn code(_, _, _) {
+  raise NotReachable("no code")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn copy_to_clipboard(_, _) {
+  Copied
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn stream_agent_session(
+  _,
+  _,
+  session_id~,
+  after~,
+  turn_id~,
+  on_event~,
+) {
+  ignore((session_id, after, turn_id, on_event))
+  raise NotReachable("no stream")
+}
+
+///|
+impl @command.Launcher for WorkflowProbeLauncher with fn probe_agent_providers(
+  _,
+  _,
+) {
+  []
+}
+
+///|
+async test "workflow commands reject base 0.15.0 server omitting workflow_contract_version before any workflow RPC" {
+  let instance = @app.InstanceName::of_channel(Stable)
+  // Case 1: base 0.15.0 server omits workflow_contract_version (`None`).
+  let probe_omitted : WorkflowProbeLauncher = {
+    calls: [],
+    info_reply: {
+      instance,
+      version: @contracts.version(),
+      workflow_contract_version: None,
+    },
+    show_reply: None,
+  }
+  let res_omitted = @command.execute(
+    ["workflow", "list", "--format", "jsonl"],
+    { ..host(), launcher: probe_omitted, },
+  )
+  assert_eq(res_omitted.exit.to_int(), 1)
+  assert_eq(probe_omitted.calls, ["app_info"])
+  guard stdout(res_omitted) is [line] &&
+    @output.Line::parse(line).record() is Error(err) else {
+    fail("expected single error record")
+  }
+  assert_true(err.message.contains("workflow contract version"))
+
+  // Case 2: server advertises mismatched workflow_contract_version (`Some(1)`).
+  let probe_old : WorkflowProbeLauncher = {
+    calls: [],
+    info_reply: {
+      instance,
+      version: @contracts.version(),
+      workflow_contract_version: Some(1),
+    },
+    show_reply: None,
+  }
+  let res_old = @command.execute(
+    ["workflow", "effective", "--format", "jsonl"],
+    { ..host(), launcher: probe_old, },
+  )
+  assert_eq(res_old.exit.to_int(), 1)
+  assert_eq(probe_old.calls, ["app_info"])
+  guard stdout(res_old) is [line2] &&
+    @output.Line::parse(line2).record() is Error(err2) else {
+    fail("expected single error record")
+  }
+  assert_true(err2.message.contains("1"))
+  assert_true(err2.message.contains("\{@app.workflow_contract_version}"))
+}
+
+///|
+async test "workflow show preserves change-pack optional step flags and removals in text and JSONL" {
+  let root = @core.FolderPath::FolderPath("/w", Linux)
+  let ws_id = @core.workspace_id_of(root)
+  let instance = @app.InstanceName::of_channel(Stable)
+  let pack_name = @app.WireWorkflowName::WireWorkflowName("team-tweak")
+  let base_name = @app.WireWorkflowName::WireWorkflowName(
+    "product-lifecycle-v1",
+  )
+  let role_po : @app.WireWorkflowRole = {
+    iri: @app.WireIri::WireIri(
+      "https://mission-control.local/ns/role#product-owner",
+    ),
+    label: "Product owner",
+  }
+  let role_sec : @app.WireWorkflowRole = {
+    iri: @app.WireIri::WireIri(
+      "https://mission-control.local/ns/role#security-reviewer",
+    ),
+    label: "Security reviewer",
+  }
+  let detail : @app.WireWorkflowPackDetail = {
+    name: pack_name,
+    title: "Team Tweak",
+    description: None,
+    kind: ChangePack,
+    extends: Some(base_name),
+    layer: Workspace,
+    source: PackFile(".mission-control/workflows/team-tweak.yaml"),
+    active: false,
+    score_floor: None,
+    score_floor_overridable: None,
+    initial: None,
+    stages: [
+      {
+        id: @app.WireStageId::WireStageId("refine"),
+        label: "refine",
+        enabled: None,
+        overridable: None,
+        requires: [],
+        produces: [],
+        stage_steps: [
+          {
+            id: @app.WireStepId::WireStepId("adversarial-review"),
+            label: None,
+            description: None,
+            enabled: None,
+            overridable: None,
+            roles: [role_sec],
+          },
+        ],
+        roles: [],
+        remove_roles: [role_po],
+        nested_workflows: [],
+        remove_workflows: [@app.WireWorkflowName::WireWorkflowName("lid-v1")],
+      },
+    ],
+    transitions: [],
+  }
+  let make_probe = () => WorkflowProbeLauncher::{
+    calls: [],
+    info_reply: {
+      instance,
+      version: @contracts.version(),
+      workflow_contract_version: Some(@app.workflow_contract_version),
+    },
+    show_reply: Some(Ready(workspace=ws_id, pack=detail)),
+  }
+  let text_out = @command.execute(["workflow", "show", "team-tweak"], {
+    ..host(),
+    launcher: make_probe(),
+  })
+  assert_eq(text_out.exit.to_int(), 0)
+  let text = stdout(text_out).join("\n")
+  assert_true(text.contains("remove-roles: Product owner"))
+  assert_true(text.contains("remove-workflows: lid-v1"))
+  assert_true(text.contains("- adversarial-review (roles: Security reviewer)"))
+  assert_false(text.contains("[disabled]"))
+  assert_false(text.contains("[enabled]"))
+  let jsonl_out = @command.execute(
+    ["workflow", "show", "team-tweak", "--format", "jsonl"],
+    { ..host(), launcher: make_probe(), },
+  )
+  assert_eq(jsonl_out.exit.to_int(), 0)
+  let jsonl_line = stdout(jsonl_out)[0]
+  assert_true(jsonl_line.contains("\"remove_roles\":["))
+  assert_true(jsonl_line.contains("\"remove_workflows\":[\"lid-v1\"]"))
+  assert_false(jsonl_line.contains("\"enabled\""))
+  assert_false(jsonl_line.contains("\"overridable\""))
 }

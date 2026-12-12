@@ -1,0 +1,70 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/rego/pattern"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn glob_quote_meta(String) -> String
+
+pub let max_nesting_depth : Int32
+
+pub let max_nfa_instructions : Int32
+
+pub let max_pattern_bytes : Int32
+
+pub fn regex_quote_meta(String) -> String
+
+pub fn regex_template_to_pattern(String, String, String) -> String raise PatternError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PatternError {
+  SyntaxError(message~ : String)
+  PatternTooLong(max_bytes~ : Int32, actual_bytes~ : Int32)
+  NestingTooDeep(max_depth~ : Int32)
+  ProgramTooLarge(max_instructions~ : Int32)
+  InvalidLimit(field~ : String, value~ : Int32)
+}
+pub impl Show for PatternError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct GlobPattern {
+  // private fields
+}
+pub fn GlobPattern::compile(String, delimiters? : ReadOnlyArray[Char], limits? : PatternLimits) -> Self raise PatternError
+pub fn GlobPattern::delimiters(Self) -> ReadOnlyArray[Char]
+pub fn GlobPattern::instruction_count(Self) -> Int32
+pub fn GlobPattern::matches(Self, String) -> Bool
+pub fn GlobPattern::source(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct PatternLimits {
+  // private fields
+}
+pub fn PatternLimits::PatternLimits(max_bytes~ : Int32, max_depth~ : Int32, max_instructions~ : Int32) -> Self raise PatternError
+pub fn PatternLimits::default() -> Self
+pub fn PatternLimits::max_bytes(Self) -> Int32
+pub fn PatternLimits::max_depth(Self) -> Int32
+pub fn PatternLimits::max_instructions(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct RegexPattern {
+  // private fields
+}
+pub fn RegexPattern::compile(String, reject_bare_rbracket? : Bool, limits? : PatternLimits) -> Self raise PatternError
+pub fn RegexPattern::find_all_submatch_n(Self, String, Int32) -> ReadOnlyArray[ReadOnlyArray[String]]
+pub fn RegexPattern::find_n(Self, String, Int32) -> ReadOnlyArray[String]
+pub fn RegexPattern::instruction_count(Self) -> Int32
+pub fn RegexPattern::intersects(Self, Self) -> Bool
+pub fn RegexPattern::is_match(Self, String) -> Bool
+pub fn RegexPattern::is_match_at_start(Self, String) -> Bool
+pub fn RegexPattern::replace_all(Self, String, String) -> String
+pub fn RegexPattern::source(Self) -> String
+pub fn RegexPattern::split(Self, String) -> ReadOnlyArray[String]
+
+// Type aliases
+
+// Traits

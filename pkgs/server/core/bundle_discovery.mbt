@@ -85,7 +85,10 @@ pub impl BundleDiscoveryStrategy for DeclaredRootsStrategy with fn discover(
 ///|
 /// The most top-level names that the `legacy` strategy checks: the first names
 /// in character order that are not hidden. Files are included in this count.
-let legacy_folder_limit : Int32 = 64
+
+///|
+/// The most top-level names that the legacy strategy inspects in one scope.
+pub let legacy_folder_limit : Int32 = 64
 
 ///|
 /// Strategy `legacy`: reports the root and each top-level folder with an `index.md`.
@@ -297,11 +300,11 @@ fn strip_comment(text : String) -> String {
 
 ///|
 /// The deepest folder level that the `okf-scan` strategy enters. The scope root has depth 0.
-let okf_scan_depth_limit : Int32 = 32
+pub let okf_scan_depth_limit : Int32 = 32
 
 ///|
 /// The most folders that the `okf-scan` strategy visits in one scope.
-let okf_scan_folder_limit : Int32 = 8192
+pub let okf_scan_folder_limit : Int32 = 8192
 
 ///|
 /// Strategy `okf-scan`: walks the scope and reports each folder with an OKF `index.md`.
@@ -366,7 +369,7 @@ pub fn is_skipped_folder(name : String) -> Bool {
 
 ///|
 /// Orders names by character, not by length first, so the walk order is the same on each target.
-fn compare_names(a : String, b : String) -> Int32 {
+pub fn compare_names(a : String, b : String) -> Int32 {
   let left = a.to_array()
   let right = b.to_array()
   let shared = if left.length() < right.length() {

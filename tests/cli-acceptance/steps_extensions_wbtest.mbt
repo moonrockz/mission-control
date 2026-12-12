@@ -271,6 +271,10 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     env_vars: ReadOnlyArray::from_array(inputs.env_vars),
     runs: None,
     products: None,
+    workflows_unavailable: None,
+    server_version: None,
+    server_workflow_version: None,
+    intent_replies: [],
     served: [],
   }
   let host : @command.Host = {

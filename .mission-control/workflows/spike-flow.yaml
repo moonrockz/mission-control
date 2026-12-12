@@ -1,0 +1,60 @@
+# The spike flow of this repository as a workflow pack.
+#
+# SOFTWARE_FACTORY.md is the single source of truth for the delivery flows.
+# When this pack and the guide disagree, the guide wins: correct the pack.
+# docs/guides/workflow-packs.md gives the format.
+workflow: spike-flow
+title: Spike flow
+description: >-
+  A time-limited investigation on a spike branch that is never merged and
+  produces a written finding with measured evidence.
+score-floor:
+  value: 85
+initial: charter
+stages:
+  - id: charter
+    label: Charter
+    roles: [product-owner, architect]
+    produces:
+      - kind: proposal
+      - kind: owner-approval
+  - id: investigate
+    label: Investigate
+    roles: [architect, developer]
+    requires:
+      - kind: proposal
+      - kind: owner-approval
+    produces:
+      - kind: check-result
+  - id: report
+    label: Report finding
+    roles: [architect]
+    requires:
+      - kind: check-result
+    produces:
+      - kind: documentation
+  - id: close
+    label: Close spike
+    roles: [product-owner]
+    requires:
+      - kind: documentation
+    produces:
+      - kind: review-verdict
+transitions:
+  - from: charter
+    to: investigate
+  - from: investigate
+    to: report
+  - from: report
+    to: close
+tests:
+  - name: investigation requires an approved charter before running experiments
+    stage: investigate
+    facts:
+      - kind: proposal
+    expect:
+      requires:
+        proposal: present
+        owner-approval: missing
+      produces:
+        check-result: missing

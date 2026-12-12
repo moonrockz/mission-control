@@ -170,6 +170,22 @@ priv enum NotUsableReason {
 let max_chain_length : Int32 = 8
 
 ///|
+/// Maximum nesting depth of nested child workflows (root is depth 0).
+pub let max_nested_depth : Int32 = 8
+
+///|
+/// Maximum total distinct resolved workflows (root plus all normalized `children`).
+pub let max_resolved_workflows : Int32 = 64
+
+///|
+/// Maximum total stages across root and all normalized `children`.
+pub let max_total_stages : Int32 = 512
+
+///|
+/// Maximum total stage steps across root and all normalized `children`.
+pub let max_total_steps : Int32 = 2048
+
+///|
 /// The packs that the merge can use, by name.
 priv struct Registry {
   packs : Map[WorkflowName, Registered]
@@ -442,6 +458,18 @@ priv struct EntryDraft {
 }
 
 ///|
+priv struct StageStepDraft {
+  id : StepId
+  mut label : String
+  mut description : String?
+  mut enabled : Bool
+  mut overridable : Bool
+  roles : Array[Role]
+  mut model_policy_yaml : String?
+  steps : Array[MergeStep]
+}
+
+///|
 priv struct StageDraft {
   id : StageId
   label : String
@@ -450,6 +478,10 @@ priv struct StageDraft {
   steps : Array[MergeStep]
   requires : Array[EntryDraft]
   produces : Array[EntryDraft]
+  stage_steps : Array[StageStepDraft]
+  roles : Array[Role]
+  nested_workflows : Array[WorkflowName]
+  mut model_policy_yaml : String?
 }
 
 ///|
@@ -459,6 +491,7 @@ priv struct Draft {
   mut floor_overridable : Bool
   floor_steps : Array[MergeStep]
   stages : Array[StageDraft]
+  mut model_policy_yaml : String?
   problems : Array[WorkflowProblem]
 }
 
@@ -489,6 +522,24 @@ fn Draft::of_definition(
     })
     .collect()
   }
+  let stage_steps = (list : ReadOnlyArray[DefinedStep]) => {
+    list
+    .iter()
+    .map(st => {
+      let draft : StageStepDraft = {
+        id: st.id,
+        label: st.label,
+        description: st.description,
+        enabled: st.enabled,
+        overridable: st.overridable,
+        roles: st.roles.iter().collect(),
+        model_policy_yaml: st.model_policy_yaml,
+        steps: [defined],
+      }
+      draft
+    })
+    .collect()
+  }
   {
     initial: definition.initial,
     floor: definition.score_floor.value,
@@ -505,10 +556,15 @@ fn Draft::of_definition(
         steps: [defined],
         requires: entries(s.requires),
         produces: entries(s.produces),
+        stage_steps: stage_steps(s.stage_steps),
+        roles: s.roles.iter().collect(),
+        nested_workflows: s.nested_workflows.iter().collect(),
+        model_policy_yaml: s.model_policy_yaml,
       }
       draft
     })
     .collect(),
+    model_policy_yaml: definition.model_policy_yaml,
     problems,
   }
 }
@@ -525,6 +581,13 @@ fn verb_of(change : StepChange) -> String {
     StageTurnedOn => "turn on"
     StageTurnedOff => "turn off"
     MarkSet(mark) => "set the mark `overridable` to \{mark} for"
+    StepAdded => "add"
+    StepTurnedOn => "turn on"
+    StepTurnedOff => "turn off"
+    RoleAdded(role) => "add the role `\{role.pack_text()}` to"
+    RoleRemoved(role) => "remove the role `\{role.pack_text()}` from"
+    NestedWorkflowAdded(wf) => "nest the workflow `\{wf}` in"
+    NestedWorkflowRemoved(wf) => "remove the nested workflow `\{wf}` from"
   }
 }
 
@@ -759,12 +822,135 @@ fn Draft::change_entry(
 }
 
 ///|
+fn Draft::change_stage_step(
+  self : Draft,
+  stage : StageDraft,
+  layer : Layer,
+  source : StepSource,
+  change : StageStepChange,
+) -> Unit {
+  let item = "the step `\{change.id}` of the stage `\{stage.id}`"
+  guard stage.stage_steps.iter().find_first(s => s.id == change.id)
+    is Some(step) else {
+    let new_step : StageStepDraft = {
+      id: change.id,
+      label: change.label.unwrap_or(change.id.to_string()),
+      description: change.description,
+      enabled: change.enabled.unwrap_or(true),
+      overridable: false,
+      roles: change.roles.iter().collect(),
+      model_policy_yaml: change.model_policy_yaml,
+      steps: [],
+    }
+    self.record(new_step.steps, item, layer, source, StepAdded, Applied)
+    if change.overridable is Some(mark) {
+      new_step.overridable = self.set_mark(
+        new_step.steps,
+        item,
+        layer,
+        source,
+        false,
+        mark,
+      )
+    }
+    for role in change.roles {
+      self.record(new_step.steps, item, layer, source, RoleAdded(role), Applied)
+    }
+    for role in change.remove_roles {
+      self.not_applied(
+        source,
+        "the step `\{change.id}` of the stage `\{stage.id}` has no role `\{role.pack_text()}` to remove",
+      )
+    }
+    stage.stage_steps.push(new_step)
+    return
+  }
+  if change.overridable is Some(mark) {
+    step.overridable = self.set_mark(
+      step.steps,
+      item,
+      layer,
+      source,
+      step.overridable,
+      mark,
+    )
+  }
+  if change.enabled is Some(enabled) {
+    let step_change : StepChange = if enabled {
+      StepTurnedOn
+    } else {
+      StepTurnedOff
+    }
+    let result : StepResult = if enabled == step.enabled {
+      NotApplied(SameValue)
+    } else if enabled || layer is PolicyRoot || step.overridable {
+      Applied
+    } else {
+      Refused(NotOverridable)
+    }
+    if result is Applied {
+      step.enabled = enabled
+    }
+    self.record(step.steps, item, layer, source, step_change, result)
+  }
+  if layer is PolicyRoot {
+    if change.label is Some(label) {
+      step.label = label
+    }
+    if change.description is Some(description) {
+      step.description = Some(description)
+    }
+  }
+  for role in change.roles {
+    if step.roles.contains(role) {
+      self.record(
+        step.steps,
+        item,
+        layer,
+        source,
+        RoleAdded(role),
+        NotApplied(SameValue),
+      )
+    } else {
+      step.roles.push(role)
+      self.record(step.steps, item, layer, source, RoleAdded(role), Applied)
+    }
+  }
+  for role in change.remove_roles {
+    match step.roles.search(role) {
+      None =>
+        self.not_applied(
+          source,
+          "the step `\{step.id}` of the stage `\{stage.id}` has no role `\{role.pack_text()}` to remove",
+        )
+      Some(idx) => {
+        let result : StepResult = if layer is PolicyRoot || step.overridable {
+          Applied
+        } else {
+          Refused(NotOverridable)
+        }
+        if result is Applied {
+          ignore(step.roles.remove(idx))
+        }
+        self.record(step.steps, item, layer, source, RoleRemoved(role), result)
+      }
+    }
+  }
+  if change.model_policy_yaml is Some(yaml) {
+    step.model_policy_yaml = Some(yaml)
+  }
+}
+
+///|
 fn Draft::apply_pack(
   self : Draft,
   change : ChangePack,
   layer : Layer,
   source : StepSource,
 ) -> Unit {
+  if change.model_policy_yaml is Some(yaml) {
+    self.model_policy_yaml = Some(yaml)
+  }
   if change.score_floor is Some(floor) {
     if floor.overridable is Some(mark) {
       self.floor_overridable = self.set_mark(
@@ -789,10 +975,11 @@ fn Draft::apply_pack(
       )
       continue
     }
+    let stage_item = "the stage `\{stage.id}`"
     if stage_change.overridable is Some(mark) {
       stage.overridable = self.set_mark(
         stage.steps,
-        "the stage `\{stage.id}`",
+        stage_item,
         layer,
         source,
         stage.overridable,
@@ -807,6 +994,110 @@ fn Draft::apply_pack(
     }
     for entry in stage_change.produces {
       self.change_entry(stage, Produces, layer, source, entry)
+    }
+    for step_change in stage_change.stage_steps {
+      self.change_stage_step(stage, layer, source, step_change)
+    }
+    for role in stage_change.roles {
+      if stage.roles.contains(role) {
+        self.record(
+          stage.steps,
+          stage_item,
+          layer,
+          source,
+          RoleAdded(role),
+          NotApplied(SameValue),
+        )
+      } else {
+        stage.roles.push(role)
+        self.record(
+          stage.steps,
+          stage_item,
+          layer,
+          source,
+          RoleAdded(role),
+          Applied,
+        )
+      }
+    }
+    for role in stage_change.remove_roles {
+      match stage.roles.search(role) {
+        None =>
+          self.not_applied(
+            source,
+            "the stage `\{stage.id}` has no role `\{role.pack_text()}` to remove",
+          )
+        Some(idx) => {
+          let result : StepResult = if layer is PolicyRoot || stage.overridable {
+            Applied
+          } else {
+            Refused(NotOverridable)
+          }
+          if result is Applied {
+            ignore(stage.roles.remove(idx))
+          }
+          self.record(
+            stage.steps,
+            stage_item,
+            layer,
+            source,
+            RoleRemoved(role),
+            result,
+          )
+        }
+      }
+    }
+    for wf in stage_change.nested_workflows {
+      if stage.nested_workflows.contains(wf) {
+        self.record(
+          stage.steps,
+          stage_item,
+          layer,
+          source,
+          NestedWorkflowAdded(wf),
+          NotApplied(SameValue),
+        )
+      } else {
+        stage.nested_workflows.push(wf)
+        self.record(
+          stage.steps,
+          stage_item,
+          layer,
+          source,
+          NestedWorkflowAdded(wf),
+          Applied,
+        )
+      }
+    }
+    for wf in stage_change.remove_workflows {
+      match stage.nested_workflows.search(wf) {
+        None =>
+          self.not_applied(
+            source,
+            "the stage `\{stage.id}` has no nested workflow `\{wf}` to remove",
+          )
+        Some(idx) => {
+          let result : StepResult = if layer is PolicyRoot || stage.overridable {
+            Applied
+          } else {
+            Refused(NotOverridable)
+          }
+          if result is Applied {
+            ignore(stage.nested_workflows.remove(idx))
+          }
+          self.record(
+            stage.steps,
+            stage_item,
+            layer,
+            source,
+            NestedWorkflowRemoved(wf),
+            result,
+          )
+        }
+      }
+    }
+    if stage_change.model_policy_yaml is Some(yaml) {
+      stage.model_policy_yaml = Some(yaml)
     }
   }
 }
@@ -838,6 +1129,316 @@ fn freeze_entries(entries : Array[EntryDraft]) -> ReadOnlyArray[EffectiveEntry] 
       entry
     }),
   )
+}
+
+///|
+fn freeze_stage_steps(
+  steps : Array[StageStepDraft],
+) -> ReadOnlyArray[EffectiveStageStep] {
+  ReadOnlyArray::from_array(
+    steps.map(st => {
+      let step : EffectiveStageStep = {
+        id: st.id,
+        label: st.label,
+        description: st.description,
+        enabled: st.enabled,
+        overridable: st.overridable,
+        roles: ReadOnlyArray::from_array(st.roles.copy()),
+        model_policy_yaml: st.model_policy_yaml,
+        steps: ReadOnlyArray::from_array(st.steps.copy()),
+      }
+      step
+    }),
+  )
+}
+
+///|
+fn count_workflow_steps(workflow : EffectiveWorkflow) -> Int32 {
+  let mut total = 0
+  for stage in workflow.stages {
+    total += stage.stage_steps.length()
+  }
+  total
+}
+
+///|
+fn nested_unknown_problem(
+  stage_id : StageId,
+  child_name : WorkflowName,
+  reason : NotUsableReason,
+) -> WorkflowProblem {
+  let (why, sources) : (String, Array[StepSource]) = match reason {
+    NoSuchPack => ("no pack has the name `\{child_name}`", [])
+    NoSuchBase(pack~, base~) =>
+      (
+        "the pack `\{pack}` of the chain of `\{child_name}` extends `\{base}`, which no pack has",
+        [],
+      )
+    Cycle(names) => {
+      let path = names.map(n => "`\{n}`").join(" extends ")
+      ("the chain of `\{child_name}` has a cycle: \{path}", [])
+    }
+    ChainTooLong =>
+      (
+        "the chain of `\{child_name}` has more than \{max_chain_length} packs",
+        [],
+      )
+    WorkspaceInPolicyChain(pack~, base~) =>
+      (workspace_base_text(pack, base), [pack.source, base.source])
+  }
+  {
+    code: NestedWorkflowUnknown,
+    message: "stage `\{stage_id}` references nested workflow `\{child_name}`, which cannot be used: \{why}",
+    sources: ReadOnlyArray::from_array(sources),
+  }
+}
+
+///|
+/// Merges one workflow chain (either root or a resolved nested child) without
+/// expanding nested children yet. Tracks which `PolicyOwner` change packs were
+/// eligible or hit `ExtendsWorkspacePack`.
+fn merge_chain(
+  registry : Registry,
+  policy_packs : ReadOnlyArray[SourcedPack],
+  selected : WorkflowName,
+  chain : Array[Registered],
+  settings : ReadOnlyArray[Setting],
+  applied_policy : Map[WorkflowName, Bool],
+  policy_workspace_conflicts : Map[WorkflowName, (Registered, Registered)],
+  problems : Array[WorkflowProblem],
+) -> EffectiveWorkflow {
+  let fallback_name = default_workflow_name()
+  let (definition, definition_source) = match chain[0] {
+    { pack: Defines(definition), source, .. } => (definition, source)
+    _ => (default_definition(), BuiltIn(fallback_name))
+  }
+  let order : Array[Registered] = []
+  for sourced in policy_packs {
+    let name = sourced.pack.name()
+    guard registry.packs.get(name) is Some(registered) else { continue }
+    guard registered.owner is PolicyOwner &&
+      registered.source == PackFile(sourced.path) else {
+      continue
+    }
+    guard registered.pack is Changes(change) else { continue }
+    match registry.eligibility(change, chain) {
+      Eligible => {
+        applied_policy[name] = true
+        order.push(registered)
+      }
+      NotInChain => ()
+      ExtendsWorkspacePack(base) =>
+        if !policy_workspace_conflicts.contains(name) {
+          policy_workspace_conflicts[name] = (registered, base)
+        }
+    }
+  }
+  for i in 1..<chain.length() {
+    let registered = chain[i]
+    if !order.iter().any(r => r.pack.name() == registered.pack.name()) {
+      order.push(registered)
+    }
+  }
+  let draft = Draft::of_definition(definition, definition_source, problems)
+  let applied : Array[AppliedPack] = [
+    { layer: Preset, source: definition_source, name: definition.name, },
+  ]
+  for registered in order {
+    guard registered.pack is Changes(change) else { continue }
+    let layer = registered.layer()
+    draft.apply_pack(change, layer, registered.source)
+    applied.push({ layer, source: registered.source, name: change.name, })
+  }
+  for setting in settings {
+    draft.apply_setting(setting)
+  }
+  let leaf = chain[chain.length() - 1].pack
+  draft.finish(
+    selected,
+    leaf.title(),
+    match leaf.description() {
+      Some(text) => Some(text)
+      None => definition.description
+    },
+    definition,
+    applied,
+    [],
+  )
+}
+
+///|
+priv struct NestingState {
+  registry : Registry
+  policy_packs : ReadOnlyArray[SourcedPack]
+  applied_policy : Map[WorkflowName, Bool]
+  policy_workspace_conflicts : Map[WorkflowName, (Registered, Registered)]
+  children : Array[(WorkflowName, EffectiveWorkflow)]
+  resolved_index : Map[WorkflowName, Int32]
+  subtree_depth : Map[WorkflowName, Int32]
+  problems : Array[WorkflowProblem]
+  mut total_workflows : Int32
+  mut total_stages : Int32
+  mut total_steps : Int32
+}
+
+///|
+/// Resolves nested workflows referenced by enabled stages of `parent` into
+/// `state.children` in deterministic pre-order. Returns the maximum descendant
+/// depth below `parent` (0 if `parent` expands no nested child).
+fn resolve_nested_children(
+  state : NestingState,
+  parent : EffectiveWorkflow,
+  parent_depth : Int32,
+  ancestors : Array[WorkflowName],
+) -> Int32 {
+  let mut max_sub = 0
+  for stage in parent.stages {
+    guard stage.enabled else { continue }
+    for child_name in stage.nested_workflows {
+      // 1. Cycle check on active ancestor stack.
+      if ancestors.search(child_name) is Some(start) {
+        let cycle_names : Array[String] = []
+        for i in start..<ancestors.length() {
+          cycle_names.push("`\{ancestors[i]}`")
+        }
+        cycle_names.push("`\{child_name}`")
+        let cycle_path = cycle_names.join(" -> ")
+        state.problems.push({
+          code: NestedWorkflowCycle,
+          message: "stage `\{stage.id}` of `\{parent.name}` forms a nested workflow cycle: \{cycle_path}",
+          sources: [],
+        })
+        continue
+      }
+      // 2. Normalized DAG reuse: already resolved, not on active ancestor stack.
+      if state.resolved_index.contains(child_name) {
+        let cached_sub = state.subtree_depth.get(child_name).unwrap_or(0)
+        if parent_depth + 1 + cached_sub > max_nested_depth {
+          state.problems.push({
+            code: NestedWorkflowLimitExceeded,
+            message: "stage `\{stage.id}` of `\{parent.name}` nesting `\{child_name}` exceeds max nesting depth (\{max_nested_depth})",
+            sources: [],
+          })
+          continue
+        }
+        if 1 + cached_sub > max_sub {
+          max_sub = 1 + cached_sub
+        }
+        continue
+      }
+      // 3. Hard depth cap check.
+      if parent_depth + 1 > max_nested_depth {
+        state.problems.push({
+          code: NestedWorkflowLimitExceeded,
+          message: "stage `\{stage.id}` of `\{parent.name}` nesting `\{child_name}` exceeds max nesting depth (\{max_nested_depth})",
+          sources: [],
+        })
+        continue
+      }
+      // 4. Hard distinct resolved workflows cap check.
+      if state.total_workflows + 1 > max_resolved_workflows {
+        state.problems.push({
+          code: NestedWorkflowLimitExceeded,
+          message: "stage `\{stage.id}` of `\{parent.name}` nesting `\{child_name}` exceeds max resolved workflows (\{max_resolved_workflows})",
+          sources: [],
+        })
+        continue
+      }
+      // 5. Resolve child chain by its own name, separate from top-level policy pin.
+      let child_chain = match state.registry.chain(child_name) {
+        Ok(c) => c
+        Err(reason) => {
+          state.problems.push(
+            nested_unknown_problem(stage.id, child_name, reason),
+          )
+          continue
+        }
+      }
+      let child_problems : Array[WorkflowProblem] = []
+      let child_effective = merge_chain(
+        state.registry,
+        state.policy_packs,
+        child_name,
+        child_chain,
+        [],
+        state.applied_policy,
+        state.policy_workspace_conflicts,
+        child_problems,
+      )
+      // 6. Hard cumulative stage and step caps check.
+      let child_stages = child_effective.stages.length()
+      let child_steps = count_workflow_steps(child_effective)
+      if state.total_stages + child_stages > max_total_stages {
+        state.problems.push({
+          code: NestedWorkflowLimitExceeded,
+          message: "stage `\{stage.id}` of `\{parent.name}` nesting `\{child_name}` exceeds max total stages (\{max_total_stages})",
+          sources: [],
+        })
+        continue
+      }
+      if state.total_steps + child_steps > max_total_steps {
+        state.problems.push({
+          code: NestedWorkflowLimitExceeded,
+          message: "stage `\{stage.id}` of `\{parent.name}` nesting `\{child_name}` exceeds max total steps (\{max_total_steps})",
+          sources: [],
+        })
+        continue
+      }
+      // 7. Commit child to normalized table in deterministic pre-order.
+      state.total_workflows += 1
+      state.total_stages += child_stages
+      state.total_steps += child_steps
+      for p in child_problems {
+        state.problems.push(p)
+      }
+      let idx = state.children.length()
+      state.children.push((child_name, child_effective))
+      state.resolved_index[child_name] = idx
+      ancestors.push(child_name)
+      let sub = resolve_nested_children(
+        state,
+        child_effective,
+        parent_depth + 1,
+        ancestors,
+      )
+      ignore(ancestors.pop())
+      state.subtree_depth[child_name] = sub
+      if 1 + sub > max_sub {
+        max_sub = 1 + sub
+      }
+    }
+  }
+  max_sub
+}
+
+///|
+/// Checks cumulative stage and step limits on the root workflow itself,
+/// recording `NestedWorkflowLimitExceeded` problems when exceeded and
+/// returning `true` when the root is within limits.
+fn check_root_limits(
+  root : EffectiveWorkflow,
+  problems : Array[WorkflowProblem],
+) -> Bool {
+  let root_stages = root.stages.length()
+  let root_steps = count_workflow_steps(root)
+  let mut ok = true
+  if root_stages > max_total_stages {
+    problems.push({
+      code: NestedWorkflowLimitExceeded,
+      message: "workflow `\{root.name}` exceeds max total stages (\{max_total_stages})",
+      sources: [],
+    })
+    ok = false
+  }
+  if root_steps > max_total_steps {
+    problems.push({
+      code: NestedWorkflowLimitExceeded,
+      message: "workflow `\{root.name}` exceeds max total steps (\{max_total_steps})",
+      sources: [],
+    })
+    ok = false
+  }
+  ok
 }
 
 ///|
@@ -944,13 +1545,40 @@ pub fn merge(
       }
     }
   }
-  // The definition is the first pack of the chain.
-  let (definition, definition_source) = match chain[0] {
-    { pack: Defines(definition), source, .. } => (definition, source)
-    _ => (default_definition(), BuiltIn(fallback_name))
+  let applied_policy : Map[WorkflowName, Bool] = Map([])
+  let policy_workspace_conflicts : Map[WorkflowName, (Registered, Registered)] = Map([],
+  )
+  let root = merge_chain(
+    registry,
+    policy.packs,
+    selected,
+    chain,
+    workspace.settings,
+    applied_policy,
+    policy_workspace_conflicts,
+    problems,
+  )
+  let root_stages = root.stages.length()
+  let root_steps = count_workflow_steps(root)
+  let state : NestingState = {
+    registry,
+    policy_packs: policy.packs,
+    applied_policy,
+    policy_workspace_conflicts,
+    children: [],
+    resolved_index: Map([]),
+    subtree_depth: Map([]),
+    problems,
+    total_workflows: 1,
+    total_stages: root_stages,
+    total_steps: root_steps,
   }
-  // The order of the merge after the definition.
-  let order : Array[Registered] = []
+  if check_root_limits(root, state.problems) {
+    ignore(resolve_nested_children(state, root, 0, [selected]))
+  }
+  // Emit `PolicyNotApplied` for any policy-root change pack that was not
+  // applied to the root chain or any resolved child chain (or hit an
+  // `ExtendsWorkspacePack` conflict under a policy pin).
   for sourced in policy.packs {
     let name = sourced.pack.name()
     guard registry.packs.get(name) is Some(registered) else { continue }
@@ -959,52 +1587,29 @@ pub fn merge(
       continue
     }
     guard registered.pack is Changes(change) else { continue }
-    match registry.eligibility(change, chain) {
-      Eligible => order.push(registered)
-      NotInChain =>
-        problems.push({
+    if state.applied_policy.get(name).unwrap_or(false) {
+      continue
+    }
+    match state.policy_workspace_conflicts.get(name) {
+      Some((conflict_pack, base)) =>
+        state.problems.push({
           code: PolicyNotApplied,
-          message: "\{registered.source.describe()} of the policy root changes `\{change.base}`, which is not in the chain of the selected workflow `\{selected}`; the merge applies no change of it",
+          message: "\{conflict_pack.source.describe()} of the policy root is not for the selected workflow `\{selected}`: it extends `\{base.pack.name()}`, which is \{base.source.describe()} of the workspace, and a pack of the policy root cannot extend a pack of the workspace when the policy root names the workflow; the merge applies no change of it",
+          sources: [conflict_pack.source, base.source],
+        })
+      None =>
+        state.problems.push({
+          code: PolicyNotApplied,
+          message: "\{registered.source.describe()} of the policy root changes `\{change.base}`, which is not in the chain of the selected workflow `\{selected}` or any resolved child workflow; the merge applies no change of it",
           sources: [registered.source],
         })
-      ExtendsWorkspacePack(base) =>
-        problems.push({
-          code: PolicyNotApplied,
-          message: "\{registered.source.describe()} of the policy root is not for the selected workflow `\{selected}`: it extends `\{base.pack.name()}`, which is \{base.source.describe()} of the workspace, and a pack of the policy root cannot extend a pack of the workspace when the policy root names the workflow; the merge applies no change of it",
-          sources: [registered.source, base.source],
-        })
     }
   }
-  for i in 1..<chain.length() {
-    let registered = chain[i]
-    if !order.iter().any(r => r.pack.name() == registered.pack.name()) {
-      order.push(registered)
-    }
+  {
+    ..root,
+    problems: ReadOnlyArray::from_array(state.problems.copy()),
+    children: ReadOnlyArray::from_array(state.children),
   }
-  let draft = Draft::of_definition(definition, definition_source, problems)
-  let applied : Array[AppliedPack] = [
-    { layer: Preset, source: definition_source, name: definition.name, },
-  ]
-  for registered in order {
-    guard registered.pack is Changes(change) else { continue }
-    let layer = registered.layer()
-    draft.apply_pack(change, layer, registered.source)
-    applied.push({ layer, source: registered.source, name: change.name, })
-  }
-  for setting in workspace.settings {
-    draft.apply_setting(setting)
-  }
-  let leaf = chain[chain.length() - 1].pack
-  draft.finish(
-    selected,
-    leaf.title(),
-    match leaf.description() {
-      Some(text) => Some(text)
-      None => definition.description
-    },
-    definition,
-    applied,
-  )
 }
 
 ///|
@@ -1016,6 +1621,7 @@ fn Draft::finish(
   description : String?,
   definition : Definition,
   applied : Array[AppliedPack],
+  children : Array[(WorkflowName, EffectiveWorkflow)],
 ) -> EffectiveWorkflow {
   let states = self.stages.map(s => (s.id, s.enabled))
   {
@@ -1039,6 +1645,10 @@ fn Draft::finish(
           steps: ReadOnlyArray::from_array(s.steps.copy()),
           requires: freeze_entries(s.requires),
           produces: freeze_entries(s.produces),
+          stage_steps: freeze_stage_steps(s.stage_steps),
+          roles: ReadOnlyArray::from_array(s.roles.copy()),
+          nested_workflows: ReadOnlyArray::from_array(s.nested_workflows.copy()),
+          model_policy_yaml: s.model_policy_yaml,
         }
         stage
       }),
@@ -1048,20 +1658,65 @@ fn Draft::finish(
     ),
     problems: ReadOnlyArray::from_array(self.problems.copy()),
     applied: ReadOnlyArray::from_array(applied),
+    children: ReadOnlyArray::from_array(children),
+    model_policy_yaml: self.model_policy_yaml,
   }
 }
 
 ///|
 /// The effective workflow of a definition with no other layer. Each step has
 /// the preset layer and `source`, which is the built-in pack with the name of
-/// the definition when the caller gives none.
+/// the definition when the caller gives none. Built-in nested child workflows
+/// referenced by enabled stages are resolved into `children`.
 pub fn Definition::effective(
   self : Definition,
   source? : StepSource,
 ) -> EffectiveWorkflow {
   let source = source.unwrap_or(BuiltIn(self.name))
-  let draft = Draft::of_definition(self, source, [])
-  draft.finish(self.name, self.title, self.description, self, [
-    { layer: Preset, source, name: self.name, },
-  ])
+  let problems : Array[WorkflowProblem] = []
+  let draft = Draft::of_definition(self, source, problems)
+  let root = draft.finish(
+    self.name,
+    self.title,
+    self.description,
+    self,
+    [{ layer: Preset, source, name: self.name, }],
+    [],
+  )
+  let within_limits = check_root_limits(root, problems)
+  let has_nested = root.stages
+    .iter()
+    .any(s => s.enabled && !s.nested_workflows.is_empty())
+  if !within_limits || !has_nested {
+    return { ..root, problems: ReadOnlyArray::from_array(problems.copy()), }
+  }
+  let packs : Map[WorkflowName, Registered] = Map([])
+  for definition in builtin_definitions() {
+    packs[definition.name] = {
+      pack: Defines(definition),
+      owner: BuiltInOwner,
+      source: BuiltIn(definition.name),
+    }
+  }
+  packs[self.name] = { pack: Defines(self), owner: BuiltInOwner, source, }
+  let registry : Registry = { packs, policy_selects: false, }
+  let state : NestingState = {
+    registry,
+    policy_packs: [],
+    applied_policy: Map([]),
+    policy_workspace_conflicts: Map([]),
+    children: [],
+    resolved_index: Map([]),
+    subtree_depth: Map([]),
+    problems,
+    total_workflows: 1,
+    total_stages: root.stages.length(),
+    total_steps: count_workflow_steps(root),
+  }
+  ignore(resolve_nested_children(state, root, 0, [self.name]))
+  {
+    ..root,
+    problems: ReadOnlyArray::from_array(state.problems.copy()),
+    children: ReadOnlyArray::from_array(state.children),
+  }
 }

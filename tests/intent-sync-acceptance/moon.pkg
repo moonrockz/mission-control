@@ -1,0 +1,20 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/aqueue",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moonspec/async" @moonspec,
+  "moonrockz/okf",
+  "moonrockz/okf/openspec",
+} for "wbtest"
+
+// Uses the async server, real filesystem, OKF validator, and `openspec` CLI.
+
+supported_targets = "native"

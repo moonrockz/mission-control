@@ -793,6 +793,8 @@ pub struct Run {
   /// The open pull request of the branch in the same repository.
   pull_request : PullRequest?
   health : RunHealth
+  /// Optional matching live workflow run overlay (design LRUN-4).
+  live : LiveRunOverlay?
 }
 
 ///|
@@ -808,6 +810,7 @@ pub fn Run::Run(
   last_commit_at~ : UnixMillis,
   pull_request~ : PullRequest?,
   health~ : RunHealth,
+  live? : LiveRunOverlay,
 ) -> Run raise RunError {
   match branch {
     None => {
@@ -832,7 +835,23 @@ pub fn Run::Run(
       }
     }
   }
-  { name, kind, branch, changes, size, last_commit_at, pull_request, health, }
+  {
+    name,
+    kind,
+    branch,
+    changes,
+    size,
+    last_commit_at,
+    pull_request,
+    health,
+    live,
+  }
+}
+
+///|
+/// Returns a copy of this run with `live` overlay attached or replaced.
+pub fn Run::with_live(self : Run, live : LiveRunOverlay?) -> Run {
+  { ..self, live, }
 }
 
 ///|
@@ -884,6 +903,9 @@ pub impl ToJson for Run with fn to_json(self) {
   if self.pull_request is Some(pull_request) {
     fields["pull_request"] = pull_request.to_json()
   }
+  if self.live is Some(live) {
+    fields["live"] = live.to_json()
+  }
   Json::object(fields)
 }
 
@@ -897,6 +919,7 @@ pub impl @json.FromJson for Run with fn from_json(json, path) {
   let last_commit_at : UnixMillis = required_field(json, path, "last_commit_at")
   let pull_request : PullRequest? = optional_field(json, path, "pull_request")
   let health : RunHealth = required_field(json, path, "health")
+  let live : LiveRunOverlay? = optional_field(json, path, "live")
   Run::Run(
     name~,
     kind~,
@@ -906,6 +929,7 @@ pub impl @json.FromJson for Run with fn from_json(json, path) {
     last_commit_at~,
     pull_request~,
     health~,
+    live?,
   ) catch {
     InvalidRun(rule~, ..) =>
       raise path.error("the run \"\{name}\" \{rule.problem()}")
@@ -1080,6 +1104,9 @@ pub struct RunsReport {
   parked : ReadOnlyArray[ParkedRun]
   /// The pull requests that merged in the 24 hours before the request.
   recent_merges : ReadOnlyArray[Merge]
+  /// Durable live workflow runs of the project, or why the live run store was
+  /// unavailable (design LRUN-4).
+  live_runs : LiveRunsState
 }
 
 ///|
@@ -1096,6 +1123,7 @@ pub fn RunsReport::RunsReport(
   runs~ : ReadOnlyArray[Run],
   parked~ : ReadOnlyArray[ParkedRun],
   recent_merges~ : ReadOnlyArray[Merge],
+  live_runs~ : LiveRunsState = Known([]),
 ) -> RunsReport raise RunsReportError {
   if pull_requests is Unknown(_) {
     guard open_pull_requests.length() == 0 &&
@@ -1118,12 +1146,13 @@ pub fn RunsReport::RunsReport(
     runs: ReadOnlyArray::from_array(ordered),
     parked: ReadOnlyArray::from_array(ordered_parked),
     recent_merges,
+    live_runs,
   }
 }
 
 ///|
 pub impl ToJson for RunsReport with fn to_json(self) {
-  Json::object({
+  let obj : Map[String, Json] = {
     "base": self.base.to_json(),
     "base_updated_at": self.base_updated_at.to_json(),
     "base_time_source": self.base_time_source.to_json(),
@@ -1136,7 +1165,12 @@ pub impl ToJson for RunsReport with fn to_json(self) {
     "recent_merges": Json::array(
       self.recent_merges.iter().map(m => m.to_json()).collect(),
     ),
-  })
+  }
+  match self.live_runs {
+    Known(items) if items.is_empty() => ()
+    other => obj["live_runs"] = other.to_json()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -1157,6 +1191,11 @@ pub impl @json.FromJson for RunsReport with fn from_json(json, path) {
   let runs : Array[Run] = required_field(json, path, "runs")
   let parked : Array[ParkedRun] = required_field(json, path, "parked")
   let recent_merges : Array[Merge] = required_field(json, path, "recent_merges")
+  let live_runs : LiveRunsState = match
+    optional_field(json, path, "live_runs") {
+    Some(state) => state
+    None => Known([])
+  }
   RunsReport::RunsReport(
     base~,
     base_updated_at~,
@@ -1166,6 +1205,7 @@ pub impl @json.FromJson for RunsReport with fn from_json(json, path) {
     runs=ReadOnlyArray::from_array(runs),
     parked=ReadOnlyArray::from_array(parked),
     recent_merges=ReadOnlyArray::from_array(recent_merges),
+    live_runs~,
   ) catch {
     PullRequestsWhileUnknown =>
       raise path.error(

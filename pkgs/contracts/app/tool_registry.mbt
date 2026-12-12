@@ -672,7 +672,73 @@ fn internal_spec(
 }
 
 ///|
-/// Canonical registry of all 55 Mission Control server commands in the exact
+let explicit_workspace_ref_schema : ParamSchema = param_object(
+  "Explicit project and workspace reference.",
+  [
+    ParamField::required(
+      "project",
+      param_string("Project URN identifier.", format=ProjectUrn),
+    ),
+    ParamField::required(
+      "workspace",
+      param_string("Workspace URN identifier.", format=WorkspaceUrn),
+    ),
+  ],
+)
+
+///|
+let sync_workspace_role_schema : ParamSchema = param_string(
+  "Workspace role in product-to-framework intent synchronization.",
+  enum_values=["ProductWorkspace", "FrameworkWorkspace"],
+)
+
+///|
+let sync_conflict_kind_schema : ParamSchema = param_string(
+  "Intent section with a synchronization conflict.",
+  enum_values=["Purpose", "Scope", "Requirements"],
+)
+
+///|
+let conflict_resolution_schema : ParamSchema = param_union(
+  "Explicit conflict resolution choice during intent reconciliation.",
+  [
+    Unit(
+      name="KeepProductScope",
+      description="Keep the product-side scope content.",
+    ),
+    Unit(name="KeepFramework", description="Keep the framework-side content."),
+    Tagged(
+      name="ManualMergedDraft",
+      description="Use a manually merged Markdown draft.",
+      payload=param_string("Merged Markdown content."),
+    ),
+  ],
+)
+
+///|
+let conflict_decision_schema : ParamSchema = param_object(
+  "Conflict section paired with its resolution choice.",
+  [
+    ParamField::required("section", sync_conflict_kind_schema),
+    ParamField::required("resolution", conflict_resolution_schema),
+  ],
+)
+
+///|
+let expected_file_token_schema : ParamSchema = param_object(
+  "Expected workspace file digest token for optimistic concurrency checks.",
+  [
+    ParamField::required("workspace_role", sync_workspace_role_schema),
+    ParamField::required("path", param_string("Workspace-relative file path.")),
+    ParamField::optional(
+      "expected_digest",
+      param_string("Optional expected content digest."),
+    ),
+  ],
+)
+
+///|
+/// Canonical registry of all 69 Mission Control server commands in the exact
 /// order of `server_commands` (REG-1).
 pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   // 1. app_info
@@ -764,6 +830,80 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     adapter: ScalarField(name="project"),
     input_schema: project_scalar_object_schema(
       "Project whose runs should be listed.",
+    ),
+    output_schema: None,
+  },
+  // start_live_run
+  internal_spec(
+    start_live_run.name(),
+    "Start a durable live workflow run for a project outside Git.",
+    AdminOrControl,
+    ProjectScoped,
+    "runs",
+    ["runs", "admin"],
+  ),
+  // advance_live_run
+  internal_spec(
+    advance_live_run.name(),
+    "Advance stage/step, narrow policy, resolve a blocked action item, complete, or cancel a live workflow run.",
+    AdminOrControl,
+    ProjectScoped,
+    "runs",
+    ["runs", "admin"],
+  ),
+  // record_run_step
+  internal_spec(
+    record_run_step.name(),
+    "Record a live workflow run step after authoritative server-side model policy evaluation.",
+    AdminOrControl,
+    ProjectScoped,
+    "runs",
+    ["runs", "admin"],
+  ),
+  // show_live_run
+  {
+    id: show_live_run.name(),
+    description: "Show the projected state, pinned workflow digest, hierarchy subtree, active model policy, and blocked action items of one live run.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "runs",
+    tags: ["runs", "read"],
+    adapter: Identity,
+    input_schema: param_object("Show one live workflow run.", [
+      ParamField::required(
+        "project",
+        param_string("Project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "run_id",
+        param_string("Live workflow run identifier.", format=NonEmpty),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // list_run_audit
+  {
+    id: list_run_audit.name(),
+    description: "List the ordered event-sourced audit trail of one live workflow run.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "runs",
+    tags: ["runs", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "List audit entries for one live workflow run.",
+      [
+        ParamField::required(
+          "project",
+          param_string("Project URN identifier.", format=ProjectUrn),
+        ),
+        ParamField::required(
+          "run_id",
+          param_string("Live workflow run identifier.", format=NonEmpty),
+        ),
+      ],
     ),
     output_schema: None,
   },
@@ -960,6 +1100,197 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // intent_sync_status
+  {
+    id: intent_sync_status.name(),
+    description: "Inspect product-to-framework intent synchronization links and drift for a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "intent",
+    tags: ["intent", "read", "sync"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Inspect product-to-framework intent synchronization status.",
+      [
+        workspace_field(),
+        ParamField::optional(
+          "item",
+          param_string("Optional product intent item identifier filter."),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // adopt_intent
+  {
+    id: adopt_intent.name(),
+    description: "Adopt a framework intent artifact into a product knowledge bundle and record its sync link.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "intent",
+    tags: ["intent", "write", "sync"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Adopt a framework artifact into a product knowledge bundle.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "framework_path",
+          param_string("Workspace-relative path to the framework artifact."),
+        ),
+        ParamField::required(
+          "bundle",
+          param_string("Target product knowledge bundle directory or label."),
+        ),
+        ParamField::optional(
+          "framework",
+          param_string(
+            "Optional framework adapter identifier.",
+            format=NonEmpty,
+          ),
+        ),
+        ParamField::optional("source_workspace", explicit_workspace_ref_schema),
+        ParamField::optional(
+          "intent_id",
+          param_string("Optional explicit product intent identifier."),
+        ),
+        ParamField::required(
+          "dry_run",
+          param_bool(
+            "When true, preview planned writes without modifying disk.",
+          ),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // materialize_intent
+  {
+    id: materialize_intent.name(),
+    description: "Materialize a product intent document into a framework artifact and record its sync link.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "intent",
+    tags: ["intent", "write", "sync"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Materialize a product intent document into a framework artifact.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "product_intent",
+          param_string("Product intent identifier or path to materialize."),
+        ),
+        ParamField::required(
+          "framework",
+          param_string("Target framework adapter identifier.", format=NonEmpty),
+        ),
+        ParamField::required(
+          "slug",
+          param_string("Target framework artifact slug."),
+        ),
+        ParamField::optional("target_workspace", explicit_workspace_ref_schema),
+        ParamField::optional(
+          "capability",
+          param_string("Optional framework capability name."),
+        ),
+        ParamField::optional(
+          "date",
+          param_string("Optional ISO date string for dated framework paths."),
+        ),
+        ParamField::required(
+          "dry_run",
+          param_bool(
+            "When true, preview planned writes without modifying disk.",
+          ),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // plan_intent_reconcile
+  {
+    id: plan_intent_reconcile.name(),
+    description: "Compute a read-only reconciliation plan and conflict draft for a linked product intent.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "intent",
+    tags: ["intent", "read", "sync"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Plan reconciliation for a linked product intent.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "product_intent",
+          param_string("Linked product intent identifier or path."),
+        ),
+        ParamField::optional(
+          "resolutions",
+          param_array(
+            "Optional conflict resolution choices to apply to the draft.", conflict_decision_schema,
+          ),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // apply_intent_reconcile
+  {
+    id: apply_intent_reconcile.name(),
+    description: "Apply an approved intent reconciliation plan with optimistic concurrency digest checks.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "intent",
+    tags: ["intent", "write", "sync"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Apply an approved intent reconciliation plan.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "product_intent",
+          param_string("Linked product intent identifier or path."),
+        ),
+        ParamField::required(
+          "approved",
+          param_bool(
+            "Explicit confirmation that the reconciliation draft is approved.",
+          ),
+        ),
+        ParamField::required(
+          "draft_digest",
+          param_string("Digest of the approved reconciliation draft."),
+        ),
+        ParamField::optional(
+          "expected_product_digest",
+          param_string("Optional expected digest of the product document."),
+        ),
+        ParamField::optional(
+          "expected_framework_digest",
+          param_string("Optional expected digest of the framework document."),
+        ),
+        ParamField::optional(
+          "expected_tokens",
+          param_array(
+            "Expected per-file digest tokens.", expected_file_token_schema,
+          ),
+        ),
+        ParamField::optional(
+          "resolutions",
+          param_array(
+            "Explicit conflict resolution decisions.", conflict_decision_schema,
+          ),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
   // 20. list_workspace_dictionary
   {
     id: list_workspace_dictionary.name(),
@@ -1062,6 +1393,77 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
         param_bool("Whether the security transition gate is required."),
       ),
     ]),
+    output_schema: None,
+  },
+  // list_workflows
+  {
+    id: list_workflows.name(),
+    description: "List all available built-in, policy root, and workspace workflow packs for a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "workflows",
+    tags: ["workflows", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose workflow packs should be listed.",
+    ),
+    output_schema: None,
+  },
+  // show_workflow
+  {
+    id: show_workflow.name(),
+    description: "Show the detailed structure of one workflow pack by name for a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "workflows",
+    tags: ["workflows", "read"],
+    adapter: Identity,
+    input_schema: param_object("Show one workflow pack by name.", [
+      workspace_field(),
+      ParamField::required(
+        "name",
+        param_string("Workflow pack name.", format=NonEmpty),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // validate_workflows
+  {
+    id: validate_workflows.name(),
+    description: "Validate all workflow packs, nested references, cycles, caps, merge problems, and embedded pack tests for a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "workflows",
+    tags: ["workflows", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose workflow packs should be validated.",
+    ),
+    output_schema: None,
+  },
+  // inspect_effective_workflow
+  {
+    id: inspect_effective_workflow.name(),
+    description: "Inspect the effective merged workflow with normalized children, steps, roles, gates, applied packs, and problems for a workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "workflows",
+    tags: ["workflows", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Inspect the effective merged workflow for a workspace.",
+      [
+        workspace_field(),
+        ParamField::optional(
+          "preset",
+          param_string("Optional workflow preset override.", format=NonEmpty),
+        ),
+      ],
+    ),
     output_schema: None,
   },
   // 25. list_workspace_comments

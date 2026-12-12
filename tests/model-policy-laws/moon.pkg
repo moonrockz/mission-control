@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+  "moonrockz/expect",
+  "moonrockz/mission-control-agents/core" @agents_core,
+  "moonrockz/mission-control-agents/model_policy",
+  "moonrockz/rego",
+  "moonrockz/rego/pattern",
+  "moonrockz/rego/value" @rego_value,
+  "moonrockz/rego/vm" @rego_vm,
+} for "wbtest"
+
+supported_targets = "wasm+wasm-gc+js+native"

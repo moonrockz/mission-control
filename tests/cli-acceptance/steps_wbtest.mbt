@@ -48,6 +48,22 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("the server gives the products:", (doc : @moonspec.DocString) => {
     world.products = Some(doc.content)
   })
+  setup.given1("the server workflows are unavailable: {string}", (
+    reason : String,
+  ) => world.workflows_unavailable = Some(reason))
+  setup.given1("the server contract version is {string}", (version : String) => {
+    world.server_version = Some(version)
+  })
+  setup.given0("the server omits workflow_contract_version", () => {
+    world.server_workflow_version = Some("none")
+  })
+  setup.given1("the server workflow contract version is {int}", (v : Int32) => {
+    world.server_workflow_version = Some(v.to_string())
+  })
+  setup.given2("the server replies to {string} with:", (
+    cmd_name : String,
+    doc : @moonspec.DocString,
+  ) => world.intent_replies.push((cmd_name, doc.content)))
   setup.given1("the time is {string}", (text : String) => {
     guard @okf.Instant::parse(text) is Some(instant) else {
       fail("not an RFC 3339 time: \{text}")
@@ -70,6 +86,10 @@ fn configure_steps(world : CliWorld, setup : @moonspec.Setup) -> Unit {
       stdin: world.stdin,
       runs: world.runs,
       products: world.products,
+      workflows_unavailable: world.workflows_unavailable,
+      server_version: world.server_version,
+      server_workflow_version: world.server_workflow_version,
+      intent_replies: world.intent_replies.copy(),
       now: world.now,
       args: rest.to_owned(),
       machine: world.machine,
