@@ -549,3 +549,33 @@ test "RawYaml::mapping_list encodes empty, multiline, and CRLF values cleanly an
     Some("Line 1: hello\nstatus: injected"),
   )
 }
+
+///|
+test "remove_section removes inline sections while preserving neighbors, CRLF, and fences" {
+  let charter = @edit.SectionName("Charter")
+  let h2 = @edit.HeadingLevel(2)
+
+  // Middle section removal keeps neighboring sections cleanly separated.
+  let middle = "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\n## Charter\n\nOwns invoicing.\n\n### Why it exists\n\nCollect payments.\n\n## Architecture\n\nEvent-driven.\n"
+  let r_mid = @edit.remove_section(middle, charter, h2)
+  assert_eq(r_mid.changed, true)
+  assert_eq(
+    r_mid.text,
+    "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\n## Architecture\n\nEvent-driven.\n",
+  )
+
+  // Trailing section removal trims dangling separator blank lines and preserves CRLF.
+  let trailing = "---\r\ntype: Product\r\ntitle: Billing\r\n---\r\n\r\n# Billing\r\n\r\n## Charter\r\n\r\nOwns invoicing.\r\n"
+  let r_trail = @edit.remove_section(trailing, charter, h2)
+  assert_eq(r_trail.changed, true)
+  assert_eq(
+    r_trail.text,
+    "---\r\ntype: Product\r\ntitle: Billing\r\n---\r\n\r\n# Billing\r\n",
+  )
+
+  // Fenced ## Charter inside a 4-backtick block is ignored (changed == false).
+  let fenced = "---\ntype: Product\ntitle: Demo\n---\n\n# Demo\n\n````markdown\n## Charter\n\nInside fence.\n````\n"
+  let r_fenced = @edit.remove_section(fenced, charter, h2)
+  assert_eq(r_fenced.changed, false)
+  assert_eq(r_fenced.text, fenced)
+}

@@ -681,6 +681,64 @@ pub fn upsert_section(
 }
 
 ///|
+/// Removes the first ATX Markdown heading section matching `heading` at
+/// `level` outside CommonMark fenced code blocks, preserving frontmatter,
+/// detected line endings (LF or CRLF), and all neighboring sections. Returns
+/// `changed: false` when no matching section exists.
+pub fn remove_section(
+  text : String,
+  heading : SectionName,
+  level : HeadingLevel,
+) -> EditResult raise EditError {
+  let loc = locate(text)
+  let lines = loc.lines.copy()
+  let target_level = level.value()
+  let target_key = normalize_section_heading_key(heading.to_string())
+  let body_start = if loc.open < 0 { 0 } else { loc.close + 1 }
+  let mut fence : (Char, Int32)? = None
+  let mut heading_at = -1
+  let mut section_end = lines.length()
+  for i in body_start..<lines.length() {
+    let (next_fence, in_fence) = update_commonmark_fence(fence, lines[i].text)
+    fence = next_fence
+    if in_fence {
+      continue
+    }
+    match parse_atx_heading_line(lines[i].text) {
+      Some((lv, title)) =>
+        if heading_at < 0 {
+          if lv == target_level &&
+            normalize_section_heading_key(title) == target_key {
+            heading_at = i
+          }
+        } else if lv <= target_level {
+          section_end = i
+          break
+        }
+      None => ()
+    }
+  }
+  if heading_at < 0 {
+    return result_of(text, text)
+  }
+  let out = lines[:heading_at].to_owned()
+  let has_following = section_end < lines.length()
+  if has_following {
+    for l in lines[section_end:] {
+      out.push(l)
+    }
+  } else {
+    // Trim blank separator lines that only preceded the removed trailing section,
+    // without touching frontmatter lines.
+    while out.length() > body_start &&
+          out[out.length() - 1].text.trim(chars=" \t").is_empty() {
+      ignore(out.pop())
+    }
+  }
+  result_of(text, join_lines(out))
+}
+
+///|
 /// Replaces the content after the marker `<!-- name -->` and keeps the text
 /// before it. Raises `NoRegion` when the marker is missing.
 pub fn replace_region(
