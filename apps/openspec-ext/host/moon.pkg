@@ -1,6 +1,7 @@
 import {
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/bundle",
+  "moonrockz/mission-control-contracts/standards",
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/os_error",
@@ -12,6 +13,7 @@ import {
 }
 
 import {
+  "moonrockz/expect",
   "moonrockz/mission-control-contracts" @contracts,
 } for "wbtest"
 

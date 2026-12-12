@@ -13,6 +13,8 @@ priv enum FileContainer {
   Workspace
   /// A mounted source, with the mount name.
   Mount(String)
+  /// The original path in a standards release, independent of its digest.
+  Standards(@standards.LockedNode)
 }
 
 ///|
@@ -55,6 +57,8 @@ fn dictionary_base_iri(
 ) -> @rdf.Iri {
   let prefix = match container {
     Workspace => "https://mission-control.local/files/workspace/"
+    Standards(node) =>
+      "https://mission-control.local/files/standards/\{node.pin.id.name()}/"
     Mount(name) =>
       "https://mission-control.local/files/mount/\{percent_encode_segment(name)}/"
   }
@@ -162,6 +166,9 @@ fn walk_rdf_files(
   others : ReadOnlyArray[SourceRoot],
   problems : Array[String],
 ) -> Inquiry[Array[RdfFileToRead]] {
+  if spec.container is Standards(node) {
+    return locked_vocabulary_files(spec, node, problems)
+  }
   RealPath(spec.folder, answer => {
     let skip_keys : Map[String, Unit] = Map([])
     for root in others {
@@ -397,8 +404,16 @@ fn read_rdf_files(
     }
     let file = files[index]
     let label = "\{spec.name}/\{file.rel}"
-    ReadFileUpTo(file.real, ReadLimit::dictionary(), text => {
+    let limit = if spec.container is Standards(_) {
+      ReadLimit::locked(@standards.max_file_bytes)
+    } else {
+      ReadLimit::dictionary()
+    }
+    ReadFileUpTo(file.real, limit, text => {
       match text {
+        Found(content) if spec.container is Standards(node) &&
+          !verified_vocabulary(node, file.rel, content) =>
+          problems.push("\{label}: content differs from the standards lock")
         Found(content) =>
           match parse_dictionary_file(spec, file.rel, index, content) {
             Ok(dataset) => {
@@ -412,9 +427,13 @@ fn read_rdf_files(
               problems.push("\{label}: \{problem}")
             }
           }
+        TooLarge if spec.container is Standards(_) =>
+          problems.push("\{label}: skipped (exceeds 1 MiB)")
         TooLarge => problems.push("\{label}: skipped (exceeds 16 MiB)")
         TimedOut => problems.push("\{label}: cannot read (timed out)")
         Failed(reason) => problems.push("\{label}: cannot read (\{reason})")
+        Missing if spec.container is Standards(_) =>
+          problems.push("\{label}: missing vocabulary")
         Missing => ()
       }
       read_at(index + 1)

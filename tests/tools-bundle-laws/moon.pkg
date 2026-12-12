@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/standards",
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/bundle",
   "moonrockz/expect",

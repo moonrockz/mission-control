@@ -1,0 +1,136 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-contracts/standards"
+
+import {
+  "moonrockz/mission-control-contracts/managed",
+}
+
+// Values
+pub fn content_digest(ReadOnlyArray[File]) -> @managed.Digest raise Problem
+
+pub let max_bytes : Int32
+
+pub let max_file_bytes : Int32
+
+pub let max_files : Int32
+
+pub let max_lock_bytes : Int32
+
+pub let max_manifest_bytes : Int32
+
+pub let max_nodes : Int32
+
+// Errors
+pub suberror Problem {
+  Invalid(String)
+}
+pub impl Show for Problem
+
+// Types and methods
+pub struct Export {
+  path : Path
+  role : Role
+}
+
+pub(all) struct File {
+  path : Path
+  bytes : Bytes
+}
+
+pub struct Graph {
+  roots : ReadOnlyArray[Release]
+  nodes : ReadOnlyArray[Installed]
+}
+pub fn Graph::encode(Self) -> String
+
+pub struct Installed {
+  pin : Pin
+  snapshot : Snapshot
+}
+
+pub struct Lock {
+  roots : ReadOnlyArray[Release]
+  nodes : ReadOnlyArray[LockedNode]
+}
+pub fn Lock::Lock(String) -> Self raise Problem
+pub fn Lock::check_update(Self, Graph) -> Unit raise Problem
+
+pub struct LockedFile {
+  entry : Export
+  digest : @managed.Digest
+}
+
+pub struct LockedNode {
+  pin : Pin
+  files : ReadOnlyArray[LockedFile]
+  // private fields
+}
+pub fn LockedNode::check(Self, Snapshot) -> Unit raise Problem
+pub fn LockedNode::dependencies(Self) -> ReadOnlyArray[Release]
+pub fn LockedNode::matches_manifest(Self, String) -> Bool
+
+pub struct Manifest {
+  id : Release
+  dependencies : ReadOnlyArray[Release]
+  exports : ReadOnlyArray[Export]
+  // private fields
+}
+pub fn Manifest::Manifest(String) -> Self raise Problem
+pub fn Manifest::text(Self) -> String
+
+#derive(Compare, Eq, Hash)
+pub struct Path {
+  // private fields
+}
+pub fn Path::Path(String) -> Self raise Problem
+pub fn Path::text(Self) -> String
+
+pub struct Pin {
+  id : Release
+  directory : Path
+  digest : @managed.Digest
+}
+
+#derive(Compare, Eq, Hash)
+pub struct Release {
+  // private fields
+}
+pub fn Release::Release(String) -> Self raise Problem
+pub fn Release::name(Self) -> String
+pub fn Release::text(Self) -> String
+
+pub enum Resolution {
+  Need(Pin)
+  Complete(Graph)
+}
+
+#derive(Eq)
+pub enum Role {
+  Vocabulary
+  Rules
+  Rubric
+  Workflow
+  Rego
+  Provider
+  Skill
+  Documentation
+}
+
+pub struct Selection {
+  roots : ReadOnlyArray[Release]
+  // private fields
+}
+pub fn Selection::Selection(String) -> Self raise Problem
+pub fn Selection::resolve(Self, ReadOnlyArray[Snapshot]) -> Resolution raise Problem
+
+pub struct Snapshot {
+  manifest : Manifest
+  digest : @managed.Digest
+  files : ReadOnlyArray[File]
+  size : Int32
+}
+pub fn Snapshot::Snapshot(ReadOnlyArray[File]) -> Self raise Problem
+
+// Type aliases
+
+// Traits

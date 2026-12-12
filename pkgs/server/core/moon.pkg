@@ -20,6 +20,8 @@ import {
   "moonrockz/resource/view",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/standards",
+  "moonrockz/mission-control-contracts/managed",
   "moonrockz/mission-control-server/runs",
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-config" @config,

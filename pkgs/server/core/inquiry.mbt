@@ -147,6 +147,7 @@ pub(all) suberror ReadLimitError {
 #derive(Eq, Debug)
 struct ReadLimit {
   bytes : Int32
+  strict_utf8 : Bool
 }
 
 ///|
@@ -155,7 +156,7 @@ pub fn ReadLimit::ReadLimit(bytes : Int32) -> ReadLimit raise ReadLimitError {
   guard bytes >= 1 && bytes <= 67_108_864 else {
     raise InvalidReadLimit(value=bytes)
   }
-  { bytes, }
+  { bytes, strict_utf8: false, }
 }
 
 ///|
@@ -167,13 +168,25 @@ pub fn ReadLimit::bytes(self : ReadLimit) -> Int32 {
 ///|
 /// The limit of a `ReadFile` step: 1 MiB.
 pub fn ReadLimit::standard() -> ReadLimit {
-  { bytes: 1_048_576, }
+  { bytes: 1_048_576, strict_utf8: false, }
 }
 
 ///|
 /// The limit of a Data Dictionary file read: 16 MiB.
 pub fn ReadLimit::dictionary() -> ReadLimit {
-  { bytes: 16_777_216, }
+  { bytes: 16_777_216, strict_utf8: false, }
+}
+
+///|
+/// A locked input must round trip through UTF-8 without substituting bytes.
+fn ReadLimit::locked(bytes : Int32) -> ReadLimit {
+  { bytes, strict_utf8: true, }
+}
+
+///|
+/// Whether malformed input must fail the read.
+pub fn ReadLimit::strict_utf8(self : ReadLimit) -> Bool {
+  self.strict_utf8
 }
 
 ///|

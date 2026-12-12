@@ -6,6 +6,29 @@ async fn execute(command : Command) -> Outcome {
     FactoryHelp => factory_help_outcome()
     PortHelp => port_help_outcome()
     Version(format) => version_outcome(format)
+    InspectStandards(dir) => {
+      let snapshot = @host.inspect_standards(dir)
+      let stdout = [
+        "Directory  \{dir.text()}",
+        "SHA-256  \{snapshot.digest.text()}",
+        snapshot.manifest.text(),
+      ]
+      { stdout, stderr: [], exit_code: Success, }
+    }
+    Standards(action, repo) => {
+      let lock = @host.standards(repo, action)
+      let stdout = []
+      for node in lock.nodes {
+        let pin = node.pin
+        stdout.push(
+          "\{pin.id.text()}  \{pin.directory.text()}  \{pin.digest.text()}",
+        )
+        for dependency in node.dependencies() {
+          stdout.push("  requires \{dependency.text()}")
+        }
+      }
+      { stdout, stderr: [], exit_code: Success, }
+    }
     OpenSpec(Check(scope, format), repository) => {
       let report = @host.check_schema(repository, check_level(scope)) catch {
         error =>

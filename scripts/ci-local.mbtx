@@ -391,6 +391,7 @@ fn coverage_table() -> Array[Entry] {
     step in [
       "Test the installation of the desktop app with the native build", "Test the installation of the desktop app with the wasm build",
       "Test the file system stores of moonrockz/okf", "Test the file system stores of moonrockz/okf with the wasm build",
+      "Test standards installation and dictionary reads on the host file system",
       "Test workspace comment files, path spelling and links", "Test the Git union merge of workspace comments",
       "Test the conversion of a notes log of v0.9.0", "Test the conversion of a notes log of v0.9.0 with Git merges",
       "Test rule plan fixture reads, policy file reads and gate evaluation", "Time the list of runs on a repository with 60 branches",

@@ -94,7 +94,9 @@ pub struct LockLayout {
 /// set, and format 1 of the bundled script for `html-design`.
 pub fn openspec_layout() -> LockLayout {
   {
-    path: { text: "openspec/extensions.lock.json", },
+    path: ManagedPath("openspec/extensions.lock.json") catch {
+      _ => abort("invalid built-in lock path")
+    },
     format: 2,
     name_key: Extension,
     names: [HtmlDesign, MoonrockzDesign],
@@ -111,7 +113,9 @@ pub fn openspec_layout() -> LockLayout {
 /// snapshot check reads the files that the lock records.
 pub fn factory_layout(rules : Array[SelectionRule]) -> LockLayout {
   {
-    path: { text: ".config/factory.lock.json", },
+    path: ManagedPath(".config/factory.lock.json") catch {
+      _ => abort("invalid built-in lock path")
+    },
     format: 1,
     name_key: BundleKey,
     names: [Factory],

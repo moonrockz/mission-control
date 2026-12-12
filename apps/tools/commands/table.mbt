@@ -15,6 +15,7 @@ pub(all) enum Arity {
 pub struct CommandOption {
   priv name : String
   priv arity : Arity
+  priv required : Bool
 }
 
 ///|
@@ -40,6 +41,7 @@ pub fn CommandOption::takes_value(self : CommandOption) -> Bool {
 pub fn CommandOption::synopsis(self : CommandOption) -> String {
   match self.arity {
     Flag => "[\{self.name}]"
+    Value(value) if self.required => "\{self.name} \{value}"
     Value(value) => "[\{self.name} \{value}]"
     Repeated(value) => "[\{self.name} \{value}]..."
   }
@@ -51,6 +53,7 @@ pub fn CommandOption::synopsis(self : CommandOption) -> String {
 pub(all) enum Section {
   Main
   OpenSpec
+  Standards
   FactoryBundle
   FactoryCheck
   FactoryLedger
@@ -116,17 +119,21 @@ pub fn CommandRow::option(self : CommandRow, name : String) -> CommandOption? {
 
 ///|
 fn flag(name : String) -> CommandOption {
-  { name, arity: Flag, }
+  { name, arity: Flag, required: false, }
 }
 
 ///|
-fn value(name : String, placeholder : String) -> CommandOption {
-  { name, arity: Value(placeholder), }
+fn value(
+  name : String,
+  placeholder : String,
+  required~ : Bool = false,
+) -> CommandOption {
+  { name, arity: Value(placeholder), required, }
 }
 
 ///|
 fn repeated(name : String, placeholder : String) -> CommandOption {
-  { name, arity: Repeated(placeholder), }
+  { name, arity: Repeated(placeholder), required: false, }
 }
 
 ///|
@@ -342,6 +349,33 @@ pub fn table() -> Array[CommandRow] {
       "Synchronize the orphan factory-ledger branch with a remote",
       [value("--remote", "NAME"), flag("--json")],
       arguments=[],
+    ),
+    row(["standards", "help"], Standards, "Print this help"),
+    row(
+      ["standards", "inspect"],
+      Standards,
+      "Read a live directory and print its manifest and SHA-256",
+      arguments=["DIR"],
+    ),
+    row(
+      ["standards", "install"],
+      Standards,
+      "Install an approved selection or verify the installed copy offline",
+      options=[value("--selection", "DIR")],
+      arguments=["[REPOSITORY]"],
+    ),
+    row(
+      ["standards", "update"],
+      Standards,
+      "Replace the graph using a new --selection directory",
+      options=[value("--selection", "DIR", required=true)],
+      arguments=["[REPOSITORY]"],
+    ),
+    row(
+      ["standards", "check"],
+      Standards,
+      "Verify the locked graph offline without writing",
+      arguments=["[REPOSITORY]"],
     ),
     row(["port", "help"], Port, "Print the help of the port commands"),
     row(

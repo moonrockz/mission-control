@@ -1,6 +1,6 @@
 import {
   "moonrockz/mission-control-contracts" @contracts,
-  "moonbitlang/x/crypto",
+  "moonrockz/mission-control-contracts/managed",
   "moonbitlang/core/json",
 }
 

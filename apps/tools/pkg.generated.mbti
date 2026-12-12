@@ -10,6 +10,7 @@ import {
   "moonrockz/mission-control-tools/port",
   "moonrockz/openspec-ext",
   "moonrockz/openspec-ext/bundle",
+  "moonrockz/openspec-ext/host",
 }
 
 // Values
@@ -155,6 +156,8 @@ pub enum Command {
   Help
   FactoryHelp
   PortHelp
+  InspectStandards(@openspec-ext.RepositoryPath)
+  Standards(@host.StandardsAction, @openspec-ext.RepositoryPath)
   Version(Format)
   OpenSpec(OpenSpecCommand, @openspec-ext.RepositoryPath)
   Factory(FactoryCommand)

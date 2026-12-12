@@ -64,7 +64,8 @@ test "the factory help has one section for the bundle and one for the ledger" {
 test "the usage lists each command that is not a help row" {
   let text = usage()
   for row in table() {
-    if row.section() is (Main | OpenSpec | FactoryBundle | FactoryCheck | Port) &&
+    if row.section()
+      is (Main | OpenSpec | Standards | FactoryBundle | FactoryCheck | Port) &&
       row.path()[row.path().length() - 1] != "help" {
       assert_true(text.contains("  \{row.name()}"), msg=row.name())
     }

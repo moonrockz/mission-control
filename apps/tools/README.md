@@ -83,6 +83,10 @@ mission-control-tools factory check [--bundle] [--json] [--repo PATH]
 mission-control-tools factory <subcommand> [OPTIONS] [CHANGE]
 mission-control-tools factory converge [--base <ref>] [--max-lines <n>] [--max-commits <n>] [--json]
 mission-control-tools factory help
+mission-control-tools standards inspect DIR
+mission-control-tools standards install [--selection DIR] [REPOSITORY]
+mission-control-tools standards update --selection DIR [REPOSITORY]
+mission-control-tools standards check [REPOSITORY]
 mission-control-tools port status [--repo PATH] [--manifest PATH] [--json]
 mission-control-tools port check --source PATH [--compare REV] [--repo PATH] [--manifest PATH] [--json]
 mission-control-tools port help
@@ -90,6 +94,63 @@ mission-control-tools port help
 
 `REPOSITORY` is the repository root. The default is the current directory. Options and the path can come
 in any order after the command.
+
+### Share standards between projects
+
+Use this when two teams want the same definitions in different repositories.
+Check that `mission-control-tools help` lists `standards`. Older releases such as
+the installation example above predate these commands.
+
+1. Get the [standards folder](../../standards/) from a release you trust. Put it
+   beside your project. From the project root, inspect the governance bundle.
+
+   ```shell
+   mission-control-tools standards inspect ../standards/governance
+   ```
+
+   Check the release, exports and SHA-256 against the selection your team
+   reviewed. The digest detects changed bytes. It cannot identify the publisher.
+
+2. Install the selection and check the result.
+
+   ```shell
+   mission-control-tools standards install --selection ../standards
+   mission-control-tools standards check
+   ```
+
+   Both commands list `moonrockz/governance@1.0.0` and its digest. Commit
+   `.mission-control/standards.lock.json`, `.mission-control/standards/.gitattributes`
+   and the digest folders named by the lock. Leave `.writer` and staging folders
+   out of Git. The attributes preserve the original line endings.
+
+3. In a fresh checkout, run the following commands. The publisher can be offline.
+
+   ```shell
+   mission-control-tools standards install
+   mission-control-tools standards check
+   ```
+
+   With an existing lock, `install` verifies the snapshots and creates the local
+   dictionary folder if it is missing. It ignores any new selection. The
+   [dictionary guide](../../docs/guides/domain-terms.md#use-a-shared-vocabulary)
+   shows how to read a term and add your own. The factory lock stays unchanged.
+
+**To update**, review the new selection, then run
+`mission-control-tools standards update --selection ../standards`. The command
+checks every dependency before it replaces the lock. Restore the previous lock
+and its snapshots from Git to roll back. If a check reports a changed file,
+save any edits elsewhere before you restore the reviewed copy.
+
+**To publish a local bundle**, copy the example. Set the exact
+`publisher/name@major.minor.patch` in `standards.json`. List every dependency
+by exact release and each file under `exports` by relative path and kind. The
+supported kinds are `Vocabulary`, `Rules`, `Rubric`, `Workflow`, `Rego`,
+`Provider`, `Skill` and `Documentation`. Installation never runs these files.
+Use regular files and visible, portable names. Give changed bytes a new version.
+Run `inspect` again, then have the consumer review `selection.json`. It lists
+the releases to install under `roots` and an approved directory and SHA-256
+under `sources` for each release, including dependencies. Each directory is
+relative to the folder that holds `selection.json`.
 
 ### `factory` command group
 

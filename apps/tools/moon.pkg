@@ -31,6 +31,7 @@ import {
 // Remove this override once the compiler credits `async fn main` or the package moves to `moonbitlang/core/async`.
 
 import {
+  "moonrockz/expect",
   "moonbitlang/core/encoding/utf8",
 } for "wbtest"
 

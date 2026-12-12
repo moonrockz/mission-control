@@ -1,0 +1,4 @@
+import {
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonbitlang/x/crypto",
+}

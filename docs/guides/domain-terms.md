@@ -28,6 +28,42 @@ terms.
 > subfolder such as `docs/`, a command stops with exit code 2 and a message
 > that names `--root`.
 
+## Use a shared vocabulary
+
+Your team can share terms across projects. For example, a MoonBit service
+and a Scala library can use the same definition of **Reviewer**.
+
+1. Get the `standards` folder from a trusted Mission Control release. Put it
+   beside your project. Use a version of `mission-control-tools` that lists
+   `standards` in its help. In the project root, run these commands.
+
+   ```shell
+   mission-control-tools standards inspect ../standards/governance
+   mission-control-tools standards install --selection ../standards
+   mission-control-tools standards check
+   ```
+
+   Compare the digest from `inspect` with the one your team approved before
+   you install. If your team already committed the lock and snapshots, run
+   `mission-control-tools standards install` without a selection instead.
+   This works offline.
+
+2. Read the shared definition by its full identifier.
+
+   ```shell
+   mission-control dictionary show "https://moonrockz.org/standards/governance#reviewer"
+   ```
+
+   Look for `moonrockz/governance@1.0.0 from governance (standards bundle)`
+   on the source line. This reviewer examines a specific document at a
+   workflow stage or step. A request for review alone gives no approval rights.
+
+3. Keep your own definitions in the local dictionary. The shared files are
+   read-only. If two terms have the same label, run
+   `mission-control dictionary show` and use the IRI for the meaning you want.
+   Give a different local meaning its own IRI. You can link the two terms in
+   your local Turtle file. A standards update leaves that file in place.
+
 ## Record a term
 
 1. Add the term with its definition. `--alt` gives a label that people use now

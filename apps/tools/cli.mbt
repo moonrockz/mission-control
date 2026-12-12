@@ -61,6 +61,8 @@ pub enum Command {
   Help
   FactoryHelp
   PortHelp
+  InspectStandards(@extension.RepositoryPath)
+  Standards(@host.StandardsAction, @extension.RepositoryPath)
   Version(Format)
   OpenSpec(OpenSpecCommand, @extension.RepositoryPath)
   Factory(FactoryCommand)
@@ -248,6 +250,34 @@ pub fn parse(args : ArrayView[String]) -> Command raise UsageError {
       parse_factory_bundle(verb, rest)
     ["factory", "converge", .. rest] => FactoryConverge(parse_converge(rest))
     ["factory", .. rest] => Factory(parse_factory(rest))
+    ["standards", "help" | "--help" | "-h"] => Help
+    ["standards", "inspect", .. rest] => {
+      let (_, path) = options_and_path(rest, [])
+      guard path is Some(_) else { raise MissingRequiredArgument("DIR") }
+      InspectStandards(repository(path))
+    }
+    ["standards", "check", .. rest] => {
+      let (_, path) = options_and_path(rest, [])
+      Standards(Check, repository(path))
+    }
+    ["standards", "install" | "update" as verb, .. rest] => {
+      let flags = parse_flag_set(rest, ["--selection"], [], [], 1)
+      let path = flags.positionals.get(0)
+      let source = match flags.singles.get("--selection") {
+        Some(dir) if dir.has_prefix("-") =>
+          raise MissingOptionValue("--selection")
+        Some(dir) => Some(repository(Some(dir)))
+        None => None
+      }
+      if verb == "install" {
+        Standards(Install(source), repository(path))
+      } else {
+        guard source is Some(dir) else {
+          raise MissingRequiredOption("--selection")
+        }
+        Standards(Update(dir), repository(path))
+      }
+    }
     ["port"] => raise MissingPortCommand
     ["port", "help" | "--help" | "-h"] => PortHelp
     ["port", "status", .. rest] => Port(PortStatus(parse_port_status(rest)))
