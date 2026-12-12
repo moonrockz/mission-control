@@ -2494,6 +2494,56 @@ test("configuration problems open the config code editor and F8 advances past th
   await expect(page.locator('#mc-source-view [data-line="5"]')).toHaveText(sentence);
 });
 
+test("rule-plan policy problems select the matching policy in Rules and product problems open Products", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("problems-rules-products-nav");
+  fs.mkdirSync(path.join(repo, "kb"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "rules"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    '[kb]\nuse = ["product", "./rules/broken.yaml"]\n',
+  );
+  fs.writeFileSync(
+    path.join(repo, "rules", "broken.yaml"),
+    "pack: broken\nrules: [\n",
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "index.md"),
+    '---\nokf_version: "0.3"\ntitle: Billing\n---\n* [Billing](/product.md) - Billing product\n',
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "product.md"),
+    "---\ntype: Product\ntitle: Billing\ndescription: Billing product\n---\n# Billing\n",
+  );
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("problems-rules-products-nav");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "problems-rules-products-nav");
+
+  const trigger = page.locator("#mc-problems-trigger");
+  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, \d+ warnings?$/);
+  await trigger.click();
+
+  const drawer = page.getByRole("region", { name: "Bottom panel" });
+  const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
+
+  // 1. Clicking the rule-pack problem opens Knowledge -> Rules and selects the broken policy.
+  const packRow = tree.getByRole("treeitem", { name: /rule-pack-invalid/ });
+  await expect(packRow).toBeVisible();
+  await packRow.click();
+  await expect(
+    page.getByRole("listbox", { name: "Policies" }).getByRole("option", { name: /broken\.yaml/ }),
+  ).toHaveAttribute("aria-selected", "true");
+
+  // 2. Clicking the no-line product problem opens Products with Billing selected.
+  const prodRow = tree.getByRole("treeitem", { name: /product-missing-charter/ });
+  await expect(prodRow).toBeVisible();
+  await prodRow.click();
+  await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible();
+});
+
 test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-action overlay work end to end", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");

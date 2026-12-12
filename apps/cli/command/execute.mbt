@@ -1,9 +1,8 @@
 ///|
-/// Runs one invocation. `args` does not include the program name.
-pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
-  let help_target = @contracts.Command::parse_help(args) catch {
+fn parse_error_outcome(err : @contracts.CommandError) -> Outcome {
+  match err {
     UnknownCommand(words) =>
-      return {
+      {
         lines: [
           Stderr("mission-control: unknown command '\{words}'"),
           Stderr(usage()),
@@ -11,7 +10,15 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
         exit: ExitCode::usage(),
       }
     MissingVerb(noun) =>
-      return { lines: [Stderr(noun_usage(noun))], exit: ExitCode::usage(), }
+      { lines: [Stderr(noun_usage(noun))], exit: ExitCode::usage(), }
+  }
+}
+
+///|
+/// Runs one invocation. `args` does not include the program name.
+pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
+  let help_target = @contracts.Command::parse_help(args) catch {
+    err => return parse_error_outcome(err)
   }
   match help_target {
     Some(TopLevel) =>
@@ -26,16 +33,7 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     None => ()
   }
   let (command, rest) = @contracts.Command::parse(args) catch {
-    UnknownCommand(words) =>
-      return {
-        lines: [
-          Stderr("mission-control: unknown command '\{words}'"),
-          Stderr(usage()),
-        ],
-        exit: ExitCode::usage(),
-      }
-    MissingVerb(noun) =>
-      return { lines: [Stderr(noun_usage(noun))], exit: ExitCode::usage(), }
+    err => return parse_error_outcome(err)
   }
   let request = @request.Request::parse(command, rest) catch {
     e => return usage_failure(command, e)

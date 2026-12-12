@@ -448,17 +448,22 @@ pub fn Command::parse_help(
         Err(err) => raise err
       }
     }
-    ["kb", "rules", token] if is_help_token(token) => Some(Group(KbRules))
-    ["kb", "profiles", token] if is_help_token(token) => Some(Group(KbProfiles))
-    ["kb", token] if is_help_token(token) => Some(Group(Kb))
-    ["config", token] if is_help_token(token) => Some(Group(Config))
-    ["project", token] if is_help_token(token) => Some(Group(Project))
-    ["workspace", token] if is_help_token(token) => Some(Group(Workspace))
-    ["run", token] if is_help_token(token) => Some(Group(Run))
-    ["product", token] if is_help_token(token) => Some(Group(Product))
-    ["dictionary", token] if is_help_token(token) => Some(Group(Dictionary))
-    ["agent", token] if is_help_token(token) => Some(Group(Agent))
-    _ => None
+    _ => {
+      guard args.length() >= 2 && is_help_token(args[args.length() - 1]) else {
+        return None
+      }
+      let prefix : Array[String] = []
+      for i in 0..<(args.length() - 1) {
+        prefix.push(args[i])
+      }
+      let groups : Array[Noun] = [..nouns, KbRules, KbProfiles]
+      for group in groups {
+        if prefix == group.path() {
+          return Some(Group(group))
+        }
+      }
+      None
+    }
   }
 }
 

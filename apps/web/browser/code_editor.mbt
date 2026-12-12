@@ -240,8 +240,14 @@ fn apply_config_editor_focused_line(
   scope : @app.ConfigFileScope,
 ) -> Unit {
   match model.focused_config_line() {
-    Some((target_scope, line_index, req_id)) if target_scope == scope &&
-      config_editor_host.synced_line_request != req_id => {
+    Some(target) if target.scope == scope &&
+      config_editor_host.synced_line_request != target.request_id => {
+      // Wait until the file entry for `scope` has actually loaded into the
+      // editor before jumping and marking the request applied (design NAV-2).
+      guard model.config_files is Ready(_) &&
+        model.config_file_entry(scope) is Some(_) else {
+        return
+      }
       let count = cm.line_count()
       if count > 0 {
         if config_editor_host.highlighted_line is Some(prev) {
@@ -253,12 +259,12 @@ fn apply_config_editor_focused_line(
             ),
           )
         }
-        let clamped = if line_index < 0 {
+        let clamped = if target.line < 0 {
           0
-        } else if line_index >= count {
+        } else if target.line >= count {
           count - 1
         } else {
-          line_index
+          target.line
         }
         cm.set_cursor(@cm_core.Pos::new(clamped, 0))
         ignore(
@@ -268,7 +274,7 @@ fn apply_config_editor_focused_line(
             "mc-source-line-focused",
           ),
         )
-        config_editor_host.synced_line_request = req_id
+        config_editor_host.synced_line_request = target.request_id
         config_editor_host.highlighted_line = Some(clamped)
       }
     }
@@ -386,6 +392,10 @@ pub fn sync_config_editor(
       config_editor_host.syncing = true
       cm.set_value(desired_source)
       config_editor_host.syncing = false
+      // `set_value` resets the cursor and drops line classes; allow any
+      // pending `focused_config_line` to re-apply on the freshly loaded text.
+      config_editor_host.synced_line_request = -1
+      config_editor_host.highlighted_line = None
     }
   }
   apply_config_editor_focused_line(cm, model, scope)

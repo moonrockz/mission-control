@@ -333,7 +333,7 @@ async fn is_openspec_root(
   paths : KbPaths,
   folder : @core.FolderPath,
 ) -> Bool noraise {
-  guard folder.name() == "openspec" else { return false }
+  guard folder.name().to_lower() == "openspec" else { return false }
   let dir = paths.dir(folder) catch { _ => return false }
   let at = async fn(name : String) -> Entry? noraise {
     match store_child(dir, name) {

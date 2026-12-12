@@ -13,12 +13,18 @@ rule packs. It writes findings as text or as JSONL.
 
 | Command | What it reports |
 | --- | --- |
-| `mission-control kb validate` | every bundle at or below the working directory |
+| `mission-control kb validate` | every OKF bundle at or below the working directory, plus an `openspec/` tree at, directly under, or enclosing the target |
 | `mission-control kb validate docs/design` | every document at or below `docs/design` |
 | `mission-control kb validate docs/design/decisions/0001.md` | one document |
 | `mission-control kb validate docs --select type=Decision --select tag=api` | the documents that match every filter |
 | `mission-control kb validate 0001.md --related` | the document and the documents linked to it or from it |
 | `mission-control kb validate 0001.md --related=2 --direction in` | the documents that link to it, two steps away |
+
+When a target is at, directly above, or inside an `openspec/` directory that
+contains `specs/`, `changes/`, or `config.yaml`, `kb validate` discovers the
+OpenSpec tree and turns on the built-in `openspec` profile automatically (no
+`--use openspec` needed). Run `mission-control kb help` or
+`mission-control help kb` to list the `kb` subcommands.
 
 Every rule reads the whole bundle and its link graph. The targets only choose
 which findings the command reports. So a check of one file still reports a

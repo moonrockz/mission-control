@@ -1602,6 +1602,16 @@ pub fn FocusTarget::not_equal(Self, Self) -> Bool
 pub fn FocusTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FocusedConfigLine {
+  scope : @app.ConfigFileScope
+  line : Int32
+  request_id : Int32
+}
+pub fn FocusedConfigLine::equal(Self, Self) -> Bool
+pub fn FocusedConfigLine::not_equal(Self, Self) -> Bool
+pub fn FocusedConfigLine::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct GateCheck {
   passed : Bool
   label : String
@@ -2078,7 +2088,7 @@ pub struct Model {
   config_editor_drafts : ReadOnlyArray[(@app.ConfigFileScope, String)]
   config_editor_version : Int32
   config_file_save : ConfigFileSaveState
-  focused_config_line : (@app.ConfigFileScope, Int32, Int32)?
+  focused_config_line : FocusedConfigLine?
   next_config_line_request : Int32
   settings : SettingsSurface
   history : NavHistory
@@ -2144,7 +2154,7 @@ pub fn Model::document_destinations(Self) -> DocumentDestinations
 pub fn Model::document_reading(Self, doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> @ui.DocumentReading
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
 pub fn Model::equal(Self, Self) -> Bool
-pub fn Model::focused_config_line(Self) -> (@app.ConfigFileScope, Int32, Int32)?
+pub fn Model::focused_config_line(Self) -> FocusedConfigLine?
 pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::has_matching_problem(Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
@@ -2740,6 +2750,15 @@ pub fn ParkedFolder::stored(Self) -> String
 pub fn ParkedFolder::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PendingRulesTarget {
+  key : RulePlanScopeKey
+  target : RulesTarget
+}
+pub fn PendingRulesTarget::equal(Self, Self) -> Bool
+pub fn PendingRulesTarget::not_equal(Self, Self) -> Bool
+pub fn PendingRulesTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Persona {
   Owner
   Reviewer
@@ -2824,7 +2843,7 @@ pub(all) enum ProblemDestination {
   KnowledgeDocument(doc_id~ : String)
   ProductItem(selection~ : ProductsSelection)
   ConfigEditorTarget(scope~ : @app.ConfigFileScope)
-  RulesView(policy_path~ : String?, rule_name~ : String?)
+  RulesView(target~ : RulesTarget?)
   WorkflowView
   NoDestination
 }
@@ -3461,7 +3480,7 @@ pub struct RulePlansState {
   filter : RuleFilter
   tab : RuleTab
   focused_list : RulesListFocus
-  pending_target : (String?, String?)?
+  pending_target : PendingRulesTarget?
 }
 pub fn RulePlansState::equal(Self, Self) -> Bool
 pub fn RulePlansState::invalidate_workspace(Self, @app.WorkspaceId) -> Self
@@ -3490,6 +3509,16 @@ pub(all) enum RulesListFocus {
 pub fn RulesListFocus::equal(Self, Self) -> Bool
 pub fn RulesListFocus::not_equal(Self, Self) -> Bool
 pub fn RulesListFocus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RulesTarget {
+  PolicyOnly(path~ : String)
+  RuleOnly(name~ : String)
+  PolicyAndRule(path~ : String, name~ : String)
+}
+pub fn RulesTarget::equal(Self, Self) -> Bool
+pub fn RulesTarget::not_equal(Self, Self) -> Bool
+pub fn RulesTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RunKey {

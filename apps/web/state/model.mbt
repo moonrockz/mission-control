@@ -339,6 +339,22 @@ pub extend ConfigFilesLoad with Eq::{equal, not_equal}
 pub extend ConfigFilesLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Pending zero-based line jump for the configuration code editor triggered
+/// from `Problems` navigation (design NAV-2).
+#derive(Eq, Debug)
+pub(all) struct FocusedConfigLine {
+  scope : @app.ConfigFileScope
+  line : Int32
+  request_id : Int32
+}
+
+///|
+pub extend FocusedConfigLine with Eq::{equal, not_equal}
+
+///|
+pub extend FocusedConfigLine with @debug.Debug::{to_repr}
+
+///|
 /// Inline save feedback state for the Settings Config Editor.
 #derive(Eq, Debug)
 pub(all) enum ConfigFileSaveState {
@@ -643,9 +659,9 @@ pub struct Model {
   config_editor_version : Int32
   /// Inline save feedback for Settings -> Config Editor.
   config_file_save : ConfigFileSaveState
-  /// Pending `(scope, zero_based_line, request_id)` line jump for the config
-  /// editor triggered from `Problems` navigation (design NAV-2).
-  focused_config_line : (@app.ConfigFileScope, Int32, Int32)?
+  /// Pending line jump for the config editor triggered from `Problems`
+  /// navigation (design NAV-2).
+  focused_config_line : FocusedConfigLine?
   /// Monotonic counter for `focused_config_line` requests.
   next_config_line_request : Int32
   /// Full-page Settings overlay state.
@@ -2797,7 +2813,8 @@ fn Model::ensure_sources(
     force~,
   )
   effects.append(comments_effects)
-  if after_comments.strip is Products {
+  if after_comments.strip is Products ||
+    after_comments.diagnostics.shows_problems() {
     let (after_products, products_effects) = after_comments.ensure_products(
       project_id,
       workspace_id,
@@ -2909,11 +2926,9 @@ pub fn Model::active_workspace_ref(self : Model) -> @app.WorkspaceRef? {
 }
 
 ///|
-/// Returns the pending `(scope, zero_based_line, request_id)` line jump for the
-/// configuration code editor, if any (design NAV-2).
-pub fn Model::focused_config_line(
-  self : Model,
-) -> (@app.ConfigFileScope, Int32, Int32)? {
+/// Returns the pending line jump for the configuration code editor, if any
+/// (design NAV-2).
+pub fn Model::focused_config_line(self : Model) -> FocusedConfigLine? {
   self.focused_config_line
 }
 
@@ -3031,6 +3046,8 @@ fn Model::reset_workspace_config_state(self : Model) -> Model {
     config_editor_drafts: ReadOnlyArray::from_array(kept),
     config_file_save: ConfigFileSaveIdle,
     config_editor_version: self.config_editor_version + 1,
+    focused_config_line: None,
+    rule_plans: { ..self.rule_plans, pending_target: None, },
     agents: self.agents.clear_workspace_scoped_composer(),
   }
 }
@@ -5524,8 +5541,8 @@ fn step_alone(
     DocumentTextRead(key, reply) => {
       let scorecards = model.scorecards.retry_text_settled(key)
       let effects : Array[Effect] = []
-      if model.scorecards.focused_source_line is Some((focused_key, line_index)) &&
-        focused_key == key &&
+      if model.open_comment_document() == Some(WorkspaceDocument(key)) &&
+        model.focused_source_line() is Some(line_index) &&
         (
           (model.perspective is Review && model.read_mode is Source) ||
           (model.perspective is Knowledge && model.kb_read_mode is KbSource)
@@ -5713,7 +5730,11 @@ fn step_alone(
       (
         {
           ..model,
-          rule_plans: { ..model.rule_plans, selected_rule: Some(selected), },
+          rule_plans: {
+            ..model.rule_plans,
+            selected_rule: Some(selected),
+            pending_target: None,
+          },
         },
         [],
       )
@@ -5725,6 +5746,7 @@ fn step_alone(
             ..model.rule_plans,
             selected_rule: Some(selected),
             focused_list: RuleListFocus,
+            pending_target: None,
           },
         },
         [Focus(RulesRuleOption(selected))],
@@ -5733,7 +5755,11 @@ fn step_alone(
       (
         {
           ..model,
-          rule_plans: { ..model.rule_plans, selected_gate: Some(name), },
+          rule_plans: {
+            ..model.rule_plans,
+            selected_gate: Some(name),
+            pending_target: None,
+          },
         },
         [],
       )
@@ -5745,6 +5771,7 @@ fn step_alone(
             ..model.rule_plans,
             selected_gate: Some(name),
             focused_list: RuleListFocus,
+            pending_target: None,
           },
         },
         [Focus(RulesGateOption(name))],

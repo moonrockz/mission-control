@@ -957,7 +957,7 @@ test "Rule plan problem" {
   let (view, _) = example_view()
   assert_eq(
     view.model.problem_destination(plan_problem()),
-    RulesView(policy_path=Some("mission-control.toml"), rule_name=None),
+    RulesView(target=Some(PolicyOnly(path="mission-control.toml"))),
   )
   view.send(ActionChosen(ToggleProblems(true)))
   view.send(ProblemActivated(key_of(plan_problem())))
@@ -974,8 +974,9 @@ test "Rule plan problem" {
   assert_eq(
     view.model.problem_destination(policy),
     RulesView(
-      policy_path=Some("rules/decisions.rego"),
-      rule_name=Some("policy-parse"),
+      target=Some(
+        PolicyAndRule(path="rules/decisions.rego", name="policy-parse"),
+      ),
     ),
   )
 }
@@ -2077,7 +2078,11 @@ test "NAV-2: configuration problem with line sets focused_config_line and clears
   view.send(ProblemActivated(key_of(on_line)))
   assert_eq(view.model.main_surface, ConfigEditorSurface(Project))
   match view.model.focused_config_line() {
-    Some((Project, 6, req_id)) => assert_true(req_id >= 1)
+    Some(target) => {
+      assert_eq(target.scope, Project)
+      assert_eq(target.line, 6)
+      assert_true(target.request_id >= 1)
+    }
     other =>
       fail(
         "expected focused_config_line on line 6, got \{@debug.to_string(other)}",
@@ -2102,8 +2107,21 @@ test "NAV-1: DocumentTextRead replays ScrollToSourceLine when source text arrive
     text: "line1\nline2\n",
     fingerprint: "fp-spec",
   }
+  // Text arriving for a different document must not trigger a scroll replay.
+  let other_key : CommentDocKey = {
+    workspace: ws,
+    path: "openspec/changes/add-status/proposal.md",
+  }
+  view.send(DocumentTextRead(other_key, doc_text))
+  assert_false(view.take_page().contains(ScrollToSourceLine(13)))
+  // Text arriving for the open document in Source mode replays the scroll.
   view.send(DocumentTextRead(key, doc_text))
   assert_true(view.take_page().contains(ScrollToSourceLine(13)))
+  // Switching out of Source mode suppresses replay on subsequent text loads.
+  view.send(ReadModeChosen(Structured))
+  view.take_page() |> ignore
+  view.send(DocumentTextRead(key, doc_text))
+  assert_false(view.take_page().contains(ScrollToSourceLine(13)))
 }
 
 ///|
@@ -2243,11 +2261,14 @@ test "NAV-3: activating a RulePlan or PolicyFile problem selects matching policy
   assert_eq(view.model.knowledge_view, Rules)
   assert_eq(
     view.model.rule_plans.pending_target,
-    Some((Some(policy_path), Some("decision-needs-owner"))),
+    Some({
+      key: { workspace: ws, scope: PolicyRoot, },
+      target: PolicyAndRule(path=policy_path, name="decision-needs-owner"),
+    }),
   )
   let p_dec : @app.WirePolicy = {
     key: "root:rules/decisions.yaml",
-    name: "rules/decisions.yaml",
+    name: "./rules/decisions.yaml",
     kind: RulePack,
     layer: PolicyRoot,
     declared_rule_count: 1,
@@ -2263,7 +2284,13 @@ test "NAV-3: activating a RulePlan or PolicyFile problem selects matching policy
     name="decision-needs-owner",
     policy="root:rules/decisions.yaml",
   )
-  let plan = sample_plan(scope=PolicyRoot, policies=[p_dec], rules=[r_owner])
+  let r_pack_invalid = sample_rule(
+    name="rule-pack-invalid",
+    policy="root:conformance",
+  )
+  let plan = sample_plan(scope=PolicyRoot, policies=[p_dec], rules=[
+    r_owner, r_pack_invalid,
+  ])
   let gen = view.model.rule_plans.generation_of({
     workspace: ws,
     scope: PolicyRoot,
@@ -2276,4 +2303,89 @@ test "NAV-3: activating a RulePlan or PolicyFile problem selects matching policy
   )
   assert_eq(view.model.rule_plans.selected_rule, Some(sel_of_rule(r_owner)))
   assert_eq(view.model.rule_plans.filter, AnyRule)
+
+  // A parse diagnostic (`rule-pack-invalid`) is not a planned rule, so it must
+  // preserve the matched policy selection rather than resetting to AllRules.
+  let broken_prob = problem(
+    Error,
+    Rule(rule="rule-pack-invalid"),
+    PolicyFile(path=policy_path),
+    "Invalid YAML.",
+  )
+  view.send(ProblemActivated(key_of(broken_prob)))
+  assert_eq(
+    view.model.rule_plans.policy,
+    Policy(try! PolicyKey("root:rules/decisions.yaml")),
+  )
+}
+
+///|
+test "NAV-3: pending Rules target clears on refused reply, manual policy choice, non-Rules activation, and workspace change" {
+  // 1. Refused reply clears pending_target so a later load does not hijack selection.
+  let (v1, ws1) = example_view()
+  v1.send(ActionChosen(ToggleProblems(true)))
+  v1.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v1.model.rule_plans.pending_target is Some(_))
+  let gen1 = v1.model.rule_plans.generation_of({
+    workspace: ws1,
+    scope: PolicyRoot,
+  })
+  v1.send(RulePlanFailed(ws1, PolicyRoot, gen1, "denied"))
+  assert_eq(v1.model.rule_plans.pending_target, None)
+
+  // 2. Manual policy choice clears pending_target before reply arrives.
+  let (v2, _) = example_view()
+  v2.send(ActionChosen(ToggleProblems(true)))
+  v2.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v2.model.rule_plans.pending_target is Some(_))
+  v2.send(RulesPolicyChosen(AllRules))
+  assert_eq(v2.model.rule_plans.pending_target, None)
+
+  // 3. Activating a non-Rules problem clears pending_target.
+  let (v3, _) = example_view()
+  v3.send(ActionChosen(ToggleProblems(true)))
+  v3.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v3.model.rule_plans.pending_target is Some(_))
+  v3.send(ProblemActivated(key_of(ears_problem())))
+  assert_eq(v3.model.rule_plans.pending_target, None)
+
+  // 4. Switching project/workspace clears pending_target from the previous workspace.
+  let (v4, _) = example_view()
+  v4.send(ActionChosen(ToggleProblems(true)))
+  v4.send(ProblemActivated(key_of(plan_problem())))
+  assert_true(v4.model.rule_plans.pending_target is Some(_))
+  v4.send(HashChanged(ProjectRoute(id(2))))
+  assert_eq(v4.model.rule_plans.pending_target, None)
+}
+
+///|
+test "NAV-1: persisted open Problems drawer loads products on workspace load" {
+  let model = Model::Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Stable),
+    primary_sidebar=Shown,
+    window=Wide,
+    bottom_panel=BottomPanelPrefs(
+      open=true,
+      tab=Problems,
+      height=DiagnosticsHeight::default(),
+    ),
+  )
+  let view : TestView = { app: { calls: [], }, model, page: [], }
+  let p1 = project(1, "/code/research")
+  let w1 = sample_workspace(1, "main", "/code/research", branch="main")
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  view.reply("list_projects", [p1])
+  view.reply("get_ui_config", default_ui_config())
+  view.reply("list_profiles", profiles())
+  assert_true(view.model.diagnostics.shows_problems())
+  view.send(HashChanged(ProjectRoute(p1.id)))
+  view.reply("open_project", p1)
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+  )
+  assert_eq(view.model.products_load(w1.id), Loading)
+  assert_true(view.waiting().contains("app:list_products"))
 }

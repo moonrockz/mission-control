@@ -999,8 +999,8 @@ pub(all) enum ProblemDestination {
   ProductItem(selection~ : ProductsSelection)
   /// A resolved scope in the main-canvas configuration code editor.
   ConfigEditorTarget(scope~ : @app.ConfigFileScope)
-  /// The `Rules` view of Knowledge, with an optional matching policy and rule.
-  RulesView(policy_path~ : String?, rule_name~ : String?)
+  /// The `Rules` view of Knowledge, with an optional matching policy/rule target.
+  RulesView(target~ : RulesTarget?)
   /// The Plan view that shows the effective workflow (`StateMachine`).
   WorkflowView
   /// The problem opens nothing: its row is text with no control.
@@ -1271,18 +1271,18 @@ pub fn Model::problem_destination_among(
     return WorkflowView
   }
   if problem.source is RulePlan && self.has_perspectives() {
-    let policy_path : String? = match problem.subject {
-      PolicyFile(path~) | Configuration(path~) => Some(path)
+    let target : RulesTarget? = match problem.subject {
+      PolicyFile(path~) | Configuration(path~) => Some(PolicyOnly(path~))
       _ => None
     }
-    return RulesView(policy_path~, rule_name=None)
+    return RulesView(target~)
   }
   if problem.subject is PolicyFile(path~) && self.has_perspectives() {
-    let rule_name : String? = match problem.source {
-      Rule(rule~) => Some(rule)
-      _ => None
+    let target : RulesTarget = match problem.source {
+      Rule(rule~) => PolicyAndRule(path~, name=rule)
+      _ => PolicyOnly(path~)
     }
-    return RulesView(policy_path=Some(path), rule_name~)
+    return RulesView(target=Some(target))
   }
   if config_scope_for_subject(problem.subject) is Some(scope) &&
     self.config_scope_matches_subject(scope, problem.subject) {
@@ -1390,58 +1390,70 @@ fn Model::open_config_editor_for_problem(
       (
         {
           ..opened,
-          focused_config_line: Some((scope, line_index, req_id)),
+          focused_config_line: Some({
+            scope,
+            line: line_index,
+            request_id: req_id,
+          }),
           next_config_line_request: req_id,
+          rule_plans: { ..opened.rule_plans, pending_target: None, },
         },
         effects,
       )
-    }
-    None => ({ ..opened, focused_config_line: None, }, effects)
-  }
-}
-
-///|
-/// Opens `Knowledge -> Rules` and selects the matching policy and/or rule
-/// immediately when the rule plan is ready, or stores `pending_target` until
-/// `RulePlanRead` arrives (design NAV-3).
-fn Model::open_rules_view_for_problem(
-  self : Model,
-  policy_path~ : String?,
-  rule_name~ : String?,
-) -> (Model, Array[Effect]) {
-  let (opened, effects) = self.do_action(SetKnowledgeView(Rules))
-  let has_target = policy_path is Some(_) || rule_name is Some(_)
-  guard has_target else { return (opened, effects) }
-  let active_plan : @app.WorkspaceRulePlan? = match
-    opened.active_workspace_ref() {
-    Some(ws_ref) =>
-      match
-        opened.rule_plans.load_of({
-          workspace: ws_ref.workspace,
-          scope: opened.rule_plans.scope,
-        }) {
-        Some(RulePlanReady(plan)) => Some(plan)
-        _ => None
-      }
-    None => None
-  }
-  match active_plan {
-    Some(plan) => {
-      let (rp, target_effects) = apply_rules_problem_target(
-        opened.rule_plans,
-        plan,
-        policy_path,
-        rule_name,
-      )
-      ({ ..opened, rule_plans: rp, }, [..effects, ..target_effects])
     }
     None =>
       (
         {
           ..opened,
+          focused_config_line: None,
+          rule_plans: { ..opened.rule_plans, pending_target: None, },
+        },
+        effects,
+      )
+  }
+}
+
+///|
+/// Opens `Knowledge -> Rules` and selects the matching policy and/or rule
+/// immediately when the rule plan is ready, or stores `pending_target` bound
+/// to the active `(workspace, scope)` until `RulePlanRead` arrives (design NAV-3).
+fn Model::open_rules_view_for_problem(
+  self : Model,
+  target~ : RulesTarget?,
+) -> (Model, Array[Effect]) {
+  let (opened, effects) = self.do_action(SetKnowledgeView(Rules))
+  guard target is Some(t) else {
+    return (
+      { ..opened, rule_plans: { ..opened.rule_plans, pending_target: None, }, },
+      effects,
+    )
+  }
+  guard opened.active_workspace_ref() is Some(ws_ref) else {
+    return (
+      { ..opened, rule_plans: { ..opened.rule_plans, pending_target: None, }, },
+      effects,
+    )
+  }
+  let key : RulePlanScopeKey = {
+    workspace: ws_ref.workspace,
+    scope: opened.rule_plans.scope,
+  }
+  match opened.rule_plans.load_of(key) {
+    Some(RulePlanReady(plan)) => {
+      let (rp, target_effects) = apply_rules_problem_target(
+        opened.rule_plans,
+        plan,
+        t,
+      )
+      ({ ..opened, rule_plans: rp, }, [..effects, ..target_effects])
+    }
+    _ =>
+      (
+        {
+          ..opened,
           rule_plans: {
             ..opened.rule_plans,
-            pending_target: Some((policy_path, rule_name)),
+            pending_target: Some({ key, target: t, }),
           },
         },
         effects,
@@ -1467,18 +1479,24 @@ fn Model::open_problem(
     SpecDocument(index~) => step_alone(self, LiveSpecOpened(index))
     KnowledgeDocument(doc_id~) => self.open_kb_document_from_elsewhere(doc_id)
     ProductItem(selection~) => self.open_product_for_problem(selection)
-    RulesView(policy_path~, rule_name~) =>
-      self.open_rules_view_for_problem(policy_path~, rule_name~)
+    RulesView(target~) => self.open_rules_view_for_problem(target~)
     WorkflowView => self.open_workflow_view()
     ConfigEditorTarget(..) | NoDestination => return (self, [])
   }
   // The destination is in the main area, also when a configuration editor
-  // was there.
+  // was there. Clear any stale pending Rules target when opening a non-Rules
+  // destination.
+  let next_rule_plans = if dest is RulesView(..) {
+    opened.rule_plans
+  } else {
+    { ..opened.rule_plans, pending_target: None, }
+  }
   let opened = {
     ..opened,
     main_surface: PerspectiveSurface,
     settings: Closed,
     focused_config_line: None,
+    rule_plans: next_rule_plans,
   }
   guard problem.line is Some(line) &&
     opened.open_comment_document() is Some(WorkspaceDocument(key)) else {
