@@ -693,8 +693,8 @@ pub struct Model {
   reviews_loads : ReadOnlyArray[(@app.ProjectId, ReviewsLoad)]
   /// Per-project monotonic sequence counters guarding out-of-order `list_workspace_reviews` replies.
   reviews_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
-  /// Currently selected review request ID in `Home / My reviews`.
-  selected_review_id : String?
+  /// Composite reference of the selected review request in `Home / My reviews`.
+  selected_review : ReviewRef?
   /// Currently selected review revision in `Home / My reviews`.
   selected_review_revision : String?
   /// Whether the Approval revision-comparison view is currently open in `Home / My reviews`.
@@ -705,8 +705,12 @@ pub struct Model {
   review_draft_note : String
   /// Current submission feedback state for the active review request.
   review_submit_state : ReviewSubmitState
-  /// Monotonic counter generating deterministic idempotency keys per review submission.
+  /// Pending or retryable review response operation carrying its retained idempotency key.
+  pending_review_submit : PendingReviewSubmit?
+  /// Monotonic counter generating per-session operation IDs for review submissions.
   review_submit_seq : Int32
+  /// Per-page-load unique client nonce supplied by the host (`crypto.randomUUID()`).
+  client_nonce : String
   /// Currently focused work item ID in Today, preserved across persona switches and round-trips.
   focused_work_id : String?
   /// Focused Today work item ID to return to when `< Back · <ID> in focus` is activated.
@@ -949,13 +953,15 @@ pub fn Model::Model(
     work_epochs: [],
     reviews_loads: [],
     reviews_epochs: [],
-    selected_review_id: None,
+    selected_review: None,
     selected_review_revision: None,
     approval_view_open: false,
     review_details_expanded: false,
     review_draft_note: "",
     review_submit_state: SubmitIdle,
+    pending_review_submit: None,
     review_submit_seq: 0,
+    client_nonce,
     focused_work_id: None,
     return_to_today_work: None,
     pending_today_nav: None,
@@ -2184,10 +2190,10 @@ pub(all) enum Msg {
   ReviewsListed(@app.ProjectId, Int32, @app.WorkspaceReviewsReport)
   /// Loading `list_workspace_reviews` failed for one project and sequence number.
   ReviewsFailed(@app.ProjectId, Int32, String)
-  /// User selected a review request `(request_id, revision)` in `Home / My reviews`.
-  ReviewSelected(String, String)
-  /// User opened the Approval revision-comparison view for `(request_id, revision)`.
-  ReviewComparisonOpened(String, String)
+  /// User selected a review request `(target, revision)` in `Home / My reviews`.
+  ReviewSelected(ReviewRef, String)
+  /// User opened the Approval revision-comparison view for `(target, revision)`.
+  ReviewComparisonOpened(ReviewRef, String)
   /// User clicked `< All reviews` to return to the `My reviews` list.
   ReviewComparisonClosed
   /// User toggled the expandable `Assignment details` disclosure.
@@ -2195,17 +2201,11 @@ pub(all) enum Msg {
   /// User typed in the review decision note textarea.
   ReviewDraftChanged(String)
   /// User submitted a response on the active review request.
-  ReviewResponseSubmitted(
-    @app.ProjectId,
-    @app.WorkspaceId,
-    String,
-    String,
-    @app.ReviewResponseKindDto,
-  )
-  /// Server returned a reply to `submit_review_response`.
-  ReviewResponseReplied(@app.ProjectId, @app.SubmitReviewResponseReply)
+  ReviewResponseSubmitted(ReviewRef, String, @app.ReviewResponseKindDto)
+  /// Server returned a correlated reply `(op_id, target, reply)` to `submit_review_response`.
+  ReviewResponseReplied(Int32, ReviewRef, @app.SubmitReviewResponseReply)
   /// Calling `submit_review_response` failed at the transport layer.
-  ReviewResponseFailed(String)
+  ReviewResponseFailed(Int32, ReviewRef, String)
   /// User clicked a linked Capability (`is_capability=true`) or Component card from a review.
   ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   /// Moves the Products mode tab via keyboard and focuses the target tab.
@@ -2645,8 +2645,9 @@ pub(all) enum ServerCall {
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   /// Reads routed review requests and notices for a workspace, guarded by a per-project sequence.
   ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
-  /// Submits a revision-bound, idempotent response to a routed review request.
-  SubmitReviewResponse(@app.SubmitReviewResponse)
+  /// Submits a revision-bound, idempotent response to a routed review request,
+  /// tagged with `(op_id, target)` for delayed-reply correlation.
+  SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)
@@ -2741,7 +2742,7 @@ pub(all) enum FocusTarget {
   /// A Home sub-view tab button (`Today` / `My reviews`).
   HomeSubTab(HomeView)
   /// A selectable review request card in `Home / My reviews`.
-  ReviewItem(String)
+  ReviewItem(ReviewRef)
   /// A Products browse mode tab button (`Catalog` / `Capabilities`).
   ProductsModeTab(ProductsMode)
 }
@@ -7855,13 +7856,15 @@ fn step_alone(
           project_id,
           ReviewsReady(seq, report),
         )
-        let next_rev = match updated.selected_review_id {
-          Some(sel_id) =>
-            match report.requests.iter().find_first(r => r.id == sel_id) {
+        let next_rev = match updated.selected_review {
+          Some(sel) if sel.project == project_id &&
+            sel.workspace == report.workspace =>
+            match
+              report.requests.iter().find_first(r => r.id == sel.request_id) {
               Some(req) => Some(req.revision)
               None => updated.selected_review_revision
             }
-          None => updated.selected_review_revision
+          _ => updated.selected_review_revision
         }
         ({ ..updated, selected_review_revision: next_rev, }, [])
       }
@@ -7875,12 +7878,12 @@ fn step_alone(
           [],
         )
       }
-    ReviewSelected(request_id, revision) => {
-      let same = model.selected_review_id == Some(request_id)
+    ReviewSelected(target, revision) => {
+      let same = model.selected_review == Some(target)
       (
         {
           ..model,
-          selected_review_id: Some(request_id),
+          selected_review: Some(target),
           selected_review_revision: Some(revision),
           review_draft_note: if same {
             model.review_draft_note
@@ -7892,6 +7895,11 @@ fn step_alone(
           } else {
             SubmitIdle
           },
+          pending_review_submit: if same {
+            model.pending_review_submit
+          } else {
+            None
+          },
           review_details_expanded: if same {
             model.review_details_expanded
           } else {
@@ -7901,13 +7909,13 @@ fn step_alone(
         [],
       )
     }
-    ReviewComparisonOpened(request_id, revision) => {
-      let same = model.selected_review_id == Some(request_id)
+    ReviewComparisonOpened(target, revision) => {
+      let same = model.selected_review == Some(target)
       (
         {
           ..model,
           home_view: MyReviews,
-          selected_review_id: Some(request_id),
+          selected_review: Some(target),
           selected_review_revision: Some(revision),
           approval_view_open: true,
           review_draft_note: if same {
@@ -7920,13 +7928,18 @@ fn step_alone(
           } else {
             SubmitIdle
           },
+          pending_review_submit: if same {
+            model.pending_review_submit
+          } else {
+            None
+          },
         },
         [],
       )
     }
     ReviewComparisonClosed => {
-      let focus_fx : Array[Effect] = match model.selected_review_id {
-        Some(id) => [Focus(ReviewItem(id))]
+      let focus_fx : Array[Effect] = match model.selected_review {
+        Some(target) => [Focus(ReviewItem(target))]
         None => []
       }
       ({ ..model, approval_view_open: false, }, focus_fx)
@@ -7936,96 +7949,221 @@ fn step_alone(
         { ..model, review_details_expanded: !model.review_details_expanded, },
         [],
       )
-    ReviewDraftChanged(text) => ({ ..model, review_draft_note: text, }, [])
-    ReviewResponseSubmitted(
-      project_id,
-      workspace_id,
-      request_id,
-      revision,
-      kind,
-    ) => {
-      let next_seq = model.review_submit_seq + 1
-      let key = "ui-rev-\{request_id}-\{revision}-\{next_seq}"
+    ReviewDraftChanged(text) =>
+      ({ ..model, review_draft_note: text, pending_review_submit: None, }, [])
+    ReviewResponseSubmitted(target, revision, kind) => {
+      // Reuse the exact same idempotency_key when retrying an identical failed
+      // operation so lost-reply retries never append duplicate history lines.
+      let (op_id, next_seq, key) = match model.pending_review_submit {
+        Some(prev) if prev.target == target &&
+          prev.expected_revision == revision &&
+          prev.kind == kind &&
+          prev.note == model.review_draft_note =>
+          (prev.op_id, model.review_submit_seq, prev.idempotency_key)
+        _ => {
+          let seq = model.review_submit_seq + 1
+          let nonce = if model.client_nonce.trim().is_empty() {
+            "session"
+          } else {
+            model.client_nonce.trim().to_owned()
+          }
+          (seq, seq, "ui-\{nonce}-\{seq}")
+        }
+      }
       let cmd : @app.SubmitReviewResponse = {
-        workspace: { project: project_id, workspace: workspace_id, },
-        request_id,
+        workspace: { project: target.project, workspace: target.workspace, },
+        request_id: target.request_id,
         expected_revision: revision,
         idempotency_key: key,
         response_kind: kind,
         note: model.review_draft_note,
       }
+      let pending : PendingReviewSubmit = {
+        op_id,
+        target,
+        expected_revision: revision,
+        kind,
+        note: model.review_draft_note,
+        idempotency_key: key,
+      }
       (
         {
           ..model,
+          selected_review: Some(target),
+          selected_review_revision: Some(revision),
           review_submit_seq: next_seq,
-          review_submit_state: Submitting(request_id, kind),
+          pending_review_submit: Some(pending),
+          review_submit_state: Submitting(target.request_id, kind),
         },
-        [Call(SubmitReviewResponse(cmd))],
+        [Call(SubmitReviewResponse(op_id, target, cmd))],
       )
     }
-    ReviewResponseReplied(project_id, reply) =>
+    ReviewResponseReplied(op_id, target, reply) => {
+      let is_active_op = match model.pending_review_submit {
+        Some(p) => p.op_id == op_id && p.target == target
+        None => false
+      }
+      let is_selected = model.selected_review == Some(target)
       match reply {
         Accepted(record~, report~) => {
-          let seq = model.reviews_epoch(project_id)
-          let updated = model.with_reviews_load(
-            project_id,
-            ReviewsReady(seq, report),
-          )
+          // Advance the project's reviews read epoch so an older in-flight
+          // `list_workspace_reviews` call cannot overwrite this newer report.
+          let next_epoch = model.reviews_epoch(target.project) + 1
+          let updated = model
+            .with_reviews_epoch(target.project, next_epoch)
+            .with_reviews_load(target.project, ReviewsReady(next_epoch, report))
           (
             {
               ..updated,
-              review_draft_note: "",
-              review_submit_state: Submitted(
-                record.response_kind.label(),
-                record.artifact_revision,
-              ),
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                updated.pending_review_submit
+              },
+              review_draft_note: if is_active_op && is_selected {
+                ""
+              } else {
+                updated.review_draft_note
+              },
+              review_submit_state: if is_active_op && is_selected {
+                Submitted(
+                  record.response_kind.label(),
+                  record.artifact_revision,
+                )
+              } else {
+                updated.review_submit_state
+              },
             },
             [],
           )
         }
         Duplicate(record~, report~) => {
-          let seq = model.reviews_epoch(project_id)
-          let updated = model.with_reviews_load(
-            project_id,
-            ReviewsReady(seq, report),
-          )
+          let next_epoch = model.reviews_epoch(target.project) + 1
+          let updated = model
+            .with_reviews_epoch(target.project, next_epoch)
+            .with_reviews_load(target.project, ReviewsReady(next_epoch, report))
           (
             {
               ..updated,
-              review_draft_note: "",
-              review_submit_state: Submitted(
-                record.response_kind.label() + " (already recorded)",
-                record.artifact_revision,
-              ),
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                updated.pending_review_submit
+              },
+              review_draft_note: if is_active_op && is_selected {
+                ""
+              } else {
+                updated.review_draft_note
+              },
+              review_submit_state: if is_active_op && is_selected {
+                Submitted(
+                  record.response_kind.label() + " (already recorded)",
+                  record.artifact_revision,
+                )
+              } else {
+                updated.review_submit_state
+              },
             },
             [],
           )
         }
         StaleRevision(expected~, received~, report~) => {
-          // Keep user's draft note intact, refresh to expected revision, and NEVER auto-submit!
-          let seq = model.reviews_epoch(project_id)
-          let updated = model.with_reviews_load(
-            project_id,
-            ReviewsReady(seq, report),
-          )
+          // Keep user's draft note intact, advance read epoch, refresh active
+          // revision ONLY if still selected/correlated, and NEVER auto-submit!
+          let next_epoch = model.reviews_epoch(target.project) + 1
+          let updated = model
+            .with_reviews_epoch(target.project, next_epoch)
+            .with_reviews_load(target.project, ReviewsReady(next_epoch, report))
           (
             {
               ..updated,
-              selected_review_revision: Some(expected),
-              review_submit_state: StaleRevisionNotice(expected~, received~),
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                updated.pending_review_submit
+              },
+              selected_review_revision: if is_active_op && is_selected {
+                Some(expected)
+              } else {
+                updated.selected_review_revision
+              },
+              review_submit_state: if is_active_op && is_selected {
+                StaleRevisionNotice(expected~, received~)
+              } else {
+                updated.review_submit_state
+              },
             },
             [],
           )
         }
         IdempotencyConflict(reason~, ..) =>
-          ({ ..model, review_submit_state: SubmitError(reason), }, [])
+          (
+            {
+              ..model,
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                model.pending_review_submit
+              },
+              review_submit_state: if is_active_op && is_selected {
+                SubmitError(reason)
+              } else {
+                model.review_submit_state
+              },
+            },
+            [],
+          )
         AuthorityDenied(reason~) =>
-          ({ ..model, review_submit_state: SubmitError(reason), }, [])
+          (
+            {
+              ..model,
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                model.pending_review_submit
+              },
+              review_submit_state: if is_active_op && is_selected {
+                SubmitError(reason)
+              } else {
+                model.review_submit_state
+              },
+            },
+            [],
+          )
         Unavailable(reason~) =>
-          ({ ..model, review_submit_state: SubmitError(reason), }, [])
+          (
+            {
+              ..model,
+              review_submit_state: if is_active_op && is_selected {
+                SubmitError(reason)
+              } else {
+                model.review_submit_state
+              },
+            },
+            [],
+          )
       }
-    ReviewResponseFailed(reason) =>
-      ({ ..model, review_submit_state: SubmitError(reason), }, [])
+    }
+    ReviewResponseFailed(op_id, target, reason) => {
+      // Retain `pending_review_submit` so an immediate retry sends the exact
+      // same idempotency_key after a lost reply!
+      let is_active_op = match model.pending_review_submit {
+        Some(p) => p.op_id == op_id && p.target == target
+        None => false
+      }
+      let is_selected = model.selected_review == Some(target)
+      (
+        {
+          ..model,
+          review_submit_state: if is_active_op && is_selected {
+            SubmitError(reason)
+          } else {
+            model.review_submit_state
+          },
+        },
+        [],
+      )
+    }
     ReviewOpenLinkedProduct(project_id, workspace_id, target_name, is_cap) => {
       let base = {
         ..model,

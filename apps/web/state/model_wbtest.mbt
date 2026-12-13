@@ -186,18 +186,18 @@ fn TestApp::record_call(
         },
         failure: msg => send(ReviewsFailed(ws_ref.project, seq, msg)),
       })
-    SubmitReviewResponse(req) =>
+    SubmitReviewResponse(op_id, target, req) =>
       self.calls.push({
         route: @app.wire_name("submit_review_response"),
         request: req.to_json().stringify(),
         success: raw => {
           decode_or_fail(
             raw,
-            v => send(ReviewResponseReplied(req.workspace.project, v)),
-            msg => send(ReviewResponseFailed(msg)),
+            v => send(ReviewResponseReplied(op_id, target, v)),
+            msg => send(ReviewResponseFailed(op_id, target, msg)),
           )
         },
-        failure: msg => send(ReviewResponseFailed(msg)),
+        failure: msg => send(ReviewResponseFailed(op_id, target, msg)),
       })
     PreviewProductDraft(seq, req) =>
       self.calls.push({

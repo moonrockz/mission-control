@@ -204,11 +204,12 @@ fn reviews_list_panel(
   facts : @state.HomeReviewsFacts,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let selected_id = facts.selected_request.map(e => e.request.id)
+  let selected_ref = facts.selected_request.map(e => e.ref_key())
   let request_cards : Array[@html.Html] = []
   for entry in facts.requests {
     let req = entry.request
-    let is_selected = selected_id == Some(req.id)
+    let entry_ref = entry.ref_key()
+    let is_selected = selected_ref == Some(entry_ref)
     let card_class = if is_selected {
       "mc-review-card mc-review-card-selected"
     } else {
@@ -228,14 +229,15 @@ fn reviews_list_panel(
     }
     request_cards.push(
       @html.button(
-        id=@state.review_item_dom_id(req.id),
+        id=@state.review_item_dom_id(entry_ref),
         type_="button",
         class=card_class,
         attrs=@html.Attrs::build()
           .aria_pressed(is_selected.to_string())
           .data_set("review-id", req.id)
+          .data_set("review-project", entry.project.id.to_string())
           .data_set("review-role", req.raci_role.label()),
-        on_click=emit(ReviewSelected(req.id, req.revision)),
+        on_click=emit(ReviewSelected(entry_ref, req.revision)),
         [
           @html.div(class="mc-review-card-top", meta_badges),
           @html.div(class="mc-review-card-title", req.artifact_title),
@@ -344,7 +346,7 @@ fn reviews_detail_panel(
     @rui.button(
       class="mc-review-primary-cta",
       attrs=@html.Attrs::build().data_set("open-review-comparison", req.id),
-      on_click=emit(ReviewComparisonOpened(req.id, req.revision)),
+      on_click=emit(ReviewComparisonOpened(entry.ref_key(), req.revision)),
       "Compare revisions ›",
     ),
   )
@@ -561,6 +563,7 @@ fn approval_comparison_view(
   }
   left_items.push(decision_history_section(req))
 
+  let entry_ref = entry.ref_key()
   let is_submitting = facts.submit_state is Submitting(_, _)
   let buttons_disabled = !req.can_respond || is_submitting
   let action_buttons : Array[@html.Html] = match req.raci_role {
@@ -571,13 +574,7 @@ fn approval_comparison_view(
           disabled=buttons_disabled,
           attrs=@html.Attrs::build().data_set("review-submit", "Approve"),
           on_click=emit(
-            ReviewResponseSubmitted(
-              entry.project.id,
-              entry.workspace_id,
-              req.id,
-              req.revision,
-              Approve,
-            ),
+            ReviewResponseSubmitted(entry_ref, req.revision, Approve),
           ),
           "Approve ✓",
         ),
@@ -589,13 +586,7 @@ fn approval_comparison_view(
             "review-submit", "ReturnForRevision",
           ),
           on_click=emit(
-            ReviewResponseSubmitted(
-              entry.project.id,
-              entry.workspace_id,
-              req.id,
-              req.revision,
-              ReturnForRevision,
-            ),
+            ReviewResponseSubmitted(entry_ref, req.revision, ReturnForRevision),
           ),
           "Return for revision",
         ),
@@ -607,13 +598,7 @@ fn approval_comparison_view(
           disabled=buttons_disabled,
           attrs=@html.Attrs::build().data_set("review-submit", "Approve"),
           on_click=emit(
-            ReviewResponseSubmitted(
-              entry.project.id,
-              entry.workspace_id,
-              req.id,
-              req.revision,
-              Approve,
-            ),
+            ReviewResponseSubmitted(entry_ref, req.revision, Approve),
           ),
           "Approve ✓",
         ),
@@ -623,13 +608,7 @@ fn approval_comparison_view(
           disabled=buttons_disabled,
           attrs=@html.Attrs::build().data_set("review-submit", "RequestChanges"),
           on_click=emit(
-            ReviewResponseSubmitted(
-              entry.project.id,
-              entry.workspace_id,
-              req.id,
-              req.revision,
-              RequestChanges,
-            ),
+            ReviewResponseSubmitted(entry_ref, req.revision, RequestChanges),
           ),
           "Request changes",
         ),
@@ -641,13 +620,7 @@ fn approval_comparison_view(
           disabled=buttons_disabled,
           attrs=@html.Attrs::build().data_set("review-submit", "Advise"),
           on_click=emit(
-            ReviewResponseSubmitted(
-              entry.project.id,
-              entry.workspace_id,
-              req.id,
-              req.revision,
-              Advise,
-            ),
+            ReviewResponseSubmitted(entry_ref, req.revision, Advise),
           ),
           "Send advice",
         ),

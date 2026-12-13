@@ -238,8 +238,18 @@ test "Home / My reviews separates RACI pending requests from Informed recent not
 }
 
 ///|
+fn review_ref_of(
+  project : @app.ProjectId,
+  workspace : @app.WorkspaceId,
+  request_id : String,
+) -> ReviewRef {
+  { project, workspace, request_id, }
+}
+
+///|
 test "switching HomePersona preserves review selection, approval mode, draft note, and permissions" {
   let (view, ws) = home_reviews_view()
+  let target = review_ref_of(id(1), ws.id, "rev-adr")
   let r1 = sample_review_request(
     id="rev-adr",
     artifact_id="ADR-08",
@@ -250,14 +260,14 @@ test "switching HomePersona preserves review selection, approval mode, draft not
   let report = sample_reviews_report(ws.id, requests=[r1])
   view.send(ReviewsListed(id(1), 1, report))
   view.send(ActionChosen(SetHomeView(MyReviews)))
-  view.send(ReviewSelected("rev-adr", "v4"))
-  view.send(ReviewComparisonOpened("rev-adr", "v4"))
+  view.send(ReviewSelected(target, "v4"))
+  view.send(ReviewComparisonOpened(target, "v4"))
   view.send(ReviewDraftChanged("Need rollback metric before approval."))
 
   for persona in HomePersona::all() {
     view.send(ActionChosen(SetHomePersona(persona)))
     assert_eq(view.model.home_view, HomeView::MyReviews)
-    assert_eq(view.model.selected_review_id, Some("rev-adr"))
+    assert_eq(view.model.selected_review, Some(target))
     assert_eq(view.model.selected_review_revision, Some("v4"))
     assert_true(view.model.approval_view_open)
     assert_eq(
@@ -271,6 +281,7 @@ test "switching HomePersona preserves review selection, approval mode, draft not
 ///|
 test "sub-tab keyboard navigation and Approval return restore focus predictably" {
   let (view, ws) = home_reviews_view()
+  let target = review_ref_of(id(1), ws.id, "rev-adr")
   let r1 = sample_review_request(
     id="rev-adr",
     artifact_id="ADR-08",
@@ -291,20 +302,19 @@ test "sub-tab keyboard navigation and Approval return restore focus predictably"
 
   view.send(ReviewDetailsToggled)
   assert_true(view.model.review_details_expanded)
-  view.send(ReviewComparisonOpened("rev-adr", "v4"))
+  view.send(ReviewComparisonOpened(target, "v4"))
   assert_true(view.model.approval_view_open)
 
   let _ = view.take_page()
   view.send(ReviewComparisonClosed)
   assert_false(view.model.approval_view_open)
-  assert_true(
-    view.take_page().iter().any(p => p == Focus(ReviewItem("rev-adr"))),
-  )
+  assert_true(view.take_page().iter().any(p => p == Focus(ReviewItem(target))))
 }
 
 ///|
 test "StaleRevision preserves draft note, refreshes revision, and never auto-submits" {
   let (view, ws) = home_reviews_view()
+  let target = review_ref_of(id(1), ws.id, "rev-adr")
   let v3 = sample_review_request(
     id="rev-adr",
     artifact_id="ADR-08",
@@ -323,11 +333,12 @@ test "StaleRevision preserves draft note, refreshes revision, and never auto-sub
     ReviewsListed(id(1), 1, sample_reviews_report(ws.id, requests=[v3])),
   )
   view.send(ActionChosen(SetHomeView(MyReviews)))
-  view.send(ReviewSelected("rev-adr", "v3"))
-  view.send(ReviewComparisonOpened("rev-adr", "v3"))
+  view.send(ReviewSelected(target, "v3"))
+  view.send(ReviewComparisonOpened(target, "v3"))
   view.send(ReviewDraftChanged("Approve once rollback test is cited."))
 
-  view.send(ReviewResponseSubmitted(id(1), ws.id, "rev-adr", "v3", Approve))
+  view.send(ReviewResponseSubmitted(target, "v3", Approve))
+  let op_id = view.model.review_submit_seq
   let call = view.take("submit_review_response")
   assert_true(call.request.contains("\"expected_revision\":\"v3\""))
   assert_true(call.request.contains("Approve once rollback test is cited."))
@@ -335,7 +346,8 @@ test "StaleRevision preserves draft note, refreshes revision, and never auto-sub
   let refreshed = sample_reviews_report(ws.id, requests=[v4])
   view.send(
     ReviewResponseReplied(
-      id(1),
+      op_id,
+      target,
       StaleRevision(expected="v4", received="v3", report=refreshed),
     ),
   )
@@ -358,8 +370,9 @@ test "StaleRevision preserves draft note, refreshes revision, and never auto-sub
 }
 
 ///|
-test "Accepted response clears draft note and updates report in place" {
+test "Accepted response clears draft note, updates report, and bumps read epoch to block stale list replies" {
   let (view, ws) = home_reviews_view()
+  let target = review_ref_of(id(1), ws.id, "rev-adr")
   let r1 = sample_review_request(
     id="rev-adr",
     artifact_id="ADR-08",
@@ -371,9 +384,14 @@ test "Accepted response clears draft note and updates report in place" {
     ReviewsListed(id(1), 1, sample_reviews_report(ws.id, requests=[r1])),
   )
   view.send(ActionChosen(SetHomeView(MyReviews)))
-  view.send(ReviewSelected("rev-adr", "v4"))
+  view.send(ReviewSelected(target, "v4"))
   view.send(ReviewDraftChanged("Looks solid."))
-  view.send(ReviewResponseSubmitted(id(1), ws.id, "rev-adr", "v4", Approve))
+  // Start an in-flight list refresh on epoch 2 BEFORE submission completes.
+  view.send(HomeRefreshDue)
+  assert_eq(view.model.reviews_epoch(id(1)), 2)
+
+  view.send(ReviewResponseSubmitted(target, "v4", Approve))
+  let op_id = view.model.review_submit_seq
   let _ = view.take("submit_review_response")
 
   let decision : @app.ReviewDecisionRecord = {
@@ -400,10 +418,167 @@ test "Accepted response clears draft note and updates report in place" {
     { ..r1, decisions: [decision], },
   ])
   view.send(
-    ReviewResponseReplied(id(1), Accepted(record=decision, report=updated)),
+    ReviewResponseReplied(
+      op_id,
+      target,
+      Accepted(record=decision, report=updated),
+    ),
   )
 
   assert_eq(view.model.review_draft_note, "")
   assert_true(view.model.review_submit_state is Submitted("Approve", "v4"))
   assert_eq(view.model.home_reviews().requests[0].request.decisions.length(), 1)
+  // Epoch advanced past 2 so late epoch-2 list reply CANNOT clobber accepted report!
+  assert_eq(view.model.reviews_epoch(id(1)), 3)
+  view.send(
+    ReviewsListed(id(1), 2, sample_reviews_report(ws.id, requests=[r1])),
+  )
+  assert_eq(view.model.home_reviews().requests[0].request.decisions.length(), 1)
+}
+
+///|
+test "P1-5: two projects with identical request_id keep independent selection, submission workspace, and DOM focus ids" {
+  let view = TestView(strip=Home)
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  let p1 = registered_project(1, "/code/alpha")
+  let p2 = registered_project(2, "/code/beta")
+  view.send(ProjectsListed([p1, p2]))
+  let ws1 = sample_workspace(1, "alpha-main", "/code/alpha", branch="main")
+  let ws2 = sample_workspace(2, "beta-main", "/code/beta", branch="main")
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(@app.WorkspaceSet([ws1], default_id=ws1.id)),
+    ),
+  )
+  view.send(
+    WorkspacesListed(
+      id(2),
+      Populated(@app.WorkspaceSet([ws2], default_id=ws2.id)),
+    ),
+  )
+  let r1 = sample_review_request(
+    id="req-adr-08",
+    artifact_id="ADR-08",
+    artifact_title="Alpha ADR-08",
+    raci_role=Accountable,
+    revision="v2",
+  )
+  let r2 = sample_review_request(
+    id="req-adr-08",
+    artifact_id="ADR-08",
+    artifact_title="Beta ADR-08",
+    raci_role=Accountable,
+    revision="v5",
+  )
+  view.send(
+    ReviewsListed(id(1), 1, sample_reviews_report(ws1.id, requests=[r1])),
+  )
+  view.send(
+    ReviewsListed(id(2), 1, sample_reviews_report(ws2.id, requests=[r2])),
+  )
+  view.send(ActionChosen(SetHomeView(MyReviews)))
+
+  let ref1 = review_ref_of(id(1), ws1.id, "req-adr-08")
+  let ref2 = review_ref_of(id(2), ws2.id, "req-adr-08")
+  assert_not_eq(review_item_dom_id(ref1), review_item_dom_id(ref2))
+
+  // Select project 2's req-adr-08 -> selected_request resolves to Beta, NOT Alpha!
+  view.send(ReviewSelected(ref2, "v5"))
+  view.send(ReviewComparisonOpened(ref2, "v5"))
+  let facts = view.model.home_reviews()
+  guard facts.selected_request is Some(sel) else { fail("expected selection") }
+  assert_eq(sel.project.id, id(2))
+  assert_eq(sel.request.artifact_title, "Beta ADR-08")
+
+  // Submission targets project 2's workspace!
+  view.send(ReviewResponseSubmitted(ref2, "v5", Approve))
+  let call = view.take("submit_review_response")
+  assert_true(call.request.contains(ws2.id.to_string()))
+  assert_false(call.request.contains(ws1.id.to_string()))
+
+  // Closing restores focus to project 2's unique DOM id!
+  let _ = view.take_page()
+  view.send(ReviewComparisonClosed)
+  assert_true(view.take_page().iter().any(p => p == Focus(ReviewItem(ref2))))
+}
+
+///|
+test "P1-6 & P2-2: lost-reply retry retains exact idempotency_key, independent sessions differ, and delayed reply for A never clears B's draft" {
+  // 1. Independent sessions with different client_nonce values produce distinct keys.
+  let m_a = Model(
+    surface=Browser,
+    instance=@app.InstanceName::dev(),
+    primary_sidebar=Shown,
+    window=Wide,
+    client_nonce="session-alpha",
+  )
+  let m_b = Model(
+    surface=Browser,
+    instance=@app.InstanceName::dev(),
+    primary_sidebar=Shown,
+    window=Wide,
+    client_nonce="session-beta",
+  )
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ref_a = review_ref_of(id(1), ws_id, "rev-a")
+  let ref_b = review_ref_of(id(1), ws_id, "rev-b")
+  let (_, fx_a) = step(m_a, ReviewResponseSubmitted(ref_a, "v4", Approve))
+  let (_, fx_b) = step(m_b, ReviewResponseSubmitted(ref_a, "v4", Approve))
+  guard fx_a[0] is Call(SubmitReviewResponse(_, _, cmd_a)) else {
+    fail("expected SubmitReviewResponse A")
+  }
+  guard fx_b[0] is Call(SubmitReviewResponse(_, _, cmd_b)) else {
+    fail("expected SubmitReviewResponse B")
+  }
+  assert_not_eq(cmd_a.idempotency_key, cmd_b.idempotency_key)
+
+  // 2. Retrying after ReviewResponseFailed reuses the EXACT SAME idempotency_key!
+  let (m1, fx1) = step(m_a, ReviewDraftChanged("Exact retry note"))
+  let _ = fx1
+  let (m2, fx2) = step(m1, ReviewResponseSubmitted(ref_a, "v4", Approve))
+  guard fx2[0] is Call(SubmitReviewResponse(op1, _, cmd1)) else {
+    fail("expected first submit")
+  }
+  let (m3, _) = step(m2, ReviewResponseFailed(op1, ref_a, "network timeout"))
+  assert_true(m3.review_submit_state is SubmitError("network timeout"))
+  let (m4, fx4) = step(m3, ReviewResponseSubmitted(ref_a, "v4", Approve))
+  guard fx4[0] is Call(SubmitReviewResponse(op2, _, cmd2)) else {
+    fail("expected retry submit")
+  }
+  assert_eq(op2, op1)
+  assert_eq(cmd2.idempotency_key, cmd1.idempotency_key)
+
+  // 3. Delayed Accepted reply for A after switching to B NEVER clears B's draft!
+  let (m5, _) = step(m4, ReviewSelected(ref_b, "v9"))
+  let (m6, _) = step(m5, ReviewDraftChanged("Draft belonging to B"))
+  let dec_a : @app.ReviewDecisionRecord = {
+    idempotency_key: cmd1.idempotency_key,
+    request_id: "rev-a",
+    artifact_revision: "v4",
+    policy_version: "pol-v1",
+    actual_actor: "ada",
+    actor_display_name: "Ada",
+    actor_authority_kind: Configured,
+    represented_principal: "ada",
+    delegation_id: None,
+    selection_reason: "Role",
+    authority_basis: "Role",
+    response_kind: Approve,
+    independence_status: Verified,
+    independence_summary: "Verified",
+    note: "Exact retry note",
+    recorded_at_ms: 1_700_000_000_000L,
+    is_historical: false,
+    trusted_writer_source: "history-log",
+  }
+  let rep = sample_reviews_report(ws_id, requests=[])
+  let (m7, _) = step(
+    m6,
+    ReviewResponseReplied(op1, ref_a, Accepted(record=dec_a, report=rep)),
+  )
+  assert_eq(m7.selected_review, Some(ref_b))
+  assert_eq(m7.selected_review_revision, Some("v9"))
+  assert_eq(m7.review_draft_note, "Draft belonging to B")
 }

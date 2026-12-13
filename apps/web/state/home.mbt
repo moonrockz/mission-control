@@ -941,12 +941,57 @@ pub extend ReviewSubmitState with Eq::{equal, not_equal}
 pub extend ReviewSubmitState with @debug.Debug::{to_repr}
 
 ///|
+/// Composite identity uniquely identifying a review request across projects
+/// and workspaces in `Home / My reviews`.
+#derive(Eq, Debug)
+pub(all) struct ReviewRef {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  request_id : String
+}
+
+///|
+pub extend ReviewRef with Eq::{equal, not_equal}
+
+///|
+pub extend ReviewRef with @debug.Debug::{to_repr}
+
+///|
+/// Pending or retryable review response operation retaining its idempotency key
+/// across lost-reply retries and correlating delayed server replies.
+#derive(Eq, Debug)
+pub(all) struct PendingReviewSubmit {
+  op_id : Int32
+  target : ReviewRef
+  expected_revision : String
+  kind : @app.ReviewResponseKindDto
+  note : String
+  idempotency_key : String
+}
+
+///|
+pub extend PendingReviewSubmit with Eq::{equal, not_equal}
+
+///|
+pub extend PendingReviewSubmit with @debug.Debug::{to_repr}
+
+///|
 /// One routed review request paired with its owning project and workspace.
 #derive(Eq, Debug)
 pub(all) struct HomeReviewEntry {
   project : @app.Project
   workspace_id : @app.WorkspaceId
   request : @app.ReviewRequestSummary
+}
+
+///|
+/// Composite reference uniquely identifying this review entry.
+pub fn HomeReviewEntry::ref_key(self : HomeReviewEntry) -> ReviewRef {
+  {
+    project: self.project.id,
+    workspace: self.workspace_id,
+    request_id: self.request.id,
+  }
 }
 
 ///|
@@ -997,9 +1042,16 @@ pub extend HomeReviewsFacts with Eq::{equal, not_equal}
 pub extend HomeReviewsFacts with @debug.Debug::{to_repr}
 
 ///|
-/// Stable DOM element id for a selectable review row in `Home / My reviews`.
-pub fn review_item_dom_id(request_id : String) -> String {
-  "mc-review-item-" + sanitize_action_key(request_id)
+/// Stable DOM element id for a selectable review row in `Home / My reviews`,
+/// scoped by project, workspace, and request id so duplicate request IDs across
+/// projects never collide.
+pub fn review_item_dom_id(target : ReviewRef) -> String {
+  let key = target.project.to_string() +
+    "|" +
+    target.workspace.to_string() +
+    "|" +
+    target.request_id
+  "mc-review-item-" + sanitize_action_key(key)
 }
 
 ///|
@@ -1151,9 +1203,9 @@ pub fn Model::home_reviews(self : Model) -> HomeReviewsFacts {
     .iter()
     .filter(e => !e.request.participation.satisfied)
     .count()
-  let selected_request : HomeReviewEntry? = match self.selected_review_id {
-    Some(target_id) =>
-      match requests.iter().find_first(e => e.request.id == target_id) {
+  let selected_request : HomeReviewEntry? = match self.selected_review {
+    Some(target) =>
+      match requests.iter().find_first(e => e.ref_key() == target) {
         Some(found) => Some(found)
         None => if requests.is_empty() { None } else { Some(requests[0]) }
       }

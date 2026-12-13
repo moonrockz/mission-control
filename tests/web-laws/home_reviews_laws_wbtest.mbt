@@ -126,18 +126,28 @@ fn law_review_model() -> (@state.Model, @app.ProjectId, @app.WorkspaceId) {
     recent_notices: [],
     problems: [],
   }
+  let target : @state.ReviewRef = {
+    project: pid,
+    workspace: wid,
+    request_id: "rev-1",
+  }
   let seq = m3.reviews_epoch(pid)
   let (m4, _) = @state.step(m3, ReviewsListed(pid, seq, report))
   let (m5, _) = @state.step(m4, ActionChosen(SetHomeView(MyReviews)))
-  let (m6, _) = @state.step(m5, ReviewSelected("rev-1", "v3"))
-  let (m7, _) = @state.step(m6, ReviewComparisonOpened("rev-1", "v3"))
+  let (m6, _) = @state.step(m5, ReviewSelected(target, "v3"))
+  let (m7, _) = @state.step(m6, ReviewComparisonOpened(target, "v3"))
   (m7, pid, wid)
 }
 
 ///|
 test "law: switching HomePersona preserves My reviews selection, draft note, and permissions" {
   @expect.for_all((seed : ReviewLawSeed) => {
-    let (start, _, _) = law_review_model()
+    let (start, pid, wid) = law_review_model()
+    let target : @state.ReviewRef = {
+      project: pid,
+      workspace: wid,
+      request_id: "rev-1",
+    }
     let draft = "note-\{seed.s}"
     let (m0, _) = @state.step(start, ReviewDraftChanged(draft))
     let mut model = m0
@@ -154,7 +164,7 @@ test "law: switching HomePersona preserves My reviews selection, draft note, and
       )
       model = next
       assert_eq(model.home_view, @state.HomeView::MyReviews)
-      assert_eq(model.selected_review_id, Some("rev-1"))
+      assert_eq(model.selected_review, Some(target))
       assert_eq(model.selected_review_revision, Some("v3"))
       assert_true(model.approval_view_open)
       assert_eq(model.review_draft_note, draft)
@@ -167,10 +177,19 @@ test "law: switching HomePersona preserves My reviews selection, draft note, and
 test "law: StaleRevision preserves arbitrary draft notes and emits zero auto-submit effects" {
   @expect.for_all((seed : ReviewLawSeed) => {
     let (start, pid, wid) = law_review_model()
+    let target : @state.ReviewRef = {
+      project: pid,
+      workspace: wid,
+      request_id: "rev-1",
+    }
     let draft = "draft-\{seed.s}"
     let next_rev = "v\{(seed.s % 90UL + 4UL).to_string()}"
     let (m0, _) = @state.step(start, ReviewDraftChanged(draft))
-    let req = m0.home_reviews().requests[0].request
+    let (m_sub, _) = @state.step(
+      m0,
+      ReviewResponseSubmitted(target, "v3", Approve),
+    )
+    let req = m_sub.home_reviews().requests[0].request
     let updated_report : @app.WorkspaceReviewsReport = {
       workspace: wid,
       configured: true,
@@ -180,9 +199,10 @@ test "law: StaleRevision preserves arbitrary draft notes and emits zero auto-sub
       problems: [],
     }
     let (m1, effects) = @state.step(
-      m0,
+      m_sub,
       ReviewResponseReplied(
-        pid,
+        m_sub.review_submit_seq,
+        target,
         StaleRevision(expected=next_rev, received="v3", report=updated_report),
       ),
     )

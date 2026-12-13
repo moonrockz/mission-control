@@ -158,14 +158,14 @@ pub fn start_server_call(
           send(@state.ReviewsFailed(ws_ref.project, seq, failure_text(error)))
         },
       )
-    SubmitReviewResponse(req) =>
+    SubmitReviewResponse(op_id, target, req) =>
       client.invoke_with_callbacks(
         @app.submit_review_response,
         req,
-        reply => {
-          send(@state.ReviewResponseReplied(req.workspace.project, reply))
+        reply => send(@state.ReviewResponseReplied(op_id, target, reply)),
+        error => {
+          send(@state.ReviewResponseFailed(op_id, target, failure_text(error)))
         },
-        error => send(@state.ReviewResponseFailed(failure_text(error))),
       )
     PreviewProductDraft(seq, req) =>
       client.invoke_with_callbacks(

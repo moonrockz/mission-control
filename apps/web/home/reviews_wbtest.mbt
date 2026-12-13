@@ -193,15 +193,24 @@ test "Approval comparison view renders Previous vs Requested change, historical 
     revision="v4",
     decisions=[prior],
   )
+  let pid = project_of(1, "mission-control").id
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let rev_ref : @state.ReviewRef = {
+    project: pid,
+    workspace: ws_id,
+    request_id: "rev-adr",
+  }
   let mut model = reviews_model_with([adr])
-  let (m1, _) = @state.step(model, ReviewSelected("rev-adr", "v4"))
-  let (m2, _) = @state.step(m1, ReviewComparisonOpened("rev-adr", "v4"))
+  let (m1, _) = @state.step(model, ReviewSelected(rev_ref, "v4"))
+  let (m2, _) = @state.step(m1, ReviewComparisonOpened(rev_ref, "v4"))
   let (m3, _) = @state.step(
     m2,
     ReviewDraftChanged("Confirming tier-2 independence."),
   )
-  let pid = project_of(1, "mission-control").id
-  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let (m3b, _) = @state.step(
+    m3,
+    ReviewResponseSubmitted(rev_ref, "v3", Approve),
+  )
   let refreshed : @app.WorkspaceReviewsReport = {
     workspace: ws_id,
     configured: true,
@@ -211,9 +220,10 @@ test "Approval comparison view renders Previous vs Requested change, historical 
     problems: [],
   }
   let (m4, _) = @state.step(
-    m3,
+    m3b,
     ReviewResponseReplied(
-      pid,
+      m3b.review_submit_seq,
+      rev_ref,
       StaleRevision(expected="v4", received="v3", report=refreshed),
     ),
   )
