@@ -114,40 +114,17 @@ fn delivery_model() -> Model raise {
 }
 
 ///|
-test "scenario List column of Home: the views of Home and not the projects" {
-  let html = sidebar_html(home_model())
-  assert_true(html.contains("Today"))
-  assert_false(html.contains(">Projects<"))
-  assert_false(html.contains("/code/research"))
-  // Today is selected.
-  guard html.find("aria-current=\"page\"") is Some(current_at) else {
-    fail("Today must be the current view")
-  }
-  assert_true(current_at < html.find("Today").unwrap())
-}
-
-///|
-test "scenario Home views: Today and My reviews are both selectable" {
-  let html = sidebar_html(home_model())
-  let buttons = html.split("<button").map(part => part.to_owned()).to_array()
-  let my_reviews = buttons.filter(part => part.contains(">My reviews<"))
-  assert_eq(my_reviews.length(), 1)
-  assert_false(my_reviews[0].contains("aria-disabled"))
-  assert_false(my_reviews[0].contains("No view yet"))
-  assert_false(my_reviews[0].contains("aria-current"))
-  let today = buttons.filter(part => part.contains(">Today<"))
-  assert_true(today[0].contains("aria-current=\"page\""))
-  assert_false(today[0].contains("aria-disabled"))
-  let switched = apply_msgs(home_model(), [ActionChosen(SetHomeView(MyReviews))])
-  let switched_buttons = sidebar_html(switched)
-    .split("<button")
-    .map(part => part.to_owned())
-    .to_array()
-  let switched_reviews = switched_buttons.filter(part => {
-    part.contains(">My reviews<")
-  })
-  assert_eq(switched_reviews.length(), 1)
-  assert_true(switched_reviews[0].contains("aria-current=\"page\""))
+test "Home toolbar provides branding, Find and navigation without a sidebar control" {
+  let model = home_model()
+  let html = shell_top_bar(model, @cmd.Emit(_ => @cmd.none), mac=false).render_to_string()
+  assert_true(html.contains("Customize appearance and branding"))
+  assert_true(html.contains("Find…"))
+  assert_true(html.contains("Navigate Back"))
+  assert_false(html.contains("primary sidebar"))
+  let strip = strip_html(model)
+  assert_true(strip.contains("Stop Mission Control"))
+  assert_true(strip.contains("mc-account-item"))
+  assert_false(strip.contains("My reviews"))
 }
 
 ///|
@@ -330,7 +307,6 @@ test "Products list column shows projects with no open project and Landscape Gra
 ///|
 test "scenario Hide the primary sidebar: each list column keeps the control and the sheet" {
   let models = [
-    home_model(),
     delivery_model(),
     apply_msgs(connected_model(), [ActionChosen(SelectStripItem(Process))]),
     connected_model(),
@@ -354,7 +330,6 @@ test "scenario Hide the primary sidebar: each list column keeps the control and 
     assert_eq(hidden.primary_sidebar, Hidden)
     assert_eq(hidden.strip, model.strip)
   }
-  assert_eq(ListColumn::of_model(home_model()).sheet_label(), "Home")
   assert_eq(ListColumn::of_model(delivery_model()).sheet_label(), "Runs")
   assert_eq(ListColumn::of_model(connected_model()).sheet_label(), "Projects")
 }

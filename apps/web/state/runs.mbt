@@ -204,6 +204,7 @@ fn Model::sync_runs(
   msg : Msg,
 ) -> (Model, Array[Effect]) {
   let leave = self.strip != before.strip ||
+    (self.strip is Home && self.home_view != before.home_view) ||
     self.open_id() != before.open_id() ||
     self.connection != before.connection
   let changed = match msg {

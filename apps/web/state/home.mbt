@@ -19,7 +19,7 @@ pub extend HomeView with Eq::{equal, not_equal}
 pub extend HomeView with @debug.Debug::{to_repr}
 
 ///|
-/// The views of Home in the order of the list column.
+/// The views of Home in tab order.
 pub fn HomeView::all() -> ReadOnlyArray[HomeView] {
   [Today, MyReviews]
 }
@@ -107,7 +107,7 @@ pub fn HomePersona::question(self : HomePersona) -> String {
     EngineeringDirector => "Where are the delivery risks and policy gaps?"
     Architect => "Are our implementations consistent with our architecture?"
     EngineeringLead => "What is blocked or waiting on review right now?"
-    Engineer => "What is assigned to me and what can I reuse?"
+    Engineer => "What should I work on, and what can I reuse?"
   }
 }
 
@@ -158,22 +158,116 @@ pub fn WorkLoad::is_waiting(self : WorkLoad) -> Bool {
 }
 
 ///|
-/// Stable DOM ID for a connected work item button on Today (for focus return).
-pub fn today_work_item_dom_id(work_id : String) -> String {
-  let out = StringBuilder()
-  out.write_string("mc-today-work-")
-  for c in work_id {
-    if (c >= 'a' && c <= 'z') ||
-      (c >= 'A' && c <= 'Z') ||
-      (c >= '0' && c <= '9') ||
-      c == '-' ||
-      c == '_' {
-      out.write_char(c)
-    } else {
-      out.write_char('-')
+/// A resource retains its original workspace when reports are merged.
+#derive(Eq, Debug)
+pub struct WorkResource {
+  origin : @app.WorkspaceRef
+  kind : WorkResourceKind
+  path : String
+}
+
+///|
+pub extend WorkResource with Eq::{equal, not_equal}
+
+///|
+pub extend WorkResource with @debug.Debug::{to_repr}
+
+///|
+/// The order in which Today shows linked resources.
+#derive(Eq, Debug)
+pub(all) enum WorkResourceKind {
+  Product
+  Capability
+  Component
+  Document
+}
+
+///|
+pub extend WorkResourceKind with Eq::{equal, not_equal}
+
+///|
+pub extend WorkResourceKind with @debug.Debug::{to_repr}
+
+///|
+fn work_resources(
+  origin : @app.WorkspaceRef,
+  item : @app.WorkItem,
+) -> ReadOnlyArray[WorkResource] {
+  let result : Array[WorkResource] = []
+  if item.product_path is Some(path) {
+    result.push({ origin, kind: Product, path, })
+  }
+  if item.capability_path is Some(path) {
+    result.push({ origin, kind: Capability, path, })
+  }
+  if item.component_path is Some(path) {
+    result.push({ origin, kind: Component, path, })
+  }
+  for path in item.linked_documents {
+    result.push({ origin, kind: Document, path, })
+  }
+  ReadOnlyArray::from_array(result)
+}
+
+///|
+/// Resolve the title only in the catalog that owns the link.
+pub fn WorkResource::title(self : WorkResource, model : Model) -> String {
+  if model.products_load(self.origin.workspace) is Ready(Available(report)) {
+    match self.kind {
+      Product =>
+        for product in report.products {
+          if matches_catalog_path(self.path, product.document_path) {
+            return product.title
+          }
+        }
+      Capability =>
+        for cap in report.capabilities {
+          if matches_catalog_path(self.path, cap.document_path) {
+            return cap.title
+          }
+        }
+      Component => {
+        for comp in report.standalone_components {
+          if matches_catalog_path(self.path, comp.document_path) {
+            return comp.title
+          }
+        }
+        for product in report.products {
+          for comp in product.components {
+            if matches_catalog_path(self.path, comp.document_path) {
+              return comp.title
+            }
+          }
+        }
+      }
+      Document => ()
     }
   }
-  out.to_string()
+  let parts = self.path.split("/").map(p => p.to_owned()).to_array()
+  let file = parts.last().unwrap_or(self.path)
+  let stem = file.strip_suffix(".md").map(s => s.to_owned()).unwrap_or(file)
+  let label = if parts.length() > 1 &&
+    ["index", "product", "component", "capability"].contains(stem) {
+    parts[parts.length() - 2]
+  } else {
+    stem
+  }
+  if label.is_empty() {
+    self.path
+  } else {
+    label
+    .split("-")
+    .map(word => {
+      match word.to_owned() {
+        "api" | "prd" | "adr" => word.to_owned().to_upper()
+        name if !name.is_empty() && name[0] >= 'a' && name[0] <= 'z' =>
+          name[0:1].to_owned().to_upper() + name[1:].to_owned()
+        name => name
+      }
+    })
+    .collect()
+    .join(" ")
+  }
 }
 
 ///|
@@ -184,6 +278,7 @@ pub struct HomeWorkItem {
   project : @app.Project
   workspace : @app.WorkspaceId
   item : @app.WorkItem
+  resources : ReadOnlyArray[WorkResource]
 }
 
 ///|
@@ -376,6 +471,39 @@ pub extend ActionItem with Eq::{equal, not_equal}
 pub extend ActionItem with @debug.Debug::{to_repr}
 
 ///|
+/// Identity follows the same rule as work deduplication. A fresher report
+/// can change the workspace that supplies the title.
+#derive(Eq, Debug)
+pub(all) enum TodayKey {
+  Work(@app.WorkSourceKind, String)
+  Pull(@app.ProjectId, @app.PullRequestNumber)
+  Run(@app.ProjectId, RunKey)
+  Decision(@app.ProjectId, @app.LiveRunId, @app.ActionItemId)
+}
+
+///|
+pub extend TodayKey with Eq::{equal, not_equal}
+
+///|
+pub extend TodayKey with @debug.Debug::{to_repr}
+
+///|
+/// Identify the action across refreshes and changes of perspective.
+pub fn ActionItem::key(self : ActionItem) -> TodayKey {
+  match self {
+    ConnectedWork(hw) => Work(hw.item.source_kind, hw.item.external_id)
+    ReviewPullRequest(project, pr) => Pull(project.id, pr.number)
+    TriggerDecision(project, run, row) =>
+      match pending_request(row) {
+        Some(request) => Decision(project.id, row.run, request)
+        None => Run(project.id, RunKey::of_run(run))
+      }
+    ArchiveRun(project, run) | ReplanRun(project, run) =>
+      Run(project.id, RunKey::of_run(run))
+  }
+}
+
+///|
 /// An event of the panel `Recent`.
 #derive(Eq, Debug)
 pub(all) enum RecentEvent {
@@ -439,8 +567,8 @@ pub struct TodayFacts {
   work_configured : Bool
   /// Deduplicated connected personal work items across loaded projects.
   work_items : ReadOnlyArray[HomeWorkItem]
-  /// Currently focused work item in Today, preserved across persona switches.
-  focused_work : HomeWorkItem?
+  /// The selected action, or the first action when the selection is unavailable.
+  selected_action : ActionItem?
   /// Unavailable configured work sources `(project, source_label, reason)`.
   work_outages : ReadOnlyArray[(@app.Project, String, String)]
   /// Read-only actor notices `(project, reason)` when no verified actor exists.
@@ -652,7 +780,25 @@ fn merge_home_work_item(
       None => secondary.policy
     },
   }
-  { ..primary_entry, item: merged_item, }
+  let other = if b_fresher { existing } else { incoming }
+  let resources : Array[WorkResource] = []
+  for kind in [WorkResourceKind::Product, Capability, Component, Document] {
+    for source in [primary_entry, other] {
+      for link in source.resources {
+        if link.kind == kind &&
+          !resources
+          .iter()
+          .any(r => r.kind == kind && (kind != Document || r.path == link.path)) {
+          resources.push(link)
+        }
+      }
+    }
+  }
+  {
+    ..primary_entry,
+    item: merged_item,
+    resources: ReadOnlyArray::from_array(resources),
+  }
 }
 
 ///|
@@ -708,11 +854,48 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
 }
 
 ///|
+/// Commit the fallback when a successful refresh removes the selected item.
+/// Loading and failed requests can still carry the previous report.
+fn Model::reconcile_today_selection(self : Model, msg : Msg) -> Model {
+  guard self.today_selection is Some(key) else { self }
+  // A run refresh collects history, approvals and actions separately.
+  // Keep the selected request until the last report for that project arrives.
+  if key is Decision(project, _, _) &&
+    self.automation.pending
+    .iter()
+    .any(p => p.1 is Inspect(req) && req.project == project) {
+    return self
+  }
+  match (key, msg) {
+    (Decision(_, _, _), Automation(Reply(_, Entries(_)))) => ()
+    (_, ProjectsListed(_)) => ()
+    (_, WorkListed(id, seq, _)) if self.work_epoch(id) == seq => ()
+    (
+      Run(project, _)
+      | Pull(project, _)
+      | Decision(project, _, _),
+      TrackedListed(id, Available(_) | Empty)
+      | RunsListed(id, Available(_)),
+    ) if id == project => ()
+    _ => return self
+  }
+  {
+    ..self,
+    today_selection: self.today().selected_action.map(action => action.key()),
+  }
+}
+
+///|
 /// The facts of the Today view from the last reply of each project in the list.
 pub fn Model::today(self : Model) -> TodayFacts {
   let projects = self.projects
     .unwrap_or([])
-    .filter(p => self.discovery is None || self.discovery == Some(p.id))
+    .filter(p => {
+      match self.discovery {
+        Some(id) => p.id == id
+        None => self.today_project is None || self.today_project == Some(p.id)
+      }
+    })
   let runs : Array[HomeRun] = []
   let parked : Array[HomeParkedRun] = []
   let reviews : Array[ActionItem] = []
@@ -751,6 +934,10 @@ pub fn Model::today(self : Model) -> TodayFacts {
             let incoming : HomeWorkItem = {
               project,
               workspace: work_report.workspace,
+              resources: work_resources(
+                { project: project.id, workspace: work_report.workspace, },
+                item,
+              ),
               item,
             }
             let mut merged_into = false
@@ -855,10 +1042,10 @@ pub fn Model::today(self : Model) -> TodayFacts {
       )
     })
   }
-  let focused_work : HomeWorkItem? = match self.focused_work_id {
-    Some(target_id) =>
-      dedup_work.iter().find_first(hw => hw.item.id == target_id)
-    None => None
+  let selected_action = match
+    action_items.iter().find_first(a => Some(a.key()) == self.today_selection) {
+    Some(action) => Some(action)
+    None => action_items.get(0)
   }
   let recent : Array[RecentEvent] = [..merges]
   for item in runs {
@@ -879,7 +1066,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
     action_items: ReadOnlyArray::from_array(action_items),
     work_configured,
     work_items: ReadOnlyArray::from_array(dedup_work),
-    focused_work,
+    selected_action,
     work_outages: ReadOnlyArray::from_array(work_outages),
     work_read_only_notices: ReadOnlyArray::from_array(work_read_only_notices),
     work_actors: ReadOnlyArray::from_array(work_actors),
@@ -1113,6 +1300,7 @@ fn Model::ask_home_reviews(
   self : Model,
   ids : Array[@app.ProjectId],
   force~ : Bool = false,
+  supersede~ : Bool = false,
 ) -> (Model, Array[Effect]) {
   guard self.connection is Connected && self.home_visible() else { (self, []) }
   let mut next = self
@@ -1123,7 +1311,7 @@ fn Model::ask_home_reviews(
     }
     if next.home_work_workspace_ref(pid) is Some(ws_ref) {
       let current = next.reviews_load(pid)
-      if current is Some(ReviewsWaiting(_, _)) {
+      if !supersede && current is Some(ReviewsWaiting(_, _)) {
         continue
       }
       if !force &&
@@ -1145,11 +1333,79 @@ fn Model::ask_home_reviews(
 }
 
 ///|
-/// Total count of pending (unsatisfied) review requests across all loaded
-/// projects, displayed on the `My reviews` tab and sidebar badge when > 0.
+/// Scope belongs to both tabs. Repository discovery only overrides Today.
+fn Model::home_projects(self : Model) -> ReadOnlyArray[@app.Project] {
+  self.projects
+  .unwrap_or([])
+  .filter(p => self.today_project is None || self.today_project == Some(p.id))
+}
+
+///|
+/// Keep a decision attached to the same request until it is safe to change scope.
+pub fn Model::home_scope_locked(self : Model) -> Bool {
+  self.approval_view_open ||
+  !self.review_draft_note.is_empty() ||
+  self.review_submit_state is Submitting(_, _)
+}
+
+///|
+fn Model::clear_review_context(self : Model) -> Model {
+  {
+    ..self,
+    selected_review: None,
+    selected_review_revision: None,
+    approval_view_open: false,
+    review_details_expanded: false,
+    review_draft_note: "",
+    pending_review_submit: None,
+    review_submit_state: SubmitIdle,
+  }
+}
+
+///|
+/// Only authoritative replacements can invalidate a review. Failed reads
+/// retain their last report and must not discard a draft.
+fn Model::reconcile_home_review(
+  self : Model,
+  msg : Msg,
+) -> (Model, Array[Effect]) {
+  guard self.selected_review is Some(target) else { (self, []) }
+  let removed = match msg {
+    ProjectsListed(_) => self.find(target.project) is None
+    ReviewsListed(id, epoch, _) if id == target.project &&
+      epoch == self.reviews_epoch(id) =>
+      !self.home_reviews().requests
+      .iter()
+      .any(entry => entry.ref_key() == target)
+    ReviewResponseReplied(
+      _,
+      ref_,
+      Accepted(..)
+      | Duplicate(..)
+      | StaleRevision(..),
+    ) if ref_ == target && self.find(target.project) is Some(_) =>
+      !self.home_reviews().requests
+      .iter()
+      .any(entry => entry.ref_key() == target)
+    _ => false
+  }
+  guard removed else { (self, []) }
+  let fx : Array[Effect] = if self.strip is Home &&
+    self.home_view is MyReviews &&
+    self.dialog is NoDialog &&
+    self.settings is Closed {
+    [KeepFocusOn(HomeSubTab(MyReviews))]
+  } else {
+    []
+  }
+  (self.clear_review_context(), fx)
+}
+
+///|
+/// Unsatisfied review requests in the shared scope.
 pub fn Model::pending_review_count(self : Model) -> Int32 {
   let mut count : Int32 = 0
-  for project in self.projects.unwrap_or([]) {
+  for project in self.home_projects() {
     if self.reviews_load(project.id).bind(ReviewsLoad::report) is Some(report) {
       for req in report.requests {
         if !req.participation.satisfied {
@@ -1164,7 +1420,7 @@ pub fn Model::pending_review_count(self : Model) -> Int32 {
 ///|
 /// Pure projection of all facts rendered in `Home / My reviews` and Approval.
 pub fn Model::home_reviews(self : Model) -> HomeReviewsFacts {
-  let projects = self.projects.unwrap_or([])
+  let projects = self.home_projects()
   let mut configured = false
   let mut waiting = false
   let mut actor_summary : @app.WorkActorSummary? = None
@@ -1239,5 +1495,18 @@ pub fn Model::home_reviews(self : Model) -> HomeReviewsFacts {
     details_expanded: self.review_details_expanded,
     draft_note: self.review_draft_note,
     submit_state: self.review_submit_state,
+  }
+}
+
+///|
+/// Navigate in the workspace that supplied the path, even for a merged row.
+pub fn WorkResource::open(self : WorkResource, work_id : String) -> Msg {
+  let { project, workspace, } = self.origin
+  match self.kind {
+    Product | Component =>
+      TodayOpenWorkProduct(project, workspace, work_id, self.path)
+    Capability =>
+      TodayOpenWorkCapability(project, workspace, work_id, self.path)
+    Document => TodayOpenWorkDocument(project, workspace, work_id, self.path)
   }
 }

@@ -6,8 +6,6 @@
 ///|
 /// The content of the list column of the primary sidebar.
 priv enum ListColumn {
-  /// The views of Home.
-  HomeViews
   /// The projects, with the control that adds a project.
   Projects
   /// The runs of the open project.
@@ -22,8 +20,8 @@ priv enum ListColumn {
 /// shows the projects, so the user can open one.
 fn ListColumn::of_model(model : Model) -> ListColumn {
   match model.strip {
-    Home => HomeViews
-    Intent | Knowledge => Projects
+    // Only workspace views mount a list column. Home uses canvas tabs.
+    Home | Intent | Knowledge => Projects
     Delivery =>
       match model.open_project() {
         Some(project) => Runs(project)
@@ -48,7 +46,6 @@ fn ListColumn::of_model(model : Model) -> ListColumn {
 /// The accessible name of the sheet of a small window with the list column.
 fn ListColumn::sheet_label(self : ListColumn) -> String {
   match self {
-    HomeViews => "Home"
     Projects => "Projects"
     Runs(_) => "Runs"
     ProductsList(_) => "Products"
@@ -60,7 +57,6 @@ fn ListColumn::sheet_label(self : ListColumn) -> String {
 /// The accessible name of the control that opens the sheet on a small window.
 fn ListColumn::sheet_trigger_label(self : ListColumn) -> String {
   match self {
-    HomeViews => "Show the views of Home"
     Projects => "Show the project list"
     Runs(_) => "Show the run list"
     ProductsList(_) => "Show the products list"
@@ -72,7 +68,6 @@ fn ListColumn::sheet_trigger_label(self : ListColumn) -> String {
 /// The accessible name of the control that closes the sheet on a small window.
 fn ListColumn::sheet_close_label(self : ListColumn) -> String {
   match self {
-    HomeViews => "Close the views of Home"
     Projects => "Close the project list"
     Runs(_) => "Close the run list"
     ProductsList(_) => "Close the products list"
@@ -98,7 +93,6 @@ fn list_column_content(
       } else {
         @html.nothing
       }
-    HomeViews => home_list_column(model, leave~)
     Projects => projects_list_column(model, emit, act~, sheet~)
     Runs(project) => runs_list_column(model, project, emit, leave~)
     ProductsList(project) => products_list_column(model, project, emit, leave~)
@@ -140,53 +134,6 @@ fn projects_list_column(
 ///|
 /// The layout of a row of a list column: one or two lines of text.
 let list_row_style : String = "flex-direction:column;align-items:stretch;justify-content:center;gap:0.15rem;height:auto;min-height:2rem;padding:0.45rem 0.55rem"
-
-///|
-/// The views of Home: `Today` and `My reviews` (with pending review count badge
-/// when > 0). Both are live selectable views (spec "Home list column").
-fn home_list_column(model : Model, leave~ : (Msg) -> @cmd.Cmd) -> @html.Html {
-  let pending = model.pending_review_count()
-  let items = @state.HomeView::all().map(view => {
-    let label = view.label()
-    let active = model.home_view == view
-    let children : Array[@html.Html] = [
-      @html.span(class="mc-cut mc-list-title", label),
-    ]
-    if view is MyReviews && pending > 0 {
-      children.push(
-        @html.span(
-          class="mc-home-nav-badge",
-          attrs=@html.Attrs::build().aria_label("\{pending} pending reviews"),
-          pending.to_string(),
-        ),
-      )
-    }
-    let attrs = @html.Attrs::build().data_set("home-view", view.key())
-    let attrs = if active { attrs.aria_current("page") } else { attrs }
-    @rui.sidebar_menu_item(
-      @rui.sidebar_menu_button(
-        is_active=active,
-        class=if active {
-          "mc-row mc-tree-card mc-tree-active"
-        } else {
-          "mc-row mc-tree-card"
-        },
-        attrs~,
-        style=[
-          "flex-direction:row;align-items:center;justify-content:space-between;gap:0.4rem;height:auto;min-height:2rem;padding:0.45rem 0.55rem",
-        ],
-        on_click=leave(ActionChosen(SetHomeView(view))),
-        children,
-      ),
-    )
-  })
-  @rui.sidebar_group([
-    @rui.sidebar_group_label("Home"),
-    @rui.sidebar_group_content(
-      @rui.sidebar_menu(style=["gap:0.25rem"], items.iter().collect()),
-    ),
-  ])
-}
 
 ///|
 /// The runs of the open project in the order of Home, each with its name, kind

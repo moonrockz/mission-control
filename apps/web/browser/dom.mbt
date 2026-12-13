@@ -145,20 +145,21 @@ extern "js" fn keep_focus_in_js(id : String) -> Unit =
 extern "js" fn keep_focus_or_fallback_js(
   id : String,
   fallback : String,
+  reveal : Bool,
 ) -> Unit =
-  #| (id, fallback) => {
+  #| (id, fallback, reveal) => {
   #|   if (typeof document === "undefined") return;
   #|   const at = document.activeElement;
   #|   if (!at || at === document.body || at.closest("[inert]")) {
   #|     const canFocus = (el) => !!el && !el.disabled && !el.closest("[inert]");
   #|     const first = document.getElementById(id);
   #|     if (canFocus(first)) {
-  #|       first.focus({ preventScroll: true });
+  #|       first.focus({ preventScroll: !reveal });
   #|       if (document.activeElement === first) return;
   #|     }
   #|     const second = document.getElementById(fallback);
   #|     if (canFocus(second)) {
-  #|       second.focus({ preventScroll: true });
+  #|       second.focus({ preventScroll: !reveal });
   #|     }
   #|   }
   #| }
@@ -310,9 +311,13 @@ pub fn keep_focus_cmd(id : String) -> @cmd.Cmd {
 /// Post-render command that moves focus to `id` (or `fallback` when `id` is
 /// missing, disabled, or inert) only if focus was lost or landed on an inert
 /// container.
-pub fn keep_focus_or_fallback_cmd(id : String, fallback : String) -> @cmd.Cmd {
+pub fn keep_focus_or_fallback_cmd(
+  id : String,
+  fallback : String,
+  reveal~ : Bool = false,
+) -> @cmd.Cmd {
   @cmd.custom_cmd(
-    _ => keep_focus_or_fallback_js(id, fallback),
+    _ => keep_focus_or_fallback_js(id, fallback, reveal),
     kind=@cmd.after_render,
   )
 }

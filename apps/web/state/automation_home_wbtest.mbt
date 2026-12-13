@@ -76,11 +76,13 @@ test "Today associates a question with one live run and drops it when parked" {
     let model : Model = {
       ..view.model,
       home_persona: persona,
-      focused_work_id: Some(work.id),
+      today_selection: Some(Work(JiraFixture, work.id)),
       work_loads: [(project, WorkReady(1, connected))],
     }
     let facts = model.today()
-    assert_true(facts.focused_work is Some(focus) && focus.item == work)
+    assert_true(
+      facts.selected_action is Some(ConnectedWork(focus)) && focus.item == work,
+    )
     assert_eq(facts.action_items.length(), 3)
     assert_true(facts.action_items.iter().any(a => a is ConnectedWork(_)))
     assert_true(facts.action_items.iter().any(a => a is ReplanRun(_, _)))
@@ -90,14 +92,24 @@ test "Today associates a question with one live run and drops it when parked" {
       .any(a => a is TriggerDecision(_, _, q) && q == question),
     )
   }
+  let key = today.action_items[1].key()
+  assert_eq(key, Decision(project, run_id, request))
+  assert_not_eq(key, today.action_items[0].key())
+  view.send(TodayActionChosen(key))
   view.send(HomeRefreshDue)
   view.answer_runs(project, report([run]), at=minute(2L))
+  view.reply("read_triggers", history)
+  view.reply("read_triggers", empty)
+  view.reply("read_triggers", items)
+  assert_eq(view.model.today().selected_action, Some(today.action_items[1]))
+  view.send(HomeRefreshDue)
+  view.answer_runs(project, report([run]), at=minute(3L))
   let old = view.take("read_triggers")
   view.send(HomeRefreshDue)
   view.answer_runs(
     project,
     report([], parked=[parked_branch("feat/budget", Idle)]),
-    at=minute(3L),
+    at=minute(4L),
   )
   (old.success)(ToJson::to_json(history).stringify())
   assert_eq(view.model.today().parked.length(), 1)

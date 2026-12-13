@@ -117,14 +117,18 @@ async function check() {
     const verdict = question ? "ask-owner" : "answered";
     const main = page.getByRole("main");
     await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Home/ }).click();
-    await expect(main.getByRole("heading", { name: "Home / Today", exact: true })).toBeVisible();
+    await expect(main.getByRole("tab", { name: "Today", exact: true })).toHaveAttribute("aria-selected", "true");
     if (phase === "edit" || phase === "adopt") {
       await controls(page, main, expect);
       return;
     }
     const flight = page.getByRole("region", { name: "Work in flight" });
+    const actions = page.getByRole("region", { name: "Action items" });
+    const focused = page.getByRole("region", { name: "Focused work" });
+    const warning = actions.getByRole("listitem").filter({ hasText: "Off plan" });
     if (phase === "restricted") {
-      await page.getByRole("region", { name: "Action items" }).getByRole("button", { name: /^Show/ }).press("Enter");
+      await warning.getByRole("button").press("Enter");
+      await focused.getByRole("button", { name: /^Show/ }).press("Enter");
       const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
       await expect(sidebar.getByText(/trigger history is restricted/)).toBeVisible();
       await expect(sidebar.locator(".mc-automation-event")).toHaveCount(0);
@@ -138,14 +142,15 @@ async function check() {
       return;
     }
     await expect(flight.getByRole("row").filter({ hasText: "feat/budget" })).toContainText(verdict);
-    const actions = page.getByRole("region", { name: "Action items" });
     const item = actions.getByRole("listitem").filter({ hasText: "Split the work?" });
     await expect(item).toHaveCount(question ? 1 : 0);
-    const count = page.getByRole("group", { name: "Action items" }).locator(".mc-today-count");
+    const count = actions.getByRole("group", { name: "Action items" });
     await expect(count).toHaveText(question ? "2" : "1");
-    await expect(actions.getByRole("listitem").filter({ hasText: "Off plan" })).toHaveCount(1);
+    await expect(warning).toHaveCount(1);
+    await (question ? item : warning).getByRole("button").press("Enter");
+    if (question) await expect(focused.getByRole("heading", { name: "Split the work?" })).toBeVisible();
     if (phase === "respond") {
-      await item.getByRole("button", { name: "Review" }).press("Enter");
+      await focused.getByRole("button", { name: "Review", exact: true }).press("Enter");
       await main.getByLabel("Your response").fill("Split the change");
       const review = main.getByRole("button", { name: "Review response" });
       await expect(review).toBeEnabled();
@@ -160,11 +165,7 @@ async function check() {
       await expect(main.getByRole("heading", { name: "Owner question" })).toHaveCount(0);
       return;
     }
-    if (question) {
-      await item.getByRole("button", { name: /^Show/ }).press("Enter");
-    } else {
-      await actions.getByRole("listitem").filter({ hasText: "Off plan" }).getByRole("button", { name: /^Show/ }).press("Enter");
-    }
+    await focused.getByRole("button", { name: /^Show/ }).press("Enter");
     const history = page.getByRole("complementary", { name: "Primary sidebar" }).locator(".mc-automation-event");
     await expect(history).toHaveCount(1);
     await expect(history).toContainText(verdict);

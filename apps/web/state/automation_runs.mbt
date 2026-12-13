@@ -117,6 +117,16 @@ fn AutomationState::latest(
 }
 
 ///|
+fn pending_request(row : @app.TriggerEntry) -> @app.ActionItemId? {
+  match row.detail {
+    Approval(a) => Some(a.request)
+    Action(a) => Some(a.request)
+    Activity({ status: "uncertain", request, .. }) => Some(request)
+    _ => None
+  }
+}
+
+///|
 fn AutomationState::append_inbox(
   self : AutomationState,
   runs : Array[HomeRun],
@@ -128,12 +138,7 @@ fn AutomationState::append_inbox(
       continue
     }
     for row in self.for_run(item.project.id, item.run) {
-      let request = match row.detail {
-        Approval(a) => a.request
-        Action(a) => a.request
-        Activity({ status: "uncertain", request, .. }) => request
-        _ => continue
-      }
+      guard pending_request(row) is Some(request) else { continue }
       let key = (row.project, row.run, request)
       if !seen.contains(key) {
         seen.push(key)

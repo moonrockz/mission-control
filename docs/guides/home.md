@@ -1,0 +1,180 @@
+---
+title: Home, Today and My reviews
+summary: Choose a perspective, inspect an assignment, check active runs and respond to a review request.
+order: 2
+---
+# Home, Today and My reviews
+
+Press `1` or select **Home** in the left strip. The address ends in
+`#/home`. Use **Today** to choose your next action and **My reviews** to
+see who needs a response. Home remembers your open project and workspace
+when you return to **Delivery**.
+
+![Today in the Engineer perspective with the project scope, health summary, selected assignment and linked resources](/assets/screenshots/home-today.png)
+
+## Choose what to work on
+
+1. Use the selector beside the tabs to choose **Entire suite** or one project.
+   The selection applies to both tabs, including the pending review count.
+2. Select a row in **Action items** with a click, `Enter` or `Space`. The first
+   row starts selected. On a narrow screen the detail panel follows the list.
+3. Follow a product, capability or component into **Products**, or open a
+   linked document in **Knowledge**. Choose **< Back · ID in focus** to
+   return to the same row.
+
+In the example, **NW-42** belongs to **Billing**. Choose **View capability**
+to follow **Policy Review** into **Products**, where the catalog shows its
+full title, **Review risk policy**. To read the requirements instead, select
+**Policy PRD** in the same panel. The links come from the work item, so
+you can follow them before a run exists.
+
+## Answer a trigger request
+
+Select the question in **Action items**. Choose **Review** in the detail
+panel to [answer it in Automation](automation.md#answer-a-question-from-home).
+For an approval, check the worker, destination and expiry before you choose
+**Approve** or **Reject** and confirm. **Show in Delivery** opens the run.
+
+Each pending request counts once. A warning about the run stays in the
+list until its cause clears, even after you answer the question.
+
+## Switch Today perspectives
+
+Open **Account** using your initials at the bottom of the strip. With
+the keyboard, press `Enter` on Account and `Tab` to **Home perspective**.
+You can also open **Find** with Ctrl+K (Cmd+K on macOS) and search for
+**Today perspective**.
+
+![Account with the Home perspective picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
+
+The breadcrumb shows the current perspective. The question, ordering and
+main button change with it. Your selected item, profile and permissions stay
+the same.
+
+| Perspective | Header question | Action items ordering |
+| --- | --- | --- |
+| **Product owner** | Are we building the right things? | Capability- and product-linked work first, then other assignments, pull requests, off-plan runs and stuck runs |
+| **Engineering director** | Where are the delivery risks and policy gaps? | Off-plan and stuck runs first, then connected work and pull requests |
+| **Architect** | Are our implementations consistent with our architecture? | Component- and document-linked work first, then other assignments, off-plan runs, pull requests and stuck runs |
+| **Engineering lead** | What is blocked or waiting on review right now? | Stuck runs, then off-plan runs, assignments and pull requests |
+| **Engineer** | What should I work on, and what can I reuse? | Assignments or pull requests first, then stuck and off-plan runs |
+
+When the links are available, the main button opens a capability for
+engineers, a product for product owners and a component for architects.
+Directors can inspect a capability with policy details. Leads go to the
+source first. The other links stay in the panel. An item without a
+destination shows only its details.
+
+## Connect personal work sources
+
+Add an optional `[work]` table to `mission-control.toml` or
+`mission-control.local.toml` (kept separate from `.mission-control/workflow.toml`
+so saving workflow presets never overwrites work settings). Setting
+`github_assignments = true` lists open GitHub issues and pull requests assigned
+to you. It excludes pull requests that only await your review.
+`jira_fixture` reads a local JSON fixture in the workspace. See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
+for the complete `[work]` and JSON fixture format.
+
+If a source is unavailable, Today shows the reason and keeps the other
+sources visible. If Mission Control cannot verify your identity, the
+source shows a read-only notice.
+
+## Read the Today panels
+
+With personal sources configured, **Action items** lists your assignments.
+Otherwise it lists open pull requests that are ready for review. Both lists
+include active **Stuck** and **Off plan** runs. Choose **Show in Delivery**
+to inspect a run.
+
+The strip under the question counts active branch runs, runs **Off plan**
+and **Open pull requests**. A dash means the pull request count is unknown.
+The note below the actions explains why. Blocked assignments and open
+findings appear when the source reports them.
+
+Select the run count to jump to **Work in flight**.
+
+![Work in flight and Recent above the tracked activity controls for the northwind project](/assets/screenshots/home-activity.png)
+
+| Section | What to look for |
+| --- | --- |
+| **Work in flight** | Each active run’s name, branch, tasks, idle time and health. A full red bar means the run exceeds 2,000 requirement lines or 5 commits since the last delivery commit. |
+| **Parked (N)** | Expand the folder with `Enter` or `Space` to see the branch, reason and time since the last commit. Parked runs do not count toward active runs. The folder stays open or closed across Home and Delivery. |
+| **Recent** | Up to 10 events, newest first. The list combines merges from the last 24 hours with the latest commits of active runs. |
+
+Below the table, Today shows the time of the last reply and the time since the
+last update of the base, such as `origin/main`. The server does not fetch, so
+run `git fetch` to see new work of other people. Tracked activity refreshes every
+30 seconds while Home is visible and connected. Discovery is a one-time read.
+
+### Tracked activity
+
+**Tracked activity** shows work on the local branches checked out in the
+[workspaces you added](web-ui.md#choose-your-workspaces). Switching branches in a
+checkout changes what appears on the next refresh. A missing folder, a
+detached HEAD or a branch without a commit contributes no branch activity.
+
+Choose **Discover repository activity** for one project to see other branches,
+changes on the base and runs without a checkout. This loads one report and
+leaves your workspace list alone. **Back to tracked activity** restores the
+usual view. Opening **My reviews** also ends discovery. Delivery has the same
+controls for its open project. Select a discovered run there and choose **Add
+workspace…** to review its checkout or local branch before adding it.
+
+### Parked runs
+
+The server parks two kinds of runs to keep active work easy to find.
+
+- a branch whose pull request merged, and that has no open pull request. GitHub
+  merges a pull request with a squash, so Git still finds the commits of its
+  branch. The row says `merged #96`.
+- a branch with no commit in the last 3 days, or a change on the base with the
+  health **Idle**. The row says `idle`.
+
+### Runs in Delivery
+
+In **Delivery**, the primary sidebar lists the active runs of the open project,
+in the order of Home, each with its name, its branch (or **On the base** for a
+change with no branch), its kind and its health, and then the folder
+**Parked (N)** of Home. Two runs of one change have the same name, and their
+branches tell them apart. Select a run to open the peer
+workspace of its branch. When no workspace has the branch, the page marks the
+run and shows its numbers above the view, and the open workspace does not
+change.
+
+## My reviews and Approval
+
+Use the Left and Right arrow keys on the Home tabs, or choose
+`Home: My reviews` in the Command Palette. The badge counts pending
+requests in the selected project or across the entire suite.
+
+![My reviews with three pending requests, an informed notice and the selected ADR-08 decision](/assets/screenshots/home-my-reviews.png)
+
+| Label | Your role | How to respond |
+| --- | --- | --- |
+| **Advise** | Consulted | Send advice. |
+| **Review** | Responsible | Approve or request changes. |
+| **Decide** | Accountable | Approve or return for revision. |
+| **Informed** | Informed | Read the notice under **Recent**. It needs no response. |
+
+Select a request to see who asked, which revision they sent and what your
+response will change. Expand **Assignment details** to see why you received
+it. Choose **Compare revisions** to read the previous and requested changes.
+
+![ADR-08 revision v4 with the previous revision, historical decision, independence checks and response controls](/assets/screenshots/home-review-approval.png)
+
+1. Check the revision and any linked capability or component. **Decision
+   history** marks earlier responses that do not satisfy this revision.
+2. Check **Independence** for the required assurance tier and its checks.
+   **Policy floor** appears when policy raises the minimum.
+3. Add a note if needed and choose a response. If the revision changed,
+   Mission Control keeps your draft and asks you to check the new revision
+   before submitting again.
+
+Choose **‹ All reviews** to return to your request. To change project scope,
+submit your response or clear your note and close the comparison. Changing
+perspective in Account keeps your comparison and draft in place.
+
+## Next steps
+
+- [Configure review routing and approvals](capabilities-and-policy.md#configure-review-routing-and-approvals) to load local review requests and record decisions.
+- [Read and comment on a document](review-documents.md) or [inspect a capability](products.md#browse-capabilities-and-policy).

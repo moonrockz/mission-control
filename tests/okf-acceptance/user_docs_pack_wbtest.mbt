@@ -171,28 +171,78 @@ test "user-docs pack scores opt-in doc_type rules through PolicyRoot and scoring
 }
 
 ///|
-test "user-docs pack evaluates 543-line docs/guides/web-ui.md without Rego budget errors" {
+test "user-docs pack scores the web guides within the page and screenshot budgets" {
   let plan = load_user_docs_plan()
-  let raw_web_ui = @fs.read_file_to_string("../docs/guides/web-ui.md").replace_all(
-    old="\r\n",
-    new="\n",
+  let guides = [
+    "web-ui.md", "home.md", "products.md", "project-commands.md", "review-documents.md",
+    "workflows-and-scoring.md", "workspace-checks.md", "agent-sessions.md",
+  ]
+  let docs = [("index.md", "---\nokf_version: \"0.3\"\n---\n# Docs\n")]
+  for name in guides {
+    let source = @fs.read_file_to_string("../docs/guides/" + name)
+      .replace_all(old="\r\n", new="\n")
+      .replace(old="---\ntitle:", new="---\ntype: Guide\ntitle:")
+    docs.push((name, source))
+  }
+  let kb = @okf.discover(@okf.DocumentSet::of_texts(docs))
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let problems : Array[String] = []
+  for finding in report.findings() {
+    let rule = finding.rule.to_string()
+    if finding.subject is PackSubject(_) ||
+      rule == "user-docs-page-overload" ||
+      rule == "user-docs-ui-needs-screenshots" {
+      problems.push(kw_row(finding))
+    }
+  }
+  @expect.expect_all(s => {
+    s.expect(problems, label="unexpected guide findings").to_equal([])
+    for name in guides {
+      let result = cards.get("/" + name)
+      s
+      .expect(result is Some(_), label="\{name} has a scorecard")
+      .to_equal(true)
+      if result is Some(card) {
+        s
+        .expect(card.rule_problems.length(), label="\{name} rule problems")
+        .to_equal(0)
+        s.expect(card.error_findings, label="\{name} errors").to_equal(0)
+        s
+        .expect(score_text(card.outcome) is Some(_), label="\{name} scored")
+        .to_equal(true)
+      }
+    }
+  })
+}
+
+///|
+/// Keep a large, many-line input for the fence scan even when guides get shorter.
+test "user-docs pack flags an oversized guide with many fences without Rego budget errors" {
+  let plan = load_user_docs_plan()
+  let guide = StringBuilder()
+  guide.write_string(
+    "---\ntype: Guide\ntitle: Long guide\nsummary: A long guide.\nhas_ui: true\n---\n# Long guide\n\n",
   )
-  let concept_web_ui = raw_web_ui.replace(
-    old="---\ntitle:",
-    new="---\ntype: Guide\ntitle:",
+  guide.write_string(
+    "![Toolbar](/assets/toolbar.png)\n\n![Panel](/assets/panel.png)\n\n",
   )
-  @expect.expect(
-    concept_web_ui.contains("type: Guide"),
-    label="injected type: Guide on both LF and CRLF checkouts",
-  ).to_equal(true)
+  for i in 0..<80 {
+    guide.write_string("## Workspace \{i}\n\n")
+    for _ in 0..<5 {
+      guide.write_string(
+        "Choose the workspace and open its list of projects.\n",
+      )
+    }
+    guide.write_string("\n```shell\nmission-control project list\n```\n\n")
+  }
   let kb = @okf.discover(
     @okf.DocumentSet::of_texts([
       ("index.md", "---\nokf_version: \"0.3\"\n---\n# Docs\n"),
-      ("web-ui.md", concept_web_ui),
+      ("long.md", guide.to_string()),
     ]),
   )
   let (report, cards, _) = score_bundle_docs(plan, kb)
-  let card = cards.get("/web-ui.md").unwrap()
+  let card = cards.get("/long.md").unwrap()
   let user_doc_rules = report
     .findings()
     .iter()
@@ -211,13 +261,13 @@ test "user-docs pack evaluates 543-line docs/guides/web-ui.md without Rego budge
     s
     .expect(
       user_doc_rules.contains("user-docs-page-overload"),
-      label="flags 4749-word web-ui.md as page-overload",
+      label="flags the long guide as page-overload",
     )
     .to_equal(true)
     s
     .expect(
       user_doc_rules.contains("user-docs-ui-needs-screenshots"),
-      label="web-ui.md with embedded orientation screenshots clears user-docs-ui-needs-screenshots",
+      label="embedded orientation screenshots satisfy the long guide requirement",
     )
     .to_equal(false)
     s.expect(score_text(card.outcome) is Some(_)).to_equal(true)

@@ -484,6 +484,11 @@ test "P1-5: two projects with identical request_id keep independent selection, s
   let ref2 = review_ref_of(id(2), ws2.id, "req-adr-08")
   assert_not_eq(review_item_dom_id(ref1), review_item_dom_id(ref2))
 
+  assert_eq(view.model.pending_review_count(), 2)
+  view.send(TodayProjectChosen(Some(id(2))))
+  assert_eq(view.model.pending_review_count(), 1)
+  assert_eq(view.model.home_reviews().requests.length(), 1)
+  view.send(TodayProjectChosen(None))
   // Select project 2's req-adr-08 -> selected_request resolves to Beta, NOT Alpha!
   view.send(ReviewSelected(ref2, "v5"))
   view.send(ReviewComparisonOpened(ref2, "v5"))
@@ -492,12 +497,48 @@ test "P1-5: two projects with identical request_id keep independent selection, s
   assert_eq(sel.project.id, id(2))
   assert_eq(sel.request.artifact_title, "Beta ADR-08")
 
+  view.send(ReviewDraftChanged("For Beta"))
+  view.send(TodayProjectChosen(Some(id(1))))
+  assert_eq(view.model.today_project, None)
+  assert_true(view.model.home_scope_locked())
   // Submission targets project 2's workspace!
   view.send(ReviewResponseSubmitted(ref2, "v5", Approve))
   let call = view.take("submit_review_response")
   assert_true(call.request.contains(ws2.id.to_string()))
   assert_false(call.request.contains(ws1.id.to_string()))
 
+  guard view.model.pending_review_submit is Some(pending) else {
+    fail("missing response")
+  }
+  for
+    change in [
+      ProjectsListed([p1]),
+      ReviewsListed(
+        id(2),
+        view.model.reviews_epoch(id(2)),
+        sample_reviews_report(ws2.id, requests=[]),
+      ),
+    ] {
+    let (removed, effects) = step(view.model, change)
+    assert_eq(removed.review_draft_note, "")
+    assert_false(removed.approval_view_open)
+    assert_true(removed.pending_review_submit is None)
+    assert_false(removed.home_scope_locked())
+    assert_true(
+      effects.iter().any(f => f is KeepFocusOn(HomeSubTab(MyReviews))),
+    )
+    assert_eq(
+      removed.home_reviews().selected_request.map(r => r.ref_key()),
+      Some(ref1),
+    )
+    let (late, _) = step(
+      removed,
+      ReviewResponseFailed(pending.op_id, ref2, "late"),
+    )
+    assert_true(late.review_submit_state is SubmitIdle)
+    let (filtered, _) = step(late, TodayProjectChosen(Some(id(1))))
+    assert_eq(filtered.today_project, Some(id(1)))
+  }
   // Closing restores focus to project 2's unique DOM id!
   let _ = view.take_page()
   view.send(ReviewComparisonClosed)
@@ -574,10 +615,47 @@ test "P1-6 & P2-2: lost-reply retry retains exact idempotency_key, independent s
     trusted_writer_source: "history-log",
   }
   let rep = sample_reviews_report(ws_id, requests=[])
-  let (m7, _) = step(
-    m6,
+  let (retry, _) = step(
+    m4,
+    ReviewResponseReplied(op2, ref_a, Duplicate(record=dec_a, report=rep)),
+  )
+  assert_true(
+    retry.review_submit_state is Submitted("Approve (already recorded)", "v4"),
+  )
+  let (view, ws) = home_reviews_view()
+  assert_eq(ws.id, ws_id)
+  let a = sample_review_request(
+    id="rev-a",
+    artifact_id="A",
+    artifact_title="A",
+    raci_role=Accountable,
+    revision="v4",
+  )
+  let b = sample_review_request(
+    id="rev-b",
+    artifact_id="B",
+    artifact_title="B",
+    raci_role=Accountable,
+    revision="v9",
+  )
+  view.send(
+    ReviewsListed(id(1), 1, sample_reviews_report(ws.id, requests=[a, b])),
+  )
+  let (editing, _) = step(view.model, ReviewSelected(ref_b, "v9"))
+  let (draft, _) = step(editing, ReviewDraftChanged(m6.review_draft_note))
+  let (waiting, effects) = step(
+    draft,
     ReviewResponseReplied(op1, ref_a, Accepted(record=dec_a, report=rep)),
   )
+  assert_eq(waiting.pending_review_count(), 2)
+  assert_true(
+    effects.iter().any(effect => effect is Call(ReadWorkspaceReviews(_, 2))),
+  )
+  let (m7, _) = step(
+    waiting,
+    ReviewsListed(id(1), 2, sample_reviews_report(ws.id, requests=[b])),
+  )
+  assert_eq(m7.pending_review_count(), 1)
   assert_eq(m7.selected_review, Some(ref_b))
   assert_eq(m7.selected_review_revision, Some("v9"))
   assert_eq(m7.review_draft_note, "Draft belonging to B")

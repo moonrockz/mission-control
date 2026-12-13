@@ -70,11 +70,12 @@ once.
 
 ![Home shows two action items for the budget run, an Off plan warning and a question for the owner.](automation-home.png)
 
-Choose **Review** beside the question. Enter **Your response**, choose
+Select the question and choose **Review** in the detail panel.
+Enter **Your response**, choose
 **Review response** and confirm. The question leaves Home. The warning
 stays while the run is over budget.
 
-Choose **Show** beside the warning to open the run in Delivery. Check the
+Select the warning and choose **Show in Delivery** to open the run. Check the
 response in its history. Expand **Execution details** to compare the event,
 actor, policy decision and input and output references. These references
 let you match records without opening private files. Choose **Open artifact**
