@@ -211,6 +211,7 @@ async test "workspace Sessions orders registered paths and IDs across restart an
       },
     }
     let req : @app.StartAgentSessionRequest = {
+      view_context: None,
       workspace_id: path,
       provider_id: Some("claude"),
       prompt: "Private test prompt",
@@ -401,6 +402,7 @@ async test "authenticated NDJSON stream delivers early events before exit, recov
 
       // Start session (returns immediately while child waits on marker file).
       let started = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Say hello",
@@ -413,6 +415,7 @@ async test "authenticated NDJSON stream delivers early events before exit, recov
       })
       // Idempotent retry with same client_request_id returns identical reply.
       let retried = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Say hello",
@@ -538,6 +541,7 @@ async test "two instances sharing storage enforce TurnOwner arbitration and reco
       place.serve(dev_opts, (dev_srv, _) => {
         // Stable starts a long-running turn in shared `<BaseFolder>/agents/sessions/`.
         let started = stable_srv.call(@app.start_agent_session, {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_dir,
           prompt: "Hold open",
@@ -740,6 +744,7 @@ async test "trusted agents config errors fail closed on list_agent_providers and
       try
         ignore(
           running.call(@app.start_agent_session, {
+            view_context: None,
             provider_id: Some("claude"),
             workspace_id: ws_dir,
             prompt: "Should fail closed",
@@ -802,6 +807,7 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
         tg.spawn_bg(() => {
           r1.val = Some(
             running.call(@app.start_agent_session, {
+              view_context: None,
               provider_id: Some("claude"),
               workspace_id: ws_dir,
               prompt: "Concurrent start",
@@ -817,6 +823,7 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
         tg.spawn_bg(() => {
           r2.val = Some(
             running.call(@app.start_agent_session, {
+              view_context: None,
               provider_id: Some("claude"),
               workspace_id: ws_dir,
               prompt: "Concurrent start",
@@ -917,6 +924,7 @@ async test "simultaneous start_agent_session across two instances with same clie
           tg.spawn_bg(() => {
             r1.val = Some(
               srv_a.call(@app.start_agent_session, {
+                view_context: None,
                 provider_id: Some("claude"),
                 workspace_id: ws_dir,
                 prompt: "Cross-instance idempotent start",
@@ -932,6 +940,7 @@ async test "simultaneous start_agent_session across two instances with same clie
           tg.spawn_bg(() => {
             r2.val = Some(
               srv_b.call(@app.start_agent_session, {
+                view_context: None,
                 provider_id: Some("claude"),
                 workspace_id: ws_dir,
                 prompt: "Cross-instance idempotent start",

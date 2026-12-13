@@ -92,6 +92,7 @@ priv struct InstrumentedEvidenceMachine {
   files : Map[String, @server_core.FileText]
   mut real_path_calls : Int32
   mut read_file_calls : Int32
+  mut bytes_read : Int32
   read_paths : Array[String]
   cancel_after_reads : Int32?
   mut cancelled : Bool
@@ -99,30 +100,38 @@ priv struct InstrumentedEvidenceMachine {
 
 ///|
 fn[T] run_instrumented_inquiry(
-  inquiry : @server_core.Inquiry[T],
+  inquiry : @server_core.FormEvidenceInquiry[T],
   m : InstrumentedEvidenceMachine,
 ) -> T {
   let mut step = inquiry
   for ;; {
     match step {
-      Done(v) => return v
-      RealPath(path, cont) => {
+      EvidenceDone(v) => return v
+      ResolveEvidencePath(path, cont) => {
         m.real_path_calls += 1
         let key = path.to_string()
         let ans = m.real_paths.get(key).unwrap_or(Resolved(path))
         step = cont(ans)
       }
-      ReadFile(path, cont) | ReadFileUpTo(path, _, cont) => {
+      ReadPrefix(path, limit, cont) => {
         m.read_file_calls += 1
         let key = path.to_string()
         m.read_paths.push(key)
         if m.cancel_after_reads is Some(n) && m.read_file_calls >= n {
           m.cancelled = true
         }
-        let ans = m.files.get(key).unwrap_or(Missing)
+        let ans : @server_core.EvidencePrefix = match m.files.get(key) {
+          Some(Found(text)) => {
+            let data = @utf8.encode(text)
+            let count = @cmp.minimum(data.length(), limit.bytes())
+            m.bytes_read += count
+            Prefix(data[:count].to_owned(), truncated=count < data.length())
+          }
+          None | Some(Missing) => Missing
+          _ => Unreadable
+        }
         step = cont(ans)
       }
-      _ => panic()
     }
   }
 }
@@ -150,6 +159,9 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
         owner: Some("commerce-team"),
         repositories: [],
         tags: ["commerce"],
+        source_paths: [],
+        shared_components: [],
+        policy: None,
         suite: None,
         member_products: [],
         attributes: [],
@@ -173,6 +185,9 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
         owner: Some("checkout-team"),
         repositories: [],
         tags: ["commerce"],
+        source_paths: [],
+        shared_components: [],
+        policy: None,
         suite: None,
         member_products: [],
         attributes: [],
@@ -188,14 +203,20 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
     archived_components: [],
     trashed_items: [],
     writable_bundles: ["kb"],
+    capabilities: [],
+    archived_capabilities: [],
+    baseline_policy: None,
     findings: [],
     problems: [],
   }
   let dictionary : @app.WorkspaceDictionary = {
+    ambiguities: [],
     workspace: ws_id,
     graphs: [],
     concepts: [
       {
+        exact_matches: [],
+        different_from: [],
         iri: "urn:mc:dict:billing",
         kind: Concept,
         source_graph: None,
@@ -309,6 +330,7 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
     ]),
     real_path_calls: 0,
     read_file_calls: 0,
+    bytes_read: 0,
     read_paths: [],
     cancel_after_reads: None,
     cancelled: false,
@@ -399,6 +421,7 @@ test "CTX-1 acceptance: enforces 128-candidate, 16 KiB excerpt, 512 KiB aggregat
     files,
     real_path_calls: 0,
     read_file_calls: 0,
+    bytes_read: 0,
     read_paths: [],
     cancel_after_reads: None,
     cancelled: false,
@@ -440,6 +463,7 @@ test "CTX-1 acceptance: enforces 128-candidate, 16 KiB excerpt, 512 KiB aggregat
     files: big_files,
     real_path_calls: 0,
     read_file_calls: 0,
+    bytes_read: 0,
     read_paths: [],
     cancel_after_reads: None,
     cancelled: false,
@@ -452,12 +476,41 @@ test "CTX-1 acceptance: enforces 128-candidate, 16 KiB excerpt, 512 KiB aggregat
     m_bytes,
   )
   guard bytes_res is Ok(bytes_out) else { fail("expected Ok for byte limit") }
+  // Split a four-byte character at the aggregate boundary. Count the raw
+  // bytes, even though the incomplete character cannot be displayed.
+  let partial = {
+    ..m_bytes,
+    read_file_calls: 0,
+    bytes_read: 0,
+    read_paths: [],
+    files: Map([
+      ("/repos/big/a.md", Found("abc")),
+      ("/repos/big/b.md", Found("z🌍tail")),
+      ("/repos/big/c.md", Found("extra")),
+    ]),
+  }
+  let limited = run_instrumented_inquiry(
+    @server_core.collect_form_assist_evidence_inquiry({
+      ..cand_input,
+      repo_context_paths: ["a.md", "b.md", "c.md"],
+      max_excerpt_bytes: 5,
+      max_total_read_bytes: 7,
+    }),
+    partial,
+  )
+  guard limited is Ok(prefixes) else { fail("expected partial prefix") }
+  assert_eq(partial.bytes_read, 7)
+  assert_eq(partial.read_file_calls, 2)
+  assert_eq(prefixes.total_read_bytes, 7)
+  assert_eq(prefixes.candidates[1].excerpt, "z")
+  assert_true(prefixes.candidates[1].excerpt_truncated)
   // Cancellation stops pending work immediately after 2 reads.
   let m_cancel : InstrumentedEvidenceMachine = {
     real_paths: Map([]),
     files,
     real_path_calls: 0,
     read_file_calls: 0,
+    bytes_read: 0,
     read_paths: [],
     cancel_after_reads: Some(2),
     cancelled: false,
@@ -475,6 +528,8 @@ test "CTX-1 acceptance: enforces 128-candidate, 16 KiB excerpt, 512 KiB aggregat
     // Hard 16 KiB excerpt + 512 KiB aggregate read limit stopped file reads at 32.
     s.expect(bytes_out.files_read).to_equal(32)
     s.expect(m_bytes.read_file_calls).to_equal(32)
+    s.expect(m_bytes.bytes_read).to_equal(524_288)
+    s.expect(bytes_out.total_read_bytes).to_equal(m_bytes.bytes_read)
     s
     .expect(
       bytes_out.total_read_bytes <=
@@ -506,6 +561,7 @@ test "task 2.4 doc fixture: truncated mount attribution matches documented JSON 
     files: Map([("/mounts/org-standards/handbook.md", Found(big_handbook))]),
     real_path_calls: 0,
     read_file_calls: 0,
+    bytes_read: 0,
     read_paths: [],
     cancel_after_reads: None,
     cancelled: false,
@@ -913,6 +969,8 @@ test "CTX-1 regression: in-root symlink to .env is excluded and >128 dictionary 
   let concepts : Array[@app.WireDictionaryConcept] = []
   for i in 0..<140 {
     concepts.push({
+      exact_matches: [],
+      different_from: [],
       iri: "urn:mc:term:t-\{i}",
       kind: Concept,
       source_graph: None,
@@ -933,6 +991,7 @@ test "CTX-1 regression: in-root symlink to .env is excluded and >128 dictionary 
     })
   }
   let dict : @app.WorkspaceDictionary = {
+    ambiguities: [],
     workspace: ws_id,
     graphs: [],
     concepts: ReadOnlyArray::from_array(concepts),
@@ -975,6 +1034,7 @@ test "CTX-1 regression: in-root symlink to .env is excluded and >128 dictionary 
     ]),
     real_path_calls: 0,
     read_file_calls: 0,
+    bytes_read: 0,
     read_paths: [],
     cancel_after_reads: None,
     cancelled: false,

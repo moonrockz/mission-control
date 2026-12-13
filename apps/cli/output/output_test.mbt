@@ -521,7 +521,9 @@ test "every record type is at its version" {
       | WorkspaceType
       | DeliveryRunType
       | DeliveryParkedRunType
-      | ProductType => "0.2.0"
+      | ProductType
+      | ProductCapabilityType
+      | ProductPolicyBaselineType => "0.2.0"
       WorkspaceSourceType | WorkspaceSourceProblemType => "0.3.0"
       _ => "0.1.0"
     }
@@ -1443,6 +1445,9 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
           versioning_strategy: None,
           lifecycle: Some(Active),
           owner: None,
+          attributes: [],
+          source_paths: [],
+          policy_summary: None,
           problem_count: @output.Count::Count(0),
         },
       ],
@@ -1508,6 +1513,9 @@ test "the product record writes each versioning strategy and lifecycle in the wr
             versioning_strategy,
             lifecycle,
             owner: None,
+            attributes: [],
+            source_paths: [],
+            policy_summary: None,
             problem_count: @output.Count::Count(0),
           },
         ],
@@ -1570,6 +1578,9 @@ test "ProductRecord smart constructor and decoder enforce standalone component i
     versioning_strategy: None,
     lifecycle: None,
     owner: None,
+    attributes: [],
+    source_paths: [],
+    policy_summary: None,
     problem_count: @output.Count::Count(0),
   }
 

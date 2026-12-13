@@ -12,6 +12,7 @@ fn metadata_error_message(error : MetadataError) -> (String, Int32?) {
 fn check_frontmatter_invalid(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     match doc.metadata_error() {
       Some(error) => {
@@ -38,6 +39,7 @@ fn check_frontmatter_invalid(ctx : ValidationContext) -> Array[Issue] {
 fn check_concept_no_frontmatter(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.kind() is NonConcept &&
       !doc.has_frontmatter_block() &&
@@ -61,6 +63,7 @@ fn check_concept_no_frontmatter(ctx : ValidationContext) -> Array[Issue] {
 fn check_concept_missing_type(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let has_metadata = doc.written_metadata() is Some(_) || doc.is_derived()
     if doc.kind() is NonConcept && has_metadata && doc.concept_type() is None {
@@ -82,6 +85,7 @@ fn check_concept_missing_type(ctx : ValidationContext) -> Array[Issue] {
 fn check_subindex_frontmatter(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.kind() is SubIndex && doc.has_frontmatter_block() {
       out.push(
@@ -132,6 +136,7 @@ fn check_root_index_keys(ctx : ValidationContext) -> Array[Issue] {
 fn check_log_frontmatter(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.kind() is Log && doc.has_frontmatter_block() {
       out.push(
@@ -153,6 +158,7 @@ fn check_log_frontmatter(ctx : ValidationContext) -> Array[Issue] {
 fn check_log_undated(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.kind() is Log {
       for section in doc.log_model().undated_sections() {
@@ -220,6 +226,7 @@ fn concept_rule(
   ctx => {
     let out = []
     for pair in ctx.knowledge.concepts() {
+      guard ctx.selected(pair.0, pair.1) else { continue }
       match check(ctx, pair.0, pair.1) {
         Some(issue) => out.push(issue)
         None => ()
@@ -331,6 +338,7 @@ fn check_stale_after_malformed(
 fn check_markdown_not_concept(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.kind() is NonConcept && doc.metadata_error() is None {
       let reason = if !doc.has_frontmatter_block() {
@@ -418,6 +426,7 @@ fn check_window_timestamps(
 fn check_timestamps(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     let date_only = bundle.options().date_only_instants
@@ -492,6 +501,7 @@ fn check_date_only_comparison_timestamps(
 ) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     match meta.mappings("generated") {
@@ -555,6 +565,7 @@ fn check_actor_text(
 fn check_actors(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     match meta.mappings("generated") {
@@ -602,6 +613,7 @@ fn check_actors(ctx : ValidationContext) -> Array[Issue] {
 fn check_generated_incomplete(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     match meta.get("generated") {
@@ -628,6 +640,7 @@ fn check_generated_incomplete(ctx : ValidationContext) -> Array[Issue] {
 fn check_verified_incomplete(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     match meta.get("verified") {
@@ -657,6 +670,7 @@ fn check_verified_incomplete(ctx : ValidationContext) -> Array[Issue] {
 fn check_verified_before_change(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     let options = bundle.options()
@@ -679,6 +693,7 @@ fn check_verified_before_change(ctx : ValidationContext) -> Array[Issue] {
 fn check_source_incomplete(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     match meta.get("sources") {
@@ -707,6 +722,7 @@ fn check_source_incomplete(ctx : ValidationContext) -> Array[Issue] {
 fn check_source_duplicate_id(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     let seen : Array[String] = []
@@ -736,6 +752,7 @@ fn check_source_duplicate_id(ctx : ValidationContext) -> Array[Issue] {
 fn check_source_missing_usage_window(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     let has_shared = meta.usage_window() is Some(_)
@@ -761,6 +778,7 @@ fn check_source_missing_usage_window(ctx : ValidationContext) -> Array[Issue] {
 fn check_citation_unresolved(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let reported : Array[String] = []
     for item in doc.cited_sources() {
@@ -786,6 +804,7 @@ fn check_superseded_by_not_deprecated(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   let registers = registers_of(ctx.profiles.iter().collect())
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let meta = doc.metadata()
     guard meta.superseded_by() is Some(_) else { continue }
@@ -818,6 +837,7 @@ fn check_superseded_by_not_deprecated(ctx : ValidationContext) -> Array[Issue] {
 fn check_path_field_v02_fallback(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     for item in okf_path_fields(doc) {
       let (key, value, line, allows_free_text) = item
@@ -910,6 +930,7 @@ fn check_license_invalid(ctx : ValidationContext) -> Array[Issue] {
 fn check_computation_missing_runtime(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.is_attested_computation() && doc.metadata().runtime() is None {
       out.push(
@@ -929,6 +950,7 @@ fn check_computation_missing_runtime(ctx : ValidationContext) -> Array[Issue] {
 fn check_computation_missing_body(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.is_attested_computation() &&
       doc.metadata().computation() is None &&
@@ -952,6 +974,7 @@ fn check_computation_both_file_and_inline(
 ) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.is_attested_computation() &&
       doc.metadata().computation() is Some(_) &&
@@ -973,6 +996,7 @@ fn check_computation_both_file_and_inline(
 fn check_computation_multiple_blocks(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.is_attested_computation() && doc.metadata().computation() is None {
       let blocks = doc.inline_computation_blocks()
@@ -995,6 +1019,7 @@ fn check_computation_multiple_blocks(ctx : ValidationContext) -> Array[Issue] {
 fn check_parameter_incomplete(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     guard doc.is_attested_computation() else { continue }
     let meta = doc.metadata()
@@ -1025,6 +1050,7 @@ fn check_parameter_incomplete(ctx : ValidationContext) -> Array[Issue] {
 fn check_executor_incomplete(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     guard doc.is_attested_computation() else { continue }
     let meta = doc.metadata()
@@ -1075,6 +1101,7 @@ fn check_executor_incomplete(ctx : ValidationContext) -> Array[Issue] {
 fn check_attester_incomplete(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     guard doc.is_attested_computation() else { continue }
     let meta = doc.metadata()
@@ -1102,6 +1129,7 @@ fn check_attester_incomplete(ctx : ValidationContext) -> Array[Issue] {
 fn check_computation_missing_attester(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.is_attested_computation() && doc.metadata().attester() is None {
       out.push(
@@ -1121,6 +1149,7 @@ fn check_computation_missing_attester(ctx : ValidationContext) -> Array[Issue] {
 fn check_unknown_keys(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     match doc.written_metadata() {
       Some(meta) =>
@@ -1248,6 +1277,7 @@ fn check_strays(ctx : ValidationContext) -> Array[Issue] {
 fn check_log_order(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if doc.kind() is Log {
       match doc.log_model().order_problem() {
@@ -1313,6 +1343,7 @@ fn check_ignored_logs(ctx : ValidationContext) -> Array[Issue] {
 fn check_unresolved_references(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for pair in ctx.knowledge.documents() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     for r in typed_references(ctx.knowledge, bundle, doc, profiles=ctx.profiles) {
       if !r.is_resolved() {

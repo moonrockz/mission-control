@@ -234,7 +234,18 @@ pub fn ProductFormFieldId::accepts_value(
     (VersioningStrategy, VersioningStrategyValue(_)) => true
     (Lifecycle, LifecycleValue(_)) => true
     (Tags | Repositories, StringListValue(items)) =>
-      !items.is_empty() && items.iter().all(item => !item.trim().is_empty())
+      // Studio trims every item and uses comma-separated tags and one
+      // repository per line. Only accept lists that survive that conversion.
+      !items.is_empty() &&
+      items
+      .iter()
+      .all(item => {
+        !item.is_empty() &&
+        item.trim().to_owned() == item &&
+        !item.contains("\n") &&
+        !item.contains("\r") &&
+        (!(self is Tags) || !item.contains(","))
+      })
     _ => false
   }
 }

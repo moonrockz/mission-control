@@ -122,6 +122,50 @@ pack, and takes no points. A rule plan admits at most `64` rules with an extensi
 check. [Extensions](extensions.md#a-check) has the declaration, the permit, the
 request, the reply, the points and the limits.
 
+## Choose which files a rule checks
+
+To check for stray Markdown under `kb/` and leave repository files such as
+`AGENTS.md` and package READMEs alone, add this to `mission-control.toml`.
+
+```toml
+[kb.scope.stray-markdown]
+targets = ["tree:kb"]
+exclude = ["path:kb/generated/**"]
+```
+
+With these settings and an OKF bundle in the workspace, Problems and
+`mission-control kb validate .` report `kb/notes.md` when it belongs to no
+bundle. They skip `kb/generated/notes.md` and the root `README.md`.
+
+Directory validation checks unbundled Markdown when you configure a scope for
+`stray-markdown` or a shared exclusion. It uses the paths found while looking
+for bundles under the requested directory. A document filter (`--select`)
+limits the command to bundled documents.
+
+Use the same settings for a built-in rule or a rule you add. Put shared
+exclusions in `exclude` under `[kb]`. YAML uses the same keys and lists.
+
+| Selector | Matches |
+| --- | --- |
+| `bundle:kb/design` | The bundle with that exact label |
+| `tree:kb/design` | That folder and its descendants |
+| `path:kb/**/draft-*.md` | Draft files directly under `kb` or in any subfolder |
+| `kind:concept` | A concept document. Other kinds are `root_index`, `sub_index`, `log`, `non_concept` and `stray`. |
+
+Paths start at the workspace root. Use `/` and match the case of each name.
+A single `*` stays within a name. A whole segment `**` matches zero or more
+segments. To select one file, use its exact path after `path:`.
+
+Any target can match. Omit `targets` to keep all eligible files, or set it
+to `[]` to select none. Exclusions always win. The rule still has its own
+checks. For example, `kb validate` checks only the requested targets.
+
+A bundle can set `scope` under `x-mission-control` in its root index for
+its own rules. For an inherited rule, the policy root must grant
+`overridable`. Each supplied list replaces the corresponding list in that
+bundle. Shared exclusions remain in force. A replacement rule must also
+match the selection of the rule it replaces.
+
 ## Classify document parts and control fact trust
 
 A rule pack can add a `classify:` section that matches outline parts (sections,

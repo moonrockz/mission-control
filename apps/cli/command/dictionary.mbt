@@ -298,6 +298,28 @@ async fn dictionary_show(
       }
     }
   }
+  if request.scope.format is Text {
+    for amb in loaded.dictionary.ambiguities {
+      let show_amb = match request.term {
+        None => true
+        Some(text) => {
+          let wanted = text.to_string().trim().to_owned().to_lower()
+          amb.label.trim().to_owned().to_lower() == wanted ||
+          amb.entries.iter().any(e => e.iri.to_lower() == wanted)
+        }
+      }
+      if show_amb {
+        let iris = amb.entries
+          .iter()
+          .map(e => "<\{e.iri}>")
+          .collect()
+          .join(", ")
+        out.message(
+          "Ambiguity: label '\{amb.label}' matches distinct local and standards concepts (\{iris}); link with skos:exactMatch or owl:differentFrom.",
+        )
+      }
+    }
+  }
   if problems.is_empty() {
     out.done(ExitCode::success())
   } else {

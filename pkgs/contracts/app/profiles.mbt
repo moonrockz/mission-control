@@ -101,7 +101,7 @@ pub fn ProfileId::ProfileId(text : String) -> ProfileId raise ProfileIdError {
   guard count <= max_profile_id_len else {
     raise InvalidProfileId(text~, rule=TooLong)
   }
-  for kind in [GitHub, Git, Local] {
+  for kind in [ProfileKind::GitHub, Git, Local] {
     if text.strip_prefix("\{kind.id_prefix()}:") is Some(identity) {
       guard !identity.is_empty() else {
         raise InvalidProfileId(text~, rule=EmptyIdentity)

@@ -1547,8 +1547,7 @@ fn step_form_assist_msg(
             [FocusElementId(studio_assist_issues_id)],
           )
         Ok(form_target) => {
-          let next_req_seq = pa.request_seq + 1
-          let cid = "mc-web-form-assist-\{pa.workspace_generation}-\{pa.active_form_id}-\{pa.draft_revision}-\{next_req_seq}"
+          let (agents, cid) = model.agents.allocate_client_request_id()
           let req_key : FormAssistRequestKey = {
             workspace_generation: pa.workspace_generation,
             workspace_id: ws_ref.workspace,
@@ -1571,6 +1570,7 @@ fn step_form_assist_msg(
             mutation_policy: Some(ReadOnly),
             model: non_empty_opt(a.selected_model),
             action: Some("assist-form"),
+            view_context: Some(model.strip.label()),
             target: Some(ProductForm(form_target)),
             effort: a.selected_effort,
             client_request_id: Some(cid),
@@ -1578,9 +1578,9 @@ fn step_form_assist_msg(
           (
             {
               ..model,
+              agents,
               products_authoring: {
                 ..pa,
-                request_seq: next_req_seq,
                 assist: {
                   ..a,
                   phase: AssistStarting(req_key~, request=start_req),

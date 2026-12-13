@@ -1464,3 +1464,67 @@ test "LIB-2 yaml_flow_scalar escapes control characters and DEL" {
   let rule = plan.rule(name("ctrl-heading")).unwrap()
   assert_eq(rule.check_text(), "section: \"Title\\x1bEnd\\x7f\"")
 }
+
+///|
+test "rule scope checks both sides of replacement and refuses inherited changes" {
+  let (settings, problems) = @packs.KbSettings::of_json({
+    "scope": {
+      "decision-needs-owner": { "targets": ["tree:kb/design"] },
+      "local-owner": { "targets": ["tree:kb/notes"] },
+    },
+    "exclude": ["path:**/generated/**"],
+  })
+  assert_eq(problems, [])
+  let (own, _) = @packs.KbSettings::of_json(
+    { "scope": { "decision-needs-owner": { "targets": [] } } },
+    scope=BundleScope,
+  )
+  let policy = @packs.PolicyLayer(
+    sources=[pack_source("house.yaml", house)],
+    scopes=settings.scopes,
+  )
+  let plan = @packs.RulePlan::merge([], policy, [
+    @packs.Layer::bundle(@okf.BundleLabel("kb"), scopes=own.scopes),
+  ])
+  let rule = plan.rule(name("decision-needs-owner")).unwrap()
+  assert_true(rule.includes("kb/design/a.md", Some("kb"), Concept))
+  assert_false(rule.includes("kb/design/generated/a.md", Some("kb"), Concept))
+  assert_true(rule.scope_history.iter().any(d => d.outcome is Refused))
+  let replacement =
+    #|pack: local
+    #|rules:
+    #|  - name: local-owner
+    #|    replaces: decision-needs-owner
+    #|    severity: error
+    #|    select: { type: Decision }
+    #|    require: { fields: [owner] }
+  let plan = @packs.RulePlan::merge(
+    [],
+    @packs.PolicyLayer(
+      sources=[pack_source("house.yaml", house)],
+      scopes=settings.scopes,
+      overridable=[name("decision-needs-owner")],
+    ),
+    [
+      @packs.Layer::bundle(@okf.BundleLabel("kb"), sources=[
+        pack_source("local.yaml", replacement),
+      ]),
+    ],
+  )
+  let successor = plan.rule(name("local-owner")).unwrap()
+  assert_true(successor.active())
+  for path in ["kb/design/a.md", "kb/notes/a.md"] {
+    assert_false(successor.includes(path, Some("kb"), Concept))
+  }
+}
+
+///|
+test "invalid selectors cannot leave a partial rule scope" {
+  let (settings, problems) = @packs.KbSettings::of_json({
+    "scope": {
+      "stray-markdown": { "targets": ["tree:../outside"], "exclude": [] },
+    },
+  })
+  assert_eq(problems.length(), 1)
+  assert_eq(settings.scopes.length(), 0)
+}

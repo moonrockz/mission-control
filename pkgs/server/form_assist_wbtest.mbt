@@ -142,8 +142,8 @@ fn fa_candidate_answer_json(
 
 ///|
 async test "AssistForm Task 3.1: start validation, concurrent idempotent replay, mismatch refusal, partial recovery, and minimal history" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let ws_dir = place.make("workspace")
     let unregistered_dir = place.make("unregistered")
@@ -154,7 +154,6 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
       ),
       create_mode=CreateOrTruncate,
     )
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     let launch_count = Ref(0)
@@ -209,6 +208,7 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
       let mut write_refused = false
       ignore(
         running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "Fill missing fields",
@@ -229,6 +229,7 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
       let mut unreg_refused = false
       ignore(
         running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: unregistered_dir,
           prompt: "Fill missing fields",
@@ -247,6 +248,7 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
 
       // 3. Concurrent identical starts with same client_request_id -> 1 session, 1 provider launch.
       let start_req : @app.StartAgentSessionRequest = {
+        view_context: Some("Products"),
         provider_id: Some("claude"),
         workspace_id: ws_ref.workspace.to_string(),
         prompt: "Fill missing fields",
@@ -298,6 +300,7 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
       let mut cross_action_refused = false
       ignore(
         running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "General turn",
@@ -394,6 +397,7 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
         },
       )
       let recovered = running.call(@app.start_agent_session, {
+        view_context: Some("Products"),
         provider_id: Some("claude"),
         workspace_id: ws_ref.workspace.to_string(),
         prompt: "Recover partial start",
@@ -422,8 +426,8 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
 ///|
 async test "AssistForm Task 3.2 (P1): zero transient or final writes to checkout, .git, or mounts; unsafe store/temp/symlink rejected" {
   guard !(@async.platform is Windows) else { return }
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let ws_dir = place.make("repo")
     let mount_dir = place.make("mounted-kb")
@@ -447,7 +451,6 @@ async test "AssistForm Task 3.2 (P1): zero transient or final writes to checkout
     )
     fa_init_git_repo(ws_dir)
     ignore(@process.run("ln", ["-s", ws_dir, symlink_alias]))
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "auto")
 
     let ws_before = snapshot_tree(ws_dir)
@@ -491,6 +494,7 @@ async test "AssistForm Task 3.2 (P1): zero transient or final writes to checkout
         let mut refused = false
         ignore(
           running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Assist form",
@@ -583,6 +587,7 @@ async test "AssistForm Task 3.2 (P1): zero transient or final writes to checkout
         let ws_ref = fa_add_project_and_ws(running, ws_dir)
         let form = fa_create_product_form(ws_ref)
         let started = running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "Suggest description",
@@ -619,8 +624,8 @@ async test "AssistForm Task 3.2 (P1): zero transient or final writes to checkout
 
 ///|
 async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted Non-MCP batching + denied writes, strict channel rejections, and MCP Required" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let ws_dir = place.make("workspace")
     @fs.write_file(
@@ -628,7 +633,6 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
       @utf8.encode("# SecretMarker-991\n\nCloud billing engine.\n"),
       create_mode=CreateOrTruncate,
     )
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     let observed_requests : Array[@agents_core.TurnRequest] = []
@@ -823,6 +827,7 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
 
         // 1. Hosted Non-MCP batched read + denied write + strict 4-field Final -> SuggestionsReady!
         let s1 = running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "CASE_BATCHED_BRIDGE",
@@ -852,6 +857,7 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
 
         // 2. Bare direct answer in Hosted Non-MCP -> Failed, zero suggestions!
         let s2 = running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "CASE_BARE_ANSWER",
@@ -868,6 +874,7 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
 
         // 3. Dual-channel answer in Hosted Non-MCP -> Failed, zero suggestions!
         let s3 = running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "CASE_DUAL_CHANNEL",
@@ -884,6 +891,7 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
 
         // 4. Oversized (>32 KiB) answer -> Failed, zero suggestions!
         let s4 = running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "CASE_OVERSIZED",
@@ -900,6 +908,7 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
         // 5. Switch to mcp_mode = required: connected succeeds, disconnected fails closed!
         write_trusted_mcp_mode_config(user_dir, "required")
         let s5 = running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "CASE_MCP_CONNECTED",
@@ -919,6 +928,7 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
         assert_true(out5.status is SuggestionsReady(..))
 
         let s6 = running.call(@app.start_agent_session, {
+          view_context: Some("Products"),
           provider_id: Some("claude"),
           workspace_id: ws_ref.workspace.to_string(),
           prompt: "CASE_MCP_DISCONNECTED",
@@ -938,8 +948,8 @@ async test "AssistForm Tasks 3.3 & 3.4 (P1): stdin-only private input, Hosted No
 
 ///|
 async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional previews, single-turn enforcement, Apply refusal, and cancel race" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let ws_dir = place.make("workspace")
     @fs.write_file(
@@ -960,7 +970,6 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
       ),
       create_mode=CreateOrTruncate,
     )
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     let cancel_gate = Ref(false)
@@ -1095,6 +1104,7 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
             bundle_dir="kb/untitled",
           )
           let s_missing = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "CASE_MISSING_TITLE",
@@ -1126,6 +1136,7 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
             requested_fields=[Title, Description],
           )
           let s_block = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Suggest title and description without charter",
@@ -1162,6 +1173,7 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
             requested_fields=[Title, Description],
           )
           let s_ok = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Suggest title and description",
@@ -1304,6 +1316,7 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
 
           // Task 3.7: Cancel race during active assist-form turn -> Cancelled, zero proposals!
           let s_cancel = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "CASE_CANCEL_RACE",
@@ -1394,6 +1407,7 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
             requested_fields: [Owner],
           }
           let s_stale = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "CASE_MID_TURN_MODIFY",
@@ -1466,12 +1480,12 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
 
 ///|
 async test "Task 5.1: create & edit parity across MCP-off and connected MCP adapter with bounded reads on large fixture and zero writes before Save" {
-  with_place(place => {
+  with_bridge_place(place => {
     let ws_dir = place.make("ws")
     let mount_dir = place.make("ext-mount")
     let store_dir = place.make("agent-store")
     let user_dir = place.make("user-cfg")
-    let bin_dir = place.make("bin")
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     @fs.mkdir("\{ws_dir}/kb/alpha", permission=0o755, recursive=true)
     @fs.mkdir("\{ws_dir}/kb/notes", permission=0o755, recursive=true)
     @fs.write_file(
@@ -1541,7 +1555,6 @@ async test "Task 5.1: create & edit parity across MCP-off and connected MCP adap
       create_mode=CreateOrTruncate,
     )
     fa_init_git_repo(ws_dir)
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     // Deterministic provider runner that exercises BOTH Hosted Non-MCP (bridge)
@@ -1704,6 +1717,7 @@ async test "Task 5.1: create & edit parity across MCP-off and connected MCP adap
 
           // 1. Run Create & Edit with mcp_mode = "off" (Hosted Non-MCP bridge).
           let c_off = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Assist checkout create (mcp off)",
@@ -1719,6 +1733,7 @@ async test "Task 5.1: create & edit parity across MCP-off and connected MCP adap
             c_off.session_id,
           )
           let e_off = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Assist alpha edit (mcp off)",
@@ -1749,6 +1764,7 @@ async test "Task 5.1: create & edit parity across MCP-off and connected MCP adap
           )
           let snap_ws_mcp_before = snapshot_tree(ws_dir)
           let c_mcp = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Assist checkout create (mcp required)",
@@ -1764,6 +1780,7 @@ async test "Task 5.1: create & edit parity across MCP-off and connected MCP adap
             c_mcp.session_id,
           )
           let e_mcp = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Assist alpha edit (mcp required)",
@@ -1868,11 +1885,11 @@ async test "Task 5.1: create & edit parity across MCP-off and connected MCP adap
 
 ///|
 async test "Review regressions: protected server_folder nonce refusal, Windows mixed-case Temp/Tmp strip, preview mode/destination mismatch, and occupied blank-title fallback create" {
-  with_place(place => {
+  with_bridge_place(place => {
     let ws_dir = place.make("ws")
     let store_dir = place.make("ext-store")
     let user_dir = place.make("user-cfg")
-    let bin_dir = place.make("bin")
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     @fs.mkdir("\{ws_dir}/kb/products/product", permission=0o755, recursive=true)
     @fs.write_file(
       "\{ws_dir}/README.md",
@@ -1903,7 +1920,6 @@ async test "Review regressions: protected server_folder nonce refusal, Windows m
       create_mode=CreateOrTruncate,
     )
     fa_init_git_repo(ws_dir)
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     // 1. P0 regression: `server_folder` inside checkout while `store_dir` is
@@ -2046,6 +2062,7 @@ async test "Review regressions: protected server_folder nonce refusal, Windows m
             },
           }
           let s_fb = running.call(@app.start_agent_session, {
+            view_context: Some("Products"),
             provider_id: Some("claude"),
             workspace_id: ws_ref.workspace.to_string(),
             prompt: "Suggest title and charter",

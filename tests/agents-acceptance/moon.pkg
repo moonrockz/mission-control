@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/encoding/utf8",
   "moonrockz/moonspec",
   "moonrockz/expect",
   "moonrockz/eventing",

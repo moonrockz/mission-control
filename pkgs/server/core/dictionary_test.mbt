@@ -1253,6 +1253,8 @@ fn audit_concept(
     related: ReadOnlyArray::from_array(
       related.map(r => "https://example.org/\{r}"),
     ),
+    exact_matches: [],
+    different_from: [],
     constraints: [],
     turtle: "",
     jsonld: "",
@@ -1479,4 +1481,35 @@ test "Task 3.2: intrinsic graph coexists with local mc:ProductSuite subclass and
   }
   assert_eq(@core.audit_intent_prose([fake_intrinsic], intent), [])
   assert_eq(dict.findings, [])
+}
+
+///|
+test "merge_local_concept_turtle preserves skos:exactMatch, owl:differentFrom, and dcterms:isReplacedBy on upsert" {
+  let initial =
+    #|@prefix dcterms: <http://purl.org/dc/terms/> .
+    #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+    #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+    #|@prefix local: <https://mission-control.local/dict/> .
+    #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+    #|
+    #|local:capability a skos:Concept ;
+    #|    skos:prefLabel "Capability"@en ;
+    #|    skos:definition "Original definition."@en ;
+    #|    skos:exactMatch gov:capability ;
+    #|    owl:differentFrom <https://example.org/other#capability> ;
+    #|    dcterms:isReplacedBy <https://example.org/v2#capability> .
+    #|
+  let merged = @core.merge_local_concept_turtle(
+    initial,
+    pref_label="Capability",
+    definition="Updated definition.",
+    alt_labels=["Product Capability"],
+  )
+  assert_true(merged.contains("Updated definition."))
+  assert_true(merged.contains("Product Capability"))
+  assert_true(
+    merged.contains("https://moonrockz.org/standards/governance#capability"),
+  )
+  assert_true(merged.contains("https://example.org/other#capability"))
+  assert_true(merged.contains("https://example.org/v2#capability"))
 }

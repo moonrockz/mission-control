@@ -91,6 +91,17 @@ fn component_summary_json(comp : ProductComponentSummary) -> Json {
   )
   put_some(obj, "lifecycle", comp.lifecycle.map(l => l.to_json()))
   put_some(obj, "owner", comp.owner.map(Json::string))
+  if !comp.attributes.is_empty() {
+    obj["attributes"] = Json::array(
+      comp.attributes.iter().map(a => a.to_json()).collect(),
+    )
+  }
+  if !comp.source_paths.is_empty() {
+    obj["source_paths"] = Json::array(
+      comp.source_paths.iter().map(Json::string).collect(),
+    )
+  }
+  put_some(obj, "policy_summary", comp.policy_summary.map(p => p.to_json()))
   Json::object(obj)
 }
 
@@ -511,11 +522,63 @@ pub fn Record::payload(self : Record) -> Json {
         p.components().iter().map(component_summary_json).collect(),
       )
       fields["problem_count"] = int_json(p.problem_count.to_int())
+      if !p.shared_components.is_empty() {
+        fields["shared_components"] = Json::array(
+          p.shared_components.iter().map(r => r.to_json()).collect(),
+        )
+      }
+      if !p.source_paths.is_empty() {
+        fields["source_paths"] = Json::array(
+          p.source_paths.iter().map(Json::string).collect(),
+        )
+      }
+      put_some(
+        fields,
+        "policy_summary",
+        p.policy_summary.map(ps => ps.to_json()),
+      )
       if p.archived {
         fields["archived"] = Json::boolean(true)
       }
       put_some(fields, "archived_at", p.archived_at.map(Json::string))
       put_some(fields, "archived_note", p.archived_note.map(Json::string))
+    }
+    ProductCapability(c) => {
+      fields["project"] = c.project.to_json()
+      fields["workspace"] = Json::string(c.workspace.to_string())
+      fields["title"] = Json::string(c.title)
+      fields["description"] = Json::string(c.description)
+      fields["bundle_label"] = Json::string(c.bundle_label)
+      fields["document_path"] = Json::string(c.document_path)
+      put_some(fields, "availability", c.availability.map(a => a.to_json()))
+      fields["components"] = Json::array(
+        c.components.iter().map(r => r.to_json()).collect(),
+      )
+      fields["source_paths"] = Json::array(
+        c.source_paths.iter().map(Json::string).collect(),
+      )
+      fields["linked_documents"] = Json::array(
+        c.linked_documents.iter().map(r => r.to_json()).collect(),
+      )
+      fields["attributes"] = Json::array(
+        c.attributes.iter().map(a => a.to_json()).collect(),
+      )
+      put_some(
+        fields,
+        "policy_summary",
+        c.policy_summary.map(ps => ps.to_json()),
+      )
+      fields["problem_count"] = int_json(c.problem_count.to_int())
+      if c.archived {
+        fields["archived"] = Json::boolean(true)
+      }
+      put_some(fields, "archived_at", c.archived_at.map(Json::string))
+      put_some(fields, "archived_note", c.archived_note.map(Json::string))
+    }
+    ProductPolicyBaseline(b) => {
+      fields["project"] = b.project.to_json()
+      fields["workspace"] = Json::string(b.workspace.to_string())
+      fields["policy_summary"] = b.policy_summary.to_json()
     }
     ProductMutation(m) => {
       fields["project"] = m.project.to_json()

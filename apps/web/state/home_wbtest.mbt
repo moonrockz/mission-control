@@ -404,6 +404,7 @@ test "scenario Pull request to review, of a branch that is not fetched, and Stuc
   view.answer_runs(id(2), report([]), at=minute(1L))
   let items = view.model.today().action_items.map(item => {
     match item {
+      ConnectedWork(hw) => "work \{hw.item.id}"
       ReviewPullRequest(_, pr) => "review \{pr.number}"
       ArchiveRun(_, run) => "archive \{run.name}"
       ReplanRun(_, run) => "replan \{run.name}"
@@ -483,8 +484,8 @@ test "times and ages in the text of Home" {
 }
 
 ///|
-test "scenario Persona view: Today is ready, and the persona views are not" {
-  assert_eq(HomeView::all().map(HomeView::label), ["Today", "Owner", "Reviewer"])
+test "scenario Persona view: Today is ready, Owner placeholder is removed, and Reviewer is not ready" {
+  assert_eq(HomeView::all().map(HomeView::label), ["Today", "Reviewer"])
   assert_eq(HomeView::all().filter(HomeView::is_ready), [Today])
 }
 

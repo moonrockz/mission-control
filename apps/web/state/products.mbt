@@ -22,6 +22,46 @@ pub extend ProductsLoad with Eq::{equal, not_equal}
 pub extend ProductsLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Top-level browse mode inside the `Products` strip view (`Catalog | Capabilities`).
+#derive(Eq, Debug)
+pub(all) enum ProductsMode {
+  Catalog
+  Capabilities
+}
+
+///|
+pub extend ProductsMode with Eq::{equal, not_equal}
+
+///|
+pub extend ProductsMode with @debug.Debug::{to_repr}
+
+///|
+pub fn ProductsMode::all() -> ReadOnlyArray[ProductsMode] {
+  [Catalog, Capabilities]
+}
+
+///|
+pub fn ProductsMode::label(self : ProductsMode) -> String {
+  match self {
+    Catalog => "Catalog"
+    Capabilities => "Capabilities"
+  }
+}
+
+///|
+pub fn ProductsMode::key(self : ProductsMode) -> String {
+  match self {
+    Catalog => "catalog"
+    Capabilities => "capabilities"
+  }
+}
+
+///|
+pub fn ProductsMode::tab_id(self : ProductsMode) -> String {
+  "mc-prod-mode-\{self.key()}"
+}
+
+///|
 /// Active selection in the `Products` strip view.
 #derive(Eq, Debug)
 pub(all) enum ProductsSelection {
@@ -31,6 +71,8 @@ pub(all) enum ProductsSelection {
   SelectedProduct(String, String)
   /// One active standalone component (no parent product), keyed by `(bundle_label, document_path)`.
   SelectedStandaloneComponent(String, String)
+  /// One active read-only declared capability, keyed by `(bundle_label, document_path)`.
+  SelectedCapability(String, String)
   /// In-place authoring studio creating a new product, suite, or component.
   CreateDraft
   /// In-place authoring studio editing an existing resource `(bundle_label, document_path)`.
@@ -409,7 +451,6 @@ pub(all) struct ProductsAuthoringState {
   form_counter : Int32
   active_form_id : String
   draft_revision : Int64
-  request_seq : Int32
   assist_preview_seq : Int32
   assist : ProductFormAssistState
 }
@@ -441,7 +482,6 @@ pub fn ProductsAuthoringState::initial() -> ProductsAuthoringState {
     form_counter: 0,
     active_form_id: "",
     draft_revision: 0L,
-    request_seq: 0,
     assist_preview_seq: 0,
     assist: ProductFormAssistState::initial(),
   }
@@ -458,7 +498,6 @@ pub fn ProductsAuthoringState::reset_for_workspace_switch(
     ..ProductsAuthoringState::initial(),
     workspace_generation: self.workspace_generation + 1,
     form_counter: self.form_counter,
-    request_seq: self.request_seq,
     assist_preview_seq: self.assist_preview_seq,
   }
 }
@@ -1710,6 +1749,21 @@ fn Model::reconcile_products_selection(
       } else {
         LandscapeGraph
       }
+    SelectedCapability(bundle_label, document_path) =>
+      if report.capabilities
+        .iter()
+        .any(c => {
+          c.bundle_label == bundle_label && c.document_path == document_path
+        }) {
+        SelectedCapability(bundle_label, document_path)
+      } else if !report.capabilities.is_empty() {
+        SelectedCapability(
+          report.capabilities[0].bundle_label,
+          report.capabilities[0].document_path,
+        )
+      } else {
+        LandscapeGraph
+      }
     ArchivedDetail(bundle_label, document_path) =>
       if report.archived_products
         .iter()
@@ -1741,6 +1795,227 @@ pub fn Model::selected_product(self : Model) -> @app.DeclaredProduct? {
       })
     _ => None
   }
+}
+
+///|
+/// Returns the currently selected declared capability, if any.
+pub fn Model::selected_capability(self : Model) -> @app.DeclaredCapability? {
+  guard self.active_products_report() is Some(report) else { return None }
+  match self.products_selection {
+    SelectedCapability(bundle_label, document_path) =>
+      report.capabilities
+      .iter()
+      .find_first(c => {
+        c.bundle_label == bundle_label && c.document_path == document_path
+      })
+    _ => None
+  }
+}
+
+///|
+fn normalize_bundle_label(raw : String) -> String {
+  let norm = raw.trim().to_owned().replace_all(old="\\", new="/")
+  let no_dot = norm.strip_prefix("./").unwrap_or(norm).to_owned()
+  no_dot
+  .strip_prefix("/")
+  .unwrap_or(no_dot)
+  .to_owned()
+  .strip_suffix("/")
+  .unwrap_or(no_dot.strip_prefix("/").unwrap_or(no_dot).to_owned())
+  .to_owned()
+}
+
+///|
+fn kb_doc_matches_bundle_label(
+  kb : @app.WorkspaceKnowledge,
+  doc : @app.WireKnowledgeDocument,
+  bundle_label : String,
+) -> Bool {
+  let wanted = normalize_bundle_label(bundle_label)
+  if wanted.is_empty() {
+    return false
+  }
+  if normalize_bundle_label(doc.bundle_name.to_string()) == wanted ||
+    normalize_bundle_label(doc.bundle_id.to_string()) == wanted {
+    return true
+  }
+  for b in kb.bundles {
+    if b.source.id == doc.bundle_id {
+      let sp = normalize_bundle_label(b.source.path)
+      if sp == wanted ||
+        sp.has_suffix("/" + wanted) ||
+        normalize_bundle_label(b.source.name.to_string()) == wanted ||
+        normalize_bundle_label(b.title) == wanted ||
+        normalize_bundle_label(b.source.location.key()) == wanted {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+fn kb_doc_exact_bundle_path(
+  doc : @app.WireKnowledgeDocument,
+  target_path : String,
+) -> Bool {
+  let norm_doc = doc.bundle_path
+    .trim()
+    .to_owned()
+    .replace_all(old="\\", new="/")
+  let norm_target = target_path.trim().to_owned().replace_all(old="\\", new="/")
+  let stripped_doc = norm_doc.strip_prefix("/").unwrap_or(norm_doc).to_owned()
+  let stripped_target = norm_target
+    .strip_prefix("/")
+    .unwrap_or(norm_target)
+    .to_owned()
+  stripped_doc == stripped_target
+}
+
+///|
+/// Resolves a linked Knowledge document reference `(bundle_label, target_path)`
+/// against `kb` without conflating identical paths across different bundles.
+fn find_kb_document_by_ref(
+  kb : @app.WorkspaceKnowledge,
+  bundle_label : String?,
+  target_path : String,
+) -> @app.WireKnowledgeDocument? {
+  // 1. Exact document ID match always wins.
+  match kb.documents.iter().find_first(d => d.id == target_path) {
+    Some(doc) => return Some(doc)
+    None => ()
+  }
+  // 2. When a bundle label is provided, strictly prefer that bundle.
+  match bundle_label {
+    Some(bl) if !bl.trim().is_empty() => {
+      let in_bundle = kb.documents
+        .iter()
+        .find_first(d => {
+          kb_doc_matches_bundle_label(kb, d, bl) &&
+          kb_doc_exact_bundle_path(d, target_path)
+        })
+      if in_bundle is Some(_) {
+        return in_bundle
+      }
+      // If the bundle exists in `kb`, do not silently open another bundle's file.
+      let bundle_known = kb.documents
+        .iter()
+        .any(d => kb_doc_matches_bundle_label(kb, d, bl))
+      if bundle_known {
+        return kb.documents
+          .iter()
+          .find_first(d => {
+            kb_doc_matches_bundle_label(kb, d, bl) &&
+            matches_catalog_path(target_path, d.bundle_path)
+          })
+      }
+    }
+    _ => ()
+  }
+  // 3. For workspace-relative paths without an explicit bundle_label (e.g.
+  //    `kb/alpha/docs/prd.md`), match `<bundle_path>/<doc_path>` before
+  //    falling back to bare suffix matching.
+  let norm_target = normalize_bundle_label(target_path)
+  for d in kb.documents {
+    let doc_rel = d.bundle_path.trim().to_owned().replace_all(old="\\", new="/")
+    let doc_rel = doc_rel.strip_prefix("/").unwrap_or(doc_rel).to_owned()
+    for b in kb.bundles {
+      if b.source.id == d.bundle_id {
+        let bp = normalize_bundle_label(b.source.path)
+        if !bp.is_empty() && norm_target == "\{bp}/\{doc_rel}" {
+          return Some(d)
+        }
+        let loc_key = normalize_bundle_label(b.source.location.key())
+        if !loc_key.is_empty() &&
+          loc_key != "." &&
+          norm_target == "\{loc_key}/\{doc_rel}" {
+          return Some(d)
+        }
+      }
+    }
+  }
+  // 4. Fallback for bare bundle-relative paths.
+  kb.documents
+  .iter()
+  .find_first(d => matches_catalog_path(target_path, d.bundle_path))
+}
+
+///|
+/// Matches a normalized resource path (`kb/demo/capabilities/a.md` or `/capabilities/a.md`)
+/// against a bundle-relative `document_path`.
+fn matches_catalog_path(target : String, document_path : String) -> Bool {
+  let norm_target = target.trim().to_owned().replace_all(old="\\", new="/")
+  let norm_doc = document_path.trim().to_owned().replace_all(old="\\", new="/")
+  if norm_target == norm_doc {
+    return true
+  }
+  let stripped_doc = norm_doc.strip_prefix("/").unwrap_or(norm_doc).to_owned()
+  let stripped_target = norm_target
+    .strip_prefix("/")
+    .unwrap_or(norm_target)
+    .to_owned()
+  stripped_target == stripped_doc ||
+  stripped_target.has_suffix("/" + stripped_doc) ||
+  stripped_doc.has_suffix("/" + stripped_target)
+}
+
+///|
+/// Resolves a linked product, component, or capability path from a Today work
+/// item against a loaded `ProductsReport`.
+fn resolve_products_selection_for_path(
+  report : @app.ProductsReport,
+  target_path : String,
+  prefer_capability~ : Bool,
+) -> (ProductsMode, ProductsSelection)? {
+  if prefer_capability {
+    for cap in report.capabilities {
+      if matches_catalog_path(target_path, cap.document_path) {
+        return Some(
+          (
+            Capabilities,
+            SelectedCapability(cap.bundle_label, cap.document_path),
+          ),
+        )
+      }
+    }
+  }
+  for prod in report.products {
+    if matches_catalog_path(target_path, prod.document_path) {
+      return Some(
+        (Catalog, SelectedProduct(prod.bundle_label, prod.document_path)),
+      )
+    }
+    for comp in prod.components {
+      if matches_catalog_path(target_path, comp.document_path) {
+        return Some(
+          (Catalog, SelectedProduct(prod.bundle_label, prod.document_path)),
+        )
+      }
+    }
+  }
+  for comp in report.standalone_components {
+    if matches_catalog_path(target_path, comp.document_path) {
+      return Some(
+        (
+          Catalog,
+          SelectedStandaloneComponent(comp.bundle_label, comp.document_path),
+        ),
+      )
+    }
+  }
+  if !prefer_capability {
+    for cap in report.capabilities {
+      if matches_catalog_path(target_path, cap.document_path) {
+        return Some(
+          (
+            Capabilities,
+            SelectedCapability(cap.bundle_label, cap.document_path),
+          ),
+        )
+      }
+    }
+  }
+  None
 }
 
 ///|

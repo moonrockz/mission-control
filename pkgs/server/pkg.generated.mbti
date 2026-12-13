@@ -337,6 +337,7 @@ pub(open) trait Machine {
   async fn look(Self, @core.FolderPath) -> @core.Looked noraise
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
+  async fn read_prefix(Self, @core.FolderPath, @core.ReadLimit) -> @core.EvidencePrefix noraise = _
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 }
 

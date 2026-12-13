@@ -71,6 +71,7 @@ test "dictionary profile reports deprecated synonym (15) and normalization (8) o
         excerpt: "card digits",
       },
     ],
+    ambiguities: [],
     problems: [],
   }
   let wf = @core.WorkspaceWorkflow::default()
@@ -197,6 +198,7 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
         excerpt: "Never emit raw CC# values to logs.",
       },
     ],
+    ambiguities: [],
     problems: [],
   }
   let wf_strict = @core.WorkspaceWorkflow::of_settings({
@@ -221,6 +223,7 @@ test "Rego v1 gates evaluate scorecards, decimal floor 94.99 vs 95, error findin
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let wf_relaxed = @core.WorkspaceWorkflow::of_settings({
@@ -383,6 +386,7 @@ test "worked example: add-status scores 95.54, lowest 85, 4 members, 1 error fin
         excerpt: "CC#",
       },
     ],
+    ambiguities: [],
     problems: [],
   }
   let wf = @core.WorkspaceWorkflow::of_settings({
@@ -485,6 +489,7 @@ test "evaluate_workspace_scorecards returns InvalidContainer on blank item id in
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let dict_prof = @core.DictionaryProfile(findings=[], audited_paths=[])

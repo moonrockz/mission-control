@@ -81,6 +81,7 @@ pub fn PlanProblem::of_extension(problem : ExtensionProblem) -> PlanProblem {
 struct PolicyLayer {
   sources : ReadOnlyArray[RuleSource]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  scopes : ReadOnlyArray[ScopeSetting]
   weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
   overridable : ReadOnlyArray[@okf.RuleName]
@@ -92,6 +93,7 @@ struct PolicyLayer {
 pub fn PolicyLayer::PolicyLayer(
   sources~ : ArrayView[RuleSource] = [],
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
+  scopes~ : ArrayView[ScopeSetting] = [],
   weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
   overridable~ : ArrayView[@okf.RuleName] = [],
@@ -101,6 +103,7 @@ pub fn PolicyLayer::PolicyLayer(
   {
     sources: ReadOnlyArray::from_array(sources.to_owned()),
     severities: ReadOnlyArray::from_array(severities.to_owned()),
+    scopes: ReadOnlyArray::from_array(scopes.to_owned()),
     weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
     overridable: ReadOnlyArray::from_array(overridable.to_owned()),
@@ -119,6 +122,7 @@ struct Layer {
   origin : LayerOrigin
   sources : ReadOnlyArray[RuleSource]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  scopes : ReadOnlyArray[ScopeSetting]
   weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
   provenance : ReadOnlyArray[(String, SettingOrigin)]
@@ -130,6 +134,7 @@ pub fn Layer::bundle(
   label : @okf.BundleLabel,
   sources~ : ArrayView[RuleSource] = [],
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
+  scopes~ : ArrayView[ScopeSetting] = [],
   weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
   provenance~ : ArrayView[(String, SettingOrigin)] = [],
@@ -138,6 +143,7 @@ pub fn Layer::bundle(
     origin: BundleLayer(label),
     sources: ReadOnlyArray::from_array(sources.to_owned()),
     severities: ReadOnlyArray::from_array(severities.to_owned()),
+    scopes: ReadOnlyArray::from_array(scopes.to_owned()),
     weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
     provenance: ReadOnlyArray::from_array(provenance.to_owned()),
@@ -149,6 +155,7 @@ pub fn Layer::bundle(
 pub fn Layer::command_line(
   sources~ : ArrayView[RuleSource] = [],
   severities~ : ArrayView[(@okf.RuleName, @okf.Severity)] = [],
+  scopes~ : ArrayView[ScopeSetting] = [],
   weights~ : ArrayView[(@okf.RuleName, @okf.Points)] = [],
   disabled~ : ArrayView[@okf.RuleName] = [],
   provenance~ : ArrayView[(String, SettingOrigin)] = [],
@@ -157,6 +164,7 @@ pub fn Layer::command_line(
     origin: CommandLine,
     sources: ReadOnlyArray::from_array(sources.to_owned()),
     severities: ReadOnlyArray::from_array(severities.to_owned()),
+    scopes: ReadOnlyArray::from_array(scopes.to_owned()),
     weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
     provenance: ReadOnlyArray::from_array(provenance.to_owned()),
@@ -340,6 +348,7 @@ pub struct PlannedRule {
   replaced_by : @okf.RuleName?
   /// The layer that turned the rule off; it then does not run.
   disabled_by : LayerOrigin?
+  scope_history : ReadOnlyArray[ScopeDecision]
   priv steps : ReadOnlyArray[LayerStep]
   priv counted : CountedFacts
   priv selector_text : String?
@@ -479,6 +488,7 @@ fn MergeRuleDraft::to_planned_rule(
     replaces: None,
     replaced_by: self.replaced_by,
     disabled_by: self.disabled_by,
+    scope_history: [],
     steps: build_layer_steps(layer_origins, self.step_changes),
     counted,
     selector_text: None,
@@ -528,6 +538,7 @@ priv struct ActiveEntry {
 /// The rules that a plan runs, the profiles that give vocabulary and other
 /// definitions, and the findings of the merge.
 struct RulePlan {
+  selection_root : @okf.StoreDir?
   rules : ReadOnlyArray[PlannedRule]
   /// The rules of the merge itself, in merge order, with their steps.
   merge_rules : ReadOnlyArray[PlannedRule]
@@ -1790,6 +1801,7 @@ pub fn RulePlan::merge(
   extensions~ : ExtensionSource = ExtensionSource::none(),
   extension_uses~ : ArrayView[ExtensionUse] = [],
   scope? : ArrayView[@okf.BundleLabel],
+  selection_root? : @okf.StoreDir,
 ) -> RulePlan {
   let layer_origins : Array[LayerOrigin] = [PolicyRoot]
   for layer in layers {
@@ -2063,6 +2075,102 @@ pub fn RulePlan::merge(
       )
     }
   }
+  let history : Map[@okf.RuleName, Array[ScopeDecision]] = Map([])
+  for d in m.drafts {
+    history[d.rule.name()] = []
+  }
+  let record_unknown_scope = (
+    layer_origin : LayerOrigin,
+    provenance : ReadOnlyArray[(String, SettingOrigin)],
+    setting : ScopeSetting,
+    rname : @okf.RuleName,
+  ) => {
+    let key = match setting.field {
+      Targets(_) => "kb.scope." + rname.to_string() + ".targets"
+      Exclude(_) => "kb.scope." + rname.to_string() + ".exclude"
+      Shared => "kb.exclude"
+    }
+    let src : ChangeSource = match setting.origin {
+      Some(file) => Setting(file~, key~)
+      None => change_source_for(layer_origin, provenance, "scope", rname)
+    }
+    m.problems.push(UnknownRule(rule=rname, source=src, layer=layer_origin))
+  }
+  for setting in root.scopes {
+    match setting.field {
+      Shared =>
+        for d in m.drafts {
+          if history.get(d.rule.name()) is Some(decisions) {
+            decisions.push({ setting, layer: PolicyRoot, outcome: Applied, })
+          }
+        }
+      Targets(name) | Exclude(name) =>
+        if is_policy_rule(name) {
+          m.refuse(
+            PolicyRoot.describe() +
+            " cannot change the scope of merge rule " +
+            name.to_string(),
+            file=setting.origin,
+          )
+        } else if history.get(name) is Some(decisions) {
+          decisions.push({ setting, layer: PolicyRoot, outcome: Applied, })
+        } else {
+          record_unknown_scope(PolicyRoot, root.provenance, setting, name)
+        }
+    }
+  }
+  for layer in layers {
+    for setting in layer.scopes {
+      match setting.field {
+        Shared => {
+          m.refuse(
+            layer.origin.describe() + " cannot change shared exclusions",
+            file=setting.origin,
+          )
+          for d in m.drafts {
+            if history.get(d.rule.name()) is Some(decisions) {
+              decisions.push({ setting, layer: layer.origin, outcome: Refused, })
+            }
+          }
+        }
+        Targets(name) | Exclude(name) =>
+          if is_policy_rule(name) {
+            m.refuse(
+              layer.origin.describe() +
+              " cannot change the scope of merge rule " +
+              name.to_string(),
+              file=setting.origin,
+            )
+          } else if m.find(name) is Some(d) {
+            let is_bundle_stray = layer.origin is BundleLayer(_) &&
+              name.to_string() == "stray-markdown"
+            let refused = is_bundle_stray ||
+              (!d.overridable && d.defined_in != layer.origin)
+            if refused {
+              m.refuse(
+                layer.origin.describe() +
+                " cannot change the scope of " +
+                name.to_string(),
+                file=setting.origin,
+              )
+            }
+            if history.get(name) is Some(decisions) {
+              decisions.push({
+                setting,
+                layer: layer.origin,
+                outcome: if refused {
+                  Refused
+                } else {
+                  Applied
+                },
+              })
+            }
+          } else {
+            record_unknown_scope(layer.origin, layer.provenance, setting, name)
+          }
+      }
+    }
+  }
   m.record_check_uses()
   let classifiers = ReadOnlyArray::from_array(m.classifiers[:])
   let rules = m.drafts.map(d => {
@@ -2087,6 +2195,7 @@ pub fn RulePlan::merge(
       replaces: d.replaces,
       replaced_by: d.replaced_by,
       disabled_by: d.disabled_by,
+      scope_history: replacement_history(d.rule.name(), history, m.drafts),
       steps: build_layer_steps(layer_origins, d.step_changes),
       counted,
       selector_text: d.selector_text,
@@ -2136,6 +2245,7 @@ pub fn RulePlan::merge(
       extensions,
       uses_of_plan(extension_uses, m.admitted_uses, m.refused_uses),
     ),
+    selection_root,
     scope: scope.map(labels => ReadOnlyArray::from_array(labels)),
     earlier_stops: [],
     step_budget: None,
@@ -2469,7 +2579,15 @@ fn RulePlan::rule_sets_with_views(
         None => entry.rule
       }
       let vocab = entry.vocabulary
-      base
+      let scoped = match self.rule(entry.rule.name()) {
+        Some(rule) if !rule.scope_history.is_empty() =>
+          base.restricted(
+            (b, d) => rule.includes_document(b, d, self.selection_root),
+            p => rule.includes_stray_path(p, self.selection_root),
+          )
+        _ => base
+      }
+      scoped
       .with_severity(entry.severity)
       .with_weight(entry.weight)
       .map_context(ctx => {
@@ -2562,6 +2680,11 @@ pub fn RulePlan::selections_for_document(
   for entry in self.active_entries {
     let name = entry.rule.name()
     guard entry.weight.is_positive() && !is_merge_rule(name) else { continue }
+    if self.rule(name) is Some(rule) &&
+      !rule.includes_document(bundle, doc, self.selection_root) {
+      out.push(@okf.RuleSelection(rule=name, selection=NotSelected))
+      continue
+    }
     let counted = counted_facts_for(
       entry.defined_in,
       entry.trusts_lower_facts,
@@ -2610,12 +2733,16 @@ pub fn RulePlan::selections_for_stray(
   self : RulePlan,
   full_view : @view.ResourceView,
   text : @text.DocumentText,
+  stray_path? : @okf.StorePath,
 ) -> ReadOnlyArray[@okf.RuleSelection] {
   let out : Array[@okf.RuleSelection] = []
   for entry in self.active_entries {
     let name = entry.rule.name()
     guard entry.weight.is_positive() && !is_merge_rule(name) else { continue }
     let selection : @okf.Selection = match entry.pack_rule {
+      _ if stray_path is Some(p) &&
+        self.rule(name) is Some(r) &&
+        !r.includes_stray_path(p, self.selection_root) => NotSelected
       Some(_) => NotSelected
       None =>
         if entry.is_rego {
@@ -2694,7 +2821,11 @@ pub fn RulePlan::validate_with_selections(
   )
   for item in strays {
     let (path, full_view, text) = item
-    stray_selections[path] = self.selections_for_stray(full_view, text)
+    stray_selections[path] = self.selections_for_stray(
+      full_view,
+      text,
+      stray_path=path,
+    )
   }
   { report, doc_selections, stray_selections, }
 }

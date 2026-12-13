@@ -146,6 +146,8 @@ pub let list_workspace_problems : @proton_contract.Command[WorkspaceRef, Workspa
 
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
+pub let list_workspace_work : @proton_contract.Command[WorkspaceRef, WorkspaceWorkReport]
+
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 
 pub let live_run_changed : @proton_contract.Event[LiveRunChanged]
@@ -221,6 +223,8 @@ pub let read_rule_plan : @proton_contract.Command[ReadRulePlan, WireRulePlanRepl
 pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, ScorecardReply]
 
 pub let read_workspace_choices : @proton_contract.Command[ReadWorkspaceChoices, WorkspaceChoices]
+
+pub let read_workspace_source : @proton_contract.Command[ReadDocumentText, DocumentText]
 
 pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
 
@@ -1585,6 +1589,26 @@ pub impl @json.FromJson for ArchiveProductResourceRequest
 pub impl @json.ToJson for ArchiveProductResourceRequest
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ArchivedCapability {
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  access : SourceAccess
+  availability : CapabilityAvailability?
+  archived_at : String?
+  archived_note : String?
+}
+pub fn ArchivedCapability::compare(Self, Self) -> Int32
+pub fn ArchivedCapability::equal(Self, Self) -> Bool
+pub fn ArchivedCapability::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ArchivedCapability::not_equal(Self, Self) -> Bool
+pub fn ArchivedCapability::to_json(Self) -> @json.Json
+pub fn ArchivedCapability::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ArchivedCapability
+pub impl @json.ToJson for ArchivedCapability
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ArchivedProductResource {
   kind : ProductResourceKind
   title : String
@@ -1615,6 +1639,24 @@ pub fn ArchivedProductResource::to_json(Self) -> @json.Json
 pub fn ArchivedProductResource::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ArchivedProductResource
 pub impl @json.ToJson for ArchivedProductResource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssuranceTier {
+  SeparateActors
+  IndependentReview
+  IndependentHumanApproval
+}
+pub fn AssuranceTier::equal(Self, Self) -> Bool
+pub fn AssuranceTier::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AssuranceTier::label(Self) -> String
+pub fn AssuranceTier::not_equal(Self, Self) -> Bool
+pub fn AssuranceTier::rank(Self) -> Int32
+pub fn AssuranceTier::title(Self) -> String
+pub fn AssuranceTier::to_json(Self) -> @json.Json
+pub fn AssuranceTier::to_repr(Self) -> @debug.Repr
+pub fn AssuranceTier::wire_name(Self) -> String
+pub impl @json.FromJson for AssuranceTier
+pub impl @json.ToJson for AssuranceTier
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct AttachResource {
@@ -1835,6 +1877,22 @@ pub fn CanonicalBundlePreset::to_repr(Self) -> @debug.Repr
 pub fn CanonicalBundlePreset::uses_dedicated_bundle(Self) -> Bool
 pub impl @json.FromJson for CanonicalBundlePreset
 pub impl @json.ToJson for CanonicalBundlePreset
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CapabilityAvailability {
+  Available
+  Proposed
+  Custom(String)
+}
+pub fn CapabilityAvailability::equal(Self, Self) -> Bool
+pub fn CapabilityAvailability::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CapabilityAvailability::label(Self) -> String
+pub fn CapabilityAvailability::not_equal(Self, Self) -> Bool
+pub fn CapabilityAvailability::of_text(String) -> Self?
+pub fn CapabilityAvailability::to_json(Self) -> @json.Json
+pub fn CapabilityAvailability::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CapabilityAvailability
+pub impl @json.ToJson for CapabilityAvailability
 
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
@@ -2227,6 +2285,30 @@ pub fn CreateWorkspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CreateWorkspace
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DeclaredCapability {
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  access : SourceAccess
+  availability : CapabilityAvailability?
+  components : ReadOnlyArray[ProductRef]
+  source_paths : ReadOnlyArray[String]
+  linked_documents : ReadOnlyArray[ProductRef]
+  attributes : ReadOnlyArray[ResourceAttribute]
+  policy : PolicyApplicabilitySummary?
+  problem_count : Int32
+}
+pub fn DeclaredCapability::compare(Self, Self) -> Int32
+pub fn DeclaredCapability::equal(Self, Self) -> Bool
+pub fn DeclaredCapability::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeclaredCapability::not_equal(Self, Self) -> Bool
+pub fn DeclaredCapability::to_json(Self) -> @json.Json
+pub fn DeclaredCapability::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DeclaredCapability
+pub impl @json.ToJson for DeclaredCapability
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclaredComponent {
   title : String
   description : String
@@ -2240,10 +2322,12 @@ pub(all) struct DeclaredComponent {
   lifecycle : ProductLifecycle?
   owner : String?
   repositories : ReadOnlyArray[String]
+  source_paths : ReadOnlyArray[String]
   attributes : ReadOnlyArray[ResourceAttribute]
   charter : CharterStatus
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
+  policy : PolicyApplicabilitySummary?
   problem_count : Int32
 }
 pub fn DeclaredComponent::compare(Self, Self) -> Int32
@@ -2269,6 +2353,7 @@ pub(all) struct DeclaredProduct {
   lifecycle : ProductLifecycle?
   owner : String?
   repositories : ReadOnlyArray[String]
+  source_paths : ReadOnlyArray[String]
   tags : ReadOnlyArray[String]
   suite : ProductRef?
   member_products : ReadOnlyArray[ProductRef]
@@ -2277,6 +2362,8 @@ pub(all) struct DeclaredProduct {
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
   components : ReadOnlyArray[DeclaredComponent]
+  shared_components : ReadOnlyArray[ProductRef]
+  policy : PolicyApplicabilitySummary?
   problem_count : Int32
 }
 pub fn DeclaredProduct::compare(Self, Self) -> Int32
@@ -2861,6 +2948,20 @@ pub impl @json.FromJson for LineNameRule
 pub impl @json.ToJson for LineNameRule
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LinkProvenance {
+  Declared
+  Discovered
+}
+pub fn LinkProvenance::equal(Self, Self) -> Bool
+pub fn LinkProvenance::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LinkProvenance::not_equal(Self, Self) -> Bool
+pub fn LinkProvenance::to_json(Self) -> @json.Json
+pub fn LinkProvenance::to_repr(Self) -> @debug.Repr
+pub fn LinkProvenance::wire_name(Self) -> String
+pub impl @json.FromJson for LinkProvenance
+pub impl @json.ToJson for LinkProvenance
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ListAgentActionsRequest {
   workspace_id : String?
 }
@@ -3177,6 +3278,24 @@ pub fn LoopbackServerUrl::to_string(Self) -> String
 pub impl Show for LoopbackServerUrl
 pub impl @json.FromJson for LoopbackServerUrl
 pub impl @json.ToJson for LoopbackServerUrl
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MatchedPolicyRuleDto {
+  rule_id : String
+  scheme : String
+  status : PolicyStatus
+  authority : String
+  minimum : AssuranceTier
+  obligations : ReadOnlyArray[PolicyObligationDto]
+  rationale : String?
+}
+pub fn MatchedPolicyRuleDto::equal(Self, Self) -> Bool
+pub fn MatchedPolicyRuleDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MatchedPolicyRuleDto::not_equal(Self, Self) -> Bool
+pub fn MatchedPolicyRuleDto::to_json(Self) -> @json.Json
+pub fn MatchedPolicyRuleDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MatchedPolicyRuleDto
+pub impl @json.ToJson for MatchedPolicyRuleDto
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MaterializeIntentReply {
@@ -3496,6 +3615,69 @@ pub fn PlanIntentReconcileRequest::to_json(Self) -> @json.Json
 pub fn PlanIntentReconcileRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PlanIntentReconcileRequest
 pub impl @json.ToJson for PlanIntentReconcileRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicyApplicabilitySummary {
+  effective_minimum : AssuranceTier
+  proposed_minimum : AssuranceTier?
+  obligations : ReadOnlyArray[PolicyObligationDto]
+  proposed_obligations : ReadOnlyArray[PolicyObligationDto]
+  classification : RiskClassificationDto
+  unknown_classification : Bool
+  matched_rules : ReadOnlyArray[MatchedPolicyRuleDto]
+  conflicts : ReadOnlyArray[PolicyConflictDto]
+}
+pub fn PolicyApplicabilitySummary::baseline_default() -> Self
+pub fn PolicyApplicabilitySummary::equal(Self, Self) -> Bool
+pub fn PolicyApplicabilitySummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PolicyApplicabilitySummary::not_equal(Self, Self) -> Bool
+pub fn PolicyApplicabilitySummary::to_json(Self) -> @json.Json
+pub fn PolicyApplicabilitySummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PolicyApplicabilitySummary
+pub impl @json.ToJson for PolicyApplicabilitySummary
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyConflictDto {
+  WeakeningAttempted(higher_authority~ : String, higher_minimum~ : AssuranceTier, lower_authority~ : String, lower_minimum~ : AssuranceTier, rule_id~ : String)
+  ObligationContradiction(condition~ : String, require_authority~ : String, prohibit_authority~ : String)
+  CategoryContradiction(scheme~ : String, first_category~ : String, first_authority~ : String, second_category~ : String, second_authority~ : String)
+}
+pub fn PolicyConflictDto::equal(Self, Self) -> Bool
+pub fn PolicyConflictDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PolicyConflictDto::not_equal(Self, Self) -> Bool
+pub fn PolicyConflictDto::to_json(Self) -> @json.Json
+pub fn PolicyConflictDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PolicyConflictDto
+pub impl @json.ToJson for PolicyConflictDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyObligationDto {
+  Require(String)
+  Prohibit(String)
+}
+pub fn PolicyObligationDto::equal(Self, Self) -> Bool
+pub fn PolicyObligationDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PolicyObligationDto::label(Self) -> String
+pub fn PolicyObligationDto::not_equal(Self, Self) -> Bool
+pub fn PolicyObligationDto::to_json(Self) -> @json.Json
+pub fn PolicyObligationDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PolicyObligationDto
+pub impl @json.ToJson for PolicyObligationDto
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyStatus {
+  Active
+  Proposed
+}
+pub fn PolicyStatus::equal(Self, Self) -> Bool
+pub fn PolicyStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PolicyStatus::label(Self) -> String
+pub fn PolicyStatus::not_equal(Self, Self) -> Bool
+pub fn PolicyStatus::to_json(Self) -> @json.Json
+pub fn PolicyStatus::to_repr(Self) -> @debug.Repr
+pub fn PolicyStatus::wire_name(Self) -> String
+pub impl @json.FromJson for PolicyStatus
+pub impl @json.ToJson for PolicyStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Position {
@@ -4066,8 +4248,11 @@ pub(all) struct ProductsReport {
   workspace : WorkspaceId
   products : ReadOnlyArray[DeclaredProduct]
   standalone_components : ReadOnlyArray[DeclaredComponent]
+  capabilities : ReadOnlyArray[DeclaredCapability]
   archived_products : ReadOnlyArray[ArchivedProductResource]
   archived_components : ReadOnlyArray[ArchivedProductResource]
+  archived_capabilities : ReadOnlyArray[ArchivedCapability]
+  baseline_policy : PolicyApplicabilitySummary?
   trashed_items : ReadOnlyArray[TrashedProductEntry]
   writable_bundles : ReadOnlyArray[String]
   findings : ReadOnlyArray[ProductFinding]
@@ -4782,6 +4967,20 @@ pub impl @json.FromJson for RevisionIdRule
 pub impl @json.ToJson for RevisionIdRule
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RiskClassificationDto {
+  Classified(scheme~ : String, category~ : String, status~ : PolicyStatus, reason~ : String?, provenance~ : LinkProvenance)
+  MissingRequired(scheme~ : String, reason~ : String)
+  NotRequired
+}
+pub fn RiskClassificationDto::equal(Self, Self) -> Bool
+pub fn RiskClassificationDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RiskClassificationDto::not_equal(Self, Self) -> Bool
+pub fn RiskClassificationDto::to_json(Self) -> @json.Json
+pub fn RiskClassificationDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RiskClassificationDto
+pub impl @json.ToJson for RiskClassificationDto
+
+#derive(Eq, @debug.Debug)
 pub struct Run {
   name : RunName
   kind : RunKind
@@ -5283,6 +5482,7 @@ pub impl @json.ToJson for StartAgentSessionReply
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StartAgentSessionRequest {
+  view_context : String?
   provider_id : String?
   workspace_id : String
   prompt : String
@@ -6287,6 +6487,34 @@ pub impl @json.FromJson for WireDetachedResource
 pub impl @json.ToJson for WireDetachedResource
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireDictionaryAmbiguity {
+  label : String
+  entries : ReadOnlyArray[WireDictionaryAmbiguityEntry]
+}
+pub fn WireDictionaryAmbiguity::equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDictionaryAmbiguity::not_equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguity::to_json(Self) -> @json.Json
+pub fn WireDictionaryAmbiguity::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDictionaryAmbiguity
+pub impl @json.ToJson for WireDictionaryAmbiguity
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireDictionaryAmbiguityEntry {
+  iri : String
+  graph_id : String
+  graph_name : String
+  origin : DictionaryGraphOrigin
+}
+pub fn WireDictionaryAmbiguityEntry::equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguityEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDictionaryAmbiguityEntry::not_equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguityEntry::to_json(Self) -> @json.Json
+pub fn WireDictionaryAmbiguityEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDictionaryAmbiguityEntry
+pub impl @json.ToJson for WireDictionaryAmbiguityEntry
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireDictionaryConcept {
   iri : String
   kind : DictionaryTermKind
@@ -6302,6 +6530,8 @@ pub(all) struct WireDictionaryConcept {
   broader : ReadOnlyArray[String]
   narrower : ReadOnlyArray[String]
   related : ReadOnlyArray[String]
+  exact_matches : ReadOnlyArray[String]
+  different_from : ReadOnlyArray[String]
   constraints : ReadOnlyArray[String]
   turtle : String
   jsonld : String
@@ -7135,6 +7365,7 @@ pub(all) struct WirePlannedRule {
   state : WireRuleState
   overridable : Bool
   counted : WireCountedFacts
+  scope_history : ReadOnlyArray[WireScopeDecision]
   selector_text : String?
   check_text : String
   definition_kind : WireRuleDefinitionKind?
@@ -7699,6 +7930,51 @@ pub fn WireScenario::from_json(@json.Json, @json.DecodeContext) -> Self raise @j
 pub fn WireScenario::not_equal(Self, Self) -> Bool
 pub fn WireScenario::to_json(Self) -> @json.Json
 pub fn WireScenario::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireScopeDecision {
+  field : WireScopeField
+  owner : String?
+  selectors : ReadOnlyArray[String]
+  origin : String?
+  layer : WireRuleLayer
+  outcome : WireScopeOutcome
+}
+pub fn WireScopeDecision::equal(Self, Self) -> Bool
+pub fn WireScopeDecision::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeDecision::not_equal(Self, Self) -> Bool
+pub fn WireScopeDecision::to_json(Self) -> @json.Json
+pub fn WireScopeDecision::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScopeDecision
+pub impl @json.ToJson for WireScopeDecision
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireScopeField {
+  SharedExclusions
+  Targets
+  Exclusions
+}
+pub fn WireScopeField::equal(Self, Self) -> Bool
+pub fn WireScopeField::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeField::not_equal(Self, Self) -> Bool
+pub fn WireScopeField::to_json(Self) -> @json.Json
+pub fn WireScopeField::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScopeField
+pub impl @json.ToJson for WireScopeField
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireScopeOutcome {
+  Effective
+  Superseded
+  Refused
+}
+pub fn WireScopeOutcome::equal(Self, Self) -> Bool
+pub fn WireScopeOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeOutcome::not_equal(Self, Self) -> Bool
+pub fn WireScopeOutcome::to_json(Self) -> @json.Json
+pub fn WireScopeOutcome::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScopeOutcome
+pub impl @json.ToJson for WireScopeOutcome
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireScoreFinding {
@@ -8401,6 +8677,68 @@ pub fn WireWorkflowStep::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireWorkflowStep
 pub impl @json.ToJson for WireWorkflowStep
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkActorSummary {
+  Authenticated(login~ : String, sources~ : ReadOnlyArray[WorkSourceKind])
+  ConfiguredActor(actor~ : String)
+  ReadOnly(reason~ : String)
+  NotRequired
+}
+pub fn WorkActorSummary::equal(Self, Self) -> Bool
+pub fn WorkActorSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkActorSummary::not_equal(Self, Self) -> Bool
+pub fn WorkActorSummary::to_json(Self) -> @json.Json
+pub fn WorkActorSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkActorSummary
+pub impl @json.ToJson for WorkActorSummary
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkItem {
+  id : String
+  title : String
+  summary : String
+  kind : WorkItemKind
+  status : String
+  source_kind : WorkSourceKind
+  external_id : String
+  url : String?
+  assignee : String?
+  activity : String?
+  revision : String?
+  updated_at : String?
+  read_only : Bool
+  linked_sources : ReadOnlyArray[WorkItemSourceLink]
+  product_path : String?
+  capability_path : String?
+  component_path : String?
+  linked_documents : ReadOnlyArray[String]
+  policy : PolicyApplicabilitySummary?
+}
+pub fn WorkItem::compare(Self, Self) -> Int32
+pub fn WorkItem::equal(Self, Self) -> Bool
+pub fn WorkItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkItem::not_equal(Self, Self) -> Bool
+pub fn WorkItem::to_json(Self) -> @json.Json
+pub fn WorkItem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkItem
+pub impl @json.ToJson for WorkItem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkItemKind {
+  Issue
+  PullRequest
+  Task
+  Custom(String)
+}
+pub fn WorkItemKind::equal(Self, Self) -> Bool
+pub fn WorkItemKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkItemKind::label(Self) -> String
+pub fn WorkItemKind::not_equal(Self, Self) -> Bool
+pub fn WorkItemKind::to_json(Self) -> @json.Json
+pub fn WorkItemKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkItemKind
+pub impl @json.ToJson for WorkItemKind
+
 #derive(Eq, Hash, @debug.Debug)
 type WorkItemRef
 pub fn WorkItemRef::WorkItemRef(String) -> Self raise LiveRunWireError
@@ -8422,6 +8760,65 @@ pub impl Compare for WorkItemRef
 pub impl Show for WorkItemRef
 pub impl @json.FromJson for WorkItemRef
 pub impl @json.ToJson for WorkItemRef
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkItemSourceLink {
+  source_kind : WorkSourceKind
+  external_id : String
+  url : String?
+}
+pub fn WorkItemSourceLink::compare(Self, Self) -> Int32
+pub fn WorkItemSourceLink::equal(Self, Self) -> Bool
+pub fn WorkItemSourceLink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkItemSourceLink::not_equal(Self, Self) -> Bool
+pub fn WorkItemSourceLink::to_json(Self) -> @json.Json
+pub fn WorkItemSourceLink::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkItemSourceLink
+pub impl @json.ToJson for WorkItemSourceLink
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkSourceKind {
+  GitHub
+  JiraFixture
+  Custom(String)
+}
+pub fn WorkSourceKind::compare(Self, Self) -> Int32
+pub fn WorkSourceKind::equal(Self, Self) -> Bool
+pub fn WorkSourceKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkSourceKind::label(Self) -> String
+pub fn WorkSourceKind::not_equal(Self, Self) -> Bool
+pub fn WorkSourceKind::to_json(Self) -> @json.Json
+pub fn WorkSourceKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkSourceKind
+pub impl @json.ToJson for WorkSourceKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkSourceReport {
+  kind : WorkSourceKind
+  label : String
+  status : WorkSourceStatus
+}
+pub fn WorkSourceReport::equal(Self, Self) -> Bool
+pub fn WorkSourceReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkSourceReport::not_equal(Self, Self) -> Bool
+pub fn WorkSourceReport::to_json(Self) -> @json.Json
+pub fn WorkSourceReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkSourceReport
+pub impl @json.ToJson for WorkSourceReport
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkSourceStatus {
+  Available(item_count~ : Int32)
+  Unavailable(reason~ : String)
+  NotConfigured
+}
+pub fn WorkSourceStatus::equal(Self, Self) -> Bool
+pub fn WorkSourceStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkSourceStatus::not_equal(Self, Self) -> Bool
+pub fn WorkSourceStatus::to_json(Self) -> @json.Json
+pub fn WorkSourceStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkSourceStatus
+pub impl @json.ToJson for WorkSourceStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowDetailReply {
@@ -8571,6 +8968,7 @@ pub(all) struct WorkspaceDictionary {
   graphs : ReadOnlyArray[WireDictionaryGraph]
   concepts : ReadOnlyArray[WireDictionaryConcept]
   findings : ReadOnlyArray[WireTermAuditFinding]
+  ambiguities : ReadOnlyArray[WireDictionaryAmbiguity]
   problems : ReadOnlyArray[String]
 }
 pub fn WorkspaceDictionary::equal(Self, Self) -> Bool
@@ -8810,6 +9208,23 @@ pub fn WorkspaceUiConfig::to_json(Self) -> @json.Json
 pub fn WorkspaceUiConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceUiConfig
 pub impl @json.ToJson for WorkspaceUiConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceWorkReport {
+  workspace : WorkspaceId
+  configured : Bool
+  actor : WorkActorSummary
+  sources : ReadOnlyArray[WorkSourceReport]
+  items : ReadOnlyArray[WorkItem]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceWorkReport::equal(Self, Self) -> Bool
+pub fn WorkspaceWorkReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceWorkReport::not_equal(Self, Self) -> Bool
+pub fn WorkspaceWorkReport::to_json(Self) -> @json.Json
+pub fn WorkspaceWorkReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceWorkReport
+pub impl @json.ToJson for WorkspaceWorkReport
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceWorkflows {

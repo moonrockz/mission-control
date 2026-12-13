@@ -363,6 +363,7 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
     | "validate_workflows"
     | "list_workspace_comments"
     | "list_workspace_problems"
+    | "list_workspace_work"
     | "convert_notes_log" => make_workspace_ref(d).to_json()
     "intent_sync_status" =>
       (
@@ -543,7 +544,7 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
           min_scorecard: d.roll(101),
           require_security_gate: d.bool(),
         } : @app.SaveWorkspaceWorkflow).to_json()
-    "read_document_text" =>
+    "read_document_text" | "read_workspace_source" =>
       (
         {
           workspace: make_workspace_ref(d),
@@ -787,6 +788,7 @@ fn decode_contract_request(
       | "validate_workflows"
       | "list_workspace_comments"
       | "list_workspace_problems"
+      | "list_workspace_work"
       | "convert_notes_log" => {
         let _ : @app.WorkspaceRef = @json.from_json(wire_json)
         ()
@@ -847,7 +849,7 @@ fn decode_contract_request(
         let _ : @app.SaveWorkspaceWorkflow = @json.from_json(wire_json)
         ()
       }
-      "read_document_text" => {
+      "read_document_text" | "read_workspace_source" => {
         let _ : @app.ReadDocumentText = @json.from_json(wire_json)
         ()
       }

@@ -501,6 +501,7 @@ let operations : ReadOnlyArray[Operation] = [
     app.inspect_effective_workflow(req)
   }),
   on(@app.list_workspace_comments, App::list_workspace_comments),
+  on(@app.read_workspace_source, App::read_workspace_source),
   on(@app.read_document_text, App::read_document_text),
   on(@app.read_review_files, App::read_review_files),
   on_analysis(
@@ -562,6 +563,7 @@ let operations : ReadOnlyArray[Operation] = [
   on_agent(@app.cancel_agent_session, App::cancel_agent_session),
   on_agent(@app.apply_agent_proposal, App::apply_agent_proposal),
   on(@app.stop_app, (app, _) => app.stop_app()),
+  on(@app.list_workspace_work, App::list_workspace_work),
 ]
 
 ///|
@@ -1199,6 +1201,17 @@ async fn App::list_workspace_sources(
     machine=self.machine,
   )
   composed.to_wire()
+}
+
+///|
+/// Inspects connected personal work sources (`[work]` in `mission-control.toml`
+/// / `mission-control.local.toml`) for one peer workspace.
+async fn App::list_workspace_work(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> @app.WorkspaceWorkReport raise Refusal {
+  let ws_root = self.resolve_workspace_root(target)
+  answer(@core.inspect_workspace_work(target.workspace, ws_root), self.machine)
 }
 
 ///|

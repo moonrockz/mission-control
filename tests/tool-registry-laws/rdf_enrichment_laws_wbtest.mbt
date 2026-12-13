@@ -17,6 +17,8 @@ fn rdf_test_concept(
   deprecated~ : Bool = false,
 ) -> @app.WireDictionaryConcept {
   {
+    exact_matches: [],
+    different_from: [],
     iri,
     kind: Concept,
     source_graph: None,
@@ -43,7 +45,14 @@ fn rdf_test_dict(
   concepts : ReadOnlyArray[@app.WireDictionaryConcept],
 ) -> @app.WorkspaceDictionary {
   let ws_id = @app.WorkspaceId("urn:mc:ws:\{ws_slug}") catch { _ => panic() }
-  { workspace: ws_id, graphs: [], concepts, findings: [], problems: [], }
+  {
+    ambiguities: [],
+    workspace: ws_id,
+    graphs: [],
+    concepts,
+    findings: [],
+    problems: [],
+  }
 }
 
 ///|

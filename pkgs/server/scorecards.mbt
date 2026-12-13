@@ -606,6 +606,8 @@ async fn walk_bundle_markdown_subtree(
   max_files : Int32,
   out : Array[(String, String)],
   seen : Map[String, Bool],
+  descend~ : (String) -> Bool,
+  accept~ : (String) -> Bool,
   read_text~ : Bool,
 ) -> Bool noraise {
   let mut truncated = false
@@ -634,6 +636,9 @@ async fn walk_bundle_markdown_subtree(
           }
           let child = if dir.is_empty() { name } else { "\{dir}/\{name}" }
           if name.has_suffix(".md") || @core.is_design_input(child) {
+            if !accept(child) {
+              continue
+            }
             if out.length() >= max_files {
               truncated = true
               return true
@@ -646,7 +651,7 @@ async fn walk_bundle_markdown_subtree(
                 out.push((child, raw))
               }
             }
-          } else if listings.names_of(child) is Listed(_) {
+          } else if descend(child) && listings.names_of(child) is Listed(_) {
             if !seen.contains(child) &&
               !(child != root_dir && skip_dirs.contains(child)) {
               subdirs.push((child, depth + 1))
@@ -681,6 +686,8 @@ async fn read_bundle_markdown_files(
   root_dir : String,
   skip_dirs : ArrayView[String],
   max_files~ : Int32 = default_max_bundle_markdown_files,
+  descend~ : (String) -> Bool = _ => true,
+  accept~ : (String) -> Bool = _ => true,
   read_text~ : Bool = true,
 ) -> (Array[(String, String)], Bool) noraise {
   let out : Array[(String, String)] = []
@@ -708,6 +715,8 @@ async fn read_bundle_markdown_files(
               max_files,
               out,
               seen,
+              descend~,
+              accept~,
               read_text~,
             ) {
             truncated = true
@@ -727,6 +736,8 @@ async fn read_bundle_markdown_files(
       max_files,
       out,
       seen,
+      descend~,
+      accept~,
       read_text~,
     ) {
     truncated = true
@@ -1397,6 +1408,7 @@ async fn load_workspace_rule_plans(
           meta.label,
           sources=b_sources[:],
           severities=meta.own.severities[:],
+          scopes=meta.own.scopes[:],
           weights=meta.own.weights[:],
           disabled=meta.own.disabled[:],
           provenance=meta.own.origins[:],

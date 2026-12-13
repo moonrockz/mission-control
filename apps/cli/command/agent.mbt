@@ -567,6 +567,7 @@ async fn agent_start(
     request.target,
   )
   let reply = host.call(server, @app.start_agent_session, {
+    view_context: None,
     provider_id: request.provider,
     workspace_id,
     prompt: request.prompt,

@@ -331,7 +331,33 @@ fn products_list_column(
           )
         })
         .collect()
+      let mode_tabs = @state.ProductsMode::all()
+        .iter()
+        .map(mode => {
+          let active = model.products_mode == mode
+          @html.button(
+            type_="button",
+            class=if active {
+              "mc-prod-mode-tab mc-prod-mode-tab-active"
+            } else {
+              "mc-prod-mode-tab"
+            },
+            attrs=@html.Attrs::build()
+              .role("tab")
+              .aria_selected(active.to_string()),
+            on_click=emit(ActionChosen(SetProductsMode(mode))),
+            mode.label(),
+          )
+        })
+        .collect()
       let controls = @html.div(class="mc-prod-sidebar-controls", [
+        @html.div(
+          class="mc-prod-mode-tabs",
+          attrs=@html.Attrs::build()
+            .role("tablist")
+            .aria_label("Products views"),
+          mode_tabs,
+        ),
         @html.div(class="mc-prod-search-wrap", [
           @html.span(
             class="mc-prod-search-icon",
@@ -342,17 +368,122 @@ fn products_list_column(
             class="mc-prod-search-input",
             input_type=Search,
             value=pa.query,
-            placeholder="Filter catalog…",
-            attrs=@html.Attrs::build().aria_label("Filter products catalog"),
+            placeholder=if model.products_mode is Capabilities {
+              "Filter capabilities…"
+            } else {
+              "Filter catalog…"
+            },
+            attrs=@html.Attrs::build().aria_label(
+              if model.products_mode is Capabilities {
+                "Filter capabilities"
+              } else {
+                "Filter products catalog"
+              },
+            ),
             on_input=v => emit(ProductsAction(SetQuery(v))),
           ),
         ]),
-        @html.div(
-          class="mc-prod-filter-chips",
-          attrs=@html.Attrs::build().role("group").aria_label("Filter by kind"),
-          filter_chips,
-        ),
+        if model.products_mode is Catalog {
+          @html.div(
+            class="mc-prod-filter-chips",
+            attrs=@html.Attrs::build()
+              .role("group")
+              .aria_label("Filter by kind"),
+            filter_chips,
+          )
+        } else {
+          @html.nothing
+        },
       ])
+
+      if model.products_mode is Capabilities {
+        let cap_rows : Array[@html.Html] = []
+        let mut matched_caps = 0
+        for cap in report.capabilities {
+          let matches = query.is_empty() ||
+            cap.title.to_lower().contains(query) ||
+            cap.description.to_lower().contains(query) ||
+            cap.document_path.to_lower().contains(query)
+          if !matches {
+            continue
+          }
+          matched_caps += 1
+          let sel = @state.ProductsSelection::SelectedCapability(
+            cap.bundle_label,
+            cap.document_path,
+          )
+          let active = model.products_selection == sel
+          let attrs = @html.Attrs::build()
+          if active {
+            attrs.aria_current("page") |> ignore
+          }
+          let avail_badge : @html.Html = match cap.availability {
+            Some(Available) => @html.span(class="mc-pill-good", "available")
+            Some(Proposed) => @html.span(class="mc-pill-brand", "proposed")
+            Some(Custom(other)) => @html.span(class="mc-chip-tag", other)
+            None => @html.nothing
+          }
+          cap_rows.push(
+            @rui.sidebar_menu_item(
+              @rui.sidebar_menu_button(
+                is_active=active,
+                class=if active {
+                  "mc-row mc-tree-card mc-tree-active"
+                } else {
+                  "mc-row mc-tree-card"
+                },
+                title="\{cap.title} (\{cap.bundle_label})",
+                attrs~,
+                on_click=leave(ProductsSelectionChosen(sel)),
+                style=[list_row_style],
+                @html.span(class="mc-list-lines", [
+                  @html.span(class="mc-cut mc-list-title", cap.title),
+                  @html.span(class="mc-list-meta", [
+                    avail_badge,
+                    @html.span(
+                      @ui.count_text(
+                        cap.components.length(),
+                        "component",
+                        "components",
+                      ),
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+          )
+        }
+        if report.capabilities.is_empty() {
+          cap_rows.push(
+            @rui.sidebar_menu_item(
+              @html.p(
+                class="mc-list-note",
+                "No capabilities declared in \{project.title}.",
+              ),
+            ),
+          )
+        } else if matched_caps == 0 {
+          cap_rows.push(
+            @rui.sidebar_menu_item(
+              @html.p(
+                class="mc-list-note",
+                "No matching capabilities for the current filter.",
+              ),
+            ),
+          )
+        }
+        return @rui.sidebar_group([
+          @rui.sidebar_group_label(
+            @html.span(class="mc-cut", "Capabilities · \{project.title}"),
+          ),
+          @rui.sidebar_group_content(
+            @html.div(style=["display:flex;flex-direction:column;gap:0.5rem"], [
+              controls,
+              @rui.sidebar_menu(style=["gap:0.25rem"], cap_rows),
+            ]),
+          ),
+        ])
+      }
 
       let has_active = !report.products.is_empty() ||
         !report.standalone_components.is_empty()

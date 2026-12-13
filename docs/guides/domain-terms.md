@@ -59,10 +59,20 @@ and a Scala library can use the same definition of **Reviewer**.
    workflow stage or step. A request for review alone gives no approval rights.
 
 3. Keep your own definitions in the local dictionary. The shared files are
-   read-only. If two terms have the same label, run
-   `mission-control dictionary show` and use the IRI for the meaning you want.
-   Give a different local meaning its own IRI. You can link the two terms in
-   your local Turtle file. A standards update leaves that file in place.
+   read-only. If a local term and an installed standards term share the same
+   label with distinct IRIs, `mission-control dictionary show` reports a
+   non-fatal `Ambiguity:` notice on standard error while still exiting 0 (and
+   `dictionary add` / `dictionary format` continue to work).
+4. Resolve each ambiguity in your local Turtle file without deleting local
+   concepts or renaming their IRIs:
+   - Use `skos:exactMatch` when your local term has the same meaning as the
+     standards concept.
+   - Use `owl:differentFrom` when your local term is intentionally distinct
+     (for example, a local workflow role beside a governance review role).
+   - Re-run `mission-control dictionary format` and
+     `mission-control dictionary show` to confirm no `Ambiguity:` notice
+     remains. See [Migrate trial dictionary terms](product-layout.md#migrate-trial-dictionary-terms)
+     for step-by-step migration and rollback instructions.
 
 ## Record a term
 

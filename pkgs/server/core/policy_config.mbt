@@ -1,0 +1,472 @@
+// Pure layered configuration decoding for `[policy.baseline]`,
+// `[[policy.activities]]`, and `[work]` from `mission-control.toml` and
+// `mission-control.local.toml` (design POL-1, WRK-1).
+//
+// Never reads or writes `.mission-control/workflow.toml`, which workflow
+// settings serialization owns.
+
+///|
+/// Workspace configuration files read in precedence order for layered
+/// `[policy]` and `[work]` settings (committed project files first, then local
+/// overrides so `mission-control.local.toml` overrides `mission-control.toml`).
+pub let workspace_layered_config_files : ReadOnlyArray[String] = [
+  ".config/mission-control/config.yaml", ".config/mission-control/config.yml", ".config/mission-control/config.toml",
+  ".mission-control/mission-control.yaml", ".mission-control/mission-control.yml",
+  ".mission-control/mission-control.toml", "mission-control.yaml", "mission-control.yml",
+  "mission-control.toml", "mission-control.local.yaml", "mission-control.local.yml",
+  "mission-control.local.toml",
+]
+
+///|
+/// Decoded `[policy.baseline]` and `[[policy.activities]]` configuration rules.
+#derive(Eq, Debug)
+pub(all) struct WorkspacePolicyConfig {
+  baseline : @product.PolicyRule
+  activities : ReadOnlyArray[@product.PolicyRule]
+  problems : ReadOnlyArray[String]
+}
+
+///|
+/// Decoded `[work]` configuration for personal work sources.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceWorkConfig {
+  github_assignments : Bool
+  jira_fixture : String?
+  actor : String?
+  problems : ReadOnlyArray[String]
+}
+
+///|
+/// Default `[policy.baseline]` rule when no workspace configuration overrides
+/// it: `scheme = "default"`, `minimum = SeparateActors`,
+/// `requires_classification = false`, `obligations = []`.
+pub fn default_policy_baseline_rule() -> @product.PolicyRule {
+  {
+    id: "baseline:default",
+    scheme: @product.SchemeId::default_scheme(),
+    status: Active,
+    authority: OrganizationBaseline,
+    selector: @product.PolicySelector::any(),
+    minimum: SeparateActors,
+    obligations: [],
+    requires_classification: false,
+    rationale: Some("Default workspace baseline policy"),
+  }
+}
+
+///|
+/// Default `[work]` settings: zero personal work sources configured so
+/// existing workspaces keep their open-PR `Action items` fallback until opted
+/// in.
+pub fn WorkspaceWorkConfig::defaults() -> WorkspaceWorkConfig {
+  { github_assignments: false, jira_fixture: None, actor: None, problems: [], }
+}
+
+///|
+/// True when at least one personal work source is configured under `[work]`.
+pub fn WorkspaceWorkConfig::has_configured_sources(
+  self : WorkspaceWorkConfig,
+) -> Bool {
+  self.github_assignments || self.jira_fixture is Some(_)
+}
+
+///|
+/// All configured baseline and activity policy rules in canonical order.
+pub fn WorkspacePolicyConfig::all_rules(
+  self : WorkspacePolicyConfig,
+) -> ReadOnlyArray[@product.PolicyRule] {
+  let out : Array[@product.PolicyRule] = [self.baseline]
+  for rule in self.activities {
+    out.push(rule)
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+fn json_tier_of(
+  value : Json,
+  context : String,
+  problems : Array[String],
+) -> @product.AssuranceTier? {
+  match value {
+    String(raw) =>
+      match @product.AssuranceTier::of_text(raw) {
+        Some(t) => Some(t)
+        None => {
+          problems.push(
+            "\{context}: invalid assurance tier `\{raw}`; expected 1/separate-actors, 2/independent-review, or 3/independent-human-approval.",
+          )
+          None
+        }
+      }
+    Number(n, ..) =>
+      match @product.AssuranceTier::of_level(n.to_int()) {
+        Some(t) => Some(t)
+        None => {
+          problems.push(
+            "\{context}: invalid assurance tier `\{n}`; expected 1, 2, or 3.",
+          )
+          None
+        }
+      }
+    _ => {
+      problems.push("\{context}: assurance tier must be a string or integer.")
+      None
+    }
+  }
+}
+
+///|
+fn json_obligations_of(
+  value : Json,
+  context : String,
+  problems : Array[String],
+) -> ReadOnlyArray[@product.PolicyObligation] {
+  let out : Array[@product.PolicyObligation] = []
+  let parse_one = (raw : String) => {
+    try {
+      let ob = @product.PolicyObligation::of_text(raw)
+      if !out.contains(ob) {
+        out.push(ob)
+      }
+    } catch {
+      _ => problems.push("\{context}: invalid mandatory condition `\{raw}`.")
+    }
+  }
+  match value {
+    Array(items) =>
+      for item in items {
+        match item {
+          String(raw) => parse_one(raw)
+          _ =>
+            problems.push(
+              "\{context}: each mandatory condition must be a string.",
+            )
+        }
+      }
+    String(raw) => parse_one(raw)
+    _ =>
+      problems.push(
+        "\{context}: `mandatory_conditions` must be a list of strings.",
+      )
+  }
+  out.sort_by(@product.PolicyObligation::compare)
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+fn json_optional_non_empty_string(
+  fields : Map[String, Json],
+  key : String,
+  context : String,
+  problems : Array[String],
+) -> String? {
+  match fields.get(key) {
+    None | Some(Null) => None
+    Some(String(raw)) => {
+      let trimmed = raw.trim().to_owned()
+      if trimmed.is_empty() {
+        None
+      } else {
+        Some(trimmed)
+      }
+    }
+    Some(_) => {
+      problems.push("\{context}: `\{key}` must be a string.")
+      None
+    }
+  }
+}
+
+///|
+fn json_optional_bool(
+  fields : Map[String, Json],
+  key : String,
+  default_val : Bool,
+  context : String,
+  problems : Array[String],
+) -> Bool {
+  match fields.get(key) {
+    None | Some(Null) => default_val
+    Some(True) => true
+    Some(False) => false
+    Some(_) => {
+      problems.push("\{context}: `\{key}` must be a boolean.")
+      default_val
+    }
+  }
+}
+
+///|
+/// Decodes `[policy.baseline]` and `[[policy.activities]]` from layered
+/// configuration files `(rel_path, content)` in precedence order.
+pub fn parse_workspace_policy_config(
+  files : ArrayView[(String, String)],
+) -> WorkspacePolicyConfig {
+  let default_baseline = default_policy_baseline_rule()
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) =>
+      return { baseline: default_baseline, activities: [], problems: [], }
+    Err((rel, reason)) => {
+      problems.push("Failed to parse `\{rel}` for `[policy]`: \{reason}")
+      return {
+        baseline: default_baseline,
+        activities: [],
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+
+  let mut baseline = default_baseline
+  match config_section_json(cfg, "policy") {
+    Some(Object(policy_obj)) => {
+      match policy_obj.get("baseline") {
+        Some(Object(base_obj)) => {
+          let scheme_text = json_optional_non_empty_string(
+            base_obj, "scheme", "[policy.baseline]", problems,
+          ).unwrap_or("default")
+          let scheme = @product.SchemeId(scheme_text) catch {
+            _ => @product.SchemeId::default_scheme()
+          }
+          let minimum = match base_obj.get("minimum_assurance") {
+            Some(v) =>
+              json_tier_of(v, "[policy.baseline].minimum_assurance", problems).unwrap_or(
+                SeparateActors,
+              )
+            None =>
+              match base_obj.get("minimum-assurance") {
+                Some(v) =>
+                  json_tier_of(
+                    v, "[policy.baseline].minimum-assurance", problems,
+                  ).unwrap_or(SeparateActors)
+                None => SeparateActors
+              }
+          }
+          let requires_classification = json_optional_bool(
+            base_obj, "requires_classification", false, "[policy.baseline]", problems,
+          )
+          let obligations : ReadOnlyArray[@product.PolicyObligation] = match
+            base_obj.get("mandatory_conditions") {
+            Some(v) =>
+              json_obligations_of(
+                v, "[policy.baseline].mandatory_conditions", problems,
+              )
+            None =>
+              match base_obj.get("mandatory-conditions") {
+                Some(v) =>
+                  json_obligations_of(
+                    v, "[policy.baseline].mandatory-conditions", problems,
+                  )
+                None => []
+              }
+          }
+          let rationale = json_optional_non_empty_string(
+            base_obj, "rationale", "[policy.baseline]", problems,
+          )
+          baseline = {
+            id: "baseline:\{scheme.to_string()}",
+            scheme,
+            status: Active,
+            authority: OrganizationBaseline,
+            selector: @product.PolicySelector::any(),
+            minimum,
+            obligations,
+            requires_classification,
+            rationale: match rationale {
+              Some(r) => Some(r)
+              None => Some("Configured [policy.baseline]")
+            },
+          }
+        }
+        Some(_) =>
+          problems.push("`[policy.baseline]` must be a TOML/YAML table.")
+        None => ()
+      }
+
+      let activities : Array[@product.PolicyRule] = []
+      match policy_obj.get("activities") {
+        Some(Array(items)) =>
+          for idx, item in items {
+            let ctx = "[[policy.activities]][\{idx}]"
+            guard item is Object(act_obj) else {
+              problems.push("\{ctx}: expected a table.")
+              continue
+            }
+            guard json_optional_non_empty_string(
+                act_obj, "activity", ctx, problems,
+              )
+              is Some(activity_name) else {
+              problems.push("\{ctx}: `activity` is required.")
+              continue
+            }
+            let scheme = match
+              json_optional_non_empty_string(act_obj, "scheme", ctx, problems) {
+              Some(s) => @product.SchemeId(s) catch { _ => baseline.scheme }
+              None => baseline.scheme
+            }
+            let minimum = match act_obj.get("minimum_assurance") {
+              Some(v) =>
+                json_tier_of(v, "\{ctx}.minimum_assurance", problems).unwrap_or(
+                  SeparateActors,
+                )
+              None =>
+                match act_obj.get("minimum-assurance") {
+                  Some(v) =>
+                    json_tier_of(v, "\{ctx}.minimum-assurance", problems).unwrap_or(
+                      SeparateActors,
+                    )
+                  None => SeparateActors
+                }
+            }
+            let requires_classification = json_optional_bool(
+              act_obj, "requires_classification", false, ctx, problems,
+            )
+            let obligations : ReadOnlyArray[@product.PolicyObligation] = match
+              act_obj.get("mandatory_conditions") {
+              Some(v) =>
+                json_obligations_of(v, "\{ctx}.mandatory_conditions", problems)
+              None =>
+                match act_obj.get("mandatory-conditions") {
+                  Some(v) =>
+                    json_obligations_of(
+                      v,
+                      "\{ctx}.mandatory-conditions",
+                      problems,
+                    )
+                  None => []
+                }
+            }
+            let rationale = json_optional_non_empty_string(
+              act_obj, "rationale", ctx, problems,
+            )
+            activities.push({
+              id: "activity:\{activity_name}",
+              scheme,
+              status: Active,
+              authority: WorkflowAuthority(activity_name),
+              selector: {
+                ..@product.PolicySelector::any(),
+                activity: Some(activity_name),
+              },
+              minimum,
+              obligations,
+              requires_classification,
+              rationale,
+            })
+          }
+        Some(_) =>
+          problems.push("`[[policy.activities]]` must be an array of tables.")
+        None => ()
+      }
+      {
+        baseline,
+        activities: ReadOnlyArray::from_array(activities),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+    Some(_) => {
+      problems.push("`[policy]` must be a TOML/YAML table.")
+      {
+        baseline,
+        activities: [],
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+    None =>
+      {
+        baseline,
+        activities: [],
+        problems: ReadOnlyArray::from_array(problems),
+      }
+  }
+}
+
+///|
+/// Decodes `[work]` from layered configuration files `(rel_path, content)` in
+/// precedence order.
+pub fn parse_workspace_work_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceWorkConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceWorkConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push("Failed to parse `\{rel}` for `[work]`: \{reason}")
+      return {
+        ..WorkspaceWorkConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  match config_section_json(cfg, "work") {
+    None => WorkspaceWorkConfig::defaults()
+    Some(Object(work_obj)) => {
+      let github_assignments = json_optional_bool(
+        work_obj, "github_assignments", false, "[work]", problems,
+      )
+      let jira_fixture = json_optional_non_empty_string(
+        work_obj, "jira_fixture", "[work]", problems,
+      )
+      let actor = json_optional_non_empty_string(
+        work_obj, "actor", "[work]", problems,
+      )
+      {
+        github_assignments,
+        jira_fixture,
+        actor,
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+    Some(_) => {
+      problems.push("`[work]` must be a TOML/YAML table.")
+      {
+        ..WorkspaceWorkConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+}
+
+///|
+/// Reads layered workspace configuration files (`mission-control.toml` through
+/// `mission-control.local.toml`) in precedence order via pure `Inquiry`.
+pub fn read_workspace_layered_config_files(
+  workspace_root : FolderPath,
+) -> Inquiry[Array[(String, String)]] {
+  fn step(
+    idx : Int32,
+    acc : Array[(String, String)],
+  ) -> Inquiry[Array[(String, String)]] {
+    if idx >= workspace_layered_config_files.length() {
+      return Done(acc)
+    }
+    let rel = workspace_layered_config_files[idx]
+    let segments : Array[String] = rel
+      .split("/")
+      .map(s => s.to_owned())
+      .collect()
+    let path = workspace_root.join(segments)
+    ReadFile(path, answer => {
+      if answer is Found(content) {
+        acc.push((rel, content))
+      }
+      step(idx + 1, acc)
+    })
+  }
+  step(0, [])
+}
+
+///|
+pub extend WorkspacePolicyConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspacePolicyConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceWorkConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceWorkConfig with @debug.Debug::{to_repr}

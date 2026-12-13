@@ -160,7 +160,19 @@ fn prompt_box(
   }
   let is_start = session is None
   let label = if is_start { "Start session" } else { "Send follow-up" }
-  let send = can_send && (!draft.custom_model || !draft.model.trim().is_empty())
+  let label = label +
+    " (Enter, Ctrl+Enter or Cmd+Enter · Shift+Enter for a new line)"
+  let send = enabled &&
+    can_send &&
+    (!draft.custom_model || !draft.model.trim().is_empty())
+  let submit = if send {
+    match session {
+      None => emit(@state.AgentStartSubmitted)
+      Some(sid) => emit(@state.AgentTurnSubmitted(sid))
+    }
+  } else {
+    @cmd.none
+  }
   let hint = "Auto uses the agent default. This model has no advertised effort levels."
   @html.div(class="mc-agent-prompt-box", [
     target,
@@ -174,13 +186,23 @@ fn prompt_box(
       } else {
         "Ask a follow-up…"
       },
-      attrs=@ui.enabled_attrs(enabled).aria_label(
-        if is_start {
-          "Prompt"
-        } else {
-          "Follow-up prompt"
-        },
-      ),
+      attrs=@ui.enabled_attrs(enabled)
+        .aria_label(if is_start { "Prompt" } else { "Follow-up prompt" })
+        .on_keydown(event => {
+          guard send &&
+            event.key() == "Enter" &&
+            !event.shift_key() &&
+            !event.alt_key() &&
+            !event.is_composing() else {
+            @cmd.none
+          }
+          event.prevent_default()
+          if event.repeat() {
+            @cmd.none
+          } else {
+            submit
+          }
+        }),
       on_input=v => {
         emit(
           if is_start {
@@ -303,14 +325,7 @@ fn prompt_box(
         attrs=@ui.enabled_attrs(send)
           .aria_label(label)
           .data_set("agent-submit", if is_start { "start" } else { "turn" }),
-        on_click=if send {
-          match session {
-            None => emit(@state.AgentStartSubmitted)
-            Some(sid) => emit(@state.AgentTurnSubmitted(sid))
-          }
-        } else {
-          @cmd.none
-        },
+        on_click=submit,
         @assets.decorative_icon(ArrowUp),
       ),
     ]),

@@ -14,8 +14,9 @@ pub let reserved_product_attribute_keys : ReadOnlyArray[String] = [
   "generated", "verified", "status", "superseded_by", "stale_after", "runtime", "parameters",
   "computation", "executor", "attester", "okf_version", "license", "version", "versioning_strategy",
   "lifecycle", "owner", "charter", "requirements", "suite", "products", "product",
-  "component", "kind", "repository", "connections", "depends_on", "date", "archived",
-  "archived_at", "archived_note",
+  "component", "components", "availability", "source_paths", "risk_policy", "risk_classification",
+  "kind", "repository", "connections", "depends_on", "date", "archived", "archived_at",
+  "archived_note",
 ]
 
 ///|

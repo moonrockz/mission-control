@@ -15,6 +15,7 @@ pub(all) enum ProductDocType {
   Component
   Charter
   Requirements
+  Capability
 }
 
 ///|
@@ -29,9 +30,106 @@ pub fn doc_type(doc : @okf.Document) -> ProductDocType? {
         "component" => Some(Component)
         "charter" => Some(Charter)
         "requirements" => Some(Requirements)
+        "capability" | "product capability" => Some(Capability)
         _ => None
       }
     None => None
+  }
+}
+
+///|
+/// Declared availability state of a `type: Capability` document.
+#derive(Eq, Debug)
+pub(all) enum CapabilityAvailability {
+  Available
+  Proposed
+  Custom(String)
+}
+
+///|
+/// Parses a capability `availability` or `x-availability` text value.
+pub fn CapabilityAvailability::of_text(
+  text : String,
+) -> CapabilityAvailability? {
+  let trimmed = text.trim().to_owned()
+  if trimmed.is_empty() {
+    return None
+  }
+  match trimmed.to_lower() {
+    "available" | "active" => Some(Available)
+    "proposed" | "planned" | "draft" => Some(Proposed)
+    _ => Some(Custom(trimmed))
+  }
+}
+
+///|
+/// Human-readable short label for a `CapabilityAvailability`.
+pub fn CapabilityAvailability::label(self : CapabilityAvailability) -> String {
+  match self {
+    Available => "available"
+    Proposed => "proposed"
+    Custom(text) => text
+  }
+}
+
+///|
+/// Reads a capability's availability via the trial field migration adapter:
+/// canonical `availability` takes precedence over trial `x-availability`.
+pub fn capability_availability(doc : @okf.Document) -> CapabilityAvailability? {
+  let meta = doc.metadata()
+  match meta.text("availability").bind(CapabilityAvailability::of_text) {
+    Some(avail) => Some(avail)
+    None => meta.text("x-availability").bind(CapabilityAvailability::of_text)
+  }
+}
+
+///|
+/// Reads a capability's contributing component path references via the trial
+/// field migration adapter: canonical `components` takes precedence over
+/// trial `x-components`.
+pub fn capability_component_refs(doc : @okf.Document) -> ReadOnlyArray[String] {
+  let meta = doc.metadata()
+  let selected = match meta.get("components") {
+    Some(val) => Some(val)
+    None => meta.get("x-components")
+  }
+  match selected {
+    Some(val) => {
+      let out : Array[String] = []
+      for raw in val.as_texts() {
+        let trimmed = raw.trim().to_owned()
+        if !trimmed.is_empty() && !out.contains(trimmed) {
+          out.push(trimmed)
+        }
+      }
+      ReadOnlyArray::from_array(out)
+    }
+    None => []
+  }
+}
+
+///|
+/// Reads declared source implementation paths via the trial field migration
+/// adapter: canonical `source_paths` takes precedence over trial `x-source`.
+/// Never reads OKF provenance `sources`.
+pub fn declared_source_paths(doc : @okf.Document) -> ReadOnlyArray[String] {
+  let meta = doc.metadata()
+  let selected = match meta.get("source_paths") {
+    Some(val) => Some(val)
+    None => meta.get("x-source")
+  }
+  match selected {
+    Some(val) => {
+      let out : Array[String] = []
+      for raw in val.as_texts() {
+        let trimmed = raw.trim().to_owned()
+        if !trimmed.is_empty() && !out.contains(trimmed) {
+          out.push(trimmed)
+        }
+      }
+      ReadOnlyArray::from_array(out)
+    }
+    None => []
   }
 }
 
@@ -998,6 +1096,26 @@ pub impl @okf.Profile for ProductProfile with fn vocabulary(_) {
       description="Path link to the owning Component.",
     ),
     @okf.KeyDefinition(
+      @okf.FieldKey("components"),
+      description="Path links to contributing Component documents of a Capability.",
+    ),
+    @okf.KeyDefinition(
+      @okf.FieldKey("availability"),
+      description="Availability state of a Capability such as available or proposed.",
+    ),
+    @okf.KeyDefinition(
+      @okf.FieldKey("source_paths"),
+      description="Declared workspace source paths owned by a product or component.",
+    ),
+    @okf.KeyDefinition(
+      @okf.FieldKey("risk_policy"),
+      description="Risk policy mapping categories to minimum assurance tiers and mandatory obligations.",
+    ),
+    @okf.KeyDefinition(
+      @okf.FieldKey("risk_classification"),
+      description="Declared risk classification under a named risk policy scheme.",
+    ),
+    @okf.KeyDefinition(
       @okf.FieldKey("kind"),
       description="Component kind such as service, library, cli, or ui.",
     ),
@@ -1084,6 +1202,11 @@ pub impl @okf.Profile for ProductProfile with fn relations(_, bundle, doc) {
   for conn in parse_connections(doc) {
     if !conn.from_depends_on {
       push_ref(conn.relation, conn.target)
+    }
+  }
+  if doc_type(doc) == Some(Capability) && !is_archived(doc) {
+    for raw in capability_component_refs(doc) {
+      push_ref("capability_component", raw)
     }
   }
   out
@@ -1534,6 +1657,39 @@ fn check_product_invalid_archive_date(
 }
 
 ///|
+fn check_capability_invalid_component(
+  ctx : @okf.ValidationContext,
+) -> Array[@okf.Issue] {
+  let out : Array[@okf.Issue] = []
+  for pair in ctx.knowledge.concepts() {
+    let (bundle, doc) = pair
+    guard !is_archived(doc) && doc_type(doc) == Some(Capability) else {
+      continue
+    }
+    let line = match doc.metadata().line_of("components") {
+      Some(l) => Some(l)
+      None => doc.metadata().line_of("x-components")
+    }
+    for target in capability_component_refs(doc) {
+      match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
+        Some((_, td)) if !is_archived(td) && doc_type(td) == Some(Component) =>
+          ()
+        _ =>
+          out.push(
+            @okf.Issue::at(
+              bundle,
+              doc,
+              "capability component link `\{target}` does not resolve to an active `type: Component` document",
+              line?,
+            ),
+          )
+      }
+    }
+  }
+  out
+}
+
+///|
 /// The rule set of the built-in `product` profile.
 pub fn product_rules() -> @okf.RuleSet raise @okf.ValueError {
   @okf.RuleSet::RuleSet("product", [
@@ -1579,6 +1735,11 @@ pub fn product_rules() -> @okf.RuleSet raise @okf.ValueError {
       check_connection_invalid_target,
     ),
     @okf.Rule(
+      @okf.RuleName("capability-invalid-component"),
+      Warning,
+      check_capability_invalid_component,
+    ),
+    @okf.Rule(
       @okf.RuleName("product-invalid-archive-date"),
       Warning,
       check_product_invalid_archive_date,
@@ -1601,6 +1762,12 @@ pub extend ProductDocType with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductDocType with @debug.Debug::{to_repr}
+
+///|
+pub extend CapabilityAvailability with Eq::{not_equal, equal}
+
+///|
+pub extend CapabilityAvailability with @debug.Debug::{to_repr}
 
 ///|
 pub extend ParsedConnection with Eq::{not_equal, equal}

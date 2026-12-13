@@ -986,7 +986,17 @@ async fn App::prepare_authoring_turn(
     ReadOnly => None
   }
   if action == General {
-    let ctx = build_context_packet(prompt, workspace_id_str, advisory_paths)
+    let bytes = @utf8.encode(prompt.as_string()).length()
+    let limit = @agents_core.ByteBudget::default().to_int()
+    if bytes > limit {
+      raise Refusal("Agent prompt exceeds the \{limit}-byte context budget.")
+    }
+    let ctx = @agents_core.ContextPacket(
+      action_id=@agents_core.ActionId::general(),
+      target~,
+      prompt~,
+      serialized_bytes=bytes,
+    )
     return (
       ctx,
       {
@@ -1261,6 +1271,8 @@ async fn App::prepare_authoring_turn(
     target~,
     prompt~,
     system_context=packed.system_context(),
+    serialized_bytes=packed.used_bytes(),
+    omitted_sections=packed.omitted_sections(),
     output_schema=packed.output_schema(),
   )
   (

@@ -237,6 +237,7 @@ pub fn session_list_view(
 ///|
 /// The Agents strip uses the same composer and transcript as the drawer.
 pub fn workspace_view(
+  diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
@@ -263,7 +264,8 @@ pub fn workspace_view(
         )
       } else {
         match model.agents.view {
-          SessionTranscriptView(sid) => transcript_view(sid, model, emit)
+          SessionTranscriptView(sid) =>
+            transcript_view(diagram_host, sid, model, emit)
           _ => composer_view(model, emit)
         }
       },
@@ -273,7 +275,11 @@ pub fn workspace_view(
 
 ///|
 /// Renders the Agent Sessions drawer (`Wide`) or full-height sheet (`Small`).
-pub fn drawer(model : @state.Model, emit : @cmd.Emit[@state.Msg]) -> @html.Html {
+pub fn drawer(
+  model : @state.Model,
+  emit : @cmd.Emit[@state.Msg],
+  diagram_host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
+) -> @html.Html {
   guard model.agents.open && model.strip != Agents && !model.is_over() else {
     return @html.nothing
   }
@@ -318,7 +324,8 @@ pub fn drawer(model : @state.Model, emit : @cmd.Emit[@state.Msg]) -> @html.Html 
   let content : @html.Html = match model.agents.view {
     SessionListView => session_list_view(model, emit, leave=msg => emit(msg))
     ComposerView => composer_view(model, emit)
-    SessionTranscriptView(sid) => transcript_view(sid, model, emit)
+    SessionTranscriptView(sid) =>
+      transcript_view(diagram_host, sid, model, emit)
   }
   let panel_attrs = if is_sheet {
     @html.Attrs::build()

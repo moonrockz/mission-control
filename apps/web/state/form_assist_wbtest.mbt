@@ -720,6 +720,9 @@ test "Task 4.3 state: subset preview merges only selected fields, enforces place
   //    charter path rejected, and cleared scalar x-* remains replaceable!
   let ws_ref = m8.active_workspace_ref().unwrap()
   let alpha_prod : @app.DeclaredProduct = {
+    source_paths: [],
+    shared_components: [],
+    policy: None,
     kind: Product,
     bundle_label: "kb/alpha",
     document_path: "/product.md",
@@ -800,6 +803,9 @@ test "Task 4.3 state: subset preview merges only selected fields, enforces place
         Available({
           workspace: w1,
           products: [alpha_prod],
+          capabilities: [],
+          archived_capabilities: [],
+          baseline_policy: None,
           standalone_components: [],
           archived_products: [],
           archived_components: [],
@@ -822,4 +828,69 @@ test "Task 4.3 state: subset preview merges only selected fields, enforces place
     m_reloaded.products_authoring.assist.phase is AssistClosed ||
     m_reloaded.products_authoring.assist.phase is AssistComposing,
   )
+}
+
+///|
+test "Assist first starts from independent pages use distinct IDs and advance the shared session counter" {
+  fn submit(page : String) -> String raise {
+    let (model, _, _, _) = fa_setup_studio_model(is_create=true)
+    let initial = { ..model, agents: { ..model.agents, client_nonce: page, }, }
+    let opened = step(initial, FormAssistAction(ToggleAssistPanel)).0
+    let ready = step(
+        opened,
+        FormAssistProvidersLoaded(1, [
+          fa_test_provider("claude", [ReadOnly], preferred=true),
+        ]),
+      ).0
+    let (pending, effects) = step(ready, FormAssistAction(SubmitAssistForm))
+    let cid = pending.products_authoring.assist
+      .pending_start_request_id()
+      .unwrap()
+    assert_true(
+      effects
+      .iter()
+      .any(e => {
+        e is Call(StartAgentSession(id, request)) &&
+        id == cid &&
+        request.client_request_id == Some(cid)
+      }),
+    )
+    assert_eq(cid, ready.agents.allocate_client_request_id().1)
+    assert_true(cid != pending.agents.allocate_client_request_id().1)
+    cid
+  }
+  assert_true(submit("first-page") != submit("second-page"))
+}
+
+///|
+test "Assist lists retain the exact verified items through Studio and save mode" {
+  let (model, _, _, _) = fa_setup_studio_model(is_create=true)
+  let tags : ReadOnlyArray[String] = ["sales enterprise", "日本語"]
+  let repos : ReadOnlyArray[String] = ["org/project", "org/one,two"]
+  let draft = apply_selected_form_suggestions_to_draft(
+    model.products_authoring.draft.unwrap(),
+    [
+      {
+        field: Tags,
+        value: StringListValue(tags),
+        rationale: "tags",
+        source_ids: [],
+        grounded: false,
+      },
+      {
+        field: Repositories,
+        value: StringListValue(repos),
+        rationale: "repos",
+        source_ids: [],
+        grounded: false,
+      },
+    ],
+    [Tags, Repositories],
+    [],
+  )
+  guard draft.to_save_mode() is Create(saved) else {
+    fail("expected a create draft")
+  }
+  assert_eq(saved.tags, tags)
+  assert_eq(saved.repositories, repos)
 }

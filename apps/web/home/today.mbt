@@ -9,7 +9,7 @@ using @state {type Model, type Msg, type TodayFacts}
 /// The Today view of Home in the main area.
 pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let facts = model.today()
-  let body : Array[@html.Html] = [header(model, facts)]
+  let body : Array[@html.Html] = [header(model, facts, emit)]
   if model.discovery is Some(id) {
     if model.projects.unwrap_or([]).iter().find_first(p => p.id == id)
       is Some(project) {
@@ -66,11 +66,17 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           ),
         ]),
       )
-    Some(_) if facts.replied_at is None =>
+    Some(_) if facts.replied_at is None &&
+      !facts.work_configured &&
+      facts.work_outages.is_empty() =>
       body.push(status_line("Reading the runs…"))
     Some(_) => {
       body.push(notes(facts))
       body.push(counters(facts))
+      match facts.focused_work {
+        Some(hw) => body.push(focused_work_panel(hw, emit))
+        None => ()
+      }
       body.push(
         @html.div(class="mc-today-grid", [
           work_in_flight(facts, model.parked_folder, emit),
@@ -96,8 +102,13 @@ fn status_line(text : String) -> @html.Html {
 }
 
 ///|
-/// The title `Home / Today`, the time of the reply and the age of each base.
-fn header(model : Model, facts : TodayFacts) -> @html.Html {
+/// The title `Home / Today`, role perspective switcher, starting question, the
+/// time of the reply, and the age of each base.
+fn header(
+  model : Model,
+  facts : TodayFacts,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
   let meta : Array[@html.Html] = []
   match facts.replied_at {
     Some(at) =>
@@ -129,24 +140,83 @@ fn header(model : Model, facts : TodayFacts) -> @html.Html {
       ),
     )
   }
+  let all_personas = @state.HomePersona::all()
+  let persona_tabs : Array[@html.Html] = []
+  for idx, persona in all_personas {
+    let active = persona == facts.persona
+    let count = all_personas.length()
+    persona_tabs.push(
+      @html.button(
+        id="mc-today-persona-\{persona.key()}",
+        type_="button",
+        class=if active {
+          "mc-today-persona-btn mc-today-persona-active"
+        } else {
+          "mc-today-persona-btn"
+        },
+        attrs=@html.Attrs::build()
+          .role("tab")
+          .aria_selected(active.to_string())
+          .tabindex(if active { 0 } else { -1 })
+          .data_set("persona", persona.key())
+          .on_keydown(event => {
+            if event.is_composing() ||
+              event.ctrl_key() ||
+              event.alt_key() ||
+              event.meta_key() {
+              return @cmd.none
+            }
+            let target_opt : @state.HomePersona? = match event.key() {
+              "ArrowRight" => Some(all_personas[(idx + 1) % count])
+              "ArrowLeft" => Some(all_personas[(idx + count - 1) % count])
+              "Home" => Some(all_personas[0])
+              "End" => Some(all_personas[count - 1])
+              _ => None
+            }
+            match target_opt {
+              Some(target) => {
+                event.prevent_default()
+                emit(TodayPersonaTabMoved(target))
+              }
+              None => @cmd.none
+            }
+          }),
+        on_click=emit(ActionChosen(SetHomePersona(persona))),
+        persona.label(),
+      ),
+    )
+  }
   @html.header(class="mc-today-head", [
-    @html.h1(
-      id=@state.main_title_id,
-      class="mc-today-title",
-      attrs=@html.Attrs::build().tabindex(-1),
-      [
-        @html.span(class="mc-today-crumb", "Home"),
-        @html.span(class="mc-today-crumb-sep", " / "),
-        @html.text("Today"),
-      ],
-    ),
+    @html.div(class="mc-today-head-row", [
+      @html.h1(
+        id=@state.main_title_id,
+        class="mc-today-title",
+        attrs=@html.Attrs::build().tabindex(-1),
+        [
+          @html.span(class="mc-today-crumb", "Home"),
+          @html.span(class="mc-today-crumb-sep", " / "),
+          @html.text("Today"),
+        ],
+      ),
+      @html.div(
+        class="mc-today-personas",
+        attrs=@html.Attrs::build()
+          .role("tablist")
+          .aria_label("Today perspectives"),
+        persona_tabs,
+      ),
+    ]),
+    @html.div(class="mc-today-persona-banner", [
+      @html.p(class="mc-today-question", facts.persona.question()),
+      @html.span(class="mc-today-emphasis", facts.persona.emphasis()),
+    ]),
     @html.p(class="mc-today-meta", meta),
   ])
 }
 
 ///|
-/// The notes of the projects whose runs are unavailable, and of the projects
-/// whose pull requests are unknown.
+/// The notes of unavailable runs, unknown pull requests, unavailable work
+/// sources, and unverified read-only actor notices.
 fn notes(facts : TodayFacts) -> @html.Html {
   let items : Array[@html.Html] = []
   for pair in facts.unavailable {
@@ -167,11 +237,177 @@ fn notes(facts : TodayFacts) -> @html.Html {
       ]),
     )
   }
+  for outage in facts.work_outages {
+    let (project, source_label, reason) = outage
+    items.push(
+      @html.li(class="mc-today-note mc-today-note-bad", [
+        @html.strong("\{project.title} · \{source_label}"),
+        @html.text(": unavailable — \{reason}"),
+      ]),
+    )
+  }
+  for notice in facts.work_read_only_notices {
+    let (project, reason) = notice
+    items.push(
+      @html.li(class="mc-today-note", [
+        @html.strong("\{project.title} · Read-only"),
+        @html.text(": \{reason}"),
+      ]),
+    )
+  }
   guard !items.is_empty() else { @html.nothing }
   @html.ul(
     class="mc-today-notes",
     attrs=@html.Attrs::build().aria_label("Notes"),
     items,
+  )
+}
+
+///|
+/// Detail card for the currently focused connected work item on Today, offering
+/// direct navigation into linked Products, Capabilities, Components, and
+/// Knowledge documents while preserving `< Back · <ID> in focus`.
+fn focused_work_panel(
+  hw : @state.HomeWorkItem,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let item = hw.item
+  let source_badges = item.linked_sources
+    .iter()
+    .map(link => {
+      @html.span(
+        class="mc-chip-tag",
+        "\{link.source_kind.label()} · \{link.external_id}",
+      )
+    })
+    .collect()
+  let meta_parts : Array[@html.Html] = [
+    @html.span(class="mc-chip-tag", item.status),
+  ]
+  if item.read_only {
+    meta_parts.push(@html.span(class="mc-pill-warn", "Read-only"))
+  }
+  if item.activity is Some(act) {
+    meta_parts.push(@html.span(class="mc-today-muted", "Activity: \{act}"))
+  }
+  if item.revision is Some(rev) {
+    meta_parts.push(@html.span(class="mc-today-muted", "Revision: \{rev}"))
+  }
+  if item.policy is Some(pol) {
+    meta_parts.push(
+      @html.span(
+        class="mc-pill-brand",
+        "Policy: \{pol.effective_minimum.title()}",
+      ),
+    )
+    if pol.proposed_minimum is Some(pm) {
+      meta_parts.push(
+        @html.span(class="mc-pill-warn", "Proposed: \{pm.title()}"),
+      )
+    }
+  }
+  let nav_controls : Array[@html.Html] = []
+  if item.capability_path is Some(cap_path) {
+    nav_controls.push(
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(
+          TodayOpenWorkCapability(
+            hw.project.id,
+            hw.workspace,
+            item.id,
+            cap_path,
+          ),
+        ),
+        "Open capability",
+      ),
+    )
+  }
+  if item.product_path is Some(prod_path) {
+    nav_controls.push(
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(
+          TodayOpenWorkProduct(hw.project.id, hw.workspace, item.id, prod_path),
+        ),
+        "Open product",
+      ),
+    )
+  }
+  if item.component_path is Some(comp_path) {
+    nav_controls.push(
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(
+          TodayOpenWorkProduct(hw.project.id, hw.workspace, item.id, comp_path),
+        ),
+        "Open component",
+      ),
+    )
+  }
+  for doc_path in item.linked_documents {
+    nav_controls.push(
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(
+          TodayOpenWorkDocument(hw.project.id, hw.workspace, item.id, doc_path),
+        ),
+        "Open \{doc_path}",
+      ),
+    )
+  }
+  if item.url is Some(url) {
+    nav_controls.push(
+      @html.a(
+        href=url,
+        target=Blank,
+        escape=true,
+        rel="noopener noreferrer",
+        class="mc-today-open",
+        attrs=@html.Attrs::build().aria_label("Open \{item.id} on its host"),
+        "Open on host",
+      ),
+    )
+  }
+  @html.section(
+    class="mc-today-panel mc-today-focus-card",
+    attrs=@html.Attrs::build().aria_labelledby("mc-today-focus-title"),
+    [
+      @html.div(class="mc-today-focus-head", [
+        @html.div(class="mc-today-focus-title-group", [
+          @html.span(class="mc-kicker", "Focused work · \{item.id}"),
+          @html.h2(
+            id="mc-today-focus-title",
+            class="mc-today-panel-title",
+            item.title,
+          ),
+        ]),
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          on_click=emit(WorkItemFocused(None)),
+          "Clear focus",
+        ),
+      ]),
+      if !item.summary.is_empty() {
+        @html.p(class="mc-today-focus-summary", item.summary)
+      } else {
+        @html.nothing
+      },
+      @html.div(class="mc-today-focus-badges", [
+        @html.fragment(source_badges),
+        @html.fragment(meta_parts),
+      ]),
+      if !nav_controls.is_empty() {
+        @html.div(class="mc-today-focus-actions", nav_controls)
+      } else {
+        @html.nothing
+      },
+    ],
   )
 }
 
@@ -426,8 +662,12 @@ fn work_in_flight(
 }
 
 ///|
-/// The text of an action item and its one control.
-fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
+/// The text of an action item and its one primary control.
+fn action_item(
+  item : @state.ActionItem,
+  focused_id : String?,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
   let show = (project : @app.Project, run : @app.Run) => {
     // Two runs of one change have the same name, so the label names the
     // branch when it is not the name.
@@ -444,7 +684,116 @@ fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
       "Show",
     )
   }
+  match item {
+    ConnectedWork(hw) => {
+      let w = hw.item
+      let is_focused = focused_id == Some(w.id)
+      let sources_text = w.linked_sources
+        .iter()
+        .map(s => "\{s.source_kind.label()} \{s.external_id}")
+        .join(" + ")
+      let primary_control : @html.Html = match w.url {
+        Some(url) =>
+          @html.a(
+            href=url,
+            target=Blank,
+            escape=true,
+            rel="noopener noreferrer",
+            class="mc-today-open",
+            attrs=@html.Attrs::build().aria_label("Open \{w.id} on its host"),
+            "Open",
+          )
+        None =>
+          match w.capability_path {
+            Some(cap_path) =>
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                on_click=emit(
+                  TodayOpenWorkCapability(
+                    hw.project.id,
+                    hw.workspace,
+                    w.id,
+                    cap_path,
+                  ),
+                ),
+                "Inspect",
+              )
+            None =>
+              match w.product_path {
+                Some(prod_path) =>
+                  @rui.button(
+                    variant=Outline,
+                    size=Sm,
+                    on_click=emit(
+                      TodayOpenWorkProduct(
+                        hw.project.id,
+                        hw.workspace,
+                        w.id,
+                        prod_path,
+                      ),
+                    ),
+                    "Inspect",
+                  )
+                None =>
+                  @rui.button(
+                    variant=Outline,
+                    size=Sm,
+                    on_click=emit(
+                      WorkItemFocused(
+                        if is_focused {
+                          None
+                        } else {
+                          Some(w.id)
+                        },
+                      ),
+                    ),
+                    if is_focused {
+                      "Focused"
+                    } else {
+                      "Focus"
+                    },
+                  )
+              }
+          }
+      }
+      return @html.li(
+        class=if is_focused {
+          "mc-today-item mc-today-item-focused"
+        } else {
+          "mc-today-item"
+        },
+        [
+          @html.button(
+            id=@state.today_work_item_dom_id(w.id),
+            type_="button",
+            class="mc-today-item-select",
+            attrs=@html.Attrs::build().aria_pressed(is_focused.to_string()),
+            on_click=emit(
+              WorkItemFocused(if is_focused { None } else { Some(w.id) }),
+            ),
+            [
+              @html.span(class="mc-today-item-lines", [
+                @html.span(class="mc-today-item-kind", [
+                  @html.text(sources_text),
+                  if w.read_only {
+                    @html.span(class="mc-pill-warn", "Read-only")
+                  } else {
+                    @html.nothing
+                  },
+                ]),
+                @html.span(class="mc-today-item-text", w.title),
+              ]),
+            ],
+          ),
+          primary_control,
+        ],
+      )
+    }
+    _ => ()
+  }
   let (text, control) = match item {
+    ConnectedWork(_) => abort("handled above")
     ReviewPullRequest(_, pr) =>
       (
         [
@@ -493,6 +842,7 @@ fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
 ///|
 /// The panel `Action items` (spec "Action items panel").
 fn action_items(facts : TodayFacts, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let focused_id = facts.focused_work.map(hw => hw.item.id)
   @html.section(
     class="mc-today-panel",
     attrs=@html.Attrs::build().aria_labelledby("mc-today-actions-title"),
@@ -509,7 +859,7 @@ fn action_items(facts : TodayFacts, emit : @cmd.Emit[Msg]) -> @html.Html {
           class="mc-today-list",
           facts.action_items
           .iter()
-          .map(item => action_item(item, emit))
+          .map(item => action_item(item, focused_id, emit))
           .collect(),
         )
       },

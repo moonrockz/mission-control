@@ -928,6 +928,7 @@ test "mounted and read-only dictionary graphs disable EnlistDictionary and fall 
     ],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let (m1, _) = step(m0, DictionaryListed(ws_id, dict))

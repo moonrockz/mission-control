@@ -1078,18 +1078,62 @@ fn EvidenceCollectState::try_push_candidate(
 }
 
 ///|
+/// File excerpts need both the raw byte count and a truncation flag.
+/// Keep whole-file Inquiry readers and their TooLarge behavior unchanged.
+pub(all) enum EvidencePrefix {
+  Prefix(Bytes, truncated~ : Bool)
+  Missing
+  Unreadable
+}
+
+///|
+pub(all) enum FormEvidenceInquiry[T] {
+  EvidenceDone(T)
+  ResolveEvidencePath(FolderPath, (RealPathAnswer) -> FormEvidenceInquiry[T])
+  ReadPrefix(FolderPath, ReadLimit, (EvidencePrefix) -> FormEvidenceInquiry[T])
+}
+
+///|
+/// A partial UTF-8 character still consumes read budget. Drop its bytes
+/// only when rendering a prefix that ends inside a code point.
+fn decode_evidence_prefix(bytes : Bytes, truncated : Bool) -> String {
+  if truncated {
+    let mut start = bytes.length() - 1
+    while start >= 0 && (bytes[start] & 0xc0) == 0x80 {
+      start -= 1
+    }
+    if start >= 0 {
+      let lead = bytes[start]
+      let width = if lead >= 0xf0 {
+        4
+      } else if lead >= 0xe0 {
+        3
+      } else if lead >= 0xc0 {
+        2
+      } else {
+        1
+      }
+      if start + width > bytes.length() {
+        return @utf8.decode_lossy(bytes[:start])
+      }
+    }
+  }
+  @utf8.decode_lossy(bytes)
+}
+
+///|
 fn collect_pending_file_reads(
   pending : Array[PendingFileRead],
   idx : Int32,
   state : EvidenceCollectState,
   excluded_roots : ReadOnlyArray[FolderPath],
   is_cancelled : () -> Bool,
-) -> Inquiry[Result[CollectedFormEvidence, FormEvidenceError]] {
+) -> FormEvidenceInquiry[Result[CollectedFormEvidence, FormEvidenceError]] {
   if is_cancelled() {
-    return Done(Err(Cancelled))
+    return EvidenceDone(Err(Cancelled))
   }
   if idx >= pending.length() {
-    return Done(
+    return EvidenceDone(
       Ok({
         candidates: ReadOnlyArray::from_array(state.candidates),
         omissions: ReadOnlyArray::from_array(state.omissions),
@@ -1135,9 +1179,9 @@ fn collect_pending_file_reads(
   }
   let full_path = join_evidence_rel_path(item.authorized_root, item.rel_path)
   // Verify physical containment BEFORE reading any file body!
-  RealPath(full_path, rp_ans => {
+  ResolveEvidencePath(full_path, rp_ans => {
     if is_cancelled() {
-      return Done(Err(Cancelled))
+      return EvidenceDone(Err(Cancelled))
     }
     match rp_ans {
       Resolved(resolved) => {
@@ -1156,33 +1200,26 @@ fn collect_pending_file_reads(
             is_cancelled,
           )
         }
-        ReadFileUpTo(resolved, ReadLimit::standard(), file_ans => {
+        let remaining = state.max_total_read_bytes - state.total_read_bytes
+        let cap = @cmp.minimum(remaining, state.max_excerpt_bytes)
+        let limit = ReadLimit(cap) catch {
+          _ => abort("invalid evidence read budget")
+        }
+        ReadPrefix(resolved, limit, file_ans => {
           if is_cancelled() {
-            return Done(Err(Cancelled))
+            return EvidenceDone(Err(Cancelled))
           }
           match file_ans {
             Missing => ()
-            TooLarge =>
-              state.record_omission(
-                item.category,
-                "source exceeds file read limit",
-              )
-            TimedOut | Failed(_) =>
+            Unreadable => {
+              // A failed or timed-out operation may already have consumed its allowance.
+              state.total_read_bytes += cap
               state.record_omission(item.category, "unreadable source")
-            Found(text) => {
+            }
+            Prefix(bytes, truncated~) => {
               state.files_read += 1
-              let remaining = state.max_total_read_bytes -
-                state.total_read_bytes
-              let cap = if remaining < state.max_excerpt_bytes {
-                remaining
-              } else {
-                state.max_excerpt_bytes
-              }
-              let (slice, was_trunc) = truncate_utf8_safe(text, cap)
-              let counted = utf8_byte_len(slice)
-              state.total_read_bytes += counted
-              let orig_bytes = utf8_byte_len(text)
-              let truncated = was_trunc || orig_bytes > counted
+              state.total_read_bytes += bytes.length()
+              let slice = decode_evidence_prefix(bytes, truncated)
               ignore(
                 state.try_push_candidate({
                   category: item.category,
@@ -1247,9 +1284,9 @@ fn collect_pending_file_reads(
 pub fn collect_form_assist_evidence_inquiry(
   input : FormEvidenceCollectionInput,
   is_cancelled~ : () -> Bool = () => false,
-) -> Inquiry[Result[CollectedFormEvidence, FormEvidenceError]] {
+) -> FormEvidenceInquiry[Result[CollectedFormEvidence, FormEvidenceError]] {
   if is_cancelled() {
-    return Done(Err(Cancelled))
+    return EvidenceDone(Err(Cancelled))
   }
   let state : EvidenceCollectState = {
     candidates: [],
@@ -1263,12 +1300,12 @@ pub fn collect_form_assist_evidence_inquiry(
       max_form_assist_candidates
     },
     max_excerpt_bytes: if input.max_excerpt_bytes > 0 {
-      input.max_excerpt_bytes
+      @cmp.minimum(input.max_excerpt_bytes, max_form_assist_excerpt_bytes)
     } else {
       max_form_assist_excerpt_bytes
     },
     max_total_read_bytes: if input.max_total_read_bytes > 0 {
-      input.max_total_read_bytes
+      @cmp.minimum(input.max_total_read_bytes, max_form_assist_total_read_bytes)
     } else {
       max_form_assist_total_read_bytes
     },
@@ -1282,7 +1319,7 @@ pub fn collect_form_assist_evidence_inquiry(
   if input.products_report is Some(report) {
     for prod in report.products {
       if is_cancelled() {
-        return Done(Err(Cancelled))
+        return EvidenceDone(Err(Cancelled))
       }
       if !is_target_product_doc(
           input.eligibility,
@@ -1320,7 +1357,7 @@ pub fn collect_form_assist_evidence_inquiry(
       }
       for comp in prod.components {
         if is_cancelled() {
-          return Done(Err(Cancelled))
+          return EvidenceDone(Err(Cancelled))
         }
         if !is_target_product_doc(
             input.eligibility,
@@ -1356,7 +1393,7 @@ pub fn collect_form_assist_evidence_inquiry(
     }
     for comp in report.standalone_components {
       if is_cancelled() {
-        return Done(Err(Cancelled))
+        return EvidenceDone(Err(Cancelled))
       }
       if !is_target_product_doc(
           input.eligibility,
@@ -1379,7 +1416,7 @@ pub fn collect_form_assist_evidence_inquiry(
   if input.dictionary is Some(dict) {
     for concept in dict.concepts {
       if is_cancelled() {
-        return Done(Err(Cancelled))
+        return EvidenceDone(Err(Cancelled))
       }
       if concept.deprecated || concept.definition.trim().is_empty() {
         continue
@@ -1404,14 +1441,14 @@ pub fn collect_form_assist_evidence_inquiry(
   if input.loaded_products is Some(loaded) {
     for entry in loaded.bundles {
       if is_cancelled() {
-        return Done(Err(Cancelled))
+        return EvidenceDone(Err(Cancelled))
       }
       if !(entry.source.container is Workspace) {
         continue
       }
       for file in entry.files {
         if is_cancelled() {
-          return Done(Err(Cancelled))
+          return EvidenceDone(Err(Cancelled))
         }
         let (doc_path, _title, body) = file
         if is_target_product_doc(
@@ -1429,7 +1466,7 @@ pub fn collect_form_assist_evidence_inquiry(
   if input.intent is Some(intent) {
     for spec in intent.specs {
       if is_cancelled() {
-        return Done(Err(Cancelled))
+        return EvidenceDone(Err(Cancelled))
       }
       let text = if !spec.summary.trim().is_empty() {
         "\{spec.title}\n\{spec.summary}"
@@ -1448,7 +1485,7 @@ pub fn collect_form_assist_evidence_inquiry(
     }
     for item in intent.items {
       if is_cancelled() {
-        return Done(Err(Cancelled))
+        return EvidenceDone(Err(Cancelled))
       }
       let sb = StringBuilder()
       sb.write_string(
@@ -1549,7 +1586,7 @@ pub fn collect_form_assist_evidence_inquiry(
   }
   for i in 0..<knowledge_raw.length() {
     if is_cancelled() {
-      return Done(Err(Cancelled))
+      return EvidenceDone(Err(Cancelled))
     }
     if i >= quotas[3] || state.inspected >= state.max_candidates {
       state.record_omission(Knowledge, "candidate limit reached")

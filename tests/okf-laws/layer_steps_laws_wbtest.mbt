@@ -515,3 +515,30 @@ test "law: a rule of the merge itself always has effective weight zero" {
     seed=2305,
   )
 }
+
+///|
+test "law: a tree matches descendants only at a segment boundary and globstar includes the root" {
+  let tree = @packs.TargetSelector::parse("tree:kb").unwrap()
+  let glob = @packs.TargetSelector::parse("path:kb/**/note-*.md").unwrap()
+  let exact = @packs.TargetSelector::parse("path:kb/note-*.md").unwrap()
+  let bundle = @packs.TargetSelector::parse("bundle:kb").unwrap()
+  @expect.for_all(
+    (input : StepMergeCase) => {
+      let folders = "x/".repeat(input.choices.length())
+      let suffix = folders + "note-a.md"
+      @expect.expect_all(s => {
+        s.expect(tree.matches("kb/" + suffix, None, Stray)).to_equal(true)
+        s.expect(tree.matches("kb2/" + suffix, None, Stray)).to_equal(false)
+        s.expect(glob.matches("kb/" + suffix, None, Stray)).to_equal(true)
+        s
+        .expect(exact.matches("kb/" + suffix, None, Stray))
+        .to_equal(folders.is_empty())
+        s.expect(bundle.matches("kb/" + suffix, None, Stray)).to_equal(false)
+      })
+    },
+    count=100,
+    max_size=32,
+    max_shrinks=50,
+    seed=2306,
+  )
+}

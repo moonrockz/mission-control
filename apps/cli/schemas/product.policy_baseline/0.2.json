@@ -1,0 +1,71 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/product.policy_baseline/0.2.json",
+  "title": "product.policy_baseline record, version 0.2",
+  "description": "Workspace baseline policy summary emitted when product list --include-baseline is requested. The object under the key \"product.policy_baseline\" of a JSONL line with v 0.2.x.",
+  "type": "object",
+  "required": [
+    "project",
+    "workspace",
+    "policy_summary"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "policy_summary": {
+      "description": "Evaluated workspace baseline policy applicability summary.",
+      "type": "object",
+      "required": [
+        "effective_minimum",
+        "obligations",
+        "classification",
+        "unknown_classification",
+        "matched_rules",
+        "conflicts"
+      ],
+      "properties": {
+        "effective_minimum": {
+          "type": "string",
+          "enum": [
+            "SeparateActors",
+            "IndependentReview",
+            "IndependentHumanApproval"
+          ]
+        },
+        "proposed_minimum": {
+          "type": "string",
+          "enum": [
+            "SeparateActors",
+            "IndependentReview",
+            "IndependentHumanApproval"
+          ]
+        },
+        "obligations": {
+          "type": "array"
+        },
+        "proposed_obligations": {
+          "type": "array"
+        },
+        "classification": {},
+        "unknown_classification": {
+          "type": "boolean"
+        },
+        "matched_rules": {
+          "type": "array"
+        },
+        "conflicts": {
+          "type": "array"
+        }
+      },
+      "x-since": "0.2.0"
+    }
+  }
+}

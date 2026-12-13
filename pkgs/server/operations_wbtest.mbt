@@ -461,9 +461,39 @@ async test "on Windows a cancelled call completes a write that started" {
   guard @async.platform is Windows else { return }
   with_case(async fn(case) {
     let docs = case.make("docs")
-    // The write cannot end while a folder is at the path of the file.
-    @fs.mkdir(case.file)
+    let ready = below(case.folder, "ready")
+    let release = below(case.folder, "release")
+    // Start from a valid empty list so `save_registrations` can read `case.file`,
+    // while another process holds it open with `FileShare.Read` so `replace_file`
+    // retries until the handle closes.
+    @fs.write_file(case.file, @core.ProjectList::empty().to_file_text())
+    let script =
+      $|$file = [IO.File]::Open('\{case.file}', 'Open', 'Read', 'Read')
+      $|try {
+      $|  [IO.File]::WriteAllText('\{ready}', '')
+      $|  while (-not [IO.File]::Exists('\{release}')) { Start-Sleep -Milliseconds 5 }
+      $|} finally {
+      $|  $file.Close()
+      $|}
     @async.with_task_group(async fn(group) {
+      let holder = group.spawn(async fn() {
+        @process.run(
+          "powershell.exe",
+          ["-NoProfile", "-NonInteractive", "-Command", script],
+          no_console_window=true,
+        )
+        |> ignore
+      })
+      defer @async.protect_from_cancel(async fn() noraise {
+        @fs.write_file(release, "") catch {
+          _ => ()
+        }
+      })
+      @async.with_timeout(20_000, async fn() {
+        while !@fs.exists(ready) {
+          @async.sleep(5)
+        }
+      })
       let call = group.spawn(
         async fn() { case.add(docs) |> ignore },
         allow_failure=true,
@@ -475,7 +505,8 @@ async test "on Windows a cancelled call completes a write that started" {
       })
       call.cancel()
       @async.sleep(50)
-      @fs.rmdir(case.file)
+      @fs.write_file(release, "")
+      holder.wait() |> ignore
     })
     let projects = case.list()
     assert_eq(projects.map(project => project.path), [docs])

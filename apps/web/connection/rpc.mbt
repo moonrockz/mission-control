@@ -140,6 +140,15 @@ pub fn start_server_call(
           send(@state.ProductsFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ReadWorkspaceWork(ws_ref, seq) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_work,
+        ws_ref,
+        report => send(@state.WorkListed(ws_ref.project, seq, report)),
+        error => {
+          send(@state.WorkFailed(ws_ref.project, seq, failure_text(error)))
+        },
+      )
     PreviewProductDraft(seq, req) =>
       client.invoke_with_callbacks(
         @app.preview_product_draft,
@@ -538,6 +547,13 @@ pub fn start_server_call(
         error => {
           send(@state.ReviewFilesRead(generation, Err(failure_text(error))))
         },
+      )
+    ReadWorkspaceSource(req) =>
+      client.invoke_with_callbacks(
+        @app.read_workspace_source,
+        { workspace: req.workspace, path: req.path, },
+        reply => send(@state.WorkspaceSourceRead(req, Ok(reply.text))),
+        error => send(@state.WorkspaceSourceRead(req, Err(failure_text(error)))),
       )
     ReadDocumentText(req) => {
       let key : @state.CommentDocKey = {

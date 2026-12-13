@@ -118,6 +118,8 @@ pub fn draft_replaceable_locked_fields(ProductStudioDraft) -> ReadOnlyArray[@app
 
 pub fn editable_rule_pack_path(@app.WirePolicy, plan? : @app.WorkspaceRulePlan?, kb? : @app.WorkspaceKnowledge?) -> String?
 
+pub fn finding_problem(String, @app.WireRuleFinding) -> @app.WireProblem?
+
 pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn form_assist_field_label(@app.ProductFormFieldId) -> String
@@ -398,6 +400,8 @@ pub fn thread_place(@text.DocumentText?, @app.WireCommentThread, preview? : @app
 
 pub let today_title_id : String
 
+pub fn today_work_item_dom_id(String) -> String
+
 pub fn token_command(@app.InstanceName) -> String
 
 pub fn tree_place_of(ReadOnlyArray[ProblemGroup], ProblemsTreeItem) -> ProblemsTreePlace?
@@ -573,6 +577,8 @@ pub(all) enum Action {
   SelectStripItem(StripItem)
   SetPerspective(Perspective)
   SetKnowledgeView(KnowledgeView)
+  SetHomePersona(HomePersona)
+  SetProductsMode(ProductsMode)
   NavigateBack
   NavigateForward
   OpenSettings
@@ -661,6 +667,8 @@ pub(all) enum ActionId {
   StripItemId(StripItem)
   PerspectiveId(Perspective)
   KnowledgeViewId(KnowledgeView)
+  HomePersonaId(HomePersona)
+  ProductsModeId(ProductsMode)
   NavigateBackId
   NavigateForwardId
   SettingsId
@@ -695,6 +703,7 @@ pub fn ActionId::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ActionItem {
+  ConnectedWork(HomeWorkItem)
   ReviewPullRequest(@app.Project, @app.PullRequest)
   ArchiveRun(@app.Project, @app.Run)
   ReplanRun(@app.Project, @app.Run)
@@ -1722,6 +1731,9 @@ pub(all) enum FocusTarget {
   AgentDrawerToggle
   BottomPanelTab(DiagnosticsTab)
   ProblemsTreeItemAt(ProblemsTreePlace)
+  TodayWorkItem(String)
+  TodayPersonaTab(HomePersona)
+  ProductsModeTab(ProductsMode)
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
 pub fn FocusTarget::id(Self) -> String
@@ -1905,6 +1917,23 @@ pub fn HomeParkedRun::not_equal(Self, Self) -> Bool
 pub fn HomeParkedRun::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HomePersona {
+  ProductOwner
+  EngineeringDirector
+  Architect
+  EngineeringLead
+  Engineer
+}
+pub fn HomePersona::all() -> ReadOnlyArray[Self]
+pub fn HomePersona::emphasis(Self) -> String
+pub fn HomePersona::equal(Self, Self) -> Bool
+pub fn HomePersona::key(Self) -> String
+pub fn HomePersona::label(Self) -> String
+pub fn HomePersona::not_equal(Self, Self) -> Bool
+pub fn HomePersona::question(Self) -> String
+pub fn HomePersona::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct HomeRun {
   project : @app.Project
   run : @app.Run
@@ -1925,6 +1954,16 @@ pub fn HomeView::is_ready(Self) -> Bool
 pub fn HomeView::label(Self) -> String
 pub fn HomeView::not_equal(Self, Self) -> Bool
 pub fn HomeView::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct HomeWorkItem {
+  project : @app.Project
+  workspace : @app.WorkspaceId
+  item : @app.WorkItem
+}
+pub fn HomeWorkItem::equal(Self, Self) -> Bool
+pub fn HomeWorkItem::not_equal(Self, Self) -> Bool
+pub fn HomeWorkItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum InlineComposer {
@@ -2138,6 +2177,8 @@ pub fn LocalConceptId::value(Self) -> Int32
 pub(all) enum MainCanvasSurface {
   PerspectiveSurface
   ConfigEditorSurface(@app.ConfigFileScope)
+  ResolvingDocument(@app.WorkspaceRef, @app.WireProblem)
+  WorkspaceSource(SourceRequest, Result[String, String]?)
 }
 pub fn MainCanvasSurface::equal(Self, Self) -> Bool
 pub fn MainCanvasSurface::not_equal(Self, Self) -> Bool
@@ -2261,6 +2302,7 @@ pub struct Model {
   inspector_slot_active : DockPanelRole?
   secondary_slot_active : DockPanelRole?
   inspector_panel_ids : ReadOnlyArray[(Perspective, String)]
+  source_generation : Int32
   main_surface : MainCanvasSurface
   project_header : ProjectHeader
   window : WindowSize
@@ -2301,7 +2343,14 @@ pub struct Model {
   panel_docks : @app.PanelDockConfig
   dictionary_display : @app.DictionaryDisplayConfig
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
+  products_mode : ProductsMode
   products_selection : ProductsSelection
+  home_persona : HomePersona
+  work_loads : ReadOnlyArray[(@app.ProjectId, WorkLoad)]
+  work_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
+  focused_work_id : String?
+  return_to_today_work : String?
+  pending_today_nav : PendingTodayNav?
   product_detail_tab : ProductDetailTab
   products_authoring : ProductsAuthoringState
   ui_config : UiConfigLoad
@@ -2443,6 +2492,7 @@ pub fn Model::scorecard_load(Self, CommentDocKey) -> ScorecardLoad?
 pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_archived_resource(Self) -> @app.ArchivedProductResource?
+pub fn Model::selected_capability(Self) -> @app.DeclaredCapability?
 pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::selected_product(Self) -> @app.DeclaredProduct?
@@ -2460,6 +2510,8 @@ pub fn Model::sources_load(Self, @app.WorkspaceId) -> SourcesLoad
 pub fn Model::structured_view_state(Self) -> StructuredViewState
 pub fn Model::to_repr(Self) -> @debug.Repr
 pub fn Model::today(Self) -> TodayFacts
+pub fn Model::work_epoch(Self, @app.ProjectId) -> Int32
+pub fn Model::work_load(Self, @app.ProjectId) -> WorkLoad?
 pub fn Model::workspace_load(Self, @app.ProjectId) -> WorkspaceLoad?
 pub fn Model::workspace_loading_stages(Self, @app.WorkspaceId) -> ReadOnlyArray[@ui.LoadingStage]
 pub fn Model::workspace_of_branch(Self, @app.LineName) -> @app.Workspace?
@@ -2637,6 +2689,16 @@ pub(all) enum Msg {
   QuickToggleIntrinsicConcepts
   ProductsListed(@app.WorkspaceId, @app.WorkspaceProducts)
   ProductsFailed(@app.WorkspaceId, String)
+  WorkListed(@app.ProjectId, Int32, @app.WorkspaceWorkReport)
+  WorkFailed(@app.ProjectId, Int32, String)
+  WorkItemFocused(String?)
+  TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
+  TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
+  TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
+  ReturnToFocusedTodayWork
+  ProductsOpenLinkedDocument(String?, String)
+  TodayPersonaTabMoved(HomePersona)
+  ProductsModeTabMoved(ProductsMode)
   ProductsSelectionChosen(ProductsSelection)
   ProductDetailTabChosen(ProductDetailTab)
   ProductsRefreshRequested
@@ -2707,6 +2769,9 @@ pub(all) enum Msg {
   ProblemsGroupCollapseSet(@app.WireFindingSubject, Bool)
   ProblemsAllCollapsed
   ProblemsFocusMoved(ProblemsTreeItem)
+  FindingActivated(@app.WireProblem)
+  WorkspaceSourceRead(SourceRequest, Result[String, String])
+  CloseWorkspaceSource
   ProblemActivated(ProblemKey)
   ProblemRuleOpened(RuleName, @app.WireFindingSubject)
   ActivityLoaded(@app.ActivityMonitorSnapshot)
@@ -3048,8 +3113,16 @@ pub fn PendingRulesTarget::not_equal(Self, Self) -> Bool
 pub fn PendingRulesTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PendingTodayNav {
+  OpenProductPath(workspace~ : @app.WorkspaceId, path~ : String, prefer_capability~ : Bool)
+  OpenKnowledgePath(workspace~ : @app.WorkspaceId, bundle_label~ : String?, path~ : String)
+}
+pub fn PendingTodayNav::equal(Self, Self) -> Bool
+pub fn PendingTodayNav::not_equal(Self, Self) -> Bool
+pub fn PendingTodayNav::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Persona {
-  Owner
   Reviewer
 }
 pub fn Persona::equal(Self, Self) -> Bool
@@ -3134,6 +3207,7 @@ pub(all) enum ProblemDestination {
   ConfigEditorTarget(scope~ : @app.ConfigFileScope)
   RulesView(target~ : RulesTarget?)
   WorkflowView
+  WorkspaceFile(String)
   NoDestination
 }
 pub fn ProblemDestination::equal(Self, Self) -> Bool
@@ -3459,7 +3533,6 @@ pub(all) struct ProductsAuthoringState {
   form_counter : Int32
   active_form_id : String
   draft_revision : Int64
-  request_seq : Int32
   assist_preview_seq : Int32
   assist : ProductFormAssistState
 }
@@ -3491,6 +3564,19 @@ pub(all) enum ProductsLoad {
 pub fn ProductsLoad::equal(Self, Self) -> Bool
 pub fn ProductsLoad::not_equal(Self, Self) -> Bool
 pub fn ProductsLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductsMode {
+  Catalog
+  Capabilities
+}
+pub fn ProductsMode::all() -> ReadOnlyArray[Self]
+pub fn ProductsMode::equal(Self, Self) -> Bool
+pub fn ProductsMode::key(Self) -> String
+pub fn ProductsMode::label(Self) -> String
+pub fn ProductsMode::not_equal(Self, Self) -> Bool
+pub fn ProductsMode::tab_id(Self) -> String
+pub fn ProductsMode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductsMsg {
@@ -3565,6 +3651,7 @@ pub(all) enum ProductsSelection {
   LandscapeGraph
   SelectedProduct(String, String)
   SelectedStandaloneComponent(String, String)
+  SelectedCapability(String, String)
   CreateDraft
   EditDraft(String, String)
   ArchiveList
@@ -4093,6 +4180,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
+  ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
   PreviewProductAssistSubset(Int32, @app.PreviewProductDraftRequest)
   ListFormAssistProviders(Int32, @app.ListAgentProvidersRequest)
@@ -4127,6 +4215,7 @@ pub(all) enum ServerCall {
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
+  ReadWorkspaceSource(SourceRequest)
   ReadDocumentText(@app.ReadDocumentText)
   ReadReviewFiles(Int32, @app.ReadReviewFiles)
   ReadResourceView(@app.ReadResourceView)
@@ -4271,6 +4360,17 @@ pub(all) enum SourceComments {
 pub fn SourceComments::equal(Self, Self) -> Bool
 pub fn SourceComments::not_equal(Self, Self) -> Bool
 pub fn SourceComments::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceRequest {
+  workspace : @app.WorkspaceRef
+  path : String
+  line : Int32?
+  generation : Int32
+}
+pub fn SourceRequest::equal(Self, Self) -> Bool
+pub fn SourceRequest::not_equal(Self, Self) -> Bool
+pub fn SourceRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourcesLoad {
@@ -4455,9 +4555,16 @@ pub fn TermAuditItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct TodayFacts {
+  persona : HomePersona
   runs : ReadOnlyArray[HomeRun]
   parked : ReadOnlyArray[HomeParkedRun]
   action_items : ReadOnlyArray[ActionItem]
+  work_configured : Bool
+  work_items : ReadOnlyArray[HomeWorkItem]
+  focused_work : HomeWorkItem?
+  work_outages : ReadOnlyArray[(@app.Project, String, String)]
+  work_read_only_notices : ReadOnlyArray[(@app.Project, String)]
+  work_actors : ReadOnlyArray[(@app.Project, @app.WorkActorSummary)]
   recent : ReadOnlyArray[RecentEvent]
   runs_in_flight : Int32
   off_plan : Int32
@@ -4537,6 +4644,18 @@ pub(all) enum WindowSize {
 pub fn WindowSize::equal(Self, Self) -> Bool
 pub fn WindowSize::not_equal(Self, Self) -> Bool
 pub fn WindowSize::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkLoad {
+  WorkWaiting(Int32, @app.WorkspaceWorkReport?)
+  WorkReady(Int32, @app.WorkspaceWorkReport)
+  WorkFailed(Int32, String, @app.WorkspaceWorkReport?)
+}
+pub fn WorkLoad::equal(Self, Self) -> Bool
+pub fn WorkLoad::is_waiting(Self) -> Bool
+pub fn WorkLoad::not_equal(Self, Self) -> Bool
+pub fn WorkLoad::report(Self) -> @app.WorkspaceWorkReport?
+pub fn WorkLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowAdapter {

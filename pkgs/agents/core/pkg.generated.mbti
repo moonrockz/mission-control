@@ -541,6 +541,7 @@ pub fn TurnRequest::model(Self) -> ModelName?
 pub fn TurnRequest::mutation_policy(Self) -> MutationPolicy
 pub fn TurnRequest::stdin_prompt(Self) -> Bool
 pub fn TurnRequest::turn_id(Self) -> TurnId
+pub fn TurnRequest::with_context(Self, ContextPacket) -> Self
 pub fn TurnRequest::working_dir(Self) -> WorkingDir
 pub fn TurnRequest::worktree_binding(Self) -> WorktreeBinding?
 

@@ -1013,3 +1013,39 @@ test "CTX-1 refuses oversized required target with ContextBudgetExceeded and neu
     s.expect(locked_override_rejected).to_be_true()
   })
 }
+
+///|
+test "Form answers reject lists that Studio would split or trim" {
+  fn accepted(
+    field : @app_contracts.ProductFormFieldId,
+    item : String,
+  ) -> Bool {
+    let answer : @app_contracts.ProductFormCandidateAnswer = {
+      suggestions: [
+        {
+          field,
+          value: StringListValue(["first", item]),
+          rationale: "test",
+          source_ids: [],
+        },
+      ],
+      note: None,
+    }
+    try {
+      let _ : @app_contracts.ProductFormCandidateAnswer = @json.from_json(
+        answer.to_json(),
+      )
+      true
+    } catch {
+      _ => false
+    }
+  }
+  @expect.expect_all(s => {
+    s.expect(accepted(Tags, "sales, enterprise")).to_be_false()
+    s.expect(accepted(Repositories, "one\ntwo")).to_be_false()
+    s.expect(accepted(Repositories, "one\r\ntwo")).to_be_false()
+    s.expect(accepted(Tags, " padded ")).to_be_false()
+    s.expect(accepted(Repositories, "org/one,two")).to_be_true()
+    s.expect(accepted(Tags, "日本語")).to_be_true()
+  })
+}

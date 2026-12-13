@@ -206,21 +206,6 @@ pub extend VerifiedCandidateOverlay with Eq::{equal, not_equal}
 pub extend VerifiedCandidateOverlay with @debug.Debug::{to_repr}
 
 ///|
-fn trim_non_empty(s : String?) -> String? {
-  match s {
-    None => None
-    Some(raw) => {
-      let t = raw.trim().to_owned()
-      if t.is_empty() {
-        None
-      } else {
-        Some(t)
-      }
-    }
-  }
-}
-
-///|
 fn trim_string_to_opt(raw : String) -> String? {
   let t = raw.trim().to_owned()
   if t.is_empty() {

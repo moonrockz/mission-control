@@ -2515,7 +2515,17 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
       Some(trimmed)
     }
   }
+  let selection = match self.strip {
+    Products => self.selected_product().map(product => product.document_path)
+    Intent => self.selected_live_intent
+    Knowledge | Delivery => self.active_contextual_enlist_target().2
+    _ => None
+  }
+  let view = self.strip.label()
   let request : @app.StartAgentSessionRequest = {
+    view_context: Some(
+      selection.map(value => "\{view}: \{value}").unwrap_or(view),
+    ),
     provider_id: draft.provider_id,
     workspace_id,
     prompt,

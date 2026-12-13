@@ -1526,6 +1526,8 @@ pub impl @json.FromJson for ReadAgentSessionRequest with fn from_json(
 /// Request to start a new AI agent session and submit its initial turn.
 #derive(Eq, Debug)
 pub(all) struct StartAgentSessionRequest {
+  /// Display context for the initial turn only. Never authorizes a target.
+  view_context : String?
   provider_id : String?
   workspace_id : String
   prompt : String
@@ -1543,6 +1545,10 @@ pub(all) struct StartAgentSessionRequest {
 ///|
 pub impl ToJson for StartAgentSessionRequest with fn to_json(self) {
   {
+    "view_context": match self.view_context {
+      Some(value) => Json::string(value)
+      None => Json::null()
+    },
     "provider_id": match self.provider_id {
       Some(v) => Json::string(v)
       None => Json::null()
@@ -1602,6 +1608,7 @@ pub impl @json.FromJson for StartAgentSessionRequest with fn from_json(
     effort: agent_optional(obj, path, "effort"),
     client_request_id: agent_opt_str(obj, path, "client_request_id"),
     action: agent_opt_str(obj, path, "action"),
+    view_context: agent_opt_str(obj, path, "view_context"),
     target,
   }
 }
