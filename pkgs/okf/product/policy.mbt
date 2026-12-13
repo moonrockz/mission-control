@@ -749,36 +749,165 @@ fn push_unique_conflict(
 /// - Missing active classification for any matching active rule with
 ///   `requires_classification == true` produces `MissingRequired` and
 ///   `unknown_classification = true`.
-pub fn evaluate_policy(
+
+///|
+fn push_unique_rule(out : Array[PolicyRule], rule : PolicyRule) -> Unit {
+  if !out.contains(rule) {
+    out.push(rule)
+  }
+}
+
+///|
+fn push_unique_classification(
+  out : Array[DeclaredRiskClassification],
+  cls : DeclaredRiskClassification,
+) -> Unit {
+  if !out.contains(cls) {
+    out.push(cls)
+  }
+}
+
+///|
+fn compare_declared_classification(
+  a : DeclaredRiskClassification,
+  b : DeclaredRiskClassification,
+) -> Int32 {
+  let sc = a.scheme.compare(b.scheme)
+  if sc != 0 {
+    return sc
+  }
+  let cc = a.category.compare(b.category)
+  if cc != 0 {
+    return cc
+  }
+  let ac = a.authority.compare(b.authority)
+  if ac != 0 {
+    return ac
+  }
+  match (a.reason, b.reason) {
+    (None, None) => 0
+    (None, Some(_)) => -1
+    (Some(_), None) => 1
+    (Some(r1), Some(r2)) => r1.lexical_compare(r2)
+  }
+}
+
+///|
+/// Evaluates `rules` across one or more `PolicyTarget` scopes (such as a
+/// capability spanning multiple products and components) in a strictly
+/// order-invariant, monotone way:
+/// - Matches every rule applicable to any target in `targets`.
+/// - Joins active minimum tiers and unions active obligations across all
+///   matching scopes so component ordering never alters the result.
+/// - Checks per-target `CategoryContradiction` and `MissingRequired` so two
+///   distinct components with different categories (`local` vs `shared`) do
+///   not trigger a false contradiction on a shared capability.
+pub fn evaluate_policy_across_targets(
   rules : ReadOnlyArray[PolicyRule],
-  target : PolicyTarget,
+  targets : ReadOnlyArray[PolicyTarget],
 ) -> PolicyEvaluation {
+  let effective_targets : ReadOnlyArray[PolicyTarget] = if targets.is_empty() {
+    [
+      {
+        suite: None,
+        product: None,
+        component: None,
+        capability: None,
+        source_paths: [],
+        activity: None,
+        classifications: [],
+      },
+    ]
+  } else {
+    targets
+  }
   let matched_active : Array[PolicyRule] = []
   let matched_proposed : Array[PolicyRule] = []
   let matched_wire : Array[MatchedPolicyRule] = []
-  for rule in rules {
-    guard target_matches_rule(rule, target) else { continue }
-    let sorted_obs = rule.obligations.iter().collect()
-    sorted_obs.sort_by(PolicyObligation::compare)
-    let dedup_obs : Array[PolicyObligation] = []
-    for ob in sorted_obs {
-      push_unique_obligation(dedup_obs, ob)
+  let conflicts : Array[PolicyConflict] = []
+  let missing_schemes : Array[SchemeId] = []
+  let all_active_classes : Array[DeclaredRiskClassification] = []
+  let all_proposed_classes : Array[DeclaredRiskClassification] = []
+
+  for target in effective_targets {
+    let target_active_classes : Array[DeclaredRiskClassification] = target.classifications
+      .iter()
+      .filter(c => c.status is Active)
+      .collect()
+    for c in target_active_classes {
+      push_unique_classification(all_active_classes, c)
     }
-    let summary : MatchedPolicyRule = {
-      rule_id: rule.id,
-      scheme: rule.scheme,
-      status: rule.status,
-      authority: rule.authority,
-      minimum: rule.minimum,
-      obligations: ReadOnlyArray::from_array(dedup_obs),
-      rationale: rule.rationale,
+    for c in target.classifications {
+      if c.status is Proposed {
+        push_unique_classification(all_proposed_classes, c)
+      }
     }
-    if !matched_wire.contains(summary) {
-      matched_wire.push(summary)
+
+    // Detect contradictory active risk classifications within this single target.
+    for i in 0..<target_active_classes.length() {
+      for j in (i + 1)..<target_active_classes.length() {
+        let a = target_active_classes[i]
+        let b = target_active_classes[j]
+        if a.scheme == b.scheme && a.category != b.category {
+          let (first, second) = if a.category.compare(b.category) <= 0 {
+            (a, b)
+          } else {
+            (b, a)
+          }
+          push_unique_conflict(
+            conflicts,
+            CategoryContradiction(
+              scheme=a.scheme,
+              first_category=first.category,
+              first_authority=first.authority,
+              second_category=second.category,
+              second_authority=second.authority,
+            ),
+          )
+        }
+      }
     }
-    match rule.status {
-      Active => matched_active.push(rule)
-      Proposed => matched_proposed.push(rule)
+
+    let target_required_schemes : Array[SchemeId] = []
+    for rule in rules {
+      guard target_matches_rule(rule, target) else { continue }
+      let sorted_obs = rule.obligations.iter().collect()
+      sorted_obs.sort_by(PolicyObligation::compare)
+      let dedup_obs : Array[PolicyObligation] = []
+      for ob in sorted_obs {
+        push_unique_obligation(dedup_obs, ob)
+      }
+      let summary : MatchedPolicyRule = {
+        rule_id: rule.id,
+        scheme: rule.scheme,
+        status: rule.status,
+        authority: rule.authority,
+        minimum: rule.minimum,
+        obligations: ReadOnlyArray::from_array(dedup_obs),
+        rationale: rule.rationale,
+      }
+      if !matched_wire.contains(summary) {
+        matched_wire.push(summary)
+      }
+      match rule.status {
+        Active => {
+          push_unique_rule(matched_active, rule)
+          if rule.requires_classification &&
+            !target_required_schemes.contains(rule.scheme) {
+            target_required_schemes.push(rule.scheme)
+          }
+        }
+        Proposed => push_unique_rule(matched_proposed, rule)
+      }
+    }
+
+    for scheme in target_required_schemes {
+      let has_active_for_scheme = target_active_classes
+        .iter()
+        .any(c => c.scheme == scheme)
+      if !has_active_for_scheme && !missing_schemes.contains(scheme) {
+        missing_schemes.push(scheme)
+      }
     }
   }
   matched_wire.sort_by(MatchedPolicyRule::compare)
@@ -821,8 +950,6 @@ pub fn evaluate_policy(
   } else {
     None
   }
-
-  let conflicts : Array[PolicyConflict] = []
 
   // Detect weakening attempts across overlapping scopes (same status).
   let check_weakenings = (group : Array[PolicyRule]) => {
@@ -868,54 +995,14 @@ pub fn evaluate_policy(
       }
     }
   }
-
-  // Detect contradictory active risk classifications for the same scheme.
-  let active_classes : Array[DeclaredRiskClassification] = target.classifications
-    .iter()
-    .filter(c => c.status is Active)
-    .collect()
-  for i in 0..<active_classes.length() {
-    for j in (i + 1)..<active_classes.length() {
-      let a = active_classes[i]
-      let b = active_classes[j]
-      if a.scheme == b.scheme && a.category != b.category {
-        let (first, second) = if a.category.compare(b.category) <= 0 {
-          (a, b)
-        } else {
-          (b, a)
-        }
-        push_unique_conflict(
-          conflicts,
-          CategoryContradiction(
-            scheme=a.scheme,
-            first_category=first.category,
-            first_authority=first.authority,
-            second_category=second.category,
-            second_authority=second.authority,
-          ),
-        )
-      }
-    }
-  }
   conflicts.sort_by(PolicyConflict::compare)
 
   // Determine classification state: missing required active classification wins.
-  let required_schemes : Array[SchemeId] = []
-  for rule in matched_active {
-    if rule.requires_classification && !required_schemes.contains(rule.scheme) {
-      required_schemes.push(rule.scheme)
-    }
-  }
-  required_schemes.sort_by(SchemeId::compare)
-  let mut missing_scheme : SchemeId? = None
-  for scheme in required_schemes {
-    let has_active_for_scheme = active_classes
-      .iter()
-      .any(c => c.scheme == scheme)
-    if !has_active_for_scheme {
-      missing_scheme = Some(scheme)
-      break
-    }
+  missing_schemes.sort_by(SchemeId::compare)
+  let missing_scheme : SchemeId? = if missing_schemes.is_empty() {
+    None
+  } else {
+    Some(missing_schemes[0])
   }
 
   let classification : RiskClassificationState = match missing_scheme {
@@ -925,28 +1012,9 @@ pub fn evaluate_policy(
         reason="Required risk classification for scheme `\{scheme.to_string()}` is missing.",
       )
     None =>
-      if !active_classes.is_empty() {
-        let sorted = active_classes.copy()
-        sorted.sort_by((a, b) => {
-          let sc = a.scheme.compare(b.scheme)
-          if sc != 0 {
-            return sc
-          }
-          let cc = a.category.compare(b.category)
-          if cc != 0 {
-            return cc
-          }
-          let ac = a.authority.compare(b.authority)
-          if ac != 0 {
-            return ac
-          }
-          match (a.reason, b.reason) {
-            (None, None) => 0
-            (None, Some(_)) => -1
-            (Some(_), None) => 1
-            (Some(r1), Some(r2)) => r1.lexical_compare(r2)
-          }
-        })
+      if !all_active_classes.is_empty() {
+        let sorted = all_active_classes.copy()
+        sorted.sort_by(compare_declared_classification)
         let top = sorted[0]
         Classified(
           scheme=top.scheme,
@@ -955,43 +1023,19 @@ pub fn evaluate_policy(
           reason=top.reason,
           provenance=Declared,
         )
+      } else if !all_proposed_classes.is_empty() {
+        let sorted = all_proposed_classes.copy()
+        sorted.sort_by(compare_declared_classification)
+        let top = sorted[0]
+        Classified(
+          scheme=top.scheme,
+          category=top.category,
+          status=Proposed,
+          reason=top.reason,
+          provenance=Declared,
+        )
       } else {
-        let proposed_classes : Array[DeclaredRiskClassification] = target.classifications
-          .iter()
-          .filter(c => c.status is Proposed)
-          .collect()
-        if !proposed_classes.is_empty() {
-          proposed_classes.sort_by((a, b) => {
-            let sc = a.scheme.compare(b.scheme)
-            if sc != 0 {
-              return sc
-            }
-            let cc = a.category.compare(b.category)
-            if cc != 0 {
-              return cc
-            }
-            let ac = a.authority.compare(b.authority)
-            if ac != 0 {
-              return ac
-            }
-            match (a.reason, b.reason) {
-              (None, None) => 0
-              (None, Some(_)) => -1
-              (Some(_), None) => 1
-              (Some(r1), Some(r2)) => r1.lexical_compare(r2)
-            }
-          })
-          let top = proposed_classes[0]
-          Classified(
-            scheme=top.scheme,
-            category=top.category,
-            status=Proposed,
-            reason=top.reason,
-            provenance=Declared,
-          )
-        } else {
-          NotRequired
-        }
+        NotRequired
       }
   }
   let unknown_classification = classification is MissingRequired(..)
@@ -1006,6 +1050,16 @@ pub fn evaluate_policy(
     matched_rules: ReadOnlyArray::from_array(matched_wire),
     conflicts: ReadOnlyArray::from_array(conflicts),
   }
+}
+
+///|
+/// Evaluates `rules` against `target`, enforcing monotone inheritance and
+/// obligation preservation.
+pub fn evaluate_policy(
+  rules : ReadOnlyArray[PolicyRule],
+  target : PolicyTarget,
+) -> PolicyEvaluation {
+  evaluate_policy_across_targets(rules, [target])
 }
 
 ///|
@@ -1127,6 +1181,8 @@ pub fn parse_risk_policy_rules(
     None => fields.get("minimum_assurance")
   }
   let rules : Array[PolicyRule] = []
+  let emitted_cat_obs : Array[String] = []
+  let mut fallback_tier_for_cat_obs : AssuranceTier = SeparateActors
   match min_field {
     Some(Mapping(cat_map)) => {
       let entries = cat_map.entries().iter().collect()
@@ -1140,10 +1196,12 @@ pub fn parse_risk_policy_rules(
         }
         let obs = global_obs.copy()
         match per_cat_obs.get(cat.to_string()) {
-          Some(extra) =>
+          Some(extra) => {
+            emitted_cat_obs.push(cat.to_string())
             for ob in extra {
               push_unique_obligation(obs, ob)
             }
+          }
           None => ()
         }
         obs.sort_by(PolicyObligation::compare)
@@ -1175,6 +1233,7 @@ pub fn parse_risk_policy_rules(
     }
     Some(Scalar(raw_tier)) =>
       if AssuranceTier::of_text(raw_tier) is Some(tier) {
+        fallback_tier_for_cat_obs = tier
         rules.push({
           id: "\{id_prefix}:\{scheme.to_string()}",
           scheme,
@@ -1182,6 +1241,18 @@ pub fn parse_risk_policy_rules(
           authority,
           selector: base_selector,
           minimum: tier,
+          obligations: ReadOnlyArray::from_array(global_obs),
+          requires_classification,
+          rationale,
+        })
+      } else if requires_classification || !global_obs.is_empty() {
+        rules.push({
+          id: "\{id_prefix}:\{scheme.to_string()}",
+          scheme,
+          status,
+          authority,
+          selector: base_selector,
+          minimum: SeparateActors,
           obligations: ReadOnlyArray::from_array(global_obs),
           requires_classification,
           rationale,
@@ -1201,6 +1272,35 @@ pub fn parse_risk_policy_rules(
           rationale,
         })
       }
+  }
+  // Emit any category-specific mandatory obligations not already attached to a
+  // mapped minimum-assurance entry (covers scalar, omitted, and partial maps).
+  let extra_cat_entries : Array[(String, Array[PolicyObligation])] = per_cat_obs
+    .iter()
+    .collect()
+  extra_cat_entries.sort_by((a, b) => a.0.lexical_compare(b.0))
+  for entry in extra_cat_entries {
+    let (raw_cat, extra_obs) = entry
+    if extra_obs.is_empty() || emitted_cat_obs.contains(raw_cat) {
+      continue
+    }
+    let cat = RiskCategory(raw_cat) catch { _ => continue }
+    let obs = global_obs.copy()
+    for ob in extra_obs {
+      push_unique_obligation(obs, ob)
+    }
+    obs.sort_by(PolicyObligation::compare)
+    rules.push({
+      id: "\{id_prefix}:\{scheme.to_string()}:\{cat.to_string()}:obligations",
+      scheme,
+      status,
+      authority,
+      selector: { ..base_selector, categories: [cat], },
+      minimum: fallback_tier_for_cat_obs,
+      obligations: ReadOnlyArray::from_array(obs),
+      requires_classification: false,
+      rationale,
+    })
   }
   ReadOnlyArray::from_array(rules)
 }

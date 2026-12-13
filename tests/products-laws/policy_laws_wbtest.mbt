@@ -205,6 +205,100 @@ test "Law: evaluate_policy is commutative, associative, and idempotent across ru
 }
 
 ///|
+test "Law: evaluate_policy_across_targets is permutation-invariant across multi-product capabilities and preserves every product tier and component obligation" {
+  let scheme = @product.SchemeId::default_scheme()
+  let sec_ob = @product.PolicyObligation::of_text("security-review")
+  let quorum_ob = @product.PolicyObligation::of_text("quorum")
+  let prod_a_rule : @product.PolicyRule = {
+    id: "prod-a",
+    scheme,
+    status: Active,
+    authority: ProductAuthority("kb:/prod-a/product.md"),
+    selector: {
+      ..@product.PolicySelector::any(),
+      product: Some("kb:/prod-a/product.md"),
+    },
+    minimum: SeparateActors,
+    obligations: [],
+    requires_classification: false,
+    rationale: None,
+  }
+  let prod_b_rule : @product.PolicyRule = {
+    id: "prod-b",
+    scheme,
+    status: Active,
+    authority: ProductAuthority("kb:/prod-b/product.md"),
+    selector: {
+      ..@product.PolicySelector::any(),
+      product: Some("kb:/prod-b/product.md"),
+    },
+    minimum: IndependentHumanApproval,
+    obligations: [quorum_ob],
+    requires_classification: false,
+    rationale: None,
+  }
+  let comp_b_rule : @product.PolicyRule = {
+    id: "comp-b",
+    scheme,
+    status: Active,
+    authority: ComponentAuthority("kb:/prod-b/api.md"),
+    selector: {
+      ..@product.PolicySelector::any(),
+      component: Some("kb:/prod-b/api.md"),
+    },
+    minimum: IndependentReview,
+    obligations: [sec_ob],
+    requires_classification: false,
+    rationale: None,
+  }
+  let target_a : @product.PolicyTarget = {
+    suite: Some("kb:/suite.md"),
+    product: Some("kb:/prod-a/product.md"),
+    component: Some("kb:/prod-a/ui.md"),
+    capability: Some("kb:/caps/checkout.md"),
+    source_paths: ["apps/ui"],
+    activity: None,
+    classifications: [
+      {
+        scheme,
+        category: @product.RiskCategory("local"),
+        status: Active,
+        reason: None,
+        authority: ComponentAuthority("kb:/prod-a/ui.md"),
+      },
+    ],
+  }
+  let target_b : @product.PolicyTarget = {
+    suite: Some("kb:/suite.md"),
+    product: Some("kb:/prod-b/product.md"),
+    component: Some("kb:/prod-b/api.md"),
+    capability: Some("kb:/caps/checkout.md"),
+    source_paths: ["pkgs/billing"],
+    activity: None,
+    classifications: [
+      {
+        scheme,
+        category: @product.RiskCategory("shared"),
+        status: Active,
+        reason: None,
+        authority: ComponentAuthority("kb:/prod-b/api.md"),
+      },
+    ],
+  }
+  let rules : ReadOnlyArray[@product.PolicyRule] = [
+    prod_a_rule, prod_b_rule, comp_b_rule,
+  ]
+  let ab = @product.evaluate_policy_across_targets(rules, [target_a, target_b])
+  let ba = @product.evaluate_policy_across_targets(rules, [target_b, target_a])
+  assert_eq(ab, ba)
+  assert_eq(ab.effective_minimum, IndependentHumanApproval)
+  assert_true(ab.obligations.contains(quorum_ob))
+  assert_true(ab.obligations.contains(sec_ob))
+  // Distinct categories on two distinct components must NOT produce CategoryContradiction.
+  assert_false(ab.conflicts.iter().any(c => c is CategoryContradiction(..)))
+}
+
+///|
 test "Law: adding rules is monotone for effective_minimum and preserves all active obligations" {
   @expect.for_all(
     (seeds : Seeds) => {

@@ -644,6 +644,10 @@ fn merge_home_work_item(
     linked_sources: ReadOnlyArray::from_array(links),
     linked_documents: ReadOnlyArray::from_array(docs),
     read_only: primary.read_only && secondary.read_only,
+    policy: match primary.policy {
+      Some(_) => primary.policy
+      None => secondary.policy
+    },
   }
   { ..primary_entry, item: merged_item, }
 }

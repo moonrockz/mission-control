@@ -646,6 +646,7 @@ test "Today renders 5 personas, connected work, focused card, outages, and read-
         capability_path: Some("/capabilities/policy.md"),
         component_path: None,
         linked_documents: ["kb/docs/prd.md"],
+        policy: None,
       },
     ],
     problems: [],

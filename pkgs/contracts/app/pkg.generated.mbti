@@ -8303,6 +8303,7 @@ pub(all) struct WorkItem {
   capability_path : String?
   component_path : String?
   linked_documents : ReadOnlyArray[String]
+  policy : PolicyApplicabilitySummary?
 }
 pub fn WorkItem::compare(Self, Self) -> Int32
 pub fn WorkItem::equal(Self, Self) -> Bool

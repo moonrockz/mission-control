@@ -80,7 +80,7 @@ test "parse_gh_user_login, parse_gh_assigned_issues, and parse_gh_assigned_prs d
     #|]
   let issues = @core.parse_gh_assigned_issues(issues_json, "octocat")
   assert_eq(issues.length(), 1)
-  assert_eq(issues[0].external_id, "gh#101")
+  assert_eq(issues[0].external_id, "acme/demo#101")
   assert_eq(issues[0].kind, Issue)
   assert_eq(issues[0].activity, Some("issue-assignment"))
   assert_eq(issues[0].revision, None)
@@ -112,12 +112,12 @@ test "parse_gh_user_login, parse_gh_assigned_issues, and parse_gh_assigned_prs d
     #|]
   let prs = @core.parse_gh_assigned_prs(prs_json, "octocat")
   assert_eq(prs.length(), 2)
-  assert_eq(prs[0].external_id, "gh#202")
+  assert_eq(prs[0].external_id, "acme/demo#202")
   assert_eq(prs[0].kind, PullRequest)
   assert_eq(prs[0].status, "open")
   assert_eq(prs[0].activity, Some("pull-request-review"))
   assert_eq(prs[0].revision, Some("abc123def"))
-  assert_eq(prs[1].external_id, "gh#203")
+  assert_eq(prs[1].external_id, "acme/demo#203")
   assert_eq(prs[1].status, "draft")
   assert_eq(prs[1].revision, None)
 }
@@ -485,4 +485,153 @@ test "table test over {not configured, available, unavailable} x {known, unknown
   assert_eq(c6.items, [])
   assert_eq(c6.sources[0].status, Unavailable(reason="gh missing"))
   assert_eq(c6.sources[1].status, Unavailable(reason="fixture missing"))
+}
+
+///|
+test "repo-qualified GitHub IDs keep equal numbers in different repos distinct and known-actor filtering rejects conflicting assignees" {
+  let id = ws_id()
+  let repo_a_json =
+    #|[{"number": 42, "title": "Repo A PR", "url": "https://github.com/acme/alpha/pull/42", "state": "OPEN", "updatedAt": "2026-12-12T10:00:00Z", "headRefOid": "aaa", "isDraft": false, "body": ""}]
+  let repo_b_json =
+    #|[{"number": 42, "title": "Repo B PR", "url": "https://github.com/acme/beta/pull/42", "state": "OPEN", "updatedAt": "2026-12-12T11:00:00Z", "headRefOid": "bbb", "isDraft": false, "body": ""}]
+  let a_items = @core.parse_gh_assigned_prs(repo_a_json, "ada")
+  let b_items = @core.parse_gh_assigned_prs(repo_b_json, "ada")
+  assert_eq(a_items[0].external_id, "acme/alpha#42")
+  assert_eq(b_items[0].external_id, "acme/beta#42")
+
+  // Conflicting assignee (`assignee: "bob"` with `assigned_to_actor: true`) must NOT appear for known actor "ada".
+  let bob_spoof : @core.RawWorkItem = {
+    id: "JIRA-SPOOF",
+    title: "Bob's task with assigned_to_actor flag",
+    summary: "",
+    kind: Task,
+    status: "open",
+    source_kind: JiraFixture,
+    external_id: "JIRA-SPOOF",
+    url: None,
+    assignee: Some("bob"),
+    assignee_github: Some("bob"),
+    assigned_to_actor: true,
+    unassigned_visible: false,
+    activity: None,
+    revision: None,
+    updated_at: None,
+    external_links: [],
+    product_path: None,
+    capability_path: None,
+    component_path: None,
+    linked_documents: [],
+  }
+  let report = @core.fold_workspace_work(
+    id,
+    {
+      github_assignments: true,
+      jira_fixture: Some("fixtures/jira.json"),
+      actor: None,
+      problems: [],
+    },
+    [
+      (
+        GitHub,
+        "GitHub",
+        Fetched(items=[a_items[0], b_items[0]], actor_login=Some("ada")),
+      ),
+      (
+        JiraFixture,
+        "Jira fixture",
+        Fetched(items=[bob_spoof], actor_login=None),
+      ),
+    ],
+  )
+  assert_eq(report.items.map(i => i.external_id), [
+    "acme/alpha#42", "acme/beta#42",
+  ])
+  assert_false(report.items.iter().any(i => i.id == "JIRA-SPOOF"))
+}
+
+///|
+test "WorkExternalId and WorkActorName smart constructors reject blank and control characters" {
+  assert_eq(@core.WorkExternalId("  DEMO-42  ").to_string(), "DEMO-42")
+  assert_eq(@core.WorkActorName("  ada  ").to_string(), "ada")
+  let bad_id = try {
+    let _ = @core.WorkExternalId("   ")
+    false
+  } catch {
+    EmptyWorkValue(..) => true
+    _ => false
+  }
+  assert_true(bad_id)
+  let ctrl_id = try {
+    let _ = @core.WorkExternalId("DEMO\n42")
+    false
+  } catch {
+    InvalidWorkValue(..) => true
+    _ => false
+  }
+  assert_true(ctrl_id)
+  let bad_actor = try {
+    let _ = @core.WorkActorName("")
+    false
+  } catch {
+    EmptyWorkValue(..) => true
+    _ => false
+  }
+  assert_true(bad_actor)
+  let ctrl_actor = try {
+    let _ = @core.WorkActorName("ada\u0007")
+    false
+  } catch {
+    InvalidWorkValue(..) => true
+    _ => false
+  }
+  assert_true(ctrl_actor)
+}
+
+///|
+test "collect_dictionary_ambiguities uses Unicode case folding for accented labels" {
+  let local_concept : @app.WireDictionaryConcept = {
+    iri: "https://local.example/ns#cafe",
+    kind: Concept,
+    source_graph: None,
+    graph_id: "urn:mc:dict:local",
+    graph_name: "local.ttl",
+    origin: Local,
+    access: ReadWrite,
+    pref_label: "Café",
+    definition: "Local café term.",
+    alt_labels: [],
+    deprecated: false,
+    broader: [],
+    narrower: [],
+    related: [],
+    exact_matches: [],
+    different_from: [],
+    constraints: [],
+    turtle: "",
+    jsonld: "",
+  }
+  let std_concept : @app.WireDictionaryConcept = {
+    iri: "https://standards.example/ns#cafe",
+    kind: Concept,
+    source_graph: None,
+    graph_id: "urn:mc:dict:standards:demo",
+    graph_name: "demo@1.0.0",
+    origin: Bundle,
+    access: ReadOnly,
+    pref_label: "café",
+    definition: "Standards café term.",
+    alt_labels: [],
+    deprecated: false,
+    broader: [],
+    narrower: [],
+    related: [],
+    exact_matches: [],
+    different_from: [],
+    constraints: [],
+    turtle: "",
+    jsonld: "",
+  }
+  let ambs = @core.collect_dictionary_ambiguities([local_concept, std_concept])
+  assert_eq(ambs.length(), 1)
+  assert_eq(ambs[0].entries.length(), 2)
 }

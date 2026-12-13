@@ -332,6 +332,7 @@ pub(all) struct WorkItem {
   capability_path : String?
   component_path : String?
   linked_documents : ReadOnlyArray[String]
+  policy : PolicyApplicabilitySummary?
 }
 
 ///|
@@ -394,6 +395,9 @@ pub impl ToJson for WorkItem with fn to_json(self) {
   if self.component_path is Some(c) {
     obj["component_path"] = Json::string(c)
   }
+  if self.policy is Some(pol) {
+    obj["policy"] = pol.to_json()
+  }
   Json::object(obj)
 }
 
@@ -424,6 +428,7 @@ pub impl @json.FromJson for WorkItem with fn from_json(json, path) {
     capability_path: optional_field(json, path, "capability_path"),
     component_path: optional_field(json, path, "component_path"),
     linked_documents: ReadOnlyArray::from_array(linked_documents),
+    policy: optional_field(json, path, "policy"),
   }
 }
 

@@ -61,11 +61,87 @@ pub(open) trait WorkSource {
 }
 
 ///|
+/// Errors raised when constructing validated connected-work domain values.
+#derive(Eq, Debug)
+pub(all) suberror WorkValueError {
+  EmptyWorkValue(field~ : String)
+  InvalidWorkValue(field~ : String, raw~ : String, reason~ : String)
+}
+
+///|
+fn has_control_char(text : String) -> Bool {
+  for ch in text {
+    let code = ch.to_int()
+    if code < 0x20 || code == 0x7f {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Validated non-empty, control-character-free canonical work external ID
+/// (such as `"acme/demo#42"` or `"DEMO-12"`).
+#derive(Eq, Debug)
+pub struct WorkExternalId {
+  priv value : String
+}
+
+///|
+pub fn WorkExternalId::WorkExternalId(
+  raw : String,
+) -> WorkExternalId raise WorkValueError {
+  let trimmed = raw.trim().to_owned()
+  guard !trimmed.is_empty() else { raise EmptyWorkValue(field="external_id") }
+  guard !has_control_char(trimmed) else {
+    raise InvalidWorkValue(
+      field="external_id",
+      raw~,
+      reason="must not contain control characters",
+    )
+  }
+  { value: trimmed, }
+}
+
+///|
+pub fn WorkExternalId::to_string(self : WorkExternalId) -> String {
+  self.value
+}
+
+///|
+/// Validated non-empty, control-character-free work actor identifier.
+#derive(Eq, Debug)
+pub struct WorkActorName {
+  priv value : String
+}
+
+///|
+pub fn WorkActorName::WorkActorName(
+  raw : String,
+) -> WorkActorName raise WorkValueError {
+  let trimmed = raw.trim().to_owned()
+  guard !trimmed.is_empty() else { raise EmptyWorkValue(field="actor") }
+  guard !has_control_char(trimmed) else {
+    raise InvalidWorkValue(
+      field="actor",
+      raw~,
+      reason="must not contain control characters",
+    )
+  }
+  { value: trimmed, }
+}
+
+///|
+pub fn WorkActorName::to_string(self : WorkActorName) -> String {
+  self.value
+}
+
+///|
 /// GitHub CLI work source adapter (active only when `[work] github_assignments = true`).
 pub struct GhWorkSource {}
 
 ///|
-pub fn GhWorkSource::new() -> GhWorkSource {
+pub fn GhWorkSource::GhWorkSource() -> GhWorkSource {
   GhWorkSource::{ }
 }
 
@@ -74,7 +150,7 @@ pub fn GhWorkSource::new() -> GhWorkSource {
 pub struct JiraFixtureWorkSource {}
 
 ///|
-pub fn JiraFixtureWorkSource::new() -> JiraFixtureWorkSource {
+pub fn JiraFixtureWorkSource::JiraFixtureWorkSource() -> JiraFixtureWorkSource {
   JiraFixtureWorkSource::{ }
 }
 
@@ -176,6 +252,45 @@ pub fn parse_gh_user_login(stdout : String) -> String raise GhOutputError {
 }
 
 ///|
+/// Extracts lowercase `owner/repo` from a GitHub issue or pull request URL such
+/// as `https://github.com/acme/demo/pull/42`, returning `None` when the URL
+/// does not have that structure.
+fn github_repo_slug_from_url(url : String?) -> String? {
+  guard url is Some(raw) else { return None }
+  let trimmed = raw.trim().to_owned()
+  let without_scheme = if trimmed.has_prefix("https://") {
+    trimmed[8:].to_owned()
+  } else if trimmed.has_prefix("http://") {
+    trimmed[7:].to_owned()
+  } else {
+    return None
+  }
+  let parts : Array[String] = []
+  for part in without_scheme.split("/") {
+    let seg = part.to_owned()
+    if !seg.is_empty() {
+      parts.push(seg)
+    }
+  }
+  if parts.length() >= 4 && (parts[3] == "issues" || parts[3] == "pull") {
+    let owner = parts[1].to_lower()
+    let repo = parts[2].to_lower()
+    if !owner.is_empty() && !repo.is_empty() {
+      return Some("\{owner}/\{repo}")
+    }
+  }
+  None
+}
+
+///|
+fn github_canonical_external_id(url : String?, num : String) -> String {
+  match github_repo_slug_from_url(url) {
+    Some(slug) => "\{slug}#\{num}"
+    None => "gh#\{num}"
+  }
+}
+
+///|
 /// Parses recorded `gh issue list --assignee @me --json ...` output into raw
 /// work items (`activity = Some("issue-assignment")`, `revision = None`).
 pub fn parse_gh_assigned_issues(
@@ -194,7 +309,7 @@ pub fn parse_gh_assigned_issues(
     let status = json_opt_str(obj, "state").unwrap_or("OPEN").to_lower()
     let updated_at = json_opt_str(obj, "updatedAt")
     let summary = first_line_summary(json_opt_str(obj, "body"))
-    let external_id = "gh#\{num}"
+    let external_id = github_canonical_external_id(url, num)
     out.push({
       id: external_id,
       title,
@@ -247,7 +362,7 @@ pub fn parse_gh_assigned_prs(
     let updated_at = json_opt_str(obj, "updatedAt")
     let revision = json_opt_str(obj, "headRefOid")
     let summary = first_line_summary(json_opt_str(obj, "body"))
-    let external_id = "gh#\{num}"
+    let external_id = github_canonical_external_id(url, num)
     out.push({
       id: external_id,
       title,
@@ -364,9 +479,15 @@ pub fn parse_jira_fixture_items(
     guard entry is Object(obj) else {
       return Err("Jira fixture item [\{idx}] must be a JSON object.")
     }
-    guard json_opt_str(obj, "id") is Some(id) else {
+    guard json_opt_str(obj, "id") is Some(raw_id) else {
       return Err("Jira fixture item [\{idx}] is missing a non-empty `id`.")
     }
+    let id = (WorkExternalId(raw_id) catch {
+      _ =>
+        return Err(
+          "Jira fixture item [\{idx}] has an invalid `id` `\{raw_id}`.",
+        )
+    }).to_string()
     guard json_opt_str(obj, "title") is Some(title) else {
       return Err("Jira fixture item `\{id}` is missing a non-empty `title`.")
     }
@@ -407,36 +528,31 @@ pub fn parse_jira_fixture_items(
 }
 
 ///|
-/// Validates a workspace-relative fixture path: rejects empty paths, absolute
-/// paths, drive letters, and `..` traversal segments.
-fn validate_fixture_rel_segments(rel : String) -> Result[Array[String], String] {
-  let norm = rel.trim().to_owned().replace_all(old="\\", new="/")
-  if norm.is_empty() {
-    return Err("Jira fixture path must not be empty.")
-  }
-  if norm.has_prefix("/") ||
-    (norm.length() >= 2 && norm.code_unit_at(1) == 0x3a) {
-    return Err("Jira fixture path `\{rel}` must be relative to the workspace.")
-  }
-  let segments : Array[String] = []
-  for part in norm.split("/") {
-    let s = part.to_owned()
-    if s.is_empty() || s == "." {
-      continue
-    }
-    if s == ".." {
+/// Validates a workspace-relative fixture path using `@app.TreePath`: rejects
+/// empty paths, absolute paths, drive letters/colons, backslashes, and `.`/`..`
+/// traversal segments.
+fn parse_fixture_tree_path(rel : String) -> Result[@app.TreePath, String] {
+  let trimmed = rel.trim().to_owned()
+  let parsed = @app.TreePath(trimmed) catch {
+    InvalidTreePath(rule~, ..) =>
       return Err(
-        "Jira fixture path `\{rel}` must stay inside the workspace root.",
+        match rule {
+          Empty => "Jira fixture path must not be empty."
+          AbsolutePath | ColonNotAllowed =>
+            "Jira fixture path `\{rel}` must be relative to the workspace."
+          PathTraversal | DotSegment =>
+            "Jira fixture path `\{rel}` must stay inside the workspace root."
+          BackslashNotAllowed =>
+            "Jira fixture path `\{rel}` must use forward slashes `/`."
+          EmptySegment =>
+            "Jira fixture path `\{rel}` must not contain empty path segments."
+          ControlChar =>
+            "Jira fixture path `\{rel}` must not contain control characters."
+          TooLong => "Jira fixture path `\{rel}` is too long."
+        },
       )
-    }
-    segments.push(s)
   }
-  if segments.is_empty() {
-    return Err(
-      "Jira fixture path `\{rel}` must name a file inside the workspace.",
-    )
-  }
-  Ok(segments)
+  Ok(parsed)
 }
 
 ///|
@@ -458,11 +574,11 @@ pub impl WorkSource for JiraFixtureWorkSource with fn fetch_work(
   guard ctx.config.jira_fixture is Some(rel_path) else {
     return Done(NotConfigured)
   }
-  let segments = match validate_fixture_rel_segments(rel_path) {
-    Ok(s) => s
+  let tree_path = match parse_fixture_tree_path(rel_path) {
+    Ok(p) => p
     Err(reason) => return Done(Unavailable(reason~))
   }
-  let target = workspace_root.join(segments)
+  let target = workspace_root.join_tree(tree_path)
   RealPath(workspace_root, root_ans => {
     guard root_ans is Resolved(real_root) else {
       return Done(
@@ -526,10 +642,10 @@ pub impl WorkSource for JiraFixtureWorkSource with fn fetch_work(
 }
 
 ///|
+/// Strict known-actor matcher: matches only explicit `assignee` or
+/// `assignee_github` fields. Visibility flags (`assigned_to_actor`,
+/// `unassigned_visible`) apply only to the unknown-actor read-only path.
 fn actor_matches(raw : RawWorkItem, actor_lower : String) -> Bool {
-  if raw.assigned_to_actor {
-    return true
-  }
   match raw.assignee {
     Some(a) if a.trim().to_owned().to_lower() == actor_lower => return true
     _ => ()
@@ -636,6 +752,17 @@ fn entry_links_to(a : MergedEntry, b : MergedEntry) -> Bool {
   if links_contain_id(a.external_links, b.item.external_id) {
     return true
   }
+  if b.item.source_kind is GitHub {
+    match b.item.external_id.rev_find("#") {
+      Some(at) if at > 0 => {
+        let bare = "gh" + b.item.external_id[at:].to_owned()
+        if links_contain_id(a.external_links, bare) {
+          return true
+        }
+      }
+      _ => ()
+    }
+  }
   match b.item.url {
     Some(u) => links_contain_id(a.external_links, u)
     None => false
@@ -716,6 +843,10 @@ fn combine_entries(a : MergedEntry, b : MergedEntry) -> MergedEntry {
       primary.linked_documents,
       secondary.linked_documents,
     ),
+    policy: match primary.policy {
+      Some(_) => primary.policy
+      None => secondary.policy
+    },
   }
   {
     item: merged_item,
@@ -731,12 +862,15 @@ fn combine_entries(a : MergedEntry, b : MergedEntry) -> MergedEntry {
 /// - Performs same-source deduplication on `(source_kind, external_id)`.
 /// - Performs cross-source deduplication ONLY on explicit `external_links` +
 ///   matching non-empty `activity` + matching non-empty `revision`.
+/// - Evaluates configured `[policy.baseline]` and `[[policy.activities]]` rules
+///   against each item's `activity` when `policy_rules` is provided.
 /// - Preserves per-source `Available` / `Unavailable` / `NotConfigured` status
 ///   so one source's outage never hides another source's items.
 pub fn fold_workspace_work(
   workspace_id : @app.WorkspaceId,
   config : WorkspaceWorkConfig,
   results : ReadOnlyArray[(@app.WorkSourceKind, String, WorkSourceFetchResult)],
+  policy_rules~ : ReadOnlyArray[@product.PolicyRule] = [],
 ) -> @app.WorkspaceWorkReport {
   let configured = config.has_configured_sources()
   let auth_sources : Array[@app.WorkSourceKind] = []
@@ -819,6 +953,7 @@ pub fn fold_workspace_work(
             capability_path: raw.capability_path,
             component_path: raw.component_path,
             linked_documents: raw.linked_documents,
+            policy: None,
           }
           filtered_entries.push({
             item: work_item,
@@ -853,7 +988,23 @@ pub fn fold_workspace_work(
     }
   }
 
-  let final_items = merged.map(m => m.item)
+  let final_items : Array[@app.WorkItem] = merged.map(m => {
+    let item = m.item
+    if policy_rules.is_empty() {
+      item
+    } else {
+      let eval = @product.evaluate_policy(policy_rules, {
+        suite: None,
+        product: item.product_path,
+        component: item.component_path,
+        capability: item.capability_path,
+        source_paths: [],
+        activity: item.activity,
+        classifications: [],
+      })
+      { ..item, policy: Some(policy_summary_of_evaluation(eval)), }
+    }
+  })
   final_items.sort_by(@app.WorkItem::compare)
   {
     workspace: workspace_id,
@@ -869,13 +1020,13 @@ pub fn fold_workspace_work(
 /// Default registered personal work sources (`GhWorkSource` and
 /// `JiraFixtureWorkSource`).
 pub fn default_work_sources() -> ReadOnlyArray[&WorkSource] {
-  [GhWorkSource::new(), JiraFixtureWorkSource::new()]
+  [GhWorkSource(), JiraFixtureWorkSource()]
 }
 
 ///|
-/// Pure `Inquiry` reading `[work]` from layered `mission-control.toml` /
-/// `mission-control.local.toml`, querying all `sources`, and folding the
-/// deterministic `WorkspaceWorkReport`.
+/// Pure `Inquiry` reading `[work]` and `[policy]` from layered
+/// `mission-control.toml` / `mission-control.local.toml`, querying all
+/// `sources`, and folding the deterministic `WorkspaceWorkReport`.
 pub fn inspect_workspace_work(
   workspace_id : @app.WorkspaceId,
   workspace_root : FolderPath,
@@ -883,6 +1034,8 @@ pub fn inspect_workspace_work(
 ) -> Inquiry[@app.WorkspaceWorkReport] {
   read_workspace_layered_config_files(workspace_root).then(files => {
     let config = parse_workspace_work_config(files[:])
+    let policy_config = parse_workspace_policy_config(files[:])
+    let policy_rules = policy_config.all_rules()
     let ctx : WorkQueryContext = { config, }
     fn step(
       idx : Int32,
@@ -894,6 +1047,7 @@ pub fn inspect_workspace_work(
             workspace_id,
             config,
             ReadOnlyArray::from_array(acc),
+            policy_rules~,
           ),
         )
       }
@@ -908,6 +1062,24 @@ pub fn inspect_workspace_work(
     step(0, [])
   })
 }
+
+///|
+pub extend WorkValueError with Eq::{not_equal, equal}
+
+///|
+pub extend WorkValueError with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkExternalId with Eq::{not_equal, equal}
+
+///|
+pub extend WorkExternalId with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkActorName with Eq::{not_equal, equal}
+
+///|
+pub extend WorkActorName with @debug.Debug::{to_repr}
 
 ///|
 pub extend WorkQueryContext with Eq::{not_equal, equal}

@@ -890,3 +890,126 @@ test "Policy evaluation catches weakening across overlapping scopes, contradicti
     eval_cat_conflict.conflicts.iter().any(c => c is CategoryContradiction(..)),
   )
 }
+
+///|
+test "parse_risk_policy_rules preserves category-specific mandatory conditions for scalar, mapped, and omitted minimums" {
+  let make_doc = (body : String) => {
+    @okf.Document(
+      @okf.BundlePath("/suite.md"),
+      @okf.StorePath("demo/suite.md"),
+      body,
+    )
+  }
+  let shared_cls : @product.DeclaredRiskClassification = {
+    scheme: @product.SchemeId::default_scheme(),
+    category: @product.RiskCategory("shared"),
+    status: Active,
+    reason: None,
+    authority: ComponentAuthority("/c.md"),
+  }
+  let local_cls : @product.DeclaredRiskClassification = {
+    scheme: @product.SchemeId::default_scheme(),
+    category: @product.RiskCategory("local"),
+    status: Active,
+    reason: None,
+    authority: ComponentAuthority("/c.md"),
+  }
+  let quorum = @product.PolicyObligation::of_text("quorum")
+
+  // 1. Scalar minimum + category-keyed mandatory-conditions
+  let scalar_doc = make_doc(
+    (
+      #|---
+      #|type: Product Suite
+      #|title: Demo
+      #|risk_policy:
+      #|  minimum-assurance: 2
+      #|  mandatory-conditions:
+      #|    shared: [quorum]
+      #|---
+    ),
+  )
+  let scalar_rules = @product.parse_risk_policy_rules(
+    scalar_doc,
+    authority=SuiteAuthority("/suite.md"),
+  )
+  let eval_scalar_shared = @product.evaluate_policy(scalar_rules, {
+    suite: None,
+    product: None,
+    component: None,
+    capability: None,
+    source_paths: [],
+    activity: None,
+    classifications: [shared_cls],
+  })
+  assert_eq(eval_scalar_shared.effective_minimum, IndependentReview)
+  assert_true(eval_scalar_shared.obligations.contains(quorum))
+  let eval_scalar_local = @product.evaluate_policy(scalar_rules, {
+    suite: None,
+    product: None,
+    component: None,
+    capability: None,
+    source_paths: [],
+    activity: None,
+    classifications: [local_cls],
+  })
+  assert_eq(eval_scalar_local.effective_minimum, IndependentReview)
+  assert_false(eval_scalar_local.obligations.contains(quorum))
+
+  // 2. Omitted minimum + category-keyed mandatory-conditions
+  let omitted_doc = make_doc(
+    (
+      #|---
+      #|type: Product Suite
+      #|title: Demo
+      #|risk_policy:
+      #|  mandatory-conditions:
+      #|    shared: [quorum]
+      #|---
+    ),
+  )
+  let omitted_rules = @product.parse_risk_policy_rules(
+    omitted_doc,
+    authority=SuiteAuthority("/suite.md"),
+  )
+  let eval_omitted_shared = @product.evaluate_policy(omitted_rules, {
+    suite: None,
+    product: None,
+    component: None,
+    capability: None,
+    source_paths: [],
+    activity: None,
+    classifications: [shared_cls],
+  })
+  assert_eq(eval_omitted_shared.effective_minimum, SeparateActors)
+  assert_true(eval_omitted_shared.obligations.contains(quorum))
+
+  // 3. Partial mapped minimum (local only) + category-keyed mandatory-conditions for shared
+  let partial_map_doc = make_doc(
+    (
+      #|---
+      #|type: Product Suite
+      #|title: Demo
+      #|risk_policy:
+      #|  minimum-assurance:
+      #|    local: 1
+      #|  mandatory-conditions:
+      #|    shared: [quorum]
+      #|---
+    ),
+  )
+  let partial_rules = @product.parse_risk_policy_rules(
+    partial_map_doc,
+    authority=SuiteAuthority("/suite.md"),
+  )
+  let eval_partial_shared = @product.evaluate_policy(partial_rules, {
+    suite: None,
+    product: None,
+    component: None,
+    capability: None,
+    source_paths: [],
+    activity: None,
+    classifications: [shared_cls],
+  })
+  assert_true(eval_partial_shared.obligations.contains(quorum))
+}

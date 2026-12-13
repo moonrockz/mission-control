@@ -167,5 +167,13 @@ Add `pkgs/contracts/app/work.mbt` and `pkgs/server/core/work_sources.mbt`, wired
 2. **Trial dictionary concepts (`.mission-control/dictionary/local.ttl`)**:
    - Install the governance standards bundle (`mission-control-tools standards install`).
    - Add `skos:exactMatch` statements on equivalent trial concepts (`local:capability`, `local:independence-assurance-level`, `local:participation-rule`, `local:raci-assignment`, `local:risk-classification`, `local:separation-of-duties`) pointing to `https://moonrockz.org/standards/governance#<slug>`, and add `owl:differentFrom` on intentionally distinct same-label terms (such as `role:reviewer` vs `governance:reviewer`), without deleting local concepts.
-   - Run `mission-control dictionary format` (which succeeds even before mappings are added because ambiguities are non-fatal) and verify `ambiguities` is empty after mapping.
+   - Run `mission-control dictionary format` (which succeeds even before mappings are added because ambiguities are non-fatal) and verify `mission-control dictionary show` reports no `Ambiguity:` lines after mapping.
    - **Rollback**: Remove the `skos:exactMatch` / `owl:differentFrom` triples or restore the previous `.mission-control/standards.lock.json` and `.mission-control/dictionary/local.ttl`; local concepts and identifiers remain intact.
+
+## Domain Terminology Decisions
+
+The following settled Wave 5 terms are recorded in `.mission-control/dictionary/local.ttl`:
+
+- **Product capability** (`https://mission-control.local/dict/product-capability`): A user-facing outcome declared in a product catalog that spans one or more components and inherits their effective assurance policy.
+- **Work source** (`https://mission-control.local/dict/work-source`): A configured upstream tracker adapter such as GitHub CLI or a workspace-confined Jira fixture that supplies personal work items to Today.
+- **Assurance tier** (`https://mission-control.local/dict/assurance-tier`): A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3).

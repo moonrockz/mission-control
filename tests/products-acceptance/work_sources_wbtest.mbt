@@ -11,6 +11,12 @@ async test "list_workspace_work reads workspace Jira fixture and save_workspace_
       #|scheme = "demo-v1"
       #|minimum_assurance = "independent-review"
       #|
+      #|[[policy.activities]]
+      #|activity = "implement"
+      #|minimum_assurance = "independent-human-approval"
+      #|mandatory_conditions = ["security-review"]
+      #|rationale = "Implementation work requires human approval and security review."
+      #|
       #|[work]
       #|github_assignments = false
       #|jira_fixture = "fixtures/jira.json"
@@ -60,6 +66,13 @@ async test "list_workspace_work reads workspace Jira fixture and save_workspace_
     assert_eq(report.items[0].title, "Wire connected work cards")
     assert_eq(report.items[0].linked_documents, ["kb/demo/prd.md"])
     assert_false(report.items[0].read_only)
+    // Configured `[[policy.activities]]` for `activity = "implement"` elevates
+    // the work item's effective assurance floor above `[policy.baseline]`.
+    guard report.items[0].policy is Some(work_pol) else {
+      fail("expected work item policy summary from [[policy.activities]]")
+    }
+    assert_eq(work_pol.effective_minimum, IndependentHumanApproval)
+    assert_true(work_pol.obligations.contains(Require("security-review")))
 
     // 2. Save workflow settings via `save_workspace_workflow` RPC.
     let _ = server.call(@app.save_workspace_workflow, {

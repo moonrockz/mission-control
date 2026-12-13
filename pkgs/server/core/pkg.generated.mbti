@@ -87,6 +87,8 @@ pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@product.CharterSpec, String]
 
+pub fn check_editable_product_document(String, String) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
+
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
 
 pub fn check_registered_store(FolderPath) -> Inquiry[@app.UnavailableReason?]
@@ -259,7 +261,7 @@ pub fn fold_profiles(ArrayView[@app.Profile?]) -> @app.Profiles
 
 pub fn fold_runs(RunsBase, RunCandidates, ArrayView[RunFact], GitHubReport, now~ : @app.UnixMillis) -> @app.ProjectRuns
 
-pub fn fold_workspace_work(@app.WorkspaceId, WorkspaceWorkConfig, ReadOnlyArray[(@app.WorkSourceKind, String, WorkSourceFetchResult)]) -> @app.WorkspaceWorkReport
+pub fn fold_workspace_work(@app.WorkspaceId, WorkspaceWorkConfig, ReadOnlyArray[(@app.WorkSourceKind, String, WorkSourceFetchResult)], policy_rules? : ReadOnlyArray[@product.PolicyRule]) -> @app.WorkspaceWorkReport
 
 pub fn format_hosted_bridge_round_results(Int32, ReadOnlyArray[(String, Result[@json.Json, @app.ToolError])], max_total_bytes? : Int32) -> String
 
@@ -1097,6 +1099,15 @@ pub(all) suberror WireViewError {
 pub fn WireViewError::equal(Self, Self) -> Bool
 pub fn WireViewError::not_equal(Self, Self) -> Bool
 pub fn WireViewError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkValueError {
+  EmptyWorkValue(field~ : String)
+  InvalidWorkValue(field~ : String, raw~ : String, reason~ : String)
+}
+pub fn WorkValueError::equal(Self, Self) -> Bool
+pub fn WorkValueError::not_equal(Self, Self) -> Bool
+pub fn WorkValueError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkerCodecError {
@@ -2138,7 +2149,7 @@ pub impl GitHubSource for GhCliSource
 
 pub struct GhWorkSource {
 }
-pub fn GhWorkSource::new() -> Self
+pub fn GhWorkSource::GhWorkSource() -> Self
 pub impl WorkSource for GhWorkSource
 
 #derive(Eq, @debug.Debug)
@@ -2270,7 +2281,7 @@ pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 
 pub struct JiraFixtureWorkSource {
 }
-pub fn JiraFixtureWorkSource::new() -> Self
+pub fn JiraFixtureWorkSource::JiraFixtureWorkSource() -> Self
 pub impl WorkSource for JiraFixtureWorkSource
 
 pub struct JsonWorkerCodec {
@@ -3672,6 +3683,26 @@ pub fn WaitingProject::none() -> Self
 pub fn WaitingProject::not_equal(Self, Self) -> Bool
 pub fn WaitingProject::take(Self, @app.UnixMillis) -> (@app.ProjectId?, Self)
 pub fn WaitingProject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkActorName {
+  // private fields
+}
+pub fn WorkActorName::WorkActorName(String) -> Self raise WorkValueError
+pub fn WorkActorName::equal(Self, Self) -> Bool
+pub fn WorkActorName::not_equal(Self, Self) -> Bool
+pub fn WorkActorName::to_repr(Self) -> @debug.Repr
+pub fn WorkActorName::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct WorkExternalId {
+  // private fields
+}
+pub fn WorkExternalId::WorkExternalId(String) -> Self raise WorkValueError
+pub fn WorkExternalId::equal(Self, Self) -> Bool
+pub fn WorkExternalId::not_equal(Self, Self) -> Bool
+pub fn WorkExternalId::to_repr(Self) -> @debug.Repr
+pub fn WorkExternalId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkQueryContext {

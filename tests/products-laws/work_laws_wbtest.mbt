@@ -148,6 +148,7 @@ fn gen_work_report(d : WorkDice) -> @app.WorkspaceWorkReport {
       } else {
         []
       },
+      policy: None,
     })
   }
   {

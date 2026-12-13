@@ -260,7 +260,7 @@ pub fn collect_dictionary_ambiguities(
     if trimmed.is_empty() {
       continue
     }
-    let key = ascii_lower(trimmed)
+    let key = @casefold.casefold(trimmed)
     match by_label.get(key) {
       Some((_, list)) => list.push(c)
       None => by_label[key] = (trimmed, [c])
@@ -317,7 +317,7 @@ pub fn collect_dictionary_ambiguities(
     }
   }
   out.sort_by((a, b) => {
-    code_point_compare(ascii_lower(a.label), ascii_lower(b.label))
+    code_point_compare(@casefold.casefold(a.label), @casefold.casefold(b.label))
   })
   ReadOnlyArray::from_array(out)
 }

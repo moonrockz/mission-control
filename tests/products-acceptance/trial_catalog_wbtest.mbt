@@ -442,6 +442,35 @@ async test "Task 2.2: full Mission Control trial catalog (1 suite, 2 products, 1
       policy_text.contains("x-risk-classification:\n  status: proposed"),
     )
 
+    // Capabilities are read-only in Wave 5: attempting preview or save Update
+    // on a `type: Capability` document is refused and preserves its bytes.
+    let review_cap_path = ws.root
+      .join_tree(@app.TreePath("kb/mission-control/capabilities/review.md"))
+      .to_string()
+    let cap_bytes_before = @fs.read_file(review_cap_path).text()
+    let cap_patch : @app.UpdateProductPatch = {
+      ..@app.UpdateProductPatch::empty(
+        bundle_label=policy_comp.bundle_label,
+        document_path="/capabilities/review.md",
+        expected_fingerprint="sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      ),
+      title: Set("Mutated capability"),
+    }
+    let cap_preview = server.call(@app.preview_product_draft, {
+      workspace: ws_ref,
+      mode: Update(cap_patch),
+    })
+    assert_true(
+      cap_preview is Unavailable(reason) && reason.contains("read-only"),
+    )
+    let cap_fp = @core.raw_byte_fingerprint(@utf8.encode(cap_bytes_before))
+    let cap_save = server.call(@app.save_product_resource, {
+      workspace: ws_ref,
+      mode: Update({ ..cap_patch, expected_fingerprint: cap_fp, }),
+    })
+    assert_true(cap_save is Refused(code=ReadOnlySource, ..))
+    assert_eq(@fs.read_file(review_cap_path).text(), cap_bytes_before)
+
     // Dictionary loads all 7 mapped concepts with zero problems and zero ambiguities.
     let dict = inspect_dictionary_on(ws)
     assert_eq(dict.problems, [])

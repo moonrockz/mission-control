@@ -775,48 +775,65 @@ pub fn project_products_from_knowledge(
     let resolved_comp_keys : Array[@okf.DocKey] = []
     let resolved_comp_refs : Array[@app.ProductRef] = []
     let combined_sources : Array[String] = []
+    let cap_own_sources : Array[String] = []
     for sp in @product.declared_source_paths(doc) {
+      if !cap_own_sources.contains(sp) {
+        cap_own_sources.push(sp)
+      }
       if !combined_sources.contains(sp) {
         combined_sources.push(sp)
       }
     }
-    let combined_classes : Array[@product.DeclaredRiskClassification] = []
+    cap_own_sources.sort_by(code_point_compare)
+    let cap_own_classes : Array[@product.DeclaredRiskClassification] = []
     if class_by_key.get(key) is Some(cls) {
-      combined_classes.push(cls)
+      cap_own_classes.push(cls)
     }
-    let mut cap_suite : String? = None
-    let mut cap_product : String? = None
+    let cap_targets : Array[@product.PolicyTarget] = []
     for raw in @product.capability_component_refs(doc) {
       match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
         Some((tb, td)) if !@product.is_archived(td) &&
           @product.doc_type(td) == Some(Component) => {
           let ck = @okf.DocKey::of(tb, td)
+          let c_bl = stable_label_of(tb.label())
+          let c_dp = td.path().to_string()
+          let c_sel_id = stable_doc_selector_id(c_bl, c_dp)
           if !resolved_comp_keys.contains(ck) {
             resolved_comp_keys.push(ck)
           }
           let r : @app.ProductRef = {
             title: td.display_title(),
-            bundle_label: stable_label_of(tb.label()),
-            document_path: td.path().to_string(),
+            bundle_label: c_bl,
+            document_path: c_dp,
           }
           if !resolved_comp_refs.contains(r) {
             resolved_comp_refs.push(r)
           }
-          for sp in component_source_paths.get(ck).unwrap_or([]) {
+          let comp_sources = component_source_paths.get(ck).unwrap_or([])
+          let target_sources = cap_own_sources.copy()
+          for sp in comp_sources {
             if !combined_sources.contains(sp) {
               combined_sources.push(sp)
             }
+            if !target_sources.contains(sp) {
+              target_sources.push(sp)
+            }
           }
-          if class_by_key.get(ck) is Some(cls) &&
-            !combined_classes.contains(cls) {
-            combined_classes.push(cls)
+          target_sources.sort_by(code_point_compare)
+          let comp_classes : Array[@product.DeclaredRiskClassification] = match
+            class_by_key.get(ck) {
+            Some(cls) => [cls]
+            None => cap_own_classes.copy()
           }
-          if cap_suite is None && component_suite_id.get(ck) is Some(sid) {
-            cap_suite = Some(sid)
-          }
-          if cap_product is None && component_product_id.get(ck) is Some(pid) {
-            cap_product = Some(pid)
-          }
+          cap_targets.push({
+            suite: component_suite_id.get(ck),
+            product: component_product_id.get(ck),
+            component: Some(c_sel_id),
+            capability: Some(sel_id),
+            source_paths: ReadOnlyArray::from_array(target_sources),
+            activity: None,
+            classifications: ReadOnlyArray::from_array(comp_classes),
+          })
         }
         _ => ()
       }
@@ -824,6 +841,17 @@ pub fn project_products_from_knowledge(
     cap_comp_keys_by_cap[key] = resolved_comp_keys
     resolved_comp_refs.sort_by(@app.ProductRef::compare)
     combined_sources.sort_by(code_point_compare)
+    if cap_targets.is_empty() || !cap_own_classes.is_empty() {
+      cap_targets.push({
+        suite: None,
+        product: None,
+        component: None,
+        capability: Some(sel_id),
+        source_paths: ReadOnlyArray::from_array(combined_sources),
+        activity: None,
+        classifications: ReadOnlyArray::from_array(cap_own_classes),
+      })
+    }
     let linked_docs : Array[@app.ProductRef] = []
     match doc.metadata().get("requirements") {
       Some(val) =>
@@ -845,15 +873,10 @@ pub fn project_products_from_knowledge(
       None => ()
     }
     linked_docs.sort_by(@app.ProductRef::compare)
-    let cap_eval = @product.evaluate_policy(rules_ro, {
-      suite: cap_suite,
-      product: cap_product,
-      component: None,
-      capability: Some(sel_id),
-      source_paths: ReadOnlyArray::from_array(combined_sources),
-      activity: None,
-      classifications: ReadOnlyArray::from_array(combined_classes),
-    })
+    let cap_eval = @product.evaluate_policy_across_targets(
+      rules_ro,
+      ReadOnlyArray::from_array(cap_targets),
+    )
     capabilities.push({
       title: doc.display_title(),
       description: doc.metadata().description().unwrap_or(""),

@@ -23,6 +23,8 @@ pub fn doc_type(@okf.Document) -> ProductDocType?
 
 pub fn evaluate_policy(ReadOnlyArray[PolicyRule], PolicyTarget) -> PolicyEvaluation
 
+pub fn evaluate_policy_across_targets(ReadOnlyArray[PolicyRule], ReadOnlyArray[PolicyTarget]) -> PolicyEvaluation
+
 pub fn extract_charter_doc(@okf.Document) -> ExtractedCharter
 
 pub fn extract_inline_charter(@okf.Document) -> ExtractedCharter?

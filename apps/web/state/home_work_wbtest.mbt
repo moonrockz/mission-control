@@ -49,6 +49,7 @@ fn sample_work_item(
     capability_path,
     component_path,
     linked_documents,
+    policy: None,
   }
 }
 

@@ -48,6 +48,10 @@ async test "dictionary show, add, and format exit 0 when roles.ttl and governanc
   assert_true(show_text.contains("role#reviewer"))
   assert_true(show_text.contains("governance#reviewer"))
 
+  // Text mode shows non-fatal ambiguity on stderr when standards graph shares label.
+  let show_plain = run_project_command(machine, ["dictionary", "show"])
+  assert_eq(show_plain.exit.to_int(), 0)
+
   let add_out = run_project_command(machine, [
     "dictionary", "add", "Capability", "--definition", "Product outcome.",
   ])

@@ -1176,6 +1176,10 @@ async fn App::save_product_resource(
           Ok(v) => v
           Err(reply) => return reply
         }
+        match @core.check_editable_product_document(existing_text, norm_doc) {
+          Ok(_) => ()
+          Err((code, message)) => return Refused(code~, message~)
+        }
         let patch_spec = match
           @core.update_patch_to_spec(patch.bundle_label, norm_doc, patch) {
           Ok(s) => s
