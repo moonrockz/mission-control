@@ -135,60 +135,75 @@ pub fn screen(
         attrs=strip_attrs,
         strip_view(model, emit),
       )
-      @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
-        strip,
-        @html.div(
-          style=[
-            "position:relative;display:flex;flex:1;min-width:0;min-height:0",
-          ],
-          [
-            @html.div(
-              style=["display:flex;flex:1;min-width:0;min-height:0"],
-              attrs=workspace_attrs,
-              [
-                match model.primary_sidebar {
-                  Shown =>
-                    @html.fragment([
-                      project_sidebar(
-                        scope,
-                        model,
-                        emit,
-                        mac~,
-                        sessions~,
-                        mobile=false,
-                      ),
-                      sidebar_splitter_view(model.sidebar_width, emit),
-                    ])
-                  Hidden => @html.nothing
-                },
-                project_sidebar(
-                  scope,
-                  model,
-                  emit,
-                  mac~,
-                  sessions~,
-                  mobile=true,
-                ),
-                main_area(
-                  scope,
-                  model,
-                  emit,
-                  mac~,
-                  perspective_toggle~,
-                  perspective_view~,
-                  home_view~,
-                  products_view~,
-                  agents_view~,
-                ),
-              ],
-            ),
-            drawer_node,
-            match model.settings {
-              Open(tab) => settings_view(tab)
-              Closed => @html.nothing
-            },
-          ],
-        ),
+      @html.fragment([
+        if model.strip is Home {
+          @html.div(
+            class="mc-home-toolbar",
+            attrs=workspace_attrs,
+            shell_top_bar(model, emit, mac~),
+          )
+        } else {
+          @html.nothing
+        },
+        @html.div(style=["display:flex;flex:1;min-width:0;min-height:0"], [
+          strip,
+          @html.div(
+            style=[
+              "position:relative;display:flex;flex:1;min-width:0;min-height:0",
+            ],
+            [
+              @html.div(
+                style=["display:flex;flex:1;min-width:0;min-height:0"],
+                attrs=workspace_attrs,
+                [
+                  match (model.strip, model.primary_sidebar) {
+                    (Home, _) | (_, Hidden) => @html.nothing
+                    (_, Shown) =>
+                      @html.fragment([
+                        project_sidebar(
+                          scope,
+                          model,
+                          emit,
+                          mac~,
+                          sessions~,
+                          mobile=false,
+                        ),
+                        sidebar_splitter_view(model.sidebar_width, emit),
+                      ])
+                  },
+                  if model.strip is Home {
+                    @html.nothing
+                  } else {
+                    project_sidebar(
+                      scope,
+                      model,
+                      emit,
+                      mac~,
+                      sessions~,
+                      mobile=true,
+                    )
+                  },
+                  main_area(
+                    scope,
+                    model,
+                    emit,
+                    mac~,
+                    perspective_toggle~,
+                    perspective_view~,
+                    home_view~,
+                    products_view~,
+                    agents_view~,
+                  ),
+                ],
+              ),
+              drawer_node,
+              match model.settings {
+                Open(tab) => settings_view(tab)
+                Closed => @html.nothing
+              },
+            ],
+          ),
+        ]),
       ])
     }
   }
@@ -368,11 +383,12 @@ fn palette_button(on_click : @cmd.Cmd, mac~ : Bool) -> @html.Html {
     ],
     attrs=@html.Attrs::build()
       .aria_haspopup("dialog")
+      .aria_label("Find…")
       .aria_keyshortcuts(Shortcut::OpenPalette.aria(mac~)),
     on_click~,
     [
       @assets.decorative_icon(Search),
-      @html.span("Find…"),
+      @html.span(class="mc-find-label", "Find…"),
       shortcut_hint(OpenPalette, mac~),
     ],
   )
@@ -1074,29 +1090,37 @@ fn main_area(
     None => PerspectiveView::of_canvas(@html.nothing)
   }
   @html.main_(class="mc-shell-main", [
-    @html.div(
-      class="mc-top",
-      style=[
-        "align-items:center;gap:0.5rem;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
-      ],
-      [
-        @rui.sidebar_trigger(
-          scope,
-          mobile=true,
-          aria_label=ListColumn::of_model(model).sheet_trigger_label(),
-          @assets.decorative_icon(Menu),
-        ),
-        brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance))),
-      ],
-    ),
-    shell_top_bar(
-      model,
-      emit,
-      mac~,
-      has_navigation=view.navigation is Some(_),
-      has_inspector=!view.inspector.is_empty(),
-      has_project=model.open_project() is Some(_),
-    ),
+    if model.strip is Home {
+      @html.nothing
+    } else {
+      @html.div(
+        class="mc-top",
+        style=[
+          "align-items:center;gap:0.5rem;padding:0.5rem 0.75rem;border-bottom:1px solid var(--rui-border)",
+        ],
+        [
+          @rui.sidebar_trigger(
+            scope,
+            mobile=true,
+            aria_label=ListColumn::of_model(model).sheet_trigger_label(),
+            @assets.decorative_icon(Menu),
+          ),
+          brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance))),
+        ],
+      )
+    },
+    if model.strip is Home {
+      @html.nothing
+    } else {
+      shell_top_bar(
+        model,
+        emit,
+        mac~,
+        has_navigation=view.navigation is Some(_),
+        has_inspector=!view.inspector.is_empty(),
+        has_project=model.open_project() is Some(_),
+      )
+    },
     match (model.settings, model.notice) {
       (Closed, Some(text)) => notice(text, emit)
       _ => @html.nothing

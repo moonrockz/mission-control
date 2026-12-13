@@ -248,5 +248,5 @@ The `sources` and `omissions` arrays below are an excerpt from the `ProductFormA
 
 ## Next steps
 
-- Review the inline Studio workflow and session-history rules in [Assist form (read-only AI suggestions)](web-ui.md#assist-form-read-only-ai-suggestions).
+- Review the inline Studio workflow and session-history rules in [Assist form (read-only AI suggestions)](products.md#assist-form-read-only-ai-suggestions).
 - Run `mission-control tool list` to inspect every read-only tool registered for your workspace.

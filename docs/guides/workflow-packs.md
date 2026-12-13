@@ -452,12 +452,12 @@ live run pins its effective workflow's SHA-256 digest at start time, enforces
 declared transitions, exit gates (`gate: ready`), and nested child declarations,
 and evaluates model policies authoritatively on the server across the composed
 `workspace -> workflow_chain -> stage -> step -> parent_run_chain -> run` stack.
-See [Manage live workflow runs](web-ui.md#manage-live-workflow-runs) for the
+See [Manage live workflow runs](project-commands.md#manage-live-workflow-runs) for the
 `mission-control run` commands and JSONL schemas.
 
 ## Next steps
 
-- [Web UI and projects](web-ui.md#see-the-workflow-and-its-contracts-in-plan)
+- [Workflows and scoring](workflows-and-scoring.md#see-the-workflow-and-its-contracts-in-plan)
   shows how the effective workflow and State Contract panel appear in `Plan`.
 - [Record and audit domain terms](domain-terms.md) shows how to define
   preferred labels for artifact kinds in the workspace data dictionary.

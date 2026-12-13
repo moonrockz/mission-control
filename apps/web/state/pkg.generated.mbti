@@ -402,8 +402,6 @@ pub fn thread_place(@text.DocumentText?, @app.WireCommentThread, preview? : @app
 
 pub let today_title_id : String
 
-pub fn today_work_item_dom_id(String) -> String
-
 pub fn token_command(@app.InstanceName) -> String
 
 pub fn tree_place_of(ReadOnlyArray[ProblemGroup], ProblemsTreeItem) -> ProblemsTreePlace?
@@ -713,6 +711,7 @@ pub(all) enum ActionItem {
   ReplanRun(@app.Project, @app.Run)
 }
 pub fn ActionItem::equal(Self, Self) -> Bool
+pub fn ActionItem::key(Self) -> TodayKey
 pub fn ActionItem::not_equal(Self, Self) -> Bool
 pub fn ActionItem::to_repr(Self) -> @debug.Repr
 
@@ -1735,8 +1734,8 @@ pub(all) enum FocusTarget {
   AgentDrawerToggle
   BottomPanelTab(DiagnosticsTab)
   ProblemsTreeItemAt(ProblemsTreePlace)
-  TodayWorkItem(String)
-  TodayPersonaTab(HomePersona)
+  TodaySelection
+  TodayDetail
   HomeSubTab(HomeView)
   ReviewItem(ReviewRef)
   ProductsModeTab(ProductsMode)
@@ -2009,6 +2008,7 @@ pub struct HomeWorkItem {
   project : @app.Project
   workspace : @app.WorkspaceId
   item : @app.WorkItem
+  resources : ReadOnlyArray[WorkResource]
 }
 pub fn HomeWorkItem::equal(Self, Self) -> Bool
 pub fn HomeWorkItem::not_equal(Self, Self) -> Bool
@@ -2409,7 +2409,8 @@ pub struct Model {
   pending_review_submit : PendingReviewSubmit?
   review_submit_seq : Int32
   client_nonce : String
-  focused_work_id : String?
+  today_project : @app.ProjectId?
+  today_selection : TodayKey?
   return_to_today_work : String?
   pending_today_nav : PendingTodayNav?
   product_detail_tab : ProductDetailTab
@@ -2504,6 +2505,7 @@ pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::has_matching_problem(Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::home_reviews(Self) -> HomeReviewsFacts
+pub fn Model::home_scope_locked(Self) -> Bool
 pub fn Model::home_visible(Self) -> Bool
 pub fn Model::inspector_panel_id(Self) -> String?
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
@@ -2756,13 +2758,14 @@ pub(all) enum Msg {
   ProductsFailed(@app.WorkspaceId, String)
   WorkListed(@app.ProjectId, Int32, @app.WorkspaceWorkReport)
   WorkFailed(@app.ProjectId, Int32, String)
-  WorkItemFocused(String?)
+  TodayProjectChosen(@app.ProjectId?)
+  TodayActionChosen(TodayKey)
+  TodayRunsRequested
   TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
   ReturnToFocusedTodayWork
   ProductsOpenLinkedDocument(String?, String)
-  TodayPersonaTabMoved(HomePersona)
   HomeSubTabMoved(HomeView)
   ReviewsListed(@app.ProjectId, Int32, @app.WorkspaceReviewsReport)
   ReviewsFailed(@app.ProjectId, Int32, String)
@@ -4679,7 +4682,7 @@ pub struct TodayFacts {
   action_items : ReadOnlyArray[ActionItem]
   work_configured : Bool
   work_items : ReadOnlyArray[HomeWorkItem]
-  focused_work : HomeWorkItem?
+  selected_action : ActionItem?
   work_outages : ReadOnlyArray[(@app.Project, String, String)]
   work_read_only_notices : ReadOnlyArray[(@app.Project, String)]
   work_actors : ReadOnlyArray[(@app.Project, @app.WorkActorSummary)]
@@ -4697,6 +4700,16 @@ pub struct TodayFacts {
 pub fn TodayFacts::equal(Self, Self) -> Bool
 pub fn TodayFacts::not_equal(Self, Self) -> Bool
 pub fn TodayFacts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TodayKey {
+  Work(@app.WorkSourceKind, String)
+  Pull(@app.ProjectId, @app.PullRequestNumber)
+  Run(@app.ProjectId, RunKey)
+}
+pub fn TodayKey::equal(Self, Self) -> Bool
+pub fn TodayKey::not_equal(Self, Self) -> Bool
+pub fn TodayKey::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UiConfigLoad {
@@ -4774,6 +4787,29 @@ pub fn WorkLoad::is_waiting(Self) -> Bool
 pub fn WorkLoad::not_equal(Self, Self) -> Bool
 pub fn WorkLoad::report(Self) -> @app.WorkspaceWorkReport?
 pub fn WorkLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkResource {
+  origin : @app.WorkspaceRef
+  kind : WorkResourceKind
+  path : String
+}
+pub fn WorkResource::equal(Self, Self) -> Bool
+pub fn WorkResource::not_equal(Self, Self) -> Bool
+pub fn WorkResource::open(Self, String) -> Msg
+pub fn WorkResource::title(Self, Model) -> String
+pub fn WorkResource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkResourceKind {
+  Product
+  Capability
+  Component
+  Document
+}
+pub fn WorkResourceKind::equal(Self, Self) -> Bool
+pub fn WorkResourceKind::not_equal(Self, Self) -> Bool
+pub fn WorkResourceKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowAdapter {

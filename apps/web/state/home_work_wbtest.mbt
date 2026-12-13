@@ -166,6 +166,7 @@ test "two workspaces of one repository deduplicate equal (source_kind, external_
     source_kind=GitHub,
     external_id="gh#42",
     updated_at=Some("2026-12-11T10:00:00Z"),
+    linked_documents=["kb/docs/prd.md"],
     url=Some("https://github.com/acme/demo/pull/42"),
   )
   let newer = sample_work_item(
@@ -175,7 +176,6 @@ test "two workspaces of one repository deduplicate equal (source_kind, external_
     external_id="gh#42",
     updated_at=Some("2026-12-12T15:00:00Z"),
     url=Some("https://github.com/acme/demo/pull/42"),
-    linked_documents=["kb/docs/prd.md"],
   )
   view.send(
     WorkListed(p1.id, 1, {
@@ -185,10 +185,11 @@ test "two workspaces of one repository deduplicate equal (source_kind, external_
       sources: [
         { kind: GitHub, label: "GitHub", status: Available(item_count=1), },
       ],
-      items: [older],
+      items: [sample_work_item(id="A", title="First"), older],
       problems: [],
     }),
   )
+  view.send(TodayActionChosen(Work(GitHub, "gh#42")))
   view.send(
     WorkListed(p2.id, 1, {
       workspace: w2.id,
@@ -202,10 +203,26 @@ test "two workspaces of one repository deduplicate equal (source_kind, external_
     }),
   )
   let facts = view.model.today()
-  assert_eq(facts.work_items.length(), 1)
-  assert_eq(facts.work_items[0].item.id, "gh#42")
-  assert_eq(facts.work_items[0].item.updated_at, Some("2026-12-12T15:00:00Z"))
-  assert_eq(facts.work_items[0].item.linked_documents, ["kb/docs/prd.md"])
+  assert_eq(facts.work_items.length(), 2)
+  guard facts.selected_action is Some(ConnectedWork(selected)) else {
+    fail("lost selected work")
+  }
+  assert_eq(selected.item.id, "gh#42")
+  assert_eq(selected.project.id, p2.id)
+  assert_eq(selected.item.updated_at, Some("2026-12-12T15:00:00Z"))
+  assert_eq(selected.item.linked_documents, ["kb/docs/prd.md"])
+  view.send(selected.resources[0].open(selected.item.id))
+  assert_eq(
+    view.model.active_workspace_ref(),
+    Some({ project: p1.id, workspace: w1.id, }),
+  )
+  view.take_page() |> ignore
+  view.send(ReturnToFocusedTodayWork)
+  assert_eq(
+    view.model.today().selected_action.map(a => a.key()),
+    Some(Work(GitHub, "gh#42")),
+  )
+  assert_true(view.take_page().contains(Focus(TodaySelection)))
 }
 
 ///|
@@ -280,13 +297,16 @@ test "single fallback rule, outages, persona switching with preserved focus, and
   assert_eq(facts1.work_read_only_notices.length(), 1)
 
   // 3. Focus DEMO-42 and switch across personas: focus & permissions stay invariant!
-  view.send(WorkItemFocused(Some("DEMO-42")))
+  view.send(TodayActionChosen(Work(JiraFixture, "DEMO-42")))
   let actors_before = view.model.today().work_actors
   for persona in HomePersona::all() {
     view.send(ActionChosen(SetHomePersona(persona)))
     let f = view.model.today()
     assert_eq(f.persona, persona)
-    assert_eq(f.focused_work.map(hw => hw.item.id), Some("DEMO-42"))
+    assert_eq(
+      f.selected_action.map(a => a.key()),
+      Some(Work(JiraFixture, "DEMO-42")),
+    )
     assert_eq(f.work_actors, actors_before)
   }
   assert_eq(
@@ -343,10 +363,11 @@ test "single fallback rule, outages, persona switching with preserved focus, and
   view.take_page() |> ignore
   view.send(ReturnToFocusedTodayWork)
   assert_eq(view.model.strip, Home)
-  assert_eq(view.model.focused_work_id, Some("DEMO-42"))
+  assert_eq(view.model.today_selection, Some(Work(JiraFixture, "DEMO-42")))
   assert_eq(view.model.return_to_today_work, None)
   assert_eq(view.take_page(), [
-    Focus(TodayWorkItem("DEMO-42")),
+    Focus(TodaySelection),
+    ShowElement(FocusTarget::TodaySelection.id()),
     PushHash(HomeRoute),
   ])
 
@@ -451,7 +472,7 @@ test "WorkFailed does not trigger an immediate retry loop and preserves outage n
       problems: [],
     }),
   )
-  view.send(WorkItemFocused(Some("JIRA-42")))
+  view.send(TodayActionChosen(Work(JiraFixture, "JIRA-42")))
   let before_fail = view.model.today()
   assert_true(before_fail.work_configured)
   assert_eq(before_fail.work_items.length(), 1)
@@ -468,7 +489,7 @@ test "WorkFailed does not trigger an immediate retry loop and preserves outage n
   assert_true(after_fail.work_configured)
   assert_eq(after_fail.work_items.length(), 1)
   assert_eq(after_fail.work_items[0].item.id, "JIRA-42")
-  assert_eq(view.model.focused_work_id, Some("JIRA-42"))
+  assert_eq(view.model.today_selection, Some(Work(JiraFixture, "JIRA-42")))
   assert_false(
     after_fail.action_items.iter().any(a => a is ReviewPullRequest(_, _)),
   )
@@ -497,10 +518,6 @@ test "ProductsOpenLinkedDocument preserves bundle_label when two bundles share /
   view.take_page() |> ignore
 
   // Keyboard tab transitions update state and emit Focus for roving focus.
-  view.send(TodayPersonaTabMoved(Architect))
-  assert_eq(view.model.home_persona, Architect)
-  assert_true(view.take_page().contains(Focus(TodayPersonaTab(Architect))))
-
   view.send(ProductsModeTabMoved(Capabilities))
   assert_eq(view.model.products_mode, Capabilities)
   assert_true(view.take_page().contains(Focus(ProductsModeTab(Capabilities))))
@@ -597,4 +614,42 @@ test "ProductsOpenLinkedDocument preserves bundle_label when two bundles share /
   // Immediate path (KB already loaded):
   view.send(ProductsOpenLinkedDocument(Some("kb/alpha"), "/docs/prd.md"))
   assert_eq(view.model.selected_live_kb_doc, Some("alpha:docs/prd.md"))
+}
+
+///|
+test "an authoritative refresh replaces a vanished selection even if the item returns" {
+  let view = TestView(strip=Home)
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  let p = registered_project(1, "/code/demo")
+  let ws = sample_workspace(1, "main", "/code/demo", branch="main")
+  view.send(ProjectsListed([p]))
+  view.send(
+    WorkspacesListed(p.id, Populated(@app.WorkspaceSet([ws], default_id=ws.id))),
+  )
+  let first = sample_work_item(id="A", title="First")
+  let both : @app.WorkspaceWorkReport = {
+    workspace: ws.id,
+    configured: true,
+    actor: ConfiguredActor(actor="ada"),
+    sources: [],
+    items: [first, sample_work_item(id="B", title="Second")],
+    problems: [],
+  }
+  view.send(WorkListed(p.id, view.model.work_epoch(p.id), both))
+  view.send(TodayActionChosen(Work(JiraFixture, "B")))
+  view.send(HomeRefreshDue)
+  view.send(WorkFailed(p.id, view.model.work_epoch(p.id), "offline"))
+  assert_eq(
+    view.model.today().selected_action.map(a => a.key()),
+    Some(Work(JiraFixture, "B")),
+  )
+  for report in [{ ..both, items: [first], }, both] {
+    view.send(HomeRefreshDue)
+    view.send(WorkListed(p.id, view.model.work_epoch(p.id), report))
+    assert_eq(
+      view.model.today().selected_action.map(a => a.key()),
+      Some(Work(JiraFixture, "A")),
+    )
+  }
 }

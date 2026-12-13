@@ -148,11 +148,17 @@ fn payments() -> @app.Project raise {
 }
 
 ///|
-test "scenario First page: the main area shows Home / Today" {
+test "scenario First page: Today displays the current perspective and question" {
   let html = render(
     home_with([(mission_control(), available([]))], at=minute(1L)),
   )
-  assert_true(text_of(html).contains("Home / Today"))
+  assert_true(html.contains("Home scope"))
+  assert_true(html.contains("Entire suite"))
+  assert_true(
+    text_of(html).contains(
+      "TodayEngineerWhat should I work on, and what can I reuse?",
+    ),
+  )
   assert_true(html.contains("<h1"))
 }
 
@@ -237,7 +243,7 @@ test "scenario Off plan count: 2 with the alert color" {
     .split("<div class=\"mc-today-counter")
     .map(part => part.to_owned())
     .to_array()
-  let off_plan = counters.filter(part => part.contains("Off plan</span>"))
+  let off_plan = counters.filter(part => part.contains("off plan</span>"))
   assert_eq(off_plan.length(), 1)
   assert_true(off_plan[0].contains(">2<"))
   assert_true(html.contains("mc-today-counter mc-today-counter-alert"))
@@ -268,8 +274,9 @@ test "scenario No gh: open pull requests show a dash and a note" {
     ),
   )
   let text = text_of(html)
-  assert_true(text.contains("—Open pull requests"))
-  assert_true(text.contains("gh is not available"))
+  assert_true(text.contains("—open pull requests"))
+  assert_true(text.contains("Open pull requests unavailable."))
+  assert_true(text.contains("gh: command not found"))
 }
 
 ///|
@@ -355,15 +362,15 @@ test "scenario Pull request to review, and of a branch that is not fetched" {
     ),
   )
   let text = text_of(html)
-  assert_true(text.contains("Review #121"))
-  assert_true(text.contains("Review #130"))
-  assert_false(text.contains("Review #131"))
+  assert_true(text.contains("GitHub · #121"))
+  assert_true(text.contains("GitHub · #130"))
+  assert_false(text.contains("GitHub · #131"))
   assert_true(
     html.contains(
       "href=\"https://github.com/moonrockz/mission-control/pull/121\"",
     ),
   )
-  assert_true(html.contains(">Open</a>"))
+  assert_true(html.contains("Open pull request · #121"))
 }
 
 ///|
@@ -390,7 +397,7 @@ test "scenario Stuck change: done and not archived, with Show" {
   let text = text_of(html)
   assert_true(
     text.contains(
-      "add-factory-situation-ledgerEach task is done, and the change is not archived.Show",
+      "add-factory-situation-ledgerEach task is done, and the change is not archived.Show in Delivery",
     ),
   )
   assert_true(text.contains("9 of 9 tasks"))
@@ -430,27 +437,26 @@ test "two runs of one change: each Show names its branch and sends its run" {
       health=OffPlan,
     )
   }
-  let html = render(
-    home_with(
-      [
-        (
-          mission_control(),
-          available([on_branch("feat/shell-home"), on_branch("demo/shell-home")]),
-        ),
-      ],
-      at=minute(10L),
-    ),
+  let model = home_with(
+    [
+      (
+        mission_control(),
+        available([on_branch("feat/shell-home"), on_branch("demo/shell-home")]),
+      ),
+    ],
+    at=minute(10L),
   )
-  assert_true(
-    html.contains(
-      "aria-label=\"Show add-shell-strip-and-home on feat/shell-home in Delivery\"",
-    ),
-  )
-  assert_true(
-    html.contains(
-      "aria-label=\"Show add-shell-strip-and-home on demo/shell-home in Delivery\"",
-    ),
-  )
+  for item in model.today().action_items {
+    guard item is ReplanRun(_, run) else { fail("expected replan") }
+    let branch = run.branch.unwrap()
+    let html = render(@state.step(model, TodayActionChosen(item.key())).0)
+    assert_true(
+      html.contains(
+        "aria-label=\"Show in Delivery · add-shell-strip-and-home on \{branch}\"",
+      ),
+    )
+    assert_eq(html.split(">Show in Delivery").count(), 2)
+  }
 }
 
 ///|
@@ -569,16 +575,11 @@ test "scenario No parked runs: no folder" {
 ///|
 test "scenario Parked runs do not count: the numbers count the active run only" {
   let html = render(home_with_parked(FolderOpen))
-  let counters = html
-    .split("<div class=\"mc-today-counter")
-    .map(part => part.to_owned())
-    .to_array()
-  let runs = counters.filter(part => part.contains("Runs in flight</span>"))
-  assert_true(runs[0].contains(">1</span>"))
+  assert_true(html.contains(">1 run in flight</span>"))
 }
 
 ///|
-test "Today renders 5 personas, connected work, focused card, outages, and read-only notice" {
+test "Today shows the active perspective, connected work, focused card, outages, and read-only notice" {
   let base_proj = mission_control()
   let proj : @app.Project = {
     ..base_proj,
@@ -652,21 +653,63 @@ test "Today renders 5 personas, connected work, focused card, outages, and read-
     problems: [],
   }
   model = @state.step(model, WorkListed(proj.id, seq, work_report)).0
-  model = @state.step(model, WorkItemFocused(Some("DEMO-42"))).0
   model = @state.step(model, ActionChosen(SetHomePersona(Architect))).0
   let html = render(model)
-  assert_true(html.contains("Product owner"))
-  assert_true(html.contains("Engineering director"))
   assert_true(html.contains("Architect"))
-  assert_true(html.contains("Engineering lead"))
-  assert_true(html.contains("Engineer"))
+  assert_false(html.contains("Engineering director"))
+  assert_true(html.contains("aria-pressed=\"true\""))
   assert_true(
     html.contains("Are our implementations consistent with our architecture?"),
   )
   assert_true(html.contains("Connect policy card"))
-  assert_true(html.contains("Focused work · DEMO-42"))
-  assert_true(html.contains("Open capability"))
-  assert_true(html.contains("Open kb/docs/prd.md"))
+  assert_true(html.contains("Jira · DEMO-42"))
+  assert_true(html.contains("Open Capability · Policy"))
+  assert_true(html.contains("Open Document · PRD · kb/docs/prd.md"))
+  assert_true(html.contains("Open in Jira · DEMO-42"))
+  assert_true(html.contains("Assignments from Jira"))
+  assert_false(html.contains("open finding"))
+  assert_false(html.contains("mc-today-ready"))
+  let evidence = (status : String, kind : @app.WorkItemKind) => {
+    let item = { ..work_report.items[0], status, kind, }
+    let (next, _) = @state.step(
+      model,
+      WorkListed(proj.id, seq, { ..work_report, items: [item], }),
+    )
+    render(next)
+  }
+  assert_true(evidence("Ready", Task).contains("mc-today-ready"))
+  assert_true(evidence("Blocked", Task).contains("aria-label=\"Blocked\""))
+  assert_false(evidence("not blocked", Task).contains("aria-label=\"Blocked\""))
+  assert_true(evidence("Open", Custom("Finding")).contains("open finding"))
+  assert_false(evidence("Closed", Custom("Finding")).contains("open finding"))
+  for
+    (persona, label) in [
+      (@state.HomePersona::Engineer, "View capability"),
+      (ProductOwner, "View product"),
+    ] {
+    let switched = render(
+      @state.step(model, ActionChosen(SetHomePersona(persona))).0,
+    )
+    assert_true(switched.contains(label))
+    assert_true(switched.contains("Open in Jira · DEMO-42"))
+  }
+  let url = "https://github.com/example/demo/pull/42"
+  let merged : @app.WorkItem = {
+    ..work_report.items[0],
+    url: Some(url),
+    linked_sources: [
+      { source_kind: JiraFixture, external_id: "DEMO-42", url: None, },
+      { source_kind: GitHub, external_id: "#42", url: Some(url), },
+    ],
+  }
+  let next = @state.step(
+      model,
+      WorkListed(proj.id, seq, { ..work_report, items: [merged], }),
+    ).0
+  let detail = render(next)
+  assert_true(detail.contains("Open in GitHub · #42"))
+  assert_false(detail.contains("Open in Jira"))
+  assert_eq(detail.split(url).count(), 2)
   assert_true(html.contains("gh offline"))
   assert_true(html.contains("Read-only"))
 }

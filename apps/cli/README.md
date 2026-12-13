@@ -58,8 +58,9 @@ mission-control workspace sources                      # composed in-tree, mount
 Each of these commands, also `list`, starts the server if it does not run.
 `mission-control stop` ends it.
 
-[Web UI and projects](../../docs/guides/web-ui.md) describes links, the arguments of
-the project commands, instances, ports and files.
+[Project commands](../../docs/guides/project-commands.md) explains the arguments
+and output. [Web UI and projects](../../docs/guides/web-ui.md) covers links,
+instances, ports and files.
 
 ## Validate knowledge bundles
 

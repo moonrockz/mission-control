@@ -9,24 +9,94 @@ using @state {type Model, type Msg, type TodayFacts}
 /// The Today view of Home in the main area.
 pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let facts = model.today()
-  let body : Array[@html.Html] = [header(model, facts, emit)]
-  if model.discovery is Some(id) {
-    if model.projects.unwrap_or([]).iter().find_first(p => p.id == id)
-      is Some(project) {
+  let body : Array[@html.Html] = [header(model, emit)]
+  match model.projects {
+    None => body.push(status_line("Reading the projects…"))
+    Some(projects) if projects.is_empty() =>
       body.push(
-        status_line("Repository activity · " + project.title.to_string()),
+        @html.div(class="mc-today-empty", [
+          @html.p(
+            class="mc-today-lead",
+            "Add a project to start. A project is a folder on this computer.",
+          ),
+          @rui.button(
+            attrs=@ui.enabled_attrs(@state.Action::AddProject.enabled(model)),
+            on_click=emit(ActionChosen(AddProject)),
+            [
+              @assets.decorative_icon(Plus),
+              @html.text(@state.Action::AddProject.title()),
+            ],
+          ),
+        ]),
       )
+    Some(_) => {
+      if facts.waiting &&
+        facts.replied_at is None &&
+        !facts.work_configured &&
+        facts.work_outages.is_empty() {
+        body.push(status_line("Reading the runs…"))
+      } else {
+        body.push(counters(facts, emit))
+        body.push(notes(facts))
+        body.push(action_items(model, facts, emit))
+        body.push(pull_request_notes(facts))
+        body.push(
+          @html.div(class="mc-today-activity", [
+            work_in_flight(facts, model.parked_folder, emit),
+            recent(facts, model.utc_offset),
+          ]),
+        )
+      }
+      body.push(activity_controls(model, facts, emit))
     }
-    body.push(
-      @rui.button(
-        variant=Outline,
-        on_click=emit(ReturnToTracked),
-        "Back to tracked activity",
+  }
+  @html.div(class="mc-today", body)
+}
+
+///|
+fn activity_controls(
+  model : Model,
+  facts : TodayFacts,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let meta : Array[@html.Html] = []
+  match facts.replied_at {
+    Some(at) =>
+      meta.push(
+        @html.span(class="mc-today-meta-item", [
+          @html.text("As of "),
+          @html.time(
+            datetime=at.to_int64().to_string(),
+            @state.clock_text(at, model.utc_offset),
+          ),
+        ]),
+      )
+    None => ()
+  }
+  for base in facts.bases {
+    let whose = if facts.names_projects {
+      "\{base.project.title}: "
+    } else {
+      ""
+    }
+    let what = match base.source {
+      Reflog => "updated"
+      TipCommit => "last commit"
+    }
+    meta.push(
+      @html.span(
+        class="mc-today-meta-item",
+        "\{whose}\{base.base} \{what} \{@state.age_text(base.updated_at, base.at)} ago",
       ),
     )
-  } else {
+  }
+  let body : Array[@html.Html] = [@html.p(class="mc-today-meta", meta)]
+  if model.discovery is None {
     body.push(status_line("Tracked activity"))
     for project in model.projects.unwrap_or([]) {
+      if model.today_project is Some(id) && project.id != id {
+        continue
+      }
       if project.backend == @app.BackendId::git() {
         if project.registration is Some({ count: 0, .. }) {
           body.push(
@@ -47,48 +117,7 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       }
     }
   }
-  match model.projects {
-    None => body.push(status_line("Reading the projects…"))
-    Some(projects) if projects.is_empty() =>
-      body.push(
-        @html.div(class="mc-today-empty", [
-          @html.p(
-            class="mc-today-lead",
-            "Add a project to start. A project is a folder on this computer.",
-          ),
-          @rui.button(
-            attrs=@ui.enabled_attrs(@state.Action::AddProject.enabled(model)),
-            on_click=emit(ActionChosen(AddProject)),
-            [
-              @assets.decorative_icon(Plus),
-              @html.text(@state.Action::AddProject.title()),
-            ],
-          ),
-        ]),
-      )
-    Some(_) if facts.replied_at is None &&
-      !facts.work_configured &&
-      facts.work_outages.is_empty() =>
-      body.push(status_line("Reading the runs…"))
-    Some(_) => {
-      body.push(notes(facts))
-      body.push(counters(facts))
-      match facts.focused_work {
-        Some(hw) => body.push(focused_work_panel(hw, emit))
-        None => ()
-      }
-      body.push(
-        @html.div(class="mc-today-grid", [
-          work_in_flight(facts, model.parked_folder, emit),
-          @html.div(class="mc-today-side", [
-            action_items(facts, emit),
-            recent(facts, model.utc_offset),
-          ]),
-        ]),
-      )
-    }
-  }
-  @html.div(class="mc-today", body)
+  @html.div(class="mc-today-controls", body)
 }
 
 ///|
@@ -111,7 +140,10 @@ fn home_sub_tabs(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   for idx, view in views {
     let active = model.home_view == view
     let count = views.length()
-    let children : Array[@html.Html] = [@html.text(view.label())]
+    let children : Array[@html.Html] = [
+      @assets.decorative_icon(if view is Today { House } else { FileText }),
+      @html.text(view.label()),
+    ]
     if view is MyReviews && pending > 0 {
       children.push(@html.span(class="mc-home-tab-badge", pending.to_string()))
     }
@@ -164,129 +196,118 @@ fn home_sub_tabs(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-/// Shared Home role perspective switcher rendered across both `Today` and
-/// `My reviews` (spec "Home persona perspectives preserving work context").
-fn home_persona_switcher(
-  current : @state.HomePersona,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let all_personas = @state.HomePersona::all()
-  let persona_tabs : Array[@html.Html] = []
-  for idx, persona in all_personas {
-    let active = persona == current
-    let count = all_personas.length()
-    persona_tabs.push(
-      @html.button(
-        id="mc-today-persona-\{persona.key()}",
-        type_="button",
-        class=if active {
-          "mc-today-persona-btn mc-today-persona-active"
-        } else {
-          "mc-today-persona-btn"
-        },
-        attrs=@html.Attrs::build()
-          .role("tab")
-          .aria_selected(active.to_string())
-          .tabindex(if active { 0 } else { -1 })
-          .data_set("persona", persona.key())
-          .on_keydown(event => {
-            if event.is_composing() ||
-              event.ctrl_key() ||
-              event.alt_key() ||
-              event.meta_key() {
-              return @cmd.none
-            }
-            let target_opt : @state.HomePersona? = match event.key() {
-              "ArrowRight" => Some(all_personas[(idx + 1) % count])
-              "ArrowLeft" => Some(all_personas[(idx + count - 1) % count])
-              "Home" => Some(all_personas[0])
-              "End" => Some(all_personas[count - 1])
-              _ => None
-            }
-            match target_opt {
-              Some(target) => {
-                event.prevent_default()
-                emit(TodayPersonaTabMoved(target))
-              }
-              None => @cmd.none
-            }
-          }),
-        on_click=emit(ActionChosen(SetHomePersona(persona))),
-        persona.label(),
+fn scope_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let projects = model.projects.unwrap_or([])
+  if model.discovery is Some(id) {
+    let title = projects
+      .iter()
+      .find_first(p => p.id == id)
+      .map(p => p.title.to_string())
+      .unwrap_or("")
+    return @html.div(class="mc-today-discovery", [
+      status_line("Repository activity · \{title}"),
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(ReturnToTracked),
+        "Back to tracked activity",
+      ),
+    ])
+  }
+  let options : Array[@html.Html] = [
+    @html.option(value="", selected=model.today_project is None, "Entire suite"),
+  ]
+  for project in projects {
+    options.push(
+      @html.option(
+        value=project.id.to_string(),
+        selected=model.today_project == Some(project.id),
+        project.title.to_string(),
       ),
     )
   }
-  @html.div(
-    class="mc-today-personas",
-    attrs=@html.Attrs::build().role("tablist").aria_label("Home perspectives"),
-    persona_tabs,
-  )
-}
-
-///|
-/// The title `Home / Today`, sub-tabs, role perspective switcher, starting
-/// question, the time of the reply, and the age of each base.
-fn header(
-  model : Model,
-  facts : TodayFacts,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let meta : Array[@html.Html] = []
-  match facts.replied_at {
-    Some(at) =>
-      meta.push(
-        @html.span(class="mc-today-meta-item", [
-          @html.text("As of "),
-          @html.time(
-            datetime=at.to_int64().to_string(),
-            @state.clock_text(at, model.utc_offset),
-          ),
-        ]),
-      )
-    None => ()
-  }
-  for base in facts.bases {
-    let whose = if facts.names_projects {
-      "\{base.project.title}: "
-    } else {
-      ""
-    }
-    let what = match base.source {
-      Reflog => "updated"
-      TipCommit => "last commit"
-    }
-    meta.push(
-      @html.span(
-        class="mc-today-meta-item",
-        "\{whose}\{base.base} \{what} \{@state.age_text(base.updated_at, base.at)} ago",
-      ),
-    )
-  }
-  @html.header(class="mc-today-head", [
-    home_sub_tabs(model, emit),
-    @html.div(class="mc-today-head-row", [
-      @html.h1(
-        id=@state.main_title_id,
-        class="mc-today-title",
-        attrs=@html.Attrs::build().tabindex(-1),
-        [
-          @html.span(class="mc-today-crumb", "Home"),
-          @html.span(class="mc-today-crumb-sep", " / "),
-          @html.text("Today"),
-        ],
-      ),
-      home_persona_switcher(facts.persona, emit),
-    ]),
-    @html.div(class="mc-today-persona-banner", [
-      @html.p(class="mc-today-question", facts.persona.question()),
-      @html.span(class="mc-today-emphasis", facts.persona.emphasis()),
-    ]),
-    @html.p(class="mc-today-meta", meta),
+  @html.label(class="mc-today-scope", [
+    @assets.decorative_icon(Layers),
+    @html.select(
+      title=if model.home_scope_locked() {
+        "Finish the review or clear its note and close the comparison to change scope"
+      } else {
+        "Filter Home by project"
+      },
+      attrs=@html.Attrs::build()
+        .aria_label("Home scope")
+        .disabled(model.home_scope_locked()),
+      on_change=@cmd.Emit(value => {
+        if value.is_empty() {
+          return emit(TodayProjectChosen(None))
+        }
+        match projects.iter().find_first(p => p.id.to_string() == value) {
+          Some(project) => emit(TodayProjectChosen(Some(project.id)))
+          None => @cmd.none
+        }
+      }),
+      options,
+    ),
+    @assets.decorative_icon(ChevronDown, size=Sm),
   ])
 }
 
 ///|
-/// The notes of unavailable runs, unknown pull requests, unavailable work
+fn home_navigation(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @html.fragment([
+    @html.div(class="mc-home-navigation", [
+      home_sub_tabs(model, emit),
+      scope_picker(model, emit),
+    ]),
+    if model.home_scope_locked() {
+      status_line(
+        "To change scope, finish the review or clear the note and close the comparison.",
+      )
+    } else {
+      @html.nothing
+    },
+  ])
+}
+
+///|
+fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @html.header(class="mc-today-head", [
+    home_navigation(model, emit),
+    @html.div(class="mc-today-trail", [
+      @html.strong("Today"),
+      @assets.decorative_icon(ChevronRight, size=Sm),
+      @html.text(model.home_persona.label()),
+    ]),
+    @html.h1(
+      id=@state.main_title_id,
+      class="mc-today-display",
+      attrs=@html.Attrs::build().tabindex(-1),
+      model.home_persona.question(),
+    ),
+  ])
+}
+
+///|
+fn pull_request_notes(facts : TodayFacts) -> @html.Html {
+  let items : Array[@html.Html] = []
+  for pair in facts.unknown_pull_requests {
+    items.push(
+      @html.li(class="mc-today-note", [
+        @html.strong(pair.0.title.to_string()),
+        @html.text(" · Open pull requests unavailable. \{pair.1}"),
+      ]),
+    )
+  }
+  guard !items.is_empty() else { @html.nothing }
+  @html.ul(
+    class="mc-today-notes",
+    attrs=@html.Attrs::build().aria_label("Pull request availability"),
+    items,
+  )
+}
+
+///|
+/// The notes of unavailable runs, unavailable work
 /// sources, and unverified read-only actor notices.
 fn notes(facts : TodayFacts) -> @html.Html {
   let items : Array[@html.Html] = []
@@ -295,16 +316,6 @@ fn notes(facts : TodayFacts) -> @html.Html {
       @html.li(class="mc-today-note mc-today-note-bad", [
         @html.strong(pair.0.title.to_string()),
         @html.text(": the runs are unavailable. \{pair.1}"),
-      ]),
-    )
-  }
-  for pair in facts.unknown_pull_requests {
-    items.push(
-      @html.li(class="mc-today-note", [
-        @html.strong(pair.0.title.to_string()),
-        @html.text(
-          ": the pull requests are unknown, because gh is not available. \{pair.1}",
-        ),
       ]),
     )
   }
@@ -335,160 +346,11 @@ fn notes(facts : TodayFacts) -> @html.Html {
 }
 
 ///|
-/// Detail card for the currently focused connected work item on Today, offering
-/// direct navigation into linked Products, Capabilities, Components, and
-/// Knowledge documents while preserving `< Back · <ID> in focus`.
-fn focused_work_panel(
-  hw : @state.HomeWorkItem,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let item = hw.item
-  let source_badges = item.linked_sources
-    .iter()
-    .map(link => {
-      @html.span(
-        class="mc-chip-tag",
-        "\{link.source_kind.label()} · \{link.external_id}",
-      )
-    })
-    .collect()
-  let meta_parts : Array[@html.Html] = [
-    @html.span(class="mc-chip-tag", item.status),
-  ]
-  if item.read_only {
-    meta_parts.push(@html.span(class="mc-pill-warn", "Read-only"))
-  }
-  if item.activity is Some(act) {
-    meta_parts.push(@html.span(class="mc-today-muted", "Activity: \{act}"))
-  }
-  if item.revision is Some(rev) {
-    meta_parts.push(@html.span(class="mc-today-muted", "Revision: \{rev}"))
-  }
-  if item.policy is Some(pol) {
-    meta_parts.push(
-      @html.span(
-        class="mc-pill-brand",
-        "Policy: \{pol.effective_minimum.title()}",
-      ),
-    )
-    if pol.proposed_minimum is Some(pm) {
-      meta_parts.push(
-        @html.span(class="mc-pill-warn", "Proposed: \{pm.title()}"),
-      )
-    }
-  }
-  let nav_controls : Array[@html.Html] = []
-  if item.capability_path is Some(cap_path) {
-    nav_controls.push(
-      @rui.button(
-        variant=Outline,
-        size=Sm,
-        on_click=emit(
-          TodayOpenWorkCapability(
-            hw.project.id,
-            hw.workspace,
-            item.id,
-            cap_path,
-          ),
-        ),
-        "Open capability",
-      ),
-    )
-  }
-  if item.product_path is Some(prod_path) {
-    nav_controls.push(
-      @rui.button(
-        variant=Outline,
-        size=Sm,
-        on_click=emit(
-          TodayOpenWorkProduct(hw.project.id, hw.workspace, item.id, prod_path),
-        ),
-        "Open product",
-      ),
-    )
-  }
-  if item.component_path is Some(comp_path) {
-    nav_controls.push(
-      @rui.button(
-        variant=Outline,
-        size=Sm,
-        on_click=emit(
-          TodayOpenWorkProduct(hw.project.id, hw.workspace, item.id, comp_path),
-        ),
-        "Open component",
-      ),
-    )
-  }
-  for doc_path in item.linked_documents {
-    nav_controls.push(
-      @rui.button(
-        variant=Outline,
-        size=Sm,
-        on_click=emit(
-          TodayOpenWorkDocument(hw.project.id, hw.workspace, item.id, doc_path),
-        ),
-        "Open \{doc_path}",
-      ),
-    )
-  }
-  if item.url is Some(url) {
-    nav_controls.push(
-      @html.a(
-        href=url,
-        target=Blank,
-        escape=true,
-        rel="noopener noreferrer",
-        class="mc-today-open",
-        attrs=@html.Attrs::build().aria_label("Open \{item.id} on its host"),
-        "Open on host",
-      ),
-    )
-  }
-  @html.section(
-    class="mc-today-panel mc-today-focus-card",
-    attrs=@html.Attrs::build().aria_labelledby("mc-today-focus-title"),
-    [
-      @html.div(class="mc-today-focus-head", [
-        @html.div(class="mc-today-focus-title-group", [
-          @html.span(class="mc-kicker", "Focused work · \{item.id}"),
-          @html.h2(
-            id="mc-today-focus-title",
-            class="mc-today-panel-title",
-            item.title,
-          ),
-        ]),
-        @rui.button(
-          variant=Outline,
-          size=Sm,
-          on_click=emit(WorkItemFocused(None)),
-          "Clear focus",
-        ),
-      ]),
-      if !item.summary.is_empty() {
-        @html.p(class="mc-today-focus-summary", item.summary)
-      } else {
-        @html.nothing
-      },
-      @html.div(class="mc-today-focus-badges", [
-        @html.fragment(source_badges),
-        @html.fragment(meta_parts),
-      ]),
-      if !nav_controls.is_empty() {
-        @html.div(class="mc-today-focus-actions", nav_controls)
-      } else {
-        @html.nothing
-      },
-    ],
-  )
-}
-
-///|
-/// One of the four numbers.
 fn counter(
   label : String,
   value : String,
+  singular? : String,
   alert~ : Bool = false,
-  id~ : String,
 ) -> @html.Html {
   @html.div(
     class=if alert {
@@ -496,43 +358,70 @@ fn counter(
     } else {
       "mc-today-counter"
     },
-    attrs=@html.Attrs::build().role("group").aria_labelledby(id),
+    attrs=@html.Attrs::build().role("group").aria_label(label),
     [
-      @html.span(class="mc-today-count", value),
-      @html.span(id~, class="mc-today-count-label", label),
+      @html.span(class="mc-today-dot", @html.nothing),
+      @html.span(value),
+      @html.span(
+        if value == "1" {
+          singular.unwrap_or(label.to_lower())
+        } else {
+          label.to_lower()
+        },
+      ),
     ],
   )
 }
 
 ///|
-/// The four numbers of Today (spec "Four numbers").
-fn counters(facts : TodayFacts) -> @html.Html {
-  @html.div(class="mc-today-counters", [
-    counter(
-      "Action items",
-      facts.action_items.length().to_string(),
-      id="mc-today-count-actions",
+fn counters(facts : TodayFacts, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let runs = facts.runs_in_flight
+  let summary : Array[@html.Html] = [
+    @html.button(
+      type_="button",
+      class="mc-today-counter mc-today-runs-link",
+      attrs=@html.Attrs::build().aria_controls("mc-today-flight"),
+      on_click=emit(TodayRunsRequested),
+      [
+        @assets.decorative_icon(Activity),
+        @html.span(
+          if runs == 1 {
+            "1 run in flight"
+          } else {
+            "\{runs} runs in flight"
+          },
+        ),
+      ],
     ),
-    counter(
-      "Runs in flight",
-      facts.runs_in_flight.to_string(),
-      id="mc-today-count-runs",
-    ),
-    counter(
-      "Off plan",
-      facts.off_plan.to_string(),
-      alert=facts.off_plan > 0,
-      id="mc-today-count-off-plan",
-    ),
+  ]
+  let mut blocked = 0
+  let mut findings = 0
+  for work in facts.work_items {
+    match work.item.status.to_lower() {
+      "blocked" => blocked += 1
+      "open" if work.item.kind.label().to_lower() == "finding" => findings += 1
+      _ => ()
+    }
+  }
+  if blocked > 0 {
+    summary.push(counter("Blocked", blocked.to_string(), alert=true))
+  }
+  if findings > 0 {
+    summary.push(
+      counter("Open findings", findings.to_string(), singular="open finding"),
+    )
+  }
+  summary.push(
+    counter("Off plan", facts.off_plan.to_string(), alert=facts.off_plan > 0),
+  )
+  summary.push(
     counter(
       "Open pull requests",
-      match facts.open_pull_requests {
-        Some(count) => count.to_string()
-        None => "—"
-      },
-      id="mc-today-count-pulls",
+      facts.open_pull_requests.map(n => n.to_string()).unwrap_or("—"),
+      singular="open pull request",
     ),
-  ])
+  )
+  @html.div(class="mc-today-counters", summary)
 }
 
 ///|
@@ -701,8 +590,11 @@ fn work_in_flight(
     ])
   })
   @html.section(
+    id="mc-today-flight",
     class="mc-today-panel mc-today-flight",
-    attrs=@html.Attrs::build().aria_labelledby("mc-today-flight-title"),
+    attrs=@html.Attrs::build()
+      .tabindex(-1)
+      .aria_labelledby("mc-today-flight-title"),
     [
       @html.h2(
         id="mc-today-flight-title",
@@ -712,226 +604,27 @@ fn work_in_flight(
       if rows.is_empty() && facts.parked.is_empty() {
         @html.p(class="mc-today-muted", "No runs are in flight.")
       } else {
-        @html.div(class="mc-today-scroll", [
-          @html.table(class="mc-today-table", [
-            @html.thead(
-              @html.tr([
-                @html.th(scope=Col, "Run"),
-                @html.th(scope=Col, "Tasks"),
-                @html.th(scope=Col, "Size after delivery"),
-                @html.th(scope=Col, "Idle"),
-                @html.th(scope=Col, "Health"),
-              ]),
-            ),
-            @html.tbody(rows.iter().collect()),
-            parked_body(facts, folder, emit),
-          ]),
-        ])
-      },
-    ],
-  )
-}
-
-///|
-/// The text of an action item and its one primary control.
-fn action_item(
-  item : @state.ActionItem,
-  focused_id : String?,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let show = (project : @app.Project, run : @app.Run) => {
-    // Two runs of one change have the same name, so the label names the
-    // branch when it is not the name.
-    let label = match run.branch {
-      Some(branch) if branch.to_string() != run.name.to_string() =>
-        "Show \{run.name} on \{branch} in Delivery"
-      _ => "Show \{run.name} in Delivery"
-    }
-    @rui.button(
-      variant=Outline,
-      size=Sm,
-      attrs=@html.Attrs::build().aria_label(label),
-      on_click=emit(RunShown(project.id, @state.RunKey::of_run(run))),
-      "Show",
-    )
-  }
-  match item {
-    ConnectedWork(hw) => {
-      let w = hw.item
-      let is_focused = focused_id == Some(w.id)
-      let sources_text = w.linked_sources
-        .iter()
-        .map(s => "\{s.source_kind.label()} \{s.external_id}")
-        .join(" + ")
-      let primary_control : @html.Html = match w.url {
-        Some(url) =>
-          @html.a(
-            href=url,
-            target=Blank,
-            escape=true,
-            rel="noopener noreferrer",
-            class="mc-today-open",
-            attrs=@html.Attrs::build().aria_label("Open \{w.id} on its host"),
-            "Open",
-          )
-        None =>
-          match w.capability_path {
-            Some(cap_path) =>
-              @rui.button(
-                variant=Outline,
-                size=Sm,
-                on_click=emit(
-                  TodayOpenWorkCapability(
-                    hw.project.id,
-                    hw.workspace,
-                    w.id,
-                    cap_path,
-                  ),
-                ),
-                "Inspect",
-              )
-            None =>
-              match w.product_path {
-                Some(prod_path) =>
-                  @rui.button(
-                    variant=Outline,
-                    size=Sm,
-                    on_click=emit(
-                      TodayOpenWorkProduct(
-                        hw.project.id,
-                        hw.workspace,
-                        w.id,
-                        prod_path,
-                      ),
-                    ),
-                    "Inspect",
-                  )
-                None =>
-                  @rui.button(
-                    variant=Outline,
-                    size=Sm,
-                    on_click=emit(
-                      WorkItemFocused(
-                        if is_focused {
-                          None
-                        } else {
-                          Some(w.id)
-                        },
-                      ),
-                    ),
-                    if is_focused {
-                      "Focused"
-                    } else {
-                      "Focus"
-                    },
-                  )
-              }
-          }
-      }
-      return @html.li(
-        class=if is_focused {
-          "mc-today-item mc-today-item-focused"
-        } else {
-          "mc-today-item"
-        },
-        [
-          @html.button(
-            id=@state.today_work_item_dom_id(w.id),
-            type_="button",
-            class="mc-today-item-select",
-            attrs=@html.Attrs::build().aria_pressed(is_focused.to_string()),
-            on_click=emit(
-              WorkItemFocused(if is_focused { None } else { Some(w.id) }),
-            ),
-            [
-              @html.span(class="mc-today-item-lines", [
-                @html.span(class="mc-today-item-kind", [
-                  @html.text(sources_text),
-                  if w.read_only {
-                    @html.span(class="mc-pill-warn", "Read-only")
-                  } else {
-                    @html.nothing
-                  },
+        @html.div(
+          class="mc-today-scroll",
+          attrs=@html.Attrs::build()
+            .tabindex(0)
+            .role("group")
+            .aria_label("Run table"),
+          [
+            @html.table(class="mc-today-table", [
+              @html.thead(
+                @html.tr([
+                  @html.th(scope=Col, "Run"),
+                  @html.th(scope=Col, "Tasks"),
+                  @html.th(scope=Col, "Size after delivery"),
+                  @html.th(scope=Col, "Idle"),
+                  @html.th(scope=Col, "Health"),
                 ]),
-                @html.span(class="mc-today-item-text", w.title),
-              ]),
-            ],
-          ),
-          primary_control,
-        ],
-      )
-    }
-    _ => ()
-  }
-  let (text, control) = match item {
-    ConnectedWork(_) => abort("handled above")
-    ReviewPullRequest(_, pr) =>
-      (
-        [
-          @html.span(class="mc-today-item-kind", "Review \{pr.number}"),
-          @html.span(class="mc-today-item-text", pr.title),
-        ],
-        @html.a(
-          href=pr.url,
-          target=Blank,
-          escape=true,
-          rel="noopener noreferrer",
-          class="mc-today-open",
-          attrs=@html.Attrs::build().aria_label("Open \{pr.number} on its host"),
-          "Open",
-        ),
-      )
-    ArchiveRun(project, run) =>
-      (
-        [
-          @html.span(class="mc-today-item-kind", run.name.to_string()),
-          @html.span(
-            class="mc-today-item-text",
-            "Each task is done, and the change is not archived.",
-          ),
-        ],
-        show(project, run),
-      )
-    ReplanRun(project, run) =>
-      (
-        [
-          @html.span(class="mc-today-item-kind", run.name.to_string()),
-          @html.span(
-            class="mc-today-item-text",
-            "Off plan: more requirements or commits after delivery than the budget.",
-          ),
-        ],
-        show(project, run),
-      )
-  }
-  @html.li(class="mc-today-item", [
-    @html.span(class="mc-today-item-lines", text),
-    control,
-  ])
-}
-
-///|
-/// The panel `Action items` (spec "Action items panel").
-fn action_items(facts : TodayFacts, emit : @cmd.Emit[Msg]) -> @html.Html {
-  let focused_id = facts.focused_work.map(hw => hw.item.id)
-  @html.section(
-    class="mc-today-panel",
-    attrs=@html.Attrs::build().aria_labelledby("mc-today-actions-title"),
-    [
-      @html.h2(
-        id="mc-today-actions-title",
-        class="mc-today-panel-title",
-        "Action items",
-      ),
-      if facts.action_items.is_empty() {
-        @html.p(class="mc-today-muted", "Nothing needs you now.")
-      } else {
-        @html.ul(
-          class="mc-today-list",
-          facts.action_items
-          .iter()
-          .map(item => action_item(item, focused_id, emit))
-          .collect(),
+              ),
+              @html.tbody(rows.iter().collect()),
+              parked_body(facts, folder, emit),
+            ]),
+          ],
         )
       },
     ],
