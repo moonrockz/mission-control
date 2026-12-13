@@ -1,0 +1,267 @@
+---
+title: Project commands
+summary: Register a folder, inspect delivery runs and manage products from the terminal.
+order: 2
+---
+# Project commands
+
+Run these commands from a terminal with [Mission Control installed](getting-started.md).
+The CLI and the [web UI](web-ui.md) share a project list. Use the same
+[instance and base folder](web-ui.md#separate-copies) in both.
+
+## Use projects from a terminal
+
+```shell
+mission-control project add .       # add the current folder
+mission-control project list
+mission-control project show        # the project that contains the current folder
+mission-control project show docs-00000003
+```
+
+Replace `docs-00000003` with the short ID from `mission-control project list`.
+Both `show` and `remove` also accept a full ID such as
+`urn:mc:proj:docs-00000003`, a path such as `./docs`, a project title or a
+folder name. A short ID takes precedence over a title or name. If several
+projects match, the command lists them and changes nothing.
+
+To remove a registration, check the folder with `project show`, then use
+the same ID in `mission-control project remove docs-00000003`. Your files
+stay on disk.
+
+> [!NOTE]
+> The server owns the project list. So each `project` command, also `list`, starts
+> the server if it does not run, and the server continues after the command.
+
+## List the runs of a project
+
+`run list` shows the work in flight of a project: each OpenSpec change, campaign,
+spike and branch across the repository. Without an argument, the
+command uses the project that contains the current folder. It accepts an ID, a
+path or a name, as `project show` does.
+
+```shell
+mission-control project add .
+mission-control run list
+```
+
+```console
+HEALTH    KIND      RUN                           BRANCH                      TASKS  SIZE AFTER DELIVERY   IDLE  PULL REQUEST  PARKED
+Off plan  Campaign  extensions-wave-a             campaign/extensions-wave-a  7/128  237 lines, 6 commits  6m    #121 draft    -
+Stuck     Change    add-factory-situation-ledger  -                           13/13  -                     1d    -             -
+-         -         feat/old                      feat/old                    -      -                     12d   -             merged #96
+-         -         add-docx-format-adapter       -                           -      -                     14d   -             idle
+```
+
+The runs come in the order of health, then the newest commit first. The parked
+runs come after them, the newest commit first. The server does not read the
+commits of a parked branch, so its row has `-` in the columns of the numbers.
+
+| Column | Meaning |
+| --- | --- |
+| `TASKS` | the ticked tasks and all tasks of the changes of the run |
+| `SIZE AFTER DELIVERY` | the requirement lines and the commits after the last commit with delivery lines |
+| `IDLE` | the time since the last commit |
+| `PULL REQUEST` | the open pull request of the branch. `unknown` when the server cannot read the pull requests. |
+| `PARKED` | `merged #N` for a branch whose pull request merged, `idle` for a run with no recent work, or `-` for an active run |
+
+`--format jsonl` writes one `delivery.run` record for each run (schema
+`apps/cli/schemas/delivery.run/0.2.json`, carrying an optional `live` overlay
+when matched to a durable live workflow run), then one `delivery.parked_run`
+record for each parked run (schema
+`apps/cli/schemas/delivery.parked_run/0.2.json`), and then one
+`delivery.live_run` record (schema
+`apps/cli/schemas/delivery.live_run/0.1.json`) for each project live run that is
+not overlaid on a derived Git run (such as a container campaign run).
+
+When a project has live runs, the text table appends `WORKFLOW`, `STAGE`, and `LIVE`
+columns and prints live-only runs after parked runs. When `gh` is missing or has
+no login, or when the live run store is unavailable, the command still lists the
+derived runs, writes the reason to standard error, and exits with 0. When the
+folder of the project is not a Git repository, the command writes the reason and
+exits with 1. These are the same four derived runs, read on 9 December 2026 at
+10:00 UTC:
+
+```console
+$ mission-control run list --format jsonl
+{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"extensions-wave-a","kind":"Campaign","health":"OffPlan","branch":"campaign/extensions-wave-a","tasks":[{"change":"add-a","ticked":4,"total":100},{"change":"add-b","ticked":3,"total":28}],"size":{"commits":12,"requirement_lines":400,"delivery_lines":900,"commits_after_delivery":6,"requirement_lines_after_delivery":237},"last_commit_at":"2026-12-09T09:54:00.000Z","pull_request":{"Open":{"number":121,"title":"Extensions wave A","draft":true,"url":"https://github.com/acme/docs/pull/121"}}}}
+{"v":"0.2.0","delivery.run":{"project":"urn:mc:proj:docs-01234567","name":"add-factory-situation-ledger","kind":"Change","health":"Stuck","tasks":[{"change":"add-factory-situation-ledger","ticked":13,"total":13}],"last_commit_at":"2026-12-08T09:30:00.000Z","pull_request":"NotOpen"}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"feat/old","branch":"feat/old","last_commit_at":"2026-11-27T10:00:00.000Z","reason":{"Merged":96}}}
+{"v":"0.2.0","delivery.parked_run":{"project":"urn:mc:proj:docs-01234567","name":"add-docx-format-adapter","last_commit_at":"2026-11-25T10:00:00.000Z","reason":"Idle"}}
+```
+
+## Manage live workflow runs
+
+Mission Control persists durable **live runs** as append-only JSONL event
+streams outside Git repositories (under the instance data folder's `runs/`
+directory). A live run binds a resolved effective workflow (pinned by SHA-256
+digest at start time), optional hierarchy links (`Campaign -> Wave -> Change`
+and declared `SubWorkflow`), optional target bindings (`--branch`, `--change`,
+`--work-item`, `--product`), and monotonic model-policy narrowing layers:
+
+```shell
+mission-control run start --workflow standard-flow --stage propose --level campaign --work-item issue:117 --exclude-model "*-preview*"
+mission-control run advance lr-campaign-1 --stage deliver --gate-satisfied ready
+mission-control run record-step lr-change-3 --stage propose --step design --actor role:architect --available-model claude/claude-sonnet-4.6 --outcome succeeded
+mission-control run show lr-campaign-1
+mission-control run audit lr-change-3 --format jsonl
+```
+
+- `run start` enforces binding rules (`Campaign` requires an explicit target;
+  `SubWorkflow` requires `--parent` and `--parent-stage` declared in the parent
+  workflow), pins the workflow digest, and refuses any `PolicyLayer` that widens
+  a workspace, workflow, or parent ceiling.
+- `run advance` validates declared stage transitions and exit gates (such as
+  `--gate-satisfied ready`), applies narrowing policy updates (which propagate
+  dynamically to subsequent child step evaluations), resolves fail-closed
+  blocked action items (`--resolve-block` with `--resolution`), or completes /
+  cancels the run (refusing parent completion while children remain open).
+- `run record-step` sends only step and candidate availability context; the
+  server authoritatively evaluates the composed model policy stack
+  (`workspace -> workflow_chain -> stage -> step -> parent_run_chain -> run`)
+  and persists either a `ModelAuditRecord` or a fail-closed `BlockedActionItem`.
+- `run show` prints the run binding, pinned digest (noting workflow drift),
+  active policy, open blocked items, and nested child hierarchy tree.
+- `run audit` prints every sequenced audit event as text rows or
+  `delivery.run_audit` JSONL records (schema
+  `apps/cli/schemas/delivery.run_audit/0.1.json`).
+
+A field with a fixed set of values is a text, such as `"Idle"`, or an object
+with one key that names the value, such as `{"Merged":96}`:
+
+| Field | JSON forms |
+| --- | --- |
+| `kind` | `"Spike"`, `"Campaign"`, `"Change"` or `"Branch"` |
+| `health` | `"OffPlan"`, `"Stuck"`, `"Drifting"`, `"OnPlan"` or `"Idle"` |
+| `pull_request` | `"NotOpen"` when the branch has no open pull request, `{"Unknown":"<reason>"}` when the server cannot read the pull requests, or `{"Open":{...}}` with the number, the title, the draft flag and the URL |
+| `reason` of a parked run | `{"Merged":<number>}` or `"Idle"` |
+
+The head branch of an open pull request is the `branch` of the run. A change on
+the base has no `branch` and no `size`. The schemas
+[`delivery.run`](../../apps/cli/schemas/delivery.run/0.2.json) and
+[`delivery.parked_run`](../../apps/cli/schemas/delivery.parked_run/0.2.json)
+give each field.
+
+These records have the version `0.2.0`. Mission Control 0.14.0 wrote them with
+the version `0.1.0` and other names, such as `"kind":"campaign"` and
+`"reason":"merged"`. `mission-control kb validate --stdin` refuses a line of
+these types at version `0.1.x` with an unsupported version error and exits
+with 2.
+
+When `gh` is missing or has no login, the command still lists the runs, writes
+the reason to standard error, and exits with 0. When the folder of the project
+is not a Git repository, the command writes the reason and exits with 1.
+
+## Author and manage products from a terminal
+
+The `mission-control product` command family shares the same server operations,
+lossless OKF patcher, Archive semantics, and Recycle bin safety checks as the
+**Products** web view. Without a project argument, each subcommand targets the
+project that contains the current folder (or accepts an ID, path, or name).
+
+```shell
+mission-control product list
+mission-control product list --include-archived --include-baseline --format jsonl
+mission-control product create --kind product --title "Billing" --version 2.4.0 --versioning-strategy semver --owner finance
+mission-control product update --bundle kb --path /products/billing/product.md --version 2.5.0 --attr x-tier=tier-1
+mission-control product archive --bundle kb --path /products/billing/product.md --children detach
+mission-control product restore --bundle kb --path /products/billing/product.md
+mission-control product bin --bundle kb --path /products/spike/product.md
+mission-control product trash
+```
+
+> [!WARNING]
+> Check the contents of the recycle bin before using `mission-control product purge --all --yes`.
+> That command permanently deletes every entry in the bin.
+
+```console
+NAME                KIND        VERSION  LIFECYCLE  OWNER         COMPONENTS  REQS  CHARTER  PROBLEMS  BUNDLE
+Billing             product     2.1.0    active     finance-team  2           3     ok       0         kb/billing
+payments-api        component   -        active     payments      0           1     ok       1         kb/payments-api
+Review risk policy  capability  -        proposed   -             2           1     -        0         kb/billing
+```
+
+| Subcommand | Purpose |
+| --- | --- |
+| `product list [--include-archived] [--include-baseline]` | Lists active products, suites, standalone components, and capabilities; adds archived items with `--include-archived` and the workspace `[policy.baseline]` summary with `--include-baseline` |
+| `product create` | Creates a product, suite, or component (defaulting to canonical workspace bundle `kb` with `/products/<slug>/product.md` when `--bundle` is omitted), scaffolding `index.md` (`okf_version: "0.3"`) when bootstrapping a new bundle |
+| `product update` | Applies a sparse lossless patch to an editable product, suite, or component (untouched frontmatter keys, comments, and Markdown sections stay intact; capabilities are read-only) |
+| `product archive` | Marks a resource `archived: true` in place (`--children refuse\|cascade\|detach`) |
+| `product restore` | Restores an archived resource (`--bundle <bundle> --path <path>`) or a Recycle bin entry (`--trash-id <id>`) |
+| `product bin` | Stages one resource (and optional cascaded children) in gitignored `.mission-control/trash/` |
+| `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
+| `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
+
+### Product records in JSON Lines
+
+With `--format jsonl`, `product list` writes one
+[`product`](../../apps/cli/schemas/product/0.2.json) record (`v: "0.2.0"`) for
+each declared product, suite, or standalone component (including its evaluated
+`policy_summary`), followed by one
+[`product.capability`](../../apps/cli/schemas/product.capability/0.2.json)
+record for each declared capability. When `--include-baseline` is passed, it
+appends a
+[`product.policy_baseline`](../../apps/cli/schemas/product.policy_baseline/0.2.json)
+record (even when the catalog is empty). Mutation subcommands write
+[`product-mutation`](../../apps/cli/schemas/product-mutation/0.1.json) records,
+and `product trash` writes
+[`product-trash`](../../apps/cli/schemas/product-trash/0.1.json) records. These
+are the two product rows from the table above:
+
+```console
+$ mission-control product list --format jsonl
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Product","title":"Billing","description":"Customer invoicing and payment collection","bundle_label":"kb/billing","document_path":"/product.md","version":"2.1.0","versioning_strategy":"SemVer","lifecycle":"Active","owner":"finance-team","member_products":[],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Billing","preamble":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","body":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","why_it_exists":"Billing manages customer invoicing and payment collection.","who_it_serves":"Finance teams and customers.","what_it_does_not_do":"Card authorization."}},"requirements":[{"title":"Audit Trail","bundle_label":"kb/billing","document_path":"/req-3.md","date":"2026-06-01"},{"title":"Billing Spec v2","bundle_label":"kb/billing","document_path":"/req-1.md","version":"2.1.0"},{"title":"Tax Spec","bundle_label":"kb/billing","document_path":"/req-2.md","version":"2.0.0"}],"connections":[{"target_title":"payments-api","target_bundle":"kb/payments-api","target_path":"/component.md","target_kind":"Component","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Invoicing Engine","description":"Monthly PDF invoices","bundle_label":"kb/billing","document_path":"/invoicing/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"},{"title":"Ledger Service","description":"Double-entry financial records","bundle_label":"kb/billing","document_path":"/ledger/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"}],"problem_count":0,"policy_summary":{"effective_minimum":"SeparateActors","obligations":[],"classification":"NotRequired","unknown_classification":false,"matched_rules":[],"conflicts":[]}}}
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Component","title":"payments-api","description":"Card authorizations","bundle_label":"kb/payments-api","document_path":"/component.md","lifecycle":"Active","owner":"payments","member_products":[],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"payments-api","preamble":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","body":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","why_it_exists":"Processes card authorizations.","who_it_serves":"Billing and the shop.","what_it_does_not_do":"Invoices."}},"requirements":[{"title":"Payments SLA","bundle_label":"kb/payments-api","document_path":"/req.md","version":"1.0.0"}],"connections":[],"components":[],"problem_count":1,"policy_summary":{"effective_minimum":"SeparateActors","obligations":[],"classification":"NotRequired","unknown_classification":false,"matched_rules":[],"conflicts":[]}}}
+```
+
+As in `run list`, a field with a fixed set of values is a text, such as
+`"Active"`, or an object with one key that names the value, such as
+`{"Custom":"yearly"}`:
+
+| Field | JSON forms |
+| --- | --- |
+| `kind` | `"Product"`, `"Suite"` or `"Component"` (a standalone component) |
+| `versioning_strategy` | `"SemVer"`, `"CalVer"`, `"DateBased"` or `{"Custom":"<text>"}` |
+| `lifecycle` | `"Experimental"`, `"Active"`, `"Deprecated"` or `{"Custom":"<text>"}` |
+| `charter` | `"Missing"`, or `{"Present":{...}}` with the source, the title, the preamble and the body |
+| `source` of a charter | `"InlineSection"` for a `## Charter` section, or `{"LinkedDocument":{"bundle_label":"...","document_path":"..."}}` for a linked `type: Charter` document |
+| `target_kind` of a connection | `"Product"` for a product or a suite, `"Component"`, or `"Unresolved"` when the server cannot find the target |
+
+The text table shows the kind and the lifecycle in lower case, such as
+`component` and `active`, or the custom text. These fields are text as the
+frontmatter gives them:
+
+- the `version` and the `owner`
+- the `kind` of a component, such as `ui` or `service`
+- the `relation` of a connection
+- the `version`, the `date` and the `status` of a requirements document
+
+A standalone component has no `suite`, and its `member_products` and
+`components` are empty. The schema
+[`product`](../../apps/cli/schemas/product/0.2.json) gives each field.
+
+The record has the version `0.2.0`. Mission Control 0.14.0 wrote it with the
+version `0.1.0` and other names, such as the kind in lower case and a charter
+with a `status` field. `mission-control kb validate --stdin` refuses a
+`product` line at version `0.1.x` with an unsupported version error and exits
+with 2.
+
+To validate a knowledge bundle against the built-in product rules from the
+terminal without running the server, pass `--use product` to
+`mission-control kb validate`, or inspect the profile rules with
+`mission-control kb profiles show product`.
+
+## Use the commands in a script
+
+`--format jsonl` writes JSON records to standard output, and messages for people
+go to standard error. `web --no-open` writes only the link to standard output. See
+[the record schemas](../../apps/cli/schemas/README.md).
+
+```shell
+mission-control project list --format jsonl
+mission-control web --no-open --format jsonl
+```
+
+## Next steps
+
+- [Add another workspace](web-ui.md#choose-your-workspaces) to track a second checkout.
+- [Inspect workflow stages](workflows-and-scoring.md) or [edit a product in the studio](products.md#edit-a-product-in-the-studio).

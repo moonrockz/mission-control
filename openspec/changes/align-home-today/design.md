@@ -181,3 +181,20 @@ through verification while keeping the change open.
 - The documentation site build, link and image checks, site tests and
   browser smoke test passed. The Home, UI and command palette specs are
   synced. The change remains open.
+
+### Documentation review before the pull request
+
+- **Scope** — The web overview, seven task guides, incoming links, landing
+  page and Home captures. The overview keeps its original address.
+- **Automated rubric** — All eight pages scored 100/100 with no findings.
+  The 30 documents averaged 97.47/100 (A) with zero errors.
+- **UI and screenshot parity** — The landing page shows the same workspace
+  in Moonrockz Light and Dark. The Home guide shows Today, Account, activity,
+  My reviews and the comparison in Cobalt.
+- **Findings** — Splitting the guide resolved the page length finding.
+  The project commands now use the short ID printed by `project list`.
+  The review example asks a neutral question that fits its Tier 1 checks.
+  The guide test reports all affected paths together. A separate oversized
+  example preserves the regression test for the rule evaluation budget.
+- **Verdict** — Ready for review. The 63 affected tests, site build, link
+  and image checks, site tests and browser smoke test passed.

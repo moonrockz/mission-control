@@ -265,4 +265,4 @@ The [record schemas](../../apps/cli/schemas/README.md) describe each field.
 
 - [Validate knowledge bundles](validate-knowledge.md) checks the structure of
   your documents with rules.
-- [Web UI and projects](web-ui.md#intrinsic-concepts-in-data-dictionary) shows the same dictionary in the browser.
+- [Intrinsic concepts in Data Dictionary](workspace-checks.md#intrinsic-concepts-in-data-dictionary) shows the same dictionary in the browser.
