@@ -42,6 +42,7 @@ pub struct Connection {
   client : @proton_client.Client
   run : async ((@state.ConnectionState) -> Unit) -> Unit
   stopped : () -> Unit
+  dispose : () -> Unit
 }
 pub fn Connection::to_hub(String, ViewKey, async () -> SessionCheck) -> Self
 pub fn Connection::without_key() -> Self

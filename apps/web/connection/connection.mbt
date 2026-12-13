@@ -218,6 +218,8 @@ pub struct Connection {
   /// Tells the loop that a user stopped Mission Control. The state is `Stopped` when
   /// the function returns, and a call that waits then fails.
   stopped : () -> Unit
+  /// Ends this page's loop without telling the view that the server stopped.
+  dispose : () -> Unit
 }
 
 ///|
@@ -333,15 +335,23 @@ fn Connection::over(
   let connect : async () -> Unit = () => {
     while !progress.val.is_final() {
       sleep(retry_delay(progress.val.failed_tries))
+      guard !progress.val.is_final() else { break }
       let open_time : Ref[OpenTime?] = Ref(None)
       open_in_time(open, sleep, line => use_line(line, open_time)) catch {
         error => log("No connection to Mission Control: \{error}")
       }
-      if !(open_time.val is Some(Long)) {
+      // The browser can discard the page while the hub closes. Do not start
+      // a session request from a document that is going away.
+      if !progress.val.is_final() && !(open_time.val is Some(Long)) {
         step(TryFailed(session() catch { _ => NoAnswer }))
       }
     }
     end.signal()
+  }
+  let stop = () => {
+    step(Ended)
+    end.signal()
+    run_tasks()
   }
   {
     client: @proton_client.Client(
@@ -404,10 +414,10 @@ fn Connection::over(
         group.return_immediately()
       })
     },
-    stopped: () => {
-      step(Ended)
-      end.signal()
-      run_tasks()
+    stopped: stop,
+    dispose: () => {
+      report.val = _ => ()
+      stop()
     },
   }
 }
