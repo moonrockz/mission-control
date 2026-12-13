@@ -5,9 +5,21 @@ local:assurance-tier a skos:Concept ;
     skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
     skos:prefLabel "Assurance tier"@en .
 
+local:finding-exception a skos:Concept ;
+    skos:definition "An independently approved, scope-bound and optionally time-bounded exception recorded in the verification ledger that temporarily waives a finding while preserving full invalidation history."@en ;
+    skos:prefLabel "Finding exception"@en .
+
+local:participation-rule a skos:Concept ;
+    skos:definition "The rule (Designated, AnyMember, AllMembers, Quorum, or RoleCombination) determining which eligible distinct actors and principals satisfy a review request."@en ;
+    skos:prefLabel "Participation rule"@en .
+
 local:product-capability a skos:Concept ;
     skos:definition "A user-facing outcome declared in a product catalog that spans one or more components and inherits their effective assurance policy."@en ;
     skos:prefLabel "Product capability"@en .
+
+local:review-request a skos:Concept ;
+    skos:definition "A revision-bound workflow request assigning a participant target (Responsible, Accountable, Consulted, or Informed) to an artifact and workflow activity."@en ;
+    skos:prefLabel "Review request"@en .
 
 local:tool a skos:Concept ;
     skos:definition "A Mission Control contract command registered with a typed tool specification whose exposure policy controls programmatic or agent invocation."@en ;

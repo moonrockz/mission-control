@@ -13,15 +13,22 @@ The tool registry SHALL declare one `ToolSpec` for every command in the server c
 
 #### Scenario: Every server command appears in the registry with complete metadata
 - **WHEN** a test compares the server command list with the canonical tool registry
-- **THEN** both lists have the exact same 56 command names in the same order, and every entry defines effect, scope, exposure, and namespace
+- **THEN** both lists have exact 1:1 order and name parity across every command, and every entry defines effect, scope, exposure, and namespace
 
 #### Scenario: Sensitive administrative, workflow, comment, and agent-control commands fail closed
 - **WHEN** a caller inspects exposure in the tool registry
-- **THEN** `stop_app`, `save_config_file`, `apply_agent_proposal`, `start_agent_session`, `reset_workspace`, `delete_workspace`, and `purge_product_trash` have exposure `InternalRpcOnly`, and `save_workspace_workflow`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`, and `list_workspace_work` have exposure `ExternalOnly`
+- **THEN** `stop_app`, `save_config_file`, `apply_agent_proposal`, `start_agent_session`, `reset_workspace`, `delete_workspace`, `purge_product_trash`, and `submit_review_response` have exposure `InternalRpcOnly`, and `save_workspace_workflow`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`, `list_workspace_work`, and `list_workspace_reviews` have exposure `ExternalOnly`
 
 #### Scenario: Personal work command fails closed from hosted agents
 - **WHEN** a caller inspects exposure in the tool registry for `list_workspace_work`
 - **THEN** `list_workspace_work` has effect `ReadOnly`, scope `WorkspaceScoped`, exposure `ExternalOnly`, and namespace `work`
+
+### Requirement: Review routing and response tool exposure
+The tool registry SHALL register `list_workspace_reviews` with effect `ReadOnly`, scope `WorkspaceScoped`, exposure `ExternalOnly`, and namespace `reviews`, and SHALL register `submit_review_response` with effect `WorkspaceMutation`, scope `WorkspaceScoped`, exposure `InternalRpcOnly`, and namespace `reviews` so review submissions cannot be invoked over `/api/tools/*`, `mission-control tool`, or `mission-control mcp`.
+
+#### Scenario: Review commands enforce fail-closed tool-surface exposure
+- **WHEN** a caller inspects `list_workspace_reviews` and `submit_review_response` in the canonical tool registry
+- **THEN** `list_workspace_reviews` is `ReadOnly` / `WorkspaceScoped` / `ExternalOnly` and `submit_review_response` is `WorkspaceMutation` / `WorkspaceScoped` / `InternalRpcOnly`
 
 ### Requirement: Direct contract-wire parameter schema and emitters
 The contracts SHALL provide an immutable `ParamSchema` model covering strings, integers, `Int64String` values, booleans, arrays, objects (whose optional fields accept both absence and `null`), constructor-wrapper tagged unions, and workspace context, and SHALL emit standard JSON Schema, strict structured-output JSON Schema, and TypeScript declarations with an object root (`"type": "object"`) for every exposed tool.

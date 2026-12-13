@@ -127,6 +127,9 @@ pub impl Show for NonEmptyText with fn output(self, logger) {
 let change_id_max_length : Int32 = 64
 
 ///|
+let exception_id_max_length : Int32 = 64
+
+///|
 let identifier_max_length : Int32 = 128
 
 ///|
@@ -337,6 +340,62 @@ pub fn FindingId::as_string(self : FindingId) -> String {
 
 ///|
 pub impl Show for FindingId with fn output(self, logger) {
+  logger.write_string(self.value)
+}
+
+///|
+/// Portable lowercase ASCII identifier for a finding exception (`[a-z0-9][a-z0-9-_]*`, max 64 chars).
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExceptionId {
+  priv value : String
+}
+
+///|
+/// Parse an `ExceptionId`.
+pub fn ExceptionId::ExceptionId(
+  input : String,
+) -> ExceptionId raise IdentifierError {
+  let clean = parse_identifier("ExceptionId", input)
+  if clean.length() > exception_id_max_length {
+    raise IdentifierError::TooLong(
+      field="ExceptionId",
+      input~,
+      max_length=exception_id_max_length,
+      actual_length=clean.length(),
+    )
+  }
+  let mut idx = 0
+  for ch in clean {
+    let is_lower = ch >= 'a' && ch <= 'z'
+    let is_digit = ch >= '0' && ch <= '9'
+    let is_sep = ch == '-' || ch == '_'
+    if idx == 0 && !is_lower && !is_digit {
+      raise IdentifierError::InvalidFormat(
+        field="ExceptionId",
+        input~,
+        reason="must start with a lowercase ASCII letter or digit",
+      )
+    }
+    if !is_lower && !is_digit && !is_sep {
+      raise IdentifierError::InvalidFormat(
+        field="ExceptionId",
+        input~,
+        reason="contains invalid character '\{ch}' (allowed: a-z, 0-9, '-', '_')",
+      )
+    }
+    idx += 1
+  }
+  { value: clean, }
+}
+
+///|
+/// Return the string value of this `ExceptionId`.
+pub fn ExceptionId::as_string(self : ExceptionId) -> String {
+  self.value
+}
+
+///|
+pub impl Show for ExceptionId with fn output(self, logger) {
   logger.write_string(self.value)
 }
 

@@ -590,6 +590,90 @@ pub async fn execute_factory(command : FactoryCommand) -> Outcome {
         )
       })
     }
+    RecordException(
+      change_id~,
+      exception_id~,
+      finding_id~,
+      scope~,
+      rationale~,
+      evidence_ref~,
+      authorized_by~,
+      author_actor~,
+      check_name~,
+      input_digest~,
+      recorded_at_ms~,
+      expires_at_ms~,
+    ) => {
+      let resolved = prepare_storage(repo_root, ctx.storage(), clean_env)
+      let digest = match input_digest {
+        Some(d) => d
+        None =>
+          compute_repo_input_digest(
+            repo_root,
+            clean_env,
+            exclude_rel_path=resolved.exclude_rel,
+          )
+      }
+      let recorded_at = match recorded_at_ms {
+        Some(ts) => ts
+        None => {
+          let raw = @async.now()
+          if raw < 0L {
+            0L
+          } else {
+            raw
+          }
+        }
+      }
+      with_storage_locked(repo_root, resolved, owner_policy, clean_env, true, () => {
+        execute_write_locked(
+          resolved.store_root,
+          change_id,
+          RecordException(
+            exception_id~,
+            finding_id~,
+            scope~,
+            rationale~,
+            evidence_ref~,
+            authorized_by~,
+            author_actor~,
+            check_name~,
+            input_digest=digest,
+            recorded_at_ms=recorded_at,
+            expires_at_ms~,
+          ),
+          owner_policy,
+          seed,
+        )
+      })
+    }
+    InvalidateException(change_id~, exception_id~, reason~, invalidated_at_ms~) => {
+      let resolved = prepare_storage(repo_root, ctx.storage(), clean_env)
+      let invalidated_at = match invalidated_at_ms {
+        Some(ts) => ts
+        None => {
+          let raw = @async.now()
+          if raw < 0L {
+            0L
+          } else {
+            raw
+          }
+        }
+      }
+      with_storage_locked(repo_root, resolved, owner_policy, clean_env, true, () => {
+        execute_write_locked(
+          resolved.store_root,
+          change_id,
+          InvalidateException(
+            exception_id~,
+            reason~,
+            invalidated_at_ms=invalidated_at,
+          ),
+          owner_policy,
+          seed,
+        )
+      })
+    }
     CanAttempt(change_id~, situation_id~, input_digest~, format~) => {
       let resolved = prepare_storage(repo_root, ctx.storage(), clean_env)
       let digest = match input_digest {
@@ -646,7 +730,13 @@ pub async fn execute_factory(command : FactoryCommand) -> Outcome {
           }
       }
     }
-    Brief(change_id~, extra_required_checks~, input_overrides~, format~) => {
+    Brief(
+      change_id~,
+      extra_required_checks~,
+      input_overrides~,
+      now_ms~,
+      format~,
+    ) => {
       let resolved = prepare_storage(repo_root, ctx.storage(), clean_env)
       let repo_digest = compute_repo_input_digest(
         repo_root,
@@ -666,10 +756,22 @@ pub async fn execute_factory(command : FactoryCommand) -> Outcome {
       let current_inputs = resolve_current_inputs(
         state, extra_required_checks, repo_digest, input_overrides,
       )
+      let eval_now = match now_ms {
+        Some(ts) => ts
+        None => {
+          let raw = @async.now()
+          if raw < 0L {
+            0L
+          } else {
+            raw
+          }
+        }
+      }
       let brief = @factory.project_resume_brief(
         state,
         current_inputs,
         extra_required_checks~,
+        now_ms=eval_now,
       )
       let line = match format {
         Text => brief.to_text()
@@ -677,7 +779,13 @@ pub async fn execute_factory(command : FactoryCommand) -> Outcome {
       }
       { stdout: [line], stderr: [], exit_code: Success, }
     }
-    Summary(change_id~, extra_required_checks~, input_overrides~, format~) => {
+    Summary(
+      change_id~,
+      extra_required_checks~,
+      input_overrides~,
+      now_ms~,
+      format~,
+    ) => {
       let resolved = prepare_storage(repo_root, ctx.storage(), clean_env)
       let repo_digest = compute_repo_input_digest(
         repo_root,
@@ -697,16 +805,29 @@ pub async fn execute_factory(command : FactoryCommand) -> Outcome {
       let current_inputs = resolve_current_inputs(
         state, extra_required_checks, repo_digest, input_overrides,
       )
+      let eval_now = match now_ms {
+        Some(ts) => ts
+        None => {
+          let raw = @async.now()
+          if raw < 0L {
+            0L
+          } else {
+            raw
+          }
+        }
+      }
       let summary = @factory.project_pr_summary(
         state,
         current_inputs,
         extra_required_checks~,
+        now_ms=eval_now,
       )
       let line = match format {
         Text => summary.to_markdown()
         JsonReport => {
           let json : Json = {
             "change_id": change_id.as_string(),
+            "evaluated_at_ms": eval_now.to_double(),
             "markdown": summary.to_markdown(),
           }
           json.stringify()

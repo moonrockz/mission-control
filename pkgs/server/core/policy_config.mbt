@@ -37,6 +37,15 @@ pub(all) struct WorkspaceWorkConfig {
 }
 
 ///|
+/// Decoded `[reviews]` configuration for workspace review routing.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceReviewsConfig {
+  reviews_fixture : String?
+  actor : String?
+  problems : ReadOnlyArray[String]
+}
+
+///|
 /// Default `[policy.baseline]` rule when no workspace configuration overrides
 /// it: `scheme = "default"`, `minimum = SeparateActors`,
 /// `requires_classification = false`, `obligations = []`.
@@ -68,6 +77,20 @@ pub fn WorkspaceWorkConfig::has_configured_sources(
   self : WorkspaceWorkConfig,
 ) -> Bool {
   self.github_assignments || self.jira_fixture is Some(_)
+}
+
+///|
+/// Default `[reviews]` settings: unconfigured until a workspace opts in.
+pub fn WorkspaceReviewsConfig::defaults() -> WorkspaceReviewsConfig {
+  { reviews_fixture: None, actor: None, problems: [], }
+}
+
+///|
+/// True when a review fixture source is configured under `[reviews]`.
+pub fn WorkspaceReviewsConfig::has_configured_sources(
+  self : WorkspaceReviewsConfig,
+) -> Bool {
+  self.reviews_fixture is Some(_)
 }
 
 ///|
@@ -431,6 +454,45 @@ pub fn parse_workspace_work_config(
 }
 
 ///|
+/// Decodes `[reviews]` from layered configuration files `(rel_path, content)`
+/// in precedence order. Never touches `.mission-control/workflow.toml`.
+pub fn parse_workspace_reviews_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceReviewsConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceReviewsConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push("Failed to parse `\{rel}` for `[reviews]`: \{reason}")
+      return {
+        ..WorkspaceReviewsConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  match config_section_json(cfg, "reviews") {
+    None => WorkspaceReviewsConfig::defaults()
+    Some(Object(rev_obj)) => {
+      let reviews_fixture = json_optional_non_empty_string(
+        rev_obj, "reviews_fixture", "[reviews]", problems,
+      )
+      let actor = json_optional_non_empty_string(
+        rev_obj, "actor", "[reviews]", problems,
+      )
+      { reviews_fixture, actor, problems: ReadOnlyArray::from_array(problems), }
+    }
+    Some(_) => {
+      problems.push("`[reviews]` must be a TOML/YAML table.")
+      {
+        ..WorkspaceReviewsConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+}
+
+///|
 /// Reads layered workspace configuration files (`mission-control.toml` through
 /// `mission-control.local.toml`) in precedence order via pure `Inquiry`.
 pub fn read_workspace_layered_config_files(
@@ -470,3 +532,9 @@ pub extend WorkspaceWorkConfig with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceWorkConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceReviewsConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceReviewsConfig with @debug.Debug::{to_repr}

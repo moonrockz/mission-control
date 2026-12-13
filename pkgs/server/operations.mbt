@@ -64,6 +64,9 @@ priv struct App {
   /// Per-workspace locks: the server appends to the logs of the comments of one
   /// workspace one command at a time.
   comments_locks : Map[@app.WorkspaceId, @async.Mutex]
+  /// Per-workspace locks: the server serializes `.mission-control/reviews-history.jsonl`
+  /// reads and appends for one workspace one submission at a time.
+  reviews_locks : Map[@app.WorkspaceId, @async.Mutex]
   /// The last identifier of the one identifier source of the server, for all
   /// workspaces. A command that writes comments first takes the largest
   /// identifier of this value and of the logs that it reads.
@@ -234,6 +237,7 @@ fn App::App(
     config_write_lock: @async.Mutex(),
     view_build_lock: @async.Mutex(),
     comments_locks: Map([]),
+    reviews_locks: Map([]),
     last_id: None,
     random,
     search_limits,
@@ -564,6 +568,8 @@ let operations : ReadOnlyArray[Operation] = [
   on_agent(@app.apply_agent_proposal, App::apply_agent_proposal),
   on(@app.stop_app, (app, _) => app.stop_app()),
   on(@app.list_workspace_work, App::list_workspace_work),
+  on(@app.list_workspace_reviews, App::list_workspace_reviews),
+  on(@app.submit_review_response, App::submit_review_response),
 ]
 
 ///|

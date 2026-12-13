@@ -870,3 +870,10 @@ WHEN a product preview request carries an assist precondition, the server SHALL 
 #### Scenario: A file changes during review
 - **WHEN** the edited file changes or a creation path becomes occupied between the first preview and confirmation
 - **THEN** the conditional preview reports a conflict and the user can refresh without changing the draft
+
+### Requirement: Shared review routing and response commands
+The shared app commands SHALL declare `list_workspace_reviews` and `submit_review_response` (returning `Accepted`, `Duplicate`, `StaleRevision`, `IdempotencyConflict`, `AuthorityDenied`, or `Unavailable`) with deterministic constructor-wrapper JSON codecs across all four compilation targets.
+
+#### Scenario: Review contract commands round-trip JSON deterministically
+- **WHEN** a caller serializes and deserializes `WorkspaceReviewsReport` and every variant of `SubmitReviewResponseReply`
+- **THEN** every field, role, status, and history entry round-trips identically across all compilation targets

@@ -488,6 +488,30 @@ async test "authenticated NDJSON stream delivers early events before exit, recov
         }
       }
       assert_true(saw_completed)
+      // Verify the host captured FreshContext provenance in the durable session event stream.
+      let sessions_dir = "\{place.folder}/home/agents/sessions"
+      let prov_clock = @eventing.Clock(() => {
+        @eventing.Timestamp(1_700_000_000_000L) catch {
+          _ => abort("ts")
+        }
+      })
+      let check_store = open_private_agent_store(sessions_dir, prov_clock)
+      let recorded = check_store
+        .event_store()
+        .read_stream(@eventing.StreamId("agent-session/\{started.session_id}"))
+      let codec = @agents_core.session_event_codec()
+      let mut saw_fresh_prov = false
+      for ev in recorded {
+        let dec = codec.decode(ev.event_type(), ev.data())
+        if dec is ProvenanceRecorded(provenance~) &&
+          provenance.context_preparation() is FreshContext(..) {
+          saw_fresh_prov = true
+        }
+      }
+      check_store.close() catch {
+        _ => ()
+      }
+      assert_true(saw_fresh_prov)
     })
   })
 }

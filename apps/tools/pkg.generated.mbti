@@ -195,9 +195,11 @@ pub(all) enum FactoryAction {
   RecordAttempt(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, input_digest~ : @mission-control-factory.InputDigest?, outcome~ : @mission-control-factory.AttemptOutcome)
   EscalateSituation(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, reason~ : @mission-control-factory.EscalationReason)
   ResolveSituation(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, resolution~ : @mission-control-factory.SituationResolution, input_overrides~ : @mission-control-factory.CurrentInputs)
+  RecordException(change_id~ : @mission-control-factory.ChangeId, exception_id~ : @mission-control-factory.ExceptionId, finding_id~ : @mission-control-factory.FindingId, scope~ : @mission-control-factory.NonEmptyText, rationale~ : @mission-control-factory.NonEmptyText, evidence_ref~ : @mission-control-factory.NonEmptyText, authorized_by~ : @mission-control-factory.OwnerIdentity, author_actor~ : @mission-control-factory.ReviewerIdentity, check_name~ : @mission-control-factory.CheckName, input_digest~ : @mission-control-factory.InputDigest?, recorded_at_ms~ : Int64?, expires_at_ms~ : Int64?)
+  InvalidateException(change_id~ : @mission-control-factory.ChangeId, exception_id~ : @mission-control-factory.ExceptionId, reason~ : @mission-control-factory.ExceptionInvalidationReason, invalidated_at_ms~ : Int64?)
   CanAttempt(change_id~ : @mission-control-factory.ChangeId, situation_id~ : @mission-control-factory.SituationId, input_digest~ : @mission-control-factory.InputDigest?, format~ : Format)
-  Brief(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, format~ : Format)
-  Summary(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, format~ : Format)
+  Brief(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, now_ms~ : Int64?, format~ : Format)
+  Summary(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, now_ms~ : Int64?, format~ : Format)
   Health(format~ : Format)
   Sync(remote~ : @mission-control-factory.BranchName, format~ : Format)
 }

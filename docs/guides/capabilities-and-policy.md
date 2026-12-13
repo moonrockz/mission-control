@@ -190,8 +190,111 @@ risk_classification:
 - Inspect the evaluated baseline from a terminal with
   `mission-control product list --include-baseline --format jsonl`.
 
+## Configure review routing and approvals
+
+Add an optional `[reviews]` table to `mission-control.toml` (team default) or
+`mission-control.local.toml` (personal local override) to populate **Home / My
+reviews** and enable live response persistence in
+`.mission-control/reviews-history.jsonl`.
+
+```toml
+[reviews]
+reviews_fixture = "fixtures/reviews.json"
+actor = "ada"
+```
+
+| Key | Purpose |
+| --- | --- |
+| `reviews_fixture` | Path to a workspace-confined JSON review routing fixture (paths outside the workspace, symlinks escaping the root, and files over 1 MiB are rejected). |
+| `actor` | Fallback actor ID when no authenticated GitHub login is available. Mission Control queries `gh` only when `[work] github_assignments = true` (off by default). Actor resolution checks, in order: (1) authenticated `gh` login (when `[work] github_assignments = true`), (2) `[reviews] actor`, (3) `[work] actor`, and (4) read-only mode (response actions disabled). |
+
+### Review fixture format
+
+A review fixture defines `workflow_owner` (fallback actor when a rule target
+resolves to no active participant), `directory` (`actors`, `teams`, `roles`, and
+`delegations`), `rules`, `requests`, and optional `notices`:
+
+```json
+{
+  "workflow_owner": "owner-lead",
+  "directory": {
+    "actors": [
+      {"id": "ada", "display_name": "Ada Lovelace", "kind": "human", "active": true},
+      {"id": "sam", "display_name": "Sam Rivera", "kind": "human", "active": true}
+    ],
+    "teams": [{"team": "platform", "actor": "ada", "is_designated_contact": true}],
+    "roles": [{"role": "component-architect", "actor": "ada"}],
+    "delegations": []
+  },
+  "rules": [
+    {
+      "id": "rule-adr-08",
+      "policy_version": "pol-v2",
+      "role": "Accountable",
+      "target": {"kind": "role", "id": "component-architect"},
+      "participation": {"kind": "quorum", "required": 1},
+      "required_tier": 1,
+      "scope": {"artifact_ref": "ADR-08"},
+      "rationale": "Component architect approves ADR-08"
+    }
+  ],
+  "requests": [
+    {
+      "id": "req-adr-08",
+      "artifact_id": "ADR-08",
+      "artifact_title": "Append-only review history",
+      "artifact_kind": "ADR",
+      "revision": "v4",
+      "author": "sam",
+      "policy_version": "pol-v2",
+      "required_tier": 1,
+      "activity": "adr-approval",
+      "previous_revision_label": "v3",
+      "previous_revision_summary": "In-memory review state only.",
+      "requested_change_summary": "Append-only JSONL history with lock.",
+      "workflow_trail": "Architecture · ADR approval",
+      "requester": "Sam",
+      "question": "Approve append-only history?",
+      "progress_effect": "Unblocks implementation after approval."
+    }
+  ],
+  "notices": []
+}
+```
+
+| Field | Allowed values and notes |
+| --- | --- |
+| `directory.actors[].kind` | `human` or `ai_agent` (defaults to `human` when omitted). |
+| `directory.delegations[]` | `id`, `principal`, `delegate`, plus optional `role_filter`, `scope`, and `valid_until_ms` (epoch ms). |
+| `rules[].role` | `Responsible`, `Accountable`, `Consulted`, or `Informed`. |
+| `rules[].target.kind` | `person`, `team`, `role`, or `ai_agent` (paired with non-empty `id`). |
+| `rules[].participation` | `"designated"`, `"any_member"`, `"all_members"`, `{"kind": "quorum", "required": <int >= 1>}`, or `{"kind": "role_combination", "required_roles": [...], "require_distinct_actors": true\|false}`. |
+| `scope` keys | Optional matchers: `organization`, `suite`, `product`, `component`, `capability`, `stage`, `step`, `artifact_kind`, `artifact_ref`. |
+| `required_tier` | `1` (`separate-actors`), `2` (`independent-review`), or `3` (`independent-human-approval`). |
+| `extra_conditions` | Array of `separate-model-family`, `separate-provider`, `separate-supervisor`, `require-human-approval`. |
+| `requests[].history[]` | Prior decision entries using the same JSON schema as `.mission-control/reviews-history.jsonl` (`schema_version: 1`, `request_id`, `artifact_revision`, `policy_version`, `idempotency_key`, `actual_actor`, `actor_authority_kind`, `represented_principal`, optional `delegation_id`, `selection_reason`, `authority_basis`, `response_kind`, `independence_verdict`, `independence_summary`, `note`, `recorded_at_ms`, optional `evaluated_tier`, `verified_conditions`, `held_roles`). |
+| `notices[]` | Optional passive `Informed` notices (`id`, `artifact_id`, `artifact_title`, `artifact_kind`, `revision`, `workflow_trail`, `selection_reason`, `summary`, `recorded_at_ms`, optional `audience` list of actor IDs). |
+
+Invalid actor kinds, unknown tiers, unknown `extra_conditions`, non-positive
+quorums, or empty `required_roles` fail fixture loading with an explicit
+diagnostic rather than silently weakening requirements.
+
+- **Policy floor enforcement:** If `[policy.baseline]`, `[[policy.activities]]`,
+  or the product catalog (`risk_policy` on linked suites, products, components,
+  or capabilities) requires a higher assurance tier than a request's own
+  `required_tier`, Mission Control raises the effective tier monotonically in
+  both listing and submission and displays a **Policy floor** badge.
+- **Append-only decision history:** Submitting a response appends one JSONL line
+  to `.mission-control/reviews-history.jsonl` under a per-workspace lock (rejecting
+  symlinks and files above 4 MiB) and ensures `.mission-control/.gitattributes`
+  includes `*.jsonl merge=union`. Commit `.mission-control/reviews-history.jsonl`
+  and `.mission-control/.gitattributes` to share audit history across branches,
+  or keep them untracked during local trials. Re-submitting with the same
+  `idempotency_key` and payload is idempotent; submitting against an older
+  revision returns a stale-revision refresh without mutating the log.
+
 ## Next steps
 
-- [Explore the web UI](web-ui.md) to use **Today** perspectives, **Focused work**, and **Products** **Capabilities**.
+- [Explore the web UI](web-ui.md) to use **Today** perspectives, **My reviews**, **Focused work**, and **Products** **Capabilities**.
 - [Record and audit domain terms](domain-terms.md) to align local terms with shared standards vocabularies.
 - [Product layout and migration](product-layout.md#trial-catalog-and-dictionary-migration) to migrate trial `x-*` frontmatter keys safely.

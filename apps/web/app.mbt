@@ -588,7 +588,7 @@ pub fn app(
         perspective_toggle=perspective_toggle(model, emit),
         perspective_view=project => perspective_view(project, model, emit, host),
         home_view=if model.strip is Home {
-          @home.today_view(model, emit)
+          @home.home_view(model, emit)
         } else {
           @html.nothing
         },

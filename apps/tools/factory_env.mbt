@@ -163,6 +163,8 @@ pub fn format_factory_rejection(
       "DuplicateEvidenceId: evidence '\{evidence_id}' already exists"
     DuplicateSituationId(situation_id~) =>
       "DuplicateSituationId: situation '\{situation_id}' already exists"
+    DuplicateExceptionId(exception_id~) =>
+      "DuplicateExceptionId: exception '\{exception_id}' already exists"
     ReviewBudgetReached(kind~, scope_id~) => {
       let label = match kind {
         Adversarial => "adversarial"
@@ -208,6 +210,14 @@ pub fn format_factory_rejection(
       "LoopBlockedUntilInputsChange: situation '\{situation_id}' is loop-blocked until inputs change from '\{input_digest}'"
     BlockerRequiresEvidenceOrWaiver(situation_id~) =>
       "BlockerRequiresEvidenceOrWaiver: blocker situation '\{situation_id}' requires passing evidence or owner waiver"
+    ExceptionNotFound(exception_id~) =>
+      "ExceptionNotFound: exception '\{exception_id}' does not exist"
+    ExceptionAlreadyInvalidated(exception_id~) =>
+      "ExceptionAlreadyInvalidated: exception '\{exception_id}' is already permanently invalidated"
+    ExceptionRequiresIndependentApprover(authorized_by~, author_actor~) =>
+      "ExceptionRequiresIndependentApprover: approver '\{authorized_by}' must be distinct from author '\{author_actor}'"
+    InvalidExceptionExpiry(recorded_at_ms~, expires_at_ms~) =>
+      "InvalidExceptionExpiry: expires_at_ms (\{expires_at_ms}) must be greater than recorded_at_ms (\{recorded_at_ms})"
   }
 }
 

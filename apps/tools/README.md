@@ -269,15 +269,16 @@ any working branch `HEAD` or running repository product hooks. `--storage local`
 and `--storage in-tree` (default `.factory`) support offline/fork and tracked-directory layouts.
 
 Subcommands: `open`, `close`, `record-review`, `authorize-review`, `close-finding`, `record-evidence`,
-`open-situation`, `record-attempt`, `escalate-situation`, `resolve-situation`, `can-attempt`, `brief`,
-`summary`, `health`, and `sync`. Run `mission-control-tools factory help` for full usage, or read the
+`open-situation`, `record-attempt`, `escalate-situation`, `resolve-situation`, `record-exception`,
+`invalidate-exception`, `can-attempt`, `brief`, `summary`, `health`, and `sync`. Run
+`mission-control-tools factory help` for full usage, or read the
 [Factory situation ledger guide](../../docs/guides/factory-ledger.md) for a complete walkthrough.
 
 ```shell
 # Open a change ledger and record fresh evidence
 mission-control-tools factory open add-widget --base-branch main --require-check test
 mission-control-tools factory record-evidence add-widget \
-  --evidence-id ev-1 --check test --kind structural --status passed --command "moon test"
+  --evidence-id ev-1 --check test --kind structural --revision abc1234 --outcome passed --command "moon test"
 
 # Inspect status or synchronize the orphan factory-ledger branch with origin
 mission-control-tools factory brief add-widget --json
@@ -292,7 +293,8 @@ Common storage options accepted by all `factory` subcommands except `converge`:
 - `--store-path <path>` — Store directory override in `local` or `in-tree` mode.
 - `--json` — Machine-readable JSON output on read commands and `sync`.
 
-To restrict owner authorizations (`authorize-review` and `resolve-situation --waived-by`), add
+To restrict owner authorizations (`authorize-review`, `resolve-situation --waived-by`,
+`record-exception`, and `invalidate-exception --reason revoked`), add
 `.config/factory-owners.json` with `{"owners": ["alice", "bob"]}` to the repository root.
 
 ### `factory converge`

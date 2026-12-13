@@ -289,6 +289,141 @@ pub fn TrackedSituation::consecutive_failures_on(
 }
 
 ///|
+/// Immutable tracked finding exception inside `ChangeState`.
+#derive(Eq, @debug.Debug)
+pub struct TrackedException {
+  priv exception_id : ExceptionId
+  priv finding_id : FindingId
+  priv scope : NonEmptyText
+  priv rationale : NonEmptyText
+  priv evidence_ref : NonEmptyText
+  priv authorized_by : OwnerIdentity
+  priv author_actor : ReviewerIdentity
+  priv check_name : CheckName
+  priv input_digest : InputDigest
+  priv recorded_at_ms : Int64
+  priv expires_at_ms : Int64?
+  priv invalidation_reason : ExceptionInvalidationReason?
+  priv invalidated_at_ms : Int64?
+}
+
+///|
+/// Return the exception identifier.
+pub fn TrackedException::exception_id(self : TrackedException) -> ExceptionId {
+  self.exception_id
+}
+
+///|
+/// Return the waived finding identifier.
+pub fn TrackedException::finding_id(self : TrackedException) -> FindingId {
+  self.finding_id
+}
+
+///|
+/// Return the scope description of this exception.
+pub fn TrackedException::scope(self : TrackedException) -> NonEmptyText {
+  self.scope
+}
+
+///|
+/// Return the recorded rationale.
+pub fn TrackedException::rationale(self : TrackedException) -> NonEmptyText {
+  self.rationale
+}
+
+///|
+/// Return the evidence reference recorded with this exception.
+pub fn TrackedException::evidence_ref(self : TrackedException) -> NonEmptyText {
+  self.evidence_ref
+}
+
+///|
+/// Return the independent owner identity that authorized this exception.
+pub fn TrackedException::authorized_by(
+  self : TrackedException,
+) -> OwnerIdentity {
+  self.authorized_by
+}
+
+///|
+/// Return the finding author identity recorded for independence checks.
+pub fn TrackedException::author_actor(
+  self : TrackedException,
+) -> ReviewerIdentity {
+  self.author_actor
+}
+
+///|
+/// Return the check name to which this exception's scope is bound.
+pub fn TrackedException::check_name(self : TrackedException) -> CheckName {
+  self.check_name
+}
+
+///|
+/// Return the input digest recorded when this exception was approved.
+pub fn TrackedException::input_digest(self : TrackedException) -> InputDigest {
+  self.input_digest
+}
+
+///|
+/// Return the epoch millisecond timestamp when this exception was recorded.
+pub fn TrackedException::recorded_at_ms(self : TrackedException) -> Int64 {
+  self.recorded_at_ms
+}
+
+///|
+/// Return the optional epoch millisecond expiration timestamp.
+pub fn TrackedException::expires_at_ms(self : TrackedException) -> Int64? {
+  self.expires_at_ms
+}
+
+///|
+/// Return the explicit invalidation reason when permanently invalidated.
+pub fn TrackedException::invalidation_reason(
+  self : TrackedException,
+) -> ExceptionInvalidationReason? {
+  self.invalidation_reason
+}
+
+///|
+/// Return the explicit invalidation timestamp when permanently invalidated.
+pub fn TrackedException::invalidated_at_ms(self : TrackedException) -> Int64? {
+  self.invalidated_at_ms
+}
+
+///|
+/// Return whether an explicit `ExceptionInvalidated` event has permanently
+/// invalidated this exception.
+pub fn TrackedException::is_permanently_invalidated(
+  self : TrackedException,
+) -> Bool {
+  self.invalidation_reason is Some(_)
+}
+
+///|
+/// Evaluated pairing of a `TrackedException` and its `ExceptionStatus` at one
+/// replay point `(current_inputs, now_ms)`.
+#derive(Eq, @debug.Debug)
+pub struct EvaluatedException {
+  priv exception : TrackedException
+  priv status : ExceptionStatus
+}
+
+///|
+/// Return the underlying `TrackedException`.
+pub fn EvaluatedException::exception(
+  self : EvaluatedException,
+) -> TrackedException {
+  self.exception
+}
+
+///|
+/// Return the evaluated `ExceptionStatus`.
+pub fn EvaluatedException::status(self : EvaluatedException) -> ExceptionStatus {
+  self.status
+}
+
+///|
 /// Folded state of an opened or closed change.
 #derive(Eq, @debug.Debug)
 pub struct ActiveChange {
@@ -302,6 +437,7 @@ pub struct ActiveChange {
   priv findings : ReadOnlyArray[TrackedFinding]
   priv evidences : ReadOnlyArray[RecordedEvidence]
   priv situations : ReadOnlyArray[TrackedSituation]
+  priv exceptions : ReadOnlyArray[TrackedException]
   priv event_count : Int32
   priv loop_escalation_count : Int32
 }
@@ -377,6 +513,14 @@ pub fn ActiveChange::situations(
 }
 
 ///|
+/// Return all tracked finding exceptions in append order.
+pub fn ActiveChange::exceptions(
+  self : ActiveChange,
+) -> ReadOnlyArray[TrackedException] {
+  self.exceptions
+}
+
+///|
 /// Return the total number of persisted events folded into this change.
 pub fn ActiveChange::event_count(self : ActiveChange) -> Int32 {
   self.event_count
@@ -448,6 +592,78 @@ fn find_situation(
     }
   }
   None
+}
+
+///|
+fn find_exception(
+  exceptions : ReadOnlyArray[TrackedException],
+  exception_id : ExceptionId,
+) -> TrackedException? {
+  for ex in exceptions {
+    if ex.exception_id == exception_id {
+      return Some(ex)
+    }
+  }
+  None
+}
+
+///|
+/// Shared admission check for recording a finding exception, used identically
+/// by both `decide_open` and `validate_replayed_event`.
+fn validate_record_exception(
+  active : ActiveChange,
+  owner_policy : OwnerPolicy,
+  exception_id : ExceptionId,
+  finding_id : FindingId,
+  authorized_by : OwnerIdentity,
+  author_actor : ReviewerIdentity,
+  recorded_at_ms : Int64,
+  expires_at_ms : Int64?,
+) -> Result[Unit, FactoryRejection] {
+  if find_exception(active.exceptions, exception_id) is Some(_) {
+    return Err(DuplicateExceptionId(exception_id~))
+  }
+  if find_finding(active.findings, finding_id) is None {
+    return Err(FindingNotFound(finding_id~))
+  }
+  if !owner_policy.permits(authorized_by) {
+    return Err(UnauthorizedOwner(owner=authorized_by))
+  }
+  if authorized_by.as_string() == author_actor.as_string() {
+    return Err(
+      ExceptionRequiresIndependentApprover(authorized_by~, author_actor~),
+    )
+  }
+  match expires_at_ms {
+    Some(exp) if exp <= recorded_at_ms =>
+      return Err(InvalidExceptionExpiry(recorded_at_ms~, expires_at_ms=exp))
+    _ => ()
+  }
+  Ok(())
+}
+
+///|
+/// Shared admission check for invalidating a finding exception, used
+/// identically by both `decide_open` and `validate_replayed_event`.
+fn validate_invalidate_exception(
+  active : ActiveChange,
+  owner_policy : OwnerPolicy,
+  exception_id : ExceptionId,
+  reason : ExceptionInvalidationReason,
+) -> Result[Unit, FactoryRejection] {
+  let tracked = match find_exception(active.exceptions, exception_id) {
+    None => return Err(ExceptionNotFound(exception_id~))
+    Some(ex) => ex
+  }
+  match reason {
+    Revoked(by~, ..) if !owner_policy.permits(by) =>
+      return Err(UnauthorizedOwner(owner=by))
+    _ => ()
+  }
+  if tracked.is_permanently_invalidated() {
+    return Err(ExceptionAlreadyInvalidated(exception_id~))
+  }
+  Ok(())
 }
 
 ///|
@@ -728,32 +944,136 @@ pub fn evaluate_check(
 }
 
 ///|
+fn evaluate_single_exception(
+  ex : TrackedException,
+  current_inputs : CurrentInputs,
+  now_ms : Int64,
+) -> ExceptionStatus {
+  // Explicit ExceptionInvalidated events are permanent: reverting digests or
+  // clock values never reactivates an explicitly invalidated exception.
+  match (ex.invalidation_reason, ex.invalidated_at_ms) {
+    (Some(Expired), Some(ts)) => return Expired(expired_at_ms=ts)
+    (Some(Expired), None) =>
+      return Expired(expired_at_ms=ex.expires_at_ms.unwrap_or(now_ms))
+    (Some(ScopeChanged(new_digest~)), _) =>
+      return InvalidatedByScopeChange(
+        recorded_digest=ex.input_digest,
+        current_digest=new_digest,
+      )
+    (Some(Revoked(by~, note~)), _) => return Revoked(by~, note~)
+    (None, _) => ()
+  }
+  match ex.expires_at_ms {
+    Some(exp) if now_ms >= exp => return Expired(expired_at_ms=exp)
+    _ => ()
+  }
+  match current_inputs.get(ex.check_name) {
+    None => UnknownInputs(check_name=ex.check_name)
+    Some(curr) if curr != ex.input_digest =>
+      InvalidatedByScopeChange(
+        recorded_digest=ex.input_digest,
+        current_digest=curr,
+      )
+    Some(_) => Active
+  }
+}
+
+///|
+/// Evaluate every tracked finding exception in `state` against `current_inputs`
+/// and `now_ms`, preserving full historical records in append order.
+pub fn evaluate_exceptions(
+  state : ChangeState,
+  current_inputs : CurrentInputs,
+  now_ms~ : Int64 = 0L,
+) -> ReadOnlyArray[EvaluatedException] {
+  let active = match state {
+    Unopened => return []
+    Open(a) => a
+    Closed(a, _) => a
+  }
+  let out : Array[EvaluatedException] = []
+  for ex in active.exceptions {
+    out.push({
+      exception: ex,
+      status: evaluate_single_exception(ex, current_inputs, now_ms),
+    })
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
 /// Evaluate landing readiness against the change's configured `RequiredCheckSet`
-/// (plus any `extra_required_checks`) and `current_inputs`.
+/// (plus any `extra_required_checks`), `current_inputs`, and `now_ms`.
 pub fn evaluate_readiness(
   state : ChangeState,
   current_inputs : CurrentInputs,
   extra_required_checks~ : RequiredCheckSet = RequiredCheckSet::empty(),
+  now_ms~ : Int64 = 0L,
 ) -> LandingReadiness {
   let active = match state {
     Unopened => return Blocked(reasons=[ChangeNotOpen])
     Open(a) => a
     Closed(a, _) => a
   }
+  let evaluated_exceptions = evaluate_exceptions(state, current_inputs, now_ms~)
   let reasons : Array[LandingBlockReason] = []
-  // 1. Findings: open blockers and stale/superseded closure evidence.
+  // 1. Findings: open blockers (unless covered by an Active exception) and
+  // stale/superseded closure evidence.
   for finding in active.findings {
     let opened = finding.opened
     match finding.status {
-      Open =>
-        if opened.severity() == Blocker {
+      Open => {
+        let mut has_active_exception = false
+        let non_active : Array[EvaluatedException] = []
+        for ev_ex in evaluated_exceptions {
+          if ev_ex.exception.finding_id == opened.finding_id() {
+            if ev_ex.status == Active {
+              has_active_exception = true
+            } else {
+              non_active.push(ev_ex)
+            }
+          }
+        }
+        if !has_active_exception && opened.severity() == Blocker {
           reasons.push(
             OpenBlockerFinding(
               finding_id=opened.finding_id(),
               closure_condition=opened.closure_condition(),
             ),
           )
+          for ev_ex in non_active {
+            let ex_id = ev_ex.exception.exception_id
+            let fid = opened.finding_id()
+            match ev_ex.status {
+              Active => ()
+              Expired(expired_at_ms~) =>
+                reasons.push(
+                  ExpiredException(
+                    exception_id=ex_id,
+                    finding_id=fid,
+                    expired_at_ms~,
+                  ),
+                )
+              UnknownInputs(check_name~) =>
+                reasons.push(
+                  ExceptionInputsUnknown(
+                    exception_id=ex_id,
+                    finding_id=fid,
+                    check_name~,
+                  ),
+                )
+              InvalidatedByScopeChange(..) | Revoked(..) =>
+                reasons.push(
+                  InvalidatedException(
+                    exception_id=ex_id,
+                    finding_id=fid,
+                    status=ev_ex.status,
+                  ),
+                )
+            }
+          }
         }
+      }
       Closed(evidence_id~, ..) =>
         if !has_fresh_closure_evidence(
             active, opened, evidence_id, current_inputs,
@@ -1051,6 +1371,51 @@ fn decide_open(
         }
       }
     }
+    RecordException(
+      exception_id~,
+      finding_id~,
+      scope~,
+      rationale~,
+      evidence_ref~,
+      authorized_by~,
+      author_actor~,
+      check_name~,
+      input_digest~,
+      recorded_at_ms~,
+      expires_at_ms~,
+    ) =>
+      match
+        validate_record_exception(
+          active, owner_policy, exception_id, finding_id, authorized_by, author_actor,
+          recorded_at_ms, expires_at_ms,
+        ) {
+        Err(rej) => Err(rej)
+        Ok(_) =>
+          Ok([
+            ExceptionRecorded(
+              exception_id~,
+              finding_id~,
+              scope~,
+              rationale~,
+              evidence_ref~,
+              authorized_by~,
+              author_actor~,
+              check_name~,
+              input_digest~,
+              recorded_at_ms~,
+              expires_at_ms~,
+            ),
+          ])
+      }
+    InvalidateException(exception_id~, reason~, invalidated_at_ms~) =>
+      match
+        validate_invalidate_exception(
+          active, owner_policy, exception_id, reason,
+        ) {
+        Err(rej) => Err(rej)
+        Ok(_) =>
+          Ok([ExceptionInvalidated(exception_id~, reason~, invalidated_at_ms~)])
+      }
   }
 }
 
@@ -1078,6 +1443,7 @@ fn evolve_state(state : ChangeState, event : FactoryEvent) -> ChangeState {
         findings: [],
         evidences: [],
         situations: [],
+        exceptions: [],
         event_count: 1,
         loop_escalation_count: 0,
       })
@@ -1308,6 +1674,66 @@ fn evolve_state(state : ChangeState, event : FactoryEvent) -> ChangeState {
       Open({
         ..active,
         situations: ReadOnlyArray::from_array(next_sits),
+        event_count: active.event_count + 1,
+      })
+    }
+    (
+      Open(active),
+      ExceptionRecorded(
+        exception_id~,
+        finding_id~,
+        scope~,
+        rationale~,
+        evidence_ref~,
+        authorized_by~,
+        author_actor~,
+        check_name~,
+        input_digest~,
+        recorded_at_ms~,
+        expires_at_ms~,
+      ),
+    ) => {
+      let next_ex = active.exceptions.iter().collect()
+      next_ex.push({
+        exception_id,
+        finding_id,
+        scope,
+        rationale,
+        evidence_ref,
+        authorized_by,
+        author_actor,
+        check_name,
+        input_digest,
+        recorded_at_ms,
+        expires_at_ms,
+        invalidation_reason: None,
+        invalidated_at_ms: None,
+      })
+      Open({
+        ..active,
+        exceptions: ReadOnlyArray::from_array(next_ex),
+        event_count: active.event_count + 1,
+      })
+    }
+    (
+      Open(active),
+      ExceptionInvalidated(exception_id~, reason~, invalidated_at_ms~),
+    ) => {
+      let next_ex : Array[TrackedException] = []
+      for ex in active.exceptions {
+        if ex.exception_id == exception_id {
+          next_ex.push({
+            ..ex,
+            invalidation_reason: Some(reason),
+            invalidated_at_ms: Some(invalidated_at_ms),
+          })
+        } else {
+          next_ex.push(ex)
+        }
+      }
+      Open({
+        ..active,
+        exceptions: ReadOnlyArray::from_array(next_ex),
         event_count: active.event_count + 1,
       })
     }

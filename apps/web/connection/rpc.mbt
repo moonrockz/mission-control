@@ -149,6 +149,24 @@ pub fn start_server_call(
           send(@state.WorkFailed(ws_ref.project, seq, failure_text(error)))
         },
       )
+    ReadWorkspaceReviews(ws_ref, seq) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_reviews,
+        ws_ref,
+        report => send(@state.ReviewsListed(ws_ref.project, seq, report)),
+        error => {
+          send(@state.ReviewsFailed(ws_ref.project, seq, failure_text(error)))
+        },
+      )
+    SubmitReviewResponse(op_id, target, req) =>
+      client.invoke_with_callbacks(
+        @app.submit_review_response,
+        req,
+        reply => send(@state.ReviewResponseReplied(op_id, target, reply)),
+        error => {
+          send(@state.ReviewResponseFailed(op_id, target, failure_text(error)))
+        },
+      )
     PreviewProductDraft(seq, req) =>
       client.invoke_with_callbacks(
         @app.preview_product_draft,

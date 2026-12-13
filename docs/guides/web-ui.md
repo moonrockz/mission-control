@@ -49,7 +49,7 @@ field or a dialog has the focus.
 
 | Item | Key | List in the primary sidebar | Main area |
 | --- | --- | --- | --- |
-| **Home** | `1` | **Today** and **Reviewer** (`No view yet`) | Today (with five role perspectives) |
+| **Home** | `1` | **Today** and **My reviews** (with pending review count badge) | Today (with five role perspectives), My reviews, and Approval revision comparison |
 | **Products** | `2` | **Catalog** / **Capabilities** switch, search, kind filters, **Landscape Graph**, suites, products, **Standalone Components**, **Archive**, and **Recycle bin** (or the projects when none is open) | Landscape Graph, **Overview** / **Graph**, **Capabilities**, **Policy & Applicability**, in-place authoring studio, **Archive**, or **Recycle bin** |
 | **Intent** | `3` | the projects | **Plan** of the open project |
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
@@ -81,7 +81,7 @@ The page opens on **Home**, with the view **Today**, when the address has no
 project. The address of Home is `#/home`. Home keeps the open project, so a
 return to **Delivery** shows the same project and workspace.
 
-![Mission Control Home Today view showing the left navigation strip, five Today role perspectives, summary cards, focused work card, Work in flight table, Action items, and Recent panels](/assets/screenshots/home-today.png)
+![Mission Control Home Today view showing the left navigation strip, Today and My reviews sidebar items and header sub-tabs, five Today role perspectives, summary cards, Work in flight table, Action items, and Recent panels](/assets/screenshots/home-today.png)
 
 #### Switch Today perspectives
 
@@ -174,9 +174,44 @@ last update of the base, such as `origin/main`. The server does not fetch, so
 run `git fetch` to see new work of other people. Tracked activity refreshes every
 30 seconds while Home is visible and connected. Discovery is a one-time read.
 
-In the Home list column, **Today** stays active and **Reviewer** shows **No view
-yet** (disabled until review queues land). Use the five **Today** perspectives in
-the header above the summary cards to switch role focus.
+#### My reviews and Approval
+
+Switch between **Today** and **My reviews** from the Home sidebar, the **Today |
+My reviews** sub-tab bar in the Home header (with mouse or Left/Right arrow
+keys), or the Command Palette (`Home: Today`, `Home: My reviews`).
+
+Open **My reviews** to answer *"What changed, and what evidence supports it?"*.
+The sidebar badge shows your count of pending review requests (`Informed`
+notices never inflate the count).
+
+![Mission Control Home My reviews view showing the Today and My reviews sub-tabs, Review requests queue with Advise, Review, and Decide badges, Recent informed notices, and detail panel](/assets/screenshots/home-my-reviews.png)
+
+- **Review requests** lists revision-bound requests routed to you by RACI role:
+  **Advise** (`Consulted`), **Review** (`Responsible`), and **Decide**
+  (`Accountable`). Select any row to inspect its workflow trail, requester,
+  expandable **Assignment details** (including the participation rule), question,
+  progress effect, and linked product.
+- **Recent** lists non-blocking `Informed` notices with zero action controls.
+- Switching the **Today** perspective tabs while in **My reviews** preserves
+  your selected review, open comparison view, draft note, and actor permissions.
+
+Choose **Compare revisions** to open the **Approval revision-comparison** view:
+
+![Mission Control Approval revision-comparison view showing Previous revision vs Requested change, historical prior-revision decision badge, independence verification card with policy floor, and role-appropriate response actions](/assets/screenshots/home-review-approval.png)
+
+| Region | What it shows |
+| --- | --- |
+| **‹ All reviews** | Returns to the **My reviews** list and restores keyboard focus to the selected request row. |
+| **Revision comparison** | Compares the **Previous revision** summary against the active **Requested change**, alongside linked **Capability** and **Component** cards. |
+| **Decision history** | Marks prior-revision decisions as historical (`Does not fulfill <rev>`) so earlier approvals never satisfy a newer revision. |
+| **Independence** | Displays the required assurance tier (raising a **Policy floor** badge when workspace or catalog policy strengthens it) and three-valued checks (`Verified`, `Failed`, `Unverified`). The participation rule summary appears under **Assignment details**. |
+| **Your response** | Shows role-appropriate controls (**Approve** / **Return for revision** for `Accountable`, **Approve** / **Request changes** for `Responsible`, **Send advice** for `Consulted`). If the active revision advances before you submit, an alert preserves your draft note, refreshes the revision, and requires explicit confirmation without auto-submitting. |
+
+Configure `[reviews]` in `mission-control.toml` or `mission-control.local.toml`
+to connect a local review routing fixture and persist decisions to
+`.mission-control/reviews-history.jsonl`. See
+[Configure work sources, capabilities, and risk policies](capabilities-and-policy.md#configure-review-routing-and-approvals)
+for the `[reviews]` configuration and fixture schema.
 
 ### Runs in Delivery
 

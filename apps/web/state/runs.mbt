@@ -307,7 +307,8 @@ fn Model::sync_runs(
       )
     }
     let (m2, work_fx) = m1.ask_home_work(m1.project_ids(), force=refresh_all)
-    (m2, [..run_fx, ..work_fx])
+    let (m3, rev_fx) = m2.ask_home_reviews(m2.project_ids(), force=refresh_all)
+    (m3, [..run_fx, ..work_fx, ..rev_fx])
   } else {
     (model, [])
   }

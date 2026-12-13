@@ -2,6 +2,7 @@ import {
   "moonrockz/resource/analysis",
   "moonbitlang/core/encoding/utf8",
   "moonrockz/mission-control-factory" @factory,
+  "moonrockz/okf/reviews",
   "moonrockz/eventing",
   "moonrockz/expect",
   "moonbitlang/core/debug",

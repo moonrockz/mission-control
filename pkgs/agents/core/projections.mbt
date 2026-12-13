@@ -247,7 +247,8 @@ fn evolve_summary_view(
     | ProposalRecorded(..)
     | VerificationAttached(..)
     | ProposalApplyStarted(..)
-    | ProposalApplied(..) => base
+    | ProposalApplied(..)
+    | ProvenanceRecorded(..) => base
   }
 }
 
@@ -403,6 +404,9 @@ pub fn ProjectedTurn::verification_report(
 #derive(Eq, Debug)
 pub struct SessionTranscriptView {
   priv last_committed_sequence : Int64
+  priv session_id : SessionId?
+  priv provider_id : ProviderId?
+  priv provenance : SessionProvenance?
   priv turns : ReadOnlyArray[ProjectedTurn]
   priv total_usage : Usage
 }
@@ -410,7 +414,64 @@ pub struct SessionTranscriptView {
 ///|
 /// Initial empty `SessionTranscriptView`.
 pub fn SessionTranscriptView::initial() -> SessionTranscriptView {
-  { last_committed_sequence: 0L, turns: [], total_usage: Usage::zero(), }
+  {
+    last_committed_sequence: 0L,
+    session_id: None,
+    provider_id: None,
+    provenance: None,
+    turns: [],
+    total_usage: Usage::zero(),
+  }
+}
+
+///|
+/// Returns the latest recorded `SessionProvenance`, if any.
+pub fn SessionTranscriptView::provenance(
+  self : SessionTranscriptView,
+) -> SessionProvenance? {
+  self.provenance
+}
+
+///|
+/// Projects a reasoning-free `AgentReviewEvidence` packet from this session
+/// transcript. Returns `None` only before `SessionStarted` has been folded.
+/// Legacy sessions without a `ProvenanceRecorded` event project
+/// `ContextPreparation::UnknownContext`. Every `ReasoningChunkRecorded` chunk
+/// is strictly excluded.
+pub fn SessionTranscriptView::review_evidence_packet(
+  self : SessionTranscriptView,
+) -> AgentReviewEvidence? {
+  guard self.session_id is Some(sid) && self.provider_id is Some(pid) else {
+    return None
+  }
+  let settled_turn_count : Int32 = self.turns
+    .iter()
+    .filter(t => t.status is Completed)
+    .count()
+  match self.provenance {
+    Some(prov) =>
+      Some({
+        session_id: prov.session_id(),
+        provider_id: prov.provider_id(),
+        model: prov.model(),
+        context_preparation: prov.context_preparation(),
+        supervisor: prov.supervisor(),
+        authored_revisions: prov.authored_revisions(),
+        restricted_evidence_refs: prov.restricted_evidence_refs(),
+        settled_turn_count,
+      })
+    None =>
+      Some({
+        session_id: sid,
+        provider_id: pid,
+        model: None,
+        context_preparation: UnknownContext,
+        supervisor: None,
+        authored_revisions: [],
+        restricted_evidence_refs: [],
+        settled_turn_count,
+      })
+  }
 }
 
 ///|
@@ -615,10 +676,10 @@ fn evolve_transcript_view(
           ),
         }),
       }
-    SessionStarted(..)
-    | ExternalHandleCaptured(..)
-    | WorktreeBound(..)
-    | SessionClosed => base
+    SessionStarted(session_id~, provider_id~, ..) =>
+      { ..base, session_id: Some(session_id), provider_id: Some(provider_id), }
+    ProvenanceRecorded(provenance~) => { ..base, provenance: Some(provenance), }
+    ExternalHandleCaptured(..) | WorktreeBound(..) | SessionClosed => base
   }
 }
 

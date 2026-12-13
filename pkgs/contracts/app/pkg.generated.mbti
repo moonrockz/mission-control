@@ -144,6 +144,8 @@ pub let list_workspace_knowledge : @proton_contract.Command[WorkspaceRef, Worksp
 
 pub let list_workspace_problems : @proton_contract.Command[WorkspaceRef, WorkspaceProblems]
 
+pub let list_workspace_reviews : @proton_contract.Command[WorkspaceRef, WorkspaceReviewsReport]
+
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
 pub let list_workspace_work : @proton_contract.Command[WorkspaceRef, WorkspaceWorkReport]
@@ -273,6 +275,8 @@ pub let start_live_run : @proton_contract.Command[StartLiveRunRequest, LiveRunDe
 pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
 
 pub let stop_instance : @proton_contract.Command[StopInstanceRequest, StopInstanceResult]
+
+pub let submit_review_response : @proton_contract.Command[SubmitReviewResponse, SubmitReviewResponseReply]
 
 pub let tool_registry : ReadOnlyArray[ToolSpec]
 
@@ -4904,6 +4908,64 @@ pub fn RestoreTarget::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for RestoreTarget
 pub impl @json.ToJson for RestoreTarget
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewActorAuthorityKind {
+  Authenticated
+  Configured
+}
+pub fn ReviewActorAuthorityKind::equal(Self, Self) -> Bool
+pub fn ReviewActorAuthorityKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewActorAuthorityKind::label(Self) -> String
+pub fn ReviewActorAuthorityKind::not_equal(Self, Self) -> Bool
+pub fn ReviewActorAuthorityKind::to_json(Self) -> @json.Json
+pub fn ReviewActorAuthorityKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewActorAuthorityKind
+pub impl @json.ToJson for ReviewActorAuthorityKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewConditionResultDto {
+  condition : String
+  status : ReviewIndependenceStatusDto
+  detail : String
+  evidence_ref : String?
+}
+pub fn ReviewConditionResultDto::equal(Self, Self) -> Bool
+pub fn ReviewConditionResultDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewConditionResultDto::not_equal(Self, Self) -> Bool
+pub fn ReviewConditionResultDto::to_json(Self) -> @json.Json
+pub fn ReviewConditionResultDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewConditionResultDto
+pub impl @json.ToJson for ReviewConditionResultDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewDecisionRecord {
+  idempotency_key : String
+  request_id : String
+  artifact_revision : String
+  policy_version : String
+  actual_actor : String
+  actor_display_name : String
+  actor_authority_kind : ReviewActorAuthorityKind
+  represented_principal : String
+  delegation_id : String?
+  selection_reason : String
+  authority_basis : String
+  response_kind : ReviewResponseKindDto
+  independence_status : ReviewIndependenceStatusDto
+  independence_summary : String
+  note : String
+  recorded_at_ms : Int64
+  is_historical : Bool
+  trusted_writer_source : String
+}
+pub fn ReviewDecisionRecord::equal(Self, Self) -> Bool
+pub fn ReviewDecisionRecord::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewDecisionRecord::not_equal(Self, Self) -> Bool
+pub fn ReviewDecisionRecord::to_json(Self) -> @json.Json
+pub fn ReviewDecisionRecord::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewDecisionRecord
+pub impl @json.ToJson for ReviewDecisionRecord
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ReviewFile {
   path : String
@@ -4922,6 +4984,38 @@ pub(all) struct ReviewFiles {
 }
 pub impl @json.FromJson for ReviewFiles
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewIndependenceStatusDto {
+  Verified
+  Failed
+  Unverified
+}
+pub fn ReviewIndependenceStatusDto::equal(Self, Self) -> Bool
+pub fn ReviewIndependenceStatusDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewIndependenceStatusDto::label(Self) -> String
+pub fn ReviewIndependenceStatusDto::not_equal(Self, Self) -> Bool
+pub fn ReviewIndependenceStatusDto::to_json(Self) -> @json.Json
+pub fn ReviewIndependenceStatusDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewIndependenceStatusDto
+pub impl @json.ToJson for ReviewIndependenceStatusDto
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewIndependenceSummary {
+  required_tier : Int32
+  required_tier_label : String
+  policy_enforced : Bool
+  status : ReviewIndependenceStatusDto
+  summary : String
+  conditions : ReadOnlyArray[ReviewConditionResultDto]
+}
+pub fn ReviewIndependenceSummary::equal(Self, Self) -> Bool
+pub fn ReviewIndependenceSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewIndependenceSummary::not_equal(Self, Self) -> Bool
+pub fn ReviewIndependenceSummary::to_json(Self) -> @json.Json
+pub fn ReviewIndependenceSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewIndependenceSummary
+pub impl @json.ToJson for ReviewIndependenceSummary
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ReviewLink {
   from_path : String
@@ -4930,6 +5024,119 @@ pub(all) struct ReviewLink {
   target : String?
   problem : String?
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewNotice {
+  id : String
+  artifact_id : String
+  artifact_title : String
+  artifact_kind : String
+  artifact_path : String?
+  revision : String
+  workflow_trail : String
+  selection_reason : String
+  summary : String
+  recorded_at_ms : Int64
+}
+pub fn ReviewNotice::compare(Self, Self) -> Int32
+pub fn ReviewNotice::equal(Self, Self) -> Bool
+pub fn ReviewNotice::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewNotice::not_equal(Self, Self) -> Bool
+pub fn ReviewNotice::to_json(Self) -> @json.Json
+pub fn ReviewNotice::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewNotice
+pub impl @json.ToJson for ReviewNotice
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewParticipationSummary {
+  rule_label : String
+  satisfied : Bool
+  blocked : Bool
+  credited_count : Int32
+  required_count : Int32
+  outstanding_roles : ReadOnlyArray[String]
+  summary : String
+}
+pub fn ReviewParticipationSummary::equal(Self, Self) -> Bool
+pub fn ReviewParticipationSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewParticipationSummary::not_equal(Self, Self) -> Bool
+pub fn ReviewParticipationSummary::to_json(Self) -> @json.Json
+pub fn ReviewParticipationSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewParticipationSummary
+pub impl @json.ToJson for ReviewParticipationSummary
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewRaciRole {
+  Responsible
+  Accountable
+  Consulted
+  Informed
+}
+pub fn ReviewRaciRole::action_label(Self) -> String
+pub fn ReviewRaciRole::equal(Self, Self) -> Bool
+pub fn ReviewRaciRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewRaciRole::label(Self) -> String
+pub fn ReviewRaciRole::not_equal(Self, Self) -> Bool
+pub fn ReviewRaciRole::to_json(Self) -> @json.Json
+pub fn ReviewRaciRole::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewRaciRole
+pub impl @json.ToJson for ReviewRaciRole
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewRequestSummary {
+  id : String
+  artifact_id : String
+  artifact_title : String
+  artifact_kind : String
+  artifact_path : String?
+  revision : String
+  raci_role : ReviewRaciRole
+  action_label : String
+  workflow_trail : String
+  requester : String
+  author : String?
+  selection_reason : String
+  assignment_source : String
+  authority_statement : String
+  policy_version : String
+  question : String
+  progress_effect : String
+  previous_revision_label : String?
+  previous_revision_summary : String
+  requested_change_summary : String
+  linked_product : String?
+  linked_capability : String?
+  linked_component : String?
+  can_respond : Bool
+  cannot_respond_reason : String?
+  participation : ReviewParticipationSummary
+  independence : ReviewIndependenceSummary
+  decisions : ReadOnlyArray[ReviewDecisionRecord]
+}
+pub fn ReviewRequestSummary::compare(Self, Self) -> Int32
+pub fn ReviewRequestSummary::equal(Self, Self) -> Bool
+pub fn ReviewRequestSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewRequestSummary::not_equal(Self, Self) -> Bool
+pub fn ReviewRequestSummary::to_json(Self) -> @json.Json
+pub fn ReviewRequestSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewRequestSummary
+pub impl @json.ToJson for ReviewRequestSummary
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewResponseKindDto {
+  Approve
+  RequestChanges
+  ReturnForRevision
+  Advise
+}
+pub fn ReviewResponseKindDto::equal(Self, Self) -> Bool
+pub fn ReviewResponseKindDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReviewResponseKindDto::label(Self) -> String
+pub fn ReviewResponseKindDto::not_equal(Self, Self) -> Bool
+pub fn ReviewResponseKindDto::to_json(Self) -> @json.Json
+pub fn ReviewResponseKindDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReviewResponseKindDto
+pub impl @json.ToJson for ReviewResponseKindDto
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
@@ -5606,6 +5813,40 @@ pub fn StrategyIdRule::to_json(Self) -> @json.Json
 pub fn StrategyIdRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for StrategyIdRule
 pub impl @json.ToJson for StrategyIdRule
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SubmitReviewResponse {
+  workspace : WorkspaceRef
+  request_id : String
+  expected_revision : String
+  idempotency_key : String
+  response_kind : ReviewResponseKindDto
+  note : String
+}
+pub fn SubmitReviewResponse::equal(Self, Self) -> Bool
+pub fn SubmitReviewResponse::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SubmitReviewResponse::not_equal(Self, Self) -> Bool
+pub fn SubmitReviewResponse::to_json(Self) -> @json.Json
+pub fn SubmitReviewResponse::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SubmitReviewResponse
+pub impl @json.ToJson for SubmitReviewResponse
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SubmitReviewResponseReply {
+  Accepted(record~ : ReviewDecisionRecord, report~ : WorkspaceReviewsReport)
+  Duplicate(record~ : ReviewDecisionRecord, report~ : WorkspaceReviewsReport)
+  StaleRevision(expected~ : String, received~ : String, report~ : WorkspaceReviewsReport)
+  IdempotencyConflict(idempotency_key~ : String, reason~ : String)
+  AuthorityDenied(reason~ : String)
+  Unavailable(reason~ : String)
+}
+pub fn SubmitReviewResponseReply::equal(Self, Self) -> Bool
+pub fn SubmitReviewResponseReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SubmitReviewResponseReply::not_equal(Self, Self) -> Bool
+pub fn SubmitReviewResponseReply::to_json(Self) -> @json.Json
+pub fn SubmitReviewResponseReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SubmitReviewResponseReply
+pub impl @json.ToJson for SubmitReviewResponseReply
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Surface {
@@ -9107,6 +9348,23 @@ pub fn WorkspaceRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @j
 pub fn WorkspaceRef::not_equal(Self, Self) -> Bool
 pub fn WorkspaceRef::to_json(Self) -> @json.Json
 pub fn WorkspaceRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceReviewsReport {
+  workspace : WorkspaceId
+  configured : Bool
+  actor : WorkActorSummary
+  requests : ReadOnlyArray[ReviewRequestSummary]
+  recent_notices : ReadOnlyArray[ReviewNotice]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceReviewsReport::equal(Self, Self) -> Bool
+pub fn WorkspaceReviewsReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceReviewsReport::not_equal(Self, Self) -> Bool
+pub fn WorkspaceReviewsReport::to_json(Self) -> @json.Json
+pub fn WorkspaceReviewsReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceReviewsReport
+pub impl @json.ToJson for WorkspaceReviewsReport
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceRulePlan {
