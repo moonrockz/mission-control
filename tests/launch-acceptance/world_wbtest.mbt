@@ -4,12 +4,9 @@
 /// first pass records an async action for each step, the async test runs the actions,
 /// and the second pass gives the result of each action to its step.
 priv enum Phase {
-  Record
-  Report
+  Record(Array[Plan])
+  Report(Array[Plan], Ref[Int32])
 }
-
-///|
-let phase : Ref[Phase] = Ref(Record)
 
 ///|
 /// The actions of one scenario and their results. A scenario stops at its first failure,
@@ -19,14 +16,6 @@ priv struct Plan {
   actions : Array[async (Place) -> Unit]
   results : Array[Result[Unit, String]]
 }
-
-///|
-/// The plans in the order of the scenarios.
-let plans : Array[Plan] = []
-
-///|
-/// The number of plans that the second pass used.
-let next_plan : Ref[Int32] = Ref(0)
 
 ///|
 /// How many scenarios run at the same time.
@@ -39,26 +28,27 @@ let scenario_limit : Int32 = 90_000
 ///|
 /// The scenario state. The state of the actions is in `Place`.
 struct LaunchWorld {
+  phase : Phase
   mut plan : Plan?
   mut next_step : Int32
 }
 
 ///|
-fn LaunchWorld::LaunchWorld() -> LaunchWorld {
-  { plan: None, next_step: 0, }
+fn LaunchWorld::LaunchWorld(phase : Phase) -> LaunchWorld {
+  { phase, plan: None, next_step: 0, }
 }
 
 ///|
 /// Takes the plan of the scenario: a new one in the first pass, and the next one in the
 /// second pass.
 fn LaunchWorld::begin(self : LaunchWorld, name : String) -> Unit raise {
-  let plan = match phase.val {
-    Record => {
+  let plan = match self.phase {
+    Record(plans) => {
       let plan = { name, actions: [], results: [], }
       plans.push(plan)
       plan
     }
-    Report => {
+    Report(plans, next_plan) => {
       let plan = plans[next_plan.val]
       assert_eq(plan.name, name)
       next_plan.val += 1
@@ -75,9 +65,9 @@ fn LaunchWorld::step(
   action : async (Place) -> Unit,
 ) -> Unit raise {
   guard self.plan is Some(plan) else { fail("the scenario did not begin") }
-  match phase.val {
-    Record => plan.actions.push(action)
-    Report => {
+  match self.phase {
+    Record(_) => plan.actions.push(action)
+    Report(_, _) => {
       guard plan.results.get(self.next_step) is Some(result) else {
         fail("the step did not run")
       }
@@ -118,7 +108,7 @@ async fn Plan::run(self : Plan, programs : Programs) -> Unit {
 
 ///|
 /// Runs each recorded scenario, and prints the complete time and the slowest ones.
-async fn run_plans(programs : Programs) -> Unit {
+async fn run_plans(programs : Programs, plans : Array[Plan]) -> Unit {
   let places = @semaphore.Semaphore(parallel_scenarios)
   let times = []
   let start = @async.now()

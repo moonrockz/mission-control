@@ -56,15 +56,20 @@ async test "trigger budget launch scenario" {
 
 ///|
 async fn run_launch_features(inputs : Array[String]) -> Unit {
-  plans.clear()
-  next_plan.val = 0
+  // Async tests can overlap. Each feature group owns both passes of its plans.
+  let plans = []
+  let next_plan = Ref(0)
   let programs = Programs::of_env()
   // Pass 1 records the steps; the async test runs them; pass 2 reports the results.
-  phase.val = Record
-  @moonspec.run_or_fail(() => LaunchWorld::LaunchWorld(), options(inputs))
+  @moonspec.run_or_fail(
+    () => LaunchWorld::LaunchWorld(Record(plans)),
+    options(inputs),
+  )
   assert_true(plans.length() > 0)
-  run_plans(programs)
-  phase.val = Report
-  @moonspec.run_or_fail(() => LaunchWorld::LaunchWorld(), options(inputs))
+  run_plans(programs, plans)
+  @moonspec.run_or_fail(
+    () => LaunchWorld::LaunchWorld(Report(plans, next_plan)),
+    options(inputs),
+  )
   assert_eq(next_plan.val, plans.length())
 }
