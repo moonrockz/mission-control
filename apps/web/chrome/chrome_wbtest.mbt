@@ -711,6 +711,7 @@ test "each button uses the action list" {
           OpenConfigEditor(_)
           | SetKnowledgeView(_)
           | SetHomePersona(_)
+          | SetHomeView(_)
           | SetProductsMode(_)
           | OpenAgentSessions
           | EnlistAgent

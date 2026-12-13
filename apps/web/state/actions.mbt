@@ -96,6 +96,8 @@ pub(all) enum Action {
   SetKnowledgeView(KnowledgeView)
   /// Switches the active Today role perspective on Home while preserving focused work.
   SetHomePersona(HomePersona)
+  /// Switches the active Home sub-view (`Today` or `My reviews`).
+  SetHomeView(HomeView)
   /// Switches the active Products view mode (`Catalog` or `Capabilities`).
   SetProductsMode(ProductsMode)
   /// Moves one step backward in shell navigation history.
@@ -205,6 +207,7 @@ pub(all) enum ActionId {
   PerspectiveId(Perspective)
   KnowledgeViewId(KnowledgeView)
   HomePersonaId(HomePersona)
+  HomeViewId(HomeView)
   ProductsModeId(ProductsMode)
   NavigateBackId
   NavigateForwardId
@@ -265,6 +268,7 @@ pub fn Action::id(self : Action) -> ActionId {
     SetPerspective(perspective) => PerspectiveId(perspective)
     SetKnowledgeView(view) => KnowledgeViewId(view)
     SetHomePersona(persona) => HomePersonaId(persona)
+    SetHomeView(view) => HomeViewId(view)
     SetProductsMode(mode) => ProductsModeId(mode)
     NavigateBack => NavigateBackId
     NavigateForward => NavigateForwardId
@@ -376,6 +380,7 @@ pub fn ActionId::key(self : ActionId) -> String {
     KnowledgeViewId(KnowledgeBase) => "knowledge-kb"
     KnowledgeViewId(Rules) => "knowledge-rules"
     HomePersonaId(persona) => "home-persona-\{persona.key()}"
+    HomeViewId(view) => "home-view-\{view.key()}"
     ProductsModeId(Catalog) => "products-mode-catalog"
     ProductsModeId(Capabilities) => "products-mode-capabilities"
     NavigateBackId => "nav-back"
@@ -454,6 +459,7 @@ fn look_same(
       | SetPerspective(_)
       | SetKnowledgeView(_)
       | SetHomePersona(_)
+      | SetHomeView(_)
       | SetProductsMode(_)
       | NavigateBack
       | NavigateForward
@@ -572,6 +578,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   for item in StripItem::all() {
     commands.push(SelectStripItem(item))
   }
+  for view in HomeView::all() {
+    commands.push(SetHomeView(view))
+  }
   for persona in HomePersona::all() {
     commands.push(SetHomePersona(persona))
   }
@@ -650,6 +659,7 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | SetPerspective(_)
     | SetKnowledgeView(_)
     | SetHomePersona(_)
+    | SetHomeView(_)
     | SetProductsMode(_)
     | NavigateBack
     | NavigateForward
@@ -704,6 +714,7 @@ pub fn Action::title(self : Action) -> String {
     SetKnowledgeView(KnowledgeBase) => "Open Knowledge Base"
     SetKnowledgeView(Rules) => "Open Rules"
     SetHomePersona(persona) => "Today perspective: \{persona.label()}"
+    SetHomeView(view) => "Home: \{view.label()}"
     SetProductsMode(Catalog) => "Products: Catalog"
     SetProductsMode(Capabilities) => "Products: Capabilities"
     NavigateBack => "Navigate Back"
@@ -795,6 +806,7 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | SetPerspective(_)
     | SetKnowledgeView(_)
     | SetHomePersona(_)
+    | SetHomeView(_)
     | SetProductsMode(_)
     | NavigateBack
     | NavigateForward
@@ -923,6 +935,9 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         persona.label(),
         persona.key(),
       ]
+    SetHomeView(Today) => ["home", "today", "runs", "work", "action"]
+    SetHomeView(MyReviews) =>
+      ["home", "reviews", "my reviews", "approvals", "raci", "decisions"]
     SetProductsMode(Catalog) => ["products", "catalog", "suites", "components"]
     SetProductsMode(Capabilities) =>
       ["products", "capabilities", "outcomes", "policy", "reuse"]
@@ -1030,6 +1045,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     // The strip selects its item also with no open project (design UI-1).
     SelectStripItem(_) => true
     SetHomePersona(_) => true
+    SetHomeView(_) => true
     SetProductsMode(_) => model.open_project() is Some(_)
     SetPerspective(_) | SetKnowledgeView(_) => model.has_perspectives()
     NavigateBack => model.history.can_go_back()
@@ -1111,6 +1127,7 @@ pub fn Action::tool_id(self : Action) -> String? {
     | SetPerspective(_)
     | SetKnowledgeView(_)
     | SetHomePersona(_)
+    | SetHomeView(_)
     | SetProductsMode(_)
     | NavigateBack
     | NavigateForward

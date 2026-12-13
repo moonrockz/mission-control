@@ -103,7 +103,7 @@ fn list_column_content(
       } else {
         @html.nothing
       }
-    HomeViews => home_list_column()
+    HomeViews => home_list_column(model, leave~)
     Projects => projects_list_column(model, emit, act~, sheet~)
     Runs(project) => runs_list_column(model, project, emit, leave~)
     ProductsList(project) => products_list_column(model, project, emit, leave~)
@@ -152,34 +152,43 @@ fn projects_list_column(
 let list_row_style : String = "flex-direction:column;align-items:stretch;justify-content:center;gap:0.15rem;height:auto;min-height:2rem;padding:0.45rem 0.55rem"
 
 ///|
-/// The views of Home: `Today`, which is selected, and the persona views, which
-/// have no view yet and cannot be selected (spec "Home list column").
-fn home_list_column() -> @html.Html {
+/// The views of Home: `Today` and `My reviews` (with pending review count badge
+/// when > 0). Both are live selectable views (spec "Home list column").
+fn home_list_column(model : Model, leave~ : (Msg) -> @cmd.Cmd) -> @html.Html {
+  let pending = model.pending_review_count()
   let items = @state.HomeView::all().map(view => {
     let label = view.label()
-    if view.is_ready() {
-      @rui.sidebar_menu_item(
-        @rui.sidebar_menu_button(
-          is_active=true,
-          class="mc-row mc-tree-card mc-tree-active",
-          attrs=@html.Attrs::build().aria_current("page"),
-          style=[list_row_style],
-          @html.span(class="mc-cut mc-list-title", label),
-        ),
-      )
-    } else {
-      @rui.sidebar_menu_item(
-        @rui.sidebar_menu_button(
-          class="mc-row mc-tree-card mc-list-unready",
-          style=[list_row_style],
-          attrs=@html.Attrs::build().aria_disabled("true"),
-          @html.span(class="mc-list-lines", [
-            @html.span(class="mc-cut mc-list-title", label),
-            @html.span(class="mc-list-note", "No view yet"),
-          ]),
+    let active = model.home_view == view
+    let children : Array[@html.Html] = [
+      @html.span(class="mc-cut mc-list-title", label),
+    ]
+    if view is MyReviews && pending > 0 {
+      children.push(
+        @html.span(
+          class="mc-home-nav-badge",
+          attrs=@html.Attrs::build().aria_label("\{pending} pending reviews"),
+          pending.to_string(),
         ),
       )
     }
+    let attrs = @html.Attrs::build().data_set("home-view", view.key())
+    let attrs = if active { attrs.aria_current("page") } else { attrs }
+    @rui.sidebar_menu_item(
+      @rui.sidebar_menu_button(
+        is_active=active,
+        class=if active {
+          "mc-row mc-tree-card mc-tree-active"
+        } else {
+          "mc-row mc-tree-card"
+        },
+        attrs~,
+        style=[
+          "flex-direction:row;align-items:center;justify-content:space-between;gap:0.4rem;height:auto;min-height:2rem;padding:0.45rem 0.55rem",
+        ],
+        on_click=leave(ActionChosen(SetHomeView(view))),
+        children,
+      ),
+    )
   })
   @rui.sidebar_group([
     @rui.sidebar_group_label("Home"),
