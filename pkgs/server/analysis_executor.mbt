@@ -1109,6 +1109,10 @@ async fn exec_read_rule_plan(
       listings,
       "",
       loaded.all_skip_dirs[:],
+      max_files=loaded.max_bundle_files,
+      descend=dir => loaded.root_plan.may_contain_strays(dir),
+      accept=path => loaded.root_plan.includes_stray(path),
+      read_text=false,
     )
     strays
   }

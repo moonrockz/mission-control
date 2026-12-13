@@ -240,6 +240,19 @@ pub(all) suberror SourceByteSizeError {
   NegativeByteSize(Int64)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror TargetSelectorError {
+  MissingPrefix(String)
+  UnknownPrefix(String)
+  InvalidPath(String)
+  DisallowedWildcard(String)
+  UnknownKind(String)
+}
+pub fn TargetSelectorError::equal(Self, Self) -> Bool
+pub fn TargetSelectorError::message(Self) -> String
+pub fn TargetSelectorError::not_equal(Self, Self) -> Bool
+pub fn TargetSelectorError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub enum AdmissionRefusal {
@@ -530,6 +543,7 @@ pub fn ExtensionUse::to_repr(Self) -> @debug.Repr
 pub(all) struct KbSettings {
   uses : ReadOnlyArray[RuleSourceRef]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  scopes : ReadOnlyArray[ScopeSetting]
   weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
   overridable : ReadOnlyArray[@okf.RuleName]
@@ -565,8 +579,8 @@ pub fn KindPattern::not_equal(Self, Self) -> Bool
 pub fn KindPattern::to_repr(Self) -> @debug.Repr
 
 type Layer
-pub fn Layer::bundle(@okf.BundleLabel, sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
-pub fn Layer::command_line(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
+pub fn Layer::bundle(@okf.BundleLabel, sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], scopes? : ArrayView[ScopeSetting], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
+pub fn Layer::command_line(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], scopes? : ArrayView[ScopeSetting], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
 pub fn Layer::origin(Self) -> LayerOrigin
 
 #derive(Eq, @debug.Debug)
@@ -788,12 +802,15 @@ pub struct PlannedRule {
   replaces : @okf.RuleName?
   replaced_by : @okf.RuleName?
   disabled_by : LayerOrigin?
+  scope_history : ReadOnlyArray[ScopeDecision]
   // private fields
 }
 pub fn PlannedRule::active(Self) -> Bool
 pub fn PlannedRule::check_text(Self) -> String
 pub fn PlannedRule::counted(Self) -> CountedFacts
 pub fn PlannedRule::counted_facts(Self, @view.ResourceView) -> @view.ResourceView
+pub fn PlannedRule::effective_scope(Self) -> ReadOnlyArray[ScopeSetting]
+pub fn PlannedRule::includes(Self, String, String?, TargetKind) -> Bool
 pub fn PlannedRule::is_scoring(Self) -> Bool
 pub fn PlannedRule::selector_text(Self) -> String?
 pub fn PlannedRule::steps(Self) -> ReadOnlyArray[LayerStep]
@@ -822,7 +839,7 @@ pub fn PolicyFileKind::not_equal(Self, Self) -> Bool
 pub fn PolicyFileKind::to_repr(Self) -> @debug.Repr
 
 type PolicyLayer
-pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
+pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@okf.RuleName, @okf.Severity)], scopes? : ArrayView[ScopeSetting], weights? : ArrayView[(@okf.RuleName, @okf.Points)], disabled? : ArrayView[@okf.RuleName], overridable? : ArrayView[@okf.RuleName], trust_lower_facts? : ArrayView[@okf.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PolicyPathStyle {
@@ -1002,11 +1019,13 @@ pub fn RulePlan::extension_uses(Self) -> Array[ExtensionUse]
 pub fn RulePlan::extensions(Self) -> ReadOnlyArray[PlannedExtension]
 pub fn RulePlan::failed_root_sources(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::in_scope(Self, @okf.BundleLabel) -> Bool
+pub fn RulePlan::includes_stray(Self, String) -> Bool
 pub fn RulePlan::issue_file(Self, Int32) -> String?
 pub fn RulePlan::issue_files(Self) -> ReadOnlyArray[String?]
 pub fn RulePlan::issues(Self) -> ReadOnlyArray[(@okf.RuleName, @okf.Issue)]
 pub fn RulePlan::limits(Self) -> RegoClassifierLimits
-pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)], limits? : RegoClassifierLimits, extensions? : ExtensionSource, extension_uses? : ArrayView[ExtensionUse], scope? : ArrayView[@okf.BundleLabel]) -> Self
+pub fn RulePlan::may_contain_strays(Self, String) -> Bool
+pub fn RulePlan::merge(ArrayView[@okf.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)], limits? : RegoClassifierLimits, extensions? : ExtensionSource, extension_uses? : ArrayView[ExtensionUse], scope? : ArrayView[@okf.BundleLabel], selection_root? : @okf.StoreDir) -> Self
 pub fn RulePlan::merge_rules(Self) -> ReadOnlyArray[PlannedRule]
 pub fn RulePlan::plan_problems(Self) -> ReadOnlyArray[PlanProblem]
 pub fn RulePlan::problems(Self) -> ReadOnlyArray[MergeProblem]
@@ -1017,7 +1036,7 @@ pub fn RulePlan::rules(Self) -> ReadOnlyArray[PlannedRule]
 pub fn RulePlan::scope(Self) -> ReadOnlyArray[@okf.BundleLabel]?
 pub fn RulePlan::scoring_rules(Self) -> ReadOnlyArray[PlannedRule]
 pub fn RulePlan::selections_for_document(Self, @okf.Bundle, @okf.Document, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
-pub fn RulePlan::selections_for_stray(Self, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@okf.RuleSelection]
+pub fn RulePlan::selections_for_stray(Self, @view.ResourceView, @text.DocumentText, stray_path? : @okf.StorePath) -> ReadOnlyArray[@okf.RuleSelection]
 pub fn RulePlan::stopped_extensions(Self) -> ReadOnlyArray[ExtensionProblem]
 pub fn RulePlan::unusable_extensions(Self) -> ReadOnlyArray[ExtensionProblem]
 pub fn RulePlan::validate_with_selections(Self, @okf.Knowledge, &@okf.Clock, resolver? : &@okf.LinkResolver, views? : (@okf.Bundle, @okf.Document) -> @view.ResourceView, strays? : ArrayView[(@okf.StorePath, @view.ResourceView, @text.DocumentText)]) -> PlanValidation
@@ -1042,6 +1061,45 @@ pub fn RuleSourceRef::equal(Self, Self) -> Bool
 pub fn RuleSourceRef::not_equal(Self, Self) -> Bool
 pub fn RuleSourceRef::parse(String) -> Self raise RuleSourceRefError
 pub fn RuleSourceRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopeDecision {
+  setting : ScopeSetting
+  layer : LayerOrigin
+  outcome : ScopeOutcome
+}
+pub fn ScopeDecision::equal(Self, Self) -> Bool
+pub fn ScopeDecision::not_equal(Self, Self) -> Bool
+pub fn ScopeDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScopeField {
+  Targets(@okf.RuleName)
+  Exclude(@okf.RuleName)
+  Shared
+}
+pub fn ScopeField::equal(Self, Self) -> Bool
+pub fn ScopeField::not_equal(Self, Self) -> Bool
+pub fn ScopeField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScopeOutcome {
+  Applied
+  Refused
+}
+pub fn ScopeOutcome::equal(Self, Self) -> Bool
+pub fn ScopeOutcome::not_equal(Self, Self) -> Bool
+pub fn ScopeOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopeSetting {
+  field : ScopeField
+  selectors : ReadOnlyArray[TargetSelector]
+  origin : String?
+}
+pub fn ScopeSetting::equal(Self, Self) -> Bool
+pub fn ScopeSetting::not_equal(Self, Self) -> Bool
+pub fn ScopeSetting::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type Selector
@@ -1103,6 +1161,37 @@ pub(all) enum StructurePlace {
 pub fn StructurePlace::equal(Self, Self) -> Bool
 pub fn StructurePlace::not_equal(Self, Self) -> Bool
 pub fn StructurePlace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TargetKind {
+  RootIndex
+  SubIndex
+  Log
+  Concept
+  NonConcept
+  Stray
+}
+pub fn TargetKind::equal(Self, Self) -> Bool
+pub fn TargetKind::not_equal(Self, Self) -> Bool
+pub fn TargetKind::of_doc_kind(@okf.DocKind) -> Self
+pub fn TargetKind::parse(String) -> Self?
+pub fn TargetKind::text(Self) -> String
+pub fn TargetKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum TargetSelector {
+  Bundle(String)
+  Kind(TargetKind)
+  Tree(String)
+  Path(String)
+}
+pub fn TargetSelector::TargetSelector(String) -> Self raise TargetSelectorError
+pub fn TargetSelector::equal(Self, Self) -> Bool
+pub fn TargetSelector::matches(Self, String, String?, TargetKind) -> Bool
+pub fn TargetSelector::not_equal(Self, Self) -> Bool
+pub fn TargetSelector::parse(String) -> Self?
+pub fn TargetSelector::text(Self) -> String
+pub fn TargetSelector::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Template {

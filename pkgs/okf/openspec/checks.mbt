@@ -443,6 +443,7 @@ fn check_invalid_names(
 ) -> Array[@okf.Issue] {
   let out = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     if specification_kind_issue(bundle, doc) is Some(issue) {
       out.push(issue)

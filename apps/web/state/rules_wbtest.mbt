@@ -37,6 +37,7 @@ fn sample_rule(
     state,
     overridable,
     counted: TrustedBy(defined_in),
+    scope_history: [],
     selector_text: None,
     check_text: "Check in code",
     definition_kind,

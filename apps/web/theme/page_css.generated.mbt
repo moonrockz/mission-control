@@ -1082,6 +1082,12 @@ let _embed_page_css : String =
   #|.mc-rules-step-body { font-size:0.8125rem; line-height:1.5; color:var(--rui-muted-foreground); }
   #|.mc-rules-step-changes { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.25rem; }
   #|.mc-rules-hint { margin:0; padding:0.55rem 0.75rem; border-radius:0.425rem; border:1px solid var(--rui-border); background:var(--rui-card); font-size:0.78rem; color:var(--rui-muted-foreground); }
+  #|.mc-workspace-source { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; overflow:auto; }
+  #|.mc-workspace-source-heading { display:flex; gap:12px; align-items:center; padding:10px 16px; overflow-wrap:anywhere; }
+  #|.mc-workspace-source-heading button { margin-left:auto; }
+  #|.mc-finding-open { display:block; width:100%; padding:0; background:transparent; color:inherit; font:inherit; border:0; text-align:left; cursor:pointer; }
+  #|.mc-finding-open:hover .mc-rules-finding-subject { text-decoration:underline; }
+  #|.mc-finding-open:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
   #|.mc-rules-findings { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
   #|.mc-rules-finding { display:flex; flex-direction:column; gap:0.2rem; padding:0.6rem 0; border-bottom:1px solid var(--rui-border); }
   #|.mc-rules-finding:last-child { border-bottom:0; }
@@ -1288,7 +1294,8 @@ let _embed_page_css : String =
   #|.mc-today-counter-alert .mc-today-count, .mc-today-counter-alert .mc-today-count-label { color:var(--mc-bad-fg); }
   #|.mc-today-grid { display:grid; grid-template-columns:minmax(0, 2fr) minmax(16rem, 1fr); gap:1.5rem; align-items:start; }
   #|.mc-today-side { display:flex; flex-direction:column; gap:1.5rem; min-width:0; }
-  #|.mc-today-panel { min-width:0; }
+  #|.mc-today-panel { min-width:0; padding:1rem 1.125rem 0.75rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius); background:var(--rui-card); }
+  #|.mc-today-list > :last-child, .mc-today-table tbody:last-child tr:last-child > * { border-bottom:0; }
   #|.mc-today-panel-title { margin:0 0 0.375rem; font-size:0.9375rem; line-height:1.375rem; font-weight:600; }
   #|.mc-today-scroll { overflow-x:auto; }
   #|.mc-today-table { width:100%; border-collapse:collapse; font-size:0.8125rem; line-height:1.2rem; }
@@ -1326,6 +1333,7 @@ let _embed_page_css : String =
   #|@media (max-width: 1000px) { .mc-today-grid { grid-template-columns:minmax(0, 1fr); } }
   #|@media (max-width: 720px) {
   #|  .mc-today { padding:1rem 1rem 2rem; }
+  #|  .mc-today-panel { padding:0.875rem 0.875rem 0.625rem; }
   #|  .mc-today-counters { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   #|  .mc-today-counter:nth-child(3) { border-inline-start:0; }
   #|  .mc-today-counter:nth-child(n+3) { border-top:1px solid var(--rui-border); }

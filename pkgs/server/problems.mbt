@@ -44,6 +44,8 @@ async fn markdown_paths_outside_bundles(
     "",
     loaded.all_skip_dirs[:],
     max_files=limit,
+    descend=dir => loaded.root_plan.may_contain_strays(dir),
+    accept=path => loaded.root_plan.includes_stray(path),
     read_text=false,
   )
   {

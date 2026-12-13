@@ -118,6 +118,7 @@ pub impl ConfigFiles for StoreFiles with fn list(self, path) {
 pub async fn load_config(
   files : &ConfigFiles,
   builder : @config.ConfigBuilder,
+  on_file? : (String, String) -> Unit,
 ) -> @config.Config raise @config.ConfigError {
   let mut tree = @config.FileTree::new()
   while true {
@@ -149,9 +150,16 @@ pub async fn load_config(
               }
               match files.read(path) {
                 // An editor on Windows can put a byte order mark before the text.
-                Some(['\u{feff}', .. text]) =>
-                  tree.with_file(path, text.to_owned())
-                Some(text) => tree.with_file(path, text)
+                Some(raw) => {
+                  let text = match raw {
+                    ['\u{feff}', .. rest] => rest.to_owned()
+                    _ => raw
+                  }
+                  if on_file is Some(record) {
+                    record(path.to_string(), text)
+                  }
+                  tree.with_file(path, text)
+                }
                 None => tree.with_missing(path)
               }
             }

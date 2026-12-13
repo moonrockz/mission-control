@@ -839,6 +839,44 @@ async test "list_workspace_problems: OpenSpec-only workspace skips stray-markdow
       let rows2 = problem_rows(after_okf)
       assert_true(rows2.contains("warning stray-markdown README.md"))
       assert_false(rows2.iter().any(r => r.contains(".claude")))
+      write_workspace_file(ws_dir, "notes/README.md", "# Notes\n")
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[kb.scope.stray-markdown]\ntargets = [\"tree:notes\"]\n",
+      )
+      // The root README sorts first and must not consume the only slot.
+      let paths = CommentsPaths(app.resolve_workspace_root(ws_ref))
+      let (files, truncated) = read_bundle_markdown_files(
+        paths,
+        Listings(paths),
+        "",
+        [],
+        max_files=1,
+        accept=path => path.has_prefix("notes/"),
+        read_text=false,
+      )
+      assert_eq(files, [("notes/README.md", "")])
+      assert_false(truncated)
+      let scoped = problem_rows(call_problems(app, ws_ref))
+      assert_false(scoped.contains("warning stray-markdown README.md"))
+      assert_true(scoped.contains("warning stray-markdown notes/README.md"))
+      guard app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
+        is Plan(plan) else {
+        fail("expected plan")
+      }
+      let rule = plan.rules
+        .iter()
+        .find_first(r => r.name == "stray-markdown")
+        .unwrap()
+      assert_eq(rule.finding_count, 1)
+      assert_eq(rule.scope_history.length(), 1)
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[kb.scope.stray-markdown]\ntargets = []\n",
+      )
+      assert_false(
+        problem_rows(call_problems(app, ws_ref))
+        .iter()
+        .any(r => r.contains("stray-markdown")),
+      )
     },
   )
 }

@@ -1349,6 +1349,10 @@ pub(all) enum MainCanvasSurface {
   PerspectiveSurface
   /// First-class multi-scope TOML/YAML configuration editor on the Main Canvas.
   ConfigEditorSurface(@app.ConfigFileScope)
+  /// Waiting for cold workspace document/change lists before resolving a finding or problem target.
+  ResolvingDocument(@app.WorkspaceRef, @app.WireProblem)
+  /// Read-only workspace source reader for an unbundled in-workspace file.
+  WorkspaceSource(SourceRequest, Result[String, String]?)
 }
 
 ///|

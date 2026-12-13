@@ -104,6 +104,8 @@ pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
 pub fn editable_rule_pack_path(@app.WirePolicy, plan? : @app.WorkspaceRulePlan?, kb? : @app.WorkspaceKnowledge?) -> String?
 
+pub fn finding_problem(String, @app.WireRuleFinding) -> @app.WireProblem?
+
 pub fn finds(String, String, Array[String]) -> Bool
 
 pub fn format_shown_score(@numerics.Decimal) -> String
@@ -2026,6 +2028,8 @@ pub fn LocalConceptId::value(Self) -> Int32
 pub(all) enum MainCanvasSurface {
   PerspectiveSurface
   ConfigEditorSurface(@app.ConfigFileScope)
+  ResolvingDocument(@app.WorkspaceRef, @app.WireProblem)
+  WorkspaceSource(SourceRequest, Result[String, String]?)
 }
 pub fn MainCanvasSurface::equal(Self, Self) -> Bool
 pub fn MainCanvasSurface::not_equal(Self, Self) -> Bool
@@ -2149,6 +2153,7 @@ pub struct Model {
   inspector_slot_active : DockPanelRole?
   secondary_slot_active : DockPanelRole?
   inspector_panel_ids : ReadOnlyArray[(Perspective, String)]
+  source_generation : Int32
   main_surface : MainCanvasSurface
   project_header : ProjectHeader
   window : WindowSize
@@ -2590,6 +2595,9 @@ pub(all) enum Msg {
   ProblemsGroupCollapseSet(@app.WireFindingSubject, Bool)
   ProblemsAllCollapsed
   ProblemsFocusMoved(ProblemsTreeItem)
+  FindingActivated(@app.WireProblem)
+  WorkspaceSourceRead(SourceRequest, Result[String, String])
+  CloseWorkspaceSource
   ProblemActivated(ProblemKey)
   ProblemRuleOpened(RuleName, @app.WireFindingSubject)
   ActivityLoaded(@app.ActivityMonitorSnapshot)
@@ -3017,6 +3025,7 @@ pub(all) enum ProblemDestination {
   ConfigEditorTarget(scope~ : @app.ConfigFileScope)
   RulesView(target~ : RulesTarget?)
   WorkflowView
+  WorkspaceFile(String)
   NoDestination
 }
 pub fn ProblemDestination::equal(Self, Self) -> Bool
@@ -3959,6 +3968,7 @@ pub(all) enum ServerCall {
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
+  ReadWorkspaceSource(SourceRequest)
   ReadDocumentText(@app.ReadDocumentText)
   ReadReviewFiles(Int32, @app.ReadReviewFiles)
   ReadResourceView(@app.ReadResourceView)
@@ -4103,6 +4113,17 @@ pub(all) enum SourceComments {
 pub fn SourceComments::equal(Self, Self) -> Bool
 pub fn SourceComments::not_equal(Self, Self) -> Bool
 pub fn SourceComments::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceRequest {
+  workspace : @app.WorkspaceRef
+  path : String
+  line : Int32?
+  generation : Int32
+}
+pub fn SourceRequest::equal(Self, Self) -> Bool
+pub fn SourceRequest::not_equal(Self, Self) -> Bool
+pub fn SourceRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourcesLoad {

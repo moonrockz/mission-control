@@ -105,6 +105,9 @@ The server parks two kinds of runs to keep active work easy to find.
 
 #### Read the Today panels
 
+Below the counters, **Work in flight**, **Action items** and **Recent** each
+have a bordered panel. On narrow screens the panels stack in that order.
+
 - Four numbers: **Action items**, **Runs in flight** (the active runs with a
   branch), **Off plan** (the active runs with that health) and **Open pull
   requests** (open pull requests in the selected scope). No number counts a parked
@@ -848,6 +851,9 @@ for validation and scoring in a live workspace.
     whether the merge applied it, refused it, or did not apply it. In the
     policy root scope, no bundle steps appear and a hint prompts you to select a
     bundle scope to inspect its layer.
+  - **Rule scope** in **Rule** shows the targets and exclusions. **Layers**
+    shows where each list came from and whether it took effect. See
+    [Choose which files a rule checks](validate-knowledge.md#choose-which-files-a-rule-checks).
   - **Findings N:** The rule's current findings (up to 50, ordered by path,
     line, and message, with `and N more` when more exist), each showing its
     subject, optional line, scope of evaluation in the policy root scope, and
@@ -982,7 +988,8 @@ through the list.
 | A workspace, local override, user, or system configuration file | The configuration code editor on that scope, jumping to and highlighting the line when the problem has one |
 | The rule plan, or a rule policy file | The **Rules** view with the matching policy (and rule, when reported) selected |
 | The effective workflow, or a workflow pack | The **State Machine** view in **Plan** |
-| A different subject, such as a Markdown file in no bundle or a scan limit | Nothing. The row is only text |
+| An in-workspace file outside any bundle (such as an unbundled `AGENTS.md`) | The file in a read-only **Source** view, scrolling to the reported line when present (UTF-8 text up to 1 MiB) |
+| A non-file subject, such as a scan limit | Nothing. The row is only text |
 
 On any rule-finding row in a live workspace, you can also click the rule name
 pill directly to jump straight to that rule in **Knowledge → Rules** without
@@ -1025,10 +1032,15 @@ in your editor is not in the next list.
 >   warning naming the folder and limit.
 > - **Messages cap at 4,096 bytes (4 KiB).** Control characters are replaced with
 >   spaces, and longer messages are truncated with `…`.
-> - **A configuration problem opens no file yet.** Selecting a configuration
->   problem row does not open the file, so open it in your editor or run
->   `Preferences: Open Project Config (TOML)` (or the Local Override, User, or
->   Global command) in the command palette.
+> - **Configuration problems** open the configuration editor when Mission Control
+>   can identify the scope. The editor moves to the reported line if available.
+
+Select a file in **Problems** or **Knowledge → Rules → Findings** with a
+click, Enter or Space. Mission Control opens the matching reader or editor.
+If a document has a line number, the reader shows that line in **Source**.
+Other workspace files, such as an unbundled `AGENTS.md`, open in a read-only
+Source view. Select **Close source** to return. This view accepts UTF-8 text
+up to 1 MiB in the workspace. A message without a destination stays as text.
 
 When a call fails and Mission Control has no list, the tab shows the reason and
 **Retry**. When it has a list and a call fails or the connection is lost, the

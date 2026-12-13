@@ -158,6 +158,7 @@ async fn read_document_raw(
   paths : CommentsPaths,
   listings : Listings,
   path : @resource.WorkspacePath,
+  source~ : Bool = false,
 ) -> RawDocumentRead noraise {
   match listings.spelling(path) {
     LeavesRoot => return RawOutside
@@ -171,15 +172,51 @@ async fn read_document_raw(
     let real = real_path(file)
     guard paths.real_root.contains(real) else { return RawOutside }
     guard @fs.kind(real.to_string()) is Regular else { return RawNotThere }
-    match read_limited(real.to_string(), document_size_limit) {
+    let limit = if source && document_size_limit > 1048576L {
+      1048576L
+    } else {
+      document_size_limit
+    }
+    match read_limited(real.to_string(), limit) {
       NoFile => RawNotThere
       OverLimit => RawLarge
-      Content(bytes) => RawOf(@utf8.decode_lossy(bytes[:]))
+      Content(bytes) =>
+        if source {
+          let text = @utf8.decode(bytes[:]) catch {
+            _ => return RawUnreadable("not UTF-8")
+          }
+          if text.contains("\u0000") {
+            RawUnreadable("binary file")
+          } else {
+            RawOf(text)
+          }
+        } else {
+          RawOf(@utf8.decode_lossy(bytes[:]))
+        }
     }
   } catch {
     error if is_missing(error) => RawNotThere
     Refusal(_) => RawNotThere
     error => RawUnreadable(reason_of(error))
+  }
+}
+
+///|
+async fn App::read_workspace_source(
+  self : App,
+  request : @app.ReadDocumentText,
+) -> @app.DocumentText raise Refusal {
+  let paths = CommentsPaths(self.resolve_workspace_root(request.workspace))
+  let path = request_path(request.path)
+  match read_document_raw(paths, Listings(paths), path, source=true) {
+    RawOf(raw) => {
+      let text = @text.document_text(raw)
+      { text: text.as_str(), fingerprint: @text.fingerprint(text).as_str(), }
+    }
+    RawLarge => raise Refusal("Source files must be at most 1 MiB.")
+    RawUnreadable(_) => raise Refusal("Cannot read this file as UTF-8 text.")
+    RawNotThere | RawOutside =>
+      raise Refusal("This file is unavailable in the workspace.")
   }
 }
 

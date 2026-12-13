@@ -1015,6 +1015,8 @@ pub(all) enum ProblemDestination {
   RulesView(target~ : RulesTarget?)
   /// The Plan view that shows the effective workflow (`StateMachine`).
   WorkflowView
+  /// An in-workspace file outside any bundle, opened in the read-only source reader.
+  WorkspaceFile(String)
   /// The problem opens nothing: its row is text with no control.
   NoDestination
 }
@@ -1306,6 +1308,11 @@ pub fn Model::problem_destination_among(
       return ConfigEditorTarget(scope~)
     }
   }
+  if problem.subject is Document(path~) &&
+    self.active_workspace_ref() is Some(_) &&
+    (Some(@resource.WorkspacePath(path)) catch { _ => None }) is Some(_) {
+    return WorkspaceFile(path)
+  }
   NoDestination
 }
 
@@ -1511,6 +1518,36 @@ fn Model::open_problem(
   self : Model,
   problem : @app.WireProblem,
 ) -> (Model, Array[Effect]) {
+  if problem.subject is Document(_) &&
+    self.connection is Connected &&
+    self.active_workspace_ref() is Some(ws) &&
+    self.problem_destination(problem) is WorkspaceFile(_) {
+    let (loading, effects) = self.ensure_problem_destinations(
+      ws.project,
+      ws.workspace,
+    )
+    if loading.destinations_loading(ws.workspace) {
+      return (
+        { ..loading, main_surface: ResolvingDocument(ws, problem), },
+        effects,
+      )
+    }
+  }
+  self.open_resolved_problem(problem)
+}
+
+///|
+fn Model::destinations_loading(self : Model, id : @app.WorkspaceId) -> Bool {
+  self.intent_load(id) is Loading ||
+  self.products_load(id) is Loading ||
+  self.knowledge_load(id) is Loading
+}
+
+///|
+fn Model::open_resolved_problem(
+  self : Model,
+  problem : @app.WireProblem,
+) -> (Model, Array[Effect]) {
   let dest = self.problem_destination(problem)
   if dest is ConfigEditorTarget(scope~) {
     return self.open_config_editor_for_problem(
@@ -1527,6 +1564,30 @@ fn Model::open_problem(
     ProductItem(selection~) => self.open_product_for_problem(selection)
     RulesView(target~) => self.open_rules_view_for_problem(target~)
     WorkflowView => self.open_workflow_view()
+    WorkspaceFile(path) => {
+      guard self.active_workspace_ref() is Some(workspace) else {
+        return (self, [])
+      }
+      let generation = self.source_generation + 1
+      let req : SourceRequest = {
+        workspace,
+        path,
+        line: problem.line,
+        generation,
+      }
+      return (
+        {
+          ..self,
+          source_generation: generation,
+          main_surface: WorkspaceSource(req, None),
+          settings: Closed,
+          focused_config_line: None,
+          pending_config_problem: None,
+          rule_plans: { ..self.rule_plans, pending_target: None, },
+        },
+        [Call(ReadWorkspaceSource(req))],
+      )
+    }
     ConfigEditorTarget(..) | NoDestination => return (self, [])
   }
   // The destination is in the main area, also when a configuration editor

@@ -286,3 +286,23 @@ test "bundle layer accepts weight key in x-mission-control" {
     ("decision-needs-owner", "12"),
   ])
 }
+
+///|
+test "rule scope lists use the same selectors and provenance in TOML and YAML" {
+  for
+    (file, content) in [
+      (
+        "/w/mission-control.toml", "[kb]\nexclude = [\"tree:archive\"]\n[kb.scope.stray-markdown]\ntargets = [\"tree:kb\"]\nexclude = [\"path:kb/generated/**\"]\n",
+      ),
+      (
+        "/w/mission-control.yaml", "kb:\n  exclude: ['tree:archive']\n  scope:\n    stray-markdown:\n      targets: ['tree:kb']\n      exclude: ['path:kb/generated/**']\n",
+      ),
+    ] {
+    let (settings, problems) = settings_at("/w", Map([(file, content)]))
+    assert_eq(problems, [])
+    assert_eq(settings.scopes.length(), 3)
+    for setting in settings.scopes {
+      assert_eq(setting.origin, Some(file))
+    }
+  }
+}

@@ -254,6 +254,7 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: false,
     counted: ClassifierProblems,
+    scope_history: [],
     selector_text: None,
     check_text: "Check in the code of merge",
     definition_kind: None,
@@ -295,6 +296,7 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: true,
     counted: TrustedBy(PolicyRoot),
+    scope_history: [],
     selector_text: None,
     check_text: "Check in the code of advisory",
     definition_kind: None,
@@ -327,6 +329,7 @@ fn example_rule_plans() -> (
     state: TurnedOff(by=PolicyRoot),
     overridable: true,
     counted: TrustedBy(PolicyRoot),
+    scope_history: [],
     selector_text: None,
     check_text: "Check in the code of advisory",
     definition_kind: None,
@@ -359,6 +362,7 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: false,
     counted: TrustedBy(PolicyRoot),
+    scope_history: [],
     selector_text: None,
     check_text: "Check in the code of the profile openspec",
     definition_kind: None,
@@ -380,6 +384,7 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: false,
     counted: TrustedBy(PolicyRoot),
+    scope_history: [],
     selector_text: Some(
       "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
     ),
@@ -447,6 +452,7 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: true,
     counted: TrustedBy(PolicyRoot),
+    scope_history: [],
     selector_text: None,
     check_text: "frontmatter: { required: [owner] }",
     definition_kind: Some(YamlRulePack),
@@ -509,6 +515,7 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: false,
     counted: TrustedBy(PolicyRoot),
+    scope_history: [],
     selector_text: None,
     check_text: "Check in the code of the profile openspec",
     definition_kind: None,
@@ -542,6 +549,7 @@ fn example_rule_plans() -> (
     state: Replaced(by="design-requirement-wording-v2"),
     overridable: false,
     counted: TrustedBy(BundleLayer(label="design")),
+    scope_history: [],
     selector_text: None,
     check_text: "pattern: MUST",
     definition_kind: Some(YamlRulePack),
@@ -575,6 +583,7 @@ fn example_rule_plans() -> (
     state: Active,
     overridable: false,
     counted: TrustedBy(BundleLayer(label="design")),
+    scope_history: [],
     selector_text: None,
     check_text: "pattern: TODO",
     definition_kind: Some(YamlRulePack),
@@ -753,6 +762,7 @@ test "Rules view renders 3 panes, policy header, short digest, chips, rule/layer
   let (m_findings, _) = @state.step(m_scen, RulesTabChosen(FindingsTab))
   let findings_html = @knowledge.view(m_findings, ws, emit).canvas.render_to_string()
   assert_true(findings_html.contains("openspec/specs/okf/rule-packs/spec.md"))
+  assert_true(findings_html.contains("mc-finding-open"))
   assert_true(findings_html.contains("line 102"))
   assert_true(findings_html.contains(">design<"))
   assert_true(findings_html.contains(">policy root<"))

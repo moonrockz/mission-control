@@ -158,6 +158,7 @@ fn selected_with_views(
     (@okf.Bundle, @okf.Document, @view.ResourceView, @view.ResourceView),
   ] = []
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     let full = view_of(bundle, doc)
     let counted = counted_facts_for(defined_in, trusts_lower_facts, full)

@@ -565,6 +565,27 @@ fn TestApp::record_call(
         failure: fail_read,
       })
     }
+    ReadWorkspaceSource(req) => {
+      let request : @app.ReadDocumentText = {
+        workspace: req.workspace,
+        path: req.path,
+      }
+      let failed = reason => send(WorkspaceSourceRead(req, Err(reason)))
+      self.calls.push({
+        route: @app.wire_name("read_workspace_source"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            (v : @app.DocumentText) => {
+              send(WorkspaceSourceRead(req, Ok(v.text)))
+            },
+            failed,
+          )
+        },
+        failure: failed,
+      })
+    }
     ReadDocumentText(req) => {
       let key : CommentDocKey = {
         workspace: req.workspace.workspace,
@@ -2902,4 +2923,32 @@ test "returning to Products without Intent reloads the visible report only once"
   )
   assert_true(view.model.products_load(a.id) is Ready(_))
   assert_true(view.model.intent_load(a.id) is Idle)
+}
+
+///|
+test "WorkspaceSourceRead scrolls only for in-range 1-based line numbers" {
+  let view = delivery_view()
+  let ws_ref = view.model.active_workspace_ref().unwrap()
+  let two_lines = "first line\nsecond line"
+  let cases : Array[(Int32?, Array[Effect])] = [
+    (Some(0), []),
+    (Some(-3), []),
+    (Some(1), [ScrollToSourceLine(0)]),
+    (Some(2), [ScrollToSourceLine(1)]),
+    (Some(3), []),
+    (None, []),
+  ]
+  for i, pair in cases {
+    let (line, expected) = pair
+    let req : SourceRequest = {
+      workspace: ws_ref,
+      path: "README.md",
+      line,
+      generation: i + 1,
+    }
+    let m0 = { ..view.model, main_surface: WorkspaceSource(req, None), }
+    let (m1, fx) = step(m0, WorkspaceSourceRead(req, Ok(two_lines)))
+    assert_eq(m1.main_surface, WorkspaceSource(req, Some(Ok(two_lines))))
+    assert_eq(fx.iter().collect(), expected)
+  }
 }

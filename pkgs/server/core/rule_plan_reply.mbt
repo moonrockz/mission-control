@@ -579,6 +579,61 @@ pub fn planned_rule_to_wire(
     state,
     overridable: rule.overridable,
     counted: counted_facts_to_wire(rule.counted()),
+    scope_history: {
+      // Last Applied index per ScopeField wins; value equality cannot distinguish
+      // identical lists repeated across layers.
+      let winning : Array[(@packs.ScopeField, Int32)] = []
+      for idx in 0..<rule.scope_history.length() {
+        let decision = rule.scope_history[idx]
+        if decision.outcome is Applied {
+          let field = decision.setting.field
+          let mut updated = false
+          for i in 0..<winning.length() {
+            if winning[i].0 == field {
+              winning[i] = (field, idx)
+              updated = true
+              break
+            }
+          }
+          if !updated {
+            winning.push((field, idx))
+          }
+        }
+      }
+      let out : Array[@app.WireScopeDecision] = []
+      for idx in 0..<rule.scope_history.length() {
+        let decision = rule.scope_history[idx]
+        let setting = decision.setting
+        let (field, owner) : (@app.WireScopeField, String?) = match
+          setting.field {
+          Shared => (SharedExclusions, None)
+          Targets(name) => (Targets, Some(name.to_string()))
+          Exclude(name) => (Exclusions, Some(name.to_string()))
+        }
+        let outcome : @app.WireScopeOutcome = match decision.outcome {
+          Refused => Refused
+          Applied => {
+            let is_winner = winning
+              .iter()
+              .any(pair => pair.0 == setting.field && pair.1 == idx)
+            if is_winner {
+              Effective
+            } else {
+              Superseded
+            }
+          }
+        }
+        out.push({
+          field,
+          owner,
+          selectors: setting.selectors.map(s => s.text()),
+          origin: setting.origin.map(normalize_setting_file_path),
+          layer: rule_layer_to_wire(decision.layer),
+          outcome,
+        })
+      }
+      ReadOnlyArray::from_array(out)
+    },
     selector_text: rule.selector_text(),
     check_text: rule.check_text(),
     definition_kind: definition_kind_for_policy_key(policy_key),
@@ -1088,7 +1143,9 @@ fn count_setting_changes_for_layer(
 ) -> Int32 {
   let mut count = 0
   let check_rule = (rule : @packs.PlannedRule) => {
-    let mut matched = false
+    let mut matched = rule.scope_history
+      .iter()
+      .any(item => item.layer == target_layer)
     for step in rule.steps() {
       if step.layer == target_layer {
         for sc in step.changes {
@@ -1627,6 +1684,11 @@ fn committed_config_files_with_settings(
   config_failure : (String, String)?,
 ) -> Array[String] {
   let raw_files : Array[String] = []
+  for setting in settings.scopes {
+    if setting.origin is Some(file) {
+      push_unique_string(raw_files, file)
+    }
+  }
   for pair in settings.origins {
     if pair.1 is Setting(file~, ..) {
       push_unique_string(raw_files, file)
@@ -1995,6 +2057,7 @@ fn assemble_bundle_and_gate_policies(
     let wire_layer : @app.WireRuleLayer = BundleLayer(label=label_str)
     let sid_str = b.source.to_string()
     let has_own_rule_settings = !b.own_settings.severities.is_empty() ||
+      !b.own_settings.scopes.is_empty() ||
       !b.own_settings.weights.is_empty() ||
       !b.own_settings.disabled.is_empty()
     if has_own_rule_settings {

@@ -1122,6 +1122,7 @@ pub(all) struct WirePlannedRule {
   state : WireRuleState
   overridable : Bool
   counted : WireCountedFacts
+  scope_history : ReadOnlyArray[WireScopeDecision]
   selector_text : String?
   check_text : String
   definition_kind : WireRuleDefinitionKind?
@@ -1159,6 +1160,11 @@ pub impl ToJson for WirePlannedRule with fn to_json(self) {
   }
   if self.weight_layer is Some(layer) {
     obj["weight_layer"] = layer.to_json()
+  }
+  if !self.scope_history.is_empty() {
+    obj["scope_history"] = Json::array(
+      self.scope_history.iter().map(s => s.to_json()).collect(),
+    )
   }
   if self.selector_text is Some(sel) {
     obj["selector_text"] = Json::string(sel)
@@ -1200,6 +1206,10 @@ pub impl @json.FromJson for WirePlannedRule with fn from_json(json, path) {
     state: required_field(json, path, "state"),
     overridable: required_field(json, path, "overridable"),
     counted: required_field(json, path, "counted"),
+    scope_history: ReadOnlyArray::from_array(
+      (optional_field(json, path, "scope_history") : Array[WireScopeDecision]?).unwrap_or([],
+      ),
+    ),
     selector_text: optional_field(json, path, "selector_text"),
     check_text: required_field(json, path, "check_text"),
     definition_kind: optional_field(json, path, "definition_kind"),
