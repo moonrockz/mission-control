@@ -103,12 +103,8 @@ fn Model::sync_workspace_reads(
   }
   // A linked checkout can change on disk without a new commit. Recheck the
   // visible data when revisiting that checkout, keeping its last reply painted.
-  if moved &&
-    current is Some(id) &&
-    before.recent_workspaces.contains(id) &&
-    before.intent_load(id) is Ready(_) &&
-    next.intent_load(id) is Ready(_) {
-    return next.ensure_active_sources(force=true)
+  if moved && current is Some(id) && before.recent_workspaces.contains(id) {
+    return next.ensure_active_sources(revisit=true)
   }
   if moved ||
     refreshed ||

@@ -4220,3 +4220,28 @@ test("a replacement repository cannot inherit a registration after restart", asy
   expect(fs.readFileSync(readme, "utf8")).toBe("unfinished replacement");
   machine.run("workspace", "forget", "payments/" + original.id);
 });
+
+test("a Knowledge-only checkout shows external edits on return without loading Intent", async ({ page, machine }) => {
+  const repo = machine.gitRepo("payments");
+  const peer = machine.gitWorktree(repo, "billing", "feat/billing");
+  const kb = path.join(peer, "kb", "ops");
+  fs.mkdirSync(kb, { recursive: true });
+  fs.writeFileSync(path.join(kb, "index.md"), '---\nokf_version: "0.1"\n---\n# Ops\n');
+  const writeGuide = name => fs.writeFileSync(path.join(kb, "guide.md"),
+    "---\ntitle: " + name + "\n---\n# " + name + "\n\nBilling guide.\n");
+  writeGuide("Original billing guide");
+  machine.run("project", "add", repo);
+  machine.run("workspace", "add", "payments", peer);
+  const id = machine.projectId("payments");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + id);
+  await expect(row(page, /\bmain\b/)).toHaveAttribute("aria-current", "true");
+  await stripItem(page, "Knowledge").click();
+  await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
+  await row(page, /feat\/billing/).click();
+  await expect(page.getByRole("button", { name: /Original billing guide/ }).first()).toBeVisible();
+  await row(page, /\bmain\b/).click();
+  await expect(row(page, /\bmain\b/)).toHaveAttribute("aria-current", "true");
+  writeGuide("Revised billing guide");
+  await row(page, /feat\/billing/).click();
+  await expect(page.getByRole("button", { name: /Revised billing guide/ }).first()).toBeVisible();
+});

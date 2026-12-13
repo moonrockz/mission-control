@@ -2824,3 +2824,82 @@ test "a reset event invalidates hidden Knowledge even when the branch and commit
   view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   assert_true(view.model.knowledge_load(w.id) is Loading)
 }
+
+///|
+test "returning to Knowledge without Intent checks for edits once and keeps the previous document until the reply" {
+  let view = delivery_view()
+  let p = project(1, "/code/research")
+  let a = sample_workspace(
+    2,
+    "shell-home",
+    "/worktrees/shell-home",
+    branch="feat/shell-home",
+  )
+  let b = sample_workspace(1, "research", "/code/research", branch="main")
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
+  view.send(ActionChosen(OpenWorkspace(p, a)))
+  assert_true(view.model.intent_load(a.id) is Idle)
+  let old = kb_fixture(a.id)
+  view.send(KnowledgeListed(a.id, old))
+  // Leave the source read pending. On return it needs one fresh request too.
+  view.send(ActionChosen(OpenWorkspace(p, b)))
+  let edited = {
+    ..old,
+    documents: [
+      { ..old.documents[0], title: "Edited on disk", },
+      old.documents[1],
+    ],
+  }
+  view.app.calls.clear()
+  view.send(ActionChosen(OpenWorkspace(p, a)))
+  assert_eq(
+    view
+    .waiting()
+    .filter(name => name == "app:list_workspace_knowledge")
+    .length(),
+    1,
+  )
+  assert_eq(
+    view.waiting().filter(name => name == "app:list_workspace_sources").length(),
+    1,
+  )
+  assert_eq(
+    view.waiting().filter(name => name == "app:get_ui_config").length(),
+    1,
+  )
+  assert_true(
+    view.model.knowledge_load(a.id) is Ready(kb) &&
+    kb.documents[0].title == "intro",
+  )
+  view.reply("list_workspace_knowledge", edited)
+  assert_true(
+    view.model.knowledge_load(a.id) is Ready(kb) &&
+    kb.documents[0].title == "Edited on disk",
+  )
+  assert_true(view.model.intent_load(a.id) is Idle)
+}
+
+///|
+test "returning to Products without Intent reloads the visible report only once" {
+  let view = delivery_view()
+  let p = project(1, "/code/research")
+  let a = sample_workspace(
+    2,
+    "shell-home",
+    "/worktrees/shell-home",
+    branch="feat/shell-home",
+  )
+  let b = sample_workspace(1, "research", "/code/research", branch="main")
+  view.send(ActionChosen(SelectStripItem(Products)))
+  view.send(ActionChosen(OpenWorkspace(p, a)))
+  view.send(ProductsListed(a.id, Available(empty_report(a.id))))
+  view.send(ActionChosen(OpenWorkspace(p, b)))
+  view.app.calls.clear()
+  view.send(ActionChosen(OpenWorkspace(p, a)))
+  assert_eq(
+    view.waiting().filter(name => name == "app:list_products").length(),
+    1,
+  )
+  assert_true(view.model.products_load(a.id) is Ready(_))
+  assert_true(view.model.intent_load(a.id) is Idle)
+}

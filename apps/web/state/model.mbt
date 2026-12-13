@@ -2864,6 +2864,7 @@ fn Model::ensure_sources(
   project_id : @app.ProjectId,
   workspace_id : @app.WorkspaceId,
   force~ : Bool = false,
+  revisit~ : Bool = false,
 ) -> (Model, Array[Effect]) {
   guard self.connection is Connected &&
     self.find(project_id) is Some(_) &&
@@ -2871,6 +2872,9 @@ fn Model::ensure_sources(
     set.get(workspace_id) is Some({ folder: Present, .. }) else {
     return (self, [])
   }
+  // Navigation may have just issued a cold read. Refresh only ready snapshots
+  // on return, leaving in-flight reads and explicit retries alone.
+  let refresh = force || revisit
   let active = self.settings is Closed
   let docs = self.dialog is Palette(query~, ..) && query.trim().has_prefix("#")
   let symbols = self.dialog is Palette(query~, ..) &&
@@ -2884,7 +2888,11 @@ fn Model::ensure_sources(
       self.settings is Open(Mounts) ||
       (knowledge && self.knowledge_view is KnowledgeBase)
     ) &&
-    (force || self.sources_load(workspace_id) is Idle) {
+    (
+      force ||
+      self.sources_load(workspace_id) is Idle ||
+      (revisit && self.sources_load(workspace_id) is Ready(_))
+    ) {
     effects.push(
       Call(
         ReadWorkspaceSources({ project: project_id, workspace: workspace_id, }),
@@ -2894,8 +2902,17 @@ fn Model::ensure_sources(
       next = next.with_sources_load(workspace_id, Loading)
     }
   }
-  if (plan || docs) && (force || self.intent_load(workspace_id) is Idle) {
-    let (loaded, calls) = next.ensure_intent(project_id, workspace_id, force~)
+  if (plan || docs) &&
+    (
+      force ||
+      self.intent_load(workspace_id) is Idle ||
+      (revisit && self.intent_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_intent(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
     next = loaded
     effects.append(calls)
   }
@@ -2913,45 +2930,86 @@ fn Model::ensure_sources(
       ) ||
       self.settings is Open(Workflow | Scorecards)
     ) &&
-    (force || self.sdlc_load(workspace_id) is Idle) {
-    let (loaded, calls) = next.ensure_sdlc(project_id, workspace_id, force~)
+    (
+      force ||
+      self.sdlc_load(workspace_id) is Idle ||
+      (revisit && self.sdlc_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_sdlc(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
     next = loaded
     effects.append(calls)
   }
-  if review && (force || self.comments_load(workspace_id) is Idle) {
-    let (loaded, calls) = next.ensure_comments(project_id, workspace_id, force~)
+  if review &&
+    (
+      force ||
+      self.comments_load(workspace_id) is Idle ||
+      (revisit && self.comments_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_comments(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
     next = loaded
     effects.append(calls)
   }
   if (symbols || (knowledge && self.knowledge_view is Dictionary)) &&
-    (force || self.dictionary_load(workspace_id) is Idle) {
+    (
+      force ||
+      self.dictionary_load(workspace_id) is Idle ||
+      (revisit && self.dictionary_load(workspace_id) is Ready(_))
+    ) {
     let (loaded, calls) = next.ensure_dictionary(
       project_id,
       workspace_id,
-      force~,
+      force=refresh,
     )
     next = loaded
     effects.append(calls)
   }
   if (docs || (knowledge && self.knowledge_view is KnowledgeBase)) &&
-    (force || self.knowledge_load(workspace_id) is Idle) {
+    (
+      force ||
+      self.knowledge_load(workspace_id) is Idle ||
+      (revisit && self.knowledge_load(workspace_id) is Ready(_))
+    ) {
     let (loaded, calls) = next.ensure_knowledge(
       project_id,
       workspace_id,
-      force~,
+      force=refresh,
     )
     next = loaded
     effects.append(calls)
   }
   if ((active && self.strip is Products) || self.diagnostics.shows_problems()) &&
-    (force || self.products_load(workspace_id) is Idle) {
-    let (loaded, calls) = next.ensure_products(project_id, workspace_id, force~)
+    (
+      force ||
+      self.products_load(workspace_id) is Idle ||
+      (revisit && self.products_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_products(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
     next = loaded
     effects.append(calls)
   }
   if self.diagnostics.shows_problems() &&
-    (force || self.problems.load_of(workspace_id) is None) {
-    let (loaded, calls) = next.ensure_problems(project_id, workspace_id, force~)
+    (
+      force ||
+      self.problems.load_of(workspace_id) is None ||
+      (revisit && self.problems.load_of(workspace_id) is Some(Ready(_)))
+    ) {
+    let (loaded, calls) = next.ensure_problems(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
     next = loaded
     effects.append(calls)
   }
@@ -3228,10 +3286,11 @@ fn starter_config_template(
 fn Model::ensure_active_sources(
   self : Model,
   force~ : Bool = false,
+  revisit~ : Bool = false,
 ) -> (Model, Array[Effect]) {
   match (self.open_id(), self.active_workspace_value()) {
     (Some(project_id), Some(ws)) =>
-      self.ensure_sources(project_id, ws.id, force~)
+      self.ensure_sources(project_id, ws.id, force~, revisit~)
     _ => (self, [])
   }
 }
