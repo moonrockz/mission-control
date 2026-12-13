@@ -11,6 +11,16 @@ pub(all) suberror ReviewValueError {
 }
 
 ///|
+pub impl Show for ReviewValueError with fn output(self, logger) {
+  match self {
+    EmptyReviewValue(field~) =>
+      logger.write_string("\{field} must not be empty")
+    InvalidReviewValue(field~, raw~, reason~) =>
+      logger.write_string("\{field} '\{raw}' is invalid: \{reason}")
+  }
+}
+
+///|
 fn has_control_char(text : String) -> Bool {
   for ch in text {
     let code = ch.to_int()

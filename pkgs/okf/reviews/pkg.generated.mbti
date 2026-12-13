@@ -23,6 +23,7 @@ pub(all) suberror ReviewValueError {
   EmptyReviewValue(field~ : String)
   InvalidReviewValue(field~ : String, raw~ : String, reason~ : String)
 }
+pub impl Show for ReviewValueError
 
 // Types and methods
 #derive(Eq, @debug.Debug)

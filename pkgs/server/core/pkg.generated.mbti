@@ -16,6 +16,7 @@ import {
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
   "moonrockz/okf/product",
+  "moonrockz/okf/reviews",
   "moonrockz/okf/scoring",
   "moonrockz/okf/workflows",
   "moonrockz/rdf",
@@ -64,6 +65,8 @@ pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[
 pub fn build_hosted_bridge_schema(ReadOnlyArray[@app.ToolSpec], round~ : Int32) -> @json.Json
 
 pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
+
+pub fn build_workspace_reviews_report(@app.WorkspaceId, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Int64) -> @app.WorkspaceReviewsReport
 
 pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
 
@@ -220,6 +223,8 @@ pub fn evaluate_ready_exit_gate(WorkspaceWorkflow, work_item~ : @rdf.Iri, facts~
 pub fn evaluate_ready_exit_gate_for_bundle(WorkspaceWorkflow, @okf.Bundle?, String, @intent.ProductUrn, @intent.IntentKey, ArrayView[@app.WireIntentItem], observed~ : @okf.Instant) -> ReadyGateCheck
 
 pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.WorkspaceDictionary, WorkspaceWorkflow, docs? : ArrayView[(String, String)], settings? : @packs.KbSettings, loaded_root_sources? : Map[String, @packs.RuleSource], config_failure? : (String, String), lexicon? : @ears.Lexicon, initial_notes? : Array[String], inject_error? : (String) -> @scoring.ScoringError?, problem_sources? : ProblemSources) -> WorkspaceScorecards raise @scoring.ScoringError
+
+pub fn evaluate_submit_review_response(@app.WorkspaceId, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], @app.SubmitReviewResponse, Int64) -> SubmitReviewEval
 
 pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : WorkspaceWorkflow, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?, problem_sources? : ProblemSources) -> WorkspaceScorecards raise @scoring.ScoringError
 
@@ -397,6 +402,8 @@ pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry
 
 pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
+pub fn load_workspace_reviews_inputs(FolderPath) -> Inquiry[WorkspaceReviewsInputs]
+
 pub fn local_branches(FolderPath) -> Inquiry[ReadOnlyArray[@app.LocalBranch]?]
 
 pub fn local_dictionary_file(FolderPath, DictionaryFilePath) -> FolderPath
@@ -428,6 +435,8 @@ pub let max_pool_size : Int32
 pub let max_product_authoring_file_bytes : Int32
 
 pub let max_product_trash_manifest_bytes : Int32
+
+pub let max_reviews_fixture_bytes : Int32
 
 pub let max_tool_body_bytes : Int32
 
@@ -507,9 +516,15 @@ pub fn parse_product_authoring_rel_path(String) -> Result[AuthoringRelPath, Stri
 
 pub fn parse_product_bundle_dir(String) -> Result[String, String]
 
+pub fn parse_reviews_fixture(String) -> Result[ParsedReviewsFixture, String]
+
+pub fn parse_reviews_history_jsonl(String) -> (ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String])
+
 pub fn parse_workflow_settings(String, origin? : String) -> (WorkflowSettings, Array[String])
 
 pub fn parse_workspace_policy_config(ArrayView[(String, String)]) -> WorkspacePolicyConfig
+
+pub fn parse_workspace_reviews_config(ArrayView[(String, String)]) -> WorkspaceReviewsConfig
 
 pub fn parse_workspace_work_config(ArrayView[(String, String)]) -> WorkspaceWorkConfig
 
@@ -581,6 +596,8 @@ pub fn resolve_create_bundle_target(LoadedWorkspaceProducts, @app.CreateProductD
 
 pub fn resolve_finding_ref_in_scorecard(@app.ScorecardReply, String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32) -> ResolvedFindingContext?
 
+pub fn resolve_reviews_actor(WorkspaceReviewsInputs) -> @app.WorkActorSummary
+
 pub fn resolve_ui_config(FolderPath?, HostEnv) -> Inquiry[UiConfigResolution]
 
 pub fn resource_view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceView raise WireViewError
@@ -592,6 +609,8 @@ pub fn resource_view_to_wire(ViewOutcome, extra_problems? : ArrayView[@app.WireV
 pub fn review_file(AuthoringRelPath, @okf.Link) -> Result[ReviewFile, ReviewLinkProblem]
 
 pub fn review_snapshot_id(AuthoringRelPath, Bytes, ArrayView[@app.ReviewFile]) -> String
+
+pub let reviews_history_schema_version : Int32
 
 pub fn root_config_file_of(@packs.KbSettings, ReadOnlyArray[@packs.SettingProblem], (String, String)?) -> String
 
@@ -2074,6 +2093,58 @@ pub fn FinalFact::equal(Self, Self) -> Bool
 pub fn FinalFact::not_equal(Self, Self) -> Bool
 pub fn FinalFact::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct FixtureReviewNotice {
+  id : String
+  artifact_id : String
+  artifact_title : String
+  artifact_kind : String
+  artifact_path : String?
+  revision : String
+  workflow_trail : String
+  selection_reason : String
+  summary : String
+  recorded_at_ms : Int64
+  audience : ReadOnlyArray[String]
+}
+pub fn FixtureReviewNotice::equal(Self, Self) -> Bool
+pub fn FixtureReviewNotice::not_equal(Self, Self) -> Bool
+pub fn FixtureReviewNotice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FixtureReviewRequest {
+  id : String
+  artifact_id : String
+  artifact_title : String
+  artifact_kind : String
+  artifact_path : String?
+  revision : String
+  author : String?
+  authored_revision : String?
+  author_model_family : String?
+  author_provider : String?
+  author_supervisor : String?
+  policy_version : String
+  required_tier : @product.AssuranceTier
+  extra_conditions : ReadOnlyArray[@reviews.IndependenceCondition]
+  activity : String
+  previous_revision_label : String?
+  previous_revision_summary : String
+  requested_change_summary : String
+  workflow_trail : String
+  scope : @reviews.ActivityContext
+  requester : String
+  question : String
+  progress_effect : String
+  linked_product : String?
+  linked_capability : String?
+  linked_component : String?
+  history : ReadOnlyArray[PersistedReviewResponse]
+}
+pub fn FixtureReviewRequest::equal(Self, Self) -> Bool
+pub fn FixtureReviewRequest::not_equal(Self, Self) -> Bool
+pub fn FixtureReviewRequest::to_repr(Self) -> @debug.Repr
+
 pub(all) struct FnMetadataDeriver((Located) -> Inquiry[DerivedMetadata])
 pub fn FnMetadataDeriver::infer(Self, Located) -> Inquiry[DerivedMetadata]
 pub impl MetadataDeriver for FnMetadataDeriver
@@ -2691,6 +2762,17 @@ pub fn ParkedBranch::not_equal(Self, Self) -> Bool
 pub fn ParkedBranch::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ParsedReviewsFixture {
+  directory : @reviews.ParticipantDirectory
+  rules : ReadOnlyArray[@reviews.RaciRule]
+  requests : ReadOnlyArray[FixtureReviewRequest]
+  notices : ReadOnlyArray[FixtureReviewNotice]
+}
+pub fn ParsedReviewsFixture::equal(Self, Self) -> Bool
+pub fn ParsedReviewsFixture::not_equal(Self, Self) -> Bool
+pub fn ParsedReviewsFixture::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ParsedRulePolicyKey {
   RootYamlPack(path~ : NonEmptyPolicySegment)
   RootRegoPolicy(path~ : NonEmptyPolicySegment)
@@ -2703,6 +2785,31 @@ pub fn ParsedRulePolicyKey::ParsedRulePolicyKey(String) -> Self raise PolicyKeyP
 pub fn ParsedRulePolicyKey::equal(Self, Self) -> Bool
 pub fn ParsedRulePolicyKey::not_equal(Self, Self) -> Bool
 pub fn ParsedRulePolicyKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PersistedReviewResponse {
+  schema_version : Int32
+  request_id : String
+  artifact_revision : String
+  policy_version : String
+  idempotency_key : String
+  actual_actor : String
+  actor_authority_kind : @app.ReviewActorAuthorityKind
+  represented_principal : String
+  delegation_id : String?
+  selection_reason : String
+  authority_basis : String
+  response_kind : @app.ReviewResponseKindDto
+  independence_verdict : @app.ReviewIndependenceStatusDto
+  independence_summary : String
+  agent_evidence : @json.Json?
+  note : String
+  recorded_at_ms : Int64
+}
+pub fn PersistedReviewResponse::equal(Self, Self) -> Bool
+pub fn PersistedReviewResponse::not_equal(Self, Self) -> Bool
+pub fn PersistedReviewResponse::to_jsonl_line(Self) -> String
+pub fn PersistedReviewResponse::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PlanFile {
@@ -3319,6 +3426,15 @@ pub(all) enum StartFailure {
 pub fn StartFailure::equal(Self, Self) -> Bool
 pub fn StartFailure::not_equal(Self, Self) -> Bool
 pub fn StartFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SubmitReviewEval {
+  Persist(persisted~ : PersistedReviewResponse, reply~ : @app.SubmitReviewResponseReply)
+  Immediate(@app.SubmitReviewResponseReply)
+}
+pub fn SubmitReviewEval::equal(Self, Self) -> Bool
+pub fn SubmitReviewEval::not_equal(Self, Self) -> Bool
+pub fn SubmitReviewEval::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SuperpowersAdapterOptions {
@@ -3970,6 +4086,31 @@ pub fn WorkspacePolicyConfig::all_rules(Self) -> ReadOnlyArray[@product.PolicyRu
 pub fn WorkspacePolicyConfig::equal(Self, Self) -> Bool
 pub fn WorkspacePolicyConfig::not_equal(Self, Self) -> Bool
 pub fn WorkspacePolicyConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceReviewsConfig {
+  reviews_fixture : String?
+  actor : String?
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceReviewsConfig::defaults() -> Self
+pub fn WorkspaceReviewsConfig::equal(Self, Self) -> Bool
+pub fn WorkspaceReviewsConfig::has_configured_sources(Self) -> Bool
+pub fn WorkspaceReviewsConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceReviewsConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceReviewsInputs {
+  reviews_config : WorkspaceReviewsConfig
+  work_config : WorkspaceWorkConfig
+  policy_rules : ReadOnlyArray[@product.PolicyRule]
+  authenticated_login : String?
+  fixture : ParsedReviewsFixture?
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceReviewsInputs::equal(Self, Self) -> Bool
+pub fn WorkspaceReviewsInputs::not_equal(Self, Self) -> Bool
+pub fn WorkspaceReviewsInputs::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceRoot {
