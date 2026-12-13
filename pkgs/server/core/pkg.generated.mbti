@@ -165,6 +165,8 @@ pub let default_max_reply_bytes : Int64
 
 pub fn default_mount_providers() -> MountProviders
 
+pub fn default_policy_baseline_rule() -> @product.PolicyRule
+
 pub fn default_project_title(Anchor) -> @app.ProjectTitle
 
 pub let default_root_config_file : String
@@ -485,6 +487,10 @@ pub fn parse_product_bundle_dir(String) -> Result[String, String]
 
 pub fn parse_workflow_settings(String, origin? : String) -> (WorkflowSettings, Array[String])
 
+pub fn parse_workspace_policy_config(ArrayView[(String, String)]) -> WorkspacePolicyConfig
+
+pub fn parse_workspace_work_config(ArrayView[(String, String)]) -> WorkspaceWorkConfig
+
 pub fn plan_dictionary_edit(LoadedDictionary, DictionaryEdit) -> DictionaryWrite raise DictionaryEditError
 
 pub fn plan_dictionary_format(LoadedDictionary, ReadOnlyArray[DictionaryFilePath]) -> Array[DictionaryWrite] raise DictionaryEditError
@@ -522,6 +528,8 @@ pub let racy_clean_window_ms : Int64
 pub fn raw_byte_fingerprint(Bytes) -> String
 
 pub fn read_audit_files(ReadOnlyArray[AuditFile]) -> Inquiry[AuditDocuments]
+
+pub fn read_workspace_layered_config_files(FolderPath) -> Inquiry[Array[(String, String)]]
 
 pub fn ready_gate_required_kinds(WorkspaceWorkflow) -> Array[@workflows.ArtifactKind]
 
@@ -676,6 +684,8 @@ pub let workspace_container_label : String
 pub fn workspace_designs(ArrayView[ScoringBundleInput]) -> DesignSelection?
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
+
+pub let workspace_layered_config_files : ReadOnlyArray[String]
 
 pub fn workspace_relative_path(String, FolderPath) -> String?
 
@@ -3840,6 +3850,17 @@ pub fn WorkspacePermission::not_equal(Self, Self) -> Bool
 pub fn WorkspacePermission::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WorkspacePolicyConfig {
+  baseline : @product.PolicyRule
+  activities : ReadOnlyArray[@product.PolicyRule]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspacePolicyConfig::all_rules(Self) -> ReadOnlyArray[@product.PolicyRule]
+pub fn WorkspacePolicyConfig::equal(Self, Self) -> Bool
+pub fn WorkspacePolicyConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspacePolicyConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceRoot {
   Present(root~ : FolderPath, real~ : FolderPath)
   Missing(root~ : FolderPath)
@@ -3856,6 +3877,19 @@ pub struct WorkspaceScorecards {
   doc_replies : Map[String, @app.ScorecardReply]
   problems : @app.WorkspaceProblems
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceWorkConfig {
+  github_assignments : Bool
+  jira_fixture : String?
+  actor : String?
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceWorkConfig::defaults() -> Self
+pub fn WorkspaceWorkConfig::equal(Self, Self) -> Bool
+pub fn WorkspaceWorkConfig::has_configured_sources(Self) -> Bool
+pub fn WorkspaceWorkConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceWorkConfig::to_repr(Self) -> @debug.Repr
 
 pub struct WorkspaceWorkflow {
   settings : WorkflowSettings

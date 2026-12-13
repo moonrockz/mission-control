@@ -528,3 +528,365 @@ test "patch_product_document with Clear charter removes inline ## Charter and pr
     "---\ntype: Product\ntitle: Billing\n---\n\n# Billing\n\nArchitecture\n------------\n\nEvent-driven.\n",
   )
 }
+
+///|
+test "Capability documents, trial x-* adapter precedence, provenance sources isolation, and link graph" {
+  let (knowledge, report) = validate_with_product([
+    ("kb/mc/index.md", root_index("Mission Control")),
+    (
+      "kb/mc/suite.md", "---\ntype: Product Suite\ntitle: Mission Control Suite\nproducts: [/mc/product.md]\n---\n\n## Charter\n\n### Why it exists\nCoordinate work.\n\n### Who it serves\nTeams.\n\n### What it does not do\nReplace git.\n",
+    ),
+    (
+      "kb/mc/mc/product.md", "---\ntype: Product\ntitle: Mission Control\nsuite: /suite.md\n---\n\n## Charter\n\n### Why it exists\nDesktop and web.\n\n### Who it serves\nEngineers.\n\n### What it does not do\nBuild.\n",
+    ),
+    (
+      "kb/mc/shared/policy.md", "---\ntype: Component\ntitle: Policy engine\nproduct: /suite.md\nkind: library\nsource_paths: [pkgs/rego]\nx-source: [legacy/rego]\nsources:\n  - resource: https://example.org/spec\n---\n\n## Charter\n\n### Why it exists\nEvaluate rules.\n\n### Who it serves\nAuthors.\n\n### What it does not do\nCollect facts.\n",
+    ),
+    (
+      "kb/mc/shared/prov-only.md", "---\ntype: Component\ntitle: Provenance Only\nproduct: /suite.md\nkind: library\nsources:\n  - resource: https://example.org/prov\n---\n\n## Charter\n\n### Why it exists\nTest provenance.\n\n### Who it serves\nTests.\n\n### What it does not do\nOwn source.\n",
+    ),
+    (
+      "kb/mc/shared/retired.md", "---\ntype: Component\ntitle: Retired\nproduct: /suite.md\narchived: true\n---\n\n# Retired\n",
+    ),
+    (
+      "kb/mc/capabilities/review.md", "---\ntype: Capability\ntitle: Review a change\nx-availability: available\nx-components: [/shared/policy.md]\n---\n\n# Review a change\n",
+    ),
+    (
+      "kb/mc/capabilities/canonical.md", "---\ntype: Product Capability\ntitle: Canonical Precedence\navailability: proposed\nx-availability: available\ncomponents: [/shared/policy.md]\nx-components: [/shared/prov-only.md]\n---\n\n# Canonical Precedence\n",
+    ),
+    (
+      "kb/mc/capabilities/broken.md", "---\ntype: Capability\ntitle: Broken\ncomponents: [/missing.md, /shared/retired.md, /mc/product.md]\n---\n\n# Broken\n",
+    ),
+    (
+      "kb/mc/capabilities/archived.md", "---\ntype: Capability\ntitle: Old Capability\narchived: true\ncomponents: [/missing.md]\n---\n\n# Old Capability\n",
+    ),
+  ])
+  let unknown = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string() == "frontmatter-unknown-key")
+    .collect()
+  assert_eq(unknown, [])
+  assert_eq(findings_of(report, Error), [])
+  let cap_warnings = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string() == "capability-invalid-component")
+    .collect()
+  // Only `/capabilities/broken.md` warns (3 invalid targets); archived and valid ones emit 0.
+  assert_eq(cap_warnings.length(), 3)
+  assert_true(
+    cap_warnings
+    .iter()
+    .all(f => f.subject.path_text() == Some("/capabilities/broken.md")),
+  )
+  // Valid migrated doc with `source_paths` and OKF `sources` has zero findings.
+  let policy_findings = report
+    .findings()
+    .iter()
+    .filter(f => {
+      f.subject.path_text() == Some("/shared/policy.md") &&
+      f.rule.to_string() != "concept-not-indexed" &&
+      f.rule.to_string() != "concept-missing-description"
+    })
+    .collect()
+  assert_eq(policy_findings, [])
+
+  let bundle = knowledge.bundles()[0]
+  let policy_doc = bundle
+    .document(@okf.BundlePath("/shared/policy.md"))
+    .unwrap()
+  let prov_only = bundle
+    .document(@okf.BundlePath("/shared/prov-only.md"))
+    .unwrap()
+  let review_cap = bundle
+    .document(@okf.BundlePath("/capabilities/review.md"))
+    .unwrap()
+  let canon_cap = bundle
+    .document(@okf.BundlePath("/capabilities/canonical.md"))
+    .unwrap()
+  let archived_cap = bundle
+    .document(@okf.BundlePath("/capabilities/archived.md"))
+    .unwrap()
+
+  // Canonical `source_paths` overrides `x-source`; OKF provenance `sources` declares zero source paths.
+  assert_eq(@product.declared_source_paths(policy_doc), ["pkgs/rego"])
+  assert_eq(@product.declared_source_paths(prov_only), [])
+  // Trial x-* capability keys decode cleanly; canonical overrides trial x-*.
+  assert_eq(@product.doc_type(review_cap), Some(Capability))
+  assert_eq(@product.capability_availability(review_cap), Some(Available))
+  assert_eq(@product.capability_component_refs(review_cap), [
+    "/shared/policy.md",
+  ])
+  assert_eq(@product.doc_type(canon_cap), Some(Capability))
+  assert_eq(@product.capability_availability(canon_cap), Some(Proposed))
+  assert_eq(@product.capability_component_refs(canon_cap), ["/shared/policy.md"])
+  assert_true(@product.is_archived(archived_cap))
+
+  // Link graph records `capability_component` backlinks for active capabilities only.
+  let profile : &@okf.Profile = @product.ProductProfile()
+  let graph = @okf.Graph::build(knowledge, profiles=[profile])
+  let policy_key = @okf.DocKey::{
+    bundle: bundle.label(),
+    path: @okf.BundlePath("/shared/policy.md"),
+  }
+  let review_key = @okf.DocKey::{
+    bundle: bundle.label(),
+    path: @okf.BundlePath("/capabilities/review.md"),
+  }
+  let archived_key = @okf.DocKey::{
+    bundle: bundle.label(),
+    path: @okf.BundlePath("/capabilities/archived.md"),
+  }
+  assert_true(graph.backlinks(policy_key).iter().any(e => e.from == review_key))
+  assert_false(
+    graph.backlinks(policy_key).iter().any(e => e.from == archived_key),
+  )
+}
+
+///|
+test "Reserved ProductProfile keys guard availability and new fields while preserving untouched x-* keys" {
+  assert_true(@product.is_reserved_product_attribute_key("availability"))
+  assert_true(@product.is_reserved_product_attribute_key("components"))
+  assert_true(@product.is_reserved_product_attribute_key("source_paths"))
+  assert_true(@product.is_reserved_product_attribute_key("risk_policy"))
+  assert_true(@product.is_reserved_product_attribute_key("risk_classification"))
+  assert_false(@product.is_reserved_product_attribute_key("x-availability"))
+  assert_false(@product.is_reserved_product_attribute_key("x-source"))
+  let blocked = try {
+    let _ = @product.validate_custom_attribute_key("availability")
+    false
+  } catch {
+    @product.ReservedAttributeKey(_) => true
+    _ => false
+  }
+  assert_true(blocked)
+  // Patching a component preserves untouched trial x-* fields byte-for-byte.
+  let src = "---\ntype: Component\ntitle: Policy engine\nx-source: [pkgs/rego]\nx-risk-classification:\n  status: proposed\n  scheme: mission-control-impact-v1\n  category: shared\n---\n\n# Policy engine\n"
+  let patch = { ..@product.ProductDocPatch::empty(), owner: Set("platform"), }
+  let res = @product.patch_product_document(src, patch)
+  assert_true(res.changed)
+  assert_true(res.text.contains("x-source: [pkgs/rego]"))
+  assert_true(
+    res.text.contains(
+      "x-risk-classification:\n  status: proposed\n  scheme: mission-control-impact-v1\n  category: shared",
+    ),
+  )
+}
+
+///|
+test "Exact trial suite.md and shared/policy.md policy frontmatter decodes to tier 2 Proposed" {
+  let suite_md =
+    #|---
+    #|type: Product Suite
+    #|title: Mission Control Suite
+    #|description: Bring product decisions, delivery work and verification evidence together.
+    #|status: draft
+    #|lifecycle: active
+    #|products: [/mission-control/product.md, /tools/product.md]
+    #|x-risk-policy:
+    #|  status: proposed
+    #|  scheme: mission-control-impact-v1
+    #|  minimum-assurance:
+    #|    local: 1
+    #|    shared: 2
+    #|    critical: 3
+    #|repository: https://github.com/moonrockz/mission-control
+    #|---
+    #|
+    #|# Mission Control Suite
+    #|
+    #|## Charter
+    #|
+    #|### Why it exists
+    #|Trace decisions.
+    #|
+    #|### Who it serves
+    #|Teams.
+    #|
+    #|### What it does not do
+    #|Host git.
+    #|
+  let policy_md =
+    #|---
+    #|type: Component
+    #|title: Policy engine
+    #|description: Evaluate Rego policies against supplied facts.
+    #|status: draft
+    #|lifecycle: active
+    #|product: /suite.md
+    #|kind: library
+    #|repository: https://github.com/moonrockz/mission-control
+    #|x-source: [pkgs/rego]
+    #|x-risk-classification:
+    #|  status: proposed
+    #|  scheme: mission-control-impact-v1
+    #|  category: shared
+    #|  reason: Changes to policy evaluation can affect several products and workflows.
+    #|---
+    #|
+    #|# Policy engine
+    #|
+    #|## Charter
+    #|
+    #|### Why it exists
+    #|Evaluate rules.
+    #|
+    #|### Who it serves
+    #|Authors.
+    #|
+    #|### What it does not do
+    #|Collect facts.
+    #|
+  let (knowledge, report) = validate_with_product([
+    ("kb/mission-control/index.md", root_index("Mission Control")),
+    ("kb/mission-control/suite.md", suite_md),
+    ("kb/mission-control/shared/policy.md", policy_md),
+  ])
+  assert_eq(findings_of(report, Error), [])
+  let bundle = knowledge.bundles()[0]
+  let suite_doc = bundle.document(@okf.BundlePath("/suite.md")).unwrap()
+  let policy_doc = bundle
+    .document(@okf.BundlePath("/shared/policy.md"))
+    .unwrap()
+  let suite_rules = @product.parse_risk_policy_rules(
+    suite_doc,
+    authority=SuiteAuthority("/suite.md"),
+    base_selector={
+      ..@product.PolicySelector::any(),
+      suite: Some("/suite.md"),
+    },
+    id_prefix="suite",
+  )
+  assert_eq(suite_rules.length(), 3)
+  let cls = @product.parse_risk_classification(
+    policy_doc,
+    authority=ComponentAuthority("/shared/policy.md"),
+  ).unwrap()
+  assert_eq(cls.scheme.to_string(), "mission-control-impact-v1")
+  assert_eq(cls.category.to_string(), "shared")
+  assert_eq(cls.status, Proposed)
+
+  let baseline_rule : @product.PolicyRule = {
+    id: "baseline:default",
+    scheme: @product.SchemeId::default_scheme(),
+    status: Active,
+    authority: OrganizationBaseline,
+    selector: @product.PolicySelector::any(),
+    minimum: SeparateActors,
+    obligations: [],
+    requires_classification: false,
+    rationale: None,
+  }
+  let all_rules : Array[@product.PolicyRule] = [baseline_rule]
+  for r in suite_rules {
+    all_rules.push(r)
+  }
+  let eval = @product.evaluate_policy(ReadOnlyArray::from_array(all_rules), {
+    suite: Some("/suite.md"),
+    product: None,
+    component: Some("/shared/policy.md"),
+    capability: None,
+    source_paths: @product.declared_source_paths(policy_doc),
+    activity: None,
+    classifications: [cls],
+  })
+  assert_eq(eval.effective_minimum, SeparateActors)
+  assert_eq(eval.proposed_minimum, Some(IndependentReview))
+  assert_false(eval.unknown_classification)
+  assert_eq(eval.conflicts, [])
+  assert_true(
+    eval.matched_rules
+    .iter()
+    .any(r => {
+      r.status == Proposed &&
+      r.minimum == IndependentReview &&
+      r.authority == SuiteAuthority("/suite.md")
+    }),
+  )
+}
+
+///|
+test "Policy evaluation catches weakening across overlapping scopes, contradictions, and missing classification" {
+  let scheme = @product.SchemeId("impact-v1")
+  let quorum = @product.ConditionId("quorum")
+  let shared = @product.RiskCategory("shared")
+  let critical = @product.RiskCategory("critical")
+  let suite_rule : @product.PolicyRule = {
+    id: "suite:floor",
+    scheme,
+    status: Active,
+    authority: SuiteAuthority("/suite.md"),
+    selector: { ..@product.PolicySelector::any(), suite: Some("/suite.md"), },
+    minimum: IndependentReview,
+    obligations: [Require(quorum)],
+    requires_classification: true,
+    rationale: Some("Suite baseline"),
+  }
+  let weak_component_rule : @product.PolicyRule = {
+    id: "comp:weaken",
+    scheme,
+    status: Active,
+    authority: ComponentAuthority("/shared/policy.md"),
+    selector: {
+      ..@product.PolicySelector::any(),
+      component: Some("/shared/policy.md"),
+    },
+    minimum: SeparateActors,
+    obligations: [Prohibit(quorum)],
+    requires_classification: false,
+    rationale: None,
+  }
+  // Missing classification -> MissingRequired + unknown_classification = true
+  let eval_missing = @product.evaluate_policy(
+    [suite_rule, weak_component_rule],
+    {
+      suite: Some("/suite.md"),
+      product: None,
+      component: Some("/shared/policy.md"),
+      capability: None,
+      source_paths: ["pkgs/rego"],
+      activity: None,
+      classifications: [],
+    },
+  )
+  assert_eq(eval_missing.effective_minimum, IndependentReview)
+  assert_true(eval_missing.unknown_classification)
+  assert_true(eval_missing.classification is MissingRequired(..))
+  assert_true(
+    eval_missing.conflicts.iter().any(c => c is WeakeningAttempted(..)),
+  )
+  assert_true(
+    eval_missing.conflicts.iter().any(c => c is ObligationContradiction(..)),
+  )
+
+  // Contradictory active categories for same scheme -> CategoryContradiction
+  let eval_cat_conflict = @product.evaluate_policy([suite_rule], {
+    suite: Some("/suite.md"),
+    product: None,
+    component: Some("/shared/policy.md"),
+    capability: None,
+    source_paths: ["pkgs/rego"],
+    activity: None,
+    classifications: [
+      {
+        scheme,
+        category: shared,
+        status: Active,
+        reason: None,
+        authority: ProductAuthority("/p.md"),
+      },
+      {
+        scheme,
+        category: critical,
+        status: Active,
+        reason: None,
+        authority: ComponentAuthority("/shared/policy.md"),
+      },
+    ],
+  })
+  assert_false(eval_cat_conflict.unknown_classification)
+  assert_true(
+    eval_cat_conflict.conflicts.iter().any(c => c is CategoryContradiction(..)),
+  )
+}
