@@ -76,13 +76,24 @@ test "scenario Settings at the bottom keeps the selected item" {
 ///|
 test "scenario Placeholder shows the name of the item and says that it is not ready" {
   let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
-  for item in [StripItem::Agents, Process] {
+  for item in [StripItem::Agents] {
     let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(item))])
     let html = main_content(model, emit).render_to_string()
     assert_true(html.contains(">\{item.label()}<"))
     assert_true(html.contains("This view is not ready."))
     assert_false(html.contains(perspective_panel_id))
   }
+}
+
+///|
+test "scenario Process opens Automation and keeps shortcut 7" {
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(Process))])
+  let html = main_content(model, emit).render_to_string()
+  assert_true(html.contains(">Automation<"))
+  assert_true(html.contains("New rule"))
+  assert_false(html.contains("This view is not ready."))
+  assert_eq(model.strip.key(), "7")
 }
 
 ///|

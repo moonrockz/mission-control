@@ -1135,6 +1135,7 @@ fn main_content(
     !(model.main_surface is ConfigEditorSurface(_)) {
     match model.strip {
       Home => return home_view
+      Process => return automation_view(model, emit)
       Products => if model.open_project() is Some(_) { return products_view }
       _ => return strip_placeholder(model.strip)
     }

@@ -33,12 +33,26 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       body.push(status_line("Reading the runs…"))
     Some(_) => {
       body.push(notes(facts))
+      if model.automation.notice is Some(note) {
+        body.push(status_line(note))
+      }
+      for project in model.projects.unwrap_or([]) {
+        if model.automation.errors.iter().any(e => e.0 == project.id) {
+          body.push(
+            status_line(
+              "Some automation details are unavailable for " +
+              project.title.to_string() +
+              ".",
+            ),
+          )
+        }
+      }
       body.push(counters(facts))
       body.push(
         @html.div(class="mc-today-grid", [
           work_in_flight(facts, model.parked_folder, emit),
           @html.div(class="mc-today-side", [
-            action_items(facts, emit),
+            action_items(facts, model.automation, emit),
             recent(facts, model.utc_offset),
           ]),
         ]),
@@ -353,7 +367,14 @@ fn work_in_flight(
         class="mc-today-num",
         @state.age_text(run.last_commit_at, item.at),
       ),
-      @html.td(@ui.run_health_badge(run.health)),
+      @html.td([
+        @ui.run_health_badge(run.health),
+        if item.verdict is Some(activity) {
+          @html.span(class="mc-today-branch", activity.status)
+        } else {
+          @html.nothing
+        },
+      ]),
     ])
   })
   @html.section(
@@ -390,7 +411,11 @@ fn work_in_flight(
 
 ///|
 /// The text of an action item and its one control.
-fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
+fn action_item(
+  item : @state.ActionItem,
+  state : @state.AutomationState,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
   let show = (project : @app.Project, run : @app.Run) => {
     // Two runs of one change have the same name, so the label names the
     // branch when it is not the name.
@@ -424,6 +449,92 @@ fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
           "Open",
         ),
       )
+    TriggerDecision(project, run, row) => {
+      let controls = [
+        show(project, run),
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          on_click=emit(Automation(ReviewRequest(row))),
+          "Review",
+        ),
+      ]
+      let description = match row.detail {
+        Approval(a) => {
+          if state.confirmation is Some((subject, choice)) && subject == row {
+            let label = if choice is Approve(_, _) {
+              "Confirm approval"
+            } else {
+              "Confirm rejection"
+            }
+            controls.push(
+              @rui.button(size=Sm, on_click=emit(Automation(Confirm)), label),
+            )
+            controls.push(
+              @rui.button(
+                size=Sm,
+                variant=Outline,
+                on_click=emit(Automation(Cancel)),
+                "Cancel",
+              ),
+            )
+          } else if !state.writing() {
+            controls.push(
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                on_click=emit(
+                  Automation(Prepare(row, Approve(a.request, a.review))),
+                ),
+                "Approve",
+              ),
+            )
+            controls.push(
+              @rui.button(
+                variant=Outline,
+                size=Sm,
+                on_click=emit(
+                  Automation(Prepare(row, Reject(a.request, a.review))),
+                ),
+                "Reject",
+              ),
+            )
+          }
+          "Approval for " +
+          a.operation.text +
+          " · " +
+          project.title.to_string() +
+          " · " +
+          project.id.to_string() +
+          " · run " +
+          row.run.to_string() +
+          " · " +
+          row.rule.text +
+          " · " +
+          row.revision.to_string() +
+          " · request " +
+          a.request.to_string() +
+          " · worker " +
+          a.worker.to_string() +
+          " · destination " +
+          a.destination.to_string() +
+          " · expires " +
+          a.expires.to_int64().to_string() +
+          " Unix ms"
+        }
+        Action(a) => a.text
+        Activity({ status: "uncertain", .. }) =>
+          "Verify the provider receipt before retrying this action."
+        _ => row.rule.text
+      }
+      (
+        [
+          @html.span(class="mc-today-item-kind", run.name.to_string()),
+          @html.span(class="mc-today-item-text", description),
+        ],
+        @html.span(class="mc-automation-actions", controls),
+      )
+    }
     ArchiveRun(project, run) =>
       (
         [
@@ -455,7 +566,11 @@ fn action_item(item : @state.ActionItem, emit : @cmd.Emit[Msg]) -> @html.Html {
 
 ///|
 /// The panel `Action items` (spec "Action items panel").
-fn action_items(facts : TodayFacts, emit : @cmd.Emit[Msg]) -> @html.Html {
+fn action_items(
+  facts : TodayFacts,
+  state : @state.AutomationState,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
   @html.section(
     class="mc-today-panel",
     attrs=@html.Attrs::build().aria_labelledby("mc-today-actions-title"),
@@ -472,7 +587,7 @@ fn action_items(facts : TodayFacts, emit : @cmd.Emit[Msg]) -> @html.Html {
           class="mc-today-list",
           facts.action_items
           .iter()
-          .map(item => action_item(item, emit))
+          .map(item => action_item(item, state, emit))
           .collect(),
         )
       },

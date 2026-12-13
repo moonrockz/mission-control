@@ -528,7 +528,7 @@ fn Ledger::apply(
     Resolved(id, resolution) => {
       let prev = self.require_attempt(id)
       guard prev.resolution is None &&
-        prev.status is Closed(Item(_) | Role(_, AskOwner(_, _))) else {
+        prev.status is Closed(Item(_) | Role(_, AskOwner(_, _) | CutScope(_))) else {
         raise InvalidTransition
       }
       self.attempts[id] = { ..prev, resolution: Some(resolution), }

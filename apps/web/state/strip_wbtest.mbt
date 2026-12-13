@@ -40,7 +40,7 @@ test "scenario Intent opens Plan" {
 }
 
 ///|
-test "scenario Placeholder: Process keeps the project and the perspective" {
+test "scenario Automation: Process keeps the project and the perspective" {
   let view = open_view()
   view.send(ActionChosen(SelectStripItem(Process)))
   assert_eq(view.model.strip, Process)
@@ -450,7 +450,7 @@ test "scenario Open the open project again from Home or from a placeholder" {
   assert_eq(view.model.history.back_len(), back + 1)
   assert_eq(view.take_page(), [PushHash(ProjectRoute(id(1)))])
   // A placeholder has the address of the place, so the address stays.
-  view.send(ActionChosen(SelectStripItem(Process)))
+  view.send(ActionChosen(SelectStripItem(Agents)))
   let back = view.model.history.back_len()
   view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
   assert_eq(view.model.strip, Intent)

@@ -54,7 +54,7 @@ field or a dialog has the focus.
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
 | **Knowledge** | `5` | the projects | **Knowledge** of the open project |
 | **Agents** | `6` | the name of the item | a text that says the view is not ready |
-| **Process** | `7` | the name of the item | a text that says the view is not ready |
+| **Process** | `7` | the projects | [Automation](automation.md) for workflow triggers |
 
 > [!NOTE]
 > The keys changed. Before, `1` to `4` selected **Plan**, **Build**, **Review**
@@ -111,7 +111,9 @@ Today has these parts:
   applies to the folder in **Delivery**.
 - The panel **Action items**: each open pull request that is not a draft, with
   **Open**, and each active run that is **Stuck** or **Off plan**, with **Show**. **Show**
-  opens **Delivery** on the run.
+  opens **Delivery** on the run. An active run can also have open trigger
+  requests. Each request counts once. Choose **Review** to open the rule
+  and [answer a question in Automation](automation.md#answer-a-question-from-home).
 - The panel **Recent**: the 10 newest merges of the last 24 hours and the last
   commits of the runs, the newest first.
 

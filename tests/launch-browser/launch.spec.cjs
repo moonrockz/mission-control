@@ -809,6 +809,44 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await expect(show).toBeFocused();
 });
 
+test("Automation keeps a report draft through keyboard corrections and narrow layouts", async ({ page, machine }) => {
+  machine.gitRepo("reports");
+  const link = machine.link("reports");
+  await open(page, link, `#/projects/${machine.projectId("reports")}`);
+  await page.keyboard.press("7");
+  await title(page, "Automation");
+  const main = page.getByRole("main");
+  const create = main.getByRole("button", { name: "New rule" });
+  await expect(create).toBeEnabled();
+  await create.press("Enter");
+  await expect(main.getByLabel("Workflow file")).toBeFocused();
+  await main.getByLabel("Workflow file").fill(".mission-control/workflows/delivery.yaml");
+  await main.getByLabel("Workflow name").fill("delivery");
+  await main.getByLabel("Rule ID").fill("check-report");
+  await expect(main.getByLabel("Budget", { exact: true })).toHaveValue("commits");
+  await expect(main.getByLabel("Agent role")).toHaveValue("delivery-manager");
+  await main.getByLabel("Event", { exact: true }).selectOption("filesystem.changed");
+  await main.getByLabel("Approved root").fill("reports");
+  const patterns = main.getByLabel(/Include patterns/);
+  await patterns.fill("**/*.json");
+  await main.getByLabel("Action", { exact: true }).selectOption("run_check");
+  await main.getByLabel("Check name").fill("verify-report");
+  const delay = main.getByLabel("Wait for writes to settle");
+  await delay.fill("0s");
+  await main.getByRole("button", { name: "Compare changes" }).press("Enter");
+  await expect(delay).toBeFocused();
+  await expect(main.getByText(/needs a positive whole number/)).toBeVisible();
+  await delay.fill("2s");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(patterns).toHaveValue("**/*.json");
+  await expect(delay).toHaveValue("2s");
+  await expect(main.getByLabel("Check name")).toHaveValue("verify-report");
+  const canvas = main.locator(".mc-automation");
+  expect(await canvas.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBeTruthy();
+  await main.getByRole("button", { name: "Discard draft" }).press("Enter");
+  await expect(create).toBeFocused();
+});
+
 test("the page opens on Home, and Delivery lists the runs of the open project", async ({ page, machine }) => {
   const repo = machine.gitRepo("home-demo");
   // A change on the base with each task ticked is `Stuck`, so Home has an action item.
@@ -856,7 +894,8 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
     await expect(page.getByRole("region", { name })).toBeVisible();
   }
   await page.keyboard.press("7");
-  await expect(page.getByRole("main").getByText("This view is not ready.")).toBeVisible();
+  await title(page, "Automation");
+  await expect(stripItem(page, "Process")).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("1");
   await title(page, "Home / Today");
 

@@ -88,6 +88,7 @@ fn report(
   open~ : Array[@app.PullRequest] = [],
   merges~ : Array[@app.Merge] = [],
   parked~ : Array[@app.ParkedRun] = [],
+  live_runs~ : @app.LiveRunsState = Known([]),
 ) -> @app.ProjectRuns raise {
   Available(
     @app.RunsReport(
@@ -98,6 +99,7 @@ fn report(
       open_pull_requests=ReadOnlyArray::from_array(open),
       runs=ReadOnlyArray::from_array(runs),
       parked=ReadOnlyArray::from_array(parked),
+      live_runs~,
       recent_merges=ReadOnlyArray::from_array(merges),
     ),
   )
@@ -406,6 +408,7 @@ test "scenario Pull request to review, of a branch that is not fetched, and Stuc
     match item {
       ReviewPullRequest(_, pr) => "review \{pr.number}"
       ArchiveRun(_, run) => "archive \{run.name}"
+      TriggerDecision(_, _, row) => "decision " + row.rule.text
       ReplanRun(_, run) => "replan \{run.name}"
     }
   })

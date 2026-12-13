@@ -41,6 +41,68 @@ fn TestApp::record_call(
 ) -> Unit {
   let failed = msg => send(CallFailed(msg))
   match call {
+    AutomationCall(seq, operation) => {
+      let received = (reply : AutomationReply) => {
+        send(Automation(Reply(seq, reply)))
+      }
+      let failure = msg => received(Failed(msg))
+      match operation {
+        Inspect(input) =>
+          self.calls.push({
+            route: @app.wire_name("read_triggers"),
+            request: ToJson::to_json(input).stringify(),
+            success: raw => {
+              decode_or_fail(raw, v => received(Entries(v)), failure)
+            },
+            failure,
+          })
+        Simulate(input) =>
+          self.calls.push({
+            route: @app.wire_name("simulate_trigger"),
+            request: ToJson::to_json(input).stringify(),
+            success: raw => {
+              decode_or_fail(raw, v => received(Simulation(v)), failure)
+            },
+            failure,
+          })
+        ReviewFile(input) =>
+          self.calls.push({
+            route: @app.wire_name("preview_trigger_edit"),
+            request: ToJson::to_json(input).stringify(),
+            success: raw => {
+              decode_or_fail(raw, v => received(Comparison(v)), failure)
+            },
+            failure,
+          })
+        SaveFile(input) =>
+          self.calls.push({
+            route: @app.wire_name("save_trigger_edit"),
+            request: ToJson::to_json(input).stringify(),
+            success: raw => {
+              decode_or_fail(raw, v => received(Receipt(v)), failure)
+            },
+            failure,
+          })
+        ReviewAdoption(input) =>
+          self.calls.push({
+            route: @app.wire_name("preview_adoption"),
+            request: ToJson::to_json(input).stringify(),
+            success: raw => {
+              decode_or_fail(raw, v => received(Impact(v)), failure)
+            },
+            failure,
+          })
+        Control(input) =>
+          self.calls.push({
+            route: @app.wire_name("control_trigger"),
+            request: ToJson::to_json(input).stringify(),
+            success: raw => {
+              decode_or_fail(raw, v => received(Receipt(v)), failure)
+            },
+            failure,
+          })
+      }
+    }
     ReadInfo =>
       self.calls.push({
         route: @app.wire_name("app_info"),

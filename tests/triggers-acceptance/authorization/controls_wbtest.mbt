@@ -1,5 +1,7 @@
 ///|
-priv struct QuestionProvider {}
+priv struct QuestionProvider {
+  scope : Bool
+}
 
 ///|
 impl @server.TriggerProviders for QuestionProvider with fn check(_, _, _) {
@@ -40,7 +42,7 @@ impl @server.TriggerSessions for QuestionProvider with fn model(_, _, _) {
 
 ///|
 impl @server.TriggerSessions for QuestionProvider with fn enlist(
-  _,
+  self,
   _,
   request,
   _,
@@ -49,10 +51,14 @@ impl @server.TriggerSessions for QuestionProvider with fn enlist(
 ) {
   {
     session: request.id,
-    response: {
-      "verdict": "ask_owner",
-      "reason": "Budget exceeded",
-      "question": "Split the work?",
+    response: if self.scope {
+      { "verdict": "cut_scope", "reason": "Budget exceeded" }
+    } else {
+      {
+        "verdict": "ask_owner",
+        "reason": "Budget exceeded",
+        "question": "Split the work?",
+      }
     },
     writes: [],
   }
@@ -154,6 +160,17 @@ async test "a lost command reply survives restart and requires current read perm
           extent=Subtree,
         ),
       )
+      if who.kind == Person && who != owner && op is (Inspect | Respond) {
+        grants.push(
+          @auth.Grant::new(
+            @auth.GrantId::parse("reviewer-" + op.name()),
+            actor=who,
+            entitlement=key,
+            resource=root,
+            extent=Subtree,
+          ),
+        )
+      }
       if op is (RunCheck | EnlistAgent | CreateActionItem) {
         grants.push(
           @auth.Grant::new(
@@ -990,7 +1007,7 @@ async test "a lost command reply survives restart and requires current read perm
     now=() => now,
     access=manager,
     decision=manager,
-    providers=QuestionProvider::{ },
+    providers=QuestionProvider::{ scope: false, },
   )
   questions.bind(project, budget, workflow, 1L, Confirmed([ask]))
   let ticket = questions.handoff(
@@ -1040,4 +1057,58 @@ async test "a lost command reply survives restart and requires current read perm
   }
   @expect.expect(entry.answer).to_equal(Some(text))
   @expect.expect(entry.request).to_equal(question.request)
+  let scope = @server.TriggerExecution(
+    dir=folder,
+    workspace_roots=() => [],
+    now=() => now,
+    access=manager,
+    decision=manager,
+    providers=QuestionProvider::{ scope: true, },
+  )
+  let scope_id = scope.handoff(
+      project,
+      {
+        observed: now,
+        occurrence: @execution.Reference("scope-crossing"),
+        inputs: [check],
+        event: Active,
+        cause: Independent,
+      },
+      [
+        {
+          run: budget,
+          rule: ask.id,
+          revision: ask.revision,
+          source: check,
+          conditions: Match,
+        },
+      ],
+    )[0]
+  ignore(scope.reserve_next(project))
+  ignore(scope.dispatch(project, scope_id))
+  guard manager.open().read_triggers(inbox_query)
+    is [{ detail: Action(item), .. }] &&
+    item.request.to_string() == scope_id.text else {
+    fail("scope decision missing")
+  }
+  let reviewer = { ..owner, subject: @auth.Subject::parse("reviewer"), }
+  let other = { ..manager, owner: actor(reviewer, rights), }
+  let resolve = {
+    ..reply,
+    mutation: @app.RevisionId("e".repeat(64)),
+    control: Respond(item.request, text),
+  }
+  @expect.expect(other.open().read_triggers(inbox_query).is_empty()).to_equal(
+    true,
+  )
+  try other.open().control_trigger(resolve) catch {
+    @server.TriggerExecutionError::ControlRefused => ()
+    e => raise e
+  } noraise {
+    _ => fail("non-owner resolved scope")
+  }
+  ignore(manager.open().control_trigger(resolve))
+  @expect.expect(manager.open().read_triggers(inbox_query).is_empty()).to_equal(
+    true,
+  )
 }

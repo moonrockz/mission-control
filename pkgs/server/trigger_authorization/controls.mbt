@@ -66,7 +66,8 @@ pub fn Context::can_respond(
   self : Context,
   attempt : @execution.Attempt,
 ) -> Bool {
-  if attempt.status is Closed(Role(_, AskOwner(_, _))) && !self.is_owner() {
+  if attempt.status is Closed(Role(_, AskOwner(_, _) | CutScope(_))) &&
+    !self.is_owner() {
     return false
   }
   try {

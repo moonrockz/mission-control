@@ -214,6 +214,16 @@ impl @moonspec.World for World with fn configure(self, setup) {
         .to_equal(crossing().inputs)
         s.expect(f.calls).to_equal(4)
       })
+      @expect.expect(history[0].attention()).to_equal(None)
+      @expect.expect(history[1].attention()).to_equal(
+        Some(ActionItem("Review the scope of this run.")),
+      )
+      f
+      .service()
+      .resolve(project(), history[1].request.id, token("scope-reviewed"))
+      @expect.expect(f.service().history(project())[1].attention()).to_equal(
+        None,
+      )
       f.service().resolve(project(), history[2].request.id, token("answer"))
       @expect.expect(f.service().history(project())[2].attention()).to_equal(
         None,

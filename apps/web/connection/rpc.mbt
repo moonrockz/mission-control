@@ -116,6 +116,55 @@ pub fn start_server_call(
           send(@state.KnowledgeFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    AutomationCall(seq, operation) => {
+      let received = (reply : @state.AutomationReply) => {
+        send(@state.Automation(Reply(seq, reply)))
+      }
+      match operation {
+        Inspect(input) =>
+          client.invoke_with_callbacks(
+            @app.read_triggers,
+            input,
+            reply => received(Entries(reply)),
+            error => received(Failed(failure_text(error))),
+          )
+        Simulate(input) =>
+          client.invoke_with_callbacks(
+            @app.simulate_trigger,
+            input,
+            reply => received(Simulation(reply)),
+            error => received(Failed(failure_text(error))),
+          )
+        ReviewFile(input) =>
+          client.invoke_with_callbacks(
+            @app.preview_trigger_edit,
+            input,
+            reply => received(Comparison(reply)),
+            error => received(Failed(failure_text(error))),
+          )
+        SaveFile(input) =>
+          client.invoke_with_callbacks(
+            @app.save_trigger_edit,
+            input,
+            reply => received(Receipt(reply)),
+            error => received(Failed(failure_text(error))),
+          )
+        ReviewAdoption(input) =>
+          client.invoke_with_callbacks(
+            @app.preview_adoption,
+            input,
+            reply => received(Impact(reply)),
+            error => received(Failed(failure_text(error))),
+          )
+        Control(input) =>
+          client.invoke_with_callbacks(
+            @app.control_trigger,
+            input,
+            reply => received(Receipt(reply)),
+            error => received(Failed(failure_text(error))),
+          )
+      }
+    }
     ReadWorkspaceProducts(ws_ref) =>
       client.invoke_with_callbacks(
         @app.list_products,

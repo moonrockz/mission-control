@@ -18,7 +18,7 @@ pub(all) enum StripItem {
   Knowledge
   /// The agents. The view is not ready, and the item does not open the drawer.
   Agents
-  /// The process. The view is not ready.
+  /// Workflow automation and the visual rule editor.
   Process
 }
 

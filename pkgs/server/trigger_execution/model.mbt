@@ -343,6 +343,8 @@ pub fn Attempt::attention(self : Attempt) -> Attention? {
     (Pending, _) => Some(ApprovalRequired)
     (Uncertain, _) => Some(CheckReceipt)
     (Closed(Role(_, AskOwner(_, question))), _) => Some(Answer(question))
+    (Closed(Role(_, CutScope(_))), _) =>
+      Some(ActionItem("Review the scope of this run."))
     (Closed(Item(_)), CreateActionItem(template)) => Some(ActionItem(template))
     _ => None
   }

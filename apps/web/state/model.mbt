@@ -651,6 +651,7 @@ pub struct Model {
   dictionary_display : @app.DictionaryDisplayConfig
   /// Per-workspace `list_products` replies for the `Products` strip view.
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
+  automation : AutomationState
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
   products_selection : ProductsSelection
   /// Active detail tab (`Overview` or `Graph`) for a selected product, suite, or standalone component.
@@ -876,6 +877,7 @@ pub fn Model::Model(
     panel_docks: @app.PanelDockConfig::default(),
     dictionary_display: @app.DictionaryDisplayConfig::default(),
     products: [],
+    automation: AutomationState::initial(),
     products_selection: LandscapeGraph,
     product_detail_tab: Overview,
     products_authoring: ProductsAuthoringState::initial(),
@@ -945,6 +947,9 @@ pub fn Model::route(self : Model) -> Route {
 fn Model::strip_for_place(self : Model) -> StripItem {
   if self.strip is Products {
     return Products
+  }
+  if self.strip is Process {
+    return Process
   }
   match self.strip.perspective(self.delivery_view) {
     Some(_) => self.strip
@@ -1754,6 +1759,7 @@ pub fn hash_of_project(project : @app.ProjectId?) -> String {
 ///|
 /// What happens to a view.
 pub(all) enum Msg {
+  Automation(AutomationMsg)
   ConnectionChanged(ConnectionState)
   /// The view cannot try to connect. The text is for the user.
   ConnectionFailed(String)
@@ -2441,6 +2447,7 @@ pub(all) enum Msg {
 /// A call of the server.
 #derive(Eq, Debug)
 pub(all) enum ServerCall {
+  AutomationCall(Int32, AutomationOperation)
   ReadInfo
   ReadProjects
   ReadProfiles
@@ -5100,10 +5107,11 @@ pub fn step(
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
   let (next, text_effects) = next.ensure_open_document_text()
+  let (next, automation_effects) = next.sync_automation(model, msg)
   let (next, rule_plan_effects) = next.sync_rule_plan_after_step()
   let effects = [
     ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..review_effects,
-    ..rule_plan_effects,
+    ..rule_plan_effects, ..automation_effects,
   ]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
@@ -5159,6 +5167,7 @@ fn step_alone(
   now~ : @app.UnixMillis? = None,
 ) -> (Model, Array[Effect]) {
   match msg {
+    Automation(action) => model.automation_step(action)
     ConnectionChanged(Connected) => {
       let (base, close_effects) = match model.dialog {
         ReconnectDialog(_) => model.close_dialog()

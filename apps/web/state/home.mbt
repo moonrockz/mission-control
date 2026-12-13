@@ -204,6 +204,7 @@ pub fn grouped(count : Int32) -> String {
 /// A run of a project on Home, with the time of the reply that gave it.
 #derive(Eq, Debug)
 pub struct HomeRun {
+  verdict : @app.TriggerActivity?
   project : @app.Project
   run : @app.Run
   /// The time of the reply. The idle time of the run is counted to it.
@@ -226,6 +227,7 @@ pub(all) enum ActionItem {
   ArchiveRun(@app.Project, @app.Run)
   /// A run with more requirements or commits after delivery than its budget.
   ReplanRun(@app.Project, @app.Run)
+  TriggerDecision(@app.Project, @app.Run, @app.TriggerEntry)
 }
 
 ///|
@@ -348,7 +350,12 @@ pub fn Model::today(self : Model) -> TodayFacts {
       Unavailable(reason) => unavailable.push((project, reason))
       Available(report) => {
         for run in report.runs {
-          runs.push({ project, run, at: reply.at, })
+          runs.push({
+            project,
+            run,
+            at: reply.at,
+            verdict: self.automation.latest(project.id, run),
+          })
         }
         for item in report.parked {
           parked.push({ project, parked: item, at: reply.at, })
@@ -394,6 +401,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
       action_items.push(ReplanRun(item.project, item.run))
     }
   }
+  self.automation.append_inbox(runs, action_items)
   let recent : Array[RecentEvent] = [..merges]
   for item in runs {
     recent.push(Committed(item.project, item.run))
