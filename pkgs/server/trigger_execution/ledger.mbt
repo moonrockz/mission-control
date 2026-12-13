@@ -17,12 +17,16 @@ pub(all) enum Event {
   Received(Observation, ReadOnlyArray[Recipient])
   Evaluated(Reference, @app.UnixMillis)
   Assessed(Evidence)
+  Saving(SaveIntent)
+  Saved(@app.RevisionId)
+  Commanded(Receipt, ControlEffect)
   GrantChanged(GrantChange)
   ConsentChanged(ConsentRecord)
   Decided(Reference, Decision)
   Lost(Reference)
   Finished(Reference, Outcome, ReadOnlyArray[Write])
   RetrySafe(Reference, Reference)
+  Responded(Reference, Reference, @app.TriggerAnswer)
   Resolved(Reference, Reference)
 }
 
@@ -40,17 +44,25 @@ pub(all) enum Decision {
 ///|
 /// Indexes are private and rebuilt by replay. No caller can mutate a prior view.
 pub struct Ledger {
+  priv answers : Map[Reference, @app.TriggerAnswer]
+  priv saves : Map[@app.RevisionId, (SaveIntent, Bool)]
+  priv receipts : Map[@app.RevisionId, Receipt]
   priv grants : Map[@app.RevisionId, Grant?]
-  priv evidence_log : Array[Evidence]
+  priv audit_log : Array[AuditStep]
   priv grant_log : Array[GrantChange]
   priv consents : Map[Reference, ConsentRecord]
-  priv consent_log : Array[ConsentRecord]
   priv runs : Map[@app.LiveRunId, Snapshot]
   priv starts : Map[@app.LiveRunId, (Reference, ReadOnlyArray[Rule])]
   priv stops : Map[Scope, Bool]
   priv keys : Map[(@app.LiveRunId, Reference, Reference, Reference), Reference]
   priv work : Map[Reference, Request]
   priv attempts : Map[Reference, Attempt]
+}
+
+///|
+/// Return each bound run once in original journal order.
+pub fn Ledger::snapshots(self : Ledger) -> ReadOnlyArray[Snapshot] {
+  ReadOnlyArray::from_array(self.runs.values().collect())
 }
 
 ///|
@@ -75,6 +87,23 @@ pub fn Ledger::attempt(self : Ledger, id : Reference) -> Attempt? {
 /// Check the stable workflow and rule scope across all runs and revisions.
 pub fn Ledger::paused(self : Ledger, scope : Scope) -> Bool {
   self.stops.get(scope) == Some(true)
+}
+
+///|
+/// Include durable handoffs even before reservation. A request for an
+/// older binding is already obsolete and cannot be affected again.
+pub fn Ledger::awaiting_reservation(
+  self : Ledger,
+  run : @app.LiveRunId,
+  id : Reference,
+) -> ReadOnlyArray[Reference] {
+  ReadOnlyArray::from_array(
+    self.work
+    .values()
+    .filter(r => r.run == run && r.rule.id == id && self.relevant(r))
+    .map(r => r.id)
+    .collect(),
+  )
 }
 
 ///|
@@ -434,6 +463,27 @@ fn Ledger::apply(
       self.work.remove(id)
     }
     Assessed(record) => self.apply_evidence(record, sequence)
+    Saving(intent) => {
+      guard !self.receipts.contains(intent.key) &&
+        !self.saves.contains(intent.key) else {
+        raise InvalidTransition
+      }
+      self.saves[intent.key] = (intent, false)
+    }
+    Saved(key) => {
+      guard self.saves.get(key) is Some((intent, false)) else {
+        raise InvalidTransition
+      }
+      self.saves[key] = (intent, true)
+    }
+    Commanded(receipt, effect) => {
+      guard !self.receipts.contains(receipt.key) &&
+        !self.saves.contains(receipt.key) else {
+        raise InvalidTransition
+      }
+      self.apply(effect.event(), sequence)
+      self.receipts[receipt.key] = receipt
+    }
     GrantChanged(change) => self.change_grant(change)
     ConsentChanged(record) => self.record_consent(record, sequence)
     Decided(id, decision) => {
@@ -471,6 +521,10 @@ fn Ledger::apply(
       self.consents.remove(id)
       self.attempts[id] = { ..prev, status, decision: None, }
     }
+    Responded(id, resolution, answer) => {
+      self.apply(Resolved(id, resolution), sequence)
+      self.answers[id] = answer
+    }
     Resolved(id, resolution) => {
       let prev = self.require_attempt(id)
       guard prev.resolution is None &&
@@ -486,11 +540,13 @@ fn Ledger::apply(
 /// Rebuild all indexes from the ordered project stream. Reject invalid transitions.
 pub fn replay(events : ArrayView[Event]) -> Ledger raise ExecutionError {
   let view : Ledger = {
+    answers: Map([]),
+    saves: Map([]),
+    receipts: Map([]),
     grants: Map([]),
-    evidence_log: [],
+    audit_log: [],
     grant_log: [],
     consents: Map([]),
-    consent_log: [],
     runs: Map([]),
     starts: Map([]),
     stops: Map([]),

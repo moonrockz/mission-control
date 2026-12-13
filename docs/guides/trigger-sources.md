@@ -72,7 +72,10 @@ deadline. A new review gets its own deadline. After a gap with no proof
 of continuity, the timer starts at the next confirmed sample.
 
 For a recurring schedule, give a local time in `HH:MM`, a list of weekdays
-and a zone. The host always supports `UTC`. Other names need a zone provider.
+and a zone. Choose `UTC` or a supported IANA name such as `America/Chicago`,
+`Europe/London` or `Asia/Kathmandu`. Use the exact spelling. The server uses
+the bundled zone rules. Changing the computer's local clock zone leaves
+your schedule unchanged.
 An unsupported name prevents binding. The server skips a missing local time
 and uses the earlier instant when a clock repeats an hour.
 

@@ -137,6 +137,99 @@ fn options_of(
           format,
         ],
       )
+    Trigger(List) | Approval(List) | Action(List) =>
+      (
+        "[PROJECT]",
+        [("--run RUN_ID", "Select a single live run"), instance, format],
+      )
+    Trigger(Save) =>
+      (
+        "[PROJECT]",
+        [
+          ("--draft JSON", "Use the exact draft from the preview"),
+          ("--review HEX", "Confirm the reviewed file change"),
+          ("--issued MS", "Use the issue time from the preview"),
+          ("--mutation HEX", "Identify this save and any retry"),
+          instance,
+          format,
+        ],
+      )
+    Trigger(Preview) =>
+      (
+        "[KEY] [PROJECT]",
+        [
+          ("--draft JSON", "Review a file edit without a run or key"),
+          ("--run RUN_ID", "Select one live run"),
+          ("--revision SHA256", "Use the saved rule revision"),
+          instance,
+          format,
+        ],
+      )
+    Trigger(Evaluate) =>
+      (
+        "KEY [PROJECT]",
+        [
+          ("--run RUN_ID", "Select a live run"),
+          ("--revision SHA256", "Use the pinned revision"),
+          ("--dry-run", "Explain the match without scheduling work"),
+          ("--sample JSON", "Use a sample with --dry-run"),
+          instance,
+          format,
+        ],
+      )
+    Trigger(History) =>
+      (
+        "[PROJECT]",
+        [
+          ("--run RUN_ID", "Filter by run"),
+          ("--rule KEY", "Filter by qualified trigger key"),
+          instance,
+          format,
+        ],
+      )
+    Trigger(Show) =>
+      (
+        "KEY [PROJECT]",
+        [("--run RUN_ID", "Select a single live run"), instance, format],
+      )
+    Action(Show) =>
+      (
+        "REQUEST [PROJECT]",
+        [("--run RUN_ID", "Select a single live run"), instance, format],
+      )
+    Trigger(Adopt | Pause | Resume | Grant | Revoke)
+    | Approval(Approve | Reject)
+    | Action(Respond) => {
+      let flags = [
+        ("--run RUN_ID", "Select the reviewed run"),
+        (
+          "--revision SHA256", "Use the reviewed rule revision including sha256:",
+        ),
+        (
+          "--mutation HEX", "Use a unique 64-digit lowercase hexadecimal ID. Reuse it only for a retry.",
+        ),
+      ]
+      match command {
+        Trigger(Adopt) => {
+          flags.push(("--review HEX", "Confirm the adoption preview"))
+          flags.push(("--issued MS", "Use the issue time from the preview"))
+        }
+        Trigger(Grant) =>
+          flags.push(("--expires MS", "Set expiry in Unix milliseconds"))
+        Trigger(Revoke) =>
+          flags.push(("--grant HEX", "Revoke this grant reference"))
+        Action(Respond) => {
+          flags.push(("--request REQUEST", "Select the pending item"))
+          flags.push(("--answer TEXT", "Answer this item once"))
+        }
+        Approval(_) => {
+          flags.push(("--request REQUEST", "Select the pending approval"))
+          flags.push(("--review HEX", "Confirm the reviewed payload"))
+        }
+        _ => ()
+      }
+      ("KEY [PROJECT]", [..flags, instance, format])
+    }
     Run(List) => ("[PROJECT]", [instance, format])
     Run(Start) =>
       (

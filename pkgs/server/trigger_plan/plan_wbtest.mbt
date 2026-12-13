@@ -33,6 +33,14 @@ test "one file sample reaches both rules for a modification and skips adds" {
   )
   @expect.expect(plan.subscriptions.length()).to_equal(1)
   let sub = plan.subscriptions[0]
+  let returned = Plan(sub.project, sub.run, None, [
+      { ..c, generation: 3L, },
+      { ..b, generation: 3L, },
+      { ..a, generation: 3L, },
+    ]).subscriptions[0]
+  @expect.expect(returned.generation).to_equal(3L)
+  @expect.expect(returned.bound_at).to_equal(sub.bound_at)
+  @expect.expect(returned.key == sub.key).to_equal(false)
   guard sub.source is Files(filter) else { fail("expected file subscription") }
   @expect.expect(filter.root).to_equal(External("reports"))
   let start = @sources.Snapshot(filter, { "a.md": "original" })
@@ -61,18 +69,19 @@ test "missing branch and unknown zone leave unaffected sources operational" {
   let delivery = target("health", "event: run.health_changed, to: OffPlan")
   let clock = "event: time.schedule, time: '09:30', weekdays: [monday], zone: "
   let recurring = target("utc", clock + "UTC")
-  let unknown = target("regional", clock + "America/Chicago")
+  let regional = target("regional", clock + "America/Chicago")
+  let unknown = target("unknown", clock + "No/Such")
   let plan = Plan(
     @app.ProjectId("urn:mc:proj:docs"),
     @app.LiveRunId("notes"),
     None,
-    [initial, changed, delivery, recurring, unknown],
+    [initial, changed, delivery, recurring, regional, unknown],
   )
   @expect.expect(plan.unavailable.map(pair => pair.0)).to_equal([
     delivery.recipient,
     unknown.recipient,
   ])
-  @expect.expect(plan.subscriptions.length()).to_equal(3)
+  @expect.expect(plan.subscriptions.length()).to_equal(4)
   @expect.expect(@sources.Checkpoint(plan.subscriptions[0]).next_sequence()).to_equal(
     Some(1L),
   )

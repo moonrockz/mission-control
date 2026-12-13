@@ -33,7 +33,7 @@ priv struct Handlers {
   /// Handles an authenticated `/api/tools/*` JSON request with its bounded body.
   tool : async (Request, @core.ToolCallerSurface, Bytes) -> Reply
   /// Does a command. The name is the name in the contract.
-  call : async (String, Json) -> Json
+  call : async (String, String, Json) -> Json
 }
 
 ///|
@@ -249,7 +249,7 @@ async fn HubServer::bind(
     views,
     commands,
     greeting=surface => (get_handlers().greeting)(surface),
-    call=(name, request) => (get_handlers().call)(name, request),
+    call=(id, name, request) => (get_handlers().call)(id, name, request),
   )
   let number = match port {
     Some(port) => port.to_int()
@@ -350,7 +350,7 @@ fn hub_service(
   views : Views,
   commands : Array[String],
   greeting~ : (@app.Surface) -> (String, Json)?,
-  call~ : async (String, Json) -> Json,
+  call~ : async (String, String, Json) -> Json,
 ) -> @signalr_server.HubService raise {
   let names : Map[@signalr.MethodName, String] = Map([])
   let mut contract = @signalr.HubContract::new(
@@ -379,7 +379,7 @@ fn hub_service(
     disconnected=(connection, _) => {
       views.connections.remove(connection.connection_id().to_string())
     },
-    invoke=(_, invocation) => {
+    invoke=(connection, invocation) => {
       // The contract checked the name and the number of arguments.
       let command = names.get(invocation.target).unwrap()
       let request = invocation.arguments[0]
@@ -390,7 +390,11 @@ fn hub_service(
       }
       // There is no wait between the call and the end of this function, so a reply
       // is not older than an event that a view got before it.
-      let reply = call(command, request.to_json()) catch {
+      let reply = call(
+        connection.connection_id().to_string(),
+        command,
+        request.to_json(),
+      ) catch {
         Refusal(text) | AgentOwnedByOtherInstance(message=text, ..) =>
           raise @signalr.HubError(text)
         BadRequest(text) =>

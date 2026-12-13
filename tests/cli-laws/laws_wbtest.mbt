@@ -1357,8 +1357,82 @@ fn RecordCase::delivery_run_audit(self : RecordCase) -> @output.Record {
 }
 
 ///|
+fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
+  let request = @app.ActionItemId("trigger-1-0") catch { _ => panic() }
+  let digest = @app.RevisionId("a".repeat(64)) catch { _ => panic() }
+  let key = @app.TriggerKey("flow/budget") catch { _ => panic() }
+  let detail : @app.TriggerDetail = match self.pick(1, 6) {
+    5 =>
+      Adoption({
+        previous: "unbound",
+        definition: self.text(3),
+        obsolete: [request],
+        in_flight: [],
+        permitted: self.pick(2, 2) == 0,
+        issued: self.time(4),
+        review: digest,
+      })
+    4 =>
+      Evaluation({
+        matches: true,
+        conditions: "unknown",
+        operation: key,
+        policy: "automatic",
+        rights: [key],
+        missing: [],
+        paused: false,
+        request: if self.pick(3, 2) == 0 {
+          None
+        } else {
+          Some(request)
+        },
+      })
+    0 =>
+      Definition({
+        overview: None,
+        workflow: @app.WireWorkflowName("flow") catch {
+          _ => panic()
+        },
+        paused: self.pick(2, 2) == 0,
+        definition: self.text_opt(3),
+      })
+    1 =>
+      Activity({
+        audit: None,
+        request,
+        at: self.time(2),
+        status: "passed",
+        reason: self.text_opt(4),
+        answer: None,
+      })
+    2 =>
+      Approval({
+        request,
+        review: digest,
+        worker: digest,
+        destination: digest,
+        expires: self.time(3),
+        operation: key,
+      })
+    _ =>
+      Action({ request, question: self.pick(2, 2) == 0, text: self.text(3), })
+  }
+  TriggerEntry({
+    project: self.project_id(30),
+    run: @app.LiveRunId("lr-trigger") catch {
+      _ => panic()
+    },
+    rule: key,
+    revision: @app.WorkflowDigest("sha256:" + digest.to_string()) catch {
+      _ => panic()
+    },
+    detail,
+  })
+}
+
+///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 43) {
+  match self.pick(0, 46) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1763,6 +1837,46 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       ToolResult({
         tool: "app_info",
         result: Json::object({ "ok": Json::boolean(true) }),
+      })
+    44 =>
+      TriggerEdit({
+        draft: {
+          workspace: {
+            project: self.project_id(30),
+            workspace: self.workspace_id(1),
+          },
+          workflow: @app.WireWorkflowName("build") catch {
+            _ => panic()
+          },
+          file: ".mission-control/workflows/build.yaml",
+          policy_root: self.pick(3, 2) == 0,
+          create: self.pick(2, 2) == 0,
+          definition: self.text(3),
+        },
+        rule: @app.TriggerKey("build/lint") catch {
+          _ => panic()
+        },
+        previous: self.text(5),
+        effective: self.text(6),
+        revision: @app.WorkflowDigest("sha256:" + "a".repeat(64)) catch {
+          _ => panic()
+        },
+        line: 2,
+        removed: self.text(7),
+        inserted: self.text(8),
+        permitted: self.pick(4, 2) == 0,
+        issued: self.time(3),
+        review: @app.RevisionId("a".repeat(64)) catch {
+          _ => panic()
+        },
+      })
+    42 => self.trigger_record()
+    43 =>
+      TriggerReceipt({
+        reference: @app.RevisionId("b".repeat(64)) catch {
+          _ => panic()
+        },
+        at: self.time(1),
       })
     _ =>
       Error({

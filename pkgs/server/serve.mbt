@@ -106,6 +106,8 @@ pub async fn[X] serve(
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
   extensions~ : ServerExtensions = ServerExtensions(),
   worker_starter? : Starter,
   mcp_starter? : Starter,
@@ -135,7 +137,14 @@ pub async fn[X] serve(
     tool_tokens: ToolTokens::empty(),
     test_provider_runner: None,
   }
-  serve_with(options, runtime, ready, trigger_sources~)
+  serve_with(
+    options,
+    runtime,
+    ready,
+    trigger_sources~,
+    trigger_host?,
+    trigger_session?,
+  )
 }
 
 ///|
@@ -175,11 +184,20 @@ async fn serve_with(
   machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
 ) -> Unit raise ServeError {
   // After a cancellation, `handle_cancellation` gives `None`, so this function
   // returns, and the caller can end the process.
   (@async.handle_cancellation(() => {
-    serve_instance(options, machine, ready, trigger_sources)
+    serve_instance(
+      options,
+      machine,
+      ready,
+      trigger_sources,
+      trigger_host?,
+      trigger_session?,
+    )
   })
   |> ignore) catch {
     AlreadyRunning => raise AlreadyRunning
@@ -195,12 +213,19 @@ async fn serve_instance(
   machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
   trigger_sources : TriggerSourcePorts,
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
 ) -> Unit {
   let folder = options.folder
   make_private_folder(folder.path())
   let lock = take_lock(folder, machine.lock_limit)
   defer lock.close()
-  let (site, hub) = open_server(options, machine) catch {
+  let (site, hub) = open_server(
+    options,
+    machine,
+    trigger_host?,
+    trigger_session?,
+  ) catch {
     error => raise record_failure(folder, machine, error)
   }
   defer @async.protect_from_cancel(() => remove_record(folder, machine.log))
@@ -298,6 +323,8 @@ async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File 
 async fn open_server(
   options : ServeOptions,
   machine : ServerRuntime,
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
 ) -> (Site, HubServer) {
   let folder = options.folder
   remove_left_files(folder, machine.log)
@@ -465,6 +492,7 @@ async fn open_server(
     options.version,
     projects,
     states=machine.states,
+    trigger_session?,
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,
@@ -485,6 +513,13 @@ async fn open_server(
     now=machine.now,
     diagnostic_now=Some(machine.now),
   )
+  let triggers = match trigger_host {
+    None => None
+    Some(host) => {
+      guard trigger_session is None else { raise ControlRefused }
+      Some(TriggerRuntime(app, host))
+    }
+  }
   app.agents.after_proposal_staged_hook.val = machine.after_proposal_staged_hook
   app.agents.after_proposal_rename_hook.val = machine.after_proposal_rename_hook
   app.agents.tool_tokens.val = machine.tool_tokens
@@ -508,6 +543,7 @@ async fn open_server(
       bound_address.val = port.address().to_string()
       let made = Site::{
         app,
+        triggers,
         login: Login(
           folder.name(),
           port~,
@@ -594,7 +630,16 @@ async fn run_until_stop(
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
     let observer = group.spawn(no_wait=true, () => {
-      site.app.observe_triggers(trigger_sources)
+      site.app.observe_triggers(trigger_sources, runtime?=site.triggers)
+    })
+    // A slow provider cannot interrupt the observer's elapsed-time samples.
+    // A single worker also keeps recovery separate from in-flight calls.
+    let trigger_worker = group.spawn(no_wait=true, () => {
+      guard site.triggers is Some(runtime) else { return }
+      while !@async.is_being_cancelled() {
+        runtime.wake.wait()
+        runtime.pump()
+      }
     })
     let worker_pool : WorkerPool? = match worker_starter {
       Some(starter) => {
@@ -619,6 +664,11 @@ async fn run_until_stop(
     })
     site.stop.wait()
     observer.cancel()
+    trigger_worker.cancel()
+    trigger_worker.wait() catch {
+      @async.WaitedTaskAlreadyCancelled => ()
+      err => failure.val = Some(err)
+    }
     observer.wait() catch {
       @async.WaitedTaskAlreadyCancelled => ()
       err => failure.val = Some(err)

@@ -13,6 +13,7 @@ pub(all) enum Source {
 /// The binding supplies all candidate rules and a pure selector for their
 /// event arguments. Conditions on other facts belong to the execution layer.
 pub struct Subscription {
+  generation : Int64
   project : @app.ProjectId
   run : @app.LiveRunId
   source : Source
@@ -31,6 +32,7 @@ pub fn Subscription::Subscription(
   source : Source,
   recipients : ReadOnlyArray[Recipient],
   bound_at : @app.UnixMillis,
+  generation~ : Int64 = 1L,
   select~ : (Recipient, Event) -> Bool = (_, _) => true,
 ) -> Subscription raise SourceError {
   guard !recipients.is_empty() else { raise MissingIdentity }
@@ -53,8 +55,16 @@ pub fn Subscription::Subscription(
       source_key(source),
     ),
   ).stringify()
-  let key = @runs.sha256_hex(@utf8.encode(identity))
+  // Two adoptions can share a timestamp. A returning revision starts a
+  // separate checkpoint even if the previous group remains subscribed.
+  let scoped = if generation == 1L {
+    identity
+  } else {
+    ToJson::to_json((generation, identity)).stringify()
+  }
+  let key = @runs.sha256_hex(@utf8.encode(scoped))
   {
+    generation,
     project,
     run,
     source,
@@ -364,4 +374,14 @@ pub fn Subscription::bound_evidence(
       ContinuousSince(self.bound_at)
     _ => proof
   }
+}
+
+///|
+/// A queued file occurrence belongs to the same physical root as its baseline.
+/// An absent location cannot establish that binding after recovery.
+pub fn Checkpoint::matches_file_root(
+  self : Checkpoint,
+  location : String,
+) -> Bool {
+  self.cursor is Files(Some(state)) && state.baseline.location == Some(location)
 }

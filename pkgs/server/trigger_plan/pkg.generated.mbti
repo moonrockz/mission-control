@@ -2,6 +2,7 @@
 package "moonrockz/mission-control-server/trigger_plan"
 
 import {
+  "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/trigger_execution",
   "moonrockz/mission-control-server/trigger_sources",
@@ -9,6 +10,7 @@ import {
 }
 
 // Values
+pub fn preview(@workflows.Trigger, @trigger_sources.Event, Facts) -> MatchPreview raise @trigger_sources.SourceError
 
 // Errors
 
@@ -22,6 +24,12 @@ pub(all) struct Facts {
 }
 pub fn Facts::conditions(Self, @workflows.Trigger) -> @trigger_execution.Conditions
 pub fn Facts::evaluate(Self, @workflows.TriggerCondition) -> @trigger_execution.Conditions
+
+#derive(Eq, @debug.Debug)
+pub struct MatchPreview {
+  source : Bool
+  conditions : @trigger_execution.Conditions
+}
 
 pub struct Plan {
   subscriptions : ReadOnlyArray[@trigger_sources.Subscription]

@@ -432,6 +432,7 @@ pub fn Request::parse(
     Run(Advance) => parse_run_advance(args)
     Run(RecordStep) => parse_run_record_step(args)
     Run(Show) => parse_run_show(args)
+    Trigger(_) | Approval(_) | Action(_) => parse_automation(command, args)
     Run(Audit) => parse_run_audit(args)
     Product(List) => parse_product_list(args)
     Product(Create) => parse_product_create(args)

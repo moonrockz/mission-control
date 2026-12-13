@@ -132,6 +132,24 @@ pub fn AgentTargetSpec::not_equal(Self, Self) -> Bool
 pub fn AgentTargetSpec::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AutomationOperation {
+  Draft(@app.TriggerDraft)
+  Save(@app.TriggerSave)
+  Read(@app.LiveRunId?, @app.TriggerQuery)
+  Preview(@app.LiveRunId, @app.TriggerKey, @app.WorkflowDigest, @app.TriggerSample?)
+  Adoption(@app.LiveRunId, @app.TriggerKey, @app.WorkflowDigest)
+  Evaluate(@app.LiveRunId, @app.TriggerKey, @app.WorkflowDigest)
+  Write(@app.LiveRunId, @app.TriggerKey, @app.WorkflowDigest, @app.RevisionId, @app.TriggerControl)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AutomationRequest {
+  project : String?
+  instance : InstanceRequest
+  operation : AutomationOperation
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BrowserOption {
   OpenBrowser
   NoBrowser
@@ -550,6 +568,7 @@ pub(all) enum Request {
   RunAdvance(RunAdvanceRequest)
   RunRecordStep(RunRecordStepRequest)
   RunShow(RunShowRequest)
+  Automation(AutomationRequest)
   RunAudit(RunAuditRequest)
   ProductList(ProductListRequest)
   ProductCreate(ProductCreateRequest)

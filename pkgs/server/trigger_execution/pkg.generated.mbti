@@ -68,6 +68,11 @@ pub(all) enum Attention {
   ActionItem(String)
 }
 
+pub(all) enum AuditStep {
+  Consent(ConsentRecord)
+  Assessment(Evidence)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Authorization {
   Automatic
@@ -107,6 +112,16 @@ pub(all) struct ConsentRecord {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ControlEffect {
+  Adopt(@app.LiveRunId, ReadOnlyArray[Rule], Reference, @app.UnixMillis)
+  Grant(GrantChange)
+  Answer(ConsentRecord)
+  Reply(Reference, Reference, @app.TriggerAnswer)
+  Control(Scope, Bool, Reference)
+}
+pub fn ControlEffect::from_event(Event) -> Self raise ExecutionError
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Decision {
   Allow(Reference)
   Wait(Reference)
@@ -125,12 +140,16 @@ pub(all) enum Event {
   Received(Observation, ReadOnlyArray[Recipient])
   Evaluated(Reference, @app.UnixMillis)
   Assessed(Evidence)
+  Saving(SaveIntent)
+  Saved(@app.RevisionId)
+  Commanded(Receipt, ControlEffect)
   GrantChanged(GrantChange)
   ConsentChanged(ConsentRecord)
   Decided(Reference, Decision)
   Lost(Reference)
   Finished(Reference, Outcome, ReadOnlyArray[Write])
   RetrySafe(Reference, Reference)
+  Responded(Reference, Reference, @app.TriggerAnswer)
   Resolved(Reference, Reference)
 }
 
@@ -175,7 +194,10 @@ pub struct Ledger {
 }
 pub fn Ledger::active_grant(Self, @app.RevisionId, @app.UnixMillis) -> Grant?
 pub fn Ledger::adoption(Self, Preview, ReadOnlyArray[Rule], Bool) -> Adoption raise ExecutionError
+pub fn Ledger::answer(Self, Reference) -> @app.TriggerAnswer?
 pub fn Ledger::attempt(Self, Reference) -> Attempt?
+pub fn Ledger::audit_steps(Self) -> ReadOnlyArray[AuditStep]
+pub fn Ledger::awaiting_reservation(Self, @app.LiveRunId, Reference) -> ReadOnlyArray[Reference]
 pub fn Ledger::awaiting_writer(Self, Request) -> Bool
 pub fn Ledger::bind(Self, @app.LiveRunId, Reference, Int64, StartSnapshot) -> Event? raise ExecutionError
 pub fn Ledger::consent(Self, Reference) -> ConsentRecord?
@@ -189,7 +211,10 @@ pub fn Ledger::history(Self) -> ReadOnlyArray[Attempt]
 pub fn Ledger::lookup(Self, Recipient, Reference) -> Reference?
 pub fn Ledger::next(Self) -> Request?
 pub fn Ledger::paused(Self, Scope) -> Bool
+pub fn Ledger::receipt(Self, @app.RevisionId) -> Receipt?
 pub fn Ledger::relevant(Self, Request) -> Bool
+pub fn Ledger::save_intent(Self, @app.RevisionId) -> (SaveIntent, Bool)?
+pub fn Ledger::snapshots(Self) -> ReadOnlyArray[Snapshot]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Life {
@@ -239,6 +264,18 @@ pub(all) enum Policy {
 pub(all) struct Preview {
   before : Snapshot
   after : ReadOnlyArray[Rule]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Receipt {
+  key : @app.RevisionId
+  payload : @app.RevisionId
+  actor : @app.RevisionId
+  policy : @app.RevisionId
+  run : @app.LiveRunId
+  rule : @app.TriggerKey
+  revision : @app.WorkflowDigest
+  result : @app.TriggerReceipt
 }
 
 #derive(Eq, @debug.Debug)
@@ -297,6 +334,17 @@ pub struct Rule {
   canonical : String?
 }
 pub fn Rule::Rule(id~ : Reference, revision~ : Reference, source~ : Reference, action~ : Action, cooldown_ms~ : Int64, policy~ : Policy, canonical? : String) -> Self raise ExecutionError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SaveIntent {
+  key : @app.RevisionId
+  payload : @app.RevisionId
+  actor : @app.RevisionId
+  policy : @app.RevisionId
+  target : @app.RevisionId
+  after : @app.RevisionId
+  receipt : @app.TriggerReceipt
+}
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct Scope {

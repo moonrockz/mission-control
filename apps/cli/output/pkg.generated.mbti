@@ -495,6 +495,9 @@ pub(all) enum Record {
   DeliveryParkedRun(DeliveryParkedRunRecord)
   DeliveryLiveRun(DeliveryLiveRunRecord)
   DeliveryRunAudit(DeliveryRunAuditRecord)
+  TriggerEdit(@app.TriggerDiff)
+  TriggerEntry(@app.TriggerEntry)
+  TriggerReceipt(@app.TriggerReceipt)
   Product(ProductRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
@@ -548,6 +551,9 @@ pub(all) enum RecordType {
   DeliveryParkedRunType
   DeliveryLiveRunType
   DeliveryRunAuditType
+  TriggerEditType
+  TriggerEntryType
+  TriggerReceiptType
   ProductType
   ProductMutationType
   ProductTrashType

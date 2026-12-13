@@ -495,7 +495,7 @@ match. An unknown fact cannot satisfy a condition.
 | `pr.checks_changed` | Optional `result` selects `pending`, `passed`, `failed`, `cancelled` or `skipped` |
 | `filesystem.changed` | A `root` name and relative `patterns`. Optional `exclude`, `debounce` and `changes`. The default includes `added`, `modified`, `deleted` and `renamed`. |
 | `time.elapsed` | A `duration` and one continuous `condition`, such as `{stage: work}` |
-| `time.schedule` | Local `time` such as `"09:30"`, `weekdays` such as `[monday, friday]` and a `zone` such as `America/Chicago` supported by the host |
+| `time.schedule` | Local `time` such as `"09:30"`, `weekdays` such as `[monday, friday]` and a supported IANA `zone` such as `America/Chicago` or `UTC` |
 
 Use one test per condition. Choose `stage`, `step`, `health`, `check-result`
 or an `artifact` with a `kind` and a [status](#read-the-statuses).

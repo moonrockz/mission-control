@@ -312,6 +312,7 @@ pub(all) enum Request {
   /// `run show`.
   RunShow(RunShowRequest)
   /// `run audit`.
+  Automation(AutomationRequest)
   RunAudit(RunAuditRequest)
   /// `product list`. No project is the project of the current folder.
   ProductList(ProductListRequest)
@@ -403,6 +404,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     RunAdvance(r) => r.instance.format
     RunRecordStep(r) => r.instance.format
     RunShow(r) => r.instance.format
+    Automation(r) => r.instance.format
     RunAudit(r) => r.instance.format
     ProductList(r) => r.instance.format
     ProductCreate(r) => r.instance.format

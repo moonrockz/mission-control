@@ -162,6 +162,32 @@ async fn TriggerExecution::invoke(
 }
 
 ///|
+/// The worker polls even while authority is unavailable. Preserve the first
+/// interruption and every change of evidence, without appending the same
+/// interruption on each poll. A consent change begins a new interval.
+fn record_host_decision(
+  view : @execution.Ledger,
+  event : @execution.Event?,
+) -> @execution.Event? {
+  guard event is Some(Assessed(current)) && current.outcome == Indeterminate else {
+    return event
+  }
+  for step in view.audit_steps().rev_iter() {
+    match step {
+      Consent(c) if c.review.request == current.request => break
+      Assessment(previous) if previous.request == current.request => {
+        if { ..previous, at: current.at, } == current {
+          return None
+        }
+        break
+      }
+      _ => ()
+    }
+  }
+  event
+}
+
+///|
 /// Start only on a fresh allow. Returning None means no work started.
 /// An unavailable decision leaves queued work intact for a later recheck.
 pub async fn TriggerExecution::dispatch(
@@ -171,7 +197,7 @@ pub async fn TriggerExecution::dispatch(
 ) -> @execution.Attempt? {
   let snapshot = self.transact(project, _ => None)
   guard snapshot.view.attempt(id) is Some(queued) else { return None }
-  let tx = self.live_transaction(project, queued.request.run, (view, _) => {
+  let tx = self.live_transaction(project, queued.request.run, (view, pinned) => {
     guard view.attempt(id) is Some(a) &&
       a.status is (Reserved | Pending) &&
       !view.awaiting_writer(a.request) &&
@@ -181,7 +207,13 @@ pub async fn TriggerExecution::dispatch(
     if !view.relevant(a.request) {
       return Some(Decided(id, Obsolete))
     }
-    match self.decision.conditions(project, a.request) {
+    let conditions = match (self.hosted, pinned) {
+      (Some(host), Some(run)) =>
+        host.current_conditions(project, a.request, run.summary)
+      (Some(_), None) => @execution.Conditions::Unknown
+      (None, _) => self.decision.conditions(project, a.request)
+    }
+    match conditions {
       Cleared => return Some(Decided(id, Obsolete))
       Unknown => return None
       Match => ()
@@ -191,13 +223,17 @@ pub async fn TriggerExecution::dispatch(
       guard access.worker(project, a.request, now) is Some(host) &&
         host.context.project == project &&
         host.context.now == now else {
-        return Some(@trigger_auth.unavailable(a.request, view.consent(id), now))
+        return record_host_decision(
+          view,
+          Some(@trigger_auth.unavailable(a.request, view.consent(id), now)),
+        )
       }
-      return host.event(a.request, view.consent(id), ledger=view) catch {
+      let event = host.event(a.request, view.consent(id), ledger=view) catch {
         @trigger_auth.Refusal::UnavailableAuthority =>
           Some(@trigger_auth.unavailable(a.request, view.consent(id), now))
         _ => Some(Decided(id, Deny(@execution.Reference("authority/stale"))))
       }
+      return record_host_decision(view, event)
     }
     if view.consent(id) is Some(_) {
       return None

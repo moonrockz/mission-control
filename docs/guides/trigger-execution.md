@@ -9,8 +9,8 @@ If a server stops while opening an issue, check the recorded outcome before you
 try again. The issue might already exist.
 
 This guide explains the records that the trigger service keeps for a run.
-Production dispatch stays off until the authorization service is connected.
-The examples describe the service with a permitted provider.
+The examples assume the operator has [configured a trigger host](trigger-authorization.md)
+and registered a permitted provider. The standalone command supplies neither.
 
 ## Find out what happened
 

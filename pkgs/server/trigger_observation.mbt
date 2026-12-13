@@ -67,9 +67,10 @@ pub fn TriggerExecution::authorized_sources(
   host : &TriggerObservationHost,
   zones~ : ReadOnlyArray[@trigger_sources.Zone] = [],
 ) -> TriggerSourcePorts {
-  TriggerSourcePorts(
+  let ports = TriggerSourcePorts(
     bindings=() => {
       let bindings = []
+      let active = Map([])
       for watch in host.watches() {
         let project = watch.project
         let run = watch.run
@@ -77,7 +78,25 @@ pub fn TriggerExecution::authorized_sources(
           continue
         }
         let live = self.sync_live_run(project, run) catch { _ => continue }
-        for subscription in live.plan(zones~).subscriptions {
+        let plan = live.plan(zones~)
+        for (r, _) in plan.unavailable {
+          guard live.targets
+            .iter()
+            .find_first(t => t.active && t.recipient == r)
+            is Some(target) else {
+            continue
+          }
+          let key = (project, run, r.rule, r.revision, target.generation)
+          active[key] = true
+          self.observations[key] = {
+            state: Interrupted,
+            checked: None,
+            due: None,
+            reported: (self.locks.now)(),
+            elapsed: false,
+          }
+        }
+        for subscription in plan.subscriptions {
           let folder = match subscription.source {
             Files(filter) => Some(filter.root)
             _ => None
@@ -86,6 +105,9 @@ pub fn TriggerExecution::authorized_sources(
             subscription,
             worktree: watch.worktree,
             fresh: host.fresh(subscription),
+          }
+          for r in subscription.recipients {
+            active[(project, run, r.rule, r.revision, subscription.generation)] = true
           }
           if self.may_observe(
               host,
@@ -96,8 +118,14 @@ pub fn TriggerExecution::authorized_sources(
             ) {
             bindings.push(binding)
           } else {
+            self.note_progress(binding, Interrupted(None, 0L), None)
             host.report(binding, Reconcile)
           }
+        }
+      }
+      for key in self.observations.keys().collect() {
+        if !active.contains(key) {
+          self.observations.remove(key)
         }
       }
       ReadOnlyArray::from_array(bindings)
@@ -159,6 +187,17 @@ pub fn TriggerExecution::authorized_sources(
       }
       host.continuity(binding, condition)
     },
-    report=(binding, result) => host.report(binding, result),
+    report=(binding, result) => {
+      if !(result is Current(_)) {
+        self.note_progress(binding, result, None)
+      }
+      host.report(binding, result)
+    },
   )
+  {
+    ..ports,
+    completed: (binding, at, due) => {
+      self.note_progress(binding, Current(Some(at)), due)
+    },
+  }
 }

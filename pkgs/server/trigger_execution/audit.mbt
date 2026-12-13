@@ -28,8 +28,30 @@ pub(all) struct Evidence {
 }
 
 ///|
+/// A single replay index preserves the journal's order even with a fixed clock.
+pub(all) enum AuditStep {
+  Consent(ConsentRecord)
+  Assessment(Evidence)
+}
+
+///|
+pub fn Ledger::audit_steps(self : Ledger) -> ReadOnlyArray[AuditStep] {
+  ReadOnlyArray::from_array(self.audit_log.copy())
+}
+
+///|
 pub fn Ledger::evidence(self : Ledger) -> ReadOnlyArray[Evidence] {
-  ReadOnlyArray::from_array(self.evidence_log.copy())
+  ReadOnlyArray::from_array(
+    self.audit_log
+    .iter()
+    .filter_map(step => {
+      match step {
+        Assessment(record) => Some(record)
+        Consent(_) => None
+      }
+    })
+    .collect(),
+  )
 }
 
 ///|
@@ -73,7 +95,7 @@ fn Ledger::apply_evidence(
       self.apply_decision(id, Allow(record.reason), sequence)
     }
   }
-  self.evidence_log.push(record)
+  self.audit_log.push(Assessment(record))
 }
 
 ///|

@@ -21,10 +21,12 @@ pub(all) enum TriggerCoverage {
 ///|
 /// The host owns bindings, access decisions, continuity evidence and admission.
 pub struct TriggerSourcePorts {
+  priv recheck : async (TriggerBinding) -> Bool
   priv bindings : async () -> ReadOnlyArray[TriggerBinding]
   priv accept : async (@trigger_sources.Handoff) -> Bool
   priv permit : async (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?
   priv evidence : async (TriggerBinding) -> @trigger_sources.Evidence
+  priv completed : (TriggerBinding, @app.UnixMillis, @app.UnixMillis?) -> Unit
   priv report : (TriggerBinding, TriggerCoverage) -> Unit
 }
 
@@ -41,7 +43,15 @@ pub fn TriggerSourcePorts::TriggerSourcePorts(
   evidence~ : async (TriggerBinding) -> @trigger_sources.Evidence = _ => Unknown,
   report~ : (TriggerBinding, TriggerCoverage) -> Unit = (_, _) => (),
 ) -> TriggerSourcePorts {
-  { bindings, accept, permit, evidence, report, }
+  {
+    recheck: _ => true,
+    bindings,
+    accept,
+    permit,
+    evidence,
+    report,
+    completed: (_, _, _) => (),
+  }
 }
 
 ///|
@@ -211,7 +221,18 @@ async fn TriggerObserver::one(
         self.active[sub.key] = true
         observed = true
       }
-      if !@async.with_timeout(5000, () => (self.ports.accept)(handoff)) {
+      if !@async.with_timeout(5000, () => {
+          guard (self.ports.recheck)(binding) else { return false }
+          if sub.source is Files(_) {
+            let root = permitted_trigger_root(binding, self.ports, self.state) catch {
+              _ => return false
+            }
+            guard checkpoint.matches_file_root(trigger_root_digest(root)) else {
+              return false
+            }
+          }
+          (self.ports.accept)(handoff)
+        }) {
         return AwaitingReceipt
       }
       checkpoint = checkpoint.ack(handoff)
@@ -221,6 +242,9 @@ async fn TriggerObserver::one(
       break
     }
     let sample = @async.with_timeout(15000, () => {
+      guard (self.ports.recheck)(binding) else {
+        return @trigger_sources.Sample::Unavailable
+      }
       self.read_sample(binding, checkpoint, polls, now)
     }) catch {
       ScanError::_ as err => {
@@ -233,6 +257,7 @@ async fn TriggerObserver::one(
     if sample is Records([]) &&
       checkpoint.last_success is Some(_) &&
       checkpoint.failures == 0 {
+      (self.ports.completed)(binding, now, None)
       return Current(Some(now))
     }
     checkpoint = checkpoint.advance(sub, sample, now, gap~)
@@ -245,6 +270,9 @@ async fn TriggerObserver::one(
   }
   if checkpoint.failures > 0 {
     return Interrupted(checkpoint.last_success, checkpoint.retry_at_ms)
+  }
+  if checkpoint.last_success is Some(at) {
+    (self.ports.completed)(binding, at, checkpoint.next_due(sub))
   }
   Current(checkpoint.last_success)
 }
@@ -284,7 +312,15 @@ pub async fn TriggerObserver::poll(
 }
 
 ///|
-async fn App::observe_triggers(self : App, ports : TriggerSourcePorts) -> Unit {
+async fn App::observe_triggers(
+  self : App,
+  fallback : TriggerSourcePorts,
+  runtime? : TriggerRuntime,
+) -> Unit {
+  let ports = match runtime {
+    Some(r) => r.ports()
+    None => fallback
+  }
   let state = @core.FolderPath(self.folder.path(), self.folder.platform())
   let observer = TriggerObserver(
     ports,
@@ -297,6 +333,9 @@ async fn App::observe_triggers(self : App, ports : TriggerSourcePorts) -> Unit {
   while !@async.is_being_cancelled() {
     observer.poll((self.now)()) catch {
       _ => ()
+    }
+    if runtime is Some(r) {
+      r.wake.signal()
     }
     ignore(
       @async.with_timeout_opt(2000, () => self.live_runs.source_wake.wait()),

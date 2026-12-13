@@ -66,9 +66,15 @@ pub struct Context {
 pub fn Context::Context(authority~ : @authorization.Authority, owner~ : @authorization.Principal, owner_access~ : @authorization.Verification[@authorization.Access], caller~ : @authorization.Verification[@authorization.Access], tenant~ : @authorization.Tenant, project~ : @app.ProjectId, now~ : @app.UnixMillis) -> Self
 pub fn Context::answer(Self, Approval, Answer) -> Approval raise Refusal
 pub fn Context::assess(Self, @trigger_execution.Request, Limits, inputs~ : @app.RevisionId, expires~ : @app.UnixMillis, exception? : Preauthorization, approval? : Approval) -> Assessment
+pub fn Context::authorize_pause(Self, @trigger_execution.Reference, Bool) -> Unit raise Refusal
 pub fn Context::can_read_notice(Self, @trigger_execution.Request) -> Bool
+pub fn Context::can_respond(Self, @trigger_execution.Attempt) -> Bool
+pub fn Context::control_receipt(Self, @app.TriggerMutation) -> @trigger_execution.Receipt raise Refusal
 pub fn Context::decide(Self, Operation, Target) -> @authorization.Decision raise @authorization.NameError
+pub fn Context::editor(Self, @trigger_execution.Reference) -> Editor raise Refusal
 pub fn Context::issue(Self, @authorization.GrantId, Scope, @app.UnixMillis) -> Preauthorization raise Refusal
+pub fn Context::permissions(Self, @app.LiveRunId, @trigger_execution.Reference) -> @app.TriggerPermissions
+pub fn Context::review_adoption(Self, @app.TriggerSelection, ReadOnlyArray[String]) -> (@app.RevisionId, Bool) raise Refusal
 pub fn Context::revoke(Self, @trigger_execution.Grant) -> @trigger_execution.Event raise Refusal
 
 pub(all) struct Dispatch {
@@ -80,6 +86,7 @@ pub(all) struct Dispatch {
 pub fn Dispatch::answer(Self, Context, @trigger_execution.Request, @trigger_execution.ConsentRecord, @app.RevisionId, Answer) -> @trigger_execution.Event raise Refusal
 pub fn Dispatch::event(Self, @trigger_execution.Request, @trigger_execution.ConsentRecord?, ledger? : @trigger_execution.Ledger) -> @trigger_execution.Event? raise Refusal
 pub fn Dispatch::grant(Self, Context, @trigger_execution.Snapshot, @trigger_execution.Rule, @app.RevisionId, @app.UnixMillis) -> @trigger_execution.Grant raise Refusal
+pub fn Dispatch::preview(Self, @trigger_execution.Ledger, @trigger_execution.Snapshot, @trigger_execution.Rule) -> PolicyPreview raise Refusal
 
 pub enum Disposition {
   Automatic
@@ -90,6 +97,14 @@ pub enum Disposition {
   Denied(Refusal)
   Indeterminate
 }
+
+pub struct Editor {
+  actor : @app.RevisionId
+  policy : @app.RevisionId
+  permitted : Bool
+  // private fields
+}
+pub fn Editor::key(Self, @app.RevisionId) -> @app.RevisionId raise Refusal
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Limits {
@@ -121,6 +136,14 @@ pub(all) enum Operation {
 }
 pub fn Operation::name(Self) -> String
 
+#derive(Eq, @debug.Debug)
+pub struct PolicyPreview {
+  operation : Operation
+  required : ReadOnlyArray[Operation]
+  disposition : PreviewDisposition
+  missing : ReadOnlyArray[Operation]
+}
+
 #derive(Eq)
 pub struct Preauthorization {
   id : @app.RevisionId
@@ -128,6 +151,17 @@ pub struct Preauthorization {
   owner : @authorization.Principal
   issued : @app.UnixMillis
   expires : @app.UnixMillis
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PreviewDisposition {
+  Automatic
+  Notify
+  Preauthorized
+  ApprovalRequired
+  Prohibited
+  Denied
+  Unavailable
 }
 
 #derive(Eq)

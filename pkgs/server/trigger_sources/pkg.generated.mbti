@@ -61,6 +61,8 @@ pub fn Checkpoint::advance(Self, Subscription, Sample, @app.UnixMillis, gap? : B
 pub fn Checkpoint::confirm_deadline(Self, Evidence, @app.UnixMillis, gap~ : Bool) -> Self raise SourceError
 pub fn Checkpoint::deadline_current(Self, Evidence, gap~ : Bool) -> Bool
 pub fn Checkpoint::encode(Self) -> String
+pub fn Checkpoint::matches_file_root(Self, String) -> Bool
+pub fn Checkpoint::next_due(Self, Subscription) -> @app.UnixMillis?
 pub fn Checkpoint::next_sequence(Self) -> Int64?
 pub fn Checkpoint::pending(Self) -> Handoff?
 pub fn Checkpoint::restore(Subscription, String) -> Self raise SourceError
@@ -173,6 +175,7 @@ pub struct Schedule {
 }
 pub fn Schedule::Schedule(Int32, Int32, ReadOnlyArray[Int32], String, zones? : ReadOnlyArray[Zone]) -> Self raise SourceError
 pub fn Schedule::latest(Self, @app.UnixMillis, @app.UnixMillis) -> Due? raise SourceError
+pub fn Schedule::next(Self, @app.UnixMillis) -> @app.UnixMillis? raise SourceError
 
 #derive(Eq, @debug.Debug)
 pub struct Snapshot {
@@ -190,6 +193,7 @@ pub(all) enum Source {
 }
 
 pub struct Subscription {
+  generation : Int64
   project : @app.ProjectId
   run : @app.LiveRunId
   source : Source
@@ -198,7 +202,7 @@ pub struct Subscription {
   bound_at : @app.UnixMillis
   // private fields
 }
-pub fn Subscription::Subscription(@app.ProjectId, @app.LiveRunId, Source, ReadOnlyArray[Recipient], @app.UnixMillis, select? : (Recipient, Event) -> Bool) -> Self raise SourceError
+pub fn Subscription::Subscription(@app.ProjectId, @app.LiveRunId, Source, ReadOnlyArray[Recipient], @app.UnixMillis, generation? : Int64, select? : (Recipient, Event) -> Bool) -> Self raise SourceError
 pub fn Subscription::bound_evidence(Self, Evidence) -> Evidence
 
 #derive(Eq, @debug.Debug)
@@ -212,6 +216,7 @@ pub struct Zone {
   // private fields
 }
 pub fn Zone::Zone(String, (Int64) -> ReadOnlyArray[Int64]) -> Self raise SourceError
+pub fn Zone::named(String) -> Self raise SourceError
 pub fn Zone::utc() -> Self
 
 // Type aliases

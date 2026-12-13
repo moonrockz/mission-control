@@ -115,6 +115,10 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
         e => usage_failure(command, e)
       }
     RunShow(r) => run_show(host, r) catch { e => usage_failure(command, e) }
+    Automation(r) =>
+      automation(host, r) catch {
+        e => usage_failure(command, e)
+      }
     RunAudit(r) => run_audit(host, r) catch { e => usage_failure(command, e) }
     ProductList(r) =>
       product_list(host, r) catch {

@@ -204,6 +204,7 @@ pub fn Plan::Plan(
       group.channel.source(branch, zones),
       members.map(m => m.recipient),
       group.since,
+      generation=members[0].generation,
       select=(recipient, event) => {
         members.iter().any(m => m.matches(recipient, event))
       },

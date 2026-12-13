@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 70)
+  assert_eq(@app.tool_registry.length(), 77)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -13,7 +13,7 @@ test "tool_registry has exact 1:1 order and name parity with server_commands" {
 }
 
 ///|
-test "tool_registry matches all 70 rows of the approved REG-1 classification table" {
+test "tool_registry matches the REG-1 classifications and internal trigger operations" {
   let expected : Array[
     (String, @app.ToolEffect, @app.ToolScope, @app.ToolExposure, String),
   ] = [
@@ -36,6 +36,37 @@ test "tool_registry matches all 70 rows of the approved REG-1 classification tab
     ("record_run_step", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
     ("show_live_run", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
     ("list_run_audit", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    ("read_triggers", ReadOnly, ProjectScoped, InternalRpcOnly, "triggers"),
+    (
+      "preview_trigger_edit",
+      ReadOnly,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "triggers",
+    ),
+    (
+      "save_trigger_edit",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "triggers",
+    ),
+    ("preview_adoption", ReadOnly, ProjectScoped, InternalRpcOnly, "triggers"),
+    ("simulate_trigger", ReadOnly, ProjectScoped, InternalRpcOnly, "triggers"),
+    (
+      "evaluate_trigger",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "triggers",
+    ),
+    (
+      "control_trigger",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "triggers",
+    ),
     ("list_products", ReadOnly, WorkspaceScoped, HostedAndExternal, "products"),
     (
       "preview_product_draft",

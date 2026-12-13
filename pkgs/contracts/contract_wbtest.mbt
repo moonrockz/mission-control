@@ -176,9 +176,9 @@ test "the help lists each noun and each command without a noun" {
     }
   }
   assert_eq(listed, [
-    "kb", "config", "project", "workspace", "run", "product", "workflow", "intent",
-    "dictionary", "agent", "tool", "web", "token", "desktop", "status", "stop", "serve",
-    "mcp", "doctor", "help", "version",
+    "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
+    "product", "workflow", "intent", "dictionary", "agent", "tool", "web", "token",
+    "desktop", "status", "stop", "serve", "mcp", "doctor", "help", "version",
   ])
 }
 
@@ -329,6 +329,9 @@ test "nouns list their commands in help order" {
     Noun::Project,
     Noun::Workspace,
     Noun::Run,
+    Noun::Trigger,
+    Noun::Approval,
+    Noun::Action,
     Noun::Product,
     Noun::Workflow,
     Noun::Intent,
@@ -523,8 +526,8 @@ test "the help nouns and single commands include run" {
   }
   for
     word in [
-      "kb", "config", "project", "workspace", "run", "product", "web", "desktop",
-      "status", "stop", "serve", "doctor", "help", "version",
+      "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
+      "product", "web", "desktop", "status", "stop", "serve", "doctor", "help", "version",
     ] {
     assert_true(words.contains(word), msg=word)
   }

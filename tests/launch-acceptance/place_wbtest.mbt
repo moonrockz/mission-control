@@ -79,6 +79,7 @@ priv struct Place {
   /// What the commands did, for the report of a failure.
   transcript : Array[String]
   runs : Array[Run]
+  mut budget : BudgetSession?
   mut started : Started?
   /// The text of `server.json`, which has the secret of one server.
   mut record : String
@@ -127,6 +128,7 @@ async fn with_place(
   @async.with_task_group(async fn(group) {
     let place = {
       programs,
+      budget: None,
       root,
       group,
       variables: {

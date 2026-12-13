@@ -269,6 +269,10 @@ fn decode_write(j : Json) -> Write raise ExecutionError {
 pub fn encode(event : Event) -> Json {
   match event {
     Assessed(record) => { "Assessed": encode_evidence(record) }
+    Saving(intent) => { "Saving": ToJson::to_json(intent) }
+    Saved(key) => { "Saved": key.to_json() }
+    Commanded(receipt, effect) =>
+      { "Commanded": [ToJson::to_json(receipt), encode(effect.event())] }
     GrantChanged(change) => { "GrantChanged": encode_grant(change) }
     ConsentChanged(record) => { "ConsentChanged": encode_consent(record) }
     Bound(run, w, v, rules) =>
@@ -341,6 +345,8 @@ pub fn encode(event : Event) -> Json {
         ],
       }
     RetrySafe(id, e) => { "RetrySafe": [id.json(), e.json()] }
+    Responded(id, e, answer) =>
+      { "Responded": [id.json(), e.json(), ToJson::to_json(answer)] }
     Resolved(id, e) => { "Resolved": [id.json(), e.json()] }
   }
 }
@@ -393,6 +399,14 @@ pub fn decode(j : Json) -> Event raise ExecutionError {
       )
     ("Evaluated", [id, at]) => Evaluated(reference(id), read(at))
     ("Assessed", record) => Assessed(decode_evidence(record))
+    ("Saving", intent) => Saving(read(intent))
+    ("Saved", key) => Saved(read(key))
+    ("Commanded", [receipt, value]) => {
+      guard value is Object(fields) && !fields.contains("Commanded") else {
+        raise MalformedRecord
+      }
+      Commanded(read(receipt), ControlEffect::from_event(decode(value)))
+    }
     ("GrantChanged", change) => GrantChanged(decode_grant(change))
     ("ConsentChanged", record) => ConsentChanged(decode_consent(record))
     ("Decided", [id, d]) => Decided(reference(id), decode_decision(d))
@@ -404,6 +418,8 @@ pub fn decode(j : Json) -> Event raise ExecutionError {
         decode_list(writes, decode_write),
       )
     ("RetrySafe", [id, e]) => RetrySafe(reference(id), reference(e))
+    ("Responded", [id, e, answer]) =>
+      Responded(reference(id), reference(e), read(answer))
     ("Resolved", [id, e]) => Resolved(reference(id), reference(e))
     _ => raise MalformedRecord
   }

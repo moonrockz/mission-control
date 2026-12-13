@@ -100,6 +100,32 @@ async fn TriggerScan::walk(
 }
 
 ///|
+async fn permitted_trigger_root(
+  binding : TriggerBinding,
+  ports : TriggerSourcePorts,
+  state : @core.FolderPath,
+) -> @core.FolderPath {
+  guard binding.subscription.source is Files(filter) &&
+    (ports.permit)(binding, filter.root) is Some(root) &&
+    (filter.root is External(_) || root.same_folder(binding.worktree)) &&
+    !root.contains(state) &&
+    !state.contains(root) &&
+    !root.names().iter().any(@trigger_sources.reserved) &&
+    @fs.kind(root.to_string(), follow_symlink=false) is Directory &&
+    real_path(root).same_folder(root) &&
+    (ports.permit)(binding, filter.root) is Some(current) &&
+    current.same_folder(root) else {
+    raise ScanError::Refused
+  }
+  root
+}
+
+///|
+fn trigger_root_digest(root : @core.FolderPath) -> String {
+  @runs.sha256_hex(@utf8.encode(root.to_string()))
+}
+
+///|
 /// Resolve the current grant on every pass. The approved root must be its
 /// own physical path. A root containing the live state is never observable.
 pub async fn scan_trigger_files(
@@ -109,18 +135,10 @@ pub async fn scan_trigger_files(
   max_entries~ : Int32 = 4096,
 ) -> @trigger_sources.Snapshot raise ScanError {
   @async.with_timeout(5000, error=ScanError::Incomplete, () => {
-    guard binding.subscription.source is Files(filter) &&
-      (ports.permit)(binding, filter.root) is Some(root) else {
+    guard binding.subscription.source is Files(filter) else {
       raise ScanError::Refused
     }
-    if filter.root is Worktree && !root.same_folder(binding.worktree) {
-      raise ScanError::Refused
-    }
-    guard !root.contains(state) &&
-      !state.contains(root) &&
-      !root.names().iter().any(@trigger_sources.reserved) else {
-      raise ScanError::Refused
-    }
+    let root = permitted_trigger_root(binding, ports, state)
     let scan : TriggerScan = {
       binding,
       ports,
@@ -130,9 +148,6 @@ pub async fn scan_trigger_files(
       remaining: max_entries,
       bytes: 16777216L,
     }
-    guard @fs.kind(root.to_string(), follow_symlink=false) is Directory else {
-      raise ScanError::Refused
-    }
     scan.check(root)
     let dir = @fs.opendir(root.to_string())
     defer dir.close()
@@ -141,7 +156,7 @@ pub async fn scan_trigger_files(
     @trigger_sources.Snapshot(
       filter,
       scan.files,
-      location=@runs.sha256_hex(@utf8.encode(root.to_string())),
+      location=trigger_root_digest(root),
     )
   }) catch {
     ScanError::_ as err => raise err

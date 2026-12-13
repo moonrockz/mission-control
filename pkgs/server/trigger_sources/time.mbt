@@ -50,10 +50,10 @@ pub fn Schedule::Schedule(
   let selected = if zone == "UTC" {
     Zone::utc()
   } else {
-    guard zones.iter().filter(z => z.name == zone).next() is Some(provider) else {
-      raise UnsupportedZone(zone)
+    match zones.iter().find_first(z => z.name == zone) {
+      Some(provider) => provider
+      None => Zone::named(zone)
     }
-    provider
   }
   { zone: selected, minute: hour * 60 + minute, weekdays, }
 }
@@ -90,17 +90,7 @@ pub fn Schedule::latest(
       continue
     }
     let wall = day * 86400000L + self.minute.to_int64() * 60000L
-    let times = (self.zone.resolve)(wall)
-    guard times.length() > 0 else { continue }
-    let mut instant = times[0]
-    for candidate in times {
-      guard candidate >= wall - 86400000L && candidate <= wall + 86400000L else {
-        raise InvalidSchedule
-      }
-      if candidate < instant {
-        instant = candidate
-      }
-    }
+    guard self.first_instant(wall) is Some(instant) else { continue }
     if instant > first && instant <= last {
       skipped += 1
       if instant > latest {
@@ -112,12 +102,17 @@ pub fn Schedule::latest(
   if skipped < 0 {
     return None
   }
-  let time = @app.UnixMillis(slot) catch { _ => raise InvalidSchedule }
-  Some({
-    at_ms: latest,
-    wall: @runs.unix_millis_to_iso8601(time)[:16].to_owned(),
-    skipped,
-  })
+  // The first UTC day can overlap the previous civil day in western zones.
+  let label = if slot < 0L {
+    let time = @app.UnixMillis(slot + 86400000L) catch {
+      _ => raise InvalidSchedule
+    }
+    "1969-12-31" + time.iso8601()[10:16].to_owned()
+  } else {
+    let time = @app.UnixMillis(slot) catch { _ => raise InvalidSchedule }
+    time.iso8601()[:16].to_owned()
+  }
+  Some({ at_ms: latest, wall: label, skipped, })
 }
 
 ///|

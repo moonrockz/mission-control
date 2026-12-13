@@ -9,9 +9,9 @@ A report appears in a folder. You want a worker to run a check, but you want
 to review each issue it opens. Give the worker only the rights it needs for
 each step.
 
-This guide describes the server adapter for host developers. Production
-dispatch stays off until the shared authorization package is available and
-the host provides verified identities.
+If you embed the server, pass a `TriggerHost` to `@server.serve` or
+`@shell.run` with the `trigger_host` argument. The standalone command
+supplies no host. Without one the server starts no trigger actions.
 
 ## Configure the host
 
@@ -29,6 +29,28 @@ For the report, grant observation on the run, trigger and folder. The host
 also needs to permit the physical folder. To send the file to an agent,
 check disclosure on that folder separately. Permission to observe covers
 the change alone.
+
+## Connect a run
+
+Use the host callbacks to supply current information. Prepare local snapshots
+before a call. A lookup inside a journal transaction must never wait for
+a network service.
+
+- Use `caller` to bind verified evidence to one control call or connected
+  view. A connection ID only identifies the call site. Return `None` if
+  you cannot verify who made the request.
+- Use `authority` to load the project policy and separate Moon-Lander
+  access providers for the owner and worker. Keep the worker's identity
+  separate from the person who granted it rights.
+- Use `worktree` to select a registered folder for the run. Use `permit`
+  for each file root. Return true from `first` only when durable records
+  prove the subscription is new. Lost records require reconciliation.
+- Use `facts` for current health, checks and artifact status. The server
+  checks the committed stage and step again at dispatch. Use `continuity`
+  to prove how long a condition has held across a gap.
+- Use `binding` for the action limits, disclosure scope, input digest and
+  expiry. Register the permitted implementations in `providers`. The
+  worker asks for a receipt after an interrupted start.
 
 ## Choose how an action starts
 
@@ -66,6 +88,13 @@ an indeterminate result and no provider call.
 The audit identifies the operation, time, rule revision, decision and safe
 reason. It uses opaque references for the actor, grantor and resource.
 Keep file contents, credentials and provider claims out of the record.
+
+## Link a document in history
+
+Use `packet` to return the document the caller can read now for the exact
+request and reference. Return `None` when access changes. History shows
+a link only for a registered workspace and a unique step and role in the
+reading packet. It includes a digest of the path and omits the source text.
 
 ## Next steps
 

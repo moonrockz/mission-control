@@ -461,6 +461,9 @@ pub fn Record::payload(self : Record) -> Json {
         fields["workflow_drifted"] = Json::boolean(true)
       }
     }
+    TriggerEdit(edit) => fields["edit"] = ToJson::to_json(edit)
+    TriggerEntry(entry) => fields["entry"] = ToJson::to_json(entry)
+    TriggerReceipt(receipt) => fields["receipt"] = ToJson::to_json(receipt)
     DeliveryRunAudit(d) => {
       fields["project"] = d.project.to_json()
       fields["run_id"] = d.run_id.to_json()

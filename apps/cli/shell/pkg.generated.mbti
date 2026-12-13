@@ -2,11 +2,12 @@
 package "moonrockz/mission-control-cli/shell"
 
 import {
+  "moonrockz/mission-control-server",
   "moonrockz/resource/extension",
 }
 
 // Values
-pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit
+pub async fn run(extension_host? : &@extension.ExtensionHost, trigger_host? : @mission-control-server.TriggerHost) -> Unit
 
 // Errors
 

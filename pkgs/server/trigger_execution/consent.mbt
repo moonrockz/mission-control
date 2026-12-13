@@ -79,13 +79,23 @@ fn Ledger::record_consent(
     _ => raise InvalidTransition
   }
   self.consents[id] = entry
-  self.consent_log.push(entry)
+  self.audit_log.push(Consent(entry))
 }
 
 ///|
 /// Ordered, immutable review history for the authorized audit projection.
 pub fn Ledger::consent_history(self : Ledger) -> ReadOnlyArray[ConsentRecord] {
-  ReadOnlyArray::from_array(self.consent_log.copy())
+  ReadOnlyArray::from_array(
+    self.audit_log
+    .iter()
+    .filter_map(step => {
+      match step {
+        Consent(record) => Some(record)
+        Assessment(_) => None
+      }
+    })
+    .collect(),
+  )
 }
 
 ///|

@@ -2,10 +2,23 @@
 /// One private journal per project. The production constructor installs no
 /// providers and grants no authority. The directory must be outside Git.
 pub struct TriggerExecution {
+  priv observations : Map[
+    (@app.ProjectId, @app.LiveRunId, String, String, Int64),
+    SourceProgress,
+  ]
   priv locks : JsonlLiveRunStore
+  priv proposals : &TriggerProposals?
+  // Resolve only packet documents this caller can currently read for the
+  // exact request. This local lookup must not perform I/O under the lock.
+  priv document : (
+    @trigger_auth.Context,
+    @execution.Request,
+    @execution.Reference,
+  ) -> @app.TriggerDocument?
   priv access : &TriggerAccess?
   priv decision : &TriggerDecisionPort
   priv providers : &TriggerProviders?
+  priv hosted : HostAccess?
   priv live_runs : LiveRunService?
 }
 
@@ -16,13 +29,23 @@ pub fn TriggerExecution::TriggerExecution(
   workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath],
   now~ : () -> @app.UnixMillis,
   decision~ : &TriggerDecisionPort = NoTriggerAuthority,
+  proposals? : &TriggerProposals,
+  document~ : (@trigger_auth.Context, @execution.Request, @execution.Reference) -> @app.TriggerDocument? = (
+    _,
+    _,
+    _,
+  ) => None,
   access? : &TriggerAccess,
   providers? : &TriggerProviders,
   live_runs? : LiveRunService,
 ) -> TriggerExecution {
   {
+    document,
+    observations: Map([]),
+    hosted: None,
     locks: JsonlLiveRunStore(runs_dir=dir, workspace_roots~, now~),
     decision,
+    proposals,
     access,
     providers,
     live_runs,
