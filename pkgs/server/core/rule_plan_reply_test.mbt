@@ -77,6 +77,7 @@ fn rp_empty_gates() -> @app.WireGatePolicy {
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let eval_res : Result[@core.WorkspaceScorecards, String] = Ok(
@@ -1652,6 +1653,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let scorecards = @core.evaluate_workspace_scorecards(

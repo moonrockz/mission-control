@@ -90,6 +90,7 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
     lifecycle: Some(Active),
     owner: Some("finance-team"),
     repositories: ["https://github.com/org/billing"],
+    source_paths: ["pkgs/ledger"],
     attributes: [{ key: "x-tier", value: "core", is_scalar: true, }],
     charter: Present({
       source: InlineSection,
@@ -122,6 +123,7 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
         from_depends_on: false,
       },
     ],
+    policy: None,
     problem_count: 0,
   }
   let prod : @app.DeclaredProduct = {
@@ -137,6 +139,7 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
     lifecycle: Some(Active),
     owner: Some("workplace-it"),
     repositories: [],
+    source_paths: [],
     tags: ["office"],
     suite: None,
     member_products: [
@@ -161,14 +164,19 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
     requirements: [],
     connections: [],
     components: [comp],
+    shared_components: [],
+    policy: None,
     problem_count: 1,
   }
   let available : @app.WorkspaceProducts = Available({
     workspace: ws_id,
     products: [prod],
     standalone_components: [],
+    capabilities: [],
     archived_products: [],
     archived_components: [],
+    archived_capabilities: [],
+    baseline_policy: Some(@app.PolicyApplicabilitySummary::baseline_default()),
     trashed_items: [],
     writable_bundles: ["kb/billing"],
     findings: [

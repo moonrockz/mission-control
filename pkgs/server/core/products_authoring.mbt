@@ -1253,6 +1253,58 @@ pub fn format_product_authoring_error(
 }
 
 ///|
+/// Verifies that `existing_text` declares an editable product catalog resource
+/// (`Product`, `Product Suite`, or `Component`). Refuses `Capability`
+/// documents (read-only in Wave 5) and non-catalog documents before preview or
+/// mutation.
+pub fn check_editable_product_document(
+  existing_text : String,
+  document_path : String,
+) -> Result[Unit, (@app.ProductMutationRefusalCode, String)] {
+  let bp = @okf.BundlePath(document_path) catch {
+    _ =>
+      return Err(
+        (
+          InvalidPath,
+          "Document path '\{document_path}' is not a valid bundle path.",
+        ),
+      )
+  }
+  let rel = if document_path.has_prefix("/") {
+    document_path[1:].to_owned()
+  } else {
+    document_path
+  }
+  let sp = @okf.StorePath("check/\{rel}") catch {
+    _ =>
+      return Err(
+        (
+          InvalidPath,
+          "Document path '\{document_path}' is not a valid store path.",
+        ),
+      )
+  }
+  let doc = @okf.Document(bp, sp, existing_text)
+  match @product.doc_type(doc) {
+    Some(Product | ProductSuite | Component) => Ok(())
+    Some(Capability) =>
+      Err(
+        (
+          ReadOnlySource,
+          "Capability document '\{document_path}' is read-only and cannot be updated via save_product_resource.",
+        ),
+      )
+    _ =>
+      Err(
+        (
+          InvalidPath,
+          "Document '\{document_path}' is not an editable Product, Product Suite, or Component.",
+        ),
+      )
+  }
+}
+
+///|
 /// Pure in-memory preview of a `ProductSaveMode` (`Create` or `Update`)
 /// overlaid onto `loaded` without touching disk (design `SRV-AUTH-1`).
 pub fn preview_product_draft_against_loaded(
@@ -1370,6 +1422,10 @@ pub fn preview_product_draft_against_loaded(
           return Unavailable(
             "Product document '\{patch.bundle_label}:\{norm_doc}' was not found.",
           )
+      }
+      match check_editable_product_document(existing_text, norm_doc) {
+        Ok(_) => ()
+        Err((_, msg)) => return Unavailable(msg)
       }
       let patch_spec = match
         update_patch_to_spec(patch.bundle_label, norm_doc, patch) {

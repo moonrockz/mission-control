@@ -1,0 +1,197 @@
+---
+title: Configure work sources, capabilities, and risk policies
+summary: Connect GitHub or local Jira fixtures to Today, declare product capabilities, and configure inherited assurance policies.
+order: 13
+---
+# Configure work sources, capabilities, and risk policies
+
+Mission Control links your personal work queue on **Today** to the products,
+capabilities, and assurance policies in your repository. Everything is driven by
+plain files inside your workspace so you can version, review, and test it
+locally.
+
+## Connect personal work sources
+
+Add a `[work]` table to `mission-control.toml` (shared with your team) or
+`mission-control.local.toml` (personal local override). These files stay
+separate from `.mission-control/workflow.toml`, so saving workflow presets never
+overwrites your work settings.
+
+```toml
+[work]
+github_assignments = true
+jira_fixture = "fixtures/jira.json"
+actor = "ada"
+```
+
+| Key | Purpose |
+| --- | --- |
+| `github_assignments` | Set `true` to load open GitHub issues and pull requests **assigned** to your `gh` login. Pull requests only awaiting your review are not included. Defaults to `false`. |
+| `jira_fixture` | Path to a local JSON fixture file inside the workspace (not a live Jira connection). Mission Control rejects paths outside the workspace and files larger than 1 MiB. |
+| `actor` | Fallback actor name used to filter `jira_fixture` items when `gh` is disabled or unavailable. |
+
+### Local Jira fixture format
+
+Each fixture file is a JSON object with an `items` array (or a top-level JSON
+array). Every item needs a non-empty `id` and `title`.
+
+```json
+{
+  "items": [
+    {
+      "id": "NW-42",
+      "title": "Connect risk policy card",
+      "summary": "Show inherited assurance tiers on Today and Products.",
+      "kind": "task",
+      "status": "in_progress",
+      "url": "https://jira.example.test/browse/NW-42",
+      "assignee": "ada",
+      "assignee_github": "ada-gh",
+      "activity": "implement",
+      "revision": "rev-42",
+      "updated_at": "2026-12-12T15:00:00Z",
+      "external_links": ["acme/northwind#42"],
+      "product_path": "/products/billing/product.md",
+      "capability_path": "/capabilities/policy-review.md",
+      "component_path": "/shared/policy-engine.md",
+      "linked_documents": ["kb/docs/policy-prd.md"]
+    },
+    {
+      "id": "NW-99",
+      "title": "Public triage checklist",
+      "status": "open",
+      "unassigned_visible": true
+    }
+  ]
+}
+```
+
+- **Known actor** (authenticated `gh` login or configured `[work] actor`):
+  Mission Control includes items whose `assignee` or `assignee_github` matches
+  the actor.
+- **Unknown actor** (no `gh` login and no `[work] actor`): Mission Control shows
+  a read-only notice and surfaces only items marked `unassigned_visible: true`
+  or `assigned_to_actor: true`.
+- **Cross-source deduplication:** A GitHub item and a Jira fixture item merge
+  into one row only when `external_links` names the peer (by URL, `owner/repo#N`,
+  or `gh#N`) **and** both items share a non-empty `activity` and `revision`.
+
+## Declare a product capability
+
+A **Product capability** describes a user-facing outcome that spans one or more
+components. Save it as a Markdown document inside an OKF bundle with
+`type: Capability`:
+
+```markdown
+---
+type: Capability
+title: Review risk policy
+description: Inspect inherited assurance tiers and shared components before shipping.
+availability: proposed
+components:
+  - /shared/policy-engine.md
+  - /products/billing/api.md
+source_paths:
+  - pkgs/policy
+  - apps/billing/api
+requirements:
+  - /docs/policy-prd.md
+---
+
+# Review risk policy
+
+Inspect inherited assurance tiers, mandatory obligations, and shared component
+ownership before shipping changes.
+```
+
+| Field | Purpose |
+| --- | --- |
+| `type: Capability` | Marks the document as a read-only product capability in the **Capabilities** view and CLI JSONL output. |
+| `description` | Shown in the **Outcome** card on the capability detail page. |
+| `availability` | One of `available`, `proposed`, or a custom string. |
+| `components` | Bundle-rooted paths to contributing `type: Component` documents. |
+| `source_paths` | Workspace-relative source folders or files (do not use `sources`, which OKF reserves for document provenance). |
+| `requirements` | Linked PRD, ADR, or `type: Requirements` documents opened directly in **Knowledge**. |
+
+> [!NOTE]
+> Upgrading from an earlier trial catalog that used `x-components`,
+> `x-availability`, `x-source`, `x-risk-policy`, or `x-risk-classification`?
+> See [Trial catalog and dictionary migration](product-layout.md#trial-catalog-and-dictionary-migration).
+
+## Configure risk policies and classifications
+
+Policies are monotone: a lower scope (product, component, or workflow activity)
+can strengthen an assurance floor or add mandatory conditions, never weaken a
+higher scope.
+
+### Workspace baseline and workflow activities
+
+Configure the default workspace floor in `mission-control.toml` under
+`[policy.baseline]` and optional per-activity rules under
+`[[policy.activities]]`. This works even in repositories with zero product
+catalog documents.
+
+```toml
+[policy.baseline]
+scheme = "impact-v1"
+minimum_assurance = "separate-actors"
+requires_classification = false
+mandatory_conditions = []
+rationale = "Default workspace assurance floor."
+
+[[policy.activities]]
+activity = "implement"
+minimum_assurance = "independent-review"
+mandatory_conditions = ["security-review"]
+rationale = "Implementation changes require independent review."
+```
+
+Valid assurance tiers are:
+
+| Tier | Accepted values |
+| --- | --- |
+| Tier 1 | `1` or `separate-actors` |
+| Tier 2 | `2` or `independent-review` |
+| Tier 3 | `3` or `independent-human-approval` |
+
+### Suite, product, and component frontmatter
+
+Add `risk_policy` to a suite, product, or component document to set category-based
+or scalar floors, and add `risk_classification` to classify a component or
+product:
+
+```yaml
+# On a Product Suite (e.g. kb/suite.md)
+risk_policy:
+  status: proposed
+  scheme: impact-v1
+  minimum-assurance:
+    local: 1
+    shared: 2
+    critical: 3
+  mandatory-conditions:
+    shared: [independent-review-checklist]
+    critical: [security-signoff]
+```
+
+```yaml
+# On a Component (e.g. kb/shared/policy-engine.md)
+risk_classification:
+  scheme: impact-v1
+  category: shared
+  reason: Shared across all Northwind products.
+```
+
+- Set `status: proposed` to preview an upcoming policy floor without treating it
+  as an active requirement yet.
+- Prefix a condition with `!` (such as `!auto-merge`) to prohibit it; a
+  simultaneous require and prohibit on the same condition is flagged as a policy
+  conflict.
+- Inspect the evaluated baseline from a terminal with
+  `mission-control product list --include-baseline --format jsonl`.
+
+## Next steps
+
+- [Explore the web UI](web-ui.md) to use **Today** perspectives, **Focused work**, and **Products** **Capabilities**.
+- [Record and audit domain terms](domain-terms.md) to align local terms with shared standards vocabularies.
+- [Product layout and migration](product-layout.md#trial-catalog-and-dictionary-migration) to migrate trial `x-*` frontmatter keys safely.

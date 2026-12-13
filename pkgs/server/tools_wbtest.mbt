@@ -410,7 +410,7 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
       fail("expected 200 list reply")
     }
     let list_reply : @app.ToolListReply = @json.from_json(list_json)
-    assert_eq(list_reply.tools.length(), 32)
+    assert_eq(list_reply.tools.length(), 33)
 
     let ws_before = snapshot_tree(docs)
     let inst_before_non_bookkeeping = snapshot_tree(running.folder.path())
@@ -438,7 +438,8 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
         | "validate_workflows"
         | "inspect_effective_workflow"
         | "list_workspace_comments"
-        | "list_workspace_problems" => {}
+        | "list_workspace_problems"
+        | "list_workspace_work" => {}
         "plan_intent_reconcile" => { "product_intent": "nonexistent" }
         "show_workflow" => { "name": "standard-flow" }
         "preview_product_draft" =>

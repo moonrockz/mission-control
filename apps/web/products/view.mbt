@@ -96,6 +96,7 @@ fn attributes_strip(
 fn charter_card(
   status : @app.CharterStatus,
   owner_bundle_label : String,
+  emit : @cmd.Emit[@state.Msg],
   on_write_charter~ : @cmd.Cmd? = None,
 ) -> @html.Html {
   match status {
@@ -170,6 +171,18 @@ fn charter_card(
       } else {
         summary.preamble
       }
+      let open_linked_btn : @html.Html = match summary.source {
+        LinkedDocument(bundle_label~, document_path~) =>
+          @html.button(
+            type_="button",
+            class="mc-chip-btn",
+            on_click=emit(
+              ProductsOpenLinkedDocument(Some(bundle_label), document_path),
+            ),
+            "Open in Knowledge",
+          )
+        InlineSection => @html.nothing
+      }
       @html.div(
         class="mc-surface-card",
         style=[
@@ -182,7 +195,15 @@ fn charter_card(
             ],
             [
               @html.span(class="mc-kicker", "Charter"),
-              @html.span(class="mc-pill-good", source_label),
+              @html.div(
+                style=[
+                  "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
+                ],
+                [
+                  @html.span(class="mc-pill-good", source_label),
+                  open_linked_btn,
+                ],
+              ),
             ],
           ),
           if !main_text.is_empty() {
@@ -214,6 +235,7 @@ fn charter_card(
 ///|
 fn requirements_card(
   requirements : ReadOnlyArray[@app.ProductRequirementDoc],
+  emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   let body : @html.Html = if requirements.is_empty() {
     @html.p(
@@ -225,7 +247,19 @@ fn requirements_card(
       .iter()
       .map(req => {
         @html.tr([
-          @html.td(style=["padding:0.4rem 0.5rem;font-weight:500"], req.title),
+          @html.td(style=["padding:0.4rem 0.5rem;font-weight:500"], [
+            @html.button(
+              type_="button",
+              class="mc-chip-btn",
+              on_click=emit(
+                ProductsOpenLinkedDocument(
+                  Some(req.bundle_label),
+                  req.document_path,
+                ),
+              ),
+              req.title,
+            ),
+          ]),
           @html.td(
             style=[
               "padding:0.4rem 0.5rem;font-family:var(--mc-mono);font-size:0.75rem",
@@ -463,6 +497,7 @@ fn landscape_view(
       "display:flex;flex-direction:column;gap:1rem;padding:1.25rem 1.5rem;max-width:72rem;width:100%;box-sizing:border-box",
     ],
     [
+      focus_return_banner(model, emit),
       @html.div(
         style=[
           "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap",
@@ -496,6 +531,18 @@ fn landscape_view(
                   class="mc-chip-tag",
                   @ui.count_text(comp_count, "component", "components"),
                 ),
+                if !report.capabilities.is_empty() {
+                  @html.span(
+                    class="mc-chip-tag",
+                    @ui.count_text(
+                      report.capabilities.length(),
+                      "capability",
+                      "capabilities",
+                    ),
+                  )
+                } else {
+                  @html.nothing
+                },
                 @html.span(
                   class="mc-chip-tag",
                   @ui.count_text(
@@ -510,6 +557,7 @@ fn landscape_view(
           @html.div(
             style=["display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap"],
             [
+              products_mode_bar(model, emit),
               new_resource_menu(model, emit),
               @rui.button(
                 id="mc-products-refresh",
@@ -830,7 +878,12 @@ fn product_detail_view(
               ],
               "\{comp.bundle_label}:\{comp.document_path} · \{comp.requirements.length()} reqs · \{comp.connections.length()} connections",
             ),
+            source_paths_strip(comp.source_paths),
             attributes_strip(comp.attributes),
+            policy_applicability_card(
+              comp.policy,
+              title="Policy · \{comp.title}",
+            ),
           ],
         )
       })
@@ -877,17 +930,28 @@ fn product_detail_view(
     None
   }
 
+  let cap_lookup_keys : Map[String, Bool] = Map([])
+  for comp in prod.components {
+    cap_lookup_keys[resource_key(comp.bundle_label, comp.document_path)] = true
+  }
+  for sc in prod.shared_components {
+    cap_lookup_keys[resource_key(sc.bundle_label, sc.document_path)] = true
+  }
   let tab_body : @html.Html = match model.product_detail_tab {
     Overview =>
       @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        policy_applicability_card(prod.policy),
         charter_card(
           prod.charter,
           prod.bundle_label,
+          emit,
           on_write_charter=write_charter_cmd,
         ),
         member_card,
-        requirements_card(prod.requirements),
+        requirements_card(prod.requirements, emit),
         components_card,
+        shared_components_card(report, prod.shared_components, emit),
+        contributing_capabilities_card(report, cap_lookup_keys, emit),
         connections_table_card(conn_rows),
         findings_card(scoped_findings),
       ])
@@ -915,6 +979,7 @@ fn product_detail_view(
       "display:flex;flex-direction:column;gap:1rem;padding:1.25rem 1.5rem;max-width:72rem;width:100%;box-sizing:border-box",
     ],
     [
+      focus_return_banner(model, emit),
       @html.div(
         style=[
           "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap",
@@ -990,12 +1055,14 @@ fn product_detail_view(
                   },
                 ],
               ),
+              source_paths_strip(prod.source_paths),
               attributes_strip(prod.attributes),
             ],
           ),
           @html.div(
             style=["display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap"],
             [
+              products_mode_bar(model, emit),
               detail_tab_switch(model.product_detail_tab, emit),
               @html.button(
                 id="mc-product-edit-btn",
@@ -1130,15 +1197,21 @@ fn standalone_component_detail_view(
   } else {
     None
   }
+  let comp_cap_keys : Map[String, Bool] = Map([
+    (resource_key(comp.bundle_label, comp.document_path), true),
+  ])
   let tab_body : @html.Html = match model.product_detail_tab {
     Overview =>
       @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
+        policy_applicability_card(comp.policy),
         charter_card(
           comp.charter,
           comp.bundle_label,
+          emit,
           on_write_charter=write_charter_cmd,
         ),
-        requirements_card(comp.requirements),
+        requirements_card(comp.requirements, emit),
+        contributing_capabilities_card(report, comp_cap_keys, emit),
         connections_table_card(conn_rows),
         findings_card(scoped_findings),
       ])
@@ -1165,6 +1238,7 @@ fn standalone_component_detail_view(
       "display:flex;flex-direction:column;gap:1rem;padding:1.25rem 1.5rem;max-width:72rem;width:100%;box-sizing:border-box",
     ],
     [
+      focus_return_banner(model, emit),
       @html.div(
         style=[
           "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap",
@@ -1227,12 +1301,14 @@ fn standalone_component_detail_view(
                   ),
                 ],
               ),
+              source_paths_strip(comp.source_paths),
               attributes_strip(comp.attributes),
             ],
           ),
           @html.div(
             style=["display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap"],
             [
+              products_mode_bar(model, emit),
               detail_tab_switch(model.product_detail_tab, emit),
               @html.button(
                 id="mc-component-edit-btn",
@@ -1327,6 +1403,7 @@ let empty_product_example : String =
 ///|
 fn empty_products_view(
   model : @state.Model,
+  report : @app.ProductsReport,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   @html.div(
@@ -1334,6 +1411,11 @@ fn empty_products_view(
       "display:flex;flex-direction:column;gap:1rem;padding:1.5rem;max-width:44rem;width:100%;box-sizing:border-box",
     ],
     [
+      focus_return_banner(model, emit),
+      policy_applicability_card(
+        report.baseline_policy,
+        title="Workspace baseline policy",
+      ),
       @html.div(
         class="mc-surface-card",
         style=[
@@ -1509,8 +1591,9 @@ pub fn view(
             Some(draft) => studio_view(model, report, draft, emit)
             None =>
               if report.products.is_empty() &&
-                report.standalone_components.is_empty() {
-                empty_products_view(model, emit)
+                report.standalone_components.is_empty() &&
+                report.capabilities.is_empty() {
+                empty_products_view(model, report, emit)
               } else {
                 landscape_view(model, report, emit, host)
               }
@@ -1522,10 +1605,20 @@ pub fn view(
             None => archive_list_view(model, report, emit)
           }
         RecycleBin => recycle_bin_view(model, report, emit)
+        SelectedCapability(_, _) =>
+          match model.selected_capability() {
+            Some(cap) => capability_detail_view(model, report, cap, emit)
+            None => capabilities_overview_view(model, report, emit)
+          }
         _ =>
-          if report.products.is_empty() &&
+          if model.products_mode is Capabilities {
+            match model.selected_capability() {
+              Some(cap) => capability_detail_view(model, report, cap, emit)
+              None => capabilities_overview_view(model, report, emit)
+            }
+          } else if report.products.is_empty() &&
             report.standalone_components.is_empty() {
-            empty_products_view(model, emit)
+            empty_products_view(model, report, emit)
           } else {
             match model.products_selection {
               LandscapeGraph => landscape_view(model, report, emit, host)

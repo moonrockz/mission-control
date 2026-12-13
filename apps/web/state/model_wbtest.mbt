@@ -162,6 +162,17 @@ fn TestApp::record_call(
         },
         failure: msg => send(ProductsFailed(ws_ref.workspace, msg)),
       })
+    ReadWorkspaceWork(ws_ref, seq) =>
+      self.calls.push({
+        route: @app.wire_name("list_workspace_work"),
+        request: ws_ref.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkListed(ws_ref.project, seq, v)), msg => {
+            send(WorkFailed(ws_ref.project, seq, msg))
+          })
+        },
+        failure: msg => send(WorkFailed(ws_ref.project, seq, msg)),
+      })
     PreviewProductDraft(seq, req) =>
       self.calls.push({
         route: @app.wire_name("preview_product_draft"),

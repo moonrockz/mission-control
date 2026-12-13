@@ -1,6 +1,14 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix local: <https://mission-control.local/dict/> .
 
+local:assurance-tier a skos:Concept ;
+    skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
+    skos:prefLabel "Assurance tier"@en .
+
+local:product-capability a skos:Concept ;
+    skos:definition "A user-facing outcome declared in a product catalog that spans one or more components and inherits their effective assurance policy."@en ;
+    skos:prefLabel "Product capability"@en .
+
 local:tool a skos:Concept ;
     skos:definition "A Mission Control contract command registered with a typed tool specification whose exposure policy controls programmatic or agent invocation."@en ;
     skos:prefLabel "Tool"@en ;
@@ -9,3 +17,7 @@ local:tool a skos:Concept ;
 local:tool-registry a skos:Concept ;
     skos:definition "The canonical catalog of Mission Control contract commands annotated with parameter schemas, effect classes, workspace scope, and caller exposure."@en ;
     skos:prefLabel "Tool registry"@en .
+
+local:work-source a skos:Concept ;
+    skos:definition "A configured upstream tracker adapter such as GitHub CLI or a workspace-confined Jira fixture that supplies personal work items to Today."@en ;
+    skos:prefLabel "Work source"@en .

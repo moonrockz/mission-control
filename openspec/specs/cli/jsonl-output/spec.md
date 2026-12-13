@@ -226,7 +226,7 @@ WHEN the `run list` command writes JSONL, the command SHALL write one record of 
 - **THEN** the `delivery.parked_run` object has `"name":"add-docx-format-adapter"`, no field `branch`, the time of the last commit, and `"reason":"Idle"`
 
 ### Requirement: Product record type
-WHEN `mission-control product list` writes a declared product, product suite, or standalone component in JSONL format, the command SHALL write one `product` record at version `0.2.0` that matches the `product/0.2` JSON Schema, with the project ID, workspace ID, kind, title, version, versioning strategy, lifecycle, owner, suite and member products, custom attributes, charter, requirements, connections, declared components, and problem count, and with each union in wrapper form.
+WHEN `mission-control product list` writes a declared product, product suite, or standalone component in JSONL format, the command SHALL write one `product` record at version `0.2.0` matching `apps/cli/schemas/product/0.2.json`, including optional `shared_components`, `policy_summary`, and nested component `attributes`, `source_paths`, and `policy_summary` fields, with every union in wrapper form.
 
 #### Scenario: Product record matches schema
 - **WHEN** `mission-control product list --format jsonl` writes a `product` record with `kind` `"Product"`, `"Suite"` or `"Component"`
@@ -263,6 +263,10 @@ WHEN `mission-control product list` writes a declared product, product suite, or
 #### Scenario: Free text stays text
 - **WHEN** `mission-control product list --format jsonl` writes a product whose component has `kind: ui` and whose requirements document has `status: stable`
 - **THEN** the item of the component in `components` has `"kind":"ui"`, and the item of the document in `requirements` has `"status":"stable"`
+
+#### Scenario: Product record includes optional shared components, component attributes, and policy summary
+- **WHEN** `mission-control product list --format jsonl` writes a `product` record with `shared_components`, `policy_summary`, and nested component `attributes` and `source_paths`
+- **THEN** the record has top-level key `product`, version `0.2.0`, wrapper-form unions, and matches `apps/cli/schemas/product/0.2.json`
 
 ### Requirement: Dictionary record types
 WHEN a command of `mission-control dictionary` writes JSONL, the command SHALL write records of the types `dictionary.term`, `dictionary.write`, `dictionary.finding`, `dictionary.audit` and `dictionary.problem`, each at version `0.1.0`. Each record SHALL conform to the `0.1` JSON Schema of its type, and SHALL give each value of a fixed set as the name of its case, such as `"NonPreferred"`.
@@ -466,3 +470,14 @@ WHEN a `product` line at a version `0.2.x` has no field `versioning_strategy` or
 #### Scenario: Absent and null versioning strategy and lifecycle
 - **WHEN** the JSONL reader reads a `product` line that has the new form in each field, has no field `versioning_strategy`, and has `"lifecycle":null`
 - **THEN** the reader gives a `product` record with no versioning strategy and no lifecycle
+
+### Requirement: Product capability and policy baseline record types
+WHEN `mission-control product list --format jsonl` writes a declared capability or a workspace policy baseline (`--include-baseline`), the command SHALL write a `product.capability` record at version `0.2.0` matching `apps/cli/schemas/product.capability/0.2.json` or a `product.policy_baseline` record at version `0.2.0` matching `apps/cli/schemas/product.policy_baseline/0.2.json`, with every union in wrapper form.
+
+#### Scenario: Capability record matches schema
+- **WHEN** `mission-control product list --format jsonl` emits a `product.capability` record
+- **THEN** the record has top-level keys `v` (`"0.2.0"`) and `product.capability`, includes title, bundle label, document path, availability, contributing components, declared source paths, and policy summary, and matches `apps/cli/schemas/product.capability/0.2.json`
+
+#### Scenario: Policy baseline record matches schema
+- **WHEN** `mission-control product list --include-baseline --format jsonl` emits a `product.policy_baseline` record
+- **THEN** the record has top-level keys `v` (`"0.2.0"`) and `product.policy_baseline`, includes project ID, workspace ID, baseline policy summary, and unknown-classification status, and matches `apps/cli/schemas/product.policy_baseline/0.2.json`

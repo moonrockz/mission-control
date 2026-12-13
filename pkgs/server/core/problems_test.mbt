@@ -141,6 +141,7 @@ fn problems_dictionary(
     graphs: [],
     concepts: [],
     findings: ReadOnlyArray::from_array(findings),
+    ambiguities: [],
     problems: [],
   }
 }

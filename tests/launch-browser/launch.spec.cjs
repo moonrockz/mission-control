@@ -3511,8 +3511,13 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await expect(drawer.getByLabel("Effort", { exact: true })).toHaveValue("High");
   const promptBox = drawer.locator("#mc-agent-composer-prompt");
   await agentButton.click();
+  await expect(claudeOpt).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(claudeOpt).toBeHidden();
   await expect(agentButton).toBeFocused();
+  await promptBox.click();
+  await expect(promptBox).toBeFocused();
+  await promptBox.press("End");
   await promptBox.press("Shift+Enter");
   await expect(promptBox).toHaveValue("Add decision-needs-date rule\n");
   await promptBox.dispatchEvent("keydown", { key: "Enter", isComposing: true });
@@ -4292,4 +4297,256 @@ test("a Knowledge-only checkout shows external edits on return without loading I
   writeGuide("Revised billing guide");
   await row(page, /feat\/billing/).click();
   await expect(page.getByRole("button", { name: /Revised billing guide/ }).first()).toBeVisible();
+});
+
+test("Today perspectives, connected work, Products Capabilities, policy card, Back focus return, and 390px layout", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[policy.baseline]",
+    'scheme = "impact-v1"',
+    'minimum_assurance = "separate-actors"',
+    "",
+    "[work]",
+    "github_assignments = false",
+    'jira_fixture = "fixtures/jira.json"',
+    'actor = "ada"',
+    "",
+  ].join("\n"));
+  writeRel("fixtures/jira.json", JSON.stringify({
+    items: [
+      {
+        id: "NW-42",
+        title: "Connect risk policy card",
+        summary: "Expose inherited assurance tiers and shared components on Today and Products.",
+        kind: "task",
+        status: "in_progress",
+        assignee: "ada",
+        activity: "implement",
+        revision: "rev-42",
+        updated_at: "2026-12-12T15:00:00Z",
+        product_path: "/products/billing/product.md",
+        capability_path: "/capabilities/policy-review.md",
+        linked_documents: ["kb/docs/policy-prd.md"],
+      },
+      {
+        id: "NW-99",
+        title: "Unassigned colleague task",
+        assignee: "bob",
+      },
+    ],
+  }, null, 2));
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind Catalog\n---\n\n# Northwind Catalog\n');
+  writeRel("kb/suite.md", [
+    "---",
+    "type: Product Suite",
+    "title: Northwind Suite",
+    "products: [/products/billing/product.md]",
+    "risk_policy:",
+    "  status: proposed",
+    "  scheme: impact-v1",
+    "  minimum-assurance:",
+    "    local: 1",
+    "    shared: 2",
+    "    critical: 3",
+    "---",
+    "",
+    "# Northwind Suite",
+    "",
+    "## Charter",
+    "",
+    "Shared platform suite for Northwind products.",
+    "",
+  ].join("\n"));
+  writeRel("kb/shared/policy-engine.md", [
+    "---",
+    "type: Component",
+    "title: Policy Engine",
+    "suite: /suite.md",
+    "source_paths: [pkgs/policy]",
+    "risk_classification:",
+    "  scheme: impact-v1",
+    "  category: shared",
+    "  reason: Shared across products",
+    "---",
+    "",
+    "# Policy Engine",
+    "",
+    "Evaluates inherited risk policies.",
+    "",
+  ].join("\n"));
+  writeRel("kb/products/billing/product.md", [
+    "---",
+    "type: Product",
+    "title: Billing",
+    "suite: /suite.md",
+    "source_paths: [apps/billing]",
+    "---",
+    "",
+    "# Billing",
+    "",
+    "## Charter",
+    "",
+    "Billing workspace product.",
+    "",
+  ].join("\n"));
+  writeRel("kb/products/billing/api.md", [
+    "---",
+    "type: Component",
+    "title: Billing API",
+    "product: /products/billing/product.md",
+    "kind: service",
+    "source_paths: [apps/billing/api]",
+    "---",
+    "",
+    "# Billing API",
+    "",
+    "Billing API service.",
+    "",
+  ].join("\n"));
+  writeRel("kb/capabilities/policy-review.md", [
+    "---",
+    "type: Capability",
+    "title: Review risk policy",
+    "availability: proposed",
+    "components: [/shared/policy-engine.md, /products/billing/api.md]",
+    "source_paths: [pkgs/policy]",
+    "---",
+    "",
+    "# Review risk policy",
+    "",
+    "Inspect inherited assurance tiers and obligations before shipping changes.",
+    "",
+  ].join("\n"));
+  writeRel("kb/docs/policy-prd.md", [
+    "---",
+    "title: Policy Review PRD",
+    "type: PRD",
+    "---",
+    "",
+    "# Policy Review PRD",
+    "",
+    "Requirements for inherited risk policy review.",
+    "",
+  ].join("\n"));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed Northwind catalog and work fixture");
+  machine.run("project", "add", repo);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, "#/home");
+
+  // Home sidebar: Owner placeholder removed, Reviewer disabled with No view yet.
+  const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
+  await expect(sidebar.getByRole("button", { name: /^Owner/ })).toHaveCount(0);
+  const reviewer = sidebar.getByRole("button", { name: /^Reviewer/ });
+  await expect(reviewer).toHaveAttribute("aria-disabled", "true");
+  await expect(reviewer).toContainText("No view yet");
+
+  // All 5 Today perspectives render; NW-42 appears while Bob's NW-99 is filtered out.
+  const main = page.getByRole("main");
+  for (const label of ["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]) {
+    await expect(main.getByRole("tab", { name: label, exact: true })).toBeVisible();
+  }
+  const workBtn = main.locator("#mc-today-work-NW-42");
+  await expect(workBtn).toBeVisible();
+  await expect(main.getByText("Unassigned colleague task")).toHaveCount(0);
+
+  // Focus NW-42 and switch perspective to Architect via keyboard arrow keys: question updates while focus stays.
+  await workBtn.click();
+  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+  const dirTab = main.getByRole("tab", { name: "Engineering director", exact: true });
+  await dirTab.click();
+  await dirTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-persona-architect");
+  await expect(main.getByText("Are our implementations consistent with our architecture?")).toBeVisible();
+  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+
+  // Navigate to Products Capabilities and inspect Policy & Applicability.
+  await main.getByRole("button", { name: "Open capability" }).click();
+  await expect(main.getByRole("heading", { name: "Review risk policy" })).toBeVisible();
+  await expect(main.getByText("proposed", { exact: true }).first()).toBeVisible();
+  await expect(main.getByText("pkgs/policy").first()).toBeVisible();
+  await expect(main.getByText("Policy & Applicability")).toBeVisible();
+  await expect(main.getByText("Proposed: Independent review (Tier 2)")).toBeVisible();
+  const backBtn = main.getByRole("button", { name: "< Back · NW-42 in focus" });
+  await expect(backBtn).toBeVisible();
+
+  // Return to Today via `< Back · NW-42 in focus` and verify focus restoration.
+  await backBtn.click();
+  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-work-NW-42");
+
+  // Open linked PRD directly in Knowledge with zero delivery runs.
+  await main.getByRole("button", { name: "Open kb/docs/policy-prd.md" }).click();
+  await expect(main.getByText("Policy Review PRD").first()).toBeVisible();
+  await expect(main.getByRole("button", { name: "< Back · NW-42 in focus" })).toBeVisible();
+
+  // Verify Products Catalog shows Shared components separately and Contributing capabilities,
+  // and switch Catalog <-> Capabilities via keyboard ArrowLeft/ArrowRight with roving focus.
+  await stripItem(page, "Products").click();
+  const capTab = main.getByRole("tab", { name: "Capabilities", exact: true }).first();
+  await capTab.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(main.getByRole("tab", { name: "Catalog", exact: true }).first()).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-prod-mode-catalog");
+  await sidebar.getByRole("button", { name: /^Billing/ }).click();
+  await expect(main.getByText("Shared components (1)")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Policy Engine (shared)" })).toBeVisible();
+  await expect(main.getByText("Contributing capabilities (1)")).toBeVisible();
+
+  // Verify 390px mobile layout on Today has no horizontal page overflow.
+  await stripItem(page, "Home").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(2);
+});
+
+test("Today shows GitHub outage and read-only Jira fixture items without falling back when gh is unavailable", async ({ page, machine }) => {
+  const repo = machine.gitRepo("outage-demo");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[work]",
+    "github_assignments = true",
+    'jira_fixture = "fixtures/jira.json"',
+    "",
+  ].join("\n"));
+  writeRel("fixtures/jira.json", JSON.stringify({
+    items: [
+      {
+        id: "OUT-1",
+        title: "Public triage check",
+        unassigned_visible: true,
+        status: "open",
+      },
+      {
+        id: "OUT-2",
+        title: "Private assigned item",
+        assignee: "ada",
+      },
+    ],
+  }, null, 2));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed outage fixture");
+  machine.run("project", "add", repo);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, "#/home");
+
+  const main = page.getByRole("main");
+  await expect(main.locator("#mc-today-work-OUT-1")).toBeVisible();
+  await expect(main.getByText("Private assigned item")).toHaveCount(0);
+  await expect(main.getByText(/outage-demo · GitHub/)).toBeVisible();
+  await expect(main.getByText(/outage-demo · Read-only/)).toBeVisible();
 });

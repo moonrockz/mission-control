@@ -24,30 +24,34 @@ fn sample_ws_b() -> @app.WorkspaceRef {
 
 ///|
 test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag" {
-  // External ReadOnly: 21 HostedAndExternal ReadOnly + 11 ExternalOnly ReadOnly = 32
+  // External ReadOnly: 21 HostedAndExternal ReadOnly + 12 ExternalOnly ReadOnly = 33
   let ext_ro = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: false,
     namespace_filter: None,
     tag: None,
   })
-  assert_eq(ext_ro.tools.length(), 32)
+  assert_eq(ext_ro.tools.length(), 33)
+  assert_true(ext_ro.tools.iter().any(fn(t) { t.id == "list_workspace_work" }))
   for t in ext_ro.tools {
     assert_eq(t.effect, ReadOnly)
     assert_true(t.exposure != InternalRpcOnly)
   }
-  // External with allow_writes=true: all 47 exposed tools
+  // External with allow_writes=true: all 48 exposed tools
   let ext_rw = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: true,
     namespace_filter: None,
     tag: None,
   })
-  assert_eq(ext_rw.tools.length(), 47)
+  assert_eq(ext_rw.tools.length(), 48)
   // Hosted ReadOnly: 21 HostedAndExternal ReadOnly (ignores allow_writes=true)
   let hosted_ro = @core.list_tools_for_caller(
     HostedCaller(bound_workspace=sample_ws_a(), max_effect=ReadOnly),
     { allow_writes: true, namespace_filter: None, tag: None, },
   )
   assert_eq(hosted_ro.tools.length(), 21)
+  assert_false(
+    hosted_ro.tools.iter().any(fn(t) { t.id == "list_workspace_work" }),
+  )
   for t in hosted_ro.tools {
     assert_eq(t.exposure, HostedAndExternal)
     assert_eq(t.effect, ReadOnly)

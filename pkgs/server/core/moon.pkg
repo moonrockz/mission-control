@@ -29,6 +29,7 @@ import {
   "moonrockz/moon-lander-config/parsers/toml" @config_toml,
   "moonrockz/moon-lander-config/parsers/yaml" @config_yaml,
   "moonrockz/ion/ion",
+  "moonbit-community/casefold",
   "moonbit-community/toml",
   "moonbit-community/toml/datetime" @toml_datetime,
   "moonbit-community/yaml",

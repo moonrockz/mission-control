@@ -21,6 +21,8 @@ fn wb_concept(
     broader: [],
     narrower: [],
     related: [],
+    exact_matches: [],
+    different_from: [],
     constraints: [],
     turtle: "",
     jsonld: "",

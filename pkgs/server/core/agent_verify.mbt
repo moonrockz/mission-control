@@ -316,7 +316,14 @@ fn empty_workspace_intent(workspace : @app.WorkspaceId) -> @app.WorkspaceIntent 
 fn empty_workspace_dictionary(
   workspace : @app.WorkspaceId,
 ) -> @app.WorkspaceDictionary {
-  { workspace, graphs: [], concepts: [], findings: [], problems: [], }
+  {
+    workspace,
+    graphs: [],
+    concepts: [],
+    findings: [],
+    ambiguities: [],
+    problems: [],
+  }
 }
 
 ///|
@@ -994,6 +1001,8 @@ pub fn verify_data_dictionary_overlay(
       related: ReadOnlyArray::from_array(
         term.related().iter().map(i => i.as_str()).collect(),
       ),
+      exact_matches: [],
+      different_from: [],
       constraints: ReadOnlyArray::from_array(
         term.constraints().iter().map(c => c.summary()).collect(),
       ),

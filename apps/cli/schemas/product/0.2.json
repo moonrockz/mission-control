@@ -447,6 +447,50 @@
           "owner": {
             "type": "string"
           },
+          "attributes": {
+            "description": "Open custom frontmatter attributes on this component.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "value"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "is_scalar": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "x-since": "0.2.0"
+          },
+          "source_paths": {
+            "description": "Declared workspace source paths owned by this component.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-since": "0.2.0"
+          },
+          "policy_summary": {
+            "description": "Evaluated policy applicability summary for this component.",
+            "type": "object",
+            "required": [
+              "effective_minimum",
+              "obligations",
+              "classification",
+              "unknown_classification",
+              "matched_rules",
+              "conflicts"
+            ],
+            "x-since": "0.2.0"
+          },
           "problem_count": {
             "type": "integer",
             "minimum": 0
@@ -454,6 +498,51 @@
         }
       },
       "x-since": "0.1.0"
+    },
+    "shared_components": {
+      "description": "References to suite-owned shared components used by this product without transferring ownership.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "bundle_label",
+          "document_path"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "bundle_label": {
+            "type": "string"
+          },
+          "document_path": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.2.0"
+    },
+    "source_paths": {
+      "description": "Declared workspace source paths owned by this product, suite, or standalone component.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.2.0"
+    },
+    "policy_summary": {
+      "description": "Evaluated policy applicability summary for this resource.",
+      "type": "object",
+      "required": [
+        "effective_minimum",
+        "obligations",
+        "classification",
+        "unknown_classification",
+        "matched_rules",
+        "conflicts"
+      ],
+      "x-since": "0.2.0"
     },
     "problem_count": {
       "description": "Number of error and warning findings on this resource or its charter.",
