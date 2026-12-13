@@ -22,6 +22,7 @@ test "RDF-1 acceptance: bound preview_product_draft describe enriches nested par
     },
   }
   let dict_a : @app.WorkspaceDictionary = {
+    ambiguities: [],
     workspace: ws_a.workspace,
     graphs: [],
     concepts: [
@@ -37,6 +38,8 @@ test "RDF-1 acceptance: bound preview_product_draft describe enriches nested par
         definition: "Must never override intrinsic lifecycle.",
         alt_labels: [],
         deprecated: false,
+        exact_matches: [],
+        different_from: [],
         broader: [],
         narrower: [],
         related: [],
