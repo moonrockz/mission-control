@@ -1,6 +1,6 @@
 ///|
 /// A rejected input. The message gives its location and the failed rule.
-pub suberror Problem {
+pub(all) suberror Problem {
   Invalid(String)
 }
 
@@ -131,8 +131,6 @@ pub(all) struct File {
 /// on each path prefix, including a file used as a directory.
 fn ordered(files : ReadOnlyArray[File]) -> Array[File] raise Problem {
   guard files.length() <= max_files else { raise Invalid("too many files") }
-  let spellings : Map[String, String] = Map([])
-  let leaves : Map[String, Unit] = Map([])
   let sorted = files.iter().collect()
   sorted.sort_by((a, b) => Compare::compare(a.path, b.path))
   let mut total = 0
@@ -143,8 +141,30 @@ fn ordered(files : ReadOnlyArray[File]) -> Array[File] raise Problem {
     }
     total += file.bytes.length()
     guard total <= max_bytes else { raise Invalid("\{text}: bundle too large") }
+  }
+  check_tree(sorted.iter().map(f => f.path), directories=Iter::empty())
+  sorted
+}
+
+///|
+/// Check names across a complete tree. Explicit directories can also
+/// appear as implied prefixes of other entries.
+pub fn check_tree(
+  files : Iter[Path],
+  directories~ : Iter[Path],
+) -> Unit raise Problem {
+  let spellings : Map[String, String] = Map([])
+  let leaves : Map[String, Unit] = Map([])
+  let declared : Map[String, Unit] = Map([])
+  fn record(path : Path, directory : Bool) -> Unit raise Problem {
+    let text = path.text()
+    guard !declared.contains(text) &&
+      (directory || !spellings.contains(text.to_lower())) else {
+      raise Invalid("path collision: \{text}")
+    }
+    declared[text] = ()
     let mut prefix = ""
-    for part in file.path.path.segments() {
+    for part in path.path.segments() {
       prefix = if prefix.is_empty() { part } else { prefix + "/" + part }
       let key = prefix.to_lower()
       if spellings.get(key) is Some(first) &&
@@ -153,9 +173,16 @@ fn ordered(files : ReadOnlyArray[File]) -> Array[File] raise Problem {
       }
       spellings[key] = prefix
     }
-    leaves[text.to_lower()] = ()
+    if !directory {
+      leaves[text.to_lower()] = ()
+    }
   }
-  sorted
+  for dir in directories {
+    record(dir, true)
+  }
+  for file in files {
+    record(file, false)
+  }
 }
 
 ///|

@@ -1,0 +1,16 @@
+// Isolate the experimental bounded ZIP and gzip readers until they graduate.
+options(
+  "allow-experimental-packages": true,
+)
+
+import {
+  "moonrockz/mission-control-contracts/standards",
+  "moonrockz/mission-control-contracts/managed",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/archive/zip",
+  "moonbitlang/core/compress/gzip",
+}
+
+import {
+  "moonrockz/expect",
+} for "wbtest"

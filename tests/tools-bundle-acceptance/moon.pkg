@@ -1,6 +1,12 @@
 import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/env",
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-contracts/managed",
+  "moonrockz/mission-control-contracts/standards",
+  "moonrockz/mission-control-tests/standards-support" @sample,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts" @contracts,

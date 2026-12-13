@@ -43,7 +43,7 @@ fn load_standards_graphs(root : FolderPath?, load : DictLoad) -> Inquiry[Unit] {
           let id = pin.id.text()
           specs.push({
             id: "urn:mc:dict:standards:\{id}:\{origin}",
-            name: "\{id} from \{origin}",
+            name: "\{id} from \{pin.origin()}",
             kind: DictionaryFolder,
             origin: Bundle,
             access: ReadOnly,

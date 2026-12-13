@@ -5,7 +5,7 @@
 /// contains only relative or empty entries.
 async test "factory git helpers reject relative-only PATH and succeed with isolated git config" {
   let work = @async_fs.tmpdir(prefix="mc-tools-git-path-")
-  defer remove_tree(work)
+  defer @host.remove_tree(@extension.RepositoryPath(work))
   let repo = "\{work}/repo"
   let hooks_dir = "\{work}/empty-hooks"
   let empty_gitconfig = "\{work}/empty.gitconfig"

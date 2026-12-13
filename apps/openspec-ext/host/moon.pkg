@@ -1,6 +1,7 @@
 import {
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/bundle",
+  "moonrockz/openspec-ext/package_data",
   "moonrockz/mission-control-contracts/standards",
   "moonbitlang/async",
   "moonbitlang/async/fs",

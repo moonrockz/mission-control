@@ -32,6 +32,8 @@ pub async fn is_executable_file(@types.Platform, String) -> Bool noraise
 
 pub async fn isolated_init(async (String, Map[String, String]) -> Int32) -> Unit
 
+pub async fn remove_tree(@openspec-ext.RepositoryPath) -> Unit nocancel
+
 pub async fn resolve_executable(ProgramName, env? : Map[String, String]) -> ProgramPath? noraise
 
 pub async fn resolve_executable_with(@types.Platform, Map[String, String], ProgramName, async (String) -> Bool noraise) -> ProgramPath? noraise
@@ -48,7 +50,7 @@ pub async fn setup_schema_with(@openspec-ext.RepositoryPath, async (String) -> S
 
 pub async fn setup_with(@openspec-ext.RepositoryPath, async (String) -> String?, async (String, String, Map[String, String], Array[String]) -> Int32) -> Unit
 
-pub async fn standards(@openspec-ext.RepositoryPath, StandardsAction) -> @standards.Lock
+pub async fn standards(@openspec-ext.RepositoryPath, StandardsAction, download? : async (@standards.ArtifactUrl) -> Bytes) -> @standards.Lock
 
 // Errors
 pub suberror InstallError {

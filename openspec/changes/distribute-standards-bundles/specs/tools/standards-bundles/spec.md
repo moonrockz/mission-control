@@ -32,7 +32,7 @@ WHEN sources contain the same declared bundle under different selected directori
 - **AND** a change of a declared byte for that release fails even with an approved new package checksum
 
 ### Requirement: Bounded data import
-WHEN the installer acquires a package, it SHALL apply input, entry and expansion limits, reject unsafe names, collisions, links and special entries throughout the archive, and read the selected directory without executing package code.
+WHEN a consumer selects a package, the installer SHALL apply input, entry and expansion limits, reject unsafe names, collisions, links and special entries throughout the archive, and read the selected directory without executing package code.
 
 #### Scenario: Unselected entries
 - **WHEN** a package has a valid bundle and a path outside the selected directory with traversal, an alias or a link

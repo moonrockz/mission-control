@@ -1,4 +1,26 @@
 ///|
+async test "transfers require their tool and isolate its settings" {
+  let folder = @fs.tmpdir(prefix="standards-transfer")
+  defer @fs.rmdir(folder, recursive=true)
+  for name in ["git", "curl"] {
+    let problem = error_text(() => ignore(transfer_program(name, folder, {})))
+    @expect.expect(problem.contains("missing " + name), label=problem).to_be_true()
+  }
+  let env = @env.get_env_vars()
+  let settings = [
+    "GIT_DIR", "GIT_CONFIG_COUNT", "CURL_HOME", "GIT_CONFIG_GLOBAL", "HOME",
+  ]
+  for key in settings {
+    env[key] = "machine"
+  }
+  let tool = transfer_program("git", folder, env)
+  for key in settings {
+    @expect.expect(tool.env.get(key) == Some("machine")).to_be_false()
+  }
+  @expect.expect(tool.env.get("GIT_CONFIG_NOSYSTEM")).to_equal(Some("1"))
+}
+
+///|
 async fn release_for_update(base : String, version : String) -> Unit {
   let source = path_in(base, "shared")
   @fs.mkdir(source, allow_exist=true)
