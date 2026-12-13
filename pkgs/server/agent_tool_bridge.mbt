@@ -193,6 +193,13 @@ async fn AgentService::execute_bridge_tool_call(
 }
 
 ///|
+async fn ensure_private_folder(path : String) -> Unit {
+  @fs.mkdir(path, permission=0o700, recursive=true) catch {
+    err => if !@fs.exists(path) { raise err }
+  }
+}
+
+///|
 /// Runs a hosted agent turn with isolated MCP (when eligible under `Auto` or
 /// `Required`), connected-only managed-allowlist fallback via `FallbackAbort`,
 /// per-provider/config blocked-probe caching, unregistered-folder handling, and
@@ -210,7 +217,39 @@ async fn AgentService::run_hosted_turn_with_tools(
   platform : @agent_common.HostPlatform,
   sink : (@agents_core.AgentStreamItem) -> Unit,
   wait_user_cancel : async () -> Unit,
+  assist_scratch~ : VerifiedAssistScratch? = None,
+  machine~ : &Machine? = None,
 ) -> @agents_core.TurnOutcome {
+  let is_assist_form = turn_request.context().action_id().as_string() ==
+    "assist-form"
+  let effective_env = match assist_scratch {
+    Some(sc) => sc.safe_env_map()
+    None => env_map
+  }
+  if assist_scratch is Some(sc) {
+    if machine is Some(m) {
+      match reverify_assist_scratch_on_machine(m, sc) {
+        Err(msg) => return @agents_core.TurnOutcome(status=Failed(msg))
+        Ok(_) => ()
+      }
+    }
+    ensure_private_folder(sc.safe_scratch_dir().to_string()) catch {
+      err =>
+        return @agents_core.TurnOutcome(
+          status=Failed(
+            "Could not prepare private Assist form scratch directory: \{reason_of(err)}",
+          ),
+        )
+    }
+    ensure_private_folder(sc.safe_tmp_dir().to_string()) catch {
+      err =>
+        return @agents_core.TurnOutcome(
+          status=Failed(
+            "Could not prepare private Assist form temp directory: \{reason_of(err)}",
+          ),
+        )
+    }
+  }
   // 1. Unregistered folder: never mint a workspace token; record a diagnostic
   // and run without workspace tools under Off/Auto, or fail closed under Required.
   guard workspace_ref is Some(ws) else {
@@ -226,7 +265,7 @@ async fn AgentService::run_hosted_turn_with_tools(
       )
     }
     return self.run_provider_once(
-      provider, env_map, platform, turn_request, sink, wait_user_cancel,
+      provider, effective_env, platform, turn_request, sink, wait_user_cancel,
     )
   }
 
@@ -288,9 +327,26 @@ async fn AgentService::run_hosted_turn_with_tools(
     }
     defer self.tool_tokens.val.revoke(turn_token)
 
-    let cfg_path = self.folder.file(
-      "mcp-\{session_id}-\{turn_id.as_string()}-\{self.run_nonce}.json",
-    )
+    let cfg_path = match assist_scratch {
+      Some(sc) => {
+        if machine is Some(m) {
+          match reverify_assist_scratch_on_machine(m, sc) {
+            Err(msg) => return @agents_core.TurnOutcome(status=Failed(msg))
+            Ok(_) => ()
+          }
+        }
+        sc
+        .safe_scratch_dir()
+        .child(
+          "mcp-\{session_id}-\{turn_id.as_string()}-\{self.run_nonce}.json",
+        )
+        .to_string()
+      }
+      None =>
+        self.folder.file(
+          "mcp-\{session_id}-\{turn_id.as_string()}-\{self.run_nonce}.json",
+        )
+    }
     let cfg_json = @core.hosted_mcp_config_json(
       program=starter.program,
       base_args=ReadOnlyArray::from_array(starter.args),
@@ -331,7 +387,11 @@ async fn AgentService::run_hosted_turn_with_tools(
         worktree_binding=turn_request.worktree_binding(),
         mcp_config_path=Some(cfg_wd),
         allowed_mcp_tools~,
-        stdin_prompt=turn_request.stdin_prompt(),
+        stdin_prompt=if is_assist_form {
+          true
+        } else {
+          turn_request.stdin_prompt()
+        },
         isolate_ambient_mcp=turn_request.isolate_ambient_mcp(),
         extra_env=[(@core.hosted_mcp_token_env_var, turn_token.to_text())],
       )
@@ -373,12 +433,39 @@ async fn AgentService::run_hosted_turn_with_tools(
         }
       }
       let mcp_outcome = self.run_provider_once(
-        provider, env_map, platform, mcp_req, mcp_sink, combined_cancel,
+        provider, effective_env, platform, mcp_req, mcp_sink, combined_cancel,
       )
       if active.cancel_requested.val {
         return mcp_outcome
       }
       if mcp_connected.val {
+        if is_assist_form && mcp_outcome.status() == Completed {
+          match
+            @core.decode_attached_assist_form_answer(
+              structured_output=mcp_outcome.structured_output(),
+              final_text=mcp_outcome.answer(),
+              text_only_provider=!provider.declared_capabilities.structured_output,
+            ) {
+            Ok(parsed_answer) =>
+              return @agents_core.TurnOutcome(
+                status=Completed,
+                answer="",
+                structured_output=Some(parsed_answer.to_json()),
+                external_handle=mcp_outcome.external_handle(),
+                worktree_binding=mcp_outcome.worktree_binding(),
+                effective_working_dir=mcp_outcome.effective_working_dir(),
+                usage=mcp_outcome.usage(),
+              )
+            Err(reason) =>
+              return @agents_core.TurnOutcome(
+                status=Failed(reason),
+                external_handle=mcp_outcome.external_handle(),
+                worktree_binding=mcp_outcome.worktree_binding(),
+                effective_working_dir=mcp_outcome.effective_working_dir(),
+                usage=mcp_outcome.usage(),
+              )
+          }
+        }
         return mcp_outcome
       }
       // MCP did not reach `connected` (empty `mcp_servers: []`, `failed`, or
@@ -392,6 +479,13 @@ async fn AgentService::run_hosted_turn_with_tools(
           ),
         )
       }
+      // Task 3.2 P1 gate: recheck scratch/temp containment right before fallback!
+      if (assist_scratch, machine) is (Some(sc), Some(m)) {
+        match reverify_assist_scratch_on_machine(m, sc) {
+          Err(msg) => return @agents_core.TurnOutcome(status=Failed(msg))
+          Ok(_) => ()
+        }
+      }
       self.blocked_mcp_cache[cache_key] = true
       self.emit_diagnostic(
         "agents_mcp_fallback",
@@ -404,7 +498,7 @@ async fn AgentService::run_hosted_turn_with_tools(
   // blocked, or `Auto` fallback).
   if permitted_tools.is_empty() {
     return self.run_provider_once(
-      provider, env_map, platform, turn_request, sink, wait_user_cancel,
+      provider, effective_env, platform, turn_request, sink, wait_user_cancel,
     )
   }
 
@@ -412,11 +506,18 @@ async fn AgentService::run_hosted_turn_with_tools(
   let mut bridge_handle = turn_request.external_handle()
   let mut bridge_worktree = turn_request.worktree_binding()
   let mut total_usage : @agents_core.Usage? = None
-  let mut next_prompt = @core.format_hosted_tool_catalog_prompt(
-    turn_request.context().prompt().as_string(),
-    permitted_tools,
-    action_output_schema=action_schema,
-  )
+  let mut next_prompt = if is_assist_form {
+    @core.format_assist_form_bridge_catalog_prompt(
+      turn_request.context().prompt().as_string(),
+      permitted_tools,
+    )
+  } else {
+    @core.format_hosted_tool_catalog_prompt(
+      turn_request.context().prompt().as_string(),
+      permitted_tools,
+      action_output_schema=action_schema,
+    )
+  }
 
   for round = 1; round <= @core.hosted_bridge_max_rounds; round = round + 1 {
     if active.cancel_requested.val {
@@ -493,7 +594,7 @@ async fn AgentService::run_hosted_turn_with_tools(
       }
     }
     let outcome = self.run_provider_once(
-      provider, env_map, platform, round_req, round_sink, wait_user_cancel,
+      provider, effective_env, platform, round_req, round_sink, wait_user_cancel,
     )
     total_usage = combine_round_usage(total_usage, outcome.usage())
     if outcome.external_handle() is Some(h) {
@@ -512,6 +613,100 @@ async fn AgentService::run_hosted_turn_with_tools(
         effective_working_dir=outcome.effective_working_dir(),
         usage=total_usage,
       )
+    }
+    // Task 3.3 P1 gate: for `AssistForm`, strictly validate the raw 4-field
+    // bridge envelope BEFORE `try_decode_bridge_envelope` or conversion to
+    // `TurnOutcome`. Never fall back to bare JSON, dual-channel, or text replies.
+    if is_assist_form {
+      match
+        @core.decode_strict_assist_form_bridge_turn(
+          structured_output=outcome.structured_output(),
+          answer_text=outcome.answer(),
+        ) {
+        Err(reason) =>
+          return @agents_core.TurnOutcome(
+            status=Failed(reason),
+            external_handle=bridge_handle,
+            worktree_binding=bridge_worktree,
+            effective_working_dir=outcome.effective_working_dir(),
+            usage=total_usage,
+          )
+        Ok(BridgeFinalAnswer(answer)) =>
+          return @agents_core.TurnOutcome(
+            status=Completed,
+            answer="",
+            structured_output=Some(answer.to_json()),
+            external_handle=bridge_handle,
+            worktree_binding=bridge_worktree,
+            effective_working_dir=outcome.effective_working_dir(),
+            usage=total_usage,
+          )
+        Ok(BridgeToolCalls(calls)) => {
+          if round >= @core.hosted_bridge_max_rounds {
+            break
+          }
+          let round_results : Array[(String, Result[Json, @app.ToolError])] = []
+          for idx = 0; idx < calls.length(); idx = idx + 1 {
+            if active.cancel_requested.val {
+              return @agents_core.TurnOutcome(
+                status=Cancelled,
+                external_handle=bridge_handle,
+                worktree_binding=bridge_worktree,
+                usage=total_usage,
+              )
+            }
+            let call = calls[idx]
+            if idx >= @core.hosted_bridge_max_calls_per_round {
+              let err = @app.ToolError(
+                PolicyDenied,
+                "Exceeded maximum \{@core.hosted_bridge_max_calls_per_round} tool calls in one bridge round.",
+              )
+              sink(
+                ToolActivity(name=call.tool, status=Failed, detail=err.message),
+              )
+              round_results.push((call.tool, Err(err)))
+              continue
+            }
+            sink(
+              ToolActivity(
+                name=call.tool,
+                status=Invoked,
+                detail=call.arguments_json,
+              ),
+            )
+            let res = self.execute_bridge_tool_call(
+              ws,
+              policy_dto,
+              call.tool,
+              call.arguments_json,
+            )
+            match res {
+              Ok(payload) =>
+                sink(
+                  ToolActivity(
+                    name=call.tool,
+                    status=Completed,
+                    detail=payload.stringify(),
+                  ),
+                )
+              Err(err) =>
+                sink(
+                  ToolActivity(
+                    name=call.tool,
+                    status=Failed,
+                    detail="[\{err.code.wire_name()}] \{err.message}",
+                  ),
+                )
+            }
+            round_results.push((call.tool, res))
+          }
+          next_prompt = @core.format_hosted_bridge_round_results(
+            round,
+            ReadOnlyArray::from_array(round_results),
+          )
+          continue
+        }
+      }
     }
     let env = match try_decode_bridge_envelope(outcome) {
       Some(e) => e

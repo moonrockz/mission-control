@@ -177,6 +177,56 @@ fn TestApp::record_call(
           send(ProductPreviewFailed(req.workspace.workspace, seq, msg))
         },
       })
+    PreviewProductAssistSubset(seq, req) =>
+      self.calls.push({
+        route: @app.wire_name("preview_product_draft"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => {
+              send(
+                ProductAssistSubsetPreviewReplied(
+                  req.workspace.workspace,
+                  seq,
+                  v,
+                ),
+              )
+            },
+            msg => {
+              send(
+                ProductAssistSubsetPreviewFailed(
+                  req.workspace.workspace,
+                  seq,
+                  msg,
+                ),
+              )
+            },
+          )
+        },
+        failure: msg => {
+          send(
+            ProductAssistSubsetPreviewFailed(req.workspace.workspace, seq, msg),
+          )
+        },
+      })
+    ListFormAssistProviders(gen, req) =>
+      self.calls.push({
+        route: @app.wire_name("list_agent_providers"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            (ps : Array[@app.AgentProviderStatus]) => {
+              send(
+                FormAssistProvidersLoaded(gen, ReadOnlyArray::from_array(ps)),
+              )
+            },
+            msg => send(FormAssistProvidersFailed(gen, msg)),
+          )
+        },
+        failure: msg => send(FormAssistProvidersFailed(gen, msg)),
+      })
     SaveProductResource(req) =>
       self.calls.push({
         route: @app.wire_name("save_product_resource"),

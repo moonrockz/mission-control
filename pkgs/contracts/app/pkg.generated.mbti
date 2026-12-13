@@ -100,6 +100,8 @@ pub fn is_canonical_workspace_bundle(String) -> Bool
 
 pub fn is_reserved_product_attribute_key(String) -> Bool
 
+pub fn is_valid_form_custom_attribute_key(String) -> Bool
+
 pub fn is_valid_iso_date(String) -> Bool
 
 pub fn is_valid_semver(String) -> Bool
@@ -154,6 +156,8 @@ pub let max_diagnostic_name_chars : Int32
 
 pub let max_problem_message_bytes : Int32
 
+pub let max_product_form_answer_bytes : Int32
+
 pub let max_rule_findings : Int32
 
 pub let max_wire_stages : Int32
@@ -192,6 +196,10 @@ pub let preview_product_draft : @proton_contract.Command[PreviewProductDraftRequ
 
 pub let problem_message_cut_mark : String
 
+pub let product_form_outcome_version : Int32
+
+pub let product_form_target_version : Int32
+
 pub let project_shown : @proton_contract.Event[ShownProject]
 
 pub let projects_changed : @proton_contract.Event[Array[Project]]
@@ -225,6 +233,8 @@ pub let reserved_product_attribute_keys : ReadOnlyArray[String]
 pub let reset_workspace : @proton_contract.Command[ResetWorkspace, WorkspaceMutation]
 
 pub let resolve_launch_target : @proton_contract.Command[String, WorkspaceRef?]
+
+pub fn resolve_product_create_placement(kind~ : ProductResourceKind, title~ : String, placement~ : ProductFormPlacementState, writable_bundles~ : ReadOnlyArray[String]) -> Result[ResolvedCreatePlacement, CreatePlacementError]
 
 pub let restore_product_resource : @proton_contract.Command[RestoreProductResourceRequest, ProductMutationReply]
 
@@ -1006,6 +1016,7 @@ pub(all) enum AgentActionTargetDto {
   FindingRef(workspace_id~ : String, document_path~ : String, document_fingerprint~ : String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32)
   DictionaryTarget(workspace_id~ : String, graph_id~ : String?)
   RulePackTarget(workspace_id~ : String, pack_path~ : String)
+  ProductForm(ProductFormTarget)
 }
 pub fn AgentActionTargetDto::equal(Self, Self) -> Bool
 pub fn AgentActionTargetDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1024,6 +1035,7 @@ pub(all) enum AgentActionTargetKindDto {
   FindingRefKind
   DictionaryTargetKind
   RulePackTargetKind
+  ProductFormKind
 }
 pub fn AgentActionTargetKindDto::equal(Self, Self) -> Bool
 pub fn AgentActionTargetKindDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -1814,11 +1826,15 @@ pub(all) enum CanonicalBundlePreset {
 pub fn CanonicalBundlePreset::all() -> ReadOnlyArray[Self]
 pub fn CanonicalBundlePreset::bundle_dir(Self, slug~ : String) -> String
 pub fn CanonicalBundlePreset::equal(Self, Self) -> Bool
+pub fn CanonicalBundlePreset::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CanonicalBundlePreset::hint(Self) -> String
 pub fn CanonicalBundlePreset::label(Self) -> String
 pub fn CanonicalBundlePreset::not_equal(Self, Self) -> Bool
+pub fn CanonicalBundlePreset::to_json(Self) -> @json.Json
 pub fn CanonicalBundlePreset::to_repr(Self) -> @debug.Repr
 pub fn CanonicalBundlePreset::uses_dedicated_bundle(Self) -> Bool
+pub impl @json.FromJson for CanonicalBundlePreset
+pub impl @json.ToJson for CanonicalBundlePreset
 
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
@@ -2153,6 +2169,16 @@ pub fn ConnectionTargetKind::to_repr(Self) -> @debug.Repr
 pub fn ConnectionTargetKind::wire_name(Self) -> String
 pub impl @json.FromJson for ConnectionTargetKind
 pub impl @json.ToJson for ConnectionTargetKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CreatePlacementError {
+  BlankBundleDir
+  BlankOrInvalidDocumentPath(String)
+  BootstrapRequiredForMissingBundle(bundle_dir~ : String)
+}
+pub fn CreatePlacementError::equal(Self, Self) -> Bool
+pub fn CreatePlacementError::not_equal(Self, Self) -> Bool
+pub fn CreatePlacementError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CreateProductDraft {
@@ -3362,6 +3388,7 @@ pub(all) enum ParamSchema {
   TaggedUnion(description~ : String, variants~ : ReadOnlyArray[UnionVariant], rdf_term~ : String?)
   WorkspaceContext(field_name~ : String?, description~ : String)
 }
+pub fn ParamSchema::enrich_descriptions(Self, (String) -> String?) -> Self
 pub fn ParamSchema::equal(Self, Self) -> Bool
 pub fn ParamSchema::not_equal(Self, Self) -> Bool
 pub fn ParamSchema::to_json_schema(Self, dialect? : JsonSchemaDialect, omit_bound_workspace? : Bool) -> @json.Json
@@ -3495,6 +3522,7 @@ pub(all) struct PreviewDependency {
 pub(all) struct PreviewProductDraftRequest {
   workspace : WorkspaceRef
   mode : ProductSaveMode
+  precondition : ProductPreviewPrecondition?
 }
 pub fn PreviewProductDraftRequest::equal(Self, Self) -> Bool
 pub fn PreviewProductDraftRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -3540,6 +3568,19 @@ pub impl @json.FromJson for ProblemMessage
 pub impl @json.ToJson for ProblemMessage
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProductDestinationExpectation {
+  CreateDestination(bundle_dir~ : String, document_path~ : String, bootstrap_bundle~ : Bool, bundle_exists~ : Bool, document_exists~ : Bool)
+  UpdateDestination(bundle_label~ : String, document_path~ : String, expected_fingerprint~ : String)
+}
+pub fn ProductDestinationExpectation::equal(Self, Self) -> Bool
+pub fn ProductDestinationExpectation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductDestinationExpectation::not_equal(Self, Self) -> Bool
+pub fn ProductDestinationExpectation::to_json(Self) -> @json.Json
+pub fn ProductDestinationExpectation::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductDestinationExpectation
+pub impl @json.ToJson for ProductDestinationExpectation
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProductDraftPreview {
   Available(markdown~ : String, target_bundle~ : String, target_path~ : String, findings~ : ReadOnlyArray[ProductFinding], additional_files~ : ReadOnlyArray[String])
   Unavailable(String)
@@ -3583,6 +3624,296 @@ pub fn ProductFindingSeverity::to_json(Self) -> @json.Json
 pub fn ProductFindingSeverity::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProductFindingSeverity
 pub impl @json.ToJson for ProductFindingSeverity
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormAssistOutcome {
+  version : Int32
+  workspace : WorkspaceRef
+  form_id : String
+  revision : Int64
+  binding : WorkspaceBindingStamp
+  expected_fingerprint : String?
+  default_destination : ProductDestinationExpectation
+  sources : ReadOnlyArray[ProductFormEvidenceSource]
+  omissions : ReadOnlyArray[ProductFormOmission]
+  status : ProductFormOutcomeStatus
+}
+pub fn ProductFormAssistOutcome::equal(Self, Self) -> Bool
+pub fn ProductFormAssistOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormAssistOutcome::not_equal(Self, Self) -> Bool
+pub fn ProductFormAssistOutcome::to_json(Self) -> @json.Json
+pub fn ProductFormAssistOutcome::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormAssistOutcome
+pub impl @json.ToJson for ProductFormAssistOutcome
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductFormBundleChoice {
+  Preset(CanonicalBundlePreset)
+  ExistingBundle(String)
+  CustomBundlePath
+}
+pub fn ProductFormBundleChoice::equal(Self, Self) -> Bool
+pub fn ProductFormBundleChoice::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormBundleChoice::not_equal(Self, Self) -> Bool
+pub fn ProductFormBundleChoice::to_json(Self) -> @json.Json
+pub fn ProductFormBundleChoice::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormBundleChoice
+pub impl @json.ToJson for ProductFormBundleChoice
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormCandidateAnswer {
+  suggestions : ReadOnlyArray[ProductFormModelSuggestion]
+  note : String?
+}
+pub fn ProductFormCandidateAnswer::equal(Self, Self) -> Bool
+pub fn ProductFormCandidateAnswer::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormCandidateAnswer::not_equal(Self, Self) -> Bool
+pub fn ProductFormCandidateAnswer::to_json(Self) -> @json.Json
+pub fn ProductFormCandidateAnswer::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormCandidateAnswer
+pub impl @json.ToJson for ProductFormCandidateAnswer
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductFormCharterState {
+  NoCharter
+  InlineCharter(preamble~ : String, why_it_exists~ : String?, who_it_serves~ : String?, what_it_does_not_do~ : String?)
+  LinkedCharter(path~ : String, create_if_missing~ : Bool)
+}
+pub fn ProductFormCharterState::equal(Self, Self) -> Bool
+pub fn ProductFormCharterState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormCharterState::not_equal(Self, Self) -> Bool
+pub fn ProductFormCharterState::to_json(Self) -> @json.Json
+pub fn ProductFormCharterState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormCharterState
+pub impl @json.ToJson for ProductFormCharterState
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormCustomAttributeRow {
+  key : String
+  value : String
+  is_scalar : Bool
+}
+pub fn ProductFormCustomAttributeRow::equal(Self, Self) -> Bool
+pub fn ProductFormCustomAttributeRow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormCustomAttributeRow::not_equal(Self, Self) -> Bool
+pub fn ProductFormCustomAttributeRow::to_json(Self) -> @json.Json
+pub fn ProductFormCustomAttributeRow::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormCustomAttributeRow
+pub impl @json.ToJson for ProductFormCustomAttributeRow
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormEvidenceSource {
+  id : String
+  label : String
+  category : String
+  excerpt_truncated : Bool
+}
+pub fn ProductFormEvidenceSource::equal(Self, Self) -> Bool
+pub fn ProductFormEvidenceSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormEvidenceSource::not_equal(Self, Self) -> Bool
+pub fn ProductFormEvidenceSource::to_json(Self) -> @json.Json
+pub fn ProductFormEvidenceSource::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormEvidenceSource
+pub impl @json.ToJson for ProductFormEvidenceSource
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ProductFormFieldId {
+  Title
+  Description
+  Owner
+  Version
+  VersioningStrategy
+  Lifecycle
+  ComponentKind
+  Tags
+  Repositories
+  CharterPreamble
+  CharterWhy
+  CharterWho
+  CharterNot
+  CustomAttribute(key~ : String)
+}
+pub fn ProductFormFieldId::accepts_value(Self, ProductFormFieldValue) -> Bool
+pub fn ProductFormFieldId::compare(Self, Self) -> Int32
+pub fn ProductFormFieldId::display_label(Self) -> String
+pub fn ProductFormFieldId::equal(Self, Self) -> Bool
+pub fn ProductFormFieldId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormFieldId::hash_combine(Self, Hasher) -> Unit
+pub fn ProductFormFieldId::not_equal(Self, Self) -> Bool
+pub fn ProductFormFieldId::to_json(Self) -> @json.Json
+pub fn ProductFormFieldId::to_repr(Self) -> @debug.Repr
+pub fn ProductFormFieldId::wire_id(Self) -> String
+pub impl @json.FromJson for ProductFormFieldId
+pub impl @json.ToJson for ProductFormFieldId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductFormFieldValue {
+  TextValue(String)
+  VersioningStrategyValue(VersioningStrategy)
+  LifecycleValue(ProductLifecycle)
+  StringListValue(ReadOnlyArray[String])
+}
+pub fn ProductFormFieldValue::equal(Self, Self) -> Bool
+pub fn ProductFormFieldValue::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormFieldValue::not_equal(Self, Self) -> Bool
+pub fn ProductFormFieldValue::to_json(Self) -> @json.Json
+pub fn ProductFormFieldValue::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormFieldValue
+pub impl @json.ToJson for ProductFormFieldValue
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductFormMode {
+  CreateForm(draft~ : CreateProductDraft, placement~ : ProductFormPlacementState)
+  UpdateForm(kind~ : ProductResourceKind, patch~ : UpdateProductPatch)
+}
+pub fn ProductFormMode::equal(Self, Self) -> Bool
+pub fn ProductFormMode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormMode::not_equal(Self, Self) -> Bool
+pub fn ProductFormMode::resource_kind(Self) -> ProductResourceKind
+pub fn ProductFormMode::to_json(Self) -> @json.Json
+pub fn ProductFormMode::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormMode
+pub impl @json.ToJson for ProductFormMode
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormModelSuggestion {
+  field : ProductFormFieldId
+  value : ProductFormFieldValue
+  rationale : String
+  source_ids : ReadOnlyArray[String]
+}
+pub fn ProductFormModelSuggestion::equal(Self, Self) -> Bool
+pub fn ProductFormModelSuggestion::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormModelSuggestion::not_equal(Self, Self) -> Bool
+pub fn ProductFormModelSuggestion::to_json(Self) -> @json.Json
+pub fn ProductFormModelSuggestion::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormModelSuggestion
+pub impl @json.ToJson for ProductFormModelSuggestion
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormOmission {
+  category : String
+  omitted_count : Int32
+  reason : String
+}
+pub fn ProductFormOmission::equal(Self, Self) -> Bool
+pub fn ProductFormOmission::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormOmission::not_equal(Self, Self) -> Bool
+pub fn ProductFormOmission::to_json(Self) -> @json.Json
+pub fn ProductFormOmission::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormOmission
+pub impl @json.ToJson for ProductFormOmission
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProductFormOutcomeStatus {
+  SuggestionsReady(suggestions~ : ReadOnlyArray[ProductFormSuggestion], findings~ : ReadOnlyArray[ProductFinding], placement_impact~ : ProductFormPlacementImpact?)
+  NoSuggestions(message~ : String)
+  MissingInput(missing_fields~ : ReadOnlyArray[ProductFormFieldId], findings~ : ReadOnlyArray[ProductFinding], message~ : String)
+  Refused(code~ : String, message~ : String, findings~ : ReadOnlyArray[ProductFinding])
+}
+pub fn ProductFormOutcomeStatus::equal(Self, Self) -> Bool
+pub fn ProductFormOutcomeStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormOutcomeStatus::not_equal(Self, Self) -> Bool
+pub fn ProductFormOutcomeStatus::to_json(Self) -> @json.Json
+pub fn ProductFormOutcomeStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormOutcomeStatus
+pub impl @json.ToJson for ProductFormOutcomeStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormPlacementImpact {
+  original_bundle_dir : String
+  original_document_path : String
+  original_bootstrap_bundle : Bool
+  proposed_bundle_dir : String
+  proposed_document_path : String
+  proposed_bootstrap_bundle : Bool
+  changes_destination : Bool
+  original_precondition : ProductDestinationExpectation
+  proposed_precondition : ProductDestinationExpectation
+}
+pub fn ProductFormPlacementImpact::equal(Self, Self) -> Bool
+pub fn ProductFormPlacementImpact::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormPlacementImpact::not_equal(Self, Self) -> Bool
+pub fn ProductFormPlacementImpact::to_json(Self) -> @json.Json
+pub fn ProductFormPlacementImpact::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormPlacementImpact
+pub impl @json.ToJson for ProductFormPlacementImpact
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormPlacementState {
+  bundle_preset : ProductFormBundleChoice
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  bundle_dir_touched : Bool
+  doc_path_touched : Bool
+  bootstrap_bundle_touched : Bool
+  parent_doc_path : String?
+}
+pub fn ProductFormPlacementState::equal(Self, Self) -> Bool
+pub fn ProductFormPlacementState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormPlacementState::not_equal(Self, Self) -> Bool
+pub fn ProductFormPlacementState::to_json(Self) -> @json.Json
+pub fn ProductFormPlacementState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormPlacementState
+pub impl @json.ToJson for ProductFormPlacementState
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormSuggestion {
+  field : ProductFormFieldId
+  value : ProductFormFieldValue
+  rationale : String
+  source_ids : ReadOnlyArray[String]
+  grounded : Bool
+}
+pub fn ProductFormSuggestion::equal(Self, Self) -> Bool
+pub fn ProductFormSuggestion::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormSuggestion::not_equal(Self, Self) -> Bool
+pub fn ProductFormSuggestion::to_json(Self) -> @json.Json
+pub fn ProductFormSuggestion::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormSuggestion
+pub impl @json.ToJson for ProductFormSuggestion
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormTarget {
+  version : Int32
+  workspace : WorkspaceRef
+  form_id : String
+  revision : Int64
+  mode : ProductFormMode
+  visible : ProductFormVisibleValues
+  requested_fields : ReadOnlyArray[ProductFormFieldId]
+}
+pub fn ProductFormTarget::equal(Self, Self) -> Bool
+pub fn ProductFormTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormTarget::not_equal(Self, Self) -> Bool
+pub fn ProductFormTarget::to_json(Self) -> @json.Json
+pub fn ProductFormTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormTarget
+pub impl @json.ToJson for ProductFormTarget
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormVisibleValues {
+  title : String
+  description : String?
+  owner : String?
+  version : String?
+  versioning_strategy : VersioningStrategy?
+  lifecycle : ProductLifecycle?
+  component_kind : String?
+  tags : ReadOnlyArray[String]
+  repositories : ReadOnlyArray[String]
+  charter : ProductFormCharterState
+  attributes : ReadOnlyArray[ProductFormCustomAttributeRow]
+  cleared_fields : ReadOnlyArray[ProductFormFieldId]
+}
+pub fn ProductFormVisibleValues::equal(Self, Self) -> Bool
+pub fn ProductFormVisibleValues::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductFormVisibleValues::not_equal(Self, Self) -> Bool
+pub fn ProductFormVisibleValues::to_json(Self) -> @json.Json
+pub fn ProductFormVisibleValues::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductFormVisibleValues
+pub impl @json.ToJson for ProductFormVisibleValues
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductKind {
@@ -3655,6 +3986,19 @@ pub fn ProductMutationReply::to_json(Self) -> @json.Json
 pub fn ProductMutationReply::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProductMutationReply
 pub impl @json.ToJson for ProductMutationReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductPreviewPrecondition {
+  binding : WorkspaceBindingStamp
+  destination : ProductDestinationExpectation
+}
+pub fn ProductPreviewPrecondition::equal(Self, Self) -> Bool
+pub fn ProductPreviewPrecondition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductPreviewPrecondition::not_equal(Self, Self) -> Bool
+pub fn ProductPreviewPrecondition::to_json(Self) -> @json.Json
+pub fn ProductPreviewPrecondition::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ProductPreviewPrecondition
+pub impl @json.ToJson for ProductPreviewPrecondition
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ProductRef {
@@ -4229,6 +4573,20 @@ pub fn ResetWorkspace::not_equal(Self, Self) -> Bool
 pub fn ResetWorkspace::to_json(Self) -> @json.Json
 pub fn ResetWorkspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ResetWorkspace
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedCreatePlacement {
+  bundle_dir : String
+  document_path : String
+  bootstrap_bundle : Bool
+  bundle_exists : Bool
+  derived_bundle : Bool
+  derived_bootstrap : Bool
+  derived_path : Bool
+}
+pub fn ResolvedCreatePlacement::equal(Self, Self) -> Bool
+pub fn ResolvedCreatePlacement::not_equal(Self, Self) -> Bool
+pub fn ResolvedCreatePlacement::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ResolvedMount {
@@ -5108,6 +5466,7 @@ pub impl @json.ToJson for ToolCallRequest
 pub(all) struct ToolDescribeRequest {
   tool : String
   format : ToolSchemaFormat
+  workspace : WorkspaceRef?
 }
 pub fn ToolDescribeRequest::equal(Self, Self) -> Bool
 pub fn ToolDescribeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -5292,6 +5651,7 @@ pub fn ToolSpec::summary(Self) -> ToolSummary
 pub fn ToolSpec::to_json_schema(Self, dialect? : JsonSchemaDialect, omit_bound_workspace? : Bool) -> @json.Json
 pub fn ToolSpec::to_repr(Self) -> @debug.Repr
 pub fn ToolSpec::to_typescript_decl(Self, omit_bound_workspace? : Bool) -> String
+pub fn ToolSpec::with_enriched_descriptions(Self, (String) -> String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ToolSummary {
@@ -8128,6 +8488,25 @@ pub fn Workspace::not_equal(Self, Self) -> Bool
 pub fn Workspace::to_json(Self) -> @json.Json
 pub fn Workspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Workspace
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceBindingStamp {
+  project : ProjectId
+  workspace : WorkspaceId
+  registered_root : String
+  physical_root : String
+  repo_identity : String
+  branch : String?
+  head_tip : String?
+  workspace_generation : Int64
+}
+pub fn WorkspaceBindingStamp::equal(Self, Self) -> Bool
+pub fn WorkspaceBindingStamp::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceBindingStamp::not_equal(Self, Self) -> Bool
+pub fn WorkspaceBindingStamp::to_json(Self) -> @json.Json
+pub fn WorkspaceBindingStamp::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceBindingStamp
+pub impl @json.ToJson for WorkspaceBindingStamp
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspaceChoice {

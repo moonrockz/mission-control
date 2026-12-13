@@ -39,6 +39,9 @@ fn usage_pill(usage : @app.AgentUsageDto) -> @html.Html {
 
 ///|
 fn action_name(id : String) -> String {
+  if id == "assist-form" {
+    return "Assist form"
+  }
   @state.AgentAuthoringAction::of_wire_id(id)
   .map(action => action.display_name())
   .unwrap_or(id)

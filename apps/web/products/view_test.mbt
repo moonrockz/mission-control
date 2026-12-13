@@ -477,3 +477,199 @@ test "Products studio renders Form and OKF Markdown preview, flags reserved attr
   let beta_html = @products.view(m_beta1, emit).render_to_string()
   assert_true(beta_html.contains("Custom: beta"))
 }
+
+///|
+test "Products Studio Assist form renders disclosure, inline review cards, grounded/ungrounded badges, and placement confirmation" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let ws = mk_ws()
+  let proj = try! @app.ProjectId("urn:mc:proj:p-00000001")
+  let empty : @app.ProductsReport = {
+    workspace: ws,
+    products: [],
+    standalone_components: [],
+    archived_products: [],
+    archived_components: [],
+    trashed_items: [],
+    writable_bundles: [],
+    findings: [],
+    problems: [],
+  }
+  let m0 = products_test_model(Available(empty))
+  let m1 = @state.step(
+      m0,
+      ProductsAction(
+        StartCreate(
+          kind=Product,
+          suite=None,
+          parent_product=None,
+          default_bundle=None,
+        ),
+      ),
+    ).0
+  let m2 = @state.step(
+      m1,
+      ProductsAction(SelectDraftBundlePreset(PerResourceKb)),
+    ).0
+  let m3 = @state.step(m2, ProductsAction(SetDraftTitle("Alpha"))).0
+  let m4 = @state.step(m3, FormAssistAction(ToggleAssistPanel)).0
+  let m5 = @state.step(
+      m4,
+      FormAssistProvidersLoaded(1, [
+        {
+          id: "claude",
+          display_name: "Claude Code",
+          availability: Available(version="1.0.0"),
+          declared_capabilities: {
+            stream_granularity: TokenDeltas,
+            can_resume: true,
+            structured_output: true,
+            allowed_mutations: [ReadOnly],
+          },
+          effective_allowed_mutations: [ReadOnly],
+          is_default: true,
+          is_preferred: true,
+          models: [{ id: "claude-sonnet", efforts: [Low, Medium, High], }],
+          default_efforts: [Low, Medium, High],
+        },
+      ]),
+    ).0
+  let compose_html = @products.view(m5, emit).render_to_string()
+  assert_true(compose_html.contains("id=\"mc-studio-assist-btn\""))
+  assert_true(compose_html.contains("id=\"mc-studio-assist-panel\""))
+  assert_true(compose_html.contains("Zero workspace files are modified"))
+  assert_true(compose_html.contains("Claude Code"))
+
+  let m6 = @state.step(m5, FormAssistAction(ToggleRequestedField(Title))).0
+  let m7 = @state.step(m6, FormAssistAction(SubmitAssistForm)).0
+  let cid = m7.products_authoring.assist.pending_start_request_id().unwrap()
+  let m8 = @state.step(
+      m7,
+      AgentStartSucceeded(cid, {
+        session_id: "sess-ui-1",
+        turn_id: "turn-1",
+        start_sequence: 2L,
+      }),
+    ).0
+  let orig_dest : @app.ProductDestinationExpectation = CreateDestination(
+    bundle_dir="kb/alpha",
+    document_path="/product.md",
+    bootstrap_bundle=true,
+    bundle_exists=false,
+    document_exists=false,
+  )
+  let prop_dest : @app.ProductDestinationExpectation = CreateDestination(
+    bundle_dir="kb/beta",
+    document_path="/product.md",
+    bootstrap_bundle=true,
+    bundle_exists=false,
+    document_exists=false,
+  )
+  let outcome : @app.ProductFormAssistOutcome = {
+    version: @app.product_form_outcome_version,
+    workspace: { project: proj, workspace: ws, },
+    form_id: m8.products_authoring.active_form_id,
+    revision: m8.products_authoring.draft_revision,
+    binding: {
+      project: proj,
+      workspace: ws,
+      registered_root: "/repo",
+      physical_root: "/repo",
+      repo_identity: "/repo",
+      branch: None,
+      head_tip: None,
+      workspace_generation: 0L,
+    },
+    expected_fingerprint: None,
+    default_destination: orig_dest,
+    sources: [
+      {
+        id: "src-1",
+        label: "README.md",
+        category: "repo_doc",
+        excerpt_truncated: false,
+      },
+    ],
+    omissions: [
+      {
+        category: "mount",
+        omitted_count: 3,
+        reason: "candidate limit reached",
+      },
+    ],
+    status: SuggestionsReady(
+      suggestions=[
+        {
+          field: Title,
+          value: TextValue("Beta"),
+          rationale: "From README heading.",
+          source_ids: ["src-1"],
+          grounded: true,
+        },
+        {
+          field: Description,
+          value: TextValue("Grounded summary."),
+          rationale: "From README.",
+          source_ids: [],
+          grounded: false,
+        },
+      ],
+      findings=[],
+      placement_impact=Some({
+        original_bundle_dir: "kb/alpha",
+        original_document_path: "/product.md",
+        original_bootstrap_bundle: true,
+        proposed_bundle_dir: "kb/beta",
+        proposed_document_path: "/product.md",
+        proposed_bootstrap_bundle: true,
+        changes_destination: true,
+        original_precondition: orig_dest,
+        proposed_precondition: prop_dest,
+      }),
+    ),
+  }
+  let m9 = @state.step(
+      m8,
+      AgentSessionEventReceived({
+        session_id: "sess-ui-1",
+        sequence: 5L,
+        turn_id: Some("turn-1"),
+        payload: TurnCompleted(
+          turn_id="turn-1",
+          answer="2 verified suggestion(s) ready.",
+          structured_output=Some(outcome.to_json()),
+          usage=None,
+        ),
+      }),
+    ).0
+  let review_html = @products.view(m9, emit).render_to_string()
+  assert_true(review_html.contains("data-assist-suggestion-field=\"title\""))
+  assert_true(
+    review_html.contains("data-assist-suggestion-field=\"description\""),
+  )
+  assert_true(review_html.contains("README.md"))
+  assert_true(review_html.contains("Ungrounded"))
+  assert_true(review_html.contains("Confirm destination placement change"))
+  assert_true(review_html.contains("id=\"mc-assist-apply-selected\""))
+  // Expand Sources & omissions and verify `omitted_count` is rendered.
+  let m10 = @state.step(m9, FormAssistAction(ToggleAssistSources)).0
+  let sources_html = @products.view(m10, emit).render_to_string()
+  assert_true(sources_html.contains("mount (3): candidate limit reached"))
+  // Trigger SubsetPreviewFailed and verify `id="mc-assist-status"` is unique (not duplicated).
+  let (m_sub, fx_sub) = @state.step(
+    @state.step(m9, FormAssistAction(ToggleSuggestionSelected(Title))).0,
+    FormAssistAction(ApplySelectedSuggestions),
+  )
+  let mut seq = 0
+  for eff in fx_sub {
+    if eff is Call(PreviewProductAssistSubset(s, _)) {
+      seq = s
+    }
+  }
+  let m_err = @state.step(
+      m_sub,
+      ProductAssistSubsetPreviewReplied(mk_ws(), seq, Unavailable("conflict")),
+    ).0
+  let err_html = @products.view(m_err, emit).render_to_string()
+  assert_true(err_html.contains("id=\"mc-assist-preview-error\""))
+  assert_eq(err_html.split("id=\"mc-assist-status\"").collect().length(), 2)
+}

@@ -226,6 +226,118 @@ pub fn param_union(
 }
 
 ///|
+fn append_enriched_description(base : String, extra : String) -> String {
+  let clean_extra = extra.trim().to_owned()
+  if clean_extra.is_empty() {
+    return base
+  }
+  let clean_base = base.trim().to_owned()
+  if clean_base.is_empty() {
+    clean_extra
+  } else {
+    "\{clean_base} \{clean_extra}"
+  }
+}
+
+///|
+/// Returns a fresh copy of `self` with bounded attributed RDF descriptions
+/// appended on nodes carrying `rdf_term=Some(iri)` where `resolve(iri)` yields
+/// `Some(text)` (`RDF-1`). Walks objects, arrays, patches, and union cases
+/// recursively while leaving validation rules, types, enum values, required
+/// fields, and the original `ParamSchema` completely unchanged.
+pub fn ParamSchema::enrich_descriptions(
+  self : ParamSchema,
+  resolve : (String) -> String?,
+) -> ParamSchema {
+  let enrich_desc = (desc : String, term : String?) => {
+    match term {
+      Some(iri) =>
+        match resolve(iri) {
+          Some(extra) => append_enriched_description(desc, extra)
+          None => desc
+        }
+      None => desc
+    }
+  }
+  match self {
+    String(description~, format~, enum_values~, rdf_term~) =>
+      String(
+        description=enrich_desc(description, rdf_term),
+        format~,
+        enum_values~,
+        rdf_term~,
+      )
+    Integer(description~, min~, max~, rdf_term~) =>
+      Integer(
+        description=enrich_desc(description, rdf_term),
+        min~,
+        max~,
+        rdf_term~,
+      )
+    Int64String(description~, min~, max~, rdf_term~) =>
+      Int64String(
+        description=enrich_desc(description, rdf_term),
+        min~,
+        max~,
+        rdf_term~,
+      )
+    Boolean(description~, rdf_term~) =>
+      Boolean(description=enrich_desc(description, rdf_term), rdf_term~)
+    Array(description~, items~, rdf_term~) =>
+      Array(
+        description=enrich_desc(description, rdf_term),
+        items=items.enrich_descriptions(resolve),
+        rdf_term~,
+      )
+    Object(description~, fields~, additional_properties~, rdf_term~) => {
+      let next_fields : Array[ParamField] = []
+      for f in fields {
+        next_fields.push({ ..f, schema: f.schema.enrich_descriptions(resolve), })
+      }
+      Object(
+        description=enrich_desc(description, rdf_term),
+        fields=ReadOnlyArray::from_array(next_fields),
+        additional_properties~,
+        rdf_term~,
+      )
+    }
+    TaggedUnion(description~, variants~, rdf_term~) => {
+      let next_variants : Array[UnionVariant] = []
+      for v in variants {
+        match v {
+          Unit(..) => next_variants.push(v)
+          Tagged(name~, description=vd, payload~) =>
+            next_variants.push(
+              Tagged(
+                name~,
+                description=vd,
+                payload=payload.enrich_descriptions(resolve),
+              ),
+            )
+        }
+      }
+      TaggedUnion(
+        description=enrich_desc(description, rdf_term),
+        variants=ReadOnlyArray::from_array(next_variants),
+        rdf_term~,
+      )
+    }
+    WorkspaceContext(..) => self
+  }
+}
+
+///|
+/// Returns a copy of `ToolSpec` with only its `input_schema` descriptions
+/// enriched via `resolve` (`RDF-1`). Never mutates the shared registry and
+/// preserves effect, scope, exposure, tags, and request adapter verbatim.
+pub fn ToolSpec::with_enriched_descriptions(
+  self : ToolSpec,
+  resolve : (String) -> String?,
+) -> ToolSpec {
+  { ..self, input_schema: self.input_schema.enrich_descriptions(resolve), }
+}
+
+///|
 /// Helper constructing the canonical `WorkspaceRef` object schema.
 pub fn workspace_ref_schema(description : String) -> ParamSchema {
   param_object(description, [

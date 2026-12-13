@@ -382,6 +382,7 @@ fn target_workspace_id(target : @app.AgentActionTargetDto) -> String {
     | FindingRef(workspace_id~, ..)
     | DictionaryTarget(workspace_id~, ..)
     | RulePackTarget(workspace_id~, ..) => workspace_id
+    ProductForm(form) => form.workspace.workspace.to_string()
   }
 }
 

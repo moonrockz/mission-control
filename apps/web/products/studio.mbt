@@ -382,6 +382,7 @@ fn studio_view(
             ),
           ],
         ),
+        assist_form_header_button(model, emit),
         @html.button(
           type_="button",
           class="mc-prod-btn",
@@ -394,7 +395,7 @@ fn studio_view(
   ])
 
   let body : @html.Html = match pa.studio_tab {
-    Form => studio_form_body(report, draft, emit)
+    Form => studio_form_body(model, report, draft, emit)
     OkfMarkdown => studio_markdown_preview_body(model, pa.preview_load, emit)
   }
 
@@ -461,6 +462,11 @@ fn studio_view(
       @html.div(class="mc-prod-studio", [
         studio_header,
         products_feedback_banners(model, emit),
+        if pa.studio_tab is Form {
+          assist_form_panel(model, draft, emit)
+        } else {
+          @html.nothing
+        },
         body,
         footer,
       ]),
@@ -470,6 +476,7 @@ fn studio_view(
 
 ///|
 fn studio_form_body(
+  model : @state.Model,
   report : @app.ProductsReport,
   draft : @state.ProductStudioDraft,
   emit : @cmd.Emit[@state.Msg],
@@ -690,6 +697,7 @@ fn studio_form_body(
         placeholder="e.g. Billing Platform",
         on_input=v => emit(ProductsAction(SetDraftTitle(v))),
       ),
+      inline_field_suggestion_card(model, draft, Title, emit),
     ]),
     @html.div(class="mc-prod-field mc-prod-field-full", [
       @html.label(class="mc-prod-label", "Summary"),
@@ -700,6 +708,7 @@ fn studio_form_body(
         placeholder="One-line description of scope and purpose",
         on_input=v => emit(ProductsAction(SetDraftDescription(v))),
       ),
+      inline_field_suggestion_card(model, draft, Description, emit),
     ]),
     @html.div(class="mc-prod-field", [
       @html.label(class="mc-prod-label", "Owner"),
@@ -710,6 +719,7 @@ fn studio_form_body(
         placeholder="e.g. platform-team",
         on_input=v => emit(ProductsAction(SetDraftOwner(v))),
       ),
+      inline_field_suggestion_card(model, draft, Owner, emit),
     ]),
     bundle_dir_field,
     @html.div(class="mc-prod-field", [
@@ -837,6 +847,7 @@ fn studio_form_body(
             placeholder="service, library, cli, ui, worker…",
             on_input=v => emit(ProductsAction(SetDraftComponentKind(v))),
           ),
+          inline_field_suggestion_card(model, draft, ComponentKind, emit),
         ]),
       )
     }
@@ -911,6 +922,7 @@ fn studio_form_body(
           placeholder="e.g. 2.1.0 or 2026.12",
           on_input=v => emit(ProductsAction(SetDraftVersion(v))),
         ),
+        inline_field_suggestion_card(model, draft, Version, emit),
       ]),
       @html.div(class="mc-prod-field", [
         @html.label(class="mc-prod-label", "Versioning strategy"),
@@ -953,6 +965,7 @@ fn studio_form_body(
             },
           ],
         ),
+        inline_field_suggestion_card(model, draft, VersioningStrategy, emit),
       ]),
       @html.div(class="mc-prod-field", [
         @html.label(class="mc-prod-label", "Lifecycle"),
@@ -995,6 +1008,7 @@ fn studio_form_body(
             },
           ],
         ),
+        inline_field_suggestion_card(model, draft, Lifecycle, emit),
       ]),
       if !(draft.kind is Component) {
         @html.div(class="mc-prod-field", [
@@ -1005,6 +1019,7 @@ fn studio_form_body(
             placeholder="payments, core, billing",
             on_input=v => emit(ProductsAction(SetDraftTagsText(v))),
           ),
+          inline_field_suggestion_card(model, draft, Tags, emit),
         ])
       } else {
         @html.nothing
@@ -1021,6 +1036,7 @@ fn studio_form_body(
           on_input=v => emit(ProductsAction(SetDraftRepositoriesText(v))),
           draft.repositories_text,
         ),
+        inline_field_suggestion_card(model, draft, Repositories, emit),
       ]),
     ]),
   ])
@@ -1044,6 +1060,7 @@ fn studio_form_body(
             on_input=v => emit(ProductsAction(SetDraftCharterPreamble(v))),
             draft.charter_preamble,
           ),
+          inline_field_suggestion_card(model, draft, CharterPreamble, emit),
         ]),
         @html.div(class="mc-prod-field mc-prod-field-full", [
           @html.label(class="mc-prod-label", "### Why it exists"),
@@ -1055,6 +1072,7 @@ fn studio_form_body(
             on_input=v => emit(ProductsAction(SetDraftCharterWhy(v))),
             draft.charter_why,
           ),
+          inline_field_suggestion_card(model, draft, CharterWhy, emit),
         ]),
         @html.div(class="mc-prod-field", [
           @html.label(class="mc-prod-label", "### Who it serves"),
@@ -1066,6 +1084,7 @@ fn studio_form_body(
             on_input=v => emit(ProductsAction(SetDraftCharterWho(v))),
             draft.charter_who,
           ),
+          inline_field_suggestion_card(model, draft, CharterWho, emit),
         ]),
         @html.div(class="mc-prod-field", [
           @html.label(class="mc-prod-label", "### What it does not do"),
@@ -1077,6 +1096,7 @@ fn studio_form_body(
             on_input=v => emit(ProductsAction(SetDraftCharterNot(v))),
             draft.charter_not,
           ),
+          inline_field_suggestion_card(model, draft, CharterNot, emit),
         ]),
       ])
     Linked =>
@@ -1477,28 +1497,43 @@ fn studio_form_body(
   let attr_rows : Array[@html.Html] = []
   for idx, row in draft.attributes {
     if row.is_scalar {
+      let trimmed_key = row.key.trim().to_owned()
       attr_rows.push(
-        @html.div(class="mc-prod-row-item", [
-          @html.input(
-            class="mc-prod-input mc-prod-mono",
-            value=row.key,
-            placeholder="x-tier",
-            on_input=v => emit(ProductsAction(UpdateDraftAttributeKey(idx, v))),
-          ),
-          @html.input(
-            class="mc-prod-input",
-            value=row.value,
-            placeholder="value",
-            on_input=v => {
-              emit(ProductsAction(UpdateDraftAttributeValue(idx, v)))
-            },
-          ),
-          @html.button(
-            type_="button",
-            class="mc-prod-btn",
-            on_click=emit(ProductsAction(RemoveDraftAttribute(idx))),
-            "Remove",
-          ),
+        @html.div(style=["display:flex;flex-direction:column;gap:0.35rem"], [
+          @html.div(class="mc-prod-row-item", [
+            @html.input(
+              class="mc-prod-input mc-prod-mono",
+              value=row.key,
+              placeholder="x-tier",
+              on_input=v => {
+                emit(ProductsAction(UpdateDraftAttributeKey(idx, v)))
+              },
+            ),
+            @html.input(
+              class="mc-prod-input",
+              value=row.value,
+              placeholder="value",
+              on_input=v => {
+                emit(ProductsAction(UpdateDraftAttributeValue(idx, v)))
+              },
+            ),
+            @html.button(
+              type_="button",
+              class="mc-prod-btn",
+              on_click=emit(ProductsAction(RemoveDraftAttribute(idx))),
+              "Remove",
+            ),
+          ]),
+          if !trimmed_key.is_empty() {
+            inline_field_suggestion_card(
+              model,
+              draft,
+              CustomAttribute(key=trimmed_key),
+              emit,
+            )
+          } else {
+            @html.nothing
+          },
         ]),
       )
     } else {

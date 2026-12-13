@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbit-community/casefold",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",

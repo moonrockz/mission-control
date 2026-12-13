@@ -188,7 +188,47 @@ workspace's knowledge bundles.
     `kb/<slug>` bundles when a repo already uses per-product bundles). Edits use
     file fingerprints so external edits are never silently overwritten.
 
-![Mission Control Products in-place authoring studio open on Billing showing the Form and OKF Markdown toggle, structured metadata fields, and live validation footer](/assets/screenshots/products-studio.png)
+![Mission Control Products in-place authoring studio open on Billing showing the Form and OKF Markdown toggle, Assist form button, structured metadata fields, and live validation footer](/assets/screenshots/products-studio.png)
+
+#### Assist form (read-only AI suggestions)
+
+Select **Assist form** in the studio header while creating or editing a
+**Product**, **Product Suite**, or **Component** to ask an installed read-only
+agent for field suggestions grounded in your workspace. Opening **Products** or
+switching workspaces runs zero assist reads until you open the panel.
+
+- **Fixed read-only access:** Only providers that enforce read-only turns appear
+  in the **Provider (Read-only)** selector, alongside **Model** (dropdown or
+  `Provider default` input) and **Effort** when the provider supports it.
+  Mission Control writes zero workspace files during the turn; nothing changes
+  on disk until you select **Create …** or **Save changes**.
+- **Default locks and explicit replacement:** Blank supported fields appear
+  under **Blank fields included automatically:**. Existing values, pre-filled
+  defaults, and fields you explicitly cleared stay locked unless you opt in
+  under **Populated fields (protected by default — check any field you want
+  replaced):**, then select **Run Assist form**. Structural fields (bundle
+  directory, document path, parent suite, requirements, connections) and
+  structured non-scalar `x-*` attributes stay excluded.
+- **Inline review and placement checks:** Each verified suggestion appears
+  inline under its field with cited source badges (or an **Ungrounded** badge),
+  a current/proposed diff, rationale, and per-field **Include suggestion** or
+  **Dismiss** controls, alongside an expandable **Sources (N) & omissions (M)**
+  panel. Selecting **Apply selected (N) to draft** runs a conditional preview
+  check and updates only the in-memory form draft. If a selected **Title**
+  suggestion would change a new resource's bundle directory, bootstrap state,
+  or document path, select **Confirm destination placement change** before
+  applying. Toggle **OKF Markdown** at any time to inspect the resulting
+  document and `ProductProfile` findings independently before saving.
+
+| Boundary | What is included | What stays out |
+| --- | --- | --- |
+| **Leaves the workspace to the provider** | The current form snapshot, your optional guidance, a bounded read-only evidence packet (product catalog, Data Dictionary, README, `mission-control.toml`, `CODEOWNERS`, manifests, nearby OKF docs, OpenSpec specs/changes, and permitted mounted sources), and read-only tool calls (via MCP when attached, or via Hosted Non-MCP Mode when `mcp_mode = "off"` or on fallback) | `.git`, local secret/credential files, session storage, symlink escapes, unrequested locked-field mutations, and write-capable tools |
+| **Retained in session history** | Session metadata, prompt, token usage, read-only tool activity and reasoning, and the final verified outcome summary | The full form snapshot, assembled workspace evidence packet, unverified or rejected final suggestion answers, and unsaved draft edits |
+
+![Mission Control Products authoring studio showing the read-only Assist form review bar with Apply selected (6) to draft and Sources (35) & omissions (0), plus an inline suggestion card under Summary with Include suggestion, cited source badge, and Dismiss control](/assets/screenshots/products-studio-assist.png)
+
+For full field eligibility rules, evidence byte limits, and fallback behavior,
+see [Product Form Assistance Contract](tool-registry.md#product-form-assistance-contract-productform).
 
 #### Archive and Recycle bin
 
@@ -1079,6 +1119,20 @@ If local storage is unavailable, the choice lasts until you reload.
 - **Retry safely** appears if the connection dropped and Mission Control could
   not confirm the result. It sends the same request ID, prompt, model and
   effort again so the server can recognize a turn it already accepted.
+
+### Review Assist form history
+
+`Assist form` turns from **Products** Studio appear in the active workspace's
+**Sessions** list labeled **Assist form**. Select a row to inspect its status,
+provider, prompt, token usage, read-only tool activity and reasoning, and the
+verified outcome summary (per-field review cards live in **Products** Studio).
+
+- While a turn is running, you can select **Cancel** in the Studio Assist panel
+  or **Cancel turn** in the **Sessions** drawer/view.
+- Finished `Assist form` turns are **history-only**: Mission Control omits the
+  follow-up composer, **Retry**, file proposal **Apply**, and historical merge
+  controls. To ask for fresh suggestions against your current draft, return to
+  **Products** Studio and select **Assist form**.
 
 ## See and stop the server
 

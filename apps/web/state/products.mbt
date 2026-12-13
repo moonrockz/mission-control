@@ -274,6 +274,7 @@ pub(all) struct ProductStudioDraft {
   bundle_choice : DraftBundleChoice
   bundle_dir_touched : Bool
   doc_path_touched : Bool
+  bootstrap_bundle_touched : Bool
   expected_fingerprint : String?
   title : String
   description : String
@@ -404,6 +405,13 @@ pub(all) struct ProductsAuthoringState {
   fingerprint_conflict : String?
   children_prompt : ProductChildrenPrompt?
   purge_confirm : ProductPurgeConfirm
+  workspace_generation : Int32
+  form_counter : Int32
+  active_form_id : String
+  draft_revision : Int64
+  request_seq : Int32
+  assist_preview_seq : Int32
+  assist : ProductFormAssistState
 }
 
 ///|
@@ -429,6 +437,53 @@ pub fn ProductsAuthoringState::initial() -> ProductsAuthoringState {
     fingerprint_conflict: None,
     children_prompt: None,
     purge_confirm: ConfirmNone,
+    workspace_generation: 0,
+    form_counter: 0,
+    active_form_id: "",
+    draft_revision: 0L,
+    request_seq: 0,
+    assist_preview_seq: 0,
+    assist: ProductFormAssistState::initial(),
+  }
+}
+
+///|
+/// Resets open drafts and Assist state when switching workspaces while
+/// monotonically advancing `workspace_generation` and preserving monotonic
+/// form/request counters so `A -> B -> A` can never match stale results (`UI-1`).
+pub fn ProductsAuthoringState::reset_for_workspace_switch(
+  self : ProductsAuthoringState,
+) -> ProductsAuthoringState {
+  {
+    ..ProductsAuthoringState::initial(),
+    workspace_generation: self.workspace_generation + 1,
+    form_counter: self.form_counter,
+    request_seq: self.request_seq,
+    assist_preview_seq: self.assist_preview_seq,
+  }
+}
+
+///|
+fn open_studio_draft(
+  pa : ProductsAuthoringState,
+  draft : ProductStudioDraft,
+) -> ProductsAuthoringState {
+  let next_fc = pa.form_counter + 1
+  {
+    ..pa,
+    new_menu_open: false,
+    draft: Some(draft),
+    studio_tab: Form,
+    preview_load: PreviewIdle,
+    error: None,
+    notice: None,
+    fingerprint_conflict: None,
+    children_prompt: None,
+    purge_confirm: ConfirmNone,
+    form_counter: next_fc,
+    active_form_id: "prod-form-\{next_fc}",
+    draft_revision: 1L,
+    assist: ProductFormAssistState::initial(),
   }
 }
 
@@ -655,6 +710,30 @@ fn default_doc_path_for(
 }
 
 ///|
+/// Converts this Studio draft's bundle preset and independent touch flags into
+/// the shared `@app.ProductFormPlacementState` used by both Studio and the
+/// server (`FORM-2`).
+pub fn ProductStudioDraft::to_placement_state(
+  self : ProductStudioDraft,
+) -> @app.ProductFormPlacementState {
+  let bundle_preset : @app.ProductFormBundleChoice = match self.bundle_choice {
+    Preset(p) => Preset(p)
+    ExistingBundle(b) => ExistingBundle(b)
+    CustomBundlePath => CustomBundlePath
+  }
+  {
+    bundle_preset,
+    bundle_dir: self.bundle_dir,
+    document_path: self.document_path,
+    bootstrap_bundle: self.bootstrap_bundle,
+    bundle_dir_touched: self.bundle_dir_touched,
+    doc_path_touched: self.doc_path_touched,
+    bootstrap_bundle_touched: self.bootstrap_bundle_touched,
+    parent_doc_path: self.parent_product_ref.map(p => p.document_path),
+  }
+}
+
+///|
 /// Builds a fresh create draft pre-populated from context (`+ New`, empty-state
 /// CTA, `+ New member product`, or `+ Add component`).
 pub fn ProductStudioDraft::new_create(
@@ -696,6 +775,7 @@ pub fn ProductStudioDraft::new_create(
     bundle_choice,
     bundle_dir_touched: default_bundle is Some(_),
     doc_path_touched: false,
+    bootstrap_bundle_touched: false,
     expected_fingerprint: None,
     title: "",
     description: "",
@@ -956,6 +1036,7 @@ pub fn ProductStudioDraft::from_product(
     bundle_choice: ExistingBundle(product.bundle_label),
     bundle_dir_touched: true,
     doc_path_touched: true,
+    bootstrap_bundle_touched: false,
     expected_fingerprint: product.document_fingerprint,
     title: product.title,
     description: product.description,
@@ -1060,6 +1141,7 @@ pub fn ProductStudioDraft::from_component(
     bundle_choice: ExistingBundle(component.bundle_label),
     bundle_dir_touched: true,
     doc_path_touched: true,
+    bootstrap_bundle_touched: false,
     expected_fingerprint: component.document_fingerprint,
     title: component.title,
     description: component.description,
@@ -1741,6 +1823,8 @@ fn Model::with_products_draft(
   let next_pa : ProductsAuthoringState = {
     ..pa,
     draft: Some(draft),
+    draft_revision: pa.draft_revision + 1L,
+    assist: invalidate_assist_on_draft_edit(pa.assist),
     error: None,
     fingerprint_conflict: None,
   }
@@ -1768,6 +1852,7 @@ fn Model::request_product_preview(self : Model) -> (Model, Array[Effect]) {
   let req : @app.PreviewProductDraftRequest = {
     workspace: ws_ref,
     mode: draft.to_save_mode(),
+    precondition: None,
   }
   (
     { ..self, products_authoring: next_pa, },
@@ -1880,18 +1965,7 @@ fn step_products_msg(
         {
           ..model,
           products_selection: CreateDraft,
-          products_authoring: {
-            ..pa,
-            new_menu_open: false,
-            draft: Some(draft),
-            studio_tab: Form,
-            preview_load: PreviewIdle,
-            error: None,
-            notice: None,
-            fingerprint_conflict: None,
-            children_prompt: None,
-            purge_confirm: ConfirmNone,
-          },
+          products_authoring: open_studio_draft(pa, draft),
         },
         [],
       )
@@ -1927,18 +2001,7 @@ fn step_products_msg(
         {
           ..model,
           products_selection: EditDraft(bundle_label, document_path),
-          products_authoring: {
-            ..pa,
-            new_menu_open: false,
-            draft: Some(draft),
-            studio_tab: Form,
-            preview_load: PreviewIdle,
-            error: None,
-            notice: None,
-            fingerprint_conflict: None,
-            children_prompt: None,
-            purge_confirm: ConfirmNone,
-          },
+          products_authoring: open_studio_draft(pa, draft),
         },
         [],
       )
@@ -1974,18 +2037,7 @@ fn step_products_msg(
         {
           ..model,
           products_selection: EditDraft(bundle_label, document_path),
-          products_authoring: {
-            ..pa,
-            new_menu_open: false,
-            draft: Some(draft),
-            studio_tab: Form,
-            preview_load: PreviewIdle,
-            error: None,
-            notice: None,
-            fingerprint_conflict: None,
-            children_prompt: None,
-            purge_confirm: ConfirmNone,
-          },
+          products_authoring: open_studio_draft(pa, draft),
         },
         [],
       )
@@ -2009,6 +2061,9 @@ fn step_products_msg(
           products_authoring: {
             ..pa,
             draft: None,
+            active_form_id: "",
+            draft_revision: 0L,
+            assist: ProductFormAssistState::initial(),
             studio_tab: Form,
             preview_load: PreviewIdle,
             error: None,
@@ -2089,7 +2144,11 @@ fn step_products_msg(
       }
       let trimmed = bundle_dir.trim().to_owned()
       let is_existing = writable.iter().any(b => b == trimmed)
-      let next_bootstrap = !is_existing
+      let next_bootstrap = if draft.bootstrap_bundle_touched {
+        draft.bootstrap_bundle
+      } else {
+        !is_existing
+      }
       let next_path = if draft.doc_path_touched {
         draft.document_path
       } else {
@@ -2129,18 +2188,20 @@ fn step_products_msg(
       let next_path = if draft.doc_path_touched {
         draft.document_path
       } else {
-        @app.default_product_document_path(
-          kind=draft.kind,
-          title=draft.title,
-          dedicated_bundle=preset.uses_dedicated_bundle() && next_bootstrap,
-          parent_doc_path=draft.parent_product_ref.map(p => p.document_path),
+        default_doc_path_for(
+          draft.kind,
+          draft.title,
+          next_bundle,
+          next_bootstrap,
+          draft.parent_product_ref,
         )
       }
       model.with_products_draft({
         ..draft,
         bundle_dir: next_bundle,
         bundle_choice: Preset(preset),
-        bundle_dir_touched: true,
+        bundle_dir_touched: !(preset is PerResourceKb),
+        bootstrap_bundle_touched: false,
         bootstrap_bundle: next_bootstrap,
         document_path: next_path,
       })
@@ -2174,6 +2235,7 @@ fn step_products_msg(
         bundle_dir: trimmed,
         bundle_choice: choice,
         bundle_dir_touched: true,
+        bootstrap_bundle_touched: false,
         bootstrap_bundle: false,
         document_path: next_path,
       })
@@ -2202,7 +2264,11 @@ fn step_products_msg(
       guard pa.draft is Some(draft) && draft.is_create else {
         return (model, [])
       }
-      model.with_products_draft({ ..draft, bootstrap_bundle, })
+      model.with_products_draft({
+        ..draft,
+        bootstrap_bundle,
+        bootstrap_bundle_touched: true,
+      })
     }
     SetDraftTitle(title) => {
       guard pa.draft is Some(draft) else { return (model, []) }
@@ -2213,37 +2279,67 @@ fn step_products_msg(
         Some(r) => r.writable_bundles
         None => []
       }
-      let fallback = match draft.kind {
-        Product => "product"
-        Suite => "suite"
-        Component => "component"
+      let placement = draft.to_placement_state()
+      match
+        @app.resolve_product_create_placement(
+          kind=draft.kind,
+          title~,
+          placement~,
+          writable_bundles=writable,
+        ) {
+        Ok(resolved) =>
+          model.with_products_draft({
+            ..draft,
+            title,
+            bundle_dir: resolved.bundle_dir,
+            bootstrap_bundle: resolved.bootstrap_bundle,
+            document_path: resolved.document_path,
+          })
+        Err(_) => {
+          // Preserve manual choices while still updating title-derived bundle
+          // or path where untouched so validation can report the exact issue.
+          let slug = slugify_product_name(
+            title,
+            fallback=match draft.kind {
+              Product => "product"
+              Suite => "suite"
+              Component => "component"
+            },
+          )
+          let derived_bundle = draft.bundle_choice is Preset(PerResourceKb) &&
+            !draft.bundle_dir_touched
+          let next_bundle = if derived_bundle {
+            "kb/\{slug}"
+          } else {
+            draft.bundle_dir
+          }
+          let next_bootstrap = if draft.bootstrap_bundle_touched {
+            draft.bootstrap_bundle
+          } else if derived_bundle {
+            !writable.iter().any(b => b == next_bundle)
+          } else {
+            draft.bootstrap_bundle
+          }
+          let next_path = if draft.doc_path_touched {
+            draft.document_path
+          } else {
+            default_doc_path_for(
+              draft.kind,
+              title,
+              next_bundle,
+              next_bootstrap,
+              draft.parent_product_ref,
+            )
+          }
+          model.with_products_draft({
+            ..draft,
+            title,
+            bundle_dir: next_bundle,
+            bootstrap_bundle: next_bootstrap,
+            document_path: next_path,
+          })
+        }
       }
-      let slug = slugify_product_name(title, fallback~)
-      let (next_bundle, next_bootstrap) = if draft.bundle_choice
-        is Preset(PerResourceKb) {
-        let dir = "kb/\{slug}"
-        (dir, !writable.iter().any(b => b == dir))
-      } else {
-        (draft.bundle_dir, draft.bootstrap_bundle)
-      }
-      let next_path = if !draft.doc_path_touched {
-        default_doc_path_for(
-          draft.kind,
-          title,
-          next_bundle,
-          next_bootstrap,
-          draft.parent_product_ref,
-        )
-      } else {
-        draft.document_path
-      }
-      model.with_products_draft({
-        ..draft,
-        title,
-        bundle_dir: next_bundle,
-        bootstrap_bundle: next_bootstrap,
-        document_path: next_path,
-      })
     }
     SetDraftDescription(description) => {
       guard pa.draft is Some(draft) else { return (model, []) }
@@ -2519,20 +2615,19 @@ fn step_products_msg(
           }
       }
       match reloaded {
-        Some(next_draft) =>
+        Some(next_draft) => {
+          let next_pa = open_studio_draft(pa, next_draft)
           (
             {
               ..model,
               products_authoring: {
-                ..pa,
-                draft: Some(next_draft),
-                error: None,
-                fingerprint_conflict: None,
+                ..next_pa,
                 notice: Some("Reloaded latest version from disk."),
               },
             },
             [],
           )
+        }
         None => (model, [])
       }
     }
@@ -2993,6 +3088,7 @@ fn step_product_mutation_replied(
             fingerprint_conflict: None,
             children_prompt: None,
             purge_confirm: ConfirmNone,
+            assist: ProductFormAssistState::initial(),
           },
         },
         [],

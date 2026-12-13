@@ -35,6 +35,8 @@ pub(all) enum SessionRejection {
     expected_path~ : String,
     actual_path~ : String,
   )
+  StartRequestDigestMismatch
+  SingleTurnActionDisallowsFollowUp(action_id~ : ActionId)
 }
 
 ///|
@@ -50,6 +52,7 @@ pub(all) enum SessionCommand {
     action_id~ : ActionId,
     target~ : SubjectRef,
     client_request_id~ : ClientRequestId?,
+    start_request_digest~ : String?,
   )
   SubmitTurn(
     turn_id~ : TurnId,
@@ -114,6 +117,7 @@ pub(all) enum SessionEvent {
     action_id~ : ActionId,
     target~ : SubjectRef,
     client_request_id~ : ClientRequestId?,
+    start_request_digest~ : String?,
   )
   TurnSubmitted(
     turn_id~ : TurnId,
@@ -188,6 +192,7 @@ pub struct SessionState {
   priv action_id : ActionId
   priv target : SubjectRef?
   priv start_request_id : ClientRequestId?
+  priv start_request_digest : String?
   priv active_turn_id : TurnId?
   priv active_owner : TurnOwner?
   priv external_handle : ExternalSessionHandle?
@@ -211,6 +216,7 @@ pub fn SessionState::initial() -> SessionState {
     action_id: ActionId::general(),
     target: None,
     start_request_id: None,
+    start_request_digest: None,
     active_turn_id: None,
     active_owner: None,
     external_handle: None,
@@ -252,6 +258,13 @@ pub fn SessionState::mutation_policy(self : SessionState) -> MutationPolicy {
 /// Returns the session's bound action identifier.
 pub fn SessionState::action_id(self : SessionState) -> ActionId {
   self.action_id
+}
+
+///|
+/// Returns the optional canonical request digest recorded when this session
+/// started (present for `assist-form`, omitted for other actions).
+pub fn SessionState::start_request_digest(self : SessionState) -> String? {
+  self.start_request_digest
 }
 
 ///|
@@ -399,12 +412,22 @@ fn decide_session(
       action_id~,
       target~,
       client_request_id~,
+      start_request_digest~,
     ) => {
       if state.status == Closed {
         return Err(SessionAlreadyClosed)
       }
       if state.status != Uninitialized {
         if client_request_id is Some(req) && state.start_request_id == Some(req) {
+          let involves_assist = state.action_id.as_string() == "assist-form" ||
+            action_id.as_string() == "assist-form"
+          if involves_assist &&
+            (
+              state.action_id != action_id ||
+              state.start_request_digest != start_request_digest
+            ) {
+            return Err(StartRequestDigestMismatch)
+          }
           return Ok([])
         }
         return Err(SessionAlreadyStarted)
@@ -433,6 +456,7 @@ fn decide_session(
           action_id~,
           target~,
           client_request_id~,
+          start_request_digest~,
         ),
       ])
     }
@@ -446,6 +470,10 @@ fn decide_session(
       if client_request_id is Some(req) &&
         state.turn_id_for_request(req) is Some(_) {
         return Ok([])
+      }
+      if state.action_id.as_string() == "assist-form" &&
+        !state.committed_turn_ids.is_empty() {
+        return Err(SingleTurnActionDisallowsFollowUp(action_id=state.action_id))
       }
       if state.committed_turn_ids.contains(turn_id) {
         return Err(StaleTurn(turn_id~))
@@ -688,6 +716,7 @@ fn evolve_session(state : SessionState, event : SessionEvent) -> SessionState {
       action_id~,
       target~,
       client_request_id~,
+      start_request_digest~,
     ) =>
       {
         ..state,
@@ -698,6 +727,7 @@ fn evolve_session(state : SessionState, event : SessionEvent) -> SessionState {
         action_id,
         target: Some(target),
         start_request_id: client_request_id,
+        start_request_digest,
       }
     TurnSubmitted(turn_id~, owner~, client_request_id~, ..) => {
       let next_requests = match client_request_id {

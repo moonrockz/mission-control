@@ -777,21 +777,29 @@ fn encode_session_event(event : SessionEvent) -> @eventing.EncodedEvent {
       action_id~,
       target~,
       client_request_id~,
-    ) =>
+      start_request_digest~,
+    ) => {
+      let obj : Map[String, @json.Json] = {
+        "session_id": @json.Json::string(session_id.as_string()),
+        "provider_id": @json.Json::string(provider_id.as_string()),
+        "mutation_policy": encode_mutation_policy(mutation_policy),
+        "action_id": @json.Json::string(action_id.as_string()),
+        "target": encode_subject_ref(target),
+        "client_request_id": match client_request_id {
+          Some(c) => @json.Json::string(c.as_string())
+          None => @json.Json::null()
+        },
+      }
+      // Omit `start_request_digest` for all non-assist actions so existing
+      // records stay byte-for-byte compatible (`TURN-1`).
+      if start_request_digest is Some(d) {
+        obj["start_request_digest"] = @json.Json::string(d)
+      }
       @eventing.EncodedEvent(
         event_type=event_type_unchecked("agent.session.started"),
-        payload=@eventing.Payload::Json({
-          "session_id": @json.Json::string(session_id.as_string()),
-          "provider_id": @json.Json::string(provider_id.as_string()),
-          "mutation_policy": encode_mutation_policy(mutation_policy),
-          "action_id": @json.Json::string(action_id.as_string()),
-          "target": encode_subject_ref(target),
-          "client_request_id": match client_request_id {
-            Some(c) => @json.Json::string(c.as_string())
-            None => @json.Json::null()
-          },
-        }),
+        payload=@eventing.Payload::Json(@json.Json::object(obj)),
       )
+    }
     TurnSubmitted(turn_id~, prompt~, owner~, client_request_id~) =>
       @eventing.EncodedEvent(
         event_type=event_type_unchecked("agent.turn.submitted"),
@@ -1030,6 +1038,16 @@ fn decode_session_event(
           )
       }
       let client_request_id = decode_client_request_id_opt(ev_type, obj)
+      let start_request_digest : String? = match
+        obj.get("start_request_digest") {
+        None | Some(Null) => None
+        Some(String(s)) if !s.trim().is_empty() => Some(s)
+        Some(_) =>
+          raise @eventing.MalformedPayload(
+            event_type=ev_type,
+            reason="invalid start_request_digest",
+          )
+      }
       SessionStarted(
         session_id~,
         provider_id~,
@@ -1037,6 +1055,7 @@ fn decode_session_event(
         action_id~,
         target~,
         client_request_id~,
+        start_request_digest~,
       )
     }
     "agent.turn.submitted" => {

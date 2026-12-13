@@ -274,6 +274,7 @@ test "law: watermarked session projections are idempotent under overlapping repl
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.Workspace(workspace_id="ws"),
         client_request_id=None,
+        start_request_digest=None,
       ),
     ),
     @agents_core.SequencedSessionEvent(
@@ -398,6 +399,7 @@ test "law: session_event_codec round-trips all 17 SessionEvent variants lossless
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.DocumentPath(workspace_id="ws", path="docs/a.md"),
         client_request_id=Some(@agents_core.ClientRequestId("req-1")),
+        start_request_digest=None,
       ),
       @agents_core.TurnSubmitted(
         turn_id=tid,

@@ -324,7 +324,7 @@ pub fn SequencedSessionEvent::sequence(Self) -> SessionSequence
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SessionCommand {
-  StartSession(session_id~ : SessionId, provider_id~ : ProviderId, capabilities~ : CapabilitySet, policy_ceiling~ : MutationPolicy, mutation_policy~ : MutationPolicy, action_id~ : ActionId, target~ : SubjectRef, client_request_id~ : ClientRequestId?)
+  StartSession(session_id~ : SessionId, provider_id~ : ProviderId, capabilities~ : CapabilitySet, policy_ceiling~ : MutationPolicy, mutation_policy~ : MutationPolicy, action_id~ : ActionId, target~ : SubjectRef, client_request_id~ : ClientRequestId?, start_request_digest~ : String?)
   SubmitTurn(turn_id~ : TurnId, prompt~ : PromptText, owner~ : TurnOwner, client_request_id~ : ClientRequestId?)
   RecordStreamChunk(turn_id~ : TurnId, text~ : String)
   RecordReasoningChunk(turn_id~ : TurnId, text~ : String)
@@ -345,7 +345,7 @@ pub(all) enum SessionCommand {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SessionEvent {
-  SessionStarted(session_id~ : SessionId, provider_id~ : ProviderId, mutation_policy~ : MutationPolicy, action_id~ : ActionId, target~ : SubjectRef, client_request_id~ : ClientRequestId?)
+  SessionStarted(session_id~ : SessionId, provider_id~ : ProviderId, mutation_policy~ : MutationPolicy, action_id~ : ActionId, target~ : SubjectRef, client_request_id~ : ClientRequestId?, start_request_digest~ : String?)
   TurnSubmitted(turn_id~ : TurnId, prompt~ : PromptText, owner~ : TurnOwner, client_request_id~ : ClientRequestId?)
   TextChunkRecorded(turn_id~ : TurnId, text~ : String)
   ReasoningChunkRecorded(turn_id~ : TurnId, text~ : String)
@@ -388,6 +388,8 @@ pub(all) enum SessionRejection {
   ProposalTurnMismatch(expected_turn_id~ : TurnId, proposal_turn_id~ : TurnId)
   DuplicateProposal(turn_id~ : TurnId, proposal_id~ : ProposalId)
   ProposalTargetMismatch(proposal_id~ : ProposalId, expected_path~ : String, actual_path~ : String)
+  StartRequestDigestMismatch
+  SingleTurnActionDisallowsFollowUp(action_id~ : ActionId)
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -411,6 +413,7 @@ pub fn SessionState::initial() -> Self
 pub fn SessionState::mutation_policy(Self) -> MutationPolicy
 pub fn SessionState::provider_id(Self) -> ProviderId?
 pub fn SessionState::session_id(Self) -> SessionId?
+pub fn SessionState::start_request_digest(Self) -> String?
 pub fn SessionState::status(Self) -> SessionStatus
 pub fn SessionState::target(Self) -> SubjectRef?
 pub fn SessionState::total_usage(Self) -> Usage

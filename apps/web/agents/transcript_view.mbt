@@ -34,6 +34,7 @@ fn turn_card(
   turn : @app.AgentTurnViewDto,
   tools_expanded : Bool,
   can_retry_turn : Bool,
+  is_assist_form : Bool,
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
@@ -124,7 +125,7 @@ fn turn_card(
         attrs=@html.Attrs::build().role("alert"),
         [
           @html.span(reason),
-          if model.agents.read_only_session(session_id) {
+          if model.agents.read_only_session(session_id) || is_assist_form {
             @html.nothing
           } else {
             @rui.button(
@@ -186,7 +187,15 @@ fn turn_card(
       },
       error_block,
       details_block,
-      verification_and_proposal_card(session_id, turn, model, emit),
+      if is_assist_form {
+        @html.div(
+          class="mc-agent-muted",
+          attrs=@html.Attrs::build().data_set("assist-history-only", "true"),
+          "History-only form assist turn. Start a new Assist form request from Products Studio to review or apply suggestions.",
+        )
+      } else {
+        verification_and_proposal_card(session_id, turn, model, emit)
+      },
     ],
   )
 }
@@ -205,9 +214,12 @@ fn transcript_view(
     ])
   }
   let summary = rec.summary
+  let is_assist_form = summary.action_id == "assist-form"
   let is_running = summary.status is (Running | Cancelling)
   let archived = agents.archived(summary)
-  let can_follow_up = summary.status is (Ready | Failed) && !archived
+  let can_follow_up = summary.status is (Ready | Failed) &&
+    !archived &&
+    !is_assist_form
   let submit_locked = agents.submit
     is (Submitting(..) | PendingReconciliation(..) | ReconciledMissing(..))
   let can_retry_turn = connected && can_follow_up && !submit_locked
@@ -365,6 +377,7 @@ fn transcript_view(
           turn,
           rec.expanded_tools.contains(turn.turn_id),
           can_retry_turn,
+          is_assist_form,
           model,
           emit,
         )

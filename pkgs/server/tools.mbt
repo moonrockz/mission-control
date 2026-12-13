@@ -101,7 +101,34 @@ async fn Site::handle_tool_request(
             ),
           )
       }
-      match @core.describe_tool_for_caller(caller, req) {
+      let bound_ws : @app.WorkspaceRef? = match caller {
+        HostedCaller(bound_workspace~, ..) =>
+          match req.workspace {
+            Some(req_ws) if req_ws != bound_workspace =>
+              return tool_error_reply(
+                tool=req.tool,
+                @app.ToolError(
+                  WorkspaceMismatch,
+                  "Hosted tool describe cannot consult a different workspace.",
+                  field=Some("workspace"),
+                ),
+              )
+            _ => Some(bound_workspace)
+          }
+        ExternalCaller => req.workspace
+      }
+      // Only load the workspace Data Dictionary for bound product-parameter
+      // describe calls (`RDF-1`); unbound describes perform zero dictionary scan.
+      let dictionary : @app.WorkspaceDictionary? = match bound_ws {
+        Some(ws) if req.tool == "preview_product_draft" ||
+          req.tool == "save_product_resource" =>
+          Some(self.app.list_workspace_dictionary(ws)) catch {
+            _ => None
+          }
+        _ => None
+      }
+      match
+        @core.describe_tool_for_caller_with_dictionary(caller, req, dictionary~) {
         Ok(desc) => Reply::json(Success, desc.to_json())
         Err(err) => tool_error_reply(tool=req.tool, err)
       }
