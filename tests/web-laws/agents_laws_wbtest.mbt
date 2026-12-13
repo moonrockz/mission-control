@@ -65,6 +65,7 @@ fn law_summary(
     workspace_id: "urn:mc:ws:law-00000001",
     turn_count: 1,
     target_label: None,
+    provenance: None,
     active_turn_id: Some("turn-1"),
     external_handle: None,
     total_usage: @app.AgentUsageDto::zero(),

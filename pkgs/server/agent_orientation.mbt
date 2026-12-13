@@ -91,7 +91,8 @@ fn AgentOrientation::packet(
   if self.branch is Some(branch) {
     add("branch", "Workspace branch: \{Json::string(branch).stringify()}")
   }
-  if self.workflow is Some(workflow) {
+  let is_assist_form = base.action_id().as_string() == "assist-form"
+  if !is_assist_form && self.workflow is Some(workflow) {
     add("workflow", "Effective workflow: \{Json::string(workflow).stringify()}")
   }
   if !(base.target() is Workspace(..)) {
@@ -103,34 +104,49 @@ fn AgentOrientation::packet(
   if self.view is Some(view) {
     add("launch view", "Launch view: \{Json::string(view).stringify()}")
   }
-  match transport {
-    Unattached => add("tools", "No Mission Control workspace tools attached.")
-    ManagedMcp | HostedCatalog => {
-      let channel = match transport {
-        ManagedMcp => "mcp__mission-control__*"
-        _ => "the hosted JSON tool catalog (tool_calls)"
+  if is_assist_form {
+    match transport {
+      Unattached => ()
+      ManagedMcp | HostedCatalog => {
+        let channel = match transport {
+          ManagedMcp => "mcp__mission-control__*"
+          _ => "the hosted JSON tool catalog (tool_calls)"
+        }
+        add(
+          "tools",
+          "Read-only \{channel} tools are available on demand only if the supplied form evidence is insufficient.",
+        )
       }
-      add(
-        "tools",
-        "Use \{channel} on demand. Check available live scorecards, rule plans and definitions, workspace problems, products, dictionary, intent items and workflows before inferring state from files.",
-      )
     }
-  }
-  add(
-    "guidance", "Consult workspace AGENTS.md and .agents/skills/ as needed. Check active standards bundles via the rule plan and project terms in .mission-control/dictionary/ when present.",
-  )
-  if base.action_id() == @agents_core.ActionId::general() {
-    for path in self.advisory {
-      add(
-        "advisory path",
-        "Workspace advisory path: \{Json::string(path.to_string()).stringify()}",
-      )
+  } else {
+    match transport {
+      Unattached => add("tools", "No Mission Control workspace tools attached.")
+      ManagedMcp | HostedCatalog => {
+        let channel = match transport {
+          ManagedMcp => "mcp__mission-control__*"
+          _ => "the hosted JSON tool catalog (tool_calls)"
+        }
+        add(
+          "tools",
+          "Use \{channel} on demand. Check available live scorecards, rule plans and definitions, workspace problems, products, dictionary, intent items and workflows before inferring state from files.",
+        )
+      }
+    }
+    add(
+      "guidance", "Consult workspace AGENTS.md and .agents/skills/ as needed. Check active standards bundles via the rule plan and project terms in .mission-control/dictionary/ when present.",
+    )
+    if base.action_id() == @agents_core.ActionId::general() {
+      for path in self.advisory {
+        add(
+          "advisory path",
+          "Workspace advisory path: \{Json::string(path.to_string()).stringify()}",
+        )
+      }
     }
   }
   // Assist keeps its system instructions static because some providers put
   // them in argv. Send the quoted launch metadata with the stdin packet.
-  let (prompt, system_context) = if base.action_id().as_string() ==
-    "assist-form" {
+  let (prompt, system_context) = if is_assist_form {
     let combined = @agents_core.PromptText(
       prefix.to_string() + base.prompt().as_string(),
     ) catch {

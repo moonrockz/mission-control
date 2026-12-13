@@ -423,6 +423,7 @@ pub struct AgentSessionRecord {
   turns : ReadOnlyArray[@app.AgentTurnViewDto]
   sync : AgentSessionSyncState
   expanded_tools : ReadOnlyArray[String]
+  metadata_watermark : Int64
 }
 
 ///|
@@ -607,19 +608,93 @@ fn AgentsState::with_record(
 }
 
 ///|
+/// Merges authoritative `target_label` and `provenance` from an equal-watermark
+/// summary without dropping fields already known on `previous`.
+fn merge_equal_watermark_summary(
+  previous : @app.AgentSessionSummaryDto,
+  incoming : @app.AgentSessionSummaryDto,
+) -> @app.AgentSessionSummaryDto {
+  {
+    ..previous,
+    target_label: match incoming.target_label {
+      Some(_) => incoming.target_label
+      None => previous.target_label
+    },
+    provenance: match incoming.provenance {
+      Some(_) => incoming.provenance
+      None => previous.provenance
+    },
+  }
+}
+
+///|
+/// Reconciles display metadata (`target_label`, `provenance`) from a summary
+/// observed at `incoming_watermark` onto `record` without mutating
+/// transcript-coupled fields (`turn_count`, `status`, `active_turn_id`,
+/// `last_committed_sequence`) that belong to `record.turns` and `record.sync`.
+///
+/// When `prefer_incoming_on_tie` is `true` (used when a newer server snapshot
+/// arrives for an existing record), equal-watermark metadata prefers `incoming`;
+/// when `false` (used when preserving previously known metadata against a newly
+/// arrived detail snapshot), strictly newer watermarks win while ties only fill
+/// `None` fields on `record`.
+fn merge_newer_summary_metadata(
+  record : AgentSessionRecord,
+  incoming : @app.AgentSessionSummaryDto,
+  incoming_watermark : Int64,
+  prefer_incoming_on_tie~ : Bool = true,
+) -> AgentSessionRecord {
+  if incoming_watermark < record.metadata_watermark {
+    return record
+  }
+  if incoming_watermark > record.metadata_watermark || prefer_incoming_on_tie {
+    return {
+      ..record,
+      summary: merge_equal_watermark_summary(record.summary, incoming),
+      metadata_watermark: incoming_watermark,
+    }
+  }
+  let filled = {
+    ..record.summary,
+    target_label: match record.summary.target_label {
+      Some(_) => record.summary.target_label
+      None => incoming.target_label
+    },
+    provenance: match record.summary.provenance {
+      Some(_) => record.summary.provenance
+      None => incoming.provenance
+    },
+  }
+  { ..record, summary: filled, }
+}
+
+///|
 /// Replaces or prepends `summary` in `self.sessions`.
 fn AgentsState::upsert_session_summary(
   self : AgentsState,
   summary : @app.AgentSessionSummaryDto,
 ) -> AgentsState {
-  // Opening a transcript does not count as activity. Only a newer event
-  // should move an existing session to the front.
+  // Opening a transcript does not count as activity. Only a strictly newer
+  // event moves an existing session to the front; equal-watermark updates
+  // merge authoritative metadata (`provenance`, `target_label`) in place.
   let current = self.sessions
     .iter()
     .find_first(s => s.session_id == summary.session_id)
-  if current is Some(previous) &&
-    previous.last_committed_sequence >= summary.last_committed_sequence {
-    return self
+  if current is Some(previous) {
+    if summary.last_committed_sequence < previous.last_committed_sequence {
+      return self
+    }
+    if summary.last_committed_sequence == previous.last_committed_sequence {
+      let merged = merge_equal_watermark_summary(previous, summary)
+      if merged == previous {
+        return self
+      }
+      let replaced = self.sessions
+        .iter()
+        .map(s => if s.session_id == summary.session_id { merged } else { s })
+        .collect()
+      return { ..self, sessions: ReadOnlyArray::from_array(replaced), }
+    }
   }
   let next = [summary]
   for s in self.sessions {
@@ -799,6 +874,7 @@ pub fn AgentsState::begin_session_read(
             workspace_id: "",
             turn_count: 0,
             target_label: None,
+            provenance: None,
             active_turn_id: None,
             external_handle: None,
             total_usage: @app.AgentUsageDto::zero(),
@@ -810,6 +886,7 @@ pub fn AgentsState::begin_session_read(
         turns: [],
         sync: Syncing(read_generation=gen, buffered_events~, gap_refetch~),
         expanded_tools: [],
+        metadata_watermark: summary.last_committed_sequence,
       }
     }
   }
@@ -905,6 +982,7 @@ fn apply_event_to_record(
     },
   }
   let mut turns = record.turns
+  let mut metadata_watermark = record.metadata_watermark
   match ev.payload {
     SessionStarted(provider_id~, mutation_policy~, action_id~, workspace_id~) =>
       summary = {
@@ -1045,10 +1123,15 @@ fn apply_event_to_record(
         ..t,
         proposals: update_proposal_admission(t.proposals, proposal_id, Applied),
       })
+    ProvenanceRecorded(provenance~) =>
+      if ev.sequence >= metadata_watermark {
+        summary = { ..summary, provenance: Some(provenance), }
+        metadata_watermark = ev.sequence
+      }
     SessionClosed =>
       summary = { ..summary, status: Closed, active_turn_id: None, }
   }
-  { ..record, summary, turns, }
+  { ..record, summary, turns, metadata_watermark, }
 }
 
 ///|
@@ -1077,7 +1160,7 @@ pub fn AgentsState::receive_session_detail(
     expected_gen == read_generation else {
     return (self, None)
   }
-  let mut record : AgentSessionRecord = {
+  let base_record : AgentSessionRecord = {
     summary: detail.summary,
     turns: ReadOnlyArray::from_array(detail.turns),
     sync: Synced(
@@ -1086,6 +1169,24 @@ pub fn AgentsState::receive_session_detail(
       gap_refetch_attempted=gap_refetch,
     ),
     expanded_tools: existing.expanded_tools,
+    metadata_watermark: detail.last_committed_sequence,
+  }
+  let with_existing_meta = merge_newer_summary_metadata(
+    base_record,
+    existing.summary,
+    existing.metadata_watermark,
+    prefer_incoming_on_tie=false,
+  )
+  let mut record = match
+    self.sessions.iter().find_first(s => s.session_id == session_id) {
+    Some(list_row) =>
+      merge_newer_summary_metadata(
+        with_existing_meta,
+        list_row,
+        list_row.last_committed_sequence,
+        prefer_incoming_on_tie=false,
+      )
+    None => with_existing_meta
   }
   let mut applied_seq = detail.last_committed_sequence
   // Sort buffered live events in ascending sequence order and deduplicate against watermark.
@@ -1129,6 +1230,54 @@ pub fn AgentsState::receive_session_detail(
 }
 
 ///|
+/// Reconciles a failed `read_agent_session` reply matching `(session_id,
+/// read_generation)`: flushes any live events buffered during the in-flight
+/// read onto the sessions list summary so background updates are not lost, and
+/// transitions the record to `LoadFailed`.
+pub fn AgentsState::fail_session_read(
+  self : AgentsState,
+  session_id : String,
+  read_generation : Int32,
+  reason : String,
+) -> AgentsState {
+  guard self.record_of(session_id) is Some(rec) else { return self }
+  guard rec.sync is Syncing(read_generation=expected, buffered_events~, ..) &&
+    expected == read_generation else {
+    return self
+  }
+  let mut state = self
+  let mut updated = { ..rec, sync: LoadFailed(read_generation~, reason~), }
+  if !buffered_events.is_empty() {
+    let sorted = buffered_events.iter().collect()
+    sorted.sort_by((a, b) => a.sequence.compare(b.sequence))
+    for ev in sorted {
+      if state.sessions.iter().find_first(s => s.session_id == session_id)
+        is Some(existing_sum) &&
+        ev.sequence > existing_sum.last_committed_sequence {
+        let folded = apply_event_to_record(
+          {
+            summary: existing_sum,
+            turns: [],
+            sync: NotLoaded,
+            expanded_tools: [],
+            metadata_watermark: existing_sum.last_committed_sequence,
+          },
+          ev,
+        )
+        state = state.upsert_session_summary(folded.summary)
+        updated = merge_newer_summary_metadata(
+          updated,
+          folded.summary,
+          folded.summary.last_committed_sequence,
+          prefer_incoming_on_tie=true,
+        )
+      }
+    }
+  }
+  state.with_record(session_id, updated)
+}
+
+///|
 /// Updates the sessions list after `list_agent_sessions`.
 pub fn AgentsState::with_sessions(
   self : AgentsState,
@@ -1153,9 +1302,29 @@ pub fn AgentsState::with_sessions(
       rows.push(row)
     }
   }
+  let next_records = self.records
+    .iter()
+    .map(pair => {
+      let (sid, rec) = pair
+      match rows.iter().find_first(r => r.session_id == sid) {
+        Some(row) =>
+          (
+            sid,
+            merge_newer_summary_metadata(
+              rec,
+              row,
+              row.last_committed_sequence,
+              prefer_incoming_on_tie=true,
+            ),
+          )
+        None => pair
+      }
+    })
+    .collect()
   {
     ..self,
     sessions: ReadOnlyArray::from_array(rows),
+    records: ReadOnlyArray::from_array(next_records),
     sessions_loading: false,
     sessions_error: None,
   }
@@ -1398,26 +1567,39 @@ pub fn AgentsState::receive_live_event(
 ) -> (AgentsState, (String, Int32)?) {
   let sid = ev.session_id
   match self.record_of(sid) {
-    None => {
+    None =>
       // Background session summary update only (keep sessions list fresh).
-      let next = match
-        self.sessions.iter().find_first(s => s.session_id == sid) {
+      match self.sessions.iter().find_first(s => s.session_id == sid) {
         Some(existing_sum) if ev.sequence > existing_sum.last_committed_sequence => {
+          let has_gap = ev.sequence > existing_sum.last_committed_sequence + 1L
           let updated_rec = apply_event_to_record(
             {
               summary: existing_sum,
               turns: [],
               sync: NotLoaded,
               expanded_tools: [],
+              metadata_watermark: existing_sum.last_committed_sequence,
             },
             ev,
           )
-          self.upsert_session_summary(updated_rec.summary)
+          let next_summary = self.upsert_session_summary(updated_rec.summary)
+          if has_gap {
+            // Sequence gap on a background session may have skipped a
+            // `ProvenanceRecorded` event; trigger one bounded background read
+            // without switching the active view (`F5`).
+            let (syncing, gen) = next_summary.begin_session_read(
+              sid,
+              select=false,
+              gap_refetch=true,
+              initial_buffered=[],
+            )
+            (syncing, Some((sid, gen)))
+          } else {
+            (next_summary, None)
+          }
         }
-        _ => self
+        _ => (self, None)
       }
-      (next, None)
-    }
     Some(record) =>
       match record.sync {
         Syncing(read_generation~, buffered_events~, gap_refetch~) => {
@@ -1469,7 +1651,39 @@ pub fn AgentsState::receive_live_event(
             .upsert_session_summary(final_rec.summary)
           (next, None)
         }
-        NotLoaded | LoadFailed(..) => (self, None)
+        NotLoaded | LoadFailed(..) =>
+          // Transcript sync is unavailable (for example after a failed
+          // background catch-up read); keep the sessions list summary current
+          // without triggering another catch-up loop.
+          match self.sessions.iter().find_first(s => s.session_id == sid) {
+            Some(existing_sum) if ev.sequence >
+              existing_sum.last_committed_sequence => {
+              let updated_rec = apply_event_to_record(
+                {
+                  summary: existing_sum,
+                  turns: [],
+                  sync: NotLoaded,
+                  expanded_tools: [],
+                  metadata_watermark: existing_sum.last_committed_sequence,
+                },
+                ev,
+              )
+              let next_state = self.upsert_session_summary(updated_rec.summary)
+              (
+                next_state.with_record(
+                  sid,
+                  merge_newer_summary_metadata(
+                    record,
+                    updated_rec.summary,
+                    updated_rec.summary.last_committed_sequence,
+                    prefer_incoming_on_tie=true,
+                  ),
+                ),
+                None,
+              )
+            }
+            _ => (self, None)
+          }
       }
   }
 }

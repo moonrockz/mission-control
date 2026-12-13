@@ -58,3 +58,74 @@ test "hosted orientation quotes launch data and fits exact UTF-8 boundaries" {
     .contains("Launch view:"),
   )
 }
+
+///|
+test "assist-form orientation omits general exploration across transports and respects UTF-8 budgets" {
+  let orientation : AgentOrientation = {
+    workspace: "世界-ws",
+    project: Some("Alpha Project"),
+    branch: Some("feat/form-assist"),
+    workflow: Some("standard-flow"),
+    view: Some("Products Studio"),
+    advisory: [@core.FolderPath("/tmp/docs/advisory", Linux)],
+  }
+  fn assist_packet(prompt : String) -> @agents_core.ContextPacket raise {
+    @agents_core.ContextPacket(
+      action_id=@agents_core.ActionId("assist-form"),
+      target=Workspace(workspace_id="urn:mc:ws:1"),
+      prompt=@agents_core.PromptText(prompt),
+      system_context="STATIC_SYSTEM_PROMPT",
+      output_schema=Some(Json::object({})),
+    )
+  }
+  let base = assist_packet("USER_FORM_EVIDENCE_世界")
+
+  // Unattached: compact launch metadata on stdin, static system_context unchanged, no tool hint, no general exploration.
+  let unattached = orientation.packet(base, ReadOnly, Unattached)
+  assert_eq(unattached.system_context(), "STATIC_SYSTEM_PROMPT")
+  for
+    keep in [
+      "assist-form", "Read-only", "世界-ws", "Alpha Project", "feat/form-assist",
+      "Products Studio",
+    ] {
+    assert_true(unattached.prompt().as_string().contains(keep), msg=keep)
+  }
+  for
+    omit in [
+      "Effective workflow:", "AGENTS.md", ".agents/skills/", "scorecards", "Workspace advisory path:",
+      "No Mission Control workspace tools attached.",
+    ] {
+    assert_false(unattached.prompt().as_string().contains(omit), msg=omit)
+  }
+
+  // ManagedMcp and HostedCatalog: concise form-assist hint only, and fallback from base never inherits MCP.
+  let mcp = orientation.packet(base, ReadOnly, ManagedMcp)
+  assert_true(mcp.prompt().as_string().contains("mcp__mission-control__*"))
+  assert_false(mcp.prompt().as_string().contains("AGENTS.md"))
+  assert_false(mcp.prompt().as_string().contains("Effective workflow:"))
+  let catalog = orientation.packet(base, ReadOnly, HostedCatalog)
+  assert_true(catalog.prompt().as_string().contains("tool_calls"))
+  assert_false(catalog.prompt().as_string().contains("mcp__mission-control__*"))
+  assert_false(catalog.prompt().as_string().contains("AGENTS.md"))
+
+  // Exact full budget (65,536) includes the tool hint; 1 byte short omits only the tool hint cleanly without truncating prompt or splitting Unicode.
+  let rem = @agents_core.ByteBudget::default().to_int() - mcp.serialized_bytes()
+  let exact_base = assist_packet("USER_FORM_EVIDENCE_世界" + "a".repeat(rem))
+  let exact_mcp = orientation.packet(exact_base, ReadOnly, ManagedMcp)
+  assert_eq(exact_mcp.serialized_bytes(), 65536)
+  assert_true(
+    exact_mcp.prompt().as_string().contains("mcp__mission-control__*"),
+  )
+  assert_eq(exact_mcp.omitted_sections(), [])
+
+  let tight_base = assist_packet(exact_base.prompt().as_string() + "a")
+  let tight_mcp = orientation.packet(tight_base, ReadOnly, ManagedMcp)
+  assert_true(tight_mcp.serialized_bytes() <= 65536)
+  assert_true(tight_mcp.omitted_sections().contains("tools"))
+  assert_false(
+    tight_mcp.prompt().as_string().contains("mcp__mission-control__*"),
+  )
+  assert_true(
+    tight_mcp.prompt().as_string().has_suffix(tight_base.prompt().as_string()),
+  )
+}

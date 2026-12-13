@@ -817,6 +817,148 @@ pub impl @json.FromJson for AgentTurnViewDto with fn from_json(json, path) {
 }
 
 ///|
+fn agent_has_control_char(text : String) -> Bool {
+  for ch in text {
+    let code = ch.to_int()
+    if code < 0x20 || code == 0x7F {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Constructor-wrapper wire union describing how an agent session's context
+/// was prepared before its latest committed turn.
+#derive(Eq, Debug)
+pub(all) enum AgentContextPreparationDto {
+  FreshContext(proof_ref~ : String)
+  InheritedContext(parent_session~ : String?)
+  UnknownContext
+}
+
+///|
+pub impl ToJson for AgentContextPreparationDto with fn to_json(self) {
+  match self {
+    FreshContext(proof_ref~) =>
+      { "FreshContext": { "proof_ref": Json::string(proof_ref) } }
+    InheritedContext(parent_session~) =>
+      {
+        "InheritedContext": {
+          "parent_session": match parent_session {
+            Some(v) => Json::string(v)
+            None => Json::null()
+          },
+        },
+      }
+    UnknownContext => Json::string("UnknownContext")
+  }
+}
+
+///|
+pub impl @json.FromJson for AgentContextPreparationDto with fn from_json(
+  json,
+  path,
+) {
+  match json {
+    String("UnknownContext") => UnknownContext
+    Object(outer) => {
+      if outer.length() != 1 {
+        raise path.error(
+          "expected single-key AgentContextPreparationDto union object",
+        )
+      }
+      match outer.get("FreshContext") {
+        Some(Object(b)) => {
+          let p = path.add_key("FreshContext")
+          let proof_ref = agent_req_str(b, p, "proof_ref")
+          if proof_ref.is_empty() ||
+            proof_ref.trim().length() != proof_ref.length() ||
+            agent_has_control_char(proof_ref) ||
+            proof_ref.length() > 256 {
+            raise p.add_key("proof_ref").error("invalid FreshContext proof_ref")
+          }
+          return FreshContext(proof_ref~)
+        }
+        Some(_) =>
+          raise path.add_key("FreshContext").error("expected object payload")
+        None => ()
+      }
+      match outer.get("InheritedContext") {
+        Some(Object(b)) => {
+          let p = path.add_key("InheritedContext")
+          let parent_session = agent_opt_str(b, p, "parent_session")
+          if parent_session is Some(s) &&
+            (
+              s.is_empty() ||
+              s.trim().length() != s.length() ||
+              agent_has_control_char(s) ||
+              s.length() > 128
+            ) {
+            raise p
+              .add_key("parent_session")
+              .error("invalid InheritedContext parent_session")
+          }
+          return InheritedContext(parent_session~)
+        }
+        Some(_) =>
+          raise path
+            .add_key("InheritedContext")
+            .error("expected object payload")
+        None => ()
+      }
+      raise path.error("unknown AgentContextPreparationDto variant")
+    }
+    _ => raise path.error("expected AgentContextPreparationDto")
+  }
+}
+
+///|
+/// Reasoning-free wire summary of the latest committed `SessionProvenance`
+/// recorded for an agent session.
+#derive(Eq, Debug)
+pub(all) struct AgentSessionProvenanceDto {
+  model_id : String?
+  context_preparation : AgentContextPreparationDto
+  supervisor : String?
+}
+
+///|
+pub impl ToJson for AgentSessionProvenanceDto with fn to_json(self) {
+  {
+    "model_id": match self.model_id {
+      Some(v) => Json::string(v)
+      None => Json::null()
+    },
+    "context_preparation": self.context_preparation.to_json(),
+    "supervisor": match self.supervisor {
+      Some(v) => Json::string(v)
+      None => Json::null()
+    },
+  }
+}
+
+///|
+pub impl @json.FromJson for AgentSessionProvenanceDto with fn from_json(
+  json,
+  path,
+) {
+  guard json is Object(obj) else {
+    raise path.error("expected AgentSessionProvenanceDto object")
+  }
+  let context_preparation : AgentContextPreparationDto = match
+    obj.get("context_preparation") {
+    Some(v) => @json.from_json(v, path=path.add_key("context_preparation"))
+    None => raise path.add_key("context_preparation").error("missing field")
+  }
+  {
+    model_id: agent_opt_str(obj, path, "model_id"),
+    context_preparation,
+    supervisor: agent_opt_str(obj, path, "supervisor"),
+  }
+}
+
+///|
 /// Wire DTO summarizing one durable AI agent session.
 #derive(Eq, Debug)
 pub(all) struct AgentSessionSummaryDto {
@@ -829,6 +971,8 @@ pub(all) struct AgentSessionSummaryDto {
   turn_count : Int32
   /// A short target name for lists, with no prompt or transcript content.
   target_label : String?
+  /// Latest committed reasoning-free provenance summary, if recorded.
+  provenance : AgentSessionProvenanceDto?
   active_turn_id : String?
   external_handle : String?
   total_usage : AgentUsageDto
@@ -842,6 +986,10 @@ pub impl ToJson for AgentSessionSummaryDto with fn to_json(self) {
     fields["target_label"] = match self.target_label {
       None => Json::null()
       Some(value) => ToJson::to_json(value)
+    }
+    fields["provenance"] = match self.provenance {
+      None => Json::null()
+      Some(value) => value.to_json()
     }
   }
   json
@@ -900,6 +1048,10 @@ pub impl @json.FromJson for AgentSessionSummaryDto with fn from_json(json, path)
   let last_committed_sequence = agent_req_int64(
     obj, path, "last_committed_sequence",
   )
+  let provenance : AgentSessionProvenanceDto? = match obj.get("provenance") {
+    None | Some(Null) => None
+    Some(v) => Some(@json.from_json(v, path=path.add_key("provenance")))
+  }
   {
     session_id,
     provider_id,
@@ -909,6 +1061,7 @@ pub impl @json.FromJson for AgentSessionSummaryDto with fn from_json(json, path)
     workspace_id,
     turn_count,
     target_label: agent_opt_str(obj, path, "target_label"),
+    provenance,
     active_turn_id,
     external_handle,
     total_usage,
@@ -969,6 +1122,7 @@ pub(all) enum AgentSessionEventPayload {
     proposal_id~ : String,
     applied_fingerprint~ : String,
   )
+  ProvenanceRecorded(provenance~ : AgentSessionProvenanceDto)
   SessionClosed
 }
 
@@ -1117,6 +1271,8 @@ pub impl ToJson for AgentSessionEventPayload with fn to_json(self) {
           "applied_fingerprint": Json::string(applied_fingerprint),
         },
       }
+    ProvenanceRecorded(provenance~) =>
+      { "ProvenanceRecorded": { "provenance": provenance.to_json() } }
     SessionClosed => Json::string("SessionClosed")
   }
 }
@@ -1336,6 +1492,18 @@ pub impl @json.FromJson for AgentSessionEventPayload with fn from_json(
             proposal_id=agent_req_str(b, p, "proposal_id"),
             applied_fingerprint=agent_req_str(b, p, "applied_fingerprint"),
           )
+        }
+        _ => ()
+      }
+      match outer.get("ProvenanceRecorded") {
+        Some(Object(b)) => {
+          let p = path.add_key("ProvenanceRecorded")
+          let provenance : AgentSessionProvenanceDto = match
+            b.get("provenance") {
+            Some(v) => @json.from_json(v, path=p.add_key("provenance"))
+            None => raise p.add_key("provenance").error("missing field")
+          }
+          return ProvenanceRecorded(provenance~)
         }
         _ => ()
       }
@@ -2260,6 +2428,30 @@ pub extend AgentTurnViewDto with ToJson::{to_json}
 
 ///|
 pub extend AgentTurnViewDto with @json.FromJson::{from_json}
+
+///|
+pub extend AgentContextPreparationDto with Eq::{not_equal, equal}
+
+///|
+pub extend AgentContextPreparationDto with @debug.Debug::{to_repr}
+
+///|
+pub extend AgentContextPreparationDto with ToJson::{to_json}
+
+///|
+pub extend AgentContextPreparationDto with @json.FromJson::{from_json}
+
+///|
+pub extend AgentSessionProvenanceDto with Eq::{not_equal, equal}
+
+///|
+pub extend AgentSessionProvenanceDto with @debug.Debug::{to_repr}
+
+///|
+pub extend AgentSessionProvenanceDto with ToJson::{to_json}
+
+///|
+pub extend AgentSessionProvenanceDto with @json.FromJson::{from_json}
 
 ///|
 pub extend AgentSessionSummaryDto with Eq::{not_equal, equal}

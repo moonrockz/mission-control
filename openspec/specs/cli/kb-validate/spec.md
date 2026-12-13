@@ -369,3 +369,10 @@ WHEN a user runs `mission-control kb validate` on a directory containing a child
 #### Scenario: Mixed workspace validates both OKF bundles and openspec
 - **WHEN** a workspace contains both `kb/index.md` and `openspec/`, and a user runs `mission-control kb validate .` without `--use openspec`
 - **THEN** the command validates both `kb` and `openspec` with the `openspec` profile active
+
+### Requirement: Rule scope in validation
+WHEN a user runs `kb validate`, the command SHALL intersect the requested targets with each rule's effective selection and use the same workspace-relative paths as the server for the same project.
+
+#### Scenario: Explicit selection
+- **WHEN** a user selects two files and the rule excludes one
+- **THEN** the excluded file gives no finding for that rule and other rules can check it

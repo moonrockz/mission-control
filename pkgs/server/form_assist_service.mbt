@@ -70,7 +70,107 @@ priv struct FormAssistTurnSnapshot {
   eligibility : @core.ComputedFormEligibility
   packet : @core.PackedFormAssistContext
   default_destination : @app.ProductDestinationExpectation
+  target_label : @agents_core.SessionTargetLabel?
   scratch : VerifiedAssistScratch
+}
+
+///|
+fn resource_kind_label(kind : @app.ProductResourceKind) -> String {
+  match kind {
+    Product => "Product"
+    Suite => "Product Suite"
+    Component => "Component"
+  }
+}
+
+///|
+fn is_conventional_product_filename(name : String) -> Bool {
+  match name.to_lower() {
+    "product.md" | "suite.md" | "component.md" | "index.md" | "readme.md" =>
+      true
+    _ => false
+  }
+}
+
+///|
+fn strip_markdown_ext(name : String) -> String {
+  let lower = name.to_lower()
+  if lower.has_suffix(".md") && name.length() > 3 {
+    name[:name.length() - 3].to_owned()
+  } else {
+    name
+  }
+}
+
+///|
+fn stored_baseline_identity(
+  bundle_label : String,
+  document_path : String,
+) -> String? {
+  let norm = document_path.replace_all(old="\\", new="/")
+  let segs : Array[String] = []
+  for raw in norm.split("/") {
+    let s = raw.trim().to_owned()
+    if !s.is_empty() && s != "." {
+      segs.push(s)
+    }
+  }
+  let candidate : String = if segs.is_empty() {
+    bundle_label.trim().to_owned()
+  } else {
+    let file = segs[segs.length() - 1]
+    if is_conventional_product_filename(file) {
+      if segs.length() >= 2 {
+        let parent = segs[segs.length() - 2]
+        let lower_parent = parent.to_lower()
+        if lower_parent != "products" &&
+          lower_parent != "components" &&
+          lower_parent != "suites" &&
+          lower_parent != "kb" {
+          parent
+        } else if !bundle_label.trim().is_empty() {
+          bundle_label.trim().to_owned()
+        } else {
+          parent
+        }
+      } else {
+        bundle_label.trim().to_owned()
+      }
+    } else {
+      strip_markdown_ext(file)
+    }
+  }
+  let trimmed = candidate.trim().to_owned()
+  if trimmed.is_empty() {
+    None
+  } else {
+    Some(trimmed)
+  }
+}
+
+///|
+/// Derives a bounded, privacy-safe structural label for an `assist-form`
+/// session (`F2`, `F3`):
+/// - `CreateForm`: mode + resource kind alone (`New Product`,
+///   `New Product Suite`, `New Component`), never unsaved titles or placements.
+/// - `UpdateForm`: verified stored baseline identity only (disambiguating
+///   conventional filenames via parent folder or bundle label).
+fn derive_assist_form_target_label(
+  mode : @app.ProductFormMode,
+  stored_baseline : @core.StoredProductFormBaseline?,
+) -> @agents_core.SessionTargetLabel? {
+  let raw = match (mode, stored_baseline) {
+    (CreateForm(draft~, ..), _) => "New \{resource_kind_label(draft.kind)}"
+    (UpdateForm(..), Some(base)) => {
+      let k = resource_kind_label(base.kind)
+      match stored_baseline_identity(base.bundle_label, base.document_path) {
+        Some(id) => "Edit \{k}: \{id}"
+        None => "Edit \{k}"
+      }
+    }
+    (UpdateForm(kind~, ..), None) => "Edit \{resource_kind_label(kind)}"
+  }
+  @agents_core.SessionTargetLabel::from_sanitized(raw)
 }
 
 ///|
@@ -790,6 +890,7 @@ async fn App::prepare_assist_form_turn(
     system_context=@core.assist_form_static_system_context,
     output_schema=Some(@core.assist_form_static_answer_schema()),
   )
+  let target_label = derive_assist_form_target_label(form.mode, stored_baseline)
   let snap : FormAssistTurnSnapshot = {
     form,
     ws_ref,
@@ -798,6 +899,7 @@ async fn App::prepare_assist_form_turn(
     eligibility,
     packet,
     default_destination,
+    target_label,
     scratch,
   }
   (live_ctx, snap)
