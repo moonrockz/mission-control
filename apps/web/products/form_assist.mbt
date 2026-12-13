@@ -180,7 +180,7 @@ fn assist_form_panel(
     AssistComposing => {
       let disclosure = @html.div(class="mc-assist-disclosure", [
         @html.span(
-          "Sends this open form draft, eligible blank or checked fields, and bounded read-only workspace evidence (docs, products, dictionary, intent, mounts) to the selected provider. Zero workspace files are modified; session history keeps only your prompt, the short resource mode/identity label, and the verified suggestion outcome.",
+          "Sends this open form draft, eligible blank or checked fields, and bounded read-only workspace evidence (docs, products, dictionary, intent, mounts) to the selected provider. Zero workspace files are modified. The session list shows only the short mode/identity label (no unsaved create titles or placement paths); the stored session log keeps your prompt, provenance, read-only tool activity/reasoning, and the verified suggestion outcome (including any Title placement impact), not the full form snapshot or workspace evidence packet.",
         ),
       ])
 

@@ -423,6 +423,7 @@ pub struct AgentSessionRecord {
   turns : ReadOnlyArray[@app.AgentTurnViewDto]
   sync : AgentSessionSyncState
   expanded_tools : ReadOnlyArray[String]
+  metadata_watermark : Int64
 }
 
 ///|
@@ -624,6 +625,47 @@ fn merge_equal_watermark_summary(
       None => previous.provenance
     },
   }
+}
+
+///|
+/// Reconciles display metadata (`target_label`, `provenance`) from a summary
+/// observed at `incoming_watermark` onto `record` without mutating
+/// transcript-coupled fields (`turn_count`, `status`, `active_turn_id`,
+/// `last_committed_sequence`) that belong to `record.turns` and `record.sync`.
+///
+/// When `prefer_incoming_on_tie` is `true` (used when a newer server snapshot
+/// arrives for an existing record), equal-watermark metadata prefers `incoming`;
+/// when `false` (used when preserving previously known metadata against a newly
+/// arrived detail snapshot), strictly newer watermarks win while ties only fill
+/// `None` fields on `record`.
+fn merge_newer_summary_metadata(
+  record : AgentSessionRecord,
+  incoming : @app.AgentSessionSummaryDto,
+  incoming_watermark : Int64,
+  prefer_incoming_on_tie~ : Bool = true,
+) -> AgentSessionRecord {
+  if incoming_watermark < record.metadata_watermark {
+    return record
+  }
+  if incoming_watermark > record.metadata_watermark || prefer_incoming_on_tie {
+    return {
+      ..record,
+      summary: merge_equal_watermark_summary(record.summary, incoming),
+      metadata_watermark: incoming_watermark,
+    }
+  }
+  let filled = {
+    ..record.summary,
+    target_label: match record.summary.target_label {
+      Some(_) => record.summary.target_label
+      None => incoming.target_label
+    },
+    provenance: match record.summary.provenance {
+      Some(_) => record.summary.provenance
+      None => incoming.provenance
+    },
+  }
+  { ..record, summary: filled, }
 }
 
 ///|
@@ -844,6 +886,7 @@ pub fn AgentsState::begin_session_read(
         turns: [],
         sync: Syncing(read_generation=gen, buffered_events~, gap_refetch~),
         expanded_tools: [],
+        metadata_watermark: summary.last_committed_sequence,
       }
     }
   }
@@ -939,6 +982,7 @@ fn apply_event_to_record(
     },
   }
   let mut turns = record.turns
+  let mut metadata_watermark = record.metadata_watermark
   match ev.payload {
     SessionStarted(provider_id~, mutation_policy~, action_id~, workspace_id~) =>
       summary = {
@@ -1080,11 +1124,14 @@ fn apply_event_to_record(
         proposals: update_proposal_admission(t.proposals, proposal_id, Applied),
       })
     ProvenanceRecorded(provenance~) =>
-      summary = { ..summary, provenance: Some(provenance), }
+      if ev.sequence >= metadata_watermark {
+        summary = { ..summary, provenance: Some(provenance), }
+        metadata_watermark = ev.sequence
+      }
     SessionClosed =>
       summary = { ..summary, status: Closed, active_turn_id: None, }
   }
-  { ..record, summary, turns, }
+  { ..record, summary, turns, metadata_watermark, }
 }
 
 ///|
@@ -1113,7 +1160,7 @@ pub fn AgentsState::receive_session_detail(
     expected_gen == read_generation else {
     return (self, None)
   }
-  let mut record : AgentSessionRecord = {
+  let base_record : AgentSessionRecord = {
     summary: detail.summary,
     turns: ReadOnlyArray::from_array(detail.turns),
     sync: Synced(
@@ -1122,6 +1169,24 @@ pub fn AgentsState::receive_session_detail(
       gap_refetch_attempted=gap_refetch,
     ),
     expanded_tools: existing.expanded_tools,
+    metadata_watermark: detail.last_committed_sequence,
+  }
+  let with_existing_meta = merge_newer_summary_metadata(
+    base_record,
+    existing.summary,
+    existing.metadata_watermark,
+    prefer_incoming_on_tie=false,
+  )
+  let mut record = match
+    self.sessions.iter().find_first(s => s.session_id == session_id) {
+    Some(list_row) =>
+      merge_newer_summary_metadata(
+        with_existing_meta,
+        list_row,
+        list_row.last_committed_sequence,
+        prefer_incoming_on_tie=false,
+      )
+    None => with_existing_meta
   }
   let mut applied_seq = detail.last_committed_sequence
   // Sort buffered live events in ascending sequence order and deduplicate against watermark.
@@ -1194,15 +1259,17 @@ pub fn AgentsState::with_sessions(
     .map(pair => {
       let (sid, rec) = pair
       match rows.iter().find_first(r => r.session_id == sid) {
-        Some(row) if row.last_committed_sequence ==
-          rec.summary.last_committed_sequence =>
+        Some(row) =>
           (
             sid,
-            { ..rec, summary: merge_equal_watermark_summary(rec.summary, row), },
+            merge_newer_summary_metadata(
+              rec,
+              row,
+              row.last_committed_sequence,
+              prefer_incoming_on_tie=true,
+            ),
           )
-        Some(row) if row.last_committed_sequence >
-          rec.summary.last_committed_sequence => (sid, { ..rec, summary: row, })
-        _ => pair
+        None => pair
       }
     })
     .collect()
@@ -1463,6 +1530,7 @@ pub fn AgentsState::receive_live_event(
               turns: [],
               sync: NotLoaded,
               expanded_tools: [],
+              metadata_watermark: existing_sum.last_committed_sequence,
             },
             ev,
           )

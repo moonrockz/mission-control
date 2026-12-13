@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Hosted session orientation
-WHEN preparing a hosted turn, the server SHALL supply deterministic Mission Control orientation within the UTF-8 byte budget (project, workspace, branch, action, policy, focus). Non-`assist-form` turns SHALL include workflow, tool pointers, and project guidance as space permits; `assist-form` turns SHALL omit workflow and general exploration guidance and include only a concise tool hint when attached tools fit.
+WHEN preparing a hosted turn, the server SHALL supply deterministic Mission Control orientation within the UTF-8 byte budget (project, workspace, branch, action, policy, focus). WHEN the action is not assist-form, the server SHALL include workflow, tool pointers, and project guidance as space permits. WHEN the action is assist-form, the server SHALL omit workflow and general exploration guidance and include only a concise tool hint when attached tools fit.
 
 #### Scenario: General session without advisory paths
 - **WHEN** Claude or Codex receives a general turn with room for orientation and no advisory paths

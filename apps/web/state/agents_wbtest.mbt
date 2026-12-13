@@ -1009,6 +1009,7 @@ test "AlreadyApplied scopes updates strictly to the in-flight session and turn" 
       gap_refetch_attempted=false,
     ),
     expanded_tools: [],
+    metadata_watermark: 2L,
   }
   let rec2 : AgentSessionRecord = {
     summary: sample_summary(session_id="sess-2", workspace_id=ws_str),
@@ -1019,6 +1020,7 @@ test "AlreadyApplied scopes updates strictly to the in-flight session and turn" 
       gap_refetch_attempted=false,
     ),
     expanded_tools: [],
+    metadata_watermark: 2L,
   }
   let s0 : AgentsState = {
     ..AgentsState::initial(),
@@ -1981,4 +1983,129 @@ test "F5: live ProvenanceRecorded, background gap catch-up, and equal-watermark 
     .find_first(s => s.session_id == "s-sync")
     .unwrap()
   assert_eq(kept.provenance, Some(prov_b))
+
+  // 5. List reply arriving ahead of delayed live TurnSubmitted MUST NOT double-count
+  // turns (`turn_count` stays 2, not 3), and an older live ProvenanceRecorded MUST NOT
+  // regress newer list metadata (P1 #1).
+  let row_t1 : @app.AgentSessionSummaryDto = {
+    ..row_sync,
+    session_id: "s-delayed",
+    turn_count: 1,
+    provenance: Some(prov_a),
+    last_committed_sequence: 3L,
+  }
+  let detail_t1 : @app.AgentSessionDetailDto = {
+    summary: row_t1,
+    turns: [
+      {
+        turn_id: "t1",
+        prompt: "first",
+        status: Completed,
+        streamed_text: "ok",
+        reasoning_text: "",
+        answer: "ok",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+    ],
+    last_committed_sequence: 3L,
+    events: [],
+  }
+  let md0 = step(m0, AgentSessionsLoaded([row_t1])).0
+  let (md1, sel_d_fx) = step(md0, AgentSessionSelected("s-delayed"))
+  let gen_d = match server_calls_of(sel_d_fx)[0] {
+    ReadAgentSession("s-delayed", g, _) => g
+    _ => panic()
+  }
+  let md2 = step(md1, AgentSessionRead("s-delayed", gen_d, detail_t1)).0
+  // Newer list reply arrives at seq 5 (turn 2, model B) BEFORE delayed live events seq 4 & 5.
+  let row_t2 : @app.AgentSessionSummaryDto = {
+    ..row_t1,
+    turn_count: 2,
+    provenance: Some(prov_b),
+    last_committed_sequence: 5L,
+  }
+  let md3 = step(md2, AgentSessionsLoaded([row_t2])).0
+  assert_eq(
+    md3.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+  // Delayed seq 4 (TurnSubmitted t2) arrives -> turns = 2, turn_count = 2 (NOT 3!).
+  let md4 = step(
+      md3,
+      AgentSessionEventReceived({
+        session_id: "s-delayed",
+        sequence: 4L,
+        turn_id: Some("t2"),
+        payload: TurnSubmitted(turn_id="t2", prompt="second"),
+      }),
+    ).0
+  let rec_d4 = md4.agents.record_of("s-delayed").unwrap()
+  assert_eq(rec_d4.turns.length(), 2)
+  assert_eq(rec_d4.summary.turn_count, 2)
+  assert_eq(rec_d4.summary.provenance, Some(prov_b))
+  // Delayed seq 5 carrying an older provenance would be at seq 5 (>= watermark 5),
+  // whereas an earlier seq 4 ProvenanceRecorded MUST NOT regress model B to model A.
+  let md_old_prov = step(
+      md3,
+      AgentSessionEventReceived({
+        session_id: "s-delayed",
+        sequence: 4L,
+        turn_id: None,
+        payload: ProvenanceRecorded(provenance=prov_a),
+      }),
+    ).0
+  assert_eq(
+    md_old_prov.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+
+  // 6. Both arrival orders for detail vs newer list reply keep list and transcript in sync (P1 #2).
+  // Order A: begin_session_read -> newer list arrives (seq 6, model B) -> older matching-gen detail arrives (seq 3, model A).
+  let mo0 = step(m0, AgentSessionsLoaded([row_t1])).0
+  let (mo1, sel_o_fx) = step(mo0, AgentSessionSelected("s-delayed"))
+  let gen_o = match server_calls_of(sel_o_fx)[0] {
+    ReadAgentSession("s-delayed", g, _) => g
+    _ => panic()
+  }
+  let row_seq6_b : @app.AgentSessionSummaryDto = {
+    ..row_t1,
+    turn_count: 2,
+    provenance: Some(prov_b),
+    target_label: Some("Edit Product: alpha"),
+    last_committed_sequence: 6L,
+  }
+  let mo2 = step(mo1, AgentSessionsLoaded([row_seq6_b])).0
+  let mo3 = step(mo2, AgentSessionRead("s-delayed", gen_o, detail_t1)).0
+  assert_eq(
+    mo3.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+  assert_eq(
+    mo3.agents.record_of("s-delayed").unwrap().summary.target_label,
+    Some("Edit Product: alpha"),
+  )
+  assert_eq(mo3.agents.sessions[0].provenance, Some(prov_b))
+
+  // Order B: begin_session_read -> older list arrives (seq 3, model A) -> newer matching-gen detail arrives (seq 6, model B).
+  let mb0 = step(m0, AgentSessionsLoaded([row_t1])).0
+  let (mb1, sel_b_fx) = step(mb0, AgentSessionSelected("s-delayed"))
+  let gen_b = match server_calls_of(sel_b_fx)[0] {
+    ReadAgentSession("s-delayed", g, _) => g
+    _ => panic()
+  }
+  let detail_seq6_b : @app.AgentSessionDetailDto = {
+    ..detail_t1,
+    summary: row_seq6_b,
+    last_committed_sequence: 6L,
+  }
+  let mb2 = step(mb1, AgentSessionRead("s-delayed", gen_b, detail_seq6_b)).0
+  assert_eq(
+    mb2.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+  assert_eq(mb2.agents.sessions[0].provenance, Some(prov_b))
 }

@@ -906,7 +906,7 @@ test "law: SessionTargetLabel::from_sanitized always yields bounded control-free
         let mut count = 0
         for ch in s {
           let code = ch.to_int()
-          assert_true(code >= 0x20 && code != 0x7F)
+          assert_true(code >= 0x20 && !(code >= 0x7F && code <= 0x9F))
           count += 1
         }
         assert_true(count >= 1 && count <= 80)
@@ -914,4 +914,34 @@ test "law: SessionTargetLabel::from_sanitized always yields bounded control-free
       }
     }
   })
+}
+
+///|
+test "SessionTargetLabel rejects and strips C0, DEL, and C1 control boundaries" {
+  let controls = [
+    "\u{0000}", "\u{001F}", "\u{007F}", "\u{0080}", "\u{0085}", "\u{009F}",
+  ]
+  for ctrl in controls {
+    let raw = "Edit" + ctrl + "Product"
+    let rejected_as_control = try {
+      ignore(@agents_core.SessionTargetLabel(raw))
+      false
+    } catch {
+      @agents_core.ControlCharacter(..) => true
+      _ => false
+    }
+    assert_true(rejected_as_control)
+    assert_eq(
+      @agents_core.SessionTargetLabel::from_sanitized(raw).map(l => {
+        l.as_string()
+      }),
+      Some("EditProduct"),
+    )
+    assert_eq(@agents_core.SessionTargetLabel::from_sanitized(ctrl), None)
+  }
+  // Adjacent printable boundaries (`0x20`, `0x7E`, `0xA0`) remain valid.
+  assert_eq(
+    @agents_core.SessionTargetLabel("A ~ \u{00A0}Z").as_string(),
+    "A ~ \u{00A0}Z",
+  )
 }

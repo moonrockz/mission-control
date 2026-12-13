@@ -1125,6 +1125,12 @@ async test "foreign instance B recovers orphaned turn from crashed-and-restarted
 
 ///|
 async test "F5: follow-up turn without external handle records latest model provenance and streams ProvenanceRecorded" {
+  // Skip on Windows (owner: agents-runtime): `pkgs/agents/providers/common`
+  // intentionally rejects `.cmd`/`.bat` and POSIX `#!/bin/sh` scripts on
+  // Windows (`is_windows_spawnable_executable` requires `.exe`/`.com`), so
+  // planted POSIX shell-script fixtures only execute on Linux/macOS.
+  // Cross-platform provenance persistence and projection are verified on all
+  // targets in `pkgs/agents/core` and `tests/agents-acceptance`.
   guard !(@async.platform is Windows) else { return }
   with_place(async fn(place) {
     let bin_dir = "\{place.folder}/bin"

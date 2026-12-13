@@ -1601,6 +1601,9 @@ fn step_form_assist_msg(
           [FocusElementId(studio_assist_status_id)],
         )
       }
+      // Enforce the shared UI/reducer readiness predicate (`F8`): blocks blank
+      // custom models and forms with zero eligible blank or opted-in fields.
+      guard a.can_submit(model, draft) else { return (model, []) }
       let writable_bundles : ReadOnlyArray[String] = match
         model.active_products_report() {
         Some(r) => r.writable_bundles
@@ -2185,11 +2188,10 @@ fn Model::handle_form_assist_providers_loaded(
       .any(p => p.id == existing) => Some(existing)
     _ => default_p.map(p => p.id)
   }
-  let same_provider = sel_id == a.selected_provider_id
+  let same_provider = a.selected_provider_id is Some(_) &&
+    sel_id == a.selected_provider_id
   let next_custom = same_provider && a.custom_model
-  let sel_model = if next_custom {
-    a.selected_model
-  } else if !a.selected_model.trim().is_empty() && same_provider {
+  let sel_model = if same_provider {
     a.selected_model
   } else {
     match default_p {

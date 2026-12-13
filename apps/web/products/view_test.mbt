@@ -853,7 +853,12 @@ test "Studio Assist form renders Custom model option, shared provider brand mark
   assert_true(html.contains("value=\"__custom__\""))
   assert_true(html.contains("Custom…"))
   assert_true(html.contains("Sonnet 4.6"))
-  assert_true(html.contains("short resource mode/identity label"))
+  assert_true(html.contains("short mode/identity label"))
+  assert_true(
+    html.contains(
+      "verified suggestion outcome (including any Title placement impact)",
+    ),
+  )
   assert_false(html.contains("id=\"mc-assist-custom-model\""))
 
   // Choosing Custom… shows the custom model input and disables submit while blank; selecting Codex swaps brand mark.

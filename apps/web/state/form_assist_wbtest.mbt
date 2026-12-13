@@ -973,6 +973,10 @@ test "F7/F8/F9: Studio Assist exact model efforts, single-submit guard, and glob
         [p_refreshed],
       ),
     ).0
+  // Same-provider refresh preserves explicit Provider default (`""`) and reconciles effort against it.
+  assert_eq(m11.products_authoring.assist.selected_model, "")
+  assert_false(m11.products_authoring.assist.custom_model)
+  assert_eq(m11.products_authoring.assist.efforts(), [Low])
   assert_eq(m11.products_authoring.assist.selected_effort, None)
 
   // F9: Global Escape dismisses Assist composing panel and restores focus to toggle.
@@ -988,13 +992,45 @@ test "F7/F8/F9: Studio Assist exact model efforts, single-submit guard, and glob
     m_with_drawer.shortcut_msg(DismissOverlay) is Some(AgentDrawerClosed),
   )
 
-  // F8: Two consecutive SubmitAssistForm dispatches emit ONLY ONE StartAgentSession!
+  // F8: Form with all supported fields populated and zero opt-in replacements
+  // disables submission in both can_submit and SubmitAssistForm (emits zero RPCs).
+  let full_draft : ProductStudioDraft = {
+    ..m11.products_authoring.draft.unwrap(),
+    title: "Billing",
+    description: "Invoicing service",
+    owner: "payments-team",
+    version: "1.0.0",
+    versioning_strategy_text: "semver",
+    lifecycle_text: "active",
+    tags_text: "billing",
+    repositories_text: "github.com/acme/billing",
+    charter_mode: Inline,
+    charter_preamble: "Handles invoicing.",
+    charter_why: "Accurate billing.",
+    charter_who: "Finance.",
+    charter_not: "No tax filing.",
+    attributes: [],
+  }
+  let m_full = {
+    ..m11,
+    products_authoring: { ..m11.products_authoring, draft: Some(full_draft), },
+  }
+  assert_false(m_full.products_authoring.assist.can_submit(m_full, full_draft))
+  let (m_full_after, full_fx) = step(m_full, FormAssistAction(SubmitAssistForm))
+  assert_eq(full_fx.length(), 0)
+  assert_eq(m_full_after.products_authoring.assist.phase, AssistComposing)
+
+  // F8: Two consecutive SubmitAssistForm dispatches emit ONLY ONE StartAgentSession,
+  // and Provider default submits `model: None`!
   let (started1, fx1) = step(m11, FormAssistAction(SubmitAssistForm))
-  let start_calls1 = fx1
-    .iter()
-    .filter(e => e is Call(StartAgentSession(_, _)))
-    .count()
-  assert_eq(start_calls1, 1)
+  let start_reqs1 = fx1.filter_map(e => {
+    match e {
+      Call(StartAgentSession(_, req)) => Some(req)
+      _ => None
+    }
+  })
+  assert_eq(start_reqs1.length(), 1)
+  assert_eq(start_reqs1[0].model, None)
   // Escape while AssistStarting MUST NOT dismiss the active turn (F9).
   assert_false(
     started1.shortcut_msg(DismissOverlay)

@@ -63,10 +63,12 @@ If local storage is unavailable, the choice lasts until you reload.
 ## Session provenance
 
 Each session card and transcript header shows compact badges for the session's
-**latest committed provenance** once recorded:
+**latest committed provenance** once recorded. Historical sessions recorded
+before provenance tracking have no provenance badges.
 
-- **Model badge:** Displays the friendly label (such as `Sonnet 4.6` or
-  `GPT-5.4`) or custom model ID committed for the latest turn.
+- **Model badge:** Appears when a model ID was recorded for the latest turn,
+  displaying its friendly label (such as `Sonnet 4.6` or `GPT-5.4`) or the raw
+  custom model ID.
 - **Context badge:** Shows **Fresh context** (verified fresh session start),
   **Inherited context** (resumed external session), or **Unknown context** (a
   follow-up or historical turn without a fresh-context proof).

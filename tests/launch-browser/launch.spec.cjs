@@ -4579,9 +4579,23 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
   await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
 
+  // Escape from the model selector also closes the Assist panel and restores focus.
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator("#mc-assist-model")).toBeVisible();
+  await page.locator("#mc-assist-model").focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+
+  // IME composing Enter and key-repeat Enter do NOT trigger submission; plain Enter does.
   await page.locator("#mc-studio-assist-btn").click();
   await expect(page.locator("#mc-assist-submit")).toBeEnabled();
   await page.locator("#mc-assist-prompt").focus();
+  await page.locator("#mc-assist-prompt").evaluate((el) => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator("#mc-assist-submit")).toBeVisible();
   await page.locator("#mc-assist-prompt").press("Enter");
 
   // Inline cards appear for Description, Owner, and CharterPreamble.
@@ -4642,6 +4656,17 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await page.locator("#mc-assist-submit").click();
   await expect(page.locator("#mc-studio-assist-panel").getByRole("button", { name: "Start again" })).toBeVisible();
   await page.locator("#mc-studio-assist-panel").getByRole("button", { name: "Start again" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+
+  await page.locator("#mc-studio-assist-btn").click();
+  await page.locator('[data-assist-replace-field="attr-x-tier"] input[type="checkbox"]').check();
+  await page.locator("#mc-assist-prompt").focus();
+  await page.locator("#mc-assist-prompt").press("Control+Enter");
+  const reviewApplyBtn = page.locator("#mc-assist-apply-selected");
+  await expect(reviewApplyBtn).toBeVisible();
+  await reviewApplyBtn.focus();
   await page.keyboard.press("Escape");
   await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
   await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();

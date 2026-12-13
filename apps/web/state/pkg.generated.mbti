@@ -800,6 +800,7 @@ pub struct AgentSessionRecord {
   turns : ReadOnlyArray[@app.AgentTurnViewDto]
   sync : AgentSessionSyncState
   expanded_tools : ReadOnlyArray[String]
+  metadata_watermark : Int64
 }
 pub fn AgentSessionRecord::equal(Self, Self) -> Bool
 pub fn AgentSessionRecord::not_equal(Self, Self) -> Bool

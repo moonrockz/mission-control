@@ -11,10 +11,15 @@ pub(all) suberror IdentifierError {
 }
 
 ///|
+fn is_control_char(ch : Char) -> Bool {
+  let code = ch.to_int()
+  code < 0x20 || (code >= 0x7F && code <= 0x9F)
+}
+
+///|
 fn has_control_char(text : String) -> Bool {
   for ch in text {
-    let code = ch.to_int()
-    if code < 0x20 || code == 0x7F {
+    if is_control_char(ch) {
       return true
     }
   }
@@ -592,8 +597,7 @@ pub fn SessionTargetLabel::from_sanitized(
 ) -> SessionTargetLabel? {
   let cleaned = StringBuilder()
   for ch in input {
-    let code = ch.to_int()
-    if code >= 0x20 && code != 0x7F {
+    if !is_control_char(ch) {
       cleaned.write_char(ch)
     }
   }
