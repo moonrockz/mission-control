@@ -292,6 +292,8 @@ pub(all) enum Request {
   /// No project is the project of the current folder.
   ProjectShow(String?, InstanceRequest)
   /// No project is the project of the current folder.
+  WorkspaceAdd(String, TargetPath, InstanceRequest)
+  WorkspaceForget(String, InstanceRequest)
   WorkspaceList(String?, InstanceRequest)
   /// No workspace is the workspace of the current folder.
   WorkspaceShow(String?, InstanceRequest)
@@ -393,6 +395,8 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ProjectRemove(_, r)
     | ProjectList(r)
     | ProjectShow(_, r)
+    | WorkspaceAdd(_, _, r)
+    | WorkspaceForget(_, r)
     | WorkspaceList(_, r)
     | WorkspaceShow(_, r)
     | WorkspaceSources(_, r)

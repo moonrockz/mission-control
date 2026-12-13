@@ -16,6 +16,8 @@ Feature: Peer workspace discovery and reconciliation
     When the folder "/code/payments/services/api" is added as a project
     Then the project list has 1 project with backend "git" and title "payments"
     And the project "payments" has derived caption "acme/payments"
+    When workspaces are observed for project "payments"
+    Then the project has 1 populated workspace with position "on_line"
     When the folder "/worktrees/payments-billing" is added as a project
     Then the project list still has 1 project
     When workspaces are observed for project "payments"

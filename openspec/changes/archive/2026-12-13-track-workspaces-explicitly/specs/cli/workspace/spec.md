@@ -1,0 +1,46 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Workspace list command
+WHEN a user runs `mission-control workspace list [<project>]`, the command SHALL list each registered workspace of the target project with its URN or short ID, name, backend, checkout position, folder state, and path. WHERE the user omits `<project>`, the command SHALL resolve the project that contains the current directory.
+
+#### Scenario: List Git worktrees for current project
+- **WHEN** a user runs `mission-control workspace list` inside a Git repository with two worktrees and only the current one registered
+- **THEN** the command prints only the current workspace and exits with 0
+
+#### Scenario: Project with zero workspaces
+- **WHEN** a user runs `mission-control workspace list payments` on a bare Git project with zero worktrees
+- **THEN** the command reports that the project has no workspaces and exits with 0
+
+#### Scenario: Unavailable repository store
+- **WHEN** the repository store of `payments` is unavailable and a user runs `mission-control workspace list payments`
+- **THEN** the command prints the unavailable reason and any remembered workspaces and exits with 1
+
+#### Scenario: JSONL output
+- **WHEN** a user runs `mission-control workspace list payments --format jsonl`
+- **THEN** the command writes one JSONL workspace record per workspace including its full URN ID and exits with 0
+
+#### Scenario: Folder outside any project
+- **WHEN** the current directory does not belong to any listed project and the user runs `mission-control workspace list`
+- **THEN** the command prints a message that names the folder and `mission-control project add`, and exits with 1
+
+### Requirement: Workspace create, rename, reset, and delete commands
+WHEN a user runs `mission-control workspace create`, `workspace rename`, `workspace reset`, or `workspace delete`, the command SHALL invoke the matching instance server RPC (`create_workspace`, `rename_workspace`, `reset_workspace`, or `delete_workspace`) and SHALL print the resulting workspace state in text or JSONL format.
+
+#### Scenario: Create and delete a worktree from the CLI
+- **WHEN** a user runs `mission-control workspace create ../wt-demo --branch feat/demo` inside a Git project with a present default primary checkout and then runs `mission-control workspace delete wt-demo`
+- **THEN** the first command creates the linked worktree and exits with 0, and the second removes it and exits with 0
+
+## ADDED Requirements
+
+### Requirement: Manage registrations from the CLI
+WHEN a user runs `workspace add <project> <path>`, the CLI SHALL bind an existing checkout of that project. WHEN the user runs `workspace forget <project>/<workspace>`, the CLI SHALL remove the registration without deleting files. IF the target is ambiguous or belongs to another repository, THEN the CLI SHALL exit with 1 and leave the registration set unchanged.
+
+#### Scenario: Headless migration
+- **WHEN** a user adds an old checkout by path and runs workspace list in a new process
+- **THEN** the list includes that checkout with its original identifier and omits unselected candidates
+
+#### Scenario: Forget an unavailable checkout
+- **WHEN** the user forgets a registered missing checkout by its exact identifier
+- **THEN** the command exits with 0 and the next list omits that identifier

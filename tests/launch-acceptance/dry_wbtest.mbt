@@ -44,7 +44,7 @@ fn dry_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
         permission=0o700,
       )
       place.variables["MC_DRY_CHECKOUT"] = "hidden"
-      place.variables["MISSION_CONTROL_SOURCE_PROVIDER_FORMAT"] = "unexpected"
+      place.variables["MISSION_CONTROL_SOURCE_FORMAT"] = "from-checkout"
       let pin = @managed.Digest::of(
         if permission == "wrong" {
           b""
@@ -76,6 +76,15 @@ fn dry_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
         stdin_text=Some(snapshot),
       )
       @expect.expect(run.exit).to_equal(0)
+      if permission == "exact" && !command_is_wasm() {
+        let started = place.path("/provider.started")
+        guard @fs.exists(started) else {
+          fail(
+            "the native provider did not confirm its environment and request",
+          )
+        }
+        @expect.expect(@fs.read_file(started).text()).to_equal(provider)
+      }
     })
   })
   setup.then1("the DRY diagnostic is {string} and the definition survives", (

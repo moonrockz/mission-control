@@ -90,6 +90,8 @@ pub(all) enum ProjectCommand {
 /// workspaces of a project.
 #derive(Eq, Debug)
 pub(all) enum WorkspaceCommand {
+  Add
+  Forget
   List
   Show
   Sources
@@ -283,6 +285,8 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(List),
   Workspace(Show),
   Workspace(Sources),
+  Workspace(Add),
+  Workspace(Forget),
   Workspace(Create),
   Workspace(Rename),
   Workspace(Reset),
@@ -471,6 +475,8 @@ pub fn Command::parse(
         Some("list") => (Workspace(List), args[2:])
         Some("show") => (Workspace(Show), args[2:])
         Some("sources") => (Workspace(Sources), args[2:])
+        Some("add") => (Workspace(Add), args[2:])
+        Some("forget") => (Workspace(Forget), args[2:])
         Some("create") => (Workspace(Create), args[2:])
         Some("rename") => (Workspace(Rename), args[2:])
         Some("reset") => (Workspace(Reset), args[2:])
@@ -704,6 +710,8 @@ pub fn Command::path(self : Command) -> Array[String] {
           List => "list"
           Show => "show"
           Sources => "sources"
+          Add => "add"
+          Forget => "forget"
           Create => "create"
           Rename => "rename"
           Reset => "reset"
@@ -911,6 +919,8 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Show) => "Show the details of one workspace"
     Workspace(Sources) =>
       "List the composed sources and mounts of one workspace"
+    Workspace(Add) => "Register an existing Git checkout"
+    Workspace(Forget) => "Forget a registration and keep the checkout"
     Workspace(Create) => "Create a new Git worktree workspace for a project"
     Workspace(Rename) => "Rename the active branch of a Git workspace"
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"

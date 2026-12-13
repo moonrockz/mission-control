@@ -158,6 +158,28 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
           project(short, "/p").to_json()
         }
       }
+    ("resolve_launch_target", String(path)) => {
+      let mut best : @app.WorkspaceRef? = None
+      let mut depth = -1
+      for p in self.projects {
+        let consider = (root : String, id : @app.WorkspaceId) => {
+          if (path == root || path.has_prefix(root + "/")) &&
+            root.length() > depth {
+            depth = root.length()
+            best = Some({ project: p.id, workspace: id, })
+          }
+        }
+        match self.workspaces.get(p.id.to_string()) {
+          Some(Populated(set)) =>
+            for w in set.workspaces() {
+              consider(w.path, w.id)
+            }
+          None => consider(p.path, wid(p.id.short_id()))
+          _ => ()
+        }
+      }
+      ToJson::to_json(best)
+    }
     ("list_workspaces", String(id)) =>
       match self.workspaces.get(id) {
         Some(ws) => ws.to_json()
@@ -523,6 +545,7 @@ fn project(
     },
     caption: caption.map(c => @app.ProjectCaption(c) catch { _ => panic() }),
     name,
+    registration: None,
     parent,
     backend,
     path,

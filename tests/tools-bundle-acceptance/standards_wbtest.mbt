@@ -10,6 +10,7 @@ impl @moonspec.World for StandardsWorld with fn configure(self, setup) {
   setup.given0("the team installed a diamond with two paths to governance", () => {
     ()
   })
+  setup.given0("the publisher supplies packaged governance", () => ())
   setup.when1("the team tries {string}", (op : String) => {
     self.operation = op
     if self.results is None {
@@ -155,9 +156,16 @@ async test "a failed update preserves the installed graph and local files" {
     () => StandardsWorld::{ operation: "", results: None, pending, },
     opts,
   )
+  for channel in ["Npm", "Maven", "GitHub", "Zip", "TarGz"] {
+    @expect.expect(pending.contains("package " + channel), label=channel).to_be_true()
+  }
   let results = Map([])
   for op in pending {
-    results[op] = try_graph(op)
+    results[op] = if op.has_prefix("package ") {
+      try_package(op[8:].to_owned())
+    } else {
+      try_graph(op)
+    }
   }
   @moonspec.run_or_fail(
     () => StandardsWorld::{ operation: "", results: Some(results), pending, },

@@ -720,6 +720,11 @@ pub struct Model {
   /// The account menu is open. The page tells it after each change.
   account_menu_open : Bool
   /// The runs of each project for Home and Delivery (design UI-2, UI-4).
+  read_epoch : Int32
+  run_queue : ReadOnlyArray[@app.ProjectId]
+  run_epoch : Int32
+  discovery : @app.ProjectId?
+  recent_workspaces : ReadOnlyArray[@app.WorkspaceId]
   runs : ReadOnlyArray[(@app.ProjectId, RunsLoad)]
   /// The page is in view or hidden, as the browser tells it.
   page_visibility : PageVisibility
@@ -909,6 +914,11 @@ pub fn Model::Model(
     profiles: Idle,
     chosen_profile,
     account_menu_open: false,
+    run_queue: [],
+    read_epoch: 0,
+    run_epoch: 0,
+    discovery: None,
+    recent_workspaces: [],
     runs: [],
     page_visibility: PageVisible,
     selected_run: None,
@@ -1108,11 +1118,7 @@ pub fn Model::is_default_workspace(
   workspace_id : @app.WorkspaceId,
 ) -> Bool {
   match self.workspace_load(project_id) {
-    Some(Ready(Populated(set))) =>
-      match set.workspaces().get(0) {
-        Some(primary) => primary.id == workspace_id
-        None => true
-      }
+    Some(Ready(Populated(set))) => set.default_id() == workspace_id
     _ => true
   }
 }
@@ -1752,6 +1758,11 @@ pub fn hash_of_project(project : @app.ProjectId?) -> String {
 /// What happens to a view.
 pub(all) enum Msg {
   Automation(AutomationMsg)
+  ScopedReply(Int32, Msg)
+  ActivityReply(Int32, Msg)
+  DiscoverActivity(@app.ProjectId)
+  ReturnToTracked
+  TrackedListed(@app.ProjectId, @app.TrackedRuns)
   ConnectionChanged(ConnectionState)
   /// The view cannot try to connect. The text is for the user.
   ConnectionFailed(String)
@@ -2243,6 +2254,11 @@ pub(all) enum Msg {
   InstanceLaunchLinkDismissed
   /// Updates the worktree path input in `CreateWorktree`.
   WorkspaceDialogPathTyped(String)
+  ChoicesRead(Int64, @app.ProjectId, @app.WorkspaceChoices)
+  ChooseCheckout(@app.WorkspaceChoice)
+  ChooseLocalBranch(@app.LocalBranch?)
+  ToggleSaved(String)
+  BrowseCheckouts(@app.Project)
   /// Updates the branch name input in `CreateWorktree`.
   WorkspaceDialogBranchTyped(String)
   /// Updates the optional start-point input in `CreateWorktree`.
@@ -2481,6 +2497,7 @@ pub(all) enum ServerCall {
   ReadProjects
   ReadProfiles
   ReadRuns(@app.ProjectId)
+  ReadRepositoryRuns(@app.ProjectId)
   ReadWorkspaces(@app.ProjectId)
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
@@ -2509,6 +2526,11 @@ pub(all) enum ServerCall {
   ReadActivity
   StopInstance(@app.InstanceName)
   LaunchInstanceLink(@app.InstanceName)
+  ReadChoices(Int64, @app.ReadWorkspaceChoices)
+  BindCheckout(Int64, @app.BindWorkspace)
+  BindBranch(Int64, @app.BindExistingBranch)
+  ConfirmSaved(Int64, @app.ConfirmWorkspaces)
+  ForgetCheckout(Int64, @app.ForgetWorkspace)
   CreateWorkspace(Int64, @app.CreateWorkspace)
   RenameWorkspace(Int64, @app.RenameWorkspace)
   ResetWorkspace(Int64, @app.ResetWorkspace)
@@ -2835,80 +2857,171 @@ fn Model::ensure_sdlc(
 }
 
 ///|
-/// Ensures composed sources, live canonical intent, live RDF dictionary, and
-/// live SDLC scorecards/Rego gates are requested for `(project_id, workspace_id)`.
+/// Only the visible consumers schedule their reads. Explicit refresh retries failures.
 fn Model::ensure_sources(
   self : Model,
   project_id : @app.ProjectId,
   workspace_id : @app.WorkspaceId,
   force~ : Bool = false,
+  revisit~ : Bool = false,
 ) -> (Model, Array[Effect]) {
-  guard self.connection is Connected && self.find(project_id) is Some(_) else {
+  guard self.connection is Connected &&
+    self.find(project_id) is Some(_) &&
+    self.workspace_load(project_id) is Some(Ready(Populated(set))) &&
+    set.get(workspace_id) is Some({ folder: Present, .. }) else {
     return (self, [])
   }
-  let call : Effect = Call(
-    ReadWorkspaceSources({ project: project_id, workspace: workspace_id, }),
-  )
-  let (after_src, effects) : (Model, Array[Effect]) = match
-    self.sources_load(workspace_id) {
-    Ready(_) if !force => (self, [])
-    Ready(_) => (self, [call])
-    Loading if !force => (self, [])
-    _ => (self.with_sources_load(workspace_id, Loading), [call])
+  // Navigation may have just issued a cold read. Refresh only ready snapshots
+  // on return, leaving in-flight reads and explicit retries alone.
+  let refresh = force || revisit
+  let active = self.settings is Closed
+  let docs = self.dialog is Palette(query~, ..) && query.trim().has_prefix("#")
+  let symbols = self.dialog is Palette(query~, ..) &&
+    query.trim().has_prefix("@")
+  let review = active && self.strip is Delivery && self.perspective is Review
+  let plan = active && (self.strip is Intent || self.strip is Delivery)
+  let knowledge = active && self.strip is Knowledge
+  let mut next = self
+  let effects : Array[Effect] = []
+  if (
+      self.settings is Open(Mounts) ||
+      (knowledge && self.knowledge_view is KnowledgeBase)
+    ) &&
+    (
+      force ||
+      self.sources_load(workspace_id) is Idle ||
+      (revisit && self.sources_load(workspace_id) is Ready(_))
+    ) {
+    effects.push(
+      Call(
+        ReadWorkspaceSources({ project: project_id, workspace: workspace_id, }),
+      ),
+    )
+    if !(self.sources_load(workspace_id) is Ready(_)) {
+      next = next.with_sources_load(workspace_id, Loading)
+    }
   }
-  let (after_intent, intent_effects) = after_src.ensure_intent(
-    project_id,
-    workspace_id,
-    force~,
-  )
-  effects.append(intent_effects)
-  let (after_dict, dict_effects) = after_intent.ensure_dictionary(
-    project_id,
-    workspace_id,
-    force~,
-  )
-  effects.append(dict_effects)
-  let (after_kb, kb_effects) = after_dict.ensure_knowledge(
-    project_id,
-    workspace_id,
-    force~,
-  )
-  effects.append(kb_effects)
-  let (after_sdlc, sdlc_effects) = after_kb.ensure_sdlc(
-    project_id,
-    workspace_id,
-    force~,
-  )
-  effects.append(sdlc_effects)
-  let (after_sdlc, problems_effects) = after_sdlc.ensure_problems(
-    project_id,
-    workspace_id,
-    force~,
-  )
-  effects.append(problems_effects)
-  let (after_ui, ui_effects) = after_sdlc.ensure_ui_config(
-    workspace=Some({ project: project_id, workspace: workspace_id, }),
-    force~,
-  )
-  effects.append(ui_effects)
-  let (after_comments, comments_effects) = after_ui.ensure_comments(
-    project_id,
-    workspace_id,
-    force~,
-  )
-  effects.append(comments_effects)
-  if after_comments.strip is Products ||
-    after_comments.diagnostics.shows_problems() {
-    let (after_products, products_effects) = after_comments.ensure_products(
+  if (plan || docs) &&
+    (
+      force ||
+      self.intent_load(workspace_id) is Idle ||
+      (revisit && self.intent_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_intent(
       project_id,
       workspace_id,
-      force~,
+      force=refresh,
     )
-    effects.append(products_effects)
-    (after_products, effects)
-  } else {
-    (after_comments, effects)
+    next = loaded
+    effects.append(calls)
   }
+  if (
+      (
+        active &&
+        self.strip is Delivery &&
+        (self.perspective is Build || self.selected_live_intent is Some(_))
+      ) ||
+      (active && self.is_live_inspector_open()) ||
+      (
+        active &&
+        self.strip is Intent &&
+        (self.plan_view is StateMachine || self.plan_view is Bpmn)
+      ) ||
+      self.settings is Open(Workflow | Scorecards)
+    ) &&
+    (
+      force ||
+      self.sdlc_load(workspace_id) is Idle ||
+      (revisit && self.sdlc_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_sdlc(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
+    next = loaded
+    effects.append(calls)
+  }
+  if review &&
+    (
+      force ||
+      self.comments_load(workspace_id) is Idle ||
+      (revisit && self.comments_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_comments(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
+    next = loaded
+    effects.append(calls)
+  }
+  if (symbols || (knowledge && self.knowledge_view is Dictionary)) &&
+    (
+      force ||
+      self.dictionary_load(workspace_id) is Idle ||
+      (revisit && self.dictionary_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_dictionary(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
+    next = loaded
+    effects.append(calls)
+  }
+  if (docs || (knowledge && self.knowledge_view is KnowledgeBase)) &&
+    (
+      force ||
+      self.knowledge_load(workspace_id) is Idle ||
+      (revisit && self.knowledge_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_knowledge(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
+    next = loaded
+    effects.append(calls)
+  }
+  if ((active && self.strip is Products) || self.diagnostics.shows_problems()) &&
+    (
+      force ||
+      self.products_load(workspace_id) is Idle ||
+      (revisit && self.products_load(workspace_id) is Ready(_))
+    ) {
+    let (loaded, calls) = next.ensure_products(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
+    next = loaded
+    effects.append(calls)
+  }
+  if self.diagnostics.shows_problems() &&
+    (
+      force ||
+      self.problems.load_of(workspace_id) is None ||
+      (revisit && self.problems.load_of(workspace_id) is Some(Ready(_)))
+    ) {
+    let (loaded, calls) = next.ensure_problems(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
+    next = loaded
+    effects.append(calls)
+  }
+  let target = Some(@app.WorkspaceRef::{
+    project: project_id,
+    workspace: workspace_id,
+  })
+  if force || self.ui_config_workspace != target || self.ui_config is Idle {
+    let (loaded, calls) = next.ensure_ui_config(workspace=target, force~)
+    next = loaded
+    effects.append(calls)
+  }
+  (next, effects)
 }
 
 ///|
@@ -3172,10 +3285,11 @@ fn starter_config_template(
 fn Model::ensure_active_sources(
   self : Model,
   force~ : Bool = false,
+  revisit~ : Bool = false,
 ) -> (Model, Array[Effect]) {
   match (self.open_id(), self.active_workspace_value()) {
     (Some(project_id), Some(ws)) =>
-      self.ensure_sources(project_id, ws.id, force~)
+      self.ensure_sources(project_id, ws.id, force~, revisit~)
     _ => (self, [])
   }
 }
@@ -3357,11 +3471,7 @@ fn Model::show_workspace(
   } else {
     (next, [])
   }
-  let (next, src_effects) = next.ensure_sources(
-    project_id,
-    workspace_id,
-    force=true,
-  )
+  let (next, src_effects) = next.ensure_sources(project_id, workspace_id)
   let effects : Array[Effect] = [PushHash(next_route)]
   if record && self.connection is Connected && self.find(project_id) is Some(_) {
     effects.push(
@@ -3665,6 +3775,25 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         [],
       )
     }
+    AddWorkspaceAction(project) =>
+      if self.discovery == Some(project.id) &&
+        self.selected_run is Some(BranchRun(_)) {
+        self.read_choices(project, None, Discover)
+      } else {
+        self.open_dialog(WorkspaceLifecycleDialog(manual_registration(project)))
+      }
+    ForgetWorkspaceAction(project, workspace) =>
+      self.read_choices(project, Some(workspace), Saved)
+    DiscoverAction(project) =>
+      (
+        {
+          ..self,
+          strip: Delivery,
+          discovery: Some(project.id),
+          settings: Closed,
+        },
+        [],
+      )
     CreateWorkspaceAction(project) => {
       let (next, effects) = self.open_dialog(
         WorkspaceLifecycleDialog(WorkspaceDialogState::create(project)),
@@ -5101,6 +5230,21 @@ pub fn step(
   guard !model.is_over() || is_reconnect_msg(msg) || is_diagnostics_msg(msg) else {
     (model, [])
   }
+  match msg {
+    ScopedReply(epoch, reply) =>
+      if model.read_epoch == epoch {
+        return step(model, reply, now~)
+      } else {
+        return (model, [])
+      }
+    ActivityReply(epoch, reply) =>
+      if model.run_epoch == epoch {
+        return step(model, reply, now~)
+      } else {
+        return (model, [])
+      }
+    _ => ()
+  }
   let (next, effects) = step_alone(model, msg, now~)
   let (next, effects) = next.sync_agent_workspace(model, effects)
   let effects = sync_hash(model, next, msg, effects)
@@ -5139,6 +5283,8 @@ pub fn step(
   } else {
     effects
   }
+  let (next, demand) = next.sync_workspace_reads(model, msg, place_changed)
+  let effects = [..effects, ..demand]
   let (next, run_effects) = next.sync_runs(before=model, msg)
   let effects = [..effects, ..run_effects]
   let (next, review_effects) = next.sync_review_files()
@@ -5207,6 +5353,18 @@ fn step_alone(
 ) -> (Model, Array[Effect]) {
   match msg {
     Automation(action) => model.automation_step(action)
+    ScopedReply(_, _) | ActivityReply(_, _) => (model, [])
+    DiscoverActivity(id) =>
+      ({ ..model, discovery: Some(id), selected_run: None, }, [])
+    ReturnToTracked => ({ ..model, discovery: None, selected_run: None, }, [])
+    TrackedListed(id, runs) =>
+      (
+        model.with_runs_load(
+          id,
+          Received({ runs, at: now.unwrap_or(@app.UnixMillis::zero()), }),
+        ),
+        [],
+      )
     ConnectionChanged(Connected) => {
       let (base, close_effects) = match model.dialog {
         ReconnectDialog(_) => model.close_dialog()
@@ -5237,7 +5395,7 @@ fn step_alone(
         Some(id) => next.ensure_workspaces(id, force=true)
         None => (next, [])
       }
-      let (next, src_effects) = next.ensure_active_sources()
+      let (next, src_effects) = next.ensure_active_sources(force=true)
       let (next, ui_effects) = if next.active_workspace_ref() is None {
         next.ensure_ui_config(workspace=None, force=true)
       } else {
@@ -5346,7 +5504,16 @@ fn step_alone(
       }
       (next, effects)
     }
-    WorkspacesListed(project, result) => model.apply_workspaces(project, result)
+    WorkspacesListed(project, result) => {
+      let (next, calls) = model.apply_workspaces(project, result)
+      if next.open_id() == Some(project) &&
+        next.open_project() is Some(p) &&
+        p.backend == @app.BackendId::git() &&
+        p.registration is Some({ pending: true, .. }) {
+        calls.push(Call(ReadChoices(0L, { project, source: Saved, })))
+      }
+      (next, calls)
+    }
     WorkspacesChanged({ project, workspaces, }) =>
       model.apply_workspaces(project, workspaces)
     WorkspacesFailed(project, message) =>
@@ -7588,8 +7755,22 @@ fn step_alone(
       let (next, effects) = step_alone(model, DiagnosticsTabChosen(tab))
       (next, [..effects, Focus(BottomPanelTab(tab))])
     }
-    ProblemsLoaded(workspace, generation, reply) =>
-      (model.problems_replied(workspace, generation, reply), [])
+    ProblemsLoaded(workspace, generation, reply) => {
+      let next = model.problems_replied(workspace, generation, reply)
+      if next.problems != model.problems &&
+        next.active_workspace_id() == Some(workspace) &&
+        next.problems.pending_direction is Some(forward) {
+        let ready = {
+          ..next,
+          problems: { ..next.problems, pending_direction: None, },
+        }
+        if ready.diagnostics.shows_problems() {
+          return ready.go_to_problem(forward~)
+        }
+        return (ready, [])
+      }
+      (next, [])
+    }
     ProblemsFailed(workspace, generation, reason) =>
       (
         {
@@ -7848,6 +8029,90 @@ fn step_alone(
         },
         [],
       )
+    BrowseCheckouts(p) => model.read_choices(p, None, Discover)
+    ChoicesRead(req_id, id, c) => {
+      guard model.find(id) is Some(p) else { return (model, []) }
+      if req_id == 0L {
+        guard c.pending &&
+          p.registration is Some(reg) &&
+          reg.pending &&
+          reg.revision == c.revision &&
+          model.dialog is NoDialog &&
+          model.open_id() == Some(id) else {
+          return (model, [])
+        }
+        return model.open_dialog(
+          WorkspaceLifecycleDialog({
+            kind: ReviewSaved(p, c, []),
+            phase: WsEditing,
+          }),
+        )
+      }
+      guard model.dialog
+        is WorkspaceLifecycleDialog(
+          { kind: ReadingChoices(_, target, expected), .. },
+        ) &&
+        expected == req_id else {
+        return (model, [])
+      }
+      let kind : WorkspaceDialogKind = match target {
+        Some(w) => Forget(p, w, c.revision)
+        None if model.discovery == Some(id) &&
+          model.selected_run is Some(BranchRun(branch)) => {
+          let name = branch.to_string()
+          if c.paths.iter().find_first(w => w.branch == Some(name))
+            is Some(checkout) {
+            Register(p, c, checkout.path, None, checkout.branch)
+          } else {
+            Register(
+              p,
+              c,
+              "",
+              c.branches.iter().find_first(b => b.name == name),
+              None,
+            )
+          }
+        }
+        None => Register(p, c, "", None, None)
+      }
+      (
+        {
+          ..model,
+          dialog: WorkspaceLifecycleDialog({ kind, phase: WsEditing, }),
+        },
+        [FocusElementId(workspace_dialog_primary_input_id)],
+      )
+    }
+    ToggleSaved(path) =>
+      model.edit_membership(kind => {
+        match kind {
+          ReviewSaved(p, c, paths) =>
+            ReviewSaved(
+              p,
+              c,
+              if paths.contains(path) {
+                paths.filter(v => v != path)
+              } else {
+                ReadOnlyArray::from_array([..paths, path])
+              },
+            )
+          _ => kind
+        }
+      })
+    ChooseCheckout(w) =>
+      model.edit_membership(kind => {
+        match kind {
+          Register(p, c, _, _, _) => Register(p, c, w.path, None, w.branch)
+          _ => kind
+        }
+      })
+    ChooseLocalBranch(branch) =>
+      model.edit_membership(kind => {
+        match kind {
+          Register(p, c, _, _, _) => Register(p, c, "", branch, None)
+          _ => kind
+        }
+      })
     WorkspaceDialogPathTyped(path) =>
       match model.dialog {
         WorkspaceLifecycleDialog(state) =>
@@ -7944,7 +8209,7 @@ fn step_alone(
             return (model, [])
           }
           if state.kind is DeleteWorktree(project~, workspace~, ..) &&
-            model.is_default_workspace(project.id, workspace.id) {
+            !model.can_delete(project, workspace) {
             return (
               {
                 ..model,
@@ -7999,7 +8264,7 @@ fn step_alone(
       let effects : Array[Effect] = [..close_effects, ..ws_effects]
       let mut final_model = reconciled
       if matched_dialog &&
-        mutation.action == "create" &&
+        (mutation.action == "create" || mutation.action == "bind") &&
         mutation.workspace is Some(new_ws) {
         let (opened, open_effects) = final_model.show_workspace(
           mutation.project,
@@ -8027,7 +8292,20 @@ fn step_alone(
     }
     WorkspaceMutationFailed(req_id, message) =>
       match model.dialog {
-        WorkspaceLifecycleDialog(state) if state.phase == WsSubmitting(req_id) =>
+        WorkspaceLifecycleDialog(
+          { kind: ReadingChoices(p, None, expected), .. },
+        ) if expected == req_id =>
+          (
+            {
+              ..model,
+              dialog: WorkspaceLifecycleDialog(
+                manual_registration(p).refused(message),
+              ),
+            },
+            [],
+          )
+        WorkspaceLifecycleDialog(state) if state.phase == WsSubmitting(req_id) ||
+          (state.kind is ReadingChoices(_, _, req_id2) && req_id2 == req_id) =>
           (
             {
               ..model,

@@ -239,3 +239,37 @@ test "Home keeps a single uncertain receipt after adding a project and clears it
   view.reply("read_triggers", closed)
   assert_true(view.model.today().action_items.is_empty())
 }
+
+///|
+test "Delivery reloads trigger details for a discovered run and ignores the old scope" {
+  let view = home_view()
+  let project = id(1)
+  let previous = view.model.run_epoch
+  let run = intervention_run()
+  guard report([run]) is Available(snapshot) else { fail("missing report") }
+  view.send(DiscoverActivity(project))
+  view.send(
+    ActivityReply(previous, TrackedListed(project, Available(snapshot))),
+  )
+  assert_true(view.model.automation.pending.is_empty())
+  view.send(
+    ActivityReply(view.model.run_epoch, RunsListed(project, report([run]))),
+  )
+  view.app.calls.clear()
+  view.send(RunShown(project, BranchRun(line("feat/budget"))))
+  assert_eq(view.model.strip, Delivery)
+  assert_eq(view.model.discovery, Some(project))
+  let pending = view.model.automation.pending
+  assert_true(pending.iter().any(p => p.1 is Inspect({ query: List, .. })))
+  assert_true(
+    pending.iter().any(p => p.1 is Inspect({ query: History(None), .. })),
+  )
+  assert_false(view.waiting().contains("app:list_runs"))
+  let old = view.take("read_triggers")
+  assert_true(pending[0].1 is Inspect({ query: List, .. }))
+  view.send(ReturnToTracked)
+  assert_true(view.model.automation.pending.is_empty())
+  let stale : @app.TriggerReport = { entries: [review_run()], }
+  (old.success)(ToJson::to_json(stale).stringify())
+  assert_true(view.model.automation.rows.is_empty())
+}

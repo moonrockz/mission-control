@@ -158,11 +158,11 @@ fn comments_view(
     @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
   )
   view.reply("list_workspace_intent", comments_intent(w1.id))
+  view.send(ActionChosen(SetPerspective(Review)))
   view.reply(
     "list_workspace_comments",
     sample_comments(w1.id, threads, detached~, notes_log~),
   )
-  view.send(ActionChosen(SetPerspective(Review)))
   view.send(LiveIntentSelected("urn:mc:intent:add-thing-11111111"))
   view.take_page() |> ignore
   (view, w1.id)
@@ -705,6 +705,8 @@ fn kb_fixture(workspace : @app.WorkspaceId) -> @app.WorkspaceKnowledge raise {
 ///|
 test "a Knowledge Base document of the workspace has a path, and a mounted one has no comments" {
   let (view, workspace) = comments_view()
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   view.reply("list_workspace_knowledge", kb_fixture(workspace))
   assert_eq(
     view.model.comment_document_link("docs/guides/intro.md"),
@@ -748,6 +750,7 @@ test "the problems of the server are visible in the Comments section" {
     @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
   )
   view.reply("list_workspace_intent", comments_intent(w1.id))
+  view.send(ActionChosen(SetPerspective(Review)))
   view.reply(
     "list_workspace_comments",
     sample_comments(w1.id, [], problems=[

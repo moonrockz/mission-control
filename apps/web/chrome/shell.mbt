@@ -437,8 +437,13 @@ fn empty_workspace_view(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let remove = Action::RemoveProject(project)
+  let add = if project.backend == @app.BackendId::git() {
+    Action::AddWorkspaceAction(project)
+  } else {
+    Action::AddProject
+  }
   let command_hint = if project.backend == @app.BackendId::git() {
-    "git worktree add ../\{project.name}-worktree <branch>"
+    "mission-control workspace add \{project.id.short_id()} <path>"
   } else {
     "Attach a checkout to this repository."
   }
@@ -465,7 +470,7 @@ fn empty_workspace_view(
           code_viewer(
             command_hint,
             lang=Shell,
-            label="Git worktree creation command",
+            label="Add an existing checkout",
             copy_id="mc-copy-worktree-cmd",
             word_wrap=model.word_wrap,
             on_toggle_wrap=emit(WordWrapToggled),
@@ -475,9 +480,9 @@ fn empty_workspace_view(
           @html.div(style=["display:flex;gap:0.5rem;flex-wrap:wrap"], [
             @rui.button(
               size=Sm,
-              attrs=action_attrs(AddProject, model),
-              on_click=emit(ActionChosen(AddProject)),
-              Action::AddProject.title(),
+              attrs=action_attrs(add, model),
+              on_click=emit(ActionChosen(add)),
+              add.title(),
             ),
             @rui.button(
               variant=Outline,

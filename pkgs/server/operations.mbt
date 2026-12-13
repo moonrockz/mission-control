@@ -51,6 +51,7 @@ priv struct App {
   mut diagnostics : @core.DiagnosticLog
   /// A call holds the lock only while it changes the list, writes the file and
   /// sends the event. It never waits for the state of a folder with the lock.
+  membership_locks : Map[@app.ProjectId, @async.Mutex]
   lock : @async.Mutex
   /// Per-workspace locks serializing local dictionary read-modify-write calls.
   dictionary_locks : Map[@app.WorkspaceId, @async.Mutex]
@@ -208,9 +209,7 @@ fn App::App(
     raise Refusal("Launching browser links is unavailable in this runtime.")
   }
   let initial_roots : Ref[ReadOnlyArray[@core.FolderPath]] = Ref(
-    ReadOnlyArray::from_array(
-      projects.entries().iter().map(e => e.folder()).collect(),
-    ),
+    projects.registered_roots(),
   )
   let live_run_store : &LiveRunStore = JsonlLiveRunStore(
     runs_dir=folder.runs_dir(),
@@ -231,6 +230,7 @@ fn App::App(
     now,
     diagnostic_now: diag_clock,
     diagnostics: @core.DiagnosticLog(),
+    membership_locks: Map([]),
     lock: @async.Mutex(),
     dictionary_locks: Map([]),
     config_write_lock: @async.Mutex(),
@@ -427,6 +427,13 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.remove_project, App::remove_project),
   on(@app.show_project, App::show_project),
   on(@app.list_workspaces, App::list_workspaces),
+  on(@app.resolve_launch_target, App::resolve_launch_target),
+  on(@app.read_workspace_choices, App::read_workspace_choices),
+  on(@app.bind_workspace, App::bind_workspace),
+  on(@app.bind_existing_branch, App::bind_existing_branch),
+  on(@app.confirm_workspaces, App::confirm_workspaces),
+  on(@app.forget_workspace, App::forget_workspace),
+  on(@app.list_tracked_runs, App::list_tracked_runs),
   on(@app.list_runs, App::list_runs),
   on(@app.start_live_run, App::start_live_run),
   on(@app.advance_live_run, App::advance_live_run),
@@ -781,6 +788,11 @@ async fn App::add_project(
   let folder = self.states.find_folder(request.path)
   let validated = @core.ValidatedFolder::of_path(folder)
   let located = answer(self.backends.locate(validated), self.machine)
+  let membership = self.membership_lock(
+    @core.project_id_of(located.to_anchor()),
+  )
+  membership.acquire()
+  defer membership.release()
   let explicit : @core.DerivedMetadata = {
     title: request.title,
     caption: request.caption,
@@ -796,13 +808,14 @@ async fn App::add_project(
     caption~,
   )
   if notify_workspaces is Some(entry) {
-    let obs = answer(self.backends.observe(entry.anchor), self.machine)
+    let linked = []
+    let obs = self.registered_observation(entry, linked~)
     self.lock.acquire()
     defer self.lock.release()
     match (Some(self.projects.entry(entry.id)) catch { _ => None }) {
       Some(current) => {
         let (updated, domain_ws, _) = current.reconcile(obs)
-        let wire_ws = domain_ws.to_wire()
+        let wire_ws = membership_wire(entry, domain_ws, linked)
         if updated != current {
           self.save(self.projects.replace_entry(updated)) |> ignore
         }
@@ -835,6 +848,12 @@ async fn App::admit_locked(
     Added(entry, target) => (entry, New, target)
     Existing(entry, target) => (entry, AlreadyListed, target)
   }
+  let entry = if entry.anchor is Repository(..) {
+    entry.with_registrations(pin_store(entry))
+  } else {
+    entry
+  }
+  let next = next.replace_entry(entry)
   let mut notify_workspaces : @core.Entry? = None
   let projects = if next != before {
     if addition is AlreadyListed {
@@ -874,6 +893,9 @@ async fn App::remove_project(
   self : App,
   id : @app.ProjectId,
 ) -> @app.Project raise Refusal {
+  let membership = self.membership_lock(id)
+  membership.acquire()
+  defer membership.release()
   self.folder_of(id) |> ignore
   self.states.refresh(self.folders())
   self.lock.acquire()
@@ -935,19 +957,23 @@ async fn App::list_workspaces(
   self : App,
   id : @app.ProjectId,
 ) -> @app.ProjectWorkspaces raise Refusal {
+  let membership = self.membership_lock(id)
+  membership.acquire()
+  defer membership.release()
   let entry = self.entry_of(id)
   let unknown = self.folders().filter(other => !self.states.is_known(other))
   if !unknown.is_empty() {
     self.states.refresh(unknown)
   }
-  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  let linked = []
+  let obs = self.registered_observation(entry, linked~)
   self.lock.acquire()
   defer self.lock.release()
   let current = self.projects.entry(id) catch {
     UnknownProject(missing) => raise no_project(missing)
   }
   let (updated, domain_ws, _) = current.reconcile(obs)
-  let wire_ws = domain_ws.to_wire()
+  let wire_ws = membership_wire(entry, domain_ws, linked)
   let persisted_changed = updated != current
   if persisted_changed {
     self.save(self.projects.replace_entry(updated)) |> ignore
@@ -964,11 +990,60 @@ async fn App::list_runs(
   self : App,
   id : @app.ProjectId,
 ) -> @app.ProjectRuns raise Refusal {
-  let folder = self.entry_of(id).folder()
+  let entry = self.entry_of(id)
+  guard same_store(entry) else { return Unavailable("Repository unavailable.") }
+  self.project_activity(id, entry.folder(), None)
+}
+
+///|
+async fn App::list_tracked_runs(
+  self : App,
+  id : @app.ProjectId,
+) -> @app.TrackedRuns raise Refusal {
+  let entry = self.entry_of(id)
+  guard entry.anchor is Repository(store~, seen~, ..) &&
+    !seen.items().is_empty() else {
+    return Empty
+  }
+  guard self.registered_observation(entry) is Checkouts(all) else {
+    return Unavailable("Repository unavailable.")
+  }
+  let tips : Array[(@app.LineName, @app.RevisionId)] = []
+  for checkout in all {
+    if checkout.folder == Present &&
+      checkout.position is OnLine(line~, revision~) &&
+      !tips.iter().any(t => t.0 == line) {
+      tips.push((line, revision))
+    }
+  }
+  if tips.is_empty() {
+    return Empty
+  }
+  let result = self.project_activity(
+    id,
+    store,
+    Some(ReadOnlyArray::from_array(tips)),
+  )
+  guard self.entry_of(id).membership_revision() == entry.membership_revision() else {
+    return Unavailable("Registrations changed. Refresh activity.")
+  }
+  match result {
+    Available(report) => Available(report)
+    Unavailable(reason) => Unavailable(reason)
+  }
+}
+
+///|
+async fn App::project_activity(
+  self : App,
+  id : @app.ProjectId,
+  folder : @core.FolderPath,
+  tips : ReadOnlyArray[(@app.LineName, @app.RevisionId)]?,
+) -> @app.ProjectRuns noraise {
   let now = (self.now)()
   let (derived, live_state) = @async.with_task_group(group => {
     let git_task = group.spawn(() => {
-      derive_runs(self.machine, folder, now~, pull_requests=() => {
+      derive_runs(self.machine, folder, now~, tips?, pull_requests=() => {
         match self.pull_request_cache.fresh(id, now) {
           Some(report) => report
           None => {
@@ -989,7 +1064,18 @@ async fn App::list_runs(
       return Unavailable("The runs could not be read: \{reason_of(error)}")
   }
   match derived {
-    Available(report) => Available(@runs.overlay_live_runs(report, live_state))
+    Available(report) => {
+      let scoped = match (tips, live_state) {
+        (Some(selected), Known(items)) =>
+          @app.LiveRunsState::Known(
+            items.filter(item => {
+              selected.iter().any(t => item.binding.branch() == Some(t.0))
+            }),
+          )
+        _ => live_state
+      }
+      Available(@runs.overlay_live_runs(report, scoped))
+    }
     Unavailable(reason) => Unavailable(reason)
   }
 }
@@ -1002,12 +1088,24 @@ async fn App::open_workspace(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.Workspace raise Refusal {
+  let membership = self.membership_lock(target.project)
+  membership.acquire()
+  defer membership.release()
   let entry = self.entry_of(target.project)
+  guard entry
+    .known_roots()
+    .iter()
+    .any(root => @core.workspace_id_of(root) == target.workspace) else {
+    raise Refusal(
+      "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
+    )
+  }
   let unknown = self.folders().filter(other => !self.states.is_known(other))
   if !unknown.is_empty() {
     self.states.refresh(unknown)
   }
-  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  let linked = []
+  let obs = self.registered_observation(entry, linked~)
   self.lock.acquire()
   defer self.lock.release()
   let (next_list, updated_entry, updated_ws, _) = self.projects.open_workspace(
@@ -1024,7 +1122,11 @@ async fn App::open_workspace(
   }
   let (_, domain_ws, _) = updated_entry.reconcile(obs)
   self.save(next_list) |> ignore
-  self.publish_workspaces(target.project, domain_ws.to_wire(), force=true)
+  self.publish_workspaces(
+    target.project,
+    membership_wire(entry, domain_ws, linked),
+    force=true,
+  )
   updated_ws.to_wire()
 }
 
@@ -1036,33 +1138,37 @@ async fn App::resolve_workspace_root(
   target : @app.WorkspaceRef,
 ) -> @core.FolderPath raise Refusal {
   let entry = self.entry_of(target.project)
-  let obs = answer(self.backends.observe(entry.anchor), self.machine)
-  let (_, domain_ws, _) = entry.reconcile(obs)
-  match domain_ws {
-    Populated(set) =>
-      match set.get(target.workspace) {
-        Some(ws) => ws.root
-        None =>
-          raise Refusal(
-            "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
-          )
-      }
-    Unavailable(remembered~, ..) =>
-      match
-        remembered
-        .iter()
-        .find_first(r => @core.workspace_id_of(r.root) == target.workspace) {
-        Some(seen) => seen.root
-        None =>
-          raise Refusal(
-            "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
-          )
-      }
-    Empty =>
-      raise Refusal(
-        "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
-      )
+  guard entry
+    .known_roots()
+    .iter()
+    .find_first(root => @core.workspace_id_of(root) == target.workspace)
+    is Some(root) else {
+    raise Refusal(
+      "No workspace has the ID \{target.workspace.to_string()} in project \{target.project.to_string()}.",
+    )
   }
+  match entry.anchor {
+    Folder(_) => {
+      guard self.machine.real_path(root) is Resolved(actual) &&
+        actual.same_folder(root) else {
+        raise Refusal("Workspace folder is missing or has moved.")
+      }
+    }
+    Repository(..) => {
+      guard answer(
+          @core.checkout_role(root, require_git_store(entry)),
+          self.machine,
+        )
+        is Some(_) else {
+        raise Refusal("Workspace checkout is missing or has moved.")
+      }
+    }
+  }
+  guard self.entry_of(target.project).membership_revision() ==
+    entry.membership_revision() else {
+    raise Refusal("Workspace registrations changed.")
+  }
+  root
 }
 
 ///|
@@ -1072,7 +1178,12 @@ async fn App::list_workspace_sources(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceSources raise Refusal {
-  let ws_root = self.resolve_workspace_root(target)
+  let entry = self.entry_of(target.project)
+  let ws_root = match entry.anchor {
+    Folder(root) if @core.workspace_id_of(root) == target.workspace &&
+      self.machine.look(root) is Missing => root
+    _ => self.resolve_workspace_root(target)
+  }
   let cfg = answer(
     @core.load_workspace_mounts(
       Some(target.workspace),
@@ -1412,16 +1523,23 @@ async fn App::save_workspace_workflow(
 async fn App::refresh_after_mutation(
   self : App,
   project_id : @app.ProjectId,
+  invalidate~ : Bool = false,
 ) -> @app.ProjectWorkspaces raise Refusal {
   let entry = self.entry_of(project_id)
-  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  let linked = []
+  let obs = self.registered_observation(entry, linked~)
   self.lock.acquire()
   defer self.lock.release()
   let current = self.projects.entry(project_id) catch {
     UnknownProject(missing) => raise no_project(missing)
   }
   let (updated, domain_ws, _) = current.reconcile(obs)
-  let wire_ws = domain_ws.to_wire()
+  let updated = if invalidate {
+    updated.with_registrations(registrations(updated).invalidate())
+  } else {
+    updated
+  }
+  let wire_ws = membership_wire(updated, domain_ws, linked)
   if updated != current {
     self.save(self.projects.replace_entry(updated)) |> ignore
   }
@@ -1432,7 +1550,14 @@ async fn App::refresh_after_mutation(
 ///|
 /// Requires that `entry` is anchored at a Git repository store, returning that
 /// store path or raising a clear `Refusal`.
-fn require_git_store(entry : @core.Entry) -> @core.FolderPath raise Refusal {
+async fn require_git_store(
+  entry : @core.Entry,
+) -> @core.FolderPath raise Refusal {
+  guard same_store(entry) else {
+    raise Refusal(
+      "The registered repository is unavailable or has been replaced.",
+    )
+  }
   match entry.anchor {
     Repository(backend~, store~, ..) if backend == @app.BackendId::git() =>
       store
@@ -1450,6 +1575,9 @@ async fn App::create_workspace(
   self : App,
   request : @app.CreateWorkspace,
 ) -> @app.WorkspaceMutation raise Refusal {
+  let membership = self.membership_lock(request.project)
+  membership.acquire()
+  defer membership.release()
   let entry = self.entry_of(request.project)
   let store = require_git_store(entry)
   let outcome = answer(
@@ -1465,26 +1593,19 @@ async fn App::create_workspace(
     Succeeded(msg) => msg
     Refused(msg) => raise Refusal(msg)
   }
-  let workspaces = self.refresh_after_mutation(request.project)
-  let created_id : @app.WorkspaceId? = match workspaces {
-    Populated(set) =>
-      set
-      .workspaces()
-      .iter()
-      .find_first(ws => {
-        ws.path == request.path ||
-        (ws.position is OnLine(line~, ..) && line.to_string() == request.branch)
-      })
-      .map(ws => ws.id)
-    _ => None
+  let result = self.bind_root(
+    entry,
+    request.path,
+    Some(request.branch),
+    None,
+    Created,
+  ) catch {
+    Refusal(msg) =>
+      raise Refusal(
+        "Git created \{request.path}. Add it to recover the registration. \{msg}",
+      )
   }
-  {
-    project: request.project,
-    workspace: created_id,
-    action: "create",
-    detail,
-    workspaces,
-  }
+  { ..result, action: "create", detail, }
 }
 
 ///|
@@ -1493,6 +1614,9 @@ async fn App::rename_workspace(
   self : App,
   request : @app.RenameWorkspace,
 ) -> @app.WorkspaceMutation raise Refusal {
+  let membership = self.membership_lock(request.workspace.project)
+  membership.acquire()
+  defer membership.release()
   let entry = self.entry_of(request.workspace.project)
   let _ = require_git_store(entry)
   let ws_root = self.resolve_workspace_root(request.workspace)
@@ -1522,6 +1646,9 @@ async fn App::reset_workspace(
   self : App,
   request : @app.ResetWorkspace,
 ) -> @app.WorkspaceMutation raise Refusal {
+  let membership = self.membership_lock(request.workspace.project)
+  membership.acquire()
+  defer membership.release()
   let entry = self.entry_of(request.workspace.project)
   let _ = require_git_store(entry)
   let ws_root = self.resolve_workspace_root(request.workspace)
@@ -1534,7 +1661,10 @@ async fn App::reset_workspace(
     Refused(msg) => raise Refusal(msg)
   }
   self.bump_workspace_generation(request.workspace.workspace)
-  let workspaces = self.refresh_after_mutation(request.workspace.project)
+  let workspaces = self.refresh_after_mutation(
+    request.workspace.project,
+    invalidate=true,
+  )
   {
     project: request.workspace.project,
     workspace: Some(request.workspace.workspace),
@@ -1551,23 +1681,30 @@ async fn App::delete_workspace(
   self : App,
   request : @app.DeleteWorkspace,
 ) -> @app.WorkspaceMutation raise Refusal {
+  let membership = self.membership_lock(request.workspace.project)
+  membership.acquire()
+  defer membership.release()
   let entry = self.entry_of(request.workspace.project)
   let store = require_git_store(entry)
-  let obs = answer(self.backends.observe(entry.anchor), self.machine)
+  let linked = []
+  let obs = self.registered_observation(entry, linked~)
   let (_, domain_ws, _) = entry.reconcile(obs)
   let ws_root : @core.FolderPath = match domain_ws {
     Populated(set) => {
-      let is_main = match set.workspaces().get(0) {
-        Some(primary) => primary.id == request.workspace.workspace
-        None => false
-      }
-      if is_main {
+      if set.default_id() == request.workspace.workspace {
         raise Refusal(
           "Refused to delete the default workspace of this repository.",
         )
       }
       match set.get(request.workspace.workspace) {
-        Some(ws) => ws.root
+        Some(ws) if ws.folder == Present &&
+          linked.contains(ws.id) &&
+          answer(@core.checkout_role(ws.root, store), self.machine) ==
+          Some(false) => ws.root
+        Some(_) =>
+          raise Refusal(
+            "Only a linked, present, non-default checkout can be deleted.",
+          )
         None =>
           raise Refusal(
             "No workspace has the ID \{request.workspace.workspace.to_string()} in project \{request.workspace.project.to_string()}.",
@@ -1587,14 +1724,17 @@ async fn App::delete_workspace(
     Succeeded(msg) => msg
     Refused(msg) => raise Refusal(msg)
   }
-  self.bump_workspace_generation(request.workspace.workspace)
-  let workspaces = self.refresh_after_mutation(request.workspace.project)
-  {
-    project: request.workspace.project,
-    workspace: None,
-    action: "delete",
+  self.commit_membership(
+    entry,
+    registrations(entry).forget(request.workspace.workspace),
+    "delete",
     detail,
-    workspaces,
+    None,
+  ) catch {
+    Refusal(msg) =>
+      raise Refusal(
+        "Git removed \{ws_root.to_string()}. Forget the missing registration. \{msg}",
+      )
   }
 }
 
@@ -1896,16 +2036,25 @@ async fn App::save(
   found? : @core.FolderPath,
 ) -> Array[@app.Project] raise Refusal {
   let path = self.folder.projects()
-  write_private(path, next.to_file_text()) catch {
+  save_registrations(path, self.projects, next, self.folder.platform()) catch {
     error =>
       raise Refusal(
         "The project list is not saved in \{path}: \{reason_of(error)}",
       )
   }
+  // Include project removal, rebind and lifecycle changes in the generation
+  // used by both executors. Recording an opening time does not invalidate it.
+  for previous in self.projects.entries() {
+    let replacement = next.entries().iter().find_first(p => p.id == previous.id)
+    if replacement.map(p => p.membership_revision()) !=
+      Some(previous.membership_revision()) {
+      for root in previous.known_roots() {
+        self.bump_workspace_generation(@core.workspace_id_of(root))
+      }
+    }
+  }
   self.projects = next
-  self.registered_roots.val = ReadOnlyArray::from_array(
-    next.entries().iter().map(e => e.folder()).collect(),
-  )
+  self.registered_roots.val = next.registered_roots()
   if found is Some(folder) {
     self.states.record_present(folder)
   }

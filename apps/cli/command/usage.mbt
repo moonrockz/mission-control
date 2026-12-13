@@ -106,6 +106,8 @@ fn options_of(
     Workspace(List) => ("[PROJECT]", [instance, format])
     Workspace(Show) => ("[WORKSPACE]", [instance, format])
     Workspace(Sources) => ("[WORKSPACE]", [instance, format])
+    Workspace(Add) => ("PROJECT PATH", [instance, format])
+    Workspace(Forget) => ("PROJECT/WORKSPACE", [instance, format])
     Workspace(Create) =>
       (
         "PATH --branch BRANCH",

@@ -91,26 +91,33 @@ async fn exec_list_workspace_intent(
       }
     _ => ()
   }
-  let shared_views = rt.cache.prebuild_views_cached(
-    workspace,
-    loaded,
-    ws_state,
-    rt.view_build_lock,
-    in_process_yield=rt.in_process_yield,
-  )
-  let adapter_ctx = make_server_intent_adapter_context(
-    workspace,
-    loaded,
-    shared_views~,
-  )
-  let adapters : Array[&@intent.IntentAdapter] = [
-    @core.OpenSpecIntentAdapter(context=adapter_ctx) as &@intent.IntentAdapter,
-  ]
-  rt.cache.stats.intent_computations += 1
-  let intent = answer(
-    @core.inspect_workspace_intent(workspace, ws_root, adapters~),
-    rt.machine,
-  )
+  let key = match (ws_state, intent_digest) {
+    (Some(ws), Some(digest)) => Some(verified_read(ws, digest))
+    _ => None
+  }
+  let intent = rt.cache.intent_reads.read(key, async fn() -> @app.WorkspaceIntent noraise {
+    let shared_views = rt.cache.prebuild_views_cached(
+      workspace,
+      loaded,
+      ws_state,
+      rt.view_build_lock,
+      in_process_yield=rt.in_process_yield,
+    )
+    let adapter_ctx = make_server_intent_adapter_context(
+      workspace,
+      loaded,
+      shared_views~,
+    )
+    let adapters : Array[&@intent.IntentAdapter] = [
+      @core.OpenSpecIntentAdapter(context=adapter_ctx) as &@intent.IntentAdapter,
+    ]
+    rt.cache.stats.intent_computations += 1
+    let intent = answer(
+      @core.inspect_workspace_intent(workspace, ws_root, adapters~),
+      rt.machine,
+    )
+    intent
+  })
   match (ws_state, intent_digest) {
     (Some(ws), Some(digest)) => {
       ws.intent_digest = Some(digest)
@@ -790,53 +797,68 @@ async fn exec_evaluate_all_scorecards(
     }
   }
 
-  let shared_views = match shared_views_opt {
-    Some(views) => views
-    None =>
-      rt.cache.prebuild_views_cached(
-        workspace,
-        loaded_base,
-        ws_state,
-        rt.view_build_lock,
-        in_process_yield=rt.in_process_yield,
+  let key = match ws_state {
+    Some(ws) if can_cache_scorecards =>
+      Some(
+        verified_read(
+          ws,
+          scorecards_snapshot_digest(
+            ws, workflow_digest, dict_digest, problems_digest,
+          ),
+        ),
       )
+    _ => None
   }
+  let result = rt.cache.score_reads.read(key, async fn() -> @core.WorkspaceScorecards raise Refusal {
+    let shared_views = match shared_views_opt {
+      Some(views) => views
+      None =>
+        rt.cache.prebuild_views_cached(
+          workspace,
+          loaded_base,
+          ws_state,
+          rt.view_build_lock,
+          in_process_yield=rt.in_process_yield,
+        )
+    }
 
-  let t_score = (rt.cache.now)().to_int64()
-  let workflow = @core.WorkspaceWorkflow::of_files(workflow_files)
-  let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary)
-  let stray_docs : Array[(String, String)] = match extra_stray {
-    Some(pair) => [pair]
-    None => []
-  }
-  rt.cache.stats.scorecard_computations += 1
-  let host_roots : ReadOnlyArray[@core.FolderPath] = if paths.real_root ==
-    ws_root {
-    [ws_root]
-  } else {
-    [ws_root, paths.real_root]
-  }
-  let result = @core.evaluate_workspace_scorecards(
-    workspace~,
-    intent~,
-    dict~,
-    workflow~,
-    root_plan=loaded.root_plan,
-    bundles=loaded.bundles[:],
-    stray_docs=stray_docs[:],
-    lexicon?=loaded.lexicon,
-    precomputed_views=shared_views,
-    limits=loaded.limits,
-    root_extra_problems=loaded.root_extra_problems[:],
-    inject_error?=rt.scoring_error_hook,
-    problem_sources=problem_sources_of(
-      loaded, outside_bundles, configuration_problems, host_roots,
-    ),
-  ) catch {
-    err => raise Refusal("scoring failed: \{err}")
-  }
-  rt.cache.stats.score_ms += (rt.cache.now)().to_int64() - t_score
+    let t_score = (rt.cache.now)().to_int64()
+    let workflow = @core.WorkspaceWorkflow::of_files(workflow_files)
+    let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
+    let loaded = loaded_base.with_dictionary(dictionary)
+    let stray_docs : Array[(String, String)] = match extra_stray {
+      Some(pair) => [pair]
+      None => []
+    }
+    rt.cache.stats.scorecard_computations += 1
+    let host_roots : ReadOnlyArray[@core.FolderPath] = if paths.real_root ==
+      ws_root {
+      [ws_root]
+    } else {
+      [ws_root, paths.real_root]
+    }
+    let result = @core.evaluate_workspace_scorecards(
+      workspace~,
+      intent~,
+      dict~,
+      workflow~,
+      root_plan=loaded.root_plan,
+      bundles=loaded.bundles[:],
+      stray_docs=stray_docs[:],
+      lexicon?=loaded.lexicon,
+      precomputed_views=shared_views,
+      limits=loaded.limits,
+      root_extra_problems=loaded.root_extra_problems[:],
+      inject_error?=rt.scoring_error_hook,
+      problem_sources=problem_sources_of(
+        loaded, outside_bundles, configuration_problems, host_roots,
+      ),
+    ) catch {
+      err => raise Refusal("scoring failed: \{err}")
+    }
+    rt.cache.stats.score_ms += (rt.cache.now)().to_int64() - t_score
+    result
+  })
   if can_cache_scorecards {
     if ws_state is Some(ws) {
       let digest = scorecards_snapshot_digest(
@@ -1731,11 +1753,18 @@ async fn[R : @io.Reader, W : @io.Writer, X] run_analysis_worker_io(
           protocol_version=@core.ProtocolVersion::current(),
           app_version~,
         )
-      Call(id~, request=call_req) =>
-        Reply(
-          id~,
-          reply=dispatch_worker_call(call_req, machine, cache, extension_host),
+      Call(id~, request=call_req) => {
+        let start = if measure_journeys { @async.now() } else { 0L }
+        let reply = dispatch_worker_call(
+          call_req, machine, cache, extension_host,
         )
+        if measure_journeys {
+          write_log(
+            "journey analysis_ms=\{@async.now() - start} built=\{cache.stats.views_built} reused=\{cache.stats.views_reused} parsed=\{cache.stats.docs_reparsed}",
+          )
+        }
+        Reply(id~, reply~)
+      }
     }
     let encoded = codec.encode_reply(reply_env) catch {
       err =>

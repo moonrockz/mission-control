@@ -117,41 +117,10 @@ async fn Host::current_project_workspaces(
   server : ServerInfo,
   projects : ArrayView[@app.Project],
 ) -> (@app.Project, @app.ProjectWorkspaces)? raise LaunchFailure {
-  guard self.working_folder() is Some(raw_current) else { return None }
-  let current = (self.real_folder)(raw_current)
-  let mut best : (@app.Project, @app.ProjectWorkspaces, Int32)? = None
-  let folder_backend = @app.BackendId::folder()
-  // Check non-folder projects (e.g. Git repos) via live workspaces so linked worktrees
-  // outside the main checkout folder are discovered.
-  for project in projects {
-    if project.backend != folder_backend {
-      let result = self.call(server, @app.list_workspaces, project.id)
-      if result is Populated(set) &&
-        nearest_workspace_in_set(set, current) is Some((_, depth)) {
-        match best {
-          None => best = Some((project, result, depth))
-          Some((_, _, best_depth)) if depth > best_depth =>
-            best = Some((project, result, depth))
-          _ => ()
-        }
-      }
-    }
+  guard self.current_project_target(server, projects) is Some((project, _)) else {
+    return None
   }
-  // Also consider the nearest project path match (covers plain-folder projects and
-  // unavailable/empty repositories whose main folder contains `current`).
-  if @core.nearest_project(projects, current) is Some(project) {
-    let depth = project.path.length()
-    let should_use = match best {
-      None => true
-      Some((best_project, _, best_depth)) =>
-        best_project.id != project.id && depth > best_depth
-    }
-    if should_use {
-      let result = self.call(server, @app.list_workspaces, project.id)
-      best = Some((project, result, depth))
-    }
-  }
-  best.map(found => (found.0, found.1))
+  Some((project, self.call(server, @app.list_workspaces, project.id)))
 }
 
 ///|
@@ -237,7 +206,7 @@ fn ProjectCommand::ambiguous_workspace(
 /// Guidance shown when a repository project has zero workspaces.
 fn empty_workspace_hint(project : @app.Project) -> String {
   if project.backend == @app.BackendId::git() {
-    "Run `git worktree add <path>` to create a workspace."
+    "Run `mission-control workspace add <project> <path>` to track an existing checkout."
   } else {
     "Create a checkout for this repository to add a workspace."
   }
@@ -817,6 +786,88 @@ async fn workspace_delete(
   let mutation = host.call(server, @app.delete_workspace, {
     workspace: { project: project.id, workspace: ws.id, },
     force: request.force,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+async fn workspace_add(
+  host : Host,
+  arg : String,
+  path : @request.TargetPath,
+  options : @request.InstanceRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, options)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  let project = host.find_project(projects, arg) catch {
+    error => return command.no_project(arg, error)
+  }
+  let resolved = host.folder(path).to_string()
+  let mutation = host.call(server, @app.bind_workspace, {
+    project: project.id,
+    path: resolved,
+    branch: None,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  write_mutation_result(command, project, mutation)
+}
+
+///|
+async fn workspace_forget(
+  host : Host,
+  arg : String,
+  options : @request.InstanceRequest,
+) -> Outcome {
+  let command = ProjectCommand::of(host, options)
+  let (server, projects) = command.projects() catch {
+    failure => return command.launch_failure(failure)
+  }
+  guard split_project_workspace(arg) is Some((name, key)) else {
+    return command.writer.fail("Expected PROJECT/WORKSPACE.")
+  }
+  let project = host.find_project(projects, name) catch {
+    error => return command.no_project(name, error)
+  }
+  let choices = host.call(server, @app.read_workspace_choices, {
+    project: project.id,
+    source: Saved,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  let result = host.call(server, @app.list_workspaces, project.id) catch {
+    failure => return command.launch_failure(failure)
+  }
+  let workspace = match result {
+    Populated(set) =>
+      match match_workspace(set, key) {
+        Found(ws) => ws.id
+        Ambiguous(matches) => return command.ambiguous_workspace(key, matches)
+        Missing =>
+          return command.writer.fail(
+            "No registered workspace matches '\{arg}'.",
+          )
+      }
+    Unavailable(remembered~, reason~) => {
+      let matches = remembered.filter(ws => {
+        ws.id.to_string() == key || ws.id.short_id() == key
+      })
+      guard matches.length() == 1 else {
+        return command.writer.fail(
+          unavailable_message(project, reason, remembered),
+        )
+      }
+      matches[0].id
+    }
+    Empty => return command.writer.fail(empty_workspace_hint(project))
+  }
+  let mutation = host.call(server, @app.forget_workspace, {
+    workspace: { project: project.id, workspace, },
+    revision: choices.revision,
   }) catch {
     failure => return command.launch_failure(failure)
   }

@@ -693,7 +693,8 @@ let _embed_page_css : String =
   #|/* Primary sidebar card hover quick-action overlay & floating detail popover */
   #|.mc-card-wrap { position:relative; width:100%; }
   #|.mc-card-hover-actions { position:absolute; top:0.32rem; right:0.32rem; display:inline-flex; align-items:center; gap:0.15rem; padding:0.125rem 0.15rem 0.125rem 1.25rem; border-radius:0.375rem; background:linear-gradient(90deg,transparent 0%,var(--rui-sidebar) 28%,var(--rui-sidebar) 100%); opacity:0; pointer-events:none; transition:opacity 120ms ease; z-index:4; }
-  #|.mc-card-wrap:hover .mc-card-hover-actions, .mc-card-wrap:focus-within .mc-card-hover-actions { opacity:1; pointer-events:auto; }
+  #|.mc-card-wrap:hover .mc-card-hover-actions, .mc-card-wrap:focus-within .mc-card-hover-actions { opacity:1; }
+  #|.mc-card-wrap:is(:hover,:focus-within) .mc-card-act-btn { pointer-events:auto; }
   #|.mc-card-act-btn { appearance:none; display:inline-flex; align-items:center; justify-content:center; width:1.4rem; height:1.4rem; padding:0; border:1px solid var(--rui-border); border-radius:0.3rem; background:var(--rui-card); color:var(--rui-muted-foreground); cursor:pointer; }
   #|.mc-card-act-btn:hover { background:var(--rui-accent); color:var(--rui-foreground); border-color:var(--mc-brand-border); }
   #|.mc-card-act-danger:hover { background:var(--rui-destructive-surface); color:var(--mc-bad-fg); border-color:var(--rui-destructive-border); }

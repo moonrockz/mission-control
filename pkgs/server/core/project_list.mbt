@@ -56,8 +56,7 @@ pub fn Entry::known_roots(self : Entry) -> ReadOnlyArray[FolderPath] {
 }
 
 ///|
-/// Reconciles an entry against a fresh backend `Observation`, updating
-/// remembered checkout roots and deriving the exact `DomainProjectWorkspaces`
+/// Projects a backend observation onto explicit registrations, deriving the `DomainProjectWorkspaces`
 /// state (`Empty`, `Populated`, or `Unavailable`).
 pub fn Entry::reconcile(
   self : Entry,
@@ -88,7 +87,7 @@ pub fn Entry::reconcile(
       let result = DomainProjectWorkspaces::Populated(set)
       (self, result, [WorkspacesReconciled(self.id, result)])
     }
-    Repository(backend~, store~, seen~) =>
+    Repository(backend~, seen~, ..) =>
       match observation {
         NoAnswer(reason) => {
           let result = DomainProjectWorkspaces::Unavailable(
@@ -98,52 +97,39 @@ pub fn Entry::reconcile(
           (self, result, [WorkspacesReconciled(self.id, result)])
         }
         Checkouts(checkouts) =>
-          if checkouts.is_empty() {
-            let updated_anchor = Anchor::Repository(
-              backend~,
-              store~,
-              seen=SeenWorkspaces::empty(),
-            )
-            let updated = { ..self, anchor: updated_anchor, }
-            let result = DomainProjectWorkspaces::Empty
-            (updated, result, [WorkspacesReconciled(self.id, result)])
+          if seen.items().is_empty() {
+            (self, Empty, [WorkspacesReconciled(self.id, Empty)])
           } else {
-            let workspaces : Array[DomainWorkspace] = []
-            let next_seen : Array[SeenWorkspace] = []
-            for checkout in checkouts {
-              let ws_id = workspace_id_of(checkout.root)
-              if workspaces.iter().any(other => other.id == ws_id) {
-                continue
-              }
-              let opened = match seen.find_root(checkout.root) {
-                Some(prev) => prev.opened
-                None => None
-              }
-              workspaces.push({
-                id: ws_id,
-                name: default_workspace_name(checkout.root),
-                root: checkout.root,
-                backend,
-                folder: checkout.folder,
-                position: checkout.position,
-                opened,
+            let rows : ReadOnlyArray[DomainWorkspace] = seen
+              .items()
+              .map(item => {
+                let current = checkouts
+                  .iter()
+                  .find_first(c => c.root.same_folder(item.root))
+                {
+                  id: workspace_id_of(item.root),
+                  name: default_workspace_name(item.root),
+                  root: item.root,
+                  backend,
+                  folder: match current {
+                    Some(c) => c.folder
+                    None => Missing
+                  },
+                  position: match current {
+                    Some(c) => c.position
+                    None => Unversioned
+                  },
+                  opened: item.opened,
+                }
               })
-              next_seen.push({ root: checkout.root, opened, })
-            }
-            let ws_ro = ReadOnlyArray::from_array(workspaces)
-            let default_id = derive_default_workspace_id(ws_ro)
-            let set = DomainWorkspaceSet::DomainWorkspaceSet(ws_ro, default_id~) catch {
-              _ => abort("reconciled workspace set failed invariant")
-            }
-            let new_seen = SeenWorkspaces::SeenWorkspaces(next_seen) catch {
-              _ => seen
-            }
-            let updated = {
-              ..self,
-              anchor: Anchor::Repository(backend~, store~, seen=new_seen),
+            let set = DomainWorkspaceSet::DomainWorkspaceSet(
+              rows,
+              default_id=derive_default_workspace_id(rows),
+            ) catch {
+              _ => abort("invalid registered workspace set")
             }
             let result = DomainProjectWorkspaces::Populated(set)
-            (updated, result, [WorkspacesReconciled(self.id, result)])
+            (self, result, [WorkspacesReconciled(self.id, result)])
           }
       }
   }
@@ -308,7 +294,20 @@ pub fn ProjectList::open_workspace(
   let (reconciled, workspaces, _) = entry.reconcile(observation)
   let found = match workspaces {
     Populated(set) => set.get(workspace_id)
-    Empty | Unavailable(..) => None
+    Unavailable(remembered~, ..) =>
+      remembered
+      .iter()
+      .find_first(item => workspace_id_of(item.root) == workspace_id)
+      .map(item => DomainWorkspace::{
+        id: workspace_id,
+        root: item.root,
+        opened: item.opened,
+        backend: entry.backend(),
+        name: default_workspace_name(item.root),
+        position: Unversioned,
+        folder: Missing,
+      })
+    Empty => None
   }
   guard found is Some(ws) else {
     raise OpenWorkspaceError::UnknownWorkspace(project_id, workspace_id)
@@ -387,7 +386,7 @@ pub fn ProjectList::project_of_folder(
             _ => best = Some((entry, path, Some(workspace_id_of(path))))
           }
         }
-      Repository(store~, seen~, ..) => {
+      Repository(seen~, ..) =>
         for item in seen.items() {
           if item.root.contains(current) {
             match best {
@@ -400,14 +399,6 @@ pub fn ProjectList::project_of_folder(
             }
           }
         }
-        // Also match when the user is directly inside a bare repository store.
-        if store.contains(current) && seen.items().is_empty() {
-          match best {
-            Some((_, best_folder, _)) if !best_folder.contains(store) => ()
-            _ => best = Some((entry, store, None))
-          }
-        }
-      }
     }
   }
   best.map(found => (found.0, found.2))
@@ -450,6 +441,15 @@ pub fn ProjectList::describe(
       name: entry.name(),
       title: entry.title,
       caption: entry.caption,
+      registration: match entry.anchor {
+        Folder(_) => None
+        Repository(seen~, ..) =>
+          Some({
+            count: seen.items().length(),
+            pending: seen.pending(),
+            revision: entry.membership_revision(),
+          })
+      },
       parent: if shared {
         display.parent_name()
       } else {

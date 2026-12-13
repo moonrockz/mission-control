@@ -6,7 +6,7 @@
 /// The reply of `list_runs` for one project, and the time when it came.
 #derive(Eq, Debug)
 pub struct RunsReply {
-  runs : @app.ProjectRuns
+  runs : @app.TrackedRuns
   /// The time of the page when the reply came. The age of a run and of the base
   /// is counted to this time, so a view needs no clock.
   at : @app.UnixMillis
@@ -118,6 +118,7 @@ fn Model::with_runs_load(
 /// and the server is connected. The refresh timer of Home exists only then
 /// (design UI-4).
 pub fn Model::home_visible(self : Model) -> Bool {
+  self.discovery is None &&
   self.strip is Home &&
   self.page_visibility is PageVisible &&
   self.connection is Connected
@@ -133,7 +134,28 @@ fn Model::ask_runs(
   guard self.connection is Connected else { (self, []) }
   let mut next = self
   let effects : Array[Effect] = []
+  let mut free = 4 - self.runs.filter(pair => pair.1 is Waiting(_)).length()
+  let mut pending = self.run_queue.iter().collect()
   for id in ids {
+    if self.find(id) is Some({ registration: Some({ count: 0, .. }), .. }) {
+      next = next.with_runs_load(
+        id,
+        Received({ runs: Empty, at: @app.UnixMillis::zero(), }),
+      )
+      pending = pending.filter(item => item != id)
+      continue
+    }
+    if self.runs_load(id) is Some(Waiting(_)) {
+      continue
+    }
+    if free <= 0 {
+      if !pending.contains(id) {
+        pending.push(id)
+      }
+      continue
+    }
+    free -= 1
+    pending = pending.filter(item => item != id)
     match next.runs_load(id) {
       Some(Waiting(_)) => ()
       Some(Received(reply)) => {
@@ -146,7 +168,7 @@ fn Model::ask_runs(
       }
     }
   }
-  (next, effects)
+  ({ ..next, run_queue: ReadOnlyArray::from_array(pending), }, effects)
 }
 
 ///|
@@ -157,6 +179,10 @@ fn Model::receive_runs(
   runs : @app.ProjectRuns,
   at~ : @app.UnixMillis,
 ) -> Model {
+  let runs : @app.TrackedRuns = match runs {
+    Available(report) => Available(report)
+    Unavailable(text) => Unavailable(text)
+  }
   self.with_runs_load(id, Received({ runs, at, }))
 }
 
@@ -177,31 +203,104 @@ fn Model::sync_runs(
   before~ : Model,
   msg : Msg,
 ) -> (Model, Array[Effect]) {
-  let model = if msg is ProjectsListed(_) {
-    let listed = self.project_ids()
+  let leave = self.strip != before.strip ||
+    self.open_id() != before.open_id() ||
+    self.connection != before.connection
+  let changed = match msg {
+    ProjectsListed(_) =>
+      before.projects
+      .unwrap_or([])
+      .iter()
+      .any(previous => {
+        self.find(previous.id).map(p => p.registration == previous.registration) !=
+        Some(true)
+      })
+    WorkspacesChanged({ project, .. }) | WorkspacesListed(project, _) =>
+      match (before.workspace_load(project), self.workspace_load(project)) {
+        (Some(Ready(Populated(old))), Some(Ready(Populated(now)))) =>
+          old.registration() != now.registration() ||
+          old.length() != now.length() ||
+          old
+          .workspaces()
+          .iter()
+          .any(ws => {
+            now
+            .get(ws.id)
+            .map(w => w.folder == ws.folder && w.position == ws.position) !=
+            Some(true)
+          })
+        (Some(Ready(old)), Some(Ready(now))) => old != now
+        _ => false
+      }
+    _ => false
+  }
+  let scope = if changed ||
+    (leave && self.discovery == before.discovery && !(msg is RunShown(_, _))) ||
+    msg is ReturnToTracked {
+    None
+  } else {
+    self.discovery
+  }
+  let reset = changed ||
+    scope != before.discovery ||
+    (leave && self.connection != before.connection)
+  let model = if reset {
     {
       ..self,
-      runs: ReadOnlyArray::from_array(
-        self.runs.iter().filter(pair => listed.contains(pair.0)).collect(),
-      ),
+      discovery: scope,
+      runs: [],
+      run_queue: [],
+      run_epoch: self.run_epoch + 1,
     }
   } else {
     self
   }
-  guard model.connection is Connected else { (model, []) }
+  if scope is Some(id) {
+    if model.find(id) is None {
+      return ({ ..model, discovery: None, runs: [], }, [])
+    }
+    if reset {
+      return (
+        model.with_runs_load(id, Waiting(None)),
+        [Call(ReadRepositoryRuns(id))],
+      )
+    }
+    return (model, [])
+  }
+  let model = if msg is ProjectsListed(_) {
+    let listed = self.project_ids()
+    {
+      ..model,
+      runs: ReadOnlyArray::from_array(
+        model.runs.iter().filter(pair => listed.contains(pair.0)).collect(),
+      ),
+    }
+  } else {
+    model
+  }
+  guard model.connection is Connected && model.page_visibility is PageVisible else {
+    (model, [])
+  }
   let (model, home_effects) = if model.home_visible() {
     if !before.home_visible() || msg is HomeRefreshDue {
       model.ask_runs(model.project_ids())
     } else {
       model.ask_runs(
-        model.project_ids().filter(id => model.runs_load(id) is None),
+        model
+        .project_ids()
+        .filter(id => {
+          model.runs_load(id) is None || model.run_queue.contains(id)
+        }),
       )
     }
   } else {
     (model, [])
   }
   let (model, delivery_effects) = match (model.strip, model.open_id()) {
-    (Delivery, Some(id)) if !(before.strip is Delivery) ||
+    (Delivery, Some(id)) if reset ||
+      before.page_visibility is PageHidden ||
+      model.run_queue.contains(id) ||
+      !(before.strip is Delivery) ||
       before.open_id() != Some(id) ||
       !(before.connection is Connected) => model.ask_runs([id])
     _ => (model, [])

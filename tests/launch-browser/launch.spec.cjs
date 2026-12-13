@@ -859,6 +859,8 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   fs.writeFileSync(path.join(wt, "feature.txt"), "one\ntwo\n");
   machine.git(wt, "add", "feature.txt");
   machine.git(wt, "commit", "-m", "add the feature");
+  machine.run("project", "add", repo);
+  machine.run("workspace", "add", "home-demo", wt);
   const link = machine.link("home-demo");
   await open(page, link);
 
@@ -901,7 +903,10 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await page.keyboard.press("1");
   await title(page, "Home / Today");
 
-  // Show opens Delivery on a run with no workspace, and shows its numbers.
+  // Base-only activity requires explicit discovery.
+  await expect(page.getByText("Tracked activity", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show demo-change in Delivery" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Discover repository activity/ }).click();
   const actions = page.getByRole("region", { name: "Action items" });
   await expect(actions).toContainText("Each task is done, and the change is not archived.");
   await actions.getByRole("button", { name: "Show demo-change in Delivery" }).click();
@@ -1103,16 +1108,9 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   const repo = machine.gitRepo("payments");
   const billingWt = machine.gitWorktree(repo, "payments-billing", "feat/billing");
   // Seed one real OpenSpec change only in the feat/billing worktree to verify per-workspace live telemetry.
-  const billingChange = path.join(billingWt, "openspec", "changes", "billing-ledger");
-  fs.mkdirSync(path.join(billingChange, "specs", "billing"), { recursive: true });
-  fs.writeFileSync(path.join(billingChange, "proposal.md"), "# Billing Ledger\n\n## Why\nTrack billing events.\n\n## What Changes\nAdd ledger entries.\n");
-  fs.writeFileSync(path.join(billingChange, "design.md"), "# Design\n\n## Architecture\nImmutable ledger.\n");
-  fs.writeFileSync(
-    path.join(billingChange, "specs", "billing", "spec.md"),
-    "## ADDED Requirements\n\n### Requirement: Record ledger entry\nWHEN a charge settles, the billing service SHALL append an immutable ledger entry.\n\n#### Scenario: Settled charge\n- **WHEN** a charge settles\n- **THEN** a ledger entry is recorded\n",
-  );
-  fs.writeFileSync(path.join(billingChange, "tasks.md"), "- [x] 1.1 Define ledger type\n");
+  seedBilling(billingWt);
   machine.run("project", "add", repo);
+  machine.run("workspace", "add", "payments", billingWt);
   const projId = machine.projectId("payments");
   const workspaces = machine
     .run("workspace", "list", "payments", "--format", "jsonl")
@@ -1137,12 +1135,14 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await expect(billingCard).toBeVisible();
   await expect(billingCard).toHaveAttribute("title", /payments-billing/);
   await billingCard.click();
-  await expect(billingCard.locator(".mc-grade")).toBeVisible();
+  await expect(billingCard.locator(".mc-grade")).toHaveCount(0);
   await expect(billingCard.locator(".mc-ws-row-context")).toHaveText("billing-ledger");
-  await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("1 active");
+
 
   // State Machine and BPMN 2.0 diagrams reflect the live feat/billing change rather than mockup items.
   await page.getByRole("button", { name: "State Machine", exact: true }).click();
+  await expect(billingCard.locator(".mc-grade")).toBeVisible();
+  await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("1 active");
   await expect(page.getByText(/Active: Billing Ledger \(Verify Gate\)/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Verify Gate (1)", exact: true })).toBeVisible();
   await expect(page.getByText("mask-card-numbers-in-logs")).toHaveCount(0);
@@ -1265,8 +1265,8 @@ test("bare Git repository shows guided empty-workspace state and keeps Settings 
   await open(page, link, `#/projects/${projId}`);
   await title(page, "bare");
   await expect(page.getByText("This repository has no attached workspaces yet.")).toBeVisible();
-  await expect(page.getByText("git worktree add ../bare-worktree <branch>")).toBeVisible();
-  await expect(page.getByRole("main").getByRole("button", { name: "Add project…" })).toBeVisible();
+  await expect(page.getByText(/mission-control workspace add .* <path>/)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: "Add workspace…" })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "Delivery view" })).toHaveCount(0);
 
   // Settings remains accessible from the strip.
@@ -1386,18 +1386,18 @@ test("Settings Mounts & Workspaces shows live in-tree sources, valid/refused mou
   await open(page, link, `#/projects/${projId}`);
   await title(page, "payments");
 
-  // Active single-workspace project card displays live available mount count (1 mount).
+  // Mount counts are unknown until the user opens Mounts.
   const activeCard = row(page, /^payments/);
-  await expect(activeCard.locator(".mc-ws-row-metrics")).toContainText("1 mount");
+  await expect(activeCard.getByText("1 mount")).toHaveCount(0);
 
   // Open Settings -> Mounts & Workspaces and verify live rail badge and composed source details.
   await page.getByRole("button", { name: "Open Settings" }).click();
   const settings = page.getByRole("region", { name: "Settings" });
   await expect(settings).toBeVisible();
   const mountsNav = settings.getByRole("button", { name: /Mounts & Workspaces/ });
+  await mountsNav.click();
   await expect(mountsNav).toContainText("3 sources");
   await expect(mountsNav).not.toContainText("Preview");
-  await mountsNav.click();
 
   await expect(settings.getByText("In-Tree Sources", { exact: true })).toBeVisible();
   await expect(settings.getByText("openspec", { exact: true }).first()).toBeVisible();
@@ -1947,8 +1947,10 @@ test("Live scorecards, Rego gates, and persistent workflow.toml work end to end"
   // Status bar no longer renders a Mockup chip.
   await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toHaveCount(0);
 
-  // Plan renders live Rego gate status and scorecard grade.
+  // The board requests grades only after the user opens a gate inspector.
+  await page.locator(".mc-zen-card", {hasText:"Add Payments Gate"}).click();
   await expect(page.getByText("Rego Gates Passed")).toBeVisible();
+  await page.keyboard.press("Escape");
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Add Payments Gate/ }).click();
   await expect(page.getByText("Scorecard & Rego Gates")).toBeVisible();
@@ -2498,15 +2500,16 @@ test("the Problems tab lists the problems of a workspace, and F8 and Shift+F8 go
   await open(page, link, `#/projects/${projId}`);
   await title(page, "problems-demo");
 
-  // The status bar counts the warning of the requirement while the drawer is closed.
+  // The first count waits until Problems has a visible consumer.
   const trigger = page.locator("#mc-problems-trigger");
-  await expect(trigger).toHaveAccessibleName(/^Problems: \d+ errors?, [1-9]\d* warnings?$/);
+  await expect(trigger).toHaveAccessibleName("Problems");
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   const drawer = page.getByRole("region", { name: "Bottom panel" });
   await expect(drawer).toHaveCount(0);
 
   // The control opens the drawer on the `Problems` tab, with the group of the document.
   await trigger.click();
+  await expect(trigger).toHaveAccessibleName(/^Problems: \d+ errors?, [1-9]\d* warnings?$/);
   await expect(drawer).toBeVisible();
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   // The middle of the control is an icon. The focus of the click does not go to the `svg` of
@@ -2616,7 +2619,7 @@ test("the Problems tab shows workflow problems and opens the Plan State Machine 
 
   // Status bar counts at least 1 error and 1 warning from the workflow problems.
   const trigger = page.locator("#mc-problems-trigger");
-  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, [1-9]\d* warnings?$/);
+  await expect(trigger).toHaveAccessibleName("Problems");
 
   // Switch away from Plan to Knowledge so we prove activating a workflow
   // problem switches back to Plan and selects State Machine.
@@ -2626,6 +2629,7 @@ test("the Problems tab shows workflow problems and opens the Plan State Machine 
 
   // Open the Problems tab and verify both workflow problems appear.
   await trigger.click();
+  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, [1-9]\d* warnings?$/);
   const drawer = page.getByRole("region", { name: "Bottom panel" });
   const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
   const packRow = tree.getByRole("treeitem", { name: /^Error: .*\(workflow-pack-invalid\)$/ });
@@ -2688,8 +2692,9 @@ test("consumer OpenSpec-only workspaces emit no OKF noise and cold-cache problem
   await nav.getByRole("button", { name: "Products" }).click();
 
   const trigger = page.locator("#mc-problems-trigger");
-  await expect(trigger).toHaveAccessibleName(/^Problems: 0 errors, 1 warning$/);
+  await expect(trigger).toHaveAccessibleName("Problems");
   await trigger.click();
+  await expect(trigger).toHaveAccessibleName(/^Problems: 0 errors, 1 warning$/);
 
   const drawer = page.getByRole("region", { name: "Bottom panel" });
   const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
@@ -2740,8 +2745,9 @@ test("configuration problems open the config code editor and F8 advances past th
   await title(page, "problems-config-nav");
 
   const trigger = page.locator("#mc-problems-trigger");
-  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, [1-9]\d* warnings?$/);
+  await expect(trigger).toHaveAccessibleName("Problems");
   await trigger.click();
+  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, [1-9]\d* warnings?$/);
 
   const drawer = page.getByRole("region", { name: "Bottom panel" });
   const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
@@ -2791,8 +2797,9 @@ test("rule-plan policy problems select the matching policy in Rules and product 
   await title(page, "problems-rules-products-nav");
 
   const trigger = page.locator("#mc-problems-trigger");
-  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, \d+ warnings?$/);
+  await expect(trigger).toHaveAccessibleName("Problems");
   await trigger.click();
+  await expect(trigger).toHaveAccessibleName(/^Problems: [1-9]\d* errors?, \d+ warnings?$/);
 
   const drawer = page.getByRole("region", { name: "Bottom panel" });
   const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
@@ -2888,7 +2895,9 @@ test("Git workspace lifecycle dialogs, primary sidebar hover popover, and quick-
   await expect(resetDialog).toHaveCount(0);
   expect(fs.readFileSync(peerReadme, "utf8")).toBe("# Lifecycle Demo\n");
 
-  // Delete the non-default peer worktree from its hover overlay -> switches back to default workspace.
+  // The active default cannot be deleted. Return to the primary checkout first.
+  await expect(peerWrap.getByRole("button", { name: "Delete workspace…" })).toHaveCount(0);
+  await row(page, /\bmain\b/).click();
   const renamedWrap = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]', { hasText: "feat/ui-renamed" });
   await renamedWrap.hover();
   await renamedWrap.getByRole("button", { name: "Delete workspace…" }).click();
@@ -3984,4 +3993,294 @@ test("Problems rule pill jumps to Rules, With definition filters declarative rul
   await page.getByRole("listbox", { name: "Policies" }).getByRole("option", { name: /merge/ }).click();
   await page.getByRole("button", { name: /^All,/ }).click();
   await expect(page.locator("#mc-rules-tab-definition")).toHaveCount(0);
+});
+
+function seedBilling(billingWt) {
+  const billingChange = path.join(billingWt, "openspec", "changes", "billing-ledger");
+  fs.mkdirSync(path.join(billingChange, "specs", "billing"), { recursive: true });
+  fs.writeFileSync(path.join(billingChange, "proposal.md"), "# Billing Ledger\n\n## Why\nTrack billing events.\n\n## What Changes\nAdd ledger entries.\n");
+  fs.writeFileSync(path.join(billingChange, "design.md"), "# Design\n\n## Architecture\nImmutable ledger.\n");
+  fs.writeFileSync(
+    path.join(billingChange, "specs", "billing", "spec.md"),
+    "## ADDED Requirements\n\n### Requirement: Record ledger entry\nWHEN a charge settles, the billing service SHALL append an immutable ledger entry.\n\n#### Scenario: Settled charge\n- **WHEN** a charge settles\n- **THEN** a ledger entry is recorded\n",
+  );
+  fs.writeFileSync(path.join(billingChange, "tasks.md"), "- [x] 1.1 Define ledger type\n");
+  return billingChange;
+}
+
+// Run explicitly against an instrumented release binary. Record counts only.
+if (process.env.MISSION_CONTROL_BENCH_JOURNEYS === "1") {
+  for (const extra of [0, 22]) {
+    test("workspace journey with " + extra + " other checkouts", async ({ page, machine }) => {
+      const repo = machine.gitRepo("payments");
+      const billing = machine.gitWorktree(repo, "payments-billing", "feat/billing");
+      const change = seedBilling(billing);
+      machine.git(billing, "add", ".");
+      machine.git(billing, "commit", "-m", "Billing");
+      for (let i = 0; i < extra; i++) machine.gitWorktree(repo, "other-" + i, "other-" + i);
+      machine.run("project", "add", repo);
+      machine.run("project", "add", billing);
+      const id = machine.projectId("payments");
+      machine.run("stop");
+      const log = path.join(machine.root, "base", "instances", "review-42", "server.log");
+      const read = () => fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
+      if (fs.existsSync(log)) fs.truncateSync(log);
+      let rpc = 0;
+      let received = 0;
+      page.on("websocket", ws => ws.on("framereceived", () => { received = performance.now(); }));
+      page.on("websocket", ws => ws.on("framesent", ({ payload }) => {
+        rpc += (String(payload).match(/"target":/g) || []).length;
+      }));
+      const steps = {};
+      const work = {};
+      // Snapshot cumulative worker counters outside the timed interaction.
+      function counters() {
+        const data = read();
+        const latest = key => Number([...data.matchAll(new RegExp(key + "=(\\d+)", "g"))].at(-1)?.[1] || 0);
+        const analysis = [...data.matchAll(/analysis_ms=(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
+        return [analysis, latest("parsed"), latest("built"), latest("reused")];
+      }
+      async function measure(name, action) {
+        const previous = counters();
+        const before = rpc;
+        const start = performance.now();
+        await action();
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+        steps[name] = [Math.round(performance.now() - start), rpc - before, Math.round(performance.now() - Math.max(start, received))];
+        work[name] = counters().map((value, i) => value - previous[i]);
+      }
+      const flight = page.getByRole("region", { name: "Work in flight" }).getByRole("rowheader", { name: /feat\/billing/ });
+      await measure("launch", async () => {
+        await open(page, machine.run("web", "--no-open"));
+        await flight.waitFor();
+      });
+      await measure("refresh", async () => {
+        await page.reload();
+        await flight.waitFor();
+      });
+      await page.evaluate(hash => (location.hash = hash), "#/projects/" + id);
+      const card = row(page, /feat\/billing/);
+      const main = row(page, /\bmain\b/);
+      await main.click();
+      await expect(main).toHaveAttribute("aria-current", "true");
+      const select = async () => {
+        await card.click();
+        await page.getByRole("main").getByText("Billing Ledger", { exact: true }).first().waitFor();
+      };
+      await measure("switch", select);
+      await showPerspective(page, "Review");
+      await page.getByRole("button", { name: /Resume: Billing Ledger/ }).click();
+      const tasks = page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Tasks" });
+      await tasks.waitFor();
+      await measure("read", async () => {
+        await tasks.click();
+        await page.getByText("Define ledger type").first().waitFor();
+      });
+      await stripItem(page, "Intent").click();
+      await main.click();
+      await expect(main).toHaveAttribute("aria-current", "true");
+      await measure("return", select);
+      fs.appendFileSync(path.join(change, "tasks.md"), "- [ ] 1.2 Record payment\n");
+      await measure("edit", async () => {
+        await page.reload();
+        await page.getByText("1/2 tasks").first().waitFor();
+      });
+      await measure("home", async () => {
+        await stripItem(page, "Home").click();
+        await flight.waitFor();
+      });
+      const data = read();
+      const count = name => data.split("journey " + name).length - 1;
+      const sum = name => [...data.matchAll(new RegExp(name + "=(\\d+)", "g"))].reduce((n, m) => n + Number(m[1]), 0);
+      // One worker reports cumulative cache counters.
+      const last = name => Number([...data.matchAll(new RegExp(name + "=(\\d+)", "g"))].at(-1)?.[1] || 0);
+      console.log("PERF " + JSON.stringify({ extra, steps, work, rpc, git: count("git"), scans: count("worktrees"),
+        checkouts: count("checkout"), probes: count("look"), queue: sum("queue_ms"), analysis: sum("analysis_ms"),
+        parsed: last("parsed"), built: last("built"), reused: last("reused") }));
+    });
+  }
+}
+
+test("a deleted local branch cannot be guessed from a surviving remote", async ({ machine }) => {
+  const repo = machine.gitRepo("removed");
+  const destination = path.join(machine.root, "checkout");
+  machine.git(repo, "remote", "add", "origin", repo);
+  machine.git(repo, "branch", "topic");
+  machine.git(repo, "update-ref", "refs/remotes/origin/topic", "HEAD");
+  machine.git(repo, "branch", "-D", "topic");
+  expect(() => machine.git(repo, "-c", "checkout.guess=false", "worktree", "add",
+    "--detach", "--no-guess-remote", "--", destination, "refs/heads/topic")).toThrow();
+  expect(machine.git(repo, "branch", "--list", "topic")).toBe("");
+  expect(fs.existsSync(destination)).toBe(false);
+  machine.git(repo, "branch", "topic");
+  machine.git(repo, "worktree", "add", "--detach", "--no-guess-remote", "--", destination, "refs/heads/topic");
+  machine.git(destination, "switch", "--no-guess", "topic");
+  expect(machine.git(destination, "branch", "--show-current")).toBe("topic");
+});
+
+test("only explicit checkouts appear and forgetting keeps dirty files", async ({page, machine}) => {
+  const repo = machine.gitRepo("payments");
+  const peer = machine.gitWorktree(repo, "billing", "feat/billing");
+  const draft = path.join(peer, "draft.txt");
+  fs.writeFileSync(draft, "unfinished");
+  machine.run("project", "add", repo);
+  const list = () => machine.run("workspace", "list", "payments", "--format", "jsonl")
+    .split("\n").filter(Boolean).map(line => JSON.parse(line).workspace);
+  expect(list()).toHaveLength(1);
+  const id = machine.projectId("payments");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + id);
+  const sidebar = page.getByRole("complementary", {name:"Primary sidebar"});
+  const card = sidebar.locator('.mc-card-wrap[data-hover-kind="project"]').first();
+  await card.hover();
+  await card.getByRole("button", {name:"Add workspace…"}).click();
+  const dialog = page.getByRole("dialog", {name:"Add workspace"});
+  await dialog.getByRole("button", {name:"Discover checkouts and branches"}).click();
+  await dialog.getByRole("button", {name:/feat\/billing/}).click();
+  await page.keyboard.press("Escape");
+  expect(list()).toHaveLength(1);
+  machine.run("workspace", "add", "payments", peer);
+  await row(page, /feat\/billing/).click();
+  await expect(row(page,/feat\/billing/)).toHaveAttribute("aria-current","true");
+  const item = sidebar.locator('.mc-card-wrap[data-hover-kind="workspace"]', {hasText:"feat/billing"});
+  await item.hover();
+  await item.getByRole("button", {name:"Forget workspace…"}).click();
+  await page.getByRole("dialog", {name:"Forget workspace"}).getByRole("button", {name:"Forget workspace", exact:true}).click();
+  await expect(item).toHaveCount(0);
+  expect(list()).toHaveLength(1);
+  expect(fs.readFileSync(draft,"utf8")).toBe("unfinished");
+  machine.run("workspace", "add", "payments", peer);
+  expect(list()).toHaveLength(2);
+  machine.run("workspace","forget","payments/billing","--format","jsonl");
+  expect(list()).toHaveLength(1);
+  expect(fs.existsSync(draft)).toBe(true);
+});
+
+test("legacy selection is deferred until explicit confirmation and backed up once", async ({page,machine}) => {
+  const repo = machine.gitRepo("payments");
+  const peer = machine.gitWorktree(repo,"billing","feat/billing");
+  machine.run("project","add",repo);
+  const id = machine.projectId("payments");
+  machine.run("stop");
+  const file = path.join(machine.root,"base","instances","review-42","projects.toml");
+  const legacy = ["format = 1","[[projects]]","added = 2025-12-03T00:00:00Z",
+    "[projects.repository]",'backend = "git"', "store = " + JSON.stringify(path.join(repo,".git")),
+    "[[projects.repository.workspaces]]","root = " + JSON.stringify(repo),
+    "[[projects.repository.workspaces]]","root = " + JSON.stringify(peer),"opened = 2025-12-03T01:00:00Z",""].join("\n");
+  fs.writeFileSync(file,legacy);
+  const link = machine.run("web","--no-open");
+  expect(fs.readFileSync(file,"utf8")).toBe(legacy);
+  await open(page,link,"#/projects/"+id);
+  const choose = page.getByRole("dialog",{name:"Choose workspaces"});
+  await choose.getByRole("checkbox",{name:/billing/}).check();
+  await choose.getByRole("button",{name:"Save selection"}).click();
+  await expect(choose).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file,"utf8")).toContain("format = 2");
+  expect(fs.readFileSync(file + ".v1","utf8")).toBe(legacy);
+  const result = machine.run("workspace","list","payments","--format","jsonl");
+  expect(JSON.parse(result).workspace.path).toBe(peer);
+  await page.reload();
+  await connected(page);
+  await expect(choose).toHaveCount(0);
+});
+
+test("returning to a checkout rechecks edits without a page reload", async ({page, machine}) => {
+  const repo = machine.gitRepo("payments");
+  const peer = machine.gitWorktree(repo, "billing", "feat/billing");
+  const change = seedBilling(peer);
+  machine.run("project", "add", repo);
+  machine.run("workspace", "add", "payments", peer);
+  const id = machine.projectId("payments");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + id);
+  await row(page, /feat\/billing/).click();
+  await page.getByRole("main").getByText("Billing Ledger", {exact:true}).first().waitFor();
+  await row(page, /\bmain\b/).click();
+  await expect(row(page, /\bmain\b/)).toHaveAttribute("aria-current","true");
+  fs.appendFileSync(path.join(change, "tasks.md"), "- [ ] 1.2 Record payment\n");
+  await row(page, /feat\/billing/).click();
+  await expect(page.getByText("1/2 tasks").first()).toBeVisible();
+});
+
+test("add workspace checks out an existing local branch only after confirmation", async ({page,machine}) => {
+  const repo = machine.gitRepo("payments");
+  machine.git(repo,"branch","feat/billing");
+  const refs = () => machine.git(repo,"for-each-ref","--format=%(refname) %(objectname)","refs/heads");
+  const before = refs();
+  const dest = path.join(path.dirname(repo), "selected");
+  machine.run("project","add",repo);
+  const id = machine.projectId("payments");
+  await open(page,machine.run("web","--no-open"),"#/projects/"+id);
+  const card = page.locator('.mc-card-wrap[data-hover-kind="project"]').first();
+  await card.hover();
+  await card.getByRole("button",{name:"Add workspace…"}).click();
+  const dialog = page.getByRole("dialog",{name:"Add workspace"});
+  await dialog.getByRole("button",{name:"Discover checkouts and branches"}).click();
+  await dialog.getByRole("button",{name:"feat/billing"}).click();
+  await dialog.getByLabel("New checkout folder").fill(dest);
+  expect(fs.existsSync(dest)).toBe(false);
+  await dialog.getByRole("button",{name:"Add workspace",exact:true}).click();
+  await expect(row(page,/feat\/billing/)).toBeVisible();
+  expect(machine.git(dest,"branch","--show-current")).toBe("feat/billing");
+  expect(refs()).toBe(before);
+});
+
+test("a discovered run offers its existing checkout without silently adding it", async ({page,machine}) => {
+  const repo = machine.gitRepo("payments");
+  const peer = machine.gitWorktree(repo,"billing","feat/billing");
+  seedBilling(peer);
+  machine.git(peer,"add",".");
+  machine.git(peer,"commit","-m","Add billing");
+  machine.run("project","add",repo);
+  const id = machine.projectId("payments");
+  await open(page,machine.run("web","--no-open"),"#/projects/"+id);
+  await title(page,"payments");
+  await stripItem(page,"Delivery").click();
+  const sidebar = page.getByRole("complementary",{name:"Primary sidebar"});
+  await sidebar.getByRole("button",{name:"Discover repository activity"}).click();
+  await sidebar.getByRole("button",{name:/feat\/billing/}).click();
+  await sidebar.getByRole("button",{name:"Add workspace…"}).click();
+  const dialog = page.getByRole("dialog",{name:"Add workspace"});
+  await expect(dialog.getByLabel("Existing checkout folder")).toHaveValue(peer);
+  await page.keyboard.press("Escape");
+  expect(machine.run("workspace","list","payments")).not.toContain("feat/billing");
+  await sidebar.getByRole("button",{name:"Back to tracked activity"}).click();
+  await expect(sidebar.getByRole("button",{name:/feat\/billing/})).toHaveCount(0);
+});
+
+test("a replacement repository cannot inherit a registration after restart", async ({machine}) => {
+  const repo = machine.gitRepo("payments");
+  machine.run("project", "add", repo);
+  const original = JSON.parse(machine.run("workspace", "list", "payments", "--format", "jsonl")).workspace;
+  machine.run("stop");
+  fs.renameSync(repo, repo + "-original");
+  machine.gitRepo("payments");
+  const readme = path.join(repo, "README.md");
+  fs.writeFileSync(readme, "unfinished replacement");
+  expect(() => machine.run("workspace", "reset", "payments/" + original.id, "--hard")).toThrow();
+  expect(fs.readFileSync(readme, "utf8")).toBe("unfinished replacement");
+  machine.run("workspace", "forget", "payments/" + original.id);
+});
+
+test("a Knowledge-only checkout shows external edits on return without loading Intent", async ({ page, machine }) => {
+  const repo = machine.gitRepo("payments");
+  const peer = machine.gitWorktree(repo, "billing", "feat/billing");
+  const kb = path.join(peer, "kb", "ops");
+  fs.mkdirSync(kb, { recursive: true });
+  fs.writeFileSync(path.join(kb, "index.md"), '---\nokf_version: "0.1"\n---\n# Ops\n');
+  const writeGuide = name => fs.writeFileSync(path.join(kb, "guide.md"),
+    "---\ntitle: " + name + "\n---\n# " + name + "\n\nBilling guide.\n");
+  writeGuide("Original billing guide");
+  machine.run("project", "add", repo);
+  machine.run("workspace", "add", "payments", peer);
+  const id = machine.projectId("payments");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + id);
+  await expect(row(page, /\bmain\b/)).toHaveAttribute("aria-current", "true");
+  await stripItem(page, "Knowledge").click();
+  await page.getByRole("button", { name: "Knowledge Base", exact: true }).click();
+  await row(page, /feat\/billing/).click();
+  await expect(page.getByRole("button", { name: /Original billing guide/ }).first()).toBeVisible();
+  await row(page, /\bmain\b/).click();
+  await expect(row(page, /\bmain\b/)).toHaveAttribute("aria-current", "true");
+  writeGuide("Revised billing guide");
+  await row(page, /feat\/billing/).click();
+  await expect(page.getByRole("button", { name: /Revised billing guide/ }).first()).toBeVisible();
 });

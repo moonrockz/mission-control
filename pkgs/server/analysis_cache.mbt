@@ -18,6 +18,7 @@ priv struct AnalysisCacheStats {
   mut rule_plan_loads : Int32
   mut docs_reparsed : Int32
   mut views_built : Int32
+  mut views_reused : Int32
   mut intent_computations : Int32
   mut scorecard_computations : Int32
   mut source_compositions : Int32
@@ -35,6 +36,7 @@ fn AnalysisCacheStats::zero() -> AnalysisCacheStats {
     rule_plan_loads: 0,
     docs_reparsed: 0,
     views_built: 0,
+    views_reused: 0,
     intent_computations: 0,
     scorecard_computations: 0,
     source_compositions: 0,
@@ -148,6 +150,8 @@ priv struct CachedProductsEntry {
 /// Bounded two-layer in-memory cache owned by a single worker process (or
 /// in-process executor). Never writes files to disk.
 priv struct AnalysisCache {
+  intent_reads : SharedReads[@app.WorkspaceIntent]
+  score_reads : SharedReads[@core.WorkspaceScorecards]
   max_workspaces : Int32
   max_views : Int32
   workspaces : Map[@app.WorkspaceId, CachedWorkspaceState]
@@ -166,6 +170,8 @@ fn AnalysisCache::AnalysisCache(
   now~ : () -> @app.UnixMillis = system_time,
 ) -> AnalysisCache {
   {
+    intent_reads: SharedReads::new(),
+    score_reads: SharedReads::new(),
     max_workspaces,
     max_views,
     workspaces: Map([]),
@@ -811,6 +817,12 @@ async fn AnalysisCache::load_or_refresh_workspace(
       }
       self.stats.stat_walk_ms += (self.now)().to_int64() - t_walk_start
       if !any_truncation_changed {
+        // The input snapshot is immutable. Concurrent readers of the same
+        // generation must see each other's completed projections even when
+        // one reader is still checking dictionary and mount dependencies.
+        if !any_bundle_changed && ws.last_generation == generation {
+          return (ws.loaded, Some(ws))
+        }
         let refreshed_loaded : LoadedWorkspaceRulePlans = {
           ..ws.loaded,
           bundles: next_scoring_bundles,
@@ -1031,6 +1043,7 @@ async fn AnalysisCache::prebuild_views_cached(
       }
       if !bypass_view_cache {
         if self.views.get(view_key) is Some(hit) {
+          self.stats.views_reused += 1
           hit.last_used_seq = self.next_seq()
           out[rel] = (hit.text, hit.view)
           continue

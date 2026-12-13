@@ -140,8 +140,9 @@ Each instance has one window. When it is open, the command brings it to the fron
 and with a folder the window also shows that project. The windows of two instances
 can be open at the same time.
 
-Without a folder, a new window opens the project that contains the current folder. If
-there is none, it opens the project that you opened last.
+Without a folder, a new window chooses the deepest registered checkout or
+plain folder containing the current directory. If none matches, it opens the
+last project you opened. Pass `.` explicitly to register the current checkout.
 
 You can also start the program in the folder of the app with a double-click. It opens
 the instance for which you installed it.

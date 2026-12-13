@@ -72,6 +72,7 @@ fn research() -> @app.Project raise {
     name: "research",
     title: @app.ProjectTitle::ProjectTitle("research"),
     caption: None,
+    registration: None,
     parent: None,
     path: "/code/research",
     backend: @app.BackendId::folder(),
@@ -89,6 +90,7 @@ fn docs() -> @app.Project raise {
     name: "docs",
     title: @app.ProjectTitle::ProjectTitle("Work Docs"),
     caption: Some(@app.ProjectCaption::ProjectCaption("Architecture comments")),
+    registration: None,
     parent: Some("work"),
     path: "/work/docs",
     backend: @app.BackendId::git(),
@@ -684,25 +686,26 @@ test "a field that is not optional must have a value" {
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
-    "show_project", "list_workspaces", "list_runs", "start_live_run", "advance_live_run",
-    "record_run_step", "show_live_run", "list_run_audit", "read_triggers", "preview_trigger_edit",
-    "save_trigger_edit", "preview_adoption", "simulate_trigger", "evaluate_trigger",
-    "control_trigger", "list_products", "preview_product_draft", "save_product_resource",
-    "archive_product_resource", "restore_product_resource", "bin_product_resource",
-    "purge_product_trash", "list_profiles", "open_workspace", "list_workspace_sources",
-    "list_workspace_intent", "intent_sync_status", "adopt_intent", "materialize_intent",
-    "plan_intent_reconcile", "apply_intent_reconcile", "list_workspace_dictionary",
-    "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
-    "save_workspace_workflow", "list_workflows", "show_workflow", "validate_workflows",
-    "inspect_effective_workflow", "list_workspace_comments", "read_document_text",
-    "read_review_files", "read_resource_view", "read_scorecard", "read_rule_plan",
-    "read_rule_definition", "list_workspace_problems", "add_comment", "set_thread_state",
-    "attach_resource", "convert_notes_log", "create_workspace", "rename_workspace",
-    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
-    "instance_launch_link", "get_ui_config", "save_ui_config", "list_config_files",
-    "save_config_file", "list_agent_providers", "list_agent_actions", "list_agent_sessions",
-    "read_agent_session", "start_agent_session", "send_agent_turn", "cancel_agent_session",
-    "apply_agent_proposal", "stop_app",
+    "show_project", "list_workspaces", "resolve_launch_target", "read_workspace_choices",
+    "bind_workspace", "bind_existing_branch", "confirm_workspaces", "forget_workspace",
+    "list_tracked_runs", "list_runs", "start_live_run", "advance_live_run", "record_run_step",
+    "show_live_run", "list_run_audit", "read_triggers", "preview_trigger_edit", "save_trigger_edit",
+    "preview_adoption", "simulate_trigger", "evaluate_trigger", "control_trigger",
+    "list_products", "preview_product_draft", "save_product_resource", "archive_product_resource",
+    "restore_product_resource", "bin_product_resource", "purge_product_trash", "list_profiles",
+    "open_workspace", "list_workspace_sources", "list_workspace_intent", "intent_sync_status",
+    "adopt_intent", "materialize_intent", "plan_intent_reconcile", "apply_intent_reconcile",
+    "list_workspace_dictionary", "list_workspace_knowledge", "add_dictionary_concept",
+    "evaluate_workspace_sdlc", "save_workspace_workflow", "list_workflows", "show_workflow",
+    "validate_workflows", "inspect_effective_workflow", "list_workspace_comments",
+    "read_document_text", "read_review_files", "read_resource_view", "read_scorecard",
+    "read_rule_plan", "read_rule_definition", "list_workspace_problems", "add_comment",
+    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
+    "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
+    "list_config_files", "save_config_file", "list_agent_providers", "list_agent_actions",
+    "list_agent_sessions", "read_agent_session", "start_agent_session", "send_agent_turn",
+    "cancel_agent_session", "apply_agent_proposal", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -4422,4 +4425,15 @@ test "read_rule_definition schema/codec parity and reply validation" {
     }
     assert_true(decoded is None, msg="reply codec should reject \{raw}")
   }
+}
+
+///|
+test "tracked activity distinguishes an empty scope from an unavailable repository" {
+  let empty = @app.TrackedRuns::Empty
+  assert_eq(empty.to_json().stringify(), "\"Empty\"")
+  for reply in [empty, @app.TrackedRuns::Unavailable("no repository")] {
+    let parsed : @app.TrackedRuns = @json.from_json(reply.to_json())
+    assert_eq(parsed, reply)
+  }
+  assert_true(refuses("{\"Empty\":null}", (_ : @app.TrackedRuns) => ()))
 }

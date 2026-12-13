@@ -192,6 +192,24 @@ async test "batched list_runs handles merge commits, UTF-8/CRLF tasks, detached 
         now~,
       )
     })
+    let selected = @app.LineName("feat/mixed")
+    let revision = @app.RevisionId(
+      repository.git(["rev-parse", "refs/heads/feat/mixed"]).trim().to_owned(),
+    )
+    let tracked = @async.with_task_group(reads => {
+      let machine = @server.RealMachine(reads, tool_env=repository.env)
+      @server.derive_runs(
+        machine,
+        linked,
+        pull_requests=() => Unknown("gh not used"),
+        now~,
+        tips=[(selected, revision)],
+      )
+    })
+    guard tracked is Available(scoped) else {
+      fail("tracked worktree reply unavailable")
+    }
+    assert_eq(scoped.runs, main_report.runs)
     guard linked_reply is Available(linked_report) else {
       fail("linked worktree reply unavailable")
     }

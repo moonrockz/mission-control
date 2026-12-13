@@ -95,6 +95,11 @@ pub async fn execute_with_provider(
       workspace_sources(host, workspace, r) catch {
         e => usage_failure(command, e)
       }
+    WorkspaceAdd(project, path, r) =>
+      workspace_add(host, project, path, r) catch {
+        e => usage_failure(command, e)
+      }
+    WorkspaceForget(ws, r) => workspace_forget(host, ws, r)
     WorkspaceCreate(r) =>
       workspace_create(host, r) catch {
         e => usage_failure(command, e)

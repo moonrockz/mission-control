@@ -1933,7 +1933,7 @@ async fn App::reconcile_applying_proposals(
 }
 
 ///|
-fn App::list_agent_actions(
+async fn App::list_agent_actions(
   self : App,
   request : @app.ListAgentActionsRequest,
 ) -> Array[@app.AgentActionDescriptorDto] raise Refusal {

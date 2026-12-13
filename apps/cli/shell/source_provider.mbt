@@ -22,14 +22,22 @@ fn unavailable_provider(reason : String) -> &@analysis.Provider {
 }
 
 ///|
-/// With inheritance off, moonbitlang/async leaves an empty Windows
-/// environment block uninitialized. One fixed entry writes both terminators.
-fn native_provider_environment(
-  platform : @core.Platform,
-) -> Map[String, String] {
-  match platform {
-    Windows => { "MISSION_CONTROL_SOURCE_PROVIDER_FORMAT": "1" }
-    MacOs | Linux => {}
+/// When the deadline cancels the process, a pipe can fail during cleanup.
+/// Return errors as values until all readers have joined. A late error
+/// then cannot replace the timeout that started cancellation.
+async fn provider_reply_within(
+  timeout_ms : Int32,
+  read_reply : async () -> Bytes,
+) -> Bytes? {
+  let result : Result[Bytes, Error]? = @async.with_timeout_opt(timeout_ms, () => {
+    Ok(read_reply()) catch {
+      err => Err(err)
+    }
+  })
+  match result {
+    None => None
+    Some(Ok(reply)) => Some(reply)
+    Some(Err(err)) => raise err
   }
 }
 
@@ -50,7 +58,7 @@ async fn native_reply(
   let (errors, stderr) = @process.read_from_process()
   defer errors.close()
   defer stderr.close()
-  let answer = @async.with_timeout_opt(3000, () => {
+  let answer = provider_reply_within(3000, () => {
     @async.with_task_group(group => {
       let (input, writer) = @process.write_to_process()
       let child = group.spawn(() => {
@@ -62,7 +70,9 @@ async fn native_reply(
           stderr~,
           cwd=directory.to_string(),
           inherit_env=false,
-          extra_env=native_provider_environment(program.platform()),
+          // With no entries, async 0.22.11 leaves the Windows environment
+          // block unterminated. One host-owned entry writes both terminators.
+          extra_env={ "MISSION_CONTROL_SOURCE_FORMAT": "1" },
           no_console_window=true,
           cancel_handler=@process.hard_cancel(),
         )

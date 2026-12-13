@@ -298,6 +298,7 @@ fn acceptance_project() -> (@app.Project, @app.WorkspaceSet, @core.FolderPath) {
     },
     caption: None,
     name: "w",
+    registration: None,
     parent: None,
     backend: @app.BackendId::folder(),
     path: "/w",

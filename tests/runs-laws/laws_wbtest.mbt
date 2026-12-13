@@ -211,6 +211,14 @@ test "law: a list_runs reply survives a JSON round trip, available and unavailab
       let text = @json.to_json(reply).stringify()
       let read : @app.ProjectRuns = @json.from_json(@json.parse(text))
       @expect.expect(read, label=text).to_equal(reply)
+      let tracked : @app.TrackedRuns = match reply {
+        Available(report) => Available(report)
+        Unavailable(why) => Unavailable(why)
+      }
+      let round_trip : @app.TrackedRuns = @json.from_json(
+        @json.parse(tracked.to_json().stringify()),
+      )
+      @expect.expect(round_trip).to_equal(tracked)
     },
     count=300U,
     max_size=20U,

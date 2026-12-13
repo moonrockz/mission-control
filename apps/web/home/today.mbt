@@ -10,6 +10,43 @@ using @state {type Model, type Msg, type TodayFacts}
 pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let facts = model.today()
   let body : Array[@html.Html] = [header(model, facts)]
+  if model.discovery is Some(id) {
+    if model.projects.unwrap_or([]).iter().find_first(p => p.id == id)
+      is Some(project) {
+      body.push(
+        status_line("Repository activity · " + project.title.to_string()),
+      )
+    }
+    body.push(
+      @rui.button(
+        variant=Outline,
+        on_click=emit(ReturnToTracked),
+        "Back to tracked activity",
+      ),
+    )
+  } else {
+    body.push(status_line("Tracked activity"))
+    for project in model.projects.unwrap_or([]) {
+      if project.backend == @app.BackendId::git() {
+        if project.registration is Some({ count: 0, .. }) {
+          body.push(
+            @rui.button(
+              variant=Outline,
+              on_click=emit(ActionChosen(AddWorkspaceAction(project))),
+              "Add workspace · " + project.title.to_string(),
+            ),
+          )
+        }
+        body.push(
+          @rui.button(
+            variant=Outline,
+            on_click=emit(DiscoverActivity(project.id)),
+            "Discover repository activity · " + project.title.to_string(),
+          ),
+        )
+      }
+    }
+  }
   match model.projects {
     None => body.push(status_line("Reading the projects…"))
     Some(projects) if projects.is_empty() =>

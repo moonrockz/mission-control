@@ -100,6 +100,7 @@ test "workflow preset of the settings of a reply: a name that Settings does not 
 ///|
 test "workflow pack of the workspace: a save of a changed score floor sends the name of the pack" {
   let (view, ws) = comments_view()
+  view.send(ActionChosen(SetPerspective(Build)))
   let reply : @app.WorkspaceSdlc = {
     workspace: ws,
     rollup_outcome: Unscored,

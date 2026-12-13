@@ -328,6 +328,8 @@ pub fn WorkflowCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceCommand {
+  Add
+  Forget
   List
   Show
   Sources

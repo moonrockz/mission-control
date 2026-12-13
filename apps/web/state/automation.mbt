@@ -205,6 +205,7 @@ fn Model::sync_automation(
   if self.strip is (Home | Delivery) && self.connection is Connected {
     let effects = []
     let base = if before.strip != self.strip ||
+      before.run_epoch != self.run_epoch ||
       before.connection != self.connection ||
       (self.strip is Delivery && before.open_id() != self.open_id()) {
       self.automation.reset_view()
@@ -232,7 +233,15 @@ fn Model::sync_automation(
       self.automation
     }
     let state = match msg {
-      RunsListed(id, _) | RunsFailed(id, _) if self.find(id) is Some(_) &&
+      // Opening a discovered run keeps its report without another RPC.
+      RunShown(id, _) if self.strip is Delivery &&
+        self.discovery == Some(id) &&
+        self.open_id() == Some(id) =>
+        self.refresh_run_automation(base, id, effects)
+      TrackedListed(id, _) | RunsListed(id, _) | RunsFailed(id, _) if self.find(
+          id,
+        )
+        is Some(_) &&
         (self.strip is Home || self.open_id() == Some(id)) =>
         self.refresh_run_automation(base, id, effects)
       _ => base

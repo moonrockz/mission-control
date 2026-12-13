@@ -96,6 +96,7 @@ test "a graph of maximum size escaped manifests fits in the lock" {
     sources.push(SourceWire::{
       id,
       directory: "g\{i}",
+      source: None,
       sha256: snapshot.digest.text(),
     })
   }

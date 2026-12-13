@@ -1,4 +1,9 @@
 ///|
+/// Opt-in, count-only instrumentation for the isolated browser benchmark.
+let measure_journeys : Bool = @env.get_env_var("MISSION_CONTROL_BENCH_JOURNEYS") ==
+  Some("1")
+
+///|
 /// Single async I/O boundary answering pure `@core.Inquiry[T]` decision trees.
 pub(open) trait Machine {
   async fn run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
@@ -297,6 +302,20 @@ pub impl Machine for RealMachine with fn run(self, call) {
   if tool_refusal(call) is Some(reason) {
     return Failed(reason)
   }
+  if measure_journeys && call.program == @core.ToolName::git() {
+    if call.args.contains("--show-toplevel") &&
+      call.args.contains("--absolute-git-dir") {
+      write_log("journey checkout")
+    }
+    write_log(
+      if call.args.iter().any(a => a == "worktree") &&
+        call.args.iter().any(a => a == "list") {
+        "journey worktrees"
+      } else {
+        "journey git"
+      },
+    )
+  }
   let res = @async.with_timeout_opt(self.timeout.millis(), () => {
     let (input, writer) = @process.write_to_process()
     if call.stdin.is_empty() {
@@ -354,6 +373,9 @@ pub impl Machine for RealMachine with fn run(self, call) {
 
 ///|
 pub impl Machine for RealMachine with fn look(self, path) {
+  if measure_journeys {
+    write_log("journey look")
+  }
   run_detached(self.spawn, self.timeout, () => (self.read_kind)(path), TimedOut)
 }
 

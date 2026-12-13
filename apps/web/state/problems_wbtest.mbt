@@ -236,7 +236,12 @@ fn problems_view(
     @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
   )
   view.reply("list_workspace_intent", problems_intent(w1.id))
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   view.reply("list_workspace_knowledge", problems_kb(w1.id))
+  view.send(ActionChosen(SetPerspective(Plan)))
+  view.send(ActionChosen(ToggleProblems(true)))
+  view.send(ActionChosen(ToggleProblems(false)))
   if list is Some(list) {
     view.reply("list_workspace_problems", list)
   }
@@ -1726,8 +1731,8 @@ test "a different workspace in view has no selection and no collapsed group, and
       @app.WorkspaceSet([w1, w2], default_id=w1.id),
     ),
   )
-  view.reply("list_workspace_problems", running_example(w1.id))
   view.send(ActionChosen(ToggleProblems(true)))
+  view.reply("list_workspace_problems", running_example(w1.id))
   view.send(ProblemActivated(key_of(plan_problem())))
   view.send(ProblemsGroupCollapseSet(Document(path=example_spec), true))
   view.send(ProblemsSeverityToggled(Info))
@@ -1959,6 +1964,8 @@ test "ADV-4: stale ProblemsLoaded arriving after ConnectionLost is ignored for b
   // After reconnecting, a fresh load starts (`Some(Loading)`) and the bumped
   // generation still rejects the old reply instead of flipping to `Ready`.
   loading_view.send(ConnectionChanged(Connected))
+  assert_eq(loading_view.model.active_problems_load(), None)
+  loading_view.send(ActionChosen(ToggleProblems(true)))
   assert_eq(loading_view.model.active_problems_load(), Some(Loading))
   (stale_load.success)(running_example(ws).to_json().stringify())
   assert_eq(loading_view.model.active_problems_load(), Some(Loading))
@@ -2552,4 +2559,14 @@ test "NAV-2: cold-load ConfigFilesLoaded rechecks configuration subject agreemen
   assert_eq(v2.model.main_surface, ConfigEditorSurface(Project))
   assert_true(v2.model.focused_config_line() is Some(_))
   assert_eq(v2.model.pending_config_problem, None)
+}
+
+///|
+test "F8 on a cold board requests the problems once and follows the first result" {
+  let view = delivery_view()
+  view.press(NextProblem)
+  assert_true(view.model.diagnostics.shows_problems())
+  assert_eq(view.problem_calls(), 1)
+  view.reply("list_workspace_problems", running_example(ws_id(1)))
+  assert_eq(view.model.problems.selected, Some(key_of(plan_problem())))
 }

@@ -298,6 +298,7 @@ impl @command.Launcher for WorkflowProbeLauncher with fn call(
         },
         caption: None,
         name: "w",
+        registration: None,
         parent: None,
         backend: @app.BackendId::folder(),
         path: "/w",
@@ -309,6 +310,8 @@ impl @command.Launcher for WorkflowProbeLauncher with fn call(
       }
       ToJson::to_json([p])
     }
+    "resolve_launch_target" =>
+      @app.WorkspaceRef::{ project: proj_id, workspace: ws_id, }.to_json()
     "list_workspaces" => {
       let ws : @app.Workspace = {
         id: ws_id,

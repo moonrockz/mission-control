@@ -106,7 +106,7 @@ fn report(
 }
 
 ///|
-/// Answers the waiting `list_runs` call of `project` with `runs`, at the time
+/// Answers the waiting `list_tracked_runs` call of `project` with `runs`, at the time
 /// `at` of the page.
 fn TestView::answer_runs(
   self : TestView,
@@ -116,15 +116,19 @@ fn TestView::answer_runs(
 ) -> Unit raise {
   let request = project.to_json().stringify()
   let index = self.app.calls.search_by(call => {
-    call.route == @app.wire_name("list_runs") && call.request == request
+    call.route == @app.wire_name("list_tracked_runs") && call.request == request
   })
   guard index is Some(index) else {
-    fail("the view did not call list_runs for \{project}")
+    fail("the view did not call list_tracked_runs for \{project}")
   }
   self.app.calls.remove(index) |> ignore
+  let tracked : @app.TrackedRuns = match runs {
+    Available(report) => Available(report)
+    Unavailable(reason) => Unavailable(reason)
+  }
   let (model, effects) = step(
     self.model,
-    RunsListed(project, runs),
+    ActivityReply(self.model.run_epoch, TrackedListed(project, tracked)),
     now=Some(at),
   )
   self.model = model
@@ -169,7 +173,7 @@ test "scenario First page: Home with no route" {
 ///|
 test "scenario Open Home: one call for each project, and the time of the reply" {
   let view = home_view()
-  assert_eq(view.waiting(), ["app:list_runs", "app:list_runs"])
+  assert_eq(view.waiting(), ["app:list_tracked_runs", "app:list_tracked_runs"])
   assert_eq(view.model.today().replied_at, None)
   assert_true(view.model.today().waiting)
   view.answer_runs(id(1), report([]), at=minute(600L))
@@ -185,7 +189,7 @@ test "scenario Open Home: a user selects Home in the strip" {
   let view = connected_view()
   assert_eq(view.waiting(), [])
   view.send(ActionChosen(SelectStripItem(Home)))
-  assert_eq(view.waiting(), ["app:list_runs", "app:list_runs"])
+  assert_eq(view.waiting(), ["app:list_tracked_runs", "app:list_tracked_runs"])
 }
 
 ///|
@@ -212,7 +216,7 @@ test "a hidden page does not refresh Home, and the page in view again does" {
   view.send(HomeRefreshDue)
   assert_eq(view.waiting(), [])
   view.send(PageVisibilityChanged(PageVisible))
-  assert_eq(view.waiting(), ["app:list_runs", "app:list_runs"])
+  assert_eq(view.waiting(), ["app:list_tracked_runs", "app:list_tracked_runs"])
 }
 
 ///|
@@ -220,15 +224,15 @@ test "no second call while one waits, and the timer asks again after the reply" 
   let view = home_view()
   view.send(HomeRefreshDue)
   view.send(HomeRefreshDue)
-  assert_eq(view.waiting(), ["app:list_runs", "app:list_runs"])
+  assert_eq(view.waiting(), ["app:list_tracked_runs", "app:list_tracked_runs"])
   view.answer_runs(id(1), report([]), at=minute(1L))
   view.send(HomeRefreshDue)
   // Only `research` has its reply, so only `research` gets a new call.
-  assert_eq(view.waiting(), ["app:list_runs", "app:list_runs"])
+  assert_eq(view.waiting(), ["app:list_tracked_runs", "app:list_tracked_runs"])
   view.answer_runs(id(2), report([]), at=minute(1L))
   view.answer_runs(id(1), report([]), at=minute(2L))
   view.send(HomeRefreshDue)
-  assert_eq(view.waiting(), ["app:list_runs", "app:list_runs"])
+  assert_eq(view.waiting(), ["app:list_tracked_runs", "app:list_tracked_runs"])
   // The last reply stays in view while a call waits.
   assert_eq(view.model.today().replied_at, Some(minute(2L)))
 }
@@ -245,18 +249,18 @@ test "a lost connection ends the wait, and the new connection asks again" {
     project(1, "/code/research"),
     project(2, "/work/docs"),
   ])
-  let runs = view.waiting().filter(name => name == "app:list_runs")
-  assert_eq(runs, ["app:list_runs", "app:list_runs"])
+  let runs = view.waiting().filter(name => name == "app:list_tracked_runs")
+  assert_eq(runs, ["app:list_tracked_runs", "app:list_tracked_runs"])
 }
 
 ///|
 test "a failed call shows the runs of the project as unavailable" {
   let view = home_view()
-  view.refuse("list_runs", "unknown command list_runs")
+  view.refuse("list_tracked_runs", "unknown command list_tracked_runs")
   view.answer_runs(id(2), report([]), at=minute(1L))
   let today = view.model.today()
   assert_eq(today.unavailable.length(), 1)
-  assert_eq(today.unavailable[0].1, "unknown command list_runs")
+  assert_eq(today.unavailable[0].1, "unknown command list_tracked_runs")
 }
 
 ///|
@@ -520,11 +524,15 @@ fn delivery_view() -> TestView raise {
 test "Delivery asks for the runs of the open project when it opens, with no timer" {
   let view = delivery_view()
   view.send(ActionChosen(SelectStripItem(Delivery)))
-  assert_eq(view.waiting(), ["app:list_runs"])
+  assert_eq(view.waiting(), [
+    "app:evaluate_workspace_sdlc", "app:list_tracked_runs",
+  ])
   view.answer_runs(id(1), report([]), at=minute(1L))
   view.send(HomeRefreshDue)
   view.send(ActionChosen(SetPerspective(Review)))
-  assert_eq(view.waiting(), [])
+  assert_eq(view.waiting(), [
+    "app:evaluate_workspace_sdlc", "app:list_workspace_comments",
+  ])
 }
 
 ///|
@@ -826,4 +834,43 @@ test "the text of a parked run" {
     reason=Idle,
   )
   assert_eq(parked_place_text(change), "Change on the base")
+}
+
+///|
+test "no registrations skip activity, discovery is one-shot and a late reply is discarded" {
+  let view = TestView(strip=Home)
+  let project = {
+    ..git_project(1, "/code/payments"),
+    registration: Some({ count: 0, pending: false, revision: "first", }),
+  }
+  view.send(ConnectionChanged(Connected))
+  view.send(ProjectsListed([project]))
+  assert_false(view.waiting().contains("app:list_tracked_runs"))
+  view.app.calls.clear()
+  view.send(DiscoverActivity(project.id))
+  let epoch = view.model.run_epoch
+  view.send(HomeRefreshDue)
+  assert_eq(view.waiting(), ["app:list_runs"])
+  view.send(ReturnToTracked)
+  view.send(ActivityReply(epoch, RunsListed(project.id, Unavailable("stale"))))
+  assert_true(view.model.today().unavailable.is_empty())
+  assert_eq(view.model.discovery, None)
+}
+
+///|
+test "Delivery discards activity after a peer leaves the registration set" {
+  let view = delivery_view()
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  let epoch = view.model.run_epoch
+  let main = sample_workspace(1, "research", "/code/research", branch="main")
+  view.app.calls.clear()
+  view.send(
+    WorkspacesChanged({
+      project: id(1),
+      workspaces: Populated(@app.WorkspaceSet([main], default_id=main.id)),
+    }),
+  )
+  assert_true(view.waiting().contains("app:list_tracked_runs"))
+  view.send(ActivityReply(epoch, TrackedListed(id(1), Unavailable("obsolete"))))
+  assert_true(view.model.open_runs() is Some(Waiting(None)))
 }

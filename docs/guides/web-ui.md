@@ -20,8 +20,9 @@ mission-control web --no-open    # only print the link
 The first command starts the server, and a later one uses the server that runs.
 The server continues in the background when the command and the terminal end.
 
-Without a folder, `web` opens the project that contains the current folder. If
-there is none, it opens the project that you opened last.
+Without a folder, `web` chooses the deepest registered checkout or plain
+folder containing the current directory. If none matches, it opens your last
+project. To register the checkout you are in, run `mission-control web .`.
 
 > [!WARNING]
 > The link gives access to Mission Control, so do not share it. It works for 10
@@ -82,9 +83,19 @@ return to **Delivery** shows the same project and workspace.
 
 ![Mission Control Home Today view showing the left navigation strip, summary cards, Work in flight table, Action items, and Recent panels](/assets/screenshots/home-today.png)
 
-Today shows the runs of each project in the list, the same runs that
-`mission-control run list` shows. The server parks two kinds of runs, so that
-they do not hide the work in flight:
+**Tracked activity** shows work on the local branches checked out in the
+[workspaces you added](#choose-your-workspaces). Switching branches in a
+checkout changes what appears on the next refresh. A missing folder, a
+detached HEAD or a branch without a commit contributes no branch activity.
+
+Choose **Discover repository activity** for one project to see other branches,
+changes on the base and runs without a checkout. This loads one report and
+leaves your workspace list alone. **Back to tracked activity** restores the
+usual view. Delivery has the same controls for its open project. Select a
+discovered run there and choose **Add workspace…** to review its checkout or
+local branch before adding it.
+
+The server parks two kinds of runs to keep active work easy to find.
 
 - a branch whose pull request merged, and that has no open pull request. GitHub
   merges a pull request with a squash, so Git still finds the commits of its
@@ -92,11 +103,11 @@ they do not hide the work in flight:
 - a branch with no commit in the last 3 days, or a change on the base with the
   health **Idle**. The row says `idle`.
 
-Today has these parts:
+#### Read the Today panels
 
 - Four numbers: **Action items**, **Runs in flight** (the active runs with a
   branch), **Off plan** (the active runs with that health) and **Open pull
-  requests** (all open pull requests of each project). No number counts a parked
+  requests** (open pull requests in the selected scope). No number counts a parked
   run. **Open pull requests** shows `—` when `gh` is missing or has no login, and
   a note gives the reason.
 - The table **Work in flight**, with one row for each active run: its name and
@@ -119,8 +130,8 @@ Today has these parts:
 
 Below the title, Today shows the time of the last reply and the time since the
 last update of the base, such as `origin/main`. The server does not fetch, so
-run `git fetch` to see new work of other people. While Home is in view, the page
-asks again each 30 seconds. A hidden tab and the other items do not ask.
+run `git fetch` to see new work of other people. Tracked activity refreshes every
+30 seconds while Home is visible and connected. Discovery is a one-time read.
 
 The views of the personas show **No view yet**, and you cannot select them.
 
@@ -242,6 +253,60 @@ path of a folder that you pick, so the dialog has no button for this. Only the
 [desktop window](desktop.md) has one. On Windows, you can paste the result of
 **Copy as path** with its quotation marks.
 
+## Choose your workspaces
+
+Adding a folder inside a Git checkout registers that checkout in this instance.
+Your other worktrees stay out of the sidebar until you add them. A plain folder
+has one workspace. A bare repository can start with none.
+
+1. In the sidebar, focus the project or point at its card. Choose **Add workspace…**.
+2. Paste the absolute path of an existing checkout. To pick from Git instead,
+   leave the path blank and choose **Discover checkouts and branches**.
+3. Select a checkout, or select a local branch and enter a new folder for it.
+   Choose **Add workspace**. Check the active branch in the sidebar.
+
+![Add workspace dialog with the existing checkout folder field and the option to discover checkouts and branches](/assets/screenshots/workspace-add.png)
+
+**Forget workspace** removes the registration and keeps your files, including
+uncommitted changes. **Delete** removes a linked worktree from disk. The
+primary checkout and the current default are protected. Open another workspace
+first if the one you want to delete is the default.
+
+### Use the terminal
+
+For a project called `payments`, add an existing checkout, then copy its
+workspace ID from the list. Replace `WORKSPACE_ID` with that ID to forget it.
+
+```shell
+mission-control workspace add payments ../payments-billing
+mission-control workspace list payments
+mission-control workspace list payments --format jsonl
+mission-control workspace forget payments/WORKSPACE_ID
+```
+
+If Git cannot read the repository, use the remembered ID to forget a missing
+checkout. If the server does not recognize a command, upgrade and restart the
+instance with the matching version.
+
+### Choose what to keep after an upgrade
+
+In **Choose workspaces**, select the checkouts you want and choose **Save
+selection**. Cancel to decide later when you reopen the project. Until you
+confirm, the old list is only a set of suggestions.
+
+The first save keeps the old instance file as `projects.toml.v1` next to
+`projects.toml`. To roll back, stop the instance, keep a copy of the new
+file, restore the backup as `projects.toml` and start the old version.
+Registrations made since the upgrade are only in the new file.
+
+### When data refreshes
+
+Intent opens the board first. Open Build for workflow scores, Review for
+comments, and Knowledge for its selected collection. A blank count can mean
+the view has yet to load. Returning to a recent checkout can show the previous
+board while Mission Control checks for edits. Return to the browser tab or
+reload the page to pick up changes from another editor.
+
 ## Use projects from a terminal
 
 ```shell
@@ -267,7 +332,7 @@ mission-control project remove 1    # remove it from the list, and keep its file
 ### List the runs of a project
 
 `run list` shows the work in flight of a project: each OpenSpec change, campaign,
-spike and branch, with the same values that Home shows. Without an argument, the
+spike and branch across the repository. Without an argument, the
 command uses the project that contains the current folder. It accepts an ID, a
 path or a name, as `project show` does.
 
@@ -852,7 +917,7 @@ effective workflow. You do not open each view to find what is wrong.
 
 ![Mission Control bottom panel open on the Problems tab below a Knowledge Base document, showing the severity toggles, the filter field, the problems in one group for each document with the selected error first, and the counts of the Problems control in the status bar](/assets/screenshots/problems-tab.png)
 
-The tab is in the bottom panel, which opens above the status bar. The panel also
+The count appears after the first check. The tab is in the bottom panel, which opens above the status bar. The panel also
 has the tabs **Events** and **Activity** of the diagnostics.
 
 ### Open the list
@@ -937,8 +1002,7 @@ when the panel is closed or shows another tab.
 
 Mission Control gets the list again at these times:
 
-- when it loads the data of the workspace, for example when you open the
-  workspace
+- when you open **Problems** or change workspace with the tab in view
 - each 30 seconds while the **Problems** tab is in view, the page is visible and
   the server is connected
 - when you select **Refresh**
