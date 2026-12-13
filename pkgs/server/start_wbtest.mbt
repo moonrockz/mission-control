@@ -12,6 +12,11 @@ let backend : String = "wasm"
 ///|
 /// The command of the test program. The first test builds the program.
 let launch_program : @async.Lazy[Array[String]] = Lazy(() => {
+  build_launch_program(backend)
+})
+
+///|
+async fn build_launch_program(backend : String) -> Array[String] {
   // The folder of the tests is the folder of the module.
   let root = @fs.realpath("../..")
   // Another folder, because `moon test` uses `_build`.
@@ -32,7 +37,7 @@ let launch_program : @async.Lazy[Array[String]] = Lazy(() => {
   } else {
     ["\{path}.exe"]
   }
-})
+}
 
 ///|
 /// The full path of a program on the `PATH`.

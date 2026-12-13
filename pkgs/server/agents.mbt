@@ -662,7 +662,6 @@ fn check_trusted_agents_config_errors(
 async fn probe_builtin_providers_internal(
   config : @core.AgentsConfigResult,
   host_env : @core.HostEnv,
-  test_provider_probe? : (String) -> @agent_common.ProviderAvailability?,
 ) -> Array[ProbedBuiltInProvider] noraise {
   if format_trusted_agents_config_errors(config) is Some(err_reason) {
     let default_id = config.trusted.default_provider
@@ -721,13 +720,8 @@ async fn probe_builtin_providers_internal(
     extra_args=claude_tcfg.extra_args,
     env_passthrough=claude_tcfg.env_passthrough,
   )
-  let claude_avail = match test_provider_probe.bind(f => f("claude")) {
-    Some(avail) => avail
-    None =>
-      @agent_claude.probe_claude(claude_pcfg, env_map, platform) catch {
-        err =>
-          @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
-      }
+  let claude_avail = @agent_claude.probe_claude(claude_pcfg, env_map, platform) catch {
+    err => @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
   }
   let claude_supported : ReadOnlyArray[@app.AgentMutationPolicyDto] = match
     claude_avail {
@@ -775,13 +769,8 @@ async fn probe_builtin_providers_internal(
     extra_args=codex_tcfg.extra_args,
     env_passthrough=codex_tcfg.env_passthrough,
   )
-  let codex_avail = match test_provider_probe.bind(f => f("codex")) {
-    Some(avail) => avail
-    None =>
-      @agent_codex.probe_codex(codex_pcfg, env_map, platform) catch {
-        err =>
-          @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
-      }
+  let codex_avail = @agent_codex.probe_codex(codex_pcfg, env_map, platform) catch {
+    err => @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
   }
   let codex_supported : ReadOnlyArray[@app.AgentMutationPolicyDto] = match
     codex_avail {
@@ -898,7 +887,6 @@ priv struct AgentService {
       async () -> Unit,
     ) -> @agents_core.TurnOutcome)?,
   ]
-  test_provider_probe : Ref[((String) -> @agent_common.ProviderAvailability?)?]
   mut shutting_down : Bool
   mut event_seq_counter : Int64
 }
@@ -950,7 +938,6 @@ fn AgentService::new(
     record_diagnostic_cb: Ref(None),
     call_tool_cb: Ref(None),
     test_provider_runner: Ref(None),
-    test_provider_probe: Ref(None),
     shutting_down: false,
     event_seq_counter: 0L,
   }
@@ -1747,26 +1734,6 @@ fn pick_provider_for_session(
 }
 
 ///|
-fn build_context_packet(
-  prompt : @agents_core.PromptText,
-  workspace_id : String,
-  advisory_paths : Array[@core.FolderPath],
-) -> @agents_core.ContextPacket {
-  let system_context = if advisory_paths.is_empty() {
-    ""
-  } else {
-    let lines = advisory_paths.map(p => "- \{p.to_string()}").join("\n")
-    "Workspace advisory context paths:\n\{lines}"
-  }
-  @agents_core.ContextPacket(
-    action_id=@agents_core.ActionId::general(),
-    target=@agents_core.SubjectRef::Workspace(workspace_id~),
-    prompt~,
-    system_context~,
-  )
-}
-
-///|
 fn AgentService::spawn_provider_turn(
   self : AgentService,
   store : @jsonl_core.JsonlStore[PrivateOsFileSystem],
@@ -1775,6 +1742,7 @@ fn AgentService::spawn_provider_turn(
   initial_loaded : LoadedSession,
   provider : ProbedBuiltInProvider,
   turn_request : @agents_core.TurnRequest,
+  orientation : AgentOrientation,
   authoring_snapshot~ : AuthoringTurnSnapshot? = None,
   workspace_ref~ : @app.WorkspaceRef? = None,
   mcp_mode~ : @app.AgentMcpMode = @app.AgentMcpMode::default(),
@@ -1871,8 +1839,8 @@ fn AgentService::spawn_provider_turn(
         }
       })
       let outcome = self.run_hosted_turn_with_tools(
-        session_id, turn_id, provider, turn_request, workspace_ref, mcp_mode, active,
-        env_map, platform, sink, wait_cancel,
+        session_id, turn_id, provider, turn_request, orientation, workspace_ref,
+        mcp_mode, active, env_map, platform, sink, wait_cancel,
       )
       outcome_ref.val = outcome
       ignore(item_queue.try_put(None)) catch {
@@ -1991,11 +1959,7 @@ async fn App::start_agent_session(
       summary=msg,
     )
   }
-  let probed = probe_builtin_providers_internal(
-    config,
-    self.host_env,
-    test_provider_probe?=self.agents.test_provider_probe.val,
-  )
+  let probed = probe_builtin_providers_internal(config, self.host_env)
   let chosen = pick_provider_for_session(
     probed,
     request.provider_id,
@@ -2086,6 +2050,13 @@ async fn App::start_agent_session(
     advisory_paths,
     allow_finding_refresh=false,
   )
+  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
+  let orientation = self.agent_orientation(
+    workspace_ref,
+    ws_folder,
+    advisory_paths,
+    view=request.view_context,
+  )
   // Serialize start idempotency lookup + initial session commit both within
   // this instance and across instances sharing the session store so concurrent
   // retries with the same `client_request_id` cannot create duplicate sessions.
@@ -2149,7 +2120,6 @@ async fn App::start_agent_session(
     model~,
     effort~,
   )
-  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
   let effective_mcp_mode = config.trusted.effective_mcp_mode(chosen.id)
   self.agents.spawn_provider_turn(
     store,
@@ -2158,6 +2128,7 @@ async fn App::start_agent_session(
     after_turn,
     chosen,
     turn_req,
+    orientation,
     authoring_snapshot=Some(authoring_snap),
     workspace_ref~,
     mcp_mode=effective_mcp_mode,
@@ -2244,11 +2215,7 @@ async fn App::send_agent_turn(
       summary=msg,
     )
   }
-  let probed = probe_builtin_providers_internal(
-    config,
-    self.host_env,
-    test_provider_probe?=self.agents.test_provider_probe.val,
-  )
+  let probed = probe_builtin_providers_internal(config, self.host_env)
   let chosen = pick_provider_for_session(probed, Some(provider_id_str), None)
   match chosen.availability {
     Available(..) => ()
@@ -2296,6 +2263,10 @@ async fn App::send_agent_turn(
     advisory_paths,
     allow_finding_refresh=true,
   )
+  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
+  let orientation = self.agent_orientation(
+    workspace_ref, ws_folder, advisory_paths,
+  )
   let (after_turn, turn_events) = self.agents.commit_command(
     store,
     sid,
@@ -2322,7 +2293,6 @@ async fn App::send_agent_turn(
     external_handle=loaded.state.external_handle(),
     worktree_binding=loaded.state.worktree_binding(),
   )
-  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
   let effective_mcp_mode = config.trusted.effective_mcp_mode(chosen.id)
   self.agents.spawn_provider_turn(
     store,
@@ -2331,6 +2301,7 @@ async fn App::send_agent_turn(
     after_turn,
     chosen,
     turn_req,
+    orientation,
     authoring_snapshot=Some(authoring_snap),
     workspace_ref~,
     mcp_mode=effective_mcp_mode,

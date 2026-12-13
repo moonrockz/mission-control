@@ -3509,7 +3509,16 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await stripItem(page, "Knowledge").click();
   await toggleBtn.click();
   await expect(drawer.getByLabel("Effort", { exact: true })).toHaveValue("High");
-  await drawer.locator('[data-agent-submit="start"]').click();
+  const promptBox = drawer.locator("#mc-agent-composer-prompt");
+  await agentButton.click();
+  await page.keyboard.press("Escape");
+  await expect(agentButton).toBeFocused();
+  await promptBox.press("Shift+Enter");
+  await expect(promptBox).toHaveValue("Add decision-needs-date rule\n");
+  await promptBox.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(promptBox).toBeEnabled();
+  await promptBox.fill("Add decision-needs-date rule");
+  await promptBox.press("Enter");
   await expect(drawer).toContainText("Drafting rule update...", { timeout: 15_000 });
 
   await context.setOffline(true);
@@ -3573,7 +3582,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await page.setViewportSize({ width: 1280, height: 800 });
   await workspace.getByLabel("Model", { exact: true }).selectOption("claude-opus-4-6");
   await workspace.getByLabel("Effort", { exact: true }).selectOption("Low");
-  await workspace.getByRole("button", { name: "Send follow-up" }).click();
+  await followUp.press("Control+Enter");
   await expect.poll(countLaunches).toBe(2);
   const resumed = fs.readFileSync(argvFile, "utf8").split("\n");
   expect(resumed[resumed.indexOf("--effort") + 1]).toBe("low");

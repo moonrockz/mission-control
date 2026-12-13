@@ -9,31 +9,52 @@
 // (SEC-1, CFG-1, BRG-1; closes P0-2, P1-3, P1-6, P1-7, P2-9, P2-10, P2-11).
 
 ///|
-fn mcp_capable_test_probe(
-  bin_dir : String,
-) -> (String) -> @agent_common.ProviderAvailability? {
-  let platform = agent_host_platform(test_platform())
-  let exe_path = match test_platform() {
-    Windows => "\{bin_dir}\\claude.exe"
-    Linux | MacOs => "\{bin_dir}/claude"
+let native_probe_folder : @async.Lazy[String] = Lazy(() => {
+  let command = if backend == "native" {
+    launch_program.wait()
+  } else {
+    build_launch_program("native")
   }
-  let executable = @agent_common.AbsoluteExecutable(exe_path, platform) catch {
-    _ => panic()
+  // Windows keeps an executable locked while a provider probe exits. Keep
+  // this shared test binary with the build, outside disposable workspaces.
+  let root = @fs.realpath("../..")
+  let folder = "\{root}/_build/launch-program/\{backend}/bridge"
+  @fs.mkdir(folder, recursive=true, allow_exist=true)
+  @fs.write_file(
+    "\{folder}/claude.exe",
+    @fs.read_file(command[0]).binary(),
+    create_mode=CreateOrTruncate,
+  )
+  @fs.realpath(folder)
+})
+
+///|
+async fn with_bridge_place(run : async (Place) -> Unit) -> Unit {
+  // Keep the native fixture build outside the bounded server scenario.
+  if test_platform() is Windows {
+    ignore(native_probe_folder.wait())
   }
-  provider_id => {
-    if provider_id == "claude" {
-      Some(
-        @agent_common.ProviderAvailability::Available(
-          version="2.1.345-test",
-          executable~,
-          supported_mutations=[ReadOnly, WorkspaceWrite],
-          supports_effort=false,
-          supports_isolated_mcp=true,
-          supports_ambient_mcp_isolation=true,
+  with_place(run)
+}
+
+///|
+async fn bridge_provider_folder(bin_dir : String) -> String {
+  match test_platform() {
+    Windows => native_probe_folder.wait()
+    Linux | MacOs => {
+      let path = "\{bin_dir}/claude"
+      @fs.write_file(
+        path,
+        @utf8.encode(
+          "#!/bin/sh\n" +
+          "if [ \"$1\" = \"--version\" ]; then echo 'claude 2.1.345-test'; exit 0; fi\n" +
+          "if [ \"$1\" = \"--help\" ]; then echo 'Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --mcp-config --allowedTools'; exit 0; fi\n" +
+          "echo '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"fallback\"}'\n",
         ),
+        create_mode=CreateOrTruncate,
+        permission=0o755,
       )
-    } else {
-      None
+      bin_dir
     }
   }
 }
@@ -77,8 +98,8 @@ async fn wait_for_agent_session_settled(
 
 ///|
 async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOnly refusal, sums usage, and enforces round-4 Final-only" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     @fs.write_file(
@@ -166,7 +187,6 @@ async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOn
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_bridge.serve(place_bridge.options(), (running, _) => {
@@ -181,6 +201,7 @@ async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOn
       let started : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: Some("Products: demo"),
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "Inspect README and dictionary.",
@@ -218,6 +239,22 @@ async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOn
       )
       // Stdin prompt delivery used on both rounds; round 1 carried user-prompt catalog; round 2 resumed handle.
       assert_eq(observed_requests.length(), 2)
+      for req in observed_requests {
+        let ctx = req.context()
+        assert_true(
+          ctx.system_context().contains("Mission Control | general | Read-only"),
+        )
+        assert_true(ctx.system_context().contains("Project:"))
+        assert_true(ctx.system_context().contains("Products: demo"))
+        assert_true(ctx.system_context().contains("Effective workflow:"))
+        assert_true(ctx.system_context().contains("hosted JSON tool catalog"))
+        assert_false(ctx.system_context().contains("mcp__mission-control__"))
+        assert_true(@utf8.encode(ctx.system_context()).length() <= 1024)
+        assert_eq(
+          ctx.serialized_bytes(),
+          @utf8.encode(ctx.system_context() + ctx.prompt().as_string()).length(),
+        )
+      }
       assert_true(observed_requests[0].stdin_prompt())
       assert_true(observed_requests[0].mcp_config_path() is None)
       assert_true(
@@ -248,8 +285,8 @@ async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOn
 
 ///|
 async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (not TurnCancelled), caches blocked status, and completes via Non-MCP bridge" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     @fs.write_file("\{docs}/README.md", b"# Auto Fallback\n")
@@ -299,6 +336,12 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
           )
         }
         None => {
+          assert_true(
+            req.context().system_context().contains("hosted JSON tool catalog"),
+          )
+          assert_false(
+            req.context().system_context().contains("mcp__mission-control__"),
+          )
           bridge_attempts.val += 1
           let ok_handle = @agents_core.ExternalSessionHandle("ext-bridge-ok") catch {
             _ => panic()
@@ -336,7 +379,6 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_auto.serve(options, (running, _) => {
@@ -354,6 +396,7 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
       let started : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "First turn",
@@ -411,8 +454,8 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
 
 ///|
 async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregistered folder" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     let unreg = place.make("unregistered-dir")
@@ -444,7 +487,6 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_req.serve(place_req.options(), (running, _) => {
@@ -459,6 +501,7 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
       let s1 : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "Need MCP",
@@ -480,6 +523,7 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
       let s2 : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: unreg,
           prompt: "Unregistered folder",
@@ -511,8 +555,8 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
 
 ///|
 async test "Hosted MCP round-4 Final-only enforcement and mid-loop cancellation" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     @fs.write_file("\{docs}/README.md", b"# Round 4 Test\n")
@@ -577,7 +621,6 @@ async test "Hosted MCP round-4 Final-only enforcement and mid-loop cancellation"
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_r4.serve(place_r4.options(), (running, _) => {
@@ -591,6 +634,7 @@ async test "Hosted MCP round-4 Final-only enforcement and mid-loop cancellation"
       let s : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "Loop until round 4",
@@ -616,8 +660,8 @@ async test "Hosted MCP round-4 Final-only enforcement and mid-loop cancellation"
 
 ///|
 async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and fails closed when round 4 still emits ToolCalls" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     @fs.write_file("\{docs}/README.md", b"# Stream Isolation\n")
@@ -680,7 +724,6 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
           env_vars,
         },
         test_provider_runner: Some(fake_streaming_env),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_stream.serve(place_stream.options(), (running, _) => {
@@ -694,6 +737,7 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
       let s : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "Check clean transcript.",
@@ -751,7 +795,6 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
           env_vars,
         },
         test_provider_runner: Some(fake_exhaust),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_exhaust.serve(place_exhaust.options(), (running, _) => {
@@ -765,6 +808,7 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
       let s : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "Exhaust all rounds.",
@@ -789,8 +833,8 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
 
 ///|
 async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregistered folder under auto/off" {
-  with_place(async fn(place) {
-    let bin_dir = place.make("bin")
+  with_bridge_place(async fn(place) {
+    let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     let unreg = place.make("unregistered-auto")
@@ -842,7 +886,6 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           env_vars,
         },
         test_provider_runner: Some(fake_cancel),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_cancel.serve(place_cancel.options(), (running, _) => {
@@ -856,6 +899,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
       let s : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "Cancel on round 2",
@@ -892,6 +936,9 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
     ) -> @agents_core.TurnOutcome {
       @async.pause()
       if req.mcp_config_path() is Some(_) {
+        assert_true(
+          req.context().system_context().contains("mcp__mission-control__*"),
+        )
         saw_allowed_tools.val = req.allowed_mcp_tools().length() > 0
         let h = @agents_core.ExternalSessionHandle("ext-mcp-attached") catch {
           _ => panic()
@@ -908,6 +955,12 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           external_handle=Some(h),
         )
       } else {
+        assert_true(
+          req
+          .context()
+          .system_context()
+          .contains("No Mission Control workspace tools attached."),
+        )
         sink(TextDelta("Unregistered folder reply."))
         @agents_core.TurnOutcome(
           status=Completed,
@@ -930,7 +983,6 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           env_vars,
         },
         test_provider_runner: Some(fake_connected),
-        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_attached.serve(place_attached.options(), (running, _) => {
@@ -945,6 +997,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
       let s1 : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_id.to_string(),
           prompt: "Use MCP tools",
@@ -966,6 +1019,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
       let s2 : @app.StartAgentSessionReply = running.call(
         @app.start_agent_session,
         {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: unreg,
           prompt: "Unregistered in auto mode",

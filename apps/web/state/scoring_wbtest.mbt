@@ -495,8 +495,13 @@ test "Preview and KbPreview without range comments load document text when Scori
   view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   view.reply("list_workspace_knowledge", kb)
   view.send(KbReadModeChosen(KbPreview))
+  // Agents can retain Knowledge as the last perspective. A transcript link
+  // must switch the visible strip back to the reader in that case.
+  view.send(ActionChosen(SelectStripItem(Agents)))
+  assert_eq(view.model.strip, Agents)
   view.app.calls.clear()
   view.send(LiveKbDocOpened("intro"))
+  assert_eq(view.model.strip, Knowledge)
   assert_eq(view.model.kb_read_mode, KbPreview)
   assert_false(view.waiting().contains(@app.wire_name("read_document_text")))
   assert_false(view.waiting().contains(@app.wire_name("read_scorecard")))
