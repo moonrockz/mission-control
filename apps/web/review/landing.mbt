@@ -136,9 +136,10 @@ fn live_review_landing_view(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   if intent.items.is_empty() && intent.specs.is_empty() {
-    // The `Comments` surface needs only the comments, so its entry stays.
+    // The `Comments` and `Decision & DRY` surfaces need no OpenSpec packet.
     return @html.div(class="mc-kb-landing", [
       @html.div(class="mc-kb-landing-inner", [
+        decision_landing_entry(model, emit),
         comments_landing_entry(model, emit),
         live_intent_status_view(
           "No OpenSpec changes or specifications found", "Add an active change under openspec/changes/<slug>/ or a specification under openspec/specs/<domain>/spec.md to inspect it in Review.",
@@ -623,6 +624,7 @@ fn live_review_landing_view(
           @html.nothing
         },
       ]),
+      decision_landing_entry(model, emit),
       comments_landing_entry(model, emit),
       if !intent.items.is_empty() {
         @html.section(

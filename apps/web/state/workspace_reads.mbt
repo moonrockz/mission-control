@@ -89,6 +89,10 @@ fn Model::sync_workspace_reads(
         ..self.problems,
         loads: self.problems.loads.filter(pair => valid(pair.0)),
       },
+      decision: {
+        ..self.decision,
+        loads: self.decision.loads.filter(pair => valid(pair.0)),
+      },
     }
   }
   if self.page_visibility is PageHidden {

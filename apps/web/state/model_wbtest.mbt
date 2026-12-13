@@ -186,6 +186,19 @@ fn TestApp::record_call(
         },
         failure: msg => send(ReviewsFailed(ws_ref.project, seq, msg)),
       })
+    ReadWorkspaceDecision(ws_ref, seq) =>
+      self.calls.push({
+        route: @app.wire_name("read_workspace_decision"),
+        request: ws_ref.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(DecisionLoaded(ws_ref.workspace, seq, v)),
+            msg => send(DecisionFailed(ws_ref.workspace, seq, msg)),
+          )
+        },
+        failure: msg => send(DecisionFailed(ws_ref.workspace, seq, msg)),
+      })
     SubmitReviewResponse(op_id, target, req) =>
       self.calls.push({
         route: @app.wire_name("submit_review_response"),

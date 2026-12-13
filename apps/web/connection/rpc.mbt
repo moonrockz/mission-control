@@ -158,6 +158,17 @@ pub fn start_server_call(
           send(@state.ReviewsFailed(ws_ref.project, seq, failure_text(error)))
         },
       )
+    ReadWorkspaceDecision(ws_ref, seq) =>
+      client.invoke_with_callbacks(
+        @app.read_workspace_decision,
+        ws_ref,
+        report => send(@state.DecisionLoaded(ws_ref.workspace, seq, report)),
+        error => {
+          send(
+            @state.DecisionFailed(ws_ref.workspace, seq, failure_text(error)),
+          )
+        },
+      )
     SubmitReviewResponse(op_id, target, req) =>
       client.invoke_with_callbacks(
         @app.submit_review_response,

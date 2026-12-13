@@ -514,6 +514,15 @@ fn live_current_specs_review(
               ],
               doc.path,
             ),
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(ReviewSurfaceChosen(ReviewDecision)),
+              [
+                @assets.decorative_icon(Shield, size=Xs),
+                @html.span("Decision & DRY"),
+              ],
+            ),
             review_enlist_button(model, doc.path, doc.title, emit),
           ]),
         ],
@@ -1123,6 +1132,15 @@ pub fn live_view(
                 "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
               ],
               doc.path,
+            ),
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(ReviewSurfaceChosen(ReviewDecision)),
+              [
+                @assets.decorative_icon(Shield, size=Xs),
+                @html.span("Decision & DRY"),
+              ],
             ),
             review_enlist_button(model, doc.path, doc.title, emit),
           ]),

@@ -431,6 +431,46 @@ fn focused_work_panel(
       ),
     )
   }
+  nav_controls.push(
+    @rui.button(
+      variant=Outline,
+      size=Sm,
+      on_click=emit(
+        TodayOpenWorkDecision(hw.project.id, hw.workspace, item.id, Finding),
+      ),
+      "Find reusable code",
+    ),
+  )
+  nav_controls.push(
+    @rui.button(
+      variant=Outline,
+      size=Sm,
+      on_click=emit(
+        TodayOpenWorkDecision(
+          hw.project.id,
+          hw.workspace,
+          item.id,
+          CompareSource,
+        ),
+      ),
+      "Compare source",
+    ),
+  )
+  nav_controls.push(
+    @rui.button(
+      variant=Outline,
+      size=Sm,
+      on_click=emit(
+        TodayOpenWorkDecision(
+          hw.project.id,
+          hw.workspace,
+          item.id,
+          ScoringRules,
+        ),
+      ),
+      "Explain the score",
+    ),
+  )
   if item.url is Some(url) {
     nav_controls.push(
       @html.a(
