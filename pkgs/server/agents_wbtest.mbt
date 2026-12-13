@@ -662,6 +662,7 @@ async test "two instances sharing storage enforce TurnOwner arbitration and reco
         mutation_policy=ReadOnly,
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.SubjectRef::Workspace(workspace_id=ws_dir),
+        target_label=None,
         client_request_id=None,
         start_request_digest=None,
       ),
@@ -1062,6 +1063,7 @@ async test "foreign instance B recovers orphaned turn from crashed-and-restarted
         mutation_policy=ReadOnly,
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.SubjectRef::Workspace(workspace_id=ws_dir),
+        target_label=None,
         client_request_id=None,
         start_request_digest=None,
       ),
@@ -1117,6 +1119,116 @@ async test "foreign instance B recovers orphaned turn from crashed-and-restarted
         )
         assert_true(events.iter().any(ev => ev.payload is TurnCompleted(..)))
       })
+    })
+  })
+}
+
+///|
+async test "F5: follow-up turn without external handle records latest model provenance and streams ProvenanceRecorded" {
+  guard !(@async.platform is Windows) else { return }
+  with_place(async fn(place) {
+    let bin_dir = "\{place.folder}/bin"
+    let ws_dir = place.make("workspace")
+    // Fake provider emits no session_id so `external_handle` remains `None` across turns.
+    let claude_script =
+      #|#!/bin/sh
+      #|if [ "$1" = "--version" ]; then echo "claude 2.1.339-test"; exit 0; fi
+      #|if [ "$1" = "--help" ]; then echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages"; exit 0; fi
+      #|cat >/dev/null
+      #|echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Reply ok"}]}}'
+      #|echo '{"type":"result","subtype":"success","is_error":false,"result":"Reply ok"}'
+    ignore(write_planted_agent_script(bin_dir, "claude", claude_script))
+    let env_vars : ReadOnlyArray[(String, String)] = [
+      ("PATH", "\{bin_dir}:/usr/bin:/bin"),
+      ("HOME", place.folder),
+    ]
+    let place = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: None,
+          env_vars,
+        },
+      },
+    }
+    place.serve(place.options(), (running, _) => {
+      let start = running.call(@app.start_agent_session, {
+        provider_id: Some("claude"),
+        workspace_id: ws_dir,
+        prompt: "First turn",
+        mutation_policy: Some(ReadOnly),
+        model: Some("claude-sonnet-4-6"),
+        effort: None,
+        client_request_id: None,
+        action: None,
+        view_context: None,
+        target: None,
+      })
+      let evs1 : Array[@app.AgentSessionEvent] = []
+      running.stream_agent_session(
+        start.session_id,
+        after=0L,
+        turn_id=Some(start.turn_id),
+        ev => evs1.push(ev),
+      )
+      assert_true(
+        evs1
+        .iter()
+        .any(ev => {
+          ev.payload is ProvenanceRecorded(provenance~) &&
+          provenance.model_id == Some("claude-sonnet-4-6") &&
+          provenance.context_preparation is FreshContext(..)
+        }),
+      )
+      let detail1 = running.call(@app.read_agent_session, {
+        session_id: start.session_id,
+        after_sequence: None,
+      })
+      assert_eq(detail1.summary.external_handle, None)
+      assert_eq(
+        detail1.summary.provenance.bind(p => p.model_id),
+        Some("claude-sonnet-4-6"),
+      )
+
+      // Follow-up switches to model B even though `external_handle` is still None.
+      let follow = running.call(@app.send_agent_turn, {
+        session_id: start.session_id,
+        prompt: "Second turn with model B",
+        model: Some("claude-opus-4-6"),
+        effort: None,
+        client_request_id: None,
+      })
+      let evs2 : Array[@app.AgentSessionEvent] = []
+      running.stream_agent_session(
+        start.session_id,
+        after=detail1.last_committed_sequence,
+        turn_id=Some(follow.turn_id),
+        ev => evs2.push(ev),
+      )
+      assert_true(
+        evs2
+        .iter()
+        .any(ev => {
+          ev.payload is ProvenanceRecorded(provenance~) &&
+          provenance.model_id == Some("claude-opus-4-6") &&
+          provenance.context_preparation == UnknownContext
+        }),
+      )
+      let listed = running.call(@app.list_agent_sessions, {
+        workspace_id: Some(ws_dir),
+      })
+      guard listed.iter().find_first(s => s.session_id == start.session_id)
+        is Some(row) else {
+        fail("expected session in list")
+      }
+      assert_eq(row.provenance.bind(p => p.model_id), Some("claude-opus-4-6"))
+      assert_eq(
+        row.provenance.map(p => p.context_preparation),
+        Some(@app.AgentContextPreparationDto::UnknownContext),
+      )
     })
   })
 }

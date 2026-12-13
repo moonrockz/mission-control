@@ -1762,6 +1762,7 @@ pub(all) enum FormAssistMsg {
   RetryLoadAssistProviders
   SetAssistPrompt(String)
   SelectAssistProvider(String)
+  ChooseAssistModel(String, Bool)
   SetAssistModel(String)
   SelectAssistEffort(@app.AgentEffortDto?)
   ToggleRequestedField(@app.ProductFormFieldId)
@@ -3491,6 +3492,7 @@ pub(all) struct ProductFormAssistState {
   providers_gen : Int32
   selected_provider_id : String?
   selected_model : String
+  custom_model : Bool
   selected_effort : @app.AgentEffortDto?
   prompt : String
   requested_fields : ReadOnlyArray[@app.ProductFormFieldId]
@@ -3498,14 +3500,18 @@ pub(all) struct ProductFormAssistState {
   reconciled_terminal_sessions : ReadOnlyArray[String]
 }
 pub fn ProductFormAssistState::active_session_id(Self) -> String?
+pub fn ProductFormAssistState::can_submit(Self, Model, ProductStudioDraft) -> Bool
 pub fn ProductFormAssistState::effective_provider(Self) -> @app.AgentProviderStatus?
+pub fn ProductFormAssistState::efforts(Self) -> Array[@app.AgentEffortDto]
 pub fn ProductFormAssistState::equal(Self, Self) -> Bool
 pub fn ProductFormAssistState::initial() -> Self
+pub fn ProductFormAssistState::is_dismissible(Self) -> Bool
 pub fn ProductFormAssistState::is_open(Self) -> Bool
 pub fn ProductFormAssistState::not_equal(Self, Self) -> Bool
 pub fn ProductFormAssistState::pending_start_request_id(Self) -> String?
 pub fn ProductFormAssistState::to_repr(Self) -> @debug.Repr
 pub fn ProductFormAssistState::tracked_session_id(Self) -> String?
+pub fn ProductFormAssistState::valid_effort(Self) -> @app.AgentEffortDto?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductMutationContext {

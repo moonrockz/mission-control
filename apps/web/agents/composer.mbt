@@ -64,30 +64,12 @@ fn target_summary_text(
 
 ///|
 fn provider_name(id : String) -> String {
-  match id {
-    "claude" => "Claude Code"
-    "codex" => "Codex"
-    "" => "Select agent"
-    _ => id
-  }
+  @ui.agent_provider_name(id)
 }
 
 ///|
 fn provider_mark(id : String) -> @html.Html {
-  @html.span(
-    class="mc-agent-brand",
-    attrs=@html.Attrs::build().data_set("agent-brand", id),
-    [
-      @assets.decorative_icon(
-        match id {
-          "claude" => ClaudeCode
-          "codex" => OpenAI
-          _ => Bot
-        },
-      ),
-      @html.span(provider_name(id)),
-    ],
-  )
+  @ui.agent_provider_mark(id)
 }
 
 ///|
@@ -101,13 +83,7 @@ fn effort_label(level : @app.AgentEffortDto) -> String {
 
 ///|
 fn agent_model_label(id : String) -> String {
-  match id {
-    "claude-sonnet-4-6" => "Sonnet 4.6"
-    "claude-opus-4-6" => "Opus 4.6"
-    "gpt-5.4" => "GPT-5.4"
-    "gpt-5.3-codex" => "GPT-5.3 Codex"
-    _ => id
-  }
+  @ui.agent_model_label(id)
 }
 
 ///|

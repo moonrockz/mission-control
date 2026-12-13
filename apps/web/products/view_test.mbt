@@ -780,3 +780,89 @@ test "Products renders Capabilities view, Policy & Applicability card, Shared co
   assert_true(html.contains("Proposed: Independent review (Tier 2)"))
   assert_true(html.contains("Suite: Demo Suite"))
 }
+
+///|
+test "Studio Assist form renders Custom model option, shared provider brand marks, and updated disclosure" {
+  let emit : @cmd.Emit[@state.Msg] = _ => @cmd.none
+  let empty : @app.ProductsReport = {
+    workspace: mk_ws(),
+    products: [],
+    standalone_components: [],
+    capabilities: [],
+    archived_products: [],
+    archived_components: [],
+    archived_capabilities: [],
+    baseline_policy: None,
+    trashed_items: [],
+    writable_bundles: [],
+    findings: [],
+    problems: [],
+  }
+  let m0 = products_test_model(Available(empty))
+  let m1 = @state.step(
+      m0,
+      ProductsAction(
+        StartCreate(
+          kind=Product,
+          suite=None,
+          parent_product=None,
+          default_bundle=None,
+        ),
+      ),
+    ).0
+  let m2 = @state.step(m1, FormAssistAction(ToggleAssistPanel)).0
+  let m3 = @state.step(
+      m2,
+      FormAssistProvidersLoaded(1, [
+        {
+          id: "claude",
+          display_name: "Claude Code",
+          availability: Available(version="2.0.0"),
+          declared_capabilities: {
+            stream_granularity: TokenDeltas,
+            can_resume: true,
+            structured_output: true,
+            allowed_mutations: [ReadOnly],
+          },
+          effective_allowed_mutations: [ReadOnly],
+          is_default: true,
+          is_preferred: true,
+          models: [{ id: "claude-sonnet-4-6", efforts: [Low, High], }],
+          default_efforts: [Low, Medium, High],
+        },
+        {
+          id: "codex",
+          display_name: "Codex",
+          availability: Available(version="1.0.0"),
+          declared_capabilities: {
+            stream_granularity: TokenDeltas,
+            can_resume: true,
+            structured_output: true,
+            allowed_mutations: [ReadOnly],
+          },
+          effective_allowed_mutations: [ReadOnly],
+          is_default: false,
+          is_preferred: false,
+          models: [{ id: "gpt-5.4", efforts: [Medium], }],
+          default_efforts: [Medium],
+        },
+      ]),
+    ).0
+  let html = @products.view(m3, emit).render_to_string()
+  assert_true(html.contains("data-agent-brand=\"claude\""))
+  assert_true(html.contains("value=\"__custom__\""))
+  assert_true(html.contains("Custom…"))
+  assert_true(html.contains("Sonnet 4.6"))
+  assert_true(html.contains("short resource mode/identity label"))
+  assert_false(html.contains("id=\"mc-assist-custom-model\""))
+
+  // Choosing Custom… shows the custom model input and disables submit while blank; selecting Codex swaps brand mark.
+  let m4 = @state.step(m3, FormAssistAction(ChooseAssistModel("", true))).0
+  let custom_html = @products.view(m4, emit).render_to_string()
+  assert_true(custom_html.contains("id=\"mc-assist-custom-model\""))
+  assert_false(custom_html.contains("id=\"mc-assist-effort\""))
+  let m5 = @state.step(m4, FormAssistAction(SelectAssistProvider("codex"))).0
+  let codex_html = @products.view(m5, emit).render_to_string()
+  assert_true(codex_html.contains("data-agent-brand=\"codex\""))
+  assert_true(codex_html.contains("GPT-5.4"))
+}

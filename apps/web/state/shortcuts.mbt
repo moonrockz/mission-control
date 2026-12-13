@@ -208,6 +208,11 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(AgentEditTarget(false))
         } else if self.agents.open {
           Some(AgentDrawerClosed)
+        } else if self.strip is Products &&
+          self.products_authoring.draft is Some(_) &&
+          self.products_authoring.studio_tab is Form &&
+          self.products_authoring.assist.is_dismissible() {
+          Some(FormAssistAction(CloseAssistPanel))
         } else if self.is_live_inspector_open() {
           Some(CloseLiveInspector)
         } else if self.active_mockup().inspector_open() {

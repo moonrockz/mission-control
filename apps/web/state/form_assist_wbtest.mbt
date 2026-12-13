@@ -894,3 +894,113 @@ test "Assist lists retain the exact verified items through Studio and save mode"
   assert_eq(saved.tags, tags)
   assert_eq(saved.repositories, repos)
 }
+
+///|
+test "F7/F8/F9: Studio Assist exact model efforts, single-submit guard, and global Escape priority" {
+  let (m0, _, _, _) = fa_setup_studio_model(is_create=true)
+  let p_claude : @app.AgentProviderStatus = {
+    id: "claude",
+    display_name: "Claude Code",
+    availability: Available(version="2.0.0"),
+    declared_capabilities: {
+      stream_granularity: TokenDeltas,
+      can_resume: true,
+      structured_output: true,
+      allowed_mutations: [ReadOnly],
+    },
+    effective_allowed_mutations: [ReadOnly],
+    is_default: true,
+    is_preferred: true,
+    models: [
+      { id: "claude-sonnet-4-6", efforts: [Low, High], },
+      { id: "claude-no-effort", efforts: [], },
+    ],
+    default_efforts: [Low, Medium, High],
+  }
+  let m1 = step(m0, FormAssistAction(ToggleAssistPanel)).0
+  let m2 = step(m1, FormAssistProvidersLoaded(1, [p_claude])).0
+  assert_eq(m2.products_authoring.assist.efforts(), [Low, High])
+
+  // Select High on claude-sonnet-4-6, then switch to Custom… -> unknown model clears effort (F7).
+  let m3 = step(m2, FormAssistAction(SelectAssistEffort(Some(High)))).0
+  assert_eq(m3.products_authoring.assist.valid_effort(), Some(High))
+  let m4 = step(m3, FormAssistAction(ChooseAssistModel("", true))).0
+  assert_true(m4.products_authoring.assist.custom_model)
+  assert_eq(m4.products_authoring.assist.efforts(), [])
+  assert_eq(m4.products_authoring.assist.selected_effort, None)
+  // Blank custom model disables submission and reducer emits zero calls (F8).
+  assert_false(
+    m4.products_authoring.assist.can_submit(
+      m4,
+      m4.products_authoring.draft.unwrap(),
+    ),
+  )
+  assert_eq(step(m4, FormAssistAction(SubmitAssistForm)).1.length(), 0)
+
+  // Unknown custom model offers no efforts (does NOT fall back to default_efforts!).
+  let m5 = step(m4, FormAssistAction(SetAssistModel("custom-unknown-v1"))).0
+  assert_eq(m5.products_authoring.assist.efforts(), [])
+  assert_eq(m5.products_authoring.assist.valid_effort(), None)
+
+  // Typing an exact advertised model ID in custom input restores its exact efforts.
+  let m6 = step(m5, FormAssistAction(SetAssistModel("claude-sonnet-4-6"))).0
+  assert_eq(m6.products_authoring.assist.efforts(), [Low, High])
+  let m7 = step(m6, FormAssistAction(SelectAssistEffort(Some(High)))).0
+  assert_eq(m7.products_authoring.assist.valid_effort(), Some(High))
+
+  // Switching to an advertised model with empty efforts clears effort (no default fallback).
+  let m8 = step(
+      m7,
+      FormAssistAction(ChooseAssistModel("claude-no-effort", false)),
+    ).0
+  assert_eq(m8.products_authoring.assist.efforts(), [])
+  assert_eq(m8.products_authoring.assist.selected_effort, None)
+
+  // Switching back to Provider default restores default_efforts.
+  let m9 = step(m8, FormAssistAction(ChooseAssistModel("", false))).0
+  assert_eq(m9.products_authoring.assist.efforts(), [Low, Medium, High])
+  let m10 = step(m9, FormAssistAction(SelectAssistEffort(Some(Medium)))).0
+  // Provider refresh removing Medium reconciles selected_effort to None (F7).
+  let m10_load = step(m10, FormAssistAction(RetryLoadAssistProviders)).0
+  let p_refreshed : @app.AgentProviderStatus = {
+    ..p_claude,
+    default_efforts: [Low],
+  }
+  let m11 = step(
+      m10_load,
+      FormAssistProvidersLoaded(
+        m10_load.products_authoring.assist.providers_gen,
+        [p_refreshed],
+      ),
+    ).0
+  assert_eq(m11.products_authoring.assist.selected_effort, None)
+
+  // F9: Global Escape dismisses Assist composing panel and restores focus to toggle.
+  assert_true(
+    m11.shortcut_msg(DismissOverlay) is Some(FormAssistAction(CloseAssistPanel)),
+  )
+  let (closed, close_fx) = step(m11, FormAssistAction(CloseAssistPanel))
+  assert_false(closed.products_authoring.assist.is_open())
+  assert_true(close_fx.contains(FocusElementId(studio_assist_toggle_id)))
+  // Higher-priority surface (Agent drawer) wins over Assist panel (one dismissal per keypress).
+  let m_with_drawer = { ..m11, agents: { ..m11.agents, open: true, }, }
+  assert_true(
+    m_with_drawer.shortcut_msg(DismissOverlay) is Some(AgentDrawerClosed),
+  )
+
+  // F8: Two consecutive SubmitAssistForm dispatches emit ONLY ONE StartAgentSession!
+  let (started1, fx1) = step(m11, FormAssistAction(SubmitAssistForm))
+  let start_calls1 = fx1
+    .iter()
+    .filter(e => e is Call(StartAgentSession(_, _)))
+    .count()
+  assert_eq(start_calls1, 1)
+  // Escape while AssistStarting MUST NOT dismiss the active turn (F9).
+  assert_false(
+    started1.shortcut_msg(DismissOverlay)
+    is Some(FormAssistAction(CloseAssistPanel)),
+  )
+  let (started2, fx2) = step(started1, FormAssistAction(SubmitAssistForm))
+  assert_eq(started2, started1)
+  assert_eq(fx2.length(), 0)
+}

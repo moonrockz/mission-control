@@ -274,6 +274,7 @@ test "law: watermarked session projections are idempotent under overlapping repl
         mutation_policy=ReadOnly,
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.Workspace(workspace_id="ws"),
+        target_label=None,
         client_request_id=None,
         start_request_digest=None,
       ),
@@ -399,6 +400,7 @@ test "law: session_event_codec round-trips all 17 SessionEvent variants lossless
         mutation_policy=ReadOnly,
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.DocumentPath(workspace_id="ws", path="docs/a.md"),
+        target_label=None,
         client_request_id=Some(@agents_core.ClientRequestId("req-1")),
         start_request_digest=None,
       ),
@@ -891,5 +893,25 @@ test "law: pack_authoring_context exact UTF-8 byte budget boundary holds for Uni
       s.expect(at_budget.used_bytes()).to_equal(exact_bytes)
       s.expect(one_over_fails).to_be_true()
     })
+  })
+}
+
+///|
+test "law: SessionTargetLabel::from_sanitized always yields bounded control-free labels" {
+  @expect.for_all(count=40, max_size=40, seed=2026121301, (raw : String) => {
+    match @agents_core.SessionTargetLabel::from_sanitized(raw) {
+      None => ()
+      Some(label) => {
+        let s = label.as_string()
+        let mut count = 0
+        for ch in s {
+          let code = ch.to_int()
+          assert_true(code >= 0x20 && code != 0x7F)
+          count += 1
+        }
+        assert_true(count >= 1 && count <= 80)
+        assert_eq(@agents_core.SessionTargetLabel(s), label)
+      }
+    }
   })
 }

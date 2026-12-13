@@ -278,6 +278,7 @@ test "decider rejects unsupported mutation policy and policy ceiling violations"
       mutation_policy=WorkspaceWrite,
       action_id=@core.ActionId::general(),
       target~,
+      target_label=None,
       client_request_id=None,
       start_request_digest=None,
     ),
@@ -292,6 +293,7 @@ test "decider rejects unsupported mutation policy and policy ceiling violations"
       mutation_policy=WorkspaceWrite,
       action_id=@core.ActionId::general(),
       target~,
+      target_label=None,
       client_request_id=None,
       start_request_digest=None,
     ),
@@ -351,6 +353,7 @@ test "cumulative provider usage snapshots normalize into exact deltas and detect
       mutation_policy=ReadOnly,
       action_id=@core.ActionId::general(),
       target=@core.Workspace(workspace_id="ws"),
+      target_label=None,
       client_request_id=None,
       start_request_digest=None,
     ),
@@ -493,6 +496,7 @@ test "decider enforces crash recovery from Running and Cancelling, cancel race, 
       mutation_policy=ReadOnly,
       action_id=@core.ActionId::general(),
       target=@core.Workspace(workspace_id="ws"),
+      target_label=None,
       client_request_id=Some(start_req),
       start_request_digest=None,
     ),
@@ -617,6 +621,7 @@ test "decider enforces crash recovery from Running and Cancelling, cancel race, 
       mutation_policy=ReadOnly,
       action_id=@core.ActionId::general(),
       target=@core.Workspace(workspace_id="ws"),
+      target_label=None,
       client_request_id=Some(start_req),
       start_request_digest=None,
     ),
@@ -698,6 +703,7 @@ test "session_event_codec round-trips events and strictly rejects malformed payl
         part_id_or_ordinal="p1",
         occurrence_index=@core.NonNegCount(0),
       ),
+      target_label=Some(@core.SessionTargetLabel("Edit Product: alpha")),
       client_request_id=Some(@core.ClientRequestId("req-start")),
       start_request_digest=None,
     ),
@@ -832,5 +838,132 @@ test "session_event_codec round-trips events and strictly rejects malformed payl
     s.expect(multi_key_subject).to_be_true()
     s.expect(bad_cost_type).to_be_true()
     s.expect(fractional_tokens).to_be_true()
+  })
+}
+
+///|
+test "SessionTargetLabel enforces Unicode scalar bounds and codec rejects ambiguous context_preparation" {
+  // Unicode scalar boundaries (79 / 80 / 81) including non-BMP characters (🚀).
+  let s79 = "🚀".repeat(79)
+  let s80 = "🚀".repeat(80)
+  let s81 = "🚀".repeat(81)
+  let l79 = @core.SessionTargetLabel(s79)
+  let l80 = @core.SessionTargetLabel(s80)
+  let l81_err = try {
+    ignore(@core.SessionTargetLabel(s81))
+    false
+  } catch {
+    @core.TooLong(max_length=80, actual_length=81, ..) => true
+    _ => false
+  }
+  let sanitized_81 = @core.SessionTargetLabel::from_sanitized(
+    " \n\t" + s81 + "\r ",
+  )
+  let empty_sanitized = @core.SessionTargetLabel::from_sanitized("\n\t\r ")
+
+  // Legacy SessionStarted JSON omitting `target_label` decodes cleanly with `None`.
+  let codec = @core.session_event_codec()
+  let started_type = @eventing.EventType("agent.session.started")
+  let legacy_started = codec.decode(
+    started_type,
+    @eventing.Payload::Json({
+      "session_id": "sess-old",
+      "provider_id": "claude",
+      "mutation_policy": "ReadOnly",
+      "action_id": "assist-form",
+      "target": { "Workspace": { "workspace_id": "ws-1" } },
+      "client_request_id": @json.Json::null(),
+    }),
+  )
+  let legacy_has_none_label = match legacy_started {
+    @core.SessionStarted(target_label=None, ..) => true
+    _ => false
+  }
+  // Encoding SessionStarted with target_label=None omits the key.
+  let encoded_without_label = codec.encode(legacy_started)
+  let omits_target_label_key = match encoded_without_label.payload() {
+    Json(j) => !j.stringify().contains("target_label")
+    _ => false
+  }
+
+  // F4: Disk codec MUST reject ambiguous multi-key context_preparation object.
+  let prov_type = @eventing.EventType("agent.provenance.recorded")
+  let multi_key_context_rejected = try {
+    let _ = codec.decode(
+      prov_type,
+      @eventing.Payload::Json({
+        "session_id": "sess-1",
+        "provider_id": "claude",
+        "context_preparation": {
+          "FreshContext": { "proof_ref": "host:fresh:1" },
+          "InheritedContext": { "parent_session": @json.Json::null() },
+        },
+      }),
+    )
+    false
+  } catch {
+    @eventing.MalformedPayload(..) => true
+    _ => false
+  }
+
+  // SessionSummaryView folds target_label and latest ProvenanceRecorded (A -> B).
+  let sid = @core.SessionId("sess-proj-prov")
+  let pid = @core.ProviderId::claude()
+  let prov_a = @core.SessionProvenance(
+    session_id=sid,
+    provider_id=pid,
+    model=@core.ModelDescriptor(provider=pid, id=@core.ModelName("model-a")),
+    context_preparation=FreshContext(
+      proof_ref=@core.ContextProofRef("host:fresh:1"),
+    ),
+  )
+  let prov_b = @core.SessionProvenance(
+    session_id=sid,
+    provider_id=pid,
+    model=@core.ModelDescriptor(provider=pid, id=@core.ModelName("model-b")),
+    context_preparation=InheritedContext(parent_session=Some(sid)),
+  )
+  let view = @core.session_summary_view()
+  let mut summary = view.initial()
+  let seq_events : Array[@core.SequencedSessionEvent] = [
+    @core.SequencedSessionEvent(
+      sequence=@core.SessionSequence(1L),
+      event=@core.SessionStarted(
+        session_id=sid,
+        provider_id=pid,
+        mutation_policy=ReadOnly,
+        action_id=@core.ActionId::general(),
+        target=@core.Workspace(workspace_id="ws-1"),
+        target_label=Some(@core.SessionTargetLabel("New Product")),
+        client_request_id=None,
+        start_request_digest=None,
+      ),
+    ),
+    @core.SequencedSessionEvent(
+      sequence=@core.SessionSequence(2L),
+      event=@core.ProvenanceRecorded(provenance=prov_a),
+    ),
+    @core.SequencedSessionEvent(
+      sequence=@core.SessionSequence(3L),
+      event=@core.ProvenanceRecorded(provenance=prov_b),
+    ),
+  ]
+  for item in seq_events {
+    summary = view.evolve(summary, item)
+  }
+
+  @expect.expect_all(s => {
+    s.expect(l79.as_string()).to_equal(s79)
+    s.expect(l80.as_string()).to_equal(s80)
+    s.expect(l81_err).to_be_true()
+    s.expect(sanitized_81).to_equal(Some(l80))
+    s.expect(empty_sanitized).to_equal(None)
+    s.expect(legacy_has_none_label).to_be_true()
+    s.expect(omits_target_label_key).to_be_true()
+    s.expect(multi_key_context_rejected).to_be_true()
+    s
+    .expect(summary.target_label().map(l => l.as_string()))
+    .to_equal(Some("New Product"))
+    s.expect(summary.provenance()).to_equal(Some(prov_b))
   })
 }

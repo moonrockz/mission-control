@@ -258,6 +258,7 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
             workspace_id: "/w",
             turn_count: 1,
             target_label: None,
+            provenance: None,
             active_turn_id: None,
             external_handle: Some("ext-1"),
             total_usage: @app.AgentUsageDto::zero(),

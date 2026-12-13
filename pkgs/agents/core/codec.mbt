@@ -776,6 +776,7 @@ fn encode_session_event(event : SessionEvent) -> @eventing.EncodedEvent {
       mutation_policy~,
       action_id~,
       target~,
+      target_label~,
       client_request_id~,
       start_request_digest~,
     ) => {
@@ -789,6 +790,9 @@ fn encode_session_event(event : SessionEvent) -> @eventing.EncodedEvent {
           Some(c) => @json.Json::string(c.as_string())
           None => @json.Json::null()
         },
+      }
+      if target_label is Some(label) {
+        obj["target_label"] = @json.Json::string(label.as_string())
       }
       // Omit `start_request_digest` for all non-assist actions so existing
       // records stay byte-for-byte compatible (`TURN-1`).
@@ -1042,6 +1046,24 @@ fn decode_session_event(
             reason="missing target",
           )
       }
+      let target_label : SessionTargetLabel? = match obj.get("target_label") {
+        None | Some(Null) => None
+        Some(String(s)) =>
+          Some(
+            SessionTargetLabel(s) catch {
+              _ =>
+                raise @eventing.MalformedPayload(
+                  event_type=ev_type,
+                  reason="invalid target_label",
+                )
+            },
+          )
+        Some(_) =>
+          raise @eventing.MalformedPayload(
+            event_type=ev_type,
+            reason="invalid target_label",
+          )
+      }
       let client_request_id = decode_client_request_id_opt(ev_type, obj)
       let start_request_digest : String? = match
         obj.get("start_request_digest") {
@@ -1059,6 +1081,7 @@ fn decode_session_event(
         mutation_policy~,
         action_id~,
         target~,
+        target_label~,
         client_request_id~,
         start_request_digest~,
       )
@@ -1436,7 +1459,13 @@ fn decode_session_event(
       let context_preparation : ContextPreparation = match
         obj.get("context_preparation") {
         Some(String("UnknownContext")) => UnknownContext
-        Some(Object(cobj)) =>
+        Some(Object(cobj)) => {
+          if cobj.length() != 1 {
+            raise @eventing.MalformedPayload(
+              event_type=ev_type,
+              reason="context_preparation union object must have one key",
+            )
+          }
           match cobj.get("FreshContext") {
             Some(Object(fobj)) => {
               let proof = ContextProofRef(req_str(ev_type, fobj, "proof_ref")) catch {
@@ -1448,7 +1477,12 @@ fn decode_session_event(
               }
               FreshContext(proof_ref=proof)
             }
-            _ =>
+            Some(_) =>
+              raise @eventing.MalformedPayload(
+                event_type=ev_type,
+                reason="invalid FreshContext payload",
+              )
+            None =>
               match cobj.get("InheritedContext") {
                 Some(Object(iobj)) => {
                   let parent : SessionId? = match
@@ -1474,6 +1508,7 @@ fn decode_session_event(
                   )
               }
           }
+        }
         _ =>
           raise @eventing.MalformedPayload(
             event_type=ev_type,

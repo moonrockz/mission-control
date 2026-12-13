@@ -543,3 +543,88 @@ pub fn SessionSequence::SessionSequence(
 pub fn SessionSequence::to_int64(self : SessionSequence) -> Int64 {
   self.value
 }
+
+///|
+fn unicode_scalar_count(text : String) -> Int32 {
+  let mut count = 0
+  for _ in text {
+    count += 1
+  }
+  count
+}
+
+///|
+/// Validated bounded short label for a session's target (1..=80 Unicode scalar
+/// values, no surrounding whitespace, no control characters).
+#derive(Compare, Eq, Hash, Debug)
+pub struct SessionTargetLabel {
+  priv value : String
+}
+
+///|
+/// Parses a `SessionTargetLabel`, rejecting empty strings, surrounding
+/// whitespace, control characters, or more than 80 Unicode scalar values.
+pub fn SessionTargetLabel::SessionTargetLabel(
+  input : String,
+) -> SessionTargetLabel raise IdentifierError {
+  if input.is_empty() {
+    raise Empty(field="target_label")
+  }
+  if input.trim().length() != input.length() {
+    raise SurroundingWhitespace(field="target_label", input~)
+  }
+  if has_control_char(input) {
+    raise ControlCharacter(field="target_label", input~)
+  }
+  let count = unicode_scalar_count(input)
+  if count > 80 {
+    raise TooLong(field="target_label", max_length=80, actual_length=count)
+  }
+  { value: input, }
+}
+
+///|
+/// Strips control characters, trims surrounding whitespace, and truncates
+/// safely on a Unicode scalar value boundary to at most 80 characters.
+/// Returns `None` if nothing remains after sanitization.
+pub fn SessionTargetLabel::from_sanitized(
+  input : String,
+) -> SessionTargetLabel? {
+  let cleaned = StringBuilder()
+  for ch in input {
+    let code = ch.to_int()
+    if code >= 0x20 && code != 0x7F {
+      cleaned.write_char(ch)
+    }
+  }
+  let trimmed = cleaned.to_string().trim().to_owned()
+  if trimmed.is_empty() {
+    return None
+  }
+  let bounded = StringBuilder()
+  let mut count = 0
+  for ch in trimmed {
+    if count >= 80 {
+      break
+    }
+    bounded.write_char(ch)
+    count += 1
+  }
+  let final_str = bounded.to_string().trim().to_owned()
+  if final_str.is_empty() {
+    None
+  } else {
+    Some(SessionTargetLabel(final_str) catch { _ => return None })
+  }
+}
+
+///|
+/// Returns the validated target label text.
+pub fn SessionTargetLabel::as_string(self : SessionTargetLabel) -> String {
+  self.value
+}
+
+///|
+pub impl Show for SessionTargetLabel with fn output(self, logger) {
+  logger.write_string(self.value)
+}

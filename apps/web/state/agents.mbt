@@ -607,19 +607,52 @@ fn AgentsState::with_record(
 }
 
 ///|
+/// Merges authoritative `target_label` and `provenance` from an equal-watermark
+/// summary without dropping fields already known on `previous`.
+fn merge_equal_watermark_summary(
+  previous : @app.AgentSessionSummaryDto,
+  incoming : @app.AgentSessionSummaryDto,
+) -> @app.AgentSessionSummaryDto {
+  {
+    ..previous,
+    target_label: match incoming.target_label {
+      Some(_) => incoming.target_label
+      None => previous.target_label
+    },
+    provenance: match incoming.provenance {
+      Some(_) => incoming.provenance
+      None => previous.provenance
+    },
+  }
+}
+
+///|
 /// Replaces or prepends `summary` in `self.sessions`.
 fn AgentsState::upsert_session_summary(
   self : AgentsState,
   summary : @app.AgentSessionSummaryDto,
 ) -> AgentsState {
-  // Opening a transcript does not count as activity. Only a newer event
-  // should move an existing session to the front.
+  // Opening a transcript does not count as activity. Only a strictly newer
+  // event moves an existing session to the front; equal-watermark updates
+  // merge authoritative metadata (`provenance`, `target_label`) in place.
   let current = self.sessions
     .iter()
     .find_first(s => s.session_id == summary.session_id)
-  if current is Some(previous) &&
-    previous.last_committed_sequence >= summary.last_committed_sequence {
-    return self
+  if current is Some(previous) {
+    if summary.last_committed_sequence < previous.last_committed_sequence {
+      return self
+    }
+    if summary.last_committed_sequence == previous.last_committed_sequence {
+      let merged = merge_equal_watermark_summary(previous, summary)
+      if merged == previous {
+        return self
+      }
+      let replaced = self.sessions
+        .iter()
+        .map(s => if s.session_id == summary.session_id { merged } else { s })
+        .collect()
+      return { ..self, sessions: ReadOnlyArray::from_array(replaced), }
+    }
   }
   let next = [summary]
   for s in self.sessions {
@@ -799,6 +832,7 @@ pub fn AgentsState::begin_session_read(
             workspace_id: "",
             turn_count: 0,
             target_label: None,
+            provenance: None,
             active_turn_id: None,
             external_handle: None,
             total_usage: @app.AgentUsageDto::zero(),
@@ -1045,6 +1079,8 @@ fn apply_event_to_record(
         ..t,
         proposals: update_proposal_admission(t.proposals, proposal_id, Applied),
       })
+    ProvenanceRecorded(provenance~) =>
+      summary = { ..summary, provenance: Some(provenance), }
     SessionClosed =>
       summary = { ..summary, status: Closed, active_turn_id: None, }
   }
@@ -1153,9 +1189,27 @@ pub fn AgentsState::with_sessions(
       rows.push(row)
     }
   }
+  let next_records = self.records
+    .iter()
+    .map(pair => {
+      let (sid, rec) = pair
+      match rows.iter().find_first(r => r.session_id == sid) {
+        Some(row) if row.last_committed_sequence ==
+          rec.summary.last_committed_sequence =>
+          (
+            sid,
+            { ..rec, summary: merge_equal_watermark_summary(rec.summary, row), },
+          )
+        Some(row) if row.last_committed_sequence >
+          rec.summary.last_committed_sequence => (sid, { ..rec, summary: row, })
+        _ => pair
+      }
+    })
+    .collect()
   {
     ..self,
     sessions: ReadOnlyArray::from_array(rows),
+    records: ReadOnlyArray::from_array(next_records),
     sessions_loading: false,
     sessions_error: None,
   }
@@ -1398,11 +1452,11 @@ pub fn AgentsState::receive_live_event(
 ) -> (AgentsState, (String, Int32)?) {
   let sid = ev.session_id
   match self.record_of(sid) {
-    None => {
+    None =>
       // Background session summary update only (keep sessions list fresh).
-      let next = match
-        self.sessions.iter().find_first(s => s.session_id == sid) {
+      match self.sessions.iter().find_first(s => s.session_id == sid) {
         Some(existing_sum) if ev.sequence > existing_sum.last_committed_sequence => {
+          let has_gap = ev.sequence > existing_sum.last_committed_sequence + 1L
           let updated_rec = apply_event_to_record(
             {
               summary: existing_sum,
@@ -1412,12 +1466,24 @@ pub fn AgentsState::receive_live_event(
             },
             ev,
           )
-          self.upsert_session_summary(updated_rec.summary)
+          let next_summary = self.upsert_session_summary(updated_rec.summary)
+          if has_gap {
+            // Sequence gap on a background session may have skipped a
+            // `ProvenanceRecorded` event; trigger one bounded background read
+            // without switching the active view (`F5`).
+            let (syncing, gen) = next_summary.begin_session_read(
+              sid,
+              select=false,
+              gap_refetch=true,
+              initial_buffered=[],
+            )
+            (syncing, Some((sid, gen)))
+          } else {
+            (next_summary, None)
+          }
         }
-        _ => self
+        _ => (self, None)
       }
-      (next, None)
-    }
     Some(record) =>
       match record.sync {
         Syncing(read_generation~, buffered_events~, gap_refetch~) => {

@@ -52,6 +52,7 @@ fn sample_summary(
     workspace_id,
     turn_count,
     target_label: None,
+    provenance: None,
     active_turn_id: None,
     external_handle: None,
     total_usage: @app.AgentUsageDto::zero(),
@@ -1621,6 +1622,7 @@ test "AgentTurnRetryRequested resubmits Failed or Interrupted turn prompt and en
       workspace_id: ws_str,
       turn_count: 4,
       target_label: None,
+      provenance: None,
       active_turn_id: None,
       external_handle: None,
       total_usage: @app.AgentUsageDto::zero(),
@@ -1862,4 +1864,121 @@ test "Agents uses the same draft, fixed follow-up provider and local archive acr
   )
   assert_eq(updated.agents.selected_session_id, Some("s2"))
   assert_eq(updated.agents.follow_up("s1").prompt, "")
+}
+
+///|
+test "F5: live ProvenanceRecorded, background gap catch-up, and equal-watermark merge keep list and transcript in sync" {
+  let (m0, _, ws_id) = agent_test_model()
+  let prov_a : @app.AgentSessionProvenanceDto = {
+    model_id: Some("claude-sonnet-4-6"),
+    context_preparation: FreshContext(proof_ref="host:fresh:s-sync"),
+    supervisor: None,
+  }
+  let prov_b : @app.AgentSessionProvenanceDto = {
+    model_id: Some("claude-opus-4-6"),
+    context_preparation: InheritedContext(parent_session=Some("s-sync")),
+    supervisor: None,
+  }
+  let row_other = sample_summary(
+    session_id="s-other",
+    workspace_id=ws_id.to_string(),
+    status=Ready,
+    last_committed_sequence=10L,
+  )
+  let row_sync = {
+    ..sample_summary(
+      session_id="s-sync",
+      workspace_id=ws_id.to_string(),
+      status=Ready,
+      last_committed_sequence=2L,
+    ),
+    provenance: Some(prov_a),
+  }
+  let m1 = step(m0, AgentSessionsLoaded([row_other, row_sync])).0
+
+  // 1. Live ProvenanceRecorded on background session updates list row immediately to model B.
+  let (m2, fx2) = step(
+    m1,
+    AgentSessionEventReceived({
+      session_id: "s-sync",
+      sequence: 3L,
+      turn_id: None,
+      payload: ProvenanceRecorded(provenance=prov_b),
+    }),
+  )
+  assert_eq(server_calls_of(fx2).length(), 0)
+  let updated_row = m2.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-sync")
+    .unwrap()
+  assert_eq(updated_row.provenance, Some(prov_b))
+
+  // 2. Background sequence gap (seq 3 -> 5) triggers bounded catch-up read without hijacking view.
+  let (m3, fx3) = step(
+    m2,
+    AgentSessionEventReceived({
+      session_id: "s-sync",
+      sequence: 5L,
+      turn_id: Some("t2"),
+      payload: TurnSubmitted(turn_id="t2", prompt="follow-up"),
+    }),
+  )
+  assert_true(
+    server_calls_of(fx3).iter().any(c => c is ReadAgentSession("s-sync", _, _)),
+  )
+  assert_eq(m3.agents.selected_session_id, None)
+
+  // 3. Equal-watermark detail read merges provenance & target_label in place without reordering activity.
+  let m_eq0 = step(
+      m0,
+      AgentSessionsLoaded([
+        row_other,
+        {
+          ..row_sync,
+          provenance: Some(prov_a),
+          target_label: None,
+          last_committed_sequence: 5L,
+        },
+      ]),
+    ).0
+  let (m_sel, sel_fx) = step(m_eq0, AgentSessionSelected("s-sync"))
+  let gen = match server_calls_of(sel_fx)[0] {
+    ReadAgentSession("s-sync", g, _) => g
+    _ => panic()
+  }
+  let auth_detail : @app.AgentSessionDetailDto = {
+    summary: {
+      ..row_sync,
+      target_label: Some("Edit Product: alpha"),
+      provenance: Some(prov_b),
+      last_committed_sequence: 5L,
+    },
+    turns: [],
+    last_committed_sequence: 5L,
+    events: [],
+  }
+  let (m_eq1, _) = step(m_sel, AgentSessionRead("s-sync", gen, auth_detail))
+  // Order stays [s-other, s-sync] (no activity reorder), while BOTH list row and record have model B!
+  assert_eq(m_eq1.agents.sessions[0].session_id, "s-other")
+  assert_eq(m_eq1.agents.sessions[1].session_id, "s-sync")
+  assert_eq(m_eq1.agents.sessions[1].provenance, Some(prov_b))
+  assert_eq(m_eq1.agents.sessions[1].target_label, Some("Edit Product: alpha"))
+  assert_eq(
+    m_eq1.agents.record_of("s-sync").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+
+  // 4. Strictly older snapshot NEVER overwrites newer model B.
+  let m_stale = step(
+      m_eq1,
+      AgentSessionsLoaded([
+        row_other,
+        { ..row_sync, provenance: Some(prov_a), last_committed_sequence: 4L, },
+      ]),
+    ).0
+  let kept = m_stale.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-sync")
+    .unwrap()
+  assert_eq(kept.provenance, Some(prov_b))
 }

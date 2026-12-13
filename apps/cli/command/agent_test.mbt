@@ -119,6 +119,7 @@ async test "agent sessions, show, cancel, and error JSONL records work cleanly" 
     workspace_id: "/w",
     turn_count: 1,
     target_label: None,
+    provenance: None,
     active_turn_id: None,
     external_handle: Some("ext-codex"),
     total_usage: @app.AgentUsageDto::zero(),
