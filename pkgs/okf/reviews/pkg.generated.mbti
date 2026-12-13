@@ -1,0 +1,387 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/okf/reviews"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/okf/product",
+}
+
+// Values
+pub fn check_actor_authority(ParticipantDirectory, ResolvedAssignment, ActivityContext, ActorId, Int64) -> AuthoritySnapshot
+
+pub fn evaluate_independence(@product.AssuranceTier, ReadOnlyArray[IndependenceCondition], AuthorshipEvidence, ActorId, ActorKind, ActorId, RaciRole, ReviewResponseKind, ArtifactRevision, AgentEvidence?) -> IndependenceEvaluation
+
+pub fn evaluate_participation(ParticipantDirectory, ResolvedAssignment, ActivityContext, ArtifactRevision, ReadOnlyArray[ReviewResponse]) -> ParticipationEvaluation
+
+pub fn record_review_response(ParticipantDirectory, ResolvedAssignment, ActivityContext, ReviewRequestId, ArtifactRevision, ArtifactRevision, IdempotencyKey, ActorId, ActorAuthorityKind, ReviewResponseKind, AuthorshipEvidence, AgentEvidence?, String, Int64, ReadOnlyArray[ReviewResponse]) -> RecordOutcome
+
+pub fn resolve_raci_assignments(ParticipantDirectory, ReadOnlyArray[RaciRule], ActivityContext, Int64) -> ReadOnlyArray[ResolvedAssignment]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ReviewValueError {
+  EmptyReviewValue(field~ : String)
+  InvalidReviewValue(field~ : String, raw~ : String, reason~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ActivityContext {
+  organization : String?
+  suite : String?
+  product : String?
+  component : String?
+  capability : String?
+  stage : String?
+  step : String?
+  artifact_kind : String?
+  artifact_ref : ArtifactRef
+  activity_id : ActivityId
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ActivityId {
+  // private fields
+}
+pub fn ActivityId::ActivityId(String) -> Self raise ReviewValueError
+pub fn ActivityId::to_string(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ActorAuthorityKind {
+  Authenticated
+  Configured
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ActorId {
+  // private fields
+}
+pub fn ActorId::ActorId(String) -> Self raise ReviewValueError
+pub fn ActorId::to_string(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ActorKind {
+  Human
+  AiAgent
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ActorRecord {
+  id : ActorId
+  display_name : String
+  kind : ActorKind
+  active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentEvidence {
+  session_id : String
+  provider_id : String
+  model_id : String?
+  model_family : String?
+  context_preparation : ContextPreparationKind
+  supervisor : ActorId?
+  authored_revisions : ReadOnlyArray[ArtifactRevision]
+  restricted_evidence_refs : ReadOnlyArray[String]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ArtifactRef {
+  // private fields
+}
+pub fn ArtifactRef::ArtifactRef(String) -> Self raise ReviewValueError
+pub fn ArtifactRef::to_string(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ArtifactRevision {
+  // private fields
+}
+pub fn ArtifactRevision::ArtifactRevision(String) -> Self raise ReviewValueError
+pub fn ArtifactRevision::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssignmentResolution {
+  Resolved(eligible_principals~ : ReadOnlyArray[ActorId], eligible_actors~ : ReadOnlyArray[ActorId], delegations~ : ReadOnlyArray[DelegationEvidence], selection_reason~ : String)
+  UnresolvedFallback(owner~ : ActorId, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AssignmentScope {
+  organization : String?
+  suite : String?
+  product : String?
+  component : String?
+  capability : String?
+  stage : String?
+  step : String?
+  artifact_kind : String?
+  artifact_ref : ArtifactRef?
+}
+pub fn AssignmentScope::any() -> Self
+pub fn AssignmentScope::matches(Self, ActivityContext) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuthoritySnapshot {
+  Authorized(basis~ : String, principal~ : ActorId, delegation_id~ : DelegationId?)
+  AuthorityDenied(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuthorshipEvidence {
+  VerifiedAuthor(actor~ : ActorId, revision~ : ArtifactRevision, model_family~ : String?, provider_id~ : String?, supervisor~ : ActorId?)
+  UnknownAuthor
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConditionCheck {
+  condition_name : String
+  verdict : ConditionVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConditionVerdict {
+  Verified(evidence_ref~ : String)
+  Failed(reason~ : String, evidence_ref~ : String?)
+  Unverified(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContextPreparationKind {
+  FreshContext(proof_ref~ : ProofRef)
+  InheritedContext(parent_session~ : String?)
+  UnknownContext
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DelegationEvidence {
+  delegation_id : DelegationId
+  principal : ActorId
+  delegate : ActorId
+  basis : String
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct DelegationId {
+  // private fields
+}
+pub fn DelegationId::DelegationId(String) -> Self raise ReviewValueError
+pub fn DelegationId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DelegationRecord {
+  id : DelegationId
+  principal : ActorId
+  delegate : ActorId
+  role_filter : OrgRoleId?
+  scope : AssignmentScope
+  valid_until_ms : Int64?
+}
+pub fn DelegationRecord::is_valid_for(Self, ActivityContext, OrgRoleId?, Int64) -> Bool
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct IdempotencyKey {
+  // private fields
+}
+pub fn IdempotencyKey::IdempotencyKey(String) -> Self raise ReviewValueError
+pub fn IdempotencyKey::to_string(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum IndependenceCondition {
+  SeparateModelFamily
+  SeparateProvider
+  SeparateSupervisor
+  RequireHumanApproval
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndependenceEvaluation {
+  status : IndependenceStatus
+  required_tier : @product.AssuranceTier
+  checks : ReadOnlyArray[ConditionCheck]
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum IndependenceStatus {
+  Verified
+  Failed
+  Unverified
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct OrgRoleId {
+  // private fields
+}
+pub fn OrgRoleId::OrgRoleId(String) -> Self raise ReviewValueError
+pub fn OrgRoleId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParticipantDirectory {
+  workflow_owner : ActorId
+  actors : ReadOnlyArray[ActorRecord]
+  team_members : ReadOnlyArray[TeamMember]
+  role_holders : ReadOnlyArray[RoleHolder]
+  delegations : ReadOnlyArray[DelegationRecord]
+}
+pub fn ParticipantDirectory::find_actor(Self, ActorId) -> ActorRecord?
+pub fn ParticipantDirectory::is_active_actor(Self, ActorId) -> Bool
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ParticipantTarget {
+  NamedPerson(ActorId)
+  Team(TeamId)
+  OrganizationalRole(OrgRoleId)
+  AiAgent(ActorId)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParticipationEvaluation {
+  outcome : ParticipationOutcome
+  credited_responses : ReadOnlyArray[ReviewResponse]
+  historical_responses : ReadOnlyArray[ReviewResponse]
+  uncredited_responses : ReadOnlyArray[ReviewResponse]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParticipationOutcome {
+  Satisfied
+  Pending(reason~ : String, outstanding_roles~ : ReadOnlyArray[OrgRoleId], remaining_count~ : Int32)
+  BlockedByResponse(blocking_actors~ : ReadOnlyArray[ActorId], reason~ : String)
+  NoticeOnly
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ParticipationRule {
+  Designated
+  AnyMember
+  AllMembers
+  Quorum(required~ : Int32)
+  RoleCombination(required_roles~ : ReadOnlyArray[OrgRoleId], require_distinct_actors~ : Bool)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PolicyVersion {
+  // private fields
+}
+pub fn PolicyVersion::PolicyVersion(String) -> Self raise ReviewValueError
+pub fn PolicyVersion::to_string(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ProofRef {
+  // private fields
+}
+pub fn ProofRef::ProofRef(String) -> Self raise ReviewValueError
+pub fn ProofRef::to_string(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RaciRole {
+  Responsible
+  Accountable
+  Consulted
+  Informed
+}
+pub fn RaciRole::is_blocking_response(Self, ReviewResponseKind) -> Bool
+pub fn RaciRole::is_creditable_response(Self, ReviewResponseKind) -> Bool
+pub fn RaciRole::is_response_kind_compatible(Self, ReviewResponseKind) -> Bool
+pub fn RaciRole::requested_response(Self) -> RequestedResponse
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RaciRule {
+  id : String
+  policy_version : PolicyVersion
+  scope : AssignmentScope
+  role : RaciRole
+  target : ParticipantTarget
+  participation : ParticipationRule
+  required_tier : @product.AssuranceTier
+  extra_conditions : ReadOnlyArray[IndependenceCondition]
+  rationale : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecordOutcome {
+  Accepted(ReviewResponse)
+  Duplicate(ReviewResponse)
+  IdempotencyConflict(existing_key~ : IdempotencyKey)
+  StaleRevision(expected~ : ArtifactRevision, received~ : ArtifactRevision)
+  AuthorityDenied(reason~ : String)
+  IncompatibleResponseKind(role~ : RaciRole, kind~ : ReviewResponseKind)
+  NoticeOnlyRole
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RequestedResponse {
+  ReviewVerdict
+  ExplicitApproval
+  Advice
+  NoticeOnly
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedAssignment {
+  rule_id : String
+  policy_version : PolicyVersion
+  role : RaciRole
+  requested_response : RequestedResponse
+  target : ParticipantTarget
+  participation : ParticipationRule
+  required_tier : @product.AssuranceTier
+  extra_conditions : ReadOnlyArray[IndependenceCondition]
+  resolution : AssignmentResolution
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ReviewRequestId {
+  // private fields
+}
+pub fn ReviewRequestId::ReviewRequestId(String) -> Self raise ReviewValueError
+pub fn ReviewRequestId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewResponse {
+  request_id : ReviewRequestId
+  artifact_revision : ArtifactRevision
+  policy_version : PolicyVersion
+  idempotency_key : IdempotencyKey
+  actual_actor : ActorId
+  actual_actor_kind : ActorKind
+  actor_authority_kind : ActorAuthorityKind
+  authority_snapshot : AuthoritySnapshot
+  response_kind : ReviewResponseKind
+  independence : IndependenceEvaluation
+  agent_evidence : AgentEvidence?
+  note : String
+  recorded_at_ms : Int64
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ReviewResponseKind {
+  Advise
+  Approve
+  RequestChanges
+  ReturnForRevision
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RoleHolder {
+  role : OrgRoleId
+  actor : ActorId
+  scope : AssignmentScope
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TeamId {
+  // private fields
+}
+pub fn TeamId::TeamId(String) -> Self raise ReviewValueError
+pub fn TeamId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TeamMember {
+  team : TeamId
+  actor : ActorId
+  is_designated_contact : Bool
+}
+
+// Type aliases
+
+// Traits
