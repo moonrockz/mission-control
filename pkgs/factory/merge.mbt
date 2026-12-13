@@ -272,6 +272,24 @@ fn validate_replayed_event(
           }
       }
     }
+    (
+      Open(active),
+      ExceptionRecorded(
+        exception_id~,
+        finding_id~,
+        authorized_by~,
+        author_actor~,
+        recorded_at_ms~,
+        expires_at_ms~,
+        ..
+      ),
+    ) =>
+      validate_record_exception(
+        active, owner_policy, exception_id, finding_id, authorized_by, author_actor,
+        recorded_at_ms, expires_at_ms,
+      )
+    (Open(active), ExceptionInvalidated(exception_id~, reason~, ..)) =>
+      validate_invalidate_exception(active, owner_policy, exception_id, reason)
   }
 }
 
@@ -439,17 +457,82 @@ fn order_preserving_union(
 }
 
 ///|
+fn has_internal_duplicate_exception_invalidation(
+  stream : ReadOnlyArray[IdentifiedEvent],
+  target : ExceptionId,
+) -> Bool {
+  let mut count = 0
+  for item in stream {
+    if item.event is ExceptionInvalidated(exception_id~, ..) &&
+      exception_id == target {
+      count += 1
+      if count > 1 {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Resolve competing valid offline `ExceptionInvalidated` events for the same
+/// `exception_id` deterministically in remote-first topological order: keep the
+/// first valid invalidation and drop redundant subsequent valid invalidations
+/// produced concurrently on another clone, while never repairing internal
+/// duplicate invalidations within a single stream or dropping unauthorized
+/// `Revoked` events.
+fn collapse_competing_exception_invalidations(
+  local_stream : ReadOnlyArray[IdentifiedEvent],
+  remote_stream : ReadOnlyArray[IdentifiedEvent],
+  merged : Array[IdentifiedEvent],
+  owner_policy : OwnerPolicy,
+) -> ReadOnlyArray[IdentifiedEvent] {
+  let invalidated_ids : Map[ExceptionId, Unit] = Map([])
+  let out : Array[IdentifiedEvent] = []
+  for item in merged {
+    match item.event {
+      ExceptionInvalidated(exception_id~, reason~, ..) => {
+        let policy_ok = match reason {
+          Revoked(by~, ..) => owner_policy.permits(by)
+          Expired | ScopeChanged(..) => true
+        }
+        let internal_dup = has_internal_duplicate_exception_invalidation(
+            local_stream, exception_id,
+          ) ||
+          has_internal_duplicate_exception_invalidation(
+            remote_stream, exception_id,
+          )
+        if !internal_dup &&
+          invalidated_ids.get(exception_id) is Some(_) &&
+          policy_ok {
+          continue
+        }
+        if policy_ok {
+          invalidated_ids[exception_id] = ()
+        }
+        out.push(item)
+      }
+      _ => out.push(item)
+    }
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
 /// Deterministically merge two offline event histories for the same change
 /// preserving every relative order present in either stream (with remote-first
 /// tie-breaking) ONLY when replaying the entire merged history satisfies every
 /// ledger invariant and `owner_policy`.
 ///
 /// Identical `EventId`s with identical payloads are deduplicated cleanly
-/// without reversing known predecessor order. Conflicting orders, competing
-/// closes, competing reviews in the same scope, tampered `EventId` payloads,
-/// duplicate automatic escalations, or combined failures crossing
-/// `LoopThreshold` without an accompanying `NonConvergingLoop` escalation
-/// return a typed `StreamMergeConflict` without mutating either input.
+/// without reversing known predecessor order. Competing valid offline
+/// `ExceptionInvalidated` events for the same `exception_id` resolve
+/// deterministically by keeping the first valid invalidation. Conflicting
+/// orders, competing closes, competing reviews in the same scope, tampered
+/// `EventId` payloads, duplicate automatic escalations, or combined failures
+/// crossing `LoopThreshold` without an accompanying `NonConvergingLoop`
+/// escalation return a typed `StreamMergeConflict` without mutating either
+/// input.
 pub fn merge_change_streams(
   local_stream : ReadOnlyArray[IdentifiedEvent],
   remote_stream : ReadOnlyArray[IdentifiedEvent],
@@ -463,10 +546,13 @@ pub fn merge_change_streams(
     Err(c) => return Err(c)
     Ok(_) => ()
   }
-  let merged = match order_preserving_union(local_stream, remote_stream) {
+  let raw_merged = match order_preserving_union(local_stream, remote_stream) {
     Err(c) => return Err(c)
-    Ok(items) => ReadOnlyArray::from_array(items)
+    Ok(items) => items
   }
+  let merged = collapse_competing_exception_invalidations(
+    local_stream, remote_stream, raw_merged, owner_policy,
+  )
   match validate_change_stream(merged, owner_policy~) {
     Err(c) => Err(c)
     Ok(_) => Ok(merged)

@@ -150,6 +150,59 @@ mission-control-tools factory close add-widget \
 
 Use `--abandoned "<reason>"` instead of `--merged` when a change is dropped.
 
+### Record and replay finding exceptions
+
+When an open blocker finding needs a temporary, scope-bound waiver, record an
+independently approved exception bound to a check name and input digest:
+
+```shell
+# Record an independently approved exception (author must differ from authorized-by)
+mission-control-tools factory record-exception add-widget \
+  --exception-id ex-1 \
+  --finding-id F1 \
+  --scope "pkgs/okf/reviews" \
+  --rationale "Deferred to follow-up wave" \
+  --evidence "issue#184#comment-1" \
+  --authorized-by damian \
+  --author ada \
+  --check test:wasm \
+  --recorded-at 1000 \
+  --expires-at 5000
+
+# Replay deterministically before expiry (Active waives F1 -> Ready)
+mission-control-tools factory brief add-widget --now 4000 --json
+
+# Replay at or after expiry (Expired preserves history -> Blocked)
+mission-control-tools factory brief add-widget --now 5000 --json
+mission-control-tools factory summary add-widget --now 5000
+
+# Permanently invalidate an exception (reverting inputs will never reactivate it)
+mission-control-tools factory invalidate-exception add-widget \
+  --exception-id ex-1 \
+  --reason revoked \
+  --by damian \
+  --note "Superseded by fix" \
+  --at 4500
+```
+
+- `--author`, `--evidence`, and `--check` are required; omitting any of them
+  exits with code `2`.
+- `--input-digest` defaults to the live Git repository digest when omitted.
+- Both live commands and synced stream replay reject self-approval
+  (`--authorized-by` equal to `--author`) and invalid expiry
+  (`--expires-at <= --recorded-at`).
+- `brief` and `summary` accept `--now <epoch-ms>` for deterministic replay. When
+  `--now` is omitted, they use the host UTC wall clock and print
+  `evaluated_at_ms` (`Evaluated at: <ms> ms`) explicitly in both text and
+  `--json` output.
+- If inputs move to a new digest or the bound check is missing from current
+  inputs, replay marks the exception `InvalidatedByScopeChange` or
+  `UnknownInputs` and blocks landing while preserving the historical record.
+- Valid values for `--reason` on `invalidate-exception` are `expired`,
+  `scope-changed` (requires `--new-digest`), and `revoked` (requires `--by` and
+  `--note`). Once invalidated explicitly, reverting inputs never reactivates the
+  exception.
+
 ## Storage modes
 
 Choose how the ledger stores its per-change `SingleLog` JSONL streams
@@ -174,7 +227,8 @@ In `branch` mode, `mission-control-tools`:
 
 ## Owner allowlist
 
-Owner actions (`authorize-review` and `resolve-situation --waived-by`) can be
+Owner actions (`authorize-review`, `resolve-situation --waived-by`,
+`record-exception`, and `invalidate-exception --reason revoked`) can be
 restricted with an optional JSON allowlist at `.config/factory-owners.json` in
 the repository root:
 

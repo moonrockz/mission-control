@@ -269,8 +269,9 @@ any working branch `HEAD` or running repository product hooks. `--storage local`
 and `--storage in-tree` (default `.factory`) support offline/fork and tracked-directory layouts.
 
 Subcommands: `open`, `close`, `record-review`, `authorize-review`, `close-finding`, `record-evidence`,
-`open-situation`, `record-attempt`, `escalate-situation`, `resolve-situation`, `can-attempt`, `brief`,
-`summary`, `health`, and `sync`. Run `mission-control-tools factory help` for full usage, or read the
+`open-situation`, `record-attempt`, `escalate-situation`, `resolve-situation`, `record-exception`,
+`invalidate-exception`, `can-attempt`, `brief`, `summary`, `health`, and `sync`. Run
+`mission-control-tools factory help` for full usage, or read the
 [Factory situation ledger guide](../../docs/guides/factory-ledger.md) for a complete walkthrough.
 
 ```shell
@@ -292,7 +293,8 @@ Common storage options accepted by all `factory` subcommands except `converge`:
 - `--store-path <path>` — Store directory override in `local` or `in-tree` mode.
 - `--json` — Machine-readable JSON output on read commands and `sync`.
 
-To restrict owner authorizations (`authorize-review` and `resolve-situation --waived-by`), add
+To restrict owner authorizations (`authorize-review`, `resolve-situation --waived-by`,
+`record-exception`, and `invalidate-exception --reason revoked`), add
 `.config/factory-owners.json` with `{"owners": ["alice", "bob"]}` to the repository root.
 
 ### `factory converge`

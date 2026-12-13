@@ -284,6 +284,90 @@ test "malformed identifiers and conflicting flags fail before storage I/O with e
 }
 
 ///|
+test "factory CLI parses record-exception, invalidate-exception, and --now and rejects missing author/evidence/check" {
+  guard parse([
+      "factory", "record-exception", "add-widget", "--exception-id", "ex-1", "--finding-id",
+      "F1", "--scope", "pkgs/okf/reviews", "--rationale", "deferred to wave 7", "--evidence",
+      "issue#184#c1", "--authorized-by", "damian", "--author", "ada", "--check",
+      "test:wasm", "--input-digest", "d1", "--recorded-at", "1000", "--expires-at",
+      "5000",
+    ])
+    is Factory(rec_cmd) &&
+    rec_cmd.action()
+    is RecordException(
+      exception_id~,
+      finding_id~,
+      authorized_by~,
+      author_actor~,
+      check_name~,
+      recorded_at_ms=Some(1000L),
+      expires_at_ms=Some(5000L),
+      ..
+    ) else {
+    fail("expected RecordException parse")
+  }
+  assert_eq(exception_id.as_string(), "ex-1")
+  assert_eq(finding_id.as_string(), "F1")
+  assert_eq(authorized_by.as_string(), "damian")
+  assert_eq(author_actor.as_string(), "ada")
+  assert_eq(check_name.as_string(), "test:wasm")
+
+  guard parse([
+      "factory", "invalidate-exception", "add-widget", "--exception-id", "ex-1",
+      "--reason", "revoked", "--by", "damian", "--note", "fix landed", "--at", "4500",
+    ])
+    is Factory(inv_cmd) &&
+    inv_cmd.action()
+    is InvalidateException(
+      reason=Revoked(..),
+      invalidated_at_ms=Some(4500L),
+      ..
+    ) else {
+    fail("expected InvalidateException parse")
+  }
+
+  guard parse(["factory", "brief", "add-widget", "--now", "5000", "--json"])
+    is Factory(brief_cmd) &&
+    brief_cmd.action() is Brief(now_ms=Some(5000L), format=JsonReport, ..) else {
+    fail("expected Brief with --now")
+  }
+
+  guard parse(["factory", "summary", "add-widget", "--now", "5000"])
+    is Factory(sum_cmd) &&
+    sum_cmd.action() is Summary(now_ms=Some(5000L), format=Text, ..) else {
+    fail("expected Summary with --now")
+  }
+
+  // Missing required --author, --evidence, or --check fails with exit code 2
+  let missing_cases : Array[Array[String]] = [
+    [
+      "factory", "record-exception", "add-widget", "--exception-id", "ex-1", "--finding-id",
+      "F1", "--scope", "s", "--rationale", "r", "--evidence", "e", "--authorized-by",
+      "damian", "--check", "test:wasm",
+    ],
+    [
+      "factory", "record-exception", "add-widget", "--exception-id", "ex-1", "--finding-id",
+      "F1", "--scope", "s", "--rationale", "r", "--authorized-by", "damian", "--author",
+      "ada", "--check", "test:wasm",
+    ],
+    [
+      "factory", "record-exception", "add-widget", "--exception-id", "ex-1", "--finding-id",
+      "F1", "--scope", "s", "--rationale", "r", "--evidence", "e", "--authorized-by",
+      "damian", "--author", "ada",
+    ],
+    [
+      "factory", "invalidate-exception", "add-widget", "--exception-id", "ex-1",
+      "--reason", "scope-changed",
+    ],
+    ["factory", "brief", "add-widget", "--now", "not-a-timestamp"],
+  ]
+  for args in missing_cases {
+    let err = usage_error(args)
+    assert_true(!err.is_empty())
+  }
+}
+
+///|
 test "Git local env filter strips hook vars case-sensitively on POSIX and case-insensitively on Windows" {
   let local_names = match
     parse_git_local_env_vars(0, "GIT_DIR\nGIT_INDEX_FILE\nGIT_WORK_TREE\n") {

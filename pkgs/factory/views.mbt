@@ -32,9 +32,11 @@ pub struct ResumeBrief {
   priv state_label : String
   priv change_id : ChangeId?
   priv base_branch : BranchName?
+  priv evaluated_at_ms : Int64
   priv reviews : ReadOnlyArray[RecordedReview]
   priv open_findings : ReadOnlyArray[TrackedFinding]
   priv active_situations : ReadOnlyArray[TrackedSituation]
+  priv exceptions : ReadOnlyArray[EvaluatedException]
   priv checks : ReadOnlyArray[BriefCheckStatus]
   priv owner_attestations : ReadOnlyArray[String]
   priv readiness : LandingReadiness
@@ -50,6 +52,21 @@ pub fn ResumeBrief::state_label(self : ResumeBrief) -> String {
 /// Return the change identifier when opened.
 pub fn ResumeBrief::change_id(self : ResumeBrief) -> ChangeId? {
   self.change_id
+}
+
+///|
+/// Return the epoch millisecond timestamp used to evaluate this brief.
+pub fn ResumeBrief::evaluated_at_ms(self : ResumeBrief) -> Int64 {
+  self.evaluated_at_ms
+}
+
+///|
+/// Return all tracked finding exceptions (active and historical) evaluated at
+/// `evaluated_at_ms`.
+pub fn ResumeBrief::exceptions(
+  self : ResumeBrief,
+) -> ReadOnlyArray[EvaluatedException] {
+  self.exceptions
 }
 
 ///|
@@ -152,6 +169,59 @@ fn freshness_label(f : CheckFreshness) -> String {
 }
 
 ///|
+fn exception_status_label(status : ExceptionStatus) -> String {
+  match status {
+    Active => "ACTIVE"
+    Expired(expired_at_ms~) => "EXPIRED(at=\{expired_at_ms})"
+    InvalidatedByScopeChange(recorded_digest~, current_digest~) =>
+      "INVALIDATED_SCOPE_CHANGED(recorded=" +
+      recorded_digest.as_string() +
+      ", current=" +
+      current_digest.as_string() +
+      ")"
+    UnknownInputs(check_name~) =>
+      "UNKNOWN_INPUTS(" + check_name.as_string() + ")"
+    Revoked(by~, note~) =>
+      "REVOKED(by=" + by.as_string() + ": " + note.as_string() + ")"
+  }
+}
+
+///|
+fn encode_exception_status(status : ExceptionStatus) -> @json.Json {
+  match status {
+    Active => @json.Json::string("Active")
+    Expired(expired_at_ms~) =>
+      json_tagged(
+        "Expired",
+        json_obj([
+          ("expired_at_ms", @json.Json::number(expired_at_ms.to_double())),
+        ]),
+      )
+    InvalidatedByScopeChange(recorded_digest~, current_digest~) =>
+      json_tagged(
+        "InvalidatedByScopeChange",
+        json_obj([
+          ("recorded_digest", @json.Json::string(recorded_digest.as_string())),
+          ("current_digest", @json.Json::string(current_digest.as_string())),
+        ]),
+      )
+    UnknownInputs(check_name~) =>
+      json_tagged(
+        "UnknownInputs",
+        json_obj([("check_name", @json.Json::string(check_name.as_string()))]),
+      )
+    Revoked(by~, note~) =>
+      json_tagged(
+        "Revoked",
+        json_obj([
+          ("by", @json.Json::string(by.as_string())),
+          ("note", @json.Json::string(note.as_string())),
+        ]),
+      )
+  }
+}
+
+///|
 fn block_reason_label(r : LandingBlockReason) -> String {
   match r {
     ChangeNotOpen => "change not open"
@@ -169,15 +239,39 @@ fn block_reason_label(r : LandingBlockReason) -> String {
       "escalated situation " + situation_id.as_string()
     RequiredCheckNotFresh(check_name~, status~) =>
       "check " + check_name.as_string() + " is " + freshness_label(status)
+    ExpiredException(exception_id~, finding_id~, expired_at_ms~) =>
+      "expired exception " +
+      exception_id.as_string() +
+      " for " +
+      finding_id.as_string() +
+      " (expired_at_ms=" +
+      expired_at_ms.to_string() +
+      ")"
+    InvalidatedException(exception_id~, finding_id~, status~) =>
+      "invalidated exception " +
+      exception_id.as_string() +
+      " for " +
+      finding_id.as_string() +
+      " (" +
+      exception_status_label(status) +
+      ")"
+    ExceptionInputsUnknown(exception_id~, finding_id~, check_name~) =>
+      "exception " +
+      exception_id.as_string() +
+      " for " +
+      finding_id.as_string() +
+      " has unknown inputs for " +
+      check_name.as_string()
   }
 }
 
 ///|
-/// Project a `ResumeBrief` from a folded `ChangeState`.
+/// Project a `ResumeBrief` from a folded `ChangeState` at `now_ms`.
 pub fn project_resume_brief(
   state : ChangeState,
   current_inputs : CurrentInputs,
   extra_required_checks~ : RequiredCheckSet = RequiredCheckSet::empty(),
+  now_ms~ : Int64 = 0L,
 ) -> ResumeBrief {
   let (label, active) = match state {
     Unopened =>
@@ -185,9 +279,11 @@ pub fn project_resume_brief(
         state_label: "Unopened",
         change_id: None,
         base_branch: None,
+        evaluated_at_ms: now_ms,
         reviews: [],
         open_findings: [],
         active_situations: [],
+        exceptions: [],
         checks: [],
         owner_attestations: [],
         readiness: Blocked(reasons=[ChangeNotOpen]),
@@ -202,6 +298,7 @@ pub fn project_resume_brief(
       open_findings.push(f)
     }
   }
+  let evaluated_exceptions = evaluate_exceptions(state, current_inputs, now_ms~)
   let active_situations : Array[TrackedSituation] = []
   let attestations : Array[String] = []
   for auth in active.authorizations() {
@@ -231,6 +328,23 @@ pub fn project_resume_brief(
       Resolved(_) => ()
     }
   }
+  for ev_ex in evaluated_exceptions {
+    let ex = ev_ex.exception()
+    attestations.push(
+      "finding-exception(" +
+      ex.exception_id().as_string() +
+      "/" +
+      ex.finding_id().as_string() +
+      ") by " +
+      ex.authorized_by().as_string() +
+      " [author=" +
+      ex.author_actor().as_string() +
+      ", " +
+      exception_status_label(ev_ex.status()) +
+      "]: " +
+      ex.rationale().as_string(),
+    )
+  }
   let req_arr : Array[CheckName] = []
   for c in active.required_checks().checks() {
     req_arr.push(c)
@@ -256,12 +370,19 @@ pub fn project_resume_brief(
     state_label: label,
     change_id: Some(active.change_id()),
     base_branch: Some(active.base_branch()),
+    evaluated_at_ms: now_ms,
     reviews: active.reviews(),
     open_findings: ReadOnlyArray::from_array(open_findings),
     active_situations: ReadOnlyArray::from_array(active_situations),
+    exceptions: evaluated_exceptions,
     checks: ReadOnlyArray::from_array(check_rows),
     owner_attestations: ReadOnlyArray::from_array(attestations),
-    readiness: evaluate_readiness(state, current_inputs, extra_required_checks~),
+    readiness: evaluate_readiness(
+      state,
+      current_inputs,
+      extra_required_checks~,
+      now_ms~,
+    ),
   }
 }
 
@@ -281,6 +402,7 @@ pub fn ResumeBrief::to_text(self : ResumeBrief) -> String {
     _ => "Change: <unopened>"
   }
   lines.push(header)
+  lines.push("Evaluated at: " + self.evaluated_at_ms.to_string() + " ms")
   if self.reviews.length() == 0 {
     lines.push("Reviews: none")
   } else {
@@ -358,6 +480,37 @@ pub fn ResumeBrief::to_text(self : ResumeBrief) -> String {
       ": " +
       freshness_label(c.freshness),
     )
+  }
+  if self.exceptions.length() > 0 {
+    lines.push("Exceptions: " + self.exceptions.length().to_string())
+    for ev_ex in self.exceptions {
+      let ex = ev_ex.exception()
+      let exp_part = match ex.expires_at_ms() {
+        Some(ts) => ", expires=" + ts.to_string()
+        None => ""
+      }
+      lines.push(
+        "  - " +
+        ex.exception_id().as_string() +
+        " [finding=" +
+        ex.finding_id().as_string() +
+        ", " +
+        exception_status_label(ev_ex.status()) +
+        ", check=" +
+        ex.check_name().as_string() +
+        "@" +
+        ex.input_digest().as_string() +
+        exp_part +
+        "] by " +
+        ex.authorized_by().as_string() +
+        " (author=" +
+        ex.author_actor().as_string() +
+        ", evidence=" +
+        ex.evidence_ref().as_string() +
+        "): " +
+        ex.rationale().as_string(),
+      )
+    }
   }
   if self.owner_attestations.length() > 0 {
     lines.push("Owner attestations (trusted-writer):")
@@ -457,6 +610,26 @@ pub fn ResumeBrief::to_json(self : ResumeBrief) -> @json.Json {
       ])
     })
     .collect()
+  let exceptions_json = self.exceptions
+    .iter()
+    .map(ev_ex => {
+      let ex = ev_ex.exception()
+      json_obj([
+        ("exception_id", @json.Json::string(ex.exception_id().as_string())),
+        ("finding_id", @json.Json::string(ex.finding_id().as_string())),
+        ("scope", @json.Json::string(ex.scope().as_string())),
+        ("rationale", @json.Json::string(ex.rationale().as_string())),
+        ("evidence_ref", @json.Json::string(ex.evidence_ref().as_string())),
+        ("authorized_by", @json.Json::string(ex.authorized_by().as_string())),
+        ("author_actor", @json.Json::string(ex.author_actor().as_string())),
+        ("check_name", @json.Json::string(ex.check_name().as_string())),
+        ("input_digest", @json.Json::string(ex.input_digest().as_string())),
+        ("recorded_at_ms", @json.Json::number(ex.recorded_at_ms().to_double())),
+        ("expires_at_ms", json_opt_int64(ex.expires_at_ms())),
+        ("status", encode_exception_status(ev_ex.status())),
+      ])
+    })
+    .collect()
   let checks_json = self.checks
     .iter()
     .map(c => {
@@ -488,9 +661,11 @@ pub fn ResumeBrief::to_json(self : ResumeBrief) -> @json.Json {
     ("state", @json.Json::string(self.state_label)),
     ("change_id", json_opt_string(self.change_id.map(c => c.as_string()))),
     ("base_branch", json_opt_string(self.base_branch.map(b => b.as_string()))),
+    ("evaluated_at_ms", @json.Json::number(self.evaluated_at_ms.to_double())),
     ("reviews", @json.Json::array(reviews_json)),
     ("open_findings", @json.Json::array(findings_json)),
     ("active_situations", @json.Json::array(situations_json)),
+    ("exceptions", @json.Json::array(exceptions_json)),
     ("checks", @json.Json::array(checks_json)),
     ("owner_attestations", @json.Json::array(attestations_json)),
     ("readiness", readiness_json),
@@ -511,16 +686,18 @@ pub fn PrSummary::to_markdown(self : PrSummary) -> String {
 }
 
 ///|
-/// Project a `PrSummary` from a folded `ChangeState`.
+/// Project a `PrSummary` from a folded `ChangeState` at `now_ms`.
 pub fn project_pr_summary(
   state : ChangeState,
   current_inputs : CurrentInputs,
   extra_required_checks~ : RequiredCheckSet = RequiredCheckSet::empty(),
+  now_ms~ : Int64 = 0L,
 ) -> PrSummary {
   let brief = project_resume_brief(
     state,
     current_inputs,
     extra_required_checks~,
+    now_ms~,
   )
   let lines : Array[String] = []
   let title = match brief.change_id {
@@ -529,6 +706,9 @@ pub fn project_pr_summary(
   }
   lines.push(title)
   lines.push("")
+  lines.push(
+    "- **Evaluated at:** `" + brief.evaluated_at_ms.to_string() + "` ms",
+  )
   let gate_line = match brief.readiness {
     Ready => "- **Landing readiness:** Ready"
     Blocked(reasons~) => {
@@ -618,6 +798,42 @@ pub fn project_pr_summary(
     }
     Unopened => ()
   }
+  if brief.exceptions.length() > 0 {
+    lines.push(
+      "- **Finding exceptions:** " + brief.exceptions.length().to_string(),
+    )
+    for ev_ex in brief.exceptions {
+      let ex = ev_ex.exception()
+      let exp_txt = match ex.expires_at_ms() {
+        Some(ts) => ", expires `" + ts.to_string() + "`"
+        None => ""
+      }
+      lines.push(
+        "  - `" +
+        ex.exception_id().as_string() +
+        "` for `" +
+        ex.finding_id().as_string() +
+        "` [" +
+        exception_status_label(ev_ex.status()) +
+        "]: scope `" +
+        ex.scope().as_string() +
+        "`, check `" +
+        ex.check_name().as_string() +
+        "@" +
+        ex.input_digest().as_string() +
+        "`" +
+        exp_txt +
+        ", approved by `" +
+        ex.authorized_by().as_string() +
+        "` (author `" +
+        ex.author_actor().as_string() +
+        "`, evidence `" +
+        ex.evidence_ref().as_string() +
+        "`): " +
+        ex.rationale().as_string(),
+      )
+    }
+  }
   if brief.owner_attestations.length() > 0 {
     lines.push("- **Owner attestations (trusted-writer, non-cryptographic):**")
     for a in brief.owner_attestations {
@@ -663,6 +879,8 @@ pub struct FactoryHealth {
   priv non_converging_loop_escalations : Int32
   priv review_authorizations : Int32
   priv owner_waivers : Int32
+  priv exceptions_recorded : Int32
+  priv exceptions_invalidated : Int32
   priv recorded_events : Int32
 }
 
@@ -690,6 +908,8 @@ pub fn FactoryHealth::empty() -> FactoryHealth {
     non_converging_loop_escalations: 0,
     review_authorizations: 0,
     owner_waivers: 0,
+    exceptions_recorded: 0,
+    exceptions_invalidated: 0,
     recorded_events: 0,
   }
 }
@@ -819,6 +1039,18 @@ pub fn FactoryHealth::owner_waivers(self : FactoryHealth) -> Int32 {
 }
 
 ///|
+/// Return the count of recorded finding exceptions across folded streams.
+pub fn FactoryHealth::exceptions_recorded(self : FactoryHealth) -> Int32 {
+  self.exceptions_recorded
+}
+
+///|
+/// Return the count of explicitly invalidated finding exceptions across folded streams.
+pub fn FactoryHealth::exceptions_invalidated(self : FactoryHealth) -> Int32 {
+  self.exceptions_invalidated
+}
+
+///|
 /// Return the total count of persisted events folded into this health summary.
 pub fn FactoryHealth::recorded_events(self : FactoryHealth) -> Int32 {
   self.recorded_events
@@ -930,6 +1162,10 @@ fn evolve_factory_health(
     SituationResolved(resolution=WaivedByOwner(..), ..) =>
       { ..base, owner_waivers: base.owner_waivers + 1, }
     SituationResolved(..) => base
+    ExceptionRecorded(..) =>
+      { ..base, exceptions_recorded: base.exceptions_recorded + 1, }
+    ExceptionInvalidated(..) =>
+      { ..base, exceptions_invalidated: base.exceptions_invalidated + 1, }
   }
 }
 
@@ -1016,6 +1252,14 @@ pub fn FactoryHealth::to_json(self : FactoryHealth) -> @json.Json {
       @json.Json::number(self.review_authorizations.to_double()),
     ),
     ("owner_waivers", @json.Json::number(self.owner_waivers.to_double())),
+    (
+      "exceptions_recorded",
+      @json.Json::number(self.exceptions_recorded.to_double()),
+    ),
+    (
+      "exceptions_invalidated",
+      @json.Json::number(self.exceptions_invalidated.to_double()),
+    ),
     ("recorded_events", @json.Json::number(self.recorded_events.to_double())),
   ])
 }
