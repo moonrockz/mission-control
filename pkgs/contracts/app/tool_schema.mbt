@@ -15,6 +15,7 @@ pub let default_tool_max_depth : Int32 = 32
 pub(all) enum ParamStringFormat {
   Plain
   NonEmpty
+  TrimmedSingleLine
   ProjectUrn
   WorkspaceUrn
   SourceUrn
@@ -366,6 +367,14 @@ fn check_string_format(text : String, format : ParamStringFormat) -> String? {
       } else {
         None
       }
+    TrimmedSingleLine =>
+      if is_valid_policy_key_text(text) {
+        None
+      } else {
+        Some(
+          "Expected a non-empty single-line string without leading/trailing whitespace or control characters.",
+        )
+      }
     ProjectUrn =>
       match (Some(ProjectId(text)) catch { _ => None }) {
         Some(_) => None
@@ -715,6 +724,10 @@ fn string_format_pattern(format : ParamStringFormat) -> String? {
   match format {
     Plain => None
     NonEmpty => Some("\\S")
+    TrimmedSingleLine =>
+      Some(
+        "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$",
+      )
     ProjectUrn => Some("^urn:mc:proj:[a-z0-9][a-z0-9-]*$")
     WorkspaceUrn => Some("^urn:mc:ws:[a-z0-9][a-z0-9-]*$")
     SourceUrn => Some("^urn:mc:src:[a-z0-9][a-z0-9-]*$")
@@ -763,7 +776,7 @@ fn emit_param_json_schema(
         if string_format_pattern(format) is Some(pat) {
           obj["pattern"] = Json::string(pat)
         }
-        if format is NonEmpty {
+        if format is (NonEmpty | TrimmedSingleLine) {
           obj["minLength"] = Json::number(1.0)
         }
       }

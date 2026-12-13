@@ -413,6 +413,15 @@ pub let read_rule_plan : @proton_contract.Command[
 ] = @proton_contract.command("read_rule_plan")
 
 ///|
+/// Reads the declarative YAML or Rego source definition of one rule or gate
+/// from a workspace policy file or the built-in `mc.gates` policy. It writes
+/// nothing.
+pub let read_rule_definition : @proton_contract.Command[
+  ReadRuleDefinition,
+  WireRuleDefinitionReply,
+] = @proton_contract.command("read_rule_definition")
+
+///|
 /// Lists the problems of one peer workspace from each check: the rule findings
 /// of each document, the rule plan problems, the configuration and source
 /// problems, the Prose Term Audit findings, and the workflow problems. The
@@ -644,6 +653,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   read_resource_view.name(),
   read_scorecard.name(),
   read_rule_plan.name(),
+  read_rule_definition.name(),
   list_workspace_problems.name(),
   add_comment.name(),
   set_thread_state.name(),

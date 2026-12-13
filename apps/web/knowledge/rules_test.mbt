@@ -256,6 +256,7 @@ fn example_rule_plans() -> (
     counted: ClassifierProblems,
     selector_text: None,
     check_text: "Check in the code of merge",
+    definition_kind: None,
     steps: [
       {
         layer: PolicyRoot,
@@ -296,6 +297,7 @@ fn example_rule_plans() -> (
     counted: TrustedBy(PolicyRoot),
     selector_text: None,
     check_text: "Check in the code of advisory",
+    definition_kind: None,
     steps: [
       {
         layer: PolicyRoot,
@@ -327,6 +329,7 @@ fn example_rule_plans() -> (
     counted: TrustedBy(PolicyRoot),
     selector_text: None,
     check_text: "Check in the code of advisory",
+    definition_kind: None,
     steps: [
       {
         layer: PolicyRoot,
@@ -358,6 +361,7 @@ fn example_rule_plans() -> (
     counted: TrustedBy(PolicyRoot),
     selector_text: None,
     check_text: "Check in the code of the profile openspec",
+    definition_kind: None,
     steps: [{ layer: PolicyRoot, changes: [], }],
     finding_count: 120,
     findings: ReadOnlyArray::from_array(many_findings[:]),
@@ -380,6 +384,7 @@ fn example_rule_plans() -> (
       "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
     ),
     check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
+    definition_kind: Some(YamlRulePack),
     steps: [
       {
         layer: PolicyRoot,
@@ -444,6 +449,7 @@ fn example_rule_plans() -> (
     counted: TrustedBy(PolicyRoot),
     selector_text: None,
     check_text: "frontmatter: { required: [owner] }",
+    definition_kind: Some(YamlRulePack),
     steps: [
       {
         layer: PolicyRoot,
@@ -505,6 +511,7 @@ fn example_rule_plans() -> (
     counted: TrustedBy(PolicyRoot),
     selector_text: None,
     check_text: "Check in the code of the profile openspec",
+    definition_kind: None,
     steps: [
       { layer: PolicyRoot, changes: [], },
       {
@@ -537,6 +544,7 @@ fn example_rule_plans() -> (
     counted: TrustedBy(BundleLayer(label="design")),
     selector_text: None,
     check_text: "pattern: MUST",
+    definition_kind: Some(YamlRulePack),
     steps: [
       { layer: PolicyRoot, changes: [], },
       {
@@ -569,6 +577,7 @@ fn example_rule_plans() -> (
     counted: TrustedBy(BundleLayer(label="design")),
     selector_text: None,
     check_text: "pattern: TODO",
+    definition_kind: Some(YamlRulePack),
     steps: [
       { layer: PolicyRoot, changes: [], },
       {
@@ -1265,4 +1274,85 @@ test "Rules view enables Enlist agent only for editable workspace rule packs and
     ),
   )
   assert_false(bundle_pack_html.contains("data-enlist-rule-disabled="))
+}
+
+///|
+test "Rules view renders Definition tab with code viewer for declarative rules and gates, and omits it for built-in rules" {
+  let (base_model, ws_id) = open_rules_live_model()
+  let (root_plan, _, _, _, _) = example_rule_plans()
+  let ws = @state.MockupWorkspace::seed()
+  let m_ready = @state.step(
+      base_model,
+      RulePlanRead(ws_id, PolicyRoot, 1, Plan(root_plan)),
+    ).0
+
+  // Default selected rule is a built-in merge rule -> Definition tab omitted, With definition chip shows 2.
+  let builtin_html = @knowledge.view(m_ready, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
+  assert_true(builtin_html.contains("With definition 2"))
+  assert_false(builtin_html.contains("id=\"mc-rules-tab-definition\""))
+
+  // Select a YAML pack rule (`decision-needs-owner`) -> Definition tab appears!
+  let sel = @state.SelectedRule(
+    policy=try! @state.PolicyKey("root:rules/decisions.yaml"),
+    name=try! @state.RuleName("decision-needs-owner"),
+  )
+  let m_pack_rule = @state.step(m_ready, RulesRuleSelected(sel)).0
+  let m_def_tab = @state.step(m_pack_rule, RulesTabChosen(DefinitionTab)).0
+  let def_target = try! @app.WireRuleDefinitionTarget::rule(
+    policy="root:rules/decisions.yaml",
+    name="decision-needs-owner",
+  )
+  let yaml_reply : @app.WireRuleDefinitionReply = Source(
+    kind=YamlRulePack,
+    language=Yaml,
+    source="  - name: decision-needs-owner\n    severity: warn\n    require: { fields: [owner] }",
+    path=Some("rules/decisions.yaml"),
+    span=Some(try! @app.WireLineSpan(start_line=3, end_line=5)),
+    digest=Some("fnv1a64:0123456789abcdef"),
+    note=None,
+  )
+  let m_def_ready = @state.step(
+      m_def_tab,
+      RuleDefinitionRead(ws_id, def_target, 1, yaml_reply),
+    ).0
+  let def_html = @knowledge.view(m_def_ready, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
+  assert_true(def_html.contains("id=\"mc-rules-tab-definition\""))
+  assert_true(def_html.contains("rules/decisions.yaml"))
+  assert_true(def_html.contains("lines 3–5"))
+  assert_true(def_html.contains("mc-code-viewer"))
+  assert_true(def_html.contains("YAML"))
+  assert_true(
+    def_html.contains("id=\"\{@state.rules_definition_copy_id(def_target)}\""),
+  )
+
+  // Gate policy (`root:mc.gates`) -> Gate | Definition tabs render Rego code viewer with sanitized copy ID!
+  let m_gates = @state.step(
+      m_ready,
+      RulesPolicyChosen(Policy(try! @state.PolicyKey("root:mc.gates"))),
+    ).0
+  let m_gate_def = @state.step(m_gates, RulesGateTabChosen(GateDefinitionTab)).0
+  let gate_target = try! @app.WireRuleDefinitionTarget::gate(
+    name="Error Findings",
+  )
+  let gate_reply : @app.WireRuleDefinitionReply = Source(
+    kind=BuiltInRego,
+    language=Rego,
+    source="default error_findings_ok := false\nerror_findings_ok if { input.error_findings == 0 }",
+    path=None,
+    span=Some(try! @app.WireLineSpan(start_line=12, end_line=15)),
+    digest=Some("fnv1a64:fedcba9876543210"),
+    note=Some("Built-in mc.gates Rego policy"),
+  )
+  let m_gate_ready = @state.step(
+      m_gate_def,
+      RuleDefinitionRead(ws_id, gate_target, 1, gate_reply),
+    ).0
+  let gate_html = @knowledge.view(m_gate_ready, ws, @cmd.Emit(_ => @cmd.none)).canvas.render_to_string()
+  assert_true(gate_html.contains("id=\"mc-rules-gate-tab-definition\""))
+  assert_true(gate_html.contains("mc.gates"))
+  assert_true(gate_html.contains("lines 12–15"))
+  assert_true(gate_html.contains("Rego"))
+  let gate_copy_id = @state.rules_definition_copy_id(gate_target)
+  assert_false(gate_copy_id.contains(" "))
+  assert_true(gate_html.contains("id=\"\{gate_copy_id}\""))
 }

@@ -1075,6 +1075,36 @@ pub impl @json.FromJson for WireRuleFinding with fn from_json(json, path) {
 }
 
 ///|
+/// Kind of declarative source backing a rule or gate definition.
+#derive(Eq, Compare, Hash, Debug)
+pub(all) enum WireRuleDefinitionKind {
+  YamlRulePack
+  RegoPolicy
+  BuiltInRego
+}
+
+///|
+pub impl ToJson for WireRuleDefinitionKind with fn to_json(self) {
+  match self {
+    YamlRulePack => Json::string("YamlRulePack")
+    RegoPolicy => Json::string("RegoPolicy")
+    BuiltInRego => Json::string("BuiltInRego")
+  }
+}
+
+///|
+pub impl @json.FromJson for WireRuleDefinitionKind with fn from_json(json, path) {
+  match json {
+    String("YamlRulePack") => YamlRulePack
+    String("RegoPolicy") => RegoPolicy
+    String("BuiltInRego") => BuiltInRego
+    String(other) =>
+      raise path.error("unknown WireRuleDefinitionKind variant \"\{other}\"")
+    _ => raise path.error("expected a string for WireRuleDefinitionKind")
+  }
+}
+
+///|
 /// One planned rule in a workspace rule plan reply, with its layer steps and
 /// live findings.
 #derive(Eq, Debug)
@@ -1094,6 +1124,7 @@ pub(all) struct WirePlannedRule {
   counted : WireCountedFacts
   selector_text : String?
   check_text : String
+  definition_kind : WireRuleDefinitionKind?
   steps : ReadOnlyArray[WireLayerStep]
   finding_count : Int32
   findings : ReadOnlyArray[WireRuleFinding]
@@ -1132,6 +1163,9 @@ pub impl ToJson for WirePlannedRule with fn to_json(self) {
   if self.selector_text is Some(sel) {
     obj["selector_text"] = Json::string(sel)
   }
+  if self.definition_kind is Some(kind) {
+    obj["definition_kind"] = kind.to_json()
+  }
   Json::object(obj)
 }
 
@@ -1168,6 +1202,7 @@ pub impl @json.FromJson for WirePlannedRule with fn from_json(json, path) {
     counted: required_field(json, path, "counted"),
     selector_text: optional_field(json, path, "selector_text"),
     check_text: required_field(json, path, "check_text"),
+    definition_kind: optional_field(json, path, "definition_kind"),
     steps: ReadOnlyArray::from_array(steps),
     finding_count,
     findings: ReadOnlyArray::from_array(findings),
@@ -2058,6 +2093,457 @@ pub extend WorkspaceRulePlan with ToJson::{to_json}
 pub extend WorkspaceRulePlan with @json.FromJson::{from_json}
 
 ///|
+/// Raised when constructing a `WirePolicyKey` or `WireRuleTargetName` with
+/// blank text or control characters.
+#derive(Eq, Debug)
+pub(all) suberror RuleTargetError {
+  BlankPolicyKey(String)
+  WhitespaceAroundPolicyKey(String)
+  ControlCharInPolicyKey(String)
+  BlankTargetName(String)
+  WhitespaceAroundTargetName(String)
+  ControlCharInTargetName(String)
+}
+
+///|
+fn has_control_char(text : String) -> Bool {
+  for i in 0..<text.length() {
+    let cu = text.code_unit_at(i)
+    if cu < 0x20 || cu == 0x7F {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Validated non-blank workspace policy key from `read_rule_plan` (for example
+/// `root:pack:rules/decisions.yaml`).
+#derive(Eq, Compare, Hash, Debug)
+pub struct WirePolicyKey {
+  priv text : String
+}
+
+///|
+/// Constructs a validated `WirePolicyKey`, rejecting blank strings and ASCII
+/// control characters.
+pub fn WirePolicyKey::WirePolicyKey(
+  text : String,
+) -> WirePolicyKey raise RuleTargetError {
+  if text.trim().is_empty() {
+    raise BlankPolicyKey(text)
+  }
+  if has_control_char(text) {
+    raise ControlCharInPolicyKey(text)
+  }
+  if text.trim().to_owned() != text {
+    raise WhitespaceAroundPolicyKey(text)
+  }
+  { text, }
+}
+
+///|
+/// Returns the raw policy key text.
+pub fn WirePolicyKey::as_str(self : WirePolicyKey) -> String {
+  self.text
+}
+
+///|
+pub impl ToJson for WirePolicyKey with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WirePolicyKey with fn from_json(json, path) {
+  let raw : String = @json.from_json(json, path~)
+  WirePolicyKey(raw) catch {
+    BlankPolicyKey(_) | BlankTargetName(_) =>
+      raise path.error("policy key must not be blank")
+    WhitespaceAroundPolicyKey(_) | WhitespaceAroundTargetName(_) =>
+      raise path.error(
+        "policy key must not have leading or trailing whitespace",
+      )
+    ControlCharInPolicyKey(_) | ControlCharInTargetName(_) =>
+      raise path.error("policy key must not contain control characters")
+  }
+}
+
+///|
+/// Validated non-blank rule or gate name for `read_rule_definition`.
+#derive(Eq, Compare, Hash, Debug)
+pub struct WireRuleTargetName {
+  priv text : String
+}
+
+///|
+/// Constructs a validated `WireRuleTargetName`, rejecting blank strings,
+/// leading/trailing whitespace, and ASCII control characters.
+pub fn WireRuleTargetName::WireRuleTargetName(
+  text : String,
+) -> WireRuleTargetName raise RuleTargetError {
+  if text.trim().is_empty() {
+    raise BlankTargetName(text)
+  }
+  if has_control_char(text) {
+    raise ControlCharInTargetName(text)
+  }
+  if text.trim().to_owned() != text {
+    raise WhitespaceAroundTargetName(text)
+  }
+  { text, }
+}
+
+///|
+/// Returns the raw rule or gate name text.
+pub fn WireRuleTargetName::as_str(self : WireRuleTargetName) -> String {
+  self.text
+}
+
+///|
+pub impl ToJson for WireRuleTargetName with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WireRuleTargetName with fn from_json(json, path) {
+  let raw : String = @json.from_json(json, path~)
+  WireRuleTargetName(raw) catch {
+    BlankTargetName(_) | BlankPolicyKey(_) =>
+      raise path.error("target name must not be blank")
+    WhitespaceAroundTargetName(_) | WhitespaceAroundPolicyKey(_) =>
+      raise path.error(
+        "target name must not have leading or trailing whitespace",
+      )
+    ControlCharInTargetName(_) | ControlCharInPolicyKey(_) =>
+      raise path.error("target name must not contain control characters")
+  }
+}
+
+///|
+/// Target rule or gate whose declarative definition should be read.
+#derive(Eq, Compare, Hash, Debug)
+pub(all) enum WireRuleDefinitionTarget {
+  /// A rule identified by its workspace policy key (for example
+  /// `root:pack:rules/decisions.yaml` or `bundle:<source_id>:rego:policies/review.rego`)
+  /// and rule name.
+  Rule(policy~ : WirePolicyKey, name~ : WireRuleTargetName)
+  /// A gate in the built-in `mc.gates` policy, identified by display name
+  /// (such as `"Scorecard Floor"`) or Rego rule name (such as `"score_floor_ok"`).
+  Gate(name~ : WireRuleTargetName)
+}
+
+///|
+/// Constructs a validated `Rule` definition target.
+pub fn WireRuleDefinitionTarget::rule(
+  policy~ : String,
+  name~ : String,
+) -> WireRuleDefinitionTarget raise RuleTargetError {
+  Rule(policy=WirePolicyKey(policy), name=WireRuleTargetName(name))
+}
+
+///|
+/// Constructs a validated `Gate` definition target.
+pub fn WireRuleDefinitionTarget::gate(
+  name~ : String,
+) -> WireRuleDefinitionTarget raise RuleTargetError {
+  Gate(name=WireRuleTargetName(name))
+}
+
+///|
+pub impl ToJson for WireRuleDefinitionTarget with fn to_json(self) {
+  match self {
+    Rule(policy~, name~) =>
+      Json::object({
+        "Rule": Json::object({
+          "policy": policy.to_json(),
+          "name": name.to_json(),
+        }),
+      })
+    Gate(name~) =>
+      Json::object({ "Gate": Json::object({ "name": name.to_json() }) })
+  }
+}
+
+///|
+pub impl @json.FromJson for WireRuleDefinitionTarget with fn from_json(
+  json,
+  path,
+) {
+  guard json is Object(cases) else {
+    raise path.error(
+      "expected a single-key object for WireRuleDefinitionTarget",
+    )
+  }
+  let (name, payload, at) = single_case(cases, path, "WireRuleDefinitionTarget")
+  match name {
+    "Rule" =>
+      Rule(
+        policy=required_field(payload, at, "policy"),
+        name=required_field(payload, at, "name"),
+      )
+    "Gate" => Gate(name=required_field(payload, at, "name"))
+    _ => raise at.error("unknown WireRuleDefinitionTarget variant \"\{name}\"")
+  }
+}
+
+///|
+/// Request to `read_rule_definition`.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ReadRuleDefinition {
+  workspace : WorkspaceRef
+  target : WireRuleDefinitionTarget
+}
+
+///|
+/// Declarative source language returned by `read_rule_definition`.
+#derive(Eq, Compare, Hash, Debug)
+pub(all) enum WireDefinitionLanguage {
+  Yaml
+  Rego
+}
+
+///|
+pub impl ToJson for WireDefinitionLanguage with fn to_json(self) {
+  match self {
+    Yaml => Json::string("Yaml")
+    Rego => Json::string("Rego")
+  }
+}
+
+///|
+pub impl @json.FromJson for WireDefinitionLanguage with fn from_json(json, path) {
+  match json {
+    String("Yaml") => Yaml
+    String("Rego") => Rego
+    String(other) =>
+      raise path.error("unknown WireDefinitionLanguage variant \"\{other}\"")
+    _ => raise path.error("expected a string for WireDefinitionLanguage")
+  }
+}
+
+///|
+/// Raised when constructing a `WireLineSpan` with a non-positive start line or
+/// an end line before the start line.
+#derive(Eq, Debug)
+pub(all) suberror LineSpanError {
+  NonPositiveStart(Int32)
+  EndBeforeStart(start~ : Int32, end~ : Int32)
+}
+
+///|
+/// 1-based inclusive line span within a source file or built-in policy module.
+#derive(Eq, Debug)
+pub struct WireLineSpan {
+  priv start_line : Int32
+  priv end_line : Int32
+}
+
+///|
+/// Constructs a validated 1-based inclusive `WireLineSpan`.
+pub fn WireLineSpan::WireLineSpan(
+  start_line~ : Int32,
+  end_line~ : Int32,
+) -> WireLineSpan raise LineSpanError {
+  if start_line < 1 {
+    raise NonPositiveStart(start_line)
+  }
+  if end_line < start_line {
+    raise EndBeforeStart(start=start_line, end=end_line)
+  }
+  { start_line, end_line, }
+}
+
+///|
+/// Returns the 1-based inclusive starting line number.
+pub fn WireLineSpan::start_line(self : WireLineSpan) -> Int32 {
+  self.start_line
+}
+
+///|
+/// Returns the 1-based inclusive ending line number.
+pub fn WireLineSpan::end_line(self : WireLineSpan) -> Int32 {
+  self.end_line
+}
+
+///|
+pub impl ToJson for WireLineSpan with fn to_json(self) {
+  Json::object({
+    "start_line": @json.to_json(self.start_line),
+    "end_line": @json.to_json(self.end_line),
+  })
+}
+
+///|
+pub impl @json.FromJson for WireLineSpan with fn from_json(json, path) {
+  let start_line = required_positive_int32(json, path, "start_line")
+  let end_line = required_positive_int32(json, path, "end_line")
+  WireLineSpan(start_line~, end_line~) catch {
+    NonPositiveStart(n) =>
+      raise path.add_key("start_line").error("start_line \{n} must be >= 1")
+    EndBeforeStart(start~, end~) =>
+      raise path
+        .add_key("end_line")
+        .error("end_line \{end} must be >= start_line \{start}")
+  }
+}
+
+///|
+/// Reply from `read_rule_definition`.
+#derive(Eq, Debug)
+pub(all) enum WireRuleDefinitionReply {
+  /// Declarative YAML or Rego source extracted for the requested rule or gate.
+  Source(
+    kind~ : WireRuleDefinitionKind,
+    language~ : WireDefinitionLanguage,
+    source~ : String,
+    path~ : String?,
+    span~ : WireLineSpan?,
+    digest~ : String?,
+    note~ : String?,
+  )
+  /// The target rule is implemented in the built-in engine rather than a
+  /// declarative YAML or Rego source.
+  BuiltInEngine(policy~ : String, name~ : String, summary~ : String)
+  /// The target policy, rule, or gate was not found in the workspace.
+  NotFound(reason~ : String)
+  /// The backing policy file could not be read or parsed (for example, too
+  /// large, outside the workspace root, unreadable, or invalid syntax).
+  Unavailable(path~ : String?, reason~ : String)
+}
+
+///|
+pub impl ToJson for WireRuleDefinitionReply with fn to_json(self) {
+  match self {
+    Source(kind~, language~, source~, path~, span~, digest~, note~) => {
+      let obj : Map[String, Json] = Map([
+        ("kind", kind.to_json()),
+        ("language", language.to_json()),
+        ("source", Json::string(source)),
+      ])
+      if path is Some(p) {
+        obj["path"] = Json::string(p)
+      }
+      if span is Some(s) {
+        obj["span"] = s.to_json()
+      }
+      if digest is Some(d) {
+        obj["digest"] = Json::string(d)
+      }
+      if note is Some(n) {
+        obj["note"] = Json::string(n)
+      }
+      Json::object({ "Source": Json::object(obj) })
+    }
+    BuiltInEngine(policy~, name~, summary~) =>
+      Json::object({
+        "BuiltInEngine": Json::object({
+          "policy": Json::string(policy),
+          "name": Json::string(name),
+          "summary": Json::string(summary),
+        }),
+      })
+    NotFound(reason~) =>
+      Json::object({
+        "NotFound": Json::object({ "reason": Json::string(reason) }),
+      })
+    Unavailable(path~, reason~) => {
+      let obj : Map[String, Json] = Map([("reason", Json::string(reason))])
+      if path is Some(p) {
+        obj["path"] = Json::string(p)
+      }
+      Json::object({ "Unavailable": Json::object(obj) })
+    }
+  }
+}
+
+///|
+pub impl @json.FromJson for WireRuleDefinitionReply with fn from_json(
+  json,
+  path,
+) {
+  guard json is Object(cases) else {
+    raise path.error("expected a single-key object for WireRuleDefinitionReply")
+  }
+  let (name, payload, at) = single_case(cases, path, "WireRuleDefinitionReply")
+  match name {
+    "Source" => {
+      let kind : WireRuleDefinitionKind = required_field(payload, at, "kind")
+      let language : WireDefinitionLanguage = required_field(
+        payload, at, "language",
+      )
+      let expected_language : WireDefinitionLanguage = match kind {
+        YamlRulePack => Yaml
+        RegoPolicy | BuiltInRego => Rego
+      }
+      if language != expected_language {
+        raise at
+          .add_key("language")
+          .error("definition language does not match definition kind")
+      }
+      let source : String = required_field(payload, at, "source")
+      if source.is_empty() {
+        raise at.add_key("source").error("definition source must not be empty")
+      }
+      let file_path : String? = optional_field(payload, at, "path")
+      if file_path is Some(p) && p.trim().is_empty() {
+        raise at.add_key("path").error("definition path must not be blank")
+      }
+      let digest : String? = optional_field(payload, at, "digest")
+      if digest is Some(d) && d.trim().is_empty() {
+        raise at.add_key("digest").error("definition digest must not be blank")
+      }
+      let note : String? = optional_field(payload, at, "note")
+      if note is Some(n) && n.trim().is_empty() {
+        raise at.add_key("note").error("definition note must not be blank")
+      }
+      Source(
+        kind~,
+        language~,
+        source~,
+        path=file_path,
+        span=optional_field(payload, at, "span"),
+        digest~,
+        note~,
+      )
+    }
+    "BuiltInEngine" => {
+      let policy : String = required_field(payload, at, "policy")
+      if policy.trim().is_empty() {
+        raise at.add_key("policy").error("policy must not be blank")
+      }
+      let rule_name : String = required_field(payload, at, "name")
+      if rule_name.trim().is_empty() {
+        raise at.add_key("name").error("name must not be blank")
+      }
+      let summary : String = required_field(payload, at, "summary")
+      if summary.trim().is_empty() {
+        raise at.add_key("summary").error("summary must not be blank")
+      }
+      BuiltInEngine(policy~, name=rule_name, summary~)
+    }
+    "NotFound" => {
+      let reason : String = required_field(payload, at, "reason")
+      if reason.trim().is_empty() {
+        raise at.add_key("reason").error("reason must not be blank")
+      }
+      NotFound(reason~)
+    }
+    "Unavailable" => {
+      let file_path : String? = optional_field(payload, at, "path")
+      if file_path is Some(p) && p.trim().is_empty() {
+        raise at.add_key("path").error("path must not be blank")
+      }
+      let reason : String = required_field(payload, at, "reason")
+      if reason.trim().is_empty() {
+        raise at.add_key("reason").error("reason must not be blank")
+      }
+      Unavailable(path=file_path, reason~)
+    }
+    _ => raise at.error("unknown WireRuleDefinitionReply variant \"\{name}\"")
+  }
+}
+
+///|
 pub extend WireRulePlanReply with Eq::{not_equal, equal}
 
 ///|
@@ -2068,3 +2554,165 @@ pub extend WireRulePlanReply with ToJson::{to_json}
 
 ///|
 pub extend WireRulePlanReply with @json.FromJson::{from_json}
+
+///|
+pub extend WireRuleDefinitionKind with Eq::{not_equal, equal}
+
+///|
+pub extend WireRuleDefinitionKind with Compare::{
+  op_lt,
+  op_le,
+  op_ge,
+  compare,
+  op_gt,
+}
+
+///|
+pub extend WireRuleDefinitionKind with Hash::{hash, hash_combine}
+
+///|
+pub extend WireRuleDefinitionKind with @debug.Debug::{to_repr}
+
+///|
+pub extend WireRuleDefinitionKind with ToJson::{to_json}
+
+///|
+pub extend WireRuleDefinitionKind with @json.FromJson::{from_json}
+
+///|
+pub extend RuleTargetError with Eq::{not_equal, equal}
+
+///|
+pub extend RuleTargetError with @debug.Debug::{to_repr}
+
+///|
+pub extend WirePolicyKey with Eq::{not_equal, equal}
+
+///|
+pub extend WirePolicyKey with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+
+///|
+pub extend WirePolicyKey with Hash::{hash, hash_combine}
+
+///|
+pub extend WirePolicyKey with @debug.Debug::{to_repr}
+
+///|
+pub extend WirePolicyKey with ToJson::{to_json}
+
+///|
+pub extend WirePolicyKey with @json.FromJson::{from_json}
+
+///|
+pub extend WireRuleTargetName with Eq::{not_equal, equal}
+
+///|
+pub extend WireRuleTargetName with Compare::{
+  op_lt,
+  op_le,
+  op_ge,
+  compare,
+  op_gt,
+}
+
+///|
+pub extend WireRuleTargetName with Hash::{hash, hash_combine}
+
+///|
+pub extend WireRuleTargetName with @debug.Debug::{to_repr}
+
+///|
+pub extend WireRuleTargetName with ToJson::{to_json}
+
+///|
+pub extend WireRuleTargetName with @json.FromJson::{from_json}
+
+///|
+pub extend LineSpanError with Eq::{not_equal, equal}
+
+///|
+pub extend LineSpanError with @debug.Debug::{to_repr}
+
+///|
+pub extend WireRuleDefinitionTarget with Eq::{not_equal, equal}
+
+///|
+pub extend WireRuleDefinitionTarget with Compare::{
+  op_lt,
+  op_le,
+  op_ge,
+  compare,
+  op_gt,
+}
+
+///|
+pub extend WireRuleDefinitionTarget with Hash::{hash, hash_combine}
+
+///|
+pub extend WireRuleDefinitionTarget with @debug.Debug::{to_repr}
+
+///|
+pub extend WireRuleDefinitionTarget with ToJson::{to_json}
+
+///|
+pub extend WireRuleDefinitionTarget with @json.FromJson::{from_json}
+
+///|
+pub extend ReadRuleDefinition with Eq::{not_equal, equal}
+
+///|
+pub extend ReadRuleDefinition with @debug.Debug::{to_repr}
+
+///|
+pub extend ReadRuleDefinition with ToJson::{to_json}
+
+///|
+pub extend ReadRuleDefinition with @json.FromJson::{from_json}
+
+///|
+pub extend WireDefinitionLanguage with Eq::{not_equal, equal}
+
+///|
+pub extend WireDefinitionLanguage with Compare::{
+  op_lt,
+  op_le,
+  op_ge,
+  compare,
+  op_gt,
+}
+
+///|
+pub extend WireDefinitionLanguage with Hash::{hash, hash_combine}
+
+///|
+pub extend WireDefinitionLanguage with @debug.Debug::{to_repr}
+
+///|
+pub extend WireDefinitionLanguage with ToJson::{to_json}
+
+///|
+pub extend WireDefinitionLanguage with @json.FromJson::{from_json}
+
+///|
+pub extend WireLineSpan with Eq::{not_equal, equal}
+
+///|
+pub extend WireLineSpan with @debug.Debug::{to_repr}
+
+///|
+pub extend WireLineSpan with ToJson::{to_json}
+
+///|
+pub extend WireLineSpan with @json.FromJson::{from_json}
+
+///|
+pub extend WireRuleDefinitionReply with Eq::{not_equal, equal}
+
+///|
+pub extend WireRuleDefinitionReply with @debug.Debug::{to_repr}
+
+///|
+pub extend WireRuleDefinitionReply with ToJson::{to_json}
+
+///|
+pub extend WireRuleDefinitionReply with @json.FromJson::{from_json}
