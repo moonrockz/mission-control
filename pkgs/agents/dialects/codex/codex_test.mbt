@@ -191,7 +191,7 @@ test "Codex build_args places --ignore-user-config --disable apps before resume 
       action_id=@core.ActionId::general(),
       target=@core.Workspace(workspace_id="ws-1"),
       prompt=@core.PromptText("bridge round 2"),
-      system_context="System context line",
+      system_context="Mission Control | general | Read-only\nWorkspace: 世界",
     ),
     mutation_policy=ReadOnly,
     working_dir=@core.WorkingDir("/repo"),
@@ -218,7 +218,7 @@ test "Codex build_args places --ignore-user-config --disable apps before resume 
   assert_false(args.contains("--"))
   assert_eq(
     @codex.format_codex_prompt(req),
-    "System context line\n\nbridge round 2",
+    "Mission Control | general | Read-only\nWorkspace: 世界\n\nbridge round 2",
   )
 
   // Recorded real-CLI fixture: Codex root-object bridge envelope structured output.

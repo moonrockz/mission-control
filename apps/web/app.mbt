@@ -599,12 +599,12 @@ pub fn app(
         },
         settings_view=tab => @settings.overlay(model, tab, emit),
         agents_view=if model.strip is Agents {
-          @agents.workspace_view(model, emit)
+          @agents.workspace_view(model, emit, diagram_host=host)
         } else {
           @html.nothing
         },
         sessions=leave => @agents.session_list_view(model, emit, leave~),
-        agents_drawer=@agents.drawer(model, emit),
+        agents_drawer=@agents.drawer(model, emit, diagram_host=host),
         diagram_overlay=if model.is_over() {
           @html.nothing
         } else {

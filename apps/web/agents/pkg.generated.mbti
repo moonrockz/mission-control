@@ -5,17 +5,18 @@ import {
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/state",
 }
 
 // Values
-pub fn drawer(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+pub fn drawer(@state.Model, @cmd.Emit[@state.Msg], diagram_host? : @diagrams.DiagramHost) -> @html.Html
 
 pub fn session_list_view(@state.Model, @cmd.Emit[@state.Msg], leave~ : (@state.Msg) -> @cmd.Cmd) -> @html.Html
 
 pub fn verification_and_proposal_card(String, @app.AgentTurnViewDto, @state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
-pub fn workspace_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+pub fn workspace_view(diagram_host? : @diagrams.DiagramHost, @state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 // Errors
 
