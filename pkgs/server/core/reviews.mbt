@@ -17,6 +17,7 @@ pub let reviews_history_schema_version : Int32 = 1
 pub(all) struct PersistedReviewResponse {
   schema_version : Int32
   request_id : String
+  assignment_id : String?
   artifact_revision : String
   policy_version : String
   idempotency_key : String
@@ -65,6 +66,9 @@ pub fn PersistedReviewResponse::to_jsonl_line(
     ),
     "note": Json::string(self.note),
     "recorded_at_ms": @json.to_json(self.recorded_at_ms),
+  }
+  if self.assignment_id is Some(aid) {
+    obj["assignment_id"] = Json::string(aid)
   }
   if self.delegation_id is Some(d) {
     obj["delegation_id"] = Json::string(d)
@@ -209,6 +213,7 @@ fn parse_persisted_review_response_line(
     Ok(ts) => ts
     Err(e) => return Err(e)
   }
+  let assignment_id = json_opt_str(obj, "assignment_id")
   let delegation_id = json_opt_str(obj, "delegation_id")
   let evaluated_tier : Int32 = match obj.get("evaluated_tier") {
     None | Some(Null) => 1
@@ -227,6 +232,7 @@ fn parse_persisted_review_response_line(
   Ok({
     schema_version,
     request_id,
+    assignment_id,
     artifact_revision,
     policy_version,
     idempotency_key,
@@ -304,7 +310,7 @@ pub(all) struct FixtureReviewRequest {
   author_model_family : String?
   author_provider : String?
   author_supervisor : String?
-  policy_version : String
+  policy_version : String?
   required_tier : @product.AssuranceTier
   extra_conditions : ReadOnlyArray[@reviews.IndependenceCondition]
   activity : String
@@ -835,7 +841,7 @@ pub fn parse_reviews_fixture(
         author_model_family: json_opt_str(q, "author_model_family"),
         author_provider: json_opt_str(q, "author_provider"),
         author_supervisor: json_opt_str(q, "author_supervisor"),
-        policy_version: json_opt_str(q, "policy_version").unwrap_or("v1"),
+        policy_version: json_opt_str(q, "policy_version"),
         required_tier: req_tier,
         extra_conditions: req_conds,
         activity,
@@ -1556,6 +1562,42 @@ fn persisted_to_domain_response(
 }
 
 ///|
+fn response_matches_assignment(
+  rec : PersistedReviewResponse,
+  assignment_id : String,
+) -> Bool {
+  match rec.assignment_id {
+    Some(aid) => aid == assignment_id
+    None => true
+  }
+}
+
+///|
+fn effective_policy_version(
+  req : FixtureReviewRequest,
+  assignment : @reviews.ResolvedAssignment,
+) -> Result[@reviews.PolicyVersion, String] {
+  let rule_pv = assignment.policy_version.to_string()
+  match req.policy_version {
+    None => Ok(assignment.policy_version)
+    Some(req_pv) => {
+      let parsed_req = @reviews.PolicyVersion(req_pv) catch {
+        err => return Err("Invalid policy version: \{err}")
+      }
+      if parsed_req.to_string() == rule_pv {
+        Ok(assignment.policy_version)
+      } else {
+        let combined = "\{parsed_req.to_string()}@\{rule_pv}"
+        let parsed = @reviews.PolicyVersion(combined) catch {
+          err => return Err("Invalid combined policy version: \{err}")
+        }
+        Ok(parsed)
+      }
+    }
+  }
+}
+
+///|
 fn persisted_to_dto_decision(
   dir : @reviews.ParticipantDirectory,
   rec : PersistedReviewResponse,
@@ -1784,9 +1826,11 @@ pub fn build_workspace_reviews_report(
       inputs.policy_rules,
       inputs.catalog_products,
     )
-    let active_policy_ver = @reviews.PolicyVersion(req.policy_version) catch {
-      _ => assignment.policy_version
+    let active_policy_ver = match effective_policy_version(req, assignment) {
+      Ok(pv) => pv
+      Err(_) => assignment.policy_version
     }
+    let active_policy_ver_text = active_policy_ver.to_string()
     let effective_assignment : @reviews.ResolvedAssignment = {
       ..assignment,
       policy_version: active_policy_ver,
@@ -1796,13 +1840,14 @@ pub fn build_workspace_reviews_report(
     let dto_decisions : Array[@app.ReviewDecisionRecord] = []
     let domain_responses : Array[@reviews.ReviewResponse] = []
     for h in req.history {
-      if h.request_id == req.id {
+      if h.request_id == req.id &&
+        response_matches_assignment(h, effective_assignment.rule_id) {
         dto_decisions.push(
           persisted_to_dto_decision(
             fixture.directory,
             h,
             req.revision,
-            req.policy_version,
+            active_policy_ver_text,
             eff_tier,
             "fixture",
           ),
@@ -1813,13 +1858,14 @@ pub fn build_workspace_reviews_report(
       }
     }
     for h in persisted_history {
-      if h.request_id == req.id {
+      if h.request_id == req.id &&
+        response_matches_assignment(h, effective_assignment.rule_id) {
         dto_decisions.push(
           persisted_to_dto_decision(
             fixture.directory,
             h,
             req.revision,
-            req.policy_version,
+            active_policy_ver_text,
             eff_tier,
             "history-log",
           ),
@@ -1975,7 +2021,7 @@ pub fn build_workspace_reviews_report(
       selection_reason: assignment_selection_reason(effective_assignment),
       assignment_source: assignment_source_label(effective_assignment),
       authority_statement,
-      policy_version: req.policy_version,
+      policy_version: active_policy_ver_text,
       question: req.question,
       progress_effect: req.progress_effect,
       previous_revision_label: req.previous_revision_label,
@@ -2110,9 +2156,15 @@ pub fn evaluate_submit_review_response(
         let active_rev = active_req_opt
           .map(r => r.revision)
           .unwrap_or(existing.artifact_revision)
-        let active_pv = active_req_opt
-          .map(r => r.policy_version)
-          .unwrap_or(existing.policy_version)
+        let active_pv = match active_req_opt {
+          Some(r) =>
+            match
+              current_report.requests.iter().find_first(sr => sr.id == r.id) {
+              Some(sr) => sr.policy_version
+              None => r.policy_version.unwrap_or(existing.policy_version)
+            }
+          None => existing.policy_version
+        }
         let active_tier = @product.AssuranceTier::of_level(
           existing.evaluated_tier,
         ).unwrap_or(SeparateActors)
@@ -2147,10 +2199,6 @@ pub fn evaluate_submit_review_response(
   }
   let _ = @reviews.ReviewRequestId(req.id) catch {
     err => return Immediate(Unavailable(reason="Invalid request id: \{err}"))
-  }
-  let active_policy_ver = @reviews.PolicyVersion(req.policy_version) catch {
-    err =>
-      return Immediate(Unavailable(reason="Invalid policy version: \{err}"))
   }
 
   // Step 3: Revision check
@@ -2189,6 +2237,11 @@ pub fn evaluate_submit_review_response(
       ),
     )
   }
+  let active_policy_ver = match effective_policy_version(req, assignment) {
+    Ok(pv) => pv
+    Err(reason) => return Immediate(Unavailable(reason~))
+  }
+  let active_policy_ver_text = active_policy_ver.to_string()
   let (eff_tier, eff_conds, policy_enforced) = effective_policy_requirements(
     req,
     assignment,
@@ -2273,8 +2326,9 @@ pub fn evaluate_submit_review_response(
   let persisted : PersistedReviewResponse = {
     schema_version: reviews_history_schema_version,
     request_id: req.id,
+    assignment_id: Some(effective_assignment.rule_id),
     artifact_revision: req.revision,
-    policy_version: req.policy_version,
+    policy_version: active_policy_ver_text,
     idempotency_key: canonical_key,
     actual_actor: actor_raw,
     actor_authority_kind: authority_kind,
@@ -2305,7 +2359,7 @@ pub fn evaluate_submit_review_response(
     fixture.directory,
     persisted,
     req.revision,
-    req.policy_version,
+    active_policy_ver_text,
     eff_tier,
     "history-log",
   )

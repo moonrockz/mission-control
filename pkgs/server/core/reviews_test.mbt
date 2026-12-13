@@ -345,6 +345,7 @@ test "lost-reply Duplicate returns Duplicate even after revision advances, and J
   let prior : @core.PersistedReviewResponse = {
     schema_version: 1,
     request_id: "req-adr-08",
+    assignment_id: Some("rule-adr-08"),
     artifact_revision: "v3",
     policy_version: "pol-v2",
     idempotency_key: "key-v3-retry",
@@ -551,4 +552,232 @@ test "submit_review_response enforces single-boundary IdempotencyKey max length 
     1_734_000_000_000L,
   )
   assert_true(bad_eval is Immediate(IdempotencyConflict(..)))
+}
+
+///|
+test "persisted responses bind to their authorizing assignment across Responsible and Accountable rules on one request" {
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-main-12345678")
+  let proj = @app.ProjectId("urn:mc:proj:demo-12345678")
+  let multi_rule_json =
+    #|{
+    #|  "workflow_owner": "owner",
+    #|  "directory": {
+    #|    "actors": [
+    #|      {"id": "alice", "display_name": "Alice", "kind": "human", "active": true},
+    #|      {"id": "bob", "display_name": "Bob", "kind": "human", "active": true},
+    #|      {"id": "sam", "display_name": "Sam", "kind": "human", "active": true}
+    #|    ]
+    #|  },
+    #|  "rules": [
+    #|    {
+    #|      "id": "rule-resp-alice",
+    #|      "policy_version": "pol-v2",
+    #|      "role": "Responsible",
+    #|      "target": {"kind": "person", "id": "alice"},
+    #|      "participation": "any_member",
+    #|      "required_tier": 1,
+    #|      "scope": {"artifact_ref": "ADR-99"}
+    #|    },
+    #|    {
+    #|      "id": "rule-acct-bob",
+    #|      "policy_version": "pol-v2",
+    #|      "role": "Accountable",
+    #|      "target": {"kind": "person", "id": "bob"},
+    #|      "participation": "any_member",
+    #|      "required_tier": 1,
+    #|      "scope": {"artifact_ref": "ADR-99"}
+    #|    }
+    #|  ],
+    #|  "requests": [
+    #|    {
+    #|      "id": "req-adr-99",
+    #|      "artifact_id": "ADR-99",
+    #|      "artifact_title": "Dual-rule review binding",
+    #|      "artifact_kind": "ADR",
+    #|      "revision": "v4",
+    #|      "author": "sam",
+    #|      "policy_version": "pol-v2",
+    #|      "required_tier": 1
+    #|    }
+    #|  ]
+    #|}
+  let fixture = match @core.parse_reviews_fixture(multi_rule_json) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let alice_inputs : @core.WorkspaceReviewsInputs = {
+    reviews_config: {
+      reviews_fixture: Some("fixtures/reviews.json"),
+      actor: Some("alice"),
+      problems: [],
+    },
+    work_config: @core.WorkspaceWorkConfig::defaults(),
+    policy_rules: [],
+    catalog_products: None,
+    authenticated_login: None,
+    fixture: Some(fixture),
+    problems: [],
+  }
+  let alice_eval = @core.evaluate_submit_review_response(
+    ws,
+    alice_inputs,
+    [],
+    [],
+    {
+      workspace: { project: proj, workspace: ws, },
+      request_id: "req-adr-99",
+      expected_revision: "v4",
+      idempotency_key: "key-alice-resp",
+      response_kind: Approve,
+      note: "Responsible review approved by Alice",
+    },
+    1_734_000_000_000L,
+  )
+  guard alice_eval
+    is Persist(persisted=alice_rec, reply=Accepted(report=alice_report, ..)) else {
+    fail("Alice's Responsible approval must be accepted")
+  }
+  assert_eq(alice_rec.assignment_id, Some("rule-resp-alice"))
+  assert_true(alice_report.requests[0].participation.satisfied)
+
+  // Replay through JSONL round-trip and inspect Bob's Accountable view.
+  let (replayed, probs) = @core.parse_reviews_history_jsonl(
+    alice_rec.to_jsonl_line() + "\n",
+  )
+  assert_eq(probs.length(), 0)
+  assert_eq(replayed[0].assignment_id, Some("rule-resp-alice"))
+
+  let bob_inputs : @core.WorkspaceReviewsInputs = {
+    ..alice_inputs,
+    reviews_config: {
+      reviews_fixture: Some("fixtures/reviews.json"),
+      actor: Some("bob"),
+      problems: [],
+    },
+  }
+  let bob_report = @core.build_workspace_reviews_report(
+    ws,
+    bob_inputs,
+    replayed,
+    [],
+    1_734_000_000_100L,
+  )
+  let bob_req = bob_report.requests[0]
+  assert_eq(bob_req.raci_role, Accountable)
+  assert_false(bob_req.participation.satisfied)
+  assert_eq(bob_req.participation.credited_count, 0)
+  assert_eq(bob_req.decisions.length(), 0)
+}
+
+///|
+test "changing governing RACI rule policy_version invalidates prior approval as historical" {
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-main-12345678")
+  let proj = @app.ProjectId("urn:mc:proj:demo-12345678")
+  let make_fixture = (rule_pv : String, req_pv_field : String) => {
+    "{" +
+    "\"workflow_owner\":\"owner\"," +
+    "\"directory\":{\"actors\":[" +
+    "{\"id\":\"ada\",\"display_name\":\"Ada\",\"kind\":\"human\",\"active\":true}," +
+    "{\"id\":\"sam\",\"display_name\":\"Sam\",\"kind\":\"human\",\"active\":true}" +
+    "]}," +
+    "\"rules\":[{\"id\":\"rule-1\",\"policy_version\":\"\{rule_pv}\",\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"participation\":\"any_member\",\"required_tier\":1,\"scope\":{\"artifact_ref\":\"ADR-77\"}}]," +
+    "\"requests\":[{\"id\":\"req-adr-77\",\"artifact_id\":\"ADR-77\",\"artifact_title\":\"Policy bound\",\"artifact_kind\":\"ADR\",\"revision\":\"v2\",\"author\":\"sam\"\{req_pv_field}}]" +
+    "}"
+  }
+
+  // Case A: Request omits `policy_version`, rule moves from `rule-v1` -> `rule-v2`
+  let fix_a1 = match @core.parse_reviews_fixture(make_fixture("rule-v1", "")) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let inputs_a1 : @core.WorkspaceReviewsInputs = {
+    reviews_config: {
+      reviews_fixture: Some("fixtures/reviews.json"),
+      actor: Some("ada"),
+      problems: [],
+    },
+    work_config: @core.WorkspaceWorkConfig::defaults(),
+    policy_rules: [],
+    catalog_products: None,
+    authenticated_login: None,
+    fixture: Some(fix_a1),
+    problems: [],
+  }
+  let eval_a1 = @core.evaluate_submit_review_response(
+    ws,
+    inputs_a1,
+    [],
+    [],
+    {
+      workspace: { project: proj, workspace: ws, },
+      request_id: "req-adr-77",
+      expected_revision: "v2",
+      idempotency_key: "key-a1",
+      response_kind: Approve,
+      note: "Approved under rule-v1",
+    },
+    1_734_000_000_000L,
+  )
+  guard eval_a1 is Persist(persisted=rec_a1, reply=Accepted(..)) else {
+    fail("approval under rule-v1 must succeed")
+  }
+  assert_eq(rec_a1.policy_version, "rule-v1")
+
+  let fix_a2 = match @core.parse_reviews_fixture(make_fixture("rule-v2", "")) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let rep_a2 = @core.build_workspace_reviews_report(
+    ws,
+    { ..inputs_a1, fixture: Some(fix_a2), },
+    [rec_a1],
+    [],
+    1_734_000_000_100L,
+  )
+  assert_eq(rep_a2.requests[0].policy_version, "rule-v2")
+  assert_false(rep_a2.requests[0].participation.satisfied)
+  assert_true(rep_a2.requests[0].decisions[0].is_historical)
+
+  // Case B: Request keeps explicit `"policy_version":"req-v1"` while rule changes `rule-v1` -> `rule-v2`
+  let fix_b1 = match
+    @core.parse_reviews_fixture(
+      make_fixture("rule-v1", ",\"policy_version\":\"req-v1\""),
+    ) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let eval_b1 = @core.evaluate_submit_review_response(
+    ws,
+    { ..inputs_a1, fixture: Some(fix_b1), },
+    [],
+    [],
+    {
+      workspace: { project: proj, workspace: ws, },
+      request_id: "req-adr-77",
+      expected_revision: "v2",
+      idempotency_key: "key-b1",
+      response_kind: Approve,
+      note: "Approved under req-v1@rule-v1",
+    },
+    1_734_000_000_000L,
+  )
+  guard eval_b1 is Persist(persisted=rec_b1, reply=Accepted(..)) else {
+    fail("approval under req-v1@rule-v1 must succeed")
+  }
+  let fix_b2 = match
+    @core.parse_reviews_fixture(
+      make_fixture("rule-v2", ",\"policy_version\":\"req-v1\""),
+    ) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let rep_b2 = @core.build_workspace_reviews_report(
+    ws,
+    { ..inputs_a1, fixture: Some(fix_b2), },
+    [rec_b1],
+    [],
+    1_734_000_000_200L,
+  )
+  assert_false(rep_b2.requests[0].participation.satisfied)
+  assert_true(rep_b2.requests[0].decisions[0].is_historical)
 }

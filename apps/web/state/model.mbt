@@ -7950,7 +7950,23 @@ fn step_alone(
         [],
       )
     ReviewDraftChanged(text) =>
-      ({ ..model, review_draft_note: text, pending_review_submit: None, }, [])
+      (
+        {
+          ..model,
+          review_draft_note: text,
+          // Keep the in-flight operation correlated while a submission is in
+          // flight so its reply always settles `review_submit_state`; outside
+          // `Submitting`, editing the note clears any failed-retry key so the
+          // edited submission uses a fresh `idempotency_key`.
+          pending_review_submit: if model.review_submit_state
+            is Submitting(_, _) {
+            model.pending_review_submit
+          } else {
+            None
+          },
+        },
+        [],
+      )
     ReviewResponseSubmitted(target, revision, kind) => {
       // Reuse the exact same idempotency_key when retrying an identical failed
       // operation so lost-reply retries never append duplicate history lines.

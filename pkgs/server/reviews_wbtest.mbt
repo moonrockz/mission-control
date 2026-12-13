@@ -127,6 +127,7 @@ async test "submit_review_response persists JSONL, serializes concurrent duplica
       let hand_edited : @core.PersistedReviewResponse = {
         schema_version: 1,
         request_id: "req-adr-08",
+        assignment_id: Some("rule-adr-08"),
         artifact_revision: "v3",
         policy_version: "pol-v1",
         idempotency_key: "hand-key-1",

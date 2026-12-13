@@ -2124,7 +2124,7 @@ pub(all) struct FixtureReviewRequest {
   author_model_family : String?
   author_provider : String?
   author_supervisor : String?
-  policy_version : String
+  policy_version : String?
   required_tier : @product.AssuranceTier
   extra_conditions : ReadOnlyArray[@reviews.IndependenceCondition]
   activity : String
@@ -2790,6 +2790,7 @@ pub fn ParsedRulePolicyKey::to_repr(Self) -> @debug.Repr
 pub(all) struct PersistedReviewResponse {
   schema_version : Int32
   request_id : String
+  assignment_id : String?
   artifact_revision : String
   policy_version : String
   idempotency_key : String

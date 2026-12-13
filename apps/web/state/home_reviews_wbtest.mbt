@@ -582,3 +582,75 @@ test "P1-6 & P2-2: lost-reply retry retains exact idempotency_key, independent s
   assert_eq(m7.selected_review_revision, Some("v9"))
   assert_eq(m7.review_draft_note, "Draft belonging to B")
 }
+
+///|
+test "editing draft note while Submitting preserves in-flight correlation so replies always settle" {
+  let m0 = Model(
+    surface=Browser,
+    instance=@app.InstanceName::dev(),
+    primary_sidebar=Shown,
+    window=Wide,
+    client_nonce="session-flight",
+  )
+  let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ref_a = review_ref_of(id(1), ws_id, "rev-a")
+
+  // 1. Submit and receive a draft edit mid-flight before Accepted arrives
+  let (m1, _) = step(m0, ReviewDraftChanged("Initial note"))
+  let (m2, fx2) = step(m1, ReviewResponseSubmitted(ref_a, "v4", Approve))
+  guard fx2[0] is Call(SubmitReviewResponse(op1, _, cmd1)) else {
+    fail("expected SubmitReviewResponse")
+  }
+  assert_true(m2.review_submit_state is Submitting("rev-a", Approve))
+  let (m3, _) = step(m2, ReviewDraftChanged("Edited while submitting"))
+  assert_true(m3.pending_review_submit is Some(_))
+  assert_true(m3.review_submit_state is Submitting("rev-a", Approve))
+  let dec_a : @app.ReviewDecisionRecord = {
+    idempotency_key: cmd1.idempotency_key,
+    request_id: "rev-a",
+    artifact_revision: "v4",
+    policy_version: "pol-v1",
+    actual_actor: "ada",
+    actor_display_name: "Ada",
+    actor_authority_kind: Configured,
+    represented_principal: "ada",
+    delegation_id: None,
+    selection_reason: "Role",
+    authority_basis: "Role",
+    response_kind: Approve,
+    independence_status: Verified,
+    independence_summary: "Verified",
+    note: "Initial note",
+    recorded_at_ms: 1_700_000_000_000L,
+    is_historical: false,
+    trusted_writer_source: "history-log",
+  }
+  let (m4, _) = step(
+    m3,
+    ReviewResponseReplied(
+      op1,
+      ref_a,
+      Accepted(record=dec_a, report=sample_reviews_report(ws_id, requests=[])),
+    ),
+  )
+  assert_true(m4.review_submit_state is Submitted("Approve", "v4"))
+  assert_true(m4.pending_review_submit is None)
+
+  // 2. Submit and receive a draft edit mid-flight before Failure arrives -> settles to SubmitError
+  let (f1, fx_f1) = step(m4, ReviewResponseSubmitted(ref_a, "v4", Approve))
+  guard fx_f1[0] is Call(SubmitReviewResponse(op_f, _, cmd_f1)) else {
+    fail("expected SubmitReviewResponse")
+  }
+  let (f2, _) = step(f1, ReviewDraftChanged("Mid-flight edit before error"))
+  let (f3, _) = step(f2, ReviewResponseFailed(op_f, ref_a, "connection lost"))
+  assert_true(f3.review_submit_state is SubmitError("connection lost"))
+
+  // 3. Editing AFTER failure clears pending_review_submit so next submit allocates a fresh key
+  let (f4, _) = step(f3, ReviewDraftChanged("Revised note after failure"))
+  assert_true(f4.pending_review_submit is None)
+  let (_, fx_f5) = step(f4, ReviewResponseSubmitted(ref_a, "v4", Approve))
+  guard fx_f5[0] is Call(SubmitReviewResponse(_, _, cmd_f2)) else {
+    fail("expected fresh SubmitReviewResponse")
+  }
+  assert_not_eq(cmd_f2.idempotency_key, cmd_f1.idempotency_key)
+}

@@ -686,6 +686,7 @@ fn approval_comparison_view(
       @html.textarea(
         class="mc-review-note-input",
         rows=3,
+        disabled=is_submitting,
         placeholder="Add rationale or conditions for your response…",
         value=facts.draft_note,
         attrs=@html.Attrs::build().data_set("review-note-input", req.id),
