@@ -64,6 +64,7 @@ fn law_summary(
     action_id: "author-document",
     workspace_id: "urn:mc:ws:law-00000001",
     turn_count: 1,
+    target_label: None,
     active_turn_id: Some("turn-1"),
     external_handle: None,
     total_usage: @app.AgentUsageDto::zero(),
@@ -179,6 +180,29 @@ test "law: watermark reconciliation yields exact-once in-order text across buffe
     max_shrinks=10,
     seed=2026120801UL,
   )
+}
+
+///|
+test "law: changing agents removes incompatible model, effort and policy without losing text" {
+  @expect.for_all((input : (UInt32, Bool)) => {
+    let (n, use_custom) = input
+    let (a, _) = @state.step(
+      @state.Model(
+        surface=Browser,
+        instance=@app.InstanceName::of_channel(Stable),
+        primary_sidebar=Shown,
+        window=Wide,
+      ),
+      AgentComposerPromptTyped("draft-\{n}"),
+    )
+    let (b, _) = @state.step(a, AgentComposerProviderSelected("claude"))
+    let (c, _) = @state.step(b, AgentModelChosen("model-\{n}", use_custom))
+    let (d, _) = @state.step(c, AgentComposerProviderSelected("codex"))
+    @expect.expect(d.agents.composer.model).to_equal("")
+    @expect.expect(d.agents.composer.custom_model).to_be_false()
+    @expect.expect(d.agents.composer.prompt).to_equal(a.agents.composer.prompt)
+    @expect.expect(d.agents.composer.mutation_policy).to_equal(ReadOnly)
+  })
 }
 
 ///|
@@ -523,6 +547,8 @@ test "law: AuthorRegoRule submission never falls back to WorkspaceTarget across 
     },
     effective_allowed_mutations: [ReadOnly],
     is_default: true,
+    models: [],
+    default_efforts: [],
     is_preferred: true,
   }
   let mut base = @state.Model(

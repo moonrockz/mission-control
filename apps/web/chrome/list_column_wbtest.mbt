@@ -155,22 +155,15 @@ test "scenario Open a project: Intent and Knowledge list the projects" {
 }
 
 ///|
-test "Automation keeps the project list and Agents shows its name" {
-  let automation = apply_msgs(connected_model(), [
-    ActionChosen(SelectStripItem(Process)),
-  ])
-  let rendered = sidebar_html(automation)
-  assert_true(rendered.contains(">Projects<"))
-  assert_true(rendered.contains("/code/research"))
-  assert_false(rendered.contains("This view is not ready."))
-  for item in [StripItem::Agents] {
+test "Automation and Agents offer projects without a workspace" {
+  for item in [StripItem::Process, Agents] {
     let model = apply_msgs(connected_model(), [
       ActionChosen(SelectStripItem(item)),
     ])
     let html = sidebar_html(model)
-    assert_true(html.contains(">\{item.label()}<"))
-    assert_true(html.contains("This view is not ready."))
-    assert_false(html.contains("/code/research"))
+    assert_true(html.contains(">Projects<"))
+    assert_true(html.contains("/code/research"))
+    assert_false(html.contains("This view is not ready."))
   }
 }
 

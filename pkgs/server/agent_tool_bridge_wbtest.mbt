@@ -186,6 +186,7 @@ async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOn
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -357,6 +358,7 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -378,6 +380,8 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
       let _ : @app.SendAgentTurnReply = running.call(@app.send_agent_turn, {
         session_id: started.session_id,
         prompt: "Second turn",
+        model: None,
+        effort: None,
         client_request_id: None,
       })
       let d2 = wait_for_agent_session_settled(
@@ -458,6 +462,7 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -478,6 +483,7 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -587,6 +593,7 @@ async test "Hosted MCP round-4 Final-only enforcement and mid-loop cancellation"
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -688,6 +695,7 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -757,6 +765,7 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -846,6 +855,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -933,6 +943,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )
@@ -953,6 +964,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         },
       )

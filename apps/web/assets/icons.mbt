@@ -131,6 +131,10 @@ pub(all) enum Icon {
   Target
   /// A robot head, for the strip item `Agents`.
   Bot
+  /// Provider marks from https://lobehub.com/icons/claudecode and https://lobehub.com/icons/openai.
+  ClaudeCode
+  OpenAI
+  ArrowUp
   /// Two steps joined by a line, for the strip item `Process`.
   Workflow
   /// An octagon with a cross, for a problem of the severity `Error`.
@@ -211,6 +215,9 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Package,
     Target,
     Bot,
+    ClaudeCode,
+    OpenAI,
+    ArrowUp,
     Workflow,
     OctagonX,
     Info,
@@ -282,6 +289,9 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Package => svg.icons.package_svg
     Target => svg.icons.target_svg
     Bot => svg.icons.bot_svg
+    ClaudeCode => svg.icons.claude_code_svg
+    OpenAI => svg.icons.openai_svg
+    ArrowUp => svg.icons.arrow_up_svg
     Workflow => svg.icons.workflow_svg
     OctagonX => svg.icons.octagon_x_svg
     Info => svg.icons.info_svg

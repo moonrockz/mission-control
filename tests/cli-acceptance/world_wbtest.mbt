@@ -608,6 +608,8 @@ impl @command.Launcher for AcceptanceLauncher with fn probe_agent_providers(
       },
       effective_allowed_mutations: [ReadOnly, WorkspaceWrite],
       is_default: false,
+      models: [],
+      default_efforts: [],
       is_preferred: false,
     },
   ]

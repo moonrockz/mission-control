@@ -46,9 +46,10 @@ test "scenario Automation: Process keeps the project and the perspective" {
   assert_eq(view.model.strip, Process)
   assert_eq(view.model.perspective, Plan)
   assert_eq(view.model.open_id(), Some(id(1)))
-  // Agents shows its placeholder and does not open the drawer.
+  // Agents opens Sessions without mounting the drawer.
   view.send(ActionChosen(SelectStripItem(Agents)))
   assert_eq(view.model.strip, Agents)
+  assert_eq(view.model.agents.view, ComposerView)
   assert_false(view.model.agents.open)
 }
 
@@ -439,7 +440,7 @@ test "scenario Open the open workspace again from Home" {
 }
 
 ///|
-test "scenario Open the open project again from Home or from a placeholder" {
+test "scenario Reopen a project from Home, Sessions and Automation" {
   let view = open_view()
   view.send(ActionChosen(SelectStripItem(Home)))
   view.take_page() |> ignore
@@ -449,17 +450,18 @@ test "scenario Open the open project again from Home or from a placeholder" {
   assert_eq(view.model.route(), ProjectRoute(id(1)))
   assert_eq(view.model.history.back_len(), back + 1)
   assert_eq(view.take_page(), [PushHash(ProjectRoute(id(1)))])
-  // A placeholder has the address of the place, so the address stays.
-  view.send(ActionChosen(SelectStripItem(Agents)))
-  let back = view.model.history.back_len()
-  view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
-  assert_eq(view.model.strip, Intent)
-  assert_eq(view.model.history.back_len(), back + 1)
-  assert_eq(view.take_page(), [])
-  // The browser tells the address of the place while a placeholder shows.
-  view.send(ActionChosen(SelectStripItem(Agents)))
-  view.send(HashChanged(ProjectRoute(id(1))))
-  assert_eq(view.model.strip, Intent)
+  for item in [StripItem::Agents, Process] {
+    // The project list keeps the active view and the same address.
+    view.send(ActionChosen(SelectStripItem(item)))
+    let back = view.model.history.back_len()
+    view.send(ActionChosen(OpenProject(project(1, "/code/research"))))
+    assert_eq(view.model.strip, item)
+    assert_eq(view.model.history.back_len(), back)
+    assert_eq(view.take_page(), [])
+    // An explicit browser navigation opens the project's perspective.
+    view.send(HashChanged(ProjectRoute(id(1))))
+    assert_eq(view.model.strip, Intent)
+  }
 }
 
 ///|

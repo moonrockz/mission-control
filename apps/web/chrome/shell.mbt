@@ -91,13 +91,21 @@ fn shell_top_bar(
     id=@state.agent_drawer_toggle_id,
     variant=if model.agents.open { Secondary } else { Ghost },
     size=Sm,
-    title=if model.agents.open {
+    title=if model.strip is Agents {
+      "Focus Sessions"
+    } else if model.agents.open {
       "Close Agent Sessions"
     } else {
       "Open Agent Sessions"
     },
     attrs=action_attrs(ToggleAgentDrawer, model)
-      .aria_label(Action::ToggleAgentDrawer.title())
+      .aria_label(
+        if model.strip is Agents {
+          "Focus Sessions"
+        } else {
+          Action::ToggleAgentDrawer.title()
+        },
+      )
       .aria_expanded(model.agents.open.to_string()),
     on_click=emit(ActionChosen(ToggleAgentDrawer)),
     [

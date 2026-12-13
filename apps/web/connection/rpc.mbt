@@ -700,34 +700,68 @@ pub fn start_server_call(
         },
       )
     }
-    ListAgentProviders(req) =>
+    ListAgentProviders(gen, req) =>
       client.invoke_with_callbacks(
         @app.list_agent_providers,
         req,
         providers => {
           send(
-            @state.AgentProvidersLoaded(ReadOnlyArray::from_array(providers)),
+            @state.AgentCatalogReply(
+              gen,
+              @state.AgentProvidersLoaded(ReadOnlyArray::from_array(providers)),
+            ),
           )
         },
-        error => send(@state.AgentProvidersFailed(failure_text(error))),
+        error => {
+          send(
+            @state.AgentCatalogReply(
+              gen,
+              @state.AgentProvidersFailed(failure_text(error)),
+            ),
+          )
+        },
       )
-    ListAgentActions(req) =>
+    ListAgentActions(gen, req) =>
       client.invoke_with_callbacks(
         @app.list_agent_actions,
         req,
         actions => {
-          send(@state.AgentActionsLoaded(ReadOnlyArray::from_array(actions)))
+          send(
+            @state.AgentCatalogReply(
+              gen,
+              @state.AgentActionsLoaded(ReadOnlyArray::from_array(actions)),
+            ),
+          )
         },
-        error => send(@state.AgentActionsFailed(failure_text(error))),
+        error => {
+          send(
+            @state.AgentCatalogReply(
+              gen,
+              @state.AgentActionsFailed(failure_text(error)),
+            ),
+          )
+        },
       )
-    ListAgentSessions(req) =>
+    ListAgentSessions(gen, req) =>
       client.invoke_with_callbacks(
         @app.list_agent_sessions,
         req,
         sessions => {
-          send(@state.AgentSessionsLoaded(ReadOnlyArray::from_array(sessions)))
+          send(
+            @state.AgentCatalogReply(
+              gen,
+              @state.AgentSessionsLoaded(ReadOnlyArray::from_array(sessions)),
+            ),
+          )
         },
-        error => send(@state.AgentSessionsFailed(failure_text(error))),
+        error => {
+          send(
+            @state.AgentCatalogReply(
+              gen,
+              @state.AgentSessionsFailed(failure_text(error)),
+            ),
+          )
+        },
       )
     ReadAgentSession(session_id, generation, req) =>
       client.invoke_with_callbacks(

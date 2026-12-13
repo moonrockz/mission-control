@@ -74,6 +74,10 @@ pub fn build_args(
   if pass_worktree {
     args.push("--worktree")
   }
+  if request.effort() is Some(level) {
+    args.push("-c")
+    args.push("model_reasoning_effort=\"\{level.as_string()}\"")
+  }
   match request.model() {
     Some(m) => {
       args.push("-m")

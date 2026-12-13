@@ -573,6 +573,7 @@ async fn agent_start(
     model: request.model,
     action: request.action,
     target,
+    effort: None,
     client_request_id: None,
   }) catch {
     failure =>
@@ -614,6 +615,8 @@ async fn agent_send(
   let reply = host.call(server, @app.send_agent_turn, {
     session_id: request.session_id,
     prompt: request.prompt,
+    model: None,
+    effort: None,
     client_request_id: None,
   }) catch {
     failure =>

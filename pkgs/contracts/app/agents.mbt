@@ -251,6 +251,56 @@ pub impl @json.FromJson for AgentProviderCapabilitiesDto with fn from_json(
 }
 
 ///|
+/// Optional per-turn reasoning level. Absence delegates to the provider.
+#derive(Eq, Debug)
+pub(all) enum AgentEffortDto {
+  Low
+  Medium
+  High
+}
+
+///|
+pub impl ToJson for AgentEffortDto with fn to_json(self) {
+  Json::string(
+    match self {
+      Low => "Low"
+      Medium => "Medium"
+      High => "High"
+    },
+  )
+}
+
+///|
+pub impl @json.FromJson for AgentEffortDto with fn from_json(json, path) {
+  match json {
+    String("Low") => Low
+    String("Medium") => Medium
+    String("High") => High
+    _ => raise path.error("expected Low, Medium or High")
+  }
+}
+
+///|
+/// A suggested CLI model and the effort overrides supported by this installation.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct AgentModelOptionDto {
+  id : String
+  efforts : Array[AgentEffortDto]
+}
+
+///|
+fn[T : @json.FromJson] agent_optional(
+  obj : Map[String, Json],
+  path : @json.JsonPath,
+  key : String,
+) -> T? raise @json.JsonDecodeError {
+  match obj.get(key) {
+    None | Some(Null) => None
+    Some(value) => Some(@json.from_json(value, path=path.add_key(key)))
+  }
+}
+
+///|
 /// Wire DTO describing one discovered AI agent provider, its availability, and
 /// its effective allowed mutation policies after trusted ceiling intersection.
 #derive(Eq, Debug)
@@ -261,11 +311,25 @@ pub(all) struct AgentProviderStatus {
   declared_capabilities : AgentProviderCapabilitiesDto
   effective_allowed_mutations : Array[AgentMutationPolicyDto]
   is_default : Bool
+  /// Optional suggestions for this installation. Account access is checked by the CLI.
+  models : Array[AgentModelOptionDto]
+  /// Supported overrides when no explicit model is selected.
+  default_efforts : Array[AgentEffortDto]
   is_preferred : Bool
 }
 
 ///|
 pub impl ToJson for AgentProviderStatus with fn to_json(self) {
+  let json = self.cli_json()
+  if json is Object(fields) {
+    fields["models"] = ToJson::to_json(self.models)
+    fields["default_efforts"] = ToJson::to_json(self.default_efforts)
+  }
+  json
+}
+
+///|
+fn AgentProviderStatus::cli_json(self : AgentProviderStatus) -> Json {
   {
     "id": Json::string(self.id),
     "display_name": Json::string(self.display_name),
@@ -312,6 +376,8 @@ pub impl @json.FromJson for AgentProviderStatus with fn from_json(json, path) {
     declared_capabilities,
     effective_allowed_mutations,
     is_default,
+    models: agent_optional(obj, path, "models").unwrap_or([]),
+    default_efforts: agent_optional(obj, path, "default_efforts").unwrap_or([]),
     is_preferred,
   }
 }
@@ -761,6 +827,8 @@ pub(all) struct AgentSessionSummaryDto {
   action_id : String
   workspace_id : String
   turn_count : Int32
+  /// A short target name for lists, with no prompt or transcript content.
+  target_label : String?
   active_turn_id : String?
   external_handle : String?
   total_usage : AgentUsageDto
@@ -769,6 +837,18 @@ pub(all) struct AgentSessionSummaryDto {
 
 ///|
 pub impl ToJson for AgentSessionSummaryDto with fn to_json(self) {
+  let json = self.cli_json()
+  if json is Object(fields) {
+    fields["target_label"] = match self.target_label {
+      None => Json::null()
+      Some(value) => ToJson::to_json(value)
+    }
+  }
+  json
+}
+
+///|
+fn AgentSessionSummaryDto::cli_json(self : AgentSessionSummaryDto) -> Json {
   {
     "session_id": Json::string(self.session_id),
     "provider_id": Json::string(self.provider_id),
@@ -828,6 +908,7 @@ pub impl @json.FromJson for AgentSessionSummaryDto with fn from_json(json, path)
     action_id,
     workspace_id,
     turn_count,
+    target_label: agent_opt_str(obj, path, "target_label"),
     active_turn_id,
     external_handle,
     total_usage,
@@ -1379,7 +1460,8 @@ pub impl @json.FromJson for ListAgentProvidersRequest with fn from_json(
 }
 
 ///|
-/// Request to list durable AI agent sessions, optionally filtered by workspace.
+/// Request to list durable AI agent sessions by latest committed activity first.
+/// A workspace filter matches its registered path and workspace ID.
 #derive(Eq, Debug)
 pub(all) struct ListAgentSessionsRequest {
   workspace_id : String?
@@ -1449,6 +1531,8 @@ pub(all) struct StartAgentSessionRequest {
   prompt : String
   mutation_policy : AgentMutationPolicyDto?
   model : String?
+  /// Optional override for this turn only. Omit for the agent's default.
+  effort : AgentEffortDto?
   client_request_id : String?
   /// Optional authoring action ID; defaults to `None` (`"general"`) for Wave A payloads.
   action : String?
@@ -1472,6 +1556,10 @@ pub impl ToJson for StartAgentSessionRequest with fn to_json(self) {
     "model": match self.model {
       Some(v) => Json::string(v)
       None => Json::null()
+    },
+    "effort": match self.effort {
+      None => Json::null()
+      Some(value) => ToJson::to_json(value)
     },
     "client_request_id": match self.client_request_id {
       Some(v) => Json::string(v)
@@ -1511,6 +1599,7 @@ pub impl @json.FromJson for StartAgentSessionRequest with fn from_json(
     prompt: agent_req_str(obj, path, "prompt"),
     mutation_policy,
     model: agent_opt_str(obj, path, "model"),
+    effort: agent_optional(obj, path, "effort"),
     client_request_id: agent_opt_str(obj, path, "client_request_id"),
     action: agent_opt_str(obj, path, "action"),
     target,
@@ -1553,6 +1642,9 @@ pub impl @json.FromJson for StartAgentSessionReply with fn from_json(json, path)
 pub(all) struct SendAgentTurnRequest {
   session_id : String
   prompt : String
+  model : String?
+  /// Optional override for this turn only. Omit for the agent's default.
+  effort : AgentEffortDto?
   client_request_id : String?
 }
 
@@ -1561,6 +1653,14 @@ pub impl ToJson for SendAgentTurnRequest with fn to_json(self) {
   {
     "session_id": Json::string(self.session_id),
     "prompt": Json::string(self.prompt),
+    "model": match self.model {
+      None => Json::null()
+      Some(value) => ToJson::to_json(value)
+    },
+    "effort": match self.effort {
+      None => Json::null()
+      Some(value) => ToJson::to_json(value)
+    },
     "client_request_id": match self.client_request_id {
       Some(v) => Json::string(v)
       None => Json::null()
@@ -1576,6 +1676,8 @@ pub impl @json.FromJson for SendAgentTurnRequest with fn from_json(json, path) {
   {
     session_id: agent_req_str(obj, path, "session_id"),
     prompt: agent_req_str(obj, path, "prompt"),
+    model: agent_opt_str(obj, path, "model"),
+    effort: agent_optional(obj, path, "effort"),
     client_request_id: agent_opt_str(obj, path, "client_request_id"),
   }
 }
@@ -1764,7 +1866,7 @@ pub fn encode_agent_cli_record(record : AgentCliRecord) -> String {
       {
         "v": Json::string(agent_cli_wire_version),
         "record": Json::string("agent.provider"),
-        "provider": provider.to_json(),
+        "provider": provider.cli_json(),
       }
     AgentActionRecord(action) =>
       {
@@ -1776,7 +1878,7 @@ pub fn encode_agent_cli_record(record : AgentCliRecord) -> String {
       {
         "v": Json::string(agent_cli_wire_version),
         "record": Json::string("agent.session"),
-        "session": session.to_json(),
+        "session": session.cli_json(),
       }
     AgentEventRecord(ev) =>
       {

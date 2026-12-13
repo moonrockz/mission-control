@@ -942,18 +942,12 @@ pub fn Model::route(self : Model) -> Route {
 }
 
 ///|
-/// The strip item after a step that opens a place: an item with a view of its own
-/// gives way to the item of the perspective, so the user sees the place.
+/// Opening a place from Home reveals the perspective. The other views
+/// follow the selected project or workspace.
 fn Model::strip_for_place(self : Model) -> StripItem {
-  if self.strip is Products {
-    return Products
-  }
-  if self.strip is Process {
-    return Process
-  }
-  match self.strip.perspective(self.delivery_view) {
-    Some(_) => self.strip
-    None => StripItem::of_perspective(self.perspective)
+  match self.strip {
+    Home => StripItem::of_perspective(self.perspective)
+    Products | Intent | Delivery | Knowledge | Agents | Process => self.strip
   }
 }
 
@@ -971,8 +965,7 @@ fn Model::nav_target(self : Model) -> NavTarget {
 }
 
 ///|
-/// The strip item shows the open place: it is the item of a perspective. Home and
-/// the items that are not ready have a view of their own.
+/// True when the selected item shows a perspective of the open place.
 fn Model::strip_shows_place(self : Model) -> Bool {
   self.strip.perspective(self.delivery_view) is Some(_)
 }
@@ -992,9 +985,8 @@ fn Model::visit(self : Model, target : NavTarget) -> Model {
 }
 
 ///|
-/// Shows the open place again, after a step that opens the same place. When the
-/// strip item has a view of its own, such as Home, the strip goes back to the
-/// item of the perspective, the history gets an entry and the address follows.
+/// Shows the open place again. From Home this returns to the perspective
+/// and adds a history entry. Project-specific views keep their selection.
 /// When the strip shows the place already, the step only closes the settings.
 fn Model::show_place_again(self : Model) -> (Model, Array[Effect]) {
   guard !self.strip_shows_place() else {
@@ -2389,6 +2381,16 @@ pub(all) enum Msg {
   RulesListFocused(RulesListFocus)
   /// Closes the Agent Sessions drawer and restores focus to the invoking control.
   AgentDrawerClosed
+  AgentCatalogReply(Int32, Msg)
+  AgentSearchTyped(String)
+  AgentArchivedTab(Bool)
+  AgentArchiveLoaded(String, Int32, ReadOnlyArray[String])
+  AgentArchiveChanged(String, Bool)
+  AgentEditTarget(Bool)
+  AgentMenuChanged(Bool)
+  AgentReplaceDraft(Bool)
+  AgentModelChosen(String, Bool)
+  AgentEffortChosen(@app.AgentEffortDto?)
   /// Switches the active sub-view inside the Agent Sessions drawer.
   AgentViewChosen(AgentDrawerView)
   /// Refreshes the Agent Sessions provider, action, and session lists.
@@ -2526,9 +2528,9 @@ pub(all) enum ServerCall {
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
   ConvertNotesLog(@app.WorkspaceRef)
-  ListAgentProviders(@app.ListAgentProvidersRequest)
-  ListAgentActions(@app.ListAgentActionsRequest)
-  ListAgentSessions(@app.ListAgentSessionsRequest)
+  ListAgentProviders(Int32, @app.ListAgentProvidersRequest)
+  ListAgentActions(Int32, @app.ListAgentActionsRequest)
+  ListAgentSessions(Int32, @app.ListAgentSessionsRequest)
   ReadAgentSession(String, Int32, @app.ReadAgentSessionRequest)
   StartAgentSession(String, @app.StartAgentSessionRequest)
   SendAgentTurn(String, @app.SendAgentTurnRequest)
@@ -2672,6 +2674,9 @@ pub(all) enum Effect {
   StoreCompanionPanel(CompanionPanel)
   /// Keeps the open state, the tab and the docked height of the bottom drawer.
   StoreBottomPanel(BottomPanelPrefs)
+  LoadAgentArchive(String, Int32)
+  StoreAgentArchive(String, ReadOnlyArray[String])
+  FocusSessions
   /// Keeps the project header expanded/collapsed state.
   StoreProjectHeader(ProjectHeader)
   /// Keeps the color scheme for the next page of the same browser.
@@ -3890,6 +3895,9 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     OpenAgentSessions =>
       self.open_agent_sessions(return_focus_id=Some(agent_drawer_toggle_id))
     EnlistAgent => {
+      if self.strip is Agents {
+        return step_alone(self, AgentViewChosen(ComposerView))
+      }
       let (action, target, target_label) = self.active_contextual_enlist_target()
       self.open_agent_composer(
         action~,
@@ -5094,6 +5102,7 @@ pub fn step(
     (model, [])
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let (next, effects) = next.sync_agent_workspace(model, effects)
   let effects = sync_hash(model, next, msg, effects)
   // Another open project, or another workspace that the user opens, clears the run
   // that the user selected in Delivery. The first workspace of a project that
@@ -8040,13 +8049,94 @@ fn step_alone(
       } else {
         (model, [])
       }
+    AgentCatalogReply(gen, reply) =>
+      if gen == model.agents.generation {
+        step_alone(model, reply)
+      } else {
+        (model, [])
+      }
+    AgentSearchTyped(search) =>
+      ({ ..model, agents: { ..model.agents, search, }, }, [])
+    AgentArchivedTab(archived_tab) =>
+      ({ ..model, agents: { ..model.agents, archived_tab, }, }, [])
+    AgentArchiveLoaded(ws, gen, ids) => {
+      guard model.active_agent_workspace_id() == Some(ws) &&
+        model.agents.generation == gen &&
+        !model.agents.archive_cache.iter().any(pair => pair.0 == ws) else {
+        return (model, [])
+      }
+      ({ ..model, agents: model.agents.with_archive(ws, ids), }, [])
+    }
+    AgentArchiveChanged(sid, archived_tab) => {
+      let a = model.agents
+      guard model.active_agent_workspace_id() is Some(ws) &&
+        a.record_of(sid) is Some(rec) &&
+        rec.summary.status is (Ready | Failed) &&
+        a.submit is SubmitIdle &&
+        !(a.apply_status is ApplyInFlight(..)) else {
+        return (model, [])
+      }
+      let values = a.archived_ids.iter().filter(id => id != sid).collect()
+      if archived_tab {
+        values.push(sid)
+      }
+      let ids = ReadOnlyArray::from_array(values)
+      (
+        { ..model, agents: { ..a.with_archive(ws, ids), archived_tab, }, },
+        [StoreAgentArchive(ws, ids)],
+      )
+    }
+    AgentMenuChanged(agent_menu) =>
+      (
+        { ..model, agents: { ..model.agents, agent_menu, }, },
+        if agent_menu {
+          [FocusElementId("agent-provider-list")]
+        } else {
+          [FocusElementId("agent-provider")]
+        },
+      )
+    AgentEditTarget(target_open) => {
+      if !target_open && model.composer_target_validation_error() is Some(_) {
+        return (model, [FocusElementId(agent_rule_target_select_id)])
+      }
+      (
+        { ..model, agents: { ..model.agents, target_open, }, },
+        [
+          FocusElementId(
+            if target_open {
+              agent_rule_target_select_id
+            } else {
+              "agent-edit-target"
+            },
+          ),
+        ],
+      )
+    }
+    AgentReplaceDraft(replace) => {
+      let a = model.agents
+      let composer = if replace {
+        a.replacement.unwrap_or(a.composer)
+      } else {
+        a.composer
+      }
+      (
+        { ..model, agents: { ..a, composer, replacement: None, }, },
+        [Focus(AgentComposerPrompt)],
+      )
+    }
     AgentDrawerClosed => model.close_agent_drawer()
     AgentViewChosen(view) =>
       match view {
         SessionListView => {
           let base = {
             ..model,
-            agents: { ..model.agents, view: SessionListView, notice: None, },
+            agents: {
+              ..model.agents,
+              view: SessionListView,
+              notice: None,
+              agent_menu: false,
+              target_open: false,
+            },
           }
           base.ensure_agent_catalog(force=false)
         }
@@ -8109,8 +8199,12 @@ fn step_alone(
     AgentSessionSelected(sid) => {
       let (next_agents, gen) = model.agents.begin_session_read(sid)
       (
-        { ..model, agents: next_agents, },
+        {
+          ..model,
+          agents: { ..next_agents, agent_menu: false, target_open: false, },
+        },
         [
+          FocusElementId("agent-conversation"),
           Call(
             ReadAgentSession(sid, gen, {
               session_id: sid,
@@ -8168,7 +8262,11 @@ fn step_alone(
     }
     AgentComposerProviderSelected(provider_id) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
-      ({ ..model, agents: model.agents.select_provider(provider_id), }, [])
+      let next = model.agents.select_provider(provider_id)
+      (
+        { ..model, agents: { ..next, agent_menu: false, }, },
+        [FocusElementId("agent-provider")],
+      )
     }
     AgentComposerActionSelected(action) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
@@ -8446,18 +8544,27 @@ fn step_alone(
       guard model.agents.submit is SubmitIdle else { return (model, []) }
       ({ ..model, agents: model.agents.select_mutation_policy(policy), }, [])
     }
-    AgentComposerModelTyped(model_str) => {
-      guard model.agents.submit is SubmitIdle else { return (model, []) }
-      (
-        {
-          ..model,
-          agents: {
-            ..model.agents,
-            composer: { ..model.agents.composer, model: model_str, },
-          },
-        },
-        [],
-      )
+    AgentComposerModelTyped(value) =>
+      step_alone(model, AgentModelChosen(value, true))
+    AgentModelChosen(_, _) | AgentEffortChosen(_) => {
+      let a = model.agents
+      guard a.submit is SubmitIdle else { return (model, []) }
+      let draft = match a.view {
+        SessionTranscriptView(sid) => a.follow_up(sid)
+        _ => a.composer
+      }
+      let changed = match msg {
+        AgentModelChosen(value, custom_model) =>
+          { ..draft, model: value, custom_model, }
+        AgentEffortChosen(effort) => { ..draft, effort, }
+        _ => draft
+      }
+      let checked = { ..changed, effort: a.valid_effort(changed), }
+      let next = match a.view {
+        SessionTranscriptView(sid) => a.save_follow_up(sid, checked)
+        _ => { ..a, composer: checked, }
+      }
+      ({ ..model, agents: next, }, [])
     }
     AgentComposerPromptTyped(prompt) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
@@ -8478,29 +8585,42 @@ fn step_alone(
     }
     AgentStartSubmitted => model.submit_agent_start()
     AgentStartSucceeded(req_id, reply) => {
-      let cleared_submit = match model.agents.submit {
-        Submitting(op~)
-        | PendingReconciliation(op~)
-        | ReconciledMissing(op~, ..) if op.client_request_id() == req_id =>
-          SubmitIdle
-        other => other
+      let a = model.agents
+      guard a.submit.operation() is Some(StartOp(request~)) &&
+        request.client_request_id == Some(req_id) else {
+        return (model, [])
       }
-      let base_agents : AgentsState = {
-        ..model.agents,
-        submit: cleared_submit,
-        composer: {
-          ..model.agents.composer,
-          prompt: "",
-          validation_error: None,
-        },
+      let draft = {
+        ..AgentComposerDraft::initial(),
+        provider_id: a.composer.provider_id,
+      }
+      let seeded = a.save_follow_up(reply.session_id, {
+        ..AgentComposerDraft::initial(),
+        provider_id: request.provider_id,
+        model: request.model.unwrap_or(""),
+        effort: request.effort,
+        custom_model: a.composer.custom_model,
+      })
+      let base = {
+        ..seeded,
+        submit: SubmitIdle,
+        composer: draft,
         notice: None,
+        archived_tab: false,
+        search: "",
+        target_open: false,
       }
-      let (syncing, gen) = base_agents.begin_session_read(reply.session_id)
-      let ws_id = model.active_agent_workspace_id()
+      let (syncing, gen) = base.begin_session_read(
+        reply.session_id,
+        select=!(a.view is SessionTranscriptView(_)),
+      )
+      let (next, calls) = { ..model, agents: syncing, }.ensure_agent_catalog(
+        force=true,
+      )
       (
-        { ..model, agents: syncing, },
+        next,
         [
-          Call(ListAgentSessions({ workspace_id: ws_id, })),
+          ..calls,
           Call(
             ReadAgentSession(reply.session_id, gen, {
               session_id: reply.session_id,
@@ -8552,44 +8672,49 @@ fn step_alone(
       }
     AgentFollowUpPromptTyped(prompt) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
-      ({ ..model, agents: { ..model.agents, follow_up_prompt: prompt, }, }, [])
+      let a = model.agents
+      let next = match a.selected_session_id {
+        Some(sid) => a.save_follow_up(sid, { ..a.follow_up(sid), prompt, })
+        None => { ..a, follow_up_prompt: prompt, }
+      }
+      ({ ..model, agents: next, }, [])
     }
     AgentTurnSubmitted(sid) => model.submit_agent_turn(sid)
     AgentTurnRetryRequested(session_id~, turn_id~) =>
       model.retry_agent_turn(session_id, turn_id)
     AgentTurnSucceeded(req_id, reply) => {
-      let should_clear_follow_up = match model.agents.submit {
-        Submitting(op=TurnOp(request~, ..))
-        | PendingReconciliation(op=TurnOp(request~, ..))
-        | ReconciledMissing(op=TurnOp(request~, ..), ..) if request.client_request_id ==
-          Some(req_id) =>
-          model.agents.follow_up_prompt.trim().to_owned() == request.prompt
-        _ => false
+      let a = model.agents
+      guard a.submit.operation() is Some(TurnOp(request~, ..)) &&
+        request.client_request_id == Some(req_id) else {
+        return (model, [])
       }
-      let cleared_submit = match model.agents.submit {
-        Submitting(op~)
-        | PendingReconciliation(op~)
-        | ReconciledMissing(op~, ..) if op.client_request_id() == req_id =>
-          SubmitIdle
-        other => other
+      let sid = reply.session_id
+      let draft = a.follow_up(sid)
+      let prompt = if a.selected_session_id == Some(sid) {
+        a.follow_up_prompt
+      } else {
+        draft.prompt
       }
-      let base_agents : AgentsState = {
-        ..model.agents,
-        submit: cleared_submit,
-        follow_up_prompt: if should_clear_follow_up {
+      let saved = a.save_follow_up(sid, {
+        ..draft,
+        prompt: if prompt.trim().to_owned() == request.prompt {
           ""
         } else {
-          model.agents.follow_up_prompt
+          prompt
         },
-        notice: None,
-      }
-      let (syncing, gen) = base_agents.begin_session_read(reply.session_id)
+      })
+      let base = { ..saved, submit: SubmitIdle, notice: None, }
+      let (syncing, gen) = base.begin_session_read(sid, select=false)
+      let (next, calls) = { ..model, agents: syncing, }.ensure_agent_catalog(
+        force=true,
+      )
       (
-        { ..model, agents: syncing, },
+        next,
         [
+          ..calls,
           Call(
-            ReadAgentSession(reply.session_id, gen, {
-              session_id: reply.session_id,
+            ReadAgentSession(sid, gen, {
+              session_id: sid,
               after_sequence: None,
             }),
           ),
@@ -8680,6 +8805,7 @@ fn step_alone(
       expected_fingerprint~,
     ) => {
       guard model.connection is Connected &&
+        !model.agents.read_only_session(session_id) &&
         !(model.agents.apply_status is ApplyInFlight(..)) else {
         return (model, [])
       }

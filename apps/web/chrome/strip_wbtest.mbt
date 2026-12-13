@@ -74,15 +74,14 @@ test "scenario Settings at the bottom keeps the selected item" {
 }
 
 ///|
-test "scenario Placeholder shows the name of the item and says that it is not ready" {
+test "scenario Agents opens its own canvas" {
   let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
-  for item in [StripItem::Agents] {
-    let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(item))])
-    let html = main_content(model, emit).render_to_string()
-    assert_true(html.contains(">\{item.label()}<"))
-    assert_true(html.contains("This view is not ready."))
-    assert_false(html.contains(perspective_panel_id))
-  }
+  let agents = apply_msgs(open_model(), [ActionChosen(SelectStripItem(Agents))])
+  assert_true(
+    main_content(agents, emit, agents_view=@html.p("Agents canvas"))
+    .render_to_string()
+    .contains("Agents canvas"),
+  )
 }
 
 ///|

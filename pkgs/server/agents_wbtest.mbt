@@ -183,6 +183,146 @@ async test "private eventing-jsonl store passes permissions, safe stream IDs, op
 }
 
 ///|
+async test "workspace Sessions orders registered paths and IDs across restart and checks overrides only on new requests" {
+  guard !(@async.platform is Windows) else { return }
+  with_place(async fn(place) {
+    let path = place.make("workspace")
+    let other = place.make("other")
+    let id = @core.workspace_id_of(@core.FolderPath(path, test_platform())).to_string()
+    let cfg = place.make("user")
+    let bin = "\{place.folder}/bin"
+    let marker = "\{place.folder}/go"
+    @fs.write_file(marker, b"go", create_mode=CreateOrTruncate)
+    let script = fake_claude_streaming_script(marker).replace(
+      old="Usage: claude",
+      new="Usage: claude --effort",
+    )
+    ignore(write_planted_agent_script(bin, "claude", script))
+    let place = {
+      ..place,
+      machine: {
+        ..place.machine,
+        host_env: {
+          platform: test_platform(),
+          system_config_dir: None,
+          user_config_dir: Some(@core.FolderPath(cfg, test_platform())),
+          env_vars: [("HOME", place.folder), ("PATH", "\{bin}:/usr/bin:/bin")],
+        },
+      },
+    }
+    let req : @app.StartAgentSessionRequest = {
+      workspace_id: path,
+      provider_id: Some("claude"),
+      prompt: "Private test prompt",
+      mutation_policy: Some(ReadOnly),
+      action: None,
+      target: None,
+      model: Some("claude-sonnet-4-6"),
+      effort: Some(High),
+      client_request_id: Some("first"),
+    }
+    let ids = []
+    place.serve(place.options(), (running, _) => {
+      ignore(
+        running.call(@app.add_project, { path, title: None, caption: None, }),
+      )
+      let options = running.call(@app.list_agent_providers, {
+        workspace_id: Some(id),
+      })
+      assert_true(
+        options[0].models
+        .iter()
+        .any(m => m.id == "claude-sonnet-4-6" && m.efforts.contains(High)),
+      )
+      for ws in [path, id, other] {
+        let started = running.call(@app.start_agent_session, {
+          ..req,
+          workspace_id: ws,
+          client_request_id: if ws == path {
+            Some("first")
+          } else {
+            None
+          },
+        })
+        ids.push(started.session_id)
+        running.stream_agent_session(
+          started.session_id,
+          after=started.start_sequence - 1L,
+          turn_id=Some(started.turn_id),
+          _ => (),
+        )
+      }
+      let follow : @app.SendAgentTurnRequest = {
+        session_id: ids[0],
+        prompt: "Continue",
+        model: Some("claude-opus-4-6"),
+        effort: Some(Medium),
+        client_request_id: Some("again"),
+      }
+      try
+        ignore(
+          running.call(@app.send_agent_turn, {
+            ..follow,
+            model: Some("unknown"),
+          }),
+        )
+      catch {
+        Refused(message) => assert_true(message.contains("Unsupported effort"))
+        other => raise other
+      } noraise {
+        _ => fail("unknown model must not accept explicit effort")
+      }
+      let sent = running.call(@app.send_agent_turn, follow)
+      assert_eq(sent.turn_id, "turn-2")
+      running.stream_agent_session(
+        sent.session_id,
+        after=sent.start_sequence - 1L,
+        turn_id=Some(sent.turn_id),
+        _ => (),
+      )
+      @fs.write_file(
+        "\{cfg}/mission-control.toml",
+        b"[agents.providers.claude]\nenabled = false\n",
+        create_mode=CreateOrTruncate,
+      )
+      assert_eq(running.call(@app.start_agent_session, req).session_id, ids[0])
+      assert_eq(running.call(@app.send_agent_turn, follow), sent)
+      try
+        ignore(
+          running.call(@app.start_agent_session, {
+            ..req,
+            client_request_id: Some("fresh"),
+          }),
+        )
+      catch {
+        Refused(_) => ()
+        other => raise other
+      } noraise {
+        _ => fail("a new request needs an enabled provider")
+      }
+    })
+    place.serve(place.options(), (running, _) => {
+      for ws in [path, id] {
+        let sessions = running.call(@app.list_agent_sessions, {
+          workspace_id: Some(ws),
+        })
+        assert_eq(sessions.map(s => s.session_id), [ids[0], ids[1]])
+        assert_eq(sessions[0].turn_count, 2)
+        assert_false(
+          sessions[0].to_json().stringify().contains("Private test prompt"),
+        )
+      }
+      assert_eq(
+        running
+        .call(@app.list_agent_sessions, { workspace_id: Some(other), })
+        .length(),
+        1,
+      )
+    })
+  })
+}
+
+///|
 async test "resolve_advisory_context_paths rejects symlink escaping workspace root" {
   // POSIX symlinks without Developer Mode/SeCreateSymbolicLinkPrivilege are skipped on Windows.
   guard !(@async.platform is Windows) else { return }
@@ -268,6 +408,7 @@ async test "authenticated NDJSON stream delivers early events before exit, recov
         model: None,
         action: None,
         target: None,
+        effort: None,
         client_request_id: Some("req-stream-1"),
       })
       // Idempotent retry with same client_request_id returns identical reply.
@@ -279,6 +420,7 @@ async test "authenticated NDJSON stream delivers early events before exit, recov
         model: None,
         action: None,
         target: None,
+        effort: None,
         client_request_id: Some("req-stream-1"),
       })
       assert_eq(retried, started)
@@ -403,6 +545,7 @@ async test "two instances sharing storage enforce TurnOwner arbitration and reco
           model: None,
           action: None,
           target: None,
+          effort: None,
           client_request_id: None,
         })
         // Wait briefly for child to start.
@@ -437,6 +580,8 @@ async test "two instances sharing storage enforce TurnOwner arbitration and reco
             dev_srv.call(@app.send_agent_turn, {
               session_id: started.session_id,
               prompt: "Second turn",
+              model: None,
+              effort: None,
               client_request_id: None,
             }),
           )
@@ -539,6 +684,8 @@ async test "two instances sharing storage enforce TurnOwner arbitration and reco
       let follow_up = restarted.call(@app.send_agent_turn, {
         session_id: "as-orphan-crash-1",
         prompt: "Continue after recovery",
+        model: None,
+        effort: None,
         client_request_id: None,
       })
       let events : Array[@app.AgentSessionEvent] = []
@@ -599,6 +746,7 @@ async test "trusted agents config errors fail closed on list_agent_providers and
             model: None,
             action: None,
             target: None,
+            effort: None,
             client_request_id: None,
           }),
         )
@@ -660,6 +808,7 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
               model: None,
               action: None,
               target: None,
+              effort: None,
               client_request_id: Some("idem-start-concurrent"),
             }),
           )
@@ -674,6 +823,7 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
               model: None,
               action: None,
               target: None,
+              effort: None,
               client_request_id: Some("idem-start-concurrent"),
             }),
           )
@@ -693,6 +843,8 @@ async test "in-flight send_agent_turn retry with same client_request_id succeeds
       let in_flight_retry = running.call(@app.send_agent_turn, {
         session_id: s1.session_id,
         prompt: "Concurrent start",
+        model: None,
+        effort: None,
         client_request_id: Some("idem-start-concurrent"),
       })
       assert_eq(in_flight_retry.session_id, s1.session_id)
@@ -771,6 +923,7 @@ async test "simultaneous start_agent_session across two instances with same clie
                 model: None,
                 action: None,
                 target: None,
+                effort: None,
                 client_request_id: Some("cross-inst-req-1"),
               }),
             )
@@ -785,6 +938,7 @@ async test "simultaneous start_agent_session across two instances with same clie
                 model: None,
                 action: None,
                 target: None,
+                effort: None,
                 client_request_id: Some("cross-inst-req-1"),
               }),
             )
@@ -915,6 +1069,8 @@ async test "foreign instance B recovers orphaned turn from crashed-and-restarted
         let follow_up = srv_b.call(@app.send_agent_turn, {
           session_id: "as-orphan-restarted-a",
           prompt: "Recovered from inst-b while restarted inst-a runs",
+          model: None,
+          effort: None,
           client_request_id: None,
         })
         let events : Array[@app.AgentSessionEvent] = []
