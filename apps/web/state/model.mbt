@@ -596,6 +596,7 @@ pub struct Model {
   /// It is in memory only. A missing id selects the first panel.
   inspector_panel_ids : ReadOnlyArray[(Perspective, String)]
   /// Active center-stage surface on the Main Canvas (`PerspectiveSurface` or `ConfigEditorSurface`).
+  source_generation : Int32
   main_surface : MainCanvasSurface
   /// The choice of the user for the project header. A missing folder shows it expanded.
   project_header : ProjectHeader
@@ -941,6 +942,7 @@ pub fn Model::Model(
     config_file_save: ConfigFileSaveIdle,
     focused_config_line: None,
     pending_config_problem: None,
+    source_generation: 0,
     next_config_line_request: 0,
     settings: Closed,
     history: NavHistory(initial_target),
@@ -2291,6 +2293,13 @@ pub(all) enum Msg {
   ProblemsAllCollapsed
   /// Moves the focus of the list of the `Problems` tab to an item.
   ProblemsFocusMoved(ProblemsTreeItem)
+  /// Activates a finding row in `Knowledge -> Rules -> Findings` through the
+  /// shared problem destination resolver.
+  FindingActivated(@app.WireProblem)
+  /// The server returned (or refused) the text of a read-only workspace source file.
+  WorkspaceSourceRead(SourceRequest, Result[String, String])
+  /// Closes the read-only workspace source view and returns to the active perspective.
+  CloseWorkspaceSource
   /// Selects a problem and opens its document or its view.
   ProblemActivated(ProblemKey)
   /// Clicked a rule source pill on a `Problems` row to jump straight to `Knowledge -> Rules`.
@@ -2610,6 +2619,7 @@ pub(all) enum ServerCall {
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
+  ReadWorkspaceSource(SourceRequest)
   ReadDocumentText(@app.ReadDocumentText)
   ReadReviewFiles(Int32, @app.ReadReviewFiles)
   ReadResourceView(@app.ReadResourceView)
@@ -3610,6 +3620,10 @@ fn Model::apply_history(
   let place_changed = resolved_route != self.open_place
   let workspace_changed = resolved_route.project() != self.open_id() ||
     resolved_route.workspace() != self.active_workspace_id()
+  let main_surface = match self.main_surface {
+    WorkspaceSource(_, _) | ResolvingDocument(_, _) => PerspectiveSurface
+    other => other
+  }
   let next = {
     ..self,
     open_place: resolved_route,
@@ -3621,6 +3635,7 @@ fn Model::apply_history(
     plan_view: target.plan_view,
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
+    main_surface,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
@@ -5384,6 +5399,22 @@ pub fn step(
     _ => ()
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let next = if next.main_surface is WorkspaceSource(req, _) &&
+    next.active_workspace_ref() != Some(req.workspace) {
+    { ..next, main_surface: PerspectiveSurface, }
+  } else {
+    next
+  }
+  let (next, effects) = match next.main_surface {
+    ResolvingDocument(ws, _) if next.active_workspace_ref() != Some(ws) ||
+      !(next.connection is Connected) =>
+      ({ ..next, main_surface: PerspectiveSurface, }, effects)
+    ResolvingDocument(ws, problem) if !next.destinations_loading(ws.workspace) => {
+      let (opened, more) = next.open_resolved_problem(problem)
+      (opened, [..effects, ..more])
+    }
+    _ => (next, effects)
+  }
   let (next, effects) = next.sync_agent_workspace(model, effects)
   let effects = sync_hash(model, next, msg, effects)
   // Another open project, or another workspace that the user opens, clears the run
@@ -7787,7 +7818,7 @@ fn step_alone(
       }
       let next_surface : MainCanvasSurface = match model.main_surface {
         ConfigEditorSurface(_) => ConfigEditorSurface(next_scope)
-        PerspectiveSurface => PerspectiveSurface
+        _ => model.main_surface
       }
       let loaded : Model = {
         ..model,
@@ -7881,7 +7912,7 @@ fn step_alone(
     ConfigEditorScopeChosen(scope) => {
       let next_surface : MainCanvasSurface = match model.main_surface {
         ConfigEditorSurface(_) => ConfigEditorSurface(scope)
-        PerspectiveSurface => PerspectiveSurface
+        _ => model.main_surface
       }
       let next_save = match model.config_file_save {
         ConfigFileSaving(_) => model.config_file_save
@@ -8229,6 +8260,27 @@ fn step_alone(
       model.set_problem_group_collapsed(subject, collapsed)
     ProblemsAllCollapsed => (model.collapse_all_problem_groups(), [])
     ProblemsFocusMoved(item) => model.move_problems_focus(item)
+    FindingActivated(problem) => model.open_problem(problem)
+    CloseWorkspaceSource => ({ ..model, main_surface: PerspectiveSurface, }, [])
+    WorkspaceSourceRead(req, result) => {
+      guard model.main_surface is WorkspaceSource(current, None) &&
+        current == req &&
+        model.active_workspace_ref() == Some(req.workspace) else {
+        return (model, [])
+      }
+      let effects = match (result, req.line) {
+        (Ok(source), Some(line)) => {
+          let line_count = @text.document_text(source).lines().length()
+          if line >= 1 && line <= line_count {
+            [ScrollToSourceLine(line - 1)]
+          } else {
+            []
+          }
+        }
+        _ => []
+      }
+      ({ ..model, main_surface: WorkspaceSource(req, Some(result)), }, effects)
+    }
     ProblemActivated(key) => model.activate_problem(key)
     ProblemRuleOpened(rule_name, subject) =>
       model.open_problem_rule(rule_name, subject)

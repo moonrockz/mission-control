@@ -783,3 +783,129 @@ async test "KB-1: kb validate walks upward inside openspec and prefers direct ch
     ),
   )
 }
+
+///|
+async test "kb validate intersects per-rule selection with explicit CLI targets" {
+  let files = decisions +
+    [
+      (
+        "w/mission-control.toml", "[kb]\nuse = [\"owner.yaml\"]\n[kb.scope.decision-needs-owner]\ntargets = [\"tree:docs/decisions\"]\nexclude = [\"path:**/0002.md\"]\n",
+      ),
+      ("w/owner.yaml", owner_pack),
+    ]
+  let result = run(["kb", "validate", "docs", "--format", "jsonl"], files~)
+  let rows = findings(result).filter(row => {
+    row.has_prefix("decision-needs-owner ")
+  })
+  assert_eq(rows, ["decision-needs-owner /decisions/0001.md"])
+  let single = run(
+    ["kb", "validate", "docs/decisions/0002.md", "--format", "jsonl"],
+    files~,
+  )
+  assert_false(
+    findings(single).any(row => row.has_prefix("decision-needs-owner ")),
+  )
+}
+
+///|
+async test "invalid scope in a local file preserves project restrictions" {
+  let files = decisions +
+    [
+      (
+        "w/mission-control.toml", "[kb]\nuse = [\"owner.yaml\"]\n[kb.scope.decision-needs-owner]\ntargets = [\"path:docs/decisions/0001.md\"]\n",
+      ),
+      (
+        "w/mission-control.local.toml", "[kb.scope.decision-needs-owner]\ntargets = [\"tree:../other\"]\n",
+      ),
+      ("w/owner.yaml", owner_pack),
+    ]
+  let result = validate(["docs"], files~)
+  assert_eq(
+    findings(result).filter(row => row.has_prefix("decision-needs-owner ")),
+    ["decision-needs-owner /decisions/0001.md"],
+  )
+  assert_true(
+    stdout(result).any(row => {
+      row.contains("kb.scope.decision-needs-owner.targets") &&
+      row.contains("mission-control.local.toml")
+    }),
+  )
+}
+
+///|
+async test "bundle targets use the project folder even when validating from the bundle" {
+  let files = [
+    ("w/mission-control.toml", "[kb]\noverridable = [\"link-broken\"]\n"),
+    (
+      "w/docs/index.md", "---\nokf_version: \"0.3\"\nx-mission-control:\n  scope:\n    link-broken:\n      targets: ['tree:docs']\n---\n",
+    ),
+    decisions[1],
+    decisions[2],
+  ]
+  let outside = validate(["docs"], files~)
+  let inside = @command.execute(["kb", "validate", "--format", "jsonl"], {
+    ..host(files~),
+    working_dir: "/w/docs",
+  })
+  let broken = "link-broken /decisions/0001.md"
+  assert_true(findings(outside).contains(broken))
+  assert_true(findings(inside).contains(broken))
+}
+
+///|
+async test "directory validation checks scoped stray files once outside bundle layers" {
+  let files = decisions +
+    [
+      (
+        "w/mission-control.toml", "[kb.scope.stray-markdown]\ntargets = [\"tree:kb\"]\nexclude = [\"tree:kb/generated\"]\n",
+      ),
+      ("w/kb/notes.md", "# Governed"),
+      ("w/kb/generated/notes.md", "# Generated"),
+      ("w/AGENTS.md", "# Outside"),
+    ]
+  let rows = stdout(validate(["."], files~)).filter(row => {
+    row.contains("stray-markdown")
+  })
+  assert_eq(rows.length(), 1)
+  assert_true(rows[0].contains("kb/notes.md"))
+  assert_false(
+    stdout(validate(["docs"], files~)).any(row => row.contains("stray-markdown")),
+  )
+}
+
+///|
+async test "directory validation applies config and CLI severity overrides to stray-markdown" {
+  let files = decisions +
+    [
+      (
+        "w/mission-control.toml", "[kb.severity]\nstray-markdown = \"error\"\n[kb.scope.stray-markdown]\ntargets = [\"tree:kb\"]\n",
+      ),
+      ("w/kb/notes.md", "# Governed"),
+    ]
+  let from_config = validate(["."], files~)
+  assert_eq(from_config.exit.to_int(), 1)
+  assert_true(
+    stdout(from_config).any(row => {
+      row.contains("\"rule\":\"stray-markdown\"") &&
+      row.contains("\"severity\":\"error\"")
+    }),
+  )
+  let warn_files = decisions +
+    [
+      (
+        "w/mission-control.toml", "[kb.scope.stray-markdown]\ntargets = [\"tree:kb\"]\n",
+      ),
+      ("w/kb/notes.md", "# Governed"),
+    ]
+  let from_cli = validate(
+    [".", "--severity", "stray-markdown=error"],
+    files=warn_files,
+  )
+  assert_eq(from_cli.exit.to_int(), 1)
+  assert_true(
+    stdout(from_cli).any(row => {
+      row.contains("\"rule\":\"stray-markdown\"") &&
+      row.contains("\"severity\":\"error\"")
+    }),
+  )
+}

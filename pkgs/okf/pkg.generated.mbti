@@ -1366,6 +1366,7 @@ pub fn Rule::Rule(RuleName, Severity, (ValidationContext) -> Array[Issue]) -> Se
 pub fn Rule::has_scored_parts(Self) -> Bool
 pub fn Rule::map_context(Self, (ValidationContext) -> ValidationContext) -> Self
 pub fn Rule::name(Self) -> RuleName
+pub fn Rule::restricted(Self, (Bundle, Document) -> Bool, (StorePath) -> Bool) -> Self
 pub fn Rule::run(Self, ValidationContext) -> Array[Issue]
 pub fn Rule::scored_parts(Self, @view.ResourceView, @text.DocumentText) -> Selection
 pub fn Rule::severity(Self) -> Severity
@@ -1693,6 +1694,7 @@ pub struct ValidationContext {
   profiles : ReadOnlyArray[&Profile]
   // private fields
 }
+pub fn ValidationContext::selected(Self, Bundle, Document) -> Bool
 pub fn ValidationContext::view_of(Self, Bundle, Document) -> @view.ResourceView?
 pub fn ValidationContext::with_views(Self, (Bundle, Document) -> @view.ResourceView) -> Self
 pub fn ValidationContext::with_vocabulary(Self, Vocabulary) -> Self

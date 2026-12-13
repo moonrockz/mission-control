@@ -216,6 +216,8 @@ pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, Scorecar
 
 pub let read_workspace_choices : @proton_contract.Command[ReadWorkspaceChoices, WorkspaceChoices]
 
+pub let read_workspace_source : @proton_contract.Command[ReadDocumentText, DocumentText]
+
 pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
 
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
@@ -7003,6 +7005,7 @@ pub(all) struct WirePlannedRule {
   state : WireRuleState
   overridable : Bool
   counted : WireCountedFacts
+  scope_history : ReadOnlyArray[WireScopeDecision]
   selector_text : String?
   check_text : String
   definition_kind : WireRuleDefinitionKind?
@@ -7567,6 +7570,51 @@ pub fn WireScenario::from_json(@json.Json, @json.DecodeContext) -> Self raise @j
 pub fn WireScenario::not_equal(Self, Self) -> Bool
 pub fn WireScenario::to_json(Self) -> @json.Json
 pub fn WireScenario::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireScopeDecision {
+  field : WireScopeField
+  owner : String?
+  selectors : ReadOnlyArray[String]
+  origin : String?
+  layer : WireRuleLayer
+  outcome : WireScopeOutcome
+}
+pub fn WireScopeDecision::equal(Self, Self) -> Bool
+pub fn WireScopeDecision::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeDecision::not_equal(Self, Self) -> Bool
+pub fn WireScopeDecision::to_json(Self) -> @json.Json
+pub fn WireScopeDecision::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScopeDecision
+pub impl @json.ToJson for WireScopeDecision
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireScopeField {
+  SharedExclusions
+  Targets
+  Exclusions
+}
+pub fn WireScopeField::equal(Self, Self) -> Bool
+pub fn WireScopeField::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeField::not_equal(Self, Self) -> Bool
+pub fn WireScopeField::to_json(Self) -> @json.Json
+pub fn WireScopeField::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScopeField
+pub impl @json.ToJson for WireScopeField
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireScopeOutcome {
+  Effective
+  Superseded
+  Refused
+}
+pub fn WireScopeOutcome::equal(Self, Self) -> Bool
+pub fn WireScopeOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeOutcome::not_equal(Self, Self) -> Bool
+pub fn WireScopeOutcome::to_json(Self) -> @json.Json
+pub fn WireScopeOutcome::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireScopeOutcome
+pub impl @json.ToJson for WireScopeOutcome
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireScoreFinding {

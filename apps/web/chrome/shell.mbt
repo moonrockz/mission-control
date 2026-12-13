@@ -638,6 +638,10 @@ fn shell_project_view(
     "mc-perspective-stage"
   }
   let center_children : Array[(String, @html.Html)] = match model.main_surface {
+    ResolvingDocument(_, _) =>
+      [("resolving-document", @html.p("Opening document…"))]
+    WorkspaceSource(req, reply) =>
+      [("workspace-source", workspace_source_canvas(model, emit, req, reply))]
     ConfigEditorSurface(_) =>
       [("config-editor", config_editor_canvas(model, emit))]
     PerspectiveSurface =>

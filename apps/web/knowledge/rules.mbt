@@ -1176,6 +1176,30 @@ fn rule_status_notes(
 }
 
 ///|
+fn scope_field_label(field : @app.WireScopeField) -> String {
+  match field {
+    SharedExclusions => "Shared exclusions"
+    Targets => "Targets"
+    Exclusions => "Exclusions"
+  }
+}
+
+///|
+fn scope_summary(item : @app.WireScopeDecision, name : String) -> String {
+  let base = scope_field_label(item.field)
+  let label = match item.owner {
+    Some(owner) if owner != name => base + " (" + owner + ")"
+    _ => base
+  }
+  let values = if item.selectors.is_empty() {
+    "none"
+  } else {
+    item.selectors.join(", ")
+  }
+  label + " · " + values
+}
+
+///|
 fn rule_tab_content(
   plan : @app.WorkspaceRulePlan,
   rule : @app.WirePlannedRule,
@@ -1189,6 +1213,20 @@ fn rule_tab_content(
     parts.push(note)
   }
   let dl_items : Array[@html.Html] = []
+  let effective = rule.scope_history
+    .iter()
+    .filter(s => s.outcome is Effective)
+    .collect()
+  dl_items.push(@html.dt("Rule scope"))
+  if !effective.any(s => s.field is Targets) {
+    dl_items.push(@html.dd("All targets"))
+  }
+  for item in effective {
+    dl_items.push(@html.dd(scope_summary(item, rule.name)))
+  }
+  if !effective.any(s => !(s.field is Targets)) {
+    dl_items.push(@html.dd("No exclusions"))
+  }
   if rule.selector_text is Some(sel) {
     dl_items.push(@html.dt("Applies to"))
     dl_items.push(@html.dd(@html.code(class="mc-rules-code-inline", sel)))
@@ -1255,6 +1293,20 @@ fn layers_tab_content(
       ),
     ]),
   ]
+  for item in rule.scope_history {
+    let status = match item.outcome {
+      Refused => "Refused"
+      Effective => "Applied"
+      Superseded => "Superseded"
+    }
+    let origin = item.origin.unwrap_or(layer_label(item.layer))
+    steps_items.push(
+      @html.li(class="mc-rules-step", [
+        @html.span(class="mc-rules-step-title", status + " · " + origin),
+        @html.span(class="mc-rules-step-body", scope_summary(item, rule.name)),
+      ]),
+    )
+  }
   for step in rule.steps {
     // VIEW-10: in the scope of the policy root, never show a bundle layer step.
     if plan.scope is PolicyRoot && step.layer is BundleLayer(_) {
@@ -1309,6 +1361,8 @@ fn finding_subject_text(subject : @app.WireFindingSubject) -> String {
 
 ///|
 fn findings_tab_content(
+  model : Model,
+  emit : @cmd.Emit[Msg],
   plan : @app.WorkspaceRulePlan,
   rule : @app.WirePlannedRule,
 ) -> @html.Html {
@@ -1316,6 +1370,7 @@ fn findings_tab_content(
     return @html.p(class="mc-rules-desc", "No findings in this scope.")
   }
   let zero = @numerics.Decimal::zero()
+  let documents = model.document_destinations()
   let rows = rule.findings
     .iter()
     .map(f => {
@@ -1339,20 +1394,34 @@ fn findings_tab_content(
         )
       }
       meta.push(score_or_sev)
-      @html.li(class="mc-rules-finding", [
-        @html.div(class="mc-rules-finding-top", [
+      let body : Array[@html.Html] = [
+        @html.span(class="mc-rules-finding-top", [
           @html.span(
             class="mc-rules-finding-subject",
             finding_subject_text(f.subject),
           ),
-          @html.div(class="mc-rules-finding-meta", meta),
+          @html.span(class="mc-rules-finding-meta", meta),
         ]),
         if f.message.is_empty() {
           @html.nothing
         } else {
-          @html.p(class="mc-rules-finding-msg", f.message)
+          @html.span(class="mc-rules-finding-msg", f.message)
         },
-      ])
+      ]
+      if @state.finding_problem(rule.name, f) is Some(problem) &&
+        !(model.problem_destination_among(documents, problem) is NoDestination) {
+        @html.li(
+          class="mc-rules-finding",
+          @html.button(
+            type_="button",
+            class="mc-finding-open",
+            on_click=emit(FindingActivated(problem)),
+            body,
+          ),
+        )
+      } else {
+        @html.li(class="mc-rules-finding", body)
+      }
     })
     .collect()
   let parts : Array[@html.Html] = [@html.ul(class="mc-rules-findings", rows)]
@@ -1558,7 +1627,7 @@ fn rule_detail_pane(
       }
     }
     LayersTab => layers_tab_content(plan, r, policy)
-    FindingsTab => findings_tab_content(plan, r)
+    FindingsTab => findings_tab_content(model, emit, plan, r)
   }
 
   @html.div(class="mc-rules-detail-pane", [

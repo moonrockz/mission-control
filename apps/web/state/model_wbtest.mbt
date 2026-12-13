@@ -576,6 +576,27 @@ fn TestApp::record_call(
         failure: fail_read,
       })
     }
+    ReadWorkspaceSource(req) => {
+      let request : @app.ReadDocumentText = {
+        workspace: req.workspace,
+        path: req.path,
+      }
+      let failed = reason => send(WorkspaceSourceRead(req, Err(reason)))
+      self.calls.push({
+        route: @app.wire_name("read_workspace_source"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            (v : @app.DocumentText) => {
+              send(WorkspaceSourceRead(req, Ok(v.text)))
+            },
+            failed,
+          )
+        },
+        failure: failed,
+      })
+    }
     ReadDocumentText(req) => {
       let key : CommentDocKey = {
         workspace: req.workspace.workspace,
@@ -2913,4 +2934,79 @@ test "returning to Products without Intent reloads the visible report only once"
   )
   assert_true(view.model.products_load(a.id) is Ready(_))
   assert_true(view.model.intent_load(a.id) is Idle)
+}
+
+///|
+test "WorkspaceSourceRead scrolls only for in-range 1-based line numbers" {
+  let view = delivery_view()
+  let ws_ref = view.model.active_workspace_ref().unwrap()
+  let two_lines = "first line\nsecond line"
+  let cases : Array[(Int32?, Array[Effect])] = [
+    (Some(0), []),
+    (Some(-3), []),
+    (Some(1), [ScrollToSourceLine(0)]),
+    (Some(2), [ScrollToSourceLine(1)]),
+    (Some(3), []),
+    (None, []),
+  ]
+  for i, pair in cases {
+    let (line, expected) = pair
+    let req : SourceRequest = {
+      workspace: ws_ref,
+      path: "README.md",
+      line,
+      generation: i + 1,
+    }
+    let m0 = { ..view.model, main_surface: WorkspaceSource(req, None), }
+    let (m1, fx) = step(m0, WorkspaceSourceRead(req, Ok(two_lines)))
+    assert_eq(m1.main_surface, WorkspaceSource(req, Some(Ok(two_lines))))
+    assert_eq(fx.iter().collect(), expected)
+  }
+}
+
+///|
+test "same-workspace Back clears WorkspaceSource and ResolvingDocument and drops late source replies" {
+  let view = delivery_view()
+  let ws_ref = view.model.active_workspace_ref().unwrap()
+  // Visit Plan, then Knowledge in the same workspace so Back targets Plan.
+  view.send(ActionChosen(SetPerspective(Plan)))
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  assert_eq(view.model.perspective, Knowledge)
+
+  // 1. Open an unmatched finding into WorkspaceSource (read pending), press Back before reply arrives.
+  let pending_req : SourceRequest = {
+    workspace: ws_ref,
+    path: "AGENTS.md",
+    line: Some(1),
+    generation: 1,
+  }
+  let m_loading = {
+    ..view.model,
+    main_surface: WorkspaceSource(pending_req, None),
+  }
+  let (m_back, _) = step(m_loading, ActionChosen(NavigateBack))
+  assert_eq(m_back.perspective, Plan)
+  assert_eq(m_back.main_surface, PerspectiveSurface)
+  // Late reply for the abandoned request must be ignored.
+  let (m_after_reply, reply_fx) = step(
+    m_back,
+    WorkspaceSourceRead(pending_req, Ok("# Agents\n")),
+  )
+  assert_eq(m_after_reply.main_surface, PerspectiveSurface)
+  assert_eq(reply_fx.iter().collect(), [])
+
+  // 2. Same-workspace Back also clears ResolvingDocument.
+  let problem = try! @app.WireProblem(
+    severity=Warning,
+    source=Rule(rule="stray-markdown"),
+    subject=Document(path="AGENTS.md"),
+    message=@app.ProblemMessage::cut("unbundled markdown"),
+  )
+  let m_resolving = {
+    ..view.model,
+    main_surface: ResolvingDocument(ws_ref, problem),
+  }
+  let (m_back2, _) = step(m_resolving, ActionChosen(NavigateBack))
+  assert_eq(m_back2.perspective, Plan)
+  assert_eq(m_back2.main_surface, PerspectiveSurface)
 }

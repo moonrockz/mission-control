@@ -696,15 +696,15 @@ test "names of the commands and events" {
     "materialize_intent", "plan_intent_reconcile", "apply_intent_reconcile", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
     "save_workspace_workflow", "list_workflows", "show_workflow", "validate_workflows",
-    "inspect_effective_workflow", "list_workspace_comments", "read_document_text",
-    "read_review_files", "read_resource_view", "read_scorecard", "read_rule_plan",
-    "read_rule_definition", "list_workspace_problems", "add_comment", "set_thread_state",
-    "attach_resource", "convert_notes_log", "create_workspace", "rename_workspace",
-    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
-    "instance_launch_link", "get_ui_config", "save_ui_config", "list_config_files",
-    "save_config_file", "list_agent_providers", "list_agent_actions", "list_agent_sessions",
-    "read_agent_session", "start_agent_session", "send_agent_turn", "cancel_agent_session",
-    "apply_agent_proposal", "stop_app", "list_workspace_work",
+    "inspect_effective_workflow", "list_workspace_comments", "read_workspace_source",
+    "read_document_text", "read_review_files", "read_resource_view", "read_scorecard",
+    "read_rule_plan", "read_rule_definition", "list_workspace_problems", "add_comment",
+    "set_thread_state", "attach_resource", "convert_notes_log", "create_workspace",
+    "rename_workspace", "reset_workspace", "delete_workspace", "list_diagnostics",
+    "list_activity", "stop_instance", "instance_launch_link", "get_ui_config", "save_ui_config",
+    "list_config_files", "save_config_file", "list_agent_providers", "list_agent_actions",
+    "list_agent_sessions", "read_agent_session", "start_agent_session", "send_agent_turn",
+    "cancel_agent_session", "apply_agent_proposal", "stop_app", "list_workspace_work",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -2721,6 +2721,7 @@ fn rule_plan_minimal_rule(
     state: Active,
     overridable: false,
     counted: TrustedBy(PolicyRoot),
+    scope_history: [],
     selector_text: Some(
       "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
     ),
@@ -3088,6 +3089,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       state: Active,
       overridable: false,
       counted: TrustedBy(PolicyRoot),
+      scope_history: [],
       selector_text: None,
       check_text: "Check in the code of the profile openspec",
       definition_kind: None,
@@ -3134,6 +3136,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       state: Replaced(by="design-requirement-limit"),
       overridable: true,
       counted: EachFact,
+      scope_history: [],
       selector_text: Some(
         "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
       ),
@@ -3178,6 +3181,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       state: TurnedOff(by=PolicyRoot),
       overridable: true,
       counted: TrustedBy(BundleLayer(label="design")),
+      scope_history: [],
       selector_text: None,
       check_text: "Check in the code of advisory",
       definition_kind: None,
@@ -3215,6 +3219,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       state: Active,
       overridable: false,
       counted: ClassifierProblems,
+      scope_history: [],
       selector_text: None,
       check_text: "Check in the code of merge",
       definition_kind: None,
@@ -3247,6 +3252,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       state: Active,
       overridable: false,
       counted: MergeDecisions,
+      scope_history: [],
       selector_text: None,
       check_text: "Check in the code of merge",
       definition_kind: None,
@@ -4440,4 +4446,41 @@ test "tracked activity distinguishes an empty scope from an unavailable reposito
     assert_eq(parsed, reply)
   }
   assert_true(refuses("{\"Empty\":null}", (_ : @app.TrackedRuns) => ()))
+}
+
+///|
+test "WireScopeDecision round-trips typed fields and outcomes and rejects unknown values" {
+  let decision : @app.WireScopeDecision = {
+    field: Targets,
+    owner: Some("stray-markdown"),
+    selectors: ["tree:kb", "path:docs/**/*.md"],
+    origin: Some("mission-control.toml"),
+    layer: PolicyRoot,
+    outcome: Effective,
+  }
+  let encoded = decision.to_json().stringify()
+  let decoded : @app.WireScopeDecision = @json.from_json(@json.parse(encoded))
+  assert_eq(decoded, decision)
+  for
+    pair in [
+      (@app.WireScopeField::SharedExclusions, "\"SharedExclusions\""),
+      (Targets, "\"Targets\""),
+      (Exclusions, "\"Exclusions\""),
+    ] {
+    assert_json(pair.0, pair.1)
+  }
+  for
+    pair in [
+      (@app.WireScopeOutcome::Effective, "\"Effective\""),
+      (Superseded, "\"Superseded\""),
+      (Refused, "\"Refused\""),
+    ] {
+    assert_json(pair.0, pair.1)
+  }
+  assert_true(refuses("\"Shared exclusions\"", (_ : @app.WireScopeField) => ()))
+  assert_true(refuses("\"Applied\"", (_ : @app.WireScopeOutcome) => ()))
+  let bad_field = encoded.replace(old="\"Targets\"", new="\"Other\"")
+  assert_true(refuses(bad_field, (_ : @app.WireScopeDecision) => ()))
+  let bad_outcome = encoded.replace(old="\"Effective\"", new="\"Unknown\"")
+  assert_true(refuses(bad_outcome, (_ : @app.WireScopeDecision) => ()))
 }

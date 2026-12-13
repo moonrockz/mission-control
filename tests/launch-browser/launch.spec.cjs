@@ -836,6 +836,11 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await expect(reviewer).toContainText("No view yet");
   const flight = page.getByRole("region", { name: "Work in flight" });
   await expect(flight.getByRole("rowheader", { name: /feat\/demo/ })).toBeVisible();
+  for (const name of ["Work in flight", "Action items", "Recent"]) {
+    const panel = page.getByRole("region", { name, exact: true });
+    await expect(panel).toHaveCSS("border-top-style", "solid");
+    await expect(panel).toHaveCSS("border-inline-start-width", "1px");
+  }
   await expect(page.getByRole("group", { name: "Runs in flight" })).toContainText("1");
   // The `gh` of the test has no login, so the pull requests are unknown.
   await expect(page.getByRole("group", { name: "Open pull requests" })).toContainText("—");
@@ -2547,6 +2552,40 @@ test("the Problems tab lists the problems of a workspace, and F8 and Shift+F8 go
   await expect(drawer).toHaveCount(0);
 });
 
+test("Rules and Problems open a governed stray file in read-only source", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("governed-stray");
+  fs.mkdirSync(path.join(repo, "kb", "bundle"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "kb", "bundle", "index.md"), '---\nokf_version: "0.3"\n---\n# Knowledge\n');
+  fs.writeFileSync(path.join(repo, "AGENTS.md"), "# Outside\n");
+  fs.writeFileSync(path.join(repo, "kb", "README.md"), "# Governed notes\n");
+  fs.writeFileSync(path.join(repo, "mission-control.toml"), '[kb.scope.stray-markdown]\ntargets = ["tree:kb"]\n');
+  machine.run("project", "add", repo);
+  const id = machine.projectId("governed-stray");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + id);
+  await title(page, "governed-stray");
+  await page.locator("#mc-problems-trigger").click();
+  const tree = page.getByRole("tree", { name: "Problems of the workspace" });
+  const row = tree.getByRole("treeitem", { name: /^Warning: .*\(stray-markdown\)$/ });
+  await expect(row).toHaveCount(1);
+  await expect(tree).not.toContainText("AGENTS.md");
+  await row.press("Enter");
+  const source = page.locator(".mc-workspace-source");
+  await expect(source).toContainText("Governed notes");
+  await source.getByRole("button", { name: "Close source" }).click();
+  await row.locator("button.mc-problems-source-btn").click();
+  await expect(page.locator("#mc-rules-detail-heading")).toHaveText("stray-markdown");
+  await expect(page.locator("#mc-rules-panel-rule")).toContainText("tree:kb");
+  await page.locator("#mc-rules-tab-findings").click();
+  const finding = page.locator("button.mc-finding-open", { hasText: "kb/README.md" });
+  await finding.press("Space");
+  await expect(source).toContainText("Governed notes");
+  await source.getByRole("button", { name: "Close source" }).click();
+  await finding.click();
+  await expect(source).toContainText("Read only");
+});
+
 test("the Problems tab shows workflow problems and opens the Plan State Machine view", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");
@@ -3472,8 +3511,13 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await expect(drawer.getByLabel("Effort", { exact: true })).toHaveValue("High");
   const promptBox = drawer.locator("#mc-agent-composer-prompt");
   await agentButton.click();
+  await expect(claudeOpt).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(claudeOpt).toBeHidden();
   await expect(agentButton).toBeFocused();
+  await promptBox.click();
+  await expect(promptBox).toBeFocused();
+  await promptBox.press("End");
   await promptBox.press("Shift+Enter");
   await expect(promptBox).toHaveValue("Add decision-needs-date rule\n");
   await promptBox.dispatchEvent("keydown", { key: "Enter", isComposing: true });
