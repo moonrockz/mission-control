@@ -523,7 +523,7 @@ pub fn SchemeTokens::of(scheme : ColorScheme, dark~ : Bool) -> SchemeTokens {
         popover: rgb_lit(255, 255, 255),
         sidebar: rgb_lit(250, 250, 250),
         muted: rgb_lit(250, 250, 250),
-        muted_foreground: rgb_lit(113, 113, 123),
+        muted_foreground: rgb_lit(109, 109, 119),
         accent: rgb_lit(244, 244, 245),
         primary: rgb_lit(27, 78, 216),
         primary_foreground: rgb_lit(255, 255, 255),
@@ -691,19 +691,23 @@ pub fn SchemeTokens::destructive_surface_alpha(self : SchemeTokens) -> Double {
 pub fn SchemeTokens::min_required_contrast(self : SchemeTokens) -> Double {
   let mut min_ratio = self.primary_foreground.contrast_ratio(self.primary)
   let record = (r : Double) => if r < min_ratio { min_ratio = r }
-  // Today uses muted for detail and the brand tint for the selected row.
+  // Today uses accent for detail and the brand tint for the selected row.
   record(self.foreground.contrast_ratio(self.muted))
   record(self.muted_foreground.contrast_ratio(self.muted))
-  record(self.wait_fg.contrast_ratio(self.muted))
-  record(self.brand_fg.contrast_ratio(self.muted))
+  record(self.foreground.contrast_ratio(self.accent))
+  record(self.muted_foreground.contrast_ratio(self.accent))
+  record(self.good_fg.contrast_ratio(self.accent))
+  record(self.bad_fg.contrast_ratio(self.accent))
+  record(self.wait_fg.contrast_ratio(self.accent))
+  record(self.brand_fg.contrast_ratio(self.accent))
   record(
     self.brand_fg.contrast_ratio(
-      self.brand.blend_over(self.brand_surface_alpha, self.muted),
+      self.brand.blend_over(self.brand_surface_alpha, self.accent),
     ),
   )
   record(
     self.wait_fg.contrast_ratio(
-      self.wait.blend_over(self.wait_surface_alpha, self.muted),
+      self.wait.blend_over(self.wait_surface_alpha, self.accent),
     ),
   )
   for surface in [self.background, self.card] {
@@ -712,6 +716,8 @@ pub fn SchemeTokens::min_required_contrast(self : SchemeTokens) -> Double {
     let brand_bg = self.brand.blend_over(self.brand_surface_alpha, surface)
     record(self.brand_fg.contrast_ratio(brand_bg))
     record(self.foreground.contrast_ratio(brand_bg))
+    record(self.good_fg.contrast_ratio(brand_bg))
+    record(self.bad_fg.contrast_ratio(brand_bg))
     record(self.wait_fg.contrast_ratio(brand_bg))
     let good_bg = self.good.blend_over(self.good_surface_alpha, surface)
     record(self.good_fg.contrast_ratio(good_bg))

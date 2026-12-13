@@ -2393,6 +2393,7 @@ pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::has_matching_problem(Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::home_reviews(Self) -> HomeReviewsFacts
+pub fn Model::home_scope_locked(Self) -> Bool
 pub fn Model::home_visible(Self) -> Bool
 pub fn Model::inspector_panel_id(Self) -> String?
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
@@ -2647,6 +2648,7 @@ pub(all) enum Msg {
   WorkFailed(@app.ProjectId, Int32, String)
   TodayProjectChosen(@app.ProjectId?)
   TodayActionChosen(TodayKey)
+  TodayRunsRequested
   TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)

@@ -19,7 +19,7 @@ pub extend HomeView with Eq::{equal, not_equal}
 pub extend HomeView with @debug.Debug::{to_repr}
 
 ///|
-/// The views of Home in the order of the list column.
+/// The views of Home in tab order.
 pub fn HomeView::all() -> ReadOnlyArray[HomeView] {
   [Today, MyReviews]
 }
@@ -1271,6 +1271,7 @@ fn Model::ask_home_reviews(
   self : Model,
   ids : Array[@app.ProjectId],
   force~ : Bool = false,
+  supersede~ : Bool = false,
 ) -> (Model, Array[Effect]) {
   guard self.connection is Connected && self.home_visible() else { (self, []) }
   let mut next = self
@@ -1281,7 +1282,7 @@ fn Model::ask_home_reviews(
     }
     if next.home_work_workspace_ref(pid) is Some(ws_ref) {
       let current = next.reviews_load(pid)
-      if current is Some(ReviewsWaiting(_, _)) {
+      if !supersede && current is Some(ReviewsWaiting(_, _)) {
         continue
       }
       if !force &&
@@ -1303,11 +1304,79 @@ fn Model::ask_home_reviews(
 }
 
 ///|
-/// Total count of pending (unsatisfied) review requests across all loaded
-/// projects, displayed on the `My reviews` tab and sidebar badge when > 0.
+/// Scope belongs to both tabs. Repository discovery only overrides Today.
+fn Model::home_projects(self : Model) -> ReadOnlyArray[@app.Project] {
+  self.projects
+  .unwrap_or([])
+  .filter(p => self.today_project is None || self.today_project == Some(p.id))
+}
+
+///|
+/// Keep a decision attached to the same request until it is safe to change scope.
+pub fn Model::home_scope_locked(self : Model) -> Bool {
+  self.approval_view_open ||
+  !self.review_draft_note.is_empty() ||
+  self.review_submit_state is Submitting(_, _)
+}
+
+///|
+fn Model::clear_review_context(self : Model) -> Model {
+  {
+    ..self,
+    selected_review: None,
+    selected_review_revision: None,
+    approval_view_open: false,
+    review_details_expanded: false,
+    review_draft_note: "",
+    pending_review_submit: None,
+    review_submit_state: SubmitIdle,
+  }
+}
+
+///|
+/// Only authoritative replacements can invalidate a review. Failed reads
+/// retain their last report and must not discard a draft.
+fn Model::reconcile_home_review(
+  self : Model,
+  msg : Msg,
+) -> (Model, Array[Effect]) {
+  guard self.selected_review is Some(target) else { (self, []) }
+  let removed = match msg {
+    ProjectsListed(_) => self.find(target.project) is None
+    ReviewsListed(id, epoch, _) if id == target.project &&
+      epoch == self.reviews_epoch(id) =>
+      !self.home_reviews().requests
+      .iter()
+      .any(entry => entry.ref_key() == target)
+    ReviewResponseReplied(
+      _,
+      ref_,
+      Accepted(..)
+      | Duplicate(..)
+      | StaleRevision(..),
+    ) if ref_ == target && self.find(target.project) is Some(_) =>
+      !self.home_reviews().requests
+      .iter()
+      .any(entry => entry.ref_key() == target)
+    _ => false
+  }
+  guard removed else { (self, []) }
+  let fx : Array[Effect] = if self.strip is Home &&
+    self.home_view is MyReviews &&
+    self.dialog is NoDialog &&
+    self.settings is Closed {
+    [KeepFocusOn(HomeSubTab(MyReviews))]
+  } else {
+    []
+  }
+  (self.clear_review_context(), fx)
+}
+
+///|
+/// Unsatisfied review requests in the shared scope.
 pub fn Model::pending_review_count(self : Model) -> Int32 {
   let mut count : Int32 = 0
-  for project in self.projects.unwrap_or([]) {
+  for project in self.home_projects() {
     if self.reviews_load(project.id).bind(ReviewsLoad::report) is Some(report) {
       for req in report.requests {
         if !req.participation.satisfied {
@@ -1322,7 +1391,7 @@ pub fn Model::pending_review_count(self : Model) -> Int32 {
 ///|
 /// Pure projection of all facts rendered in `Home / My reviews` and Approval.
 pub fn Model::home_reviews(self : Model) -> HomeReviewsFacts {
-  let projects = self.projects.unwrap_or([])
+  let projects = self.home_projects()
   let mut configured = false
   let mut waiting = false
   let mut actor_summary : @app.WorkActorSummary? = None

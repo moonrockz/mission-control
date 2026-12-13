@@ -36,7 +36,7 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         facts.work_outages.is_empty() {
         body.push(status_line("Reading the runs…"))
       } else {
-        body.push(counters(facts))
+        body.push(counters(facts, emit))
         body.push(notes(facts))
         body.push(action_items(model, facts, emit))
         body.push(pull_request_notes(facts))
@@ -229,7 +229,14 @@ fn scope_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   @html.label(class="mc-today-scope", [
     @assets.decorative_icon(Layers),
     @html.select(
-      attrs=@html.Attrs::build().aria_label("Today scope"),
+      title=if model.home_scope_locked() {
+        "Finish the review or clear its note and close the comparison to change scope"
+      } else {
+        "Filter Home by project"
+      },
+      attrs=@html.Attrs::build()
+        .aria_label("Home scope")
+        .disabled(model.home_scope_locked()),
       on_change=@cmd.Emit(value => {
         if value.is_empty() {
           return emit(TodayProjectChosen(None))
@@ -246,12 +253,26 @@ fn scope_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  @html.header(class="mc-today-head", [
+fn home_navigation(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @html.fragment([
     @html.div(class="mc-home-navigation", [
       home_sub_tabs(model, emit),
       scope_picker(model, emit),
     ]),
+    if model.home_scope_locked() {
+      status_line(
+        "To change scope, finish the review or clear the note and close the comparison.",
+      )
+    } else {
+      @html.nothing
+    },
+  ])
+}
+
+///|
+fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @html.header(class="mc-today-head", [
+    home_navigation(model, emit),
     @html.div(class="mc-today-trail", [
       @html.strong("Today"),
       @assets.decorative_icon(ChevronRight, size=Sm),
@@ -329,7 +350,6 @@ fn counter(
   label : String,
   value : String,
   singular? : String,
-  activity~ : Bool = false,
   alert~ : Bool = false,
 ) -> @html.Html {
   @html.div(
@@ -340,11 +360,7 @@ fn counter(
     },
     attrs=@html.Attrs::build().role("group").aria_label(label),
     [
-      if activity {
-        @assets.decorative_icon(Activity)
-      } else {
-        @html.span(class="mc-today-dot", @html.nothing)
-      },
+      @html.span(class="mc-today-dot", @html.nothing),
       @html.span(value),
       @html.span(
         if value == "1" {
@@ -358,21 +374,54 @@ fn counter(
 }
 
 ///|
-fn counters(facts : TodayFacts) -> @html.Html {
-  @html.div(class="mc-today-counters", [
-    counter(
-      "Runs in flight",
-      facts.runs_in_flight.to_string(),
-      singular="run in flight",
-      activity=true,
+fn counters(facts : TodayFacts, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let runs = facts.runs_in_flight
+  let summary : Array[@html.Html] = [
+    @html.button(
+      type_="button",
+      class="mc-today-counter mc-today-runs-link",
+      attrs=@html.Attrs::build().aria_controls("mc-today-flight"),
+      on_click=emit(TodayRunsRequested),
+      [
+        @assets.decorative_icon(Activity),
+        @html.span(
+          if runs == 1 {
+            "1 run in flight"
+          } else {
+            "\{runs} runs in flight"
+          },
+        ),
+      ],
     ),
+  ]
+  let mut blocked = 0
+  let mut findings = 0
+  for work in facts.work_items {
+    match work.item.status.to_lower() {
+      "blocked" => blocked += 1
+      "open" if work.item.kind.label().to_lower() == "finding" => findings += 1
+      _ => ()
+    }
+  }
+  if blocked > 0 {
+    summary.push(counter("Blocked", blocked.to_string(), alert=true))
+  }
+  if findings > 0 {
+    summary.push(
+      counter("Open findings", findings.to_string(), singular="open finding"),
+    )
+  }
+  summary.push(
     counter("Off plan", facts.off_plan.to_string(), alert=facts.off_plan > 0),
+  )
+  summary.push(
     counter(
       "Open pull requests",
       facts.open_pull_requests.map(n => n.to_string()).unwrap_or("—"),
       singular="open pull request",
     ),
-  ])
+  )
+  @html.div(class="mc-today-counters", summary)
 }
 
 ///|
@@ -541,8 +590,11 @@ fn work_in_flight(
     ])
   })
   @html.section(
+    id="mc-today-flight",
     class="mc-today-panel mc-today-flight",
-    attrs=@html.Attrs::build().aria_labelledby("mc-today-flight-title"),
+    attrs=@html.Attrs::build()
+      .tabindex(-1)
+      .aria_labelledby("mc-today-flight-title"),
     [
       @html.h2(
         id="mc-today-flight-title",

@@ -152,7 +152,7 @@ test "scenario First page: Today displays the current perspective and question" 
   let html = render(
     home_with([(mission_control(), available([]))], at=minute(1L)),
   )
-  assert_true(html.contains("Today scope"))
+  assert_true(html.contains("Home scope"))
   assert_true(html.contains("Entire suite"))
   assert_true(
     text_of(html).contains(
@@ -575,12 +575,7 @@ test "scenario No parked runs: no folder" {
 ///|
 test "scenario Parked runs do not count: the numbers count the active run only" {
   let html = render(home_with_parked(FolderOpen))
-  let counters = html
-    .split("<div class=\"mc-today-counter")
-    .map(part => part.to_owned())
-    .to_array()
-  let runs = counters.filter(part => part.contains("run in flight</span>"))
-  assert_true(runs[0].contains(">1</span>"))
+  assert_true(html.contains(">1 run in flight</span>"))
 }
 
 ///|
@@ -671,6 +666,33 @@ test "Today shows the active perspective, connected work, focused card, outages,
   assert_true(html.contains("Open Capability · Policy"))
   assert_true(html.contains("Open Document · PRD · kb/docs/prd.md"))
   assert_true(html.contains("Open in Jira · DEMO-42"))
+  assert_true(html.contains("Assignments from Jira"))
+  assert_false(html.contains("open finding"))
+  assert_false(html.contains("mc-today-ready"))
+  let evidence = (status : String, kind : @app.WorkItemKind) => {
+    let item = { ..work_report.items[0], status, kind, }
+    let (next, _) = @state.step(
+      model,
+      WorkListed(proj.id, seq, { ..work_report, items: [item], }),
+    )
+    render(next)
+  }
+  assert_true(evidence("Ready", Task).contains("mc-today-ready"))
+  assert_true(evidence("Blocked", Task).contains("aria-label=\"Blocked\""))
+  assert_false(evidence("not blocked", Task).contains("aria-label=\"Blocked\""))
+  assert_true(evidence("Open", Custom("Finding")).contains("open finding"))
+  assert_false(evidence("Closed", Custom("Finding")).contains("open finding"))
+  for
+    (persona, label) in [
+      (@state.HomePersona::Engineer, "View capability"),
+      (ProductOwner, "View product"),
+    ] {
+    let switched = render(
+      @state.step(model, ActionChosen(SetHomePersona(persona))).0,
+    )
+    assert_true(switched.contains(label))
+    assert_true(switched.contains("Open in Jira · DEMO-42"))
+  }
   let url = "https://github.com/example/demo/pull/42"
   let merged : @app.WorkItem = {
     ..work_report.items[0],

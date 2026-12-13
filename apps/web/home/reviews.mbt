@@ -105,7 +105,7 @@ fn reviews_header(
   facts : @state.HomeReviewsFacts,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let top_rows : Array[@html.Html] = []
+  let top_rows : Array[@html.Html] = [home_navigation(model, emit)]
   if facts.approval_view_open {
     top_rows.push(
       @html.button(
@@ -117,7 +117,6 @@ fn reviews_header(
       ),
     )
   }
-  top_rows.push(home_sub_tabs(model, emit))
   let title_text = match (facts.approval_view_open, facts.selected_request) {
     (true, Some(entry)) => entry.request.artifact_title
     _ => "My reviews"

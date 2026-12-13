@@ -38,7 +38,14 @@ fn strip_button(
     title="\{item.label()} (\{item.key()})",
     attrs~,
     on_click=emit(ActionChosen(action)),
-    @assets.decorative_icon(strip_icon(item), size=Xl),
+    [
+      @assets.decorative_icon(strip_icon(item), size=Xl),
+      if model.strip is Home {
+        @html.span(class="mc-strip-label", item.label())
+      } else {
+        @html.nothing
+      },
+    ],
   )
 }
 
@@ -52,21 +59,42 @@ fn strip_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       items.push(@html.hr(class="mc-strip-divider"))
     }
   }
-  @html.nav(class="mc-strip", attrs=@html.Attrs::build().aria_label("Main"), [
-    @html.div(class="mc-strip-group", items),
-    @html.div(class="mc-strip-group", [
-      @html.button(
-        class="mc-strip-item",
-        title=Action::OpenSettings.title(),
-        attrs=action_attrs(OpenSettings, model).aria_label(
-          Action::OpenSettings.title(),
+  @html.nav(
+    class=if model.strip is Home {
+      "mc-strip mc-home-strip"
+    } else {
+      "mc-strip"
+    },
+    attrs=@html.Attrs::build().aria_label("Main"),
+    [
+      @html.div(class="mc-strip-group", items),
+      @html.div(class="mc-strip-group", [
+        @html.button(
+          class="mc-strip-item",
+          title=Action::OpenSettings.title(),
+          attrs=action_attrs(OpenSettings, model).aria_label(
+            Action::OpenSettings.title(),
+          ),
+          on_click=emit(ActionChosen(OpenSettings)),
+          @assets.decorative_icon(Settings, size=Xl),
         ),
-        on_click=emit(ActionChosen(OpenSettings)),
-        @assets.decorative_icon(Settings, size=Xl),
-      ),
-      account_item(model, emit),
-    ]),
-  ])
+        if model.strip is Home {
+          @html.button(
+            class="mc-strip-item",
+            title=Action::StopApp.title(),
+            attrs=action_attrs(StopApp, model).aria_label(
+              Action::StopApp.title(),
+            ),
+            on_click=emit(ActionChosen(StopApp)),
+            @assets.decorative_icon(Power, size=Xl),
+          )
+        } else {
+          @html.nothing
+        },
+        account_item(model, emit),
+      ]),
+    ],
+  )
 }
 
 ///|

@@ -35,8 +35,9 @@ Press Ctrl+K (Cmd+K on macOS) in the page to find a project or a command.
 
 ![Mission Control command palette open over the Intent board showing projects and workspace commands](/assets/screenshots/command-palette.png)
 
-Press Ctrl+B (Cmd+B on macOS) to hide or show the primary sidebar, which has the
-list of the selected strip item. The browser keeps your choice for the next page.
+In a workspace, press Ctrl+B (Cmd+B on macOS) to hide or show the primary
+sidebar. Home uses the whole canvas. When you return to a workspace, the
+sidebar keeps its width and visibility.
 
 `mission-control desktop` opens the same page in its own window, after
 `mission-control desktop install`. See [Desktop window](desktop.md).
@@ -49,7 +50,7 @@ field or a dialog has the focus.
 
 | Item | Key | List in the primary sidebar | Main area |
 | --- | --- | --- | --- |
-| **Home** | `1` | **Today** and **My reviews** (with pending review count badge) | Today (with five role perspectives), My reviews, and Approval revision comparison |
+| **Home** | `1` | None | **Today** and **My reviews** tabs, pending review count and revision comparison |
 | **Products** | `2` | **Catalog** / **Capabilities** switch, search, kind filters, **Landscape Graph**, suites, products, **Standalone Components**, **Archive**, and **Recycle bin** (or the projects when none is open) | Landscape Graph, **Overview** / **Graph**, **Capabilities**, **Policy & Applicability**, in-place authoring studio, **Archive**, or **Recycle bin** |
 | **Intent** | `3` | the projects | **Plan** of the open project |
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
@@ -62,11 +63,10 @@ field or a dialog has the focus.
 > and **Knowledge**. Now `3` selects **Intent** (Plan), and `4` selects
 > **Delivery**.
 
-**Settings** is at the bottom of the strip, and no longer in the top bar. Below it,
-the account item shows the initials of a profile of this computer: your GitHub
-login when `gh` has one, your Git name, or your user name. Select it to choose
-another profile. Mission Control has no user accounts yet, so a profile changes
-only this item.
+**Settings** and **Account** are at the bottom of the strip. Account shows
+the initials of your GitHub login when `gh` has one, your Git name or your
+user name. Choosing a profile changes only the initials and profile details.
+The [Home perspective](#switch-today-perspectives) picker is in the same menu.
 
 **Delivery** has a switch between **Build** and **Review** in the top bar. The Left
 and Right arrow keys move between the two. Delivery opens the last of the two
@@ -81,7 +81,11 @@ The page opens on **Home**, with the view **Today**, when the address has no
 project. The address of Home is `#/home`. Home keeps the open project, so a
 return to **Delivery** shows the same project and workspace.
 
-![Today in the Engineer perspective with the project scope, health summary, selected assignment, linked resources and runs](/assets/screenshots/home-today.png)
+Use **Find** in the toolbar to open the Command Palette. On a wide, tall
+screen the strip shows labels under its icons. In smaller windows the icons
+keep the same shortcuts. **Stop** sits just above **Account**.
+
+![Today in the Engineer perspective with the project scope, health summary, selected assignment and linked resources](/assets/screenshots/home-today.png)
 
 #### Switch Today perspectives
 
@@ -116,17 +120,21 @@ for the complete `[work]` and JSON fixture format.
 - Choose a row in **Action items** to see its details. Follow a product,
   capability, component or document link even before a run exists. Choose
   **< Back · ID in focus** to return to that row.
-- The button below the details opens the work on its host or takes you to
-  a linked resource. Items without a destination show their details only.
+- The main button follows your perspective when the link is available.
+  Engineers can open a capability, product owners a product and architects a
+  component. Directors can inspect a capability with policy details. Leads
+  go to the source first. You can still follow the other links in the panel.
+  An item without a destination shows its details only.
 - If a configured source is unavailable or no verified actor exists, **Today**
   shows an explicit outage or read-only banner without hiding other healthy
   sources or widening permissions.
 
 #### Tracked activity
 
-Use **Today scope** beside the tabs to see **Entire suite** or one project.
-The summary, assignments, runs and recent events follow this choice.
-**My reviews** still shows requests across all projects.
+Use **Home scope** beside the tabs to see **Entire suite** or one project.
+The summary, assignments, runs, recent events, review queue and pending count
+follow this choice. To change scope during a review, submit your response
+or clear your note, then choose **All reviews**.
 
 **Tracked activity** shows work on the local branches checked out in the
 [workspaces you added](#choose-your-workspaces). Switching branches in a
@@ -136,9 +144,9 @@ detached HEAD or a branch without a commit contributes no branch activity.
 Choose **Discover repository activity** for one project to see other branches,
 changes on the base and runs without a checkout. This loads one report and
 leaves your workspace list alone. **Back to tracked activity** restores the
-usual view. Delivery has the same controls for its open project. Select a
-discovered run there and choose **Add workspace…** to review its checkout or
-local branch before adding it.
+usual view. Opening **My reviews** also ends discovery. Delivery has the same
+controls for its open project. Select a discovered run there and choose **Add
+workspace…** to review its checkout or local branch before adding it.
 
 ##### Parked runs
 
@@ -161,7 +169,9 @@ it on a narrow screen. Select a different row with a click, `Enter` or `Space`.
   Delivery** to inspect a run.
 - The strip under the question counts **Runs in flight** with a branch, runs
   **Off plan** and **Open pull requests**. Parked runs do not add to the run
-  counts. A dash and a note explain when the pull request count is unknown.
+  counts. Select the run count to jump to **Work in flight**. The strip also
+  counts blocked assignments and open findings when a source reports them.
+  A dash and a note explain when the pull request count is unknown.
 - The table **Work in flight**, with one row for each active run: its name and
   branch, its tasks (the column **Tasks**), its size after the last delivery
   commit against its budget, its idle time and its health. A full red bar means
@@ -182,12 +192,12 @@ run `git fetch` to see new work of other people. Tracked activity refreshes ever
 
 #### My reviews and Approval
 
-Switch between **Today** and **My reviews** from the Home sidebar, the **Today |
-My reviews** sub-tab bar in the Home header (with mouse or Left/Right arrow
-keys), or the Command Palette (`Home: Today`, `Home: My reviews`).
+Switch between **Today** and **My reviews** using the tabs at the top of Home.
+Click a tab, use the Left and Right arrow keys on a tab or use the Command
+Palette (`Home: Today`, `Home: My reviews`).
 
 Open **My reviews** to answer *"What changed, and what evidence supports it?"*.
-The sidebar badge shows your count of pending review requests (`Informed`
+The badge on the tab counts pending requests in your scope (`Informed`
 notices never inflate the count).
 
 ![Mission Control Home My reviews view showing the Today and My reviews sub-tabs, Review requests queue with Advise, Review, and Decide badges, Recent informed notices, and detail panel](/assets/screenshots/home-my-reviews.png)

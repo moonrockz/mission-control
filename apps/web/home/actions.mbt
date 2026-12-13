@@ -63,6 +63,15 @@ fn action_text(model : Model, action : @state.ActionItem) -> ActionText {
 }
 
 ///|
+fn status_class(status : String) -> String {
+  match status.to_lower() {
+    "ready" => "mc-today-status mc-today-ready"
+    "blocked" => "mc-today-status mc-today-blocked"
+    _ => "mc-today-status"
+  }
+}
+
+///|
 fn action_row(
   text : ActionText,
   key : @state.TodayKey,
@@ -93,7 +102,7 @@ fn action_row(
           @html.span(class="mc-today-lines", [
             @html.span(class="mc-today-source", [
               @html.text("\{text.source} · \{text.reference}"),
-              @html.span(class="mc-today-status", [
+              @html.span(class=status_class(text.status), [
                 @html.span(class="mc-today-dot", @html.nothing),
                 @html.text(text.status),
               ]),
@@ -163,6 +172,21 @@ fn host_action(url : String, id : String, label : String) -> @html.Html {
 }
 
 ///|
+fn preferred_resource(
+  persona : @state.HomePersona,
+  hw : @state.HomeWorkItem,
+) -> @state.WorkResource? {
+  let kind : @state.WorkResourceKind = match persona {
+    Engineer => Capability
+    ProductOwner => Product
+    Architect => Component
+    EngineeringDirector if hw.item.policy is Some(_) => Capability
+    EngineeringDirector | EngineeringLead => return None
+  }
+  hw.resources.iter().find_first(r => r.kind == kind)
+}
+
+///|
 fn work_details(
   model : Model,
   hw : @state.HomeWorkItem,
@@ -170,6 +194,13 @@ fn work_details(
 ) -> @html.Html {
   let item = hw.item
   let meta : Array[@html.Html] = []
+  let preferred = preferred_resource(model.home_persona, hw)
+  if item.assignee is Some(name) {
+    meta.push(@html.span("Assigned to \{name}"))
+  }
+  if item.kind.label().to_lower() == "finding" {
+    meta.push(@html.span(class="mc-pill-warn", "Finding"))
+  }
   if item.read_only {
     meta.push(@html.span(class="mc-pill-warn", "Read-only"))
   }
@@ -216,6 +247,35 @@ fn work_details(
       },
     )
   }
+  let mut target = preferred
+  let mut primary = @html.nothing
+  if item.url is Some(url) {
+    // A merged tracker entry can borrow its host URL from another source.
+    let (provider, reference) = match
+      item.linked_sources.iter().find_first(link => link.url == Some(url)) {
+      Some(link) => (link.source_kind, link.external_id)
+      None => (item.source_kind, item.external_id)
+    }
+    let label = "Open in \{provider.label()}"
+    if preferred is Some(_) {
+      meta.push(
+        @html.a(
+          href=url,
+          target=Blank,
+          escape=true,
+          rel="noopener noreferrer",
+          "\{label} · \{reference}",
+        ),
+      )
+    } else {
+      primary = host_action(url, reference, label)
+    }
+  } else if target is None {
+    target = match hw.resources.iter().find_first(r => r.kind is Capability) {
+      Some(cap) => Some(cap)
+      None => hw.resources.get(0)
+    }
+  }
   let children : Array[@html.Html] = []
   if !meta.is_empty() {
     children.push(@html.div(class="mc-today-badges", meta))
@@ -231,38 +291,19 @@ fn work_details(
       ),
     )
   }
-  match item.url {
-    Some(url) => {
-      // A merged tracker entry can borrow its host URL from another source.
-      let (provider, reference) = match
-        item.linked_sources.iter().find_first(link => link.url == Some(url)) {
-        Some(link) => (link.source_kind, link.external_id)
-        None => (item.source_kind, item.external_id)
-      }
-      children.push(host_action(url, reference, "Open in \{provider.label()}"))
-    }
-    None => {
-      let target = match
-        hw.resources.iter().find_first(r => r.kind is Capability) {
-        Some(cap) => Some(cap)
-        None => hw.resources.get(0)
-      }
-      if target is Some(link) {
-        let (kind, _) = resource_kind(link.kind)
-        children.push(
-          @html.button(
-            type_="button",
-            class="mc-today-primary",
-            on_click=emit(link.open(item.id)),
-            [
-              @html.text("View \{kind.to_lower()}"),
-              @assets.decorative_icon(ChevronRight, size=Lg),
-            ],
-          ),
-        )
-      }
-    }
+  if target is Some(link) {
+    let (kind, _) = resource_kind(link.kind)
+    primary = @html.button(
+      type_="button",
+      class="mc-today-primary",
+      on_click=emit(link.open(item.id)),
+      [
+        @html.text("View \{kind.to_lower()}"),
+        @assets.decorative_icon(ChevronRight, size=Lg),
+      ],
+    )
   }
+  children.push(primary)
   @html.fragment(children)
 }
 
@@ -301,7 +342,7 @@ fn focused_panel(
     attrs=@html.Attrs::build().aria_label("Focused work").tabindex(-1),
     [
       @html.div(class="mc-today-focus-head", [
-        @html.span(class="mc-today-status", [
+        @html.span(class=status_class(text.status), [
           @assets.decorative_icon(Activity, size=Lg),
           @html.text(text.status),
         ]),
@@ -313,9 +354,47 @@ fn focused_panel(
       } else {
         @html.p(text.summary)
       },
+      if item is ConnectedWork(_) {
+        @html.p(
+          class="mc-today-guidance",
+          match model.home_persona {
+            ProductOwner =>
+              "Check how this work supports the product’s goals."
+            Architect => "Check the component boundaries and related decisions."
+            EngineeringDirector =>
+              "Check the policy and delivery risks before proceeding."
+            EngineeringLead => "Check who can unblock the next step."
+            Engineer => "Check for an existing implementation before building."
+          },
+        )
+      } else {
+        @html.nothing
+      },
       controls,
     ],
   )
+}
+
+///|
+fn assignment_sources(facts : TodayFacts) -> @html.Html {
+  let labels : Array[String] = []
+  let add = (source : @app.WorkSourceKind) => {
+    let label = source.label()
+    if !labels.contains(label) {
+      labels.push(label)
+    }
+  }
+  for work in facts.work_items {
+    add(work.item.source_kind)
+    for link in work.item.linked_sources {
+      add(link.source_kind)
+    }
+  }
+  guard !labels.is_empty() else { @html.nothing }
+  @html.p(class="mc-today-origin", [
+    @assets.decorative_icon(Clock, size=Sm),
+    @html.text("Assignments from " + labels.join(" · ")),
+  ])
 }
 
 ///|
@@ -364,6 +443,7 @@ fn action_items(
             })
             .collect(),
           ),
+          assignment_sources(facts),
         ])
       },
     ],

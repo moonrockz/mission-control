@@ -130,11 +130,11 @@ The Today view SHALL show the panel `Recent` with the 10 newest events in the se
 - **THEN** the commit is above the merge in `Recent`
 
 ### Requirement: Home list column
-WHILE Home is selected, the list column SHALL show `Today` and `My reviews` (with the count of pending review requests when greater than zero) as selectable views, and SHALL NOT show disabled placeholders for `Owner` or `Reviewer`.
+WHILE Home is selected, the UI SHALL provide Today and My reviews with its pending count in one tab row on the canvas and omit the duplicate list column, splitter and mobile sheet.
 
 #### Scenario: Persona view
-- **WHEN** a user looks at the list column of Home
-- **THEN** `Today` and `My reviews` are selectable views, and neither `Owner` nor `Reviewer (No view yet)` appears
+- **WHEN** a user opens Home and uses the arrow keys on the tabs
+- **THEN** Today and My reviews switch with a single focus target per view, and Account still offers all five perspectives
 
 ### Requirement: Discover repository activity
 WHEN a user selects Discover repository activity for a Git project, the UI SHALL show a labelled repository-wide result for that project on request only, keep it separate from tracked data and offer a return to tracked activity. WHEN the user leaves discovery or reloads the page, the UI SHALL return to tracked scope without changing membership.
@@ -212,11 +212,23 @@ WHEN a user opens a review's comparison and decision view, the UI SHALL show `< 
 - **THEN** roving focus moves cleanly across tabs and review controls, expandable assignment details toggle via keyboard, and the layout renders without horizontal overflow
 
 ### Requirement: Today project scope
-WHEN the user selects a project in the Today scope control, the UI SHALL limit the tracked summary, actions, runs, notes, dates, discovery controls and recent events to that project. WHEN the user selects Entire suite or the selected project leaves the list, the UI SHALL show all listed projects. The UI SHALL keep My reviews independent of this filter.
+WHEN a user selects a project, the UI SHALL scope all Today facts and controls, My reviews, pending counts and notices to that project. WHEN the user selects Entire suite or the project leaves, the UI SHALL show all listed projects. WHILE a comparison, draft or response is active, the UI SHALL prevent scope changes that could transfer a response. The UI SHALL keep repository discovery local to Today.
 
 #### Scenario: Inspect one project
 - **WHEN** the user selects payments, opens its repository activity and returns to tracked activity
-- **THEN** only tracked payments activity contributes to Today and My reviews still counts requests from all projects
+- **THEN** only tracked payments activity contributes to Today and My reviews counts only requests from payments
+
+#### Scenario: Leave discovery for My reviews
+- **WHEN** a user opens My reviews during discovery and changes project
+- **THEN** Today shows the new tracked project and ignores the old discovery reply
+
+#### Scenario: Keep review context
+- **WHEN** a user starts a review note, visits Today and returns to My reviews
+- **THEN** the scope stays fixed and the note remains with its original request
+
+#### Scenario: A request disappears
+- **WHEN** a refresh removes the selected request or its project while a draft or response is active
+- **THEN** the comparison closes, the controls unlock, focus returns to the visible reviews tab and neither its draft nor feedback from a late reply appears on another request with the same ID
 
 ### Requirement: Focused action
 WHILE Today has actions, the UI SHALL show one selected row with its source, identifier, status, title and component or project, and SHALL show its details beside the list above the activity sections. WHEN no selected action is available, the UI SHALL select the first available row.
@@ -239,3 +251,18 @@ WHERE a work item supplies links, the UI SHALL show the linked product, capabili
 #### Scenario: No actions
 - **WHEN** the scope has no action items
 - **THEN** Today shows an empty message without stale details and keeps activity controls available
+
+### Requirement: Home action context
+WHEN the user activates Runs in flight, the UI SHALL move focus to Work in flight. WHERE work reports identify ready or blocked items or open findings, the UI SHALL convey these states in text and use distinct semantic colors for ready work and warnings. WHERE a perspective has a relevant linked destination, the UI SHALL offer a contextual action and keep source links available.
+
+#### Scenario: Inspect a component
+- **WHEN** an architect selects a hosted item linked to a component
+- **THEN** the primary action opens the component in Products and the user can still visit the host
+
+#### Scenario: Only explicit evidence counts
+- **WHEN** one open finding and one resolved finding arrive with a task titled "not blocked"
+- **THEN** the summary reports one open finding and makes no claim of a blocker
+
+#### Scenario: Reach the run list
+- **WHEN** the user presses Enter on Runs in flight
+- **THEN** Work in flight receives focus and scrolls into view

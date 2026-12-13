@@ -13,7 +13,7 @@ The browser and the desktop window SHALL show the same UI from the same server. 
 - **THEN** both show the same projects in the same order
 
 ### Requirement: Primary sidebar
-The UI SHALL show in the primary sidebar on the left the list column of the selected strip item. WHILE `Intent` or `Knowledge` is selected, the list column SHALL show the projects with a control that adds a project, and the UI SHALL show the name and the path of the open project in the main area.
+WHILE a strip item other than Home is selected, the UI SHALL show in the primary sidebar on the left the list column of the selected strip item. WHILE `Intent` or `Knowledge` is selected, the list column SHALL show the projects with a control that adds a project, and the UI SHALL show the name and the path of the open project in the main area.
 
 #### Scenario: Open a project
 - **WHEN** `Intent` is selected and a user selects the project `research` in the primary sidebar
@@ -25,13 +25,13 @@ The UI SHALL show in the primary sidebar on the left the list column of the sele
 
 #### Scenario: List column of Home
 - **WHEN** a user selects `Home` in the strip
-- **THEN** the primary sidebar shows the views of Home and not the projects
+- **THEN** the Home toolbar shows the configured brand and Find, the strip offers Stop and Account, and the canvas provides the view tabs without a primary sidebar
 
 ### Requirement: Hide the primary sidebar
-WHERE the window is wide, the UI SHALL have a control that hides the primary sidebar, and a control in the main area that shows it again. WHEN the user presses Ctrl+B, or Cmd+B on macOS, the UI SHALL do the same as the control. The UI SHALL keep the choice for the next page of the same browser. WHEN the primary sidebar changes, the UI SHALL NOT keep the focus on a hidden element. WHERE the window is small, the UI SHALL show the same content in a sheet.
+WHERE a view has a list column and a wide window, the UI SHALL let the user toggle the primary sidebar with controls and Ctrl+B or Cmd+B on macOS, remember the choice in this browser and move focus off hidden controls. WHERE a view has a list column in a small window, the UI SHALL show the same content in a sheet. WHILE Home is selected, the UI SHALL leave the saved choice and width unchanged.
 
 #### Scenario: Control
-- **WHEN** a user selects `Hide primary sidebar` in a wide window
+- **WHEN** a user selects `Hide primary sidebar` in a wide window with a list column
 - **THEN** the main area uses the space of the primary sidebar, and its control `Show primary sidebar` has the focus
 
 #### Scenario: Shortcut in a dialog
@@ -57,6 +57,10 @@ WHERE the window is wide, the UI SHALL have a control that hides the primary sid
 #### Scenario: Wide window again
 - **WHEN** a user hides the primary sidebar, makes the window small and then wide again
 - **THEN** the primary sidebar is hidden
+
+#### Scenario: Workspace preference survives Home
+- **WHEN** a user hides the list in Intent, visits Home, presses the sidebar shortcut and returns to Intent
+- **THEN** the list stays hidden and its saved width is unchanged
 
 ### Requirement: Add by path
 The UI SHALL let the user add a project with a text field for the path. IF the server refuses the path, THEN the UI SHALL show the message of the server next to the field and SHALL keep the text.

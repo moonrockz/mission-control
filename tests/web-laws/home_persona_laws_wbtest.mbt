@@ -136,10 +136,11 @@ test "law: switching HomePersona preserves focused work item, actor permissions,
       } else {
         Work(GitHub, "WORK-2")
       }
+      let scoped = @state.step(m4, TodayProjectChosen(Some(pid))).0
       model = if seed.s % 2UL == 0UL {
-        m4
+        scoped
       } else {
-        @state.step(m4, TodayActionChosen(key)).0
+        @state.step(scoped, TodayActionChosen(key)).0
       }
       let baseline = model.today()
       let personas = @state.HomePersona::all()
@@ -155,6 +156,7 @@ test "law: switching HomePersona preserves focused work item, actor permissions,
           ActionChosen(SetHomePersona(next_persona)),
         )
         model = next_model
+        @expect.expect(model.today_project).to_equal(Some(pid))
         let f = model.today()
         @expect.expect(f.persona).to_equal(next_persona)
         @expect.expect(f.selected_action.map(a => a.key())).to_equal(Some(key))

@@ -6,7 +6,7 @@ Wave 6 supplies real review tabs, a pending count and a shared perspective actio
 
 ## Goals / Non-Goals
 
-Give the user a direct path from an assignment to its resources. Keep the strip, sidebar, review workflow and repository access rules. No new service, storage or permission changes are needed.
+Give the user a direct path from an assignment to its resources. Keep the strip, workspace sidebars, review workflow and repository access rules. No new service, storage or permission changes are needed.
 
 ## Decisions
 
@@ -16,11 +16,11 @@ An engineer opens the initials at the bottom of the strip. A labelled native Hom
 
 ### UI-2. Filter Today before counting
 
-The user selects payments from Scope on the right of the Today tab row. Entire suite means all listed projects. Filter by project ID before aggregating runs, work, notices and events. Keep refresh and membership independent. Forget a removed scope. During explicit repository discovery replace Scope with the project name and return control, then restore the tracked selection. Unlike the example, only Today filters by project and only an in-scope row can remain selected. My reviews stays cross-project so a filter cannot hide a decision or move a draft.
+The user selects payments from Scope on the right of the Today tab row. Entire suite means all listed projects. Filter by project ID before aggregating runs, work, notices and events. Keep refresh and membership independent. Forget a removed scope. During explicit repository discovery replace Scope with the project name and return control, then restore the tracked selection. Share project scope with the My reviews queue and badge. Preserve an open review and its draft when filtering is unsafe (UI-6).
 
 ### UI-3. Select one action
 
-Use the source kind and external ID for merged work. A newer report can change the representative project. Keep the project and workspace that supplied each resource path. Use project and number for pull requests and project and run key for runs. Resolve against the ordered list. Default to the first available item and retain selection through perspective changes, including the default row. Discard stale selection if it vanishes. For example, selecting NW-42 shows its reported status and summary. Use the supplied paths for product, capability, component and document navigation. Prefer catalog labels when loaded and readable path names otherwise. Show only supplied policy data. Use the host link as the primary action or the first useful workspace destination if there is no host. Do not invent a link for an item with no destination. Keep the existing Back action and restore keyboard focus. Pull requests open on their host and runs open in Delivery.
+Use the source kind and external ID for merged work. A newer report can change the representative project. Keep the project and workspace that supplied each resource path. Use project and number for pull requests and project and run key for runs. Resolve against the ordered list. Default to the first available item and retain selection through perspective changes, including the default row. Discard stale selection if it vanishes. For example, selecting NW-42 shows its reported status and summary. Use the supplied paths for product, capability, component and document navigation. Prefer catalog labels when loaded and readable path names otherwise. Show only supplied policy data. Use the best reported destination for the perspective (UI-7) and preserve access to the host. Do not invent a link for an item with no destination. Keep the existing Back action and restore keyboard focus. Pull requests open on their host and runs open in Delivery.
 
 ### UI-4. Give the work the most space
 
@@ -39,6 +39,18 @@ Refresh times and repository controls
 ```
 
 Use the theme font, a balanced 22–33 px question, 15 px row titles and smaller metadata. Left align both columns at 1.13 to 1. Use the theme foreground, muted foreground, background, soft surface and brand pairs. Reserve the accent for the selected edge, icon tile, links and primary action. Stack on narrow canvases and contain scrolling within the table. Test all eight scheme and appearance pairs at 4.5 to 1 or higher.
+
+### UI-5. One Home canvas
+
+Use the Home tabs as the sole view switch on Today, My reviews and comparison. Omit the primary sidebar, splitter, mobile trigger and sheet there. Keep its saved visibility and width for workspaces. Offer no sidebar toggle or shortcut on Home. Keep the strip, with visible text labels when space permits and icons at narrow widths. Keep Account last. Place Stop on the strip and the configured brand and Find in the toolbar alongside history, appearance and Agents. Keep the remembered workspace out of the Home heading. Give long names an ellipsis and bound line lengths on large screens.
+
+### UI-6. Project scope follows the Home tabs
+
+Filter the review queue, recent notices, pending count and failures by project before display. Leaving Today for My reviews ends discovery, advances the activity epoch and restores tracked scope. Disable scope changes during comparison, with draft text or an outstanding response. A permitted scope change that excludes the selected review clears its selection and response state. If a selected request vanishes, never show its draft or controls against another request. Keep project reads and review authority unchanged.
+
+### UI-7. Navigate from real evidence
+
+Make Runs in flight focus and reveal Work in flight. Report blocked assignments and open findings only for an exact blocked status or an explicit finding kind with open status. Unknown or absent values never prove the absence of problems. Distinguish ready work from warnings. Show the sources of the displayed assignments. Keep original titles and add perspective-specific guidance. For product owners prefer a linked product, for architects a component, for engineers a capability and for directors a capability with policy context. Prefer the host for leads. Retain the other destinations, including source links. Fall back to the previous destination rule when needed. Do not claim a reuse match, a score or a specific run that the report does not identify.
 
 ## Risks / Trade-offs
 
@@ -108,3 +120,64 @@ selection (624 of 627 passed). After the fixes, all 627 passed with
   tests and laws check the required contrast ratios.
 - `mise run test:scripts` passed 36 scripts. The docs build, site validator
   and site tests passed, including the Chromium smoke test.
+
+## Chrome and canvas follow-up
+
+The delivery manager checked the requirements before implementation. A fresh
+adversarial review flagged the hidden sidebar shortcut and palette commands,
+discovery leaking into My reviews, drafts crossing requests with the same ID
+and status counts inferred without evidence. The corrected design keeps the
+saved workspace layout, restores tracked scope on tab changes, checks the
+project, workspace and request before retaining a decision, and counts only
+explicit statuses. The delivery manager reviewed the correction and advised
+continuing with section 4. The owner asked to keep this change open.
+
+### Review corrections
+
+A fresh review of the changes since `320f9236` identified three regressions.
+
+| Finding | Correction | Regression coverage |
+| --- | --- | --- |
+| P2. A delayed successful response could leave the pending badge stale. | Re-read the listed project with a new epoch and preserve the current draft. Ignore the old payload. | `apps/web/state/home_reviews_wbtest.mbt` checks the new read, remaining count, selection and note. |
+| P2. Removing a request could move focus away from Account. | Recover focus and reveal My reviews only when the previous control has gone away. | `tests/launch-browser/launch.spec.cjs` removes a request with focus in the note and another with focus in Account. |
+| P3. A retry could look like a second decision. | Keep the original revision and the “already recorded” message for a duplicate. | The lost-reply test in `apps/web/state/home_reviews_wbtest.mbt` checks the response and revision. |
+
+### Documentation review of the updated canvas
+
+- **Scope** — The Home toolbar, strip, tabs, scope, contextual actions, summary and review controls in `docs/guides/web-ui.md`.
+- **Automated rubric** — `mise run checks -- draft user-docs-quality` gave the guide 92/100 (A). The 23 documents averaged 96.35/100 (A) with zero errors.
+- **UI and screenshot parity** — Aligned. The updated guide shows the toolbar, strip, scope and action layout in `home-today.png`, the picker in `home-perspective.png`, and the shared tabs, badge and scope in `home-my-reviews.png` and `home-review-approval.png`. All four captures use a local sample project.
+- **Findings** — P3 confirmed at `docs/guides/web-ui.md:6`. The existing guide exceeds the page length target. Splitting it by area would make navigation easier. The Home steps remain grouped under their own headings.
+- **Verdict** — Ready to ship.
+
+### Theme and keyboard checks
+
+The detail surface uses the scheme accent. The first check found a 4.39:1
+contrast ratio for muted text in Cobalt Light. Darkening its foreground
+token restored AA. The theme tests now exercise the status text on the
+selected row and the text, badges and controls on the detail surface.
+
+A local Chromium run used the bundled application and a sample workspace.
+It measured 65 enabled text elements per scheme and appearance on the Home
+toolbar, strip, header, summary and split. The lowest measured contrast
+was 4.65:1 in Cobalt Dark, rounded to two decimals. The same run checked
+the layout and Account picker at 390 and 1440 pixels in all eight combinations.
+The guide captures matched a second capture after the review corrections.
+
+The delivery manager checked the corrections with
+`mise run factory -- converge --base origin/main` and recommended continuing
+through verification while keeping the change open.
+
+### Verification of section 4 on macOS
+
+- `mise run check` passed all eight steps, including 133 native launch
+  scenarios and 122 WebAssembly scenarios. After the corrections, the
+  affected JavaScript tests passed (632 tests), as did lint, validation,
+  the web type check with warnings denied and all 36 script checks.
+- `mise run test:browser` passed 195 web UI, 3 storage and 39 policy checks
+  across Chromium, Firefox and WebKit. The first run exposed a stale
+  reference to the removed sidebar and two settings with the same label.
+  The corrected tests use the tab and the color scheme controls.
+- The documentation site build, link and image checks, site tests and
+  browser smoke test passed. The Home, UI and command palette specs are
+  synced. The change remains open.

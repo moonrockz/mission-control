@@ -772,12 +772,20 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await stripItem(page, "Intent").click();
   const hide = page.getByRole("button", { name: "Hide primary sidebar" });
   const show = page.getByRole("button", { name: "Show primary sidebar" });
+  const homeToggle = (await hide.getAttribute("aria-keyshortcuts")).replace(/B$/, "b");
   await hide.click();
   await expect(show).toBeFocused();
   await expect(row(page, /^alpha/)).toHaveCount(0);
   await page.reload();
   await connected(page);
   // A new page opens on Home.
+  await expect(page.getByRole("button", { name: /^(Hide|Show) primary sidebar/ })).toHaveCount(0);
+  await page.keyboard.press(homeToggle);
+  await page.getByRole("button", { name: /^Find/ }).click();
+  await expect(palette(page)).toBeFocused();
+  await palette(page).fill("primary");
+  await expect(page.getByRole("option", { name: /primary sidebar/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await stripItem(page, "Intent").click();
   await expect(show).toBeVisible();
   await expect(hide).toHaveCount(0);
@@ -830,17 +838,19 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
   await title(page, "What should I work on, and what can I reuse?");
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
-  await expect(sidebar.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
-  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
-  await expect(myReviews).toBeVisible();
-  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
-  await expect(myReviews).not.toContainText("No view yet");
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /^My reviews/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Customize appearance and branding/ })).toBeVisible();
+  await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveCount(0);
   const flight = page.getByRole("region", { name: "Work in flight" });
   await expect(flight.getByRole("rowheader", { name: /feat\/demo/ })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Today scope" })).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "Home scope" })).toHaveValue("");
   await expect(page.getByRole("region", { name: "Action items" })).toContainText("Nothing needs you now.");
   await expect(page.getByRole("region", { name: "Focused work" })).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Runs in flight" })).toContainText("1");
+  await page.getByRole("button", { name: "1 run in flight" }).press("Enter");
+  await expect(flight).toBeFocused();
+  await expect(flight).toBeInViewport();
   // The `gh` of the test has no login, so the pull requests are unknown.
   await expect(page.getByRole("group", { name: "Open pull requests" })).toContainText("—");
   await expect(page.getByText(/As of \d\d:\d\d/)).toBeVisible();
@@ -855,7 +865,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   }
   await expect(strip.getByRole("button", { name: "Open Settings" })).toBeVisible();
   await expect(strip.getByRole("button", { name: /^Account: / })).toBeVisible();
-  for (const name of ["Action items", "Runs in flight", "Off plan", "Open pull requests"]) {
+  for (const name of ["Action items", "Off plan", "Open pull requests"]) {
     await expect(page.getByRole("group", { name })).toBeVisible();
   }
   for (const name of ["Work in flight", "Action items", "Recent"]) {
@@ -900,18 +910,57 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await expect(page).toHaveURL(/#\/home$/);
 });
 
+test("Home keeps its toolbar, labels and Account picker usable across themes", async ({ page, machine }) => {
+  await open(page, machine.link("alpha"), "#/home");
+  const root = page.locator(".mc-shell-root");
+  const account = page.locator("#mc-account-item");
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const scope = page.getByRole("combobox", { name: "Home scope" });
+  for (const name of ["Moonrockz", "Minimal", "Warm Editorial", "Cobalt"]) {
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
+    const settings = page.getByRole("region", { name: "Settings" });
+    const schemes = settings.locator(".mc-seg").filter({ hasText: "Warm Editorial" });
+    await schemes.getByRole("button", { name, exact: true }).click();
+    await settings.getByRole("button", { name: "Light", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(root).toHaveAttribute("data-scheme", name.toLowerCase().replace(" ", "-"));
+    await expect(root).toHaveAttribute("data-appearance", "light");
+    await expect(rail.getByText("Knowledge", { exact: true })).toBeVisible();
+    expect(await rail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(scope).toBeInViewport();
+    await page.getByRole("button", { name: /Cycle appearance/ }).click();
+    await expect(root).toHaveAttribute("data-appearance", "dark");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(scope).toBeInViewport();
+    await expect(page.getByRole("button", { name: /^Find/ })).toBeInViewport();
+    await account.press("Enter");
+    await expect(page.getByRole("combobox", { name: "Home perspective" })).toBeInViewport({ ratio: 0.98 });
+    await page.keyboard.press("Escape");
+    await expect(account).toBeFocused();
+  }
+});
+
 test("Today scopes repository activity and keeps the picker in sync with the palette", async ({ page, machine }) => {
   for (const name of ["billing", "orders"]) {
     machine.run("project", "add", machine.gitRepo(name));
   }
   await open(page, machine.run("web", "--no-open"), "#/home");
-  const scope = page.getByRole("combobox", { name: "Today scope" });
+  const scope = page.getByRole("combobox", { name: "Home scope" });
   const discover = page.getByRole("button", { name: /Discover repository activity/ });
   await expect(discover).toHaveCount(2);
   await scope.selectOption({ label: "billing" });
   await expect(discover).toHaveText(["Discover repository activity · billing"]);
   await discover.click();
   await page.getByRole("button", { name: "Back to tracked activity" }).click();
+  await expect(scope).toHaveValue(machine.projectId("billing"));
+  await discover.click();
+  await page.getByRole("tab", { name: /^My reviews/ }).click();
+  await expect(scope).toHaveValue(machine.projectId("billing"));
+  await scope.selectOption({ label: "Entire suite" });
+  await page.getByRole("tab", { name: "Today" }).click();
+  await expect(discover).toHaveCount(2);
+  await scope.selectOption({ label: "billing" });
   await expect(scope).toHaveValue(machine.projectId("billing"));
   await openPalette(page);
   await palette(page).fill("Today perspective: Product owner");
@@ -4492,13 +4541,10 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   const link = machine.run("web", "--no-open");
   await open(page, link, "#/home");
 
-  // Home sidebar: Owner placeholder removed, My reviews is active and selectable.
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
-  await expect(sidebar.getByRole("button", { name: /^Owner/ })).toHaveCount(0);
-  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
-  await expect(myReviews).toBeVisible();
-  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
-  await expect(myReviews).not.toContainText("No view yet");
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^My reviews/ })).toBeVisible();
+
 
   const main = page.getByRole("main");
   const workBtn = main.locator('[data-today-id="NW-42"]');
@@ -4508,6 +4554,7 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(main.getByText("Unassigned colleague task")).toHaveCount(0);
   await expect(detail.getByRole("heading")).toHaveText("Connect risk policy card");
   await expect(detail.locator(".mc-today-resource .mc-today-subtitle")).toHaveText(["Product", "Capability", "Component", "Document"]);
+  await expect(detail.getByRole("button", { name: "View capability" })).toBeVisible();
   await expect(main.getByRole("tab", { name: "Engineer", exact: true })).toHaveCount(0);
   expect((await detail.boundingBox()).x).toBeGreaterThan((await workBtn.boundingBox()).x);
   await other.press("Enter");
@@ -4518,6 +4565,7 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await title(page, "Are our implementations consistent with our architecture?");
   await expect(workBtn).toHaveAttribute("aria-pressed", "true");
   await expect(detail).toContainText("NW-42");
+  await expect(detail.getByRole("button", { name: "View component" })).toBeVisible();
 
   // Navigate to Products Capabilities and inspect Policy & Applicability.
   await detail.getByRole("button", { name: /^Open Capability/ }).click();
@@ -4568,6 +4616,8 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   // Verify 390px mobile layout on Today has no horizontal page overflow.
   await stripItem(page, "Home").click();
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Show the project list" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Find/ })).toBeVisible();
   await title(page, "Are our implementations consistent with our architecture?");
   await other.press("Enter");
   await expect(detail).toBeFocused();
@@ -4803,6 +4853,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   machine.run("project", "add", repo);
 
   const link = machine.run("web", "--no-open");
+  await page.clock.install();
   await open(page, link, "#/home");
 
   const main = page.getByRole("main");
@@ -4845,6 +4896,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   //    Policy floor Tier 2 independence card, and `< All reviews` focus restoration.
   await main.locator('[data-open-review-comparison="req-adr-08"]').click();
   await expect(main).toContainText("In-memory review state only.");
+  await expect(main.getByRole("combobox", { name: "Home scope" })).toBeDisabled();
   await expect(main).toContainText("Append-only JSONL history guarded by workspace lock and size limit.");
   await expect(main).toContainText("Does not fulfill v4");
   await expect(main).toContainText("Policy floor");
@@ -4852,6 +4904,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
 
   await main.locator('[data-review-back="all"]').click();
   await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe(adrRowId);
+  await expect(main.getByRole("combobox", { name: "Home scope" })).toBeEnabled();
 
   // 5. Re-open Approval comparison, bump fixture revision on disk to v5 before submitting ->
   //    StaleRevision preserves draft note, updates to v5, and NEVER auto-submits.
@@ -4888,4 +4941,29 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await expect(main.locator('[data-review-id="req-adr-08"]')).toBeVisible();
   const listOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(listOverflow).toBeLessThanOrEqual(2);
+
+  // A background refresh should recover lost focus without moving it out of Account.
+  const fixture = makeFixture("v5");
+  const removeRequest = async id => {
+    fixture.requests = fixture.requests.filter(request => request.id !== id);
+    writeRel("fixtures/reviews.json", JSON.stringify(fixture, null, 2));
+    await page.clock.fastForward(35_000);
+    await expect(main.locator('[data-review-back="all"]')).toHaveCount(0);
+    await expect(main.locator('[data-review-id="' + id + '"]')).toHaveCount(0);
+    await expect(main.getByRole("combobox", { name: "Home scope" })).toBeEnabled();
+  };
+  await engRow.click();
+  await main.locator('[data-open-review-comparison="req-eng-27"]').click();
+  await main.locator('[data-review-note-input="req-eng-27"]').fill("Only for engineering");
+  await removeRequest("req-eng-27");
+  await expect(myReviewsTab).toBeFocused();
+  await expect(myReviewsTab).toBeInViewport();
+  await prdRow.click();
+  await main.locator('[data-open-review-comparison="req-prd-12"]').click();
+  await expect(main.locator('[data-review-note-input="req-prd-12"]')).toHaveValue("");
+  await page.locator("#mc-account-item").press("Enter");
+  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  await picker.focus();
+  await removeRequest("req-prd-12");
+  await expect(picker).toBeFocused();
 });

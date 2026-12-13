@@ -891,6 +891,19 @@ test "Today filters before counting, keeps the tracked scope through discovery a
   assert_eq(scoped.bases.length(), 1)
   assert_eq(scoped.selected_action, None)
   view.send(DiscoverActivity(id(2)))
+  let epoch = view.model.run_epoch
+  for tab in [HomeSubTabMoved(MyReviews), ActionChosen(SetHomeView(MyReviews))] {
+    let (reviews, _) = step(view.model, tab)
+    assert_true(reviews.discovery is None)
+    assert_true(reviews.run_epoch > epoch)
+    assert_eq(reviews.today_project, Some(id(2)))
+    let (back, _) = step(reviews, HomeSubTabMoved(Today))
+    let (late, _) = step(
+      back,
+      ActivityReply(epoch, RunsListed(id(2), Unavailable("stale"))),
+    )
+    assert_eq(late.today().unavailable.length(), 0)
+  }
   view.send(ReturnToTracked)
   assert_eq(view.model.today_project, Some(id(2)))
   view.send(TodayProjectChosen(None))
