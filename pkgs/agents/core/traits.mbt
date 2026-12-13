@@ -464,3 +464,12 @@ pub fn Effort::as_string(self : Effort) -> String {
 pub fn TurnRequest::effort(self : TurnRequest) -> Effort? {
   self.effort
 }
+
+///|
+/// Replaces the provider context without changing transport or session options.
+pub fn TurnRequest::with_context(
+  self : TurnRequest,
+  context : ContextPacket,
+) -> TurnRequest {
+  { ..self, context, }
+}

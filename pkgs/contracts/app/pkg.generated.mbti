@@ -4959,6 +4959,7 @@ pub impl @json.ToJson for StartAgentSessionReply
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StartAgentSessionRequest {
+  view_context : String?
   provider_id : String?
   workspace_id : String
   prompt : String

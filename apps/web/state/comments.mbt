@@ -1306,7 +1306,8 @@ fn Model::open_kb_document_from_elsewhere(
   self : Model,
   doc_id : String,
 ) -> (Model, Array[Effect]) {
-  let (base, effects) = if self.perspective is Knowledge {
+  let (base, effects) = if self.strip is Knowledge &&
+    self.perspective is Knowledge {
     (self, [])
   } else {
     self.do_action(SetPerspective(Knowledge))

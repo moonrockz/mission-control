@@ -99,9 +99,14 @@ async fn AgentService::run_provider_once(
   env_map : Map[String, String],
   platform : @agent_common.HostPlatform,
   request : @agents_core.TurnRequest,
+  orientation : AgentOrientation,
+  transport : AgentToolTransport,
   sink : (@agents_core.AgentStreamItem) -> Unit,
   cancel_signal : async () -> Unit,
 ) -> @agents_core.TurnOutcome {
+  let request = request.with_context(
+    orientation.packet(request.context(), request.mutation_policy(), transport),
+  )
   if self.test_provider_runner.val is Some(fake) {
     return fake(request, sink, cancel_signal)
   }
@@ -203,6 +208,7 @@ async fn AgentService::run_hosted_turn_with_tools(
   turn_id : @agents_core.TurnId,
   provider : ProbedBuiltInProvider,
   turn_request : @agents_core.TurnRequest,
+  orientation : AgentOrientation,
   workspace_ref : @app.WorkspaceRef?,
   mcp_mode : @app.AgentMcpMode,
   active : ActiveAgentTurn,
@@ -226,7 +232,14 @@ async fn AgentService::run_hosted_turn_with_tools(
       )
     }
     return self.run_provider_once(
-      provider, env_map, platform, turn_request, sink, wait_user_cancel,
+      provider,
+      env_map,
+      platform,
+      turn_request,
+      orientation,
+      Unattached,
+      sink,
+      wait_user_cancel,
     )
   }
 
@@ -373,7 +386,14 @@ async fn AgentService::run_hosted_turn_with_tools(
         }
       }
       let mcp_outcome = self.run_provider_once(
-        provider, env_map, platform, mcp_req, mcp_sink, combined_cancel,
+        provider,
+        env_map,
+        platform,
+        mcp_req,
+        orientation,
+        ManagedMcp,
+        mcp_sink,
+        combined_cancel,
       )
       if active.cancel_requested.val {
         return mcp_outcome
@@ -404,7 +424,14 @@ async fn AgentService::run_hosted_turn_with_tools(
   // blocked, or `Auto` fallback).
   if permitted_tools.is_empty() {
     return self.run_provider_once(
-      provider, env_map, platform, turn_request, sink, wait_user_cancel,
+      provider,
+      env_map,
+      platform,
+      turn_request,
+      orientation,
+      Unattached,
+      sink,
+      wait_user_cancel,
     )
   }
 
@@ -493,7 +520,14 @@ async fn AgentService::run_hosted_turn_with_tools(
       }
     }
     let outcome = self.run_provider_once(
-      provider, env_map, platform, round_req, round_sink, wait_user_cancel,
+      provider,
+      env_map,
+      platform,
+      round_req,
+      orientation,
+      HostedCatalog,
+      round_sink,
+      wait_user_cancel,
     )
     total_usage = combine_round_usage(total_usage, outcome.usage())
     if outcome.external_handle() is Some(h) {
