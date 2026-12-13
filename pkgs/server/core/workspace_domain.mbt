@@ -1,8 +1,24 @@
 ///|
+#derive(Eq, Debug)
+pub(all) enum RegistrationOrigin {
+  Added
+  Created
+  Confirmed
+  Candidate
+}
+
+///|
+pub extend RegistrationOrigin with Eq::{not_equal, equal}
+
+///|
+pub extend RegistrationOrigin with @debug.Debug::{to_repr}
+
+///|
 /// A remembered workspace checkout root and its optional last-opened timestamp.
 /// Core business model type (carries no serialization traits).
 #derive(Eq, Debug)
 pub(all) struct SeenWorkspace {
+  origin : RegistrationOrigin
   root : FolderPath
   opened : @app.UnixMillis?
 }
@@ -19,28 +35,50 @@ pub(all) suberror SeenWorkspacesError {
 /// repository project.
 #derive(Eq, Debug)
 struct SeenWorkspaces {
+  store_identity : String?
+  version : Int64
+  history : ReadOnlyArray[SeenWorkspace]
+  pending : Bool
   items : ReadOnlyArray[SeenWorkspace]
 }
 
 ///|
 /// An empty set of remembered workspaces.
 pub fn SeenWorkspaces::empty() -> SeenWorkspaces {
-  { items: [], }
+  { items: [], history: [], pending: false, version: 0L, store_identity: None, }
 }
 
 ///|
 /// Constructs a validated deduplicated `SeenWorkspaces` collection.
 pub fn SeenWorkspaces::SeenWorkspaces(
   items : ArrayView[SeenWorkspace],
+  pending~ : Bool = false,
+  version~ : Int64 = 0L,
+  store_identity~ : String? = None,
 ) -> SeenWorkspaces raise SeenWorkspacesError {
   let kept : Array[SeenWorkspace] = []
   for item in items {
-    if kept.iter().any(other => other.root.same_folder(item.root)) {
+    if kept
+      .iter()
+      .any(other => {
+        other.root.same_folder(item.root) ||
+        workspace_id_of(other.root) == workspace_id_of(item.root)
+      }) {
       raise DuplicateRoot(item.root)
     }
     kept.push(item)
   }
-  { items: ReadOnlyArray::from_array(kept), }
+  {
+    items: ReadOnlyArray::from_iter(
+      kept.iter().filter(item => item.origin != Candidate),
+    ),
+    history: ReadOnlyArray::from_iter(
+      kept.iter().filter(item => item.origin == Candidate),
+    ),
+    pending,
+    version,
+    store_identity,
+  }
 }
 
 ///|
@@ -75,38 +113,75 @@ pub fn SeenWorkspaces::find_id(
 pub fn SeenWorkspaces::remember(
   self : SeenWorkspaces,
   root : FolderPath,
+  origin~ : RegistrationOrigin = Added,
 ) -> SeenWorkspaces {
-  if self.find_root(root) is Some(_) {
-    self
-  } else {
-    {
-      items: ReadOnlyArray::from_array([..self.items, { root, opened: None, }]),
-    }
+  if self.find_root(root) is Some(_) ||
+    self.find_id(workspace_id_of(root)) is Some(_) ||
+    origin == Candidate {
+    return self
+  }
+  let previous = self.history.iter().find_first(ws => ws.root.same_folder(root))
+  let opened = match previous {
+    Some(ws) => ws.opened
+    None => None
+  }
+  {
+    ..self,
+    version: self.version + 1L,
+    items: ReadOnlyArray::from_array([..self.items, { root, opened, origin, }]),
+    history: self.history.filter(ws => !ws.root.same_folder(root)),
   }
 }
 
 ///|
-/// Records `opened = Some(now)` for `root`, adding `root` if not already
-/// remembered.
+pub fn SeenWorkspaces::history(
+  self : SeenWorkspaces,
+) -> ReadOnlyArray[SeenWorkspace] {
+  self.history
+}
+
+///|
+pub fn SeenWorkspaces::pending(self : SeenWorkspaces) -> Bool {
+  self.pending
+}
+
+///|
+pub fn SeenWorkspaces::reviewed(self : SeenWorkspaces) -> SeenWorkspaces {
+  { ..self, version: self.version + 1L, pending: false, }
+}
+
+///|
+pub fn SeenWorkspaces::forget(
+  self : SeenWorkspaces,
+  id : @app.WorkspaceId,
+) -> SeenWorkspaces {
+  guard self.find_id(id) is Some(item) else { return self }
+  {
+    ..self,
+    version: self.version + 1L,
+    items: self.items.filter(ws => workspace_id_of(ws.root) != id),
+    history: ReadOnlyArray::from_array(
+      [..self.history, { ..item, origin: Candidate, }],
+    ),
+  }
+}
+
+///|
 pub fn SeenWorkspaces::record_opened(
   self : SeenWorkspaces,
   root : FolderPath,
   now : @app.UnixMillis,
 ) -> SeenWorkspaces {
-  let mut found = false
-  let next : Array[SeenWorkspace] = []
-  for item in self.items {
-    if item.root.same_folder(root) {
-      found = true
-      next.push({ root: item.root, opened: Some(now), })
-    } else {
-      next.push(item)
-    }
+  {
+    ..self,
+    items: self.items.map(ws => {
+      if ws.root.same_folder(root) {
+        { ..ws, opened: Some(now), }
+      } else {
+        ws
+      }
+    }),
   }
-  if !found {
-    next.push({ root, opened: Some(now), })
-  }
-  { items: ReadOnlyArray::from_array(next), }
 }
 
 ///|
@@ -562,3 +637,21 @@ pub extend OpenWorkspaceError with Eq::{not_equal, equal}
 
 ///|
 pub extend OpenWorkspaceError with @debug.Debug::{to_repr}
+
+///|
+pub fn SeenWorkspaces::with_store_identity(
+  self : SeenWorkspaces,
+  identity : String,
+) -> SeenWorkspaces {
+  { ..self, store_identity: Some(identity), }
+}
+
+///|
+pub fn SeenWorkspaces::invalidate(self : SeenWorkspaces) -> SeenWorkspaces {
+  { ..self, version: self.version + 1L, }
+}
+
+///|
+pub fn SeenWorkspaces::store_identity(self : SeenWorkspaces) -> String? {
+  self.store_identity
+}

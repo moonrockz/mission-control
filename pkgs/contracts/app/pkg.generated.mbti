@@ -38,6 +38,10 @@ pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComm
 
 pub let bin_product_resource : @proton_contract.Command[BinProductResourceRequest, ProductMutationReply]
 
+pub let bind_existing_branch : @proton_contract.Command[BindExistingBranch, WorkspaceMutation]
+
+pub let bind_workspace : @proton_contract.Command[BindWorkspace, WorkspaceMutation]
+
 pub let cancel_agent_session : @proton_contract.Command[CancelAgentSessionRequest, CancelAgentSessionReply]
 
 pub let canonical_docs_bundle_dir : String
@@ -45,6 +49,8 @@ pub let canonical_docs_bundle_dir : String
 pub let canonical_workspace_bundle_dir : String
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
+
+pub let confirm_workspaces : @proton_contract.Command[ConfirmWorkspaces, WorkspaceMutation]
 
 pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
 
@@ -77,6 +83,8 @@ pub fn encode_agent_cli_record(AgentCliRecord) -> String
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
 pub fn find_tool_spec(String) -> ToolSpec?
+
+pub let forget_workspace : @proton_contract.Command[ForgetWorkspace, WorkspaceMutation]
 
 pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiConfig]
 
@@ -119,6 +127,8 @@ pub let list_projects : @proton_contract.Command[@proton_contract.EmptyRequest, 
 pub let list_run_audit : @proton_contract.Command[ListRunAuditRequest, RunAuditReport]
 
 pub let list_runs : @proton_contract.Command[ProjectId, ProjectRuns]
+
+pub let list_tracked_runs : @proton_contract.Command[ProjectId, TrackedRuns]
 
 pub let list_workflows : @proton_contract.Command[WorkspaceRef, WorkspaceWorkflows]
 
@@ -202,6 +212,8 @@ pub let read_rule_plan : @proton_contract.Command[ReadRulePlan, WireRulePlanRepl
 
 pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, ScorecardReply]
 
+pub let read_workspace_choices : @proton_contract.Command[ReadWorkspaceChoices, WorkspaceChoices]
+
 pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
 
 pub let remove_project : @proton_contract.Command[ProjectId, Project]
@@ -211,6 +223,8 @@ pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMu
 pub let reserved_product_attribute_keys : ReadOnlyArray[String]
 
 pub let reset_workspace : @proton_contract.Command[ResetWorkspace, WorkspaceMutation]
+
+pub let resolve_launch_target : @proton_contract.Command[String, WorkspaceRef?]
 
 pub let restore_product_resource : @proton_contract.Command[RestoreProductResourceRequest, ProductMutationReply]
 
@@ -1668,6 +1682,29 @@ pub fn BinProductResourceRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for BinProductResourceRequest
 pub impl @json.ToJson for BinProductResourceRequest
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BindExistingBranch {
+  project : ProjectId
+  path : String
+  branch : String
+  tip : String
+}
+pub fn BindExistingBranch::equal(Self, Self) -> Bool
+pub fn BindExistingBranch::not_equal(Self, Self) -> Bool
+pub fn BindExistingBranch::to_json(Self) -> @json.Json
+pub fn BindExistingBranch::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BindWorkspace {
+  project : ProjectId
+  path : String
+  branch : String?
+}
+pub fn BindWorkspace::equal(Self, Self) -> Bool
+pub fn BindWorkspace::not_equal(Self, Self) -> Bool
+pub fn BindWorkspace::to_json(Self) -> @json.Json
+pub fn BindWorkspace::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum BundleContainer {
   Workspace
@@ -1919,6 +1956,16 @@ pub fn ChildTargetSnapshot::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChildTargetSnapshot
 pub impl @json.ToJson for ChildTargetSnapshot
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum ChoiceSource {
+  Saved
+  Discover
+}
+pub fn ChoiceSource::equal(Self, Self) -> Bool
+pub fn ChoiceSource::not_equal(Self, Self) -> Bool
+pub fn ChoiceSource::to_json(Self) -> @json.Json
+pub fn ChoiceSource::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ChosenFolder {
   path : String?
@@ -2040,6 +2087,18 @@ pub fn ConfigOrigin::to_string(Self) -> String
 pub impl Show for ConfigOrigin
 pub impl @json.FromJson for ConfigOrigin
 pub impl @json.ToJson for ConfigOrigin
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ConfirmWorkspaces {
+  project : ProjectId
+  revision : String
+  paths : ReadOnlyArray[String]
+}
+pub fn ConfirmWorkspaces::equal(Self, Self) -> Bool
+pub fn ConfirmWorkspaces::not_equal(Self, Self) -> Bool
+pub fn ConfirmWorkspaces::to_json(Self) -> @json.Json
+pub fn ConfirmWorkspaces::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ConfirmWorkspaces
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ConnectedClientEntry {
@@ -2500,6 +2559,16 @@ pub fn FolderState::to_json(Self) -> @json.Json
 pub fn FolderState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for FolderState
 pub impl @json.ToJson for FolderState
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ForgetWorkspace {
+  workspace : WorkspaceRef
+  revision : String
+}
+pub fn ForgetWorkspace::equal(Self, Self) -> Bool
+pub fn ForgetWorkspace::not_equal(Self, Self) -> Bool
+pub fn ForgetWorkspace::to_json(Self) -> @json.Json
+pub fn ForgetWorkspace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubAdapter {
@@ -3055,6 +3124,16 @@ pub fn LiveRunsState::to_json(Self) -> @json.Json
 pub fn LiveRunsState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for LiveRunsState
 pub impl @json.ToJson for LiveRunsState
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LocalBranch {
+  name : String
+  tip : String
+}
+pub fn LocalBranch::equal(Self, Self) -> Bool
+pub fn LocalBranch::not_equal(Self, Self) -> Bool
+pub fn LocalBranch::to_json(Self) -> @json.Json
+pub fn LocalBranch::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct LoopbackServerUrl {
@@ -3757,6 +3836,7 @@ pub fn ProfilesRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Project {
+  registration : RegistrationSummary?
   id : ProjectId
   name : String
   title : ProjectTitle
@@ -4036,6 +4116,16 @@ pub fn ReadScorecardRequest::not_equal(Self, Self) -> Bool
 pub fn ReadScorecardRequest::to_json(Self) -> @json.Json
 pub fn ReadScorecardRequest::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReadWorkspaceChoices {
+  project : ProjectId
+  source : ChoiceSource
+}
+pub fn ReadWorkspaceChoices::equal(Self, Self) -> Bool
+pub fn ReadWorkspaceChoices::not_equal(Self, Self) -> Bool
+pub fn ReadWorkspaceChoices::to_json(Self) -> @json.Json
+pub fn ReadWorkspaceChoices::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordRunStepRequest {
   project : ProjectId
@@ -4073,6 +4163,21 @@ pub fn RefusedMount::not_equal(Self, Self) -> Bool
 pub fn RefusedMount::to_json(Self) -> @json.Json
 pub fn RefusedMount::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for RefusedMount
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RegistrationInfo {
+  revision : String
+  pending : Bool
+  linked : ReadOnlyArray[WorkspaceId]
+}
+pub impl @json.FromJson for RegistrationInfo
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RegistrationSummary {
+  count : Int32
+  pending : Bool
+  revision : String
+}
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RememberedWorkspace {
@@ -5214,6 +5319,19 @@ pub(all) struct ToolValidationError {
 pub fn ToolValidationError::equal(Self, Self) -> Bool
 pub fn ToolValidationError::not_equal(Self, Self) -> Bool
 pub fn ToolValidationError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TrackedRuns {
+  Empty
+  Available(RunsReport)
+  Unavailable(String)
+}
+pub fn TrackedRuns::equal(Self, Self) -> Bool
+pub fn TrackedRuns::not_equal(Self, Self) -> Bool
+pub fn TrackedRuns::to_json(Self) -> @json.Json
+pub fn TrackedRuns::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for TrackedRuns
+pub impl @json.ToJson for TrackedRuns
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TrashedFileRecord {
@@ -8011,6 +8129,32 @@ pub fn Workspace::to_json(Self) -> @json.Json
 pub fn Workspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Workspace
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WorkspaceChoice {
+  path : String
+  opened : UnixMillis?
+  branch : String?
+  primary : Bool
+}
+pub fn WorkspaceChoice::equal(Self, Self) -> Bool
+pub fn WorkspaceChoice::not_equal(Self, Self) -> Bool
+pub fn WorkspaceChoice::to_json(Self) -> @json.Json
+pub fn WorkspaceChoice::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct WorkspaceChoices {
+  revision : String
+  pending : Bool
+  paths : ReadOnlyArray[WorkspaceChoice]
+  branches : ReadOnlyArray[LocalBranch]
+  primary : WorkspaceId?
+}
+pub fn WorkspaceChoices::equal(Self, Self) -> Bool
+pub fn WorkspaceChoices::not_equal(Self, Self) -> Bool
+pub fn WorkspaceChoices::to_json(Self) -> @json.Json
+pub fn WorkspaceChoices::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceChoices
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceComments {
   workspace : WorkspaceId
@@ -8232,8 +8376,10 @@ pub fn WorkspaceSet::from_json(@json.Json, @json.DecodeContext) -> Self raise @j
 pub fn WorkspaceSet::get(Self, WorkspaceId) -> Workspace?
 pub fn WorkspaceSet::length(Self) -> Int32
 pub fn WorkspaceSet::not_equal(Self, Self) -> Bool
+pub fn WorkspaceSet::registration(Self) -> RegistrationInfo?
 pub fn WorkspaceSet::to_json(Self) -> @json.Json
 pub fn WorkspaceSet::to_repr(Self) -> @debug.Repr
+pub fn WorkspaceSet::with_registration(Self, RegistrationInfo?) -> Self
 pub fn WorkspaceSet::workspaces(Self) -> ReadOnlyArray[Workspace]
 pub impl @json.FromJson for WorkspaceSet
 pub impl @json.ToJson for WorkspaceSet

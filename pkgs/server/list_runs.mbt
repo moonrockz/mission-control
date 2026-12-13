@@ -77,6 +77,7 @@ pub async fn derive_runs(
   pull_requests~ : async () -> @core.GitHubReport noraise,
   now~ : @app.UnixMillis,
   limit~ : Int32 = max_tools_at_a_time,
+  tips? : ReadOnlyArray[(@app.LineName, @app.RevisionId)],
 ) -> @app.ProjectRuns noraise {
   let gate = Gate(limit)
   @async.with_task_group(group => {
@@ -92,8 +93,12 @@ pub async fn derive_runs(
     let base_task = group.spawn(no_wait=true, () => {
       gate.answer(@core.base_time_plan(folder, base_ref), machine)
     })
-    let candidates = match
-      gate.answer_all(@core.candidate_plan(folder, base_ref.tip), machine) {
+    let plans = match tips {
+      Some(selected) =>
+        @core.tracked_candidate_plan(folder, base_ref.tip, selected)
+      None => @core.candidate_plan(folder, base_ref.tip)
+    }
+    let candidates = match gate.answer_all(plans, machine) {
       Ok(facts) => @core.RunCandidates::of(facts[:])
       Err(failure) => return Unavailable(failure.reason())
     }
@@ -103,7 +108,10 @@ pub async fn derive_runs(
     }
     // The parked branches need the pull requests before the reads of phase 2
     // (design RUN-6). The cache gives them at once when it is warm.
-    let pull_requests = report.wait()
+    let pull_requests = match tips {
+      None => report.wait()
+      Some(selected) => report.wait().tracked(selected.map(t => t.0))
+    }
     let candidates = candidates.park(pull_requests, now~)
     let batch = match
       gate.answer(

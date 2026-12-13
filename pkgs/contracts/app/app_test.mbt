@@ -72,6 +72,7 @@ fn research() -> @app.Project raise {
     name: "research",
     title: @app.ProjectTitle::ProjectTitle("research"),
     caption: None,
+    registration: None,
     parent: None,
     path: "/code/research",
     backend: @app.BackendId::folder(),
@@ -89,6 +90,7 @@ fn docs() -> @app.Project raise {
     name: "docs",
     title: @app.ProjectTitle::ProjectTitle("Work Docs"),
     caption: Some(@app.ProjectCaption::ProjectCaption("Architecture comments")),
+    registration: None,
     parent: Some("work"),
     path: "/work/docs",
     backend: @app.BackendId::git(),
@@ -684,8 +686,10 @@ test "a field that is not optional must have a value" {
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
     "app_info", "list_projects", "add_project", "open_project", "remove_project",
-    "show_project", "list_workspaces", "list_runs", "start_live_run", "advance_live_run",
-    "record_run_step", "show_live_run", "list_run_audit", "list_products", "preview_product_draft",
+    "show_project", "list_workspaces", "resolve_launch_target", "read_workspace_choices",
+    "bind_workspace", "bind_existing_branch", "confirm_workspaces", "forget_workspace",
+    "list_tracked_runs", "list_runs", "start_live_run", "advance_live_run", "record_run_step",
+    "show_live_run", "list_run_audit", "list_products", "preview_product_draft",
     "save_product_resource", "archive_product_resource", "restore_product_resource",
     "bin_product_resource", "purge_product_trash", "list_profiles", "open_workspace",
     "list_workspace_sources", "list_workspace_intent", "intent_sync_status", "adopt_intent",
@@ -4420,4 +4424,15 @@ test "read_rule_definition schema/codec parity and reply validation" {
     }
     assert_true(decoded is None, msg="reply codec should reject \{raw}")
   }
+}
+
+///|
+test "tracked activity distinguishes an empty scope from an unavailable repository" {
+  let empty = @app.TrackedRuns::Empty
+  assert_eq(empty.to_json().stringify(), "\"Empty\"")
+  for reply in [empty, @app.TrackedRuns::Unavailable("no repository")] {
+    let parsed : @app.TrackedRuns = @json.from_json(reply.to_json())
+    assert_eq(parsed, reply)
+  }
+  assert_true(refuses("{\"Empty\":null}", (_ : @app.TrackedRuns) => ()))
 }

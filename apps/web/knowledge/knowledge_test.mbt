@@ -21,6 +21,7 @@ fn kb_test_project(id : @app.ProjectId) -> @app.Project raise {
     name: "payments",
     title: @app.ProjectTitle("payments"),
     caption: None,
+    registration: None,
     parent: None,
     path: "/code/payments",
     folder: Present,
@@ -140,14 +141,14 @@ test "knowledge base cards show kind and strategies" {
   for
     msg in [
       @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project)]),
       HashChanged(ProjectRoute(project)),
       WorkspacesListed(
         project,
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
-      SourcesListed(w1.id, sources),
-      ProjectsListed([kb_test_project(project)]),
       ActionChosen(SetKnowledgeView(KnowledgeBase)),
+      SourcesListed(w1.id, sources),
     ] {
     model = @state.step(model, msg).0
   }
@@ -190,14 +191,14 @@ fn live_kb_html(entries : ReadOnlyArray[@app.WorkspaceSource]) -> String raise {
   for
     msg in [
       @state.Msg::ConnectionChanged(Connected),
+      ProjectsListed([kb_test_project(project)]),
       HashChanged(ProjectRoute(project)),
       WorkspacesListed(
         project,
         Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
       ),
-      SourcesListed(w1.id, sources),
-      ProjectsListed([kb_test_project(project)]),
       ActionChosen(SetKnowledgeView(KnowledgeBase)),
+      SourcesListed(w1.id, sources),
     ] {
     model = @state.step(model, msg).0
   }

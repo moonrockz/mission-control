@@ -391,3 +391,24 @@ async test "list_runs refuses a project that is not in the list" {
     assert_eq(git.git_calls, before)
   })
 }
+
+///|
+async test "tracked activity queries only the selected local tip and omits base changes" {
+  let git = SlowGit(40, base_changes=6)
+  let folder = @core.FolderPath("/repo", Linux)
+  let line = @app.LineName("feat/b2")
+  let tip = @app.RevisionId(tip_sha(2))
+  let reply = derive_runs(
+    git as &Machine,
+    folder,
+    tips=[(line, tip)],
+    pull_requests=() => Unknown("no login"),
+    now=@app.UnixMillis(1796840000000L),
+  )
+  guard reply is Available(report) else { fail("expected tracked report") }
+  assert_eq(report.runs.length(), 1)
+  assert_eq(report.runs[0].branch, Some(line))
+  assert_eq(git.rev_list_tips, [tip_sha(2)])
+  assert_eq(git.log_tips, [tip_sha(2)])
+  assert_eq(git.git_calls, 5)
+}

@@ -61,3 +61,7 @@ import {
 // `moonbitlang/async/fs`, which has no js or wasm-gc backend.
 
 supported_targets = "native+wasm"
+
+options(
+  "native-stub": [ "store_identity.c" ],
+)

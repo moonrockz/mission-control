@@ -137,6 +137,13 @@ test "reconcile and atomic open_workspace derive default and preserve timestamps
   assert_eq(ws2, ws1)
   // Atomic open_workspace updates both workspace and project opened timestamps.
   let billing_id = @core.workspace_id_of(billing_root)
+  assert_eq(set1.get(billing_id), None)
+  let (list, _, _) = list.admit(
+    Checkout(backend=@app.BackendId::git(), store~, root=billing_root),
+    title=entry.title,
+    caption=None,
+    project_time(2000L),
+  )
   let (list_opened, entry_opened, ws_opened, events) = list.open_workspace(
     entry.id,
     billing_id,
@@ -150,9 +157,11 @@ test "reconcile and atomic open_workspace derive default and preserve timestamps
   let (_, ws3, _) = list_opened.entry(entry.id).reconcile(obs)
   guard ws3 is Populated(set3) else { fail("expected Populated") }
   assert_eq(set3.default_id(), billing_id)
-  // Empty observation yields Empty.
+  // Missing roots retain their registrations.
   let (_, ws_empty, _) = entry_opened.reconcile(Checkouts([]))
-  assert_eq(ws_empty, Empty)
+  guard ws_empty is Populated(missing) else { fail("lost registrations") }
+  assert_eq(missing.workspaces().length(), 2)
+  assert_true(missing.workspaces().iter().all(ws => ws.folder == Missing))
   // Unavailable observation preserves remembered workspaces.
   let (_, ws_unavail, _) = entry_opened.reconcile(NoAnswer(StoreMissing))
   guard ws_unavail is Unavailable(reason=StoreMissing, remembered~) else {
@@ -299,7 +308,7 @@ test "projects.toml encode and decode round-trip with RFC 3339 timestamps and va
   guard adm is Added(entry, _) else { fail("expected Added") }
   let (l4, _) = l3.open(entry.id, project_time(1764723600000L))
   let toml = l4.to_file_text()
-  assert_true(toml.contains("format = 1"))
+  assert_true(toml.contains("format = 2"))
   assert_true(toml.contains("added = 2025-12-03T00:00:00Z"))
   assert_true(toml.contains("opened = 2025-12-03T01:00:00Z"))
   assert_true(toml.contains("title = \"Payments Platform\""))
@@ -321,12 +330,12 @@ test "projects.toml encode and decode round-trip with RFC 3339 timestamps and va
   let bare_list = @core.ProjectList::of_file_text(bare_toml, Linux)
   assert_eq(bare_list.entries()[0].title.to_string(), "payments")
   // Newer format raises NewerFormat.
-  let newer = try @core.ProjectList::of_file_text("format = 2\n", Linux) catch {
+  let newer = try @core.ProjectList::of_file_text("format = 3\n", Linux) catch {
     e => Some(e)
   } noraise {
     _ => None
   }
-  assert_eq(newer, Some(NewerFormat(2)))
+  assert_eq(newer, Some(NewerFormat(3)))
   // Local datetime without timezone offset is rejected as Damaged.
   let local_dt =
     #|format = 1
@@ -387,4 +396,48 @@ test "MetadataDerivers composes explicit overrides, derivers, and total fallback
   }
   assert_eq(t2, explicit_title)
   assert_eq(c2.map(c => c.to_string()), Some("from lambda"))
+}
+
+///|
+test "legacy roots are candidates until confirmed and dormant history survives a save" {
+  let text =
+    #|format = 1
+    #|[[projects]]
+    #|added = 2025-12-03T00:00:00Z
+    #|[projects.repository]
+    #|backend = "git"
+    #|store = "/code/pay/.git"
+    #|[[projects.repository.workspaces]]
+    #|root = "/code/pay"
+    #|opened = 2025-12-03T01:00:00Z
+    #|[[projects.repository.workspaces]]
+    #|root = "/wt/other"
+  let list = @core.ProjectList::of_file_text(text, Linux)
+  let entry = list.entries()[0]
+  guard entry.anchor is Repository(seen~, ..) else {
+    fail("expected repository")
+  }
+  assert_true(seen.pending())
+  assert_true(entry.known_roots().is_empty())
+  let main = project_folder("/code/pay", Linux)
+  assert_eq(list.project_of_folder(main), None)
+  let confirmed = seen.remember(main, origin=Confirmed).reviewed()
+  assert_eq(confirmed.items()[0].opened, Some(project_time(1764723600000L)))
+  assert_eq(confirmed.history().length(), 1)
+  let next = list.replace_entry(entry.with_registrations(confirmed))
+  assert_eq(@core.ProjectList::of_file_text(next.to_file_text(), Linux), next)
+  assert_eq(next.project_of_folder(project_folder("/wt/other", Linux)), None)
+  assert_false(confirmed.pending())
+  let forgotten = confirmed.forget(@core.workspace_id_of(main))
+  let saved = list.replace_entry(entry.with_registrations(forgotten))
+  let restored = @core.ProjectList::of_file_text(saved.to_file_text(), Linux)
+  guard restored.entries()[0].anchor is Repository(seen=history, ..) else {
+    fail("expected repository")
+  }
+  let rebound = history.remember(main, origin=Confirmed)
+  assert_eq(rebound.items(), confirmed.items())
+  assert_true(
+    entry.with_registrations(rebound).membership_revision() !=
+    next.entries()[0].membership_revision(),
+  )
 }

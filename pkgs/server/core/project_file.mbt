@@ -13,7 +13,7 @@ pub(all) suberror ProjectFileError {
 
 ///|
 /// The format that this version writes.
-let project_file_format : Int32 = 1
+let project_file_format : Int32 = 2
 
 ///|
 let project_largest_int : Int32 = 2147483647
@@ -45,6 +45,9 @@ priv enum SavedAnchor {
 
 ///|
 priv struct SavedRepository {
+  store_identity : String?
+  version : Int64
+  pending : Bool
   backend : String
   store : String
   workspaces : Array[SavedWorkspace]
@@ -52,6 +55,7 @@ priv struct SavedRepository {
 
 ///|
 priv struct SavedWorkspace {
+  origin : RegistrationOrigin
   root : String
   opened : String?
 }
@@ -69,11 +73,14 @@ fn SavedProjectsFile::from_domain(list : ProjectList) -> SavedProjectsFile {
           SavedRepository({
             backend: backend.to_string(),
             store: store.to_string(),
-            workspaces: seen
-            .items()
+            pending: seen.pending(),
+            version: seen.version,
+            store_identity: seen.store_identity,
+            workspaces: [..seen.items(), ..seen.history()]
             .iter()
             .map(ws => SavedWorkspace::{
               root: ws.root.to_string(),
+              origin: ws.origin,
               opened: ws.opened.map(format_utc_timestamp),
             })
             .collect(),
@@ -144,8 +151,23 @@ fn SavedProjectsFile::to_toml(self : SavedProjectsFile) -> String {
         buf.write_string("\n[projects.repository]\n")
         buf.write_string("backend = \{toml_string(repo.backend)}\n")
         buf.write_string("store = \{toml_string(repo.store)}\n")
+        if repo.store_identity is Some(identity) {
+          buf.write_string("store_identity = \{toml_string(identity)}\n")
+        }
+        buf.write_string("version = \{repo.version}\n")
+        buf.write_string("pending = \{repo.pending}\n")
         for ws in repo.workspaces {
-          buf.write_string("\n[[projects.repository.workspaces]]\n")
+          if ws.origin == Candidate {
+            buf.write_string("\n[[projects.repository.history]]\n")
+          } else {
+            buf.write_string("\n[[projects.repository.workspaces]]\n")
+            let name = match ws.origin {
+              Created => "created"
+              Confirmed => "confirmed"
+              Added | Candidate => "added"
+            }
+            buf.write_string("origin = \{toml_string(name)}\n")
+          }
           buf.write_string("root = \{toml_string(ws.root)}\n")
           if ws.opened is Some(opened) {
             buf.write_string("opened = \{opened}\n")
@@ -269,17 +291,29 @@ fn decode_format(
 
 ///|
 fn decode_workspace_dto(
+  candidate : Bool,
   value : @toml.TomlValue,
   place : String,
 ) -> SavedWorkspace raise ProjectFileError {
   let table = expect_table(value, place)
   let root = require_string(table, "root", place)
   let opened = optional_offset_datetime(table, "opened", place)
-  { root, opened, }
+  let origin : RegistrationOrigin = if candidate {
+    Candidate
+  } else {
+    match require_string(table, "origin", place) {
+      "added" => Added
+      "created" => Created
+      "confirmed" => Confirmed
+      _ => raise Damaged("\{place}.origin: unknown registration origin")
+    }
+  }
+  { root, opened, origin, }
 }
 
 ///|
 fn decode_project_dto(
+  format : Int32,
   value : @toml.TomlValue,
   place : String,
 ) -> SavedProject raise ProjectFileError {
@@ -313,7 +347,11 @@ fn decode_project_dto(
         Some(TomlArray(items)) =>
           for j, item in items {
             workspaces.push(
-              decode_workspace_dto(item, "\{repo_place}.workspaces[\{j}]"),
+              decode_workspace_dto(
+                format == 1,
+                item,
+                "\{repo_place}.workspaces[\{j}]",
+              ),
             )
           }
         Some(other) =>
@@ -321,7 +359,48 @@ fn decode_project_dto(
             "\{repo_place}.workspaces: expected an array, got \{other.type_name()}",
           )
       }
-      SavedRepository({ backend, store, workspaces, })
+      let pending = if format == 1 {
+        !workspaces.is_empty()
+      } else {
+        match repo_table.get("history") {
+          None => ()
+          Some(TomlArray(items)) =>
+            for j, item in items {
+              workspaces.push(
+                decode_workspace_dto(true, item, "\{repo_place}.history[\{j}]"),
+              )
+            }
+          _ => raise Damaged("\{repo_place}.history: expected an array")
+        }
+        match repo_table.get("pending") {
+          Some(TomlBoolean(value)) => value
+          _ => raise Damaged("\{repo_place}.pending: expected a boolean")
+        }
+      }
+      let version = if format == 1 {
+        0L
+      } else {
+        match repo_table.get("version") {
+          Some(TomlInteger(n)) if n >= 0L => n
+          _ =>
+            raise Damaged(
+              "\{repo_place}.version: expected a non-negative integer",
+            )
+        }
+      }
+      let store_identity = if format == 1 {
+        None
+      } else {
+        optional_string(repo_table, "store_identity", repo_place)
+      }
+      SavedRepository({
+        backend,
+        store,
+        workspaces,
+        pending,
+        version,
+        store_identity,
+      })
     }
   }
   { title, caption, added, opened, anchor, }
@@ -375,6 +454,12 @@ fn SavedProjectsFile::to_domain(
     let anchor = match project.anchor {
       SavedFolder(path_str) => {
         let folder = parse_saved_folder(path_str, platform, "\{place}.folder")
+        if claimed_roots
+          .iter()
+          .any(other => workspace_id_of(other) == workspace_id_of(folder)) {
+          raise Damaged("Duplicate workspace folder.")
+        }
+        claimed_roots.push(folder)
         Anchor::Folder(folder)
       }
       SavedRepository(repo) => {
@@ -394,20 +479,30 @@ fn SavedProjectsFile::to_domain(
         for j, ws in repo.workspaces {
           let ws_place = "\{repo_place}.workspaces[\{j}]"
           let root = parse_saved_folder(ws.root, platform, "\{ws_place}.root")
-          if claimed_roots.iter().any(other => other.same_folder(root)) {
+          if ws.origin != Candidate &&
+            claimed_roots
+            .iter()
+            .any(other => workspace_id_of(other) == workspace_id_of(root)) {
             raise Damaged(
               "\{ws_place}.root: the checkout root \"\{root.to_string()}\" appears more than once",
             )
           }
-          claimed_roots.push(root)
+          if ws.origin != Candidate {
+            claimed_roots.push(root)
+          }
           let ws_opened = match ws.opened {
             Some(text) =>
               Some(parse_saved_timestamp(text, "\{ws_place}.opened"))
             None => None
           }
-          seen_list.push({ root, opened: ws_opened, })
+          seen_list.push({ root, opened: ws_opened, origin: ws.origin, })
         }
-        let seen = SeenWorkspaces::SeenWorkspaces(seen_list) catch {
+        let seen = SeenWorkspaces::SeenWorkspaces(
+          seen_list,
+          pending=repo.pending,
+          version=repo.version,
+          store_identity=repo.store_identity,
+        ) catch {
           DuplicateRoot(root) =>
             raise Damaged(
               "\{repo_place}.workspaces: duplicate root \"\{root.to_string()}\"",
@@ -458,7 +553,7 @@ fn SavedProjectsFile::to_domain(
 ///|
 /// Reads the text of `projects.toml`. Paths follow the rules of `platform`.
 ///
-/// A format above 1 raises `NewerFormat`, even when other fields have an
+/// A format above 2 raises `NewerFormat`, even when other fields have an
 /// unknown shape. Every other syntax, type, timestamp, duplicate-anchor, or
 /// invariant violation raises `Damaged` naming the field path.
 pub fn ProjectList::of_file_text(
@@ -476,7 +571,7 @@ pub fn ProjectList::of_file_text(
     None => ()
     Some(TomlArray(items)) =>
       for i, item in items {
-        projects.push(decode_project_dto(item, "projects[\{i}]"))
+        projects.push(decode_project_dto(format, item, "projects[\{i}]"))
       }
     Some(other) =>
       raise Damaged(

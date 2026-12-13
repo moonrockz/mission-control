@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 71)
+  assert_eq(@app.tool_registry.length(), 78)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -13,7 +13,7 @@ test "tool_registry has exact 1:1 order and name parity with server_commands" {
 }
 
 ///|
-test "tool_registry matches all 71 rows of the approved REG-1 classification table" {
+test "tool_registry matches all 78 rows of the approved REG-1 classification table" {
   let expected : Array[
     (String, @app.ToolEffect, @app.ToolScope, @app.ToolExposure, String),
   ] = [
@@ -30,6 +30,49 @@ test "tool_registry matches all 71 rows of the approved REG-1 classification tab
     ),
     ("show_project", AdminOrControl, ProjectScoped, InternalRpcOnly, "projects"),
     ("list_workspaces", ReadOnly, ProjectScoped, ExternalOnly, "workspaces"),
+    (
+      "resolve_launch_target",
+      ReadOnly,
+      InstanceScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "read_workspace_choices",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "bind_workspace",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "bind_existing_branch",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "confirm_workspaces",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    (
+      "forget_workspace",
+      AdminOrControl,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "workspaces",
+    ),
+    ("list_tracked_runs", ReadOnly, ProjectScoped, InternalRpcOnly, "runs"),
     ("list_runs", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
     ("start_live_run", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
     ("advance_live_run", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),

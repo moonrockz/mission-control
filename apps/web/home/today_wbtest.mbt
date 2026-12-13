@@ -8,6 +8,7 @@ fn project_of(value : Int32, name : String) -> @app.Project raise {
     id: @app.ProjectId("urn:mc:proj:p-\{suffix}"),
     path: "/code/\{name}",
     name,
+    registration: None,
     parent: None,
     title: @app.ProjectTitle(name),
     caption: None,

@@ -188,7 +188,8 @@ random bytes, and gives them to the package.
 - `admit`, `reconcile`, `open`, `open_workspace` and `remove` return new values and explicit `DomainEvent`s without mutating earlier values.
 - `describe` projects entries into wire `@app.Project` DTOs with display `title`, optional `caption`, `backend`, and disambiguating `parent` when two projects share the same display title.
 - `ProjectRef::ProjectRef(text, current)` reads a project URN (`urn:mc:proj:...`), path (`./docs`), unique short ID, display title or folder name. `find` gives the matching project, or raises `NoMatch` or `Ambiguous`.
-- `to_file_text` and `of_file_text` write and read `projects.toml` (`format = 1`, native TOML RFC 3339 UTC offset datetime timestamps, private persistence DTOs). A file that this version cannot read raises `Damaged` or `NewerFormat`.
+- `to_file_text` and `of_file_text` write and read `projects.toml` (`format = 2`, native TOML RFC 3339 UTC offset datetime timestamps, private persistence DTOs). Format 1 checkout roots stay outside the active registrations until confirmed. The first save preserves the original as `projects.toml.v1`. A file that this version cannot read raises `Damaged` or `NewerFormat`.
+- A new registration pins the Git common directory. Native servers compare the volume and directory identifier on Windows, or the device and inode on Unix. The Wasm filesystem exposes neither identifier. A Wasm server checks independent change timestamps for `objects/info`, `refs/tags` and `config`. If all recorded stamps change or the server target changes, the project can become unavailable. Remove the project from the instance and explicitly add its checkouts again after verifying the repository.
 - `Inquiry[T]`, `VcsBackend`, `Backends`, `MetadataDeriver`, and `MetadataDerivers` provide pure 4-target extension points answered by the single async `Machine` boundary (`RealMachine` / `FakeMachine`) in the root package. `pkgs/server/backends/git` implements `GitBackend` and `GitMetadataDeriver`.
 - `SourceAdapter`, `SourceAdapters`, `MountProvider`, `MountProviders`, `compose_workspace_sources`, and `load_workspace_mounts` provide pure 4-target workspace source discovery and trust-isolated `workspace.mounts` resolution answered by `Machine::look`, `Machine::names`, `Machine::read_file` (1 MiB cap), and `Machine::real_path`. `serve` captures an explicit `HostEnv` snapshot once at startup for `list_workspace_sources`.
 
@@ -279,7 +280,7 @@ legacy = false             # default: true
   field and flat fields. After an upgrade, this version can still find
   and stop a server that an older version started. Each format reads only its
   own layout.
-- `server.json` and `projects.toml` have the same rule for the format number: a whole number of 1 or more. A number above the newest known format (2 for `server.json`, 1 for `projects.toml`) raises `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.
+- `server.json` and `projects.toml` have the same rule for the format number: a whole number of 1 or more. A number above the newest known format (2 for both files) raises `NewerFormat`. A number above 2147483647 has the value 2147483647 in the error.
 
 ## Read a local design example
 

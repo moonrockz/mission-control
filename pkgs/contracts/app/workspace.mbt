@@ -692,6 +692,7 @@ pub impl @json.FromJson for WorkspaceSetError with fn from_json(json, path) {
 /// `default_id` is guaranteed to be a member.
 #derive(Eq, Debug)
 struct WorkspaceSet {
+  registration : RegistrationInfo?
   workspaces : ReadOnlyArray[Workspace]
   default_id : WorkspaceId
 }
@@ -715,7 +716,24 @@ pub fn WorkspaceSet::WorkspaceSet(
     }
   }
   guard has_default else { raise DefaultNotMember(default_id) }
-  { workspaces: ReadOnlyArray::from_iter(workspaces.iter()), default_id, }
+  {
+    workspaces: ReadOnlyArray::from_iter(workspaces.iter()),
+    default_id,
+    registration: None,
+  }
+}
+
+///|
+pub fn WorkspaceSet::registration(self : WorkspaceSet) -> RegistrationInfo? {
+  self.registration
+}
+
+///|
+pub fn WorkspaceSet::with_registration(
+  self : WorkspaceSet,
+  registration : RegistrationInfo?,
+) -> WorkspaceSet {
+  { ..self, registration, }
 }
 
 ///|
@@ -760,19 +778,26 @@ pub fn WorkspaceSet::default_workspace(self : WorkspaceSet) -> Workspace {
 
 ///|
 pub impl ToJson for WorkspaceSet with fn to_json(self) {
-  Json::object({
+  let fields : Map[String, Json] = {
     "workspaces": Json::array(
       self.workspaces.iter().map(ws => ws.to_json()).collect(),
     ),
     "default_id": self.default_id.to_json(),
-  })
+  }
+  if self.registration is Some(info) {
+    fields["registration"] = ToJson::to_json(info)
+  }
+  Json::object(fields)
 }
 
 ///|
 pub impl @json.FromJson for WorkspaceSet with fn from_json(json, path) {
   let workspaces : Array[Workspace] = required_field(json, path, "workspaces")
   let default_id : WorkspaceId = required_field(json, path, "default_id")
-  WorkspaceSet::WorkspaceSet(workspaces, default_id~) catch {
+  let registration = optional_field(json, path, "registration")
+  WorkspaceSet::WorkspaceSet(workspaces, default_id~).with_registration(
+    registration,
+  ) catch {
     NoWorkspace => raise path.add_key("workspaces").error("must not be empty")
     DuplicateWorkspace(id) =>
       raise path

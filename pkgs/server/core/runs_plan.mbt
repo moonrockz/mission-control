@@ -1028,3 +1028,62 @@ pub extend RunFact with Eq::{not_equal, equal}
 
 ///|
 pub extend RunFact with @debug.Debug::{to_repr}
+
+///|
+/// Restrict the ref walk itself. Never read unrelated tips or base change folders.
+pub fn tracked_candidate_plan(
+  folder : FolderPath,
+  base : @app.RevisionId,
+  tips : ReadOnlyArray[(@app.LineName, @app.RevisionId)],
+) -> Array[Inquiry[Result[CandidateFact, RunsUnavailable]]] {
+  if tips.is_empty() {
+    return []
+  }
+  let names = tips.map(t => "refs/heads/" + t.0.to_string())
+  return [
+    git_answer(
+      folder,
+      [
+        "for-each-ref",
+        "--no-merged=\{base}",
+        "--format=%(refname)%09%(objectname)%09%(committerdate:unix)",
+        ..names,
+      ],
+    ).map(result => {
+      guard result is Exited(code=0, stdout~, ..) else {
+        return Err(git_failure("for-each-ref", result))
+      }
+      let branches = parse_branches(stdout) catch {
+        BadLine(line) =>
+          return Err(BadOutput(command="for-each-ref", detail=line))
+      }
+      Ok(
+        Branches(
+          branches.filter(b => {
+            tips.iter().any(t => t.0 == b.name && t.1 == b.tip)
+          }),
+        ),
+      )
+    }),
+  ]
+}
+
+///|
+pub fn GitHubReport::tracked(
+  self : GitHubReport,
+  names : ReadOnlyArray[@app.LineName],
+) -> GitHubReport {
+  match self {
+    Unknown(_) => self
+    Known(adapter~, open~, merges~) =>
+      Known(
+        adapter~,
+        open=open.filter(pr => {
+          !pr.cross_repository && names.contains(pr.pull_request.head_branch)
+        }),
+        merges=merges.filter(pr => {
+          !pr.cross_repository && names.contains(pr.head_branch)
+        }),
+      )
+  }
+}

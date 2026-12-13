@@ -14,6 +14,7 @@ fn agents_view_model() -> (@state.Model, @app.WorkspaceId) raise {
     title: @app.ProjectTitle("Demo"),
     caption: None,
     name: "demo",
+    registration: None,
     parent: Some("/work"),
     path: "/work/demo",
     backend: @app.BackendId::git(),

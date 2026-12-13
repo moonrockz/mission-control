@@ -79,15 +79,15 @@ WHILE the palette is open, the Up and Down keys SHALL move the selection, and th
 - **THEN** the palette closes and Mission Control continues
 
 ### Requirement: Workspace lifecycle actions in the palette
-WHERE an open project uses the Git backend and the UI is connected, the palette SHALL include `Create worktree workspace…`, `Rename workspace branch…`, `Reset workspace…`, and (when the active workspace is not the default workspace) `Delete workspace…`. WHERE the open project is a plain folder without Git, the palette SHALL NOT list those actions.
+WHERE an open project uses the Git backend and the UI is connected, the palette SHALL include `Add workspace…`, `Create worktree workspace…`, `Discover repository activity`, `Forget workspace…` for a registration, rename and reset for available checkouts and `Delete workspace…` only for an available non-default linked worktree. WHERE the open project is a plain folder without Git, the palette SHALL NOT list those actions.
 
 #### Scenario: Workspace lifecycle actions for a non-default Git worktree
-- **WHEN** a user opens a non-default Git worktree and opens the palette
-- **THEN** the palette includes `Create worktree workspace…`, `Rename workspace branch…`, `Reset workspace…`, and `Delete workspace…`
+- **WHEN** a user opens the palette with a non-default linked Git worktree available
+- **THEN** the palette includes `Add workspace…`, `Forget workspace…`, `Discover repository activity`, `Create worktree workspace…`, `Rename workspace branch…`, `Reset workspace…`, and `Delete workspace…` for the eligible target without opening it
 
 #### Scenario: Workspace lifecycle actions hidden for a plain folder project
 - **WHEN** a user opens a plain-folder project without Git and opens the palette
-- **THEN** the palette does not list `Create worktree workspace…`, `Rename workspace branch…`, `Reset workspace…`, or `Delete workspace…`
+- **THEN** the palette does not list `Add workspace…`, `Forget workspace…`, `Discover repository activity`, `Create worktree workspace…`, `Rename workspace branch…`, `Reset workspace…`, or `Delete workspace…`
 
 ### Requirement: Diagnostics toggle in the palette
 The palette SHALL include `Open Diagnostics` when the bottom drawer is closed or shows the `Problems` tab, and `Close Diagnostics` when the drawer shows `Events` or `Activity`, also while the UI is disconnected so users can inspect connection diagnostics. WHEN a user runs `Open Diagnostics`, the UI SHALL show the diagnostics tab that the user selected last, or `Events` when the user selected none.
@@ -198,7 +198,7 @@ The palette SHALL include `View: Show Problems` when the `Problems` tab is not i
 - **THEN** the palette has no entry `Refresh Problems`, and has the entry `Show Problems`
 
 ### Requirement: Server-backed palette actions link to canonical tool metadata
-Each server-backed action in the Command Palette (`AddProject`, `RemoveProject`, `CreateWorkspaceAction`, `RenameWorkspaceAction`, `ResetWorkspaceAction`, `DeleteWorkspaceAction`, `RefreshProblems`, `OpenConfigEditor`, and `StopApp`) SHALL declare its canonical `ToolSpec` identifier from the shared contracts tool registry, while UI-local navigation, perspective, layout, and shortcut actions SHALL declare no server tool identifier.
+Each server-backed action in the Command Palette (including Add workspace, Forget workspace and Discover repository activity) SHALL declare its canonical `ToolSpec` identifier from the shared contracts tool registry, while UI-local navigation, perspective, layout, and shortcut actions SHALL declare no server tool identifier.
 
 #### Scenario: Every server-backed palette action resolves in the canonical tool registry
 - **WHEN** a test inspects every Command Palette action that declares a server tool identifier (including `OpenConfigEditor`)

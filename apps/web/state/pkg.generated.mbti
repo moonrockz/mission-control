@@ -521,6 +521,9 @@ pub(all) enum Action {
   JumpToSymbol(iri~ : String, label~ : String, kind~ : String)
   JumpToSpec(index~ : Int32, title~ : String, path~ : String)
   JumpToKbDoc(doc_id~ : String, title~ : String, path~ : String)
+  AddWorkspaceAction(@app.Project)
+  ForgetWorkspaceAction(@app.Project, @app.Workspace)
+  DiscoverAction(@app.Project)
   CreateWorkspaceAction(@app.Project)
   RenameWorkspaceAction(@app.Project, @app.Workspace)
   ResetWorkspaceAction(@app.Project, @app.Workspace)
@@ -606,6 +609,9 @@ pub(all) enum ActionId {
   SymbolId(String)
   SpecDocId(Int32)
   KbDocEntryId(String)
+  AddWorkspaceId(@app.ProjectId)
+  ForgetWorkspaceId(@app.WorkspaceId)
+  DiscoverId(@app.ProjectId)
   CreateWorkspaceId(@app.ProjectId)
   RenameWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
@@ -2214,6 +2220,11 @@ pub struct Model {
   profiles : ProfilesLoad
   chosen_profile : @app.ProfileId?
   account_menu_open : Bool
+  read_epoch : Int32
+  run_queue : ReadOnlyArray[@app.ProjectId]
+  run_epoch : Int32
+  discovery : @app.ProjectId?
+  recent_workspaces : ReadOnlyArray[@app.WorkspaceId]
   runs : ReadOnlyArray[(@app.ProjectId, RunsLoad)]
   page_visibility : PageVisibility
   selected_run : RunKey?
@@ -2249,6 +2260,7 @@ pub fn Model::active_workspace_ref(Self) -> @app.WorkspaceRef?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
 pub fn Model::brand_emblem(Self) -> @ui.BrandEmblemKind
 pub fn Model::can_change_project_header(Self) -> Bool
+pub fn Model::can_delete(Self, @app.Project, @app.Workspace) -> Bool
 pub fn Model::card_composer(Self) -> (String, @ui.ComposerView)?
 pub fn Model::comment_document_link(Self, String) -> CommentDocumentLink?
 pub fn Model::comments_load(Self, @app.WorkspaceId) -> CommentsLoad
@@ -2351,6 +2363,11 @@ pub fn MonitorTab::tab(Self) -> DiagnosticsTab
 pub fn MonitorTab::to_repr(Self) -> @debug.Repr
 
 pub(all) enum Msg {
+  ScopedReply(Int32, Msg)
+  ActivityReply(Int32, Msg)
+  DiscoverActivity(@app.ProjectId)
+  ReturnToTracked
+  TrackedListed(@app.ProjectId, @app.TrackedRuns)
   ConnectionChanged(ConnectionState)
   ConnectionFailed(String)
   InfoRead(@app.AppInfo)
@@ -2589,6 +2606,11 @@ pub(all) enum Msg {
   InstanceTabBlocked(@app.InstanceName, @reconnect.LocalLaunchUrl)
   InstanceLaunchLinkDismissed
   WorkspaceDialogPathTyped(String)
+  ChoicesRead(Int64, @app.ProjectId, @app.WorkspaceChoices)
+  ChooseCheckout(@app.WorkspaceChoice)
+  ChooseLocalBranch(@app.LocalBranch?)
+  ToggleSaved(String)
+  BrowseCheckouts(@app.Project)
   WorkspaceDialogBranchTyped(String)
   WorkspaceDialogStartPointTyped(String)
   WorkspaceDialogNewBranchTyped(String)
@@ -3769,7 +3791,7 @@ pub fn RunsLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RunsReply {
-  runs : @app.ProjectRuns
+  runs : @app.TrackedRuns
   at : @app.UnixMillis
 }
 pub fn RunsReply::equal(Self, Self) -> Bool
@@ -3898,6 +3920,7 @@ pub(all) enum ServerCall {
   ReadProjects
   ReadProfiles
   ReadRuns(@app.ProjectId)
+  ReadRepositoryRuns(@app.ProjectId)
   ReadWorkspaces(@app.ProjectId)
   ReadWorkspaceSources(@app.WorkspaceRef)
   ReadWorkspaceIntent(@app.WorkspaceRef)
@@ -3922,6 +3945,11 @@ pub(all) enum ServerCall {
   ReadActivity
   StopInstance(@app.InstanceName)
   LaunchInstanceLink(@app.InstanceName)
+  ReadChoices(Int64, @app.ReadWorkspaceChoices)
+  BindCheckout(Int64, @app.BindWorkspace)
+  BindBranch(Int64, @app.BindExistingBranch)
+  ConfirmSaved(Int64, @app.ConfirmWorkspaces)
+  ForgetCheckout(Int64, @app.ForgetWorkspace)
   CreateWorkspace(Int64, @app.CreateWorkspace)
   RenameWorkspace(Int64, @app.RenameWorkspace)
   ResetWorkspace(Int64, @app.ResetWorkspace)
@@ -4425,6 +4453,10 @@ pub fn WorkflowPreset::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceDialogKind {
+  Register(@app.Project, @app.WorkspaceChoices, String, @app.LocalBranch?, String?)
+  ReviewSaved(@app.Project, @app.WorkspaceChoices, ReadOnlyArray[String])
+  Forget(@app.Project, @app.Workspace, String)
+  ReadingChoices(@app.Project, @app.Workspace?, Int64)
   CreateWorktree(project~ : @app.Project, path~ : String, branch~ : String, start_point~ : String)
   RenameBranch(project~ : @app.Project, workspace~ : @app.Workspace, new_branch~ : String)
   ResetWorktree(project~ : @app.Project, workspace~ : @app.Workspace, target~ : String, hard~ : Bool)

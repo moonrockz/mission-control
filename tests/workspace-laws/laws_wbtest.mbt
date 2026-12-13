@@ -227,6 +227,7 @@ test "law: wire DTOs (ProjectWorkspaces, WorkspaceSet, Position, Project) round-
         } else {
           None
         },
+        registration: None,
         parent: None,
         path: "/code/demo",
         backend: @app.BackendId::git(),
@@ -407,11 +408,10 @@ test "law: stateful admit/reconcile/open_workspace/remove preserves domain invar
                 let entry = list.entries()[pick(arg, list.entries().length())]
                 if entry.anchor is Repository(store~, ..) &&
                   store.same_folder(repo_store) {
-                  let target_ws = if pick(arg, 2) == 0 {
-                    @core.workspace_id_of(wt_main)
-                  } else {
-                    @core.workspace_id_of(wt_bill)
-                  }
+                  let roots = entry.known_roots()
+                  let target_ws = @core.workspace_id_of(
+                    roots[pick(arg, roots.length())],
+                  )
                   let (next, opened_entry, opened_ws, events) = list.open_workspace(
                     entry.id,
                     target_ws,
@@ -964,6 +964,15 @@ test "law: derived default workspace prefers latest opened Present, then first P
         ReadOnlyArray::from_array(checkouts),
       )
       let mut list = list0
+      for c in checkouts {
+        let (next, _, _) = list.admit(
+          Checkout(backend=@app.BackendId::git(), store~, root=c.root),
+          title=@app.ProjectTitle::ProjectTitle("pay"),
+          caption=None,
+          base_time,
+        )
+        list = next
+      }
       for target in opened_targets {
         let (next, _, _, _) = list.open_workspace(
           proj_id,
@@ -1153,13 +1162,13 @@ test "law: projects.toml rejects local datetimes, duplicate anchors, dual/missin
     assert_true(ok, msg="expected Damaged for \{label}")
   }
   let newer_ok = try {
-    ignore(@core.ProjectList::of_file_text("format = 2\n", Linux))
+    ignore(@core.ProjectList::of_file_text("format = 3\n", Linux))
     false
   } catch {
-    @core.ProjectFileError::NewerFormat(2) => true
+    @core.ProjectFileError::NewerFormat(3) => true
     _ => false
   }
-  assert_true(newer_ok, msg="expected NewerFormat(2)")
+  assert_true(newer_ok, msg="expected NewerFormat(3)")
 }
 
 ///|

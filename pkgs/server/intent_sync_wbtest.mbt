@@ -1440,6 +1440,7 @@ async test "intent sync: multi-worktree target and product workspaces persist un
       let comp_main_ref = add_registered_workspace(
         app, comp_main, "billing-service",
       )
+      ignore(add_registered_workspace(app, comp_feat, "billing-service"))
       let comp_workspaces = app
         .all_registered_workspaces()
         .iter()

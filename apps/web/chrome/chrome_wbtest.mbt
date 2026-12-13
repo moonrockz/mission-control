@@ -25,6 +25,7 @@ fn make_project(
     id: make_id(value),
     path,
     name,
+    registration: None,
     parent: Some("/code"),
     title: @app.ProjectTitle(name),
     caption: None,
@@ -621,10 +622,12 @@ test "each button uses the action list" {
         None => false
       }
       if project.backend == @app.BackendId::git() {
+        hover_actions.push(Some(AddWorkspaceAction(project)))
         hover_actions.push(Some(CreateWorkspaceAction(project)))
         if !expanded && is_open {
           match model.active_workspace_value() {
             Some(ws) if ws.backend == @app.BackendId::git() => {
+              hover_actions.push(Some(ForgetWorkspaceAction(project, ws)))
               hover_actions.push(Some(RenameWorkspaceAction(project, ws)))
               hover_actions.push(Some(ResetWorkspaceAction(project, ws)))
             }
@@ -638,9 +641,12 @@ test "each button uses the action list" {
           Some(set) =>
             for ws in set.workspaces() {
               if ws.backend == @app.BackendId::git() {
-                hover_actions.push(Some(RenameWorkspaceAction(project, ws)))
-                hover_actions.push(Some(ResetWorkspaceAction(project, ws)))
-                if !model.is_default_workspace(project.id, ws.id) {
+                if ws.folder == Present {
+                  hover_actions.push(Some(RenameWorkspaceAction(project, ws)))
+                  hover_actions.push(Some(ResetWorkspaceAction(project, ws)))
+                }
+                hover_actions.push(Some(ForgetWorkspaceAction(project, ws)))
+                if model.can_delete(project, ws) {
                   hover_actions.push(Some(DeleteWorkspaceAction(project, ws)))
                 }
               }

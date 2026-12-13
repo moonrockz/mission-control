@@ -201,10 +201,9 @@ test "mounted document sends no read_resource_view command and shows no notice" 
   let (view, workspace) = comments_view()
   view.reply_text(proposal_text)
   view.reply("read_resource_view", valid_proposal_reply(proposal_text))
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   view.reply("list_workspace_knowledge", kb_fixture(workspace))
-  // Answer the reload triggered for the still-open Review proposal when KnowledgeListed arrived.
-  view.reply_text(proposal_text)
-  view.reply("read_resource_view", valid_proposal_reply(proposal_text))
   view.send(LiveKbDocOpened("remote"))
   assert_false(view.waiting().contains(@app.wire_name("read_resource_view")))
   assert_false(view.waiting().contains(@app.wire_name("read_document_text")))

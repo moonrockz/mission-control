@@ -143,7 +143,7 @@ async test "project show finds a URN, a short ID, a title, a name, a path and th
       Some(_) => [started, "list_projects {}"]
       None =>
         [
-          started, "list_projects {}", "list_workspaces \"urn:mc:proj:docs-00000003\"",
+          started, "list_projects {}", "resolve_launch_target \"/work/docs/a/b\"",
         ]
     }
     assert_eq(fake.calls, expected_calls)

@@ -647,6 +647,7 @@ pub fn ProblemsLoad::in_progress(self : ProblemsLoad) -> Bool {
 /// memory only.
 #derive(Eq, Debug)
 pub struct ProblemsState {
+  priv pending_direction : Bool?
   loads : ReadOnlyArray[(@app.WorkspaceId, ProblemsLoad)]
   /// The number of the last call that the UI started for each workspace. A
   /// reply or a failure with a different number is of an older call.
@@ -672,6 +673,7 @@ pub fn ProblemsState::initial() -> ProblemsState {
   {
     loads: [],
     generations: [],
+    pending_direction: None,
     severities: SeverityFilter(),
     query: "",
     collapsed: [],
@@ -845,7 +847,13 @@ fn ProblemsState::kept_for(
 /// The state for a different workspace in view: no selection, no collapsed
 /// group. The filters stay.
 fn ProblemsState::for_other_workspace(self : ProblemsState) -> ProblemsState {
-  { ..self, collapsed: [], selected: None, focus: None, }
+  {
+    ..self,
+    collapsed: [],
+    selected: None,
+    focus: None,
+    pending_direction: None,
+  }
 }
 
 ///|
@@ -1603,6 +1611,16 @@ fn Model::go_to_problem(
   self : Model,
   forward~ : Bool,
 ) -> (Model, Array[Effect]) {
+  if self.active_problems() is None &&
+    self.active_workspace_ref() is Some(target) {
+    let shown = {
+      ..self,
+      sidebar_hover: None,
+      diagnostics: { ..self.diagnostics, open: true, tab: Problems, },
+      problems: { ..self.problems, pending_direction: Some(forward), },
+    }
+    return shown.ensure_problems(target.project, target.workspace)
+  }
   let groups = self.active_problem_groups()
   let key = if forward {
     next_problem(groups, self.problems.selected)

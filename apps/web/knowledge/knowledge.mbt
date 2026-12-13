@@ -118,7 +118,7 @@ fn live_kb_workbench(
       )
     Failed(err) =>
       live_intent_status_view("Could not load Knowledge Base documents", err)
-    Loading => {
+    Loading if ws_sources_opt is None => {
       let stages = model.workspace_loading_stages(workspace.id)
       match model.connection {
         Connected =>
@@ -143,7 +143,7 @@ fn live_kb_workbench(
           )
       }
     }
-    Idle =>
+    Idle | Loading =>
       match model.sources_load(workspace.id) {
         Idle | Loading => {
           let stages = model.workspace_loading_stages(workspace.id)
@@ -202,6 +202,11 @@ fn live_kb_workbench(
                   ),
                 ],
               ),
+              if model.knowledge_load(workspace.id) is Loading {
+                @html.p("Loading workspace Knowledge Base documents…")
+              } else {
+                @html.nothing
+              },
               if kb_cards.is_empty() {
                 @html.div(
                   class="mc-surface-card",

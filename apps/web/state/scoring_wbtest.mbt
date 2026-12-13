@@ -73,6 +73,7 @@ fn test_doc_scorecard(
 ///|
 test "decode failures of evaluate_workspace_sdlc, save_workspace_workflow, and read_scorecard show reload notice and never claim save failed" {
   let (view, ws) = comments_view()
+  view.send(ActionChosen(SetPerspective(Build)))
 
   // 1. Old-release integer-score WorkspaceSdlc reply to evaluate_workspace_sdlc.
   let legacy_sdlc =
@@ -101,6 +102,7 @@ test "decode failures of evaluate_workspace_sdlc, save_workspace_workflow, and r
   assert_false(save_notice.to_lower().contains("not saved"))
   assert_eq(view.model.notice, Some(save_notice))
 
+  view.send(ActionChosen(SetPerspective(Review)))
   // 3. Malformed reply to read_scorecard (loaded lazily when Scoring tab is selected).
   assert_false(view.waiting().contains(@app.wire_name("read_scorecard")))
   view.send(InspectorPanelChosen(Inspector, @ui.scoring_panel_id))
@@ -118,6 +120,7 @@ test "decode failures of evaluate_workspace_sdlc, save_workspace_workflow, and r
 ///|
 test "save_workspace_workflow decode failure preserves existing Ready SDLC state while setting notice" {
   let (view, ws) = comments_view()
+  view.send(ActionChosen(SetPerspective(Build)))
   let ready_eval : @app.WorkspaceSdlc = {
     workspace: ws,
     rollup_outcome: Scored(score=sc_dec("94"), grade=A),
@@ -428,8 +431,8 @@ test "Preview and KbPreview without range comments load document text when Scori
       ),
     )
     v.reply("list_workspace_intent", comments_intent(w1.id))
-    v.reply("list_workspace_comments", sample_comments(w1.id, []))
     v.send(ActionChosen(SetPerspective(Review)))
+    v.reply("list_workspace_comments", sample_comments(w1.id, []))
     v.send(ReadModeChosen(Preview))
     v.send(LiveIntentSelected("urn:mc:intent:add-thing-11111111"))
     (v, w1.id)
@@ -488,6 +491,8 @@ test "Preview and KbPreview without range comments load document text when Scori
     ..base_kb,
     documents: [base_kb.documents[0], setup_doc, base_kb.documents[1]],
   }
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   view.reply("list_workspace_knowledge", kb)
   view.send(KbReadModeChosen(KbPreview))
   view.app.calls.clear()
@@ -547,6 +552,8 @@ test "mounted KB document emits no read_scorecard call, and selected Scoring tab
     ..base_kb,
     documents: [base_kb.documents[0], setup_doc, base_kb.documents[1]],
   }
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
   view.reply("list_workspace_knowledge", kb)
 
   // Open local intro.md while Links tab is active -> NO read_scorecard yet!

@@ -545,6 +545,8 @@ pub(all) enum Request {
   ProjectRemove(String, InstanceRequest)
   ProjectList(InstanceRequest)
   ProjectShow(String?, InstanceRequest)
+  WorkspaceAdd(String, TargetPath, InstanceRequest)
+  WorkspaceForget(String, InstanceRequest)
   WorkspaceList(String?, InstanceRequest)
   WorkspaceShow(String?, InstanceRequest)
   WorkspaceSources(String?, InstanceRequest)
