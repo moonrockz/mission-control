@@ -153,7 +153,7 @@ mise run test:extension-kits
 mise run test:tutorials
 mise run rego:oracle -- version   # subcommands: version | parse <file> | verify-negative [dir] | verify-corpus [dir]
 mise run test:scripts      # all task script tests and ExitCode / shared-block checks (scripts/test-scripts.mbtx)
-mise run test:native-zig   # native tests using Zig as the C compiler
+mise run test:native-zig   # manual diagnostic that repeats the native tests with Zig
 mise run test:site
 mise run check             # lint, validate, test, test:launch, test:rego-wasm, test:extension-kits, test:tutorials, build
 mise run ci:local -- --level wave   # --level wave|check|full; --fail-fast; --report <file.json>; --linux (--linux-platform linux/amd64|linux/arm64)
