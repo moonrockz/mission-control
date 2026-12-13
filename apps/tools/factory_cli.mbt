@@ -104,6 +104,26 @@ pub(all) enum FactoryAction {
     resolution~ : @factory.SituationResolution,
     input_overrides~ : @factory.CurrentInputs,
   )
+  RecordException(
+    change_id~ : @factory.ChangeId,
+    exception_id~ : @factory.ExceptionId,
+    finding_id~ : @factory.FindingId,
+    scope~ : @factory.NonEmptyText,
+    rationale~ : @factory.NonEmptyText,
+    evidence_ref~ : @factory.NonEmptyText,
+    authorized_by~ : @factory.OwnerIdentity,
+    author_actor~ : @factory.ReviewerIdentity,
+    check_name~ : @factory.CheckName,
+    input_digest~ : @factory.InputDigest?,
+    recorded_at_ms~ : Int64?,
+    expires_at_ms~ : Int64?,
+  )
+  InvalidateException(
+    change_id~ : @factory.ChangeId,
+    exception_id~ : @factory.ExceptionId,
+    reason~ : @factory.ExceptionInvalidationReason,
+    invalidated_at_ms~ : Int64?,
+  )
   CanAttempt(
     change_id~ : @factory.ChangeId,
     situation_id~ : @factory.SituationId,
@@ -114,12 +134,14 @@ pub(all) enum FactoryAction {
     change_id~ : @factory.ChangeId,
     extra_required_checks~ : @factory.RequiredCheckSet,
     input_overrides~ : @factory.CurrentInputs,
+    now_ms~ : Int64?,
     format~ : Format,
   )
   Summary(
     change_id~ : @factory.ChangeId,
     extra_required_checks~ : @factory.RequiredCheckSet,
     input_overrides~ : @factory.CurrentInputs,
+    now_ms~ : Int64?,
     format~ : Format,
   )
   Health(format~ : Format)
@@ -386,6 +408,39 @@ fn parse_positive_int32(raw : String) -> Int32 raise UsageError {
       )
     }
     acc = acc * 10 + digit
+  }
+  acc
+}
+
+///|
+fn parse_non_negative_int64(
+  field : String,
+  raw : String,
+) -> Int64 raise UsageError {
+  if raw.is_empty() {
+    raise InvalidFactoryArgument(
+      field~,
+      message="expected non-negative epoch milliseconds, found empty string",
+    )
+  }
+  let max_safe : Int64 = 9007199254740991L
+  let mut acc : Int64 = 0L
+  for ch in raw {
+    let code = ch.to_int()
+    if code < '0'.to_int() || code > '9'.to_int() {
+      raise InvalidFactoryArgument(
+        field~,
+        message="expected non-negative epoch milliseconds, found '\{raw}'",
+      )
+    }
+    let digit = (code - '0'.to_int()).to_int64()
+    if acc > (max_safe - digit) / 10L {
+      raise InvalidFactoryArgument(
+        field~,
+        message="epoch milliseconds out of range in '\{raw}'",
+      )
+    }
+    acc = acc * 10L + digit
   }
   acc
 }
@@ -1261,6 +1316,230 @@ pub fn parse_factory(
             ),
           }
         }
+        "record-exception" => {
+          let flags = parse_flag_set(
+            rest,
+            common_single_opts([
+              "--exception-id", "--finding-id", "--scope", "--rationale", "--evidence",
+              "--authorized-by", "--author", "--check", "--input-digest", "--recorded-at",
+              "--expires-at",
+            ]),
+            [],
+            [],
+            1,
+          )
+          let context = parse_context(flags)
+          let change_id = require_change_id(flags)
+          let exception_id = @factory.ExceptionId(
+            require_single(flags, "--exception-id"),
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--exception-id",
+                message="\{err}",
+              )
+          }
+          let finding_id = @factory.FindingId(
+            require_single(flags, "--finding-id"),
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--finding-id",
+                message="\{err}",
+              )
+          }
+          let scope = @factory.NonEmptyText(
+            require_single(flags, "--scope"),
+            field="scope",
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(field="--scope", message="\{err}")
+          }
+          let rationale = @factory.NonEmptyText(
+            require_single(flags, "--rationale"),
+            field="rationale",
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--rationale",
+                message="\{err}",
+              )
+          }
+          let evidence_ref = @factory.NonEmptyText(
+            require_single(flags, "--evidence"),
+            field="evidence_ref",
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(field="--evidence", message="\{err}")
+          }
+          let authorized_by = @factory.OwnerIdentity(
+            require_single(flags, "--authorized-by"),
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--authorized-by",
+                message="\{err}",
+              )
+          }
+          let author_actor = @factory.ReviewerIdentity(
+            require_single(flags, "--author"),
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(field="--author", message="\{err}")
+          }
+          let check_name = @factory.CheckName(require_single(flags, "--check")) catch {
+            err =>
+              raise InvalidFactoryArgument(field="--check", message="\{err}")
+          }
+          let input_digest : @factory.InputDigest? = match
+            flags.singles.get("--input-digest") {
+            None => None
+            Some(raw) => {
+              let d = @factory.InputDigest(raw) catch {
+                err =>
+                  raise InvalidFactoryArgument(
+                    field="--input-digest",
+                    message="\{err}",
+                  )
+              }
+              Some(d)
+            }
+          }
+          let recorded_at_ms : Int64? = match
+            flags.singles.get("--recorded-at") {
+            None => None
+            Some(raw) => Some(parse_non_negative_int64("--recorded-at", raw))
+          }
+          let expires_at_ms : Int64? = match flags.singles.get("--expires-at") {
+            None => None
+            Some(raw) => Some(parse_non_negative_int64("--expires-at", raw))
+          }
+          {
+            context,
+            action: RecordException(
+              change_id~,
+              exception_id~,
+              finding_id~,
+              scope~,
+              rationale~,
+              evidence_ref~,
+              authorized_by~,
+              author_actor~,
+              check_name~,
+              input_digest~,
+              recorded_at_ms~,
+              expires_at_ms~,
+            ),
+          }
+        }
+        "invalidate-exception" => {
+          let flags = parse_flag_set(
+            rest,
+            common_single_opts([
+              "--exception-id", "--reason", "--new-digest", "--by", "--note", "--at",
+            ]),
+            [],
+            [],
+            1,
+          )
+          let context = parse_context(flags)
+          let change_id = require_change_id(flags)
+          let exception_id = @factory.ExceptionId(
+            require_single(flags, "--exception-id"),
+          ) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--exception-id",
+                message="\{err}",
+              )
+          }
+          let reason_raw = require_single(flags, "--reason")
+          let reason : @factory.ExceptionInvalidationReason = match reason_raw {
+            "expired" => {
+              if flags.singles.get("--new-digest") is Some(_) {
+                raise InvalidFactoryArgument(
+                  field="--new-digest",
+                  message="--new-digest is only valid for --reason scope-changed",
+                )
+              }
+              if flags.singles.get("--by") is Some(_) {
+                raise InvalidFactoryArgument(
+                  field="--by",
+                  message="--by is only valid for --reason revoked",
+                )
+              }
+              if flags.singles.get("--note") is Some(_) {
+                raise InvalidFactoryArgument(
+                  field="--note",
+                  message="--note is only valid for --reason revoked",
+                )
+              }
+              Expired
+            }
+            "scope-changed" => {
+              if flags.singles.get("--by") is Some(_) {
+                raise InvalidFactoryArgument(
+                  field="--by",
+                  message="--by is only valid for --reason revoked",
+                )
+              }
+              if flags.singles.get("--note") is Some(_) {
+                raise InvalidFactoryArgument(
+                  field="--note",
+                  message="--note is only valid for --reason revoked",
+                )
+              }
+              let new_digest = @factory.InputDigest(
+                require_single(flags, "--new-digest"),
+              ) catch {
+                err =>
+                  raise InvalidFactoryArgument(
+                    field="--new-digest",
+                    message="\{err}",
+                  )
+              }
+              ScopeChanged(new_digest~)
+            }
+            "revoked" => {
+              if flags.singles.get("--new-digest") is Some(_) {
+                raise InvalidFactoryArgument(
+                  field="--new-digest",
+                  message="--new-digest is only valid for --reason scope-changed",
+                )
+              }
+              let by = @factory.OwnerIdentity(require_single(flags, "--by")) catch {
+                err =>
+                  raise InvalidFactoryArgument(field="--by", message="\{err}")
+              }
+              let note = @factory.NonEmptyText(
+                require_single(flags, "--note"),
+                field="note",
+              ) catch {
+                err =>
+                  raise InvalidFactoryArgument(field="--note", message="\{err}")
+              }
+              Revoked(by~, note~)
+            }
+            other =>
+              raise InvalidFactoryArgument(
+                field="--reason",
+                message="expected expired, scope-changed, or revoked, found '\{other}'",
+              )
+          }
+          let invalidated_at_ms : Int64? = match flags.singles.get("--at") {
+            None => None
+            Some(raw) => Some(parse_non_negative_int64("--at", raw))
+          }
+          {
+            context,
+            action: InvalidateException(
+              change_id~,
+              exception_id~,
+              reason~,
+              invalidated_at_ms~,
+            ),
+          }
+        }
         "can-attempt" => {
           let flags = parse_flag_set(
             rest,
@@ -1307,7 +1586,7 @@ pub fn parse_factory(
         "brief" => {
           let flags = parse_flag_set(
             rest,
-            common_single_opts([]),
+            common_single_opts(["--now"]),
             ["--require-check", "--input-digest"],
             ["--json"],
             1,
@@ -1320,12 +1599,17 @@ pub fn parse_factory(
           let input_overrides = parse_input_overrides(
             flags.multiples.get("--input-digest").unwrap_or([]),
           )
+          let now_ms : Int64? = match flags.singles.get("--now") {
+            None => None
+            Some(raw) => Some(parse_non_negative_int64("--now", raw))
+          }
           {
             context,
             action: Brief(
               change_id~,
               extra_required_checks~,
               input_overrides~,
+              now_ms~,
               format=flag_format(flags),
             ),
           }
@@ -1333,7 +1617,7 @@ pub fn parse_factory(
         "summary" => {
           let flags = parse_flag_set(
             rest,
-            common_single_opts([]),
+            common_single_opts(["--now"]),
             ["--require-check", "--input-digest"],
             ["--json"],
             1,
@@ -1346,12 +1630,17 @@ pub fn parse_factory(
           let input_overrides = parse_input_overrides(
             flags.multiples.get("--input-digest").unwrap_or([]),
           )
+          let now_ms : Int64? = match flags.singles.get("--now") {
+            None => None
+            Some(raw) => Some(parse_non_negative_int64("--now", raw))
+          }
           {
             context,
             action: Summary(
               change_id~,
               extra_required_checks~,
               input_overrides~,
+              now_ms~,
               format=flag_format(flags),
             ),
           }

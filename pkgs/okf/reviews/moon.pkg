@@ -1,0 +1,7 @@
+import {
+  "moonrockz/okf/product",
+}
+
+import {
+  "moonrockz/okf/reviews",
+} for "test"

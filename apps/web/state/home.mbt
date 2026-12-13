@@ -3,13 +3,13 @@
 // draws them.
 
 ///|
-/// A view of Home in its list column.
+/// A view of Home in its list column and sub-tabs.
 #derive(Eq, Debug)
 pub(all) enum HomeView {
   /// The work that needs the person, and the health of the runs in flight.
   Today
-  /// The view of a persona. No persona has a view yet.
-  PersonaView(Persona)
+  /// Routed review requests and `Informed` notices across workflows.
+  MyReviews
 }
 
 ///|
@@ -19,24 +19,9 @@ pub extend HomeView with Eq::{equal, not_equal}
 pub extend HomeView with @debug.Debug::{to_repr}
 
 ///|
-/// A persona that Home can have a dedicated sidebar view for. `Reviewer` stays
-/// a disabled placeholder until Wave 6 delivers `My reviews`; `Product owner`
-/// is now one of the five live `Today` perspectives (`HomePersona`).
-#derive(Eq, Debug)
-pub(all) enum Persona {
-  Reviewer
-}
-
-///|
-pub extend Persona with Eq::{equal, not_equal}
-
-///|
-pub extend Persona with @debug.Debug::{to_repr}
-
-///|
 /// The views of Home in the order of the list column.
 pub fn HomeView::all() -> ReadOnlyArray[HomeView] {
-  [Today, PersonaView(Reviewer)]
+  [Today, MyReviews]
 }
 
 ///|
@@ -44,15 +29,25 @@ pub fn HomeView::all() -> ReadOnlyArray[HomeView] {
 pub fn HomeView::label(self : HomeView) -> String {
   match self {
     Today => "Today"
-    PersonaView(Reviewer) => "Reviewer"
+    MyReviews => "My reviews"
   }
 }
 
 ///|
-/// The view has content. A persona view has none yet, so the user cannot
-/// select it.
+/// Stable DOM/URL key for a Home view.
+pub fn HomeView::key(self : HomeView) -> String {
+  match self {
+    Today => "today"
+    MyReviews => "my-reviews"
+  }
+}
+
+///|
+/// Whether the view is selectable. Both `Today` and `My reviews` are live.
 pub fn HomeView::is_ready(self : HomeView) -> Bool {
-  self is Today
+  match self {
+    Today | MyReviews => true
+  }
 }
 
 ///|
@@ -892,5 +887,344 @@ pub fn Model::today(self : Model) -> TodayFacts {
     replied_at,
     waiting,
     names_projects: projects.length() > 1,
+  }
+}
+
+///|
+/// Per-project loading state for `list_workspace_reviews` guarded by a
+/// per-project sequence number (`Model.reviews_epochs`).
+#derive(Eq, Debug)
+pub(all) enum ReviewsLoad {
+  ReviewsWaiting(Int32, @app.WorkspaceReviewsReport?)
+  ReviewsReady(Int32, @app.WorkspaceReviewsReport)
+  ReviewsFailed(Int32, String, @app.WorkspaceReviewsReport?)
+}
+
+///|
+pub extend ReviewsLoad with Eq::{equal, not_equal}
+
+///|
+pub extend ReviewsLoad with @debug.Debug::{to_repr}
+
+///|
+/// Last received reviews report, if any (stays visible across refresh and
+/// transport failures).
+pub fn ReviewsLoad::report(self : ReviewsLoad) -> @app.WorkspaceReviewsReport? {
+  match self {
+    ReviewsWaiting(_, last) => last
+    ReviewsReady(_, report) => Some(report)
+    ReviewsFailed(_, _, last) => last
+  }
+}
+
+///|
+/// Whether a `list_workspace_reviews` call is currently in flight.
+pub fn ReviewsLoad::is_waiting(self : ReviewsLoad) -> Bool {
+  self is ReviewsWaiting(_, _)
+}
+
+///|
+/// Submission feedback state for the Approval / decision form in `My reviews`.
+#derive(Eq, Debug)
+pub(all) enum ReviewSubmitState {
+  SubmitIdle
+  Submitting(String, @app.ReviewResponseKindDto)
+  Submitted(String, String)
+  StaleRevisionNotice(expected~ : String, received~ : String)
+  SubmitError(String)
+}
+
+///|
+pub extend ReviewSubmitState with Eq::{equal, not_equal}
+
+///|
+pub extend ReviewSubmitState with @debug.Debug::{to_repr}
+
+///|
+/// Composite identity uniquely identifying a review request across projects
+/// and workspaces in `Home / My reviews`.
+#derive(Eq, Debug)
+pub(all) struct ReviewRef {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  request_id : String
+}
+
+///|
+pub extend ReviewRef with Eq::{equal, not_equal}
+
+///|
+pub extend ReviewRef with @debug.Debug::{to_repr}
+
+///|
+/// Pending or retryable review response operation retaining its idempotency key
+/// across lost-reply retries and correlating delayed server replies.
+#derive(Eq, Debug)
+pub(all) struct PendingReviewSubmit {
+  op_id : Int32
+  target : ReviewRef
+  expected_revision : String
+  kind : @app.ReviewResponseKindDto
+  note : String
+  idempotency_key : String
+}
+
+///|
+pub extend PendingReviewSubmit with Eq::{equal, not_equal}
+
+///|
+pub extend PendingReviewSubmit with @debug.Debug::{to_repr}
+
+///|
+/// One routed review request paired with its owning project and workspace.
+#derive(Eq, Debug)
+pub(all) struct HomeReviewEntry {
+  project : @app.Project
+  workspace_id : @app.WorkspaceId
+  request : @app.ReviewRequestSummary
+}
+
+///|
+/// Composite reference uniquely identifying this review entry.
+pub fn HomeReviewEntry::ref_key(self : HomeReviewEntry) -> ReviewRef {
+  {
+    project: self.project.id,
+    workspace: self.workspace_id,
+    request_id: self.request.id,
+  }
+}
+
+///|
+pub extend HomeReviewEntry with Eq::{equal, not_equal}
+
+///|
+pub extend HomeReviewEntry with @debug.Debug::{to_repr}
+
+///|
+/// One `Informed` review notice paired with its owning project and workspace.
+#derive(Eq, Debug)
+pub(all) struct HomeReviewNoticeEntry {
+  project : @app.Project
+  workspace_id : @app.WorkspaceId
+  notice : @app.ReviewNotice
+}
+
+///|
+pub extend HomeReviewNoticeEntry with Eq::{equal, not_equal}
+
+///|
+pub extend HomeReviewNoticeEntry with @debug.Debug::{to_repr}
+
+///|
+/// Pure projection of `Home / My reviews` and the Approval comparison view.
+#derive(Eq, Debug)
+pub(all) struct HomeReviewsFacts {
+  persona : HomePersona
+  configured : Bool
+  waiting : Bool
+  actor_summary : @app.WorkActorSummary?
+  pending_count : Int32
+  requests : ReadOnlyArray[HomeReviewEntry]
+  recent_notices : ReadOnlyArray[HomeReviewNoticeEntry]
+  problems : ReadOnlyArray[(String, String)]
+  failures : ReadOnlyArray[(@app.Project, String)]
+  selected_request : HomeReviewEntry?
+  approval_view_open : Bool
+  details_expanded : Bool
+  draft_note : String
+  submit_state : ReviewSubmitState
+}
+
+///|
+pub extend HomeReviewsFacts with Eq::{equal, not_equal}
+
+///|
+pub extend HomeReviewsFacts with @debug.Debug::{to_repr}
+
+///|
+/// Stable DOM element id for a selectable review row in `Home / My reviews`,
+/// scoped by project, workspace, and request id so duplicate request IDs across
+/// projects never collide.
+pub fn review_item_dom_id(target : ReviewRef) -> String {
+  let key = target.project.to_string() +
+    "|" +
+    target.workspace.to_string() +
+    "|" +
+    target.request_id
+  "mc-review-item-" + sanitize_action_key(key)
+}
+
+///|
+/// Per-project `list_workspace_reviews` sequence number (`0` before first call).
+pub fn Model::reviews_epoch(self : Model, id : @app.ProjectId) -> Int32 {
+  self.reviews_epochs
+  .iter()
+  .find_first(pair => pair.0 == id)
+  .map(pair => pair.1)
+  .unwrap_or(0)
+}
+
+///|
+/// Current `list_workspace_reviews` loading state for one project.
+pub fn Model::reviews_load(self : Model, id : @app.ProjectId) -> ReviewsLoad? {
+  self.reviews_loads.iter().find_first(pair => pair.0 == id).map(pair => pair.1)
+}
+
+///|
+fn Model::with_reviews_epoch(
+  self : Model,
+  id : @app.ProjectId,
+  seq : Int32,
+) -> Model {
+  let next = self.reviews_epochs.iter().filter(pair => pair.0 != id).collect()
+  next.push((id, seq))
+  { ..self, reviews_epochs: ReadOnlyArray::from_array(next), }
+}
+
+///|
+fn Model::with_reviews_load(
+  self : Model,
+  id : @app.ProjectId,
+  load : ReviewsLoad,
+) -> Model {
+  let next = self.reviews_loads.iter().filter(pair => pair.0 != id).collect()
+  next.push((id, load))
+  { ..self, reviews_loads: ReadOnlyArray::from_array(next), }
+}
+
+///|
+/// Issues per-project `list_workspace_reviews` calls without retry loops on
+/// `ReviewsFailed` (re-fetching only when `force=true`, e.g. on Home entry or
+/// scheduled refresh).
+fn Model::ask_home_reviews(
+  self : Model,
+  ids : Array[@app.ProjectId],
+  force~ : Bool = false,
+) -> (Model, Array[Effect]) {
+  guard self.connection is Connected && self.home_visible() else { (self, []) }
+  let mut next = self
+  let effects : Array[Effect] = []
+  for pid in ids {
+    if next.find(pid) is Some({ registration: Some({ count: 0, .. }), .. }) {
+      continue
+    }
+    if next.home_work_workspace_ref(pid) is Some(ws_ref) {
+      let current = next.reviews_load(pid)
+      if current is Some(ReviewsWaiting(_, _)) {
+        continue
+      }
+      if !force &&
+        (
+          current is Some(ReviewsReady(_, _)) ||
+          current is Some(ReviewsFailed(_, _, _))
+        ) {
+        continue
+      }
+      let seq = next.reviews_epoch(pid) + 1
+      let prev_report = current.bind(ReviewsLoad::report)
+      next = next
+        .with_reviews_epoch(pid, seq)
+        .with_reviews_load(pid, ReviewsWaiting(seq, prev_report))
+      effects.push(Call(ReadWorkspaceReviews(ws_ref, seq)))
+    }
+  }
+  (next, effects)
+}
+
+///|
+/// Total count of pending (unsatisfied) review requests across all loaded
+/// projects, displayed on the `My reviews` tab and sidebar badge when > 0.
+pub fn Model::pending_review_count(self : Model) -> Int32 {
+  let mut count : Int32 = 0
+  for project in self.projects.unwrap_or([]) {
+    if self.reviews_load(project.id).bind(ReviewsLoad::report) is Some(report) {
+      for req in report.requests {
+        if !req.participation.satisfied {
+          count += 1
+        }
+      }
+    }
+  }
+  count
+}
+
+///|
+/// Pure projection of all facts rendered in `Home / My reviews` and Approval.
+pub fn Model::home_reviews(self : Model) -> HomeReviewsFacts {
+  let projects = self.projects.unwrap_or([])
+  let mut configured = false
+  let mut waiting = false
+  let mut actor_summary : @app.WorkActorSummary? = None
+  let requests : Array[HomeReviewEntry] = []
+  let recent_notices : Array[HomeReviewNoticeEntry] = []
+  let problems : Array[(String, String)] = []
+  let failures : Array[(@app.Project, String)] = []
+
+  for project in projects {
+    match self.reviews_load(project.id) {
+      None => ()
+      Some(load) => {
+        if load.is_waiting() {
+          waiting = true
+        }
+        if load is ReviewsFailed(_, reason, _) {
+          failures.push((project, reason))
+        }
+        if load.report() is Some(report) {
+          if report.configured {
+            configured = true
+          }
+          if actor_summary is None && !(report.actor is NotRequired) {
+            actor_summary = Some(report.actor)
+          }
+          for req in report.requests {
+            requests.push({
+              project,
+              workspace_id: report.workspace,
+              request: req,
+            })
+          }
+          for notice in report.recent_notices {
+            recent_notices.push({
+              project,
+              workspace_id: report.workspace,
+              notice,
+            })
+          }
+          for p in report.problems {
+            problems.push((project.title.to_string(), p))
+          }
+        }
+      }
+    }
+  }
+
+  let pending_count = requests
+    .iter()
+    .filter(e => !e.request.participation.satisfied)
+    .count()
+  let selected_request : HomeReviewEntry? = match self.selected_review {
+    Some(target) =>
+      match requests.iter().find_first(e => e.ref_key() == target) {
+        Some(found) => Some(found)
+        None => if requests.is_empty() { None } else { Some(requests[0]) }
+      }
+    None => if requests.is_empty() { None } else { Some(requests[0]) }
+  }
+  {
+    persona: self.home_persona,
+    configured,
+    waiting,
+    actor_summary,
+    pending_count,
+    requests: ReadOnlyArray::from_array(requests),
+    recent_notices: ReadOnlyArray::from_array(recent_notices),
+    problems: ReadOnlyArray::from_array(problems),
+    failures: ReadOnlyArray::from_array(failures),
+    selected_request,
+    approval_view_open: self.approval_view_open && selected_request is Some(_),
+    details_expanded: self.review_details_expanded,
+    draft_note: self.review_draft_note,
+    submit_state: self.review_submit_state,
   }
 }

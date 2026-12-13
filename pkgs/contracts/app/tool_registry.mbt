@@ -2123,6 +2123,30 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // 81. list_workspace_reviews
+  {
+    id: list_workspace_reviews.name(),
+    description: "List routed review requests, recent Informed notices, participation status, independence evaluations, and actor authority for one workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "reviews",
+    tags: ["reviews", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose routed review requests and notices should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 82. submit_review_response
+  internal_spec(
+    submit_review_response.name(),
+    "Submit a revision-bound, idempotent review response for one workspace.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "reviews",
+    ["reviews", "write"],
+  ),
 ]
 
 ///|

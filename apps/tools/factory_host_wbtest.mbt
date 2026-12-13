@@ -1452,3 +1452,118 @@ async test "PR-review P2: sync validates local streams before first publish and 
   assert_eq(after_code, 0)
   assert_eq(after_out.trim().to_owned(), remote_sha_before)
 }
+
+///|
+async test "host: finding exception lifecycle, deterministic --now replay, default clock output, and permanent invalidation" {
+  let tmp = @async_fs.tmpdir(prefix="mc-factory-exceptions")
+  defer @host.remove_tree(@extension.RepositoryPath(tmp))
+  let clean_env = clean_git_environment()
+  let repo = "\{tmp}/repo"
+  init_temp_git_repo(repo, clean_env)
+  let store = "\{repo}/.dev/factory"
+
+  assert_true(
+    run_factory_args([
+      "factory", "open", "exc-demo", "--repo", repo, "--storage", "local", "--store-path",
+      store, "--require-check", "test:wasm",
+    ]).exit_code()
+    is Success,
+  )
+  assert_true(
+    run_factory_args([
+      "factory", "record-review", "exc-demo", "--repo", repo, "--storage", "local",
+      "--store-path", store, "--review-id", "rev-1", "--kind", "code", "--scope",
+      "stage-1", "--revision", "abc1234", "--reviewer", "codex", "--finding", "{\"finding_id\":\"F1\",\"severity\":\"Blocker\",\"required_evidence\":\"Structural\",\"expected_check\":\"test:wasm\",\"closure_condition\":\"wasm passes\",\"summary\":\"deferred check\"}",
+    ]).exit_code()
+    is Success,
+  )
+  assert_true(
+    run_factory_args([
+      "factory", "record-evidence", "exc-demo", "--repo", repo, "--storage", "local",
+      "--store-path", store, "--evidence-id", "ev-1", "--check", "test:wasm", "--kind",
+      "structural", "--revision", "abc1234", "--outcome", "passed",
+    ]).exit_code()
+    is Success,
+  )
+
+  // Self-approved exception is rejected with ExceptionRequiresIndependentApprover
+  let self_ex = run_factory_args([
+    "factory", "record-exception", "exc-demo", "--repo", repo, "--storage", "local",
+    "--store-path", store, "--exception-id", "ex-self", "--finding-id", "F1", "--scope",
+    "pkgs/okf/reviews", "--rationale", "self", "--evidence", "issue#184", "--authorized-by",
+    "ada", "--author", "ada", "--check", "test:wasm", "--recorded-at", "1000", "--expires-at",
+    "5000",
+  ])
+  assert_true(self_ex.exit_code() is Failure)
+  assert_true(
+    self_ex.stderr()[0].contains("ExceptionRequiresIndependentApprover"),
+  )
+
+  // Independently approved exception (inherits live Git digest when --input-digest is omitted)
+  let ok_ex = run_factory_args([
+    "factory", "record-exception", "exc-demo", "--repo", repo, "--storage", "local",
+    "--store-path", store, "--exception-id", "ex-1", "--finding-id", "F1", "--scope",
+    "pkgs/okf/reviews", "--rationale", "deferred to follow-up", "--evidence", "issue#184#comment-1",
+    "--authorized-by", "damian", "--author", "ada", "--check", "test:wasm", "--recorded-at",
+    "1000", "--expires-at", "5000",
+  ])
+  assert_true(ok_ex.exit_code() is Success)
+
+  // Replay at --now 4000: Active exception waives blocker -> Ready
+  let active_brief = run_factory_args([
+    "factory", "brief", "exc-demo", "--repo", repo, "--storage", "local", "--store-path",
+    store, "--now", "4000", "--json",
+  ])
+  assert_true(active_brief.exit_code() is Success)
+  assert_true(active_brief.stdout()[0].contains("\"evaluated_at_ms\":4000"))
+  assert_true(active_brief.stdout()[0].contains("\"status\":\"Active\""))
+  assert_true(active_brief.stdout()[0].contains("\"readiness\":\"Ready\""))
+
+  // Replay at --now 5000: Expired exception preserved in history and blocks landing
+  let expired_brief = run_factory_args([
+    "factory", "brief", "exc-demo", "--repo", repo, "--storage", "local", "--store-path",
+    store, "--now", "5000", "--json",
+  ])
+  assert_true(expired_brief.exit_code() is Success)
+  assert_true(expired_brief.stdout()[0].contains("\"evaluated_at_ms\":5000"))
+  assert_true(
+    expired_brief.stdout()[0].contains("\"Expired\":{\"expired_at_ms\":5000}"),
+  )
+  assert_true(
+    expired_brief.stdout()[0].contains("expired exception ex-1 for F1"),
+  )
+
+  let expired_summary = run_factory_args([
+    "factory", "summary", "exc-demo", "--repo", repo, "--storage", "local", "--store-path",
+    store, "--now", "5000",
+  ])
+  assert_true(expired_summary.exit_code() is Success)
+  assert_true(
+    expired_summary.stdout()[0].contains("**Evaluated at:** `5000` ms"),
+  )
+  assert_true(expired_summary.stdout()[0].contains("EXPIRED(at=5000)"))
+  assert_true(expired_summary.stdout()[0].contains("`ex-1` for `F1`"))
+
+  // Default host UTC clock without --now prints evaluated_at_ms explicitly
+  let default_clock_brief = run_factory_args([
+    "factory", "brief", "exc-demo", "--repo", repo, "--storage", "local", "--store-path",
+    store,
+  ])
+  assert_true(default_clock_brief.exit_code() is Success)
+  assert_true(default_clock_brief.stdout()[0].contains("Evaluated at: "))
+
+  // Explicit invalidation is permanent even when replayed at --now 4000 with original inputs
+  let inv_ok = run_factory_args([
+    "factory", "invalidate-exception", "exc-demo", "--repo", repo, "--storage", "local",
+    "--store-path", store, "--exception-id", "ex-1", "--reason", "revoked", "--by",
+    "damian", "--note", "superseded by fix", "--at", "4500",
+  ])
+  assert_true(inv_ok.exit_code() is Success)
+  let revoked_brief = run_factory_args([
+    "factory", "brief", "exc-demo", "--repo", repo, "--storage", "local", "--store-path",
+    store, "--now", "4000", "--json",
+  ])
+  assert_true(revoked_brief.exit_code() is Success)
+  assert_true(revoked_brief.stdout()[0].contains("\"Revoked\""))
+  assert_true(revoked_brief.stdout()[0].contains("Blocked"))
+}

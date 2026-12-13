@@ -330,6 +330,7 @@ fn palette_entry(
     | SetPerspective(_)
     | SetKnowledgeView(_)
     | SetHomePersona(_)
+    | SetHomeView(_)
     | SetProductsMode(_)
     | OpenSettings
     | OpenConfigEditor(_)
@@ -505,6 +506,7 @@ fn palette_entry(
       | DeleteWorkspaceAction(_, _)
       | SetKnowledgeView(_)
       | SetHomePersona(_)
+      | SetHomeView(_)
       | SetProductsMode(_)
       | OpenSettings
       | ToggleDiagnostics(_)

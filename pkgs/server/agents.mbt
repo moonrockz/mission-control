@@ -311,6 +311,7 @@ fn session_event_to_wire(
       })
     SessionClosed =>
       Some({ session_id, sequence, turn_id: None, payload: SessionClosed, })
+    ProvenanceRecorded(..) => None
     ProposalRecorded(turn_id~, proposal~) =>
       Some({
         session_id,
@@ -1295,6 +1296,10 @@ fn session_rejection_message(rej : @agents_core.SessionRejection) -> String {
       "Proposal '\{proposal_id.as_string()}' already exists in turn '\{turn_id.as_string()}'."
     ProposalTargetMismatch(proposal_id~, ..) =>
       "Proposal '\{proposal_id.as_string()}' target path mismatch."
+    ProvenanceSessionMismatch(expected~, actual~) =>
+      "Provenance session '\{actual.as_string()}' does not match session '\{expected.as_string()}'."
+    ProvenanceProviderMismatch(expected~, actual~) =>
+      "Provenance provider '\{actual.as_string()}' does not match session provider '\{expected.as_string()}'."
   }
 }
 
@@ -2096,10 +2101,31 @@ async fn App::start_agent_session(
       client_request_id~,
     ),
   )
-  let (after_turn, turn_events) = self.agents.commit_command(
+  let initial_provenance : @agents_core.SessionProvenance = {
+    let proof_ref = @agents_core.ContextProofRef("host:fresh:\{sid_str}") catch {
+      _ => abort("valid host fresh-context proof")
+    }
+    let model_desc : @agents_core.ModelDescriptor? = match model {
+      Some(m) => Some(@agents_core.ModelDescriptor(provider=provider_id, id=m))
+      None => None
+    }
+    @agents_core.SessionProvenance(
+      session_id~,
+      provider_id~,
+      model?=model_desc,
+      context_preparation=FreshContext(proof_ref~),
+    )
+  }
+  let (after_prov, _) = self.agents.commit_command(
     store,
     sid_str,
     after_start,
+    RecordProvenance(provenance=initial_provenance),
+  )
+  let (after_turn, turn_events) = self.agents.commit_command(
+    store,
+    sid_str,
+    after_prov,
     SubmitTurn(
       turn_id~,
       prompt~,
@@ -2267,10 +2293,35 @@ async fn App::send_agent_turn(
   let orientation = self.agent_orientation(
     workspace_ref, ws_folder, advisory_paths,
   )
+  let before_turn = match
+    (loaded.state.session_id(), loaded.state.provider_id()) {
+    (Some(existing_sid), Some(existing_pid)) if loaded.state.external_handle()
+      is Some(_) => {
+      let model_desc : @agents_core.ModelDescriptor? = match model {
+        Some(m) =>
+          Some(@agents_core.ModelDescriptor(provider=existing_pid, id=m))
+        None => None
+      }
+      let resumed_prov = @agents_core.SessionProvenance(
+        session_id=existing_sid,
+        provider_id=existing_pid,
+        model?=model_desc,
+        context_preparation=InheritedContext(parent_session=Some(existing_sid)),
+      )
+      let (updated, _) = self.agents.commit_command(
+        store,
+        sid,
+        loaded,
+        RecordProvenance(provenance=resumed_prov),
+      )
+      updated
+    }
+    _ => loaded
+  }
   let (after_turn, turn_events) = self.agents.commit_command(
     store,
     sid,
-    loaded,
+    before_turn,
     SubmitTurn(
       turn_id~,
       prompt~,

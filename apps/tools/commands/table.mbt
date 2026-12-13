@@ -316,6 +316,35 @@ pub fn table() -> Array[CommandRow] {
       repeated("--input-digest", "DIGEST"),
     ]),
     ledger(
+      "record-exception",
+      "Record an independently approved scope-bound exception for a finding",
+      [
+        value("--exception-id", "ID"),
+        value("--finding-id", "ID"),
+        value("--scope", "TEXT"),
+        value("--rationale", "TEXT"),
+        value("--evidence", "REF"),
+        value("--authorized-by", "OWNER"),
+        value("--author", "ACTOR"),
+        value("--check", "CHECK"),
+        value("--input-digest", "DIGEST"),
+        value("--recorded-at", "MS"),
+        value("--expires-at", "MS"),
+      ],
+    ),
+    ledger(
+      "invalidate-exception",
+      "Permanently invalidate a recorded finding exception",
+      [
+        value("--exception-id", "ID"),
+        value("--reason", "KIND"),
+        value("--new-digest", "DIGEST"),
+        value("--by", "OWNER"),
+        value("--note", "TEXT"),
+        value("--at", "MS"),
+      ],
+    ),
+    ledger(
       "can-attempt",
       "Tell whether one more attempt on a situation is allowed",
       [
@@ -325,6 +354,7 @@ pub fn table() -> Array[CommandRow] {
       ],
     ),
     ledger("brief", "Print the compact resume brief of a change", [
+      value("--now", "MS"),
       repeated("--require-check", "CHECK"),
       repeated("--input-digest", "DIGEST"),
       flag("--json"),
@@ -333,6 +363,7 @@ pub fn table() -> Array[CommandRow] {
       "summary",
       "Print a Markdown summary of a change for a pull request",
       [
+        value("--now", "MS"),
         repeated("--require-check", "CHECK"),
         repeated("--input-digest", "DIGEST"),
         flag("--json"),

@@ -102,48 +102,78 @@ fn status_line(text : String) -> @html.Html {
 }
 
 ///|
-/// The title `Home / Today`, role perspective switcher, starting question, the
-/// time of the reply, and the age of each base.
-fn header(
-  model : Model,
-  facts : TodayFacts,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let meta : Array[@html.Html] = []
-  match facts.replied_at {
-    Some(at) =>
-      meta.push(
-        @html.span(class="mc-today-meta-item", [
-          @html.text("As of "),
-          @html.time(
-            datetime=at.to_int64().to_string(),
-            @state.clock_text(at, model.utc_offset),
-          ),
-        ]),
-      )
-    None => ()
-  }
-  for base in facts.bases {
-    let whose = if facts.names_projects {
-      "\{base.project.title}: "
-    } else {
-      ""
+/// Shared `Today | My reviews` sub-tab bar with roving arrow-key navigation
+/// rendered in the Home header for both `Today` and `My reviews`.
+fn home_sub_tabs(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let views = @state.HomeView::all()
+  let pending = model.pending_review_count()
+  let tabs : Array[@html.Html] = []
+  for idx, view in views {
+    let active = model.home_view == view
+    let count = views.length()
+    let children : Array[@html.Html] = [@html.text(view.label())]
+    if view is MyReviews && pending > 0 {
+      children.push(@html.span(class="mc-home-tab-badge", pending.to_string()))
     }
-    let what = match base.source {
-      Reflog => "updated"
-      TipCommit => "last commit"
-    }
-    meta.push(
-      @html.span(
-        class="mc-today-meta-item",
-        "\{whose}\{base.base} \{what} \{@state.age_text(base.updated_at, base.at)} ago",
+    tabs.push(
+      @html.button(
+        id="mc-home-tab-\{view.key()}",
+        type_="button",
+        class=if active {
+          "mc-home-tab mc-home-tab-active"
+        } else {
+          "mc-home-tab"
+        },
+        attrs=@html.Attrs::build()
+          .role("tab")
+          .aria_selected(active.to_string())
+          .tabindex(if active { 0 } else { -1 })
+          .data_set("home-tab", view.key())
+          .on_keydown(event => {
+            if event.is_composing() ||
+              event.ctrl_key() ||
+              event.alt_key() ||
+              event.meta_key() {
+              return @cmd.none
+            }
+            let target_opt : @state.HomeView? = match event.key() {
+              "ArrowRight" => Some(views[(idx + 1) % count])
+              "ArrowLeft" => Some(views[(idx + count - 1) % count])
+              "Home" => Some(views[0])
+              "End" => Some(views[count - 1])
+              _ => None
+            }
+            match target_opt {
+              Some(target) => {
+                event.prevent_default()
+                emit(HomeSubTabMoved(target))
+              }
+              None => @cmd.none
+            }
+          }),
+        on_click=emit(ActionChosen(SetHomeView(view))),
+        children,
       ),
     )
   }
+  @html.div(
+    class="mc-home-tabs",
+    attrs=@html.Attrs::build().role("tablist").aria_label("Home views"),
+    tabs,
+  )
+}
+
+///|
+/// Shared Home role perspective switcher rendered across both `Today` and
+/// `My reviews` (spec "Home persona perspectives preserving work context").
+fn home_persona_switcher(
+  current : @state.HomePersona,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
   let all_personas = @state.HomePersona::all()
   let persona_tabs : Array[@html.Html] = []
   for idx, persona in all_personas {
-    let active = persona == facts.persona
+    let active = persona == current
     let count = all_personas.length()
     persona_tabs.push(
       @html.button(
@@ -186,7 +216,54 @@ fn header(
       ),
     )
   }
+  @html.div(
+    class="mc-today-personas",
+    attrs=@html.Attrs::build().role("tablist").aria_label("Home perspectives"),
+    persona_tabs,
+  )
+}
+
+///|
+/// The title `Home / Today`, sub-tabs, role perspective switcher, starting
+/// question, the time of the reply, and the age of each base.
+fn header(
+  model : Model,
+  facts : TodayFacts,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let meta : Array[@html.Html] = []
+  match facts.replied_at {
+    Some(at) =>
+      meta.push(
+        @html.span(class="mc-today-meta-item", [
+          @html.text("As of "),
+          @html.time(
+            datetime=at.to_int64().to_string(),
+            @state.clock_text(at, model.utc_offset),
+          ),
+        ]),
+      )
+    None => ()
+  }
+  for base in facts.bases {
+    let whose = if facts.names_projects {
+      "\{base.project.title}: "
+    } else {
+      ""
+    }
+    let what = match base.source {
+      Reflog => "updated"
+      TipCommit => "last commit"
+    }
+    meta.push(
+      @html.span(
+        class="mc-today-meta-item",
+        "\{whose}\{base.base} \{what} \{@state.age_text(base.updated_at, base.at)} ago",
+      ),
+    )
+  }
   @html.header(class="mc-today-head", [
+    home_sub_tabs(model, emit),
     @html.div(class="mc-today-head-row", [
       @html.h1(
         id=@state.main_title_id,
@@ -198,13 +275,7 @@ fn header(
           @html.text("Today"),
         ],
       ),
-      @html.div(
-        class="mc-today-personas",
-        attrs=@html.Attrs::build()
-          .role("tablist")
-          .aria_label("Today perspectives"),
-        persona_tabs,
-      ),
+      home_persona_switcher(facts.persona, emit),
     ]),
     @html.div(class="mc-today-persona-banner", [
       @html.p(class="mc-today-question", facts.persona.question()),

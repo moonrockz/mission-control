@@ -950,6 +950,11 @@ fn encode_session_event(event : SessionEvent) -> @eventing.EncodedEvent {
           "applied_fingerprint": @json.Json::string(applied_fingerprint),
         }),
       )
+    ProvenanceRecorded(provenance~) =>
+      @eventing.EncodedEvent(
+        event_type=event_type_unchecked("agent.provenance.recorded"),
+        payload=@eventing.Payload::Json(encode_session_provenance(provenance)),
+      )
     SessionClosed =>
       @eventing.EncodedEvent(
         event_type=event_type_unchecked("agent.session.closed"),
@@ -1339,6 +1344,159 @@ fn decode_session_event(
         turn_id~,
         proposal_id~,
         applied_fingerprint=req_str(ev_type, obj, "applied_fingerprint"),
+      )
+    }
+    "agent.provenance.recorded" => {
+      let session_id = SessionId(req_str(ev_type, obj, "session_id")) catch {
+        _ =>
+          raise @eventing.MalformedPayload(
+            event_type=ev_type,
+            reason="invalid session_id",
+          )
+      }
+      let provider_id = ProviderId(req_str(ev_type, obj, "provider_id")) catch {
+        _ =>
+          raise @eventing.MalformedPayload(
+            event_type=ev_type,
+            reason="invalid provider_id",
+          )
+      }
+      let model : ModelDescriptor? = match obj.get("model") {
+        None | Some(Null) => None
+        Some(Object(mobj)) => {
+          let mp = ProviderId(req_str(ev_type, mobj, "provider")) catch {
+            _ =>
+              raise @eventing.MalformedPayload(
+                event_type=ev_type,
+                reason="invalid model.provider",
+              )
+          }
+          let mid = ModelName(req_str(ev_type, mobj, "id")) catch {
+            _ =>
+              raise @eventing.MalformedPayload(
+                event_type=ev_type,
+                reason="invalid model.id",
+              )
+          }
+          let mfam : ModelFamily? = match opt_str(ev_type, mobj, "family") {
+            None => None
+            Some(s) =>
+              Some(
+                ModelFamily(s) catch {
+                  _ =>
+                    raise @eventing.MalformedPayload(
+                      event_type=ev_type,
+                      reason="invalid model.family",
+                    )
+                },
+              )
+          }
+          let mver : ModelVersion? = match opt_str(ev_type, mobj, "version") {
+            None => None
+            Some(s) =>
+              Some(
+                ModelVersion(s) catch {
+                  _ =>
+                    raise @eventing.MalformedPayload(
+                      event_type=ev_type,
+                      reason="invalid model.version",
+                    )
+                },
+              )
+          }
+          Some(
+            ModelDescriptor(provider=mp, family?=mfam, version?=mver, id=mid),
+          )
+        }
+        _ =>
+          raise @eventing.MalformedPayload(
+            event_type=ev_type,
+            reason="invalid model object",
+          )
+      }
+      let context_preparation : ContextPreparation = match
+        obj.get("context_preparation") {
+        Some(String("UnknownContext")) => UnknownContext
+        Some(Object(cobj)) =>
+          match cobj.get("FreshContext") {
+            Some(Object(fobj)) => {
+              let proof = ContextProofRef(req_str(ev_type, fobj, "proof_ref")) catch {
+                _ =>
+                  raise @eventing.MalformedPayload(
+                    event_type=ev_type,
+                    reason="invalid proof_ref",
+                  )
+              }
+              FreshContext(proof_ref=proof)
+            }
+            _ =>
+              match cobj.get("InheritedContext") {
+                Some(Object(iobj)) => {
+                  let parent : SessionId? = match
+                    opt_str(ev_type, iobj, "parent_session") {
+                    None => None
+                    Some(s) =>
+                      Some(
+                        SessionId(s) catch {
+                          _ =>
+                            raise @eventing.MalformedPayload(
+                              event_type=ev_type,
+                              reason="invalid parent_session",
+                            )
+                        },
+                      )
+                  }
+                  InheritedContext(parent_session=parent)
+                }
+                _ =>
+                  raise @eventing.MalformedPayload(
+                    event_type=ev_type,
+                    reason="unknown context_preparation variant",
+                  )
+              }
+          }
+        _ =>
+          raise @eventing.MalformedPayload(
+            event_type=ev_type,
+            reason="missing context_preparation",
+          )
+      }
+      let supervisor = opt_str(ev_type, obj, "supervisor")
+      let decode_str_list = (key : String) => {
+        let out : Array[String] = []
+        match obj.get(key) {
+          None | Some(Null) => ()
+          Some(Array(items)) =>
+            for item in items {
+              match item {
+                String(s) => out.push(s)
+                _ =>
+                  raise @eventing.MalformedPayload(
+                    event_type=ev_type,
+                    reason="non-string entry in \{key}",
+                  )
+              }
+            }
+          _ =>
+            raise @eventing.MalformedPayload(
+              event_type=ev_type,
+              reason="expected array for \{key}",
+            )
+        }
+        ReadOnlyArray::from_array(out)
+      }
+      let authored_revisions = decode_str_list("authored_revisions")
+      let restricted_evidence_refs = decode_str_list("restricted_evidence_refs")
+      ProvenanceRecorded(
+        provenance=SessionProvenance(
+          session_id~,
+          provider_id~,
+          model?,
+          context_preparation~,
+          supervisor?,
+          authored_revisions~,
+          restricted_evidence_refs~,
+        ),
       )
     }
     "agent.session.closed" => SessionClosed

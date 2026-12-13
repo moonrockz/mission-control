@@ -41,22 +41,24 @@ test "a view with no project can add one, open settings, and stop" {
   view.send(ConnectionChanged(Connected))
   assert_eq(titles(view), [
     "Add project…", "Go to Home", "Go to Products", "Go to Intent", "Go to Delivery",
-    "Go to Knowledge", "Go to Agents", "Go to Process", "Today perspective: Product owner",
-    "Today perspective: Engineering director", "Today perspective: Architect", "Today perspective: Engineering lead",
-    "Today perspective: Engineer", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
-    "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
-    "Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "Hide primary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Go to Knowledge", "Go to Agents", "Go to Process", "Home: Today", "Home: My reviews",
+    "Today perspective: Product owner", "Today perspective: Engineering director",
+    "Today perspective: Architect", "Today perspective: Engineering lead", "Today perspective: Engineer",
+    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
+    "Open Diagnostics", "Show Problems", "Hide primary sidebar", "Show per-section reading times",
+    "Disable voice narration", "Stop Mission Control",
   ])
   view.send(ProjectsListed([]))
   assert_eq(titles(view), [
     "Add project…", "Go to Home", "Go to Products", "Go to Intent", "Go to Delivery",
-    "Go to Knowledge", "Go to Agents", "Go to Process", "Today perspective: Product owner",
-    "Today perspective: Engineering director", "Today perspective: Architect", "Today perspective: Engineering lead",
-    "Today perspective: Engineer", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
-    "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
-    "Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "Hide primary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Go to Knowledge", "Go to Agents", "Go to Process", "Home: Today", "Home: My reviews",
+    "Today perspective: Product owner", "Today perspective: Engineering director",
+    "Today perspective: Architect", "Today perspective: Engineering lead", "Today perspective: Engineer",
+    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
+    "Open Diagnostics", "Show Problems", "Hide primary sidebar", "Show per-section reading times",
+    "Disable voice narration", "Stop Mission Control",
   ])
 }
 
@@ -65,12 +67,13 @@ test "the actions are the projects of the list and then the commands" {
   let view = connected_view()
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Go to Home", "Go to Products", "Go to Intent",
-    "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process", "Today perspective: Product owner",
-    "Today perspective: Engineering director", "Today perspective: Architect", "Today perspective: Engineering lead",
-    "Today perspective: Engineer", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
-    "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
-    "Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "Hide primary sidebar",
-    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
+    "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process", "Home: Today",
+    "Home: My reviews", "Today perspective: Product owner", "Today perspective: Engineering director",
+    "Today perspective: Architect", "Today perspective: Engineering lead", "Today perspective: Engineer",
+    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
+    "Open Diagnostics", "Show Problems", "Hide primary sidebar", "Show per-section reading times",
+    "Disable voice narration", "Stop Mission Control",
   ])
   // Only the open project can go from the list, and perspectives appear when a project is open.
   view.send(HashChanged(ProjectRoute(id(2))))
@@ -79,18 +82,18 @@ test "the actions are the projects of the list and then the commands" {
     "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
     "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
     "Collapse project header", "Go to Home", "Go to Products", "Go to Intent", "Go to Delivery",
-    "Go to Knowledge", "Go to Agents", "Go to Process", "Today perspective: Product owner",
-    "Today perspective: Engineering director", "Today perspective: Architect", "Today perspective: Engineering lead",
-    "Today perspective: Engineer", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
-    "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
-    "Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "Open Agent Sessions",
-    "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
-    "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
-    "Stop Mission Control",
+    "Go to Knowledge", "Go to Agents", "Go to Process", "Home: Today", "Home: My reviews",
+    "Today perspective: Product owner", "Today perspective: Engineering director",
+    "Today perspective: Architect", "Today perspective: Engineering lead", "Today perspective: Engineer",
+    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
+    "Open Diagnostics", "Show Problems", "Open Agent Sessions", "-Enlist Agent",
+    "Hide primary sidebar", "Hide navigation pane", "Hide inspector", "Show secondary sidebar",
+    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
-  assert_eq(titles(view).length(), 28)
+  assert_eq(titles(view).length(), 30)
 }
 
 ///|
@@ -104,14 +107,14 @@ test "an action that needs the server is disabled with no connection" {
       "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
       "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
       "Collapse project header", "Go to Home", "Go to Products", "Go to Intent",
-      "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process", "Today perspective: Product owner",
-      "Today perspective: Engineering director", "Today perspective: Architect",
-      "Today perspective: Engineering lead", "Today perspective: Engineer", "-Navigate Back",
-      "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
-      "-Open User Config (TOML)", "-Open Global Config (TOML)", "Open Diagnostics",
-      "Show Problems", "-Open Agent Sessions", "-Enlist Agent", "Hide primary sidebar",
-      "Hide navigation pane", "Hide inspector", "Show secondary sidebar", "Show per-section reading times",
-      "Disable voice narration", "-Stop Mission Control",
+      "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process", "Home: Today",
+      "Home: My reviews", "Today perspective: Product owner", "Today perspective: Engineering director",
+      "Today perspective: Architect", "Today perspective: Engineering lead", "Today perspective: Engineer",
+      "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+      "-Open Local Override Config (TOML)", "-Open User Config (TOML)", "-Open Global Config (TOML)",
+      "Open Diagnostics", "Show Problems", "-Open Agent Sessions", "-Enlist Agent",
+      "Hide primary sidebar", "Hide navigation pane", "Hide inspector", "Show secondary sidebar",
+      "Show per-section reading times", "Disable voice narration", "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
@@ -121,14 +124,14 @@ test "an action that needs the server is disabled with no connection" {
     "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
     "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
     "Collapse project header", "Go to Home", "Go to Products", "Go to Intent", "Go to Delivery",
-    "Go to Knowledge", "Go to Agents", "Go to Process", "Today perspective: Product owner",
-    "Today perspective: Engineering director", "Today perspective: Architect", "Today perspective: Engineering lead",
-    "Today perspective: Engineer", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
-    "-Open Project Config (TOML)", "-Open Local Override Config (TOML)", "Open User Config (TOML)",
-    "Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "Open Agent Sessions",
-    "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
-    "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
-    "Stop Mission Control",
+    "Go to Knowledge", "Go to Agents", "Go to Process", "Home: Today", "Home: My reviews",
+    "Today perspective: Product owner", "Today perspective: Engineering director",
+    "Today perspective: Architect", "Today perspective: Engineering lead", "Today perspective: Engineer",
+    "-Navigate Back", "-Navigate Forward", "Open Settings (UI)", "-Open Project Config (TOML)",
+    "-Open Local Override Config (TOML)", "Open User Config (TOML)", "Open Global Config (TOML)",
+    "Open Diagnostics", "Show Problems", "Open Agent Sessions", "-Enlist Agent",
+    "Hide primary sidebar", "Hide navigation pane", "Hide inspector", "Show secondary sidebar",
+    "Show per-section reading times", "Disable voice narration", "Stop Mission Control",
   ])
 }
 
@@ -158,7 +161,7 @@ test "the search finds an action by its title, a similar word or the path" {
   assert_eq(found("delete"), ["Remove project from list"])
   assert_eq(found("quit"), ["Stop Mission Control"])
   assert_eq(found("stop"), ["Stop Mission Control"])
-  assert_eq(found("review"), ["Switch to Review"])
+  assert_eq(found("review"), ["Switch to Review", "Home: My reviews"])
   assert_eq(found("build"), ["Switch to Build"])
   assert_eq(found("settings ui"), ["Open Settings (UI)"])
   assert_eq(found("diagnostics"), ["Open Diagnostics"])

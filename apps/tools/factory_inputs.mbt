@@ -245,6 +245,9 @@ pub fn resolve_current_inputs(
           add_check(c)
         }
       }
+      for ex in active.exceptions() {
+        add_check(ex.check_name())
+      }
     }
     None => ()
   }
