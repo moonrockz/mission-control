@@ -4839,7 +4839,7 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await stripItem(page, "Home").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("button", { name: "Show the project list" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Find/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Find…" })).toBeVisible();
   await title(page, "Are our implementations consistent with our architecture?");
   await other.press("Enter");
   await expect(detail).toBeFocused();
