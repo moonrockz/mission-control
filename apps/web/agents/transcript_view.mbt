@@ -170,12 +170,18 @@ fn turn_card(
           "turn-answer",
           turn.turn_id,
         )
-        let ans_attrs = if turn.status is Active {
+        // Active and Cancelling stay plain text so incomplete fences cannot
+        // flicker broken diagram errors while chunks still arrive.
+        let streaming = match turn.status {
+          Active | Cancelling => true
+          _ => false
+        }
+        let ans_attrs = if streaming {
           base_ans_attrs.aria_live("polite")
         } else {
           base_ans_attrs
         }
-        if turn.status is Active {
+        if streaming {
           @html.div(
             class="mc-agent-turn-answer mc-agent-stream",
             attrs=ans_attrs,

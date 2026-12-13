@@ -4,7 +4,7 @@
 WHEN an assistant turn finishes, the web UI SHALL render its answer in Sessions and the drawer with the shared Markdown preview, without frontmatter, with highlighted code, wrap and copy controls and themed diagrams with zoom and full-screen controls.
 
 #### Scenario: Streaming a diagram
-- **WHEN** an active answer contains a partial Mermaid fence
+- **WHEN** an active or cancelling answer contains a partial Mermaid fence
 - **THEN** the source stays readable without a diagram error
 - **AND** a completed valid diagram renders after the turn finishes
 

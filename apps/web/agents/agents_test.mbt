@@ -510,6 +510,32 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
     retry_button_tag(running_html, "t-dup").contains("aria-disabled=\"true\""),
   )
 
+  // Cancelling mid-stream keeps incomplete fences in plain text, same as Active.
+  let cancelling_detail : @app.AgentSessionDetailDto = {
+    ..detail,
+    summary: { ..detail.summary, status: Cancelling, },
+    turns: detail.turns.map(turn => {
+      if turn.turn_id == "t-done" {
+        {
+          ..turn,
+          status: Cancelling,
+          answer: "",
+          streamed_text: "```mermaid\ngraph TD\nA--",
+        }
+      } else {
+        turn
+      }
+    }),
+  }
+  let (m_cancelling, _) = @state.step(
+    m2,
+    AgentSessionRead("sess-err", gen, cancelling_detail),
+  )
+  let cancelling_html = @agents.drawer(m_cancelling, dummy_emit()).render_to_string()
+  assert_true(cancelling_html.contains("mc-agent-stream"))
+  assert_true(cancelling_html.contains("```mermaid"))
+  assert_false(cancelling_html.contains("mc-diagram-"))
+
   // A closed session remains readable but cannot be restored or resumed.
   let (closed, _) = @state.step(
     m2,
