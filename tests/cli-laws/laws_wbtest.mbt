@@ -1439,7 +1439,7 @@ fn RecordCase::delivery_run_audit(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 46) {
+  match self.pick(0, 47) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1843,6 +1843,66 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
     42 => DryReport(sample_assessment())
     43 => self.product_capability_record()
     44 => self.product_policy_baseline_record()
+    45 => {
+      let verification : @app.DecisionReplayVerification = match
+        self.pick(1, 4) {
+        0 => Verified
+        1 =>
+          PolicyVersionMismatch(
+            recorded="fnv1a64:0000000000000001",
+            current="fnv1a64:0000000000000002",
+          )
+        2 =>
+          InputDigestMismatch(
+            recorded="fnv1a64:0000000000000003",
+            computed="fnv1a64:0000000000000004",
+          )
+        _ => VerdictDrift(details=["allow drifted"])
+      }
+      DecisionReplay({
+        item_slug: self.text_opt(2),
+        verification,
+        evidence: {
+          policy_id: "mc.decisions/1",
+          policy_digest: "fnv1a64:1111111111111111",
+          input_digest: "fnv1a64:2222222222222222",
+          canonical_input_json: "{\"score\":95}",
+          allow: self.pick(3, 2) == 0,
+          advisory_only_dry: true,
+          mandatory_checks: [
+            {
+              name: "Review Approvals",
+              rego_rule: "data.mc.decisions.approvals_ok",
+              passed: true,
+              mandatory: true,
+              detail: "Satisfied",
+            },
+          ],
+          advisory_checks: [
+            {
+              name: "DRY Review Decision Requested",
+              rego_rule: "data.mc.decisions.dry_decision_requested",
+              passed: false,
+              mandatory: false,
+              detail: "No actionable DRY findings.",
+            },
+          ],
+          blocking_reasons: [],
+          advisory_reasons: [],
+          reviews_summary: {
+            configured: true,
+            problem_count: 0,
+            required_count: 1,
+            satisfied_count: 1,
+            pending_count: 0,
+            blocked_count: 0,
+            approvals_complete: true,
+            effective_tier: 2,
+            missing_approvals: [],
+          },
+        },
+      })
+    }
     41 =>
       ToolResult({
         tool: "app_info",

@@ -46,6 +46,15 @@ pub(all) struct WorkspaceReviewsConfig {
 }
 
 ///|
+/// Decoded `[dry]` configuration for optional workspace-confined source
+/// reuse snapshot inspection (Wave 7 DEC-3).
+#derive(Eq, Debug)
+pub(all) struct WorkspaceDryConfig {
+  snapshot : String?
+  problems : ReadOnlyArray[String]
+}
+
+///|
 /// Default `[policy.baseline]` rule when no workspace configuration overrides
 /// it: `scheme = "default"`, `minimum = SeparateActors`,
 /// `requires_classification = false`, `obligations = []`.
@@ -91,6 +100,20 @@ pub fn WorkspaceReviewsConfig::has_configured_sources(
   self : WorkspaceReviewsConfig,
 ) -> Bool {
   self.reviews_fixture is Some(_)
+}
+
+///|
+/// Default `[dry]` settings: unconfigured until a workspace opts in.
+pub fn WorkspaceDryConfig::defaults() -> WorkspaceDryConfig {
+  { snapshot: None, problems: [], }
+}
+
+///|
+/// True when a DRY snapshot path is configured under `[dry]`.
+pub fn WorkspaceDryConfig::has_configured_sources(
+  self : WorkspaceDryConfig,
+) -> Bool {
+  self.snapshot is Some(_)
 }
 
 ///|
@@ -493,6 +516,42 @@ pub fn parse_workspace_reviews_config(
 }
 
 ///|
+/// Decodes `[dry]` from layered configuration files `(rel_path, content)` in
+/// precedence order. Never touches `.mission-control/workflow.toml`.
+pub fn parse_workspace_dry_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceDryConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceDryConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push("Failed to parse `\{rel}` for `[dry]`: \{reason}")
+      return {
+        ..WorkspaceDryConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  match config_section_json(cfg, "dry") {
+    None => WorkspaceDryConfig::defaults()
+    Some(Object(dry_obj)) => {
+      let snapshot = json_optional_non_empty_string(
+        dry_obj, "snapshot", "[dry]", problems,
+      )
+      { snapshot, problems: ReadOnlyArray::from_array(problems), }
+    }
+    Some(_) => {
+      problems.push("`[dry]` must be a TOML/YAML table.")
+      {
+        ..WorkspaceDryConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+}
+
+///|
 /// Reads layered workspace configuration files (`mission-control.toml` through
 /// `mission-control.local.toml`) in precedence order via pure `Inquiry`.
 pub fn read_workspace_layered_config_files(
@@ -538,3 +597,9 @@ pub extend WorkspaceReviewsConfig with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceReviewsConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceDryConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceDryConfig with @debug.Debug::{to_repr}

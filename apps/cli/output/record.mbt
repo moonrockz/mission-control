@@ -1228,6 +1228,7 @@ pub(all) enum Record {
   ToolDescription(@app.ToolDescription)
   ToolResult(ToolResultRecord)
   DryReport(Json)
+  DecisionReplay(DecisionReplayRecord)
   Error(ErrorRecord)
 }
 
@@ -1240,10 +1241,26 @@ pub(all) struct ToolResultRecord {
 }
 
 ///|
+/// Structured Rego decision evaluation and replay verification emitted by
+/// `mission-control decision evaluate|replay --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct DecisionReplayRecord {
+  item_slug : String?
+  verification : @app.DecisionReplayVerification
+  evidence : @app.DecisionReplayEvidence
+}
+
+///|
 pub extend ToolResultRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ToolResultRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend DecisionReplayRecord with Eq::{not_equal, equal}
+
+///|
+pub extend DecisionReplayRecord with @debug.Debug::{to_repr}
 
 ///|
 /// The type of a record: the key that holds it on a line.
@@ -1294,6 +1311,7 @@ pub(all) enum RecordType {
   ToolDescriptionType
   ToolResultType
   DryReportType
+  DecisionReplayType
   ErrorType
 }
 
@@ -1345,6 +1363,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ToolDescriptionType,
   ToolResultType,
   DryReportType,
+  DecisionReplayType,
   ErrorType,
 ]
 
@@ -1399,6 +1418,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     ToolDescriptionType => "tool.description"
     ToolResultType => "tool.result"
     DryReportType => "dry.report"
+    DecisionReplayType => "decision.replay"
     ErrorType => "error"
   }
 }
@@ -1449,6 +1469,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ToolDescriptionType
     | ToolResultType
     | DryReportType
+    | DecisionReplayType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1521,6 +1542,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     ToolDescription(_) => ToolDescriptionType
     ToolResult(_) => ToolResultType
     DryReport(_) => DryReportType
+    DecisionReplay(_) => DecisionReplayType
     Error(_) => ErrorType
   }
 }

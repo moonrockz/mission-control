@@ -218,6 +218,8 @@ pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, Scorecar
 
 pub let read_workspace_choices : @proton_contract.Command[ReadWorkspaceChoices, WorkspaceChoices]
 
+pub let read_workspace_decision : @proton_contract.Command[WorkspaceRef, WorkspaceDecisionReport]
+
 pub let read_workspace_source : @proton_contract.Command[ReadDocumentText, DocumentText]
 
 pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
@@ -2262,6 +2264,78 @@ pub fn CreateWorkspace::to_json(Self) -> @json.Json
 pub fn CreateWorkspace::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CreateWorkspace
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DecisionCheckDto {
+  name : String
+  rego_rule : String
+  passed : Bool
+  mandatory : Bool
+  detail : String
+}
+pub fn DecisionCheckDto::equal(Self, Self) -> Bool
+pub fn DecisionCheckDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DecisionCheckDto::not_equal(Self, Self) -> Bool
+pub fn DecisionCheckDto::to_json(Self) -> @json.Json
+pub fn DecisionCheckDto::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecisionReplayEvidence {
+  policy_id : String
+  policy_digest : String
+  input_digest : String
+  canonical_input_json : String
+  allow : Bool
+  advisory_only_dry : Bool
+  mandatory_checks : ReadOnlyArray[DecisionCheckDto]
+  advisory_checks : ReadOnlyArray[DecisionCheckDto]
+  blocking_reasons : ReadOnlyArray[String]
+  advisory_reasons : ReadOnlyArray[String]
+  reviews_summary : DecisionReviewsSummaryDto
+}
+pub fn DecisionReplayEvidence::equal(Self, Self) -> Bool
+pub fn DecisionReplayEvidence::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DecisionReplayEvidence::not_equal(Self, Self) -> Bool
+pub fn DecisionReplayEvidence::to_json(Self) -> @json.Json
+pub fn DecisionReplayEvidence::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DecisionReplayEvidence
+pub impl @json.ToJson for DecisionReplayEvidence
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecisionReplayVerification {
+  Verified
+  PolicyVersionMismatch(recorded~ : String, current~ : String)
+  InputDigestMismatch(recorded~ : String, computed~ : String)
+  VerdictDrift(details~ : ReadOnlyArray[String])
+}
+pub fn DecisionReplayVerification::equal(Self, Self) -> Bool
+pub fn DecisionReplayVerification::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DecisionReplayVerification::label(Self) -> String
+pub fn DecisionReplayVerification::not_equal(Self, Self) -> Bool
+pub fn DecisionReplayVerification::to_json(Self) -> @json.Json
+pub fn DecisionReplayVerification::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DecisionReplayVerification
+pub impl @json.ToJson for DecisionReplayVerification
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecisionReviewsSummaryDto {
+  configured : Bool
+  problem_count : Int32
+  required_count : Int32
+  satisfied_count : Int32
+  pending_count : Int32
+  blocked_count : Int32
+  approvals_complete : Bool
+  effective_tier : Int32
+  missing_approvals : ReadOnlyArray[String]
+}
+pub fn DecisionReviewsSummaryDto::equal(Self, Self) -> Bool
+pub fn DecisionReviewsSummaryDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DecisionReviewsSummaryDto::not_equal(Self, Self) -> Bool
+pub fn DecisionReviewsSummaryDto::to_json(Self) -> @json.Json
+pub fn DecisionReviewsSummaryDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DecisionReviewsSummaryDto
+pub impl @json.ToJson for DecisionReviewsSummaryDto
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DeclaredCapability {
   title : String
@@ -2617,6 +2691,141 @@ pub fn DocumentText::to_json(Self) -> @json.Json
 pub fn DocumentText::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DryCodeSite {
+  file : String
+  name : String
+  revision : String
+  start_line : Int32
+  end_line : Int32
+  start_offset : Int32
+  end_offset : Int32
+  caller_count : Int32?
+  reference_coverage : String
+  snippet_lines : ReadOnlyArray[DrySnippetLine]
+  snippet_note : String?
+}
+pub fn DryCodeSite::equal(Self, Self) -> Bool
+pub fn DryCodeSite::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DryCodeSite::not_equal(Self, Self) -> Bool
+pub fn DryCodeSite::to_json(Self) -> @json.Json
+pub fn DryCodeSite::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DryCodeSite
+pub impl @json.ToJson for DryCodeSite
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DryContributionEntry {
+  factor : String
+  points : Int32
+  max_points : Int32
+  detail : String
+}
+pub fn DryContributionEntry::equal(Self, Self) -> Bool
+pub fn DryContributionEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DryContributionEntry::not_equal(Self, Self) -> Bool
+pub fn DryContributionEntry::to_json(Self) -> @json.Json
+pub fn DryContributionEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DryDecisionSummary {
+  change_score : Int32?
+  score_complete : Bool
+  coverage : String
+  advisory_only : Bool
+  rubric : DryRubricSummary
+  dimensions : ReadOnlyArray[DryDimensionEntry]
+  findings : ReadOnlyArray[DryFindingDetail]
+  missing : ReadOnlyArray[String]
+  diagnostic : String?
+}
+pub fn DryDecisionSummary::equal(Self, Self) -> Bool
+pub fn DryDecisionSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DryDecisionSummary::not_equal(Self, Self) -> Bool
+pub fn DryDecisionSummary::to_json(Self) -> @json.Json
+pub fn DryDecisionSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DryDecisionSummary
+pub impl @json.ToJson for DryDecisionSummary
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DryDimensionEntry {
+  name : String
+  status : DryDimensionStatus
+}
+pub fn DryDimensionEntry::equal(Self, Self) -> Bool
+pub fn DryDimensionEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DryDimensionEntry::not_equal(Self, Self) -> Bool
+pub fn DryDimensionEntry::to_json(Self) -> @json.Json
+pub fn DryDimensionEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DryDimensionStatus {
+  Assessed(points~ : Int32, max_points~ : Int32, detail~ : String)
+  Incomplete(reason~ : String)
+  NotAssessed(reason~ : String)
+}
+pub fn DryDimensionStatus::equal(Self, Self) -> Bool
+pub fn DryDimensionStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DryDimensionStatus::not_equal(Self, Self) -> Bool
+pub fn DryDimensionStatus::to_json(Self) -> @json.Json
+pub fn DryDimensionStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DryDimensionStatus
+pub impl @json.ToJson for DryDimensionStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DryFindingDetail {
+  id : String
+  status : String
+  title : String
+  explanation : String
+  action : String
+  match_confidence : Int32
+  reuse_confidence : Int32
+  debit : Int32
+  candidate_site : DryCodeSite
+  target_site : DryCodeSite
+  evidence_bullets : ReadOnlyArray[String]
+  contrary_facts : ReadOnlyArray[String]
+  missing_checks : ReadOnlyArray[String]
+  contributions : ReadOnlyArray[DryContributionEntry]
+}
+pub fn DryFindingDetail::equal(Self, Self) -> Bool
+pub fn DryFindingDetail::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DryFindingDetail::not_equal(Self, Self) -> Bool
+pub fn DryFindingDetail::to_json(Self) -> @json.Json
+pub fn DryFindingDetail::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DryFindingDetail
+pub impl @json.ToJson for DryFindingDetail
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DryRubricSummary {
+  version : String
+  body : Int32
+  signature : Int32
+  visibility : Int32
+  dependency : Int32
+  targets : Int32
+  compatible : Int32
+  debit : Int32
+  require_references : Bool
+}
+pub fn DryRubricSummary::equal(Self, Self) -> Bool
+pub fn DryRubricSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DryRubricSummary::not_equal(Self, Self) -> Bool
+pub fn DryRubricSummary::to_json(Self) -> @json.Json
+pub fn DryRubricSummary::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DrySnippetLine {
+  line_number : Int32
+  text : String
+  highlighted : Bool
+}
+pub fn DrySnippetLine::equal(Self, Self) -> Bool
+pub fn DrySnippetLine::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DrySnippetLine::not_equal(Self, Self) -> Bool
+pub fn DrySnippetLine::to_json(Self) -> @json.Json
+pub fn DrySnippetLine::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectiveWorkflowReply {
   Ready(workspace~ : WorkspaceId, workflow~ : WireEffectiveWorkflow, applied~ : ReadOnlyArray[WireAppliedPack])
   Unavailable(workspace~ : WorkspaceId, reason~ : String)
@@ -2858,6 +3067,20 @@ pub fn IntentSyncStatusRequest::to_json(Self) -> @json.Json
 pub fn IntentSyncStatusRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for IntentSyncStatusRequest
 pub impl @json.ToJson for IntentSyncStatusRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ItemDecisionReplay {
+  item_id : String
+  slug : String
+  title : String
+  stage : String
+  replay : DecisionReplayEvidence
+}
+pub fn ItemDecisionReplay::equal(Self, Self) -> Bool
+pub fn ItemDecisionReplay::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ItemDecisionReplay::not_equal(Self, Self) -> Bool
+pub fn ItemDecisionReplay::to_json(Self) -> @json.Json
+pub fn ItemDecisionReplay::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum JsonSchemaDialect {
@@ -6835,6 +7058,7 @@ pub(all) struct WireItemEvaluation {
   gates : ReadOnlyArray[WireGateCheck]
   documents : ReadOnlyArray[WireDocumentScorecard]
   contract : WireItemContract
+  gate_facts : WireRegoGateFacts?
 }
 pub fn WireItemEvaluation::equal(Self, Self) -> Bool
 pub fn WireItemEvaluation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -7507,6 +7731,30 @@ pub fn WireRefusalReason::to_json(Self) -> @json.Json
 pub fn WireRefusalReason::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireRefusalReason
 pub impl @json.ToJson for WireRefusalReason
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireRegoGateFacts {
+  scored : Bool
+  score : @numerics.Decimal?
+  lowest_member_score : @numerics.Decimal?
+  member_count : Int32
+  error_findings : Int32
+  rule_problems : Int32
+  min_scorecard : Int32
+  stage : String
+  artifact_count : Int32
+  tasks_completed : Int32
+  tasks_total : Int32
+  audit_findings : Int32
+  require_security_gate : Bool
+}
+pub fn WireRegoGateFacts::equal(Self, Self) -> Bool
+pub fn WireRegoGateFacts::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireRegoGateFacts::not_equal(Self, Self) -> Bool
+pub fn WireRegoGateFacts::to_json(Self) -> @json.Json
+pub fn WireRegoGateFacts::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireRegoGateFacts
+pub impl @json.ToJson for WireRegoGateFacts
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireReplacedScoring {
@@ -8823,6 +9071,24 @@ pub fn WorkspaceConfigFiles::to_json(Self) -> @json.Json
 pub fn WorkspaceConfigFiles::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceConfigFiles
 pub impl @json.ToJson for WorkspaceConfigFiles
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceDecisionReport {
+  workspace : WorkspaceId
+  configured_dry : Bool
+  configured_reviews : Bool
+  dry_report : DryDecisionSummary?
+  items : ReadOnlyArray[ItemDecisionReplay]
+  workspace_replay : DecisionReplayEvidence
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceDecisionReport::equal(Self, Self) -> Bool
+pub fn WorkspaceDecisionReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceDecisionReport::not_equal(Self, Self) -> Bool
+pub fn WorkspaceDecisionReport::to_json(Self) -> @json.Json
+pub fn WorkspaceDecisionReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceDecisionReport
+pub impl @json.ToJson for WorkspaceDecisionReport
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceDictionary {

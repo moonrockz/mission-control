@@ -16,6 +16,7 @@ import {
   "moonrockz/rego/value" @rego_value,
   "moonrockz/rego/vm" @rego_vm,
   "moonrockz/resource",
+  "moonrockz/resource/analysis",
   "moonrockz/resource/extension",
   "moonrockz/resource/text",
   "moonrockz/resource/view",

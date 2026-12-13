@@ -570,6 +570,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_workspace_work, App::list_workspace_work),
   on(@app.list_workspace_reviews, App::list_workspace_reviews),
   on(@app.submit_review_response, App::submit_review_response),
+  on(@app.read_workspace_decision, App::read_workspace_decision),
 ]
 
 ///|

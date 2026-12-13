@@ -194,6 +194,7 @@ fn wire_sdlc_reply(
         gates: [],
         documents: [],
         contract,
+        gate_facts: None,
       },
     ],
     policy_notes: [],

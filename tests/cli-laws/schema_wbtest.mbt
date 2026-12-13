@@ -1102,3 +1102,57 @@ test "dry.report schema and reader agree on the assessment format and score" {
     assert_eq(@output.Line::parse(line.to_text()), line)
   }
 }
+
+///|
+test "decision.replay schema and reader agree on replay evidence and verification variants" {
+  let schema = schema_of(DecisionReplayType)
+  for
+    v in (
+      [
+        @app.DecisionReplayVerification::Verified,
+        PolicyVersionMismatch(
+          recorded="fnv1a64:0000000000000001",
+          current="fnv1a64:0000000000000002",
+        ),
+        InputDigestMismatch(
+          recorded="fnv1a64:0000000000000003",
+          computed="fnv1a64:0000000000000004",
+        ),
+        VerdictDrift(details=["allow drifted"]),
+      ] : Array[@app.DecisionReplayVerification]) {
+    let rec : @output.Record = DecisionReplay({
+      item_slug: Some("demo"),
+      verification: v,
+      evidence: {
+        policy_id: "mc.decisions/1",
+        policy_digest: "fnv1a64:1111111111111111",
+        input_digest: "fnv1a64:2222222222222222",
+        canonical_input_json: "{\"score\":95}",
+        allow: true,
+        advisory_only_dry: true,
+        mandatory_checks: [],
+        advisory_checks: [],
+        blocking_reasons: [],
+        advisory_reasons: [],
+        reviews_summary: {
+          configured: false,
+          problem_count: 0,
+          required_count: 0,
+          satisfied_count: 0,
+          pending_count: 0,
+          blocked_count: 0,
+          approvals_complete: true,
+          effective_tier: 0,
+          missing_approvals: [],
+        },
+      },
+    })
+    let line = @output.Line::Line(rec)
+    guard line.to_json() is Object(obj) &&
+      obj.get("decision.replay") is Some(payload) else {
+      fail("expected decision.replay payload")
+    }
+    assert_eq(schema_problems(schema, payload, "decision.replay"), [])
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+}
