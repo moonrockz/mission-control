@@ -415,15 +415,50 @@ async fn store_identity(store : @core.FolderPath) -> String? noraise {
 }
 
 ///|
-/// The Wasm host has no native directory handle. Bind conservatively to the
-/// Git config file's creation/change stamp. Refuse a changed or unreadable
-/// store, including a registration written by a different host format.
+/// Wasm exposes timestamps but not directory IDs. Git may rewrite config
+/// when renaming a branch and objects/info when repacking. Retain independent
+/// evidence so either operation alone keeps the repository available.
 #cfg(target="wasm")
 async fn store_identity(store : @core.FolderPath) -> String? noraise {
-  let (seconds, nanos) = @fs.ctime(store.child("config").to_string()) catch {
-    _ => return None
+  let stamps = []
+  for
+    path in [
+      store.child("objects").child("info"),
+      store.child("refs").child("tags"),
+      store.child("config"),
+    ] {
+    let (seconds, nanos) = @fs.ctime(path.to_string()) catch {
+      _ => {
+        stamps.push("-")
+        continue
+      }
+    }
+    stamps.push("\{seconds}.\{nanos}")
   }
-  Some("config-\{seconds}-\{nanos}")
+  if stamps.iter().all(s => s == "-") {
+    None
+  } else {
+    Some("wasm:" + stamps.join(","))
+  }
+}
+
+///|
+fn matching_store(expected : String, actual : String) -> Bool {
+  if expected == actual {
+    return true
+  }
+  guard expected.has_prefix("wasm:") && actual.has_prefix("wasm:") else {
+    return false
+  }
+  let old = expected[5:].split(",").collect()
+  let current = actual[5:].split(",").collect()
+  guard old.length() == 3 && current.length() == 3 else { return false }
+  for i in 0..<3 {
+    if old[i] != "-" && old[i] == current[i] {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -432,7 +467,8 @@ async fn same_store(entry : @core.Entry) -> Bool noraise {
     seen.store_identity() is Some(expected) else {
     return true
   }
-  store_identity(store) == Some(expected)
+  guard store_identity(store) is Some(actual) else { return false }
+  matching_store(expected, actual)
 }
 
 ///|
@@ -441,7 +477,8 @@ async fn pin_store(entry : @core.Entry) -> @core.SeenWorkspaces raise Refusal {
     store_identity(store) is Some(identity) else {
     raise Refusal("Cannot verify the repository directory.")
   }
-  guard seen.store_identity() is None || seen.store_identity() == Some(identity) else {
+  if seen.store_identity() is Some(expected) &&
+    !matching_store(expected, identity) {
     raise Refusal(
       "The repository has been replaced. Remove the old project and add the new one.",
     )

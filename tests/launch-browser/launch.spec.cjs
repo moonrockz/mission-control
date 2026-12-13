@@ -3899,12 +3899,22 @@ if (process.env.MISSION_CONTROL_BENCH_JOURNEYS === "1") {
         rpc += (String(payload).match(/"target":/g) || []).length;
       }));
       const steps = {};
+      const work = {};
+      // Snapshot cumulative worker counters outside the timed interaction.
+      function counters() {
+        const data = read();
+        const latest = key => Number([...data.matchAll(new RegExp(key + "=(\\d+)", "g"))].at(-1)?.[1] || 0);
+        const analysis = [...data.matchAll(/analysis_ms=(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
+        return [analysis, latest("parsed"), latest("built"), latest("reused")];
+      }
       async function measure(name, action) {
+        const previous = counters();
         const before = rpc;
         const start = performance.now();
         await action();
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
         steps[name] = [Math.round(performance.now() - start), rpc - before, Math.round(performance.now() - Math.max(start, received))];
+        work[name] = counters().map((value, i) => value - previous[i]);
       }
       const flight = page.getByRole("region", { name: "Work in flight" }).getByRole("rowheader", { name: /feat\/billing/ });
       await measure("launch", async () => {
@@ -3951,7 +3961,7 @@ if (process.env.MISSION_CONTROL_BENCH_JOURNEYS === "1") {
       const sum = name => [...data.matchAll(new RegExp(name + "=(\\d+)", "g"))].reduce((n, m) => n + Number(m[1]), 0);
       // One worker reports cumulative cache counters.
       const last = name => Number([...data.matchAll(new RegExp(name + "=(\\d+)", "g"))].at(-1)?.[1] || 0);
-      console.log("PERF " + JSON.stringify({ extra, steps, rpc, git: count("git"), scans: count("worktrees"),
+      console.log("PERF " + JSON.stringify({ extra, steps, work, rpc, git: count("git"), scans: count("worktrees"),
         checkouts: count("checkout"), probes: count("look"), queue: sum("queue_ms"), analysis: sum("analysis_ms"),
         parsed: last("parsed"), built: last("built"), reused: last("reused") }));
     });

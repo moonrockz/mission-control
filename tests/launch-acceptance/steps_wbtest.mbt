@@ -882,8 +882,51 @@ async fn Place::projects(
 }
 
 ///|
+fn Place::legacy_registration(self : Place, path : String) -> String {
+  let root = self.path(path)
+  let store = root + separator + ".git"
+  [
+    "format = 1",
+    "[[projects]]",
+    "added = 2025-12-03T00:00:00Z",
+    "[projects.repository]",
+    "backend = \"git\"",
+    "store = " + Json::string(store).stringify(),
+    "[[projects.repository.workspaces]]",
+    "root = " + Json::string(root).stringify(),
+    "",
+  ].join("\n")
+}
+
+///|
 /// The projects and the views.
 fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
+  setup.given1("a format one registration for {string}", (path : String) => {
+    world.step(place => {
+      let instance = place.instance(default_instance)
+      @fs.mkdir(instance.path(), recursive=true, allow_exist=true)
+      @fs.write_file(instance.projects(), place.legacy_registration(path))
+    })
+  })
+  setup.then1("the backup matches the old registration for {string}", (
+    path : String,
+  ) => {
+    world.step(place => {
+      let file = place.instance(default_instance).projects()
+      assert_eq(
+        @fs.read_file(file + ".v1").text(),
+        place.legacy_registration(path),
+      )
+      assert_true(@fs.read_file(file).text().contains("format = 2"))
+    })
+  })
+  setup.when0("the owner restores the project list backup", () => {
+    world.step(place => {
+      let file = place.instance(default_instance).projects()
+      @fs.rename(file, file + ".v2")
+      @fs.rename(file + ".v1", file)
+    })
+  })
   setup.given1("the project {string}", (path : String) => {
     world.step(place => {
       place.make_folder(path)

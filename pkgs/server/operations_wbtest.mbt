@@ -2710,3 +2710,27 @@ async test "ADV-1: list_workspace_problems scrubs host paths from refused workfl
     ),
   )
 }
+
+///|
+async test "registration tolerates Git configuration edits and rejects a replacement store at the same path" {
+  with_case(async fn(case) {
+    let root = case.make("same-path")
+    init_repository(root)
+    let store = @core.FolderPath(below(root, ".git"), test_platform())
+    guard store_identity(store) is Some(initial) else {
+      fail("Missing repository identity")
+    }
+    run_git(root, ["config", "core.autocrlf", "false"])
+    guard store_identity(store) is Some(edited) else {
+      fail("Missing repository after config edit")
+    }
+    assert_true(matching_store(initial, edited))
+    @fs.rename(root, below(case.folder, "original"))
+    let replacement = case.make("same-path")
+    init_repository(replacement)
+    guard store_identity(store) is Some(other) else {
+      fail("Missing replacement")
+    }
+    assert_false(matching_store(initial, other))
+  })
+}

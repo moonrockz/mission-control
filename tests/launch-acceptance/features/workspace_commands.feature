@@ -60,3 +60,14 @@ Feature: Workspace commands
     Then the command exits with 0
     And standard output is empty
     And standard error has "No workspaces"
+
+  Scenario: A legacy registration can be confirmed and the backup restored
+    Given the git repository "/code/payments"
+    And a format one registration for "/code/payments"
+    When a user runs "mission-control workspace add payments /code/payments"
+    Then the command exits with 0
+    And the backup matches the old registration for "/code/payments"
+    When a user runs "mission-control stop"
+    Then the command exits with 0
+    When the owner restores the project list backup
+    Then the project list is "/code/payments"

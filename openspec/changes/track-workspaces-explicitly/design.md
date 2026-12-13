@@ -30,7 +30,7 @@ Adding billing from any subdirectory locates its root and common store. Repeatin
 
 Use the server's registration map for ordinary lookups. Resolve a command's project and workspace before any checkout access. Verify the selected physical root and Git common directory against the registration. Read position for registered roots directly when needed. Never use discovery as a fallback for an unknown ID. Use a bounded number of concurrent checks for independent registered roots. A missing path stays listed and cannot supply content. Recording its opening time and forgetting it change only instance metadata. A failed store reports registered paths only.
 
-A replacement repository can reuse both paths after a restart. Store a fingerprint of the common directory's filesystem identity in the instance file. On Wasm the host exposes only timestamps, so use the Git config change stamp and refuse mismatches, including a switch of server target. Config changes can require explicit readmission on that host. This detects accidental replacement within the precision of the host metadata. It cannot distinguish reused identifiers or identical timestamps.
+A replacement repository can reuse both paths after a restart. Store a fingerprint of the common directory's filesystem identity in the instance file. On Wasm the host exposes only timestamps. Require a matching change stamp for at least one of `objects/info`, `refs/tags` and `config`. This tolerates branch renames that rewrite Git config. A change to all recorded stamps or switching server targets requires explicit readmission. This detects accidental replacement within the precision of the host metadata. It cannot distinguish reused identifiers or identical timestamps.
 
 Serialize mutations per project, recheck the current registration revision at commit, save under the instance list lock and publish only committed changes. Keep slow Git work outside that lock. Forget removes local membership only. Delete uses current Git evidence to verify a linked worktree, independently protects the primary checkout and the current default, and retains dirty-tree confirmation. Opening a checkout makes it the default, so the sidebar and palette target an eligible inactive checkout directly without opening it. Recheck eligibility after confirmation. The first registered path is insufficient evidence of the primary checkout. If a Git action succeeds but saving fails, report both outcomes. Preserve a created checkout for binding, or show the deleted root as missing until forgotten. Do not repeat a destructive operation on retry.
 
@@ -116,3 +116,100 @@ Only consider a persistent index in a follow-up if repeated measurements still i
 1. Read version 1 without rewriting on startup. Retain all its Git roots as candidates. Show the one-time selection per project and allow an empty confirmation. Plain folders continue unchanged.
 2. On the first successful save, preserve an instance-local backup of the original file before atomic replacement. Carry pending choices for other projects forward. Reject malformed and newer formats without modification. Keep the previous file on failure.
 3. Upgrade the CLI, server and bundled UI together. On rollback stop the server, preserve the version 2 file separately and restore the original backup with the older binary. Registrations made after upgrade need manual reconciliation on rollback. No Git cleanup is part of migration.
+
+## Workspace journey measurements
+
+### Method
+
+The browser drives one fresh Mission Control instance and one local Git repository per sample. Both variants register main and billing. Billing has one committed OpenSpec change with a proposal, design, delta spec and task list. The larger repository also has 22 unrelated branches with linked checkouts. Setup, registration and the initial server stop are outside the timers. Git uses isolated configuration and the fixture has no GitHub remote.
+
+The application baseline is `9a6be463` with opt-in diagnostic counters. The implementation is `e522b644`. Both use the same journey driver and native release settings on the same Apple Silicon Mac, Git 2.56.1 and Playwright 1.64.1. Each column gives the median of five Chromium samples, with the minimum and maximum in parentheses when they differ. Cold means a fresh server and browser context. OS caches may already be warm.
+
+Run from the repository root with the pinned toolchain and Chromium installed. Use the instrumented pre-change executable in place of the new one to repeat the comparison.
+
+```sh
+mise run web:bundle
+mise exec -- moon build apps/cli/native --target native --release
+NODE_PATH="$(mise where npm:@playwright/test)/node_modules" \
+  MISSION_CONTROL_TEST_CLI="$PWD/_build/native/release/build/moonrockz/mission-control-cli/native/native.exe" \
+  MISSION_CONTROL_BENCH_JOURNEYS=1 \
+  playwright test -c tests/launch-browser/playwright.config.cjs \
+    --project=chromium --workers=1 --grep "workspace journey" --repeat-each=5
+```
+
+### Time until usable
+
+Launch includes starting the CLI and waiting for the billing row in Home. Reload waits for the same row. Switching and returning both wait for the billing change title in Intent. Reading opens Tasks from Review and waits for the first task text. Editing appends a task outside the timer, reloads and waits for the updated count. A separate browser regression checks returning after an external edit without reloading. Each step ends after two animation frames.
+
+| Journey, ms | Before, 2 | Before, 24 | After, 2 | After, 24 |
+| --- | ---: | ---: | ---: | ---: |
+| Cold launch | 511 (495–673) | 498 (495–516) | 504 (490–524) | 504 (487–505) |
+| Home reload | 457 (443–458) | 457 (439–458) | 456 (456–458) | 456 (456–458) |
+| Switch checkout | 140 (130–236) | 257 (169–286) | 139 (88–139) | 127 (91–143) |
+| Open Tasks | 84 (84–86) | 84 (70–86) | 82 (70–85) | 81 (69–85) |
+| Return to checkout | 71 (70–73) | 99 (86–102) | 73 (71–74) | 74 (72–75) |
+| Edit then reload | 426 (309–426) | 425 (308–426) | 309 (308–326) | 307 (306–323) |
+| Return Home | 133 (130–134) | 132 (132–150) | 133 (132–135) | 135 (133–135) |
+
+| RPCs during each step | Before, 2 | Before, 24 | After, 2 | After, 24 |
+| --- | ---: | ---: | ---: | ---: |
+| Cold launch | 5 | 5 | 5 | 5 |
+| Home reload | 5 | 5 | 5 | 5 |
+| Switch checkout | 9 | 9 | 3 | 3 |
+| Open Tasks | 2 | 2 | 2 | 2 |
+| Return to checkout | 9 | 9 | 4 | 4 |
+| Edit then reload | 13 | 13 | 7 | 7 |
+| Return Home | 1 | 1 | 1 | 1 |
+
+### Server work
+
+| Work across the session | Before, 2 | Before, 24 | After, 2 | After, 24 |
+| --- | ---: | ---: | ---: | ---: |
+| Total RPCs | 67 | 67 | 41 | 41 |
+| Git processes | 81 (80–81) | 81 | 63 | 63 |
+| Worktree enumerations | 51 (50–51) | 51 | 0 | 0 |
+| Filesystem lookups | 220 (217–220) | 1318 (1318–1342) | 41 | 41 |
+| Direct checkout inspections | 0 | 0 | 37 | 37 |
+| Queue wait, ms | 863 (756–921) | 925 (714–984) | 3 (2–3) | 3 |
+| Analysis, ms | 388 (385–403) | 402 (383–419) | 43 (41–53) | 43 (40–44) |
+| Parsed documents | 5 | 5 | 5 | 5 |
+| Built views | 5 | 5 | 5 | 5 |
+| Reused views | 11 (7–11) | 7 (3–11) | 7 | 7 |
+
+The total includes navigation between the timed steps. Filesystem lookups count calls to the machine's path check. Direct checkout inspections count a Git invocation that verifies a single checkout. The old server used repository-wide worktree listings followed by path checks instead. The new server test `list_workspaces ignores unregistered checkout roots and never saves on read` checks the actual working directory of each probe. With 22 unrelated roots added, all five runs still made 37 direct inspections, 41 path checks and no worktree listings. The fixture's two active registrations and the number of requests stayed fixed.
+
+Queue and analysis times sum worker intervals, which can overlap browser actions and each other. Cache counters come from the default single worker. They count work recorded by the checkpoint. A task that finishes later contributes to a later window. Reuse counts track visits to cached views and can fall when the client stops asking for them.
+
+| Work during selected steps | Before, 2 | Before, 24 | After, 2 | After, 24 |
+| --- | ---: | ---: | ---: | ---: |
+| Switch, analysis ms | 136 (118–152) | 190 (172–202) | 7 (7–11) | 7 (6–7) |
+| Return, analysis ms | 81 (77–82) | 83 (78–102) | 2 | 2 (1–2) |
+| Edit, analysis ms | 116 (93–134) | 112 (57–120) | 5 | 5 (4–6) |
+| Return, documents parsed | 0 | 0 | 0 | 0 |
+| Return, views built | 0 | 0 | 0 | 0 |
+| Return, views reused | 0 | 0 | 0 | 0 |
+| Edit, documents parsed | 1 | 1 | 1 | 1 |
+| Edit, views built | 1 | 1 | 1 | 1 |
+| Edit, views reused | 7 (3–7) | 3 (3–7) | 3 | 3 |
+
+### Browser timing boundary
+
+| Last frame to paint checkpoint, ms | Before, 2 | Before, 24 | After, 2 | After, 24 |
+| --- | ---: | ---: | ---: | ---: |
+| Cold launch | 89 (65–135) | 77 (72–79) | 68 (56–75) | 76 (63–82) |
+| Home reload | 78 (72–78) | 72 (63–75) | 73 (71–75) | 71 (63–72) |
+| Switch checkout | 6 (3–86) | 74 (18–94) | 72 (23–74) | 55 (22–74) |
+| Open Tasks | 22 (19–24) | 16 (16–20) | 23 (21–25) | 23 (22–25) |
+| Return to checkout | 6 (1–7) | 8 (4–13) | 7 (6–8) | 7 (6–8) |
+| Edit then reload | 80 (10–107) | 64 (8–80) | 64 (63–78) | 61 (52–69) |
+| Return Home | 52 (50–52) | 50 (45–67) | 46 (45–48) | 46 (45–47) |
+
+This interval starts at the last incoming WebSocket frame observed during a step, or the step start if no frame arrives. It includes browser scheduling, Playwright observation and two animation frames. It cannot isolate network latency or CPU rendering time. The larger interval on the small-fixture switch coincides with six fewer requests and a nearly unchanged total duration. An earlier final frame can increase this interval even when the view is ready at the same time.
+
+### Decision
+
+Keep registration metadata in the instance file, reuse verified analysis in memory and defer persistent indexing. With 24 checkouts, median switching dropped from 257 to 127 ms and return from 99 to 74 ms. The small-fixture return increased by 2 ms and returning Home by up to 3 ms. Cold launch with 24 checkouts increased by 6 ms. These ranges overlap. Run-to-run variation, including local compilation during both sets of samples, limits conclusions from differences of a few milliseconds.
+
+Home still accounts for the longest waits. Launch and reload each issue five requests and record no document analysis in these windows. The large-fixture session spends 43 ms in analysis overall, with zero rebuilds on return and one document rebuilt after an edit. A persistent index would add storage and invalidation costs without addressing the observed Home delay. A follow-up should separate process startup, connection setup, Git activity and painting on a representative large project before changing storage or worker counts.
+
+The opt-in output contains numeric counts and durations only. The fixture tests local Git activity without remote service latency. Treat the times as local evidence, not a guarantee for other machines or network-backed projects.
