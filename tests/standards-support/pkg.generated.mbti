@@ -32,6 +32,8 @@ pub let moonbit_trial_legacy_debt_src : String
 
 pub fn moonbit_trial_reviews_fixture_json() -> String
 
+pub fn moonbit_trial_unchanged_debt_only_snapshot_json() -> String
+
 pub let reviewer : String
 
 pub let vocabulary : String

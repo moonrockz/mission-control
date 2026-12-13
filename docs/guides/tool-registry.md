@@ -28,7 +28,7 @@ mission-control tool list --tag preview --format jsonl
 Options:
 
 - `--tag TAG`: Filter tools by tag.
-- `--namespace NAME`: Filter tools by namespace (`products`, `dictionary`, `documents`, `scorecard`, `rules`, `problems`, `sdlc`, `sources`, `intent`, `knowledge`, `comments`, `workspaces`, `projects`, `runs`, `profiles`, `agents`, `decisions`, `server`).
+- `--namespace NAME`: Filter tools by namespace (`products`, `dictionary`, `documents`, `scorecard`, `rules`, `problems`, `sdlc`, `sources`, `intent`, `knowledge`, `comments`, `workspaces`, `projects`, `runs`, `profiles`, `agents`, `reviews`, `work`, `workflows`, `decisions`, `server`).
 - `--allow-writes`: Include `WorkspaceMutation` tools in the listing.
 - `--instance NAME`: Target a specific Mission Control server instance.
 - `--format text|jsonl`: Output as a text table (default) or `v: "0.1.0"` `tool.summary` JSONL records.

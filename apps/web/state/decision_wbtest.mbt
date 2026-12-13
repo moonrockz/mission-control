@@ -240,10 +240,10 @@ test "per-workspace decision epoch guards stale replies and DecisionFailed prese
   view.send(DecisionLoaded(ws.id, 1, r1))
   assert_true(view.model.decision_load(ws.id) is Some(DecisionReady(1, _)))
   assert_eq(
-    view.model.decision.selected_item_slug,
+    view.model.selected_decision_item_slug(),
     Some("explain-and-replay-decisions"),
   )
-  assert_eq(view.model.decision.selected_finding_id, Some("dry-1"))
+  assert_eq(view.model.selected_decision_finding_id(), Some("dry-1"))
 
   view.send(DecisionRefreshRequested)
   assert_eq(view.model.decision_epoch(ws.id), 2)
@@ -320,6 +320,50 @@ test "DecisionItemSelected and DecisionFindingSelected update active selections 
   view.send(DecisionLoaded(ws.id, 1, sample_decision_report(ws.id)))
   view.send(DecisionItemSelected(Some("second-change")))
   view.send(DecisionFindingSelected("dry-2"))
-  assert_eq(view.model.decision.selected_item_slug, Some("second-change"))
-  assert_eq(view.model.decision.selected_finding_id, Some("dry-2"))
+  assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
+  assert_eq(view.model.selected_decision_finding_id(), Some("dry-2"))
+}
+
+///|
+test "late current-epoch decision reply for workspace A never overwrites active selection in workspace B" {
+  let view = TestView(strip=Delivery)
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  let p1 = registered_project(1, "/code/p1")
+  let p2 = registered_project(2, "/code/p2")
+  view.send(ProjectsListed([p1, p2]))
+  let ws_a = sample_workspace(1, "ws-a", "/code/p1", branch="main")
+  let ws_b = sample_workspace(2, "ws-b", "/code/p2", branch="main")
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(@app.WorkspaceSet([ws_a], default_id=ws_a.id)),
+    ),
+  )
+  view.send(
+    WorkspacesListed(
+      id(2),
+      Populated(@app.WorkspaceSet([ws_b], default_id=ws_b.id)),
+    ),
+  )
+  // Start request on workspace A (epoch 1) without answering yet.
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(view.model.decision_epoch(ws_a.id), 1)
+
+  // Switch to workspace B, load B's report, and select finding dry-2.
+  view.send(HashChanged(ProjectRoute(id(2))))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(view.model.decision_epoch(ws_b.id), 1)
+  view.send(DecisionLoaded(ws_b.id, 1, sample_decision_report(ws_b.id)))
+  view.send(DecisionItemSelected(Some("second-change")))
+  view.send(DecisionFindingSelected("dry-2"))
+  assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
+  assert_eq(view.model.selected_decision_finding_id(), Some("dry-2"))
+
+  // Late reply for workspace A (valid epoch 1!) arrives while viewing B:
+  // B's selected item and finding MUST stay intact.
+  view.send(DecisionLoaded(ws_a.id, 1, sample_decision_report(ws_a.id)))
+  assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
+  assert_eq(view.model.selected_decision_finding_id(), Some("dry-2"))
 }

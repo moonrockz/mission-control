@@ -69,13 +69,16 @@ pub fn DecisionLoad::is_waiting(self : DecisionLoad) -> Bool {
 
 ///|
 /// Consolidated state for Delivery -> Review `Decision & DRY`.
+/// Loads, request epochs, selected intent item, and selected DRY finding are
+/// all keyed per workspace so late replies from another workspace never
+/// overwrite the active workspace's selection.
 #derive(Eq, Debug)
 pub(all) struct DecisionState {
   loads : ReadOnlyArray[(@app.WorkspaceId, DecisionLoad)]
   epochs : ReadOnlyArray[(@app.WorkspaceId, Int32)]
   sub_tab : DecisionSubTab
-  selected_item_slug : String?
-  selected_finding_id : String?
+  selected_items : ReadOnlyArray[(@app.WorkspaceId, String)]
+  selected_findings : ReadOnlyArray[(@app.WorkspaceId, String)]
 }
 
 ///|
@@ -84,9 +87,62 @@ pub fn DecisionState::initial() -> DecisionState {
     loads: [],
     epochs: [],
     sub_tab: Finding,
-    selected_item_slug: None,
-    selected_finding_id: None,
+    selected_items: [],
+    selected_findings: [],
   }
+}
+
+///|
+fn lookup_ws_string(
+  entries : ReadOnlyArray[(@app.WorkspaceId, String)],
+  ws : @app.WorkspaceId,
+) -> String? {
+  for entry in entries {
+    if entry.0 == ws {
+      return Some(entry.1)
+    }
+  }
+  None
+}
+
+///|
+fn upsert_ws_string(
+  entries : ReadOnlyArray[(@app.WorkspaceId, String)],
+  ws : @app.WorkspaceId,
+  value : String?,
+) -> ReadOnlyArray[(@app.WorkspaceId, String)] {
+  let out : Array[(@app.WorkspaceId, String)] = []
+  let mut replaced = false
+  for entry in entries {
+    if entry.0 == ws {
+      if value is Some(v) {
+        out.push((ws, v))
+      }
+      replaced = true
+    } else {
+      out.push(entry)
+    }
+  }
+  if !replaced {
+    if value is Some(v) {
+      out.push((ws, v))
+    }
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+pub fn Model::selected_decision_item_slug(self : Model) -> String? {
+  self
+  .active_workspace_id()
+  .bind(ws => lookup_ws_string(self.decision.selected_items, ws))
+}
+
+///|
+pub fn Model::selected_decision_finding_id(self : Model) -> String? {
+  self
+  .active_workspace_id()
+  .bind(ws => lookup_ws_string(self.decision.selected_findings, ws))
 }
 
 ///|
@@ -135,7 +191,7 @@ pub fn Model::active_decision_item(
   if report.items.is_empty() {
     return None
   }
-  match self.decision.selected_item_slug {
+  match lookup_ws_string(self.decision.selected_items, report.workspace) {
     Some(slug) =>
       match report.items.iter().find_first(i => i.slug == slug) {
         Some(found) => Some(found)
@@ -153,7 +209,7 @@ pub fn Model::active_decision_finding(
   if dry.findings.is_empty() {
     return None
   }
-  match self.decision.selected_finding_id {
+  match self.selected_decision_finding_id() {
     Some(id) =>
       match dry.findings.iter().find_first(f => f.id == id) {
         Some(found) => Some(found)
@@ -251,24 +307,56 @@ fn Model::step_decision_loaded(
   if seq != self.decision_epoch(workspace) {
     return self
   }
-  let next_item = match self.decision.selected_item_slug {
+  let cur_item = lookup_ws_string(self.decision.selected_items, workspace)
+  let next_item = match cur_item {
     Some(slug) if report.items.iter().any(i => i.slug == slug) => Some(slug)
     _ => report.items.get(0).map(i => i.slug)
   }
+  let cur_finding = lookup_ws_string(self.decision.selected_findings, workspace)
   let next_finding = match report.dry_report {
     Some(dry) =>
-      match self.decision.selected_finding_id {
+      match cur_finding {
         Some(id) if dry.findings.iter().any(f => f.id == id) => Some(id)
         _ => dry.findings.get(0).map(f => f.id)
       }
     None => None
   }
+  let loaded = self.decision.with_load(workspace, DecisionReady(seq, report))
   let next_decision = {
-    ..self.decision.with_load(workspace, DecisionReady(seq, report)),
-    selected_item_slug: next_item,
-    selected_finding_id: next_finding,
+    ..loaded,
+    selected_items: upsert_ws_string(
+      loaded.selected_items,
+      workspace,
+      next_item,
+    ),
+    selected_findings: upsert_ws_string(
+      loaded.selected_findings,
+      workspace,
+      next_finding,
+    ),
   }
   { ..self, decision: next_decision, }
+}
+
+///|
+fn DecisionState::with_selected_item(
+  self : DecisionState,
+  ws : @app.WorkspaceId,
+  slug : String?,
+) -> DecisionState {
+  { ..self, selected_items: upsert_ws_string(self.selected_items, ws, slug), }
+}
+
+///|
+fn DecisionState::with_selected_finding(
+  self : DecisionState,
+  ws : @app.WorkspaceId,
+  finding_id : String?,
+) -> DecisionState {
+  {
+    ..self,
+    selected_findings: upsert_ws_string(self.selected_findings, ws, finding_id),
+  }
 }
 
 ///|

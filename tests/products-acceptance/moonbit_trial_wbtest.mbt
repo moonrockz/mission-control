@@ -4,10 +4,174 @@
 // 2. Offline repeat install + check after deleting the source JAR
 // 3. Shared + local dictionary lookup (ReadOnly shared + ReadWrite local, 0 ambiguities)
 // 4. DRY assessment on real Mission Control code (`kb_live.mbt` / `components.mbt`)
-//    with unchanged historical debt excluded from change debit and advisory-only status
+//    verifying exact 80/92 confidence and 90/100 score, plus a separate unchanged
+//    historical-debt snapshot verifying exact 100/100 score with 0 debit
 // 5. Server `read_workspace_decision` + independent approval via `submit_review_response`
-//    + deterministic Rego replay parity (`@core.evaluate_decision_replay` / `verify_decision_replay`)
+//    + real CLI `@command.execute(["decision", "evaluate"|"replay", ...])` parity
 // 6. Failed-update rollback leaving prior locked standards state intact
+
+///|
+priv struct TrialLauncher {}
+
+///|
+impl @command.Launcher for TrialLauncher with fn start(
+  _self,
+  _instance,
+  _port,
+  late~,
+) {
+  let _ = late
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn start_desktop(
+  _self,
+  _instance,
+  folder~,
+  late~,
+) {
+  let _ = (folder, late)
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn running(_self, _instance) {
+  []
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn link(
+  _self,
+  _server,
+  _surface,
+  _project,
+) {
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn code(_self, _server, _surface) {
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn call(
+  _self,
+  _server,
+  _method,
+  _payload,
+) {
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn post_tool_json(
+  _self,
+  _server,
+  _path,
+  _body,
+) {
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn post_hosted_tool_json(
+  _self,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  let _ = (server_url, token, path, body)
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn stream_agent_session(
+  _self,
+  _server,
+  session_id~,
+  after~,
+  turn_id~,
+  on_event~,
+) {
+  let _ = (session_id, after, turn_id, on_event)
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn probe_agent_providers(
+  _self,
+  _cfg,
+) {
+  []
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn stop(_self, _instance) {
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn serve(
+  _self,
+  _instance,
+  _port,
+  ready~,
+  permit~,
+  extension_host~,
+) {
+  let _ = (ready, permit, extension_host)
+  raise @command.LaunchFailure::Refused("unused in stdin replay")
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn open_browser(_self, _url) {
+  Opened
+}
+
+///|
+impl @command.Launcher for TrialLauncher with fn copy_to_clipboard(_self, _text) {
+  Copied
+}
+
+///|
+fn trial_cli_host(working_dir : String, stdin_text : String) -> @command.Host {
+  let store = @memory.MemoryStore()
+  {
+    store,
+    config_files: @settings.StoreFiles(store),
+    working_dir,
+    env_vars: {},
+    platform: None,
+    read_stdin: fn() { stdin_text },
+    read_stdin_line: None,
+    clock: @okf.FixedClock(@okf.Instant::of_millis(1_734_000_000_000L)),
+    launcher: TrialLauncher::{ },
+    desktop_app: (_, _) => {
+      raise @desktop.ProviderError::Failed("unused in stdin replay")
+    },
+    log: (_, work) => (work(@logging.null_logger()), NoSteps),
+    real_folder: fn(f) noraise { f },
+    real_folder_strict: fn(f) noraise { Some(f) },
+    write: fn(_) noraise { () },
+    stderr_is_terminal: false,
+    extension_host: None,
+    workspace_files: @command.MemoryFiles::new(),
+  }
+}
+
+///|
+fn cli_stdout_lines(outcome : @command.Outcome) -> Array[String] {
+  let out : Array[String] = []
+  for line in outcome.lines {
+    if line is Stdout(text) {
+      out.push(text)
+    }
+  }
+  out
+}
 
 ///|
 async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial from install through rollback" {
@@ -84,7 +248,21 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
       }),
     )
 
-    // 4. Configure OpenSpec change, real MoonBit DRY snapshot (`kb_live.mbt` /
+    // 4. Verify separate unchanged-historical-debt snapshot scores exactly 100/100 (0 debit).
+    let debt_only = match
+      @core.assess_dry_snapshot_text(
+        @sample.moonbit_trial_unchanged_debt_only_snapshot_json(),
+      ) {
+      Ok(d) => d
+      Err(e) => fail("unchanged debt snapshot failed: \{e}")
+    }
+    assert_eq(debt_only.change_score, Some(100))
+    assert_eq(debt_only.findings.length(), 1)
+    assert_eq(debt_only.findings[0].debit, 0)
+    assert_eq(debt_only.findings[0].status, "unchanged")
+    assert_true(debt_only.advisory_only)
+
+    // 5. Configure OpenSpec change, real MoonBit DRY snapshot (`kb_live.mbt` /
     //    `components.mbt`), and independent Tier-2 review fixture.
     write_text(
       ws.root,
@@ -120,10 +298,9 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
       ),
     )
 
-    // 5. Server decision evaluation BEFORE approval:
-    //    DRY flags `kb_bundle_kind_label` vs `bundle_kind_label` as advisory-only
-    //    (unchanged `legacy_bundle_kind_label` does NOT add debit), yet the high
-    //    DRY score still holds `allow = false` because independent approval is pending!
+    // 6. Server decision evaluation BEFORE approval:
+    //    Exact 80/92 confidence and 90/100 score (unchanged `old_labels.mbt` adds 0 debit),
+    //    yet `allow == false` because Accountable review approval is pending!
     let (server, ws_ref) = ensure_registered(ws)
     let before = server.call(@app.read_workspace_decision, ws_ref)
     assert_true(before.configured_dry)
@@ -132,8 +309,11 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
     guard before.dry_report is Some(dry) else { fail("expected dry_report") }
     assert_true(dry.advisory_only)
     assert_true(dry.score_complete)
-    // Only the new copy in `kb_live.mbt` is penalized, not unchanged `old_labels.mbt`.
+    assert_eq(dry.change_score, Some(90))
     assert_eq(dry.findings.length(), 1)
+    assert_eq(dry.findings[0].match_confidence, 80)
+    assert_eq(dry.findings[0].reuse_confidence, 92)
+    assert_eq(dry.findings[0].debit, 10)
     assert_eq(
       dry.findings[0].candidate_site.file,
       "apps/web/knowledge/kb_live.mbt",
@@ -141,11 +321,14 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
     assert_eq(dry.findings[0].candidate_site.name, "kb_bundle_kind_label")
     assert_eq(dry.findings[0].target_site.file, "apps/web/ui/components.mbt")
     assert_eq(dry.findings[0].target_site.name, "bundle_kind_label")
-    guard dry.change_score is Some(sc) else { fail("expected change_score") }
-    assert_true(sc >= 80 && sc < 100)
 
     assert_false(before.workspace_replay.allow)
     assert_false(before.workspace_replay.reviews_summary.approvals_complete)
+    assert_true(
+      before.workspace_replay.blocking_reasons
+      .iter()
+      .any(r => r.contains("Accountable") && r.contains("rev-trial-1")),
+    )
     assert_eq(@core.verify_decision_replay(before.workspace_replay), Verified)
 
     // Record independent approval as `bob` (distinct from author `alice`).
@@ -161,25 +344,54 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
       fail("expected Accepted approval, got \{@debug.to_string(outcome)}")
     }
 
-    // Re-evaluate decision AFTER independent approval: now `allow == true`,
-    // and deterministic CLI/core replay reproduces exact digests and verdict!
+    // Re-evaluate via server AFTER approval AND compare directly with the real
+    // CLI `decision evaluate --stdin` + `decision replay` execution path!
     let after = server.call(@app.read_workspace_decision, ws_ref)
     assert_true(after.workspace_replay.allow)
     assert_true(after.workspace_replay.reviews_summary.approvals_complete)
-    assert_eq(@core.verify_decision_replay(after.workspace_replay), Verified)
-    let input_val = @rego_value.Value::from_json_string(
-      after.workspace_replay.canonical_input_json,
-    )
-    let replayed = match @core.evaluate_decision_replay(input_val) {
-      Ok(ev) => ev
-      Err(err) => fail("CLI/core replay failed: \{err}")
-    }
-    assert_eq(replayed.input_digest, after.workspace_replay.input_digest)
-    assert_eq(replayed.policy_digest, after.workspace_replay.policy_digest)
-    assert_eq(replayed.allow, after.workspace_replay.allow)
-    assert_eq(replayed.advisory_only_dry, true)
 
-    // 6. Failed-update rollback: corrupt replacement JAR triggers SHA-256 mismatch
+    let cli_eval = @command.execute(
+      ["decision", "evaluate", "--stdin", "--format", "jsonl"],
+      trial_cli_host(
+        ws.root.to_string(),
+        after.workspace_replay.canonical_input_json,
+      ),
+    )
+    assert_eq(cli_eval.exit, @command.ExitCode::success())
+    let cli_eval_lines = cli_stdout_lines(cli_eval)
+    assert_eq(cli_eval_lines.length(), 1)
+    guard @output.Line::parse(cli_eval_lines[0]).record()
+      is DecisionReplay(cli_rec) else {
+      fail("expected decision.replay from CLI evaluate")
+    }
+    assert_eq(
+      cli_rec.evidence.input_digest,
+      after.workspace_replay.input_digest,
+    )
+    assert_eq(
+      cli_rec.evidence.policy_digest,
+      after.workspace_replay.policy_digest,
+    )
+    assert_eq(cli_rec.evidence.allow, after.workspace_replay.allow)
+    assert_eq(cli_rec.evidence.advisory_only_dry, true)
+    assert_eq(cli_rec.verification, Verified)
+
+    let cli_replay = @command.execute(
+      ["decision", "replay", "--format", "jsonl"],
+      trial_cli_host(ws.root.to_string(), cli_eval_lines[0]),
+    )
+    assert_eq(cli_replay.exit, @command.ExitCode::success())
+    guard @output.Line::parse(cli_stdout_lines(cli_replay)[0]).record()
+      is DecisionReplay(replayed_rec) else {
+      fail("expected decision.replay from CLI replay")
+    }
+    assert_eq(replayed_rec.verification, Verified)
+    assert_eq(
+      replayed_rec.evidence.input_digest,
+      after.workspace_replay.input_digest,
+    )
+
+    // 7. Failed-update rollback: corrupt replacement JAR triggers SHA-256 mismatch
     //    and leaves the previously locked standards installation completely intact.
     @fs.write_file(
       jar_path,

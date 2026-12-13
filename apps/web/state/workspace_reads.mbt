@@ -92,6 +92,12 @@ fn Model::sync_workspace_reads(
       decision: {
         ..self.decision,
         loads: self.decision.loads.filter(pair => valid(pair.0)),
+        selected_items: self.decision.selected_items.filter(pair => {
+          valid(pair.0)
+        }),
+        selected_findings: self.decision.selected_findings.filter(pair => {
+          valid(pair.0)
+        }),
       },
     }
   }

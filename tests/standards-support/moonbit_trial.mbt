@@ -120,6 +120,69 @@ pub fn moonbit_trial_dry_snapshot_json() -> String {
 }
 
 ///|
+/// Snapshot JSON containing only `components.mbt` and pre-existing unchanged
+/// `old_labels.mbt` debt (zero new duplicates), proving unchanged historical
+/// debt scores exactly `100` with `0` debit.
+pub fn moonbit_trial_unchanged_debt_only_snapshot_json() -> String {
+  let snap : Json = {
+    "format": 1,
+    "files": [
+      {
+        "side": "base",
+        "repo": "mission-control",
+        "revision": "base",
+        "id": "urn:mc:res:01jf2m00000000000000000101",
+        "path": "apps/web/ui/components.mbt",
+        "language": "moonbit",
+        "package_name": "moonrockz/mission-control-web/ui",
+        "targets": ["js"],
+        "text": moonbit_trial_components_src,
+      },
+      {
+        "side": "base",
+        "repo": "mission-control",
+        "revision": "base",
+        "id": "urn:mc:res:01jf2m00000000000000000102",
+        "path": "apps/web/legacy/old_labels.mbt",
+        "language": "moonbit",
+        "package_name": "moonrockz/mission-control-web/legacy",
+        "targets": ["js"],
+        "dependencies": {
+          "moonrockz/mission-control-web/ui": "allow:declared in moon.pkg",
+        },
+        "text": moonbit_trial_legacy_debt_src,
+      },
+      {
+        "side": "candidate",
+        "repo": "mission-control",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000101",
+        "path": "apps/web/ui/components.mbt",
+        "language": "moonbit",
+        "package_name": "moonrockz/mission-control-web/ui",
+        "targets": ["js"],
+        "text": moonbit_trial_components_src,
+      },
+      {
+        "side": "candidate",
+        "repo": "mission-control",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000102",
+        "path": "apps/web/legacy/old_labels.mbt",
+        "language": "moonbit",
+        "package_name": "moonrockz/mission-control-web/legacy",
+        "targets": ["js"],
+        "dependencies": {
+          "moonrockz/mission-control-web/ui": "allow:declared in moon.pkg",
+        },
+        "text": moonbit_trial_legacy_debt_src,
+      },
+    ],
+  }
+  snap.stringify()
+}
+
+///|
 /// Reviews fixture for the MoonBit trial: author `alice`, independent
 /// accountable reviewer `bob` (tier 2), and informed observer `carol`.
 pub fn moonbit_trial_reviews_fixture_json() -> String {

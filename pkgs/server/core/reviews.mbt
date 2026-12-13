@@ -1594,10 +1594,11 @@ fn persisted_to_domain_response(
 fn response_matches_assignment(
   rec : PersistedReviewResponse,
   assignment_id : String,
+  allow_unbound~ : Bool = false,
 ) -> Bool {
   match rec.assignment_id {
     Some(aid) => aid == assignment_id
-    None => true
+    None => allow_unbound
   }
 }
 
@@ -1866,11 +1867,20 @@ pub fn build_workspace_reviews_report(
       required_tier: eff_tier,
       extra_conditions: eff_conds,
     }
+    let non_informed_count = resolved_all
+      .iter()
+      .filter(a => a.role != Informed)
+      .count()
+    let allow_unbound = non_informed_count == 1
     let dto_decisions : Array[@app.ReviewDecisionRecord] = []
     let domain_responses : Array[@reviews.ReviewResponse] = []
     for h in req.history {
       if h.request_id == req.id &&
-        response_matches_assignment(h, effective_assignment.rule_id) {
+        response_matches_assignment(
+          h,
+          effective_assignment.rule_id,
+          allow_unbound~,
+        ) {
         dto_decisions.push(
           persisted_to_dto_decision(
             fixture.directory,
@@ -1888,7 +1898,11 @@ pub fn build_workspace_reviews_report(
     }
     for h in persisted_history {
       if h.request_id == req.id &&
-        response_matches_assignment(h, effective_assignment.rule_id) {
+        response_matches_assignment(
+          h,
+          effective_assignment.rule_id,
+          allow_unbound~,
+        ) {
         dto_decisions.push(
           persisted_to_dto_decision(
             fixture.directory,
@@ -2443,6 +2457,26 @@ pub fn evaluate_workspace_review_obligations(
       req.scope,
       now_ms,
     )
+    let non_informed_count = resolved_all
+      .iter()
+      .filter(a => a.role != Informed)
+      .count()
+    let allow_unbound = non_informed_count == 1
+    // Fail closed if any history record for this request cannot construct a
+    // valid domain ReviewResponse (e.g., overlong idempotency key or invalid
+    // actor/revision/policy token), so corrupt blocking records never vanish.
+    for h in req.history {
+      if h.request_id == req.id &&
+        persisted_to_domain_response(fixture.directory, req, h) is None {
+        problem_count += 1
+      }
+    }
+    for h in persisted_history {
+      if h.request_id == req.id &&
+        persisted_to_domain_response(fixture.directory, req, h) is None {
+        problem_count += 1
+      }
+    }
     for assignment in resolved_all {
       if assignment.role == Informed {
         continue
@@ -2469,7 +2503,11 @@ pub fn evaluate_workspace_review_obligations(
       let domain_responses : Array[@reviews.ReviewResponse] = []
       for h in req.history {
         if h.request_id == req.id &&
-          response_matches_assignment(h, effective_assignment.rule_id) {
+          response_matches_assignment(
+            h,
+            effective_assignment.rule_id,
+            allow_unbound~,
+          ) {
           if persisted_to_domain_response(fixture.directory, req, h) is Some(dr) {
             domain_responses.push(dr)
           }
@@ -2477,7 +2515,11 @@ pub fn evaluate_workspace_review_obligations(
       }
       for h in persisted_history {
         if h.request_id == req.id &&
-          response_matches_assignment(h, effective_assignment.rule_id) {
+          response_matches_assignment(
+            h,
+            effective_assignment.rule_id,
+            allow_unbound~,
+          ) {
           if persisted_to_domain_response(fixture.directory, req, h) is Some(dr) {
             domain_responses.push(dr)
           }
@@ -2537,10 +2579,14 @@ pub fn summarize_review_obligations(
       satisfied_count += 1
     } else if ob.blocked {
       blocked_count += 1
-      missing.push("\{ob.request_id} (\{ob.target_label}): \{ob.summary}")
+      missing.push(
+        "\{ob.request_id} (\{ob.role.label()} · \{ob.target_label}): \{ob.summary}",
+      )
     } else {
       pending_count += 1
-      missing.push("\{ob.request_id} (\{ob.target_label}): \{ob.summary}")
+      missing.push(
+        "\{ob.request_id} (\{ob.role.label()} · \{ob.target_label}): \{ob.summary}",
+      )
     }
   }
   let approvals_complete = problem_count == 0 &&

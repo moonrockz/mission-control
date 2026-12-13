@@ -79,13 +79,10 @@ let default_rego_decision_policy : String =
   #|  input.dry.actionable_finding_count > 0
   #|}
   #|
-  #|default dry_score_complete := false
-  #|dry_score_complete if {
-  #|  not input.dry.present
-  #|}
-  #|dry_score_complete if {
+  #|default dry_score_incomplete := false
+  #|dry_score_incomplete if {
   #|  input.dry.present
-  #|  input.dry.score_complete
+  #|  not input.dry.score_complete
   #|}
   #|
   #|default dry_partial_references := false
@@ -450,9 +447,9 @@ pub fn evaluate_decision_replay(
     ["mc", "decisions", "dry_decision_requested"],
     input_val,
   )
-  let dry_score_complete = eval_rego_bool(
+  let dry_score_incomplete = eval_rego_bool(
     compiled,
-    ["mc", "decisions", "dry_score_complete"],
+    ["mc", "decisions", "dry_score_incomplete"],
     input_val,
   )
   let dry_partial_references = eval_rego_bool(
@@ -532,6 +529,13 @@ pub fn evaluate_decision_replay(
     }
   } else if approvals_ok {
     "All \{reviews_summary.satisfied_count}/\{reviews_summary.required_count} required review obligation(s) satisfied."
+  } else if !reviews_summary.missing_approvals.is_empty() {
+    let joined = reviews_summary.missing_approvals.iter().collect().join("; ")
+    if reviews_summary.blocked_count > 0 {
+      "\{reviews_summary.blocked_count} review obligation(s) blocked — \{joined}"
+    } else {
+      "\{reviews_summary.pending_count} of \{reviews_summary.required_count} required review obligation(s) pending — \{joined}"
+    }
   } else if reviews_summary.blocked_count > 0 {
     "\{reviews_summary.blocked_count} review obligation(s) blocked by review response."
   } else {
@@ -588,10 +592,10 @@ pub fn evaluate_decision_replay(
   } else {
     "No actionable DRY findings request a review decision."
   }
-  let dry_complete_detail = if dry_score_complete {
-    "DRY assessment score is complete (or no snapshot configured)."
-  } else {
+  let dry_incomplete_detail = if dry_score_incomplete {
     "DRY assessment is incomplete (\{dry_missing} missing required check(s)); score withheld (advisory only)."
+  } else {
+    "DRY assessment score is complete (or no snapshot configured)."
   }
   let dry_partial_detail = if dry_partial_references {
     "DRY reference coverage is partial; caller counts are incomplete (advisory only)."
@@ -608,11 +612,11 @@ pub fn evaluate_decision_replay(
       detail: dry_req_detail,
     },
     {
-      name: "DRY Score Complete",
-      rego_rule: "data.mc.decisions.dry_score_complete",
-      passed: dry_score_complete,
+      name: "DRY Score Incomplete",
+      rego_rule: "data.mc.decisions.dry_score_incomplete",
+      passed: dry_score_incomplete,
       mandatory: false,
-      detail: dry_complete_detail,
+      detail: dry_incomplete_detail,
     },
     {
       name: "DRY Partial References",
@@ -631,7 +635,7 @@ pub fn evaluate_decision_replay(
   }
   if !allow && blocking_reasons.is_empty() {
     blocking_reasons.push(
-      "Rego policy `data.mc.decisions.allow` evaluated to false.",
+      "Rego policy data.mc.decisions.allow evaluated to false.",
     )
   }
 
@@ -639,8 +643,8 @@ pub fn evaluate_decision_replay(
   if dry_decision_requested {
     advisory_reasons.push(dry_req_detail)
   }
-  if !dry_score_complete {
-    advisory_reasons.push(dry_complete_detail)
+  if dry_score_incomplete {
+    advisory_reasons.push(dry_incomplete_detail)
   }
   if dry_partial_references {
     advisory_reasons.push(dry_partial_detail)
@@ -715,9 +719,9 @@ pub fn verify_decision_replay(
     for i in 0..<recorded.mandatory_checks.length() {
       let a = recorded.mandatory_checks[i]
       let b = recomputed.mandatory_checks[i]
-      if a.rego_rule != b.rego_rule || a.passed != b.passed {
+      if a != b {
         diffs.push(
-          "mandatory check `\{a.rego_rule}` drifted: recorded `\{a.passed}`, recomputed `\{b.passed}`",
+          "mandatory check \{b.rego_rule} drifted: recorded (name=\{a.name}, rule=\{a.rego_rule}, passed=\{a.passed}, mandatory=\{a.mandatory}, detail=\{a.detail}), recomputed (name=\{b.name}, rule=\{b.rego_rule}, passed=\{b.passed}, mandatory=\{b.mandatory}, detail=\{b.detail})",
         )
       }
     }
@@ -730,9 +734,9 @@ pub fn verify_decision_replay(
     for i in 0..<recorded.advisory_checks.length() {
       let a = recorded.advisory_checks[i]
       let b = recomputed.advisory_checks[i]
-      if a.rego_rule != b.rego_rule || a.passed != b.passed {
+      if a != b {
         diffs.push(
-          "advisory check `\{a.rego_rule}` drifted: recorded `\{a.passed}`, recomputed `\{b.passed}`",
+          "advisory check \{b.rego_rule} drifted: recorded (name=\{a.name}, rule=\{a.rego_rule}, passed=\{a.passed}, mandatory=\{a.mandatory}, detail=\{a.detail}), recomputed (name=\{b.name}, rule=\{b.rego_rule}, passed=\{b.passed}, mandatory=\{b.mandatory}, detail=\{b.detail})",
         )
       }
     }
@@ -1421,6 +1425,7 @@ pub fn build_workspace_decision_report(
   let mut ws_tasks_completed = 0
   let mut ws_tasks_total = 0
   let mut ws_has_verify_incomplete = false
+  let mut ws_min_artifacts : Int32? = None
 
   for item_eval in sdlc.evaluations {
     let matched_intent = intent.items
@@ -1466,6 +1471,10 @@ pub fn build_workspace_decision_report(
     ws_errors += gate_facts.error_findings
     ws_rule_problems += gate_facts.rule_problems
     ws_audit += gate_facts.audit_findings
+    ws_min_artifacts = match ws_min_artifacts {
+      Some(cur) if cur <= gate_facts.artifact_count => Some(cur)
+      _ => Some(gate_facts.artifact_count)
+    }
     if gate_facts.stage == "verify" &&
       gate_facts.tasks_total > 0 &&
       gate_facts.tasks_completed < gate_facts.tasks_total {
@@ -1513,14 +1522,12 @@ pub fn build_workspace_decision_report(
     min_scorecard: sdlc.workflow.min_scorecard,
     stage: if ws_has_verify_incomplete {
       "verify"
-    } else {
+    } else if sdlc.evaluations.is_empty() {
       "workspace"
-    },
-    artifact_count: if ws_has_verify_incomplete {
-      2
     } else {
-      0
+      "item"
     },
+    artifact_count: ws_min_artifacts.unwrap_or(0),
     tasks_completed: ws_tasks_completed,
     tasks_total: ws_tasks_total,
     audit_findings: ws_audit,
@@ -1573,7 +1580,8 @@ pub fn load_workspace_dry_snapshot(
     match dry_config.snapshot {
       None => Done((dry_config, None, ReadOnlyArray::from_array(problems)))
       Some(rel_path) => {
-        let tree_path = match parse_fixture_tree_path(rel_path) {
+        let tree_path = match
+          parse_relative_workspace_tree_path(rel_path, "DRY snapshot path") {
           Ok(p) => p
           Err(reason) => {
             problems.push(

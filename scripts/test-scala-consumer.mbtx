@@ -18,9 +18,14 @@ import {
 /// 1. Locked standards install from a Maven JAR (`rules.jar`) without executing scripts
 /// 2. Offline repeat install and lock verification after removing the origin JAR
 /// 3. Shared + local Data Dictionary lookup (`mission-control dictionary show --root`)
-/// 4. DRY assessment across Scala 3 copy, clean, intentional parity, and incomplete cases
-/// 5. Live server + CLI Rego decision evaluation and replay (high DRY score held on
-///    missing independent approval, passing once approved, drift detected with exit 1)
+/// 4. DRY assessment across Scala 3 copy (90/100, 80/92), clean (100/100), intentional
+///    parity (100/100, debit 0), and incomplete (null change_score) cases, asserted
+///    structurally on parsed JSON records
+/// 5. Live server + CLI Rego decision evaluation and replay:
+///    - 100/100 clean DRY score still HELD before independent Accountable approval
+///    - Tampered verdict exits 1 (`VerdictDrift`)
+///    - Copy snapshot ALLOWS once approved with advisory `dry_decision_requested`
+///    - Intentional parity snapshot ALLOWS once approved with ZERO reuse advisory
 /// 6. Failed-update rollback on a tampered JAR leaving the prior locked state intact
 ///
 /// Usage: `mise run test:scala-consumer` (also run by `mise run test:extension-kits`).
@@ -46,6 +51,84 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
   )
 }
 // End of the exit codes.
+
+///|
+/// The system whose rules remove a file. Each script that removes a folder
+/// that a tool wrote keeps this copy, and `scripts/test-scripts.mbtx` checks
+/// that the copies are equal.
+enum TreeHost {
+  /// The system does not delete a file that has the read-only flag. Git
+  /// writes its object files with this flag.
+  WindowsHost
+  /// The system does not delete a file from a folder that the owner cannot
+  /// change.
+  PosixHost
+}
+
+///|
+/// The system of this machine.
+fn TreeHost::of_machine() -> TreeHost {
+  if @async.platform is Windows {
+    WindowsHost
+  } else {
+    PosixHost
+  }
+}
+
+///|
+/// The program of the system, with its arguments, that lets the owner delete
+/// each file and folder in the tree of `path`.
+fn TreeHost::unlock_call(
+  self : TreeHost,
+  path : String,
+) -> (String, Array[String]) {
+  match self {
+    WindowsHost => ("attrib", ["-R", "-H", "-S", "\{path}\\*", "/S", "/D"])
+    PosixHost => ("chmod", ["-R", "u+rwX", path])
+  }
+}
+
+///|
+/// Removes a folder and all that it has. A folder that is not there is not an
+/// error. Use this function, and not `@fs.rmdir(recursive=true)`, for a folder
+/// that a tool wrote, such as a Git repository. When the removal fails, the
+/// function runs the unlock call of the system, and removes the folder again.
+///
+/// The unlock call of Windows goes into a link, and can change files out of
+/// the tree. So the call does not run for a tree that has a link, and the
+/// function then gives the error of the first removal.
+async fn remove_tree(path : String) -> Unit {
+  guard @fs.exists(path) else { return }
+  @fs.rmdir(path, recursive=true) catch {
+    error => {
+      guard !has_link(path) else { raise error }
+      let (program, args) = TreeHost::of_machine().unlock_call(path)
+      // The program can fail. The second removal gives the error.
+      let _ = @process.collect_output(program, args, no_console_window=true) catch {
+        _ => (0, "", "")
+      }
+      @fs.rmdir(path, recursive=true, allow_missing=true)
+    }
+  }
+}
+
+///|
+/// True when `path` is a link, or the tree of `path` has one.
+async fn has_link(path : String) -> Bool {
+  match @fs.kind(path, follow_symlink=false) {
+    SymLink => true
+    Directory => {
+      for name in @fs.readdir(path) {
+        if has_link("\{path}/\{name}") {
+          return true
+        }
+      }
+      false
+    }
+    _ => false
+  }
+}
+// End of the removal of a folder tree.
 
 ///|
 let usage : String = "Usage: mise run test:scala-consumer"
@@ -400,6 +483,63 @@ fn mutate_allow_false_to_true(jsonl : String) -> String {
 }
 
 ///|
+fn json_obj_field(json : Json, key : String) -> Json raise {
+  guard json is Object(obj) else { fail("expected JSON object for `\{key}`") }
+  match obj.get(key) {
+    Some(v) => v
+    None => fail("missing JSON field `\{key}`")
+  }
+}
+
+///|
+fn json_int_field(json : Json, key : String) -> Int raise {
+  match json_obj_field(json, key) {
+    Number(n, ..) => n.to_int()
+    other => fail("expected number for `\{key}`, got \{other.stringify()}")
+  }
+}
+
+///|
+fn json_bool_field(json : Json, key : String) -> Bool raise {
+  match json_obj_field(json, key) {
+    True => true
+    False => false
+    other => fail("expected bool for `\{key}`, got \{other.stringify()}")
+  }
+}
+
+///|
+fn json_string_field(json : Json, key : String) -> String raise {
+  match json_obj_field(json, key) {
+    String(s) => s
+    other => fail("expected string for `\{key}`, got \{other.stringify()}")
+  }
+}
+
+///|
+fn json_array_field(json : Json, key : String) -> Array[Json] raise {
+  match json_obj_field(json, key) {
+    Array(arr) => arr
+    other => fail("expected array for `\{key}`, got \{other.stringify()}")
+  }
+}
+
+///|
+fn parse_dry_assessment(jsonl_raw : String) -> Json raise {
+  let line = first_jsonl_line(jsonl_raw)
+  let root = @json.parse(line)
+  let report = json_obj_field(root, "dry.report")
+  json_obj_field(report, "assessment")
+}
+
+///|
+fn parse_decision_replay_obj(jsonl_raw : String) -> Json raise {
+  let line = first_jsonl_line(jsonl_raw)
+  let root = @json.parse(line)
+  json_obj_field(root, "decision.replay")
+}
+
+///|
 async fn build_native_binary(
   package_dir : String,
   built : String,
@@ -482,9 +622,7 @@ async fn expect_ok(
 ) -> String {
   let (code, out, err) = run_cmd(program, args, cwd?, env~, stdin_text?)
   if code != 0 {
-    fail(
-      "\{label} failed (exit \{code}):\nstdout:\n\{out}\nstderr:\n\{err}",
-    )
+    fail("\{label} failed (exit \{code}):\nstdout:\n\{out}\nstderr:\n\{err}")
   }
   out
 }
@@ -519,8 +657,11 @@ async fn run_trial() -> Unit {
   let jar_bytes = @fs.read_file(jar_fixture_path).binary()
 
   let base = @fs.tmpdir(prefix="mc-scala-consumer-")
+  let mut cleaned = false
   defer (@async.protect_from_cancel(async fn() {
-    @fs.rmdir(base, recursive=true) catch { _ => () }
+    if !cleaned {
+      remove_tree(base) catch { _ => () }
+    }
   }) catch {
     _ => ()
   })
@@ -569,7 +710,7 @@ async fn run_trial() -> Unit {
 
   // 3. Offline repeat install + check after deleting origin completely.
   println("🧪 Verifying offline repeat install and lock check...")
-  @fs.rmdir(origin, recursive=true)
+  remove_tree(origin)
   ignore(
     expect_ok(
       "standards offline repeat install",
@@ -611,54 +752,78 @@ async fn run_trial() -> Unit {
     fail("dictionary show missing Reviewer:\n\{dict_out}")
   }
 
-  // 5. Scala 3 DRY assessment across copy, clean, intentional parity, and incomplete cases.
+  // 5. Scala 3 DRY assessment across copy, clean, intentional parity, and incomplete cases
+  //    verified structurally via parsed JSON records.
   println("🧪 Running DRY assessment across Scala 3 copy, clean, parity, and incomplete cases...")
-  let dry_copy = expect_ok(
-    "dry copy",
-    cli,
-    ["dry", "--format", "jsonl"],
-    env=mc_env,
-    stdin_text=scala_copy_snapshot_json(),
+  let copy_assess = parse_dry_assessment(
+    expect_ok(
+      "dry copy",
+      cli,
+      ["dry", "--format", "jsonl"],
+      env=mc_env,
+      stdin_text=scala_copy_snapshot_json(),
+    ),
   )
-  if !dry_copy.contains("formatCheckoutTotal") ||
-    !dry_copy.contains("formatInvoiceTotal") {
-    fail("Scala 3 copy case missed duplicate:\n\{dry_copy}")
+  if json_int_field(copy_assess, "change_score") != 90 {
+    fail("expected Scala copy change_score 90, got \{copy_assess.stringify()}")
   }
-  let dry_clean = expect_ok(
-    "dry clean",
-    cli,
-    ["dry", "--format", "jsonl"],
-    env=mc_env,
-    stdin_text=scala_clean_snapshot_json(),
-  )
-  if !dry_clean.contains("\"score\":100") && !dry_clean.contains("100") {
-    fail("Scala 3 clean case did not report clean 100:\n\{dry_clean}")
-  }
-  let dry_parity = expect_ok(
-    "dry parity",
-    cli,
-    ["dry", "--format", "jsonl"],
-    env=mc_env,
-    stdin_text=scala_parity_snapshot_json(),
-  )
-  if !dry_parity.contains("preserve intentional parity") {
-    fail("Scala 3 parity case did not preserve intentional parity:\n\{dry_parity}")
-  }
-  let dry_incomplete = expect_ok(
-    "dry incomplete",
-    cli,
-    ["dry", "--format", "jsonl"],
-    env=mc_env,
-    stdin_text=scala_incomplete_snapshot_json(),
-  )
-  if !dry_incomplete.contains("incomplete") &&
-    !dry_incomplete.contains("Incomplete") &&
-    !dry_incomplete.contains("reference") {
-    fail("Scala 3 incomplete case did not mark missing evidence:\n\{dry_incomplete}")
+  let copy_findings = json_array_field(copy_assess, "findings")
+  if copy_findings.length() != 1 ||
+    json_int_field(copy_findings[0], "match_confidence") != 80 ||
+    json_int_field(copy_findings[0], "reuse_confidence") != 92 ||
+    json_int_field(copy_findings[0], "debit") != 10 {
+    fail("unexpected Scala copy finding: \{copy_assess.stringify()}")
   }
 
-  // 6. Live server + CLI Rego decision evaluation and replay (hold -> approve -> verify -> drift).
-  println("🧪 Running live Rego decision evaluate & replay (hold, approve, drift)...")
+  let clean_assess = parse_dry_assessment(
+    expect_ok(
+      "dry clean",
+      cli,
+      ["dry", "--format", "jsonl"],
+      env=mc_env,
+      stdin_text=scala_clean_snapshot_json(),
+    ),
+  )
+  if json_int_field(clean_assess, "change_score") != 100 ||
+    !json_array_field(clean_assess, "findings").is_empty() {
+    fail("expected Scala clean score 100 and 0 findings: \{clean_assess.stringify()}")
+  }
+
+  let parity_assess = parse_dry_assessment(
+    expect_ok(
+      "dry parity",
+      cli,
+      ["dry", "--format", "jsonl"],
+      env=mc_env,
+      stdin_text=scala_parity_snapshot_json(),
+    ),
+  )
+  let parity_findings = json_array_field(parity_assess, "findings")
+  if json_int_field(parity_assess, "change_score") != 100 ||
+    parity_findings.length() != 1 ||
+    json_int_field(parity_findings[0], "debit") != 0 ||
+    json_string_field(parity_findings[0], "action") !=
+    "preserve intentional parity" {
+    fail("unexpected Scala parity assessment: \{parity_assess.stringify()}")
+  }
+
+  let incomplete_assess = parse_dry_assessment(
+    expect_ok(
+      "dry incomplete",
+      cli,
+      ["dry", "--format", "jsonl"],
+      env=mc_env,
+      stdin_text=scala_incomplete_snapshot_json(),
+    ),
+  )
+  if !(json_obj_field(incomplete_assess, "change_score") is Null) ||
+    json_array_field(incomplete_assess, "missing").is_empty() {
+    fail("expected Scala incomplete null change_score and non-empty missing: \{incomplete_assess.stringify()}")
+  }
+
+  // 6. Live server + CLI Rego decision evaluation and replay:
+  //    (a) 100/100 CLEAN DRY score is STILL HELD before independent Accountable approval!
+  println("🧪 Running live Rego decision evaluate & replay (100/100 hold, approve, copy, parity, drift)...")
   write_text_file(
     "\{consumer}/openspec/changes/scala-billing-reuse/proposal.md",
     "# Reuse SharedBilling formatter\n\n## Why\n\nAvoid duplicating invoice formatting in Checkout.\n\n## What Changes\n\n- Call `SharedBilling.formatInvoiceTotal` from checkout.\n",
@@ -669,7 +834,7 @@ async fn run_trial() -> Unit {
   )
   write_text_file(
     "\{consumer}/fixtures/dry-snapshot.json",
-    scala_copy_snapshot_json(),
+    scala_clean_snapshot_json(),
   )
   write_text_file(
     "\{consumer}/fixtures/reviews.json",
@@ -693,50 +858,50 @@ async fn run_trial() -> Unit {
   }) catch {
     _ => ()
   })
-  ignore(
-    expect_ok(
-      "project add",
-      cli,
-      ["project", "add", consumer],
-      env=mc_env,
-    ),
-  )
+  ignore(expect_ok("project add", cli, ["project", "add", consumer], env=mc_env))
 
-  let eval_before = expect_ok(
-    "decision evaluate (before approval)",
+  let eval_clean_hold = expect_ok(
+    "decision evaluate (100/100 clean held on missing approval)",
     cli,
-    [
-      "decision",
-      "evaluate",
-      "--workspace",
-      "acme-scala",
-      "--format",
-      "jsonl",
-    ],
+    ["decision", "evaluate", "--workspace", "acme-scala", "--format", "jsonl"],
     env=mc_env,
   )
-  let before_line = first_jsonl_line(eval_before)
-  if !before_line.contains("\"allow\":false") {
-    fail("expected HOLD before independent approval, got:\n\{before_line}")
+  let clean_hold_line = first_jsonl_line(eval_clean_hold)
+  let clean_hold_obj = parse_decision_replay_obj(clean_hold_line)
+  let clean_hold_input = @json.parse(
+    json_string_field(clean_hold_obj, "canonical_input_json"),
+  )
+  let clean_hold_dry = json_obj_field(clean_hold_input, "dry")
+  if json_int_field(clean_hold_dry, "change_score") != 100 {
+    fail("expected 100/100 DRY change_score on clean hold: \{clean_hold_line}")
   }
-  if !before_line.contains("\"advisory_only_dry\":true") {
-    fail("expected advisory_only_dry=true, got:\n\{before_line}")
+  if json_bool_field(clean_hold_obj, "allow") {
+    fail("100/100 DRY score must STILL HOLD before Accountable approval: \{clean_hold_line}")
+  }
+  if !json_bool_field(clean_hold_obj, "advisory_only_dry") {
+    fail("expected advisory_only_dry=true: \{clean_hold_line}")
+  }
+  let clean_blocking = json_array_field(clean_hold_obj, "blocking_reasons")
+  if !clean_blocking.iter().any(r => r.stringify().contains("Accountable")) {
+    fail("blocking reasons must name Accountable role: \{clean_hold_line}")
   }
 
   // Authentic replay exits 0 (Verified).
-  let replay_ok = expect_ok(
-    "decision replay (verified hold)",
-    cli,
-    ["decision", "replay", "--format", "jsonl"],
-    env=mc_env,
-    stdin_text=before_line,
+  let replay_ok = parse_decision_replay_obj(
+    expect_ok(
+      "decision replay (verified 100/100 hold)",
+      cli,
+      ["decision", "replay", "--format", "jsonl"],
+      env=mc_env,
+      stdin_text=clean_hold_line,
+    ),
   )
-  if !replay_ok.contains("\"Verified\"") {
-    fail("expected Verified replay, got:\n\{replay_ok}")
+  if json_string_field(replay_ok, "verification") != "Verified" {
+    fail("expected Verified replay: \{replay_ok.stringify()}")
   }
 
   // Tampered verdict replay exits 1 (VerdictDrift).
-  let tampered = mutate_allow_false_to_true(before_line)
+  let tampered = mutate_allow_false_to_true(clean_hold_line)
   let (drift_code, drift_out, drift_err) = run_cmd(
     cli,
     ["decision", "replay", "--format", "jsonl"],
@@ -750,38 +915,92 @@ async fn run_trial() -> Unit {
     )
   }
 
-  // Record independent approval and re-evaluate -> now allows and verifies cleanly.
+  // (b) Approve independently + switch to copy snapshot -> ALLOWS with advisory dry_decision_requested.
   write_text_file(
     "\{consumer}/fixtures/reviews.json",
     scala_reviews_fixture_json(approved=true),
   )
-  let eval_after = expect_ok(
-    "decision evaluate (after approval)",
+  write_text_file(
+    "\{consumer}/fixtures/dry-snapshot.json",
+    scala_copy_snapshot_json(),
+  )
+  let eval_copy_allow = expect_ok(
+    "decision evaluate (copy approved)",
     cli,
-    [
-      "decision",
-      "evaluate",
-      "--workspace",
-      "acme-scala",
-      "--format",
-      "jsonl",
-    ],
+    ["decision", "evaluate", "--workspace", "acme-scala", "--format", "jsonl"],
     env=mc_env,
   )
-  let after_line = first_jsonl_line(eval_after)
-  if !after_line.contains("\"allow\":true") ||
-    !after_line.contains("\"approvals_complete\":true") {
-    fail("expected ALLOW after independent approval, got:\n\{after_line}")
+  let copy_allow_line = first_jsonl_line(eval_copy_allow)
+  let copy_allow_obj = parse_decision_replay_obj(copy_allow_line)
+  if !json_bool_field(copy_allow_obj, "allow") {
+    fail("expected ALLOW for approved copy (DRY is advisory): \{copy_allow_line}")
   }
-  let replay_after = expect_ok(
-    "decision replay (verified allow)",
-    cli,
-    ["decision", "replay", "--format", "jsonl"],
-    env=mc_env,
-    stdin_text=after_line,
+  let copy_adv = json_array_field(copy_allow_obj, "advisory_checks")
+  if !copy_adv
+    .iter()
+    .any(c => {
+      json_string_field(c, "rego_rule") ==
+      "data.mc.decisions.dry_decision_requested" &&
+      json_bool_field(c, "passed")
+    }) {
+    fail("expected advisory dry_decision_requested on copy: \{copy_allow_line}")
+  }
+  let replay_copy = parse_decision_replay_obj(
+    expect_ok(
+      "decision replay (verified copy allow)",
+      cli,
+      ["decision", "replay", "--format", "jsonl"],
+      env=mc_env,
+      stdin_text=copy_allow_line,
+    ),
   )
-  if !replay_after.contains("\"Verified\"") {
-    fail("expected Verified replay after approval, got:\n\{replay_after}")
+  if json_string_field(replay_copy, "verification") != "Verified" {
+    fail("expected Verified replay for copy: \{replay_copy.stringify()}")
+  }
+
+  // (c) Switch to intentional parity snapshot -> ALLOWS with 100/100 and ZERO reuse advisory.
+  write_text_file(
+    "\{consumer}/fixtures/dry-snapshot.json",
+    scala_parity_snapshot_json(),
+  )
+  let eval_parity_allow = expect_ok(
+    "decision evaluate (parity approved)",
+    cli,
+    ["decision", "evaluate", "--workspace", "acme-scala", "--format", "jsonl"],
+    env=mc_env,
+  )
+  let parity_allow_line = first_jsonl_line(eval_parity_allow)
+  let parity_allow_obj = parse_decision_replay_obj(parity_allow_line)
+  let parity_input = @json.parse(
+    json_string_field(parity_allow_obj, "canonical_input_json"),
+  )
+  let parity_dry = json_obj_field(parity_input, "dry")
+  if !json_bool_field(parity_allow_obj, "allow") ||
+    json_int_field(parity_dry, "change_score") != 100 ||
+    json_int_field(parity_dry, "actionable_finding_count") != 0 {
+    fail("expected ALLOW with 100/100 and 0 actionable findings for parity: \{parity_allow_line}")
+  }
+  let parity_adv = json_array_field(parity_allow_obj, "advisory_checks")
+  if parity_adv
+    .iter()
+    .any(c => {
+      json_string_field(c, "rego_rule") ==
+      "data.mc.decisions.dry_decision_requested" &&
+      json_bool_field(c, "passed")
+    }) {
+    fail("intentional parity must NOT trigger dry_decision_requested advisory: \{parity_allow_line}")
+  }
+  let replay_parity = parse_decision_replay_obj(
+    expect_ok(
+      "decision replay (verified parity allow)",
+      cli,
+      ["decision", "replay", "--format", "jsonl"],
+      env=mc_env,
+      stdin_text=parity_allow_line,
+    ),
+  )
+  if json_string_field(replay_parity, "verification") != "Verified" {
+    fail("expected Verified replay for parity: \{replay_parity.stringify()}")
   }
 
   // 7. Failed-update rollback on a tampered JAR.
@@ -815,6 +1034,11 @@ async fn run_trial() -> Unit {
       ["standards", "check", consumer],
     ),
   )
+
+  // Stop isolated server and verify clean link-safe removal of the temporary workspace.
+  ignore(run_cmd(cli, ["stop"], env=mc_env))
+  remove_tree(base)
+  cleaned = true
 
   println("✅ Clean Scala 3 consumer end-to-end trial passed (install -> offline -> dictionary -> DRY -> Rego replay -> rollback)")
 }
@@ -863,4 +1087,32 @@ test "mutate_allow_false_to_true flips verdict field for drift verification" {
     mutate_allow_false_to_true(sample),
     "{\"decision.replay\":{\"allow\":true}}",
   )
+}
+
+///|
+async test "remove_tree deletes read-only files and never traverses an external symlink" {
+  let base = @fs.tmpdir(prefix="mc-scala-rm-")
+  defer (@async.protect_from_cancel(async fn() {
+    remove_tree(base) catch { _ => () }
+  }) catch {
+    _ => ()
+  })
+  let ro_dir = "\{base}/ro"
+  @fs.mkdir(ro_dir, recursive=true, allow_exist=true)
+  let ro_file = "\{ro_dir}/locked.txt"
+  @fs.write_file(ro_file, "locked", permission=0o444, create_mode=CreateOrTruncate)
+  remove_tree(ro_dir)
+  assert_false(@fs.exists(ro_dir))
+
+  let ext = "\{base}/external"
+  let sentinel = "\{ext}/sentinel.txt"
+  @fs.mkdir(ext, recursive=true, allow_exist=true)
+  @fs.write_file(sentinel, "keep", create_mode=CreateOrTruncate)
+  let linked = "\{base}/linked"
+  @fs.mkdir(linked, recursive=true, allow_exist=true)
+  @fs.symlink("\{linked}/out", target=ext)
+  assert_true(has_link(linked))
+  remove_tree(linked)
+  assert_false(@fs.exists(linked))
+  assert_eq(@fs.read_file(sentinel).text(), "keep")
 }

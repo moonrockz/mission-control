@@ -646,4 +646,383 @@ test "build_workspace_decision_report scopes review requests per intent item and
   assert_true(report.items[1].replay.allow)
   assert_eq(report.items[1].replay.reviews_summary.required_count, 0)
   assert_false(report.workspace_replay.allow)
+  // Blocking reasons explicitly include the missing Accountable RACI role.
+  assert_true(
+    report.items[0].replay.blocking_reasons
+    .iter()
+    .any(r => r.contains("Accountable") && r.contains("rev-1")),
+  )
+}
+
+///|
+test "unbound assignment-less approval cannot satisfy two mandatory RACI roles" {
+  let multi_role_json =
+    #|{
+    #|  "workflow_owner": "lead",
+    #|  "directory": {
+    #|    "actors": [
+    #|      { "id": "alice", "display_name": "Alice Author", "kind": "human", "active": true },
+    #|      { "id": "bob", "display_name": "Bob Reviewer", "kind": "human", "active": true },
+    #|      { "id": "dana", "display_name": "Dana Accountable", "kind": "human", "active": true },
+    #|      { "id": "lead", "display_name": "Lead Owner", "kind": "human", "active": true }
+    #|    ],
+    #|    "roles": [
+    #|      { "role": "code-reviewer", "actor": "bob" },
+    #|      { "role": "component-architect", "actor": "dana" }
+    #|    ]
+    #|  },
+    #|  "rules": [
+    #|    {
+    #|      "id": "rule-resp",
+    #|      "policy_version": "v1",
+    #|      "role": "responsible",
+    #|      "target": { "kind": "role", "id": "code-reviewer" },
+    #|      "participation": "any_member",
+    #|      "required_tier": 2
+    #|    },
+    #|    {
+    #|      "id": "rule-acct",
+    #|      "policy_version": "v1",
+    #|      "role": "accountable",
+    #|      "target": { "kind": "role", "id": "component-architect" },
+    #|      "participation": "any_member",
+    #|      "required_tier": 2
+    #|    }
+    #|  ],
+    #|  "requests": [
+    #|    {
+    #|      "id": "rev-dual",
+    #|      "artifact_id": "change-dual",
+    #|      "artifact_title": "Dual role change",
+    #|      "artifact_kind": "Proposal",
+    #|      "artifact_path": "openspec/changes/change-dual/proposal.md",
+    #|      "revision": "rev-001",
+    #|      "author": "alice",
+    #|      "authored_revision": "rev-001",
+    #|      "required_tier": 2,
+    #|      "activity": "review",
+    #|      "history": []
+    #|    }
+    #|  ]
+    #|}
+  let fixture = match @core.parse_reviews_fixture(multi_role_json) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let unbound_approval : @core.PersistedReviewResponse = {
+    schema_version: 1,
+    request_id: "rev-dual",
+    assignment_id: None,
+    artifact_revision: "rev-001",
+    policy_version: "v1",
+    idempotency_key: "unbound-resp-1",
+    actual_actor: "bob",
+    actor_authority_kind: Configured,
+    represented_principal: "bob",
+    delegation_id: None,
+    selection_reason: "Matched role code-reviewer",
+    authority_basis: "Organizational role code-reviewer",
+    response_kind: Approve,
+    independence_verdict: Verified,
+    independence_summary: "bob != alice",
+    agent_evidence: None,
+    note: "Approved",
+    recorded_at_ms: 1000L,
+    evaluated_tier: 2,
+    verified_conditions: [],
+    held_roles: ["code-reviewer"],
+  }
+  let reviews = @core.evaluate_workspace_review_gates(
+    decision_test_inputs(Some(fixture), None, None),
+    [unbound_approval],
+    [],
+    1000L,
+  )
+  assert_false(reviews.approvals_complete)
+  assert_eq(reviews.pending_count, 2)
+  assert_true(
+    reviews.missing_approvals
+    .iter()
+    .any(m => m.contains("Accountable") && m.contains("rev-dual")),
+  )
+  let ev = match
+    @core.evaluate_decision_replay(
+      @core.rego_decision_input_of(
+        decision_test_gate_facts(),
+        reviews,
+        @core.DryDecisionFacts::absent(),
+      ),
+    ) {
+    Ok(e) => e
+    Err(err) => fail(err)
+  }
+  assert_false(ev.allow)
+}
+
+///|
+test "corrupt persisted response with overlong idempotency key fails closed after prior valid approval" {
+  let fixture = match
+    @core.parse_reviews_fixture(decision_test_reviews_fixture_json()) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let valid_approval : @core.PersistedReviewResponse = {
+    schema_version: 1,
+    request_id: "rev-1",
+    assignment_id: Some("rule-arch"),
+    artifact_revision: "rev-001",
+    policy_version: "v1",
+    idempotency_key: "valid-approval-1",
+    actual_actor: "bob",
+    actor_authority_kind: Configured,
+    represented_principal: "bob",
+    delegation_id: None,
+    selection_reason: "Matched role component-architect",
+    authority_basis: "Organizational role component-architect",
+    response_kind: Approve,
+    independence_verdict: Verified,
+    independence_summary: "bob != alice",
+    agent_evidence: None,
+    note: "Approved",
+    recorded_at_ms: 1000L,
+    evaluated_tier: 2,
+    verified_conditions: [],
+    held_roles: ["component-architect"],
+  }
+  let overlong_key = String::make(257, 'k')
+  let invalid_blocking : @core.PersistedReviewResponse = {
+    ..valid_approval,
+    idempotency_key: overlong_key,
+    response_kind: RequestChanges,
+    note: "Found blocker",
+    recorded_at_ms: 2000L,
+  }
+  let reviews = @core.evaluate_workspace_review_gates(
+    decision_test_inputs(Some(fixture), None, None),
+    [valid_approval, invalid_blocking],
+    [],
+    2000L,
+  )
+  assert_true(reviews.problem_count > 0)
+  assert_false(reviews.approvals_complete)
+  let ev = match
+    @core.evaluate_decision_replay(
+      @core.rego_decision_input_of(
+        decision_test_gate_facts(),
+        reviews,
+        @core.DryDecisionFacts::absent(),
+      ),
+    ) {
+    Ok(e) => e
+    Err(err) => fail(err)
+  }
+  assert_false(ev.allow)
+}
+
+///|
+test "verify_decision_replay detects mutations to check name, mandatory flag, and detail" {
+  let clean_reviews : @app.DecisionReviewsSummaryDto = {
+    configured: false,
+    problem_count: 0,
+    required_count: 0,
+    satisfied_count: 0,
+    pending_count: 0,
+    blocked_count: 0,
+    approvals_complete: true,
+    effective_tier: 0,
+    missing_approvals: [],
+  }
+  let ev = match
+    @core.evaluate_decision_replay(
+      @core.rego_decision_input_of(
+        decision_test_gate_facts(),
+        clean_reviews,
+        @core.DryDecisionFacts::absent(),
+      ),
+    ) {
+    Ok(e) => e
+    Err(err) => fail(err)
+  }
+  let orig = ev.mandatory_checks[0]
+  let mutated_name = ev.mandatory_checks.iter().collect()
+  mutated_name[0] = { ..orig, name: "Tampered Check Name", }
+  assert_true(
+    @core.verify_decision_replay({
+      ..ev,
+      mandatory_checks: ReadOnlyArray::from_array(mutated_name),
+    })
+    is VerdictDrift(..),
+  )
+
+  let mutated_mandatory = ev.mandatory_checks.iter().collect()
+  mutated_mandatory[0] = { ..orig, mandatory: false, }
+  assert_true(
+    @core.verify_decision_replay({
+      ..ev,
+      mandatory_checks: ReadOnlyArray::from_array(mutated_mandatory),
+    })
+    is VerdictDrift(..),
+  )
+
+  let mutated_detail = ev.mandatory_checks.iter().collect()
+  mutated_detail[0] = { ..orig, detail: "Tampered detail text.", }
+  assert_true(
+    @core.verify_decision_replay({
+      ..ev,
+      mandatory_checks: ReadOnlyArray::from_array(mutated_detail),
+    })
+    is VerdictDrift(..),
+  )
+}
+
+///|
+test "workspace_replay holds when any live item fails Reading Packet Artifacts (single-document item)" {
+  let ws_id = try! @app.WorkspaceId("urn:mc:ws:w-single-doc")
+  let eff_wf = @app.WireEffectiveWorkflow::WireEffectiveWorkflow(
+    name=try! @app.WireWorkflowName("standard"),
+    title="Standard",
+    score_floor={
+      value: try! @app.WireScoreFloor(85),
+      overridable: true,
+      steps: [],
+    },
+    stages=[],
+    transitions=[],
+    gates=[],
+    problems=[],
+  )
+  let pass_eval : @app.WireItemEvaluation = {
+    item_id: "urn:mc:intent:pass",
+    slug: "change-pass",
+    stage: "propose",
+    outcome: Scored(score=try! @numerics.Decimal("100"), grade=A),
+    lowest_member_score: Some(try! @numerics.Decimal("100")),
+    member_count: 2,
+    error_findings: 0,
+    rule_problems: 0,
+    rubric_digest: "fnv1a64:1",
+    next_stage: Some("implement"),
+    gates_passed: true,
+    gates: [],
+    documents: [],
+    contract: StageNotInWorkflow,
+    gate_facts: Some(decision_test_gate_facts(artifact_count=2)),
+  }
+  let fail_eval : @app.WireItemEvaluation = {
+    ..pass_eval,
+    item_id: "urn:mc:intent:single",
+    slug: "change-single",
+    member_count: 1,
+    gates_passed: false,
+    gate_facts: Some(decision_test_gate_facts(artifact_count=1)),
+  }
+  let sdlc : @app.WorkspaceSdlc = {
+    workspace: ws_id,
+    rollup_outcome: Scored(score=try! @numerics.Decimal("100"), grade=A),
+    workflow: {
+      preset: "standard",
+      min_scorecard: 85,
+      require_security_gate: false,
+      source_origin: ".mission-control/workflow.toml",
+    },
+    effective_workflow: eff_wf,
+    evaluations: [pass_eval, fail_eval],
+    policy_notes: [],
+  }
+  let intent : @app.WorkspaceIntent = {
+    workspace: ws_id,
+    items: [],
+    specs: [],
+    diagnostics: [],
+  }
+  let report = @core.build_workspace_decision_report(
+    ws_id,
+    sdlc,
+    intent,
+    decision_test_inputs(None, None, None, configured=false),
+    [],
+    [],
+    false,
+    None,
+    [],
+    1000L,
+  )
+  assert_true(report.items[0].replay.allow)
+  assert_false(report.items[1].replay.allow)
+  assert_false(report.workspace_replay.allow)
+  assert_true(
+    report.workspace_replay.mandatory_checks
+    .iter()
+    .any(c => c.rego_rule == "data.mc.decisions.artifacts_ok" && !c.passed),
+  )
+}
+
+///|
+test "dry_score_incomplete uses consistent advisory notice semantics (true when incomplete, false when complete)" {
+  let clean_reviews : @app.DecisionReviewsSummaryDto = {
+    configured: false,
+    problem_count: 0,
+    required_count: 0,
+    satisfied_count: 0,
+    pending_count: 0,
+    blocked_count: 0,
+    approvals_complete: true,
+    effective_tier: 0,
+    missing_approvals: [],
+  }
+  let complete_dry : @core.DryDecisionFacts = {
+    present: true,
+    advisory_only: true,
+    change_score: Some(100),
+    score_complete: true,
+    coverage: "full",
+    finding_count: 0,
+    actionable_finding_count: 0,
+    max_match_confidence: 0,
+    max_reuse_confidence: 0,
+    missing_count: 0,
+  }
+  let ev_complete = match
+    @core.evaluate_decision_replay(
+      @core.rego_decision_input_of(
+        decision_test_gate_facts(),
+        clean_reviews,
+        complete_dry,
+      ),
+    ) {
+    Ok(e) => e
+    Err(err) => fail(err)
+  }
+  assert_true(
+    ev_complete.advisory_checks
+    .iter()
+    .any(c => {
+      c.rego_rule == "data.mc.decisions.dry_score_incomplete" && !c.passed
+    }),
+  )
+  let incomplete_dry : @core.DryDecisionFacts = {
+    ..complete_dry,
+    change_score: None,
+    score_complete: false,
+    missing_count: 1,
+  }
+  let ev_incomplete = match
+    @core.evaluate_decision_replay(
+      @core.rego_decision_input_of(
+        decision_test_gate_facts(),
+        clean_reviews,
+        incomplete_dry,
+      ),
+    ) {
+    Ok(e) => e
+    Err(err) => fail(err)
+  }
+  assert_true(ev_incomplete.allow)
+  assert_true(
+    ev_incomplete.advisory_checks
+    .iter()
+    .any(c => {
+      c.rego_rule == "data.mc.decisions.dry_score_incomplete" && c.passed
+    }),
+  )
 }

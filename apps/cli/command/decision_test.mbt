@@ -230,4 +230,43 @@ async test "decision replay detects VerdictDrift, InputDigestMismatch, and Polic
     fail("expected decision.replay")
   }
   assert_true(prec.verification is PolicyVersionMismatch(..))
+
+  // 4. Multi-line JSONL replay: two valid records exit 0; one valid + one drifted check detail exits 1.
+  let two_valid = raw_line + "\n" + raw_line + "\n"
+  let multi_ok = @command.execute(
+    ["decision", "replay", "--format", "jsonl"],
+    tool_test_host(fake, stdin_text=two_valid),
+  )
+  assert_eq(multi_ok.exit, @command.ExitCode::success())
+  assert_eq(stdout_lines(multi_ok).length(), 2)
+
+  let orig_chk = orig.evidence.mandatory_checks[0]
+  let altered_checks = orig.evidence.mandatory_checks.iter().collect()
+  altered_checks[0] = { ..orig_chk, detail: "Altered detail text.", }
+  let tampered_detail = @output.Line::Line(
+    DecisionReplay({
+      ..orig,
+      evidence: {
+        ..orig.evidence,
+        mandatory_checks: ReadOnlyArray::from_array(altered_checks),
+      },
+    }),
+  ).to_text()
+  let mixed_stream = raw_line + "\n" + tampered_detail + "\n"
+  let multi_drift = @command.execute(
+    ["decision", "replay", "--format", "jsonl"],
+    tool_test_host(fake, stdin_text=mixed_stream),
+  )
+  assert_eq(multi_drift.exit, @command.ExitCode::failure())
+  assert_eq(stdout_lines(multi_drift).length(), 2)
+  guard @output.Line::parse(stdout_lines(multi_drift)[0]).record()
+    is DecisionReplay(r0) else {
+    fail("expected record 0")
+  }
+  guard @output.Line::parse(stdout_lines(multi_drift)[1]).record()
+    is DecisionReplay(r1) else {
+    fail("expected record 1")
+  }
+  assert_eq(r0.verification, Verified)
+  assert_true(r1.verification is VerdictDrift(..))
 }

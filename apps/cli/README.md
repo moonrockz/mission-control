@@ -21,6 +21,22 @@ revisions. Use `--format jsonl` to get a versioned `dry.report` record
 with the evidence for each finding. See [Assess source reuse](../../docs/guides/source-reuse.md)
 for a MoonBit and Scala trial and the limits of the built-in scanners.
 
+## Evaluate and replay delivery decisions
+
+```shell
+mission-control decision evaluate --workspace my-service --format jsonl > decision.jsonl
+mission-control decision evaluate --workspace my-service --item billing-fee --format jsonl
+mission-control decision replay --format jsonl < decision.jsonl
+mission-control decision evaluate --stdin --policy custom.rego --format jsonl < input.json
+```
+
+`decision evaluate` evaluates the six mandatory Rego gates and advisory DRY
+signals through `package mc.decisions`. `decision replay` deterministically
+verifies one or more recorded `decision.replay` JSONL lines and exits `1` on
+`PolicyVersionMismatch`, `InputDigestMismatch`, or `VerdictDrift`. Exit `0`
+means replay verified (not that `allow` is `true`); read `allow` in CI gates.
+See [Evaluate and replay delivery decisions](../../docs/guides/capabilities-and-policy.md#evaluate-and-replay-delivery-decisions).
+
 ## Open Mission Control
 
 ```shell

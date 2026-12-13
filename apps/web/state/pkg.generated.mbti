@@ -1285,8 +1285,8 @@ pub(all) struct DecisionState {
   loads : ReadOnlyArray[(@app.WorkspaceId, DecisionLoad)]
   epochs : ReadOnlyArray[(@app.WorkspaceId, Int32)]
   sub_tab : DecisionSubTab
-  selected_item_slug : String?
-  selected_finding_id : String?
+  selected_items : ReadOnlyArray[(@app.WorkspaceId, String)]
+  selected_findings : ReadOnlyArray[(@app.WorkspaceId, String)]
 }
 pub fn DecisionState::equal(Self, Self) -> Bool
 pub fn DecisionState::initial() -> Self
@@ -2492,6 +2492,8 @@ pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_archived_resource(Self) -> @app.ArchivedProductResource?
 pub fn Model::selected_capability(Self) -> @app.DeclaredCapability?
+pub fn Model::selected_decision_finding_id(Self) -> String?
+pub fn Model::selected_decision_item_slug(Self) -> String?
 pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::selected_product(Self) -> @app.DeclaredProduct?

@@ -7840,6 +7840,19 @@ fn step_alone(
       }
     }
     TodayOpenWorkDecision(project_id, workspace_id, work_id, sub_tab) => {
+      let mut next_dec = { ..model.decision, sub_tab, }
+      if model.decision_load(workspace_id).bind(DecisionLoad::report)
+        is Some(rep) {
+        if rep.items
+          .iter()
+          .find_first(i => i.slug == work_id || i.item_id == work_id)
+          is Some(matched) {
+          next_dec = next_dec.with_selected_item(
+            workspace_id,
+            Some(matched.slug),
+          )
+        }
+      }
       let base = {
         ..model,
         open_place: WorkspaceRoute(project_id, workspace_id),
@@ -7847,7 +7860,7 @@ fn step_alone(
         delivery_view: DeliveryReview,
         perspective: Review,
         review_surface: ReviewDecision,
-        decision: { ..model.decision, sub_tab, },
+        decision: next_dec,
         focused_work_id: Some(work_id),
         return_to_today_work: Some(work_id),
         settings: Closed,
@@ -7876,18 +7889,29 @@ fn step_alone(
         [FocusElementId(sub_tab.tab_id())],
       )
     DecisionItemSelected(slug) =>
-      (
-        { ..model, decision: { ..model.decision, selected_item_slug: slug, }, },
-        [],
-      )
+      match model.active_workspace_id() {
+        Some(ws) =>
+          (
+            { ..model, decision: model.decision.with_selected_item(ws, slug), },
+            [],
+          )
+        None => (model, [])
+      }
     DecisionFindingSelected(finding_id) =>
-      (
-        {
-          ..model,
-          decision: { ..model.decision, selected_finding_id: Some(finding_id), },
-        },
-        [],
-      )
+      match model.active_workspace_id() {
+        Some(ws) =>
+          (
+            {
+              ..model,
+              decision: model.decision.with_selected_finding(
+                ws,
+                Some(finding_id),
+              ),
+            },
+            [],
+          )
+        None => (model, [])
+      }
     DecisionRefreshRequested =>
       match (model.open_id(), model.active_workspace_id()) {
         (Some(project_id), Some(ws_id)) => {

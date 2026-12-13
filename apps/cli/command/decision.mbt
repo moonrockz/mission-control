@@ -82,33 +82,19 @@ fn format_decision_replay_text(rec : @output.DecisionReplayRecord) -> String {
 }
 
 ///|
-fn parse_recorded_decision_from_stdin(
+fn parse_single_recorded_json(
   raw : String,
 ) -> Result[(String?, @app.DecisionReplayEvidence), String] {
-  let trimmed = raw.trim().to_owned()
-  if trimmed.is_empty() {
-    return Err(
-      "stdin is empty; provide a `decision.replay` JSONL line or a `DecisionReplayEvidence` JSON object.",
-    )
+  if (try @output.Line::parse(raw) catch {
+      _ => None
+    } noraise {
+      line => Some(line)
+    })
+    is Some(line) &&
+    line.record() is DecisionReplay(rec) {
+    return Ok((rec.item_slug, rec.evidence))
   }
-  // Support piping multi-line JSONL (take the first non-empty line) or pretty-printed JSON.
-  let lines : Array[String] = trimmed
-    .split("\n")
-    .map(s => s.to_owned().trim().to_owned())
-    .filter(s => !s.is_empty())
-    .collect()
-  if lines.length() == 1 {
-    if (try @output.Line::parse(lines[0]) catch {
-        _ => None
-      } noraise {
-        line => Some(line)
-      })
-      is Some(line) &&
-      line.record() is DecisionReplay(rec) {
-      return Ok((rec.item_slug, rec.evidence))
-    }
-  }
-  let parsed = @json.parse(trimmed) catch {
+  let parsed = @json.parse(raw) catch {
     err => return Err("failed to parse replay input JSON: \{err}")
   }
   match parsed {
@@ -137,6 +123,45 @@ fn parse_recorded_decision_from_stdin(
       }
     _ =>
       Err("replay input must be a JSON object or `decision.replay` JSONL line.")
+  }
+}
+
+///|
+fn parse_recorded_decisions_from_stdin(
+  raw : String,
+) -> Result[Array[(String?, @app.DecisionReplayEvidence)], String] {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err(
+      "stdin is empty; provide one or more `decision.replay` JSONL lines or a `DecisionReplayEvidence` JSON object.",
+    )
+  }
+  let lines : Array[String] = trimmed
+    .split("\n")
+    .map(s => s.to_owned().trim().to_owned())
+    .filter(s => !s.is_empty())
+    .collect()
+  // Try multi-line JSONL first (e.g., piped directly from `decision evaluate --workspace ... --format jsonl`).
+  if lines.length() > 1 {
+    let out : Array[(String?, @app.DecisionReplayEvidence)] = []
+    let mut all_lines_ok = true
+    for line in lines {
+      match parse_single_recorded_json(line) {
+        Ok(pair) => out.push(pair)
+        Err(_) => {
+          all_lines_ok = false
+          break
+        }
+      }
+    }
+    if all_lines_ok {
+      return Ok(out)
+    }
+  }
+  // Single line JSONL or pretty-printed multi-line JSON object.
+  match parse_single_recorded_json(trimmed) {
+    Ok(pair) => Ok([pair])
+    Err(reason) => Err(reason)
   }
 }
 
@@ -285,24 +310,30 @@ async fn decision_replay(
   let raw_stdin = (host.read_stdin)() catch {
     err => return out.fail("decision replay: failed to read stdin: \{err}")
   }
-  let (item_slug, recorded) = match
-    parse_recorded_decision_from_stdin(raw_stdin) {
-    Ok(pair) => pair
+  let recorded_list = match parse_recorded_decisions_from_stdin(raw_stdin) {
+    Ok(items) => items
     Err(reason) => return out.fail("decision replay: \{reason}")
   }
-  let verification = match policy_override {
-    Some(src) => @core.verify_decision_replay(recorded, current_policy=src)
-    None => @core.verify_decision_replay(recorded)
+  let mut any_drift = false
+  for pair in recorded_list {
+    let (item_slug, recorded) = pair
+    let verification = match policy_override {
+      Some(src) => @core.verify_decision_replay(recorded, current_policy=src)
+      None => @core.verify_decision_replay(recorded)
+    }
+    if !(verification is Verified) {
+      any_drift = true
+    }
+    let rec : @output.DecisionReplayRecord = {
+      item_slug,
+      verification,
+      evidence: recorded,
+    }
+    out.record(DecisionReplay(rec), format_decision_replay_text(rec))
   }
-  let rec : @output.DecisionReplayRecord = {
-    item_slug,
-    verification,
-    evidence: recorded,
-  }
-  out.record(DecisionReplay(rec), format_decision_replay_text(rec))
-  match verification {
-    Verified => out.done(ExitCode::success())
-    PolicyVersionMismatch(..) | InputDigestMismatch(..) | VerdictDrift(..) =>
-      out.done(ExitCode::failure())
+  if any_drift {
+    out.done(ExitCode::failure())
+  } else {
+    out.done(ExitCode::success())
   }
 }

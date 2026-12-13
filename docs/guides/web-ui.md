@@ -229,22 +229,31 @@ change.
 Open **Delivery -> Review -> Decision & DRY** (or select **Find reusable code**,
 **Compare source**, or **Explain the score** on a focused work item in **Today**)
 to inspect live Rego delivery decisions alongside advisory DRY source reuse findings.
+When a workspace has more than one active change and the focused work ID does not
+match a change slug, **Decision & DRY** opens the last selected (or first) change
+and lets you switch changes in the header.
 
 | Sub-tab | What it shows |
 | --- | --- |
-| **Finding** | Advisory DRY change score, match and reuse confidence meters, candidate vs target code sites, and blocking mandatory gates (for example, a missing independent review approval holds delivery even when the DRY score is high). |
-| **Compare source** | Side-by-side line-numbered excerpts sliced from the configured snapshot by Unicode code points, plus real analyzer contribution factors. |
-| **Scoring rules** | Versioned rubric weights, explicit dimension statuses (`Assessed`, `Incomplete`, or `Not assessed` without invented points), and live Rego **Decision replay** policy/input digests and checks. |
+| **Finding** | Advisory DRY change score, match and reuse confidence meters, candidate vs target code sites, and the first blocking reason (open **Scoring rules** for every blocking check). |
+| **Compare source** | Side-by-side line-numbered excerpts sliced from the configured snapshot by Unicode code points. |
+| **Scoring rules** | Analyzer contribution factors, honest dimension scores (points such as `90 / 100` when assessed, or `Incomplete` / `Not assessed` without invented points), and live Rego **Decision replay** policy/input digests and checks. |
 
-- **Keyboard roving focus:** Use the Left and Right arrow keys on the sub-tab bar to move between **Finding**, **Compare source**, and **Scoring rules**.
-- **Unconfigured fallback:** Workspaces without `[dry]` in `mission-control.toml` skip fake DRY scores while keeping live Rego decision checks visible.
-- **Configuration and CLI replay:** See [Assess source reuse](source-reuse.md#inspect-dry-in-delivery---review) for `[dry]` setup and [Evaluate and replay delivery decisions](capabilities-and-policy.md#evaluate-and-replay-delivery-decisions) for `mission-control decision evaluate` and `mission-control decision replay`.
+- **Keyboard:** Use the Left, Right, Home, and End keys on the sub-tab bar to move between **Finding**, **Compare source**, and **Scoring rules**.
+- **Unconfigured fallback:** Workspaces without `[dry]` in `mission-control.toml` show no DRY score while keeping live Rego decision checks visible.
+- **Configuration and CLI replay:** See [Assess source reuse](source-reuse.md#inspect-dry-in-delivery-review) for `[dry]` setup and [Evaluate and replay delivery decisions](capabilities-and-policy.md#evaluate-and-replay-delivery-decisions) for `mission-control decision evaluate` and `mission-control decision replay`.
+
+The **Finding** tab highlights the proposed reuse candidate, confidence meters, and the summary hold state:
 
 ![Mission Control Delivery Review Decision and DRY Finding view showing a 90/100 advisory DRY score alongside a mandatory Hold for a pending independent review approval, match and reuse confidence meters, and candidate and target locations](/assets/screenshots/review-dry-finding.png)
 
-![Mission Control Delivery Review Compare source view showing side-by-side line-numbered snapshot excerpts of the new candidate function and existing shared helper with contribution breakdown](/assets/screenshots/review-dry-compare.png)
+The **Compare source** tab displays candidate and target excerpts side by side from the assessed snapshot:
 
-![Mission Control Delivery Review Scoring rules view showing rubric weights, assessed and unassessed dimension labels, and live Rego decision replay digests and mandatory and advisory checks](/assets/screenshots/review-scoring-rules.png)
+![Mission Control Delivery Review Compare source view showing side-by-side line-numbered snapshot excerpts of the new candidate function and existing shared helper](/assets/screenshots/review-dry-compare.png)
+
+The **Scoring rules** tab pairs the live Rego decision replay digests and mandatory checks with the honest rubric breakdown:
+
+![Mission Control Delivery Review Scoring rules view showing Rego policy and input digests, hold reason, mandatory checks, and assessed and not-assessed rubric dimension scores](/assets/screenshots/review-scoring-rules.png)
 
 ### Products
 
