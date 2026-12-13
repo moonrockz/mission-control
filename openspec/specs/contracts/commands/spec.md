@@ -833,3 +833,10 @@ WHEN a client requests checkout choices, a pending legacy selection, launch reso
 #### Scenario: Contract parity
 - **WHEN** the contracts encode and decode each new request and success or refusal reply including an empty tracked result
 - **THEN** each value survives the round trip and every new command including list_tracked_runs has exactly one internal registry entry
+
+### Requirement: Shared review routing and response commands
+The shared app commands SHALL declare `list_workspace_reviews` and `submit_review_response` (returning `Accepted`, `Duplicate`, `StaleRevision`, `IdempotencyConflict`, `AuthorityDenied`, or `Unavailable`) with deterministic constructor-wrapper JSON codecs across all four compilation targets.
+
+#### Scenario: Review contract commands round-trip JSON deterministically
+- **WHEN** a caller serializes and deserializes `WorkspaceReviewsReport` and every variant of `SubmitReviewResponseReply`
+- **THEN** every field, role, status, and history entry round-trips identically across all compilation targets
