@@ -6122,6 +6122,34 @@ pub impl @json.FromJson for WireDetachedResource
 pub impl @json.ToJson for WireDetachedResource
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireDictionaryAmbiguity {
+  label : String
+  entries : ReadOnlyArray[WireDictionaryAmbiguityEntry]
+}
+pub fn WireDictionaryAmbiguity::equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDictionaryAmbiguity::not_equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguity::to_json(Self) -> @json.Json
+pub fn WireDictionaryAmbiguity::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDictionaryAmbiguity
+pub impl @json.ToJson for WireDictionaryAmbiguity
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireDictionaryAmbiguityEntry {
+  iri : String
+  graph_id : String
+  graph_name : String
+  origin : DictionaryGraphOrigin
+}
+pub fn WireDictionaryAmbiguityEntry::equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguityEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireDictionaryAmbiguityEntry::not_equal(Self, Self) -> Bool
+pub fn WireDictionaryAmbiguityEntry::to_json(Self) -> @json.Json
+pub fn WireDictionaryAmbiguityEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireDictionaryAmbiguityEntry
+pub impl @json.ToJson for WireDictionaryAmbiguityEntry
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WireDictionaryConcept {
   iri : String
   kind : DictionaryTermKind
@@ -6137,6 +6165,8 @@ pub(all) struct WireDictionaryConcept {
   broader : ReadOnlyArray[String]
   narrower : ReadOnlyArray[String]
   related : ReadOnlyArray[String]
+  exact_matches : ReadOnlyArray[String]
+  different_from : ReadOnlyArray[String]
   constraints : ReadOnlyArray[String]
   turtle : String
   jsonld : String
@@ -8387,6 +8417,7 @@ pub(all) struct WorkspaceDictionary {
   graphs : ReadOnlyArray[WireDictionaryGraph]
   concepts : ReadOnlyArray[WireDictionaryConcept]
   findings : ReadOnlyArray[WireTermAuditFinding]
+  ambiguities : ReadOnlyArray[WireDictionaryAmbiguity]
   problems : ReadOnlyArray[String]
 }
 pub fn WorkspaceDictionary::equal(Self, Self) -> Bool

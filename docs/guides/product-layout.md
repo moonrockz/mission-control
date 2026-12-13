@@ -265,3 +265,45 @@ Standalone repository tooling CLI with its own version and release workflow
   the native/wasm async host shell.
 - See [apps/tools/README.md](../../apps/tools/README.md) and
   [Factory situation ledger](factory-ledger.md).
+
+## Trial catalog and dictionary migration
+
+Mission Control reads both canonical `ProductProfile` fields and trial `x-*`
+aliases (`x-components`, `x-availability`, `x-source`, `x-risk-policy`,
+`x-risk-classification`) without rewriting untouched files.
+
+### Migrate trial catalog keys
+
+1. Add the canonical key alongside its trial alias on a product, suite,
+   component, or capability document:
+   - `x-components` -> `components`
+   - `x-availability` -> `availability`
+   - `x-source` -> `source_paths` (never rename `x-source` to `sources`; OKF
+     reserves `sources` for document provenance)
+   - `x-risk-policy` -> `risk_policy`
+   - `x-risk-classification` -> `risk_classification`
+2. Run `mission-control kb validate --use product --strict` and
+   `mission-control product list --format jsonl` to confirm zero warnings and an
+   identical projection. When both keys appear on one document, the canonical
+   key takes precedence.
+3. Remove the old `x-*` alias after validation passes.
+4. **Rollback:** Restore the `x-*` key (or run `git checkout` on the document).
+   Untouched attributes and custom `x-*` keys stay byte-identical across edits.
+
+### Migrate trial dictionary terms
+
+1. Install the shared governance standards package
+   (`mission-control-tools standards install`). Same-label terms across local
+   and standards graphs appear in non-fatal `ambiguities` without blocking
+   `dictionary show`, `dictionary add`, or `dictionary format`.
+2. Add `skos:exactMatch` on equivalent local concepts pointing to their
+   `https://moonrockz.org/standards/governance#<slug>` IRIs, and add
+   `owl:differentFrom` on intentionally distinct same-label terms (such as a
+   local workflow role and a governance review role). Do not delete local
+   concepts or change their IRIs.
+3. Run `mission-control dictionary format` and verify that `ambiguities` is
+   empty. Re-adding an existing concept preserves its `skos:exactMatch`,
+   `owl:differentFrom`, and `dcterms:isReplacedBy` triples.
+4. **Rollback:** Remove the `skos:exactMatch` or `owl:differentFrom` triples or
+   restore the previous `.mission-control/standards.lock.json` and
+   `.mission-control/dictionary/local.ttl`. Local concept IRIs stay intact.

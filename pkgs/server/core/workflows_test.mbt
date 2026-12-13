@@ -29,7 +29,14 @@ fn workflow_files(
 
 ///|
 fn no_dictionary(workspace : @app.WorkspaceId) -> @app.WorkspaceDictionary {
-  { workspace, graphs: [], concepts: [], findings: [], problems: [], }
+  {
+    workspace,
+    graphs: [],
+    concepts: [],
+    findings: [],
+    ambiguities: [],
+    problems: [],
+  }
 }
 
 ///|
@@ -1299,6 +1306,8 @@ test "labels of artifact kinds: the preferred label of the dictionary, or the de
     broader: [],
     narrower: [],
     related: [],
+    exact_matches: [],
+    different_from: [],
     constraints: [],
     turtle: "",
     jsonld: "",

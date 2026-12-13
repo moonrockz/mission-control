@@ -879,6 +879,7 @@ test "Task 5.1: counting classifier runs once per document in a project-and-scor
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)

@@ -226,3 +226,98 @@ fn report_standards_conflicts(load : DictLoad) -> Unit {
     }
   }
 }
+
+///|
+fn is_standards_graph_id(graph_id : String) -> Bool {
+  graph_id.has_prefix("urn:mc:dict:standards:")
+}
+
+///|
+fn concepts_explicitly_linked(
+  a : @app.WireDictionaryConcept,
+  b : @app.WireDictionaryConcept,
+) -> Bool {
+  a.exact_matches.contains(b.iri) ||
+  b.exact_matches.contains(a.iri) ||
+  a.different_from.contains(b.iri) ||
+  b.different_from.contains(a.iri)
+}
+
+///|
+/// Reports non-fatal same-label ambiguities between local dictionary concepts
+/// and installed standards vocabulary concepts that have distinct IRIs and no
+/// `skos:exactMatch` or `owl:differentFrom` statement linking them.
+///
+/// Never appends to `dictionary.problems`, so `dictionary show`, `add`, and
+/// `format` remain usable and exit 0.
+pub fn collect_dictionary_ambiguities(
+  concepts : ReadOnlyArray[@app.WireDictionaryConcept],
+) -> ReadOnlyArray[@app.WireDictionaryAmbiguity] {
+  let by_label : Map[String, (String, Array[@app.WireDictionaryConcept])] = Map([],
+  )
+  for c in concepts {
+    let trimmed = c.pref_label.trim().to_owned()
+    if trimmed.is_empty() {
+      continue
+    }
+    let key = ascii_lower(trimmed)
+    match by_label.get(key) {
+      Some((_, list)) => list.push(c)
+      None => by_label[key] = (trimmed, [c])
+    }
+  }
+  let out : Array[@app.WireDictionaryAmbiguity] = []
+  for entry in by_label {
+    let (_, (display_label, group)) = entry
+    let locals : Array[@app.WireDictionaryConcept] = []
+    let standards : Array[@app.WireDictionaryConcept] = []
+    for c in group {
+      if c.origin == Local {
+        locals.push(c)
+      } else if is_standards_graph_id(c.graph_id) {
+        standards.push(c)
+      }
+    }
+    if locals.is_empty() || standards.is_empty() {
+      continue
+    }
+    let unresolved : Array[@app.WireDictionaryAmbiguityEntry] = []
+    let push_entry = (c : @app.WireDictionaryConcept) => {
+      let item : @app.WireDictionaryAmbiguityEntry = {
+        iri: c.iri,
+        graph_id: c.graph_id,
+        graph_name: c.graph_name,
+        origin: c.origin,
+      }
+      if !unresolved.contains(item) {
+        unresolved.push(item)
+      }
+    }
+    for loc in locals {
+      for std in standards {
+        if loc.iri != std.iri && !concepts_explicitly_linked(loc, std) {
+          push_entry(loc)
+          push_entry(std)
+        }
+      }
+    }
+    if !unresolved.is_empty() {
+      unresolved.sort_by((a, b) => {
+        let g = code_point_compare(a.graph_id, b.graph_id)
+        if g != 0 {
+          g
+        } else {
+          code_point_compare(a.iri, b.iri)
+        }
+      })
+      out.push({
+        label: display_label,
+        entries: ReadOnlyArray::from_array(unresolved),
+      })
+    }
+  }
+  out.sort_by((a, b) => {
+    code_point_compare(ascii_lower(a.label), ascii_lower(b.label))
+  })
+  ReadOnlyArray::from_array(out)
+}

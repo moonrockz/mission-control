@@ -1091,6 +1091,8 @@ test "workspace dictionary reply and add request round-trip through JSON" {
         broader: [],
         narrower: [],
         related: [],
+        exact_matches: ["https://moonrockz.org/standards/governance#capability"],
+        different_from: [],
         constraints: ["minLength >= 8"],
         turtle: "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
         jsonld: "{\"@graph\":[]}",
@@ -1107,6 +1109,7 @@ test "workspace dictionary reply and add request round-trip through JSON" {
         excerpt: "Never log CC# values.",
       },
     ],
+    ambiguities: [],
     problems: [],
   }
   let encoded = reply.to_json().stringify()
@@ -1144,6 +1147,8 @@ fn dictionary_term(
     broader: [],
     narrower: [],
     related: [],
+    exact_matches: [],
+    different_from: [],
     constraints: [],
     turtle: "",
     jsonld: "{}",

@@ -164,6 +164,8 @@ pub(all) struct WireDictionaryConcept {
   broader : ReadOnlyArray[String]
   narrower : ReadOnlyArray[String]
   related : ReadOnlyArray[String]
+  exact_matches : ReadOnlyArray[String]
+  different_from : ReadOnlyArray[String]
   constraints : ReadOnlyArray[String]
   turtle : String
   jsonld : String
@@ -199,6 +201,16 @@ pub impl ToJson for WireDictionaryConcept with fn to_json(self) {
     "turtle": Json::string(self.turtle),
     "jsonld": Json::string(self.jsonld),
   }
+  if !self.exact_matches.is_empty() {
+    fields["exact_matches"] = Json::array(
+      self.exact_matches.iter().map(s => Json::string(s)).collect(),
+    )
+  }
+  if !self.different_from.is_empty() {
+    fields["different_from"] = Json::array(
+      self.different_from.iter().map(s => Json::string(s)).collect(),
+    )
+  }
   if self.source_graph is Some(graph) {
     fields["source_graph"] = Json::string(graph)
   }
@@ -211,6 +223,12 @@ pub impl @json.FromJson for WireDictionaryConcept with fn from_json(json, path) 
   let broader : Array[String] = required_field(json, path, "broader")
   let narrower : Array[String] = required_field(json, path, "narrower")
   let related : Array[String] = required_field(json, path, "related")
+  let exact_matches : Array[String] = optional_field(
+    json, path, "exact_matches",
+  ).unwrap_or([])
+  let different_from : Array[String] = optional_field(
+    json, path, "different_from",
+  ).unwrap_or([])
   let constraints : Array[String] = required_field(json, path, "constraints")
   let graph_id : String = required_field(json, path, "graph_id")
   let origin : DictionaryGraphOrigin = match
@@ -233,9 +251,77 @@ pub impl @json.FromJson for WireDictionaryConcept with fn from_json(json, path) 
     broader: ReadOnlyArray::from_array(broader),
     narrower: ReadOnlyArray::from_array(narrower),
     related: ReadOnlyArray::from_array(related),
+    exact_matches: ReadOnlyArray::from_array(exact_matches),
+    different_from: ReadOnlyArray::from_array(different_from),
     constraints: ReadOnlyArray::from_array(constraints),
     turtle: required_field(json, path, "turtle"),
     jsonld: required_field(json, path, "jsonld"),
+  }
+}
+
+///|
+/// One concept participating in a non-fatal same-label ambiguity across a
+/// local dictionary graph and an installed standards vocabulary.
+#derive(Eq, Debug)
+pub(all) struct WireDictionaryAmbiguityEntry {
+  iri : String
+  graph_id : String
+  graph_name : String
+  origin : DictionaryGraphOrigin
+}
+
+///|
+pub impl ToJson for WireDictionaryAmbiguityEntry with fn to_json(self) {
+  Json::object({
+    "iri": Json::string(self.iri),
+    "graph_id": Json::string(self.graph_id),
+    "graph_name": Json::string(self.graph_name),
+    "origin": self.origin.to_json(),
+  })
+}
+
+///|
+pub impl @json.FromJson for WireDictionaryAmbiguityEntry with fn from_json(
+  json,
+  path,
+) {
+  {
+    iri: required_field(json, path, "iri"),
+    graph_id: required_field(json, path, "graph_id"),
+    graph_name: required_field(json, path, "graph_name"),
+    origin: required_field(json, path, "origin"),
+  }
+}
+
+///|
+/// Non-fatal diagnostic reporting that a local concept and an installed
+/// standards concept share a preferred label with different IRIs and no
+/// `skos:exactMatch` or `owl:differentFrom` statement linking them.
+#derive(Eq, Debug)
+pub(all) struct WireDictionaryAmbiguity {
+  label : String
+  entries : ReadOnlyArray[WireDictionaryAmbiguityEntry]
+}
+
+///|
+pub impl ToJson for WireDictionaryAmbiguity with fn to_json(self) {
+  Json::object({
+    "label": Json::string(self.label),
+    "entries": Json::array(self.entries.iter().map(e => e.to_json()).collect()),
+  })
+}
+
+///|
+pub impl @json.FromJson for WireDictionaryAmbiguity with fn from_json(
+  json,
+  path,
+) {
+  let entries : Array[WireDictionaryAmbiguityEntry] = required_field(
+    json, path, "entries",
+  )
+  {
+    label: required_field(json, path, "label"),
+    entries: ReadOnlyArray::from_array(entries),
   }
 }
 
@@ -260,12 +346,13 @@ pub(all) struct WorkspaceDictionary {
   graphs : ReadOnlyArray[WireDictionaryGraph]
   concepts : ReadOnlyArray[WireDictionaryConcept]
   findings : ReadOnlyArray[WireTermAuditFinding]
+  ambiguities : ReadOnlyArray[WireDictionaryAmbiguity]
   problems : ReadOnlyArray[String]
 }
 
 ///|
 pub impl ToJson for WorkspaceDictionary with fn to_json(self) {
-  Json::object({
+  let obj : Map[String, Json] = {
     "workspace": self.workspace.to_json(),
     "graphs": Json::array(self.graphs.iter().map(g => g.to_json()).collect()),
     "concepts": Json::array(
@@ -277,7 +364,13 @@ pub impl ToJson for WorkspaceDictionary with fn to_json(self) {
     "problems": Json::array(
       self.problems.iter().map(p => Json::string(p)).collect(),
     ),
-  })
+  }
+  if !self.ambiguities.is_empty() {
+    obj["ambiguities"] = Json::array(
+      self.ambiguities.iter().map(a => a.to_json()).collect(),
+    )
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -289,12 +382,16 @@ pub impl @json.FromJson for WorkspaceDictionary with fn from_json(json, path) {
   let findings : Array[WireTermAuditFinding] = required_field(
     json, path, "findings",
   )
+  let ambiguities : Array[WireDictionaryAmbiguity] = optional_field(
+    json, path, "ambiguities",
+  ).unwrap_or([])
   let problems : Array[String] = required_field(json, path, "problems")
   {
     workspace: required_field(json, path, "workspace"),
     graphs: ReadOnlyArray::from_array(graphs),
     concepts: ReadOnlyArray::from_array(concepts),
     findings: ReadOnlyArray::from_array(findings),
+    ambiguities: ReadOnlyArray::from_array(ambiguities),
     problems: ReadOnlyArray::from_array(problems),
   }
 }
@@ -380,6 +477,30 @@ pub extend WireDictionaryConcept with ToJson::{to_json}
 
 ///|
 pub extend WireDictionaryConcept with @json.FromJson::{from_json}
+
+///|
+pub extend WireDictionaryAmbiguityEntry with Eq::{not_equal, equal}
+
+///|
+pub extend WireDictionaryAmbiguityEntry with @debug.Debug::{to_repr}
+
+///|
+pub extend WireDictionaryAmbiguityEntry with ToJson::{to_json}
+
+///|
+pub extend WireDictionaryAmbiguityEntry with @json.FromJson::{from_json}
+
+///|
+pub extend WireDictionaryAmbiguity with Eq::{not_equal, equal}
+
+///|
+pub extend WireDictionaryAmbiguity with @debug.Debug::{to_repr}
+
+///|
+pub extend WireDictionaryAmbiguity with ToJson::{to_json}
+
+///|
+pub extend WireDictionaryAmbiguity with @json.FromJson::{from_json}
 
 ///|
 pub extend WireTermAuditFinding with Eq::{not_equal, equal}

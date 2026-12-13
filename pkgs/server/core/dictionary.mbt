@@ -25,6 +25,56 @@ pub fn DictionaryConceptError::message(self : DictionaryConceptError) -> String 
 }
 
 ///|
+fn skos_exact_match_iri() -> @rdf.Iri {
+  @rdf.Iri("http://www.w3.org/2004/02/skos/core#exactMatch") catch {
+    _ => abort("valid skos:exactMatch IRI")
+  }
+}
+
+///|
+fn owl_different_from_iri() -> @rdf.Iri {
+  @rdf.Iri("http://www.w3.org/2002/07/owl#differentFrom") catch {
+    _ => abort("valid owl:differentFrom IRI")
+  }
+}
+
+///|
+fn dcterms_is_replaced_by_iri() -> @rdf.Iri {
+  @rdf.Iri("http://purl.org/dc/terms/isReplacedBy") catch {
+    _ => abort("valid dcterms:isReplacedBy IRI")
+  }
+}
+
+///|
+fn is_preserved_mapping_predicate(pred : @rdf.Iri) -> Bool {
+  pred == skos_exact_match_iri() ||
+  pred == owl_different_from_iri() ||
+  pred == dcterms_is_replaced_by_iri()
+}
+
+///|
+fn extract_iri_objects_by_predicate(
+  dataset : @rdf.Dataset,
+  subject_iri : @rdf.Iri,
+  predicate : @rdf.Iri,
+) -> ReadOnlyArray[String] {
+  let out : Array[String] = []
+  let target_sub = @rdf.Subject::IriSubject(subject_iri)
+  for q in dataset.quads() {
+    if q.subject() == target_sub && q.predicate() == predicate {
+      if q.object() is IriObject(obj) {
+        let s = obj.as_str()
+        if !out.contains(s) {
+          out.push(s)
+        }
+      }
+    }
+  }
+  out.sort_by(code_point_compare)
+  ReadOnlyArray::from_array(out)
+}
+
+///|
 fn local_dictionary_prefixes() -> Array[(String, @rdf.Iri)] {
   dictionary_prefixes()
 }
@@ -98,12 +148,14 @@ pub fn merge_local_concept_turtle(
   let subject = @rdf.Subject::IriSubject(concept_iri)
   let kept : Array[@rdf.Quad] = []
   for q in existing.quads() {
-    if q.subject() != subject {
+    if q.subject() != subject || is_preserved_mapping_predicate(q.predicate()) {
       kept.push(q)
     }
   }
   for q in new_quads {
-    kept.push(q)
+    if !kept.contains(q) {
+      kept.push(q)
+    }
   }
   let merged = @rdf.Dataset(kept)
   let triples = merged.triples_in(DefaultGraph)
@@ -140,12 +192,36 @@ fn source_graph_of(
 fn render_concept_wire(
   term : @rdf.VocabularyTerm,
   spec : DictGraphSpec,
+  dataset : @rdf.Dataset,
 ) -> @app.WireDictionaryConcept {
+  let exact_matches = extract_iri_objects_by_predicate(
+    dataset,
+    term.iri(),
+    skos_exact_match_iri(),
+  )
+  let different_from = extract_iri_objects_by_predicate(
+    dataset,
+    term.iri(),
+    owl_different_from_iri(),
+  )
   let triples : Array[@rdf.Triple] = term
     .to_quads()
     .iter()
     .map(q => q.triple())
     .collect()
+  let target_sub = @rdf.Subject::IriSubject(term.iri())
+  for q in dataset.quads() {
+    if q.subject() == target_sub &&
+      (
+        q.predicate() == skos_exact_match_iri() ||
+        q.predicate() == owl_different_from_iri()
+      ) {
+      let tr = q.triple()
+      if !triples.contains(tr) {
+        triples.push(tr)
+      }
+    }
+  }
   let ro_triples = ReadOnlyArray::from_array(triples)
   let prefixes = local_dictionary_prefixes()
   let turtle = @rdf.serialize_turtle(ro_triples, prefixes~)
@@ -171,6 +247,8 @@ fn render_concept_wire(
     related: ReadOnlyArray::from_array(
       term.related().iter().map(i => i.as_str()).collect(),
     ),
+    exact_matches,
+    different_from,
     constraints: ReadOnlyArray::from_array(
       term.constraints().iter().map(c => c.summary()).collect(),
     ),
@@ -495,7 +573,7 @@ fn load_graph_specs(
         collect_definitions(dataset, spec, load.definitions)
         let terms = @rdf.extract_vocabulary_terms(dataset)
         for term in terms {
-          load.concepts.push(render_concept_wire(term, spec))
+          load.concepts.push(render_concept_wire(term, spec, dataset))
         }
         collect_replacements(terms, load.replaced)
         for subject in iri_subjects(dataset) {
@@ -817,6 +895,7 @@ pub fn load_workspace_dictionary(
           a.pref_label.lexical_compare(b.pref_label)
         })
         let ro_concepts = ReadOnlyArray::from_array(load.concepts)
+        let ambiguities = collect_dictionary_ambiguities(ro_concepts)
         let replaced_by = read_only_replacements(load.replaced)
         let findings = audit_intent_prose(ro_concepts, intent, replaced_by~)
         {
@@ -825,6 +904,7 @@ pub fn load_workspace_dictionary(
             graphs: ReadOnlyArray::from_array(load.graphs),
             concepts: ro_concepts,
             findings,
+            ambiguities,
             problems: ReadOnlyArray::from_array(problems),
           },
           replaced_by,

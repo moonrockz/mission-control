@@ -365,6 +365,7 @@ fn SddWorld::score(self : SddWorld) -> Unit raise {
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   self.scorecards = Some(

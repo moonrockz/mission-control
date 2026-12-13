@@ -99,6 +99,8 @@ pub fn classifier_limits_key(@packs.RegoClassifierLimits) -> String
 
 pub fn code_point_compare(String, String) -> Int32
 
+pub fn collect_dictionary_ambiguities(ReadOnlyArray[@app.WireDictionaryConcept]) -> ReadOnlyArray[@app.WireDictionaryAmbiguity]
+
 pub fn combined_framework_exact_digest(ArrayView[(@intent.DocumentPath, @intent.ExactByteDigest)]) -> @intent.ExactByteDigest?
 
 pub fn comments_actor(FolderPath) -> Inquiry[@resource.Actor]

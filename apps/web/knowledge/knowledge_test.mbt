@@ -295,6 +295,8 @@ fn dict_concept(
     broader: [],
     narrower: [],
     related: [],
+    exact_matches: [],
+    different_from: [],
     constraints: [],
     turtle: "",
     jsonld: "",
@@ -327,6 +329,7 @@ fn live_dict_html(
     graphs: [],
     concepts,
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let msgs : Array[@state.Msg] = [
@@ -1493,6 +1496,8 @@ test "Data Dictionary hides Intrinsic graph by default and shows Show intrinsic 
     broader: [],
     narrower: [],
     related: [],
+    exact_matches: [],
+    different_from: [],
     constraints: [],
     turtle: "@prefix mc: <urn:mc:vocab#> .",
     jsonld: "{}",
@@ -1511,6 +1516,7 @@ test "Data Dictionary hides Intrinsic graph by default and shows Show intrinsic 
     ],
     concepts: [intrinsic_concept],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let mut m = @state.Model(
