@@ -177,6 +177,8 @@ test "Wave A StartAgentSessionRequest decodes without action/target and authorin
   let decoded_start : @app.StartAgentSessionRequest = @json.from_json(
     wave_a_json,
   )
+  assert_eq(decoded_start.view_context, None)
+  assert_eq(@json.from_json(decoded_start.to_json()), decoded_start)
   assert_eq(decoded_start.effort, None)
   let follow : @app.SendAgentTurnRequest = @json.from_json({
     "session_id": "s",
@@ -209,6 +211,7 @@ test "Wave A StartAgentSessionRequest decodes without action/target and authorin
     occurrence_index=1,
   )
   let start_with_target : @app.StartAgentSessionRequest = {
+    view_context: Some("Review\n\"quoted\""),
     provider_id: Some("claude"),
     workspace_id: "urn:mc:ws:1",
     prompt: "Resolve EARS finding",

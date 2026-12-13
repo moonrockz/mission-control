@@ -1058,7 +1058,18 @@ the configured model. Select **Custom…** to enter another model ID. A suggeste
 model may require access from your provider. **Auto** leaves effort to the
 agent. Other levels appear when the installed command and model support them.
 
-Select the arrow to **Start session**. Use **Open in Agents** for more space.
+### Send a prompt and read the reply
+
+Press **Enter** to start a session or send a follow-up. **Ctrl+Enter** and
+**Cmd+Enter** also send. Use **Shift+Enter** for a new line. Press **Escape**
+to close the agent list. You can also select the arrow to send.
+
+While the agent replies, you see the text as it arrives. When the reply ends,
+headings, lists and tables appear. Use the controls above code to wrap long
+lines or copy the code. Zoom in on a diagram or open it full screen. A link
+to a known workspace document can open it in the Knowledge Base.
+
+Use **Open in Agents** for more space.
 Your draft follows you. **New session** brings back any unsent starting prompt.
 A follow-up keeps the session’s agent, action, target and permissions. You can
 change model and effort for that turn. Drafts stay in this page until you

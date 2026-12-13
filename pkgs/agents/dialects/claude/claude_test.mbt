@@ -4,12 +4,14 @@ fn make_claude_request(
   policy : @core.MutationPolicy,
   handle~ : @core.ExternalSessionHandle? = None,
   model~ : String? = None,
+  system_context~ : String = "",
   schema~ : @json.Json? = None,
 ) -> @core.TurnRequest raise {
   let ctx = @core.ContextPacket(
     action_id=@core.ActionId::general(),
     target=@core.Workspace(workspace_id="ws-1"),
     prompt=@core.PromptText(prompt),
+    system_context~,
     output_schema=schema,
   )
   let model_opt = match model {
@@ -277,4 +279,14 @@ test "Claude stream classifier observes connected, failed, and empty enterprise-
   let out = clf_bridge.finish(exit_code=0)
   assert_eq(out.status(), @core.Completed)
   assert_true(out.structured_output() is Some(_))
+}
+
+///|
+test "Claude keeps hosted orientation separate from the user prompt" {
+  let system_context = "Mission Control | general | Read-only\nWorkspace: 世界"
+  let req = make_claude_request("inspect", ReadOnly, system_context~)
+  let args = @claude.build_args(req)
+  assert_true(args.contains("--append-system-prompt"))
+  assert_true(args.contains(system_context))
+  assert_eq(args[args.length() - 1], "inspect")
 }
