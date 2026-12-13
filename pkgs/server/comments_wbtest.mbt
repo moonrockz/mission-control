@@ -1756,3 +1756,32 @@ async test "a document whose path is longer than 256 characters takes comments a
     assert_eq(reply.problems, [])
   })
 }
+
+///|
+async test "workspace source reads only bounded regular UTF-8 text" {
+  with_comments(async fn(comments) {
+    comments.write("AGENTS.md", "one\r\ntwo")
+    comments.write("large.txt", "a".repeat(1048577))
+    comments.write("limit.txt", "a".repeat(1048576))
+    @fs.write_file(comments.at("binary.txt"), b"a\x00b")
+    @fs.write_file(comments.at("invalid.txt"), b"a\xFFb")
+    let req : @app.ReadDocumentText = {
+      workspace: comments.workspace,
+      path: "AGENTS.md",
+    }
+    let reply = comments.call(@app.read_workspace_source, req)
+    assert_eq(reply.text, "one\ntwo")
+    let limit = comments.call(@app.read_workspace_source, {
+      ..req,
+      path: "limit.txt",
+    })
+    assert_eq(limit.text.length(), 1048576)
+    for
+      path in [
+        "large.txt", "binary.txt", "invalid.txt", "missing.txt", "../AGENTS.md",
+        "/AGENTS.md",
+      ] {
+      comments.refusal(@app.read_workspace_source, { ..req, path, }) |> ignore
+    }
+  })
+}

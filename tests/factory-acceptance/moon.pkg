@@ -4,6 +4,7 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/async",
   "moonrockz/mission-control-factory" @factory,
+  "moonrockz/okf/reviews",
   "moonrockz/eventing",
   "moonrockz/moonspec/async" @moonspec,
   "moonrockz/expect",

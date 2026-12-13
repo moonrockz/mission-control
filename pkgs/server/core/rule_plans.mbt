@@ -239,6 +239,7 @@ pub fn parse_committed_project_kb_settings(
             prefix="kb",
             origin~,
           )
+          let settings = recover_rule_scopes(settings, probs[:], files)
           let extension_files : Array[(@extension.ExtensionName, String)] = []
           for declaration in settings.extensions {
             if origin("kb.extensions.\{declaration.name}.file") is Some(file) {
@@ -255,6 +256,50 @@ pub fn parse_committed_project_kb_settings(
           )
         }
       }
+  }
+}
+
+///|
+/// A bad override must not remove a prior constraint. Only on a scope
+/// diagnostic, replay the already-read files in precedence order. A file
+/// contributes either the complete entry for a rule or none of it.
+pub fn recover_rule_scopes(
+  settings : @packs.KbSettings,
+  problems : ArrayView[@packs.SettingProblem],
+  files : ArrayView[(String, String)],
+) -> @packs.KbSettings {
+  guard problems
+    .iter()
+    .any(p => {
+      p.key == "kb.exclude" ||
+      p.key == "kb.scope" ||
+      p.key.has_prefix("kb.scope.")
+    }) else {
+    return settings
+  }
+  let recovered : Array[@packs.ScopeSetting] = []
+  for pair in files {
+    let (file, text) = pair
+    // The parser only needs the format here. Retain the real source below.
+    let name = if file.has_suffix(".toml") {
+      "layer.toml"
+    } else {
+      "layer.yaml"
+    }
+    guard load_committed_project_config([(name, text)]) is Ok(Some(cfg)) &&
+      kb_section_json(cfg) is Some(json) else {
+      continue
+    }
+    let (valid, _) = @packs.KbSettings::of_json(json, origin=_ => Some(file))
+    for setting in valid.scopes {
+      if !settings.scopes.iter().any(s => s.field == setting.field) {
+        recovered.push(setting)
+      }
+    }
+  }
+  {
+    ..settings,
+    scopes: ReadOnlyArray::from_array([..recovered, ..settings.scopes]),
   }
 }
 
@@ -585,6 +630,7 @@ pub fn build_server_policy_layer(
   @packs.PolicyLayer(
     sources=sources[:],
     severities=settings.severities[:],
+    scopes=settings.scopes[:],
     weights=settings.weights[:],
     disabled=settings.disabled[:],
     overridable=settings.overridable[:],

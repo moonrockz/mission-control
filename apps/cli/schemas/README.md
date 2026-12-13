@@ -11,7 +11,8 @@ the `mission-control` JSONL output. A line is an object with the record version
 Each type has the file of its compatibility line. `<type>/<line>.json`
 describes the object under that key for every version of that line. For
 example, `finding/0.1.json` describes every version `0.1.x`. The types
-`project`, `workspace`, `delivery.run`, `delivery.parked_run` and `product`
+`project`, `workspace`, `delivery.run`, `delivery.parked_run`, `product`,
+`product.capability` and `product.policy_baseline`
 write version `0.2.x`, and `workspace.source` and
 `workspace.source.problem` write version `0.3.x`. Earlier compatibility-line
 files (`0.1.json`, `0.2.json`) stay unchanged for readers of older lines. The

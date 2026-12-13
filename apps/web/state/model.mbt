@@ -456,6 +456,31 @@ pub(all) enum LiveInspector {
 
 ///|
 /// The state of one view.
+
+///|
+/// Deferred navigation target from Today or Products while `list_products` or
+/// `list_workspace_knowledge` is still loading for the target workspace.
+#derive(Eq, Debug)
+pub(all) enum PendingTodayNav {
+  OpenProductPath(
+    workspace~ : @app.WorkspaceId,
+    path~ : String,
+    prefer_capability~ : Bool,
+  )
+  OpenKnowledgePath(
+    workspace~ : @app.WorkspaceId,
+    bundle_label~ : String?,
+    path~ : String,
+  )
+}
+
+///|
+pub extend PendingTodayNav with Eq::{equal, not_equal}
+
+///|
+pub extend PendingTodayNav with @debug.Debug::{to_repr}
+
+///|
 #derive(Eq, Debug)
 pub struct Model {
   connection : ConnectionState
@@ -571,6 +596,7 @@ pub struct Model {
   /// It is in memory only. A missing id selects the first panel.
   inspector_panel_ids : ReadOnlyArray[(Perspective, String)]
   /// Active center-stage surface on the Main Canvas (`PerspectiveSurface` or `ConfigEditorSurface`).
+  source_generation : Int32
   main_surface : MainCanvasSurface
   /// The choice of the user for the project header. A missing folder shows it expanded.
   project_header : ProjectHeader
@@ -652,8 +678,46 @@ pub struct Model {
   /// Per-workspace `list_products` replies for the `Products` strip view.
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   automation : AutomationState
+  /// Top-level browse mode in the `Products` strip view (`Catalog` or `Capabilities`).
+  products_mode : ProductsMode
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
   products_selection : ProductsSelection
+  /// Active Today role perspective on Home (default `Engineer`).
+  home_persona : HomePersona
+  /// Active Home sub-view (`Today` or `MyReviews`).
+  home_view : HomeView
+  /// Per-project `list_workspace_work` loading states for Today.
+  work_loads : ReadOnlyArray[(@app.ProjectId, WorkLoad)]
+  /// Per-project monotonic sequence counters guarding out-of-order `list_workspace_work` replies.
+  work_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
+  /// Per-project `list_workspace_reviews` loading states for `Home / My reviews`.
+  reviews_loads : ReadOnlyArray[(@app.ProjectId, ReviewsLoad)]
+  /// Per-project monotonic sequence counters guarding out-of-order `list_workspace_reviews` replies.
+  reviews_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
+  /// Composite reference of the selected review request in `Home / My reviews`.
+  selected_review : ReviewRef?
+  /// Currently selected review revision in `Home / My reviews`.
+  selected_review_revision : String?
+  /// Whether the Approval revision-comparison view is currently open in `Home / My reviews`.
+  approval_view_open : Bool
+  /// Whether the expandable `Assignment details` disclosure is open.
+  review_details_expanded : Bool
+  /// Draft decision/advice note preserved across `StaleRevision` and persona switches.
+  review_draft_note : String
+  /// Current submission feedback state for the active review request.
+  review_submit_state : ReviewSubmitState
+  /// Pending or retryable review response operation carrying its retained idempotency key.
+  pending_review_submit : PendingReviewSubmit?
+  /// Monotonic counter generating per-session operation IDs for review submissions.
+  review_submit_seq : Int32
+  /// Per-page-load unique client nonce supplied by the host (`crypto.randomUUID()`).
+  client_nonce : String
+  /// Currently focused work item ID in Today, preserved across persona switches and round-trips.
+  focused_work_id : String?
+  /// Focused Today work item ID to return to when `< Back · <ID> in focus` is activated.
+  return_to_today_work : String?
+  /// Deferred product/capability/knowledge target while its workspace data loads.
+  pending_today_nav : PendingTodayNav?
   /// Active detail tab (`Overview` or `Graph`) for a selected product, suite, or standalone component.
   product_detail_tab : ProductDetailTab
   /// Authoring studio, catalog filters, Archive, and Recycle Bin sub-state for `Products`.
@@ -883,7 +947,26 @@ pub fn Model::Model(
     dictionary_display: @app.DictionaryDisplayConfig::default(),
     products: [],
     automation: AutomationState::initial(),
+    products_mode: Catalog,
     products_selection: LandscapeGraph,
+    home_persona: Engineer,
+    home_view: Today,
+    work_loads: [],
+    work_epochs: [],
+    reviews_loads: [],
+    reviews_epochs: [],
+    selected_review: None,
+    selected_review_revision: None,
+    approval_view_open: false,
+    review_details_expanded: false,
+    review_draft_note: "",
+    review_submit_state: SubmitIdle,
+    pending_review_submit: None,
+    review_submit_seq: 0,
+    client_nonce,
+    focused_work_id: None,
+    return_to_today_work: None,
+    pending_today_nav: None,
     product_detail_tab: Overview,
     products_authoring: ProductsAuthoringState::initial(),
     ui_config: Idle,
@@ -897,6 +980,7 @@ pub fn Model::Model(
     config_file_save: ConfigFileSaveIdle,
     focused_config_line: None,
     pending_config_problem: None,
+    source_generation: 0,
     next_config_line_request: 0,
     settings: Closed,
     history: NavHistory(initial_target),
@@ -2079,6 +2163,51 @@ pub(all) enum Msg {
   ProductsListed(@app.WorkspaceId, @app.WorkspaceProducts)
   /// Loading `list_products` for one workspace failed at the transport layer.
   ProductsFailed(@app.WorkspaceId, String)
+  /// Server returned `list_workspace_work` for one project and per-project sequence number.
+  WorkListed(@app.ProjectId, Int32, @app.WorkspaceWorkReport)
+  /// Loading `list_workspace_work` failed for one project and per-project sequence number.
+  WorkFailed(@app.ProjectId, Int32, String)
+  /// User selected or cleared a connected work item in Today focus.
+  WorkItemFocused(String?)
+  /// User navigated from a focused Today work item to a linked product or component in Products.
+  TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
+  /// User navigated from a focused Today work item to a linked capability in Products.
+  TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
+  /// User navigated from a focused Today work item to a linked PRD/ADR/charter in Knowledge.
+  TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
+  /// User activated `< Back · <ID> in focus` to return to Today with focus restored.
+  ReturnToFocusedTodayWork
+  /// User opened a linked document path from Products directly into Knowledge.
+  /// Opens a linked Knowledge document `(bundle_label, document_path)` from Products or Capabilities.
+  ProductsOpenLinkedDocument(String?, String)
+  /// Moves the Today perspective tab via keyboard and focuses the target tab.
+  TodayPersonaTabMoved(HomePersona)
+  /// Moves the Home view sub-tab (`Today` / `My reviews`) via keyboard and focuses it.
+  HomeSubTabMoved(HomeView)
+  /// Server returned `list_workspace_reviews` for one project and sequence number.
+  ReviewsListed(@app.ProjectId, Int32, @app.WorkspaceReviewsReport)
+  /// Loading `list_workspace_reviews` failed for one project and sequence number.
+  ReviewsFailed(@app.ProjectId, Int32, String)
+  /// User selected a review request `(target, revision)` in `Home / My reviews`.
+  ReviewSelected(ReviewRef, String)
+  /// User opened the Approval revision-comparison view for `(target, revision)`.
+  ReviewComparisonOpened(ReviewRef, String)
+  /// User clicked `< All reviews` to return to the `My reviews` list.
+  ReviewComparisonClosed
+  /// User toggled the expandable `Assignment details` disclosure.
+  ReviewDetailsToggled
+  /// User typed in the review decision note textarea.
+  ReviewDraftChanged(String)
+  /// User submitted a response on the active review request.
+  ReviewResponseSubmitted(ReviewRef, String, @app.ReviewResponseKindDto)
+  /// Server returned a correlated reply `(op_id, target, reply)` to `submit_review_response`.
+  ReviewResponseReplied(Int32, ReviewRef, @app.SubmitReviewResponseReply)
+  /// Calling `submit_review_response` failed at the transport layer.
+  ReviewResponseFailed(Int32, ReviewRef, String)
+  /// User clicked a linked Capability (`is_capability=true`) or Component card from a review.
+  ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
+  /// Moves the Products mode tab via keyboard and focuses the target tab.
+  ProductsModeTabMoved(ProductsMode)
   /// User selected Landscape Graph, a product/suite, or a standalone component in `Products`.
   ProductsSelectionChosen(ProductsSelection)
   /// User switched between `Overview` and `Graph` inside the `Products` detail canvas.
@@ -2222,6 +2351,13 @@ pub(all) enum Msg {
   ProblemsAllCollapsed
   /// Moves the focus of the list of the `Problems` tab to an item.
   ProblemsFocusMoved(ProblemsTreeItem)
+  /// Activates a finding row in `Knowledge -> Rules -> Findings` through the
+  /// shared problem destination resolver.
+  FindingActivated(@app.WireProblem)
+  /// The server returned (or refused) the text of a read-only workspace source file.
+  WorkspaceSourceRead(SourceRequest, Result[String, String])
+  /// Closes the read-only workspace source view and returns to the active perspective.
+  CloseWorkspaceSource
   /// Selects a problem and opens its document or its view.
   ProblemActivated(ProblemKey)
   /// Clicked a rule source pill on a `Problems` row to jump straight to `Knowledge -> Rules`.
@@ -2504,6 +2640,13 @@ pub(all) enum ServerCall {
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
+  /// Reads connected personal work sources for a workspace, guarded by a per-project sequence.
+  ReadWorkspaceWork(@app.WorkspaceRef, Int32)
+  /// Reads routed review requests and notices for a workspace, guarded by a per-project sequence.
+  ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
+  /// Submits a revision-bound, idempotent response to a routed review request,
+  /// tagged with `(op_id, target)` for delayed-reply correlation.
+  SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)
@@ -2540,6 +2683,7 @@ pub(all) enum ServerCall {
   ReadConfigFiles(@app.ListConfigFilesRequest)
   SaveConfigFile(@app.SaveConfigFileRequest)
   ReadWorkspaceComments(@app.WorkspaceRef)
+  ReadWorkspaceSource(SourceRequest)
   ReadDocumentText(@app.ReadDocumentText)
   ReadReviewFiles(Int32, @app.ReadReviewFiles)
   ReadResourceView(@app.ReadResourceView)
@@ -2590,6 +2734,16 @@ pub(all) enum FocusTarget {
   BottomPanelTab(DiagnosticsTab)
   /// The header or the row at a place of the list of the `Problems` tab.
   ProblemsTreeItemAt(ProblemsTreePlace)
+  /// A focused connected work item button on Home / Today.
+  TodayWorkItem(String)
+  /// A Today perspective tab button.
+  TodayPersonaTab(HomePersona)
+  /// A Home sub-view tab button (`Today` / `My reviews`).
+  HomeSubTab(HomeView)
+  /// A selectable review request card in `Home / My reviews`.
+  ReviewItem(ReviewRef)
+  /// A Products browse mode tab button (`Catalog` / `Capabilities`).
+  ProductsModeTab(ProductsMode)
 }
 
 ///|
@@ -2620,6 +2774,11 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     AgentDrawerToggle => agent_drawer_toggle_id
     BottomPanelTab(tab) => tab.tab_id()
     ProblemsTreeItemAt(place) => place.id()
+    TodayWorkItem(work_id) => today_work_item_dom_id(work_id)
+    TodayPersonaTab(persona) => "mc-today-persona-\{persona.key()}"
+    HomeSubTab(view) => "mc-home-tab-\{view.key()}"
+    ReviewItem(request_id) => review_item_dom_id(request_id)
+    ProductsModeTab(mode) => mode.tab_id()
   }
 }
 
@@ -3531,6 +3690,10 @@ fn Model::apply_history(
   let place_changed = resolved_route != self.open_place
   let workspace_changed = resolved_route.project() != self.open_id() ||
     resolved_route.workspace() != self.active_workspace_id()
+  let main_surface = match self.main_surface {
+    WorkspaceSource(_, _) | ResolvingDocument(_, _) => PerspectiveSurface
+    other => other
+  }
   let next = {
     ..self,
     open_place: resolved_route,
@@ -3542,6 +3705,7 @@ fn Model::apply_history(
     plan_view: target.plan_view,
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
+    main_surface,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
@@ -3896,6 +4060,97 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         },
         [],
       )
+    }
+    SetHomePersona(home_persona) => {
+      // Preserve home_view, selected_review_id/revision, approval_view_open,
+      // focused_work_id, work_loads, reviews_loads, and actor permissions.
+      let moved = if self.strip is Home {
+        { ..self, home_persona, settings: Closed, sidebar_hover: None, }
+      } else {
+        let with_strip = {
+          ..self,
+          strip: Home,
+          home_persona,
+          settings: Closed,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+        }
+        { ..with_strip, history: self.history.push(with_strip.nav_target()), }
+      }
+      (moved, [])
+    }
+    SetHomeView(home_view) => {
+      let moved = if self.strip is Home {
+        {
+          ..self,
+          home_view,
+          approval_view_open: if home_view is Today {
+            false
+          } else {
+            self.approval_view_open
+          },
+          settings: Closed,
+          sidebar_hover: None,
+        }
+      } else {
+        let with_strip = {
+          ..self,
+          strip: Home,
+          home_view,
+          settings: Closed,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+        }
+        { ..with_strip, history: self.history.push(with_strip.nav_target()), }
+      }
+      let (loaded, rev_fx) = if home_view is MyReviews {
+        moved.ask_home_reviews(moved.project_ids(), force=false)
+      } else {
+        (moved, [])
+      }
+      (loaded, rev_fx)
+    }
+    SetProductsMode(mode) => {
+      let mut moved = if self.strip is Products {
+        { ..self, products_mode: mode, settings: Closed, sidebar_hover: None, }
+      } else {
+        let with_strip = {
+          ..self,
+          strip: Products,
+          products_mode: mode,
+          settings: Closed,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+        }
+        { ..with_strip, history: self.history.push(with_strip.nav_target()), }
+      }
+      let next_sel : ProductsSelection = match mode {
+        Capabilities =>
+          match moved.products_selection {
+            SelectedCapability(_, _) => moved.products_selection
+            _ =>
+              match moved.active_products_report() {
+                Some(report) if !report.capabilities.is_empty() =>
+                  SelectedCapability(
+                    report.capabilities[0].bundle_label,
+                    report.capabilities[0].document_path,
+                  )
+                _ => moved.products_selection
+              }
+          }
+        Catalog =>
+          match moved.products_selection {
+            SelectedCapability(_, _) => LandscapeGraph
+            other => other
+          }
+      }
+      moved = { ..moved, products_selection: next_sel, }
+      let (moved, prod_fx) = match moved.active_workspace_ref() {
+        Some({ project, workspace, }) =>
+          moved.ensure_products(project, workspace)
+        None => (moved, [])
+      }
+      (moved, prod_fx)
     }
     NavigateBack =>
       match self.history.go_back() {
@@ -5246,6 +5501,22 @@ pub fn step(
     _ => ()
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let next = if next.main_surface is WorkspaceSource(req, _) &&
+    next.active_workspace_ref() != Some(req.workspace) {
+    { ..next, main_surface: PerspectiveSurface, }
+  } else {
+    next
+  }
+  let (next, effects) = match next.main_surface {
+    ResolvingDocument(ws, _) if next.active_workspace_ref() != Some(ws) ||
+      !(next.connection is Connected) =>
+      ({ ..next, main_surface: PerspectiveSurface, }, effects)
+    ResolvingDocument(ws, problem) if !next.destinations_loading(ws.workspace) => {
+      let (opened, more) = next.open_resolved_problem(problem)
+      (opened, [..effects, ..more])
+    }
+    _ => (next, effects)
+  }
   let (next, effects) = next.sync_agent_workspace(model, effects)
   let effects = sync_hash(model, next, msg, effects)
   // Another open project, or another workspace that the user opens, clears the run
@@ -5730,7 +6001,23 @@ fn step_alone(
         },
       }
       let scorecards = next.scorecards.without_workspace(workspace)
-      ({ ..next, comments, resource_views, scorecards, }, [])
+      let base = { ..next, comments, resource_views, scorecards, }
+      match base.pending_today_nav {
+        Some(
+          OpenKnowledgePath(
+            workspace=target_ws,
+            bundle_label=target_bundle,
+            path=target_path,
+          ),
+        ) if target_ws == workspace => {
+          let cleared = { ..base, pending_today_nav: None, }
+          match find_kb_document_by_ref(kb, target_bundle, target_path) {
+            Some(doc) => step_alone(cleared, LiveKbDocSelected(doc.id))
+            None => (cleared, [])
+          }
+        }
+        _ => (base, [])
+      }
     }
     KnowledgeFailed(workspace, message) =>
       if model.connection is Connected {
@@ -7290,25 +7577,659 @@ fn step_alone(
     }
     ProductsListed(ws_id, reply) => {
       let base = model.with_products_load(ws_id, Ready(reply))
-      let next_sel = if base.active_workspace_id() == Some(ws_id) {
-        match reply {
-          Available(report) => base.reconcile_products_selection(report)
-          Unavailable(_) => LandscapeGraph
+      let (next_mode, next_sel, next_pending) : (
+        ProductsMode,
+        ProductsSelection,
+        PendingTodayNav?,
+      ) = match (reply, base.pending_today_nav) {
+        (
+          Available(report),
+          Some(
+            OpenProductPath(
+              workspace=target_ws,
+              path=target_path,
+              prefer_capability~,
+            ),
+          ),
+        ) if target_ws == ws_id =>
+          match
+            resolve_products_selection_for_path(
+              report,
+              target_path,
+              prefer_capability~,
+            ) {
+            Some((mode, sel)) => (mode, sel, None)
+            None =>
+              (
+                base.products_mode,
+                base.reconcile_products_selection(report),
+                None,
+              )
+          }
+        _ => {
+          let sel = if base.active_workspace_id() == Some(ws_id) {
+            match reply {
+              Available(report) => base.reconcile_products_selection(report)
+              Unavailable(_) => LandscapeGraph
+            }
+          } else {
+            base.products_selection
+          }
+          (base.products_mode, sel, base.pending_today_nav)
         }
-      } else {
-        base.products_selection
       }
-      ({ ..base, products_selection: next_sel, }, [])
+      (
+        {
+          ..base,
+          products_mode: next_mode,
+          products_selection: next_sel,
+          pending_today_nav: next_pending,
+        },
+        [],
+      )
     }
     ProductsFailed(ws_id, reason) =>
       (model.with_products_load(ws_id, Failed(reason)), [])
+    WorkListed(project_id, seq, report) =>
+      if model.work_epoch(project_id) != seq {
+        // Discard stale out-of-order reply for this project without touching other projects.
+        (model, [])
+      } else {
+        (model.with_work_load(project_id, WorkReady(seq, report)), [])
+      }
+    WorkFailed(project_id, seq, reason) =>
+      if model.work_epoch(project_id) != seq {
+        (model, [])
+      } else {
+        let prev_report = model.work_load(project_id).bind(WorkLoad::report)
+        (
+          model.with_work_load(project_id, WorkFailed(seq, reason, prev_report)),
+          [],
+        )
+      }
+    WorkItemFocused(opt_id) => ({ ..model, focused_work_id: opt_id, }, [])
+    TodayOpenWorkProduct(project_id, workspace_id, work_id, doc_path) => {
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Products,
+        products_mode: Catalog,
+        focused_work_id: Some(work_id),
+        return_to_today_work: Some(work_id),
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      match base.products_load(workspace_id) {
+        Ready(Available(report)) =>
+          match
+            resolve_products_selection_for_path(
+              report,
+              doc_path,
+              prefer_capability=false,
+            ) {
+            Some((mode, sel)) =>
+              (
+                {
+                  ..base,
+                  products_mode: mode,
+                  products_selection: sel,
+                  pending_today_nav: None,
+                },
+                [],
+              )
+            None => ({ ..base, pending_today_nav: None, }, [])
+          }
+        _ => {
+          let (loaded, fx) = base.ensure_products(project_id, workspace_id)
+          (
+            {
+              ..loaded,
+              pending_today_nav: Some(
+                OpenProductPath(
+                  workspace=workspace_id,
+                  path=doc_path,
+                  prefer_capability=false,
+                ),
+              ),
+            },
+            fx,
+          )
+        }
+      }
+    }
+    TodayOpenWorkCapability(project_id, workspace_id, work_id, doc_path) => {
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Products,
+        products_mode: Capabilities,
+        focused_work_id: Some(work_id),
+        return_to_today_work: Some(work_id),
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      match base.products_load(workspace_id) {
+        Ready(Available(report)) =>
+          match
+            resolve_products_selection_for_path(
+              report,
+              doc_path,
+              prefer_capability=true,
+            ) {
+            Some((mode, sel)) =>
+              (
+                {
+                  ..base,
+                  products_mode: mode,
+                  products_selection: sel,
+                  pending_today_nav: None,
+                },
+                [],
+              )
+            None => ({ ..base, pending_today_nav: None, }, [])
+          }
+        _ => {
+          let (loaded, fx) = base.ensure_products(project_id, workspace_id)
+          (
+            {
+              ..loaded,
+              pending_today_nav: Some(
+                OpenProductPath(
+                  workspace=workspace_id,
+                  path=doc_path,
+                  prefer_capability=true,
+                ),
+              ),
+            },
+            fx,
+          )
+        }
+      }
+    }
+    TodayOpenWorkDocument(project_id, workspace_id, work_id, doc_path) => {
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Knowledge,
+        perspective: Knowledge,
+        knowledge_view: KnowledgeBase,
+        kb_surface: KbReader,
+        focused_work_id: Some(work_id),
+        return_to_today_work: Some(work_id),
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      match base.knowledge_load(workspace_id) {
+        Ready(kb) =>
+          match find_kb_document_by_ref(kb, None, doc_path) {
+            Some(doc) => step_alone(base, LiveKbDocSelected(doc.id))
+            None => (base, [])
+          }
+        _ => {
+          let (loaded, fx) = base.ensure_knowledge(project_id, workspace_id)
+          (
+            {
+              ..loaded,
+              pending_today_nav: Some(
+                OpenKnowledgePath(
+                  workspace=workspace_id,
+                  bundle_label=None,
+                  path=doc_path,
+                ),
+              ),
+            },
+            fx,
+          )
+        }
+      }
+    }
+    ReturnToFocusedTodayWork => {
+      let work_id = match model.return_to_today_work {
+        Some(id) => Some(id)
+        None => model.focused_work_id
+      }
+      let next = {
+        ..model,
+        strip: Home,
+        focused_work_id: work_id,
+        return_to_today_work: None,
+        pending_today_nav: None,
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let fx : Array[Effect] = match work_id {
+        Some(id) => [Focus(TodayWorkItem(id))]
+        None => []
+      }
+      (next, fx)
+    }
+    ProductsOpenLinkedDocument(bundle_label, doc_path) =>
+      match model.active_workspace_ref() {
+        None => (model, [])
+        Some({ project, workspace, }) =>
+          match model.knowledge_load(workspace) {
+            Ready(kb) =>
+              match find_kb_document_by_ref(kb, bundle_label, doc_path) {
+                Some(doc) => model.open_kb_document_from_elsewhere(doc.id)
+                None => {
+                  let (next, fx) = model.do_action(
+                    SetKnowledgeView(KnowledgeBase),
+                  )
+                  (next, fx)
+                }
+              }
+            _ => {
+              let (moved, nav_fx) = model.do_action(
+                SetKnowledgeView(KnowledgeBase),
+              )
+              let moved = {
+                ..moved,
+                kb_surface: KbReader,
+                pending_today_nav: Some(
+                  OpenKnowledgePath(workspace~, bundle_label~, path=doc_path),
+                ),
+              }
+              let (loaded, kb_fx) = moved.ensure_knowledge(project, workspace)
+              (loaded, [..nav_fx, ..kb_fx])
+            }
+          }
+      }
+    TodayPersonaTabMoved(persona) => {
+      let (next, fx) = model.do_action(SetHomePersona(persona))
+      (next, [..fx, Focus(TodayPersonaTab(persona))])
+    }
+    HomeSubTabMoved(view) => {
+      let (next, fx) = model.do_action(SetHomeView(view))
+      (next, [..fx, Focus(HomeSubTab(view))])
+    }
+    ReviewsListed(project_id, seq, report) =>
+      if model.reviews_epoch(project_id) != seq {
+        (model, [])
+      } else {
+        let updated = model.with_reviews_load(
+          project_id,
+          ReviewsReady(seq, report),
+        )
+        let next_rev = match updated.selected_review {
+          Some(sel) if sel.project == project_id &&
+            sel.workspace == report.workspace =>
+            match
+              report.requests.iter().find_first(r => r.id == sel.request_id) {
+              Some(req) => Some(req.revision)
+              None => updated.selected_review_revision
+            }
+          _ => updated.selected_review_revision
+        }
+        ({ ..updated, selected_review_revision: next_rev, }, [])
+      }
+    ReviewsFailed(project_id, seq, reason) =>
+      if model.reviews_epoch(project_id) != seq {
+        (model, [])
+      } else {
+        let prev = model.reviews_load(project_id).bind(ReviewsLoad::report)
+        (
+          model.with_reviews_load(project_id, ReviewsFailed(seq, reason, prev)),
+          [],
+        )
+      }
+    ReviewSelected(target, revision) => {
+      let same = model.selected_review == Some(target)
+      (
+        {
+          ..model,
+          selected_review: Some(target),
+          selected_review_revision: Some(revision),
+          review_draft_note: if same {
+            model.review_draft_note
+          } else {
+            ""
+          },
+          review_submit_state: if same {
+            model.review_submit_state
+          } else {
+            SubmitIdle
+          },
+          pending_review_submit: if same {
+            model.pending_review_submit
+          } else {
+            None
+          },
+          review_details_expanded: if same {
+            model.review_details_expanded
+          } else {
+            false
+          },
+        },
+        [],
+      )
+    }
+    ReviewComparisonOpened(target, revision) => {
+      let same = model.selected_review == Some(target)
+      (
+        {
+          ..model,
+          home_view: MyReviews,
+          selected_review: Some(target),
+          selected_review_revision: Some(revision),
+          approval_view_open: true,
+          review_draft_note: if same {
+            model.review_draft_note
+          } else {
+            ""
+          },
+          review_submit_state: if same {
+            model.review_submit_state
+          } else {
+            SubmitIdle
+          },
+          pending_review_submit: if same {
+            model.pending_review_submit
+          } else {
+            None
+          },
+        },
+        [],
+      )
+    }
+    ReviewComparisonClosed => {
+      let focus_fx : Array[Effect] = match model.selected_review {
+        Some(target) => [Focus(ReviewItem(target))]
+        None => []
+      }
+      ({ ..model, approval_view_open: false, }, focus_fx)
+    }
+    ReviewDetailsToggled =>
+      (
+        { ..model, review_details_expanded: !model.review_details_expanded, },
+        [],
+      )
+    ReviewDraftChanged(text) =>
+      (
+        {
+          ..model,
+          review_draft_note: text,
+          // Keep the in-flight operation correlated while a submission is in
+          // flight so its reply always settles `review_submit_state`; outside
+          // `Submitting`, editing the note clears any failed-retry key so the
+          // edited submission uses a fresh `idempotency_key`.
+          pending_review_submit: if model.review_submit_state
+            is Submitting(_, _) {
+            model.pending_review_submit
+          } else {
+            None
+          },
+        },
+        [],
+      )
+    ReviewResponseSubmitted(target, revision, kind) => {
+      // Reuse the exact same idempotency_key when retrying an identical failed
+      // operation so lost-reply retries never append duplicate history lines.
+      let (op_id, next_seq, key) = match model.pending_review_submit {
+        Some(prev) if prev.target == target &&
+          prev.expected_revision == revision &&
+          prev.kind == kind &&
+          prev.note == model.review_draft_note =>
+          (prev.op_id, model.review_submit_seq, prev.idempotency_key)
+        _ => {
+          let seq = model.review_submit_seq + 1
+          let nonce = if model.client_nonce.trim().is_empty() {
+            "session"
+          } else {
+            model.client_nonce.trim().to_owned()
+          }
+          (seq, seq, "ui-\{nonce}-\{seq}")
+        }
+      }
+      let cmd : @app.SubmitReviewResponse = {
+        workspace: { project: target.project, workspace: target.workspace, },
+        request_id: target.request_id,
+        expected_revision: revision,
+        idempotency_key: key,
+        response_kind: kind,
+        note: model.review_draft_note,
+      }
+      let pending : PendingReviewSubmit = {
+        op_id,
+        target,
+        expected_revision: revision,
+        kind,
+        note: model.review_draft_note,
+        idempotency_key: key,
+      }
+      (
+        {
+          ..model,
+          selected_review: Some(target),
+          selected_review_revision: Some(revision),
+          review_submit_seq: next_seq,
+          pending_review_submit: Some(pending),
+          review_submit_state: Submitting(target.request_id, kind),
+        },
+        [Call(SubmitReviewResponse(op_id, target, cmd))],
+      )
+    }
+    ReviewResponseReplied(op_id, target, reply) => {
+      let is_active_op = match model.pending_review_submit {
+        Some(p) => p.op_id == op_id && p.target == target
+        None => false
+      }
+      let is_selected = model.selected_review == Some(target)
+      match reply {
+        Accepted(record~, report~) => {
+          // Advance the project's reviews read epoch so an older in-flight
+          // `list_workspace_reviews` call cannot overwrite this newer report.
+          let next_epoch = model.reviews_epoch(target.project) + 1
+          let updated = model
+            .with_reviews_epoch(target.project, next_epoch)
+            .with_reviews_load(target.project, ReviewsReady(next_epoch, report))
+          (
+            {
+              ..updated,
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                updated.pending_review_submit
+              },
+              review_draft_note: if is_active_op && is_selected {
+                ""
+              } else {
+                updated.review_draft_note
+              },
+              review_submit_state: if is_active_op && is_selected {
+                Submitted(
+                  record.response_kind.label(),
+                  record.artifact_revision,
+                )
+              } else {
+                updated.review_submit_state
+              },
+            },
+            [],
+          )
+        }
+        Duplicate(record~, report~) => {
+          let next_epoch = model.reviews_epoch(target.project) + 1
+          let updated = model
+            .with_reviews_epoch(target.project, next_epoch)
+            .with_reviews_load(target.project, ReviewsReady(next_epoch, report))
+          (
+            {
+              ..updated,
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                updated.pending_review_submit
+              },
+              review_draft_note: if is_active_op && is_selected {
+                ""
+              } else {
+                updated.review_draft_note
+              },
+              review_submit_state: if is_active_op && is_selected {
+                Submitted(
+                  record.response_kind.label() + " (already recorded)",
+                  record.artifact_revision,
+                )
+              } else {
+                updated.review_submit_state
+              },
+            },
+            [],
+          )
+        }
+        StaleRevision(expected~, received~, report~) => {
+          // Keep user's draft note intact, advance read epoch, refresh active
+          // revision ONLY if still selected/correlated, and NEVER auto-submit!
+          let next_epoch = model.reviews_epoch(target.project) + 1
+          let updated = model
+            .with_reviews_epoch(target.project, next_epoch)
+            .with_reviews_load(target.project, ReviewsReady(next_epoch, report))
+          (
+            {
+              ..updated,
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                updated.pending_review_submit
+              },
+              selected_review_revision: if is_active_op && is_selected {
+                Some(expected)
+              } else {
+                updated.selected_review_revision
+              },
+              review_submit_state: if is_active_op && is_selected {
+                StaleRevisionNotice(expected~, received~)
+              } else {
+                updated.review_submit_state
+              },
+            },
+            [],
+          )
+        }
+        IdempotencyConflict(reason~, ..) =>
+          (
+            {
+              ..model,
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                model.pending_review_submit
+              },
+              review_submit_state: if is_active_op && is_selected {
+                SubmitError(reason)
+              } else {
+                model.review_submit_state
+              },
+            },
+            [],
+          )
+        AuthorityDenied(reason~) =>
+          (
+            {
+              ..model,
+              pending_review_submit: if is_active_op {
+                None
+              } else {
+                model.pending_review_submit
+              },
+              review_submit_state: if is_active_op && is_selected {
+                SubmitError(reason)
+              } else {
+                model.review_submit_state
+              },
+            },
+            [],
+          )
+        Unavailable(reason~) =>
+          (
+            {
+              ..model,
+              review_submit_state: if is_active_op && is_selected {
+                SubmitError(reason)
+              } else {
+                model.review_submit_state
+              },
+            },
+            [],
+          )
+      }
+    }
+    ReviewResponseFailed(op_id, target, reason) => {
+      // Retain `pending_review_submit` so an immediate retry sends the exact
+      // same idempotency_key after a lost reply!
+      let is_active_op = match model.pending_review_submit {
+        Some(p) => p.op_id == op_id && p.target == target
+        None => false
+      }
+      let is_selected = model.selected_review == Some(target)
+      (
+        {
+          ..model,
+          review_submit_state: if is_active_op && is_selected {
+            SubmitError(reason)
+          } else {
+            model.review_submit_state
+          },
+        },
+        [],
+      )
+    }
+    ReviewOpenLinkedProduct(project_id, workspace_id, target_name, is_cap) => {
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Products,
+        products_mode: if is_cap {
+          Capabilities
+        } else {
+          Catalog
+        },
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      match base.products_load(workspace_id) {
+        Ready(Available(report)) =>
+          match
+            resolve_products_selection_for_path(
+              report,
+              target_name,
+              prefer_capability=is_cap,
+            ) {
+            Some((mode, sel)) =>
+              ({ ..base, products_mode: mode, products_selection: sel, }, [])
+            None => (base, [])
+          }
+        _ => base.ensure_products(project_id, workspace_id)
+      }
+    }
+    ProductsModeTabMoved(mode) => {
+      let (next, fx) = model.do_action(SetProductsMode(mode))
+      (next, [..fx, Focus(ProductsModeTab(mode))])
+    }
     ProductsSelectionChosen(selection) => {
       let pa = model.products_authoring
       let clear_draft = !(selection is CreateDraft ||
         selection is EditDraft(_, _))
+      let next_mode : ProductsMode = match selection {
+        SelectedCapability(_, _) => Capabilities
+        LandscapeGraph
+        | SelectedProduct(_, _)
+        | SelectedStandaloneComponent(_, _) => Catalog
+        _ => model.products_mode
+      }
       (
         {
           ..model,
+          products_mode: next_mode,
           products_selection: selection,
           products_authoring: {
             ..pa,
@@ -7367,7 +8288,7 @@ fn step_alone(
       }
       let next_surface : MainCanvasSurface = match model.main_surface {
         ConfigEditorSurface(_) => ConfigEditorSurface(next_scope)
-        PerspectiveSurface => PerspectiveSurface
+        _ => model.main_surface
       }
       let loaded : Model = {
         ..model,
@@ -7461,7 +8382,7 @@ fn step_alone(
     ConfigEditorScopeChosen(scope) => {
       let next_surface : MainCanvasSurface = match model.main_surface {
         ConfigEditorSurface(_) => ConfigEditorSurface(scope)
-        PerspectiveSurface => PerspectiveSurface
+        _ => model.main_surface
       }
       let next_save = match model.config_file_save {
         ConfigFileSaving(_) => model.config_file_save
@@ -7809,6 +8730,27 @@ fn step_alone(
       model.set_problem_group_collapsed(subject, collapsed)
     ProblemsAllCollapsed => (model.collapse_all_problem_groups(), [])
     ProblemsFocusMoved(item) => model.move_problems_focus(item)
+    FindingActivated(problem) => model.open_problem(problem)
+    CloseWorkspaceSource => ({ ..model, main_surface: PerspectiveSurface, }, [])
+    WorkspaceSourceRead(req, result) => {
+      guard model.main_surface is WorkspaceSource(current, None) &&
+        current == req &&
+        model.active_workspace_ref() == Some(req.workspace) else {
+        return (model, [])
+      }
+      let effects = match (result, req.line) {
+        (Ok(source), Some(line)) => {
+          let line_count = @text.document_text(source).lines().length()
+          if line >= 1 && line <= line_count {
+            [ScrollToSourceLine(line - 1)]
+          } else {
+            []
+          }
+        }
+        _ => []
+      }
+      ({ ..model, main_surface: WorkspaceSource(req, Some(result)), }, effects)
+    }
     ProblemActivated(key) => model.activate_problem(key)
     ProblemRuleOpened(rule_name, subject) =>
       model.open_problem_rule(rule_name, subject)

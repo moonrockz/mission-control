@@ -94,6 +94,12 @@ pub(all) enum Action {
   SetPerspective(Perspective)
   /// Opens the Knowledge perspective directly on a specific sub-view.
   SetKnowledgeView(KnowledgeView)
+  /// Switches the active Today role perspective on Home while preserving focused work.
+  SetHomePersona(HomePersona)
+  /// Switches the active Home sub-view (`Today` or `My reviews`).
+  SetHomeView(HomeView)
+  /// Switches the active Products view mode (`Catalog` or `Capabilities`).
+  SetProductsMode(ProductsMode)
   /// Moves one step backward in shell navigation history.
   NavigateBack
   /// Moves one step forward in shell navigation history.
@@ -200,6 +206,9 @@ pub(all) enum ActionId {
   StripItemId(StripItem)
   PerspectiveId(Perspective)
   KnowledgeViewId(KnowledgeView)
+  HomePersonaId(HomePersona)
+  HomeViewId(HomeView)
+  ProductsModeId(ProductsMode)
   NavigateBackId
   NavigateForwardId
   SettingsId
@@ -258,6 +267,9 @@ pub fn Action::id(self : Action) -> ActionId {
     SelectStripItem(item) => StripItemId(item)
     SetPerspective(perspective) => PerspectiveId(perspective)
     SetKnowledgeView(view) => KnowledgeViewId(view)
+    SetHomePersona(persona) => HomePersonaId(persona)
+    SetHomeView(view) => HomeViewId(view)
+    SetProductsMode(mode) => ProductsModeId(mode)
     NavigateBack => NavigateBackId
     NavigateForward => NavigateForwardId
     OpenSettings => SettingsId
@@ -367,6 +379,10 @@ pub fn ActionId::key(self : ActionId) -> String {
     KnowledgeViewId(Dictionary) => "knowledge-dictionary"
     KnowledgeViewId(KnowledgeBase) => "knowledge-kb"
     KnowledgeViewId(Rules) => "knowledge-rules"
+    HomePersonaId(persona) => "home-persona-\{persona.key()}"
+    HomeViewId(view) => "home-view-\{view.key()}"
+    ProductsModeId(Catalog) => "products-mode-catalog"
+    ProductsModeId(Capabilities) => "products-mode-capabilities"
     NavigateBackId => "nav-back"
     NavigateForwardId => "nav-forward"
     SettingsId => "settings"
@@ -442,6 +458,9 @@ fn look_same(
       | SelectStripItem(_)
       | SetPerspective(_)
       | SetKnowledgeView(_)
+      | SetHomePersona(_)
+      | SetHomeView(_)
+      | SetProductsMode(_)
       | NavigateBack
       | NavigateForward
       | OpenSettings
@@ -543,6 +562,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
       commands.push(SetKnowledgeView(KnowledgeBase))
       commands.push(SetKnowledgeView(Rules))
     }
+    for mode in ProductsMode::all() {
+      commands.push(SetProductsMode(mode))
+    }
     if model.can_change_project_header() {
       commands.push(SetProjectHeader(model.project_header.other()))
     }
@@ -555,6 +577,12 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   }
   for item in StripItem::all() {
     commands.push(SelectStripItem(item))
+  }
+  for view in HomeView::all() {
+    commands.push(SetHomeView(view))
+  }
+  for persona in HomePersona::all() {
+    commands.push(SetHomePersona(persona))
   }
   commands.push(NavigateBack)
   commands.push(NavigateForward)
@@ -630,6 +658,9 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     SelectStripItem(_)
     | SetPerspective(_)
     | SetKnowledgeView(_)
+    | SetHomePersona(_)
+    | SetHomeView(_)
+    | SetProductsMode(_)
     | NavigateBack
     | NavigateForward
     | GoToNextProblem
@@ -682,6 +713,10 @@ pub fn Action::title(self : Action) -> String {
     SetKnowledgeView(Dictionary) => "Open Data Dictionary"
     SetKnowledgeView(KnowledgeBase) => "Open Knowledge Base"
     SetKnowledgeView(Rules) => "Open Rules"
+    SetHomePersona(persona) => "Today perspective: \{persona.label()}"
+    SetHomeView(view) => "Home: \{view.label()}"
+    SetProductsMode(Catalog) => "Products: Catalog"
+    SetProductsMode(Capabilities) => "Products: Capabilities"
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
     OpenSettings => "Open Settings (UI)"
@@ -770,6 +805,9 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | SelectStripItem(_)
     | SetPerspective(_)
     | SetKnowledgeView(_)
+    | SetHomePersona(_)
+    | SetHomeView(_)
+    | SetProductsMode(_)
     | NavigateBack
     | NavigateForward
     | OpenSettings
@@ -888,6 +926,21 @@ pub fn Action::search_words(self : Action) -> Array[String] {
       [
         "knowledge", "rules", "policies", "packs", "rego", "gates", "layers", "findings",
       ]
+    SetHomePersona(persona) =>
+      [
+        "home",
+        "today",
+        "perspective",
+        "persona",
+        persona.label(),
+        persona.key(),
+      ]
+    SetHomeView(Today) => ["home", "today", "runs", "work", "action"]
+    SetHomeView(MyReviews) =>
+      ["home", "reviews", "my reviews", "approvals", "raci", "decisions"]
+    SetProductsMode(Catalog) => ["products", "catalog", "suites", "components"]
+    SetProductsMode(Capabilities) =>
+      ["products", "capabilities", "outcomes", "policy", "reuse"]
     NavigateBack => ["history", "previous", "back"]
     NavigateForward => ["history", "next", "forward"]
     OpenSettings =>
@@ -991,6 +1044,9 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     | JumpToKbDoc(..) => true
     // The strip selects its item also with no open project (design UI-1).
     SelectStripItem(_) => true
+    SetHomePersona(_) => true
+    SetHomeView(_) => true
+    SetProductsMode(_) => model.open_project() is Some(_)
     SetPerspective(_) | SetKnowledgeView(_) => model.has_perspectives()
     NavigateBack => model.history.can_go_back()
     NavigateForward => model.history.can_go_forward()
@@ -1070,6 +1126,9 @@ pub fn Action::tool_id(self : Action) -> String? {
     | SelectStripItem(_)
     | SetPerspective(_)
     | SetKnowledgeView(_)
+    | SetHomePersona(_)
+    | SetHomeView(_)
+    | SetProductsMode(_)
     | NavigateBack
     | NavigateForward
     | OpenSettings

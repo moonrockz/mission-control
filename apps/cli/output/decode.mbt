@@ -776,6 +776,21 @@ fn Fields::product_component_summary(
     raise self.fail("components", "has an item that is not an object")
   }
   let sub : Fields = { record_type: self.record_type, fields: map, }
+  let attributes : Array[@app.ResourceAttribute] = match
+    sub.fields.get("attributes") {
+    None | Some(Null) => []
+    Some(_) =>
+      sub
+      .array("attributes")
+      .map(item => sub.decoded("attributes", item, "a resource attribute"))
+  }
+  let source_paths : Array[String] = match sub.fields.get("source_paths") {
+    None | Some(Null) => []
+    Some(_) => sub.texts("source_paths")
+  }
+  let policy_summary : @app.PolicyApplicabilitySummary? = sub.decoded_opt(
+    "policy_summary", "a policy applicability summary",
+  )
   {
     title: sub.text("title"),
     description: sub.text("description"),
@@ -788,6 +803,9 @@ fn Fields::product_component_summary(
     ),
     lifecycle: sub.decoded_opt("lifecycle", lifecycle_forms),
     owner: sub.text_opt("owner"),
+    attributes: ReadOnlyArray::from_array(attributes),
+    source_paths: ReadOnlyArray::from_array(source_paths),
+    policy_summary,
     problem_count: sub.count("problem_count"),
   } catch {
     InvalidField(_, key, problem) =>
@@ -840,6 +858,23 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     "lifecycle", lifecycle_forms,
   )
   let owner = self.text_opt("owner")
+  let shared_components : Array[@app.ProductRef] = match
+    self.fields.get("shared_components") {
+    None | Some(Null) => []
+    Some(_) =>
+      self
+      .array("shared_components")
+      .map(json => {
+        self.decoded("shared_components", json, "a product reference")
+      })
+  }
+  let source_paths : Array[String] = match self.fields.get("source_paths") {
+    None | Some(Null) => []
+    Some(_) => self.texts("source_paths")
+  }
+  let policy_summary : @app.PolicyApplicabilitySummary? = self.decoded_opt(
+    "policy_summary", "a policy applicability summary",
+  )
   let problem_count = self.count("problem_count")
   let archived = match self.fields.get("archived") {
     Some(True) => true
@@ -868,6 +903,9 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     connections=ReadOnlyArray::from_array(connections),
     components=ReadOnlyArray::from_array(components),
     problem_count~,
+    shared_components=ReadOnlyArray::from_array(shared_components),
+    source_paths=ReadOnlyArray::from_array(source_paths),
+    policy_summary~,
     archived~,
     archived_at~,
     archived_note~,
@@ -878,6 +916,72 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     ComponentWithNestedComponents(_) as err =>
       raise self.fail("components", err.message())
   }
+}
+
+///|
+fn Fields::product_capability_record(
+  self : Fields,
+) -> ProductCapabilityRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let workspace_text = self.text("workspace")
+  let workspace = @app.WorkspaceId(workspace_text) catch {
+    _ =>
+      raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
+  }
+  let components : Array[@app.ProductRef] = self
+    .array("components")
+    .map(json => self.decoded("components", json, "a product reference"))
+  let source_paths = self.texts("source_paths")
+  let linked_documents : Array[@app.ProductRef] = self
+    .array("linked_documents")
+    .map(json => self.decoded("linked_documents", json, "a product reference"))
+  let attributes : Array[@app.ResourceAttribute] = self
+    .array("attributes")
+    .map(json => self.decoded("attributes", json, "a resource attribute"))
+  let archived = match self.fields.get("archived") {
+    Some(True) => true
+    Some(False) | None | Some(Null) => false
+    Some(_) => raise self.fail("archived", "expected a boolean")
+  }
+  {
+    project,
+    workspace,
+    title: self.text("title"),
+    description: self.text("description"),
+    bundle_label: self.text("bundle_label"),
+    document_path: self.text("document_path"),
+    availability: self.decoded_opt("availability", "a capability availability"),
+    components: ReadOnlyArray::from_array(components),
+    source_paths: ReadOnlyArray::from_array(source_paths),
+    linked_documents: ReadOnlyArray::from_array(linked_documents),
+    attributes: ReadOnlyArray::from_array(attributes),
+    policy_summary: self.decoded_opt(
+      "policy_summary", "a policy applicability summary",
+    ),
+    problem_count: self.count("problem_count"),
+    archived,
+    archived_at: self.text_opt("archived_at"),
+    archived_note: self.text_opt("archived_note"),
+  }
+}
+
+///|
+fn Fields::product_policy_baseline_record(
+  self : Fields,
+) -> ProductPolicyBaselineRecord raise LineError {
+  let project = self.project_id("project", self.text("project"))
+  let workspace_text = self.text("workspace")
+  let workspace = @app.WorkspaceId(workspace_text) catch {
+    _ =>
+      raise self.fail("workspace", "`\{workspace_text}` is not a workspace id")
+  }
+  let policy_summary : @app.PolicyApplicabilitySummary = match
+    self.fields.get("policy_summary") {
+    Some(val) =>
+      self.decoded("policy_summary", val, "a policy applicability summary")
+    None => raise self.fail("policy_summary", "is missing")
+  }
+  { project, workspace, policy_summary, }
 }
 
 ///|
@@ -1393,6 +1497,9 @@ fn decode_record(
       }
     DeliveryRunAuditType => DeliveryRunAudit(f.delivery_run_audit())
     ProductType => Product(f.product_record())
+    ProductCapabilityType => ProductCapability(f.product_capability_record())
+    ProductPolicyBaselineType =>
+      ProductPolicyBaseline(f.product_policy_baseline_record())
     ProductMutationType => ProductMutation(f.product_mutation_record())
     ProductTrashType => ProductTrash(f.product_trash_record())
     WorkflowPackType => {

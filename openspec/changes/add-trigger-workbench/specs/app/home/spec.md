@@ -3,19 +3,23 @@
 ## MODIFIED Requirements
 
 ### Requirement: Action items panel
-The Today view SHALL show the panel `Action items` with one item per open non-draft pull request, active `Stuck` or `Off plan` run and distinct open trigger request on an active run. The UI SHALL keep the single `Open` control for a pull request on its host and `Show` for a run in Delivery. The UI SHALL show permitted decision controls and a link to the run for each trigger request.
+The Today view SHALL show connected work in `Action items` when `[work]` has sources and open non-draft pull requests otherwise. The panel SHALL also list each active `Stuck` or `Off plan` run and each distinct open trigger request on an active run. Each item SHALL have one primary control, `Open` or workspace navigation for work, `Show` for a run or `Review` for a request. The UI SHALL also offer permitted decisions and a run link for each trigger request.
 
 #### Scenario: Pull request to review
-- **WHEN** the open pull request #121 is not a draft
-- **THEN** the panel has a review item for #121 with the control `Open`
+- **WHEN** zero personal work sources are configured and the tracked open pull request #121 is not a draft
+- **THEN** the panel has a review item for #121 with the control `Open` opening it on its host
 
 #### Scenario: Pull request of a branch that is not fetched
-- **WHEN** the open pull request #130 is not a draft and no run has its branch
-- **THEN** the panel has a review item for #130
+- **WHEN** zero personal work sources are configured and the user requests repository activity and the open pull request #130 is not a draft and no run has its branch
+- **THEN** the panel has a review item for #130 with the control `Open`
 
 #### Scenario: Stuck change
 - **WHEN** the run `add-factory-situation-ledger` has the health `Stuck`
-- **THEN** the panel has an item that says it is done and not archived, with the control `Show`
+- **THEN** the panel has an item that says it is done and not archived, with the control `Show` opening `Delivery` on that run
+
+#### Scenario: Connected GitHub and Jira fixture queue with explicit deduplication
+- **WHEN** `[work]` enables `github_assignments = true` and a `jira_fixture`, and a GitHub PR (`activity = "pull-request-review"`, `revision = <sha>`) matches a Jira item carrying an explicit link to that PR with the same `activity` and `revision` alongside a distinct Jira task
+- **THEN** the panel counts the linked pair once while preserving both source links, shows the distinct Jira task separately, never falls back to unconfigured repository PRs, and offers one primary control per item
 
 #### Scenario: Waiting for an owner
 - **WHEN** the owner opens Today with one pending approval on an active run

@@ -77,19 +77,23 @@ The Today view SHALL show a table `Work in flight` with one row for each active 
 - **THEN** the row shows the health as text next to its color
 
 ### Requirement: Action items panel
-The Today view SHALL show the panel `Action items` with one item for each open pull request in the selected scope that is not a draft, each active run with the health `Stuck`, and each active run with the health `Off plan`. Each item SHALL have one control: `Open` for a pull request, which opens the pull request on its host, and `Show` for a run, which opens Delivery on that run.
+The Today view SHALL show `Action items` with pending work items when one or more personal work sources are configured in `[work]` of `mission-control.toml`, plus each active run with health `Stuck` or `Off plan`. WHERE zero personal work sources are configured, the panel SHALL retain non-draft open pull requests. Each item SHALL have one primary control: `Open` for a pull request or external item on its host, `Show` for a run to open `Delivery`, or its workspace navigation control.
 
 #### Scenario: Pull request to review
-- **WHEN** the tracked open pull request #121 is not a draft
-- **THEN** the panel has a review item for #121 with the control `Open`
+- **WHEN** zero personal work sources are configured and the tracked open pull request #121 is not a draft
+- **THEN** the panel has a review item for #121 with the control `Open` opening it on its host
 
 #### Scenario: Pull request of a branch that is not fetched
-- **WHEN** the user requests repository activity and the open pull request #130 is not a draft and no run has its branch
-- **THEN** the panel has a review item for #130
+- **WHEN** zero personal work sources are configured and the user requests repository activity and the open pull request #130 is not a draft and no run has its branch
+- **THEN** the panel has a review item for #130 with the control `Open`
 
 #### Scenario: Stuck change
 - **WHEN** the run `add-factory-situation-ledger` has the health `Stuck`
-- **THEN** the panel has an item that says it is done and not archived, with the control `Show`
+- **THEN** the panel has an item that says it is done and not archived, with the control `Show` opening `Delivery` on that run
+
+#### Scenario: Connected GitHub and Jira fixture queue with explicit deduplication
+- **WHEN** `[work]` enables `github_assignments = true` and a `jira_fixture`, and a GitHub PR (`activity = "pull-request-review"`, `revision = <sha>`) matches a Jira item carrying an explicit link to that PR with the same `activity` and `revision` alongside a distinct Jira task
+- **THEN** the panel counts the linked pair once while preserving both source links, shows the distinct Jira task separately, never falls back to unconfigured repository PRs, and offers one primary control per item
 
 ### Requirement: Folder of parked runs
 WHERE the runs of the projects have parked runs, the UI SHALL show one folder row with the label `Parked (N)`, where N is the number of parked runs, after the active runs in the table `Work in flight` and in the list column of `Delivery`. The folder SHALL be a disclosure button with `aria-expanded`, and a click, `Enter` or `Space` on it SHALL open a closed folder and close an open folder.
@@ -124,11 +128,11 @@ The Today view SHALL show the panel `Recent` with the 10 newest events in the se
 - **THEN** the commit is above the merge in `Recent`
 
 ### Requirement: Home list column
-WHILE Home is selected, the list column SHALL show the view `Today` and each persona view that has no view yet as an item that cannot be selected, with the text `No view yet`.
+WHILE Home is selected, the list column SHALL show `Today` and `My reviews` (with the count of pending review requests when greater than zero) as selectable views, and SHALL NOT show disabled placeholders for `Owner` or `Reviewer`.
 
 #### Scenario: Persona view
 - **WHEN** a user looks at the list column of Home
-- **THEN** `Today` is selected, and `Reviewer` shows `No view yet` and cannot be selected
+- **THEN** `Today` and `My reviews` are selectable views, and neither `Owner` nor `Reviewer (No view yet)` appears
 
 ### Requirement: Discover repository activity
 WHEN a user selects Discover repository activity for a Git project, the UI SHALL show a labelled repository-wide result for that project on request only, keep it separate from tracked data and offer a return to tracked activity. WHEN the user leaves discovery or reloads the page, the UI SHALL return to tracked scope without changing membership.
@@ -144,3 +148,59 @@ WHEN a user selects Discover repository activity for a Git project, the UI SHALL
 #### Scenario: Late reply
 - **WHEN** discovery finishes after the user returns to tracked activity
 - **THEN** the table, parked folder, counts, action items and recent activity continue to use only tracked data
+
+### Requirement: Connected work sources contract and outage safety
+WHEN a client invokes `list_workspace_work`, the server SHALL read `[work]` from layered `mission-control.toml` / `mission-control.local.toml` (not `workflow.toml`), SHALL query enabled sources through an open-closed `WorkSource` trait, SHALL deduplicate equal `(source_kind, external_id)` and explicit cross-source links with matching non-empty `activity` and `revision`, and SHALL report outages without widening actor permissions.
+
+#### Scenario: Jira fixture loads read-only while GitHub is unavailable
+- **WHEN** `[work]` enables `github_assignments = true` and a valid `jira_fixture` with no `[work] actor` and `gh` is unavailable
+- **THEN** `list_workspace_work` marks GitHub `Unavailable`, reports `WorkActorSummary::ReadOnly`, returns only fixture items visible to an unverified actor without enabling privileged actions, and does not fabricate an empty GitHub queue
+
+#### Scenario: Configured actor filters Jira fixture when GitHub is absent
+- **WHEN** `[work]` sets `jira_fixture` and `actor = "ada"` with `github_assignments = false`
+- **THEN** `list_workspace_work` returns only fixture items matching `ada` and leaves `save_workspace_workflow` unable to overwrite `[work]`
+
+#### Scenario: GitHub issue without revision never cross-source merges
+- **WHEN** a GitHub issue (`activity = "issue-assignment"`, `revision = None`) and a Jira fixture item link each other
+- **THEN** both items remain distinct because cross-source deduplication requires both `activity` and `revision` to be present and equal
+
+#### Scenario: Per-project work epoch protects five concurrent projects
+- **WHEN** Home queries `list_workspace_work` across five projects and an earlier reply for project 1 arrives after a newer reply for project 1 while project 5 is still in flight
+- **THEN** Home discards only the stale reply for project 1 and keeps the newer reply for project 1 and the valid reply for project 5
+
+#### Scenario: Jira fixture path escaping workspace is refused
+- **WHEN** `[work] jira_fixture` traverses with `..` or symlinks outside the workspace root
+- **THEN** the server marks the Jira fixture source `Unavailable` with a containment reason and reads no file outside the workspace
+
+### Requirement: Home persona perspectives preserving work context
+WHILE Home is visible on `Today` or `My reviews`, the UI SHALL provide selectable perspectives for `Product owner`, `Engineering director`, `Architect`, `Engineering lead`, and `Engineer` with each perspective's starting question and relevant emphasis. WHEN a user switches perspective, the UI SHALL preserve the selected work item, selected review and revision, linked resource focus, and actor permissions.
+
+#### Scenario: Switch perspective while keeping selected work and permissions
+- **WHEN** a user selects a work item in `Today` and switches perspective from `Engineer` to `Architect`
+- **THEN** the header updates to `Are our implementations consistent with our architecture?`, the same work item stays selected in focus even if the new perspective reorders items, and actor permissions remain unchanged
+
+#### Scenario: Open a PRD or ADR before a delivery run exists
+- **WHEN** a selected work item or product links a PRD, ADR, or charter resource in a workspace with zero delivery runs
+- **THEN** activating the linked document opens that resource directly in `Knowledge` with Back navigation returning to `Today`
+
+### Requirement: Reviews across workflows in My reviews
+WHEN a user opens `Home / My reviews`, the UI SHALL load per-project review reports via `list_workspace_reviews` guarded by a per-project sequence epoch (preserving the last report across refresh failures without retry loops), SHALL list pending requests with artifact, revision, workflow trail, RACI role, assignment reason, details disclosure, progress effect, and distinct action (`Advise`, `Review`, `Decide`), and SHALL display `Informed` notices under `Recent` with zero pending actions.
+
+#### Scenario: Product, engineering, architecture, and informational items stay distinct
+- **WHEN** one person is `Consulted` on PRD-12 `v3`, `Responsible` on ENG-27 `v2`, `Accountable` on ADR-08 `v4`, and `Informed` on published ADR-05
+- **THEN** `My reviews` lists PRD-12 (`Advise`), ENG-27 (`Review`), and ADR-08 (`Decide`) as pending requests, lists ADR-05 under `Recent` with `No response needed` and zero action buttons, and responding to one request leaves the remaining two pending
+
+#### Scenario: Switching Home persona from My reviews preserves selected review and permissions
+- **WHEN** a user selects ADR-08 `v4` in `My reviews` and switches the Home persona from `Engineer` to `Architect`
+- **THEN** ADR-08 `v4` remains selected with unchanged actor authority and available decision controls
+
+### Requirement: Approval comparison view and stale-revision recovery
+WHEN a user opens a review's comparison and decision view, the UI SHALL show `< All reviews` return navigation, previous vs requested change summaries, linked capability and component cards, non-creditable prior-revision history, participation and independence status, and role-appropriate response actions. WHEN `submit_review_response` returns `StaleRevision`, the UI SHALL keep the draft note, refresh to the active revision, explain the mismatch, and require confirmation.
+
+#### Scenario: Stale revision response recovers cleanly without losing draft text
+- **WHEN** a user enters a decision note on ADR-08 `v3`, submits `Approve`, and the server returns `StaleRevision(expected="v4", received="v3")`
+- **THEN** the UI displays a stale-revision notice naming `v3` and `v4`, updates the view to `v4`, keeps the user's draft note intact, and does not auto-submit on `v4`
+
+#### Scenario: Keyboard and narrow-viewport accessibility in My reviews
+- **WHEN** a user navigates between `Today` and `My reviews` using keyboard arrow keys and opens the approval view at a 390 px viewport width
+- **THEN** roving focus moves cleanly across tabs and review controls, expandable assignment details toggle via keyboard, and the layout renders without horizontal overflow

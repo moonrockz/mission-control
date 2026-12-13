@@ -1113,9 +1113,12 @@ test "Configuration problem" {
     view.model.problem_destination(user_cfg),
     ConfigEditorTarget(scope=User),
   )
-  // A document that no loaded list has, and an unmapped scan limit, open nothing.
+  // An unmatched file opens source. A scan limit is only a label.
   let stray = doc_warning("notes/todo.md", "stray-markdown")
-  assert_eq(view.model.problem_destination(stray), NoDestination)
+  assert_eq(
+    view.model.problem_destination(stray),
+    WorkspaceFile("notes/todo.md"),
+  )
   let scan = problem(
     Warning,
     Configuration,
@@ -1138,7 +1141,7 @@ test "Configuration problem" {
 }
 
 ///|
-test "a document opens nothing before its list is loaded" {
+test "a finding waits for a cold document list before falling back to source" {
   let view = connected_view()
   let p1 = project(1, "/code/research")
   let w1 = sample_workspace(1, "main", "/code/research", branch="main")
@@ -1148,8 +1151,15 @@ test "a document opens nothing before its list is loaded" {
     "list_workspaces",
     @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
   )
-  assert_eq(view.model.problem_destination(ears_problem()), NoDestination)
+  view.send(FindingActivated(ears_problem()))
+  assert_true(view.model.main_surface is ResolvingDocument(_, _))
+  assert_false(view.waiting().contains("app:read_workspace_source"))
+  view.reply("list_workspace_knowledge", problems_kb(w1.id))
+  view.refuse("list_products", "Products unavailable")
   view.reply("list_workspace_intent", problems_intent(w1.id))
+  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.read_mode, Source)
+  assert_false(view.waiting().contains("app:read_workspace_source"))
   assert_eq(
     view.model.problem_destination(ears_problem()),
     ChangeDocument(item_id=example_change, doc_index=1),
@@ -2569,4 +2579,36 @@ test "F8 on a cold board requests the problems once and follows the first result
   assert_eq(view.problem_calls(), 1)
   view.reply("list_workspace_problems", running_example(ws_id(1)))
   assert_eq(view.model.problems.selected, Some(key_of(plan_problem())))
+}
+
+///|
+test "unmatched findings open read-only source once and ignore late replies" {
+  let (view, _) = example_view()
+  let first = doc_warning("AGENTS.md", "stray-markdown")
+  let second = problem(
+    Warning,
+    Rule(rule="example"),
+    Document(path="apps/cli/README.md"),
+    "check this",
+    line=2,
+  )
+  view.send(FindingActivated(first))
+  view.refuse("list_products", "Products unavailable")
+  let stale = view.take("read_workspace_source")
+  view.send(FindingActivated(second))
+  if view.waiting().contains("app:list_products") {
+    view.refuse("list_products", "Products unavailable")
+  }
+  let reply : @app.DocumentText = { text: "one\ntwo", fingerprint: "fp", }
+  view.reply("read_workspace_source", reply)
+  assert_true(view.take_page().contains(ScrollToSourceLine(1)))
+  let shown = view.model.main_surface
+  guard shown is WorkspaceSource(req, Some(Ok("one\ntwo"))) else {
+    fail("expected source")
+  }
+  assert_eq(req.path, "apps/cli/README.md")
+  (stale.failure)("file removed")
+  assert_eq(view.model.main_surface, shown)
+  view.send(CloseWorkspaceSource)
+  assert_eq(view.model.main_surface, PerspectiveSurface)
 }

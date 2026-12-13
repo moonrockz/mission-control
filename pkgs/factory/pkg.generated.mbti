@@ -18,7 +18,9 @@ pub fn escalation_reactor() -> @eventing.Reactor[FactoryEvent, FactoryReaction]
 
 pub fn evaluate_check(ChangeState, CheckName, CurrentInputs) -> CheckFreshness
 
-pub fn evaluate_readiness(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> LandingReadiness
+pub fn evaluate_exceptions(ChangeState, CurrentInputs, now_ms? : Int64) -> ReadOnlyArray[EvaluatedException]
+
+pub fn evaluate_readiness(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet, now_ms? : Int64) -> LandingReadiness
 
 pub let event_type_additional_review_authorized_v1 : @eventing.EventType
 
@@ -31,6 +33,10 @@ pub let event_type_change_opened_v1 : @eventing.EventType
 pub let event_type_evidence_recorded_v1 : @eventing.EventType
 
 pub let event_type_evidence_recorded_v2 : @eventing.EventType
+
+pub let event_type_exception_invalidated_v1 : @eventing.EventType
+
+pub let event_type_exception_recorded_v1 : @eventing.EventType
 
 pub let event_type_finding_closed_v1 : @eventing.EventType
 
@@ -54,9 +60,9 @@ pub fn fold_factory_health(ReadOnlyArray[ReadOnlyArray[FactoryEvent]]) -> Factor
 
 pub fn merge_change_streams(ReadOnlyArray[IdentifiedEvent], ReadOnlyArray[IdentifiedEvent], owner_policy? : OwnerPolicy) -> Result[ReadOnlyArray[IdentifiedEvent], StreamMergeConflict]
 
-pub fn project_pr_summary(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> PrSummary
+pub fn project_pr_summary(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet, now_ms? : Int64) -> PrSummary
 
-pub fn project_resume_brief(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet) -> ResumeBrief
+pub fn project_resume_brief(ChangeState, CurrentInputs, extra_required_checks? : RequiredCheckSet, now_ms? : Int64) -> ResumeBrief
 
 pub fn validate_change_stream(ReadOnlyArray[IdentifiedEvent], owner_policy? : OwnerPolicy) -> Result[ChangeState, StreamMergeConflict]
 
@@ -105,6 +111,7 @@ pub fn ActiveChange::base_branch(Self) -> BranchName
 pub fn ActiveChange::change_id(Self) -> ChangeId
 pub fn ActiveChange::event_count(Self) -> Int32
 pub fn ActiveChange::evidences(Self) -> ReadOnlyArray[RecordedEvidence]
+pub fn ActiveChange::exceptions(Self) -> ReadOnlyArray[TrackedException]
 pub fn ActiveChange::findings(Self) -> ReadOnlyArray[TrackedFinding]
 pub fn ActiveChange::loop_escalation_count(Self) -> Int32
 pub fn ActiveChange::loop_threshold(Self) -> LoopThreshold
@@ -198,6 +205,13 @@ pub(all) enum EscalationReason {
   ExternalBlocked(detail~ : NonEmptyText)
 }
 
+#derive(Eq, @debug.Debug)
+pub struct EvaluatedException {
+  // private fields
+}
+pub fn EvaluatedException::exception(Self) -> TrackedException
+pub fn EvaluatedException::status(Self) -> ExceptionStatus
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct EvidenceId {
   // private fields
@@ -213,6 +227,30 @@ pub(all) enum EvidenceOutcome {
   Unresolved(reason~ : String)
 }
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExceptionId {
+  // private fields
+}
+pub fn ExceptionId::ExceptionId(String) -> Self raise IdentifierError
+pub fn ExceptionId::as_string(Self) -> String
+pub impl Show for ExceptionId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExceptionInvalidationReason {
+  Expired
+  ScopeChanged(new_digest~ : InputDigest)
+  Revoked(by~ : OwnerIdentity, note~ : NonEmptyText)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExceptionStatus {
+  Active
+  Expired(expired_at_ms~ : Int64)
+  InvalidatedByScopeChange(recorded_digest~ : InputDigest, current_digest~ : InputDigest)
+  UnknownInputs(check_name~ : CheckName)
+  Revoked(by~ : OwnerIdentity, note~ : NonEmptyText)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FactoryCommand {
   OpenChange(change_id~ : ChangeId, base_branch~ : BranchName, openspec_change~ : ChangeId?, required_checks~ : RequiredCheckSet, loop_threshold~ : LoopThreshold)
@@ -225,6 +263,8 @@ pub(all) enum FactoryCommand {
   RecordAttempt(situation_id~ : SituationId, input_digest~ : InputDigest, outcome~ : AttemptOutcome)
   EscalateSituation(situation_id~ : SituationId, reason~ : EscalationReason)
   ResolveSituation(situation_id~ : SituationId, resolution~ : SituationResolution, current_inputs~ : CurrentInputs)
+  RecordException(exception_id~ : ExceptionId, finding_id~ : FindingId, scope~ : NonEmptyText, rationale~ : NonEmptyText, evidence_ref~ : NonEmptyText, authorized_by~ : OwnerIdentity, author_actor~ : ReviewerIdentity, check_name~ : CheckName, input_digest~ : InputDigest, recorded_at_ms~ : Int64, expires_at_ms~ : Int64?)
+  InvalidateException(exception_id~ : ExceptionId, reason~ : ExceptionInvalidationReason, invalidated_at_ms~ : Int64)
 }
 
 #derive(Eq, @debug.Debug)
@@ -239,6 +279,8 @@ pub(all) enum FactoryEvent {
   AttemptRecorded(situation_id~ : SituationId, input_digest~ : InputDigest, outcome~ : AttemptOutcome)
   SituationEscalated(situation_id~ : SituationId, reason~ : EscalationReason)
   SituationResolved(situation_id~ : SituationId, resolution~ : SituationResolution)
+  ExceptionRecorded(exception_id~ : ExceptionId, finding_id~ : FindingId, scope~ : NonEmptyText, rationale~ : NonEmptyText, evidence_ref~ : NonEmptyText, authorized_by~ : OwnerIdentity, author_actor~ : ReviewerIdentity, check_name~ : CheckName, input_digest~ : InputDigest, recorded_at_ms~ : Int64, expires_at_ms~ : Int64?)
+  ExceptionInvalidated(exception_id~ : ExceptionId, reason~ : ExceptionInvalidationReason, invalidated_at_ms~ : Int64)
 }
 
 #derive(Eq, @debug.Debug)
@@ -251,6 +293,8 @@ pub fn FactoryHealth::blocker_findings(Self) -> Int32
 pub fn FactoryHealth::closed_findings(Self) -> Int32
 pub fn FactoryHealth::code_reviews(Self) -> Int32
 pub fn FactoryHealth::empty() -> Self
+pub fn FactoryHealth::exceptions_invalidated(Self) -> Int32
+pub fn FactoryHealth::exceptions_recorded(Self) -> Int32
 pub fn FactoryHealth::findings_from_adversarial(Self) -> Int32
 pub fn FactoryHealth::findings_from_code(Self) -> Int32
 pub fn FactoryHealth::merged_changes(Self) -> Int32
@@ -283,6 +327,7 @@ pub(all) enum FactoryRejection {
   DuplicateFindingId(finding_id~ : FindingId)
   DuplicateEvidenceId(evidence_id~ : EvidenceId)
   DuplicateSituationId(situation_id~ : SituationId)
+  DuplicateExceptionId(exception_id~ : ExceptionId)
   ReviewBudgetReached(kind~ : ReviewKind, scope_id~ : ReviewScopeId)
   UnauthorizedOwner(owner~ : OwnerIdentity)
   FindingNotFound(finding_id~ : FindingId)
@@ -303,6 +348,10 @@ pub(all) enum FactoryRejection {
   ManualLoopEscalationNotAllowed(situation_id~ : SituationId)
   LoopBlockedUntilInputsChange(situation_id~ : SituationId, input_digest~ : InputDigest)
   BlockerRequiresEvidenceOrWaiver(situation_id~ : SituationId)
+  ExceptionNotFound(exception_id~ : ExceptionId)
+  ExceptionAlreadyInvalidated(exception_id~ : ExceptionId)
+  ExceptionRequiresIndependentApprover(authorized_by~ : OwnerIdentity, author_actor~ : ReviewerIdentity)
+  InvalidExceptionExpiry(recorded_at_ms~ : Int64, expires_at_ms~ : Int64)
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -361,6 +410,9 @@ pub(all) enum LandingBlockReason {
   OpenBlockerSituation(situation_id~ : SituationId, summary~ : NonEmptyText)
   EscalatedSituation(situation_id~ : SituationId, reason~ : EscalationReason)
   RequiredCheckNotFresh(check_name~ : CheckName, status~ : CheckFreshness)
+  ExpiredException(exception_id~ : ExceptionId, finding_id~ : FindingId, expired_at_ms~ : Int64)
+  InvalidatedException(exception_id~ : ExceptionId, finding_id~ : FindingId, status~ : ExceptionStatus)
+  ExceptionInputsUnknown(exception_id~ : ExceptionId, finding_id~ : FindingId, check_name~ : CheckName)
 }
 
 #derive(Eq, @debug.Debug)
@@ -470,6 +522,8 @@ pub struct ResumeBrief {
 pub fn ResumeBrief::active_situations(Self) -> ReadOnlyArray[TrackedSituation]
 pub fn ResumeBrief::change_id(Self) -> ChangeId?
 pub fn ResumeBrief::checks(Self) -> ReadOnlyArray[BriefCheckStatus]
+pub fn ResumeBrief::evaluated_at_ms(Self) -> Int64
+pub fn ResumeBrief::exceptions(Self) -> ReadOnlyArray[EvaluatedException]
 pub fn ResumeBrief::open_findings(Self) -> ReadOnlyArray[TrackedFinding]
 pub fn ResumeBrief::owner_attestations(Self) -> ReadOnlyArray[String]
 pub fn ResumeBrief::readiness(Self) -> LandingReadiness
@@ -565,6 +619,25 @@ pub(all) enum StreamMergeConflict {
   InvariantViolation(event_id~ : @eventing.EventId, rejection~ : FactoryRejection)
   LoopThresholdCrossedWithoutEscalation(event_id~ : @eventing.EventId, situation_id~ : SituationId, input_digest~ : InputDigest)
 }
+
+#derive(Eq, @debug.Debug)
+pub struct TrackedException {
+  // private fields
+}
+pub fn TrackedException::author_actor(Self) -> ReviewerIdentity
+pub fn TrackedException::authorized_by(Self) -> OwnerIdentity
+pub fn TrackedException::check_name(Self) -> CheckName
+pub fn TrackedException::evidence_ref(Self) -> NonEmptyText
+pub fn TrackedException::exception_id(Self) -> ExceptionId
+pub fn TrackedException::expires_at_ms(Self) -> Int64?
+pub fn TrackedException::finding_id(Self) -> FindingId
+pub fn TrackedException::input_digest(Self) -> InputDigest
+pub fn TrackedException::invalidated_at_ms(Self) -> Int64?
+pub fn TrackedException::invalidation_reason(Self) -> ExceptionInvalidationReason?
+pub fn TrackedException::is_permanently_invalidated(Self) -> Bool
+pub fn TrackedException::rationale(Self) -> NonEmptyText
+pub fn TrackedException::recorded_at_ms(Self) -> Int64
+pub fn TrackedException::scope(Self) -> NonEmptyText
 
 #derive(Eq, @debug.Debug)
 pub struct TrackedFinding {

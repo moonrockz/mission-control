@@ -72,6 +72,18 @@ pub let event_type_situation_resolved_v1 : @eventing.EventType = event_type_cons
 )
 
 ///|
+/// Wire event type for `ExceptionRecorded` (schema v1).
+pub let event_type_exception_recorded_v1 : @eventing.EventType = event_type_const(
+  "factory.exception.recorded.v1",
+)
+
+///|
+/// Wire event type for `ExceptionInvalidated` (schema v1).
+pub let event_type_exception_invalidated_v1 : @eventing.EventType = event_type_const(
+  "factory.exception.invalidated.v1",
+)
+
+///|
 fn json_obj(entries : Array[(String, @json.Json)]) -> @json.Json {
   let map : Map[String, @json.Json] = Map([])
   for entry in entries {
@@ -90,6 +102,36 @@ fn json_opt_string(value : String?) -> @json.Json {
   match value {
     Some(s) => @json.Json::string(s)
     None => @json.Json::null()
+  }
+}
+
+///|
+fn json_opt_int64(value : Int64?) -> @json.Json {
+  match value {
+    Some(n) => @json.Json::number(n.to_double())
+    None => @json.Json::null()
+  }
+}
+
+///|
+fn encode_exception_invalidation_reason(
+  reason : ExceptionInvalidationReason,
+) -> @json.Json {
+  match reason {
+    Expired => @json.Json::string("Expired")
+    ScopeChanged(new_digest~) =>
+      json_tagged(
+        "ScopeChanged",
+        json_obj([("new_digest", @json.Json::string(new_digest.as_string()))]),
+      )
+    Revoked(by~, note~) =>
+      json_tagged(
+        "Revoked",
+        json_obj([
+          ("by", @json.Json::string(by.as_string())),
+          ("note", @json.Json::string(note.as_string())),
+        ]),
+      )
   }
 }
 
@@ -475,6 +517,57 @@ fn encode_factory_event(event : FactoryEvent) -> @eventing.EncodedEvent {
         payload=@eventing.Payload::Json(payload),
       )
     }
+    ExceptionRecorded(
+      exception_id~,
+      finding_id~,
+      scope~,
+      rationale~,
+      evidence_ref~,
+      authorized_by~,
+      author_actor~,
+      check_name~,
+      input_digest~,
+      recorded_at_ms~,
+      expires_at_ms~,
+    ) => {
+      let payload = json_tagged(
+        "ExceptionRecorded",
+        json_obj([
+          ("exception_id", @json.Json::string(exception_id.as_string())),
+          ("finding_id", @json.Json::string(finding_id.as_string())),
+          ("scope", @json.Json::string(scope.as_string())),
+          ("rationale", @json.Json::string(rationale.as_string())),
+          ("evidence_ref", @json.Json::string(evidence_ref.as_string())),
+          ("authorized_by", @json.Json::string(authorized_by.as_string())),
+          ("author_actor", @json.Json::string(author_actor.as_string())),
+          ("check_name", @json.Json::string(check_name.as_string())),
+          ("input_digest", @json.Json::string(input_digest.as_string())),
+          ("recorded_at_ms", @json.Json::number(recorded_at_ms.to_double())),
+          ("expires_at_ms", json_opt_int64(expires_at_ms)),
+        ]),
+      )
+      @eventing.EncodedEvent(
+        event_type=event_type_exception_recorded_v1,
+        payload=@eventing.Payload::Json(payload),
+      )
+    }
+    ExceptionInvalidated(exception_id~, reason~, invalidated_at_ms~) => {
+      let payload = json_tagged(
+        "ExceptionInvalidated",
+        json_obj([
+          ("exception_id", @json.Json::string(exception_id.as_string())),
+          ("reason", encode_exception_invalidation_reason(reason)),
+          (
+            "invalidated_at_ms",
+            @json.Json::number(invalidated_at_ms.to_double()),
+          ),
+        ]),
+      )
+      @eventing.EncodedEvent(
+        event_type=event_type_exception_invalidated_v1,
+        payload=@eventing.Payload::Json(payload),
+      )
+    }
   }
 }
 
@@ -684,6 +777,128 @@ fn req_int(
         }
       }
     _ => raise malformed(event_type, "field must be number: " + field)
+  }
+}
+
+///|
+fn parse_strict_int64_repr(
+  event_type : @eventing.EventType,
+  field : String,
+  raw : String,
+) -> Int64 raise @eventing.CodecError {
+  if raw.is_empty() {
+    raise malformed(event_type, "field must be exact integer: " + field)
+  }
+  let mut idx = 0
+  let negative = raw.has_prefix("-")
+  if negative {
+    idx = 1
+  }
+  if idx >= raw.length() {
+    raise malformed(event_type, "field must be exact integer: " + field)
+  }
+  let chars = raw.to_array()
+  if chars.length() - idx > 1 && chars[idx] == '0' {
+    raise malformed(event_type, "field must be exact integer: " + field)
+  }
+  let max_safe : Int64 = 9007199254740991L
+  let mut acc : Int64 = 0L
+  while idx < chars.length() {
+    let code = chars[idx].to_int()
+    if code < '0'.to_int() || code > '9'.to_int() {
+      raise malformed(event_type, "field must be exact integer: " + field)
+    }
+    let digit = (code - '0'.to_int()).to_int64()
+    if acc > (max_safe - digit) / 10L {
+      raise malformed(event_type, "field out of safe Int64 range: " + field)
+    }
+    acc = acc * 10L + digit
+    idx += 1
+  }
+  if negative {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn parse_int64_json(
+  event_type : @eventing.EventType,
+  field : String,
+  value : @json.Json,
+) -> Int64 raise @eventing.CodecError {
+  match value {
+    Number(n, repr~) =>
+      match repr {
+        Some(raw) => parse_strict_int64_repr(event_type, field, raw)
+        None => {
+          if n < -9007199254740991.0 || n > 9007199254740991.0 {
+            raise malformed(
+              event_type,
+              "field out of safe Int64 range: " + field,
+            )
+          }
+          let i = n.to_int64()
+          if i.to_double() != n {
+            raise malformed(event_type, "field must be integer: " + field)
+          }
+          i
+        }
+      }
+    _ => raise malformed(event_type, "field must be number: " + field)
+  }
+}
+
+///|
+fn req_int64(
+  event_type : @eventing.EventType,
+  obj : Map[String, @json.Json],
+  field : String,
+) -> Int64 raise @eventing.CodecError {
+  parse_int64_json(event_type, field, req_field(event_type, obj, field))
+}
+
+///|
+fn opt_int64(
+  event_type : @eventing.EventType,
+  obj : Map[String, @json.Json],
+  field : String,
+) -> Int64? raise @eventing.CodecError {
+  match obj.get(field) {
+    None | Some(Null) => None
+    Some(v) => Some(parse_int64_json(event_type, field, v))
+  }
+}
+
+///|
+fn decode_exception_invalidation_reason(
+  et : @eventing.EventType,
+  v : @json.Json,
+) -> ExceptionInvalidationReason raise @eventing.CodecError {
+  match v {
+    String("Expired") => Expired
+    Object(_) => {
+      let (tag, body) = expect_single_tag(et, v, "ExceptionInvalidationReason")
+      let map = expect_object(et, body, tag)
+      match tag {
+        "ScopeChanged" => {
+          let new_digest = lift_parse(et, "new_digest", () => {
+            InputDigest(req_string(et, map, "new_digest"))
+          })
+          ScopeChanged(new_digest~)
+        }
+        "Revoked" => {
+          let by = lift_parse(et, "by", () => {
+            OwnerIdentity(req_string(et, map, "by"))
+          })
+          let note = req_non_empty_text(et, map, "note")
+          Revoked(by~, note~)
+        }
+        _ => raise malformed(et, "unknown ExceptionInvalidationReason: " + tag)
+      }
+    }
+    _ => raise malformed(et, "invalid ExceptionInvalidationReason")
   }
 }
 
@@ -1199,6 +1414,59 @@ fn decode_factory_event(
         req_field(event_type, map, "resolution"),
       )
       SituationResolved(situation_id~, resolution~)
+    }
+    "factory.exception.recorded.v1" => {
+      let json = expect_json_payload(event_type, payload)
+      let map = expect_tagged_object(event_type, json, "ExceptionRecorded")
+      let exception_id = lift_parse(event_type, "exception_id", () => {
+        ExceptionId(req_string(event_type, map, "exception_id"))
+      })
+      let finding_id = lift_parse(event_type, "finding_id", () => {
+        FindingId(req_string(event_type, map, "finding_id"))
+      })
+      let scope = req_non_empty_text(event_type, map, "scope")
+      let rationale = req_non_empty_text(event_type, map, "rationale")
+      let evidence_ref = req_non_empty_text(event_type, map, "evidence_ref")
+      let authorized_by = lift_parse(event_type, "authorized_by", () => {
+        OwnerIdentity(req_string(event_type, map, "authorized_by"))
+      })
+      let author_actor = lift_parse(event_type, "author_actor", () => {
+        ReviewerIdentity(req_string(event_type, map, "author_actor"))
+      })
+      let check_name = lift_parse(event_type, "check_name", () => {
+        CheckName(req_string(event_type, map, "check_name"))
+      })
+      let input_digest = lift_parse(event_type, "input_digest", () => {
+        InputDigest(req_string(event_type, map, "input_digest"))
+      })
+      let recorded_at_ms = req_int64(event_type, map, "recorded_at_ms")
+      let expires_at_ms = opt_int64(event_type, map, "expires_at_ms")
+      ExceptionRecorded(
+        exception_id~,
+        finding_id~,
+        scope~,
+        rationale~,
+        evidence_ref~,
+        authorized_by~,
+        author_actor~,
+        check_name~,
+        input_digest~,
+        recorded_at_ms~,
+        expires_at_ms~,
+      )
+    }
+    "factory.exception.invalidated.v1" => {
+      let json = expect_json_payload(event_type, payload)
+      let map = expect_tagged_object(event_type, json, "ExceptionInvalidated")
+      let exception_id = lift_parse(event_type, "exception_id", () => {
+        ExceptionId(req_string(event_type, map, "exception_id"))
+      })
+      let reason = decode_exception_invalidation_reason(
+        event_type,
+        req_field(event_type, map, "reason"),
+      )
+      let invalidated_at_ms = req_int64(event_type, map, "invalidated_at_ms")
+      ExceptionInvalidated(exception_id~, reason~, invalidated_at_ms~)
     }
     _ => raise @eventing.CodecError::UnknownEventType(event_type~)
   }

@@ -1934,8 +1934,8 @@ fn archived_detail_view(
         ],
       ),
       products_feedback_banners(model, emit),
-      charter_card(item.charter, item.bundle_label, on_write_charter=None),
-      requirements_card(item.requirements),
+      charter_card(item.charter, item.bundle_label, emit, on_write_charter=None),
+      requirements_card(item.requirements, emit),
     ],
   )
 }

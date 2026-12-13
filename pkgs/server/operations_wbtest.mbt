@@ -461,11 +461,39 @@ async test "on Windows a cancelled call completes a write that started" {
   guard @async.platform is Windows else { return }
   with_case(async fn(case) {
     let docs = case.make("docs")
-    // Registration reads the previous list before staging its replacement.
-    // A read-only list permits that check but holds up the final rename.
-    write_private(case.file, @core.ProjectList::empty().to_file_text())
-    make_read_only(case.file)
+    let ready = below(case.folder, "ready")
+    let release = below(case.folder, "release")
+    // Start from a valid empty list so `save_registrations` can read `case.file`,
+    // while another process holds it open with `FileShare.Read` so `replace_file`
+    // retries until the handle closes.
+    @fs.write_file(case.file, @core.ProjectList::empty().to_file_text())
+    let script =
+      $|$file = [IO.File]::Open('\{case.file}', 'Open', 'Read', 'Read')
+      $|try {
+      $|  [IO.File]::WriteAllText('\{ready}', '')
+      $|  while (-not [IO.File]::Exists('\{release}')) { Start-Sleep -Milliseconds 5 }
+      $|} finally {
+      $|  $file.Close()
+      $|}
     @async.with_task_group(async fn(group) {
+      let holder = group.spawn(async fn() {
+        @process.run(
+          "powershell.exe",
+          ["-NoProfile", "-NonInteractive", "-Command", script],
+          no_console_window=true,
+        )
+        |> ignore
+      })
+      defer @async.protect_from_cancel(async fn() noraise {
+        @fs.write_file(release, "") catch {
+          _ => ()
+        }
+      })
+      @async.with_timeout(20_000, async fn() {
+        while !@fs.exists(ready) {
+          @async.sleep(5)
+        }
+      })
       let call = group.spawn(
         async fn() { case.add(docs) |> ignore },
         allow_failure=true,
@@ -477,12 +505,8 @@ async test "on Windows a cancelled call completes a write that started" {
       })
       call.cancel()
       @async.sleep(50)
-      let (code, _, err) = @process.collect_output(
-        "attrib",
-        ["-R", case.file],
-        no_console_window=true,
-      )
-      assert_eq(code, 0, msg="attrib -R \{case.file}: \{err.text()}")
+      @fs.write_file(release, "")
+      holder.wait() |> ignore
     })
     let projects = case.list()
     assert_eq(projects.map(project => project.path), [docs])

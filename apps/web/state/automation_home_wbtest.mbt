@@ -60,6 +60,36 @@ test "Today associates a question with one live run and drops it when parked" {
     today.action_items[1] is TriggerDecision(_, _, q) && q == question,
   )
   assert_true(today.runs[0].verdict is Some({ status: "ask-owner", .. }))
+  // Connected work replaces the pull request fallback, never a run decision.
+  let work = sample_work_item(id="DEMO-42", title="Budget review")
+  let connected : @app.WorkspaceWorkReport = {
+    workspace: sample_workspace(1, "main", "/code/research", branch="main").id,
+    configured: true,
+    actor: ReadOnly(reason="fixture"),
+    sources: [
+      { kind: JiraFixture, label: "Jira", status: Available(item_count=1), },
+    ],
+    items: [work],
+    problems: [],
+  }
+  for persona in HomePersona::all() {
+    let model : Model = {
+      ..view.model,
+      home_persona: persona,
+      focused_work_id: Some(work.id),
+      work_loads: [(project, WorkReady(1, connected))],
+    }
+    let facts = model.today()
+    assert_true(facts.focused_work is Some(focus) && focus.item == work)
+    assert_eq(facts.action_items.length(), 3)
+    assert_true(facts.action_items.iter().any(a => a is ConnectedWork(_)))
+    assert_true(facts.action_items.iter().any(a => a is ReplanRun(_, _)))
+    assert_true(
+      facts.action_items
+      .iter()
+      .any(a => a is TriggerDecision(_, _, q) && q == question),
+    )
+  }
   view.send(HomeRefreshDue)
   view.answer_runs(project, report([run]), at=minute(2L))
   let old = view.take("read_triggers")

@@ -1670,6 +1670,24 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  {
+    id: read_workspace_source.name(),
+    description: "Read a bounded UTF-8 workspace source file.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: InternalRpcOnly,
+    namespace_name: "documents",
+    tags: ["documents", "read"],
+    adapter: Identity,
+    input_schema: param_object("Read workspace source.", [
+      workspace_field(),
+      ParamField::required(
+        "path",
+        param_string("Workspace-relative file path."),
+      ),
+    ]),
+    output_schema: None,
+  },
   // 26. read_document_text
   {
     id: read_document_text.name(),
@@ -2146,6 +2164,45 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     InstanceScoped,
     "server",
     ["server", "admin"],
+  ),
+  // 56. list_workspace_work
+  {
+    id: list_workspace_work.name(),
+    description: "List connected personal work items, source availability or outage notices, and actor summary for one workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "work",
+    tags: ["work", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose connected personal work items should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 81. list_workspace_reviews
+  {
+    id: list_workspace_reviews.name(),
+    description: "List routed review requests, recent Informed notices, participation status, independence evaluations, and actor authority for one workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "reviews",
+    tags: ["reviews", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose routed review requests and notices should be listed.",
+    ),
+    output_schema: None,
+  },
+  // 82. submit_review_response
+  internal_spec(
+    submit_review_response.name(),
+    "Submit a revision-bound, idempotent review response for one workspace.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "reviews",
+    ["reviews", "write"],
   ),
 ]
 

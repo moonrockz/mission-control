@@ -869,11 +869,17 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await title(page, "Home / Today");
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
   await expect(sidebar.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
-  const reviewer = sidebar.getByRole("button", { name: /^Reviewer/ });
-  await expect(reviewer).toHaveAttribute("aria-disabled", "true");
-  await expect(reviewer).toContainText("No view yet");
+  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
+  await expect(myReviews).toBeVisible();
+  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
+  await expect(myReviews).not.toContainText("No view yet");
   const flight = page.getByRole("region", { name: "Work in flight" });
   await expect(flight.getByRole("rowheader", { name: /feat\/demo/ })).toBeVisible();
+  for (const name of ["Work in flight", "Action items", "Recent"]) {
+    const panel = page.getByRole("region", { name, exact: true });
+    await expect(panel).toHaveCSS("border-top-style", "solid");
+    await expect(panel).toHaveCSS("border-inline-start-width", "1px");
+  }
   await expect(page.getByRole("group", { name: "Runs in flight" })).toContainText("1");
   // The `gh` of the test has no login, so the pull requests are unknown.
   await expect(page.getByRole("group", { name: "Open pull requests" })).toContainText("—");
@@ -2586,6 +2592,40 @@ test("the Problems tab lists the problems of a workspace, and F8 and Shift+F8 go
   await expect(drawer).toHaveCount(0);
 });
 
+test("Rules and Problems open a governed stray file in read-only source", async ({ page, machine }) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const repo = machine.gitRepo("governed-stray");
+  fs.mkdirSync(path.join(repo, "kb", "bundle"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "kb", "bundle", "index.md"), '---\nokf_version: "0.3"\n---\n# Knowledge\n');
+  fs.writeFileSync(path.join(repo, "AGENTS.md"), "# Outside\n");
+  fs.writeFileSync(path.join(repo, "kb", "README.md"), "# Governed notes\n");
+  fs.writeFileSync(path.join(repo, "mission-control.toml"), '[kb.scope.stray-markdown]\ntargets = ["tree:kb"]\n');
+  machine.run("project", "add", repo);
+  const id = machine.projectId("governed-stray");
+  await open(page, machine.run("web", "--no-open"), "#/projects/" + id);
+  await title(page, "governed-stray");
+  await page.locator("#mc-problems-trigger").click();
+  const tree = page.getByRole("tree", { name: "Problems of the workspace" });
+  const row = tree.getByRole("treeitem", { name: /^Warning: .*\(stray-markdown\)$/ });
+  await expect(row).toHaveCount(1);
+  await expect(tree).not.toContainText("AGENTS.md");
+  await row.press("Enter");
+  const source = page.locator(".mc-workspace-source");
+  await expect(source).toContainText("Governed notes");
+  await source.getByRole("button", { name: "Close source" }).click();
+  await row.locator("button.mc-problems-source-btn").click();
+  await expect(page.locator("#mc-rules-detail-heading")).toHaveText("stray-markdown");
+  await expect(page.locator("#mc-rules-panel-rule")).toContainText("tree:kb");
+  await page.locator("#mc-rules-tab-findings").click();
+  const finding = page.locator("button.mc-finding-open", { hasText: "kb/README.md" });
+  await finding.press("Space");
+  await expect(source).toContainText("Governed notes");
+  await source.getByRole("button", { name: "Close source" }).click();
+  await finding.click();
+  await expect(source).toContainText("Read only");
+});
+
 test("the Problems tab shows workflow problems and opens the Plan State Machine view", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");
@@ -3511,8 +3551,13 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await expect(drawer.getByLabel("Effort", { exact: true })).toHaveValue("High");
   const promptBox = drawer.locator("#mc-agent-composer-prompt");
   await agentButton.click();
+  await expect(claudeOpt).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(claudeOpt).toBeHidden();
   await expect(agentButton).toBeFocused();
+  await promptBox.click();
+  await expect(promptBox).toBeFocused();
+  await promptBox.press("End");
   await promptBox.press("Shift+Enter");
   await expect(promptBox).toHaveValue("Add decision-needs-date rule\n");
   await promptBox.dispatchEvent("keydown", { key: "Enter", isComposing: true });
@@ -4292,4 +4337,526 @@ test("a Knowledge-only checkout shows external edits on return without loading I
   writeGuide("Revised billing guide");
   await row(page, /feat\/billing/).click();
   await expect(page.getByRole("button", { name: /Revised billing guide/ }).first()).toBeVisible();
+});
+
+test("Today perspectives, connected work, Products Capabilities, policy card, Back focus return, and 390px layout", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[policy.baseline]",
+    'scheme = "impact-v1"',
+    'minimum_assurance = "separate-actors"',
+    "",
+    "[work]",
+    "github_assignments = false",
+    'jira_fixture = "fixtures/jira.json"',
+    'actor = "ada"',
+    "",
+  ].join("\n"));
+  writeRel("fixtures/jira.json", JSON.stringify({
+    items: [
+      {
+        id: "NW-42",
+        title: "Connect risk policy card",
+        summary: "Expose inherited assurance tiers and shared components on Today and Products.",
+        kind: "task",
+        status: "in_progress",
+        assignee: "ada",
+        activity: "implement",
+        revision: "rev-42",
+        updated_at: "2026-12-12T15:00:00Z",
+        product_path: "/products/billing/product.md",
+        capability_path: "/capabilities/policy-review.md",
+        linked_documents: ["kb/docs/policy-prd.md"],
+      },
+      {
+        id: "NW-99",
+        title: "Unassigned colleague task",
+        assignee: "bob",
+      },
+    ],
+  }, null, 2));
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind Catalog\n---\n\n# Northwind Catalog\n');
+  writeRel("kb/suite.md", [
+    "---",
+    "type: Product Suite",
+    "title: Northwind Suite",
+    "products: [/products/billing/product.md]",
+    "risk_policy:",
+    "  status: proposed",
+    "  scheme: impact-v1",
+    "  minimum-assurance:",
+    "    local: 1",
+    "    shared: 2",
+    "    critical: 3",
+    "---",
+    "",
+    "# Northwind Suite",
+    "",
+    "## Charter",
+    "",
+    "Shared platform suite for Northwind products.",
+    "",
+  ].join("\n"));
+  writeRel("kb/shared/policy-engine.md", [
+    "---",
+    "type: Component",
+    "title: Policy Engine",
+    "suite: /suite.md",
+    "source_paths: [pkgs/policy]",
+    "risk_classification:",
+    "  scheme: impact-v1",
+    "  category: shared",
+    "  reason: Shared across products",
+    "---",
+    "",
+    "# Policy Engine",
+    "",
+    "Evaluates inherited risk policies.",
+    "",
+  ].join("\n"));
+  writeRel("kb/products/billing/product.md", [
+    "---",
+    "type: Product",
+    "title: Billing",
+    "suite: /suite.md",
+    "source_paths: [apps/billing]",
+    "---",
+    "",
+    "# Billing",
+    "",
+    "## Charter",
+    "",
+    "Billing workspace product.",
+    "",
+  ].join("\n"));
+  writeRel("kb/products/billing/api.md", [
+    "---",
+    "type: Component",
+    "title: Billing API",
+    "product: /products/billing/product.md",
+    "kind: service",
+    "source_paths: [apps/billing/api]",
+    "---",
+    "",
+    "# Billing API",
+    "",
+    "Billing API service.",
+    "",
+  ].join("\n"));
+  writeRel("kb/capabilities/policy-review.md", [
+    "---",
+    "type: Capability",
+    "title: Review risk policy",
+    "availability: proposed",
+    "components: [/shared/policy-engine.md, /products/billing/api.md]",
+    "source_paths: [pkgs/policy]",
+    "---",
+    "",
+    "# Review risk policy",
+    "",
+    "Inspect inherited assurance tiers and obligations before shipping changes.",
+    "",
+  ].join("\n"));
+  writeRel("kb/docs/policy-prd.md", [
+    "---",
+    "title: Policy Review PRD",
+    "type: PRD",
+    "---",
+    "",
+    "# Policy Review PRD",
+    "",
+    "Requirements for inherited risk policy review.",
+    "",
+  ].join("\n"));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed Northwind catalog and work fixture");
+  machine.run("project", "add", repo);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, "#/home");
+
+  // Home sidebar: Owner placeholder removed, My reviews is active and selectable.
+  const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
+  await expect(sidebar.getByRole("button", { name: /^Owner/ })).toHaveCount(0);
+  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
+  await expect(myReviews).toBeVisible();
+  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
+  await expect(myReviews).not.toContainText("No view yet");
+
+  // All 5 Today perspectives render; NW-42 appears while Bob's NW-99 is filtered out.
+  const main = page.getByRole("main");
+  for (const label of ["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]) {
+    await expect(main.getByRole("tab", { name: label, exact: true })).toBeVisible();
+  }
+  const workBtn = main.locator("#mc-today-work-NW-42");
+  await expect(workBtn).toBeVisible();
+  await expect(main.getByText("Unassigned colleague task")).toHaveCount(0);
+
+  // Focus NW-42 and switch perspective to Architect via keyboard arrow keys: question updates while focus stays.
+  await workBtn.click();
+  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+  const dirTab = main.getByRole("tab", { name: "Engineering director", exact: true });
+  await dirTab.click();
+  await dirTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-persona-architect");
+  await expect(main.getByText("Are our implementations consistent with our architecture?")).toBeVisible();
+  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+
+  // Navigate to Products Capabilities and inspect Policy & Applicability.
+  await main.getByRole("button", { name: "Open capability" }).click();
+  await expect(main.getByRole("heading", { name: "Review risk policy" })).toBeVisible();
+  await expect(main.getByText("proposed", { exact: true }).first()).toBeVisible();
+  await expect(main.getByText("pkgs/policy").first()).toBeVisible();
+  await expect(main.getByText("Policy & Applicability")).toBeVisible();
+  await expect(main.getByText("Proposed: Independent review (Tier 2)")).toBeVisible();
+  const backBtn = main.getByRole("button", { name: "< Back · NW-42 in focus" });
+  await expect(backBtn).toBeVisible();
+
+  // Return to Today via `< Back · NW-42 in focus` and verify focus restoration.
+  await backBtn.click();
+  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-work-NW-42");
+
+  // Open linked PRD directly in Knowledge with zero delivery runs.
+  await main.getByRole("button", { name: "Open kb/docs/policy-prd.md" }).click();
+  await expect(main.getByText("Policy Review PRD").first()).toBeVisible();
+  await expect(main.getByRole("button", { name: "< Back · NW-42 in focus" })).toBeVisible();
+
+  // Verify Products Catalog shows Shared components separately and Contributing capabilities,
+  // and switch Catalog <-> Capabilities via keyboard ArrowLeft/ArrowRight with roving focus.
+  await stripItem(page, "Products").click();
+  const capTab = main.getByRole("tab", { name: "Capabilities", exact: true }).first();
+  await capTab.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(main.getByRole("tab", { name: "Catalog", exact: true }).first()).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-prod-mode-catalog");
+  await sidebar.getByRole("button", { name: /^Billing/ }).click();
+  await expect(main.getByText("Shared components (1)")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Policy Engine (shared)" })).toBeVisible();
+  await expect(main.getByText("Contributing capabilities (1)")).toBeVisible();
+
+  // Verify 390px mobile layout on Today has no horizontal page overflow.
+  await stripItem(page, "Home").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(2);
+});
+
+test("Today shows GitHub outage and read-only Jira fixture items without falling back when gh is unavailable", async ({ page, machine }) => {
+  const repo = machine.gitRepo("outage-demo");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[work]",
+    "github_assignments = true",
+    'jira_fixture = "fixtures/jira.json"',
+    "",
+  ].join("\n"));
+  writeRel("fixtures/jira.json", JSON.stringify({
+    items: [
+      {
+        id: "OUT-1",
+        title: "Public triage check",
+        unassigned_visible: true,
+        status: "open",
+      },
+      {
+        id: "OUT-2",
+        title: "Private assigned item",
+        assignee: "ada",
+      },
+    ],
+  }, null, 2));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed outage fixture");
+  machine.run("project", "add", repo);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, "#/home");
+
+  const main = page.getByRole("main");
+  await expect(main.locator("#mc-today-work-OUT-1")).toBeVisible();
+  await expect(main.getByText("Private assigned item")).toHaveCount(0);
+  await expect(main.getByText(/outage-demo · GitHub/)).toBeVisible();
+  await expect(main.getByText(/outage-demo · Read-only/)).toBeVisible();
+});
+
+test("Home My reviews and Approval comparison view route RACI requests, persist decisions, recover from stale revisions, and fit 390px", async ({ page, machine }) => {
+  const repo = machine.gitRepo("reviews-demo");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[reviews]",
+    'reviews_fixture = "fixtures/reviews.json"',
+    'actor = "ada"',
+    "",
+    "[policy.baseline]",
+    'scheme = "impact-v1"',
+    'minimum_assurance = "independent-review"',
+    "",
+  ].join("\n"));
+
+  const makeFixture = (adrRevision) => ({
+    workflow_owner: "owner-lead",
+    directory: {
+      actors: [
+        { id: "ada", display_name: "Ada Lovelace", kind: "human", active: true },
+        { id: "kim", display_name: "Kim Lee", kind: "human", active: true },
+        { id: "sam", display_name: "Sam Rivera", kind: "human", active: true },
+        { id: "owner-lead", display_name: "Owner Lead", kind: "human", active: true },
+      ],
+      teams: [
+        { team: "platform", actor: "ada", is_designated_contact: true },
+      ],
+      roles: [
+        { role: "component-architect", actor: "ada" },
+        { role: "product-reviewer", actor: "ada" },
+        { role: "design-advisor", actor: "ada" },
+      ],
+      delegations: [],
+    },
+    rules: [
+      {
+        id: "rule-prd-12",
+        policy_version: "pol-v2",
+        role: "Consulted",
+        target: { kind: "role", id: "design-advisor" },
+        participation: "any_member",
+        required_tier: 1,
+        scope: { artifact_ref: "PRD-12" },
+        rationale: "Design advisor consulted on PRD-12",
+      },
+      {
+        id: "rule-eng-27",
+        policy_version: "pol-v2",
+        role: "Responsible",
+        target: { kind: "role", id: "product-reviewer" },
+        participation: "any_member",
+        required_tier: 1,
+        scope: { artifact_ref: "ENG-27" },
+        rationale: "Product reviewer examines ENG-27",
+      },
+      {
+        id: "rule-adr-08",
+        policy_version: "pol-v2",
+        role: "Accountable",
+        target: { kind: "role", id: "component-architect" },
+        participation: { kind: "quorum", required: 1 },
+        required_tier: 1,
+        scope: { artifact_ref: "ADR-08" },
+        rationale: "Component architect approves ADR-08",
+      },
+      {
+        id: "rule-adr-05",
+        policy_version: "pol-v2",
+        role: "Informed",
+        target: { kind: "team", id: "platform" },
+        participation: "any_member",
+        required_tier: 1,
+        scope: { artifact_ref: "ADR-05" },
+        rationale: "Platform team informed on ADR-05",
+      },
+    ],
+    requests: [
+      {
+        id: "req-prd-12",
+        artifact_id: "PRD-12",
+        artifact_title: "Review queue navigation",
+        artifact_kind: "PRD",
+        artifact_path: "kb/prd/prd-12.md",
+        revision: "v2",
+        author: "kim",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "prd-feedback",
+        previous_revision_label: "v1",
+        previous_revision_summary: "Single flat inbox.",
+        requested_change_summary: "Separate Review requests from Recent informed notices.",
+        workflow_trail: "Discovery · PRD consultation",
+        requester: "Kim",
+        question: "Does the two-section queue keep informed notices non-blocking?",
+        progress_effect: "Recorded as consultation feedback.",
+      },
+      {
+        id: "req-eng-27",
+        artifact_id: "ENG-27",
+        artifact_title: "Participation rule checks",
+        artifact_kind: "Requirements",
+        artifact_path: "kb/eng/eng-27.md",
+        revision: "v3",
+        author: "sam",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "engineering-review",
+        previous_revision_label: "v2",
+        previous_revision_summary: "Counted duplicate principal votes.",
+        requested_change_summary: "Deduplicate quorum credits by represented principal.",
+        workflow_trail: "Delivery · Engineering review",
+        requester: "Sam",
+        question: "Confirm principal deduplication covers delegated approvals.",
+        progress_effect: "Completes Responsible engineering review.",
+      },
+      {
+        id: "req-adr-08",
+        artifact_id: "ADR-08",
+        artifact_title: "Append-only review history",
+        artifact_kind: "ADR",
+        artifact_path: "kb/adrs/adr-08.md",
+        revision: adrRevision,
+        author: "sam",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "adr-approval",
+        previous_revision_label: "v3",
+        previous_revision_summary: "In-memory review state only.",
+        requested_change_summary: "Append-only JSONL history guarded by workspace lock and size limit.",
+        workflow_trail: "Architecture · ADR approval",
+        requester: "Sam",
+        question: "Approve append-only review history under Tier 2 policy floor?",
+        progress_effect: "Unblocks implementation after Accountable approval.",
+        linked_product: "mission-control",
+        linked_capability: "review-routing",
+        linked_component: "server",
+        history: [
+          {
+            schema_version: 1,
+            request_id: "req-adr-08",
+            artifact_revision: "v3",
+            policy_version: "pol-v1",
+            idempotency_key: "hist-v3",
+            actual_actor: "ada",
+            actor_authority_kind: "Authenticated",
+            represented_principal: "ada",
+            selection_reason: "Component architect approves ADR-08",
+            authority_basis: "Direct role holder",
+            response_kind: "Approve",
+            independence_verdict: "Verified",
+            independence_summary: "Verified",
+            note: "Approved v3 before lock safeguard.",
+            recorded_at_ms: "1733000000000",
+          },
+        ],
+      },
+      {
+        id: "req-adr-05",
+        artifact_id: "ADR-05",
+        artifact_title: "Published naming rules",
+        artifact_kind: "ADR",
+        artifact_path: "kb/adrs/adr-05.md",
+        revision: "v1",
+        author: "sam",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "publish",
+        workflow_trail: "Architecture · Published",
+        requester: "Sam",
+        question: "Published notice",
+      },
+    ],
+  });
+
+  writeRel("fixtures/reviews.json", JSON.stringify(makeFixture("v4"), null, 2));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed review routing fixture");
+  machine.run("project", "add", repo);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, "#/home");
+
+  const main = page.getByRole("main");
+
+  // 1. Keyboard ArrowRight switches Home sub-tab from Today to My reviews with roving focus.
+  const todayTab = main.locator("#mc-home-tab-today");
+  await expect(todayTab).toBeVisible();
+  await todayTab.focus();
+  await page.keyboard.press("ArrowRight");
+  const myReviewsTab = main.locator("#mc-home-tab-my-reviews");
+  await expect(myReviewsTab).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-home-tab-my-reviews");
+
+  // 2. Review requests show distinct Advise / Review / Decide badges; Recent Informed notice has zero buttons.
+  const prdRow = main.locator('[data-review-id="req-prd-12"]');
+  const engRow = main.locator('[data-review-id="req-eng-27"]');
+  const adrRow = main.locator('[data-review-id="req-adr-08"]');
+  await expect(prdRow).toContainText("Advise");
+  await expect(engRow).toContainText("Review");
+  await expect(adrRow).toContainText("Decide");
+
+  const recentSection = main.locator('[data-reviews-recent="true"]');
+  await expect(recentSection).toContainText("ADR-05");
+  await expect(recentSection.locator("button")).toHaveCount(0);
+
+  // 3. Select ADR-08, expand Assignment details, switch persona -> selection & permissions stay intact.
+  await adrRow.click();
+  const detailsToggle = main.locator('[data-review-details-toggle="req-adr-08"]');
+  await expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+  await detailsToggle.click();
+  await expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
+
+  await main.getByRole("tab", { name: "Architect", exact: true }).click();
+  await expect(adrRow).toHaveAttribute("aria-pressed", "true");
+  const adrRowId = await adrRow.getAttribute("id");
+  await expect(main.locator('[data-open-review-comparison="req-adr-08"]')).toBeVisible();
+
+  // 4. Open Approval revision-comparison view, verify Previous vs Requested change, historical badge,
+  //    Policy floor Tier 2 independence card, and `< All reviews` focus restoration.
+  await main.locator('[data-open-review-comparison="req-adr-08"]').click();
+  await expect(main).toContainText("In-memory review state only.");
+  await expect(main).toContainText("Append-only JSONL history guarded by workspace lock and size limit.");
+  await expect(main).toContainText("Does not fulfill v4");
+  await expect(main).toContainText("Policy floor");
+  await expect(main).toContainText("Tier 2");
+
+  await main.locator('[data-review-back="all"]').click();
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe(adrRowId);
+
+  // 5. Re-open Approval comparison, bump fixture revision on disk to v5 before submitting ->
+  //    StaleRevision preserves draft note, updates to v5, and NEVER auto-submits.
+  await main.locator('[data-open-review-comparison="req-adr-08"]').click();
+  const noteInput = main.locator('[data-review-note-input="req-adr-08"]');
+  await noteInput.fill("Verified append-only lock and 4 MiB limit.");
+  writeRel("fixtures/reviews.json", JSON.stringify(makeFixture("v5"), null, 2));
+
+  await main.locator('[data-review-submit="Approve"]').click();
+  const staleAlert = main.locator('[data-stale-revision-alert="true"]');
+  await expect(staleAlert).toBeVisible();
+  await expect(staleAlert).toContainText("v4");
+  await expect(staleAlert).toContainText("v5");
+  await expect(noteInput).toHaveValue("Verified append-only lock and 4 MiB limit.");
+  const historyPath = path.join(repo, ".mission-control", "reviews-history.jsonl");
+  expect(fs.existsSync(historyPath)).toBe(false);
+
+  // 6. Explicitly confirm Approve on v5 -> persists to .mission-control/reviews-history.jsonl!
+  await main.locator('[data-review-submit="Approve"]').click();
+  await expect(main).toContainText("Recorded Approve on revision v5.");
+  await expect.poll(() => fs.existsSync(historyPath)).toBe(true);
+  const historyText = fs.readFileSync(historyPath, "utf8");
+  expect(historyText).toContain('"request_id":"req-adr-08"');
+  expect(historyText).toContain('"artifact_revision":"v5"');
+  expect(historyText).toContain('"response_kind":"Approve"');
+
+  // 7. Verify 390px mobile viewport has zero horizontal overflow on Approval and My reviews.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(main.locator('[data-review-back="all"]')).toBeVisible();
+  const approvalOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(approvalOverflow).toBeLessThanOrEqual(2);
+
+  await main.locator('[data-review-back="all"]').click();
+  await expect(main.locator('[data-review-id="req-adr-08"]')).toBeVisible();
+  const listOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(listOverflow).toBeLessThanOrEqual(2);
 });

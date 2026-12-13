@@ -683,6 +683,21 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
             versioning_strategy: self.versioning_strategy(41),
             lifecycle: self.lifecycle(43),
             owner: self.text_opt(36),
+            attributes: if self.pick(44, 2) == 0 {
+              []
+            } else {
+              [{ key: "x-tier", value: "core", is_scalar: true, }]
+            },
+            source_paths: if self.pick(45, 2) == 0 {
+              []
+            } else {
+              ["pkgs/rego"]
+            },
+            policy_summary: if self.pick(46, 2) == 0 {
+              None
+            } else {
+              Some(@app.PolicyApplicabilitySummary::baseline_default())
+            },
             problem_count: @output.Count::of_length(
               Array::make(self.pick(37, 5), 0),
             ),
@@ -710,6 +725,23 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
           connections~,
           components~,
           problem_count~,
+          shared_components=if self.pick(47, 2) == 0 {
+            []
+          } else {
+            [
+              {
+                title: "Policy engine",
+                bundle_label: "kb/demo",
+                document_path: "/shared/policy.md",
+              },
+            ]
+          },
+          source_paths=if self.pick(48, 2) == 0 { [] } else { ["apps/web"] },
+          policy_summary=if self.pick(49, 2) == 0 {
+            None
+          } else {
+            Some(@app.PolicyApplicabilitySummary::baseline_default())
+          },
           archived=self.pick(39, 2) == 1,
           archived_at=if self.pick(39, 2) == 1 {
             Some("2026-12-11")
@@ -725,6 +757,55 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
       )
     }
   }
+}
+
+///|
+fn RecordCase::product_capability_record(self : RecordCase) -> @output.Record {
+  let availability : @app.CapabilityAvailability? = match self.pick(4, 4) {
+    0 => None
+    1 => Some(Available)
+    2 => Some(Proposed)
+    _ => Some(Custom("beta"))
+  }
+  ProductCapability({
+    project: self.project_id(1),
+    workspace: self.workspace_id(2),
+    title: self.text(3),
+    description: self.text(5),
+    bundle_label: "kb/demo",
+    document_path: "/capabilities/review.md",
+    availability,
+    components: [
+      {
+        title: "Policy engine",
+        bundle_label: "kb/demo",
+        document_path: "/shared/policy.md",
+      },
+    ],
+    source_paths: ["pkgs/rego"],
+    linked_documents: [],
+    attributes: [],
+    policy_summary: Some(@app.PolicyApplicabilitySummary::baseline_default()),
+    problem_count: @output.Count::of_length(Array::make(self.pick(6, 3), 0)),
+    archived: self.pick(7, 2) == 1,
+    archived_at: if self.pick(7, 2) == 1 {
+      Some("2026-12-12")
+    } else {
+      None
+    },
+    archived_note: None,
+  })
+}
+
+///|
+fn RecordCase::product_policy_baseline_record(
+  self : RecordCase,
+) -> @output.Record {
+  ProductPolicyBaseline({
+    project: self.project_id(1),
+    workspace: self.workspace_id(2),
+    policy_summary: @app.PolicyApplicabilitySummary::baseline_default(),
+  })
 }
 
 ///|
@@ -1432,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 47) {
+  match self.pick(0, 49) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1834,6 +1915,8 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       })
     }
     45 => DryReport(sample_assessment())
+    46 => self.product_capability_record()
+    47 => self.product_policy_baseline_record()
     41 =>
       ToolResult({
         tool: "app_info",

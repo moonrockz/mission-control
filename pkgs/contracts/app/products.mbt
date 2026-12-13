@@ -958,10 +958,12 @@ pub(all) struct DeclaredComponent {
   lifecycle : ProductLifecycle?
   owner : String?
   repositories : ReadOnlyArray[String]
+  source_paths : ReadOnlyArray[String]
   attributes : ReadOnlyArray[ResourceAttribute]
   charter : CharterStatus
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
+  policy : PolicyApplicabilitySummary?
   problem_count : Int32
 }
 
@@ -1024,12 +1026,22 @@ pub impl ToJson for DeclaredComponent with fn to_json(self) {
   if self.owner is Some(v) {
     obj["owner"] = Json::string(v)
   }
+  if !self.source_paths.is_empty() {
+    obj["source_paths"] = Json::array(
+      self.source_paths.iter().map(s => Json::string(s)).collect(),
+    )
+  }
+  if self.policy is Some(p) {
+    obj["policy"] = p.to_json()
+  }
   Json::object(obj)
 }
 
 ///|
 pub impl @json.FromJson for DeclaredComponent with fn from_json(json, path) {
   let repositories : Array[String] = required_field(json, path, "repositories")
+  let source_paths : Array[String] = optional_field(json, path, "source_paths").unwrap_or([],
+  )
   let attributes : Array[ResourceAttribute] = required_field(
     json, path, "attributes",
   )
@@ -1052,10 +1064,12 @@ pub impl @json.FromJson for DeclaredComponent with fn from_json(json, path) {
     lifecycle: optional_field(json, path, "lifecycle"),
     owner: optional_field(json, path, "owner"),
     repositories: ReadOnlyArray::from_array(repositories),
+    source_paths: ReadOnlyArray::from_array(source_paths),
     attributes: ReadOnlyArray::from_array(attributes),
     charter: required_field(json, path, "charter"),
     requirements: ReadOnlyArray::from_array(requirements),
     connections: ReadOnlyArray::from_array(connections),
+    policy: optional_field(json, path, "policy"),
     problem_count: required_non_negative_int32(json, path, "problem_count"),
   }
 }
@@ -1077,6 +1091,7 @@ pub(all) struct DeclaredProduct {
   lifecycle : ProductLifecycle?
   owner : String?
   repositories : ReadOnlyArray[String]
+  source_paths : ReadOnlyArray[String]
   tags : ReadOnlyArray[String]
   suite : ProductRef?
   member_products : ReadOnlyArray[ProductRef]
@@ -1085,6 +1100,8 @@ pub(all) struct DeclaredProduct {
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
   components : ReadOnlyArray[DeclaredComponent]
+  shared_components : ReadOnlyArray[ProductRef]
+  policy : PolicyApplicabilitySummary?
   problem_count : Int32
 }
 
@@ -1155,12 +1172,27 @@ pub impl ToJson for DeclaredProduct with fn to_json(self) {
   if self.suite is Some(s) {
     obj["suite"] = s.to_json()
   }
+  if !self.source_paths.is_empty() {
+    obj["source_paths"] = Json::array(
+      self.source_paths.iter().map(s => Json::string(s)).collect(),
+    )
+  }
+  if !self.shared_components.is_empty() {
+    obj["shared_components"] = Json::array(
+      self.shared_components.iter().map(c => c.to_json()).collect(),
+    )
+  }
+  if self.policy is Some(p) {
+    obj["policy"] = p.to_json()
+  }
   Json::object(obj)
 }
 
 ///|
 pub impl @json.FromJson for DeclaredProduct with fn from_json(json, path) {
   let repositories : Array[String] = required_field(json, path, "repositories")
+  let source_paths : Array[String] = optional_field(json, path, "source_paths").unwrap_or([],
+  )
   let tags : Array[String] = required_field(json, path, "tags")
   let member_products : Array[ProductRef] = required_field(
     json, path, "member_products",
@@ -1177,6 +1209,9 @@ pub impl @json.FromJson for DeclaredProduct with fn from_json(json, path) {
   let components : Array[DeclaredComponent] = required_field(
     json, path, "components",
   )
+  let shared_components : Array[ProductRef] = optional_field(
+    json, path, "shared_components",
+  ).unwrap_or([])
   {
     kind: required_field(json, path, "kind"),
     title: required_field(json, path, "title"),
@@ -1190,6 +1225,7 @@ pub impl @json.FromJson for DeclaredProduct with fn from_json(json, path) {
     lifecycle: optional_field(json, path, "lifecycle"),
     owner: optional_field(json, path, "owner"),
     repositories: ReadOnlyArray::from_array(repositories),
+    source_paths: ReadOnlyArray::from_array(source_paths),
     tags: ReadOnlyArray::from_array(tags),
     suite: optional_field(json, path, "suite"),
     member_products: ReadOnlyArray::from_array(member_products),
@@ -1198,6 +1234,8 @@ pub impl @json.FromJson for DeclaredProduct with fn from_json(json, path) {
     requirements: ReadOnlyArray::from_array(requirements),
     connections: ReadOnlyArray::from_array(connections),
     components: ReadOnlyArray::from_array(components),
+    shared_components: ReadOnlyArray::from_array(shared_components),
+    policy: optional_field(json, path, "policy"),
     problem_count: required_non_negative_int32(json, path, "problem_count"),
   }
 }
@@ -1293,8 +1331,11 @@ pub(all) struct ProductsReport {
   workspace : WorkspaceId
   products : ReadOnlyArray[DeclaredProduct]
   standalone_components : ReadOnlyArray[DeclaredComponent]
+  capabilities : ReadOnlyArray[DeclaredCapability]
   archived_products : ReadOnlyArray[ArchivedProductResource]
   archived_components : ReadOnlyArray[ArchivedProductResource]
+  archived_capabilities : ReadOnlyArray[ArchivedCapability]
+  baseline_policy : PolicyApplicabilitySummary?
   trashed_items : ReadOnlyArray[TrashedProductEntry]
   writable_bundles : ReadOnlyArray[String]
   findings : ReadOnlyArray[ProductFinding]
@@ -1303,7 +1344,7 @@ pub(all) struct ProductsReport {
 
 ///|
 pub impl ToJson for ProductsReport with fn to_json(self) {
-  Json::object({
+  let obj : Map[String, Json] = {
     "workspace": self.workspace.to_json(),
     "products": Json::array(
       self.products.iter().map(p => p.to_json()).collect(),
@@ -1329,7 +1370,21 @@ pub impl ToJson for ProductsReport with fn to_json(self) {
     "problems": Json::array(
       self.problems.iter().map(p => Json::string(p)).collect(),
     ),
-  })
+  }
+  if !self.capabilities.is_empty() {
+    obj["capabilities"] = Json::array(
+      self.capabilities.iter().map(c => c.to_json()).collect(),
+    )
+  }
+  if !self.archived_capabilities.is_empty() {
+    obj["archived_capabilities"] = Json::array(
+      self.archived_capabilities.iter().map(c => c.to_json()).collect(),
+    )
+  }
+  if self.baseline_policy is Some(bp) {
+    obj["baseline_policy"] = bp.to_json()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -1338,11 +1393,17 @@ pub impl @json.FromJson for ProductsReport with fn from_json(json, path) {
   let standalone_components : Array[DeclaredComponent] = required_field(
     json, path, "standalone_components",
   )
+  let capabilities : Array[DeclaredCapability] = optional_field(
+    json, path, "capabilities",
+  ).unwrap_or([])
   let archived_products : Array[ArchivedProductResource] = optional_field(
     json, path, "archived_products",
   ).unwrap_or([])
   let archived_components : Array[ArchivedProductResource] = optional_field(
     json, path, "archived_components",
+  ).unwrap_or([])
+  let archived_capabilities : Array[ArchivedCapability] = optional_field(
+    json, path, "archived_capabilities",
   ).unwrap_or([])
   let trashed_items : Array[TrashedProductEntry] = optional_field(
     json, path, "trashed_items",
@@ -1356,8 +1417,11 @@ pub impl @json.FromJson for ProductsReport with fn from_json(json, path) {
     workspace: required_field(json, path, "workspace"),
     products: ReadOnlyArray::from_array(products),
     standalone_components: ReadOnlyArray::from_array(standalone_components),
+    capabilities: ReadOnlyArray::from_array(capabilities),
     archived_products: ReadOnlyArray::from_array(archived_products),
     archived_components: ReadOnlyArray::from_array(archived_components),
+    archived_capabilities: ReadOnlyArray::from_array(archived_capabilities),
+    baseline_policy: optional_field(json, path, "baseline_policy"),
     trashed_items: ReadOnlyArray::from_array(trashed_items),
     writable_bundles: ReadOnlyArray::from_array(writable_bundles),
     findings: ReadOnlyArray::from_array(findings),

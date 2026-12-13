@@ -99,6 +99,7 @@ async fn roots_of(
   host : Host,
   paths : KbPaths,
   targets : Array[TargetRef],
+  strays : Array[@okf.StorePath],
 ) -> (Array[@core.FolderPath], Array[TargetRef], Map[String, Unit]) raise Stop {
   let resolved : Array[TargetRef] = []
   // One folder with two spellings is one root, with the first spelling (OUT-3).
@@ -138,7 +139,11 @@ async fn roots_of(
                 NotFound(_) => @okf.DocumentSet([])
                 e => raise paths.unreadable(e)
               }
-              let found = @okf.discover(set, under~).bundles()
+              let discovered = @okf.discover(set, under~)
+              let found = discovered.bundles()
+              if !found.is_empty() {
+                strays.append(discovered.strays().iter().collect())
+              }
               for bundle in found {
                 add(paths.of_dir(bundle.root()))
               }
@@ -845,6 +850,7 @@ priv struct Loaded {
   set : @okf.DocumentSet
   roots : Array[@core.FolderPath]
   targets : Array[TargetRef]
+  strays : Array[@okf.StorePath]
   auto_openspec : Bool
 }
 
@@ -855,10 +861,33 @@ async fn load_inputs(
   paths : KbPaths,
   request : @request.ValidateRequest,
 ) -> Loaded raise Stop {
-  let config = load_config(host) catch {
+  let sources : Map[String, String] = Map([])
+  let config = @settings.load_config(
+    host.config_files,
+    host.search_place().all_files(),
+    on_file=(file, text) => sources[file] = text,
+  ) catch {
     e => raise Failure("cannot read the configuration: \{e.message()}")
   }
-  let (config_settings, problems) = kb_settings(host, config)
+  let (decoded, problems) = kb_settings(host, config)
+  let files = config
+    .reports()
+    .iter()
+    .filter_map(report => {
+      if report.status is Loaded &&
+        report.path is Some(file) &&
+        sources.get(file) is Some(text) {
+        Some((file, text))
+      } else {
+        None
+      }
+    })
+    .collect()
+  let config_settings = @core.recover_rule_scopes(
+    decoded,
+    problems[:],
+    files[:],
+  )
   let working = paths.working()
   let targets = match request.targets {
     CurrentDir => [DirTarget(working)]
@@ -875,7 +904,8 @@ async fn load_inputs(
     .iter()
     .any(u => u is Builtin(OpenSpec)) ||
     request.rules.uses.iter().any(u => u is Builtin(OpenSpec))
-  let (roots, targets, openspec_keys) = roots_of(host, paths, targets)
+  let strays = []
+  let (roots, targets, openspec_keys) = roots_of(host, paths, targets, strays)
   let auto_openspec = !uses_openspec &&
     roots.iter().any(root => openspec_keys.contains(root.canonical_key()))
   let set = load_roots(host, paths, roots)
@@ -932,6 +962,7 @@ async fn load_inputs(
     set,
     roots,
     targets,
+    strays,
     auto_openspec,
   }
 }
@@ -1002,6 +1033,7 @@ priv struct Prepared {
   /// The paths of the run.
   paths : KbPaths
   loaded : Loaded
+  stray_report : @okf.Report?
   /// The bundles that share a plan, and the plan.
   groups : Array[(Array[@okf.Bundle], @packs.RulePlan)]
   problems : Array[@settings.SettingProblem]
@@ -1232,12 +1264,31 @@ async fn prepare(
     )
     drafts.push({ bundles: [bundle], own, root_sources, sources, cli_sources, })
   }
-  let merge_draft = (draft : PlanDraft, source : @packs.ExtensionSource) => {
+  // Use the project folder for selectors even when the command runs below it.
+  // Keep the display labels relative to the working directory.
+  let mut selection_base = paths.working()
+  for report in loaded.config.reports() {
+    if report.kind is File(Workspace | Member | Legacy | LocalOverride) &&
+      report.status is Loaded &&
+      report.path is Some(file) &&
+      base_of_config_file(paths.paths, file) is Some(base) &&
+      base.contains(paths.working()) {
+      selection_base = base
+      break
+    }
+  }
+  let selection_root = paths.dir(selection_base)
+  let merge_draft = (
+    draft : PlanDraft,
+    source : @packs.ExtensionSource,
+    root_only : Bool,
+  ) => {
     let { bundles, own, root_sources, sources, cli_sources, } = draft
     let bundle = bundles[0]
     let policy = @packs.PolicyLayer(
       sources=root_sources,
       severities=loaded.config_settings.severities,
+      scopes=loaded.config_settings.scopes,
       weights=loaded.config_settings.weights,
       disabled=loaded.config_settings.disabled,
       overridable=loaded.config_settings.overridable,
@@ -1258,6 +1309,7 @@ async fn prepare(
       bundle.label(),
       sources~,
       severities=own.severities,
+      scopes=own.scopes,
       weights=own.weights,
       disabled=own.disabled,
       provenance=own.origins,
@@ -1267,10 +1319,15 @@ async fn prepare(
     @packs.RulePlan::merge(
       [conformance_of(bundle), @okf.advisory()],
       policy,
-      [layer, command_line],
+      if root_only {
+        [command_line]
+      } else {
+        [layer, command_line]
+      },
       caller_facts~,
       extensions=source,
       extension_uses=draft.extension_uses(),
+      selection_root~,
       scope=bundles.map(item => item.label()),
     )
   }
@@ -1284,7 +1341,7 @@ async fn prepare(
     let uses = if draft.extension_uses().is_empty() {
       []
     } else {
-      merge_draft(draft, @packs.ExtensionSource::none()).extension_uses()
+      merge_draft(draft, @packs.ExtensionSource::none(), false).extension_uses()
     }
     for use_ in uses {
       if !used.contains(use_.name) {
@@ -1302,9 +1359,62 @@ async fn prepare(
   )
   let groups : Array[(Array[@okf.Bundle], @packs.RulePlan)] = []
   for draft in split {
-    groups.push((draft.bundles, merge_draft(draft, extensions.source())))
+    groups.push((draft.bundles, merge_draft(draft, extensions.source(), false)))
   }
-  { paths, loaded, groups, problems, extension_warnings: extensions.warnings, }
+  // Discovery already collected unbundled paths. An explicit scope opts
+  // directory validation into checking them once, outside any bundle layer.
+  let stray_report = if !loaded.strays.is_empty() &&
+    request.select.is_empty() &&
+    loaded.config_settings.scopes
+    .iter()
+    .any(s => {
+      match s.field {
+        Targets(name) | Exclude(name) => name.to_string() == "stray-markdown"
+        Shared => true
+      }
+    }) &&
+    drafts is [first, ..] {
+    let root = merge_draft(first, @packs.ExtensionSource::none(), true)
+    let selected = loaded.strays.filter(p => {
+      if loaded.roots.any(r => paths.dir(r).contains(p)) {
+        return false
+      }
+      let relative = if selection_root.contains(p) {
+        p
+        .segments()
+        .exact_view(start=selection_root.segments().length())
+        .to_owned()
+        .join("/")
+      } else {
+        ""
+      }
+      root.includes_stray(relative)
+    })
+    let rules = root
+      .rule_sets()
+      .iter()
+      .flat_map(set => set.rules().iter())
+      .filter(r => r.name().to_string() == "stray-markdown")
+      .collect()
+    Some(
+      @okf.validate(
+        @okf.Knowledge([], strays=selected[:]),
+        [@okf.RuleSet("advisory", rules)],
+        host.clock,
+        config=root.config(),
+      ),
+    )
+  } else {
+    None
+  }
+  {
+    paths,
+    loaded,
+    groups,
+    problems,
+    stray_report,
+    extension_warnings: extensions.warnings,
+  }
 }
 
 ///|
@@ -1314,7 +1424,7 @@ async fn kb_validate(
   request : @request.ValidateRequest,
 ) -> Outcome {
   let out = Writer::new(request.format)
-  let { paths, loaded, groups, problems, extension_warnings, } = prepare(
+  let { paths, loaded, groups, problems, stray_report, extension_warnings, } = prepare(
     host, request,
   ) catch {
     stop => return out.stop(stop)
@@ -1339,6 +1449,9 @@ async fn kb_validate(
       }
     }
     reports.push(report.restrict(keys))
+  }
+  if stray_report is Some(report) {
+    reports.push(report)
   }
   let all = @okf.Report::merge(reports)
   // The target set: the targets, the select filters, then related documents.

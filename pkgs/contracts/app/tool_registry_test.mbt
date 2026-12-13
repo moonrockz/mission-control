@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 85)
+  assert_eq(@app.tool_registry.length(), 89)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -269,6 +269,13 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       "comments",
     ),
     (
+      "read_workspace_source",
+      ReadOnly,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "documents",
+    ),
+    (
       "read_document_text",
       ReadOnly,
       WorkspaceScoped,
@@ -444,6 +451,21 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       "agents",
     ),
     ("stop_app", AdminOrControl, InstanceScoped, InternalRpcOnly, "server"),
+    ("list_workspace_work", ReadOnly, WorkspaceScoped, ExternalOnly, "work"),
+    (
+      "list_workspace_reviews",
+      ReadOnly,
+      WorkspaceScoped,
+      ExternalOnly,
+      "reviews",
+    ),
+    (
+      "submit_review_response",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "reviews",
+    ),
   ]
   assert_eq(@app.tool_registry.length(), expected.length())
   let mut exposed_count = 0
@@ -480,7 +502,7 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       }
     }
   }
-  assert_eq(exposed_count, 47)
+  assert_eq(exposed_count, 49)
   assert_eq(hosted_count, 26)
 }
 

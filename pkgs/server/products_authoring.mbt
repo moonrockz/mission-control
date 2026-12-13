@@ -460,8 +460,11 @@ async fn App::load_products_under_lock(
         workspace,
         products: [],
         standalone_components: [],
+        capabilities: [],
         archived_products: [],
         archived_components: [],
+        archived_capabilities: [],
+        baseline_policy: None,
         trashed_items,
         writable_bundles: loaded.writable_bundles,
         findings: [],
@@ -1172,6 +1175,10 @@ async fn App::save_product_resource(
           ) {
           Ok(v) => v
           Err(reply) => return reply
+        }
+        match @core.check_editable_product_document(existing_text, norm_doc) {
+          Ok(_) => ()
+          Err((code, message)) => return Refused(code~, message~)
         }
         let patch_spec = match
           @core.update_patch_to_spec(patch.bundle_label, norm_doc, patch) {

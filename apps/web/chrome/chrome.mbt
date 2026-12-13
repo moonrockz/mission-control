@@ -1173,10 +1173,32 @@ fn main_content(
         perspective_toggle~,
         perspective_view~,
       )
-      // The numbers of a run with no workspace show above the view of Delivery.
+      // The numbers of a run with no workspace show above the view of Delivery,
+      // and `< Back · <ID> in focus` shows when navigated from a focused Today work item.
+      let stack : Array[@html.Html] = []
+      if model.return_to_today_work is Some(work_id) &&
+        !(model.strip is Home) &&
+        !(model.strip is Products) {
+        stack.push(
+          @html.div(class="mc-focus-return-bar", [
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(ReturnToFocusedTodayWork),
+              "< Back · \{work_id} in focus",
+            ),
+          ]),
+        )
+      }
       match run_numbers(model) {
-        Some(numbers) => @html.div(class="mc-run-stack", [numbers, view])
-        None => view
+        Some(numbers) => stack.push(numbers)
+        None => ()
+      }
+      if stack.is_empty() {
+        view
+      } else {
+        stack.push(view)
+        @html.div(class="mc-run-stack", stack)
       }
     }
     (None, _) if model.main_surface is ConfigEditorSurface(_) =>

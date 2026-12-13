@@ -332,6 +332,29 @@ pub fn Line::to_text(Self) -> String
 pub fn Line::version(Self) -> RecordVersion
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProductCapabilityRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  availability : @app.CapabilityAvailability?
+  components : ReadOnlyArray[@app.ProductRef]
+  source_paths : ReadOnlyArray[String]
+  linked_documents : ReadOnlyArray[@app.ProductRef]
+  attributes : ReadOnlyArray[@app.ResourceAttribute]
+  policy_summary : @app.PolicyApplicabilitySummary?
+  problem_count : Count
+  archived : Bool
+  archived_at : String?
+  archived_note : String?
+}
+pub fn ProductCapabilityRecord::equal(Self, Self) -> Bool
+pub fn ProductCapabilityRecord::not_equal(Self, Self) -> Bool
+pub fn ProductCapabilityRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProductComponentSummary {
   title : String
   description : String
@@ -342,6 +365,9 @@ pub(all) struct ProductComponentSummary {
   versioning_strategy : @app.VersioningStrategy?
   lifecycle : @app.ProductLifecycle?
   owner : String?
+  attributes : ReadOnlyArray[@app.ResourceAttribute]
+  source_paths : ReadOnlyArray[String]
+  policy_summary : @app.PolicyApplicabilitySummary?
   problem_count : Count
 }
 pub fn ProductComponentSummary::equal(Self, Self) -> Bool
@@ -377,10 +403,20 @@ pub fn ProductMutationRecord::not_equal(Self, Self) -> Bool
 pub fn ProductMutationRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProductPolicyBaselineRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  policy_summary : @app.PolicyApplicabilitySummary
+}
+pub fn ProductPolicyBaselineRecord::equal(Self, Self) -> Bool
+pub fn ProductPolicyBaselineRecord::not_equal(Self, Self) -> Bool
+pub fn ProductPolicyBaselineRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ProductRecord {
   // private fields
 }
-pub fn ProductRecord::ProductRecord(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, kind~ : ProductRecordKind, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, suite~ : @app.ProductRef?, member_products~ : ReadOnlyArray[@app.ProductRef], attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], components~ : ReadOnlyArray[ProductComponentSummary], problem_count~ : Count, archived? : Bool, archived_at? : String?, archived_note? : String?) -> Self raise ProductRecordError
+pub fn ProductRecord::ProductRecord(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, kind~ : ProductRecordKind, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, suite~ : @app.ProductRef?, member_products~ : ReadOnlyArray[@app.ProductRef], attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], components~ : ReadOnlyArray[ProductComponentSummary], problem_count~ : Count, shared_components? : ReadOnlyArray[@app.ProductRef], source_paths? : ReadOnlyArray[String], policy_summary? : @app.PolicyApplicabilitySummary?, archived? : Bool, archived_at? : String?, archived_note? : String?) -> Self raise ProductRecordError
 pub fn ProductRecord::archived(Self) -> Bool
 pub fn ProductRecord::archived_at(Self) -> String?
 pub fn ProductRecord::archived_note(Self) -> String?
@@ -389,7 +425,7 @@ pub fn ProductRecord::bundle_label(Self) -> String
 pub fn ProductRecord::charter(Self) -> @app.CharterStatus
 pub fn ProductRecord::components(Self) -> ReadOnlyArray[ProductComponentSummary]
 pub fn ProductRecord::connections(Self) -> ReadOnlyArray[@app.ResourceConnection]
-pub fn ProductRecord::declared(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, kind~ : @app.ProductKind, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, suite~ : @app.ProductRef?, member_products~ : ReadOnlyArray[@app.ProductRef], attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], components~ : ReadOnlyArray[ProductComponentSummary], problem_count~ : Count, archived? : Bool, archived_at? : String?, archived_note? : String?) -> Self
+pub fn ProductRecord::declared(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, kind~ : @app.ProductKind, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, suite~ : @app.ProductRef?, member_products~ : ReadOnlyArray[@app.ProductRef], attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], components~ : ReadOnlyArray[ProductComponentSummary], problem_count~ : Count, shared_components? : ReadOnlyArray[@app.ProductRef], source_paths? : ReadOnlyArray[String], policy_summary? : @app.PolicyApplicabilitySummary?, archived? : Bool, archived_at? : String?, archived_note? : String?) -> Self
 pub fn ProductRecord::description(Self) -> String
 pub fn ProductRecord::document_path(Self) -> String
 pub fn ProductRecord::equal(Self, Self) -> Bool
@@ -398,10 +434,13 @@ pub fn ProductRecord::lifecycle(Self) -> @app.ProductLifecycle?
 pub fn ProductRecord::member_products(Self) -> ReadOnlyArray[@app.ProductRef]
 pub fn ProductRecord::not_equal(Self, Self) -> Bool
 pub fn ProductRecord::owner(Self) -> String?
+pub fn ProductRecord::policy_summary(Self) -> @app.PolicyApplicabilitySummary?
 pub fn ProductRecord::problem_count(Self) -> Count
 pub fn ProductRecord::project(Self) -> @app.ProjectId
 pub fn ProductRecord::requirements(Self) -> ReadOnlyArray[@app.ProductRequirementDoc]
-pub fn ProductRecord::standalone_component(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], problem_count~ : Count, archived? : Bool, archived_at? : String?, archived_note? : String?) -> Self
+pub fn ProductRecord::shared_components(Self) -> ReadOnlyArray[@app.ProductRef]
+pub fn ProductRecord::source_paths(Self) -> ReadOnlyArray[String]
+pub fn ProductRecord::standalone_component(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, title~ : String, description~ : String, bundle_label~ : String, document_path~ : String, version~ : String?, versioning_strategy~ : @app.VersioningStrategy?, lifecycle~ : @app.ProductLifecycle?, owner~ : String?, attributes~ : ReadOnlyArray[@app.ResourceAttribute], charter~ : @app.CharterStatus, requirements~ : ReadOnlyArray[@app.ProductRequirementDoc], connections~ : ReadOnlyArray[@app.ResourceConnection], problem_count~ : Count, source_paths? : ReadOnlyArray[String], policy_summary? : @app.PolicyApplicabilitySummary?, archived? : Bool, archived_at? : String?, archived_note? : String?) -> Self
 pub fn ProductRecord::suite(Self) -> @app.ProductRef?
 pub fn ProductRecord::title(Self) -> String
 pub fn ProductRecord::to_repr(Self) -> @debug.Repr
@@ -499,6 +538,8 @@ pub(all) enum Record {
   TriggerEntry(@app.TriggerEntry)
   TriggerReceipt(@app.TriggerReceipt)
   Product(ProductRecord)
+  ProductCapability(ProductCapabilityRecord)
+  ProductPolicyBaseline(ProductPolicyBaselineRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
   WorkflowPack(WorkflowPackRecord)
@@ -556,6 +597,8 @@ pub(all) enum RecordType {
   TriggerEntryType
   TriggerReceiptType
   ProductType
+  ProductCapabilityType
+  ProductPolicyBaselineType
   ProductMutationType
   ProductTrashType
   WorkflowPackType

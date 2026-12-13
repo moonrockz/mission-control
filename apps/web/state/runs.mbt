@@ -274,6 +274,18 @@ fn Model::sync_runs(
       runs: ReadOnlyArray::from_array(
         model.runs.iter().filter(pair => listed.contains(pair.0)).collect(),
       ),
+      work_loads: ReadOnlyArray::from_array(
+        model.work_loads
+        .iter()
+        .filter(pair => listed.contains(pair.0))
+        .collect(),
+      ),
+      work_epochs: ReadOnlyArray::from_array(
+        model.work_epochs
+        .iter()
+        .filter(pair => listed.contains(pair.0))
+        .collect(),
+      ),
     }
   } else {
     model
@@ -282,7 +294,8 @@ fn Model::sync_runs(
     (model, [])
   }
   let (model, home_effects) = if model.home_visible() {
-    if !before.home_visible() || msg is HomeRefreshDue {
+    let refresh_all = !before.home_visible() || msg is HomeRefreshDue
+    let (m1, run_fx) = if refresh_all {
       model.ask_runs(model.project_ids())
     } else {
       model.ask_runs(
@@ -293,6 +306,9 @@ fn Model::sync_runs(
         }),
       )
     }
+    let (m2, work_fx) = m1.ask_home_work(m1.project_ids(), force=refresh_all)
+    let (m3, rev_fx) = m2.ask_home_reviews(m2.project_ids(), force=refresh_all)
+    (m3, [..run_fx, ..work_fx, ..rev_fx])
   } else {
     (model, [])
   }

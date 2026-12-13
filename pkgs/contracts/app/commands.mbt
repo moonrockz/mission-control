@@ -372,6 +372,14 @@ pub let list_workspace_comments : @proton_contract.Command[
 ] = @proton_contract.command("list_workspace_comments")
 
 ///|
+/// Gives the read-only text of one bounded UTF-8 file inside a peer workspace
+/// (including files outside any knowledge bundle). It writes nothing.
+pub let read_workspace_source : @proton_contract.Command[
+  ReadDocumentText,
+  DocumentText,
+] = @proton_contract.command("read_workspace_source")
+
+///|
 /// Gives the text of one document of a peer workspace and the fingerprint of
 /// that text. It writes nothing.
 pub let read_document_text : @proton_contract.Command[
@@ -662,6 +670,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   validate_workflows.name(),
   inspect_effective_workflow.name(),
   list_workspace_comments.name(),
+  read_workspace_source.name(),
   read_document_text.name(),
   read_review_files.name(),
   read_resource_view.name(),
@@ -694,6 +703,9 @@ pub let server_commands : ReadOnlyArray[String] = [
   cancel_agent_session.name(),
   apply_agent_proposal.name(),
   stop_app.name(),
+  list_workspace_work.name(),
+  list_workspace_reviews.name(),
+  submit_review_response.name(),
 ]
 
 ///|

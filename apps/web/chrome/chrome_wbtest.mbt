@@ -710,6 +710,9 @@ test "each button uses the action list" {
           SetPerspective(_) => true
           OpenConfigEditor(_)
           | SetKnowledgeView(_)
+          | SetHomePersona(_)
+          | SetHomeView(_)
+          | SetProductsMode(_)
           | OpenAgentSessions
           | EnlistAgent
           | NewRulePackWithAgent(..)

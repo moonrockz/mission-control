@@ -127,17 +127,27 @@ test "scenario List column of Home: the views of Home and not the projects" {
 }
 
 ///|
-test "scenario Persona view: Reviewer shows No view yet and cannot be selected" {
+test "scenario Home views: Today and My reviews are both selectable" {
   let html = sidebar_html(home_model())
   let buttons = html.split("<button").map(part => part.to_owned()).to_array()
-  let reviewer = buttons.filter(part => part.contains(">Reviewer<"))
-  assert_eq(reviewer.length(), 1)
-  assert_true(reviewer[0].contains("aria-disabled=\"true\""))
-  assert_true(reviewer[0].contains("No view yet"))
-  assert_false(reviewer[0].contains("aria-current"))
+  let my_reviews = buttons.filter(part => part.contains(">My reviews<"))
+  assert_eq(my_reviews.length(), 1)
+  assert_false(my_reviews[0].contains("aria-disabled"))
+  assert_false(my_reviews[0].contains("No view yet"))
+  assert_false(my_reviews[0].contains("aria-current"))
   let today = buttons.filter(part => part.contains(">Today<"))
   assert_true(today[0].contains("aria-current=\"page\""))
   assert_false(today[0].contains("aria-disabled"))
+  let switched = apply_msgs(home_model(), [ActionChosen(SetHomeView(MyReviews))])
+  let switched_buttons = sidebar_html(switched)
+    .split("<button")
+    .map(part => part.to_owned())
+    .to_array()
+  let switched_reviews = switched_buttons.filter(part => {
+    part.contains(">My reviews<")
+  })
+  assert_eq(switched_reviews.length(), 1)
+  assert_true(switched_reviews[0].contains("aria-current=\"page\""))
 }
 
 ///|
@@ -211,11 +221,14 @@ test "Products list column shows projects with no open project and Landscape Gra
         ],
         tags: [],
         repositories: [],
+        source_paths: [],
         attributes: [],
         charter: Missing,
         requirements: [],
         connections: [],
         components: [],
+        shared_components: [],
+        policy: None,
         problem_count: 0,
       },
       {
@@ -238,11 +251,14 @@ test "Products list column shows projects with no open project and Landscape Gra
         member_products: [],
         tags: [],
         repositories: [],
+        source_paths: [],
         attributes: [],
         charter: Missing,
         requirements: [],
         connections: [],
         components: [],
+        shared_components: [],
+        policy: None,
         problem_count: 0,
       },
     ],
@@ -260,15 +276,20 @@ test "Products list column shows projects with no open project and Landscape Gra
         version: None,
         versioning_strategy: None,
         repositories: [],
+        source_paths: [],
         attributes: [],
         charter: Missing,
         requirements: [],
         connections: [],
+        policy: None,
         problem_count: 1,
       },
     ],
+    capabilities: [],
     archived_products: [],
     archived_components: [],
+    archived_capabilities: [],
+    baseline_policy: None,
     trashed_items: [],
     writable_bundles: ["kb/office", "kb/cli"],
     findings: [],

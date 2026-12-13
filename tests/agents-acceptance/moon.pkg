@@ -10,6 +10,7 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/openspec",
   "moonrockz/okf/packs",
+  "moonrockz/okf/reviews",
 } for "wbtest"
 
 supported_targets = "wasm+wasm-gc+js+native"

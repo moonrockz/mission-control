@@ -91,6 +91,30 @@ pub(all) enum ChangeCloseOutcome {
 }
 
 ///|
+/// Reason recorded when a finding exception is explicitly invalidated.
+#derive(Eq, @debug.Debug)
+pub(all) enum ExceptionInvalidationReason {
+  Expired
+  ScopeChanged(new_digest~ : InputDigest)
+  Revoked(by~ : OwnerIdentity, note~ : NonEmptyText)
+}
+
+///|
+/// Evaluated lifecycle status of a finding exception against `CurrentInputs`
+/// and `now_ms`.
+#derive(Eq, @debug.Debug)
+pub(all) enum ExceptionStatus {
+  Active
+  Expired(expired_at_ms~ : Int64)
+  InvalidatedByScopeChange(
+    recorded_digest~ : InputDigest,
+    current_digest~ : InputDigest,
+  )
+  UnknownInputs(check_name~ : CheckName)
+  Revoked(by~ : OwnerIdentity, note~ : NonEmptyText)
+}
+
+///|
 /// Policy governing which `OwnerIdentity` values may attest overrides and waivers.
 ///
 /// During the CLI trial, overrides and waivers are auditable trusted-writer
@@ -188,7 +212,7 @@ pub fn FindingOpened::summary(self : FindingOpened) -> NonEmptyText {
 }
 
 ///|
-/// Immutable ten-event vocabulary of a change situation and verification stream.
+/// Immutable event vocabulary of a change situation and verification stream.
 #derive(Eq, @debug.Debug)
 pub(all) enum FactoryEvent {
   ChangeOpened(
@@ -246,6 +270,24 @@ pub(all) enum FactoryEvent {
   SituationResolved(
     situation_id~ : SituationId,
     resolution~ : SituationResolution,
+  )
+  ExceptionRecorded(
+    exception_id~ : ExceptionId,
+    finding_id~ : FindingId,
+    scope~ : NonEmptyText,
+    rationale~ : NonEmptyText,
+    evidence_ref~ : NonEmptyText,
+    authorized_by~ : OwnerIdentity,
+    author_actor~ : ReviewerIdentity,
+    check_name~ : CheckName,
+    input_digest~ : InputDigest,
+    recorded_at_ms~ : Int64,
+    expires_at_ms~ : Int64?,
+  )
+  ExceptionInvalidated(
+    exception_id~ : ExceptionId,
+    reason~ : ExceptionInvalidationReason,
+    invalidated_at_ms~ : Int64,
   )
 }
 
@@ -311,6 +353,24 @@ pub(all) enum FactoryCommand {
     resolution~ : SituationResolution,
     current_inputs~ : CurrentInputs,
   )
+  RecordException(
+    exception_id~ : ExceptionId,
+    finding_id~ : FindingId,
+    scope~ : NonEmptyText,
+    rationale~ : NonEmptyText,
+    evidence_ref~ : NonEmptyText,
+    authorized_by~ : OwnerIdentity,
+    author_actor~ : ReviewerIdentity,
+    check_name~ : CheckName,
+    input_digest~ : InputDigest,
+    recorded_at_ms~ : Int64,
+    expires_at_ms~ : Int64?,
+  )
+  InvalidateException(
+    exception_id~ : ExceptionId,
+    reason~ : ExceptionInvalidationReason,
+    invalidated_at_ms~ : Int64,
+  )
 }
 
 ///|
@@ -324,6 +384,7 @@ pub(all) enum FactoryRejection {
   DuplicateFindingId(finding_id~ : FindingId)
   DuplicateEvidenceId(evidence_id~ : EvidenceId)
   DuplicateSituationId(situation_id~ : SituationId)
+  DuplicateExceptionId(exception_id~ : ExceptionId)
   ReviewBudgetReached(kind~ : ReviewKind, scope_id~ : ReviewScopeId)
   UnauthorizedOwner(owner~ : OwnerIdentity)
   FindingNotFound(finding_id~ : FindingId)
@@ -361,6 +422,13 @@ pub(all) enum FactoryRejection {
     input_digest~ : InputDigest,
   )
   BlockerRequiresEvidenceOrWaiver(situation_id~ : SituationId)
+  ExceptionNotFound(exception_id~ : ExceptionId)
+  ExceptionAlreadyInvalidated(exception_id~ : ExceptionId)
+  ExceptionRequiresIndependentApprover(
+    authorized_by~ : OwnerIdentity,
+    author_actor~ : ReviewerIdentity,
+  )
+  InvalidExceptionExpiry(recorded_at_ms~ : Int64, expires_at_ms~ : Int64)
 }
 
 ///|
@@ -393,6 +461,21 @@ pub(all) enum LandingBlockReason {
   OpenBlockerSituation(situation_id~ : SituationId, summary~ : NonEmptyText)
   EscalatedSituation(situation_id~ : SituationId, reason~ : EscalationReason)
   RequiredCheckNotFresh(check_name~ : CheckName, status~ : CheckFreshness)
+  ExpiredException(
+    exception_id~ : ExceptionId,
+    finding_id~ : FindingId,
+    expired_at_ms~ : Int64,
+  )
+  InvalidatedException(
+    exception_id~ : ExceptionId,
+    finding_id~ : FindingId,
+    status~ : ExceptionStatus,
+  )
+  ExceptionInputsUnknown(
+    exception_id~ : ExceptionId,
+    finding_id~ : FindingId,
+    check_name~ : CheckName,
+  )
 }
 
 ///|

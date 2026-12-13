@@ -219,6 +219,7 @@ pub struct ValidationContext {
   options : Options
   vocabulary : Vocabulary
   profiles : ReadOnlyArray[&Profile]
+  priv eligible : ((Bundle, Document) -> Bool)?
   priv views : ((Bundle, Document) -> @view.ResourceView)?
 }
 
@@ -324,6 +325,51 @@ pub fn Rule::scored_parts(
   match self.scored_parts_fn {
     Some(f) => f(view, text)
     None => Resource
+  }
+}
+
+///|
+/// Reports whether `doc` inside `bundle` is selected by the active rule scope.
+pub fn ValidationContext::selected(
+  self : ValidationContext,
+  bundle : Bundle,
+  doc : Document,
+) -> Bool {
+  match self.eligible {
+    None => true
+    Some(f) => f(bundle, doc)
+  }
+}
+
+///|
+/// Wraps `self` so its findings and `ValidationContext::selected` queries are
+/// restricted to subjects matched by `eligible` (bundled docs) or `stray`.
+pub fn Rule::restricted(
+  self : Rule,
+  eligible : (Bundle, Document) -> Bool,
+  stray : (StorePath) -> Bool,
+) -> Rule {
+  let check = self.check
+  {
+    ..self,
+    check: ctx => {
+      let issues = check({ ..ctx, eligible: Some(eligible), })
+      issues.filter(issue => {
+        match issue.subject {
+          InBundle(label, path) =>
+            match ctx.knowledge.bundle(label) {
+              Found(bundle) =>
+                match bundle.document(path) {
+                  Some(doc) => eligible(bundle, doc)
+                  None => false
+                }
+              _ => false
+            }
+          Stray(path) => stray(path)
+          _ => true
+        }
+      })
+    },
   }
 }
 
@@ -593,6 +639,7 @@ pub fn validate(
     options: knowledge.options(),
     vocabulary: Vocabulary::of_profiles(profiles),
     profiles: ReadOnlyArray::from_array(profiles.to_owned()),
+    eligible: None,
     views: None,
   }
   let findings : Array[Finding] = []

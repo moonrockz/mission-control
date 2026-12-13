@@ -8,6 +8,10 @@ import {
 }
 
 // Values
+pub fn home_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
+pub fn my_reviews_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
 pub let parked_folder_id : String
 
 pub let parked_rows_id : String

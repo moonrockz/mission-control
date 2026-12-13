@@ -77,6 +77,7 @@ fn rp_empty_gates() -> @app.WireGatePolicy {
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let eval_res : Result[@core.WorkspaceScorecards, String] = Ok(
@@ -1652,6 +1653,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
     graphs: [],
     concepts: [],
     findings: [],
+    ambiguities: [],
     problems: [],
   }
   let scorecards = @core.evaluate_workspace_scorecards(
@@ -2846,4 +2848,69 @@ test "Extensions in the tests of a rule pack: only a pack with a test case uses 
     ),
     [],
   )
+}
+
+///|
+test "an invalid later scope preserves the earlier selectors and origin" {
+  guard @core.parse_committed_project_kb_settings([
+      (
+        "mission-control.yaml", "kb:\n  scope:\n    stray-markdown:\n      targets: ['tree:kb']\n      exclude: ['tree:kb/generated']\n",
+      ),
+      (
+        "mission-control.toml", "[kb.scope.stray-markdown]\ntargets = [\"tree:../other\"]\n",
+      ),
+    ])
+    is Loaded(settings~, problems~, ..) else {
+    fail("expected parsed settings")
+  }
+  assert_eq(problems.length(), 1)
+  assert_eq(problems[0].origin, Some("mission-control.toml"))
+  assert_eq(problems[0].key, "kb.scope.stray-markdown.targets")
+  assert_eq(settings.scopes.length(), 2)
+  for setting in settings.scopes {
+    assert_eq(setting.origin, Some("mission-control.yaml"))
+  }
+  let plan = @packs.RulePlan::merge(
+    [@okf.advisory()],
+    @packs.PolicyLayer(scopes=settings.scopes),
+    [],
+  )
+  assert_true(plan.includes_stray("kb/a.md"))
+  assert_false(plan.includes_stray("kb/generated/a.md"))
+  assert_false(plan.includes_stray("AGENTS.md"))
+}
+
+///|
+test "value-equal scope decisions across layers mark only the winning entry Effective" {
+  let rule_name = @okf.RuleName("link-broken")
+  let sel = @packs.TargetSelector("tree:kb")
+  let root_plan = @packs.RulePlan::merge(
+    [@okf.advisory()],
+    @packs.PolicyLayer(
+      scopes=[{ field: Targets(rule_name), selectors: [sel], origin: None, }],
+      overridable=[rule_name],
+    ),
+    [
+      @packs.Layer::bundle(@okf.BundleLabel("kb"), scopes=[
+        { field: Targets(rule_name), selectors: [sel], origin: None, },
+      ]),
+    ],
+  )
+  let reply = rp_expect_plan(
+    @core.build_workspace_rule_plan(
+      workspace=rp_ws(),
+      scope=PolicyRoot,
+      root=@core.RulePlanRootInput(plan=root_plan, file_inputs=[]),
+      gates=rp_empty_gates(),
+    ),
+  )
+  let rule = reply.rules
+    .iter()
+    .find_first(r => r.name == "link-broken")
+    .unwrap()
+  assert_eq(rule.scope_history.length(), 2)
+  assert_eq(rule.scope_history[0].field, @app.WireScopeField::Targets)
+  assert_eq(rule.scope_history[0].outcome, @app.WireScopeOutcome::Superseded)
+  assert_eq(rule.scope_history[1].field, @app.WireScopeField::Targets)
+  assert_eq(rule.scope_history[1].outcome, @app.WireScopeOutcome::Effective)
 }
