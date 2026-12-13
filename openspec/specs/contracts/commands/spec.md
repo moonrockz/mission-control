@@ -32,11 +32,11 @@ The contracts SHALL parse a command path, which is a noun and a verb such as `kb
 - **THEN** the parse raises the unknown command error with the path `kb nope`
 
 ### Requirement: Command tree
-The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, and `tool` nouns (including `workspace` and `product` lifecycle verbs, `run list`, `dictionary` verbs, and `tool` verbs), the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `mcp`, `doctor`, `help`, and `version`.
+The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, and `decision` nouns (including `workspace` and `product` lifecycle verbs, `run list`, `dictionary` verbs, `tool` verbs, and `decision evaluate` / `decision replay`), the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `mcp`, `doctor`, `dry`, `help`, and `version`.
 
 #### Scenario: Help lists the nouns
 - **WHEN** the CLI prints its help text
-- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, `web`, `token`, `desktop`, `status`, `stop`, `serve`, `mcp`, `doctor`, `help` and `version`
+- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, `decision`, `web`, `token`, `desktop`, `status`, `stop`, `serve`, `mcp`, `doctor`, `dry`, `help` and `version`
 
 #### Scenario: Command with verbs
 - **WHEN** a caller parses the command paths `desktop`, `desktop install`, `desktop update` and `desktop upgrade`
@@ -81,6 +81,10 @@ The contracts SHALL list the commands as a tree covering the `kb`, `config`, `pr
 #### Scenario: MCP command parses with canonical Proton ID
 - **WHEN** a caller parses the command path `mcp`
 - **THEN** the result is `Mcp` with CLI path `mcp` and Proton ID `mission-control.mcp`
+
+#### Scenario: Decision commands parse with canonical Proton IDs
+- **WHEN** a caller parses the command paths `decision evaluate` and `decision replay`
+- **THEN** their Proton IDs are `mission-control.decision.evaluate` and `mission-control.decision.replay`
 
 ### Requirement: Build channel
 The contracts SHALL give the channel of the build as a channel value: `stable`, `insiders` or `nightly`. The channel of a build from the repository SHALL be `stable`.
@@ -840,3 +844,14 @@ The shared app commands SHALL declare `list_workspace_reviews` and `submit_revie
 #### Scenario: Review contract commands round-trip JSON deterministically
 - **WHEN** a caller serializes and deserializes `WorkspaceReviewsReport` and every variant of `SubmitReviewResponseReply`
 - **THEN** every field, role, status, and history entry round-trips identically across all compilation targets
+
+### Requirement: Shared workspace decision command and mutually exclusive CLI input modes
+The shared app contracts SHALL declare `read_workspace_decision` (`WorkspaceRef -> WorkspaceDecisionReport`, carrying per-item decisions and workspace fallback replay) with deterministic constructor-wrapper JSON codecs across all four targets. The CLI SHALL treat `--workspace` (calling `read_workspace_decision` without reading stdin) and `--stdin` on `decision evaluate` as mutually exclusive.
+
+#### Scenario: WorkspaceDecisionReport round-trips JSON deterministically
+- **WHEN** a caller serializes and deserializes `WorkspaceDecisionReport` containing per-item Rego replay evidence, DRY findings, snapshot snippets, and rubric contributions
+- **THEN** every field round-trips identically across all compilation targets
+
+#### Scenario: Decision evaluate with --workspace never reads stdin
+- **WHEN** a caller invokes `mission-control decision evaluate --workspace main`
+- **THEN** the CLI calls `read_workspace_decision` without reading standard input, and passing both `--workspace` and `--stdin` exits with usage error code `2`
