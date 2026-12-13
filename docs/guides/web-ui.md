@@ -81,22 +81,27 @@ The page opens on **Home**, with the view **Today**, when the address has no
 project. The address of Home is `#/home`. Home keeps the open project, so a
 return to **Delivery** shows the same project and workspace.
 
-![Mission Control Home Today view showing the left navigation strip, Today and My reviews sidebar items and header sub-tabs, five Today role perspectives, summary cards, Work in flight table, Action items, and Recent panels](/assets/screenshots/home-today.png)
+![Today in the Engineer perspective with the project scope, health summary, selected assignment, linked resources and runs](/assets/screenshots/home-today.png)
 
 #### Switch Today perspectives
 
-Choose a perspective in the **Today** header (or press the Left and Right arrow
-keys while focused on the tab bar, or use the Command Palette) to update the
-header question, subtitle, and **Action items** emphasis order without losing
-your focused work item or changing actor permissions:
+Open **Account** (your initials at the bottom of the left strip). Choose **Home perspective**
+to change the question and the order of **Action items**. With the keyboard,
+press `Enter` on Account and tab to the picker. You can also open the Command
+Palette and search for **Today perspective**.
+
+The breadcrumb shows your current perspective. Switching keeps your selection,
+profile and permissions.
+
+![The Account button and the Home perspective picker above the profile list](/assets/screenshots/home-perspective.png)
 
 | Perspective | Header question | Action items ordering |
 | --- | --- | --- |
-| **Product owner** | Are we building the right things? | Capability- and product-linked work first, then open pull requests and off-plan runs |
+| **Product owner** | Are we building the right things? | Capability- and product-linked work first, then other assignments, pull requests, off-plan runs and stuck runs |
 | **Engineering director** | Where are the delivery risks and policy gaps? | Off-plan and stuck runs first, then connected work and pull requests |
-| **Architect** | Are our implementations consistent with our architecture? | Component- and document-linked work first, then product work and runs |
-| **Engineering lead** | What is blocked or waiting on review right now? | Stuck runs and pull requests first, then connected work |
-| **Engineer** | What is assigned to me and what can I reuse? | Default work-item order followed by runs needing attention |
+| **Architect** | Are our implementations consistent with our architecture? | Component- and document-linked work first, then other assignments, off-plan runs, pull requests and stuck runs |
+| **Engineering lead** | What is blocked or waiting on review right now? | Stuck runs, then off-plan runs, assignments and pull requests |
+| **Engineer** | What should I work on, and what can I reuse? | Assignments or pull requests first, then stuck and off-plan runs |
 
 #### Connect personal work sources
 
@@ -104,21 +109,24 @@ Add an optional `[work]` table to `mission-control.toml` or
 `mission-control.local.toml` (kept separate from `.mission-control/workflow.toml`
 so saving workflow presets never overwrites work settings). Setting
 `github_assignments = true` lists open GitHub issues and pull requests assigned
-to you (pull requests only awaiting your review are not included);
-`jira_fixture` points to a local workspace JSON fixture file rather than a live
-Jira connection. See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
+to you. It excludes pull requests that only await your review.
+`jira_fixture` reads a local JSON fixture in the workspace. See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
 for the complete `[work]` and JSON fixture format.
 
-- Select any connected work item (or its **Inspect** button) to open the
-  **Focused work** card, jump directly to its linked capability, product,
-  component, or PRD/ADR document (even before a delivery run exists), use
-  **Open on host** or **Clear focus**, and return via **< Back · `<ID>` in
-  focus**.
+- Choose a row in **Action items** to see its details. Follow a product,
+  capability, component or document link even before a run exists. Choose
+  **< Back · ID in focus** to return to that row.
+- The button below the details opens the work on its host or takes you to
+  a linked resource. Items without a destination show their details only.
 - If a configured source is unavailable or no verified actor exists, **Today**
   shows an explicit outage or read-only banner without hiding other healthy
   sources or widening permissions.
 
 #### Tracked activity
+
+Use **Today scope** beside the tabs to see **Entire suite** or one project.
+The summary, assignments, runs and recent events follow this choice.
+**My reviews** still shows requests across all projects.
 
 **Tracked activity** shows work on the local branches checked out in the
 [workspaces you added](#choose-your-workspaces). Switching branches in a
@@ -132,6 +140,8 @@ usual view. Delivery has the same controls for its open project. Select a
 discovered run there and choose **Add workspace…** to review its checkout or
 local branch before adding it.
 
+##### Parked runs
+
 The server parks two kinds of runs to keep active work easy to find.
 
 - a branch whose pull request merged, and that has no open pull request. GitHub
@@ -142,14 +152,16 @@ The server parks two kinds of runs to keep active work easy to find.
 
 #### Read the Today panels
 
-Below the counters, **Work in flight**, **Action items** and **Recent** each
-have a bordered panel. On narrow screens the panels stack in that order.
+The first action starts selected. The details appear beside the list or below
+it on a narrow screen. Select a different row with a click, `Enter` or `Space`.
 
-- Four numbers: **Action items**, **Runs in flight** (the active runs with a
-  branch), **Off plan** (the active runs with that health) and **Open pull
-  requests** (open pull requests in the selected scope). No number counts a parked
-  run. **Open pull requests** shows `—` when `gh` is missing or has no login, and
-  a note gives the reason.
+- **Action items** counts the rows. With personal sources configured, the list
+  shows your assignments. Otherwise it shows non-draft open pull requests.
+  Both lists include active **Stuck** and **Off plan** runs. Choose **Show in
+  Delivery** to inspect a run.
+- The strip under the question counts **Runs in flight** with a branch, runs
+  **Off plan** and **Open pull requests**. Parked runs do not add to the run
+  counts. A dash and a note explain when the pull request count is unknown.
 - The table **Work in flight**, with one row for each active run: its name and
   branch, its tasks (the column **Tasks**), its size after the last delivery
   commit against its budget, its idle time and its health. A full red bar means
@@ -160,16 +172,10 @@ have a bordered panel. On narrow screens the panels stack in that order.
   show one row for each parked run with its branch, its reason and the time
   since its last commit. The browser keeps your choice, and the same choice
   applies to the folder in **Delivery**.
-- The panel **Action items**: when **zero** personal work sources are configured
-  in `[work]`, lists each non-draft open pull request (with **Open** to open it
-  on the host) alongside active **Stuck** and **Off plan** runs (with **Show**
-  to open **Delivery**). When **one or more** work sources are configured, lists
-  your deduplicated connected work items (with **Inspect** and **Open**)
-  alongside **Stuck** and **Off plan** runs (**Show**).
 - The panel **Recent**: the 10 newest merges of the last 24 hours and the last
   commits of the runs, the newest first.
 
-Below the title, Today shows the time of the last reply and the time since the
+Below the table, Today shows the time of the last reply and the time since the
 last update of the base, such as `origin/main`. The server does not fetch, so
 run `git fetch` to see new work of other people. Tracked activity refreshes every
 30 seconds while Home is visible and connected. Discovery is a one-time read.
@@ -192,7 +198,7 @@ notices never inflate the count).
   expandable **Assignment details** (including the participation rule), question,
   progress effect, and linked product.
 - **Recent** lists non-blocking `Informed` notices with zero action controls.
-- Switching the **Today** perspective tabs while in **My reviews** preserves
+- Changing **Home perspective** in **Account** while in **My reviews** preserves
   your selected review, open comparison view, draft note, and actor permissions.
 
 Choose **Compare revisions** to open the **Approval revision-comparison** view:
@@ -474,8 +480,9 @@ record for each parked run (schema
 `apps/cli/schemas/delivery.parked_run/0.2.json`), and then one
 `delivery.live_run` record (schema
 `apps/cli/schemas/delivery.live_run/0.1.json`) for each project live run that is
-not overlaid on a derived Git run (such as a container campaign run). When a
-project has live runs, the text table appends `WORKFLOW`, `STAGE`, and `LIVE`
+not overlaid on a derived Git run (such as a container campaign run).
+
+When a project has live runs, the text table appends `WORKFLOW`, `STAGE`, and `LIVE`
 columns and prints live-only runs after parked runs. When `gh` is missing or has
 no login, or when the live run store is unavailable, the command still lists the
 derived runs, writes the reason to standard error, and exits with 0. When the
@@ -589,6 +596,8 @@ Review risk policy  capability  -        proposed   -             2           1 
 | `product bin` | Stages one resource (and optional cascaded children) in gitignored `.mission-control/trash/` |
 | `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
 | `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
+
+#### Product records in JSON Lines
 
 With `--format jsonl`, `product list` writes one
 [`product`](../../apps/cli/schemas/product/0.2.json) record (`v: "0.2.0"`) for
@@ -904,13 +913,17 @@ validation facts and rule weights, and evaluates SDLC workflow gates in Rego.
   shows a notice if the fingerprints still differ. Findings do not add
   highlights or pins to the prose; clicking a comment mark still opens the
   **Comments** tab.
+
+### Read the score for an intent item
+
 - **Container drill-down and rubric:** When a document belongs to a live intent
   item, the **Scoring** tab shows the item's score with a button to view the
   item's scorecard (each member, the lowest member, and the count of scored
   members) and return to the document. At the end of the tab, the rubric shows
   the formula, the grade bands, each weighted rule with its source and layer,
-  and the digest (a label, not a proof of equal rules). Server scores read
-  configuration only from the committed project files of the workspace, and not
+  and the digest (a label, not a proof of equal rules).
+- **Configuration.** Server scores read only the committed project files of
+  the workspace. They ignore settings
   from `mission-control.local.*`, user or system files, or environment
   variables, so a personal setting can make `mission-control kb validate` differ
   from the **Scoring** tab. A rule pack or Rego policy of a bundle layer must

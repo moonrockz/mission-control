@@ -115,14 +115,36 @@ fn account_item(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-/// The rows of the account menu: one radio item for each profile, then the text
-/// that says that accounts are not ready.
+/// Keep the Home perspective independent of profile availability and identity.
+fn perspective_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let personas = @state.HomePersona::all()
+  @html.label(class="mc-account-perspective", [
+    @html.text("Home perspective"),
+    @html.select(
+      attrs=@html.Attrs::build().aria_label("Home perspective"),
+      on_change=@cmd.Emit(key => {
+        match personas.iter().find_first(p => p.key() == key) {
+          Some(persona) => emit(ActionChosen(SetHomePersona(persona)))
+          None => @cmd.none
+        }
+      }),
+      personas
+      .iter()
+      .map(p => {
+        @html.option(value=p.key(), selected=p == model.home_persona, p.label())
+      })
+      .collect(),
+    ),
+  ])
+}
+
+///|
 fn account_menu_rows(
   model : Model,
   active : @app.Profile?,
   emit : @cmd.Emit[Msg],
 ) -> Array[@html.Html] {
-  let rows : Array[@html.Html] = []
+  let rows : Array[@html.Html] = [perspective_picker(model, emit)]
   match model.profiles {
     Ready(_) =>
       for profile in model.profile_list() {

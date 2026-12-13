@@ -691,11 +691,28 @@ pub fn SchemeTokens::destructive_surface_alpha(self : SchemeTokens) -> Double {
 pub fn SchemeTokens::min_required_contrast(self : SchemeTokens) -> Double {
   let mut min_ratio = self.primary_foreground.contrast_ratio(self.primary)
   let record = (r : Double) => if r < min_ratio { min_ratio = r }
+  // Today uses muted for detail and the brand tint for the selected row.
+  record(self.foreground.contrast_ratio(self.muted))
+  record(self.muted_foreground.contrast_ratio(self.muted))
+  record(self.wait_fg.contrast_ratio(self.muted))
+  record(self.brand_fg.contrast_ratio(self.muted))
+  record(
+    self.brand_fg.contrast_ratio(
+      self.brand.blend_over(self.brand_surface_alpha, self.muted),
+    ),
+  )
+  record(
+    self.wait_fg.contrast_ratio(
+      self.wait.blend_over(self.wait_surface_alpha, self.muted),
+    ),
+  )
   for surface in [self.background, self.card] {
     record(self.foreground.contrast_ratio(surface))
     record(self.muted_foreground.contrast_ratio(surface))
     let brand_bg = self.brand.blend_over(self.brand_surface_alpha, surface)
     record(self.brand_fg.contrast_ratio(brand_bg))
+    record(self.foreground.contrast_ratio(brand_bg))
+    record(self.wait_fg.contrast_ratio(brand_bg))
     let good_bg = self.good.blend_over(self.good_surface_alpha, surface)
     record(self.good_fg.contrast_ratio(good_bg))
     let wait_bg = self.wait.blend_over(self.wait_surface_alpha, surface)

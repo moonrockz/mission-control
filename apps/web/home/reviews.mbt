@@ -158,7 +158,6 @@ fn reviews_header(
           @html.text(title_text),
         ],
       ),
-      home_persona_switcher(facts.persona, emit),
     ]),
   )
   top_rows.push(subtitle_row)

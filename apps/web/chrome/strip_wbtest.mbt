@@ -288,3 +288,16 @@ test "before the reply the account item has the name Account" {
   assert_true(account_trigger(html).contains("aria-label=\"Account\""))
   assert_true(html.contains("Reading the profiles."))
 }
+
+///|
+test "Account offers every Home perspective before profiles load and keeps the chosen profile" {
+  let html = strip_html(open_model())
+  assert_true(html.contains("Home perspective"))
+  for persona in @state.HomePersona::all() {
+    assert_true(html.contains(persona.label()))
+  }
+  let before = account_model()
+  let after = @state.step(before, ActionChosen(SetHomePersona(Architect))).0
+  assert_eq(after.active_profile(), before.active_profile())
+  assert_eq(after.home_persona, Architect)
+}

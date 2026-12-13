@@ -199,7 +199,7 @@ const test = base.extend({
 const connected = page => expect(page.getByRole("status").getByText("Connected", { exact: true })).toBeVisible();
 const title = (page, name) => expect(page.getByRole("main").getByRole("heading", { name, exact: true })).toBeVisible();
 const row = (page, name) => page.getByRole("complementary", { name: "Primary sidebar" }).getByRole("button", { name });
-const palette = page => page.getByRole("combobox");
+const palette = page => page.getByRole("dialog").getByRole("combobox");
 const selected = page => page.locator("[role=option][aria-selected=true]");
 const remove = page => page.getByRole("main").getByRole("button", { name: "Remove project from list" });
 // The control of a project card in the primary sidebar that removes the project.
@@ -828,7 +828,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
 
   // Home is the first page, on Today (spec app/home "Home opens on Today").
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
-  await title(page, "Home / Today");
+  await title(page, "What should I work on, and what can I reuse?");
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
   await expect(sidebar.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
   const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
@@ -837,11 +837,9 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await expect(myReviews).not.toContainText("No view yet");
   const flight = page.getByRole("region", { name: "Work in flight" });
   await expect(flight.getByRole("rowheader", { name: /feat\/demo/ })).toBeVisible();
-  for (const name of ["Work in flight", "Action items", "Recent"]) {
-    const panel = page.getByRole("region", { name, exact: true });
-    await expect(panel).toHaveCSS("border-top-style", "solid");
-    await expect(panel).toHaveCSS("border-inline-start-width", "1px");
-  }
+  await expect(page.getByRole("combobox", { name: "Today scope" })).toHaveValue("");
+  await expect(page.getByRole("region", { name: "Action items" })).toContainText("Nothing needs you now.");
+  await expect(page.getByRole("region", { name: "Focused work" })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Runs in flight" })).toContainText("1");
   // The `gh` of the test has no login, so the pull requests are unknown.
   await expect(page.getByRole("group", { name: "Open pull requests" })).toContainText("—");
@@ -868,21 +866,23 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await page.keyboard.press("7");
   await expect(page.getByRole("main").getByText("This view is not ready.")).toBeVisible();
   await page.keyboard.press("1");
-  await title(page, "Home / Today");
+  await title(page, "What should I work on, and what can I reuse?");
 
   // Base-only activity requires explicit discovery.
   await expect(page.getByText("Tracked activity", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show demo-change in Delivery" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show in Delivery · demo-change" })).toHaveCount(0);
   await page.getByRole("button", { name: /Discover repository activity/ }).click();
   const actions = page.getByRole("region", { name: "Action items" });
-  await expect(actions).toContainText("Each task is done, and the change is not archived.");
-  await actions.getByRole("button", { name: "Show demo-change in Delivery" }).click();
+  await expect(actions.getByRole("button", { name: /demo-change/ })).toHaveAttribute("aria-pressed", "true");
+  const detail = page.getByRole("region", { name: "Focused work" });
+  await expect(detail).toContainText("Each task is done, and the change is not archived.");
+  await detail.getByRole("button", { name: "Show in Delivery · demo-change" }).click();
   await expect(stripItem(page, "Delivery")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "Run demo-change" })).toContainText("No workspace has this branch.");
   await expect(page.getByRole("tab", { name: "Switch to Build" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Switch to Review" })).toBeVisible();
   await stripItem(page, "Home").click();
-  await title(page, "Home / Today");
+  await title(page, "What should I work on, and what can I reuse?");
 
   // Delivery lists the runs of the open project. The run of a peer workspace opens it.
   await page.evaluate(hash => (location.hash = hash), `#/projects/${machine.projectId("home-demo")}`);
@@ -898,6 +898,31 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   // Home has an address of its own.
   await stripItem(page, "Home").click();
   await expect(page).toHaveURL(/#\/home$/);
+});
+
+test("Today scopes repository activity and keeps the picker in sync with the palette", async ({ page, machine }) => {
+  for (const name of ["billing", "orders"]) {
+    machine.run("project", "add", machine.gitRepo(name));
+  }
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  const scope = page.getByRole("combobox", { name: "Today scope" });
+  const discover = page.getByRole("button", { name: /Discover repository activity/ });
+  await expect(discover).toHaveCount(2);
+  await scope.selectOption({ label: "billing" });
+  await expect(discover).toHaveText(["Discover repository activity · billing"]);
+  await discover.click();
+  await page.getByRole("button", { name: "Back to tracked activity" }).click();
+  await expect(scope).toHaveValue(machine.projectId("billing"));
+  await openPalette(page);
+  await palette(page).fill("Today perspective: Product owner");
+  await palette(page).press("Enter");
+  await title(page, "Are we building the right things?");
+  await page.locator("#mc-account-item").click();
+  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  await expect(picker).toHaveValue("product-owner");
+  await picker.press("Escape");
+  await scope.selectOption({ label: "Entire suite" });
+  await expect(discover).toHaveCount(2);
 });
 
 test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {
@@ -4300,6 +4325,23 @@ test("a Knowledge-only checkout shows external edits on return without loading I
   await expect(page.getByRole("button", { name: /Revised billing guide/ }).first()).toBeVisible();
 });
 
+async function switchToArchitect(page) {
+  const account = page.locator("#mc-account-item");
+  await expect(account).toHaveAttribute("aria-label", /^Account: /);
+  const profile = await account.getAttribute("aria-label");
+  await account.press("Enter");
+  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  await expect(picker).toBeVisible();
+  await expect(picker.locator("option")).toHaveText(["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]);
+  await page.keyboard.press("Tab");
+  await expect(picker).toBeFocused();
+  await page.keyboard.press("a");
+  await expect(picker).toHaveValue("architect");
+  await picker.press("Escape");
+  await expect(page.locator("#mc-account-menu")).toBeHidden();
+  await expect(account).toHaveAttribute("aria-label", profile);
+}
+
 test("Today perspectives, connected work, Products Capabilities, policy card, Back focus return, and 390px layout", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {
@@ -4331,8 +4373,17 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
         revision: "rev-42",
         updated_at: "2026-12-12T15:00:00Z",
         product_path: "/products/billing/product.md",
+        component_path: "/shared/policy-engine.md",
         capability_path: "/capabilities/policy-review.md",
         linked_documents: ["kb/docs/policy-prd.md"],
+      },
+      {
+        id: "NW-54",
+        title: "Check billing exports",
+        summary: "Verify totals on each statement.",
+        status: "open",
+        assignee: "ada",
+        url: "https://jira.example.test/browse/NW-54",
       },
       {
         id: "NW-99",
@@ -4449,29 +4500,27 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
   await expect(myReviews).not.toContainText("No view yet");
 
-  // All 5 Today perspectives render; NW-42 appears while Bob's NW-99 is filtered out.
   const main = page.getByRole("main");
-  for (const label of ["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]) {
-    await expect(main.getByRole("tab", { name: label, exact: true })).toBeVisible();
-  }
-  const workBtn = main.locator("#mc-today-work-NW-42");
-  await expect(workBtn).toBeVisible();
+  const workBtn = main.locator('[data-today-id="NW-42"]');
+  const other = main.locator('[data-today-id="NW-54"]');
+  const detail = main.getByRole("region", { name: "Focused work" });
+  await expect(workBtn).toHaveAttribute("aria-pressed", "true");
   await expect(main.getByText("Unassigned colleague task")).toHaveCount(0);
-
-  // Focus NW-42 and switch perspective to Architect via keyboard arrow keys: question updates while focus stays.
+  await expect(detail.getByRole("heading")).toHaveText("Connect risk policy card");
+  await expect(detail.locator(".mc-today-resource .mc-today-subtitle")).toHaveText(["Product", "Capability", "Component", "Document"]);
+  await expect(main.getByRole("tab", { name: "Engineer", exact: true })).toHaveCount(0);
+  expect((await detail.boundingBox()).x).toBeGreaterThan((await workBtn.boundingBox()).x);
+  await other.press("Enter");
+  await expect(detail).toContainText("Verify totals on each statement.");
+  await expect(detail.getByRole("link", { name: "Open in Jira · NW-54" })).toHaveAttribute("href", "https://jira.example.test/browse/NW-54");
   await workBtn.click();
-  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
-  const dirTab = main.getByRole("tab", { name: "Engineering director", exact: true });
-  await dirTab.click();
-  await dirTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-persona-architect");
-  await expect(main.getByText("Are our implementations consistent with our architecture?")).toBeVisible();
-  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+  await switchToArchitect(page);
+  await title(page, "Are our implementations consistent with our architecture?");
+  await expect(workBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(detail).toContainText("NW-42");
 
   // Navigate to Products Capabilities and inspect Policy & Applicability.
-  await main.getByRole("button", { name: "Open capability" }).click();
+  await detail.getByRole("button", { name: /^Open Capability/ }).click();
   await expect(main.getByRole("heading", { name: "Review risk policy" })).toBeVisible();
   await expect(main.getByText("proposed", { exact: true }).first()).toBeVisible();
   await expect(main.getByText("pkgs/policy").first()).toBeVisible();
@@ -4482,11 +4531,24 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
 
   // Return to Today via `< Back · NW-42 in focus` and verify focus restoration.
   await backBtn.click();
-  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-work-NW-42");
+  await expect(detail).toContainText("NW-42");
+  await expect(workBtn).toBeFocused();
+
+  for (const [kind, heading] of [["Product", "Billing"], ["Component", "Policy Engine"]]) {
+    await detail.getByRole("button", { name: new RegExp("^Open " + kind + " ·") }).press("Enter");
+    // A suite component is shown on its owning suite, with a policy region of its own.
+    if (kind === "Component") {
+      await expect(main.getByRole("region", { name: `Policy · ${heading}` })).toBeVisible();
+    } else {
+      await expect(main.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    }
+    await backBtn.press("Enter");
+    await expect(workBtn).toBeFocused();
+    await expect(workBtn).toBeInViewport();
+  }
 
   // Open linked PRD directly in Knowledge with zero delivery runs.
-  await main.getByRole("button", { name: "Open kb/docs/policy-prd.md" }).click();
+  await main.getByRole("button", { name: "Open Document · Policy PRD · kb/docs/policy-prd.md" }).click();
   await expect(main.getByText("Policy Review PRD").first()).toBeVisible();
   await expect(main.getByRole("button", { name: "< Back · NW-42 in focus" })).toBeVisible();
 
@@ -4506,7 +4568,12 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   // Verify 390px mobile layout on Today has no horizontal page overflow.
   await stripItem(page, "Home").click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toBeVisible();
+  await title(page, "Are our implementations consistent with our architecture?");
+  await other.press("Enter");
+  await expect(detail).toBeFocused();
+  await expect(detail).toBeInViewport({ ratio: 0.8 });
+  expect((await detail.boundingBox()).y).toBeGreaterThan((await other.boundingBox()).y);
+  expect(await main.locator(".mc-today").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
 });
@@ -4547,7 +4614,7 @@ test("Today shows GitHub outage and read-only Jira fixture items without falling
   await open(page, link, "#/home");
 
   const main = page.getByRole("main");
-  await expect(main.locator("#mc-today-work-OUT-1")).toBeVisible();
+  await expect(main.locator('[data-today-id="OUT-1"]')).toBeVisible();
   await expect(main.getByText("Private assigned item")).toHaveCount(0);
   await expect(main.getByText(/outage-demo · GitHub/)).toBeVisible();
   await expect(main.getByText(/outage-demo · Read-only/)).toBeVisible();
@@ -4768,7 +4835,8 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await detailsToggle.click();
   await expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
 
-  await main.getByRole("tab", { name: "Architect", exact: true }).click();
+  await switchToArchitect(page);
+  await expect(main.getByText("Perspective: Architect")).toBeVisible();
   await expect(adrRow).toHaveAttribute("aria-pressed", "true");
   const adrRowId = await adrRow.getAttribute("id");
   await expect(main.locator('[data-open-review-comparison="req-adr-08"]')).toBeVisible();

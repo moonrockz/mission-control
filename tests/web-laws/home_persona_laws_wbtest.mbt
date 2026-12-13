@@ -131,8 +131,16 @@ test "law: switching HomePersona preserves focused work item, actor permissions,
         problems: [],
       }
       let (m4, _) = @state.step(m3, WorkListed(pid, seq, report))
-      let (m5, _) = @state.step(m4, WorkItemFocused(Some("WORK-1")))
-      model = m5
+      let key : @state.TodayKey = if seed.s % 2UL == 0UL {
+        Work(JiraFixture, "WORK-1")
+      } else {
+        Work(GitHub, "WORK-2")
+      }
+      model = if seed.s % 2UL == 0UL {
+        m4
+      } else {
+        @state.step(m4, TodayActionChosen(key)).0
+      }
       let baseline = model.today()
       let personas = @state.HomePersona::all()
       let mut state = seed.s
@@ -149,9 +157,10 @@ test "law: switching HomePersona preserves focused work item, actor permissions,
         model = next_model
         let f = model.today()
         @expect.expect(f.persona).to_equal(next_persona)
-        @expect.expect(f.focused_work.map(hw => hw.item.id)).to_equal(
-          Some("WORK-1"),
-        )
+        @expect.expect(f.selected_action.map(a => a.key())).to_equal(Some(key))
+        @expect.expect(
+          f.action_items.iter().filter(a => a.key() == key).count(),
+        ).to_equal(1)
         @expect.expect(f.work_actors).to_equal(baseline.work_actors)
         @expect.expect(f.action_items.length()).to_equal(
           baseline.action_items.length(),

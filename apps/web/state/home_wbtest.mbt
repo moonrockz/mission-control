@@ -868,3 +868,38 @@ test "Delivery discards activity after a peer leaves the registration set" {
   view.send(ActivityReply(epoch, TrackedListed(id(1), Unavailable("obsolete"))))
   assert_true(view.model.open_runs() is Some(Waiting(None)))
 }
+
+///|
+test "Today filters before counting, keeps the tracked scope through discovery and forgets a removed project" {
+  let view = home_view()
+  view.answer_runs(
+    id(1),
+    report([branch_run("first", OffPlan, lines=2400)]),
+    at=minute(20L),
+  )
+  view.answer_runs(
+    id(2),
+    report([branch_run("second", OnPlan)]),
+    at=minute(10L),
+  )
+  view.send(TodayProjectChosen(Some(id(2))))
+  let scoped = view.model.today()
+  assert_eq(scoped.runs_in_flight, 1)
+  assert_eq(scoped.off_plan, 0)
+  assert_eq(scoped.recent.length(), 1)
+  assert_eq(scoped.replied_at, Some(minute(10L)))
+  assert_eq(scoped.bases.length(), 1)
+  assert_eq(scoped.selected_action, None)
+  view.send(DiscoverActivity(id(2)))
+  view.send(ReturnToTracked)
+  assert_eq(view.model.today_project, Some(id(2)))
+  view.send(TodayProjectChosen(None))
+  view.send(DiscoverActivity(id(2)))
+  view.send(ReturnToTracked)
+  assert_eq(view.model.today_project, None)
+  view.send(TodayProjectChosen(Some(id(2))))
+  view.send(DiscoverActivity(id(2)))
+  view.send(ProjectsListed([project(1, "/code/research")]))
+  assert_eq(view.model.discovery, None)
+  assert_eq(view.model.today_project, None)
+}
