@@ -292,18 +292,22 @@ aliases (`x-components`, `x-availability`, `x-source`, `x-risk-policy`,
 
 ### Migrate trial dictionary terms
 
-1. Install the shared governance standards package
-   (`mission-control-tools standards install`). Same-label terms across local
-   and standards graphs appear in non-fatal `ambiguities` without blocking
-   `dictionary show`, `dictionary add`, or `dictionary format`.
+1. Install the shared governance standards package for the first time with
+   `mission-control-tools standards install --selection <standards-dir>` (or run
+   `mission-control-tools standards install` with no flags to restore from an
+   existing `.mission-control/standards.lock.json`). Same-label terms across
+   local and standards graphs appear as non-fatal ambiguities in
+   `mission-control dictionary show` without blocking `dictionary show`,
+   `dictionary add`, or `dictionary format`.
 2. Add `skos:exactMatch` on equivalent local concepts pointing to their
    `https://moonrockz.org/standards/governance#<slug>` IRIs, and add
    `owl:differentFrom` on intentionally distinct same-label terms (such as a
    local workflow role and a governance review role). Do not delete local
    concepts or change their IRIs.
-3. Run `mission-control dictionary format` and verify that `ambiguities` is
-   empty. Re-adding an existing concept preserves its `skos:exactMatch`,
-   `owl:differentFrom`, and `dcterms:isReplacedBy` triples.
+3. Run `mission-control dictionary format` and then
+   `mission-control dictionary show`, confirming that no `Ambiguity:` lines
+   appear on standard error. Re-adding an existing concept preserves its
+   `skos:exactMatch`, `owl:differentFrom`, and `dcterms:isReplacedBy` triples.
 4. **Rollback:** Remove the `skos:exactMatch` or `owl:differentFrom` triples or
    restore the previous `.mission-control/standards.lock.json` and
    `.mission-control/dictionary/local.ttl`. Local concept IRIs stay intact.

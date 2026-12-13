@@ -85,45 +85,40 @@ return to **Delivery** shows the same project and workspace.
 
 #### Switch Today perspectives
 
-Choose a perspective in the **Today** header (or from the Command Palette) to
-reframe the header question and emphasis order without losing your focused work
-item or changing actor permissions:
+Choose a perspective in the **Today** header (or press the Left and Right arrow
+keys while focused on the tab bar, or use the Command Palette) to update the
+header question, subtitle, and **Action items** emphasis order without losing
+your focused work item or changing actor permissions:
 
-| Perspective | Starting question | Primary emphasis |
+| Perspective | Header question | Action items ordering |
 | --- | --- | --- |
-| **Product owner** | Are we building the right things? | Intent, charters, and declared capabilities |
-| **Engineering director** | Where are the delivery risks and policy gaps? | Off-plan runs, assurance gaps, and cross-product dependencies |
-| **Architect** | Are our implementations consistent with our architecture? | Shared components, architecture connections, and ADRs |
-| **Engineering lead** | What is blocked or waiting on review right now? | Stuck changes, off-plan runs, and pending reviews |
-| **Engineer** | What is assigned to me and what can I reuse? | Assigned work items, source paths, and reusable components |
+| **Product owner** | Are we building the right things? | Capability- and product-linked work first, then open pull requests and off-plan runs |
+| **Engineering director** | Where are the delivery risks and policy gaps? | Off-plan and stuck runs first, then connected work and pull requests |
+| **Architect** | Are our implementations consistent with our architecture? | Component- and document-linked work first, then product work and runs |
+| **Engineering lead** | What is blocked or waiting on review right now? | Stuck runs and pull requests first, then connected work |
+| **Engineer** | What is assigned to me and what can I reuse? | Default work-item order followed by runs needing attention |
 
 #### Connect personal work sources
 
 Add an optional `[work]` table to `mission-control.toml` or
 `mission-control.local.toml` (kept separate from `.mission-control/workflow.toml`
-so saving workflow presets never overwrites work settings):
+so saving workflow presets never overwrites work settings). Setting
+`github_assignments = true` lists open GitHub issues and pull requests assigned
+to you (pull requests only awaiting your review are not included);
+`jira_fixture` points to a local workspace JSON fixture file rather than a live
+Jira connection. See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
+for the complete `[work]` and JSON fixture format.
 
-```toml
-[work]
-github_assignments = true
-jira_fixture = "fixtures/jira.json"
-actor = "ada"
-```
-
-- When **zero** personal work sources are configured, **Action items** retains
-  non-draft open pull requests (**Open** opens on the host) alongside **Stuck**
-  and **Off plan** runs (**Show** opens **Delivery**).
-- When **one or more** sources are configured, **Action items** lists your
-  connected work items (deduplicated across workspaces and explicit
-  cross-source links with matching `activity` and `revision`) alongside
-  **Stuck** and **Off plan** runs.
+- Select any connected work item (or its **Inspect** button) to open the
+  **Focused work** card, jump directly to its linked capability, product,
+  component, or PRD/ADR document (even before a delivery run exists), use
+  **Open on host** or **Clear focus**, and return via **< Back · `<ID>` in
+  focus**.
 - If a configured source is unavailable or no verified actor exists, **Today**
   shows an explicit outage or read-only banner without hiding other healthy
   sources or widening permissions.
-- Select any connected work item to open the **Focused work** card, jump
-  directly to its linked capability, product, component, or PRD/ADR document
-  (even before a delivery run exists), and return via **< Back · `<ID>` in
-  focus**.
+
+#### Tracked activity
 
 **Tracked activity** shows work on the local branches checked out in the
 [workspaces you added](#choose-your-workspaces). Switching branches in a
@@ -162,9 +157,12 @@ The server parks two kinds of runs to keep active work easy to find.
   show one row for each parked run with its branch, its reason and the time
   since its last commit. The browser keeps your choice, and the same choice
   applies to the folder in **Delivery**.
-- The panel **Action items**: each open pull request that is not a draft, with
-  **Open**, and each active run that is **Stuck** or **Off plan**, with **Show**. **Show**
-  opens **Delivery** on the run.
+- The panel **Action items**: when **zero** personal work sources are configured
+  in `[work]`, lists each non-draft open pull request (with **Open** to open it
+  on the host) alongside active **Stuck** and **Off plan** runs (with **Show**
+  to open **Delivery**). When **one or more** work sources are configured, lists
+  your deduplicated connected work items (with **Inspect** and **Open**)
+  alongside **Stuck** and **Off plan** runs (**Show**).
 - The panel **Recent**: the 10 newest merges of the last 24 hours and the last
   commits of the runs, the newest first.
 
@@ -194,24 +192,29 @@ Select **Products** in the strip (or press `2`) to inspect, author, archive, and
 manage the products, product suites, and components declared in the open
 workspace's knowledge bundles.
 
-![Mission Control Products view showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with authoring controls](/assets/screenshots/products-catalog.png)
+![Mission Control Products view showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with Policy and Applicability, Charter, Requirements, and Components cards](/assets/screenshots/products-catalog.png)
 
 #### Browse capabilities and policy
 
 - **Catalog | Capabilities switch:** Toggle between **Catalog** (suites,
   products, and components) and **Capabilities** (read-only declared
   `type: Capability` documents with `available`/`proposed` badges and component
-  counts) in the sidebar or canvas header.
+  counts) in the canvas header (or press the Left and Right arrow keys on the
+  tab bar).
   - Selecting a capability shows its outcome, clickable **Contributing
-    components** (opening each component in **Catalog**), declared
+    components** (an owned component opens its parent product or suite in
+    **Catalog**; a standalone component opens directly), declared
     `source_paths`, clickable **Linked documents** (opening PRDs, ADRs, or
     charters directly in **Knowledge**), and its **Policy & Applicability**
     summary.
   - When you navigate to **Products** or **Knowledge** from a focused work item
     in **Today**, a **< Back · `<ID>` in focus** banner returns you to **Today**
     with the same work item selected and keyboard focus restored.
+  - See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
+    for document formats and [Trial catalog and dictionary migration](product-layout.md#trial-catalog-and-dictionary-migration)
+    for migrating trial `x-*` keys.
 
-![Mission Control Products Capabilities view showing the Catalog and Capabilities switcher, capability outcome, contributing components, declared source paths, Policy and Applicability card, and Back focus return control](/assets/screenshots/products-capabilities.png)
+![Mission Control Products Capabilities view showing the Catalog and Capabilities switcher, capability outcome, contributing components, declared source paths, linked documents, Policy and Applicability card, and Back focus return control](/assets/screenshots/products-capabilities.png)
 
 #### Inspect and author the catalog
 
@@ -220,17 +223,15 @@ workspace's knowledge bundles.
   Validation problem badges appear beside affected items, and **Archive** and
   **Recycle bin** remain reachable even when a filter is active or the active
   catalog is empty.
-- **Landscape Graph, Policy & Applicability, and detail views (`Overview` | `Graph`):**
-  Inspect the workspace relationship diagram, scoped **Component Interaction
-  Graph**, declared `source_paths`, separate **Shared components** (suite-owned
-  references kept distinct from owned **Components** so cascading a member
-  product never archives shared modules), **Contributing capabilities**,
-  accessible **Connections** tables, custom `x-*` **Attributes**, **Charter**,
-  **Member Products**, versioned **Requirements**, **Policy & Applicability**
-  (active vs proposed minimum assurance tiers, classification status, mandatory
-  obligations, contributing authorities, and policy conflicts — including
-  `[policy.baseline]` in catalog-free repositories), and `ProductProfile`
-  **Validation Findings**.
+- **Detail views (`Overview` | `Graph`):** Each product, suite, and component
+  organizes its metadata into scannable cards:
+
+| Card or tab | What it shows |
+| --- | --- |
+| **Policy & Applicability** | Effective and proposed minimum assurance tiers, classification status, mandatory obligations, contributing authorities, conflicts, and `[policy.baseline]` in catalog-free repositories |
+| **Charter & Requirements** | Inline or linked charter (with **Open in Knowledge**), versioned requirements linked directly to **Knowledge**, and custom `x-*` **Attributes** |
+| **Components & Shared components** | Owned **Components** and separate suite-owned **Shared components** (so cascading a member product never archives shared modules), declared `source_paths`, and **Contributing capabilities** |
+| **Connections, Graph & Findings** | Workspace Landscape Graph, scoped **Component Interaction Graph**, accessible **Connections** tables, and `ProductProfile` **Validation Findings** |
 - **In-place authoring studio:** Use **+ New** (**New Product**, **New Product
   Suite**, **New Component**), contextual triggers (**+ New member product**,
   **+ Add component**, **Write charter**, **Edit**), or the empty-workspace
@@ -523,7 +524,7 @@ project that contains the current folder (or accepts an ID, path, or name).
 
 ```shell
 mission-control product list
-mission-control product list --include-archived --format jsonl
+mission-control product list --include-archived --include-baseline --format jsonl
 mission-control product create --kind product --title "Billing" --version 2.4.0 --versioning-strategy semver --owner finance
 mission-control product update --bundle kb --path /products/billing/product.md --version 2.5.0 --attr x-tier=tier-1
 mission-control product archive --bundle kb --path /products/billing/product.md --children detach
@@ -534,34 +535,41 @@ mission-control product purge --all --yes
 ```
 
 ```console
-NAME          KIND       VERSION  LIFECYCLE  OWNER         COMPONENTS  REQS  CHARTER  PROBLEMS  BUNDLE
-Billing       product    2.1.0    active     finance-team  2           3     ok       0         kb/billing
-payments-api  component  -        active     payments      0           1     ok       1         kb/payments-api
+NAME                KIND        VERSION  LIFECYCLE  OWNER         COMPONENTS  REQS  CHARTER  PROBLEMS  BUNDLE
+Billing             product     2.1.0    active     finance-team  2           3     ok       0         kb/billing
+payments-api        component   -        active     payments      0           1     ok       1         kb/payments-api
+Review risk policy  capability  -        proposed   -             2           1     -        0         kb/billing
 ```
 
 | Subcommand | Purpose |
 | --- | --- |
-| `product list [--include-archived]` | Lists active products, suites, and standalone components (and archived items with `--include-archived`) |
+| `product list [--include-archived] [--include-baseline]` | Lists active products, suites, standalone components, and capabilities; adds archived items with `--include-archived` and the workspace `[policy.baseline]` summary with `--include-baseline` |
 | `product create` | Creates a product, suite, or component (defaulting to canonical workspace bundle `kb` with `/products/<slug>/product.md` when `--bundle` is omitted), scaffolding `index.md` (`okf_version: "0.3"`) when bootstrapping a new bundle |
-| `product update` | Applies a sparse lossless patch (untouched frontmatter keys, comments, and Markdown sections stay intact) |
+| `product update` | Applies a sparse lossless patch to an editable product, suite, or component (untouched frontmatter keys, comments, and Markdown sections stay intact; capabilities are read-only) |
 | `product archive` | Marks a resource `archived: true` in place (`--children refuse\|cascade\|detach`) |
 | `product restore` | Restores an archived resource (`--bundle <bundle> --path <path>`) or a Recycle bin entry (`--trash-id <id>`) |
 | `product bin` | Stages one resource (and optional cascaded children) in gitignored `.mission-control/trash/` |
 | `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
 | `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
 
-With `--format jsonl`, `product list` writes one `product` record for each
-declared product or suite and then one `product` record for each standalone
-component, mutation subcommands write
+With `--format jsonl`, `product list` writes one
+[`product`](../../apps/cli/schemas/product/0.2.json) record (`v: "0.2.0"`) for
+each declared product, suite, or standalone component (including its evaluated
+`policy_summary`), followed by one
+[`product.capability`](../../apps/cli/schemas/product.capability/0.2.json)
+record for each declared capability. When `--include-baseline` is passed, it
+appends a
+[`product.policy_baseline`](../../apps/cli/schemas/product.policy_baseline/0.2.json)
+record (even when the catalog is empty). Mutation subcommands write
 [`product-mutation`](../../apps/cli/schemas/product-mutation/0.1.json) records,
 and `product trash` writes
 [`product-trash`](../../apps/cli/schemas/product-trash/0.1.json) records. These
-are the two rows of the table above:
+are the two product rows from the table above:
 
 ```console
 $ mission-control product list --format jsonl
-{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Product","title":"Billing","description":"Customer invoicing and payment collection","bundle_label":"kb/billing","document_path":"/product.md","version":"2.1.0","versioning_strategy":"SemVer","lifecycle":"Active","owner":"finance-team","member_products":[],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Billing","preamble":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","body":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","why_it_exists":"Billing manages customer invoicing and payment collection.","who_it_serves":"Finance teams and customers.","what_it_does_not_do":"Card authorization."}},"requirements":[{"title":"Audit Trail","bundle_label":"kb/billing","document_path":"/req-3.md","date":"2026-06-01"},{"title":"Billing Spec v2","bundle_label":"kb/billing","document_path":"/req-1.md","version":"2.1.0"},{"title":"Tax Spec","bundle_label":"kb/billing","document_path":"/req-2.md","version":"2.0.0"}],"connections":[{"target_title":"payments-api","target_bundle":"kb/payments-api","target_path":"/component.md","target_kind":"Component","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Invoicing Engine","description":"Monthly PDF invoices","bundle_label":"kb/billing","document_path":"/invoicing/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"},{"title":"Ledger Service","description":"Double-entry financial records","bundle_label":"kb/billing","document_path":"/ledger/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"}],"problem_count":0}}
-{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Component","title":"payments-api","description":"Card authorizations","bundle_label":"kb/payments-api","document_path":"/component.md","lifecycle":"Active","owner":"payments","member_products":[],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"payments-api","preamble":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","body":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","why_it_exists":"Processes card authorizations.","who_it_serves":"Billing and the shop.","what_it_does_not_do":"Invoices."}},"requirements":[{"title":"Payments SLA","bundle_label":"kb/payments-api","document_path":"/req.md","version":"1.0.0"}],"connections":[],"components":[],"problem_count":1}}
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Product","title":"Billing","description":"Customer invoicing and payment collection","bundle_label":"kb/billing","document_path":"/product.md","version":"2.1.0","versioning_strategy":"SemVer","lifecycle":"Active","owner":"finance-team","member_products":[],"attributes":[{"key":"x-tier","value":"enterprise"}],"charter":{"Present":{"source":"InlineSection","title":"Billing","preamble":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","body":"### Why it exists\nBilling manages customer invoicing and payment collection.\n\n### Who it serves\nFinance teams and customers.\n\n### What it does not do\nCard authorization.","why_it_exists":"Billing manages customer invoicing and payment collection.","who_it_serves":"Finance teams and customers.","what_it_does_not_do":"Card authorization."}},"requirements":[{"title":"Audit Trail","bundle_label":"kb/billing","document_path":"/req-3.md","date":"2026-06-01"},{"title":"Billing Spec v2","bundle_label":"kb/billing","document_path":"/req-1.md","version":"2.1.0"},{"title":"Tax Spec","bundle_label":"kb/billing","document_path":"/req-2.md","version":"2.0.0"}],"connections":[{"target_title":"payments-api","target_bundle":"kb/payments-api","target_path":"/component.md","target_kind":"Component","relation":"calls","protocol":"HTTPS"}],"components":[{"title":"Invoicing Engine","description":"Monthly PDF invoices","bundle_label":"kb/billing","document_path":"/invoicing/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"},{"title":"Ledger Service","description":"Double-entry financial records","bundle_label":"kb/billing","document_path":"/ledger/component.md","problem_count":0,"kind":"service","lifecycle":"Active","owner":"finance-team"}],"problem_count":0,"policy_summary":{"effective_minimum":"SeparateActors","obligations":[],"classification":"NotRequired","unknown_classification":false,"matched_rules":[],"conflicts":[]}}}
+{"v":"0.2.0","product":{"project":"urn:mc:proj:lunar-docs-2b56cb85","workspace":"urn:mc:ws:lunar-docs-d1c8492f","kind":"Component","title":"payments-api","description":"Card authorizations","bundle_label":"kb/payments-api","document_path":"/component.md","lifecycle":"Active","owner":"payments","member_products":[],"attributes":[],"charter":{"Present":{"source":"InlineSection","title":"payments-api","preamble":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","body":"### Why it exists\nProcesses card authorizations.\n\n### Who it serves\nBilling and the shop.\n\n### What it does not do\nInvoices.","why_it_exists":"Processes card authorizations.","who_it_serves":"Billing and the shop.","what_it_does_not_do":"Invoices."}},"requirements":[{"title":"Payments SLA","bundle_label":"kb/payments-api","document_path":"/req.md","version":"1.0.0"}],"connections":[],"components":[],"problem_count":1,"policy_summary":{"effective_minimum":"SeparateActors","obligations":[],"classification":"NotRequired","unknown_classification":false,"matched_rules":[],"conflicts":[]}}}
 ```
 
 As in `run list`, a field with a fixed set of values is a text, such as

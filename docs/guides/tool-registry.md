@@ -81,14 +81,14 @@ Options:
 
 ## Three-Axis Classification and Exposure Model
 
-All 71 server contract commands are registered in the canonical **Tool registry** in the exact order of `server_commands`, classified along three orthogonal axes:
+All 79 server contract commands are registered in the canonical **Tool registry** in the exact order of `server_commands`, classified along three orthogonal axes:
 
 - **Effect:** `ReadOnly`, `WorkspaceMutation`, `DestructiveMutation`, or `AdminOrControl`.
 - **Scope:** `WorkspaceScoped`, `ProjectScoped`, or `InstanceScoped`.
 - **Exposure:**
   - `HostedAndExternal` (26 tools): 21 `ReadOnly` workspace inspection/preview tools (including `read_rule_plan` and `read_rule_definition`) and 5 `WorkspaceMutation` authoring tools (`add_dictionary_concept`, `save_product_resource`, `archive_product_resource`, `restore_product_resource`, `bin_product_resource`).
-  - `ExternalOnly` (21 tools): 11 `ReadOnly` server/project/run/agent inspection tools and 10 `WorkspaceMutation` tools (`adopt_intent`, `materialize_intent`, `apply_intent_reconcile`, `save_workspace_workflow`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`, `create_workspace`, `rename_workspace`).
-  - `InternalRpcOnly` (24 commands): Administrative, UI-chrome, destructive (`purge_product_trash`, `reset_workspace`, `delete_workspace`), and agent-control commands (`start_agent_session`, `send_agent_turn`, `cancel_agent_session`, `apply_agent_proposal`, `save_config_file`, `stop_app`). Never callable through `/api/tools/*` or `mission-control tool`.
+  - `ExternalOnly` (22 tools): 12 `ReadOnly` server/project/run/work/agent inspection tools (including `list_workspace_work`) and 10 `WorkspaceMutation` tools (`adopt_intent`, `materialize_intent`, `apply_intent_reconcile`, `save_workspace_workflow`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`, `create_workspace`, `rename_workspace`).
+  - `InternalRpcOnly` (31 commands): Administrative, UI-chrome, workspace-binding, destructive (`purge_product_trash`, `reset_workspace`, `delete_workspace`), and agent-control commands (`start_agent_session`, `send_agent_turn`, `cancel_agent_session`, `apply_agent_proposal`, `save_config_file`, `stop_app`). Never callable through `/api/tools/*` or `mission-control tool`.
 
 ## Older Running Servers
 
