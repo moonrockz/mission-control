@@ -19,6 +19,8 @@ fn mk_provider_status(
     },
     effective_allowed_mutations: effective,
     is_default: false,
+    models: [],
+    default_efforts: [],
     is_preferred: false,
   }
 }

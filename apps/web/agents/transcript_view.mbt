@@ -124,25 +124,29 @@ fn turn_card(
         attrs=@html.Attrs::build().role("alert"),
         [
           @html.span(reason),
-          @rui.button(
-            variant=Outline,
-            size=Sm,
-            attrs=@ui.enabled_attrs(can_retry).data_set(
-              "agent-retry-turn",
-              turn.turn_id,
-            ),
-            on_click=if can_retry {
-              emit(
-                @state.AgentTurnRetryRequested(
-                  session_id~,
-                  turn_id=turn.turn_id,
-                ),
-              )
-            } else {
-              @cmd.none
-            },
-            [@assets.decorative_icon(Refresh), @html.span("Retry")],
-          ),
+          if model.agents.read_only_session(session_id) {
+            @html.nothing
+          } else {
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              attrs=@ui.enabled_attrs(can_retry).data_set(
+                "agent-retry-turn",
+                turn.turn_id,
+              ),
+              on_click=if can_retry {
+                emit(
+                  @state.AgentTurnRetryRequested(
+                    session_id~,
+                    turn_id=turn.turn_id,
+                  ),
+                )
+              } else {
+                @cmd.none
+              },
+              [@assets.decorative_icon(Refresh), @html.span("Retry")],
+            )
+          },
         ],
       )
     _ => @html.nothing
@@ -155,6 +159,11 @@ fn turn_card(
         @html.span(class="mc-agent-turn-prompt", turn.prompt),
         turn_status_badge(turn.status),
       ]),
+      if model.agents.record_of(session_id) is Some(rec) {
+        provider_mark(rec.summary.provider_id)
+      } else {
+        @html.nothing
+      },
       if !assistant_text.is_empty() && !duplicate_error_answer {
         let base_ans_attrs = @html.Attrs::build().data_set(
           "turn-answer",
@@ -197,7 +206,8 @@ fn transcript_view(
   }
   let summary = rec.summary
   let is_running = summary.status is (Running | Cancelling)
-  let can_follow_up = summary.status is (Ready | Failed)
+  let archived = agents.archived(summary)
+  let can_follow_up = summary.status is (Ready | Failed) && !archived
   let submit_locked = agents.submit
     is (Submitting(..) | PendingReconciliation(..) | ReconciledMissing(..))
   let can_retry_turn = connected && can_follow_up && !submit_locked
@@ -226,14 +236,14 @@ fn transcript_view(
     Synced(..) | NotLoaded => @html.nothing
   }
   let apply_banner : @html.Html = match agents.apply_status {
-    ApplyNotice(reply~) => apply_reply_notice(reply, emit)
+    ApplyNotice(reply~) if !archived => apply_reply_notice(reply, emit)
     ApplyInFlight(..) =>
       @html.div(
         class="mc-agent-alert mc-agent-alert-info",
         attrs=@html.Attrs::build().role("status"),
         "Applying verified proposal…",
       )
-    ApplyIdle => @html.nothing
+    ApplyIdle | ApplyNotice(..) => @html.nothing
   }
   let follow_up_retry_banner : @html.Html = match agents.submit {
     PendingReconciliation(op=TurnOp(session_id=sid, ..)) if sid == session_id =>
@@ -273,42 +283,72 @@ fn transcript_view(
     _ => @html.nothing
   }
   @html.div(class="mc-agent-body mc-agent-transcript", [
-    @html.div(class="mc-agent-session-bar", [
-      @html.div(class="mc-agent-session-bar-meta", [
-        @html.span(class="mc-agent-chip", summary.provider_id),
-        @html.span(class="mc-agent-chip", summary.action_id),
-        @html.span(class="mc-agent-chip", policy_label(summary.mutation_policy)),
-        session_status_badge(summary.status),
-        usage_pill(summary.total_usage),
-      ]),
-      if is_running {
-        let can_cancel = connected && !agents.cancel_in_flight
-        @rui.button(
-          variant=Destructive,
-          size=Sm,
-          attrs=@ui.enabled_attrs(can_cancel).data_set(
-            "agent-cancel", session_id,
+    @html.div(
+      id="agent-conversation",
+      attrs=@html.Attrs::build().tabindex(-1),
+      class="mc-agent-session-bar",
+      [
+        @html.div(class="mc-agent-session-bar-meta", [
+          @html.strong(
+            summary.target_label.unwrap_or(action_name(summary.action_id)),
           ),
-          on_click=if can_cancel {
-            emit(@state.AgentCancelRequested(session_id))
-          } else {
-            @cmd.none
-          },
-          [
-            @assets.decorative_icon(Square),
-            @html.span(
-              if agents.cancel_in_flight {
-                "Cancelling…"
-              } else {
-                "Cancel turn"
-              },
+          session_status_badge(summary.status),
+          usage_pill(summary.total_usage),
+        ]),
+        if is_running {
+          let can_cancel = connected && !agents.cancel_in_flight
+          @rui.button(
+            variant=Destructive,
+            size=Sm,
+            attrs=@ui.enabled_attrs(can_cancel).data_set(
+              "agent-cancel", session_id,
             ),
-          ],
-        )
-      } else {
-        @html.nothing
-      },
-    ]),
+            on_click=if can_cancel {
+              emit(@state.AgentCancelRequested(session_id))
+            } else {
+              @cmd.none
+            },
+            [
+              @assets.decorative_icon(Square),
+              @html.span(
+                if agents.cancel_in_flight {
+                  "Cancelling…"
+                } else {
+                  "Cancel turn"
+                },
+              ),
+            ],
+          )
+        } else if summary.status is (Ready | Failed) {
+          let label = if archived {
+            "Restore session"
+          } else {
+            "Archive session"
+          }
+          @html.button(
+            class="mc-agent-plain",
+            attrs=@ui.enabled_attrs(
+              !submit_locked && !(agents.apply_status is ApplyInFlight(..)),
+            ).aria_label(label),
+            title=label,
+            on_click=emit(@state.AgentArchiveChanged(session_id, !archived)),
+            [
+              @assets.decorative_icon(
+                if archived {
+                  RotateCcw
+                } else {
+                  Archive
+                },
+                size=Lg,
+              ),
+              @html.span(if archived { "Restore" } else { "Archive" }),
+            ],
+          )
+        } else {
+          @html.nothing
+        },
+      ],
+    ),
     sync_banner,
     apply_banner,
     match agents.notice {
@@ -331,31 +371,31 @@ fn transcript_view(
       })
       .collect(),
     ),
+    @html.div(class="mc-agent-options", [
+      @html.span(action_name(summary.action_id)),
+      @html.span(class="mc-agent-plain", [
+        @assets.decorative_icon(Shield, size=Md),
+        @html.span(policy_label(summary.mutation_policy)),
+      ]),
+    ]),
     if can_follow_up {
       @html.div(class="mc-agent-followup", [
         follow_up_retry_banner,
-        @html.textarea(
-          class="mc-agent-textarea",
-          rows=3,
-          value=agents.follow_up_prompt,
-          placeholder="Send a follow-up instruction…",
-          attrs=@ui.enabled_attrs(!submit_locked).aria_label("Follow-up prompt"),
-          on_input=v => emit(@state.AgentFollowUpPromptTyped(v)),
-          @html.nothing,
+        prompt_box(
+          agents,
+          agents.follow_up(session_id),
+          emit,
+          target=match summary.target_label {
+            Some(label) =>
+              @html.div(class="mc-agent-file", [
+                @assets.decorative_icon(FileText, size=Md),
+                @html.span(label),
+              ])
+            None => @html.nothing
+          },
+          session=Some(session_id),
+          can_send~,
         ),
-        @html.div(class="mc-agent-composer-footer", [
-          @rui.button(
-            variant=Default,
-            size=Sm,
-            attrs=@ui.enabled_attrs(can_send).data_set("agent-submit", "turn"),
-            on_click=if can_send {
-              emit(@state.AgentTurnSubmitted(session_id))
-            } else {
-              @cmd.none
-            },
-            [@assets.decorative_icon(Play), @html.span("Send turn")],
-          ),
-        ]),
       ])
     } else {
       @html.nothing

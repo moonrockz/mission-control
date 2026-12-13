@@ -66,6 +66,10 @@ pub fn build_args(
     args.push("--append-system-prompt")
     args.push(sys_ctx)
   }
+  if request.effort() is Some(level) {
+    args.push("--effort")
+    args.push(level.as_string())
+  }
   match request.model() {
     Some(m) => {
       args.push("--model")

@@ -339,6 +339,8 @@ pub struct AgentComposerDraft {
   rule_target_input : String
   mutation_policy : @app.AgentMutationPolicyDto
   model : String
+  custom_model : Bool
+  effort : @app.AgentEffortDto?
   prompt : String
   validation_error : String?
 }
@@ -362,6 +364,8 @@ pub fn AgentComposerDraft::initial() -> AgentComposerDraft {
     rule_target_input: canonical_yaml_rule_pack_path,
     mutation_policy: ReadOnly,
     model: "",
+    custom_model: false,
+    effort: None,
     prompt: "",
     validation_error: None,
   }
@@ -430,6 +434,16 @@ pub extend AgentSessionRecord with @debug.Debug::{to_repr}
 /// Complete pure sub-state for the Mission Control Agent Sessions drawer.
 #derive(Eq, Debug)
 pub struct AgentsState {
+  generation : Int32
+  archived_ids : ReadOnlyArray[String]
+  archive_cache : ReadOnlyArray[(String, ReadOnlyArray[String])]
+  archived_tab : Bool
+  search : String
+  target_open : Bool
+  agent_menu : Bool
+  replacement : AgentComposerDraft?
+  follow_ups : ReadOnlyArray[(String, AgentComposerDraft)]
+  pending : ReadOnlyArray[(String, AgentSubmitOp)]
   open : Bool
   return_focus_id : String?
   view : AgentDrawerView
@@ -473,6 +487,16 @@ pub fn AgentsState::initial(client_nonce~ : String = "default") -> AgentsState {
     }
   }
   {
+    generation: 0,
+    archived_ids: [],
+    archive_cache: [],
+    archived_tab: false,
+    search: "",
+    target_open: false,
+    agent_menu: false,
+    replacement: None,
+    follow_ups: [],
+    pending: [],
     open: false,
     return_focus_id: None,
     view: SessionListView,
@@ -587,22 +611,20 @@ fn AgentsState::upsert_session_summary(
   self : AgentsState,
   summary : @app.AgentSessionSummaryDto,
 ) -> AgentsState {
-  let next : Array[@app.AgentSessionSummaryDto] = []
-  let mut replaced = false
+  // Opening a transcript does not count as activity. Only a newer event
+  // should move an existing session to the front.
+  let current = self.sessions
+    .iter()
+    .find_first(s => s.session_id == summary.session_id)
+  if current is Some(previous) &&
+    previous.last_committed_sequence >= summary.last_committed_sequence {
+    return self
+  }
+  let next = [summary]
   for s in self.sessions {
-    if s.session_id == summary.session_id {
-      next.push(summary)
-      replaced = true
-    } else {
+    if s.session_id != summary.session_id {
       next.push(s)
     }
-  }
-  if !replaced {
-    let prepended : Array[@app.AgentSessionSummaryDto] = [summary]
-    for s in next {
-      prepended.push(s)
-    }
-    return { ..self, sessions: ReadOnlyArray::from_array(prepended), }
   }
   { ..self, sessions: ReadOnlyArray::from_array(next), }
 }
@@ -628,6 +650,18 @@ pub fn AgentsState::select_provider(
     composer: {
       ..self.composer,
       provider_id: Some(provider_id),
+      model: if self.composer.provider_id == Some(provider_id) {
+        self.composer.model
+      } else {
+        ""
+      },
+      custom_model: self.composer.provider_id == Some(provider_id) &&
+      self.composer.custom_model,
+      effort: if self.composer.provider_id == Some(provider_id) {
+        self.composer.effort
+      } else {
+        None
+      },
       mutation_policy: next_policy,
       validation_error: None,
     },
@@ -701,6 +735,17 @@ pub fn AgentsState::with_providers(
     composer: {
       ..next.composer,
       provider_id: chosen_id,
+      model: if current_valid {
+        self.composer.model
+      } else {
+        ""
+      },
+      custom_model: current_valid && self.composer.custom_model,
+      effort: if current_valid {
+        next.valid_effort(self.composer)
+      } else {
+        None
+      },
       mutation_policy: next_policy,
     },
   }
@@ -752,6 +797,7 @@ pub fn AgentsState::begin_session_read(
             action_id: AgentAuthoringAction::General.wire_id(),
             workspace_id: "",
             turn_count: 0,
+            target_label: None,
             active_turn_id: None,
             external_handle: None,
             total_usage: @app.AgentUsageDto::zero(),
@@ -769,6 +815,7 @@ pub fn AgentsState::begin_session_read(
   let next = if select {
     {
       ..self,
+      follow_up_prompt: self.follow_up(session_id).prompt,
       selected_session_id: Some(session_id),
       view: SessionTranscriptView(session_id),
       next_read_generation: gen + 1,
@@ -1086,7 +1133,31 @@ pub fn AgentsState::with_sessions(
   self : AgentsState,
   sessions : ReadOnlyArray[@app.AgentSessionSummaryDto],
 ) -> AgentsState {
-  { ..self, sessions, sessions_loading: false, sessions_error: None, }
+  // Compare sequences only within each session. Live rows ahead of the
+  // snapshot keep their activity order, followed by the server's other rows.
+  let remaining : Map[String, Int64] = Map([])
+  for row in sessions {
+    remaining[row.session_id] = row.last_committed_sequence
+  }
+  let rows : Array[@app.AgentSessionSummaryDto] = []
+  for current in self.sessions {
+    if remaining.get(current.session_id) is Some(sequence) &&
+      current.last_committed_sequence > sequence {
+      rows.push(current)
+      remaining.remove(current.session_id)
+    }
+  }
+  for row in sessions {
+    if remaining.contains(row.session_id) {
+      rows.push(row)
+    }
+  }
+  {
+    ..self,
+    sessions: ReadOnlyArray::from_array(rows),
+    sessions_loading: false,
+    sessions_error: None,
+  }
 }
 
 ///|
@@ -1302,9 +1373,13 @@ pub fn AgentsState::prepare_rebase_prompt(
   self : AgentsState,
   target_path~ : String,
 ) -> AgentsState {
+  let prompt = "Rebase the previous proposal for \{target_path} onto the latest file content on disk and emit an updated proposal."
+  let next = match self.selected_session_id {
+    Some(sid) => self.save_follow_up(sid, { ..self.follow_up(sid), prompt, })
+    None => { ..self, follow_up_prompt: prompt, }
+  }
   {
-    ..self,
-    follow_up_prompt: "Rebase the previous proposal for \{target_path} onto the latest file content on disk and emit an updated proposal.",
+    ..next,
     notice: Some("Prepared rebase follow-up prompt for \{target_path}."),
   }
 }
@@ -2043,20 +2118,42 @@ fn Model::ensure_agent_catalog(
 ) -> (Model, Array[Effect]) {
   guard self.connection is Connected else { return (self, []) }
   let workspace_id = self.active_agent_workspace_id()
-  let effects : Array[Effect] = []
-  let mut agents = self.agents
-  if force || (agents.providers.is_empty() && !agents.providers_loading) {
-    agents = { ..agents, providers_loading: true, providers_error: None, }
-    effects.push(Call(ListAgentProviders({ workspace_id, })))
+  guard workspace_id is Some(ws) else { return (self, []) }
+  let a = self.agents
+  if !force &&
+    (
+      a.providers_loading ||
+      (
+        !a.providers.is_empty() &&
+        !a.actions.is_empty() &&
+        !a.sessions.is_empty()
+      )
+    ) {
+    return (self, [])
   }
-  if force || agents.actions.is_empty() {
-    effects.push(Call(ListAgentActions({ workspace_id, })))
+  let gen = a.generation + 1
+  let effects : Array[Effect] = [
+    Call(ListAgentProviders(gen, { workspace_id, })),
+    Call(ListAgentActions(gen, { workspace_id, })),
+    Call(ListAgentSessions(gen, { workspace_id, })),
+  ]
+  if !a.archive_cache.iter().any(pair => pair.0 == ws) {
+    effects.push(LoadAgentArchive(ws, gen))
   }
-  if force || (agents.sessions.is_empty() && !agents.sessions_loading) {
-    agents = { ..agents, sessions_loading: true, sessions_error: None, }
-    effects.push(Call(ListAgentSessions({ workspace_id, })))
-  }
-  ({ ..self, agents, }, effects)
+  (
+    {
+      ..self,
+      agents: {
+        ..a,
+        generation: gen,
+        providers_loading: true,
+        providers_error: None,
+        sessions_loading: true,
+        sessions_error: None,
+      },
+    },
+    effects,
+  )
 }
 
 ///|
@@ -2065,6 +2162,9 @@ fn Model::open_agent_sessions(
   self : Model,
   return_focus_id~ : String?,
 ) -> (Model, Array[Effect]) {
+  if self.strip is Agents {
+    return ({ ..self, primary_sidebar: Shown, }, [FocusSessions])
+  }
   let already_open = self.agents.open
   let next_agents = self.agents.open_drawer(return_focus_id~)
   let base = { ..self, agents: next_agents, sidebar_hover: None, }
@@ -2095,7 +2195,32 @@ fn Model::open_agent_composer(
     rule_target_input~,
     return_focus_id~,
   )
-  let base = { ..self, agents: next_agents, sidebar_hover: None, }
+  let previous = self.agents.composer
+  let conflict = !previous.prompt.trim().is_empty() &&
+    (
+      previous.action != action ||
+      previous.target != next_agents.composer.target ||
+      (!prompt.is_empty() && prompt != previous.prompt)
+    )
+  let base = {
+    ..self,
+    agents: {
+      ..next_agents,
+      open: self.strip != Agents,
+      composer: if conflict {
+        previous
+      } else {
+        next_agents.composer
+      },
+      replacement: if conflict {
+        Some({ ..next_agents.composer, prompt, })
+      } else {
+        None
+      },
+      target_open: false,
+    },
+    sidebar_hover: None,
+  }
   let (with_catalog, catalog_effects) = base.ensure_agent_catalog(
     force=!was_open,
   )
@@ -2186,7 +2311,9 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
       [],
     )
   }
-  guard self.agents.submit is SubmitIdle else { return (self, []) }
+  guard self.agents.submit is SubmitIdle && self.agents.replacement is None else {
+    return (self, [])
+  }
   guard self.active_agent_workspace_id() is Some(workspace_id) else {
     return (
       {
@@ -2393,6 +2520,7 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
     prompt,
     mutation_policy: Some(draft.mutation_policy),
     model: model_opt,
+    effort: self.agents.valid_effort(draft),
     client_request_id: Some(client_request_id),
     action: Some(draft.action.wire_id()),
     target,
@@ -2419,9 +2547,18 @@ fn Model::dispatch_agent_turn(
   prompt : String,
 ) -> (Model, Array[Effect]) {
   let (agents_with_id, client_request_id) = self.agents.allocate_client_request_id()
+  guard !self.agents.read_only_session(session_id) else { return (self, []) }
+  let draft = self.agents.follow_up(session_id)
+  let selected = draft.model.trim().to_owned()
   let request : @app.SendAgentTurnRequest = {
     session_id,
     prompt,
+    model: if selected.is_empty() {
+      None
+    } else {
+      Some(selected)
+    },
+    effort: self.agents.valid_effort(draft),
     client_request_id: Some(client_request_id),
   }
   let op : AgentSubmitOp = TurnOp(session_id~, request~)
@@ -2546,7 +2683,8 @@ fn Model::handle_agent_proposal_applied(
 /// frozen `client_request_id` so the server deduplicates idempotently without
 /// ever guessing from session lists or turn counts.
 fn Model::reconcile_agents_on_connect(self : Model) -> (Model, Array[Effect]) {
-  let needs_reconcile = self.agents.open ||
+  let needs_reconcile = self.strip is Agents ||
+    self.agents.open ||
     self.agents.submit is PendingReconciliation(..)
   guard needs_reconcile else { return (self, []) }
   let (after_catalog, catalog_effects) = self.ensure_agent_catalog(force=true)
@@ -2564,7 +2702,10 @@ fn Model::reconcile_agents_on_connect(self : Model) -> (Model, Array[Effect]) {
   }
   match next.agents.selected_session_id {
     Some(sid) => {
-      let (next_agents, gen) = next.agents.begin_session_read(sid)
+      let (next_agents, gen) = next.agents.begin_session_read(
+        sid,
+        select=next.agents.view is SessionTranscriptView(_),
+      )
       next = { ..next, agents: next_agents, }
       effects.push(
         Call(
@@ -2575,4 +2716,192 @@ fn Model::reconcile_agents_on_connect(self : Model) -> (Model, Array[Effect]) {
     None => ()
   }
   (next, effects)
+}
+
+///|
+/// The provider's advertised levels apply only to an exact model match.
+pub fn AgentsState::efforts(
+  self : AgentsState,
+  draft : AgentComposerDraft,
+) -> Array[@app.AgentEffortDto] {
+  guard draft.provider_id.bind(id => self.provider_by_id(id)) is Some(provider) else {
+    return []
+  }
+  let id = draft.model.trim().to_owned()
+  if id.is_empty() {
+    return provider.default_efforts
+  }
+  for option in provider.models {
+    if option.id == id {
+      return option.efforts
+    }
+  }
+  []
+}
+
+///|
+/// Drop a stale override after a model change or capability refresh.
+pub fn AgentsState::valid_effort(
+  self : AgentsState,
+  draft : AgentComposerDraft,
+) -> @app.AgentEffortDto? {
+  if draft.effort is Some(level) && self.efforts(draft).contains(level) {
+    draft.effort
+  } else {
+    None
+  }
+}
+
+///|
+/// Find the independently editable draft for a fixed session provider.
+pub fn AgentsState::follow_up(
+  self : AgentsState,
+  sid : String,
+) -> AgentComposerDraft {
+  let draft = self.follow_ups
+    .iter()
+    .find_first(pair => pair.0 == sid)
+    .map(pair => pair.1)
+    .unwrap_or(AgentComposerDraft::initial())
+  let provider = match self.record_of(sid) {
+    Some(rec) if !rec.summary.provider_id.is_empty() =>
+      Some(rec.summary.provider_id)
+    _ => draft.provider_id
+  }
+  { ..draft, provider_id: provider, }
+}
+
+///|
+fn AgentsState::save_follow_up(
+  self : AgentsState,
+  sid : String,
+  draft : AgentComposerDraft,
+) -> AgentsState {
+  let others = self.follow_ups.iter().filter(pair => pair.0 != sid).collect()
+  others.push((sid, draft))
+  {
+    ..self,
+    follow_ups: ReadOnlyArray::from_array(others),
+    follow_up_prompt: if self.selected_session_id == Some(sid) {
+      draft.prompt
+    } else {
+      self.follow_up_prompt
+    },
+  }
+}
+
+///|
+/// Only terminal, resumable sessions can be archived locally. Closed is permanent.
+pub fn AgentsState::archived(
+  self : AgentsState,
+  row : @app.AgentSessionSummaryDto,
+) -> Bool {
+  match row.status {
+    Closed => true
+    Ready | Failed => self.archived_ids.contains(row.session_id)
+    _ => false
+  }
+}
+
+///|
+/// Check archive state even for actions dispatched from older rendered controls.
+pub fn AgentsState::read_only_session(self : AgentsState, sid : String) -> Bool {
+  match self.record_of(sid) {
+    Some(rec) => self.archived(rec.summary)
+    None =>
+      self.sessions
+      .iter()
+      .any(row => row.session_id == sid && self.archived(row))
+  }
+}
+
+///|
+fn AgentsState::with_archive(
+  self : AgentsState,
+  ws : String,
+  ids : ReadOnlyArray[String],
+) -> AgentsState {
+  let cache = self.archive_cache.iter().filter(pair => pair.0 != ws).collect()
+  cache.push((ws, ids))
+  {
+    ..self,
+    archived_ids: ids,
+    archive_cache: ReadOnlyArray::from_array(cache),
+  }
+}
+
+///|
+fn AgentSubmitState::operation(self : AgentSubmitState) -> AgentSubmitOp? {
+  match self {
+    SubmitIdle => None
+    Submitting(op~) | PendingReconciliation(op~) | ReconciledMissing(op~, ..) =>
+      Some(op)
+  }
+}
+
+///|
+/// A navigation boundary invalidates every read, even on a quick return to A.
+/// Retain only frozen requests and per-workspace archive preferences.
+fn Model::sync_agent_workspace(
+  self : Model,
+  before : Model,
+  effects : Array[Effect],
+) -> (Model, Array[Effect]) {
+  let old = before.active_agent_workspace_id()
+  let ws = self.active_agent_workspace_id()
+  let entering = self.strip is Agents && before.strip != Agents
+  if old == ws && !entering {
+    return (self, effects)
+  }
+  let mut a = self.agents
+  if old != ws {
+    let pending = a.pending
+      .iter()
+      .filter(pair => Some(pair.0) != ws && Some(pair.0) != old)
+      .collect()
+    if old is Some(key) && before.agents.submit.operation() is Some(op) {
+      pending.push((key, op))
+    }
+    let saved = a.pending.iter().find_first(pair => Some(pair.0) == ws)
+    let cache = a.archive_cache.iter().find_first(pair => Some(pair.0) == ws)
+    a = {
+      ..AgentsState::initial(client_nonce=a.client_nonce),
+      next_client_request_seq: a.next_client_request_seq,
+      next_read_generation: a.next_read_generation,
+      generation: a.generation + 1,
+      open: a.open,
+      return_focus_id: a.return_focus_id,
+      pending: ReadOnlyArray::from_array(pending),
+      archive_cache: a.archive_cache,
+      archived_ids: cache.map(pair => pair.1).unwrap_or([]),
+      submit: match saved {
+        None => SubmitIdle
+        Some((_, op)) => PendingReconciliation(op~)
+      },
+    }
+  }
+  if self.strip is Agents {
+    a = {
+      ..a,
+      open: false,
+      agent_menu: false,
+      view: if a.view is SessionListView {
+        ComposerView
+      } else {
+        a.view
+      },
+    }
+  }
+  let base = { ..self, agents: a, }
+  if ws is None || !(self.connection is Connected) {
+    return (base, effects)
+  }
+  let (next, extra) = if a.submit is PendingReconciliation(..) {
+    base.reconcile_agents_on_connect()
+  } else if a.open || self.strip is Agents {
+    base.ensure_agent_catalog(force=true)
+  } else {
+    (base, [])
+  }
+  (next, [..effects, ..extra])
 }

@@ -204,6 +204,7 @@ pub struct TurnRequest {
   priv context : ContextPacket
   priv mutation_policy : MutationPolicy
   priv working_dir : WorkingDir
+  priv effort : Effort?
   priv model : ModelName?
   priv external_handle : ExternalSessionHandle?
   priv worktree_binding : WorktreeBinding?
@@ -221,6 +222,7 @@ pub fn TurnRequest::TurnRequest(
   context~ : ContextPacket,
   mutation_policy~ : MutationPolicy,
   working_dir~ : WorkingDir,
+  effort~ : Effort? = None,
   model~ : ModelName? = None,
   external_handle~ : ExternalSessionHandle? = None,
   worktree_binding~ : WorktreeBinding? = None,
@@ -235,6 +237,7 @@ pub fn TurnRequest::TurnRequest(
     context,
     mutation_policy,
     working_dir,
+    effort,
     model,
     external_handle,
     worktree_binding,
@@ -435,4 +438,29 @@ pub fn TurnOutcome::proposal(self : TurnOutcome) -> Proposal? {
 pub(open) trait AgentProvider {
   fn descriptor(Self) -> ProviderDescriptor
   async fn run_turn(Self, TurnRequest, (AgentStreamItem) -> Unit) -> TurnOutcome
+}
+
+///|
+/// A reasoning level supported by a specific provider and model.
+#derive(Eq, Debug)
+pub(all) enum Effort {
+  Low
+  Medium
+  High
+}
+
+///|
+/// Returns the level in CLI spelling.
+pub fn Effort::as_string(self : Effort) -> String {
+  match self {
+    Low => "low"
+    Medium => "medium"
+    High => "high"
+  }
+}
+
+///|
+/// Returns the optional override for this turn only.
+pub fn TurnRequest::effort(self : TurnRequest) -> Effort? {
+  self.effort
 }

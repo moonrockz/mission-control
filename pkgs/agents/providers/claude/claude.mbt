@@ -141,6 +141,7 @@ pub async fn probe_claude(
   Available(
     version~,
     executable=exe,
+    supports_effort=help_text.contains("--effort"),
     supported_mutations=[ReadOnly, WorkspaceWrite],
     supports_isolated_mcp~,
     supports_ambient_mcp_isolation=true,
