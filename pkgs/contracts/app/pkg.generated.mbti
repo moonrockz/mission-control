@@ -1049,6 +1049,15 @@ pub fn AgentCliRecord::not_equal(Self, Self) -> Bool
 pub fn AgentCliRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AgentEffortDto {
+  Low
+  Medium
+  High
+}
+pub impl @json.FromJson for AgentEffortDto
+pub impl @json.ToJson for AgentEffortDto
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AgentMcpMode {
   Off
   Auto
@@ -1064,6 +1073,12 @@ pub fn AgentMcpMode::to_repr(Self) -> @debug.Repr
 pub fn AgentMcpMode::wire_name(Self) -> String
 pub impl @json.FromJson for AgentMcpMode
 pub impl @json.ToJson for AgentMcpMode
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AgentModelOptionDto {
+  id : String
+  efforts : Array[AgentEffortDto]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AgentMutationPolicyDto {
@@ -1153,6 +1168,8 @@ pub(all) struct AgentProviderStatus {
   declared_capabilities : AgentProviderCapabilitiesDto
   effective_allowed_mutations : Array[AgentMutationPolicyDto]
   is_default : Bool
+  models : Array[AgentModelOptionDto]
+  default_efforts : Array[AgentEffortDto]
   is_preferred : Bool
 }
 pub fn AgentProviderStatus::equal(Self, Self) -> Bool
@@ -1263,6 +1280,7 @@ pub(all) struct AgentSessionSummaryDto {
   action_id : String
   workspace_id : String
   turn_count : Int32
+  target_label : String?
   active_turn_id : String?
   external_handle : String?
   total_usage : AgentUsageDto
@@ -4706,6 +4724,8 @@ pub impl @json.ToJson for SendAgentTurnReply
 pub(all) struct SendAgentTurnRequest {
   session_id : String
   prompt : String
+  model : String?
+  effort : AgentEffortDto?
   client_request_id : String?
 }
 pub fn SendAgentTurnRequest::equal(Self, Self) -> Bool
@@ -4910,6 +4930,7 @@ pub(all) struct StartAgentSessionRequest {
   prompt : String
   mutation_policy : AgentMutationPolicyDto?
   model : String?
+  effort : AgentEffortDto?
   client_request_id : String?
   action : String?
   target : AgentActionTargetDto?

@@ -158,6 +158,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
             target: Some(
               DocumentPath(workspace_id=ws_dir, path="docs/escape.md"),
             ),
+            effort: None,
             client_request_id: None,
           }),
         )
@@ -184,6 +185,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
             target: Some(
               DocumentPath(workspace_id=ws_dir, path="linked_dir/secret.md"),
             ),
+            effort: None,
             client_request_id: None,
           }),
         )
@@ -211,6 +213,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
             target: Some(
               DocumentPath(workspace_id=ws_dir, path="docs/binary.md"),
             ),
+            effort: None,
             client_request_id: None,
           }),
         )
@@ -321,6 +324,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         target: Some(
           DocumentPath(workspace_id=ws_dir, path="openspec/specs/auth/spec.md"),
         ),
+        effort: None,
         client_request_id: None,
       })
       @async.sleep(100)
@@ -369,6 +373,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         target: Some(
           DocumentPath(workspace_id=ws_dir, path="openspec/specs/auth/spec.md"),
         ),
+        effort: None,
         client_request_id: None,
       })
       let detail_ok = wait_for_authoring_turn(running, s_ok.session_id)
@@ -411,6 +416,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         target: Some(
           RulePackTarget(workspace_id=ws_dir, pack_path="rules/check.rego"),
         ),
+        effort: None,
         client_request_id: None,
       })
       let detail_oos = wait_for_authoring_turn(running, s_oos.session_id)
@@ -451,6 +457,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         target: Some(
           RulePackTarget(workspace_id=ws_dir, pack_path="rules/check.rego"),
         ),
+        effort: None,
         client_request_id: None,
       })
       let detail_bad = wait_for_authoring_turn(running, s_bad.session_id)
@@ -501,6 +508,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         model: None,
         action: Some("author-document"),
         target: Some(DocumentPath(workspace_id=ws_dir, path="swap_dir/doc.md")),
+        effort: None,
         client_request_id: None,
       })
       let detail_swap = wait_for_authoring_turn(running, s_swap.session_id)
@@ -591,6 +599,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
         model: None,
         action: Some("author-document"),
         target: Some(DocumentPath(workspace_id=ws_dir, path="docs/guide.md")),
+        effort: None,
         client_request_id: None,
       })
       let detail = wait_for_authoring_turn(running, started.session_id)
@@ -689,6 +698,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
           model: None,
           action: Some("author-document"),
           target: Some(DocumentPath(workspace_id=ws_dir, path="docs/guide.md")),
+          effort: None,
           client_request_id: None,
         })
         let detail = wait_for_authoring_turn(stable_srv, started.session_id)
@@ -801,6 +811,7 @@ async test "WorkspaceWrite and IsolatedWorktree manifest diffs isolate turn chan
         model: None,
         action: Some("general"),
         target: Some(WorkspaceTarget(workspace_id=ws_dir)),
+        effort: None,
         client_request_id: None,
       })
       let d_ws = wait_for_authoring_turn(running, s_ws.session_id)
@@ -836,6 +847,7 @@ async test "WorkspaceWrite and IsolatedWorktree manifest diffs isolate turn chan
         model: None,
         action: Some("general"),
         target: Some(WorkspaceTarget(workspace_id=ws_dir)),
+        effort: None,
         client_request_id: None,
       })
       let d_wt = wait_for_authoring_turn(running, s_wt.session_id)
@@ -983,6 +995,7 @@ async test "exclusive staging skips planted symlink at .new-1, preserves executa
         model: None,
         action: Some("author-document"),
         target: Some(DocumentPath(workspace_id=ws_dir, path="docs/script.md")),
+        effort: None,
         client_request_id: None,
       })
       let d1 = wait_for_authoring_turn(running, s1.session_id)
@@ -1013,6 +1026,7 @@ async test "exclusive staging skips planted symlink at .new-1, preserves executa
         model: None,
         action: Some("general"),
         target: Some(WorkspaceTarget(workspace_id=ws_dir)),
+        effort: None,
         client_request_id: None,
       })
       let d2 = wait_for_authoring_turn(running, s2.session_id)
@@ -1119,6 +1133,7 @@ async test "YAML rule pack failing fixture is blocked via shared loader and Reso
         target: Some(
           RulePackTarget(workspace_id=ws_dir, pack_path="rules/team.yaml"),
         ),
+        effort: None,
         client_request_id: None,
       })
       let d_pack = wait_for_authoring_turn(running, s_pack.session_id)
@@ -1150,6 +1165,7 @@ async test "YAML rule pack failing fixture is blocked via shared loader and Reso
                 occurrence_index=0,
               ),
             ),
+            effort: None,
             client_request_id: None,
           }),
         )
@@ -1237,6 +1253,7 @@ async test "apply_agent_proposal rechecks target fingerprint after staging and p
         model: None,
         action: Some("author-document"),
         target: Some(DocumentPath(workspace_id=ws_dir, path="docs/guide.md")),
+        effort: None,
         client_request_id: None,
       })
       let detail = wait_for_authoring_turn(running, started.session_id)
@@ -1334,6 +1351,7 @@ async test "author-data-dictionary refuses non-local and mounted graph identitie
               target: Some(
                 DictionaryTarget(workspace_id=ws_dir, graph_id=Some(bad_graph)),
               ),
+              effort: None,
               client_request_id: None,
             }),
           )
@@ -1361,6 +1379,7 @@ async test "author-data-dictionary refuses non-local and mounted graph identitie
             graph_id=Some("urn:mc:dict:local"),
           ),
         ),
+        effort: None,
         client_request_id: None,
       })
       let ok_detail = wait_for_authoring_turn(running, ok_started.session_id)
@@ -1439,6 +1458,7 @@ async test "workspace-write turn writing invalid UTF-8 fails domain verification
         target: Some(
           DocumentPath(workspace_id=ws_dir, path="openspec/specs/auth/spec.md"),
         ),
+        effort: None,
         client_request_id: None,
       })
       let detail = wait_for_authoring_turn(running, started.session_id)
@@ -1563,6 +1583,7 @@ async test "resolve-findings follow-up rebase turn refreshes stale FindingRef an
             occurrence_index=0,
           ),
         ),
+        effort: None,
         client_request_id: None,
       })
       let detail1 = wait_for_authoring_turn(running, started.session_id)
@@ -1606,6 +1627,8 @@ async test "resolve-findings follow-up rebase turn refreshes stale FindingRef an
       let turn2 = running.call(@app.send_agent_turn, {
         session_id: started.session_id,
         prompt: "Rebase the previous proposal onto the latest file content on disk.",
+        model: None,
+        effort: None,
         client_request_id: None,
       })
       // Wait for turn 2 to complete.

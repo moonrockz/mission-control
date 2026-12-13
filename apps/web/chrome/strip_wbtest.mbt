@@ -76,7 +76,13 @@ test "scenario Settings at the bottom keeps the selected item" {
 ///|
 test "scenario Placeholder shows the name of the item and says that it is not ready" {
   let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
-  for item in [StripItem::Agents, Process] {
+  let agents = apply_msgs(open_model(), [ActionChosen(SelectStripItem(Agents))])
+  assert_true(
+    main_content(agents, emit, agents_view=@html.p("Agents canvas"))
+    .render_to_string()
+    .contains("Agents canvas"),
+  )
+  for item in [StripItem::Process] {
     let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(item))])
     let html = main_content(model, emit).render_to_string()
     assert_true(html.contains(">\{item.label()}<"))

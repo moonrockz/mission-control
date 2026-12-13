@@ -138,6 +138,16 @@ fn summary_view_to_dto(
     action_id: view.action_id().as_string(),
     workspace_id: workspace_id_of_target(view.target()),
     turn_count: view.turn_count(),
+    target_label: match view.target() {
+      None | Some(Workspace(..)) => None
+      Some(DocumentPath(path~, ..))
+      | Some(PartRange(path~, ..))
+      | Some(RulePackTarget(pack_path=path, ..)) =>
+        Some(path.split("/").last().unwrap_or(path[:]).to_owned())
+      Some(ResourceId(resource_id~, ..)) => Some(resource_id)
+      Some(FindingRef(rule_id~, ..)) => Some(rule_id)
+      Some(DictionaryTarget(graph_id~, ..)) => graph_id
+    },
     active_turn_id: view.active_turn_id().map(t => t.as_string()),
     external_handle: view.external_handle().map(h => h.as_string()),
     total_usage: usage_to_dto(view.total_usage()),
@@ -515,6 +525,83 @@ priv struct ProbedBuiltInProvider {
 }
 
 ///|
+fn ProbedBuiltInProvider::model_options(
+  self : ProbedBuiltInProvider,
+) -> Array[@app.AgentModelOptionDto] {
+  let out = []
+  guard self.availability is Available(supports_effort~, ..) else { return out }
+  for entry in @runs.default_model_catalog().entries() {
+    if entry.provider().as_string() != self.id {
+      continue
+    }
+    // The workflow catalog uses dotted versions. The Claude CLI uses hyphens.
+    let id = match entry.id().as_string() {
+      "claude-opus-4.6" => "claude-opus-4-6"
+      "claude-sonnet-4.6" => "claude-sonnet-4-6"
+      "gpt-5.4" => "gpt-5.4"
+      "gpt-5.3-codex" => "gpt-5.3-codex"
+      _ => continue
+    }
+    out.push({
+      id,
+      efforts: if supports_effort {
+        [Low, Medium, High]
+      } else {
+        []
+      },
+    })
+  }
+  out
+}
+
+///|
+fn efforts_for_model(
+  options : Array[@app.AgentModelOptionDto],
+  model : String?,
+) -> Array[@app.AgentEffortDto] {
+  for option in options {
+    if Some(option.id) == model {
+      return option.efforts
+    }
+  }
+  []
+}
+
+///|
+fn ProbedBuiltInProvider::turn_options(
+  self : ProbedBuiltInProvider,
+  model : String?,
+  effort : @app.AgentEffortDto?,
+) -> (@agents_core.ModelName?, @agents_core.Effort?) raise Refusal {
+  let selected = if model is None { self.default_model } else { model }
+  let name = match selected {
+    None => None
+    Some(raw) =>
+      Some(
+        @agents_core.ModelName(raw) catch {
+          err => raise Refusal("Invalid model name: \{@debug.to_string(err)}")
+        },
+      )
+  }
+  guard effort is Some(level) else { return (name, None) }
+  guard efforts_for_model(self.model_options(), selected).contains(level) else {
+    raise Refusal(
+      "Unsupported effort for this provider and model. Select Auto or choose a supported model.",
+    )
+  }
+  (
+    name,
+    Some(
+      match level {
+        Low => Low
+        Medium => Medium
+        High => High
+      },
+    ),
+  )
+}
+
+///|
 fn ProbedBuiltInProvider::to_status_dto(
   self : ProbedBuiltInProvider,
 ) -> @app.AgentProviderStatus {
@@ -525,7 +612,10 @@ fn ProbedBuiltInProvider::to_status_dto(
     Disabled => Disabled
     Unusable(reason~) => Unusable(reason~)
   }
+  let models = self.model_options()
   {
+    models,
+    default_efforts: efforts_for_model(models, self.default_model),
     id: self.id,
     display_name: self.display_name,
     availability,
@@ -1524,7 +1614,12 @@ async fn App::list_agent_sessions(
     }
   let stream_ids : Array[String] = []
   let seen : Map[String, Bool] = Map([])
-  for item in all {
+  // Global log order captures activity across different session streams.
+  let scope = request.workspace_id.bind(raw => {
+    self.resolve_agent_workspace_ref(raw)
+  })
+  for i = all.length() - 1; i >= 0; i = i - 1 {
+    let item = all[i]
     let raw = item.stream_id().as_string()
     if raw.has_prefix("agent-session/") && !seen.contains(raw) {
       seen[raw] = true
@@ -1545,7 +1640,11 @@ async fn App::list_agent_sessions(
     }
     let dto = summary_view_to_dto(loaded.summary)
     match request.workspace_id {
-      Some(filter) if dto.workspace_id != filter => ()
+      Some(filter) if dto.workspace_id != filter &&
+        (
+          scope is None ||
+          self.resolve_agent_workspace_ref(dto.workspace_id) != scope
+        ) => ()
       _ => out.push(dto)
     }
   }
@@ -1859,6 +1958,12 @@ async fn App::start_agent_session(
     None => None
   }
   let store = self.agents.ensure_store()
+  // A committed request remains replayable after provider configuration changes.
+  // Repeat the lookup under the commit lock below for simultaneous starts.
+  if client_request_id is Some(cid) &&
+    self.agents.find_session_by_start_request_id(store, cid) is Some(existing) {
+    return existing
+  }
   let config = load_agents_config_from_disk(Some(ws_folder), self.host_env)
   check_trusted_agents_config_errors(config)
   let (advisory_paths, containment_diags) = resolve_advisory_context_paths(
@@ -1926,25 +2031,7 @@ async fn App::start_agent_session(
   let turn_id = @agents_core.TurnId("turn-1") catch {
     _ => abort("turn-1 is valid")
   }
-  let model : @agents_core.ModelName? = match request.model {
-    Some(m) =>
-      Some(
-        @agents_core.ModelName(m) catch {
-          err => raise Refusal("Invalid model name: \{@debug.to_string(err)}")
-        },
-      )
-    None =>
-      match chosen.default_model {
-        Some(m) =>
-          Some(
-            @agents_core.ModelName(m) catch {
-              err =>
-                raise Refusal("Invalid default model: \{@debug.to_string(err)}")
-            },
-          )
-        None => None
-      }
-  }
+  let (model, effort) = chosen.turn_options(request.model, request.effort)
   let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
     err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
   }
@@ -2043,6 +2130,7 @@ async fn App::start_agent_session(
     mutation_policy~,
     working_dir~,
     model~,
+    effort~,
   )
   let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
   let effective_mcp_mode = config.trusted.effective_mcp_mode(chosen.id)
@@ -2165,16 +2253,7 @@ async fn App::send_agent_turn(
   let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
     err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
   }
-  let model : @agents_core.ModelName? = match chosen.default_model {
-    Some(m) =>
-      Some(
-        @agents_core.ModelName(m) catch {
-          err =>
-            raise Refusal("Invalid default model: \{@debug.to_string(err)}")
-        },
-      )
-    None => None
-  }
+  let (model, effort) = chosen.turn_options(request.model, request.effort)
   let action_id_str = loaded.state.action_id().as_string()
   let action = match @core.AuthoringAction::parse(action_id_str) {
     Some(a) => a
@@ -2218,6 +2297,7 @@ async fn App::send_agent_turn(
     mutation_policy=loaded.state.mutation_policy(),
     working_dir~,
     model~,
+    effort~,
     external_handle=loaded.state.external_handle(),
     worktree_binding=loaded.state.worktree_binding(),
   )

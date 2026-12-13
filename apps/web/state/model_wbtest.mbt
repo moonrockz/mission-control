@@ -749,7 +749,7 @@ fn TestApp::record_call(
         failure: msg => send(CommentWriteFailed(ws, ConvertWrite, msg)),
       })
     }
-    ListAgentProviders(req) =>
+    ListAgentProviders(gen, req) =>
       self.calls.push({
         route: @app.wire_name("list_agent_providers"),
         request: req.to_json().stringify(),
@@ -757,14 +757,19 @@ fn TestApp::record_call(
           decode_or_fail(
             raw,
             (v : Array[@app.AgentProviderStatus]) => {
-              send(AgentProvidersLoaded(ReadOnlyArray::from_array(v)))
+              send(
+                AgentCatalogReply(
+                  gen,
+                  AgentProvidersLoaded(ReadOnlyArray::from_array(v)),
+                ),
+              )
             },
-            msg => send(AgentProvidersFailed(msg)),
+            msg => send(AgentCatalogReply(gen, AgentProvidersFailed(msg))),
           )
         },
-        failure: msg => send(AgentProvidersFailed(msg)),
+        failure: msg => send(AgentCatalogReply(gen, AgentProvidersFailed(msg))),
       })
-    ListAgentActions(req) =>
+    ListAgentActions(gen, req) =>
       self.calls.push({
         route: @app.wire_name("list_agent_actions"),
         request: req.to_json().stringify(),
@@ -772,14 +777,19 @@ fn TestApp::record_call(
           decode_or_fail(
             raw,
             (v : Array[@app.AgentActionDescriptorDto]) => {
-              send(AgentActionsLoaded(ReadOnlyArray::from_array(v)))
+              send(
+                AgentCatalogReply(
+                  gen,
+                  AgentActionsLoaded(ReadOnlyArray::from_array(v)),
+                ),
+              )
             },
-            msg => send(AgentActionsFailed(msg)),
+            msg => send(AgentCatalogReply(gen, AgentActionsFailed(msg))),
           )
         },
-        failure: msg => send(AgentActionsFailed(msg)),
+        failure: msg => send(AgentCatalogReply(gen, AgentActionsFailed(msg))),
       })
-    ListAgentSessions(req) =>
+    ListAgentSessions(gen, req) =>
       self.calls.push({
         route: @app.wire_name("list_agent_sessions"),
         request: req.to_json().stringify(),
@@ -787,12 +797,17 @@ fn TestApp::record_call(
           decode_or_fail(
             raw,
             (v : Array[@app.AgentSessionSummaryDto]) => {
-              send(AgentSessionsLoaded(ReadOnlyArray::from_array(v)))
+              send(
+                AgentCatalogReply(
+                  gen,
+                  AgentSessionsLoaded(ReadOnlyArray::from_array(v)),
+                ),
+              )
             },
-            msg => send(AgentSessionsFailed(msg)),
+            msg => send(AgentCatalogReply(gen, AgentSessionsFailed(msg))),
           )
         },
-        failure: msg => send(AgentSessionsFailed(msg)),
+        failure: msg => send(AgentCatalogReply(gen, AgentSessionsFailed(msg))),
       })
     ReadAgentSession(sid, gen, req) =>
       self.calls.push({

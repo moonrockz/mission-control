@@ -96,8 +96,10 @@ pub fn screen(
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
   home_view~ : @html.Html = @html.nothing,
+  agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html = @html.nothing,
   settings_view~ : (SettingsTab) -> @html.Html,
+  sessions~ : ((Msg) -> @cmd.Cmd) -> @html.Html = _ => @html.nothing,
   agents_drawer~ : @html.Html = @html.nothing,
   diagram_overlay~ : @html.Html,
 ) -> @html.Html {
@@ -147,12 +149,26 @@ pub fn screen(
                 match model.primary_sidebar {
                   Shown =>
                     @html.fragment([
-                      project_sidebar(scope, model, emit, mac~, mobile=false),
+                      project_sidebar(
+                        scope,
+                        model,
+                        emit,
+                        mac~,
+                        sessions~,
+                        mobile=false,
+                      ),
                       sidebar_splitter_view(model.sidebar_width, emit),
                     ])
                   Hidden => @html.nothing
                 },
-                project_sidebar(scope, model, emit, mac~, mobile=true),
+                project_sidebar(
+                  scope,
+                  model,
+                  emit,
+                  mac~,
+                  sessions~,
+                  mobile=true,
+                ),
                 main_area(
                   scope,
                   model,
@@ -162,6 +178,7 @@ pub fn screen(
                   perspective_view~,
                   home_view~,
                   products_view~,
+                  agents_view~,
                 ),
               ],
             ),
@@ -226,6 +243,7 @@ fn project_sidebar(
   emit : @cmd.Emit[Msg],
   mac~ : Bool,
   mobile~ : Bool,
+  sessions~ : ((Msg) -> @cmd.Cmd) -> @html.Html,
 ) -> @html.Html {
   let close_sheet = if mobile {
     Some(@rui.sidebar_close_mobile(scope))
@@ -241,7 +259,7 @@ fn project_sidebar(
     } else {
       "Primary sidebar"
     },
-    sidebar_parts(model, emit, mac~, close_sheet~),
+    sidebar_parts(model, emit, mac~, close_sheet~, sessions~),
   )
 }
 
@@ -252,6 +270,7 @@ fn sidebar_parts(
   emit : @cmd.Emit[Msg],
   mac~ : Bool,
   close_sheet~ : @cmd.Cmd?,
+  sessions~ : ((Msg) -> @cmd.Cmd) -> @html.Html = _ => @html.nothing,
 ) -> Array[@html.Html] {
   // The sheet closes before the message, because a dialog opens over the page.
   let leave = (msg : Msg) => {
@@ -301,6 +320,7 @@ fn sidebar_parts(
         leave~,
         act~,
         sheet=close_sheet is Some(_),
+        sessions~,
       ),
     ),
     @rui.sidebar_footer(
@@ -1045,6 +1065,7 @@ fn main_area(
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
   home_view~ : @html.Html,
+  agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html,
 ) -> @html.Html {
   // The top bar and the workbench use the same view of the open perspective.
@@ -1087,6 +1108,7 @@ fn main_area(
       perspective_view=view,
       home_view~,
       products_view~,
+      agents_view~,
     ),
   ])
 }
@@ -1126,6 +1148,7 @@ fn main_content(
     @html.nothing,
   ),
   home_view~ : @html.Html = @html.nothing,
+  agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html = @html.nothing,
 ) -> @html.Html {
   // A strip item with a view of its own shows it, also with an open project.
@@ -1135,6 +1158,7 @@ fn main_content(
     !(model.main_surface is ConfigEditorSurface(_)) {
     match model.strip {
       Home => return home_view
+      Agents => return agents_view
       Products => if model.open_project() is Some(_) { return products_view }
       _ => return strip_placeholder(model.strip)
     }

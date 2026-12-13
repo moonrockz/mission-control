@@ -117,6 +117,47 @@ test "law: validated identifiers round-trip losslessly" {
 }
 
 ///|
+test "law: model and effort survive both RPC turn codecs" {
+  @expect.for_all(count=50, max_size=20, seed=2026121201, (slug : ValidSlug) => {
+    let levels : Array[@app_contracts.AgentEffortDto?] = [
+      None,
+      Some(Low),
+      Some(Medium),
+      Some(High),
+    ]
+    for effort in levels {
+      let model = Some(slug.value)
+      let start : @app_contracts.StartAgentSessionRequest = {
+        provider_id: None,
+        workspace_id: "ws",
+        action: None,
+        target: None,
+        mutation_policy: None,
+        prompt: "Check",
+        model,
+        effort,
+        client_request_id: None,
+      }
+      let follow : @app_contracts.SendAgentTurnRequest = {
+        session_id: "sid",
+        prompt: "Continue",
+        model,
+        effort,
+        client_request_id: None,
+      }
+      let a : @app_contracts.StartAgentSessionRequest = @json.from_json(
+        start.to_json(),
+      )
+      let b : @app_contracts.SendAgentTurnRequest = @json.from_json(
+        follow.to_json(),
+      )
+      @expect.expect(a).to_equal(start)
+      @expect.expect(b).to_equal(follow)
+    }
+  })
+}
+
+///|
 test "law: CapabilitySet ceiling intersection never exceeds trusted ceiling" {
   let all_policies : Array[@agents_core.MutationPolicy] = [
     ReadOnly,

@@ -16,6 +16,7 @@ priv enum ListColumn {
   ProductsList(@app.Project)
   /// The name of a strip item whose view is not ready.
   NotReady(StripItem)
+  Sessions
 }
 
 ///|
@@ -35,7 +36,13 @@ fn ListColumn::of_model(model : Model) -> ListColumn {
         Some(project) => ProductsList(project)
         None => Projects
       }
-    Agents | Process => NotReady(model.strip)
+    Agents =>
+      if model.active_workspace_ref() is Some(_) {
+        Sessions
+      } else {
+        Projects
+      }
+    Process => NotReady(model.strip)
   }
 }
 
@@ -47,6 +54,7 @@ fn ListColumn::sheet_label(self : ListColumn) -> String {
     Projects => "Projects"
     Runs(_) => "Runs"
     ProductsList(_) => "Products"
+    Sessions => "Sessions"
     NotReady(item) => item.label()
   }
 }
@@ -59,6 +67,7 @@ fn ListColumn::sheet_trigger_label(self : ListColumn) -> String {
     Projects => "Show the project list"
     Runs(_) => "Show the run list"
     ProductsList(_) => "Show the products list"
+    Sessions => "Show sessions"
     NotReady(item) => "Show the list of \{item.label()}"
   }
 }
@@ -71,6 +80,7 @@ fn ListColumn::sheet_close_label(self : ListColumn) -> String {
     Projects => "Close the project list"
     Runs(_) => "Close the run list"
     ProductsList(_) => "Close the products list"
+    Sessions => "Close sessions"
     NotReady(item) => "Close the list of \{item.label()}"
   }
 }
@@ -84,8 +94,15 @@ fn list_column_content(
   leave~ : (Msg) -> @cmd.Cmd,
   act~ : (Action) -> @cmd.Cmd,
   sheet~ : Bool,
+  sessions~ : ((Msg) -> @cmd.Cmd) -> @html.Html = _ => @html.nothing,
 ) -> @html.Html {
   match ListColumn::of_model(model) {
+    Sessions =>
+      if sheet == (model.window is Small) {
+        sessions(leave)
+      } else {
+        @html.nothing
+      }
     HomeViews => home_list_column()
     Projects => projects_list_column(model, emit, act~, sheet~)
     Runs(project) => runs_list_column(model, project, emit, leave~)

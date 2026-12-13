@@ -97,7 +97,7 @@ pub fn HostPlatform::current() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProviderAvailability {
-  Available(version~ : String, executable~ : AbsoluteExecutable, supported_mutations~ : ReadOnlyArray[@core.MutationPolicy], supports_isolated_mcp~ : Bool, supports_ambient_mcp_isolation~ : Bool)
+  Available(version~ : String, executable~ : AbsoluteExecutable, supported_mutations~ : ReadOnlyArray[@core.MutationPolicy], supports_effort~ : Bool, supports_isolated_mcp~ : Bool, supports_ambient_mcp_isolation~ : Bool)
   NotFound
   Disabled
   Unusable(reason~ : String)

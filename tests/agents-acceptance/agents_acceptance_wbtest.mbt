@@ -388,3 +388,48 @@ test "acceptance: AI agent runtime core and CLI dialects" {
   ])
   @moonspec.run_or_fail_sync(() => AgentsWorld(), options)
 }
+
+///|
+test "scenario explicit effort and model precede resume and leave prompt boundaries intact" {
+  let ctx = @agents_core.ContextPacket(
+    action_id=@agents_core.ActionId::general(),
+    target=@agents_core.Workspace(workspace_id="ws"),
+    prompt=@agents_core.PromptText("-prompt"),
+  )
+  let levels : Array[@agents_core.Effort?] = [
+    None,
+    Some(Low),
+    Some(Medium),
+    Some(High),
+  ]
+  for effort in levels {
+    let request = @agents_core.TurnRequest(
+      turn_id=@agents_core.TurnId("turn-2"),
+      context=ctx,
+      mutation_policy=ReadOnly,
+      working_dir=@agents_core.WorkingDir("/repo"),
+      external_handle=Some(@agents_core.ExternalSessionHandle("resume-id")),
+      model=Some(@agents_core.ModelName("example")),
+      effort~,
+    )
+    let claude = @claude.build_args(request).iter().join(" ")
+    let codex = @codex.build_args(request).iter().join(" ")
+    assert_true(claude.contains("--model example"))
+    assert_true(claude.has_suffix("-- -prompt"))
+    assert_true(codex.contains("-m example resume resume-id"))
+    match effort {
+      Some(level) => {
+        assert_true(claude.contains("--effort \{level.as_string()} --model"))
+        assert_true(
+          codex.contains(
+            "-c model_reasoning_effort=\"\{level.as_string()}\" -m",
+          ),
+        )
+      }
+      None => {
+        assert_false(claude.contains("--effort"))
+        assert_false(codex.contains("model_reasoning_effort"))
+      }
+    }
+  }
+}

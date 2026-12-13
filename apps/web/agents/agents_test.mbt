@@ -178,6 +178,8 @@ test "composer disables WorkspaceWrite and IsolatedWorktree when provider effect
     },
     effective_allowed_mutations: [ReadOnly],
     is_default: true,
+    models: [],
+    default_efforts: [],
     is_preferred: true,
   }
   let (m1, _) = @state.step(m0, ActionChosen(EnlistAgent))
@@ -219,6 +221,7 @@ test "transcript renders non-fatal StaleConflict notice with rebase button" {
       action_id: "author-document",
       workspace_id: ws_id.to_string(),
       turn_count: 1,
+      target_label: None,
       active_turn_id: None,
       external_handle: None,
       total_usage: @app.AgentUsageDto::zero(),
@@ -260,6 +263,8 @@ test "composer renders grouped RulePackTarget picker with canonical new-file pre
     },
     effective_allowed_mutations: [ReadOnly, WorkspaceWrite],
     is_default: true,
+    models: [],
+    default_efforts: [],
     is_preferred: true,
   }
   let (m1, _) = @state.step(m0, AgentProvidersLoaded([ready_provider]))
@@ -272,7 +277,10 @@ test "composer renders grouped RulePackTarget picker with canonical new-file pre
       ),
     ),
   )
-  let html = @agents.drawer(m2, dummy_emit()).render_to_string()
+  let collapsed = @agents.drawer(m2, dummy_emit()).render_to_string()
+  assert_true(collapsed.contains("id=\"agent-edit-target\""))
+  let (editing, _) = @state.step(m2, AgentEditTarget(true))
+  let html = @agents.drawer(editing, dummy_emit()).render_to_string()
   assert_true(html.contains("id=\"mc-agent-rule-target-select\""))
   assert_true(html.contains("Create new rule file"))
   assert_true(html.contains("rules/custom-rules.yaml"))
@@ -309,6 +317,7 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
       action_id: "general",
       workspace_id: ws_id.to_string(),
       turn_count: 5,
+      target_label: None,
       active_turn_id: None,
       external_handle: None,
       total_usage: @app.AgentUsageDto::zero(),
@@ -471,5 +480,22 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
   let running_html = @agents.drawer(m_running, dummy_emit()).render_to_string()
   assert_true(
     retry_button_tag(running_html, "t-dup").contains("aria-disabled=\"true\""),
+  )
+
+  // A closed session remains readable but cannot be restored or resumed.
+  let (closed, _) = @state.step(
+    m2,
+    AgentSessionRead("sess-err", gen, {
+      ..detail,
+      summary: { ..detail.summary, status: Closed, },
+    }),
+  )
+  let closed_html = @agents.drawer(closed, dummy_emit()).render_to_string()
+  assert_true(closed_html.contains("data-turn-answer=\"t-done\""))
+  assert_false(closed_html.contains("Restore session"))
+  assert_false(closed_html.contains("Follow-up prompt"))
+  assert_false(closed_html.contains("data-agent-retry-turn"))
+  assert_true(
+    @state.step(closed, AgentArchiveChanged("sess-err", false)).1.is_empty(),
   )
 }

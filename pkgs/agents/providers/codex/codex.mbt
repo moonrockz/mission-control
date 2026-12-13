@@ -147,6 +147,8 @@ pub async fn probe_codex(
   Available(
     version~,
     executable=exe,
+    supports_effort=help_text.contains("--config") &&
+      help_text.contains("model_reasoning_effort"),
     supported_mutations=ReadOnlyArray::from_array(supported),
     supports_isolated_mcp=false,
     supports_ambient_mcp_isolation~,
@@ -369,6 +371,7 @@ pub async fn CodexCliProvider::run_turn_with_cancel(
       mutation_policy=request.mutation_policy(),
       working_dir=request.working_dir(),
       model=request.model(),
+      effort=request.effort(),
       external_handle=request.external_handle(),
       worktree_binding=request.worktree_binding(),
       mcp_config_path=request.mcp_config_path(),
