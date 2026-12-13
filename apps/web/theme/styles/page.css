@@ -677,6 +677,8 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-problems-row .mc-problems-sev { align-self:center; }
 .mc-problems-message { min-width:0; overflow-wrap:anywhere; color:var(--rui-foreground); }
 .mc-problems-source, .mc-problems-line { font-family:var(--mc-mono); font-size:0.6875rem; color:var(--rui-muted-foreground); white-space:nowrap; }
+.mc-problems-source-btn { appearance:none; border:1px solid transparent; border-radius:999px; background:transparent; padding:0.05rem 0.4rem; margin:-0.05rem -0.4rem; font:inherit; font-family:var(--mc-mono); font-size:0.6875rem; color:var(--rui-muted-foreground); cursor:pointer; transition:background 120ms ease, border-color 120ms ease, color 120ms ease; }
+.mc-problems-source-btn:hover { background:var(--mc-brand-surface); border-color:var(--mc-brand-border); color:var(--rui-foreground); }
 .mc-problems-line { font-variant-numeric:tabular-nums; }
 .mc-page .mc-problems-group:focus-visible, .mc-page .mc-problems-row:focus-visible { outline-offset:-2px; }
 @media (max-width:48rem) {
@@ -1057,6 +1059,9 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-rules-tab:hover { color:var(--rui-foreground); }
 .mc-rules-tab[aria-selected="true"] { border-bottom-color:var(--mc-brand); color:var(--rui-foreground); font-weight:650; }
 .mc-rules-tabpanel { display:flex; flex-direction:column; gap:0.875rem; padding-top:0.25rem; max-width:52rem; }
+.mc-rules-def-meta { display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap; }
+.mc-rules-def-path { font-family:var(--mc-mono); font-size:0.75rem; font-weight:600; color:var(--rui-foreground); overflow-wrap:anywhere; }
+.mc-rules-def-loading { padding:0.25rem 0; }
 .mc-rules-desc { margin:0; font-size:0.875rem; line-height:1.6; color:var(--rui-foreground); }
 .mc-rules-note-box { padding:0.65rem 0.85rem; border-radius:0.5rem; border:1px solid var(--mc-wait); background:var(--mc-wait-surface); color:var(--mc-wait-fg); font-size:0.8125rem; line-height:1.5; }
 .mc-rules-dl { margin:0; display:grid; grid-template-columns:minmax(7.5rem,auto) minmax(0,1fr); column-gap:1.25rem; row-gap:0.55rem; align-items:baseline; }

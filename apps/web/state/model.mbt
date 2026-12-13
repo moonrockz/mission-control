@@ -2215,6 +2215,8 @@ pub(all) enum Msg {
   ProblemsFocusMoved(ProblemsTreeItem)
   /// Selects a problem and opens its document or its view.
   ProblemActivated(ProblemKey)
+  /// Clicked a rule source pill on a `Problems` row to jump straight to `Knowledge -> Rules`.
+  ProblemRuleOpened(RuleName, @app.WireFindingSubject)
   /// The server returned an Activity Monitor snapshot of running instances and clients.
   ActivityLoaded(@app.ActivityMonitorSnapshot)
   /// Loading the Activity Monitor snapshot failed.
@@ -2328,6 +2330,27 @@ pub(all) enum Msg {
   RulePlanFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
   /// The UI could not decode the reply to `read_rule_plan`.
   RulePlanDecodeFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
+  /// The server returned a `read_rule_definition` reply for `(workspace, target, generation)`.
+  RuleDefinitionRead(
+    @app.WorkspaceId,
+    @app.WireRuleDefinitionTarget,
+    Int32,
+    @app.WireRuleDefinitionReply,
+  )
+  /// The server refused `read_rule_definition` for `(workspace, target, generation)`.
+  RuleDefinitionFailed(
+    @app.WorkspaceId,
+    @app.WireRuleDefinitionTarget,
+    Int32,
+    String,
+  )
+  /// The UI could not decode the reply to `read_rule_definition`.
+  RuleDefinitionDecodeFailed(
+    @app.WorkspaceId,
+    @app.WireRuleDefinitionTarget,
+    Int32,
+    String,
+  )
   /// Selected a policy (or `All rules`) in the `Rules` view list or picker.
   RulesPolicyChosen(PolicyChoice)
   /// Selected a scope in the `Rules` view header scope picker.
@@ -2340,8 +2363,10 @@ pub(all) enum Msg {
   RulesRuleSelected(SelectedRule)
   /// Selected a gate row in the `Rules` view gate list.
   RulesGateSelected(GateName)
-  /// Selected a detail tab (`Rule`, `Layers`, `Findings`) in the `Rules` view.
+  /// Selected a detail tab (`Rule`, `Definition`, `Layers`, `Findings`) in the `Rules` view.
   RulesTabChosen(RuleTab)
+  /// Selected a gate detail tab (`Gate`, `Definition`) in the `Rules` view.
+  RulesGateTabChosen(GateTab)
   /// Moved selection and focus in the `Rules` view policy listbox via keyboard.
   RulesPolicyKeyMoved(PolicyChoice)
   /// Moved selection and focus in the `Rules` view rule listbox via keyboard.
@@ -2352,6 +2377,8 @@ pub(all) enum Msg {
   RulesDetailFocused
   /// Moved selection and focus in the `Rules` view detail tablist via keyboard.
   RulesTabKeyMoved(RuleTab)
+  /// Moved selection and focus in the `Rules` view gate detail tablist via keyboard.
+  RulesGateTabKeyMoved(GateTab)
   /// Tracked which listbox in the `Rules` view currently holds keyboard focus.
   RulesListFocused(RulesListFocus)
   /// Closes the Agent Sessions drawer and restores focus to the invoking control.
@@ -2487,6 +2514,7 @@ pub(all) enum ServerCall {
   ReadResourceView(@app.ReadResourceView)
   ReadScorecard(@app.ReadScorecardRequest)
   ReadRulePlan(@app.WorkspaceRef, @app.WireRuleScope, Int32)
+  ReadRuleDefinition(@app.WorkspaceRef, @app.WireRuleDefinitionTarget, Int32)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
@@ -2523,6 +2551,7 @@ pub(all) enum FocusTarget {
   RulesListHeading
   RulesDetailHeading
   RulesDetailTab(RuleTab)
+  RulesGateTab(GateTab)
   AgentDrawerHeading
   AgentComposerPrompt
   AgentDrawerToggle
@@ -2554,6 +2583,7 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     RulesListHeading => rules_list_heading_id
     RulesDetailHeading => rules_detail_heading_id
     RulesDetailTab(tab) => rules_detail_tab_id(tab)
+    RulesGateTab(tab) => rules_gate_tab_id(tab)
     AgentDrawerHeading => agent_drawer_heading_id
     AgentComposerPrompt => agent_composer_prompt_id
     AgentDrawerToggle => agent_drawer_toggle_id
@@ -5846,6 +5876,39 @@ fn step_alone(
       } else {
         (model, [])
       }
+    RuleDefinitionRead(workspace, target, generation, reply) =>
+      if model.connection is Connected {
+        model.apply_rule_definition_reply(
+          workspace,
+          target,
+          generation,
+          RuleDefinitionReady(reply),
+        )
+      } else {
+        (model, [])
+      }
+    RuleDefinitionFailed(workspace, target, generation, message) =>
+      if model.connection is Connected {
+        model.apply_rule_definition_reply(
+          workspace,
+          target,
+          generation,
+          RuleDefinitionRefused(message),
+        )
+      } else {
+        (model, [])
+      }
+    RuleDefinitionDecodeFailed(workspace, target, generation, _message) =>
+      if model.connection is Connected {
+        model.apply_rule_definition_reply(
+          workspace,
+          target,
+          generation,
+          RuleDefinitionUndecodable,
+        )
+      } else {
+        (model, [])
+      }
     RulesPolicyChosen(choice) =>
       model.choose_rule_policy(choice, move_focus=false)
     RulesPolicyKeyMoved(choice) =>
@@ -5853,8 +5916,15 @@ fn step_alone(
     RulesScopeChosen(scope) => model.choose_rule_scope(scope)
     RulesRefreshRequested =>
       match model.active_workspace_ref() {
-        Some(ws_ref) if model.connection is Connected =>
-          model.start_rule_plan_read(ws_ref, model.rule_plans.scope)
+        Some(ws_ref) if model.connection is Connected => {
+          let cleared : Model = {
+            ..model,
+            rule_plans: model.rule_plans.clear_definitions_for_workspace(
+              ws_ref.workspace,
+            ),
+          }
+          cleared.start_rule_plan_read(ws_ref, cleared.rule_plans.scope)
+        }
         _ => (model, [])
       }
     RulesFilterChosen(filter) => model.choose_rule_filter(filter)
@@ -5915,6 +5985,13 @@ fn step_alone(
       (
         { ..model, rule_plans: { ..model.rule_plans, tab, }, },
         [Focus(RulesDetailTab(tab))],
+      )
+    RulesGateTabChosen(gate_tab) =>
+      ({ ..model, rule_plans: { ..model.rule_plans, gate_tab, }, }, [])
+    RulesGateTabKeyMoved(gate_tab) =>
+      (
+        { ..model, rule_plans: { ..model.rule_plans, gate_tab, }, },
+        [Focus(RulesGateTab(gate_tab))],
       )
     RulesListFocused(focused_list) =>
       ({ ..model, rule_plans: { ..model.rule_plans, focused_list, }, }, [])
@@ -7179,6 +7256,16 @@ fn step_alone(
           config_editor_version: model.config_editor_version + 1,
         }
       }
+      let updated : Model = match req_ws {
+        Some(ws_ref) =>
+          {
+            ..updated,
+            rule_plans: updated.rule_plans.invalidate_workspace(
+              ws_ref.workspace,
+            ),
+          }
+        None => updated
+      }
       let (next, src_effects) = updated.ensure_active_sources(force=true)
       (next, src_effects)
     }
@@ -7524,6 +7611,8 @@ fn step_alone(
     ProblemsAllCollapsed => (model.collapse_all_problem_groups(), [])
     ProblemsFocusMoved(item) => model.move_problems_focus(item)
     ProblemActivated(key) => model.activate_problem(key)
+    ProblemRuleOpened(rule_name, subject) =>
+      model.open_problem_rule(rule_name, subject)
     ActivityLoaded(snapshot) =>
       (
         { ..model, diagnostics: model.diagnostics.apply_activity(snapshot), },
@@ -7902,6 +7991,10 @@ fn step_alone(
         final_model = opened
         effects.append(open_effects)
       } else if mutation.action == "reset" && mutation.workspace is Some(ws_id) {
+        final_model = {
+          ..final_model,
+          rule_plans: final_model.rule_plans.invalidate_workspace(ws_id),
+        }
         if final_model.active_workspace_id() == Some(ws_id) {
           let (refreshed, refresh_effects) = final_model.ensure_sources(
             mutation.project,

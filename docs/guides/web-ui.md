@@ -749,7 +749,7 @@ In the **Knowledge** perspective, select **Rules** after **Data Dictionary** and
 `Navigation: Open Rules`) to inspect the exact rule plan that the server uses
 for validation and scoring in a live workspace.
 
-![Mission Control Knowledge Rules three-pane inspector showing the Policies list, a project rule pack with filter chips and digest, and the selected rule detail](/assets/screenshots/knowledge-rules.png)
+![Mission Control Knowledge Rules three-pane inspector showing the Policies list, a project rule pack with filter chips including With definition and digest, and the Definition tab rendering the selected YAML rule in the syntax-highlighted code viewer](/assets/screenshots/knowledge-rules.png)
 
 ### Three panes
 
@@ -765,10 +765,18 @@ for validation and scoring in a live workspace.
   chips, and the rules in merge order.
 - **Rule detail (second canvas column):** Shows the selected rule's name, pills
   (effective severity, weight or `no weight` / `no points`, inactive state,
-  `overridable`, `replacement refused`), and three tabs:
+  `overridable`, `replacement refused`), and up to four tabs:
   - **Rule:** Description, inactive or refused-replacement note based on final
     rule states, canonical YAML flow selector and check text, defining policy
     and layer, counted facts, severity with default, and weight with default.
+  - **Definition** *(shown for rules backed by a workspace YAML rule pack or
+    standalone `.rego` policy)*: Fetches the exact YAML rule entry or Rego rule
+    block on demand via `read_rule_definition`, showing its workspace file
+    path, 1-based line span, file digest, and syntax-highlighted source in the
+    code viewer (with word-wrap toggle and copy action). Built-in engine rules
+    omit this tab. Selecting a gate in **Gates (`mc.gates`)** shows **Gate**
+    and **Definition** tabs so you can inspect each built-in gate's Rego rule
+    directly.
   - **Layers:** The defining policy's defaults followed by each layer step in
     the current scope, naming every requested change, its source (`<key> of
     <file>`, `definition in <path>`, `default of <policy>`, or `option`), and
@@ -786,8 +794,9 @@ for validation and scoring in a live workspace.
   shows active rules with effective weight above zero; **Changed** shows rules
   with a change from a `Setting` or a `Replaces`/`ReplacedBy` request (applied,
   refused, or not applied — pack `overridable: true` and built-in default marks
-  alone do not count); **Not active** shows rules that are turned off or
-  replaced.
+  alone do not count); **With definition** shows rules that have a viewable
+  declarative YAML or Rego definition; **Not active** shows rules that are
+  turned off or replaced.
 - **Refused vs. not applied:** A **refused** change means the layer lacked
   permission (for example, lowering a severity or replacing a rule that the
   policy root did not mark as overridable, giving weight to an unweighted rule
@@ -908,6 +917,10 @@ through the list.
 | The rule plan, or a rule policy file | The **Rules** view with the matching policy (and rule, when reported) selected |
 | The effective workflow, or a workflow pack | The **State Machine** view in **Plan** |
 | A different subject, such as a Markdown file in no bundle or a scan limit | Nothing. The row is only text |
+
+On any rule-finding row in a live workspace, you can also click the rule name
+pill directly to jump straight to that rule in **Knowledge → Rules** without
+opening the document.
 
 `F8` and `Shift+F8` select the next and the previous problem and open its place.
 They also open the panel when it is closed. After the last problem, `F8` goes to

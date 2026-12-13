@@ -196,6 +196,8 @@ pub let title_style : String
 
 pub fn tokenize_mermaid_line(String) -> Array[@tokenizer.Span]
 
+pub fn tokenize_rego_line(String) -> Array[@tokenizer.Span]
+
 pub fn tokenize_toml_line(String) -> Array[@tokenizer.Span]
 
 pub fn vertical_splitter(id~ : String, extra_class? : String, pane_side? : String, title~ : String, aria_label~ : String, min_px~ : Int32, max_px~ : Int32, now_px~ : Int32, on_keydown~ : (@common.Keyboard) -> @cmd.Cmd) -> @html.Html
@@ -295,6 +297,7 @@ pub(all) enum CodeLanguage {
   Toml
   Shell
   MoonBit
+  Rego
 }
 pub fn CodeLanguage::cm_mode(Self) -> String
 pub fn CodeLanguage::equal(Self, Self) -> Bool

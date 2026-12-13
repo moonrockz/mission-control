@@ -222,10 +222,38 @@ fn problems_row(
     [
       problem_severity_mark(problem.severity, labeled=true),
       @html.span(class="mc-problems-message", problem.message.as_str()),
-      @html.span(
-        class="mc-problems-source",
-        problem_source_label(problem.source),
-      ),
+      match problem.source {
+        Rule(rule~) if model.has_perspectives() =>
+          match @state.RuleName::of_wire(rule) {
+            Some(parsed_rule) => {
+              let label = parsed_rule.as_str()
+              let tip = "Open rule \{label} in Rules"
+              @html.button(
+                type_="button",
+                class="mc-problems-source mc-problems-source-btn",
+                attrs=@html.Attrs::build()
+                  .tabindex(-1)
+                  .aria_label(tip)
+                  .title(tip)
+                  .on_click(event => {
+                    event.stop_propagation()
+                    emit(ProblemRuleOpened(parsed_rule, problem.subject))
+                  }),
+                label,
+              )
+            }
+            None =>
+              @html.span(
+                class="mc-problems-source",
+                problem_source_label(problem.source),
+              )
+          }
+        _ =>
+          @html.span(
+            class="mc-problems-source",
+            problem_source_label(problem.source),
+          )
+      },
       match problem.line {
         Some(line) =>
           @html.span(class="mc-problems-line", problem_line_label(line))

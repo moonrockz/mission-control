@@ -171,6 +171,8 @@ pub let default_workflow_label : String
 
 pub fn default_workspace_name(FolderPath) -> @app.WorkspaceName
 
+pub fn definition_kind_for_policy_key(String) -> @app.WireRuleDefinitionKind?
+
 pub fn describe_tool_for_caller(ToolCallerSurface, @app.ToolDescribeRequest) -> Result[@app.ToolDescription, @app.ToolError]
 
 pub fn desktop_candidates(BaseFolder, @app.InstanceName, @mission-control-contracts.Channel, Map[String, String]) -> ReadOnlyArray[FolderPath]
@@ -221,9 +223,15 @@ pub fn extra_classifiers_from_plan(@packs.RulePlan, bundle? : @okf.Bundle, doc? 
 
 pub fn extract_frames(Bytes, FrameByteLimit) -> (ReadOnlyArray[Bytes], Bytes) raise WorkerFrameError
 
+pub fn extract_gate_definition(String) -> @app.WireRuleDefinitionReply
+
+pub fn extract_rego_rule_definition(path~ : String, raw_text~ : String, rule_name~ : String) -> @app.WireRuleDefinitionReply
+
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
 
 pub fn extract_superpowers_tasks(Array[String]) -> Array[@intent.TaskItem]
+
+pub fn extract_yaml_rule_definition(path~ : String, raw_text~ : String, rule_name~ : String) -> @app.WireRuleDefinitionReply
 
 pub fn final_facts_plan(FolderPath, @app.RevisionId, BranchBatch) -> Array[Inquiry[Result[FinalFact, RunsUnavailable]]]
 
@@ -854,6 +862,19 @@ pub(all) suberror OpenWorkspaceError {
 pub fn OpenWorkspaceError::equal(Self, Self) -> Bool
 pub fn OpenWorkspaceError::not_equal(Self, Self) -> Bool
 pub fn OpenWorkspaceError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PolicyKeyParseError {
+  BlankPolicyKey(String)
+  EmptyPolicyPath(String)
+  AbsolutePolicyPath(String)
+  EmptyPolicyLabel(String)
+  InvalidBundleSourceId(key~ : String, source~ : String)
+  UnrecognizedPolicyKey(String)
+}
+pub fn PolicyKeyParseError::equal(Self, Self) -> Bool
+pub fn PolicyKeyParseError::not_equal(Self, Self) -> Bool
+pub fn PolicyKeyParseError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror PortError {
@@ -2474,6 +2495,16 @@ pub fn MountTarget::not_equal(Self, Self) -> Bool
 pub fn MountTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct NonEmptyPolicySegment {
+  // private fields
+}
+pub fn NonEmptyPolicySegment::NonEmptyPolicySegment(String) -> Self raise PolicyKeyParseError
+pub fn NonEmptyPolicySegment::as_str(Self) -> String
+pub fn NonEmptyPolicySegment::equal(Self, Self) -> Bool
+pub fn NonEmptyPolicySegment::not_equal(Self, Self) -> Bool
+pub fn NonEmptyPolicySegment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Observation {
   Checkouts(ReadOnlyArray[Checkout])
   NoAnswer(@app.UnavailableReason)
@@ -2583,6 +2614,20 @@ pub(all) struct ParkedBranch {
 pub fn ParkedBranch::equal(Self, Self) -> Bool
 pub fn ParkedBranch::not_equal(Self, Self) -> Bool
 pub fn ParkedBranch::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParsedRulePolicyKey {
+  RootYamlPack(path~ : NonEmptyPolicySegment)
+  RootRegoPolicy(path~ : NonEmptyPolicySegment)
+  BundleYamlPack(source~ : @app.SourceId, path~ : NonEmptyPolicySegment)
+  BundleRegoPolicy(source~ : @app.SourceId, path~ : NonEmptyPolicySegment)
+  GatePolicyKey
+  BuiltInEnginePolicy(label~ : NonEmptyPolicySegment)
+}
+pub fn ParsedRulePolicyKey::ParsedRulePolicyKey(String) -> Self raise PolicyKeyParseError
+pub fn ParsedRulePolicyKey::equal(Self, Self) -> Bool
+pub fn ParsedRulePolicyKey::not_equal(Self, Self) -> Bool
+pub fn ParsedRulePolicyKey::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PlanFile {
