@@ -16,6 +16,7 @@ import {
   "moonrockz/okf",
   "moonrockz/okf/packs",
   "moonrockz/okf/provider",
+  "moonrockz/resource/analysis",
   "moonrockz/resource/extension",
 }
 
@@ -23,6 +24,8 @@ import {
 pub fn command_usage(@mission-control-contracts.Command) -> String
 
 pub async fn execute(ArrayView[String], Host) -> Outcome
+
+pub async fn execute_with_provider(ArrayView[String], Host, provider? : async (@request.ProviderPermit, @analysis.Collection, Bytes) -> &@analysis.Provider noraise) -> Outcome
 
 pub async fn load_extensions(Host, ArrayView[@extension.ExtensionName], format? : @request.OutputFormat) -> RunExtensions raise @moon-lander-config.ConfigError
 

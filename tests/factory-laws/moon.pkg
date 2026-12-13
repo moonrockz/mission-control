@@ -1,4 +1,6 @@
 import {
+  "moonrockz/resource/analysis",
+  "moonbitlang/core/encoding/utf8",
   "moonrockz/mission-control-factory" @factory,
   "moonrockz/eventing",
   "moonrockz/expect",

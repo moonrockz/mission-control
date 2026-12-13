@@ -1,0 +1,17 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://moonrockz.org/standards/dry#change-score> a skos:Concept ;
+    skos:definition "The points that remain after the rubric charges for new or expanded duplication. Missing required evidence leaves the score incomplete."@en ;
+    skos:prefLabel "Change score"@en .
+
+<https://moonrockz.org/standards/dry#dry-assessment> a skos:Concept ;
+    skos:definition "A comparison of source revisions that identifies repeated behavior and evaluates reuse under a named rubric. DRY means do not repeat yourself."@en ;
+    skos:prefLabel "DRY assessment"@en .
+
+<https://moonrockz.org/standards/dry#match-confidence> a skos:Concept ;
+    skos:definition "Points from 0 to 100 that express how strongly the available evidence supports a match between implementations. The rubric assigns points for each check."@en ;
+    skos:prefLabel "Match confidence"@en .
+
+<https://moonrockz.org/standards/dry#reuse-confidence> a skos:Concept ;
+    skos:definition "Points from 0 to 100 for evidence that a caller can use another implementation. Visibility, dependency direction, build targets and signatures contribute separately."@en ;
+    skos:prefLabel "Reuse confidence"@en .

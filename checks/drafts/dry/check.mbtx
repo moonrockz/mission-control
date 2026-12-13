@@ -1,0 +1,100 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+/// Only an invalid fixture result fails the trial. A finding or a missing
+/// caller index in a real report does not change the CLI exit status.
+fn expected(example : String, report : Json) -> Bool {
+  match (example, report) {
+    (
+      "copy",
+      {
+        "change_score": 90,
+        "findings": [
+          {
+            "status": "new",
+            "match_confidence": 80,
+            "reuse_confidence": 92,
+            ..
+          },
+        ],
+        ..
+      },
+    ) => true
+    ("clean", { "change_score": 100, "findings": [], .. }) => true
+    (
+      "incomplete",
+      { "change_score": Null, "missing": [_, ..], "findings": [_], .. },
+    ) => true
+    _ => false
+  }
+}
+
+///|
+async fn main {
+  if @env.args().length() > 1 {
+    ExitCode::Usage.exit()
+  }
+  for language in ["moonbit", "scala3"] {
+    for example in ["copy", "clean", "incomplete"] {
+      let name = language + "-" + example
+      let input = @process.redirect_from_file(
+        "checks/drafts/dry/fixtures/" + name + ".json",
+      )
+      let (code, data) = @process.collect_stdout(
+        "moon",
+        ["run", "-q", "apps/cli", "--", "dry", "--format", "jsonl"],
+        stdin=input,
+        stderr=@stdio.stderr,
+      )
+      let line = @json.parse(data.text()) catch { _ => Json::null() }
+      let result = match line {
+        { "v": "0.1.0", "dry.report": { "assessment": report, .. }, .. } =>
+          report
+        _ => Json::null()
+      }
+      if code != 0 || !expected(example, result) {
+        @stdio.stderr.write("unexpected trial result: \{name}\n")
+        ExitCode::Failure.exit()
+      }
+      @stdio.stdout.write("\{name} \{result.stringify()}\n")
+    }
+  }
+}
+
+///|
+test "a clean result cannot stand in for a known copy or unknown callers" {
+  let clean : Json = { "change_score": 100, "findings": [] }
+  assert_true(expected("clean", clean))
+  assert_false(expected("copy", clean))
+  assert_false(expected("incomplete", clean))
+}

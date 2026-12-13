@@ -315,10 +315,13 @@ async test "the project data dictionary has no defect" {
   let names : Array[String] = files.keys().collect()
   names.sort_by((a, b) => a.lexical_compare(b))
   @expect.expect(names).to_equal([
-    "artifact-kinds.ttl", "delivery-model.ttl", "frameworks/bmad.ttl", "frameworks/lid.ttl",
-    "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "local.ttl", "roles.ttl",
-    "software-factory.ttl",
+    "artifact-kinds.ttl", "delivery-model.ttl", "dry.ttl", "frameworks/bmad.ttl",
+    "frameworks/lid.ttl", "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "local.ttl",
+    "roles.ttl", "software-factory.ttl",
   ])
+  @expect.expect(files["dry.ttl"]).to_equal(
+    @fs.read_file_to_string("../standards/trial/dry/terms.ttl"),
+  )
   @expect.expect(project_dictionary_defects(files)).to_equal([])
 }
 
@@ -346,7 +349,7 @@ async test "each file of the project data dictionary has LF line ends and the la
 }
 
 ///|
-async test "the command shows the terms of the eight files with no problem" {
+async test "the command shows the terms of all dictionary files with no problem" {
   let machine = project_machine(project_dictionary_files())
   let shown = run_project_command(machine, ["dictionary", "show"])
   @expect.expect(shown.exit.to_int(), label=stderr_text(shown)).to_equal(0)

@@ -129,6 +129,7 @@ async fn main {
       }
     }
     match raw_args[1:] {
+      [] => dry_fixture()
       ["serve", home, instance, port] => {
         let name = @app.InstanceName::InstanceName(instance)
         serve(base_of(home).instance(name), @string.parse_int(port))
@@ -166,4 +167,52 @@ async fn main {
       }
     }
   })
+}
+
+///|
+/// A native provider fixture. A file in the checkout or an inherited
+/// environment variable makes the good reply impossible.
+async fn dry_fixture() -> Unit {
+  guard !@fs.exists("checkout.cfg") &&
+    @env.get_env_var("MC_DRY_CHECKOUT") is None else {
+    fail("checkout settings reached the provider")
+  }
+  let request = @json.parse(@stdio.stdin.read_all().text())
+  guard request is { "provider": String(provider), "scope": String(scope), .. } else {
+    fail("missing collection")
+  }
+  match provider {
+    "wait@1" => @async.sleep(15000)
+    "oversize@1" | "diagnostics@1" => {
+      if provider == "oversize@1" {
+        @stdio.stdout.write("x".repeat(530000))
+      } else {
+        @stdio.stderr.write("x".repeat(65537))
+      }
+      // Hold both pipes open. The host must stop the child as soon as
+      // either limit is exceeded, before the deadline or a natural EOF.
+      @async.sleep(15000)
+    }
+    "probe@1" => {
+      let reply : Json = {
+        "format": 1,
+        "provider": provider,
+        "scope": scope,
+        "definitions": [
+          {
+            "file": 0,
+            "name": "a",
+            "start": 3,
+            "body": 7,
+            "end": 9,
+            "complete": true,
+            "visible": false,
+            "uses": [],
+          },
+        ],
+      }
+      @stdio.stdout.write(reply.stringify())
+    }
+    _ => fail("unknown fixture")
+  }
 }
