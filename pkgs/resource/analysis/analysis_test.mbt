@@ -181,6 +181,11 @@ test "an explicit same-package denial wins over package membership" {
 
 ///|
 fn external_report(source : String, definition : Json) -> Json raise {
+  provider_report(source, [definition])
+}
+
+///|
+fn provider_report(source : String, definitions : Array[Json]) -> Json raise {
   let input : Json = {
     "format": 1,
     "files": [trial(source)],
@@ -195,11 +200,104 @@ fn external_report(source : String, definition : Json) -> Json raise {
     "format": 1,
     "scope": scope,
     "provider": "trial@1",
-    "definitions": [definition],
+    "definitions": definitions,
   }
   collection.assess(
     provider=@analysis.Adapter(_ => @utf8.encode(reply.stringify())),
   )
+}
+
+///|
+test "MoonBit qualified declarations do not count as calls or invalidate sibling evidence" {
+  let source =
+    #|pub fn Foo::value(self : Foo) -> Int { 1 }
+    #|fn read(x : Foo) -> Int { Foo::value(x) }
+  let qualified : Json = {
+    "file": 0,
+    "name": "value",
+    "start": 12,
+    "body": 37,
+    "end": 42,
+    "visible": true,
+    "complete": true,
+    "uses": [{ "file": 0, "start": 74, "end": 79 }],
+  }
+  let reader : Json = {
+    "file": 0,
+    "name": "read",
+    "start": 46,
+    "body": 67,
+    "end": 84,
+    "visible": false,
+    "complete": true,
+    "uses": [],
+  }
+  let report = provider_report(source, [qualified, reader])
+  guard report
+    is {
+      "diagnostic": Null,
+      "coverage": "complete",
+      "symbols": [
+        {
+          "provider": "trial@1",
+          "caller_count": 1,
+          "uses": [{ "start": 74, .. }],
+          ..
+        },
+        { "provider": "trial@1", "caller_count": 0, .. },
+      ],
+      ..
+    } else {
+    fail(report.stringify())
+  }
+}
+
+///|
+test "a public async MoonBit helper is visible to both scanners" {
+  let source =
+    #|pub async fn shared() -> Int { 1 }
+    #|async fn copy() -> Int { 1 }
+  let helper : Json = {
+    "file": 0,
+    "name": "shared",
+    "start": 13,
+    "body": 29,
+    "end": 34,
+    "visible": true,
+    "complete": true,
+    "uses": [],
+  }
+  let input : Json = { "format": 1, "files": [trial(source)] }
+  let lexical = @analysis.Collection::parse(@utf8.encode(input.stringify())).assess()
+  for report in [lexical, external_report(source, helper)] {
+    guard report
+      is {
+        "diagnostic": Null,
+        "symbols": [{ "visible": true, .. }, { "visible": false, .. }],
+        "findings": [
+          { "action": "consider reuse", "target": { "name": "shared", .. }, .. },
+        ],
+        ..
+      } else {
+      fail(report.stringify())
+    }
+  }
+  let sync_copy = source.replace_all(old="async fn copy", new="fn copy")
+  let mixed = external_report(sync_copy, helper)
+  guard mixed
+    is {
+      "diagnostic": Null,
+      "findings": [
+        {
+          "action": "review differences",
+          "evidence": { "equal_signature": false, .. },
+          ..
+        },
+      ],
+      ..
+    } else {
+    fail(mixed.stringify())
+  }
 }
 
 ///|

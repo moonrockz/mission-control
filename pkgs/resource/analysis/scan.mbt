@@ -25,6 +25,17 @@ fn token_at(ts : Array[Token], i : Int32) -> String {
 }
 
 ///|
+/// Locate the name and async modifier from the declaration keyword.
+/// A qualified invocation has no declaration keyword.
+fn declaration_head(ts : Array[Token], at : Int32) -> (Int32, Bool) {
+  let mut name = at + 1
+  while token_at(ts, name + 1) == ":" && token_at(ts, name + 2) == ":" {
+    name += 3
+  }
+  (name, ts[at].value == "fn" && token_at(ts, at - 1) == "async")
+}
+
+///|
 /// Read a named function. Do not guess the boundary of a signature we
 /// cannot parse. Skip anonymous MoonBit functions inside a definition.
 fn declaration(
@@ -35,10 +46,7 @@ fn declaration(
 ) -> (Definition, Int32) raise Problem {
   let scala = source.language == "scala3"
   let size = ts.length()
-  let mut name = at + 1
-  while token_at(ts, name + 1) == ":" && token_at(ts, name + 2) == ":" {
-    name += 3
-  }
+  let (name, asynchronous) = declaration_head(ts, at)
   guard name < size &&
     word(ts[name].value.to_array()[0]) &&
     ts[name].value.length() <= 256 else {
@@ -114,7 +122,8 @@ fn declaration(
     }
     public
   } else {
-    token_at(ts, at - 1) == "pub"
+    let modifier = if asynchronous { at - 2 } else { at - 1 }
+    token_at(ts, modifier) == "pub"
   }
   let range = source.range(ts[name].start, ts[cursor - 1].end)
   (
@@ -124,6 +133,7 @@ fn declaration(
       range,
       body_start: ts[body].start,
       visible,
+      asynchronous,
       complete: false,
       uses: [],
       provider: source.language + "/lexical@1",
@@ -186,7 +196,12 @@ fn implementation(
   let scala = source.language == "scala3"
   let name_end = d.range.start() + d.name.to_array().length()
   let signature = if name_end < d.body_start {
-    token_key(source.content(name_end, d.body_start), scala~).0
+    let key = token_key(source.content(name_end, d.body_start), scala~).0
+    if d.asynchronous {
+      "async:" + key
+    } else {
+      key
+    }
   } else {
     ""
   }

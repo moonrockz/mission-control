@@ -95,6 +95,7 @@ priv struct Definition {
   range : @text.TextRange
   body_start : Int32
   visible : Bool
+  asynchronous : Bool
   complete : Bool
   uses : ReadOnlyArray[Use]
   provider : String
@@ -137,16 +138,22 @@ fn Collection::validate_reply(
   }
   let spans : Map[(Int32, Int32), Token] = Map([])
   let calls : Map[(Int32, Int32), Bool] = Map([])
+  let declarations : Map[(Int32, Int32), Bool] = Map([])
   for file, source in self.sources {
     if source.language != "scala3" && source.language != "moonbit" {
       continue
     }
     let ts = tokenize(source.document.as_str())
+    let keyword = if source.language == "moonbit" { "fn" } else { "def" }
     for i, t in ts {
       spans[(file, t.start)] = t
-      if token_at(ts, i + 1) == "(" &&
-        token_at(ts, i - 1) != "fn" &&
-        token_at(ts, i - 1) != "def" {
+      if t.value == keyword {
+        let (index, asynchronous) = declaration_head(ts, i)
+        if ts.get(index) is Some(name) {
+          declarations[(file, name.start)] = asynchronous
+        }
+      }
+      if token_at(ts, i + 1) == "(" && !declarations.contains((file, t.start)) {
         calls[(file, t.start)] = true
       }
     }
@@ -208,6 +215,7 @@ fn Collection::validate_reply(
       range,
       body_start: d.body,
       visible: d.visible,
+      asynchronous: declarations.get((d.file, d.start)).unwrap_or(false),
       complete: d.complete && wire.diagnostic is None,
       uses: ReadOnlyArray::from_array(uses),
       provider: wire.provider,
