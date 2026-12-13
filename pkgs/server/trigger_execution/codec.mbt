@@ -268,6 +268,9 @@ fn decode_write(j : Json) -> Write raise ExecutionError {
 /// Encode a private execution event for the versioned store.
 pub fn encode(event : Event) -> Json {
   match event {
+    Assessed(record) => { "Assessed": encode_evidence(record) }
+    GrantChanged(change) => { "GrantChanged": encode_grant(change) }
+    ConsentChanged(record) => { "ConsentChanged": encode_consent(record) }
     Bound(run, w, v, rules) =>
       {
         "Bound": [
@@ -389,6 +392,9 @@ pub fn decode(j : Json) -> Event raise ExecutionError {
         decode_list(recipients, decode_recipient),
       )
     ("Evaluated", [id, at]) => Evaluated(reference(id), read(at))
+    ("Assessed", record) => Assessed(decode_evidence(record))
+    ("GrantChanged", change) => GrantChanged(decode_grant(change))
+    ("ConsentChanged", record) => ConsentChanged(decode_consent(record))
     ("Decided", [id, d]) => Decided(reference(id), decode_decision(d))
     ("Lost", id) => Lost(reference(id))
     ("Finished", [id, result, writes]) =>

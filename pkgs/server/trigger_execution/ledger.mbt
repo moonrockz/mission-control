@@ -16,6 +16,9 @@ pub(all) enum Event {
   Controlled(Scope, Bool, Reference)
   Received(Observation, ReadOnlyArray[Recipient])
   Evaluated(Reference, @app.UnixMillis)
+  Assessed(Evidence)
+  GrantChanged(GrantChange)
+  ConsentChanged(ConsentRecord)
   Decided(Reference, Decision)
   Lost(Reference)
   Finished(Reference, Outcome, ReadOnlyArray[Write])
@@ -37,6 +40,11 @@ pub(all) enum Decision {
 ///|
 /// Indexes are private and rebuilt by replay. No caller can mutate a prior view.
 pub struct Ledger {
+  priv grants : Map[@app.RevisionId, Grant?]
+  priv evidence_log : Array[Evidence]
+  priv grant_log : Array[GrantChange]
+  priv consents : Map[Reference, ConsentRecord]
+  priv consent_log : Array[ConsentRecord]
   priv runs : Map[@app.LiveRunId, Snapshot]
   priv starts : Map[@app.LiveRunId, (Reference, ReadOnlyArray[Rule])]
   priv stops : Map[Scope, Bool]
@@ -425,32 +433,14 @@ fn Ledger::apply(
       }
       self.work.remove(id)
     }
+    Assessed(record) => self.apply_evidence(record, sequence)
+    GrantChanged(change) => self.change_grant(change)
+    ConsentChanged(record) => self.record_consent(record, sequence)
     Decided(id, decision) => {
-      let prev = self.require_attempt(id)
-      guard prev.status is (Reserved | Pending) else { raise InvalidTransition }
-      let (status, evidence) : (Status, Reference?) = match decision {
-        Allow(evidence_id) => {
-          guard self.relevant(prev.request) &&
-            !self.paused(prev.request.scope()) else {
-            raise InvalidTransition
-          }
-          (Started, Some(evidence_id))
-        }
-        Wait(evidence_id) => (Pending, Some(evidence_id))
-        Deny(evidence_id) => (Closed(Forbidden), Some(evidence_id))
-        Unavailable => (Closed(Unavailable), None)
-        Obsolete => (Closed(Obsolete), None)
+      if decision is (Allow(_) | Wait(_)) && self.consents.contains(id) {
+        raise InvalidTransition
       }
-      self.attempts[id] = {
-        ..prev,
-        status,
-        decision: evidence,
-        generation: if status == Started {
-          sequence
-        } else {
-          prev.generation
-        },
-      }
+      self.apply_decision(id, decision, sequence)
     }
     Lost(id) => {
       let prev = self.require_attempt(id)
@@ -476,6 +466,9 @@ fn Ledger::apply(
       } else {
         Closed(Obsolete)
       }
+      // A verified retry needs a new decision. Preserve the spent review
+      // in the ordered log, but retire it from the current request.
+      self.consents.remove(id)
       self.attempts[id] = { ..prev, status, decision: None, }
     }
     Resolved(id, resolution) => {
@@ -493,6 +486,11 @@ fn Ledger::apply(
 /// Rebuild all indexes from the ordered project stream. Reject invalid transitions.
 pub fn replay(events : ArrayView[Event]) -> Ledger raise ExecutionError {
   let view : Ledger = {
+    grants: Map([]),
+    evidence_log: [],
+    grant_log: [],
+    consents: Map([]),
+    consent_log: [],
     runs: Map([]),
     starts: Map([]),
     stops: Map([]),
@@ -537,5 +535,38 @@ fn Ledger::attribute_writes(
       attempt.status
     }
     self.attempts[id] = { ..attempt, status, ancestors: chain, }
+  }
+}
+
+///|
+fn Ledger::apply_decision(
+  self : Ledger,
+  id : Reference,
+  decision : Decision,
+  sequence : Int64,
+) -> Unit raise ExecutionError {
+  let prev = self.require_attempt(id)
+  guard prev.status is (Reserved | Pending) else { raise InvalidTransition }
+  let (status, evidence) : (Status, Reference?) = match decision {
+    Allow(evidence_id) => {
+      guard self.relevant(prev.request) && !self.paused(prev.request.scope()) else {
+        raise InvalidTransition
+      }
+      (Started, Some(evidence_id))
+    }
+    Wait(evidence_id) => (Pending, Some(evidence_id))
+    Deny(evidence_id) => (Closed(Forbidden), Some(evidence_id))
+    Unavailable => (Closed(Unavailable), None)
+    Obsolete => (Closed(Obsolete), None)
+  }
+  self.attempts[id] = {
+    ..prev,
+    status,
+    decision: evidence,
+    generation: if status == Started {
+      sequence
+    } else {
+      prev.generation
+    },
   }
 }

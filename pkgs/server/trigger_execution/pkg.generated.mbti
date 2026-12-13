@@ -69,6 +69,15 @@ pub(all) enum Attention {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Authorization {
+  Automatic
+  Notify
+  Preauthorized(@app.RevisionId)
+  Denied
+  Indeterminate
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Cause {
   Independent
   FromAttempt(Reference)
@@ -80,6 +89,21 @@ pub(all) enum Conditions {
   Match
   Cleared
   Unknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Consent {
+  Requested
+  Approved
+  Rejected
+  Consumed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConsentRecord {
+  review : Review
+  at : @app.UnixMillis
+  state : Consent
 }
 
 #derive(Eq, @debug.Debug)
@@ -100,6 +124,9 @@ pub(all) enum Event {
   Controlled(Scope, Bool, Reference)
   Received(Observation, ReadOnlyArray[Recipient])
   Evaluated(Reference, @app.UnixMillis)
+  Assessed(Evidence)
+  GrantChanged(GrantChange)
+  ConsentChanged(ConsentRecord)
   Decided(Reference, Decision)
   Lost(Reference)
   Finished(Reference, Outcome, ReadOnlyArray[Write])
@@ -107,14 +134,56 @@ pub(all) enum Event {
   Resolved(Reference, Reference)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Evidence {
+  request : Reference
+  run : @app.LiveRunId
+  revision : Reference
+  at : @app.UnixMillis
+  actor : @app.RevisionId?
+  grantor : @app.RevisionId?
+  grant : @app.RevisionId?
+  policy : @app.RevisionId?
+  resource : @app.RevisionId?
+  operation : Reference
+  reason : Reference
+  outcome : Authorization
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Grant {
+  id : @app.RevisionId
+  run : @app.LiveRunId
+  rule : Reference
+  revision : Reference
+  actor : @app.RevisionId
+  owner : @app.RevisionId
+  resource : @app.RevisionId
+  scope : @app.RevisionId
+  issued : @app.UnixMillis
+  expires : @app.UnixMillis
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GrantChange {
+  Issued(Grant)
+  Revoked(@app.RevisionId, @app.RevisionId, @app.UnixMillis)
+}
+
 pub struct Ledger {
   // private fields
 }
+pub fn Ledger::active_grant(Self, @app.RevisionId, @app.UnixMillis) -> Grant?
 pub fn Ledger::adoption(Self, Preview, ReadOnlyArray[Rule], Bool) -> Adoption raise ExecutionError
 pub fn Ledger::attempt(Self, Reference) -> Attempt?
 pub fn Ledger::awaiting_writer(Self, Request) -> Bool
 pub fn Ledger::bind(Self, @app.LiveRunId, Reference, Int64, StartSnapshot) -> Event? raise ExecutionError
+pub fn Ledger::consent(Self, Reference) -> ConsentRecord?
+pub fn Ledger::consent_history(Self) -> ReadOnlyArray[ConsentRecord]
 pub fn Ledger::current(Self, @app.LiveRunId) -> Snapshot?
+pub fn Ledger::evidence(Self) -> ReadOnlyArray[Evidence]
+pub fn Ledger::grant(Self, @app.RevisionId) -> Grant?
+pub fn Ledger::grant_history(Self) -> ReadOnlyArray[GrantChange]
 pub fn Ledger::handoff(Self, Observation, ReadOnlyArray[Recipient]) -> Event? raise ExecutionError
 pub fn Ledger::history(Self) -> ReadOnlyArray[Attempt]
 pub fn Ledger::lookup(Self, Recipient, Reference) -> Reference?
@@ -199,6 +268,23 @@ pub(all) struct Request {
 }
 pub fn Request::accepts(Self, Outcome) -> Bool
 pub fn Request::scope(Self) -> Scope
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Review {
+  generation : Int64
+  operation : Reference
+  grant : @app.RevisionId?
+  request : Reference
+  run : @app.LiveRunId
+  revision : Reference
+  actor : @app.RevisionId
+  owner : @app.RevisionId
+  resource : @app.RevisionId
+  policy : @app.RevisionId
+  payload : @app.RevisionId
+  issued : @app.UnixMillis
+  expires : @app.UnixMillis
+}
 
 #derive(Eq, @debug.Debug)
 pub struct Rule {

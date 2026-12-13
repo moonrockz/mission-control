@@ -1,0 +1,167 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/trigger_authorization"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/trigger_execution",
+  "moonrockz/moon-lander-core/authorization",
+}
+
+// Values
+pub fn resource(@authorization.Tenant, @app.ProjectId, Target) -> @authorization.Resource raise @authorization.NameError
+
+pub fn unavailable(@trigger_execution.Request, @trigger_execution.ConsentRecord?, @app.UnixMillis) -> @trigger_execution.Event raise Refusal
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror Refusal {
+  NotOwner
+  InvalidScope
+  InvalidValidity
+  MissingRight(Operation)
+  UnavailableAuthority
+  AlreadyDecided
+  StaleApproval
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Answer {
+  Approve
+  Reject
+}
+
+#derive(Eq)
+pub struct Approval {
+  scope : Scope
+  request : @trigger_execution.Request
+  revision : @authorization.Revision
+  inputs : @app.RevisionId
+  requested : @app.UnixMillis
+  expires : @app.UnixMillis
+  state : State
+}
+
+pub struct Assessment {
+  checks : ReadOnlyArray[@authorization.Decision]
+  result : Disposition
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Capability {
+  Unavailable
+  Forbidden
+  ReadOnly
+  BudgetedVerdict
+  WorkspaceWrite
+}
+
+pub struct Context {
+  tenant : @authorization.Tenant
+  project : @app.ProjectId
+  now : @app.UnixMillis
+  // private fields
+}
+pub fn Context::Context(authority~ : @authorization.Authority, owner~ : @authorization.Principal, owner_access~ : @authorization.Verification[@authorization.Access], caller~ : @authorization.Verification[@authorization.Access], tenant~ : @authorization.Tenant, project~ : @app.ProjectId, now~ : @app.UnixMillis) -> Self
+pub fn Context::answer(Self, Approval, Answer) -> Approval raise Refusal
+pub fn Context::assess(Self, @trigger_execution.Request, Limits, inputs~ : @app.RevisionId, expires~ : @app.UnixMillis, exception? : Preauthorization, approval? : Approval) -> Assessment
+pub fn Context::can_read_notice(Self, @trigger_execution.Request) -> Bool
+pub fn Context::decide(Self, Operation, Target) -> @authorization.Decision raise @authorization.NameError
+pub fn Context::issue(Self, @authorization.GrantId, Scope, @app.UnixMillis) -> Preauthorization raise Refusal
+pub fn Context::revoke(Self, @trigger_execution.Grant) -> @trigger_execution.Event raise Refusal
+
+pub(all) struct Dispatch {
+  context : Context
+  limits : Limits
+  inputs : @app.RevisionId
+  expires : @app.UnixMillis
+}
+pub fn Dispatch::answer(Self, Context, @trigger_execution.Request, @trigger_execution.ConsentRecord, @app.RevisionId, Answer) -> @trigger_execution.Event raise Refusal
+pub fn Dispatch::event(Self, @trigger_execution.Request, @trigger_execution.ConsentRecord?, ledger? : @trigger_execution.Ledger) -> @trigger_execution.Event? raise Refusal
+pub fn Dispatch::grant(Self, Context, @trigger_execution.Snapshot, @trigger_execution.Rule, @app.RevisionId, @app.UnixMillis) -> @trigger_execution.Grant raise Refusal
+
+pub enum Disposition {
+  Automatic
+  Notify
+  Preauthorized(Preauthorization)
+  Awaiting(Approval)
+  Consume(Approval)
+  Denied(Refusal)
+  Indeterminate
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Limits {
+  capability : Capability
+  floor : @trigger_execution.Policy
+  arguments : @app.RevisionId
+  disclosure : @trigger_execution.Reference?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Operation {
+  Inspect
+  Edit
+  Adopt
+  Evaluate
+  Delegate
+  Approve
+  Respond
+  ReadAudit
+  Pause
+  Resume
+  Observe
+  Disclose
+  RunCheck
+  EnlistAgent
+  CreateActionItem
+  OpenIssue
+  WriteWorkspace
+}
+pub fn Operation::name(Self) -> String
+
+#derive(Eq)
+pub struct Preauthorization {
+  id : @app.RevisionId
+  scope : Scope
+  owner : @authorization.Principal
+  issued : @app.UnixMillis
+  expires : @app.UnixMillis
+}
+
+#derive(Eq)
+pub struct Scope {
+  tenant : @authorization.Tenant
+  project : @app.ProjectId
+  worker : @authorization.Principal
+  run : @app.LiveRunId
+  workflow : @trigger_execution.Reference
+  rule : @trigger_execution.Rule
+  limits : Limits
+}
+pub fn Scope::Scope(tenant~ : @authorization.Tenant, project~ : @app.ProjectId, worker~ : @authorization.Principal, request~ : @trigger_execution.Request, limits~ : Limits) -> Self
+pub fn Scope::policy(Self) -> @trigger_execution.Policy?
+
+#derive(Eq)
+pub enum State {
+  Pending
+  Approved(@authorization.Principal)
+  Rejected(@authorization.Principal)
+  Consumed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Target {
+  Project
+  Run(@app.LiveRunId)
+  Trigger(@trigger_execution.Reference)
+  Folder(@trigger_execution.Reference)
+  Repository(@trigger_execution.Reference)
+  Check(@trigger_execution.Reference)
+  Agent(@trigger_execution.Reference)
+}
+
+// Type aliases
+
+// Traits

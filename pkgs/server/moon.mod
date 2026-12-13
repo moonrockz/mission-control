@@ -26,7 +26,7 @@ import {
   "moonrockz/eventing@0.2.0",
   "moonrockz/eventing-jsonl@0.2.0",
   "moonrockz/expect@0.7.0",
-  "moonrockz/moon-lander-core@0.20.0",
+  "moonrockz/moon-lander-core@0.21.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/ion@0.8.0",
   "moonbit-community/proton_contract@0.11.1",

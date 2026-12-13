@@ -3,6 +3,7 @@
 /// providers and grants no authority. The directory must be outside Git.
 pub struct TriggerExecution {
   priv locks : JsonlLiveRunStore
+  priv access : &TriggerAccess?
   priv decision : &TriggerDecisionPort
   priv providers : &TriggerProviders?
   priv live_runs : LiveRunService?
@@ -15,12 +16,14 @@ pub fn TriggerExecution::TriggerExecution(
   workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath],
   now~ : () -> @app.UnixMillis,
   decision~ : &TriggerDecisionPort = NoTriggerAuthority,
+  access? : &TriggerAccess,
   providers? : &TriggerProviders,
   live_runs? : LiveRunService,
 ) -> TriggerExecution {
   {
     locks: JsonlLiveRunStore(runs_dir=dir, workspace_roots~, now~),
     decision,
+    access,
     providers,
     live_runs,
   }

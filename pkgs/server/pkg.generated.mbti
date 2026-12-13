@@ -12,6 +12,7 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/trigger_authorization",
   "moonrockz/mission-control-server/trigger_execution",
   "moonrockz/mission-control-server/trigger_plan",
   "moonrockz/mission-control-server/trigger_sources",
@@ -344,26 +345,41 @@ pub(all) enum TriggerEvidence {
 pub struct TriggerExecution {
   // private fields
 }
-pub fn TriggerExecution::TriggerExecution(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis, decision? : &TriggerDecisionPort, providers? : &TriggerProviders, live_runs? : LiveRunService) -> Self
+pub fn TriggerExecution::TriggerExecution(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis, decision? : &TriggerDecisionPort, access? : &TriggerAccess, providers? : &TriggerProviders, live_runs? : LiveRunService) -> Self
 pub async fn TriggerExecution::accept_trigger(Self, @trigger_sources.Handoff, health? : @app.RunHealth, checks? : @trigger_sources.Checks, artifacts? : ReadOnlyArray[(@workflows.ArtifactKind, @workflows.ContractStatus)]) -> ReadOnlyArray[@trigger_execution.Reference]
 pub async fn TriggerExecution::adopt(Self, @app.ProjectId, ReadOnlyArray[@trigger_execution.Preview], (@trigger_execution.Snapshot) -> ReadOnlyArray[@trigger_execution.Rule]) -> ReadOnlyArray[@trigger_execution.Adoption]
 pub async fn TriggerExecution::advance(Self, @app.ProjectId, @app.LiveRunId, Int64, @trigger_execution.Life) -> Unit
+pub async fn TriggerExecution::answer_trigger(Self, @app.ProjectId, @trigger_execution.Reference, @app.RevisionId, @trigger_authorization.Answer) -> Unit
+pub async fn TriggerExecution::approval_history(Self, @app.ProjectId, @trigger_execution.Reference) -> ReadOnlyArray[@trigger_execution.ConsentRecord]
+pub async fn TriggerExecution::authorization_history(Self, @app.ProjectId, @trigger_execution.Reference) -> ReadOnlyArray[@trigger_execution.Evidence]
+pub fn TriggerExecution::authorized_sources(Self, &TriggerObservationHost, zones? : ReadOnlyArray[@trigger_sources.Zone]) -> TriggerSourcePorts
 pub async fn TriggerExecution::bind(Self, @app.ProjectId, @app.LiveRunId, @trigger_execution.Reference, Int64, @trigger_execution.StartSnapshot) -> Unit
 pub async fn TriggerExecution::control(Self, @app.ProjectId, @trigger_execution.Scope, pause~ : Bool) -> ReadOnlyArray[@trigger_execution.Attempt]
 pub async fn TriggerExecution::current(Self, @app.ProjectId, @app.LiveRunId) -> @trigger_execution.Snapshot?
 pub async fn TriggerExecution::dispatch(Self, @app.ProjectId, @trigger_execution.Reference) -> @trigger_execution.Attempt?
+pub async fn TriggerExecution::grant_trigger(Self, @app.ProjectId, @app.LiveRunId, @trigger_execution.Reference, @trigger_execution.Reference, @app.RevisionId, @app.UnixMillis) -> @app.RevisionId
 pub async fn TriggerExecution::handoff(Self, @app.ProjectId, @trigger_execution.Observation, ReadOnlyArray[@trigger_execution.Recipient]) -> ReadOnlyArray[@trigger_execution.Reference]
 pub async fn TriggerExecution::history(Self, @app.ProjectId) -> ReadOnlyArray[@trigger_execution.Attempt]
 pub async fn TriggerExecution::paused(Self, @app.ProjectId, @trigger_execution.Scope) -> Bool
 pub async fn TriggerExecution::recover(Self, @app.ProjectId, @trigger_execution.Reference) -> @trigger_execution.Attempt?
 pub async fn TriggerExecution::reserve_next(Self, @app.ProjectId) -> @trigger_execution.Attempt?
 pub async fn TriggerExecution::resolve(Self, @app.ProjectId, @trigger_execution.Reference, @trigger_execution.Reference) -> Unit
+pub async fn TriggerExecution::revoke_trigger(Self, @app.ProjectId, @app.RevisionId) -> Unit
 pub async fn TriggerExecution::sync_live_run(Self, @app.ProjectId, @app.LiveRunId) -> TriggerRun
+pub async fn TriggerExecution::trigger_notices(Self, @app.ProjectId) -> ReadOnlyArray[TriggerNotice]
 
 pub(all) struct TriggerModel {
   policy : @model_policy.ResolutionRequest
   turn : TriggerTurn
   remaining : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TriggerNotice {
+  id : @trigger_execution.Reference
+  run : @app.LiveRunId
+  rule : @trigger_execution.Reference
+  at : @app.UnixMillis
 }
 
 pub struct TriggerObserver {
@@ -403,6 +419,12 @@ pub(all) enum TriggerTurn {
   Resume(@trigger_execution.Reference)
 }
 
+pub(all) struct TriggerWatch {
+  project : @app.ProjectId
+  run : @app.LiveRunId
+  worktree : @core.FolderPath
+}
+
 pub struct WorkerPool {
   // private fields
 }
@@ -431,6 +453,12 @@ pub(open) trait Machine {
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 }
 
+pub(open) trait TriggerAccess {
+  fn for_grant(Self, @app.ProjectId, @trigger_execution.Snapshot, @trigger_execution.Rule, @app.UnixMillis) -> @trigger_authorization.Dispatch?
+  fn worker(Self, @app.ProjectId, @trigger_execution.Request, @app.UnixMillis) -> @trigger_authorization.Dispatch?
+  fn caller(Self, @app.ProjectId, @app.UnixMillis) -> @trigger_authorization.Context?
+}
+
 pub(open) trait TriggerCheck {
   async fn run(Self, @app.ProjectId, @trigger_execution.Request) -> TriggerCheckResult
 }
@@ -442,6 +470,16 @@ pub(open) trait TriggerDecisionPort {
 
 pub(open) trait TriggerIssues {
   async fn open_issue(Self, @app.ProjectId, @trigger_execution.Request, String) -> (@trigger_execution.Reference, @trigger_execution.Reference)
+}
+
+pub(open) trait TriggerObservationHost {
+  async fn watches(Self) -> ReadOnlyArray[TriggerWatch]
+  fn observer(Self, @app.ProjectId, @app.LiveRunId, @app.UnixMillis) -> @trigger_authorization.Context?
+  fn fresh(Self, @trigger_sources.Subscription) -> Bool
+  async fn permit(Self, TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?
+  async fn facts(Self, @app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts
+  async fn continuity(Self, TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence
+  fn report(Self, TriggerBinding, TriggerCoverage) -> Unit
 }
 
 pub(open) trait TriggerProviders {

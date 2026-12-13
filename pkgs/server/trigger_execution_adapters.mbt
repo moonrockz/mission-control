@@ -186,13 +186,34 @@ pub async fn TriggerExecution::dispatch(
       Unknown => return None
       Match => ()
     }
+    if self.access is Some(access) {
+      let now = (self.locks.now)()
+      guard access.worker(project, a.request, now) is Some(host) &&
+        host.context.project == project &&
+        host.context.now == now else {
+        return Some(@trigger_auth.unavailable(a.request, view.consent(id), now))
+      }
+      return host.event(a.request, view.consent(id), ledger=view) catch {
+        @trigger_auth.Refusal::UnavailableAuthority =>
+          Some(@trigger_auth.unavailable(a.request, view.consent(id), now))
+        _ => Some(Decided(id, Deny(@execution.Reference("authority/stale"))))
+      }
+    }
+    if view.consent(id) is Some(_) {
+      return None
+    }
     let decision = self.decision.decide(project, Start(a))
     if decision == Unavailable {
       return None
     }
     Some(Decided(id, decision))
   })
-  guard tx.event is Some(Decided(_, Allow(_))) &&
+  guard tx.event
+    is Some(
+      Decided(_, Allow(_))
+      | ConsentChanged({ state: Consumed, .. })
+      | Assessed({ outcome: Automatic | Notify | Preauthorized(_), .. }),
+    ) &&
     tx.view.attempt(id) is Some(started) else {
     return None
   }
