@@ -70,6 +70,9 @@ async fn native_reply(
           stderr~,
           cwd=directory.to_string(),
           inherit_env=false,
+          // With no entries, async 0.22.11 leaves the Windows environment
+          // block unterminated. One host-owned entry writes both terminators.
+          extra_env={ "MISSION_CONTROL_SOURCE_FORMAT": "1" },
           no_console_window=true,
           cancel_handler=@process.hard_cancel(),
         )
