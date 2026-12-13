@@ -9,6 +9,17 @@ WHILE Home is selected, the list column SHALL show `Today` and `My reviews` (wit
 - **WHEN** a user looks at the list column of Home
 - **THEN** `Today` and `My reviews` are selectable views, and neither `Owner` nor `Reviewer (No view yet)` appears
 
+### Requirement: Home persona perspectives preserving work context
+WHILE Home is visible on `Today` or `My reviews`, the UI SHALL provide selectable perspectives for `Product owner`, `Engineering director`, `Architect`, `Engineering lead`, and `Engineer` with each perspective's starting question and relevant emphasis. WHEN a user switches perspective, the UI SHALL preserve the selected work item, selected review and revision, linked resource focus, and actor permissions.
+
+#### Scenario: Switch perspective while keeping selected work and permissions
+- **WHEN** a user selects a work item in `Today` and switches perspective from `Engineer` to `Architect`
+- **THEN** the header updates to `Are our implementations consistent with our architecture?`, the same work item stays selected in focus even if the new perspective reorders items, and actor permissions remain unchanged
+
+#### Scenario: Open a PRD or ADR before a delivery run exists
+- **WHEN** a selected work item or product links a PRD, ADR, or charter resource in a workspace with zero delivery runs
+- **THEN** activating the linked document opens that resource directly in `Knowledge` with Back navigation returning to `Today`
+
 ## ADDED Requirements
 
 ### Requirement: Reviews across workflows in My reviews
@@ -18,7 +29,7 @@ WHEN a user opens `Home / My reviews`, the UI SHALL load per-project review repo
 - **WHEN** one person is `Consulted` on PRD-12 `v3`, `Responsible` on ENG-27 `v2`, `Accountable` on ADR-08 `v4`, and `Informed` on published ADR-05
 - **THEN** `My reviews` lists PRD-12 (`Advise`), ENG-27 (`Review`), and ADR-08 (`Decide`) as pending requests, lists ADR-05 under `Recent` with `No response needed` and zero action buttons, and responding to one request leaves the remaining two pending
 
-#### Scenario: Switching Today persona preserves selected review and permissions
+#### Scenario: Switching Home persona from My reviews preserves selected review and permissions
 - **WHEN** a user selects ADR-08 `v4` in `My reviews` and switches the Home persona from `Engineer` to `Architect`
 - **THEN** ADR-08 `v4` remains selected with unchanged actor authority and available decision controls
 
