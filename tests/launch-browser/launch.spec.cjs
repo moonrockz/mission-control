@@ -5189,3 +5189,31 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await removeRequest("req-prd-12");
   await expect(picker).toBeFocused();
 });
+
+test("discarding a page closes its hub without starting a new session check", async ({ page, machine }) => {
+  const link = machine.link("reload-demo");
+  const hub = page.waitForEvent("websocket");
+  await open(page, link, `#/projects/${machine.projectId("reload-demo")}`);
+  await title(page, "reload-demo");
+  const socket = await hub;
+  // A page restored from the back/forward cache still receives live updates.
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  machine.run("project", "add", machine.folder("after-restore"));
+  await expect(row(page, /^after-restore/)).toBeVisible();
+
+  const requests = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/session" || path === "/hub/negotiate") requests.push(path);
+  });
+
+  // Keep the old document alive so the test can observe work it starts during teardown.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false })));
+  await expect.poll(() => socket.isClosed()).toBe(true);
+  expect.soft(requests).toEqual([]);
+  await page.reload();
+  await connected(page);
+});
