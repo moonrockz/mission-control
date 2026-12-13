@@ -140,6 +140,15 @@ pub fn start_server_call(
           send(@state.ProductsFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ReadWorkspaceWork(ws_ref, seq) =>
+      client.invoke_with_callbacks(
+        @app.list_workspace_work,
+        ws_ref,
+        report => send(@state.WorkListed(ws_ref.project, seq, report)),
+        error => {
+          send(@state.WorkFailed(ws_ref.project, seq, failure_text(error)))
+        },
+      )
     PreviewProductDraft(seq, req) =>
       client.invoke_with_callbacks(
         @app.preview_product_draft,

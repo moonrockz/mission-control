@@ -22,6 +22,33 @@ pub extend ProductsLoad with Eq::{equal, not_equal}
 pub extend ProductsLoad with @debug.Debug::{to_repr}
 
 ///|
+/// Top-level browse mode inside the `Products` strip view (`Catalog | Capabilities`).
+#derive(Eq, Debug)
+pub(all) enum ProductsMode {
+  Catalog
+  Capabilities
+}
+
+///|
+pub extend ProductsMode with Eq::{equal, not_equal}
+
+///|
+pub extend ProductsMode with @debug.Debug::{to_repr}
+
+///|
+pub fn ProductsMode::all() -> ReadOnlyArray[ProductsMode] {
+  [Catalog, Capabilities]
+}
+
+///|
+pub fn ProductsMode::label(self : ProductsMode) -> String {
+  match self {
+    Catalog => "Catalog"
+    Capabilities => "Capabilities"
+  }
+}
+
+///|
 /// Active selection in the `Products` strip view.
 #derive(Eq, Debug)
 pub(all) enum ProductsSelection {
@@ -31,6 +58,8 @@ pub(all) enum ProductsSelection {
   SelectedProduct(String, String)
   /// One active standalone component (no parent product), keyed by `(bundle_label, document_path)`.
   SelectedStandaloneComponent(String, String)
+  /// One active read-only declared capability, keyed by `(bundle_label, document_path)`.
+  SelectedCapability(String, String)
   /// In-place authoring studio creating a new product, suite, or component.
   CreateDraft
   /// In-place authoring studio editing an existing resource `(bundle_label, document_path)`.
@@ -1628,6 +1657,21 @@ fn Model::reconcile_products_selection(
       } else {
         LandscapeGraph
       }
+    SelectedCapability(bundle_label, document_path) =>
+      if report.capabilities
+        .iter()
+        .any(c => {
+          c.bundle_label == bundle_label && c.document_path == document_path
+        }) {
+        SelectedCapability(bundle_label, document_path)
+      } else if !report.capabilities.is_empty() {
+        SelectedCapability(
+          report.capabilities[0].bundle_label,
+          report.capabilities[0].document_path,
+        )
+      } else {
+        LandscapeGraph
+      }
     ArchivedDetail(bundle_label, document_path) =>
       if report.archived_products
         .iter()
@@ -1659,6 +1703,99 @@ pub fn Model::selected_product(self : Model) -> @app.DeclaredProduct? {
       })
     _ => None
   }
+}
+
+///|
+/// Returns the currently selected declared capability, if any.
+pub fn Model::selected_capability(self : Model) -> @app.DeclaredCapability? {
+  guard self.active_products_report() is Some(report) else { return None }
+  match self.products_selection {
+    SelectedCapability(bundle_label, document_path) =>
+      report.capabilities
+      .iter()
+      .find_first(c => {
+        c.bundle_label == bundle_label && c.document_path == document_path
+      })
+    _ => None
+  }
+}
+
+///|
+/// Matches a normalized resource path (`kb/demo/capabilities/a.md` or `/capabilities/a.md`)
+/// against a bundle-relative `document_path`.
+fn matches_catalog_path(target : String, document_path : String) -> Bool {
+  let norm_target = target.trim().to_owned().replace_all(old="\\", new="/")
+  let norm_doc = document_path.trim().to_owned().replace_all(old="\\", new="/")
+  if norm_target == norm_doc {
+    return true
+  }
+  let stripped_doc = norm_doc.strip_prefix("/").unwrap_or(norm_doc).to_owned()
+  let stripped_target = norm_target
+    .strip_prefix("/")
+    .unwrap_or(norm_target)
+    .to_owned()
+  stripped_target == stripped_doc ||
+  stripped_target.has_suffix("/" + stripped_doc) ||
+  stripped_doc.has_suffix("/" + stripped_target)
+}
+
+///|
+/// Resolves a linked product, component, or capability path from a Today work
+/// item against a loaded `ProductsReport`.
+fn resolve_products_selection_for_path(
+  report : @app.ProductsReport,
+  target_path : String,
+  prefer_capability~ : Bool,
+) -> (ProductsMode, ProductsSelection)? {
+  if prefer_capability {
+    for cap in report.capabilities {
+      if matches_catalog_path(target_path, cap.document_path) {
+        return Some(
+          (
+            Capabilities,
+            SelectedCapability(cap.bundle_label, cap.document_path),
+          ),
+        )
+      }
+    }
+  }
+  for prod in report.products {
+    if matches_catalog_path(target_path, prod.document_path) {
+      return Some(
+        (Catalog, SelectedProduct(prod.bundle_label, prod.document_path)),
+      )
+    }
+    for comp in prod.components {
+      if matches_catalog_path(target_path, comp.document_path) {
+        return Some(
+          (Catalog, SelectedProduct(prod.bundle_label, prod.document_path)),
+        )
+      }
+    }
+  }
+  for comp in report.standalone_components {
+    if matches_catalog_path(target_path, comp.document_path) {
+      return Some(
+        (
+          Catalog,
+          SelectedStandaloneComponent(comp.bundle_label, comp.document_path),
+        ),
+      )
+    }
+  }
+  if !prefer_capability {
+    for cap in report.capabilities {
+      if matches_catalog_path(target_path, cap.document_path) {
+        return Some(
+          (
+            Capabilities,
+            SelectedCapability(cap.bundle_label, cap.document_path),
+          ),
+        )
+      }
+    }
+  }
+  None
 }
 
 ///|

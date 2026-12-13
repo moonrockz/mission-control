@@ -576,3 +576,96 @@ test "scenario Parked runs do not count: the numbers count the active run only" 
   let runs = counters.filter(part => part.contains("Runs in flight</span>"))
   assert_true(runs[0].contains(">1</span>"))
 }
+
+///|
+test "Today renders 5 personas, connected work, focused card, outages, and read-only notice" {
+  let base_proj = mission_control()
+  let proj : @app.Project = {
+    ..base_proj,
+    backend: @app.BackendId::git(),
+    registration: Some({ count: 1, pending: false, revision: "r1", }),
+  }
+  let wid = @app.WorkspaceId("urn:mc:ws:w-00000001")
+  let ws : @app.Workspace = {
+    id: wid,
+    name: @app.WorkspaceName("main"),
+    path: proj.path,
+    backend: @app.BackendId::git(),
+    folder: Present,
+    position: Unversioned,
+    opened: None,
+  }
+  let mut model = home_with([(proj, available([]))], at=minute(10L))
+  model = @state.step(
+      model,
+      WorkspacesListed(
+        proj.id,
+        Populated(@app.WorkspaceSet([ws], default_id=wid)),
+      ),
+    ).0
+  let seq = model.work_epoch(proj.id)
+  let work_report : @app.WorkspaceWorkReport = {
+    workspace: wid,
+    configured: true,
+    actor: ReadOnly(reason="gh unavailable"),
+    sources: [
+      {
+        kind: GitHub,
+        label: "GitHub",
+        status: Unavailable(reason="gh offline"),
+      },
+      {
+        kind: JiraFixture,
+        label: "Jira fixture",
+        status: Available(item_count=1),
+      },
+    ],
+    items: [
+      {
+        id: "DEMO-42",
+        title: "Connect policy card",
+        summary: "Show inherited assurance tiers.",
+        kind: Task,
+        status: "in_progress",
+        source_kind: JiraFixture,
+        external_id: "DEMO-42",
+        url: Some("https://jira.example.test/browse/DEMO-42"),
+        assignee: Some("ada"),
+        activity: Some("implement"),
+        revision: Some("rev-42"),
+        updated_at: Some("2026-12-12T10:00:00Z"),
+        read_only: true,
+        linked_sources: [
+          {
+            source_kind: JiraFixture,
+            external_id: "DEMO-42",
+            url: Some("https://jira.example.test/browse/DEMO-42"),
+          },
+        ],
+        product_path: Some("/products/demo/product.md"),
+        capability_path: Some("/capabilities/policy.md"),
+        component_path: None,
+        linked_documents: ["kb/docs/prd.md"],
+      },
+    ],
+    problems: [],
+  }
+  model = @state.step(model, WorkListed(proj.id, seq, work_report)).0
+  model = @state.step(model, WorkItemFocused(Some("DEMO-42"))).0
+  model = @state.step(model, ActionChosen(SetHomePersona(Architect))).0
+  let html = render(model)
+  assert_true(html.contains("Product owner"))
+  assert_true(html.contains("Engineering director"))
+  assert_true(html.contains("Architect"))
+  assert_true(html.contains("Engineering lead"))
+  assert_true(html.contains("Engineer"))
+  assert_true(
+    html.contains("Are our implementations consistent with our architecture?"),
+  )
+  assert_true(html.contains("Connect policy card"))
+  assert_true(html.contains("Focused work · DEMO-42"))
+  assert_true(html.contains("Open capability"))
+  assert_true(html.contains("Open kb/docs/prd.md"))
+  assert_true(html.contains("gh offline"))
+  assert_true(html.contains("Read-only"))
+}

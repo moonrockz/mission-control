@@ -456,6 +456,27 @@ pub(all) enum LiveInspector {
 
 ///|
 /// The state of one view.
+
+///|
+/// Deferred navigation target from Today or Products while `list_products` or
+/// `list_workspace_knowledge` is still loading for the target workspace.
+#derive(Eq, Debug)
+pub(all) enum PendingTodayNav {
+  OpenProductPath(
+    workspace~ : @app.WorkspaceId,
+    path~ : String,
+    prefer_capability~ : Bool,
+  )
+  OpenKnowledgePath(workspace~ : @app.WorkspaceId, path~ : String)
+}
+
+///|
+pub extend PendingTodayNav with Eq::{equal, not_equal}
+
+///|
+pub extend PendingTodayNav with @debug.Debug::{to_repr}
+
+///|
 #derive(Eq, Debug)
 pub struct Model {
   connection : ConnectionState
@@ -651,8 +672,22 @@ pub struct Model {
   dictionary_display : @app.DictionaryDisplayConfig
   /// Per-workspace `list_products` replies for the `Products` strip view.
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
+  /// Top-level browse mode in the `Products` strip view (`Catalog` or `Capabilities`).
+  products_mode : ProductsMode
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
   products_selection : ProductsSelection
+  /// Active Today role perspective on Home (default `Engineer`).
+  home_persona : HomePersona
+  /// Per-project `list_workspace_work` loading states for Today.
+  work_loads : ReadOnlyArray[(@app.ProjectId, WorkLoad)]
+  /// Per-project monotonic sequence counters guarding out-of-order `list_workspace_work` replies.
+  work_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
+  /// Currently focused work item ID in Today, preserved across persona switches and round-trips.
+  focused_work_id : String?
+  /// Focused Today work item ID to return to when `< Back · <ID> in focus` is activated.
+  return_to_today_work : String?
+  /// Deferred product/capability/knowledge target while its workspace data loads.
+  pending_today_nav : PendingTodayNav?
   /// Active detail tab (`Overview` or `Graph`) for a selected product, suite, or standalone component.
   product_detail_tab : ProductDetailTab
   /// Authoring studio, catalog filters, Archive, and Recycle Bin sub-state for `Products`.
@@ -881,7 +916,14 @@ pub fn Model::Model(
     panel_docks: @app.PanelDockConfig::default(),
     dictionary_display: @app.DictionaryDisplayConfig::default(),
     products: [],
+    products_mode: Catalog,
     products_selection: LandscapeGraph,
+    home_persona: Engineer,
+    work_loads: [],
+    work_epochs: [],
+    focused_work_id: None,
+    return_to_today_work: None,
+    pending_today_nav: None,
     product_detail_tab: Overview,
     products_authoring: ProductsAuthoringState::initial(),
     ui_config: Idle,
@@ -2081,6 +2123,22 @@ pub(all) enum Msg {
   ProductsListed(@app.WorkspaceId, @app.WorkspaceProducts)
   /// Loading `list_products` for one workspace failed at the transport layer.
   ProductsFailed(@app.WorkspaceId, String)
+  /// Server returned `list_workspace_work` for one project and per-project sequence number.
+  WorkListed(@app.ProjectId, Int32, @app.WorkspaceWorkReport)
+  /// Loading `list_workspace_work` failed for one project and per-project sequence number.
+  WorkFailed(@app.ProjectId, Int32, String)
+  /// User selected or cleared a connected work item in Today focus.
+  WorkItemFocused(String?)
+  /// User navigated from a focused Today work item to a linked product or component in Products.
+  TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
+  /// User navigated from a focused Today work item to a linked capability in Products.
+  TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
+  /// User navigated from a focused Today work item to a linked PRD/ADR/charter in Knowledge.
+  TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
+  /// User activated `< Back · <ID> in focus` to return to Today with focus restored.
+  ReturnToFocusedTodayWork
+  /// User opened a linked document path from Products directly into Knowledge.
+  ProductsOpenLinkedDocument(String)
   /// User selected Landscape Graph, a product/suite, or a standalone component in `Products`.
   ProductsSelectionChosen(ProductsSelection)
   /// User switched between `Overview` and `Graph` inside the `Products` detail canvas.
@@ -2505,6 +2563,8 @@ pub(all) enum ServerCall {
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
+  /// Reads connected personal work sources for a workspace, guarded by a per-project sequence.
+  ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)
@@ -2591,6 +2651,8 @@ pub(all) enum FocusTarget {
   BottomPanelTab(DiagnosticsTab)
   /// The header or the row at a place of the list of the `Problems` tab.
   ProblemsTreeItemAt(ProblemsTreePlace)
+  /// A focused connected work item button on Home / Today.
+  TodayWorkItem(String)
 }
 
 ///|
@@ -2621,6 +2683,7 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     AgentDrawerToggle => agent_drawer_toggle_id
     BottomPanelTab(tab) => tab.tab_id()
     ProblemsTreeItemAt(place) => place.id()
+    TodayWorkItem(work_id) => today_work_item_dom_id(work_id)
   }
 }
 
@@ -3897,6 +3960,65 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         },
         [],
       )
+    }
+    SetHomePersona(home_persona) => {
+      // Preserve focused_work_id, work_loads, and actor permissions across perspective switches.
+      let moved = if self.strip is Home {
+        { ..self, home_persona, settings: Closed, sidebar_hover: None, }
+      } else {
+        let with_strip = {
+          ..self,
+          strip: Home,
+          home_persona,
+          settings: Closed,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+        }
+        { ..with_strip, history: self.history.push(with_strip.nav_target()), }
+      }
+      (moved, [])
+    }
+    SetProductsMode(mode) => {
+      let mut moved = if self.strip is Products {
+        { ..self, products_mode: mode, settings: Closed, sidebar_hover: None, }
+      } else {
+        let with_strip = {
+          ..self,
+          strip: Products,
+          products_mode: mode,
+          settings: Closed,
+          sidebar_hover: None,
+          live_inspector: LiveInspectorClosed,
+        }
+        { ..with_strip, history: self.history.push(with_strip.nav_target()), }
+      }
+      let next_sel : ProductsSelection = match mode {
+        Capabilities =>
+          match moved.products_selection {
+            SelectedCapability(_, _) => moved.products_selection
+            _ =>
+              match moved.active_products_report() {
+                Some(report) if !report.capabilities.is_empty() =>
+                  SelectedCapability(
+                    report.capabilities[0].bundle_label,
+                    report.capabilities[0].document_path,
+                  )
+                _ => moved.products_selection
+              }
+          }
+        Catalog =>
+          match moved.products_selection {
+            SelectedCapability(_, _) => LandscapeGraph
+            other => other
+          }
+      }
+      moved = { ..moved, products_selection: next_sel, }
+      let (moved, prod_fx) = match moved.active_workspace_ref() {
+        Some({ project, workspace, }) =>
+          moved.ensure_products(project, workspace)
+        None => (moved, [])
+      }
+      (moved, prod_fx)
     }
     NavigateBack =>
       match self.history.go_back() {
@@ -5729,7 +5851,24 @@ fn step_alone(
         },
       }
       let scorecards = next.scorecards.without_workspace(workspace)
-      ({ ..next, comments, resource_views, scorecards, }, [])
+      let base = { ..next, comments, resource_views, scorecards, }
+      match base.pending_today_nav {
+        Some(OpenKnowledgePath(workspace=target_ws, path=target_path)) if target_ws ==
+          workspace => {
+          let cleared = { ..base, pending_today_nav: None, }
+          match
+            kb.documents
+            .iter()
+            .find_first(d => {
+              d.id == target_path ||
+              matches_catalog_path(target_path, d.bundle_path)
+            }) {
+            Some(doc) => step_alone(cleared, LiveKbDocSelected(doc.id))
+            None => (cleared, [])
+          }
+        }
+        _ => (base, [])
+      }
     }
     KnowledgeFailed(workspace, message) =>
       if model.connection is Connected {
@@ -7289,25 +7428,288 @@ fn step_alone(
     }
     ProductsListed(ws_id, reply) => {
       let base = model.with_products_load(ws_id, Ready(reply))
-      let next_sel = if base.active_workspace_id() == Some(ws_id) {
-        match reply {
-          Available(report) => base.reconcile_products_selection(report)
-          Unavailable(_) => LandscapeGraph
+      let (next_mode, next_sel, next_pending) : (
+        ProductsMode,
+        ProductsSelection,
+        PendingTodayNav?,
+      ) = match (reply, base.pending_today_nav) {
+        (
+          Available(report),
+          Some(
+            OpenProductPath(
+              workspace=target_ws,
+              path=target_path,
+              prefer_capability~,
+            ),
+          ),
+        ) if target_ws == ws_id =>
+          match
+            resolve_products_selection_for_path(
+              report,
+              target_path,
+              prefer_capability~,
+            ) {
+            Some((mode, sel)) => (mode, sel, None)
+            None =>
+              (
+                base.products_mode,
+                base.reconcile_products_selection(report),
+                None,
+              )
+          }
+        _ => {
+          let sel = if base.active_workspace_id() == Some(ws_id) {
+            match reply {
+              Available(report) => base.reconcile_products_selection(report)
+              Unavailable(_) => LandscapeGraph
+            }
+          } else {
+            base.products_selection
+          }
+          (base.products_mode, sel, base.pending_today_nav)
         }
-      } else {
-        base.products_selection
       }
-      ({ ..base, products_selection: next_sel, }, [])
+      (
+        {
+          ..base,
+          products_mode: next_mode,
+          products_selection: next_sel,
+          pending_today_nav: next_pending,
+        },
+        [],
+      )
     }
     ProductsFailed(ws_id, reason) =>
       (model.with_products_load(ws_id, Failed(reason)), [])
+    WorkListed(project_id, seq, report) =>
+      if model.work_epoch(project_id) != seq {
+        // Discard stale out-of-order reply for this project without touching other projects.
+        (model, [])
+      } else {
+        (model.with_work_load(project_id, WorkReady(seq, report)), [])
+      }
+    WorkFailed(project_id, seq, reason) =>
+      if model.work_epoch(project_id) != seq {
+        (model, [])
+      } else {
+        (model.with_work_load(project_id, WorkFailed(seq, reason)), [])
+      }
+    WorkItemFocused(opt_id) => ({ ..model, focused_work_id: opt_id, }, [])
+    TodayOpenWorkProduct(project_id, workspace_id, work_id, doc_path) => {
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Products,
+        products_mode: Catalog,
+        focused_work_id: Some(work_id),
+        return_to_today_work: Some(work_id),
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      match base.products_load(workspace_id) {
+        Ready(Available(report)) =>
+          match
+            resolve_products_selection_for_path(
+              report,
+              doc_path,
+              prefer_capability=false,
+            ) {
+            Some((mode, sel)) =>
+              (
+                {
+                  ..base,
+                  products_mode: mode,
+                  products_selection: sel,
+                  pending_today_nav: None,
+                },
+                [],
+              )
+            None => ({ ..base, pending_today_nav: None, }, [])
+          }
+        _ => {
+          let (loaded, fx) = base.ensure_products(project_id, workspace_id)
+          (
+            {
+              ..loaded,
+              pending_today_nav: Some(
+                OpenProductPath(
+                  workspace=workspace_id,
+                  path=doc_path,
+                  prefer_capability=false,
+                ),
+              ),
+            },
+            fx,
+          )
+        }
+      }
+    }
+    TodayOpenWorkCapability(project_id, workspace_id, work_id, doc_path) => {
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Products,
+        products_mode: Capabilities,
+        focused_work_id: Some(work_id),
+        return_to_today_work: Some(work_id),
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      match base.products_load(workspace_id) {
+        Ready(Available(report)) =>
+          match
+            resolve_products_selection_for_path(
+              report,
+              doc_path,
+              prefer_capability=true,
+            ) {
+            Some((mode, sel)) =>
+              (
+                {
+                  ..base,
+                  products_mode: mode,
+                  products_selection: sel,
+                  pending_today_nav: None,
+                },
+                [],
+              )
+            None => ({ ..base, pending_today_nav: None, }, [])
+          }
+        _ => {
+          let (loaded, fx) = base.ensure_products(project_id, workspace_id)
+          (
+            {
+              ..loaded,
+              pending_today_nav: Some(
+                OpenProductPath(
+                  workspace=workspace_id,
+                  path=doc_path,
+                  prefer_capability=true,
+                ),
+              ),
+            },
+            fx,
+          )
+        }
+      }
+    }
+    TodayOpenWorkDocument(project_id, workspace_id, work_id, doc_path) => {
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Knowledge,
+        perspective: Knowledge,
+        knowledge_view: KnowledgeBase,
+        kb_surface: KbReader,
+        focused_work_id: Some(work_id),
+        return_to_today_work: Some(work_id),
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      match base.knowledge_load(workspace_id) {
+        Ready(kb) =>
+          match
+            kb.documents
+            .iter()
+            .find_first(d => {
+              d.id == doc_path || matches_catalog_path(doc_path, d.bundle_path)
+            }) {
+            Some(doc) => step_alone(base, LiveKbDocSelected(doc.id))
+            None => (base, [])
+          }
+        _ => {
+          let (loaded, fx) = base.ensure_knowledge(project_id, workspace_id)
+          (
+            {
+              ..loaded,
+              pending_today_nav: Some(
+                OpenKnowledgePath(workspace=workspace_id, path=doc_path),
+              ),
+            },
+            fx,
+          )
+        }
+      }
+    }
+    ReturnToFocusedTodayWork => {
+      let work_id = match model.return_to_today_work {
+        Some(id) => Some(id)
+        None => model.focused_work_id
+      }
+      let next = {
+        ..model,
+        strip: Home,
+        focused_work_id: work_id,
+        return_to_today_work: None,
+        pending_today_nav: None,
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let fx : Array[Effect] = match work_id {
+        Some(id) => [Focus(TodayWorkItem(id))]
+        None => []
+      }
+      (next, fx)
+    }
+    ProductsOpenLinkedDocument(doc_path) =>
+      match model.active_workspace_ref() {
+        None => (model, [])
+        Some({ project, workspace, }) =>
+          match model.knowledge_load(workspace) {
+            Ready(kb) =>
+              match
+                kb.documents
+                .iter()
+                .find_first(d => {
+                  d.id == doc_path ||
+                  matches_catalog_path(doc_path, d.bundle_path)
+                }) {
+                Some(doc) => model.open_kb_document_from_elsewhere(doc.id)
+                None => {
+                  let (next, fx) = model.do_action(
+                    SetKnowledgeView(KnowledgeBase),
+                  )
+                  (next, fx)
+                }
+              }
+            _ => {
+              let (moved, nav_fx) = model.do_action(
+                SetKnowledgeView(KnowledgeBase),
+              )
+              let moved = {
+                ..moved,
+                kb_surface: KbReader,
+                pending_today_nav: Some(
+                  OpenKnowledgePath(workspace~, path=doc_path),
+                ),
+              }
+              let (loaded, kb_fx) = moved.ensure_knowledge(project, workspace)
+              (loaded, [..nav_fx, ..kb_fx])
+            }
+          }
+      }
     ProductsSelectionChosen(selection) => {
       let pa = model.products_authoring
       let clear_draft = !(selection is CreateDraft ||
         selection is EditDraft(_, _))
+      let next_mode : ProductsMode = match selection {
+        SelectedCapability(_, _) => Capabilities
+        LandscapeGraph
+        | SelectedProduct(_, _)
+        | SelectedStandaloneComponent(_, _) => Catalog
+        _ => model.products_mode
+      }
       (
         {
           ..model,
+          products_mode: next_mode,
           products_selection: selection,
           products_authoring: {
             ..pa,

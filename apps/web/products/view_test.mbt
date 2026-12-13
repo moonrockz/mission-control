@@ -498,3 +498,86 @@ test "Products studio renders Form and OKF Markdown preview, flags reserved attr
   let beta_html = @products.view(m_beta1, emit).render_to_string()
   assert_true(beta_html.contains("Custom: beta"))
 }
+
+///|
+test "Products renders Capabilities view, Policy & Applicability card, Shared components, and Back focus return" {
+  let policy : @app.PolicyApplicabilitySummary = {
+    effective_minimum: SeparateActors,
+    proposed_minimum: Some(IndependentReview),
+    obligations: [Require("quorum")],
+    proposed_obligations: [],
+    classification: Classified(
+      scheme="demo-impact-v1",
+      category="shared",
+      status=Proposed,
+      reason=Some("Shared across products"),
+      provenance=Declared,
+    ),
+    unknown_classification: false,
+    matched_rules: [
+      {
+        rule_id: "suite-shared",
+        scheme: "demo-impact-v1",
+        status: Proposed,
+        authority: "Suite: Demo Suite",
+        minimum: IndependentReview,
+        obligations: [Require("quorum")],
+        rationale: Some("Shared modules require independent review"),
+      },
+    ],
+    conflicts: [],
+  }
+  let cap : @app.DeclaredCapability = {
+    title: "Find reusable code",
+    description: "Help engineers locate shared capabilities before reimplementing.",
+    bundle_label: "kb",
+    document_path: "/capabilities/reuse.md",
+    access: ReadWrite,
+    availability: Some(Proposed),
+    components: [
+      {
+        title: "Policy Engine",
+        bundle_label: "kb",
+        document_path: "/shared/policy.md",
+      },
+    ],
+    source_paths: ["pkgs/okf/product"],
+    linked_documents: [
+      { title: "Reuse PRD", bundle_label: "kb", document_path: "/docs/prd.md", },
+    ],
+    attributes: [],
+    policy: Some(policy),
+    problem_count: 0,
+  }
+  let report : @app.ProductsReport = {
+    workspace: mk_ws(),
+    products: [],
+    standalone_components: [],
+    capabilities: [cap],
+    archived_products: [],
+    archived_components: [],
+    archived_capabilities: [],
+    baseline_policy: Some(policy),
+    trashed_items: [],
+    writable_bundles: ["kb"],
+    findings: [],
+    problems: [],
+  }
+  let pid = @app.ProjectId("urn:mc:proj:p-00000001")
+  let m0 = products_test_model(Available(report))
+  let m1 = @state.step(
+      m0,
+      TodayOpenWorkCapability(pid, mk_ws(), "DEMO-42", "/capabilities/reuse.md"),
+    ).0
+  let emit : @cmd.Emit[@state.Msg] = _ => @cmd.none
+  let html = @products.view(m1, emit).render_to_string()
+  assert_true(html.contains("Back · DEMO-42 in focus"))
+  assert_true(html.contains("Find reusable code"))
+  assert_true(html.contains("proposed"))
+  assert_true(html.contains("Policy Engine"))
+  assert_true(html.contains("pkgs/okf/product"))
+  assert_true(html.contains("Open Reuse PRD"))
+  assert_true(html.contains("Policy &amp; Applicability"))
+  assert_true(html.contains("Proposed: Independent review (Tier 2)"))
+  assert_true(html.contains("Suite: Demo Suite"))
+}
