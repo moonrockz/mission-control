@@ -20,7 +20,7 @@
 
 ## 4. Split Guides, Screenshots, and Integration Verification
 
-- [ ] 4.1 After `feat/home-today-mockup-alignment` merges to `main`, rebase onto `main`, update the split guides `docs/guides/agent-sessions.md` and `docs/guides/products.md` to document latest-committed provenance badges, form-assist labels, and Studio composer parity, and capture refreshed Agents and Products screenshots showing the labeled navigation rail; verify with `mise run build:site -- --main && mise run check:site`.
+- [x] 4.1 After `feat/home-today-mockup-alignment` merges to `main`, rebase onto `main`, update the split guides `docs/guides/agent-sessions.md` and `docs/guides/products.md` to document latest-committed provenance badges, form-assist labels, and Studio composer parity, and capture refreshed Agents and Products screenshots showing the labeled navigation rail; verify with `mise run build:site -- --main && mise run check:site`.
 - [ ] 4.2 Run full Strict verification (`mise run lint`, `mise run validate`, `mise run check`, `mise run test:browser`) and confirm zero warnings and zero regressions across all targets.
 
 ## Workflow follow-up

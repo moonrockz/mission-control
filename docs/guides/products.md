@@ -87,11 +87,18 @@ Select **Assist form** in the studio header while creating or editing a
 agent for field suggestions grounded in your workspace. Opening **Products** or
 switching workspaces runs zero assist reads until you open the panel.
 
-- **Fixed read-only access:** Only providers that enforce read-only turns appear
-  in the **Provider (Read-only)** selector, alongside **Model** (dropdown or
-  `Provider default` input) and **Effort** when the provider supports it.
-  Mission Control writes zero workspace files during the turn; nothing changes
-  on disk until you select **Create …** or **Save changes**.
+- **Fixed read-only access and composer parity:** Only providers that enforce
+  read-only turns appear in **Provider (Read-only)** with their Claude Code or
+  OpenAI brand mark. Choose **Provider default**, a suggested model, or
+  **Custom…** to enter a custom model ID. **Effort** appears only when the
+  selected model advertises effort levels (an unlisted custom model clears any
+  prior effort override).
+- **Keyboard controls:** Press **Enter**, **Ctrl+Enter**, or **Cmd+Enter** in
+  the guidance field to submit. Press **Escape** while composing, reviewing
+  inline suggestions, or reading a notice to close the panel, keep your unsaved
+  draft, and return focus to **Assist form** (during a running turn, **Cancel**
+  stays visible). Nothing changes on disk until you select **Create …** or
+  **Save changes**.
 - **Default locks and explicit replacement:** Blank supported fields appear
   under **Blank fields included automatically:**. Existing values, pre-filled
   defaults, and fields you explicitly cleared stay locked unless you opt in
@@ -110,12 +117,14 @@ switching workspaces runs zero assist reads until you open the panel.
   applying. Toggle **OKF Markdown** at any time to inspect the resulting
   document and `ProductProfile` findings independently before saving.
 
+### Privacy and history boundaries
+
 | Boundary | What is included | What stays out |
 | --- | --- | --- |
 | **Leaves the workspace to the provider** | The current form snapshot, your optional guidance, a bounded read-only evidence packet (product catalog, Data Dictionary, README, `mission-control.toml`, `CODEOWNERS`, manifests, nearby OKF docs, OpenSpec specs/changes, and permitted mounted sources), and read-only tool calls (via MCP when attached, or via Hosted Non-MCP Mode when `mcp_mode = "off"` or on fallback) | `.git`, local secret/credential files, session storage, symlink escapes, unrequested locked-field mutations, and write-capable tools |
-| **Retained in session history** | Session metadata, prompt, token usage, read-only tool activity and reasoning, and the final verified outcome summary | The full form snapshot, assembled workspace evidence packet, unverified or rejected final suggestion answers, and unsaved draft edits |
+| **Retained in session history** | Session metadata, short structural mode/identity label (`New Product` or verified edit identity), committed provenance, prompt, token usage, read-only tool activity and reasoning, and the final verified outcome summary | The full form snapshot, unsaved create titles or placement paths, assembled workspace evidence packet, unverified or rejected final suggestion answers, and unsaved draft edits |
 
-![Mission Control Products authoring studio showing the read-only Assist form review bar with Apply selected (6) to draft and Sources (35) & omissions (0), plus an inline suggestion card under Summary with Include suggestion, cited source badge, and Dismiss control](/assets/screenshots/products-studio-assist.png)
+![Mission Control Products authoring studio showing the read-only Assist form review bar with Apply selected (3) to draft and Sources (31) & omissions (0), plus an inline suggestion card under Summary with Include suggestion, cited source badge, and Dismiss control](/assets/screenshots/products-studio-assist.png)
 
 For full field eligibility rules, evidence byte limits, and fallback behavior,
 see [Product Form Assistance Contract](tool-registry.md#product-form-assistance-contract-productform).

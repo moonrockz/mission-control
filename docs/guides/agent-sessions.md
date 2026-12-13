@@ -8,10 +8,10 @@ order: 3
 Press `6` or select **Agents** in the strip. Check the workspace name above
 **Sessions** before starting work. If there is no workspace, select a project
 first. Sessions with the latest activity appear first. Search by filename,
-action, agent or session ID. The last characters of the ID distinguish similar
-sessions. Select a row to load its conversation.
+action, agent, model, or session ID. The last characters of the ID distinguish
+similar sessions. Select a row to load its conversation.
 
-![Sessions for the active workspace with a rule conversation and an unsent follow-up](/assets/screenshots/agents-sessions.png)
+![Sessions for the active workspace showing Edit Product: kb/billing and New Product Assist form sessions with Sonnet 4.6 and Fresh context provenance badges](/assets/screenshots/agents-sessions.png)
 
 ## Start beside a rule
 
@@ -60,12 +60,30 @@ If local storage is unavailable, the choice lasts until you reload.
   not confirm the result. It sends the same request ID, prompt, model and
   effort again so the server can recognize a turn it already accepted.
 
+## Session provenance
+
+Each session card and transcript header shows compact badges for the session's
+**latest committed provenance** once recorded:
+
+- **Model badge:** Displays the friendly label (such as `Sonnet 4.6` or
+  `GPT-5.4`) or custom model ID committed for the latest turn.
+- **Context badge:** Shows **Fresh context** (verified fresh session start),
+  **Inherited context** (resumed external session), or **Unknown context** (a
+  follow-up or historical turn without a fresh-context proof).
+
+Provenance badges never include private reasoning text or raw internal proof
+references.
+
 ## Review Assist form history
 
 `Assist form` turns from **Products** Studio appear in the active workspace's
-**Sessions** list labeled **Assist form**. Select a row to inspect its status,
-provider, prompt, token usage, read-only tool activity and reasoning, and the
-verified outcome summary (per-field review cards live in **Products** Studio).
+**Sessions** list with a short structural label (`New Product`,
+`New Product Suite`, `New Component`, or `Edit Product: <name>`) alongside the
+**Assist form** action label and latest provenance badges. Create labels never
+store unsaved titles or placement paths, and edit labels come only from the
+verified resource on disk. Select a row to inspect its status, provider, prompt,
+token usage, read-only tool activity and reasoning, and the verified outcome
+summary (per-field review cards live in **Products** Studio).
 
 - While a turn is running, you can select **Cancel** in the Studio Assist panel
   or **Cancel turn** in the **Sessions** drawer/view.
