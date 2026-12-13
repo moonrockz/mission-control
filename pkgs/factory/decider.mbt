@@ -1034,15 +1034,13 @@ pub fn evaluate_readiness(
             }
           }
         }
-        if !has_active_exception {
-          if opened.severity() == Blocker {
-            reasons.push(
-              OpenBlockerFinding(
-                finding_id=opened.finding_id(),
-                closure_condition=opened.closure_condition(),
-              ),
-            )
-          }
+        if !has_active_exception && opened.severity() == Blocker {
+          reasons.push(
+            OpenBlockerFinding(
+              finding_id=opened.finding_id(),
+              closure_condition=opened.closure_condition(),
+            ),
+          )
           for ev_ex in non_active {
             let ex_id = ev_ex.exception.exception_id
             let fid = opened.finding_id()

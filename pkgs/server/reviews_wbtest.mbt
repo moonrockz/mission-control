@@ -139,6 +139,11 @@ async test "submit_review_response persists JSONL, serializes concurrent duplica
         response_kind: Approve,
         independence_verdict: Verified,
         independence_summary: "Verified",
+        evaluated_tier: 3,
+        verified_conditions: [
+          "separate-actors", "independent-review", "human-approval",
+        ],
+        held_roles: ["component-architect"],
         agent_evidence: None,
         note: "Hand appended",
         recorded_at_ms: 1_733_000_000_000L,
@@ -230,6 +235,231 @@ async test "reviews history refuses dangling symlinks and oversized >4 MiB logs 
       assert_true(reason.contains("4 MiB"))
       let after_size = @fs.read_file(history_path).binary().length()
       assert_eq(after_size, before_size)
+    })
+  })
+}
+
+///|
+async test "catalog-only Tier 3 floor enforces Tier 3 on listing/submission, Tier 3 permits human blocking responses across restart, and raising policy floor invalidates prior Tier 1 approval" {
+  with_folder("mc-reviews-catalog-", async fn(root) {
+    let repo = below(root, "repo")
+    @fs.mkdir("\{repo}/fixtures", recursive=true, allow_exist=true)
+    @fs.mkdir("\{repo}/kb/components", recursive=true, allow_exist=true)
+    @fs.write_file(
+      "\{repo}/kb/index.md",
+      "---\nokf_version: \"0.3\"\ntitle: Northwind Catalog\n---\n\n# Northwind Catalog\n",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      "\{repo}/kb/suite.md",
+      "---\ntype: Product Suite\ntitle: Northwind Suite\nrisk_policy:\n  scheme: impact-v1\n  minimum-assurance:\n    local: 1\n    critical: 3\n---\n\n# Northwind Suite\n\n## Charter\n\nSuite charter.\n",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      "\{repo}/kb/components/server.md",
+      "---\ntype: Component\ntitle: Workspace Server\nsuite: /suite.md\nrisk_classification:\n  scheme: impact-v1\n  category: critical\n  reason: Persists authoritative review decisions.\n---\n\n# Workspace Server\n",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      "\{repo}/mission-control.toml",
+      "[reviews]\nreviews_fixture = \"fixtures/reviews.json\"\nactor = \"ada\"\n",
+      create_mode=CreateOrTruncate,
+    )
+    let fixture_json =
+      #|{
+      #|  "workflow_owner": "ada",
+      #|  "directory": {
+      #|    "actors": [
+      #|      {"id": "ada", "display_name": "Ada", "kind": "human", "active": true},
+      #|      {"id": "bot", "display_name": "Bot", "kind": "ai_agent", "active": true},
+      #|      {"id": "sam", "display_name": "Sam", "kind": "human", "active": true}
+      #|    ],
+      #|    "roles": [
+      #|      {"role": "architect", "actor": "ada"},
+      #|      {"role": "architect", "actor": "bot"},
+      #|      {"role": "reviewer", "actor": "ada"}
+      #|    ]
+      #|  },
+      #|  "rules": [
+      #|    {
+      #|      "id": "r-acc",
+      #|      "policy_version": "pol-v2",
+      #|      "role": "Accountable",
+      #|      "target": {"kind": "role", "id": "architect"},
+      #|      "participation": "any_member",
+      #|      "required_tier": 1,
+      #|      "scope": {"artifact_ref": "ADR-08"}
+      #|    },
+      #|    {
+      #|      "id": "r-resp",
+      #|      "policy_version": "pol-v2",
+      #|      "role": "Responsible",
+      #|      "target": {"kind": "role", "id": "reviewer"},
+      #|      "participation": "any_member",
+      #|      "required_tier": 1,
+      #|      "scope": {"artifact_ref": "ENG-27"}
+      #|    }
+      #|  ],
+      #|  "requests": [
+      #|    {
+      #|      "id": "req-adr-08",
+      #|      "artifact_id": "ADR-08",
+      #|      "artifact_title": "Append-only review history",
+      #|      "artifact_kind": "ADR",
+      #|      "revision": "v4",
+      #|      "author": "sam",
+      #|      "policy_version": "pol-v2",
+      #|      "required_tier": 1,
+      #|      "activity": "adr-approval",
+      #|      "linked_component": "/components/server.md"
+      #|    },
+      #|    {
+      #|      "id": "req-eng-27",
+      #|      "artifact_id": "ENG-27",
+      #|      "artifact_title": "Server lock design",
+      #|      "artifact_kind": "Requirements",
+      #|      "revision": "v2",
+      #|      "author": "sam",
+      #|      "policy_version": "pol-v2",
+      #|      "required_tier": 1,
+      #|      "activity": "engineering-review",
+      #|      "linked_component": "/components/server.md"
+      #|    }
+      #|  ]
+      #|}
+    @fs.write_file(
+      "\{repo}/fixtures/reviews.json",
+      fixture_json,
+      create_mode=CreateOrTruncate,
+    )
+    let home_env = { "MISSION_CONTROL_HOME": below(root, "home") }
+    let folder = @core.BaseFolder::of_env(test_platform(), home_env).instance(
+      @app.InstanceName::dev(),
+    )
+    make_private_folder(folder.path())
+    @async.with_task_group(async fn(group) {
+      let clock = Ref(1_734_000_000_000L)
+      let app = comments_app(folder, group, clock)
+      let ws = add_workspace(app, repo)
+
+      // 1. Catalog-only critical: 3 raises BOTH Tier 1 fixture requests to Tier 3!
+      let listed = app.list_workspace_reviews(ws)
+      let adr = listed.requests
+        .iter()
+        .find_first(r => r.id == "req-adr-08")
+        .unwrap()
+      assert_eq(adr.independence.required_tier, 3)
+      assert_true(adr.independence.policy_enforced)
+
+      // 2. AI bot cannot approve against catalog-only Tier 3 floor!
+      @fs.write_file(
+        below(repo, "mission-control.toml").to_string(),
+        "[reviews]\nreviews_fixture = \"fixtures/reviews.json\"\nactor = \"bot\"\n",
+        create_mode=CreateOrTruncate,
+      )
+      let bot_res = app.submit_review_response({
+        workspace: ws,
+        request_id: "req-adr-08",
+        expected_revision: "v4",
+        idempotency_key: "k-bot-t3",
+        response_kind: Approve,
+        note: "Bot attempt",
+      })
+      assert_true(bot_res is AuthorityDenied(..))
+
+      // 3. Independent human CAN submit BOTH ReturnForRevision (Accountable) and
+      //    RequestChanges (Responsible) at Tier 3, and BlockedByResponse persists across restart!
+      @fs.write_file(
+        below(repo, "mission-control.toml").to_string(),
+        "[reviews]\nreviews_fixture = \"fixtures/reviews.json\"\nactor = \"ada\"\n",
+        create_mode=CreateOrTruncate,
+      )
+      let ret_res = app.submit_review_response({
+        workspace: ws,
+        request_id: "req-adr-08",
+        expected_revision: "v4",
+        idempotency_key: "k-return-t3",
+        response_kind: ReturnForRevision,
+        note: "Need rollback plan",
+      })
+      assert_true(ret_res is Accepted(..))
+      let chg_res = app.submit_review_response({
+        workspace: ws,
+        request_id: "req-eng-27",
+        expected_revision: "v2",
+        idempotency_key: "k-changes-t3",
+        response_kind: RequestChanges,
+        note: "Add deadlock test",
+      })
+      assert_true(chg_res is Accepted(..))
+
+      // Fresh App instance (simulating server restart) sees BOTH blocked!
+      let home2 = { "MISSION_CONTROL_HOME": below(root, "home2") }
+      let folder2 = @core.BaseFolder::of_env(test_platform(), home2).instance(
+        @app.InstanceName::dev(),
+      )
+      make_private_folder(folder2.path())
+      let app2 = comments_app(folder2, group, clock)
+      let ws2 = add_workspace(app2, repo)
+      let after_restart = app2.list_workspace_reviews(ws2)
+      let adr2 = after_restart.requests
+        .iter()
+        .find_first(r => r.id == "req-adr-08")
+        .unwrap()
+      let eng2 = after_restart.requests
+        .iter()
+        .find_first(r => r.id == "req-eng-27")
+        .unwrap()
+      assert_true(adr2.participation.blocked)
+      assert_true(eng2.participation.blocked)
+
+      // 4. Raising policy floor AFTER recording a Tier 1 approval makes request Pending again after restart!
+      // Lower component to local (Tier 1), clear history, approve at Tier 1, then raise to critical (Tier 3).
+      @fs.remove(
+        below(repo, ".mission-control/reviews-history.jsonl").to_string(),
+      )
+      @fs.write_file(
+        below(repo, "kb/components/server.md").to_string(),
+        "---\ntype: Component\ntitle: Workspace Server\nsuite: /suite.md\nrisk_classification:\n  scheme: impact-v1\n  category: local\n---\n\n# Workspace Server\n",
+        create_mode=CreateOrTruncate,
+      )
+      let t1_acc = app2.submit_review_response({
+        workspace: ws2,
+        request_id: "req-adr-08",
+        expected_revision: "v4",
+        idempotency_key: "k-t1-ok",
+        response_kind: Approve,
+        note: "Approved at tier 1",
+      })
+      guard t1_acc is Accepted(report=t1_rep, ..) else {
+        fail("expected Tier 1 approval Accepted")
+      }
+      assert_true(
+        t1_rep.requests.iter().find_first(r => r.id == "req-adr-08").unwrap().participation.satisfied,
+      )
+      // Raise back to critical (Tier 3) and restart server!
+      @fs.write_file(
+        below(repo, "kb/components/server.md").to_string(),
+        "---\ntype: Component\ntitle: Workspace Server\nsuite: /suite.md\nrisk_classification:\n  scheme: impact-v1\n  category: critical\n---\n\n# Workspace Server\n",
+        create_mode=CreateOrTruncate,
+      )
+      let home3 = { "MISSION_CONTROL_HOME": below(root, "home3") }
+      let folder3 = @core.BaseFolder::of_env(test_platform(), home3).instance(
+        @app.InstanceName::dev(),
+      )
+      make_private_folder(folder3.path())
+      let app3 = comments_app(folder3, group, clock)
+      let ws3 = add_workspace(app3, repo)
+      let raised_rep = app3.list_workspace_reviews(ws3)
+      let adr3 = raised_rep.requests
+        .iter()
+        .find_first(r => r.id == "req-adr-08")
+        .unwrap()
+      assert_eq(adr3.independence.required_tier, 3)
+      assert_false(adr3.participation.satisfied)
+      assert_eq(adr3.participation.credited_count, 0)
+      assert_eq(adr3.decisions.length(), 1)
+      assert_true(adr3.decisions[0].is_historical)
     })
   })
 }

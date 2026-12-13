@@ -277,3 +277,91 @@ test "GOV-1: inherited context fails Tier 2, legacy/unknown provenance stays Unv
   )
   assert_eq(self_eval.status, Failed)
 }
+
+///|
+test "GOV-1: RecordProvenance rejects mismatched session_id, provider_id, and model provider" {
+  let sid = @agents_core.SessionId("sess-owner-1")
+  let other_sid = @agents_core.SessionId("sess-other-2")
+  let claude_pid = @agents_core.ProviderId("claude")
+  let codex_pid = @agents_core.ProviderId("codex")
+  let decider = @agents_core.agent_session_decider()
+  let mut state = decider.initial()
+  let started = decider.decide(
+    StartSession(
+      session_id=sid,
+      provider_id=claude_pid,
+      capabilities=@agents_core.CapabilitySet(
+        stream_granularity=TokenDeltas,
+        can_resume=true,
+        structured_output=true,
+        allowed_mutations=[ReadOnly],
+        transport=LocalCli,
+      ),
+      policy_ceiling=ReadOnly,
+      mutation_policy=ReadOnly,
+      action_id=@agents_core.ActionId::general(),
+      target=Workspace(workspace_id="urn:mc:ws:prov-mismatch"),
+      client_request_id=None,
+    ),
+    state,
+  )
+  guard started is Ok(evts) else { fail("expected StartSession Ok") }
+  for e in evts {
+    state = decider.evolve(state, e)
+  }
+
+  // 1. Mismatched session_id
+  let bad_sid = decider.decide(
+    RecordProvenance(
+      provenance=@agents_core.SessionProvenance(
+        session_id=other_sid,
+        provider_id=claude_pid,
+        context_preparation=UnknownContext,
+      ),
+    ),
+    state,
+  )
+  assert_true(
+    bad_sid is Err(ProvenanceSessionMismatch(expected=e, actual=a)) &&
+    e == sid &&
+    a == other_sid,
+  )
+
+  // 2. Mismatched provider_id
+  let bad_pid = decider.decide(
+    RecordProvenance(
+      provenance=@agents_core.SessionProvenance(
+        session_id=sid,
+        provider_id=codex_pid,
+        context_preparation=UnknownContext,
+      ),
+    ),
+    state,
+  )
+  assert_true(
+    bad_pid is Err(ProvenanceProviderMismatch(expected=e, actual=a)) &&
+    e == claude_pid &&
+    a == codex_pid,
+  )
+
+  // 3. Mismatched model.provider()
+  let bad_model = decider.decide(
+    RecordProvenance(
+      provenance=@agents_core.SessionProvenance(
+        session_id=sid,
+        provider_id=claude_pid,
+        model=@agents_core.ModelDescriptor::from_raw(
+          provider=codex_pid,
+          id=@agents_core.ModelName("gpt-6"),
+        ),
+        context_preparation=UnknownContext,
+      ),
+    ),
+    state,
+  )
+  assert_true(
+    bad_model is Err(ProvenanceProviderMismatch(expected=e, actual=a)) &&
+    e == claude_pid &&
+    a == codex_pid,
+  )
+}

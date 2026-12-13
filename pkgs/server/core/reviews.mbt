@@ -29,6 +29,9 @@ pub(all) struct PersistedReviewResponse {
   response_kind : @app.ReviewResponseKindDto
   independence_verdict : @app.ReviewIndependenceStatusDto
   independence_summary : String
+  evaluated_tier : Int32
+  verified_conditions : ReadOnlyArray[String]
+  held_roles : ReadOnlyArray[String]
   agent_evidence : Json?
   note : String
   recorded_at_ms : Int64
@@ -53,6 +56,13 @@ pub fn PersistedReviewResponse::to_jsonl_line(
     "response_kind": self.response_kind.to_json(),
     "independence_verdict": self.independence_verdict.to_json(),
     "independence_summary": Json::string(self.independence_summary),
+    "evaluated_tier": @json.to_json(self.evaluated_tier),
+    "verified_conditions": Json::array(
+      self.verified_conditions.iter().map(Json::string).collect(),
+    ),
+    "held_roles": Json::array(
+      self.held_roles.iter().map(Json::string).collect(),
+    ),
     "note": Json::string(self.note),
     "recorded_at_ms": @json.to_json(self.recorded_at_ms),
   }
@@ -200,6 +210,16 @@ fn parse_persisted_review_response_line(
     Err(e) => return Err(e)
   }
   let delegation_id = json_opt_str(obj, "delegation_id")
+  let evaluated_tier : Int32 = match obj.get("evaluated_tier") {
+    None | Some(Null) => 1
+    Some(Number(n, ..)) if n >= 1.0 && n <= 3.0 && n.to_int().to_double() == n =>
+      n.to_int()
+    Some(_) => return Err("field `evaluated_tier` must be integer 1, 2, or 3")
+  }
+  let verified_conditions = ReadOnlyArray::from_array(
+    json_str_list(obj, "verified_conditions"),
+  )
+  let held_roles = ReadOnlyArray::from_array(json_str_list(obj, "held_roles"))
   let agent_evidence : Json? = match obj.get("agent_evidence") {
     None | Some(Null) => None
     Some(v) => Some(v)
@@ -219,6 +239,9 @@ fn parse_persisted_review_response_line(
     response_kind,
     independence_verdict,
     independence_summary,
+    evaluated_tier,
+    verified_conditions,
+    held_roles,
     agent_evidence,
     note,
     recorded_at_ms,
@@ -358,13 +381,25 @@ fn parse_raci_role_text(raw : String) -> @reviews.RaciRole? {
 }
 
 ///|
-fn parse_tier_json(value : Json?) -> @product.AssuranceTier {
+fn parse_tier_json(value : Json?) -> Result[@product.AssuranceTier, String] {
   match value {
+    None | Some(Null) => Ok(SeparateActors)
     Some(Number(n, ..)) =>
-      @product.AssuranceTier::of_level(n.to_int()).unwrap_or(SeparateActors)
+      if n.to_int().to_double() != n {
+        Err("`required_tier` must be an integer 1, 2, or 3")
+      } else {
+        match @product.AssuranceTier::of_level(n.to_int()) {
+          Some(tier) => Ok(tier)
+          None =>
+            Err("invalid `required_tier` \{n.to_int()} (expected 1, 2, or 3)")
+        }
+      }
     Some(String(raw)) =>
-      @product.AssuranceTier::of_text(raw).unwrap_or(SeparateActors)
-    _ => SeparateActors
+      match @product.AssuranceTier::of_text(raw) {
+        Some(tier) => Ok(tier)
+        None => Err("invalid `required_tier` `\{raw}`")
+      }
+    Some(_) => Err("`required_tier` must be an integer or tier name")
   }
 }
 
@@ -390,15 +425,24 @@ fn parse_independence_condition_text(
 fn parse_extra_conditions_json(
   obj : Map[String, Json],
   key : String,
-) -> ReadOnlyArray[@reviews.IndependenceCondition] {
-  let out : Array[@reviews.IndependenceCondition] = []
-  for raw in json_str_list(obj, key) {
-    if parse_independence_condition_text(raw) is Some(cond) &&
-      !out.contains(cond) {
-      out.push(cond)
+) -> Result[ReadOnlyArray[@reviews.IndependenceCondition], String] {
+  match obj.get(key) {
+    None | Some(Null) => Ok([])
+    Some(Array(items)) => {
+      let out : Array[@reviews.IndependenceCondition] = []
+      for item in items {
+        guard item is String(raw) else {
+          return Err("`\{key}` entries must be strings")
+        }
+        match parse_independence_condition_text(raw) {
+          Some(cond) => if !out.contains(cond) { out.push(cond) }
+          None => return Err("unknown independence condition `\{raw}`")
+        }
+      }
+      Ok(ReadOnlyArray::from_array(out))
     }
+    Some(_) => Err("`\{key}` must be an array of condition names")
   }
-  ReadOnlyArray::from_array(out)
 }
 
 ///|
@@ -448,8 +492,12 @@ fn parse_participation_json(
         "all" | "all_members" | "all-members" => Ok(AllMembers)
         "quorum" => {
           let req = match p.get("required") {
-            Some(Number(n, ..)) if n >= 1.0 => n.to_int()
-            _ => 1
+            Some(Number(n, ..)) if n >= 1.0 && n.to_int().to_double() == n =>
+              n.to_int()
+            _ =>
+              return Err(
+                "quorum participation requires a positive integer `required` >= 1",
+              )
           }
           Ok(Quorum(required=req))
         }
@@ -460,6 +508,11 @@ fn parse_participation_json(
               err => return Err("invalid required role `\{r}`: \{err}")
             }
             roles.push(parsed)
+          }
+          if roles.is_empty() {
+            return Err(
+              "role_combination participation requires at least one entry in `required_roles`",
+            )
           }
           let distinct = match p.get("require_distinct_actors") {
             Some(False) => false
@@ -515,10 +568,19 @@ pub fn parse_reviews_fixture(
           err => return Err("Invalid actor id `\{id_raw}`: \{err}")
         }
         let display_name = json_opt_str(a, "display_name").unwrap_or(id_raw)
-        let kind : @reviews.ActorKind = match
-          json_opt_str(a, "kind").unwrap_or("human").to_lower() {
-          "ai" | "ai_agent" | "ai-agent" | "agent" => AiAgent
-          _ => Human
+        let kind : @reviews.ActorKind = match a.get("kind") {
+          None | Some(Null) => Human
+          Some(String(raw)) =>
+            match raw.trim().to_owned().to_lower() {
+              "human" => Human
+              "ai" | "ai_agent" | "ai-agent" | "agent" => AiAgent
+              other =>
+                return Err(
+                  "directory.actors[\{idx}] has unknown `kind` `\{other}` (expected `human` or `ai_agent`).",
+                )
+            }
+          Some(_) =>
+            return Err("directory.actors[\{idx}] `kind` must be a string.")
         }
         let active = match a.get("active") {
           Some(False) => false
@@ -664,6 +726,15 @@ pub fn parse_reviews_fixture(
         Some(Object(s)) => parse_scope_obj(s)
         _ => @reviews.AssignmentScope::any()
       }
+      let required_tier = match parse_tier_json(r.get("required_tier")) {
+        Ok(t) => t
+        Err(e) => return Err("rules[\{idx}]: \{e}")
+      }
+      let extra_conditions = match
+        parse_extra_conditions_json(r, "extra_conditions") {
+        Ok(c) => c
+        Err(e) => return Err("rules[\{idx}]: \{e}")
+      }
       rules.push({
         id,
         policy_version,
@@ -671,8 +742,8 @@ pub fn parse_reviews_fixture(
         role,
         target,
         participation,
-        required_tier: parse_tier_json(r.get("required_tier")),
-        extra_conditions: parse_extra_conditions_json(r, "extra_conditions"),
+        required_tier,
+        extra_conditions,
         rationale: json_opt_str(r, "rationale"),
       })
     }
@@ -744,6 +815,14 @@ pub fn parse_reviews_fixture(
           }
         }
       }
+      let req_tier = match parse_tier_json(q.get("required_tier")) {
+        Ok(t) => t
+        Err(e) => return Err("requests[\{idx}]: \{e}")
+      }
+      let req_conds = match parse_extra_conditions_json(q, "extra_conditions") {
+        Ok(c) => c
+        Err(e) => return Err("requests[\{idx}]: \{e}")
+      }
       requests.push({
         id,
         artifact_id,
@@ -757,8 +836,8 @@ pub fn parse_reviews_fixture(
         author_provider: json_opt_str(q, "author_provider"),
         author_supervisor: json_opt_str(q, "author_supervisor"),
         policy_version: json_opt_str(q, "policy_version").unwrap_or("v1"),
-        required_tier: parse_tier_json(q.get("required_tier")),
-        extra_conditions: parse_extra_conditions_json(q, "extra_conditions"),
+        required_tier: req_tier,
+        extra_conditions: req_conds,
         activity,
         previous_revision_label: json_opt_str(q, "previous_revision_label"),
         previous_revision_summary: json_opt_str(q, "previous_revision_summary").unwrap_or(
@@ -833,6 +912,7 @@ pub(all) struct WorkspaceReviewsInputs {
   reviews_config : WorkspaceReviewsConfig
   work_config : WorkspaceWorkConfig
   policy_rules : ReadOnlyArray[@product.PolicyRule]
+  catalog_products : @app.WorkspaceProducts?
   authenticated_login : String?
   fixture : ParsedReviewsFixture?
   problems : ReadOnlyArray[String]
@@ -945,6 +1025,7 @@ pub fn load_workspace_reviews_inputs(
             reviews_config,
             work_config,
             policy_rules: policy_config.all_rules(),
+            catalog_products: None,
             authenticated_login: auth_login,
             fixture: None,
             problems: ReadOnlyArray::from_array(problems),
@@ -962,6 +1043,7 @@ pub fn load_workspace_reviews_inputs(
               reviews_config,
               work_config,
               policy_rules: policy_config.all_rules(),
+              catalog_products: None,
               authenticated_login: auth_login,
               fixture,
               problems: ReadOnlyArray::from_array(problems),
@@ -1078,10 +1160,107 @@ fn stronger_tier(
 }
 
 ///|
+fn product_tier_of_app(tier : @app.AssuranceTier) -> @product.AssuranceTier {
+  match tier {
+    SeparateActors => SeparateActors
+    IndependentReview => IndependentReview
+    IndependentHumanApproval => IndependentHumanApproval
+  }
+}
+
+///|
+fn normalize_catalog_token(raw : String) -> String {
+  let trimmed = raw.trim().to_owned().to_lower()
+  if trimmed.has_prefix("/") {
+    trimmed[1:].to_owned()
+  } else {
+    trimmed
+  }
+}
+
+///|
+fn stem_of_doc_path(path : String) -> String {
+  let norm = normalize_catalog_token(path)
+  let base = match norm.rev_find("/") {
+    Some(idx) => norm[idx + 1:].to_owned()
+    None => norm
+  }
+  if base.has_suffix(".md") && base.length() > 3 {
+    base[:base.length() - 3].to_owned()
+  } else {
+    base
+  }
+}
+
+///|
+fn catalog_ref_matches(
+  ref_text : String,
+  doc_path : String,
+  title : String,
+) -> Bool {
+  let needle = normalize_catalog_token(ref_text)
+  if needle.is_empty() {
+    return false
+  }
+  let norm_path = normalize_catalog_token(doc_path)
+  let norm_title = title.trim().to_owned().to_lower()
+  if needle == norm_path || needle == norm_title {
+    return true
+  }
+  if needle == stem_of_doc_path(norm_path) {
+    return true
+  }
+  // Also allow matching `<dir>/product.md` by `<dir>` (e.g. `billing` -> `products/billing/product.md`).
+  if norm_path.has_suffix("/product.md") || norm_path.has_suffix("/suite.md") {
+    match norm_path.rev_find("/") {
+      Some(slash) => {
+        let parent = norm_path[:slash].to_owned()
+        let dir_name = match parent.rev_find("/") {
+          Some(p2) => parent[p2 + 1:].to_owned()
+          None => parent
+        }
+        if needle == parent || needle == dir_name {
+          return true
+        }
+      }
+      None => ()
+    }
+  }
+  false
+}
+
+///|
+fn merge_catalog_policy_summary(
+  summary : @app.PolicyApplicabilitySummary,
+  current_tier : @product.AssuranceTier,
+  conds : Array[@reviews.IndependenceCondition],
+  enforced : Bool,
+) -> (@product.AssuranceTier, Bool) {
+  let mut next_tier = current_tier
+  let mut next_enforced = enforced
+  let cat_tier = product_tier_of_app(summary.effective_minimum)
+  if tier_level_of(cat_tier) > tier_level_of(next_tier) {
+    next_tier = cat_tier
+    next_enforced = true
+  }
+  for ob in summary.obligations {
+    if ob is Require(cond_name) {
+      if parse_independence_condition_text(cond_name) is Some(c) &&
+        !conds.contains(c) {
+        conds.push(c)
+        next_enforced = true
+      }
+    }
+  }
+  (next_tier, next_enforced)
+}
+
+///|
 fn effective_policy_requirements(
   req : FixtureReviewRequest,
   assignment : @reviews.ResolvedAssignment,
   policy_rules : ReadOnlyArray[@product.PolicyRule],
+  catalog_products : @app.WorkspaceProducts?,
 ) -> (
   @product.AssuranceTier,
   ReadOnlyArray[@reviews.IndependenceCondition],
@@ -1099,32 +1278,112 @@ fn effective_policy_requirements(
       conds.push(c)
     }
   }
-  if policy_rules.is_empty() {
-    return (declared_tier, ReadOnlyArray::from_array(conds), false)
-  }
-  let eval = @product.evaluate_policy(policy_rules, {
-    suite: req.scope.suite,
-    product: req.scope.product,
-    component: req.scope.component,
-    capability: req.scope.capability,
-    source_paths: [],
-    activity: Some(req.activity),
-    classifications: [],
-  })
+  let mut eff_tier = declared_tier
   let mut enforced = false
-  let eff_tier = if tier_level_of(eval.effective_minimum) >
-    tier_level_of(declared_tier) {
-    enforced = true
-    eval.effective_minimum
-  } else {
-    declared_tier
+  if !policy_rules.is_empty() {
+    let eval = @product.evaluate_policy(policy_rules, {
+      suite: req.scope.suite,
+      product: req.scope.product,
+      component: req.scope.component,
+      capability: req.scope.capability,
+      source_paths: [],
+      activity: Some(req.activity),
+      classifications: [],
+    })
+    if tier_level_of(eval.effective_minimum) > tier_level_of(eff_tier) {
+      eff_tier = eval.effective_minimum
+      enforced = true
+    }
+    for ob in eval.obligations {
+      if ob is Require(cond_name) {
+        if parse_independence_condition_text(cond_name.to_string()) is Some(c) &&
+          !conds.contains(c) {
+          conds.push(c)
+          enforced = true
+        }
+      }
+    }
   }
-  for ob in eval.obligations {
-    if ob is Require(cond_name) {
-      if parse_independence_condition_text(cond_name.to_string()) is Some(c) &&
-        !conds.contains(c) {
-        conds.push(c)
-        enforced = true
+  // Combine Wave 5 product-catalog policy floors across all matching linked
+  // targets (capabilities, products/suites, owned & standalone components).
+  if catalog_products is Some(Available(catalog)) {
+    if catalog.baseline_policy is Some(base_pol) {
+      let (t, e) = merge_catalog_policy_summary(
+        base_pol, eff_tier, conds, enforced,
+      )
+      eff_tier = t
+      enforced = e
+    }
+    let cap_refs : Array[String] = []
+    if req.linked_capability is Some(v) {
+      cap_refs.push(v)
+    }
+    if req.scope.capability is Some(v) && !cap_refs.contains(v) {
+      cap_refs.push(v)
+    }
+    for cap in catalog.capabilities {
+      if cap.policy is Some(pol) &&
+        cap_refs
+        .iter()
+        .any(r => catalog_ref_matches(r, cap.document_path, cap.title)) {
+        let (t, e) = merge_catalog_policy_summary(
+          pol, eff_tier, conds, enforced,
+        )
+        eff_tier = t
+        enforced = e
+      }
+    }
+    let prod_refs : Array[String] = []
+    if req.linked_product is Some(v) {
+      prod_refs.push(v)
+    }
+    if req.scope.product is Some(v) && !prod_refs.contains(v) {
+      prod_refs.push(v)
+    }
+    if req.scope.suite is Some(v) && !prod_refs.contains(v) {
+      prod_refs.push(v)
+    }
+    let comp_refs : Array[String] = []
+    if req.linked_component is Some(v) {
+      comp_refs.push(v)
+    }
+    if req.scope.component is Some(v) && !comp_refs.contains(v) {
+      comp_refs.push(v)
+    }
+    for prod in catalog.products {
+      if prod.policy is Some(pol) &&
+        prod_refs
+        .iter()
+        .any(r => catalog_ref_matches(r, prod.document_path, prod.title)) {
+        let (t, e) = merge_catalog_policy_summary(
+          pol, eff_tier, conds, enforced,
+        )
+        eff_tier = t
+        enforced = e
+      }
+      for comp in prod.components {
+        if comp.policy is Some(pol) &&
+          comp_refs
+          .iter()
+          .any(r => catalog_ref_matches(r, comp.document_path, comp.title)) {
+          let (t, e) = merge_catalog_policy_summary(
+            pol, eff_tier, conds, enforced,
+          )
+          eff_tier = t
+          enforced = e
+        }
+      }
+    }
+    for comp in catalog.standalone_components {
+      if comp.policy is Some(pol) &&
+        comp_refs
+        .iter()
+        .any(r => catalog_ref_matches(r, comp.document_path, comp.title)) {
+        let (t, e) = merge_catalog_policy_summary(
+          pol, eff_tier, conds, enforced,
+        )
+        eff_tier = t
+        enforced = e
       }
     }
   }
@@ -1228,7 +1487,6 @@ fn actor_matches_assignment(
 fn persisted_to_domain_response(
   dir : @reviews.ParticipantDirectory,
   rec : PersistedReviewResponse,
-  required_tier : @product.AssuranceTier,
 ) -> @reviews.ReviewResponse? {
   try {
     let request_id = @reviews.ReviewRequestId(rec.request_id)
@@ -1251,10 +1509,26 @@ fn persisted_to_domain_response(
       Authenticated => Authenticated
       Configured => Configured
     }
+    let stored_tier = @product.AssuranceTier::of_level(rec.evaluated_tier).unwrap_or(
+      SeparateActors,
+    )
+    let checks : Array[@reviews.ConditionCheck] = []
+    for cond_name in rec.verified_conditions {
+      checks.push({
+        condition_name: cond_name,
+        verdict: Verified(evidence_ref=rec.independence_summary),
+      })
+    }
+    let held_roles : Array[@reviews.OrgRoleId] = []
+    for role_raw in rec.held_roles {
+      if (Some(@reviews.OrgRoleId(role_raw)) catch { _ => None }) is Some(rid) {
+        held_roles.push(rid)
+      }
+    }
     let independence : @reviews.IndependenceEvaluation = {
       status: domain_independence_status_of(rec.independence_verdict),
-      required_tier,
-      checks: [],
+      required_tier: stored_tier,
+      checks: ReadOnlyArray::from_array(checks),
     }
     Some({
       request_id,
@@ -1268,6 +1542,7 @@ fn persisted_to_domain_response(
         basis=rec.authority_basis,
         principal=represented_principal,
         delegation_id~,
+        held_roles=ReadOnlyArray::from_array(held_roles),
       ),
       response_kind: domain_response_kind_of(rec.response_kind),
       independence,
@@ -1285,8 +1560,13 @@ fn persisted_to_dto_decision(
   dir : @reviews.ParticipantDirectory,
   rec : PersistedReviewResponse,
   active_revision : String,
+  active_policy_version : String,
+  active_tier : @product.AssuranceTier,
   source_label : String,
 ) -> @app.ReviewDecisionRecord {
+  let superseded = rec.artifact_revision != active_revision ||
+    rec.policy_version != active_policy_version ||
+    rec.evaluated_tier < tier_level_of(active_tier)
   {
     idempotency_key: rec.idempotency_key,
     request_id: rec.request_id,
@@ -1304,7 +1584,7 @@ fn persisted_to_dto_decision(
     independence_summary: rec.independence_summary,
     note: rec.note,
     recorded_at_ms: rec.recorded_at_ms,
-    is_historical: rec.artifact_revision != active_revision,
+    is_historical: superseded,
     trusted_writer_source: source_label,
   }
 }
@@ -1346,7 +1626,7 @@ fn dto_independence_summary(
   let status = dto_independence_status_of(eval.status)
   let summary = match status {
     Verified =>
-      "All \{tier_label_of(eval.required_tier)} independence checks verified."
+      "All Tier \{tier_level_of(eval.required_tier)} independence checks verified."
     Failed => first_issue.unwrap_or("Independence check failed.")
     Unverified =>
       first_issue.unwrap_or(
@@ -1502,9 +1782,14 @@ pub fn build_workspace_reviews_report(
       req,
       assignment,
       inputs.policy_rules,
+      inputs.catalog_products,
     )
+    let active_policy_ver = @reviews.PolicyVersion(req.policy_version) catch {
+      _ => assignment.policy_version
+    }
     let effective_assignment : @reviews.ResolvedAssignment = {
       ..assignment,
+      policy_version: active_policy_ver,
       required_tier: eff_tier,
       extra_conditions: eff_conds,
     }
@@ -1517,11 +1802,12 @@ pub fn build_workspace_reviews_report(
             fixture.directory,
             h,
             req.revision,
+            req.policy_version,
+            eff_tier,
             "fixture",
           ),
         )
-        if persisted_to_domain_response(fixture.directory, h, eff_tier)
-          is Some(dr) {
+        if persisted_to_domain_response(fixture.directory, h) is Some(dr) {
           domain_responses.push(dr)
         }
       }
@@ -1533,11 +1819,12 @@ pub fn build_workspace_reviews_report(
             fixture.directory,
             h,
             req.revision,
+            req.policy_version,
+            eff_tier,
             "history-log",
           ),
         )
-        if persisted_to_domain_response(fixture.directory, h, eff_tier)
-          is Some(dr) {
+        if persisted_to_domain_response(fixture.directory, h) is Some(dr) {
           domain_responses.push(dr)
         }
       }
@@ -1553,40 +1840,31 @@ pub fn build_workspace_reviews_report(
       active_rev,
       ReadOnlyArray::from_array(domain_responses),
     )
-    let (satisfied, blocked, outstanding_roles, required_count, part_summary) : (
+    let (satisfied, blocked, outstanding_roles, part_summary) : (
       Bool,
       Bool,
       ReadOnlyArray[String],
-      Int32,
       String,
     ) = match part_eval.outcome {
-      Satisfied =>
-        (
-          true,
-          false,
-          [],
-          part_eval.credited_responses.length(),
-          "Satisfied on \{req.revision}",
-        )
-      BlockedByResponse(reason~, ..) => (false, true, [], 1, reason)
-      Pending(reason~, outstanding_roles~, remaining_count~) =>
+      Satisfied => (true, false, [], "Satisfied on \{req.revision}")
+      BlockedByResponse(reason~, ..) => (false, true, [], reason)
+      Pending(reason~, outstanding_roles~, ..) =>
         (
           false,
           false,
           ReadOnlyArray::from_array(
             outstanding_roles.iter().map(r => r.to_string()).collect(),
           ),
-          part_eval.credited_responses.length() + remaining_count,
           reason,
         )
-      NoticeOnly => (true, false, [], 0, "Notice only")
+      NoticeOnly => (true, false, [], "Notice only")
     }
     let participation : @app.ReviewParticipationSummary = {
       rule_label: participation_rule_label(effective_assignment.participation),
       satisfied,
       blocked,
-      credited_count: part_eval.credited_responses.length(),
-      required_count,
+      credited_count: part_eval.credited_count,
+      required_count: part_eval.required_count,
       outstanding_roles,
       summary: part_summary,
     }
@@ -1802,14 +2080,16 @@ pub fn evaluate_submit_review_response(
       )
   }
   let trimmed_key = cmd.idempotency_key.trim().to_owned()
-  if trimmed_key.is_empty() || has_control_char(trimmed_key) {
-    return Immediate(
-      IdempotencyConflict(
-        idempotency_key=cmd.idempotency_key,
-        reason="idempotency_key must be a non-empty token without control characters.",
-      ),
-    )
+  let parsed_key = @reviews.IdempotencyKey(trimmed_key) catch {
+    err =>
+      return Immediate(
+        IdempotencyConflict(
+          idempotency_key=cmd.idempotency_key,
+          reason="Invalid idempotency_key: \{err}",
+        ),
+      )
   }
+  let canonical_key = parsed_key.to_string()
 
   // Step 1: Idempotency check FIRST (before revision and authority checks) so
   // lost-reply retries return Duplicate even after the active revision advances.
@@ -1817,37 +2097,46 @@ pub fn evaluate_submit_review_response(
     workspace_id, inputs, persisted_history, history_problems, now_ms,
   )
   for existing in persisted_history {
-    if existing.idempotency_key == trimmed_key {
+    if existing.idempotency_key == canonical_key {
       let same = existing.request_id == cmd.request_id &&
         existing.artifact_revision == cmd.expected_revision &&
         existing.actual_actor == actor_raw &&
         existing.response_kind == cmd.response_kind &&
         existing.note == cmd.note
       if same {
-        let active_rev = fixture.requests
+        let active_req_opt = fixture.requests
           .iter()
           .find_first(r => r.id == existing.request_id)
+        let active_rev = active_req_opt
           .map(r => r.revision)
           .unwrap_or(existing.artifact_revision)
+        let active_pv = active_req_opt
+          .map(r => r.policy_version)
+          .unwrap_or(existing.policy_version)
+        let active_tier = @product.AssuranceTier::of_level(
+          existing.evaluated_tier,
+        ).unwrap_or(SeparateActors)
         let record = persisted_to_dto_decision(
           fixture.directory,
           existing,
           active_rev,
+          active_pv,
+          active_tier,
           "history-log",
         )
         return Immediate(Duplicate(record~, report=current_report))
       } else {
         return Immediate(
           IdempotencyConflict(
-            idempotency_key=trimmed_key,
-            reason="Idempotency key `\{trimmed_key}` was already used with different response parameters.",
+            idempotency_key=canonical_key,
+            reason="Idempotency key `\{canonical_key}` was already used with different response parameters.",
           ),
         )
       }
     }
   }
 
-  // Step 2: Locate request
+  // Step 2: Locate request and validate domain identifiers before persistence.
   let req = match
     fixture.requests.iter().find_first(r => r.id == cmd.request_id) {
     Some(r) => r
@@ -1855,6 +2144,13 @@ pub fn evaluate_submit_review_response(
       return Immediate(
         Unavailable(reason="Review request `\{cmd.request_id}` was not found."),
       )
+  }
+  let _ = @reviews.ReviewRequestId(req.id) catch {
+    err => return Immediate(Unavailable(reason="Invalid request id: \{err}"))
+  }
+  let active_policy_ver = @reviews.PolicyVersion(req.policy_version) catch {
+    err =>
+      return Immediate(Unavailable(reason="Invalid policy version: \{err}"))
   }
 
   // Step 3: Revision check
@@ -1897,9 +2193,11 @@ pub fn evaluate_submit_review_response(
     req,
     assignment,
     inputs.policy_rules,
+    inputs.catalog_products,
   )
   let effective_assignment : @reviews.ResolvedAssignment = {
     ..assignment,
+    policy_version: active_policy_ver,
     required_tier: eff_tier,
     extra_conditions: eff_conds,
   }
@@ -1923,14 +2221,22 @@ pub fn evaluate_submit_review_response(
     actual_actor,
     now_ms,
   )
-  let (authority_basis, principal_id, delegation_id) : (
+  let (authority_basis, principal_id, delegation_id, held_roles) : (
     String,
     @reviews.ActorId,
     String?,
+    ReadOnlyArray[String],
   ) = match auth_snap {
     AuthorityDenied(reason~) => return Immediate(AuthorityDenied(reason~))
-    Authorized(basis~, principal~, delegation_id~) =>
-      (basis, principal, delegation_id.map(d => d.to_string()))
+    Authorized(basis~, principal~, delegation_id~, held_roles~) =>
+      (
+        basis,
+        principal,
+        delegation_id.map(d => d.to_string()),
+        ReadOnlyArray::from_array(
+          held_roles.iter().map(r => r.to_string()).collect(),
+        ),
+      )
   }
   let active_rev = @reviews.ArtifactRevision(req.revision) catch {
     err => return Immediate(Unavailable(reason="Invalid revision: \{err}"))
@@ -1958,12 +2264,18 @@ pub fn evaluate_submit_review_response(
     return Immediate(AuthorityDenied(reason=ind_dto.summary))
   }
 
+  let verified_conditions : Array[String] = []
+  for chk in ind_eval.checks {
+    if chk.verdict is Verified(..) {
+      verified_conditions.push(chk.condition_name)
+    }
+  }
   let persisted : PersistedReviewResponse = {
     schema_version: reviews_history_schema_version,
     request_id: req.id,
     artifact_revision: req.revision,
     policy_version: req.policy_version,
-    idempotency_key: trimmed_key,
+    idempotency_key: canonical_key,
     actual_actor: actor_raw,
     actor_authority_kind: authority_kind,
     represented_principal: principal_id.to_string(),
@@ -1973,6 +2285,9 @@ pub fn evaluate_submit_review_response(
     response_kind: cmd.response_kind,
     independence_verdict: ind_dto.status,
     independence_summary: ind_dto.summary,
+    evaluated_tier: tier_level_of(eff_tier),
+    verified_conditions: ReadOnlyArray::from_array(verified_conditions),
+    held_roles,
     agent_evidence: None,
     note: cmd.note,
     recorded_at_ms: now_ms,
@@ -1990,6 +2305,8 @@ pub fn evaluate_submit_review_response(
     fixture.directory,
     persisted,
     req.revision,
+    req.policy_version,
+    eff_tier,
     "history-log",
   )
   Persist(persisted~, reply=Accepted(record~, report=updated_report))

@@ -35,6 +35,8 @@ pub(all) enum SessionRejection {
     expected_path~ : String,
     actual_path~ : String,
   )
+  ProvenanceSessionMismatch(expected~ : SessionId, actual~ : SessionId)
+  ProvenanceProviderMismatch(expected~ : ProviderId, actual~ : ProviderId)
 }
 
 ///|
@@ -678,8 +680,36 @@ fn decide_session(
       match state.status {
         Uninitialized => Err(SessionNotStarted)
         Closed => Err(SessionAlreadyClosed)
-        Ready | Running | Cancelling | Failed =>
+        Ready | Running | Cancelling | Failed => {
+          if state.session_id is Some(expected_sid) &&
+            provenance.session_id() != expected_sid {
+            return Err(
+              ProvenanceSessionMismatch(
+                expected=expected_sid,
+                actual=provenance.session_id(),
+              ),
+            )
+          }
+          if state.provider_id is Some(expected_pid) &&
+            provenance.provider_id() != expected_pid {
+            return Err(
+              ProvenanceProviderMismatch(
+                expected=expected_pid,
+                actual=provenance.provider_id(),
+              ),
+            )
+          }
+          if provenance.model() is Some(model) &&
+            model.provider() != provenance.provider_id() {
+            return Err(
+              ProvenanceProviderMismatch(
+                expected=provenance.provider_id(),
+                actual=model.provider(),
+              ),
+            )
+          }
           Ok([ProvenanceRecorded(provenance~)])
+        }
       }
     CloseSession =>
       match state.status {

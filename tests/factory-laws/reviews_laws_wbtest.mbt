@@ -523,3 +523,434 @@ test "law: independence checks reject author, author delegate, AI at tier 3, and
   )
   assert_eq(advice_tier2.status, Failed)
 }
+
+///|
+test "law: mismatched authorship revision never produces Verified separation" {
+  @expect.for_all((seed : UInt64) => {
+    let authored_n = (seed % 50UL + 1UL).to_string()
+    let active_n = (seed % 50UL + 52UL).to_string()
+    let authored_rev = law_ver("v\{authored_n}")
+    let active_rev = law_ver("v\{active_n}")
+    let author = law_actor("ada")
+    let reviewer = law_actor("bob")
+    let authorship : @reviews.AuthorshipEvidence = VerifiedAuthor(
+      actor=author,
+      revision=authored_rev,
+      model_family=Some("claude"),
+      provider_id=Some("claude"),
+      supervisor=Some(author),
+    )
+    let eval_t1 = @reviews.evaluate_independence(
+      SeparateActors,
+      [SeparateModelFamily, SeparateProvider, SeparateSupervisor],
+      authorship,
+      reviewer,
+      Human,
+      reviewer,
+      Accountable,
+      Approve,
+      active_rev,
+      None,
+    )
+    assert_eq(eval_t1.status, Unverified)
+    let eval_t2 = @reviews.evaluate_independence(
+      IndependentReview,
+      [SeparateModelFamily, SeparateProvider, SeparateSupervisor],
+      authorship,
+      reviewer,
+      Human,
+      reviewer,
+      Accountable,
+      Approve,
+      active_rev,
+      None,
+    )
+    assert_eq(eval_t2.status, Unverified)
+    let eval_t3 = @reviews.evaluate_independence(
+      IndependentHumanApproval,
+      [SeparateModelFamily, SeparateProvider, SeparateSupervisor],
+      authorship,
+      reviewer,
+      Human,
+      reviewer,
+      Accountable,
+      Approve,
+      active_rev,
+      None,
+    )
+    assert_eq(eval_t3.status, Unverified)
+  })
+}
+
+///|
+test "law: stale revision always returns StaleRevision and lost-reply retry always returns Duplicate" {
+  @expect.for_all((seed : UInt64) => {
+    let active_rev = law_ver("v\{(seed % 40UL + 2UL).to_string()}")
+    let stale_rev = law_ver("v\{(seed % 40UL + 50UL).to_string()}")
+    let ada = law_actor("ada")
+    let bob = law_actor("bob")
+    let dir : @reviews.ParticipantDirectory = {
+      actors: [
+        { id: ada, display_name: "Ada", kind: Human, active: true, },
+        { id: bob, display_name: "Bob", kind: Human, active: true, },
+      ],
+      team_members: [],
+      role_holders: [],
+      delegations: [],
+      workflow_owner: ada,
+    }
+    let ctx : @reviews.ActivityContext = {
+      organization: None,
+      suite: None,
+      product: None,
+      component: None,
+      capability: None,
+      stage: None,
+      step: None,
+      artifact_kind: None,
+      artifact_ref: law_ref("ADR-08"),
+      activity_id: law_act("adr-approval"),
+    }
+    let rule : @reviews.RaciRule = {
+      id: "r1",
+      policy_version: law_pv("pol-v1"),
+      role: Accountable,
+      target: NamedPerson(ada),
+      participation: AnyMember,
+      required_tier: SeparateActors,
+      extra_conditions: [],
+      scope: @reviews.AssignmentScope::any(),
+      rationale: None,
+    }
+    let asgn = @reviews.resolve_raci_assignments(dir, [rule], ctx, 100L)[0]
+    let req_id = law_req("req-\{seed % 1000UL}")
+    let key = law_key("key-\{seed}")
+    let authorship : @reviews.AuthorshipEvidence = VerifiedAuthor(
+      actor=bob,
+      revision=active_rev,
+      model_family=None,
+      provider_id=None,
+      supervisor=None,
+    )
+    // Stale revision rejected before recording
+    let stale_out = @reviews.record_review_response(
+      dir,
+      asgn,
+      ctx,
+      req_id,
+      active_rev,
+      stale_rev,
+      key,
+      ada,
+      Configured,
+      Approve,
+      authorship,
+      None,
+      "note",
+      100L,
+      [],
+    )
+    assert_true(
+      stale_out is StaleRevision(expected=e, received=r) &&
+      e == active_rev &&
+      r == stale_rev,
+    )
+    // Accept on active_rev, then retry exact key AFTER active_rev moves to stale_rev -> Duplicate
+    let acc = @reviews.record_review_response(
+      dir,
+      asgn,
+      ctx,
+      req_id,
+      active_rev,
+      active_rev,
+      key,
+      ada,
+      Configured,
+      Approve,
+      authorship,
+      None,
+      "note",
+      100L,
+      [],
+    )
+    guard acc is Accepted(recorded) else { fail("expected Accepted") }
+    let dup = @reviews.record_review_response(
+      dir,
+      asgn,
+      ctx,
+      req_id,
+      stale_rev,
+      active_rev,
+      key,
+      ada,
+      Configured,
+      Approve,
+      authorship,
+      None,
+      "note",
+      200L,
+      [recorded],
+    )
+    assert_eq(dup, Duplicate(recorded))
+  })
+}
+
+///|
+test "Tier 3 permits human blocking responses, policy floor raises invalidate prior lower-tier approvals, RoleCombination keeps response-time held_roles, and Quorum reports distinct credited_count" {
+  let author = law_actor("sam")
+  let ada = law_actor("ada")
+  let bob = law_actor("bob")
+  let del = law_actor("del")
+  let arch = law_role("architect")
+  let sec = law_role("security")
+  let rev = law_ver("v4")
+  let ctx : @reviews.ActivityContext = {
+    organization: None,
+    suite: None,
+    product: None,
+    component: None,
+    capability: None,
+    stage: None,
+    step: None,
+    artifact_kind: None,
+    artifact_ref: law_ref("ADR-08"),
+    activity_id: law_act("adr-approval"),
+  }
+  let dir : @reviews.ParticipantDirectory = {
+    actors: [
+      { id: author, display_name: "Sam", kind: Human, active: true, },
+      { id: ada, display_name: "Ada", kind: Human, active: true, },
+      { id: bob, display_name: "Bob", kind: Human, active: true, },
+      { id: del, display_name: "Del", kind: Human, active: true, },
+    ],
+    team_members: [],
+    role_holders: [
+      { actor: ada, role: arch, scope: @reviews.AssignmentScope::any(), },
+      { actor: bob, role: sec, scope: @reviews.AssignmentScope::any(), },
+    ],
+    delegations: [
+      {
+        id: law_del("del-ada"),
+        principal: ada,
+        delegate: del,
+        role_filter: None,
+        scope: @reviews.AssignmentScope::any(),
+        valid_until_ms: Some(10_000L),
+      },
+    ],
+    workflow_owner: ada,
+  }
+  let authorship : @reviews.AuthorshipEvidence = VerifiedAuthor(
+    actor=author,
+    revision=rev,
+    model_family=None,
+    provider_id=None,
+    supervisor=None,
+  )
+
+  // 1. Tier 3 blocking response (ReturnForRevision) from independent human is Verified and blocks.
+  let t3_rule : @reviews.RaciRule = {
+    id: "t3",
+    policy_version: law_pv("pol-v2"),
+    role: Accountable,
+    target: OrganizationalRole(arch),
+    participation: AnyMember,
+    required_tier: IndependentHumanApproval,
+    extra_conditions: [],
+    scope: @reviews.AssignmentScope::any(),
+    rationale: None,
+  }
+  let t3_asgn = @reviews.resolve_raci_assignments(dir, [t3_rule], ctx, 100L)[0]
+  let block_out = @reviews.record_review_response(
+    dir,
+    t3_asgn,
+    ctx,
+    law_req("req-t3"),
+    rev,
+    rev,
+    law_key("k-block"),
+    ada,
+    Authenticated,
+    ReturnForRevision,
+    authorship,
+    None,
+    "Needs rollback section",
+    100L,
+    [],
+  )
+  guard block_out is Accepted(block_resp) else {
+    fail("Tier 3 human ReturnForRevision must be accepted")
+  }
+  assert_eq(block_resp.independence.status, Verified)
+  let block_eval = @reviews.evaluate_participation(dir, t3_asgn, ctx, rev, [
+    block_resp,
+  ])
+  assert_true(block_eval.outcome is BlockedByResponse(..))
+
+  // 2. Raising policy floor from Tier 1 -> Tier 3 invalidates prior Tier 1 approval on same revision.
+  let t1_rule : @reviews.RaciRule = {
+    ..t3_rule,
+    id: "t1",
+    required_tier: SeparateActors,
+  }
+  let t1_asgn = @reviews.resolve_raci_assignments(dir, [t1_rule], ctx, 100L)[0]
+  let acc_t1 = @reviews.record_review_response(
+    dir,
+    t1_asgn,
+    ctx,
+    law_req("req-up"),
+    rev,
+    rev,
+    law_key("k-t1"),
+    ada,
+    Authenticated,
+    Approve,
+    authorship,
+    None,
+    "Approved at tier 1",
+    100L,
+    [],
+  )
+  guard acc_t1 is Accepted(t1_resp) else { fail("expected Accepted") }
+  assert_eq(
+    @reviews.evaluate_participation(dir, t1_asgn, ctx, rev, [t1_resp]).outcome,
+    Satisfied,
+  )
+  let raised_eval = @reviews.evaluate_participation(dir, t3_asgn, ctx, rev, [
+    t1_resp,
+  ])
+  assert_true(raised_eval.outcome is Pending(..))
+  assert_eq(raised_eval.credited_count, 0)
+  assert_eq(raised_eval.historical_responses.length(), 1)
+
+  // 3. RoleCombination keeps response-time held_roles even after approver leaves role.
+  let combo_rule : @reviews.RaciRule = {
+    id: "combo",
+    policy_version: law_pv("pol-v2"),
+    role: Accountable,
+    target: OrganizationalRole(arch),
+    participation: RoleCombination(
+      required_roles=[arch, sec],
+      require_distinct_actors=true,
+    ),
+    required_tier: SeparateActors,
+    extra_conditions: [],
+    scope: @reviews.AssignmentScope::any(),
+    rationale: None,
+  }
+  let combo_asgn = @reviews.resolve_raci_assignments(
+      dir,
+      [combo_rule],
+      ctx,
+      100L,
+    )[0]
+  guard @reviews.record_review_response(
+      dir,
+      combo_asgn,
+      ctx,
+      law_req("req-combo"),
+      rev,
+      rev,
+      law_key("k-del"),
+      del,
+      Authenticated,
+      Approve,
+      authorship,
+      None,
+      "Delegated arch approval",
+      100L,
+      [],
+    )
+    is Accepted(del_resp) else {
+    fail("expected delegate Accepted")
+  }
+  guard @reviews.record_review_response(
+      dir,
+      combo_asgn,
+      ctx,
+      law_req("req-combo"),
+      rev,
+      rev,
+      law_key("k-bob"),
+      bob,
+      Authenticated,
+      Approve,
+      authorship,
+      None,
+      "Security approval",
+      110L,
+      [del_resp],
+    )
+    is Accepted(bob_resp) else {
+    fail("expected bob Accepted")
+  }
+  // Remove ALL role_holders from directory later -> response-time snapshot STILL satisfies!
+  let departed_dir : @reviews.ParticipantDirectory = {
+    ..dir,
+    role_holders: [],
+  }
+  let combo_eval = @reviews.evaluate_participation(
+    departed_dir,
+    combo_asgn,
+    ctx,
+    rev,
+    [del_resp, bob_resp],
+  )
+  assert_eq(combo_eval.outcome, Satisfied)
+  assert_eq(combo_eval.credited_count, 2)
+  assert_eq(combo_eval.required_count, 2)
+
+  // 4. Quorum(2) with principal + own delegate reports credited_count == 1 (not 2!).
+  let q_rule : @reviews.RaciRule = {
+    ..t1_rule,
+    id: "q2",
+    participation: Quorum(required=2),
+  }
+  let q_asgn = @reviews.resolve_raci_assignments(dir, [q_rule], ctx, 100L)[0]
+  guard @reviews.record_review_response(
+      dir,
+      q_asgn,
+      ctx,
+      law_req("req-q2"),
+      rev,
+      rev,
+      law_key("k-ada-q"),
+      ada,
+      Authenticated,
+      Approve,
+      authorship,
+      None,
+      "Ada",
+      100L,
+      [],
+    )
+    is Accepted(ada_q) else {
+    fail("expected ada Accepted")
+  }
+  guard @reviews.record_review_response(
+      dir,
+      q_asgn,
+      ctx,
+      law_req("req-q2"),
+      rev,
+      rev,
+      law_key("k-del-q"),
+      del,
+      Authenticated,
+      Approve,
+      authorship,
+      None,
+      "Del",
+      110L,
+      [ada_q],
+    )
+    is Accepted(del_q) else {
+    fail("expected del Accepted")
+  }
+  let q_eval = @reviews.evaluate_participation(dir, q_asgn, ctx, rev, [
+    ada_q, del_q,
+  ])
+  assert_true(q_eval.outcome is Pending(remaining_count=1, ..))
+  assert_eq(q_eval.credited_count, 1)
+  assert_eq(q_eval.required_count, 2)
+}

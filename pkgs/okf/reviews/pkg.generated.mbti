@@ -123,7 +123,7 @@ pub fn AssignmentScope::matches(Self, ActivityContext) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AuthoritySnapshot {
-  Authorized(basis~ : String, principal~ : ActorId, delegation_id~ : DelegationId?)
+  Authorized(basis~ : String, principal~ : ActorId, delegation_id~ : DelegationId?, held_roles~ : ReadOnlyArray[OrgRoleId])
   AuthorityDenied(reason~ : String)
 }
 
@@ -237,6 +237,8 @@ pub(all) enum ParticipantTarget {
 #derive(Eq, @debug.Debug)
 pub(all) struct ParticipationEvaluation {
   outcome : ParticipationOutcome
+  credited_count : Int32
+  required_count : Int32
   credited_responses : ReadOnlyArray[ReviewResponse]
   historical_responses : ReadOnlyArray[ReviewResponse]
   uncredited_responses : ReadOnlyArray[ReviewResponse]

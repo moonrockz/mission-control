@@ -431,6 +431,8 @@ pub(all) enum SessionRejection {
   ProposalTurnMismatch(expected_turn_id~ : TurnId, proposal_turn_id~ : TurnId)
   DuplicateProposal(turn_id~ : TurnId, proposal_id~ : ProposalId)
   ProposalTargetMismatch(proposal_id~ : ProposalId, expected_path~ : String, actual_path~ : String)
+  ProvenanceSessionMismatch(expected~ : SessionId, actual~ : SessionId)
+  ProvenanceProviderMismatch(expected~ : ProviderId, actual~ : ProviderId)
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)

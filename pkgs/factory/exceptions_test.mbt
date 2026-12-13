@@ -607,3 +607,111 @@ test "merge_change_streams resolves competing valid offline invalidations determ
     is Err(InvariantViolation(rejection=UnauthorizedOwner(..), ..)),
   )
 }
+
+///|
+test "POL-1: expired or invalidated exception on a Normal finding never turns it into a landing blocker" {
+  let cid = @factory.ChangeId("normal-finding-exc")
+  let chk = @factory.CheckName("lint")
+  let d1 = @factory.InputDigest("sha256:1111111111111111")
+  let d2 = @factory.InputDigest("sha256:2222222222222222")
+  let fid = @factory.FindingId("f-norm")
+  let ex_id = @factory.ExceptionId("ex-norm")
+  let decider = @factory.factory_decider()
+  let mut st = decider.initial()
+  let cmds : Array[@factory.FactoryCommand] = [
+    OpenChange(
+      change_id=cid,
+      base_branch=@factory.BranchName("main"),
+      openspec_change=Some(cid),
+      required_checks=@factory.RequiredCheckSet([chk]),
+      loop_threshold=@factory.LoopThreshold::default(),
+    ),
+    RecordEvidence(
+      evidence_id=@factory.EvidenceId("ev-1"),
+      check_name=chk,
+      kind=Structural,
+      revision=@factory.Revision("abc123"),
+      input_digest=d1,
+      target_env="linux",
+      command_or_location="mise run lint",
+      addresses_findings=[],
+      addresses_situations=[],
+      outcome=Passed,
+    ),
+    RecordReview(
+      review_id=@factory.ReviewId("rev-1"),
+      kind=Code,
+      scope_id=@factory.ReviewScopeId("stage-1"),
+      revision=@factory.Revision("abc123"),
+      reviewer=@factory.ReviewerIdentity("reviewer-a"),
+      findings=[
+        @factory.FindingOpened(
+          finding_id=fid,
+          severity=Normal,
+          required_evidence=Structural,
+          expected_check=Some(chk),
+          closure_condition=@factory.NonEmptyText("clean up"),
+          summary=@factory.NonEmptyText("normal advisory finding"),
+        ),
+      ],
+    ),
+    RecordException(
+      exception_id=ex_id,
+      finding_id=fid,
+      scope=@factory.NonEmptyText("pkgs/x"),
+      rationale=@factory.NonEmptyText("defer cleanup"),
+      evidence_ref=@factory.NonEmptyText("issue://1"),
+      authorized_by=@factory.OwnerIdentity("owner"),
+      author_actor=@factory.ReviewerIdentity("ada"),
+      check_name=chk,
+      input_digest=d1,
+      recorded_at_ms=1000L,
+      expires_at_ms=Some(2000L),
+    ),
+  ]
+  for cmd in cmds {
+    guard decider.decide(cmd, st) is Ok(evts) else {
+      fail("expected command Ok")
+    }
+    for e in evts {
+      st = decider.evolve(st, e)
+    }
+  }
+  let inputs_d1 = @factory.CurrentInputs([(chk, d1)])
+  let inputs_d2 = @factory.CurrentInputs([(chk, d2)])
+  // Expired on Normal finding -> STILL Ready!
+  assert_eq(@factory.evaluate_readiness(st, inputs_d1, now_ms=3000L), Ready)
+  // Scope changed on Normal finding -> STILL Ready (only MissingOrStaleCheck if check digest differs, NOT InvalidatedException)!
+  match @factory.evaluate_readiness(st, inputs_d2, now_ms=1500L) {
+    Blocked(reasons~) =>
+      assert_false(
+        reasons
+        .iter()
+        .any(r => {
+          r is InvalidatedException(..) ||
+          r is ExpiredException(..) ||
+          r is ExceptionInputsUnknown(..)
+        }),
+      )
+    Ready => ()
+  }
+  // Explicitly revoked on Normal finding -> STILL Ready!
+  guard decider.decide(
+      InvalidateException(
+        exception_id=ex_id,
+        reason=Revoked(
+          by=@factory.OwnerIdentity("owner"),
+          note=@factory.NonEmptyText("no longer needed"),
+        ),
+        invalidated_at_ms=1500L,
+      ),
+      st,
+    )
+    is Ok(rev_evts) else {
+    fail("expected revoke Ok")
+  }
+  for e in rev_evts {
+    st = decider.evolve(st, e)
+  }
+  assert_eq(@factory.evaluate_readiness(st, inputs_d1, now_ms=1600L), Ready)
+}

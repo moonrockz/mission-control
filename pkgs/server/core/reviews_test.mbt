@@ -160,6 +160,7 @@ test "authenticated login always overrides configured [reviews] actor and record
       problems: [],
     },
     policy_rules: [],
+    catalog_products: None,
     authenticated_login: Some("kim"),
     fixture: Some(fixture),
     problems: [],
@@ -214,6 +215,7 @@ test "Wave 5 policy floor raises required tier, author self-approval is rejected
     },
     work_config: @core.WorkspaceWorkConfig::defaults(),
     policy_rules: policy_cfg.all_rules(),
+    catalog_products: None,
     authenticated_login: None,
     fixture: Some(fixture),
     problems: [],
@@ -334,6 +336,7 @@ test "lost-reply Duplicate returns Duplicate even after revision advances, and J
     },
     work_config: @core.WorkspaceWorkConfig::defaults(),
     policy_rules: [],
+    catalog_products: None,
     authenticated_login: None,
     fixture: Some(fixture),
     problems: [],
@@ -354,6 +357,9 @@ test "lost-reply Duplicate returns Duplicate even after revision advances, and J
     response_kind: Approve,
     independence_verdict: Verified,
     independence_summary: "Verified",
+    evaluated_tier: 1,
+    verified_conditions: ["separate-actors"],
+    held_roles: ["component-architect"],
     agent_evidence: None,
     note: "Approved v3",
     recorded_at_ms: 1_733_500_000_000L,
@@ -421,4 +427,128 @@ test "lost-reply Duplicate returns Duplicate even after revision advances, and J
   assert_eq(parsed[0], prior)
   assert_eq(problems.length(), 1)
   assert_true(problems[0].contains("torn trailing line"))
+}
+
+///|
+test "parse_reviews_fixture rejects invalid required_tier, unknown actor kind, unknown extra_conditions, and invalid quorum bounds" {
+  // Invalid required_tier (number out of range / fractional / unknown string)
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"rules\":[{\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"required_tier\":9}]}",
+    )
+    is Err(_),
+  )
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"rules\":[{\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"required_tier\":2.5}]}",
+    )
+    is Err(_),
+  )
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"rules\":[{\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"required_tier\":\"bogus\"}]}",
+    )
+    is Err(_),
+  )
+  // Unknown actor kind
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"directory\":{\"actors\":[{\"id\":\"ada\",\"kind\":\"robot\"}]}}",
+    )
+    is Err(_),
+  )
+  // Unknown extra condition
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"rules\":[{\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"extra_conditions\":[\"mystery-check\"]}]}",
+    )
+    is Err(_),
+  )
+  // Invalid quorum required (0 / fractional / missing)
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"rules\":[{\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"participation\":{\"kind\":\"quorum\",\"required\":0}}]}",
+    )
+    is Err(_),
+  )
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"rules\":[{\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"participation\":{\"kind\":\"quorum\",\"required\":1.5}}]}",
+    )
+    is Err(_),
+  )
+  // Empty role_combination required_roles
+  assert_true(
+    @core.parse_reviews_fixture(
+      "{\"rules\":[{\"role\":\"Accountable\",\"target\":{\"kind\":\"person\",\"id\":\"ada\"},\"participation\":{\"kind\":\"role_combination\",\"required_roles\":[]}}]}",
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "submit_review_response enforces single-boundary IdempotencyKey max length (256 accepted, 257 rejected)" {
+  let ws = @app.WorkspaceId("urn:mc:ws:demo-main-12345678")
+  let proj = @app.ProjectId("urn:mc:proj:demo-12345678")
+  let fixture = match @core.parse_reviews_fixture(sample_reviews_fixture_json) {
+    Ok(f) => f
+    Err(e) => fail(e)
+  }
+  let inputs : @core.WorkspaceReviewsInputs = {
+    reviews_config: {
+      reviews_fixture: Some("fixtures/reviews.json"),
+      actor: Some("ada"),
+      problems: [],
+    },
+    work_config: @core.WorkspaceWorkConfig::defaults(),
+    policy_rules: [],
+    catalog_products: None,
+    authenticated_login: None,
+    fixture: Some(fixture),
+    problems: [],
+  }
+  let key_256 = String::make(256, 'a')
+  let key_257 = String::make(257, 'a')
+  let ok_eval = @core.evaluate_submit_review_response(
+    ws,
+    inputs,
+    [],
+    [],
+    {
+      workspace: { project: proj, workspace: ws, },
+      request_id: "req-adr-08",
+      expected_revision: "v4",
+      idempotency_key: key_256,
+      response_kind: Approve,
+      note: "256-char key ok",
+    },
+    1_734_000_000_000L,
+  )
+  guard ok_eval is Persist(persisted~, reply=Accepted(report~, ..)) else {
+    fail("256-char idempotency key must be accepted")
+  }
+  assert_eq(persisted.idempotency_key, key_256)
+  // Every accepted record MUST remain projectable into participation!
+  let adr = report.requests
+    .iter()
+    .find_first(r => r.id == "req-adr-08")
+    .unwrap()
+  assert_true(adr.participation.satisfied)
+
+  let bad_eval = @core.evaluate_submit_review_response(
+    ws,
+    inputs,
+    [],
+    [],
+    {
+      workspace: { project: proj, workspace: ws, },
+      request_id: "req-adr-08",
+      expected_revision: "v4",
+      idempotency_key: key_257,
+      response_kind: Approve,
+      note: "257-char key rejected",
+    },
+    1_734_000_000_000L,
+  )
+  assert_true(bad_eval is Immediate(IdempotencyConflict(..)))
 }

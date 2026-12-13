@@ -661,6 +661,7 @@ pub(all) enum AuthoritySnapshot {
     basis~ : String,
     principal~ : ActorId,
     delegation_id~ : DelegationId?,
+    held_roles~ : ReadOnlyArray[OrgRoleId],
   )
   AuthorityDenied(reason~ : String)
 }
@@ -737,10 +738,12 @@ pub(all) enum ParticipationOutcome {
 
 ///|
 /// Complete participation evaluation separating active credited, historical,
-/// and unverified/failed responses.
+/// and unverified/failed responses, plus distinct credited/required counts.
 #derive(Eq, Debug)
 pub(all) struct ParticipationEvaluation {
   outcome : ParticipationOutcome
+  credited_count : Int32
+  required_count : Int32
   credited_responses : ReadOnlyArray[ReviewResponse]
   historical_responses : ReadOnlyArray[ReviewResponse]
   uncredited_responses : ReadOnlyArray[ReviewResponse]

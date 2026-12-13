@@ -66,7 +66,7 @@ fn resolve_single_target(
         a.kind is Human {
         push_unique_actor(principals, actor_id)
       }
-      "Named person `\{actor_id.to_string()}`"
+      "Named person \{actor_id.to_string()}"
     }
     AiAgent(actor_id) => {
       if directory.find_actor(actor_id) is Some(a) &&
@@ -74,7 +74,7 @@ fn resolve_single_target(
         a.kind is AiAgent {
         push_unique_actor(principals, actor_id)
       }
-      "AI agent `\{actor_id.to_string()}`"
+      "AI agent \{actor_id.to_string()}"
     }
     Team(team_id) => {
       let designated_only = participation is Designated
@@ -86,9 +86,9 @@ fn resolve_single_target(
         }
       }
       if designated_only {
-        "Designated contact for team `\{team_id.to_string()}`"
+        "Designated contact for team \{team_id.to_string()}"
       } else {
-        "Member of team `\{team_id.to_string()}`"
+        "Member of team \{team_id.to_string()}"
       }
     }
     OrganizationalRole(role_id) => {
@@ -99,7 +99,7 @@ fn resolve_single_target(
           push_unique_actor(principals, h.actor)
         }
       }
-      "Organizational role `\{role_id.to_string()}`"
+      "Organizational role \{role_id.to_string()}"
     }
   }
 
@@ -130,7 +130,7 @@ fn resolve_single_target(
   if eligible_actors.is_empty() {
     UnresolvedFallback(
       owner=directory.workflow_owner,
-      reason="No active eligible participant resolved for \{base_reason}; routed to workflow owner `\{directory.workflow_owner.to_string()}`.",
+      reason="No active eligible participant resolved for \{base_reason}; routed to workflow owner \{directory.workflow_owner.to_string()}.",
     )
   } else {
     Resolved(
@@ -140,6 +140,21 @@ fn resolve_single_target(
       selection_reason=base_reason,
     )
   }
+}
+
+///|
+fn collect_held_roles_for_context(
+  directory : ParticipantDirectory,
+  principal : ActorId,
+  context : ActivityContext,
+) -> ReadOnlyArray[OrgRoleId] {
+  let held : Array[OrgRoleId] = []
+  for h in directory.role_holders {
+    if h.actor == principal && h.scope.matches(context) {
+      push_unique_role(held, h.role)
+    }
+  }
+  ReadOnlyArray::from_array(held)
 }
 
 ///|
@@ -187,12 +202,12 @@ pub fn check_actor_authority(
 ) -> AuthoritySnapshot {
   guard directory.find_actor(actual_actor) is Some(actor_rec) else {
     return AuthorityDenied(
-      reason="Actor `\{actual_actor.to_string()}` is not in the participant directory.",
+      reason="Actor \{actual_actor.to_string()} is not in the participant directory.",
     )
   }
   guard actor_rec.active else {
     return AuthorityDenied(
-      reason="Actor `\{actual_actor.to_string()}` is inactive.",
+      reason="Actor \{actual_actor.to_string()} is inactive.",
     )
   }
   // Re-resolve against the live directory at response time so lost memberships
@@ -211,10 +226,11 @@ pub fn check_actor_authority(
           basis="Workflow owner fallback: \{reason}",
           principal=owner,
           delegation_id=None,
+          held_roles=collect_held_roles_for_context(directory, owner, context),
         )
       } else {
         AuthorityDenied(
-          reason="Target is unresolved and routed to workflow owner `\{owner.to_string()}`.",
+          reason="Target is unresolved and routed to workflow owner \{owner.to_string()}.",
         )
       }
     Resolved(eligible_principals~, delegations~, selection_reason~, ..) => {
@@ -223,6 +239,9 @@ pub fn check_actor_authority(
           basis=selection_reason,
           principal=actual_actor,
           delegation_id=None,
+          held_roles=collect_held_roles_for_context(
+            directory, actual_actor, context,
+          ),
         )
       }
       for del in delegations {
@@ -231,11 +250,16 @@ pub fn check_actor_authority(
             basis="\{selection_reason} (\{del.basis})",
             principal=del.principal,
             delegation_id=Some(del.delegation_id),
+            held_roles=collect_held_roles_for_context(
+              directory,
+              del.principal,
+              context,
+            ),
           )
         }
       }
       AuthorityDenied(
-        reason="Actor `\{actual_actor.to_string()}` is not authorized for \{selection_reason}.",
+        reason="Actor \{actual_actor.to_string()} is not authorized for \{selection_reason}.",
       )
     }
   }
@@ -288,33 +312,41 @@ pub fn evaluate_independence(
 ) -> IndependenceEvaluation {
   let checks : Array[ConditionCheck] = []
 
-  // Tier 1: Separate actors (applies to every tier >= 1).
+  // Tier 1: Separate actors (applies to every tier >= 1), bound to active_revision.
+  let authorship_matches_revision = match authorship {
+    VerifiedAuthor(revision~, ..) => revision == active_revision
+    UnknownAuthor => false
+  }
   let separate_verdict : ConditionVerdict = match authorship {
     UnknownAuthor =>
       Unverified(
         reason="Artifact authorship is unknown; cannot verify actor separation.",
       )
-    VerifiedAuthor(actor=author_id, ..) =>
-      if actual_actor == author_id {
+    VerifiedAuthor(actor=author_id, revision=authored_rev, ..) =>
+      if authored_rev != active_revision {
+        Unverified(
+          reason="Authorship evidence is for revision \{authored_rev.to_string()}, not active revision \{active_revision.to_string()}; cannot verify actor separation.",
+        )
+      } else if actual_actor == author_id {
         Failed(
-          reason="Reviewer `\{actual_actor.to_string()}` authored revision `\{active_revision.to_string()}`.",
+          reason="Reviewer \{actual_actor.to_string()} authored revision \{active_revision.to_string()}.",
           evidence_ref=Some("author:\{author_id.to_string()}"),
         )
       } else if represented_principal == author_id {
         Failed(
-          reason="Delegate `\{actual_actor.to_string()}` represents author `\{author_id.to_string()}`.",
+          reason="Delegate \{actual_actor.to_string()} represents author \{author_id.to_string()}.",
           evidence_ref=Some("principal:\{represented_principal.to_string()}"),
         )
       } else {
         match agent_evidence {
           Some(ev) if ev.authored_revisions.contains(active_revision) =>
             Failed(
-              reason="AI reviewer session `\{ev.session_id}` authored revision `\{active_revision.to_string()}`.",
+              reason="AI reviewer session \{ev.session_id} authored revision \{active_revision.to_string()}.",
               evidence_ref=Some("session:\{ev.session_id}"),
             )
           _ =>
             Verified(
-              evidence_ref="actors:\{author_id.to_string()}!=\{actual_actor.to_string()}",
+              evidence_ref="author \{author_id.to_string()} differs from reviewer \{actual_actor.to_string()}",
             )
         }
       }
@@ -341,10 +373,10 @@ pub fn evaluate_independence(
         Some(ev) =>
           match ev.context_preparation {
             FreshContext(proof_ref~) =>
-              Verified(evidence_ref="fresh-context:\{proof_ref.to_string()}")
+              Verified(evidence_ref="fresh context \{proof_ref.to_string()}")
             InheritedContext(parent_session~) => {
               let detail = match parent_session {
-                Some(p) => "inherited from session `\{p}`"
+                Some(p) => "inherited from session \{p}"
                 None => "inherited context"
               }
               Failed(
@@ -354,7 +386,7 @@ pub fn evaluate_independence(
             }
             UnknownContext =>
               Unverified(
-                reason="AI reviewer session `\{ev.session_id}` has no fresh-context proof.",
+                reason="AI reviewer session \{ev.session_id} has no fresh-context proof.",
               )
           }
       }
@@ -362,32 +394,41 @@ pub fn evaluate_independence(
     } else {
       checks.push({
         condition_name: "independent-review",
-        verdict: Verified(evidence_ref="human:\{actual_actor.to_string()}"),
+        verdict: Verified(
+          evidence_ref="human reviewer \{actual_actor.to_string()}",
+        ),
       })
     }
   }
 
   // Tier 3: Independent human approval (or explicit `RequireHumanApproval`).
+  // Blocking responses (`RequestChanges` / `ReturnForRevision`) from an
+  // independent authorized human are valid and recordable; only creditable
+  // approvals satisfy the gate in `evaluate_participation`.
   let needs_human = required_tier.rank() >= 3 ||
     extra_conditions.contains(RequireHumanApproval)
   if needs_human {
     let human_verdict : ConditionVerdict = if actual_actor_kind is AiAgent {
       Failed(
-        reason="Tier 3 requires explicit approval from an independent authorized human, not an AI agent.",
+        reason="Tier 3 requires an independent authorized human, not an AI agent.",
         evidence_ref=agent_evidence.map(e => "session:\{e.session_id}"),
-      )
-    } else if !role.is_creditable_response(response_kind) {
-      Failed(
-        reason="Response kind does not provide an explicit human approval for this role.",
-        evidence_ref=None,
       )
     } else if role is Consulted || role is Informed {
       Failed(
         reason="Only Accountable or Responsible roles can satisfy IndependentHumanApproval.",
         evidence_ref=None,
       )
+    } else if role.is_blocking_response(response_kind) {
+      Verified(
+        evidence_ref="human blocking verdict by \{actual_actor.to_string()}",
+      )
+    } else if !role.is_creditable_response(response_kind) {
+      Failed(
+        reason="Response kind does not provide an explicit human approval for this role.",
+        evidence_ref=None,
+      )
     } else {
-      Verified(evidence_ref="human-approval:\{actual_actor.to_string()}")
+      Verified(evidence_ref="human approval by \{actual_actor.to_string()}")
     }
     checks.push({ condition_name: "human-approval", verdict: human_verdict, })
   }
@@ -397,70 +438,94 @@ pub fn evaluate_independence(
     match cond {
       RequireHumanApproval => ()
       SeparateModelFamily => {
-        let verdict : ConditionVerdict = match (authorship, agent_evidence) {
-          (VerifiedAuthor(model_family=Some(af), ..), Some(ev)) =>
-            match ev.model_family {
-              Some(rf) =>
-                if af.trim().to_owned().to_lower() ==
-                  rf.trim().to_owned().to_lower() {
-                  Failed(
-                    reason="Reviewer model family `\{rf}` matches author model family `\{af}`.",
-                    evidence_ref=Some("model-family:\{rf}"),
+        let verdict : ConditionVerdict = if !authorship_matches_revision {
+          Unverified(
+            reason="Authorship metadata does not match active revision \{active_revision.to_string()}.",
+          )
+        } else {
+          match (authorship, agent_evidence) {
+            (VerifiedAuthor(model_family=Some(af), ..), Some(ev)) =>
+              match ev.model_family {
+                Some(rf) =>
+                  if af.trim().to_owned().to_lower() ==
+                    rf.trim().to_owned().to_lower() {
+                    Failed(
+                      reason="Reviewer model family \{rf} matches author model family \{af}.",
+                      evidence_ref=Some("model-family:\{rf}"),
+                    )
+                  } else {
+                    Verified(
+                      evidence_ref="model family \{af} differs from \{rf}",
+                    )
+                  }
+                None =>
+                  Unverified(
+                    reason="Reviewer model family metadata is missing.",
                   )
-                } else {
-                  Verified(evidence_ref="model-family:\{af}!=\{rf}")
-                }
-              None =>
-                Unverified(reason="Reviewer model family metadata is missing.")
-            }
-          _ =>
-            Unverified(
-              reason="Model family metadata is missing on author or reviewer.",
-            )
+              }
+            _ =>
+              Unverified(
+                reason="Model family metadata is missing on author or reviewer.",
+              )
+          }
         }
         checks.push({ condition_name: "separate-model-family", verdict, })
       }
       SeparateProvider => {
-        let verdict : ConditionVerdict = match (authorship, agent_evidence) {
-          (VerifiedAuthor(provider_id=Some(ap), ..), Some(ev)) =>
-            if ap.trim().to_owned().to_lower() ==
-              ev.provider_id.trim().to_owned().to_lower() {
-              Failed(
-                reason="Reviewer provider `\{ev.provider_id}` matches author provider `\{ap}`.",
-                evidence_ref=Some("provider:\{ev.provider_id}"),
+        let verdict : ConditionVerdict = if !authorship_matches_revision {
+          Unverified(
+            reason="Authorship metadata does not match active revision \{active_revision.to_string()}.",
+          )
+        } else {
+          match (authorship, agent_evidence) {
+            (VerifiedAuthor(provider_id=Some(ap), ..), Some(ev)) =>
+              if ap.trim().to_owned().to_lower() ==
+                ev.provider_id.trim().to_owned().to_lower() {
+                Failed(
+                  reason="Reviewer provider \{ev.provider_id} matches author provider \{ap}.",
+                  evidence_ref=Some("provider:\{ev.provider_id}"),
+                )
+              } else {
+                Verified(
+                  evidence_ref="provider \{ap} differs from \{ev.provider_id}",
+                )
+              }
+            _ =>
+              Unverified(
+                reason="Provider metadata is missing on author or reviewer.",
               )
-            } else {
-              Verified(evidence_ref="provider:\{ap}!=\{ev.provider_id}")
-            }
-          _ =>
-            Unverified(
-              reason="Provider metadata is missing on author or reviewer.",
-            )
+          }
         }
         checks.push({ condition_name: "separate-provider", verdict, })
       }
       SeparateSupervisor => {
-        let verdict : ConditionVerdict = match (authorship, agent_evidence) {
-          (VerifiedAuthor(supervisor=Some(asup), ..), Some(ev)) =>
-            match ev.supervisor {
-              Some(rsup) =>
-                if asup == rsup {
-                  Failed(
-                    reason="Reviewer supervisor `\{rsup.to_string()}` matches author supervisor `\{asup.to_string()}`.",
-                    evidence_ref=Some("supervisor:\{rsup.to_string()}"),
-                  )
-                } else {
-                  Verified(
-                    evidence_ref="supervisor:\{asup.to_string()}!=\{rsup.to_string()}",
-                  )
-                }
-              None =>
-                Unverified(reason="Reviewer supervisor metadata is missing.")
-            }
-          _ =>
-            Unverified(
-              reason="Supervisor metadata is missing on author or reviewer.",
-            )
+        let verdict : ConditionVerdict = if !authorship_matches_revision {
+          Unverified(
+            reason="Authorship metadata does not match active revision \{active_revision.to_string()}.",
+          )
+        } else {
+          match (authorship, agent_evidence) {
+            (VerifiedAuthor(supervisor=Some(asup), ..), Some(ev)) =>
+              match ev.supervisor {
+                Some(rsup) =>
+                  if asup == rsup {
+                    Failed(
+                      reason="Reviewer supervisor \{rsup.to_string()} matches author supervisor \{asup.to_string()}.",
+                      evidence_ref=Some("supervisor:\{rsup.to_string()}"),
+                    )
+                  } else {
+                    Verified(
+                      evidence_ref="supervisor \{asup.to_string()} differs from \{rsup.to_string()}",
+                    )
+                  }
+                None =>
+                  Unverified(reason="Reviewer supervisor metadata is missing.")
+              }
+            _ =>
+              Unverified(
+                reason="Supervisor metadata is missing on author or reviewer.",
+              )
+          }
         }
         checks.push({ condition_name: "separate-supervisor", verdict, })
       }
@@ -469,18 +534,6 @@ pub fn evaluate_independence(
 
   let status = aggregate_independence_status(checks)
   { status, required_tier, checks: ReadOnlyArray::from_array(checks), }
-}
-
-///|
-fn actor_holds_role_for_context(
-  directory : ParticipantDirectory,
-  principal : ActorId,
-  role : OrgRoleId,
-  context : ActivityContext,
-) -> Bool {
-  directory.role_holders
-  .iter()
-  .any(h => h.actor == principal && h.role == role && h.scope.matches(context))
 }
 
 ///|
@@ -549,6 +602,49 @@ fn max_distinct_role_matching(
 /// - `Quorum` and `RoleCombination(require_distinct_actors=true)` enforce both
 ///   distinct `actual_actor` AND distinct `represented_principal`.
 /// - `AllMembers` covers active direct members (never passing on an empty set).
+
+///|
+fn extra_condition_check_name(cond : IndependenceCondition) -> String {
+  match cond {
+    SeparateModelFamily => "separate-model-family"
+    SeparateProvider => "separate-provider"
+    SeparateSupervisor => "separate-supervisor"
+    RequireHumanApproval => "human-approval"
+  }
+}
+
+///|
+fn response_satisfies_active_policy(
+  assignment : ResolvedAssignment,
+  resp : ReviewResponse,
+) -> Bool {
+  if resp.policy_version != assignment.policy_version {
+    return false
+  }
+  if resp.independence.required_tier.rank() < assignment.required_tier.rank() {
+    return false
+  }
+  if !(resp.independence.status is Verified) {
+    return false
+  }
+  let needs_human = assignment.required_tier.rank() >= 3 ||
+    assignment.extra_conditions.contains(RequireHumanApproval)
+  if needs_human && resp.actual_actor_kind is AiAgent {
+    return false
+  }
+  for cond in assignment.extra_conditions {
+    let expected_name = extra_condition_check_name(cond)
+    let ok = resp.independence.checks
+      .iter()
+      .any(c => c.condition_name == expected_name && c.verdict is Verified(..))
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
 pub fn evaluate_participation(
   directory : ParticipantDirectory,
   assignment : ResolvedAssignment,
@@ -556,9 +652,12 @@ pub fn evaluate_participation(
   active_revision : ArtifactRevision,
   responses : ReadOnlyArray[ReviewResponse],
 ) -> ParticipationEvaluation {
+  let _ = context
   if assignment.role is Informed {
     return {
       outcome: NoticeOnly,
+      credited_count: 0,
+      required_count: 0,
       credited_responses: [],
       historical_responses: responses,
       uncredited_responses: [],
@@ -569,7 +668,9 @@ pub fn evaluate_participation(
   let active_authorized : Array[ReviewResponse] = []
   let uncredited : Array[ReviewResponse] = []
   for resp in responses {
-    if resp.artifact_revision != active_revision {
+    if resp.artifact_revision != active_revision ||
+      resp.policy_version != assignment.policy_version ||
+      resp.independence.required_tier.rank() < assignment.required_tier.rank() {
       historical.push(resp)
       continue
     }
@@ -597,25 +698,13 @@ pub fn evaluate_participation(
     if assignment.role.is_blocking_response(resp.response_kind) {
       push_unique_actor(blocking_actors, resp.actual_actor)
     } else if assignment.role.is_creditable_response(resp.response_kind) {
-      if resp.independence.status is Verified {
+      if response_satisfies_active_policy(assignment, resp) {
         credited.push(resp)
       } else {
         uncredited.push(resp)
       }
     } else {
       uncredited.push(resp)
-    }
-  }
-
-  if !blocking_actors.is_empty() {
-    return {
-      outcome: BlockedByResponse(
-        blocking_actors=ReadOnlyArray::from_array(blocking_actors),
-        reason="An eligible reviewer requested changes or returned the artifact for revision.",
-      ),
-      credited_responses: ReadOnlyArray::from_array(credited),
-      historical_responses: ReadOnlyArray::from_array(historical),
-      uncredited_responses: ReadOnlyArray::from_array(uncredited),
     }
   }
 
@@ -635,20 +724,54 @@ pub fn evaluate_participation(
     }
   }
 
+  if !blocking_actors.is_empty() {
+    let req_n : Int32 = match assignment.participation {
+      Quorum(required~) => if required < 1 { 1 } else { required }
+      RoleCombination(required_roles~, ..) =>
+        if required_roles.is_empty() {
+          1
+        } else {
+          required_roles.length()
+        }
+      _ => 1
+    }
+    return {
+      outcome: BlockedByResponse(
+        blocking_actors=ReadOnlyArray::from_array(blocking_actors),
+        reason="An eligible reviewer requested changes or returned the artifact for revision.",
+      ),
+      credited_count: distinct_pairs.length(),
+      required_count: req_n,
+      credited_responses: ReadOnlyArray::from_array(credited),
+      historical_responses: ReadOnlyArray::from_array(historical),
+      uncredited_responses: ReadOnlyArray::from_array(uncredited),
+    }
+  }
+
+  let mut credited_count : Int32 = distinct_pairs.length()
+  let mut required_count : Int32 = 1
+
   let outcome : ParticipationOutcome = match assignment.resolution {
-    UnresolvedFallback(owner~, ..) =>
-      if distinct_principals.contains(owner) || distinct_actors.contains(owner) {
+    UnresolvedFallback(owner~, ..) => {
+      required_count = 1
+      let satisfied = distinct_principals.contains(owner) ||
+        distinct_actors.contains(owner)
+      credited_count = if satisfied { 1 } else { 0 }
+      if satisfied {
         Satisfied
       } else {
         Pending(
-          reason="Waiting on workflow owner `\{owner.to_string()}` fallback.",
+          reason="Waiting on workflow owner \{owner.to_string()} fallback.",
           outstanding_roles=[],
           remaining_count=1,
         )
       }
+    }
     Resolved(eligible_principals~, ..) =>
       match assignment.participation {
-        Designated | AnyMember =>
+        Designated | AnyMember => {
+          required_count = 1
+          credited_count = if distinct_pairs.is_empty() { 0 } else { 1 }
           if !distinct_pairs.is_empty() {
             Satisfied
           } else {
@@ -658,20 +781,25 @@ pub fn evaluate_participation(
               remaining_count=1,
             )
           }
+        }
         AllMembers =>
           if eligible_principals.is_empty() {
+            required_count = 1
+            credited_count = 0
             Pending(
-              reason="No active direct members remain; routed to workflow owner `\{directory.workflow_owner.to_string()}`.",
+              reason="No active direct members remain; routed to workflow owner \{directory.workflow_owner.to_string()}.",
               outstanding_roles=[],
               remaining_count=1,
             )
           } else {
+            required_count = eligible_principals.length()
             let mut missing : Int32 = 0
             for principal_id in eligible_principals {
               if !distinct_principals.contains(principal_id) {
                 missing += 1
               }
             }
+            credited_count = required_count - missing
             if missing == 0 {
               Satisfied
             } else {
@@ -684,7 +812,9 @@ pub fn evaluate_participation(
           }
         Quorum(required~) => {
           let target_n = if required < 1 { 1 } else { required }
+          required_count = target_n
           let count = distinct_pairs.length()
+          credited_count = count
           if count >= target_n {
             Satisfied
           } else {
@@ -697,22 +827,22 @@ pub fn evaluate_participation(
         }
         RoleCombination(required_roles~, require_distinct_actors~) =>
           if required_roles.is_empty() {
+            required_count = 1
+            credited_count = 0
             Pending(
               reason="RoleCombination requires at least one role.",
               outstanding_roles=[],
               remaining_count=1,
             )
           } else if !require_distinct_actors {
+            required_count = required_roles.length()
             let missing : Array[OrgRoleId] = []
             for req_role in required_roles {
               let covered = credited
                 .iter()
                 .any(r => {
                   match r.authority_snapshot {
-                    Authorized(principal~, ..) =>
-                      actor_holds_role_for_context(
-                        directory, principal, req_role, context,
-                      )
+                    Authorized(held_roles~, ..) => held_roles.contains(req_role)
                     AuthorityDenied(..) => false
                   }
                 })
@@ -720,6 +850,7 @@ pub fn evaluate_participation(
                 push_unique_role(missing, req_role)
               }
             }
+            credited_count = required_count - missing.length()
             if missing.is_empty() {
               Satisfied
             } else {
@@ -730,20 +861,18 @@ pub fn evaluate_participation(
               )
             }
           } else {
-            // Distinct-actor AND distinct-principal bipartite matching across required roles.
+            required_count = required_roles.length()
+            // Distinct-actor AND distinct-principal bipartite matching across required roles,
+            // evaluated against each response's response-time `held_roles` snapshot.
             let candidates : Array[(ActorId, ActorId, Array[Int32])] = []
             for resp in credited {
-              guard resp.authority_snapshot is Authorized(principal~, ..) else {
+              guard resp.authority_snapshot
+                is Authorized(principal~, held_roles~, ..) else {
                 continue
               }
               let roles_idx : Array[Int32] = []
               for i in 0..<required_roles.length() {
-                if actor_holds_role_for_context(
-                    directory,
-                    principal,
-                    required_roles[i],
-                    context,
-                  ) {
+                if held_roles.contains(required_roles[i]) {
                   roles_idx.push(i)
                 }
               }
@@ -761,6 +890,7 @@ pub fn evaluate_participation(
                 push_unique_role(missing, required_roles[i])
               }
             }
+            credited_count = required_count - missing.length()
             if missing.is_empty() {
               Satisfied
             } else {
@@ -776,6 +906,8 @@ pub fn evaluate_participation(
 
   {
     outcome,
+    credited_count,
+    required_count,
     credited_responses: ReadOnlyArray::from_array(credited),
     historical_responses: ReadOnlyArray::from_array(historical),
     uncredited_responses: ReadOnlyArray::from_array(uncredited),

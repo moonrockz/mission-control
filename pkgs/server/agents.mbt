@@ -1296,6 +1296,10 @@ fn session_rejection_message(rej : @agents_core.SessionRejection) -> String {
       "Proposal '\{proposal_id.as_string()}' already exists in turn '\{turn_id.as_string()}'."
     ProposalTargetMismatch(proposal_id~, ..) =>
       "Proposal '\{proposal_id.as_string()}' target path mismatch."
+    ProvenanceSessionMismatch(expected~, actual~) =>
+      "Provenance session '\{actual.as_string()}' does not match session '\{expected.as_string()}'."
+    ProvenanceProviderMismatch(expected~, actual~) =>
+      "Provenance provider '\{actual.as_string()}' does not match session provider '\{expected.as_string()}'."
   }
 }
 

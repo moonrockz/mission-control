@@ -2802,6 +2802,9 @@ pub(all) struct PersistedReviewResponse {
   response_kind : @app.ReviewResponseKindDto
   independence_verdict : @app.ReviewIndependenceStatusDto
   independence_summary : String
+  evaluated_tier : Int32
+  verified_conditions : ReadOnlyArray[String]
+  held_roles : ReadOnlyArray[String]
   agent_evidence : @json.Json?
   note : String
   recorded_at_ms : Int64
@@ -4104,6 +4107,7 @@ pub(all) struct WorkspaceReviewsInputs {
   reviews_config : WorkspaceReviewsConfig
   work_config : WorkspaceWorkConfig
   policy_rules : ReadOnlyArray[@product.PolicyRule]
+  catalog_products : @app.WorkspaceProducts?
   authenticated_login : String?
   fixture : ParsedReviewsFixture?
   problems : ReadOnlyArray[String]

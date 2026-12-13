@@ -243,6 +243,19 @@ fn App::reviews_lock(self : App, workspace : @app.WorkspaceId) -> @async.Mutex {
 }
 
 ///|
+async fn App::load_reviews_inputs_with_catalog(
+  self : App,
+  ws_root : @core.FolderPath,
+) -> @core.WorkspaceReviewsInputs noraise {
+  let raw = answer(@core.load_workspace_reviews_inputs(ws_root), self.machine)
+  if !raw.reviews_config.has_configured_sources() {
+    return raw
+  }
+  let catalog = derive_products(self.machine, ws_root, self.host_env)
+  { ..raw, catalog_products: Some(catalog), }
+}
+
+///|
 /// Lists routed review requests, `Informed` notices, independence/participation
 /// summaries, and actor authority for one peer workspace.
 async fn App::list_workspace_reviews(
@@ -250,10 +263,7 @@ async fn App::list_workspace_reviews(
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceReviewsReport raise Refusal {
   let ws_root = self.resolve_workspace_root(target)
-  let inputs = answer(
-    @core.load_workspace_reviews_inputs(ws_root),
-    self.machine,
-  )
+  let inputs = self.load_reviews_inputs_with_catalog(ws_root)
   let paths = ReviewsHistoryPaths(ws_root)
   let (history, history_problems, _) = paths.read_history() catch {
     Refusal(msg) => ([], [msg], Some(msg))
@@ -279,10 +289,7 @@ async fn App::submit_review_response(
   let lock = self.reviews_lock(request.workspace.workspace)
   lock.acquire()
   defer lock.release()
-  let inputs = answer(
-    @core.load_workspace_reviews_inputs(ws_root),
-    self.machine,
-  )
+  let inputs = self.load_reviews_inputs_with_catalog(ws_root)
   let paths = ReviewsHistoryPaths(ws_root) catch {
     Refusal(msg) => return Unavailable(reason=msg)
   }
