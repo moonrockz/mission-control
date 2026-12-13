@@ -164,7 +164,13 @@ impl @moonspec.World for DictionaryWorld with fn configure(self, setup) {
   setup.then2("the term {string} has the IRI {string}", (
     label : String,
     iri : String,
-  ) => @expect.expect(self.term(label).iri).to_equal(iri))
+  ) => {
+    // A workspace term and an intrinsic class can have the same label.
+    let found = self.reply().concepts
+      .iter()
+      .any(c => c.pref_label == label && c.iri == iri)
+    @expect.expect(found, label="\{label} with IRI \{iri}").to_equal(true)
+  })
   setup.then1("the dictionary has an entry with the IRI {string}", (
     iri : String,
   ) => {

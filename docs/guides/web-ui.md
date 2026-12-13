@@ -20,9 +20,10 @@ mission-control web --no-open    # only print the link
 The first command starts the server, and a later one uses the server that runs.
 The server continues in the background when the command and the terminal end.
 
-Without a folder, `web` chooses the deepest registered checkout or plain
-folder containing the current directory. If none matches, it opens your last
-project. To register the checkout you are in, run `mission-control web .`.
+Without a folder, `web` opens **Home**. It keeps the deepest registered checkout or plain
+folder containing the current directory in context, or your last project if none matches.
+You can [start setup](home.md#set-up-from-home) even with an empty project list.
+To register the checkout you are in, run `mission-control web .`.
 
 > [!WARNING]
 > The link gives access to Mission Control, so do not share it. It works for 10
@@ -35,7 +36,7 @@ environment variable `BROWSER` selects another browser.
 
 Press `1` for **Home**. The selected assignment appears beside its details.
 On a narrow screen, select a row to move to the details below the list.
-If the project list is empty, [add a project](#add-a-project) first.
+You can [add a project](#add-a-project) whenever you are ready.
 
 ![Home with Today selected, the project filter beside the tabs and the selected Jira assignment linked to its product and capability](/assets/screenshots/home-today.png)
 
@@ -59,7 +60,7 @@ field or a dialog has the focus.
 | Key | Area | What you can do |
 | --- | --- | --- |
 | `1` | **Home** | Switch between **Today** and **My reviews**. The badge counts pending requests in your scope. |
-| `2` | **Products** | Browse the catalog, landscape and capabilities of a workspace. |
+| `2` | **Config DB** | Browse the Product catalog, capabilities, people and teams. |
 | `3` | **Intent** | Select a project and open its **Plan** board. |
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
@@ -70,7 +71,7 @@ field or a dialog has the focus.
 **Stop Mission Control** just above Account. Account shows
 the initials of your GitHub login when `gh` has one, your Git name or your
 user name. Choosing a profile changes only the initials and profile details.
-The [Home perspective](home.md#switch-today-perspectives) picker is in the same menu.
+The [Default persona](home.md#switch-today-personas) picker is in the same menu.
 
 **Delivery** has a switch between **Build** and **Review** in the top bar. The Left
 and Right arrow keys move between the two. Delivery opens the last of the two
@@ -228,6 +229,7 @@ your user can read them.
 | File | Content |
 | --- | --- |
 | `projects.toml` | the project list |
+| `setup.json` | Your default persona, skipped steps, and the Config DB records and links you save for this instance. The CLI and Home use the same file. Keep it private. |
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |
@@ -259,5 +261,5 @@ Each command needs the same value. Without it, `stop` stops your own server.
 
 ## Next steps
 
-- [Choose a perspective in Account](home.md#switch-today-perspectives) to put the work you care about first.
+- [Choose a persona in Account](home.md#switch-today-personas) to put the work you care about first.
 - [List project runs from a terminal](project-commands.md#list-the-runs-of-a-project) or [open the desktop window](desktop.md#open-the-window).

@@ -1,6 +1,6 @@
 ---
 title: Home, Today and My reviews
-summary: Choose a perspective, inspect an assignment, check active runs and respond to a review request.
+summary: Choose a persona, inspect an assignment, check active runs and respond to a review request.
 order: 2
 ---
 # Home, Today and My reviews
@@ -10,7 +10,32 @@ Press `1` or select **Home** in the left strip. The address ends in
 see who needs a response. Home remembers your open project and workspace
 when you return to **Delivery**.
 
-![Today in the Engineer perspective with the project scope, health summary, selected assignment and linked resources](/assets/screenshots/home-today.png)
+![Today in the Engineer persona with the project scope, health summary, selected assignment and linked resources](/assets/screenshots/home-today.png)
+
+## Set up from Home
+
+Select **Open setup checklist** on Today. You can start without a repository.
+Choose **Skip for now** to move past a question or **Finish later** to return
+to Today. **Resume setup** keeps your saved choices. Select any checklist
+entry to revisit it.
+
+![The Home setup checklist beside the five personas and the live preview of Today for an Engineer](/assets/screenshots/guided-setup.png)
+
+| Step | What it makes available | Where it stays |
+| --- | --- | --- |
+| Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
+| Repository | Browse documents in Knowledge and changes in Intent | The project list on this computer |
+| Product catalog | Link a repository to a product and optionally name a component | Config DB in this instance |
+| People & teams | See who owns a product or belongs to a team | Config DB in this instance |
+
+A **perspective** groups information and actions for a kind of work. Home
+helps you choose what to do next. Knowledge helps you understand project
+documents. A **persona** sets priorities within a perspective. You can switch
+personas without changing permissions.
+
+You can also [resume in a terminal](project-commands.md#resume-setup).
+To see assignments on Today, [connect a personal work source](#connect-personal-work-sources)
+when you are ready.
 
 ## Choose what to work on
 
@@ -18,30 +43,30 @@ when you return to **Delivery**.
    The selection applies to both tabs, including the pending review count.
 2. Select a row in **Action items** with a click, `Enter` or `Space`. The first
    row starts selected. On a narrow screen the detail panel follows the list.
-3. Follow a product, capability or component into **Products**, or open a
+3. Follow a product, capability or component into **Config DB**, or open a
    linked document in **Knowledge**. Choose **< Back · ID in focus** to
    return to the same row.
 
 In the example, **NW-42** belongs to **Billing**. Choose **View capability**
-to follow **Policy Review** into **Products**, where the catalog shows its
+to follow **Policy Review** into **Config DB**, where the catalog shows its
 full title, **Review risk policy**. To read the requirements instead, select
 **Policy PRD** in the same panel. The links come from the work item, so
 you can follow them before a run exists.
 
-## Switch Today perspectives
+## Switch Today personas
 
 Open **Account** using your initials at the bottom of the strip. With
-the keyboard, press `Enter` on Account and `Tab` to **Home perspective**.
+the keyboard, press `Enter` on Account and `Tab` to **Default persona**.
 You can also open **Find** with Ctrl+K (Cmd+K on macOS) and search for
-**Today perspective**.
+**Today persona**.
 
-![Account with the Home perspective picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
+![Account with the Default persona picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
 
-The breadcrumb shows the current perspective. The question, ordering and
+The breadcrumb shows the current persona. The question, ordering and
 main button change with it. Your selected item, profile and permissions stay
 the same.
 
-| Perspective | Header question | Action items ordering |
+| Persona | Header question | Action items ordering |
 | --- | --- | --- |
 | **Product owner** | Are we building the right things? | Capability- and product-linked work first, then other assignments, pull requests, off-plan runs and stuck runs |
 | **Engineering director** | Where are the delivery risks and policy gaps? | Off-plan and stuck runs first, then connected work and pull requests |
@@ -162,7 +187,7 @@ it. Choose **Compare revisions** to read the previous and requested changes.
 
 Choose **‹ All reviews** to return to your request. To change project scope,
 submit your response or clear your note and close the comparison. Changing
-perspective in Account keeps your comparison and draft in place.
+persona in Account keeps your comparison and draft in place.
 
 ## Next steps
 

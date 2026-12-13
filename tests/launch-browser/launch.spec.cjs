@@ -88,8 +88,9 @@ const test = base.extend({
       MISSION_CONTROL_BACKGROUND: "",
     };
     const transcript = [];
-    const run = (...args) => {
-      const done = spawnSync(cli, args, { cwd: root, env, windowsHide: true, encoding: "utf8", timeout: 40_000 });
+    const run = (...args) => runWithInput("", ...args);
+    const runWithInput = (input, ...args) => {
+      const done = spawnSync(cli, args, { input, cwd: root, env, windowsHide: true, encoding: "utf8", timeout: 40_000 });
       transcript.push(hideSecrets(`$ mission-control ${args.join(" ")}\n${done.stdout}${done.stderr}exit ${done.status}`));
       if (done.status !== 0) throw new Error(transcript.at(-1));
       return done.stdout.trim();
@@ -114,6 +115,8 @@ const test = base.extend({
       env,
       setEnv: (key, value) => { env[key] = value; },
       run,
+      runWithInput,
+      instance,
       // Runs Git in a folder. A test must not start Git in another way, because that Git reads
       // the configuration of the machine.
       git: runGit,
@@ -858,7 +861,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   // Each control that docs/guides/web-ui.md names is in the page.
   const strip = page.getByRole("navigation", { name: "Main" });
   for (const [name, key] of [
-    ["Home", "1"], ["Products", "2"], ["Intent", "3"], ["Delivery", "4"],
+    ["Home", "1"], ["Config DB", "2"], ["Intent", "3"], ["Delivery", "4"],
     ["Knowledge", "5"], ["Agents", "6"], ["Process", "7"],
   ]) {
     await expect(stripItem(page, name)).toHaveAttribute("aria-keyshortcuts", key);
@@ -935,7 +938,7 @@ test("Home keeps its toolbar, labels and Account picker usable across themes", a
     await expect(scope).toBeInViewport();
     await expect(page.getByRole("button", { name: /^Find/ })).toBeInViewport();
     await account.press("Enter");
-    await expect(page.getByRole("combobox", { name: "Home perspective" })).toBeInViewport({ ratio: 0.98 });
+    await expect(page.getByRole("combobox", { name: "Default persona" })).toBeInViewport({ ratio: 0.98 });
     await page.keyboard.press("Escape");
     await expect(account).toBeFocused();
   }
@@ -963,11 +966,11 @@ test("Today scopes repository activity and keeps the picker in sync with the pal
   await scope.selectOption({ label: "billing" });
   await expect(scope).toHaveValue(machine.projectId("billing"));
   await openPalette(page);
-  await palette(page).fill("Today perspective: Product owner");
+  await palette(page).fill("Today persona: Product owner");
   await palette(page).press("Enter");
   await title(page, "Are we building the right things?");
   await page.locator("#mc-account-item").click();
-  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  const picker = page.getByRole("combobox", { name: "Default persona" });
   await expect(picker).toHaveValue("product-owner");
   await picker.press("Escape");
   await scope.selectOption({ label: "Entire suite" });
@@ -2764,7 +2767,7 @@ test("consumer OpenSpec-only workspaces emit no OKF noise and cold-cache problem
 
   // Switch away to Products before opening Problems to test cross-strip navigation on a cold text cache.
   const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("button", { name: "Products" }).click();
+  await nav.getByRole("button", { name: "Config DB" }).click();
 
   const trigger = page.locator("#mc-problems-trigger");
   await expect(trigger).toHaveAccessibleName("Problems");
@@ -3833,8 +3836,8 @@ test("Products strip view renders Landscape Graph, suites, component interaction
   expect(savedToml).not.toContain("nav_panel");
 
   // 2. Switch to Products strip -> Landscape Graph renders SVG + Connections table.
-  await stripItem(page, "Products").click();
-  await expect(stripItem(page, "Products")).toHaveAttribute("aria-current", "page");
+  await stripItem(page, "Config DB").click();
+  await expect(stripItem(page, "Config DB")).toHaveAttribute("aria-current", "page");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Landscape Graph" })).toBeVisible({ timeout: 15_000 });
   await expect(main.locator("img.mc-diagram-img").first()).toBeVisible();
@@ -4379,7 +4382,7 @@ async function switchToArchitect(page) {
   await expect(account).toHaveAttribute("aria-label", /^Account: /);
   const profile = await account.getAttribute("aria-label");
   await account.press("Enter");
-  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  const picker = page.getByRole("combobox", { name: "Default persona" });
   await expect(picker).toBeVisible();
   await expect(picker.locator("option")).toHaveText(["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]);
   await page.keyboard.press("Tab");
@@ -4545,7 +4548,7 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   const projId = machine.projectId("studio-assist-demo");
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${projId}`);
-  await stripItem(page, "Products").click();
+  await stripItem(page, "Config DB").click();
 
   // 1. Create flow: open New Product, fill Title, run Assist form, dismiss Owner, apply subset.
   await page.locator("#mc-products-new-btn").click();
@@ -4976,7 +4979,7 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
 
   // Verify Products Catalog shows Shared components separately and Contributing capabilities,
   // and switch Catalog <-> Capabilities via keyboard ArrowLeft/ArrowRight with roving focus.
-  await stripItem(page, "Products").click();
+  await stripItem(page, "Config DB").click();
   const capTab = main.getByRole("tab", { name: "Capabilities", exact: true }).first();
   await capTab.focus();
   await page.keyboard.press("ArrowLeft");
@@ -5336,7 +5339,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await main.locator('[data-open-review-comparison="req-prd-12"]').click();
   await expect(main.locator('[data-review-note-input="req-prd-12"]')).toHaveValue("");
   await page.locator("#mc-account-item").press("Enter");
-  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  const picker = page.getByRole("combobox", { name: "Default persona" });
   await picker.focus();
   await removeRequest("req-prd-12");
   await expect(picker).toBeFocused();
@@ -5555,3 +5558,96 @@ test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigu
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("Allow");
 });
 
+
+test("guided setup resumes across Home and the terminal without checkout writes", async ({ page, machine }) => {
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const entry = page.getByRole("button", { name: "Open setup checklist" });
+  await expect(entry).toBeEnabled();
+  await entry.press("Enter");
+  await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeFocused();
+  await setup.getByRole("button", { name: "Architect", exact: true }).press("Space");
+  await expect(setup.locator(".sample")).toContainText("consistent with our architecture");
+  await setup.getByRole("button", { name: "Save and continue" }).press("Enter");
+  await expect(setup.getByLabel("Local folder")).toBeVisible();
+  expect(machine.run("setup", "--status")).toContain("architect");
+  const first = machine.gitRepo("first");
+  await setup.getByLabel("Local folder").fill(first);
+  await setup.getByRole("button", { name: "Check repository" }).click();
+  await expect(setup.getByRole("heading", { name: "Welcome to first" })).toBeVisible();
+  await setup.getByLabel("Product name").fill("Observatory");
+  await setup.getByLabel("Component (optional)").fill("Reader");
+  await setup.getByRole("button", { name: "Save product" }).click();
+  await setup.getByLabel("Name", { exact: true }).fill("Research");
+  await setup.getByLabel("Relationship (optional)").selectOption({ label: "Owns this product" });
+  await setup.getByRole("button", { name: "Save record" }).click();
+  await expect(setup).toContainText("Research owns Observatory");
+  await setup.getByRole("button", { name: "Go to Home" }).click();
+  await expect(page.getByRole("heading", { name: /consistent with our architecture/ })).toBeVisible();
+  const status = machine.run("setup", "--status");
+  expect(status).toContain("Observatory includes Reader");
+  expect(status).toContain("Research owns Observatory");
+  expect(status).not.toContain("Skipped for now · later");
+  expect(machine.git(first, "status", "--porcelain")).toBe("");
+  const second = machine.folder("second");
+  machine.run("setup", second);
+  await page.reload();
+  await connected(page);
+  await page.getByRole("button", { name: "Resume setup" }).click();
+  await expect(setup).toContainText("Welcome to second");
+  await setup.getByRole("combobox", { name: "Product catalog", exact: true }).selectOption({ label: "Link an existing product" });
+  await setup.getByLabel("Component (optional)").fill("Unshared draft");
+  await setup.getByRole("button", { name: "Back" }).click();
+  const third = machine.folder("third");
+  await setup.getByLabel("Local folder").fill(third);
+  await setup.getByRole("button", { name: "Check repository" }).click();
+  await expect(setup).toContainText("Welcome to third");
+  await expect(setup.getByLabel("Component (optional)")).toHaveValue("");
+  await expect(setup.getByLabel("Product name")).toHaveValue("");
+  await expect(setup.getByRole("heading", { name: "What does this repo build?" })).toBeVisible();
+  await setup.getByRole("button", { name: "Skip for now" }).click();
+  await expect(setup).toContainText("Skipped for now");
+  await setup.getByRole("button", { name: "Finish later" }).click();
+  await expect(page.getByRole("button", { name: "Resume setup" })).toBeFocused();
+  expect(fs.readdirSync(second)).toEqual([]);
+  expect(machine.run("setup", first, "--status")).toContain("Observatory includes Reader");
+});
+
+
+test("guided setup keeps the linked worktree catalog and resumes a terminal choice on Home", async ({ page, machine }) => {
+  const repo = machine.gitRepo("origin");
+  const side = machine.gitWorktree(repo, "side", "feature");
+  const catalog = path.join(side, "kb");
+  fs.mkdirSync(catalog);
+  fs.writeFileSync(path.join(catalog, "index.md"), '---\nokf_version: "0.3"\ntitle: Library\n---\n* [Checkout only](/product.md) - Local product\n');
+  fs.writeFileSync(path.join(catalog, "product.md"), "---\ntype: Product\ntitle: Checkout only\ndescription: Local product\n---\n# Checkout only\n");
+  const before = machine.git(side, "status", "--porcelain");
+  expect(machine.run("setup", "--status")).toContain("No repository selected");
+  machine.runWithInput("3\n\n", "setup", repo);
+  const out = machine.runWithInput("3\n2\nRenderer\ny\n\n", "setup", side);
+  expect(out).toContain("Checkout only includes Renderer");
+  expect(machine.run("setup", side, "--status")).toContain("Workspace product · Checkout only");
+  expect(machine.run("setup", repo, "--status")).not.toContain("Workspace product · Checkout only");
+  await open(page, machine.link());
+  await expect(page.getByRole("heading", { name: /consistent with our architecture/ })).toBeVisible();
+  expect(machine.git(side, "status", "--porcelain")).toBe(before);
+});
+
+test("guided setup refuses to overwrite an unreadable file", async ({ machine, page }) => {
+  machine.run("setup", "--status");
+  const file = path.join(machine.instance, "setup.json");
+  fs.writeFileSync(file, "{damaged");
+  expect(() => machine.runWithInput("1\n", "setup")).toThrow(/Cannot read setup.json/);
+  expect(fs.readFileSync(file, "utf8")).toBe("{damaged");
+  const invalid = JSON.stringify({ version: 1, persona: "admin", skipped: [], products: [], records: [] });
+  fs.writeFileSync(file, invalid);
+  expect(() => machine.runWithInput("1\n1\n", "setup")).toThrow(/Cannot read setup.json/);
+  expect(fs.readFileSync(file, "utf8")).toBe(invalid);
+  await open(page, machine.link());
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  await expect(setup.getByRole("alert")).toContainText("Cannot read setup.json");
+  await setup.getByRole("button", { name: "Finish later" }).click();
+  await expect(page.locator("#mc-open-setup")).toBeFocused();
+  expect(fs.readFileSync(file, "utf8")).toBe(invalid);
+});

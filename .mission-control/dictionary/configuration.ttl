@@ -1,0 +1,43 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix local: <https://mission-control.local/dict/> .
+
+local:company a skos:Concept ;
+    skos:definition "A business that can own products or contain groups."@en ;
+    skos:prefLabel "Company"@en .
+
+local:config-db a skos:Concept ;
+    skos:definition "The configuration database of reusable records and explicit relationships across projects in an instance."@en ;
+    skos:prefLabel "Config DB"@en .
+
+local:department a skos:Concept ;
+    skos:definition "A group responsible for an area of work."@en ;
+    skos:prefLabel "Department"@en .
+
+local:foundation a skos:Concept ;
+    skos:definition "An independent body that supports projects or communities."@en ;
+    skos:prefLabel "Foundation"@en .
+
+local:individual a skos:Concept ;
+    skos:definition "One person who can belong to a team or own a product."@en ;
+    skos:prefLabel "Individual"@en .
+
+local:line-of-business a skos:Concept ;
+    skos:altLabel "LOB"@en ;
+    skos:definition "A business area responsible for a related set of products or services."@en ;
+    skos:prefLabel "Line of Business"@en .
+
+local:organization a skos:Concept ;
+    skos:definition "A group of people working toward a common purpose."@en ;
+    skos:prefLabel "Organization"@en .
+
+local:persona a skos:Concept ;
+    skos:definition "The role whose priorities order information and suggest actions within a perspective. A persona grants no permissions."@en ;
+    skos:prefLabel "Persona"@en .
+
+local:perspective a skos:Concept ;
+    skos:definition "A part of Mission Control that groups the information and actions needed for a particular kind of work."@en ;
+    skos:prefLabel "Perspective"@en .
+
+local:team a skos:Concept ;
+    skos:definition "A group of people working together on shared goals."@en ;
+    skos:prefLabel "Team"@en .

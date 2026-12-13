@@ -2436,6 +2436,7 @@ pub struct Model {
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   products_mode : ProductsMode
   products_selection : ProductsSelection
+  setup : Setup
   home_persona : HomePersona
   home_view : HomeView
   work_loads : ReadOnlyArray[(@app.ProjectId, WorkLoad)]
@@ -2645,6 +2646,7 @@ pub fn MonitorTab::tab(Self) -> DiagnosticsTab
 pub fn MonitorTab::to_repr(Self) -> @debug.Repr
 
 pub(all) enum Msg {
+  SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
   DiscoverActivity(@app.ProjectId)
@@ -4353,6 +4355,7 @@ pub fn SentThread::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ServerCall {
+  GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
   ReadProjects
   ReadProfiles
@@ -4451,6 +4454,58 @@ pub(all) enum SettingsTab {
 pub fn SettingsTab::equal(Self, Self) -> Bool
 pub fn SettingsTab::not_equal(Self, Self) -> Bool
 pub fn SettingsTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Setup {
+  screen : SetupStep?
+  draft : SetupDraft
+  report : @app.SetupReport?
+  epoch : Int32
+  pending : Bool
+  destination : SetupStep?
+  problem : String?
+}
+pub fn Setup::next_step(Self) -> SetupStep
+pub fn Setup::persona(Self) -> HomePersona?
+pub fn Setup::saved(Self, SetupStep) -> String?
+pub fn Setup::skipped(Self, SetupStep) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupDraft {
+  role : HomePersona
+  path : String
+  product : String
+  existing : @app.SetupProduct?
+  component : String
+  kind : @app.PartyKind
+  name : String
+  identifier : String
+  relationship : String
+  related : String
+  group : @app.PartyKind
+  owner_product : @app.SetupProduct?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupEvent {
+  Begin(SetupStep)
+  Go(SetupStep)
+  Edit(SetupDraft)
+  Save(@app.SetupAction, SetupStep?)
+  Loaded(Int32, @app.SetupAction, Result[@app.SetupReport, String])
+  Close
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupStep {
+  Role
+  Repository
+  Catalog
+  People
+  ReviewSetup
+}
+pub fn SetupStep::key(Self) -> String
+pub fn SetupStep::steps() -> ReadOnlyArray[Self]
 
 #derive(Eq, @debug.Debug)
 pub struct SeverityFilter {

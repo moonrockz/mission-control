@@ -948,6 +948,30 @@ fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       @expect.expect(found).to_equal(items(paths).map(path => place.path(path)))
     })
   })
+  setup.then1("the link opens Home with {string} in context", (path : String) => {
+    world.step(place => {
+      let target = place.last().link().open().target
+      let projects = place.projects()
+      let path = place.path(path)
+      guard projects.iter().find_first(p => p.path == path) is Some(project) &&
+        project.opened is Some(stamp) else {
+        fail("The project was not opened")
+      }
+      @expect.expect_all(s => {
+        s.expect(target, label="Home address").to_equal("/")
+        s
+        .expect(
+          projects
+          .iter()
+          .all(p => {
+            p.opened.map(t => t.to_int64() <= stamp.to_int64()).unwrap_or(true)
+          }),
+          label="last project",
+        )
+        .to_equal(true)
+      })
+    })
+  })
   setup.then1("the link opens {string}", (path : String) => {
     world.step(place => {
       let target = place.last().link().open().target
