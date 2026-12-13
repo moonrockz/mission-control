@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/resource/analysis"
+
+import {
+  "moonbitlang/core/json",
+  "moonrockz/resource",
+  "moonrockz/resource/extension",
+  "moonrockz/resource/text",
+}
+
+// Values
+pub const MAX_INPUT : Int32 = 2097152
+
+pub const MAX_REPLY : Int32 = 524288
+
+pub fn wasm_provider(&@extension.ExtensionHost, Bytes, @extension.Sha256Digest) -> Adapter raise Problem
+
+// Errors
+pub(all) suberror Problem {
+  Invalid(String)
+}
+pub impl Show for Problem
+
+// Types and methods
+pub struct Adapter {
+  // private fields
+}
+pub fn Adapter::Adapter((Bytes) -> Bytes raise Problem) -> Self
+pub impl Provider for Adapter
+
+pub struct Collection {
+  sources : ReadOnlyArray[Source]
+  // private fields
+}
+pub fn Collection::assess(Self, provider? : &Provider) -> @json.Json raise Problem
+pub fn Collection::needs_provider(Self) -> Bool
+pub fn Collection::parse(Bytes) -> Self raise Problem
+pub fn Collection::request(Self) -> Bytes
+pub fn Collection::withheld_count(Self) -> Int32
+
+#derive(Compare, Eq)
+pub(all) enum Side {
+  Base
+  Candidate
+  Reference
+}
+pub fn Side::name(Self) -> String
+
+pub struct Source {
+  side : Side
+  id : @resource.ResourceId
+  path : @resource.WorkspacePath
+  document : @text.DocumentText
+  fingerprint : @text.Fingerprint
+  // private fields
+}
+pub fn Source::range(Self, Int32, Int32) -> @text.TextRange raise Problem
+
+// Type aliases
+
+// Traits
+pub(open) trait Provider {
+  fn collect(Self, Bytes) -> Bytes raise Problem
+}

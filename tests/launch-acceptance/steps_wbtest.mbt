@@ -11,6 +11,7 @@ fn configure_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   extension_steps(world, setup)
   analysis_worker_steps(world, setup)
   trigger_budget_steps(world, setup)
+  dry_steps(world, setup)
 }
 
 ///|

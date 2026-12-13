@@ -696,12 +696,13 @@ test "names of the commands and events" {
     "save_workspace_workflow", "list_workflows", "show_workflow", "validate_workflows",
     "inspect_effective_workflow", "list_workspace_comments", "read_document_text",
     "read_review_files", "read_resource_view", "read_scorecard", "read_rule_plan",
-    "list_workspace_problems", "add_comment", "set_thread_state", "attach_resource",
-    "convert_notes_log", "create_workspace", "rename_workspace", "reset_workspace",
-    "delete_workspace", "list_diagnostics", "list_activity", "stop_instance", "instance_launch_link",
-    "get_ui_config", "save_ui_config", "list_config_files", "save_config_file", "list_agent_providers",
-    "list_agent_actions", "list_agent_sessions", "read_agent_session", "start_agent_session",
-    "send_agent_turn", "cancel_agent_session", "apply_agent_proposal", "stop_app",
+    "read_rule_definition", "list_workspace_problems", "add_comment", "set_thread_state",
+    "attach_resource", "convert_notes_log", "create_workspace", "rename_workspace",
+    "reset_workspace", "delete_workspace", "list_diagnostics", "list_activity", "stop_instance",
+    "instance_launch_link", "get_ui_config", "save_ui_config", "list_config_files",
+    "save_config_file", "list_agent_providers", "list_agent_actions", "list_agent_sessions",
+    "read_agent_session", "start_agent_session", "send_agent_turn", "cancel_agent_session",
+    "apply_agent_proposal", "stop_app",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -2717,6 +2718,7 @@ fn rule_plan_minimal_rule(
       "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
     ),
     check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
+    definition_kind: Some(YamlRulePack),
     steps: [],
     finding_count,
     findings,
@@ -2728,6 +2730,126 @@ test "read_rule_plan command registration and request scopes round-trip" {
   assert_eq(@app.read_rule_plan.name(), "read_rule_plan")
   assert_true(@app.server_commands.contains("read_rule_plan"))
   let _ : @proton_contract.Command[@app.ReadRulePlan, @app.WireRulePlanReply] = @app.read_rule_plan
+  assert_eq(@app.read_rule_definition.name(), "read_rule_definition")
+  assert_true(@app.server_commands.contains("read_rule_definition"))
+  let _ : @proton_contract.Command[
+    @app.ReadRuleDefinition,
+    @app.WireRuleDefinitionReply,
+  ] = @app.read_rule_definition
+
+  let def_rule_req : @app.ReadRuleDefinition = {
+    workspace: {
+      project: @app.ProjectId::ProjectId("urn:mc:proj:acme-00000001"),
+      workspace: @app.WorkspaceId::WorkspaceId("urn:mc:ws:main-00000001"),
+    },
+    target: @app.WireRuleDefinitionTarget::rule(
+      policy="root:pack:rules/decisions.yaml",
+      name="decision-needs-owner",
+    ),
+  }
+  let def_rule_rt : @app.ReadRuleDefinition = @json.from_json(
+    def_rule_req.to_json(),
+  )
+  assert_eq(def_rule_rt, def_rule_req)
+
+  let def_gate_req : @app.ReadRuleDefinition = {
+    workspace: def_rule_req.workspace,
+    target: @app.WireRuleDefinitionTarget::gate(name="Scorecard Floor"),
+  }
+  let def_gate_rt : @app.ReadRuleDefinition = @json.from_json(
+    def_gate_req.to_json(),
+  )
+  assert_eq(def_gate_rt, def_gate_req)
+
+  // Smart constructor boundary checks for WireLineSpan, WirePolicyKey, and WireRuleTargetName.
+  assert_true(
+    (Ok(@app.WireLineSpan(start_line=0, end_line=1)) catch { e => Err(e) })
+    is Err(NonPositiveStart(0)),
+  )
+  assert_true(
+    (Ok(@app.WireLineSpan(start_line=5, end_line=4)) catch { e => Err(e) })
+    is Err(EndBeforeStart(start=5, end=4)),
+  )
+  let single_line_span = @app.WireLineSpan(start_line=1, end_line=1)
+  assert_eq(single_line_span.start_line(), 1)
+  assert_eq(single_line_span.end_line(), 1)
+  assert_true(
+    (Ok(@app.WirePolicyKey("   ")) catch { e => Err(e) })
+    is Err(BlankPolicyKey(_)),
+  )
+  assert_true(
+    (Ok(@app.WirePolicyKey("root:pack:\nfoo")) catch { e => Err(e) })
+    is Err(ControlCharInPolicyKey(_)),
+  )
+  assert_true(
+    (Ok(@app.WireRuleTargetName("")) catch { e => Err(e) })
+    is Err(BlankTargetName(_)),
+  )
+  assert_true(
+    (Ok(@app.WireRuleTargetName("bad\u{0007}name")) catch { e => Err(e) })
+    is Err(ControlCharInTargetName(_)),
+  )
+
+  let replies : Array[@app.WireRuleDefinitionReply] = [
+    Source(
+      kind=YamlRulePack,
+      language=Yaml,
+      source="- name: decision-needs-owner\n  severity: error",
+      path=Some("rules/decisions.yaml"),
+      span=Some(@app.WireLineSpan(start_line=8, end_line=11)),
+      digest=Some("fnv1a64:0123456789abcdef"),
+      note=None,
+    ),
+    Source(
+      kind=BuiltInRego,
+      language=Rego,
+      source="default score_floor_ok := false",
+      path=None,
+      span=Some(@app.WireLineSpan(start_line=3, end_line=10)),
+      digest=Some("fnv1a64:fedcba9876543210"),
+      note=Some("Built-in mc.gates policy"),
+    ),
+    BuiltInEngine(
+      policy="root:profile:openspec",
+      name="openspec-requirement-no-shall",
+      summary="Implemented in the built-in engine (profile openspec).",
+    ),
+    NotFound(reason="Rule not found."),
+    Unavailable(path=Some("rules/huge.yaml"), reason="File exceeds limit."),
+  ]
+  for reply in replies {
+    let rt : @app.WireRuleDefinitionReply = @json.from_json(reply.to_json())
+    assert_eq(rt, reply)
+  }
+
+  // Blank target fields and inverted line spans are rejected on decode.
+  let blank_target : Result[
+    @app.WireRuleDefinitionTarget,
+    @json.JsonDecodeError,
+  ] = Ok(
+    @json.from_json(
+      Json::object({
+        "Rule": Json::object({
+          "policy": Json::string("  "),
+          "name": Json::string("r"),
+        }),
+      }),
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(blank_target is Err(_))
+  let bad_span : Result[@app.WireLineSpan, @json.JsonDecodeError] = Ok(
+    @json.from_json(
+      Json::object({
+        "start_line": Json::number(10.0),
+        "end_line": Json::number(5.0),
+      }),
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_span is Err(_))
 
   let design_id = @app.SourceId::SourceId("urn:mc:src:design-3f9a12c0")
   assert_json(@app.WireRuleScope::PolicyRoot, "\"PolicyRoot\"")
@@ -2961,6 +3083,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       counted: TrustedBy(PolicyRoot),
       selector_text: None,
       check_text: "Check in the code of the profile openspec",
+      definition_kind: None,
       steps: [
         { layer: PolicyRoot, changes: [], },
         {
@@ -3008,6 +3131,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
         "{ type: Requirements Specification, baseline: proposed, part: { type: Requirement } }",
       ),
       check_text: "parts: { of: { type: Scenario }, min: 0, max: 3 }",
+      definition_kind: Some(YamlRulePack),
       steps: [
         {
           layer: PolicyRoot,
@@ -3049,6 +3173,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       counted: TrustedBy(BundleLayer(label="design")),
       selector_text: None,
       check_text: "Check in the code of advisory",
+      definition_kind: None,
       steps: [
         {
           layer: PolicyRoot,
@@ -3085,6 +3210,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       counted: ClassifierProblems,
       selector_text: None,
       check_text: "Check in the code of merge",
+      definition_kind: None,
       steps: [
         {
           layer: PolicyRoot,
@@ -3116,6 +3242,7 @@ test "rule plan reply round-trip covers every union case, partial tests, TooLarg
       counted: MergeDecisions,
       selector_text: None,
       check_text: "Check in the code of merge",
+      definition_kind: None,
       steps: [],
       finding_count: 0,
       findings: [],
@@ -4228,4 +4355,71 @@ test "all migrated unit enums and suberrors round-trip and refuse legacy forms" 
       _ : @app.StrategyIdError,
     ) => ()),
   )
+}
+
+///|
+test "read_rule_definition schema/codec parity and reply validation" {
+  let spec = @app.find_tool_spec("read_rule_definition").unwrap()
+  let ws_json : Json = {
+    "project": "urn:mc:proj:demo",
+    "workspace": "urn:mc:ws:main",
+  }
+  let bad_inputs : Array[Json] = [
+    {
+      "workspace": ws_json,
+      "target": { "Rule": { "policy": "root:pack:a\nb", "name": "ok" } },
+    },
+    {
+      "workspace": ws_json,
+      "target": { "Rule": { "policy": " root:pack:a.yaml ", "name": "ok" } },
+    },
+    {
+      "workspace": ws_json,
+      "target": { "Rule": { "policy": "root:pack:a.yaml", "name": "r\t1" } },
+    },
+    { "workspace": ws_json, "target": { "Gate": { "name": "a\u0007b" } } },
+    {
+      "workspace": ws_json,
+      "target": { "Gate": { "name": " Scorecard Floor " } },
+    },
+  ]
+  for bad in bad_inputs {
+    assert_true(
+      @app.validate_tool_input(spec.input_schema, bad) is Err(_),
+      msg="schema should reject \{bad.stringify()}",
+    )
+    let decoded : @app.ReadRuleDefinition? = Some(@json.from_json(bad)) catch {
+      _ => None
+    }
+    assert_true(decoded is None, msg="codec should reject \{bad.stringify()}")
+  }
+
+  let valid_input : Json = {
+    "workspace": ws_json,
+    "target": { "Gate": { "name": "Scorecard Floor" } },
+  }
+  assert_true(@app.validate_tool_input(spec.input_schema, valid_input) is Ok(_))
+  let decoded_ok : @app.ReadRuleDefinition = @json.from_json(valid_input)
+  assert_eq(
+    decoded_ok.target,
+    @app.WireRuleDefinitionTarget::gate(name="Scorecard Floor"),
+  )
+
+  let bad_replies : Array[String] = [
+    "{\"Source\":{\"kind\":\"YamlRulePack\",\"language\":\"Rego\",\"source\":\"x\"}}",
+    "{\"Source\":{\"kind\":\"RegoPolicy\",\"language\":\"Yaml\",\"source\":\"x\"}}",
+    "{\"Source\":{\"kind\":\"YamlRulePack\",\"language\":\"Yaml\",\"source\":\"\"}}",
+    "{\"Source\":{\"kind\":\"YamlRulePack\",\"language\":\"Yaml\",\"source\":\"x\",\"path\":\"   \"}}",
+    "{\"BuiltInEngine\":{\"policy\":\"  \",\"name\":\"r\",\"summary\":\"s\"}}", "{\"BuiltInEngine\":{\"policy\":\"p\",\"name\":\"\",\"summary\":\"s\"}}",
+    "{\"BuiltInEngine\":{\"policy\":\"p\",\"name\":\"r\",\"summary\":\"  \"}}", "{\"NotFound\":{\"reason\":\"\"}}",
+    "{\"Unavailable\":{\"reason\":\"   \"}}", "{\"Unavailable\":{\"path\":\" \",\"reason\":\"failed\"}}",
+  ]
+  for raw in bad_replies {
+    let decoded : @app.WireRuleDefinitionReply? = Some(
+      @json.from_json(@json.parse(raw)),
+    ) catch {
+      _ => None
+    }
+    assert_true(decoded is None, msg="reply codec should reject \{raw}")
+  }
 }

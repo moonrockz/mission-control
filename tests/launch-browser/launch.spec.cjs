@@ -3242,9 +3242,12 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   }
   await expect(targetRuleOpt).toHaveAttribute("aria-selected", "true");
 
-  // Open the Layers tab with keyboard and verify the refused replacement is visible.
+  // Open the Definition and Layers tabs with keyboard and verify the refused replacement is visible.
   const ruleTab = page.getByRole("tab", { name: "Rule", exact: true });
   await ruleTab.focus();
+  await page.keyboard.press("ArrowRight");
+  const definitionTab = page.getByRole("tab", { name: "Definition", exact: true });
+  await expect(definitionTab).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowRight");
   const layersTab = page.getByRole("tab", { name: "Layers", exact: true });
   await expect(layersTab).toHaveAttribute("aria-selected", "true");
@@ -3756,4 +3759,135 @@ test("Rules header does not wrap vertically, New rule pack opens Author Rego Rul
   await rulePathInput.fill("rules/scala-rules.yaml");
   await expect(drawer.locator(".mc-agent-field-error")).toHaveCount(0);
   await expect(drawer.locator("[data-agent-target]")).toContainText("rules/scala-rules.yaml");
+});
+
+test("Problems rule pill jumps to Rules, With definition filters declarative rules, and Definition tab renders YAML and Rego source", async ({ page, machine }) => {
+  const repo = machine.gitRepo("rules-definition-demo");
+  const rulesDir = path.join(repo, "rules");
+  const policiesDir = path.join(repo, "policies");
+  const kbDir = path.join(repo, "kb", "decisions");
+  fs.mkdirSync(rulesDir, { recursive: true });
+  fs.mkdirSync(policiesDir, { recursive: true });
+  fs.mkdirSync(kbDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(repo, "mission-control.toml"),
+    [
+      "[kb]",
+      'use = ["rules/decisions.yaml", "policies/review.rego"]',
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(rulesDir, "decisions.yaml"),
+    [
+      "pack: team-decisions",
+      "rules:",
+      "  - name: decision-needs-owner",
+      "    severity: warn",
+      "    select: { type: Decision }",
+      "    require: { fields: [owner] }",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(policiesDir, "review.rego"),
+    [
+      "package okf.review",
+      "",
+      "# METADATA",
+      "# title: Draft needs summary",
+      "# custom:",
+      "#   okf:",
+      "#     rule: draft-needs-summary",
+      "#     severity: info",
+      "deny contains finding if {",
+      "  some doc in input.documents",
+      '  doc.status == "draft"',
+      "  not doc.fields.summary",
+      '  finding := { "bundle": doc.bundle, "path": doc.path, "message": "draft missing summary" }',
+      "}",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(repo, "kb", "index.md"),
+    [
+      "---",
+      'okf_version: "0.3"',
+      "title: Decisions KB",
+      "---",
+      "",
+      "# Decisions KB",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(kbDir, "0001.md"),
+    [
+      "---",
+      "type: Decision",
+      "title: Adopt Rule Definition Viewer",
+      "status: draft",
+      "---",
+      "",
+      "# Adopt Rule Definition Viewer",
+      "",
+    ].join("\n"),
+  );
+
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("rules-definition-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "rules-definition-demo");
+
+  // 1. Open Problems drawer and click the rule name pill on `decision-needs-owner`.
+  const trigger = page.locator("#mc-problems-trigger");
+  await expect(trigger).toBeVisible({ timeout: 15_000 });
+  await trigger.click();
+  const rulePill = page.locator("button.mc-problems-source-btn", { hasText: "decision-needs-owner" }).first();
+  await expect(rulePill).toBeVisible({ timeout: 15_000 });
+  await rulePill.click();
+
+  // Verify it jumped straight to Knowledge -> Rules with `decision-needs-owner` selected.
+  const detailHeading = page.locator("#mc-rules-detail-heading");
+  await expect(detailHeading).toHaveText("decision-needs-owner", { timeout: 15_000 });
+
+  // 2. Open the Definition tab -> loads YAML rule block on demand via read_rule_definition.
+  const defTab = page.locator("#mc-rules-tab-definition");
+  await expect(defTab).toBeVisible();
+  await defTab.click();
+  const defPanel = page.locator("#mc-rules-panel-definition");
+  await expect(defPanel).toContainText("rules/decisions.yaml", { timeout: 15_000 });
+  await expect(defPanel).toContainText("lines 3–6");
+  await expect(defPanel.locator(".mc-code-viewer")).toContainText("decision-needs-owner");
+  await expect(defPanel.locator(".mc-code-viewer")).toContainText("require: { fields: [owner] }");
+
+  // 3. Click `With definition` filter chip -> filters list to exactly the 2 declarative rules.
+  const withDefChip = page.getByRole("button", { name: /^With definition, 2 rules$/ });
+  await expect(withDefChip).toBeVisible();
+  await withDefChip.click();
+  const ruleRows = page.getByRole("listbox", { name: "Rules" }).getByRole("option");
+  await expect(ruleRows).toHaveCount(2);
+
+  // 4. Select the standalone Rego rule while on Definition tab -> renders Rego source.
+  await ruleRows.filter({ hasText: "draft-needs-summary" }).click();
+  await expect(detailHeading).toHaveText("draft-needs-summary");
+  await expect(defPanel).toContainText("policies/review.rego", { timeout: 15_000 });
+  await expect(defPanel.locator(".mc-code-viewer")).toContainText("deny contains finding if");
+
+  // 5. Switch to Gates (`mc.gates`) -> Gate | Definition tabs show built-in Rego gate code.
+  await page.getByRole("listbox", { name: "Policies" }).getByRole("option", { name: /mc\.gates/ }).click();
+  const gateDefTab = page.locator("#mc-rules-gate-tab-definition");
+  await expect(gateDefTab).toBeVisible();
+  await gateDefTab.click();
+  const gateDefPanel = page.locator("#mc-rules-gate-panel-definition");
+  await expect(gateDefPanel).toContainText("mc.gates", { timeout: 15_000 });
+  await expect(gateDefPanel.locator(".mc-code-viewer")).toContainText("score_floor_ok");
+
+  // 6. Switch back to a built-in native rule (`merge`) -> Definition tab is omitted.
+  await page.getByRole("listbox", { name: "Policies" }).getByRole("option", { name: /merge/ }).click();
+  await page.getByRole("button", { name: /^All,/ }).click();
+  await expect(page.locator("#mc-rules-tab-definition")).toHaveCount(0);
 });

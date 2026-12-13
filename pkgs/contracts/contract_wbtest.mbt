@@ -178,7 +178,7 @@ test "the help lists each noun and each command without a noun" {
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
     "product", "workflow", "intent", "dictionary", "agent", "tool", "web", "token",
-    "desktop", "status", "stop", "serve", "mcp", "doctor", "help", "version",
+    "desktop", "status", "stop", "serve", "mcp", "doctor", "dry", "help", "version",
   ])
 }
 
@@ -192,7 +192,7 @@ test "the commands without a noun end the help" {
     .collect(),
     [
       "web", "token", "desktop", "desktop install", "desktop update", "status", "stop",
-      "serve", "mcp", "doctor", "help", "version",
+      "serve", "mcp", "doctor", "dry", "help", "version",
     ],
   )
 }

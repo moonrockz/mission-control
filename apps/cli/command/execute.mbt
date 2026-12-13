@@ -17,6 +17,16 @@ fn parse_error_outcome(err : @contracts.CommandError) -> Outcome {
 ///|
 /// Runs one invocation. `args` does not include the program name.
 pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
+  execute_with_provider(args, host)
+}
+
+///|
+/// Run an invocation with an optional host for explicitly permitted source providers.
+pub async fn execute_with_provider(
+  args : ArrayView[String],
+  host : Host,
+  provider? : async (@request.ProviderPermit, @analysis.Collection, Bytes) -> &@analysis.Provider noraise,
+) -> Outcome {
   let help_target = @contracts.Command::parse_help(args) catch {
     err => return parse_error_outcome(err)
   }
@@ -239,6 +249,23 @@ pub async fn execute(args : ArrayView[String], host : Host) -> Outcome {
     Serve(r) => serve(host, r) catch { e => usage_failure(command, e) }
     Mcp(r) => mcp_serve(host, r) catch { e => usage_failure(command, e) }
     Status(r) => status(host, r)
+    Dry(permit, format) => {
+      let out = Writer::new(format)
+      let input = @utf8.encode((host.read_stdin)())
+      try {
+        let collection = @analysis.Collection::parse(input)
+        let selected = match (permit, provider, collection.needs_provider()) {
+          (Some(grant), Some(load), true) =>
+            Some(load(grant, collection, input))
+          _ => None
+        }
+        let report = collection.assess(provider?=selected)
+        out.record(DryReport(report), dry_summary(report))
+        out.done(ExitCode::success())
+      } catch {
+        @analysis.Invalid(reason) => out.fail("dry: " + reason)
+      }
+    }
     Doctor(r) => doctor_run(host, r)
     AgentProviders(r) =>
       agent_providers(host, r) catch {

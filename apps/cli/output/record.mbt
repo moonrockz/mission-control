@@ -1148,6 +1148,7 @@ pub(all) enum Record {
   ToolSummary(@app.ToolSummary)
   ToolDescription(@app.ToolDescription)
   ToolResult(ToolResultRecord)
+  DryReport(Json)
   Error(ErrorRecord)
 }
 
@@ -1214,6 +1215,7 @@ pub(all) enum RecordType {
   ToolSummaryType
   ToolDescriptionType
   ToolResultType
+  DryReportType
   ErrorType
 }
 
@@ -1265,6 +1267,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ToolSummaryType,
   ToolDescriptionType,
   ToolResultType,
+  DryReportType,
   ErrorType,
 ]
 
@@ -1319,6 +1322,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     ToolSummaryType => "tool.summary"
     ToolDescriptionType => "tool.description"
     ToolResultType => "tool.result"
+    DryReportType => "dry.report"
     ErrorType => "error"
   }
 }
@@ -1371,6 +1375,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ToolSummaryType
     | ToolDescriptionType
     | ToolResultType
+    | DryReportType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1439,6 +1444,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     ToolSummary(_) => ToolSummaryType
     ToolDescription(_) => ToolDescriptionType
     ToolResult(_) => ToolResultType
+    DryReport(_) => DryReportType
     Error(_) => ErrorType
   }
 }

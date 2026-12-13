@@ -1364,7 +1364,91 @@ fn findings_tab_content(
 }
 
 ///|
+fn format_line_span(span : @app.WireLineSpan) -> String {
+  if span.start_line() == span.end_line() {
+    "line \{span.start_line()}"
+  } else {
+    "lines \{span.start_line()}–\{span.end_line()}"
+  }
+}
+
+///|
+fn definition_code_language(
+  lang : @app.WireDefinitionLanguage,
+) -> @ui.CodeLanguage {
+  match lang {
+    Yaml => Yaml
+    Rego => Rego
+  }
+}
+
+///|
+fn definition_tab_content(
+  model : Model,
+  target : @app.WireRuleDefinitionTarget,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  match model.active_rule_definition_load(target) {
+    None | Some(RuleDefinitionLoading) =>
+      @html.div(
+        class="mc-rules-def-loading",
+        attrs=@html.Attrs::build().aria_busy("true"),
+        @html.p(class="mc-rules-desc", "Loading definition…"),
+      )
+    Some(RuleDefinitionRefused(reason)) =>
+      @html.div(class="mc-rules-note-box", "Definition unavailable: \{reason}")
+    Some(RuleDefinitionUndecodable) =>
+      @html.div(
+        class="mc-rules-note-box",
+        "Could not read the reply of read_rule_definition.",
+      )
+    Some(RuleDefinitionReady(reply)) =>
+      match reply {
+        Source(kind=_, language~, source~, path~, span~, digest~, note~) => {
+          let meta_parts : Array[@html.Html] = []
+          let location_label = match path {
+            Some(p) => p
+            None => "mc.gates"
+          }
+          meta_parts.push(@html.span(class="mc-rules-def-path", location_label))
+          if span is Some(s) {
+            meta_parts.push(
+              @html.span(class="mc-pill-muted", format_line_span(s)),
+            )
+          }
+          if digest is Some(d) {
+            meta_parts.push(short_digest_chip(d))
+          }
+          let blocks : Array[@html.Html] = [
+            @html.div(class="mc-rules-def-meta", meta_parts),
+          ]
+          if note is Some(n) && !n.is_empty() {
+            blocks.push(@html.p(class="mc-rules-score-note", n))
+          }
+          let copy_id = @state.rules_definition_copy_id(target)
+          blocks.push(
+            @ui.code_viewer(
+              source,
+              lang=definition_code_language(language),
+              label="Rule definition from \{location_label}",
+              copy_id~,
+              word_wrap=model.word_wrap,
+              on_toggle_wrap=emit(WordWrapToggled),
+              on_copy=(src, btn_id) => emit(CopyCodeRequested(src, btn_id)),
+            ),
+          )
+          @html.fragment(blocks)
+        }
+        BuiltInEngine(summary~, ..) => @html.p(class="mc-rules-desc", summary)
+        NotFound(reason~) => @html.div(class="mc-rules-note-box", reason)
+        Unavailable(reason~, ..) => @html.div(class="mc-rules-note-box", reason)
+      }
+  }
+}
+
+///|
 fn rule_detail_pane(
+  model : Model,
   plan : @app.WorkspaceRulePlan,
   rule : @app.WirePlannedRule?,
   tab : @state.RuleTab,
@@ -1385,6 +1469,8 @@ fn rule_detail_pane(
     Some(p) => p.kind is MergeRules
     None => r.counted is (MergeDecisions | ClassifierProblems)
   }
+  let has_definition = @state.is_rule_with_definition(r)
+  let active_tab = tab.effective(has_definition~)
   let pills : Array[@html.Html] = [
     @html.span(
       class=severity_pill_class(r.severity),
@@ -1412,13 +1498,13 @@ fn rule_detail_pane(
     pills.push(@html.span(class="mc-pill-warn", "replacement refused"))
   }
 
-  let tab_buttons = @state.RuleTab::all()
+  let tab_buttons = @state.RuleTab::for_rule(has_definition~)
     .iter()
     .map(t => {
-      let is_active = tab == t
+      let is_active = active_tab == t
       let label = match t {
         FindingsTab => "Findings \{r.finding_count}"
-        RuleTab | LayersTab => t.label()
+        RuleTab | DefinitionTab | LayersTab => t.label()
       }
       @html.button(
         id=@state.rules_detail_tab_id(t),
@@ -1438,7 +1524,8 @@ fn rule_detail_pane(
                 alt=event.alt_key(),
                 meta=event.meta_key(),
                 shift=event.shift_key(),
-                tab,
+                active_tab,
+                has_definition~,
               ) {
               Some(msg) => {
                 event.prevent_default()
@@ -1453,8 +1540,23 @@ fn rule_detail_pane(
     })
     .collect()
 
-  let panel_body = match tab {
+  let panel_body = match active_tab {
     RuleTab => rule_tab_content(plan, r, policy)
+    DefinitionTab => {
+      let target_opt : @app.WireRuleDefinitionTarget? = Some(
+        @app.WireRuleDefinitionTarget::rule(policy=r.policy, name=r.name),
+      ) catch {
+        _ => None
+      }
+      match target_opt {
+        Some(target) => definition_tab_content(model, target, emit)
+        None =>
+          @html.div(
+            class="mc-rules-note-box",
+            "Invalid rule definition target.",
+          )
+      }
+    }
     LayersTab => layers_tab_content(plan, r, policy)
     FindingsTab => findings_tab_content(plan, r)
   }
@@ -1476,11 +1578,11 @@ fn rule_detail_pane(
       tab_buttons,
     ),
     @html.div(
-      id=@state.rules_detail_panel_id(tab),
+      id=@state.rules_detail_panel_id(active_tab),
       class="mc-rules-tabpanel",
       attrs=@html.Attrs::build()
         .role("tabpanel")
-        .aria_labelledby(@state.rules_detail_tab_id(tab)),
+        .aria_labelledby(@state.rules_detail_tab_id(active_tab)),
       panel_body,
     ),
   ])
@@ -1488,8 +1590,11 @@ fn rule_detail_pane(
 
 ///|
 fn gate_detail_pane(
+  model : Model,
   gates : ReadOnlyArray[@app.WireGateEntry],
   selected_name : @state.GateName?,
+  gate_tab : @state.GateTab,
+  emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   let active = match selected_name {
     Some(n) =>
@@ -1534,6 +1639,65 @@ fn gate_detail_pane(
         "Failing items are not available: \{reason}",
       )
   }
+  let tab_buttons = @state.GateTab::all()
+    .iter()
+    .map(t => {
+      let is_active = gate_tab == t
+      @html.button(
+        id=@state.rules_gate_tab_id(t),
+        type_="button",
+        class="mc-rules-tab",
+        attrs=@html.Attrs::build()
+          .role("tab")
+          .aria_selected(is_active.to_string())
+          .aria_controls(@state.rules_gate_panel_id(t))
+          .tabindex(if is_active { 0 } else { -1 })
+          .on_keydown(event => {
+            match
+              @state.rules_gate_tab_key_msg(
+                key=event.key(),
+                composing=event.is_composing(),
+                ctrl=event.ctrl_key(),
+                alt=event.alt_key(),
+                meta=event.meta_key(),
+                shift=event.shift_key(),
+                gate_tab,
+              ) {
+              Some(msg) => {
+                event.prevent_default()
+                emit(msg)
+              }
+              None => @cmd.none
+            }
+          }),
+        on_click=emit(RulesGateTabChosen(t)),
+        t.label(),
+      )
+    })
+    .collect()
+  let panel_body : @html.Html = match gate_tab {
+    GateInfoTab =>
+      @html.fragment([
+        @html.p(class="mc-rules-desc", gate.description),
+        @html.span(class="mc-rules-header-eyebrow", "Failing live items"),
+        failing_body,
+      ])
+    GateDefinitionTab => {
+      let target_opt : @app.WireRuleDefinitionTarget? = Some(
+        @app.WireRuleDefinitionTarget::gate(name=gate.name),
+      ) catch {
+        _ => None
+      }
+      match target_opt {
+        Some(target) => definition_tab_content(model, target, emit)
+        None =>
+          @html.div(
+            class="mc-rules-note-box",
+            "Invalid gate definition target.",
+          )
+      }
+    }
+  }
   @html.div(class="mc-rules-detail-pane", [
     @html.div(class="mc-rules-detail-head", [
       @html.span(class="mc-rules-header-eyebrow", "Gate policy, mc.gates"),
@@ -1545,11 +1709,19 @@ fn gate_detail_pane(
       ),
       @html.div(class="mc-rules-pills", [allow_pill]),
     ]),
-    @html.p(class="mc-rules-desc", gate.description),
-    @html.div(class="mc-rules-tabpanel", [
-      @html.span(class="mc-rules-header-eyebrow", "Failing live items"),
-      failing_body,
-    ]),
+    @html.div(
+      class="mc-rules-tablist",
+      attrs=@html.Attrs::build().role("tablist").aria_label("Gate detail"),
+      tab_buttons,
+    ),
+    @html.div(
+      id=@state.rules_gate_panel_id(gate_tab),
+      class="mc-rules-tabpanel",
+      attrs=@html.Attrs::build()
+        .role("tabpanel")
+        .aria_labelledby(@state.rules_gate_tab_id(gate_tab)),
+      panel_body,
+    ),
   ])
 }
 
@@ -1712,7 +1884,13 @@ fn rules_workbench(model : Model, emit : @cmd.Emit[Msg]) -> PerspectiveView {
       let (list_body, detail_pane) = if is_gate_policy {
         (
           gate_listbox_view(plan.gates.gates, rp.selected_gate, emit),
-          gate_detail_pane(plan.gates.gates, rp.selected_gate),
+          gate_detail_pane(
+            model,
+            plan.gates.gates,
+            rp.selected_gate,
+            rp.gate_tab,
+            emit,
+          ),
         )
       } else {
         let proj = @state.project_rule_list(plan, rp.policy, rp.filter)
@@ -1731,7 +1909,7 @@ fn rules_workbench(model : Model, emit : @cmd.Emit[Msg]) -> PerspectiveView {
               emit,
             ),
           ]),
-          rule_detail_pane(plan, active_rule, rp.tab, emit),
+          rule_detail_pane(model, plan, active_rule, rp.tab, emit),
         )
       }
       let canvas = @html.div(class="mc-rules-canvas", [

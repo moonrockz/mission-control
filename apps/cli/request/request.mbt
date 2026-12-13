@@ -354,6 +354,7 @@ pub(all) enum Request {
   Stop(InstanceRequest)
   Serve(ServeRequest)
   Mcp(McpRequest)
+  Dry(ProviderPermit?, OutputFormat)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)
@@ -422,6 +423,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     IntentReconcile(r) => r.instance.format
     Serve(r) => r.format
     Mcp(_) => Text
+    Dry(_, format) => format
     Doctor(r) => r.format
     DictionaryShow(r) => r.scope.format
     DictionaryAdd(r) => r.scope.format

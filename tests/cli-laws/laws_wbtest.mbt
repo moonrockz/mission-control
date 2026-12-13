@@ -1432,7 +1432,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 46) {
+  match self.pick(0, 47) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1833,6 +1833,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         },
       })
     }
+    45 => DryReport(sample_assessment())
     41 =>
       ToolResult({
         tool: "app_info",

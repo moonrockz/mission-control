@@ -260,11 +260,18 @@ The contracts SHALL write each score, each points value and each weight as a JSO
 - **THEN** the reply has the same form as the reply of `evaluate_workspace_sdlc`, with an outcome for each score
 
 ### Requirement: Rule plan commands
-The contracts SHALL give one typed definition of the command `read_rule_plan`, of its request with a workspace and a scope, and of its reply: the plan with the scope, the bundles, the policies, the rules with their steps and findings, the gate policy, the problems and whether the reply is complete, or a result that says that the plan is larger than the reply limit. The contracts SHALL write each union of these types in the union encoding of the coding standards.
+The contracts SHALL define the typed command `read_rule_plan`, taking a workspace and scope and returning either the plan (scope, bundles, policies, rules with steps, findings, and optional declarative definition kind, gate policy, problems, and completeness) or a plan-too-large result, using the union encoding of the coding standards.
 
 #### Scenario: Rule plan reply round-trip
 - **WHEN** the server encodes a reply with three policies, a rule with a refused replacement, a rule with two findings, a problem and an incomplete result, and the UI decodes it
 - **THEN** the decoded value is equal to the value that the server had
+
+### Requirement: Rule definition command
+The contracts SHALL define the command `read_rule_definition` with a workspace and a discriminated rule or gate target, returning `Source`, `BuiltInEngine`, `NotFound`, or `Unavailable`, registered in `tool_registry` as `ReadOnly`, `WorkspaceScoped`, and `HostedAndExternal`.
+
+#### Scenario: Rule definition request and reply round-trip
+- **WHEN** a caller encodes a `read_rule_definition` request for a rule or gate target and the server encodes a `Source`, `BuiltInEngine`, `NotFound`, or `Unavailable` reply
+- **THEN** decoding restores an equal value and rejects blank targets, control characters, non-positive start lines, and inverted line spans
 
 #### Scenario: Suite that ran in part
 - **WHEN** the server encodes a policy whose tests have one passed test and one test that did not run because of the limit, and the UI decodes it

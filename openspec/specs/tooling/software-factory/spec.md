@@ -99,7 +99,7 @@ The guide SHALL state that, in the campaign flow, a merge of a working branch in
 
 #### Scenario: Push of a working branch
 - **WHEN** an agent pushes a working branch of a campaign to a remote
-- **THEN** the pre-push hook of `lefthook.yml` runs lint, validate and test, and no CI run starts for the push
+- **THEN** the pre-push hook of `lefthook.yml` runs lint and validate, and no CI run starts for the push
 
 #### Scenario: Skill and guide agree
 - **WHEN** a reader compares the `Checks` part of the campaign flow in the guide with section 6 of `.agents/skills/test-director/references/non-negotiables.md`

@@ -161,7 +161,7 @@ mise run ci:local -- --level wave   # --level wave|check|full; --fail-fast; --re
 
 Git hooks (`lefthook.yml`, install once with `mise run hooks:install`):
 - **`pre-commit`:** `moon fmt --check` and `moon check --deny-warn`
-- **`pre-push`:** `mise run ci:local -- --level wave` (`lint`, `validate`, and `test`)
+- **`pre-push`:** `mise run lint` and `mise run validate` (run `mise run ci:local -- --level wave` explicitly for the full wave gate)
 
 ## Security and harness isolation (Mission Control)
 

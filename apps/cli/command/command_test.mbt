@@ -54,7 +54,7 @@ async test "version prints the contract version" {
 async test "help is the default and lists the nouns" {
   let outcome = @command.execute([], host())
   assert_eq(stdout(outcome), [
-    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List and manage runs and live workflow runs of a project\n  trigger            Inspect and control workflow triggers\n  approval           Review pending trigger requests\n  action             Inspect pending trigger actions\n  product            List, author, archive, and manage products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  tool               Discover, describe, and invoke Mission Control tools\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  mcp                Run the opt-in stdio MCP adapter for Mission Control tools\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  help               Print this help\n  version            Print the version",
+    "Usage: mission-control <command>\n\nCommands:\n  kb                 Check and inspect knowledge bundles\n  config             Show the configuration\n  project            Add, remove, list and show projects\n  workspace          List and show peer workspaces\n  run                List and manage runs and live workflow runs of a project\n  trigger            Inspect and control workflow triggers\n  approval           Review pending trigger requests\n  action             Inspect pending trigger actions\n  product            List, author, archive, and manage products, suites, and components\n  workflow           List, show, validate, and inspect workflows\n  intent             Inspect, adopt, materialize, and reconcile product-to-framework intent\n  dictionary         Show, change and audit the terms of the Data Dictionary\n  agent              List providers and run AI agent sessions\n  tool               Discover, describe, and invoke Mission Control tools\n  web                Open Mission Control in the browser\n  token              Issue an access code to reconnect a browser view\n  desktop            Open Mission Control in a window\n  desktop install    Install the desktop app\n  desktop update     Update the desktop app\n  status             Show the instances of Mission Control that run\n  stop               Stop Mission Control\n  serve              Run the server of Mission Control in this terminal\n  mcp                Run the opt-in stdio MCP adapter for Mission Control tools\n  doctor             Diagnose environment, configuration, mounts, and workspace setup\n  dry                Report duplication and possible reuse from a source snapshot on stdin\n  help               Print this help\n  version            Print the version",
   ])
 }
 
@@ -547,4 +547,35 @@ async test "workflow show preserves change-pack optional step flags and removals
   assert_true(jsonl_line.contains("\"remove_workflows\":[\"lid-v1\"]"))
   assert_false(jsonl_line.contains("\"enabled\""))
   assert_false(jsonl_line.contains("\"overridable\""))
+}
+
+///|
+async test "dry uses text by default and a single versioned JSONL report or error on request" {
+  let stdin =
+    #|{"format":1,"files":[{"side":"candidate","repo":"r","revision":"rev","id":"urn:mc:res:01jf2m00000000000000000000","path":"test.mbt","language":"moonbit","package_name":"p","targets":["js"],"text":"pub fn a() { 1 }\nfn b() { 1 }"}]}
+  let plain = @command.execute(["dry"], host(stdin~))
+  assert_eq(plain.exit.to_int(), 0)
+  assert_true(stdout(plain)[0].contains("change score 90/100"))
+  let unsupported = stdin
+    .replace_all(old="moonbit", new="unknown")
+    .replace_all(old="test.mbt", new="Writer.scala")
+  let partial = @command.execute(["dry"], host(stdin=unsupported))
+  assert_true(
+    stdout(partial)
+    .join("\n")
+    .contains("Writer.scala@rev · unsupported language"),
+  )
+  let args = ["dry", "--format", "jsonl"]
+  let good = @command.execute(args, host(stdin~))
+  assert_eq(stdout(good).length(), 1)
+  assert_true(
+    @output.Line::parse(stdout(good)[0]).record()
+    is DryReport({ "change_score": 90, "findings": [_], .. }),
+  )
+  let bad = @command.execute(args, host(stdin="{}"))
+  assert_eq(bad.exit.to_int(), 1)
+  assert_true(@output.Line::parse(stdout(bad)[0]).record() is Error(_))
+  let usage = @command.execute(["dry", "--format", "xml"], host())
+  assert_eq(usage.exit.to_int(), 2)
+  assert_true(stderr(usage)[0].contains("xml"))
 }

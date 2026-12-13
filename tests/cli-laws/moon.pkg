@@ -1,4 +1,6 @@
 import {
+  "moonrockz/resource/analysis",
+  "moonbitlang/core/encoding/utf8",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/command",

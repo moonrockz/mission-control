@@ -633,6 +633,19 @@ fn options_of(
           ),
         ],
       )
+    Dry =>
+      (
+        "",
+        [
+          (
+            "--permit-native PATH SHA256 INPUT-SHA256", "Trust one installed native provider for this exact input",
+          ),
+          (
+            "--permit-wasm PATH SHA256 INPUT-SHA256", "Use one bounded WebAssembly provider for this exact input",
+          ),
+          format,
+        ],
+      )
     Doctor =>
       ("", [("--fix", "Run safe non-destructive setup repairs"), format])
     Agent(Providers) =>

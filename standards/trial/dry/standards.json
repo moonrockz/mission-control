@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "moonrockz/dry@0.1.0",
+  "requires": ["vocabulary-v1"],
+  "dependencies": [],
+  "exports": {
+    "terms.ttl": "Vocabulary",
+    "rubric.json": "Rubric"
+  }
+}

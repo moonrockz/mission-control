@@ -33,6 +33,10 @@ test "line tokenizer bridge covers YAML, XML, Turtle, JSON-LD, Markdown, TOML, S
     (Toml, "[workspace.mounts.shared]\nkind = \"folder\"\npath = \"docs\""),
     (Shell, "git worktree add ../payments-feature -b feature/my-work"),
     (Mermaid, "stateDiagram-v2\n  [*] --> Explore"),
+    (
+      Rego,
+      "# METADATA\npackage mc.gates\ndefault score_floor_ok := false\nscore_floor_ok if { input.score >= 85 }",
+    ),
   ]
   for sample in samples {
     let (lang, src) = sample
@@ -58,6 +62,8 @@ test "CodeLanguage labels, cm_mode, diagram fence mapping, and WordWrap round-tr
   assert_eq(CodeLanguage::of_diagram_fence(Bpmn), BpmnXml)
   assert_eq(CodeLanguage::BpmnXml.label(), "BPMN XML")
   assert_eq(CodeLanguage::BpmnXml.cm_mode(), "xml")
+  assert_eq(CodeLanguage::Rego.label(), "Rego")
+  assert_eq(CodeLanguage::Rego.cm_mode(), "rego")
   assert_eq(WordWrap::default(), NoWrap)
   for state in [WordWrap::NoWrap, Wrap] {
     assert_eq(WordWrap::of_stored(state.stored()), state)

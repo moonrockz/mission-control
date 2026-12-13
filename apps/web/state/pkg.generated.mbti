@@ -128,6 +128,8 @@ pub fn is_inactive_rule(@app.WirePlannedRule) -> Bool
 
 pub fn is_reserved_product_attribute_key(String) -> Bool
 
+pub fn is_rule_with_definition(@app.WirePlannedRule) -> Bool
+
 pub fn is_scoring_rule(@app.WirePlannedRule) -> Bool
 
 pub fn kb_doc_matches_filter(KbDocument, KbSourceFilter, String) -> Bool
@@ -274,6 +276,8 @@ pub fn rule_has_refused_replacement(@app.WirePlannedRule) -> Bool
 
 pub fn rule_plan_decode_notice() -> String
 
+pub fn rules_definition_copy_id(@app.WireRuleDefinitionTarget) -> String
+
 pub let rules_detail_heading_id : String
 
 pub fn rules_detail_panel_id(RuleTab) -> String
@@ -283,6 +287,12 @@ pub fn rules_detail_tab_id(RuleTab) -> String
 pub fn rules_gate_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, ReadOnlyArray[GateName], GateName?) -> Msg?
 
 pub fn rules_gate_option_id(GateName) -> String
+
+pub fn rules_gate_panel_id(GateTab) -> String
+
+pub fn rules_gate_tab_id(GateTab) -> String
+
+pub fn rules_gate_tab_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, GateTab) -> Msg?
 
 pub let rules_list_heading_id : String
 
@@ -296,7 +306,7 @@ pub fn rules_rule_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ :
 
 pub fn rules_rule_option_id(SelectedRule) -> String
 
-pub fn rules_tab_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, RuleTab) -> Msg?
+pub fn rules_tab_key_msg(key~ : String, composing~ : Bool, ctrl~ : Bool, alt~ : Bool, meta~ : Bool, shift~ : Bool, RuleTab, has_definition? : Bool) -> Msg?
 
 pub fn run_budget_used(@app.Run) -> Double
 
@@ -1735,6 +1745,7 @@ pub(all) enum FocusTarget {
   RulesListHeading
   RulesDetailHeading
   RulesDetailTab(RuleTab)
+  RulesGateTab(GateTab)
   AgentDrawerHeading
   AgentComposerPrompt
   AgentDrawerToggle
@@ -1804,6 +1815,18 @@ pub fn GateSource::equal(Self, Self) -> Bool
 pub fn GateSource::label(Self) -> String
 pub fn GateSource::not_equal(Self, Self) -> Bool
 pub fn GateSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GateTab {
+  GateInfoTab
+  GateDefinitionTab
+}
+pub fn GateTab::all() -> ReadOnlyArray[Self]
+pub fn GateTab::equal(Self, Self) -> Bool
+pub fn GateTab::label(Self) -> String
+pub fn GateTab::move_tab(Self, String) -> Self?
+pub fn GateTab::not_equal(Self, Self) -> Bool
+pub fn GateTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Grade {
@@ -2294,6 +2317,7 @@ pub fn Model::active_problems_load(Self) -> ProblemsLoad?
 pub fn Model::active_products_load(Self) -> ProductsLoad
 pub fn Model::active_products_report(Self) -> @app.ProductsReport?
 pub fn Model::active_profile(Self) -> @app.Profile?
+pub fn Model::active_rule_definition_load(Self, @app.WireRuleDefinitionTarget) -> RuleDefinitionLoad?
 pub fn Model::active_rule_plan_load(Self) -> RulePlanLoad?
 pub fn Model::active_sdlc_load(Self) -> SdlcLoad
 pub fn Model::active_sources_load(Self) -> SourcesLoad
@@ -2629,6 +2653,7 @@ pub(all) enum Msg {
   ProblemsAllCollapsed
   ProblemsFocusMoved(ProblemsTreeItem)
   ProblemActivated(ProblemKey)
+  ProblemRuleOpened(RuleName, @app.WireFindingSubject)
   ActivityLoaded(@app.ActivityMonitorSnapshot)
   ActivityFailed(String)
   ActivityRefreshRequested
@@ -2687,6 +2712,9 @@ pub(all) enum Msg {
   RulePlanRead(@app.WorkspaceId, @app.WireRuleScope, Int32, @app.WireRulePlanReply)
   RulePlanFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
   RulePlanDecodeFailed(@app.WorkspaceId, @app.WireRuleScope, Int32, String)
+  RuleDefinitionRead(@app.WorkspaceId, @app.WireRuleDefinitionTarget, Int32, @app.WireRuleDefinitionReply)
+  RuleDefinitionFailed(@app.WorkspaceId, @app.WireRuleDefinitionTarget, Int32, String)
+  RuleDefinitionDecodeFailed(@app.WorkspaceId, @app.WireRuleDefinitionTarget, Int32, String)
   RulesPolicyChosen(PolicyChoice)
   RulesScopeChosen(@app.WireRuleScope)
   RulesRefreshRequested
@@ -2694,11 +2722,13 @@ pub(all) enum Msg {
   RulesRuleSelected(SelectedRule)
   RulesGateSelected(GateName)
   RulesTabChosen(RuleTab)
+  RulesGateTabChosen(GateTab)
   RulesPolicyKeyMoved(PolicyChoice)
   RulesRuleKeyMoved(SelectedRule)
   RulesGateKeyMoved(GateName)
   RulesDetailFocused
   RulesTabKeyMoved(RuleTab)
+  RulesGateTabKeyMoved(GateTab)
   RulesListFocused(RulesListFocus)
   AgentDrawerClosed
   AgentViewChosen(AgentDrawerView)
@@ -3620,12 +3650,33 @@ pub struct RuleChipCounts {
   all : Int32
   scoring : Int32
   changed : Int32
+  with_definition : Int32
   inactive : Int32
 }
 pub fn RuleChipCounts::equal(Self, Self) -> Bool
 pub fn RuleChipCounts::for_filter(Self, RuleFilter) -> Int32
 pub fn RuleChipCounts::not_equal(Self, Self) -> Bool
 pub fn RuleChipCounts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RuleDefinitionCacheKey {
+  workspace : @app.WorkspaceId
+  target : @app.WireRuleDefinitionTarget
+}
+pub fn RuleDefinitionCacheKey::equal(Self, Self) -> Bool
+pub fn RuleDefinitionCacheKey::not_equal(Self, Self) -> Bool
+pub fn RuleDefinitionCacheKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuleDefinitionLoad {
+  RuleDefinitionLoading
+  RuleDefinitionReady(@app.WireRuleDefinitionReply)
+  RuleDefinitionRefused(String)
+  RuleDefinitionUndecodable
+}
+pub fn RuleDefinitionLoad::equal(Self, Self) -> Bool
+pub fn RuleDefinitionLoad::not_equal(Self, Self) -> Bool
+pub fn RuleDefinitionLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RuleField {
@@ -3667,6 +3718,7 @@ pub(all) enum RuleFilter {
   AnyRule
   ScoringRules
   ChangedRules
+  WithDefinitionRules
   InactiveRules
 }
 pub fn RuleFilter::all() -> ReadOnlyArray[Self]
@@ -3766,8 +3818,11 @@ pub struct RulePlansState {
   selected_gate : GateName?
   filter : RuleFilter
   tab : RuleTab
+  gate_tab : GateTab
   focused_list : RulesListFocus
   pending_target : PendingRulesTarget?
+  definitions : ReadOnlyArray[(RuleDefinitionCacheKey, RuleDefinitionLoad)]
+  definition_generations : ReadOnlyArray[(RuleDefinitionCacheKey, Int32)]
 }
 pub fn RulePlansState::equal(Self, Self) -> Bool
 pub fn RulePlansState::invalidate_workspace(Self, @app.WorkspaceId) -> Self
@@ -3777,13 +3832,16 @@ pub fn RulePlansState::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum RuleTab {
   RuleTab
+  DefinitionTab
   LayersTab
   FindingsTab
 }
 pub fn RuleTab::all() -> ReadOnlyArray[Self]
+pub fn RuleTab::effective(Self, has_definition~ : Bool) -> Self
 pub fn RuleTab::equal(Self, Self) -> Bool
+pub fn RuleTab::for_rule(has_definition~ : Bool) -> ReadOnlyArray[Self]
 pub fn RuleTab::label(Self) -> String
-pub fn RuleTab::move_tab(Self, String) -> Self?
+pub fn RuleTab::move_tab(Self, String, has_definition? : Bool) -> Self?
 pub fn RuleTab::not_equal(Self, Self) -> Bool
 pub fn RuleTab::to_repr(Self) -> @debug.Repr
 
@@ -3801,6 +3859,7 @@ pub fn RulesListFocus::to_repr(Self) -> @debug.Repr
 pub(all) enum RulesTarget {
   PolicyOnly(path~ : String)
   RuleOnly(name~ : String)
+  RuleWithSubject(name~ : String, subject~ : @app.WireFindingSubject)
   PolicyAndRule(path~ : String, name~ : String)
 }
 pub fn RulesTarget::equal(Self, Self) -> Bool
@@ -3998,6 +4057,7 @@ pub(all) enum ServerCall {
   ReadResourceView(@app.ReadResourceView)
   ReadScorecard(@app.ReadScorecardRequest)
   ReadRulePlan(@app.WorkspaceRef, @app.WireRuleScope, Int32)
+  ReadRuleDefinition(@app.WorkspaceRef, @app.WireRuleDefinitionTarget, Int32)
   AddComment(@app.AddComment, CommentWrite)
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)

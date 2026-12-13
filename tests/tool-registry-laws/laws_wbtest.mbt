@@ -577,6 +577,17 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
       }
       ({ workspace: make_workspace_ref(d), scope, } : @app.ReadRulePlan).to_json()
     }
+    "read_rule_definition" => {
+      let target : @app.WireRuleDefinitionTarget = if d.bool() {
+        try! @app.WireRuleDefinitionTarget::rule(
+          policy="root:pack:rules/decisions.yaml",
+          name="decision-needs-owner",
+        )
+      } else {
+        try! @app.WireRuleDefinitionTarget::gate(name="Scorecard Floor")
+      }
+      ({ workspace: make_workspace_ref(d), target, } : @app.ReadRuleDefinition).to_json()
+    }
     "add_comment" => {
       let target : @app.CommentTarget = match d.roll(4) {
         0 => Document(path="README.md")
@@ -664,7 +675,8 @@ fn gen_json_for_schema(schema : @app.ParamSchema, d : Dice) -> Json {
             Json::string(
               d.pick(["", "hello", "docs/spec.md", "v1.0.0", "sample-value"]),
             )
-          NonEmpty => Json::string(d.pick(["custom-a", "rolling", "tier-1"]))
+          NonEmpty | TrimmedSingleLine =>
+            Json::string(d.pick(["custom-a", "rolling", "tier-1"]))
           ProjectUrn => Json::string(make_project_id(d).to_string())
           WorkspaceUrn => Json::string(make_workspace_id(d).to_string())
           SourceUrn => Json::string(make_source_id(d).to_string())
@@ -850,6 +862,10 @@ fn decode_contract_request(
       }
       "read_rule_plan" => {
         let _ : @app.ReadRulePlan = @json.from_json(wire_json)
+        ()
+      }
+      "read_rule_definition" => {
+        let _ : @app.ReadRuleDefinition = @json.from_json(wire_json)
         ()
       }
       "add_comment" => {

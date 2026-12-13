@@ -18,6 +18,7 @@ pub(all) enum CodeLanguage {
   Toml
   Shell
   MoonBit
+  Rego
 }
 
 ///|
@@ -41,6 +42,7 @@ pub fn CodeLanguage::label(self : CodeLanguage) -> String {
     Toml => "TOML"
     Shell => "Shell"
     MoonBit => "MoonBit"
+    Rego => "Rego"
   }
 }
 
@@ -57,6 +59,7 @@ pub fn CodeLanguage::cm_mode(self : CodeLanguage) -> String {
     Toml => "toml"
     Shell => "shell"
     MoonBit => "text/x-moonbit"
+    Rego => "rego"
   }
 }
 
@@ -287,6 +290,144 @@ fn is_mermaid_ident_part(ch : UInt16) -> Bool {
 ///|
 
 ///|
+/// Pure line tokenizer for Rego v1 policies used by read-only code views.
+pub fn tokenize_rego_line(line : String) -> Array[@cm_tok.Span] {
+  let spans : Array[@cm_tok.Span] = []
+  let len = line.length()
+  let mut i = 0
+  while i < len {
+    let ch = line.code_unit_at(i)
+    if ch == ' ' || ch == '\t' || ch == '\r' {
+      let start = i
+      while i < len &&
+            (
+              line.code_unit_at(i) == ' ' ||
+              line.code_unit_at(i) == '\t' ||
+              line.code_unit_at(i) == '\r'
+            ) {
+        i += 1
+      }
+      spans.push({ start, end: i, style: None, })
+      continue
+    }
+    if ch == '#' {
+      spans.push({ start: i, end: len, style: Some("comment"), })
+      break
+    }
+    if ch == '"' {
+      let start = i
+      i += 1
+      while i < len {
+        let c = line.code_unit_at(i)
+        if c == '\\' && i + 1 < len {
+          i += 2
+        } else if c == '"' {
+          i += 1
+          break
+        } else {
+          i += 1
+        }
+      }
+      spans.push({ start, end: i, style: Some("string"), })
+      continue
+    }
+    if ch == '`' {
+      let start = i
+      i += 1
+      while i < len && line.code_unit_at(i) != '`' {
+        i += 1
+      }
+      if i < len {
+        i += 1
+      }
+      spans.push({ start, end: i, style: Some("string"), })
+      continue
+    }
+    if (ch == ':' || ch == '=' || ch == '!' || ch == '<' || ch == '>') &&
+      i + 1 < len &&
+      line.code_unit_at(i + 1) == '=' {
+      spans.push({ start: i, end: i + 2, style: Some("operator"), })
+      i += 2
+      continue
+    }
+    if ch == '=' ||
+      ch == '<' ||
+      ch == '>' ||
+      ch == '+' ||
+      ch == '-' ||
+      ch == '*' ||
+      ch == '/' ||
+      ch == '%' ||
+      ch == '&' ||
+      ch == '|' {
+      spans.push({ start: i, end: i + 1, style: Some("operator"), })
+      i += 1
+      continue
+    }
+    if ch == '{' ||
+      ch == '}' ||
+      ch == '[' ||
+      ch == ']' ||
+      ch == '(' ||
+      ch == ')' ||
+      ch == ',' ||
+      ch == ';' ||
+      ch == ':' ||
+      ch == '.' {
+      spans.push({ start: i, end: i + 1, style: Some("punctuation"), })
+      i += 1
+      continue
+    }
+    if is_mermaid_ident_start(ch) {
+      let start = i
+      i += 1
+      while i < len &&
+            (
+              is_mermaid_ident_start(line.code_unit_at(i)) ||
+              (line.code_unit_at(i) >= '0' && line.code_unit_at(i) <= '9')
+            ) {
+        i += 1
+      }
+      let word = line[start:i]
+      let style = match word {
+        "package"
+        | "import"
+        | "as"
+        | "default"
+        | "if"
+        | "in"
+        | "contains"
+        | "every"
+        | "some"
+        | "not"
+        | "else"
+        | "with" => Some("keyword")
+        "true" | "false" | "null" => Some("atom")
+        "input" | "data" => Some("def")
+        _ => Some("variable")
+      }
+      spans.push({ start, end: i, style, })
+      continue
+    }
+    if ch >= '0' && ch <= '9' {
+      let start = i
+      while i < len &&
+            (
+              (line.code_unit_at(i) >= '0' && line.code_unit_at(i) <= '9') ||
+              line.code_unit_at(i) == '.'
+            ) {
+        i += 1
+      }
+      spans.push({ start, end: i, style: Some("number"), })
+      continue
+    }
+    spans.push({ start: i, end: i + 1, style: None, })
+    i += 1
+  }
+  spans
+}
+
+///|
 /// Tokenizes one line of TOML using `bobzhang/codemirror-lang`'s TOML lexer
 /// for CodeMirror editor syntax highlighting.
 pub fn tokenize_toml_line(line : String) -> Array[@cm_tok.Span] {
@@ -296,6 +437,7 @@ pub fn tokenize_toml_line(line : String) -> Array[@cm_tok.Span] {
 ///|
 priv enum CmLangDriver {
   MermaidDriver
+  RegoDriver
   YamlDriver(@cm_yaml.State)
   XmlDriver(@cm_xml.State)
   TurtleDriver(@lang_turtle.State)
@@ -314,6 +456,7 @@ priv struct CmLineTokenizer {
 fn CmLineTokenizer::for_language(lang : CodeLanguage) -> CmLineTokenizer {
   let driver = match lang {
     Mermaid => MermaidDriver
+    Rego => RegoDriver
     Yaml => YamlDriver(@cm_yaml.State::new())
     BpmnXml | Xml | Html => XmlDriver(@cm_xml.State::new())
     Turtle => TurtleDriver(@lang_turtle.State::new())
@@ -340,6 +483,7 @@ impl @ed_syntax.LineTokenizer for CmLineTokenizer with fn tokenize_line(
   let line = line_view.to_owned()
   let spans = match self.driver {
     MermaidDriver => tokenize_mermaid_line(line)
+    RegoDriver => tokenize_rego_line(line)
     YamlDriver(st) => st.tokenize_line(line)
     XmlDriver(st) => st.tokenize_line(line)
     TurtleDriver(st) => st.tokenize_line(line)

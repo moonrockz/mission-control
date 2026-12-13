@@ -777,6 +777,43 @@ let expected_file_token_schema : ParamSchema = param_object(
 )
 
 ///|
+let rule_definition_target_schema : ParamSchema = param_union(
+  "Target rule or built-in gate whose declarative source definition should be read.",
+  [
+    Tagged(
+      name="Rule",
+      description="Rule identified by its workspace policy key and rule name.",
+      payload=param_object("Rule target in a workspace rule plan.", [
+        ParamField::required(
+          "policy",
+          param_string(
+            "Workspace policy key from read_rule_plan (e.g. root:pack:rules/decisions.yaml).",
+            format=TrimmedSingleLine,
+          ),
+        ),
+        ParamField::required(
+          "name",
+          param_string("Kebab-case rule name.", format=TrimmedSingleLine),
+        ),
+      ]),
+    ),
+    Tagged(
+      name="Gate",
+      description="Gate in the built-in mc.gates Rego policy.",
+      payload=param_object("Built-in gate target.", [
+        ParamField::required(
+          "name",
+          param_string(
+            "Gate display name (e.g. Scorecard Floor) or Rego rule name (e.g. score_floor_ok).",
+            format=TrimmedSingleLine,
+          ),
+        ),
+      ]),
+    ),
+  ],
+)
+
+///|
 /// Canonical registry of all Mission Control server commands in the exact
 /// order of `server_commands` (REG-1).
 pub let tool_registry : ReadOnlyArray[ToolSpec] = [
@@ -1685,6 +1722,25 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     input_schema: param_object(
       "Read the effective rule plan for a workspace scope.",
       [workspace_field(), ParamField::required("scope", rule_scope_schema)],
+    ),
+    output_schema: None,
+  },
+  // 30. read_rule_definition
+  {
+    id: read_rule_definition.name(),
+    description: "Read the declarative YAML or Rego source definition of one rule or built-in gate.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "rules",
+    tags: ["rules", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Read the declarative definition for one rule or gate.",
+      [
+        workspace_field(),
+        ParamField::required("target", rule_definition_target_schema),
+      ],
     ),
     output_schema: None,
   },

@@ -394,11 +394,11 @@ WHEN a selected policy has fewer rules in the plan of the scope than it declares
 - **THEN** the header shows that the profile declares 3 rules and has 0 rules in this plan
 
 ### Requirement: Filters of the rule list
-The UI SHALL show the filter chips `All`, `Scoring`, `Changed` and `Not active`, each with the number of rules of the selected entry that it shows. The chip `Scoring` SHALL show each active rule with an effective weight above zero, the chip `Changed` each rule with a change from a setting or with a replacement, and the chip `Not active` each rule that is turned off or replaced. WHEN a filter hides the selected rule, the UI SHALL select the first rule that the filter shows.
+The UI SHALL show the filter chips `All`, `Scoring`, `Changed`, `With definition` and `Not active` with live counts: `Scoring` shows active rules with weight above zero, `Changed` rules changed by a setting or replacement, `With definition` rules with a declarative YAML or Rego definition, and `Not active` rules turned off or replaced. WHEN a filter hides the selected rule, the UI SHALL select the first visible rule.
 
 #### Scenario: Counts of the chips
 - **WHEN** a user selects `rules/decisions.yaml`, and the configuration marks `decision-needs-owner` as overridable and changes the weight of `requirement-scenario-limit`
-- **THEN** the chips show `All 2`, `Scoring 2`, `Changed 2` and `Not active 0`
+- **THEN** the chips show `All 2`, `Scoring 2`, `Changed 2`, `With definition 2` and `Not active 0`
 
 #### Scenario: Marks that are not changes
 - **WHEN** `rules/decisions.yaml` gives `requirement-scenario-limit` the key `overridable: true`, the built-in rule set `advisory` marks `concept-missing-title` as overridable, and no setting and no replacement names either rule
@@ -439,7 +439,7 @@ WHEN a user selects a policy that the plan of the policy root does not have, the
 - **THEN** the UI uses the plan of the bundle `old`, and the header of `okf-v0.2` has a scope choice whose visible value is `old`
 
 ### Requirement: Rule detail
-The UI SHALL show for the selected rule its name, the pills of its effective severity, of its weight, or `no weight`, or `no points` for a rule of the merge itself, of its state when it is not active, `overridable` when the policy root marks it, and `replacement refused` when the merge refused its replacement, and the tabs `Rule`, `Layers` and `Findings` with the number of its findings.
+The UI SHALL show for the selected rule its name, the pills of its effective severity, of its weight, or `no weight`, or `no points` for a rule of the merge itself, of its state when it is not active, `overridable` when the policy root marks it, and `replacement refused` when the merge refused its replacement, and the tabs `Rule`, `Definition` (when the rule has a declarative YAML or Rego definition), `Layers` and `Findings` with the number of its findings.
 
 #### Scenario: Weighted rule of the configuration
 - **WHEN** a user selects `requirement-scenario-limit`
@@ -448,6 +448,21 @@ The UI SHALL show for the selected rule its name, the pills of its effective sev
 #### Scenario: Refused replacement
 - **WHEN** a user selects `design-requirement-wording` in the plan of the bundle `design`
 - **THEN** the detail shows the pills `warning`, `no weight` and `replacement refused`
+
+### Requirement: Definition tab of the rule and gate detail
+WHEN a user selects the `Definition` tab on a rule with a declarative YAML or Rego definition, or on a gate of `mc.gates`, the UI SHALL invoke `read_rule_definition` on demand, cache the result per workspace and target, invalidate cached definitions on refresh or workspace reset, and show the source file path (or `mc.gates`), 1-based line span, digest, and syntax-highlighted YAML or Rego code viewer.
+
+#### Scenario: Declarative YAML rule definition
+- **WHEN** a user selects `decision-needs-owner` from `rules/decisions.yaml` and opens the `Definition` tab
+- **THEN** the UI invokes `read_rule_definition` once for that rule and shows `rules/decisions.yaml`, its 1-based line span, and the syntax-highlighted YAML rule entry
+
+#### Scenario: Built-in engine rule omits the Definition tab
+- **WHEN** a user selects a rule of a built-in profile, built-in rule set, or `merge`
+- **THEN** the rule detail tablist omits `Definition` and shows `Rule`, `Layers` and `Findings`
+
+#### Scenario: Built-in gate definition
+- **WHEN** a user selects a gate under `mc.gates` and opens the `Definition` tab
+- **THEN** the UI invokes `read_rule_definition` for that gate and shows the syntax-highlighted Rego definition from `mc.gates`
 
 ### Requirement: Rule tab of the rule detail
 The `Rule` tab SHALL show the description of the rule, a note for a rule that is not active or whose replacement the merge refused, and then the selector, the check, the policy and its layer, the facts that the rule counts, the severity with its default, and the weight with its default. The note SHALL give the result of the step, and SHALL say which named rules run from their final states.

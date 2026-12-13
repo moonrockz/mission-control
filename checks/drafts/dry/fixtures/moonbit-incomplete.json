@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "files": [
+    {
+      "side": "base",
+      "repo": "trial",
+      "revision": "before",
+      "id": "urn:mc:res:01jf2m00000000000000000000",
+      "path": "Shared.mbt",
+      "language": "moonbit",
+      "package_name": "shared",
+      "targets": [
+        "js"
+      ],
+      "text": "pub fn next(n : Int) -> Int { n + 1 }\n",
+      "tags": {
+        "next": "abstraction"
+      }
+    },
+    {
+      "side": "candidate",
+      "repo": "trial",
+      "revision": "after",
+      "id": "urn:mc:res:01jf2m00000000000000000000",
+      "path": "Shared.mbt",
+      "language": "moonbit",
+      "package_name": "shared",
+      "targets": [
+        "js"
+      ],
+      "text": "pub fn next(n : Int) -> Int { n + 1 }\n",
+      "tags": {
+        "next": "abstraction"
+      }
+    },
+    {
+      "side": "candidate",
+      "repo": "trial",
+      "revision": "after",
+      "id": "urn:mc:res:01jf2m00000000000000000001",
+      "path": "Writer.mbt",
+      "language": "moonbit",
+      "package_name": "writer",
+      "targets": [
+        "js"
+      ],
+      "text": "fn advance(n : Int) -> Int { n + 1 }\npub fn write(n : Int) -> Int { advance(n) }\n",
+      "dependencies": {
+        "shared": "allow:writer/moon.pkg:2"
+      }
+    }
+  ],
+  "rubric": {
+    "version": "references-required/1",
+    "body": 60,
+    "signature": 20,
+    "visibility": 30,
+    "dependency": 30,
+    "targets": 20,
+    "compatible": 12,
+    "debit": 10,
+    "require_references": true
+  }
+}

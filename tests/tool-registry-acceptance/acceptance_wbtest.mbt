@@ -526,13 +526,13 @@ impl @moonspec.World for ToolWorld with fn configure(self, setup) {
         // 4: ping -> {}
         let r4 = @json.parse(lines[3])
         @expect.expect(r4.stringify().contains("\"result\":{}")).to_equal(true)
-        // 5: tools/list -> 31 ReadOnly tools with object root schemas
+        // 5: tools/list -> 32 ReadOnly tools with object root schemas
         guard @json.parse(lines[4]) is Object(o5) &&
           o5.get("result") is Some(Object(res5)) &&
           res5.get("tools") is Some(Array(tools)) else {
           fail("expected tools/list result")
         }
-        @expect.expect(tools.length()).to_equal(31)
+        @expect.expect(tools.length()).to_equal(32)
         for t in tools {
           guard t is Object(tobj) &&
             tobj.get("inputSchema") is Some(Object(sobj)) &&

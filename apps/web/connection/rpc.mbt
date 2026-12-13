@@ -617,6 +617,45 @@ pub fn start_server_call(
           }
         },
       )
+    ReadRuleDefinition(ws_ref, target, generation) =>
+      client.invoke_with_callbacks(
+        @app.read_rule_definition,
+        { workspace: ws_ref, target, },
+        reply => {
+          send(
+            @state.RuleDefinitionRead(
+              ws_ref.workspace,
+              target,
+              generation,
+              reply,
+            ),
+          )
+        },
+        error => {
+          match error {
+            ResponseDecode(message~)
+            | InvalidContract(message~)
+            | EventDecode(message~) =>
+              send(
+                @state.RuleDefinitionDecodeFailed(
+                  ws_ref.workspace,
+                  target,
+                  generation,
+                  message,
+                ),
+              )
+            other =>
+              send(
+                @state.RuleDefinitionFailed(
+                  ws_ref.workspace,
+                  target,
+                  generation,
+                  failure_text(other),
+                ),
+              )
+          }
+        },
+      )
     AddComment(req, write) => {
       let ws = req.workspace.workspace
       client.invoke_with_callbacks(
