@@ -22,6 +22,7 @@ import {
   "moonrockz/rego@0.16.0",
   "moonrockz/resource@0.16.0",
   "moonrockz/resource-extism@0.16.0",
+  "moonrockz/expect@0.7.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-logging@0.20.0",

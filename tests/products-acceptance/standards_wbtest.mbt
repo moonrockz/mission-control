@@ -4,6 +4,44 @@ async test "locked vocabulary on the host file system" {
 }
 
 ///|
+async test "the dictionary reports the locked package after the source is gone" {
+  with_workspace(ws => {
+    write_text(
+      ws.mount_dir,
+      "selection.json",
+      @sample.governance_selection(@sample.jar_pin),
+    )
+    let jar = ws.mount_dir.join_tree(@app.TreePath("rules.jar")).to_string()
+    @fs.write_file(
+      jar,
+      @fs.read_file("tools-bundle-acceptance/fixtures/rules.jar").binary(),
+    )
+    let repo = @extension.RepositoryPath(ws.root.to_string())
+    let origin = @extension.RepositoryPath(ws.mount_dir.to_string())
+    ignore(@host.standards(repo, Install(Some(origin))))
+    @fs.remove(jar)
+    let dict = inspect_dictionary_on(ws)
+    guard dict.concepts
+      .iter()
+      .find_first(t => {
+        t.iri == "https://moonrockz.org/standards/governance#reviewer"
+      })
+      is Some(term) else {
+      fail("missing packaged reviewer: \{@debug.to_string(dict.problems)}")
+    }
+    @expect.expect_all(e => {
+      e.expect(dict.problems.length()).to_equal(0)
+      e
+      .expect(term.graph_name)
+      .to_equal(
+        "\{@sample.governance_id} from Maven rules.jar sha256=\{@sample.jar_digest} directory=\{@sample.jar_root}",
+      )
+      e.expect(term.access is ReadOnly).to_be_true()
+    })
+  })
+}
+
+///|
 async fn install_vocabulary(ws : WorkspaceFixture, version : String) -> Unit {
   let example = @sample.example(version)
   write_text(ws.mount_dir, "selection.json", example.selection)

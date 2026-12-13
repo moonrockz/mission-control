@@ -86,7 +86,6 @@ Feature: Local CI proxy
       mise run test -- wasm
       mise run test -- wasm-gc
       mise run test -- js
-      mise run test:native-zig
       mise run test:scripts
       mise run test:browser -- --install
       mise run test:rego-wasm

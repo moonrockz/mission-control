@@ -177,10 +177,16 @@ async fn dry_fixture() -> Unit {
     @env.get_env_var("MC_DRY_CHECKOUT") is None else {
     fail("checkout settings reached the provider")
   }
+  guard @env.get_env_var("MISSION_CONTROL_SOURCE_FORMAT") is Some("1") else {
+    fail("expected the host's fixed collection format")
+  }
   let request = @json.parse(@stdio.stdin.read_all().text())
   guard request is { "provider": String(provider), "scope": String(scope), .. } else {
     fail("missing collection")
   }
+  // The size limits and a failed launch share a diagnostic. Let the test
+  // distinguish them without relying on timing or the child's stderr.
+  @fs.write_file("provider.started", provider, create_mode=CreateNew)
   match provider {
     "wait@1" => @async.sleep(15000)
     "oversize@1" | "diagnostics@1" => {

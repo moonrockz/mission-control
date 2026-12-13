@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn check_tree(Iter[Path], directories~ : Iter[Path]) -> Unit raise Problem
+
 pub fn content_digest(ReadOnlyArray[File]) -> @managed.Digest raise Problem
 
 pub let max_bytes : Int32
@@ -21,12 +23,26 @@ pub let max_manifest_bytes : Int32
 pub let max_nodes : Int32
 
 // Errors
-pub suberror Problem {
+pub(all) suberror Problem {
   Invalid(String)
 }
 pub impl Show for Problem
 
 // Types and methods
+pub struct ArtifactUrl {
+  // private fields
+}
+pub fn ArtifactUrl::text(Self) -> String
+
+pub enum Channel {
+  Zip
+  TarGz
+  Npm
+  Maven
+  GitHub
+}
+pub fn Channel::text(Self) -> String
+
 pub struct Export {
   path : Path
   role : Role
@@ -36,6 +52,22 @@ pub(all) struct File {
   path : Path
   bytes : Bytes
 }
+
+pub struct GitCommit {
+  // private fields
+}
+pub fn GitCommit::text(Self) -> String
+
+pub struct GitSource {
+  location : Location
+  commit : GitCommit
+  tag : GitTag?
+}
+
+pub struct GitTag {
+  // private fields
+}
+pub fn GitTag::text(Self) -> String
 
 pub struct Graph {
   roots : ReadOnlyArray[Release]
@@ -47,6 +79,12 @@ pub struct Installed {
   pin : Pin
   snapshot : Snapshot
 }
+
+pub enum Location {
+  Local(Path)
+  Https(ArtifactUrl)
+}
+pub fn Location::text(Self) -> String
 
 pub struct Lock {
   roots : ReadOnlyArray[Release]
@@ -78,6 +116,12 @@ pub struct Manifest {
 pub fn Manifest::Manifest(String) -> Self raise Problem
 pub fn Manifest::text(Self) -> String
 
+pub struct PackageSource {
+  channel : Channel
+  location : Location
+  checksum : @managed.Digest
+}
+
 #derive(Compare, Eq, Hash)
 pub struct Path {
   // private fields
@@ -89,7 +133,9 @@ pub struct Pin {
   id : Release
   directory : Path
   digest : @managed.Digest
+  source : Source
 }
+pub fn Pin::origin(Self) -> String
 
 #derive(Compare, Eq, Hash)
 pub struct Release {
@@ -130,6 +176,12 @@ pub struct Snapshot {
   size : Int32
 }
 pub fn Snapshot::Snapshot(ReadOnlyArray[File]) -> Self raise Problem
+
+pub enum Source {
+  Directory
+  Git(GitSource)
+  Package(PackageSource)
+}
 
 // Type aliases
 
