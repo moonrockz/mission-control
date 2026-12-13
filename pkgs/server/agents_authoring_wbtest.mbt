@@ -149,6 +149,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
       try
         ignore(
           running.call(@app.start_agent_session, {
+            view_context: None,
             provider_id: Some("claude"),
             workspace_id: ws_dir,
             prompt: "Edit escaped symlink",
@@ -176,6 +177,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
       try
         ignore(
           running.call(@app.start_agent_session, {
+            view_context: None,
             provider_id: Some("claude"),
             workspace_id: ws_dir,
             prompt: "Edit under symlinked parent",
@@ -204,6 +206,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
       try
         ignore(
           running.call(@app.start_agent_session, {
+            view_context: None,
             provider_id: Some("claude"),
             workspace_id: ws_dir,
             prompt: "Edit non-UTF-8 file",
@@ -315,6 +318,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
     place.serve(place.options(), (running, _) => {
       // Scenario A: Mid-turn user edit -> StaleConflict without overwriting user edit.
       let s_stale = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Fix EARS requirement",
@@ -364,6 +368,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         create_mode=CreateOrTruncate,
       )
       let s_ok = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Fix EARS requirement cleanly",
@@ -407,6 +412,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
       // Scenario C: Out-of-scope in-tree proposal (`author-rego-rule` targeting
       // `rules/check.rego` proposes editing `openspec/specs/auth/spec.md`).
       let s_oos = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Try editing outside rule pack",
@@ -448,6 +454,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         ),
       )
       let s_bad = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Write broken rego",
@@ -501,6 +508,7 @@ async test "author-document verifies, applies atomically, refuses stale edits, o
         ),
       )
       let s_swap = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Edit swap_dir/doc.md",
@@ -592,6 +600,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
     let crashed_prop_id : Ref[String] = Ref("")
     place_crash.serve(place_crash.options(), (running, _) => {
       let started = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Upgrade guide",
@@ -691,6 +700,7 @@ async test "synchronized two-instance apply contention and mid-apply crash recov
     place_dual.serve(stable_opts, (stable_srv, _) => {
       place_dual.serve(dev_opts, (dev_srv, _) => {
         let started = stable_srv.call(@app.start_agent_session, {
+          view_context: None,
           provider_id: Some("claude"),
           workspace_id: ws_dir,
           prompt: "Contended guide update",
@@ -804,6 +814,7 @@ async test "WorkspaceWrite and IsolatedWorktree manifest diffs isolate turn chan
     }
     place.serve(place.options(), (running, _) => {
       let s_ws = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Create a new note in workspace",
@@ -840,6 +851,7 @@ async test "WorkspaceWrite and IsolatedWorktree manifest diffs isolate turn chan
         "echo '{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":40,\"output_tokens\":10}}'\n"
       ignore(write_planted_agent_script(bin_dir, "codex", codex_wt_script))
       let s_wt = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("codex"),
         workspace_id: ws_dir,
         prompt: "Create a new note in isolated worktree",
@@ -988,6 +1000,7 @@ async test "exclusive staging skips planted symlink at .new-1, preserves executa
     place.serve(place.options(), (running, _) => {
       // 1. Exclusive staging skips `.new-1` symlink, never writes outside root, preserves +x!
       let s1 = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Update script.md",
@@ -1019,6 +1032,7 @@ async test "exclusive staging skips planted symlink at .new-1, preserves executa
 
       // 2. Real git worktree isolates turn changes without marking `main-only-dirty.md` as deleted!
       let s2 = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("codex"),
         workspace_id: ws_dir,
         prompt: "Add file in real git worktree",
@@ -1124,6 +1138,7 @@ async test "YAML rule pack failing fixture is blocked via shared loader and Reso
     place.serve(place.options(), (running, _) => {
       // 1. YAML pack with failing fixture MUST fail verification via shared loader!
       let s_pack = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Check YAML rule pack",
@@ -1149,6 +1164,7 @@ async test "YAML rule pack failing fixture is blocked via shared loader and Reso
       try
         ignore(
           running.call(@app.start_agent_session, {
+            view_context: None,
             provider_id: Some("claude"),
             workspace_id: ws_dir,
             prompt: "Resolve stale finding",
@@ -1246,6 +1262,7 @@ async test "apply_agent_proposal rechecks target fingerprint after staging and p
     }
     place_race.serve(place_race.options(), (running, _) => {
       let started = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Upgrade guide",
@@ -1342,6 +1359,7 @@ async test "author-data-dictionary refuses non-local and mounted graph identitie
         try
           ignore(
             running.call(@app.start_agent_session, {
+              view_context: None,
               provider_id: Some("claude"),
               workspace_id: ws_dir,
               prompt: "Add term",
@@ -1367,6 +1385,7 @@ async test "author-data-dictionary refuses non-local and mounted graph identitie
       assert_eq(@fs.read_file(local_ttl_path).text(), original_ttl)
       // Explicit `urn:mc:dict:local` still targets local.ttl cleanly.
       let ok_started = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Add term to local dictionary",
@@ -1449,6 +1468,7 @@ async test "workspace-write turn writing invalid UTF-8 fails domain verification
     }
     place_env.serve(place_env.options(), (running, _) => {
       let started = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Edit auth spec",
@@ -1567,6 +1587,7 @@ async test "resolve-findings follow-up rebase turn refreshes stale FindingRef an
     }
     place_env.serve(place_env.options(), (running, _) => {
       let started = running.call(@app.start_agent_session, {
+        view_context: None,
         provider_id: Some("claude"),
         workspace_id: ws_dir,
         prompt: "Fix EARS requirement",

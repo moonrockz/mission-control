@@ -330,7 +330,7 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
         status: Completed,
         streamed_text: "",
         reasoning_text: "",
-        answer: "All checks passed.",
+        answer: "---\n\n### Results\n\n**All checks passed.**\n\n```js\nlet n = 1\n```\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```mermaid\ngraph TD\nA-->B\n```",
         structured_output: None,
         tool_activities: [],
         usage: None,
@@ -424,6 +424,19 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
   }
   let (m3, _) = @state.step(m2, AgentSessionRead("sess-err", gen, detail))
   let html = @agents.drawer(m3, dummy_emit()).render_to_string()
+  for
+    rendered in [
+      html,
+      @agents.workspace_view(m3, dummy_emit()).render_to_string(),
+    ] {
+    for
+      marker in [
+        "mc-md-hr", "mc-md-h", "mc-code-viewer", "mc-md-table", "mc-diagram-card",
+        "Shift+Enter",
+      ] {
+      assert_true(rendered.contains(marker), msg=marker)
+    }
+  }
   // Completed turn has its answer and NO Retry button.
   assert_true(html.contains("data-turn-answer=\"t-done\""))
   assert_false(html.contains("data-agent-retry-turn=\"t-done\""))
@@ -472,12 +485,27 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
   let running_detail : @app.AgentSessionDetailDto = {
     ..detail,
     summary: { ..detail.summary, status: Running, },
+    turns: detail.turns.map(turn => {
+      if turn.turn_id == "t-done" {
+        {
+          ..turn,
+          status: Active,
+          answer: "",
+          streamed_text: "```mermaid\ngraph TD\nA--",
+        }
+      } else {
+        turn
+      }
+    }),
   }
   let (m_running, _) = @state.step(
     m2,
     AgentSessionRead("sess-err", gen, running_detail),
   )
   let running_html = @agents.drawer(m_running, dummy_emit()).render_to_string()
+  assert_true(running_html.contains("mc-agent-stream"))
+  assert_true(running_html.contains("```mermaid"))
+  assert_false(running_html.contains("mc-diagram-"))
   assert_true(
     retry_button_tag(running_html, "t-dup").contains("aria-disabled=\"true\""),
   )

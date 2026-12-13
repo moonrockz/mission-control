@@ -30,6 +30,7 @@ fn tool_status_text(status : @app.AgentToolActivityStatusDto) -> String {
 
 ///|
 fn turn_card(
+  diagram_host : @diagrams.DiagramHost,
   session_id : String,
   turn : @app.AgentTurnViewDto,
   tools_expanded : Bool,
@@ -174,7 +175,52 @@ fn turn_card(
         } else {
           base_ans_attrs
         }
-        @html.div(class="mc-agent-turn-answer", attrs=ans_attrs, assistant_text)
+        if turn.status is Active {
+          @html.div(
+            class="mc-agent-turn-answer mc-agent-stream",
+            attrs=ans_attrs,
+            assistant_text,
+          )
+        } else {
+          @html.div(
+            class="mc-agent-turn-answer",
+            attrs=ans_attrs,
+            @ui.render_md_preview(
+              ReadOnlyArray::from_iter(
+                assistant_text.split("\n").map(line => line.to_owned()),
+              ),
+              "agent-\{session_id}-\{turn.turn_id}",
+              has_frontmatter=false,
+              word_wrap=model.word_wrap,
+              on_toggle_wrap=emit(@state.WordWrapToggled),
+              on_copy=(text, id) => emit(@state.CopyCodeRequested(text, id)),
+              appearance=model.appearance,
+              diagram_zoom=id => model.diagram_zoom(id),
+              on_diagram_zoom=(id, zoom) => {
+                emit(@state.DiagramZoomChanged(id, zoom))
+              },
+              on_diagram_overlay=overlay => {
+                emit(@state.DiagramOverlayOpened(overlay))
+              },
+              diagram_host~,
+              on_link=href => {
+                guard model.active_live_knowledge() is Some(kb) else { None }
+                let path = href
+                  .strip_prefix("./")
+                  .map(s => s.to_owned())
+                  .unwrap_or(href)
+                for doc in kb.documents {
+                  if @state.kb_document_path(kb, doc)
+                    is Some(WorkspaceDocument(document)) &&
+                    document.path == path {
+                    return Some(emit(@state.LiveKbDocOpened(doc.id)))
+                  }
+                }
+                None
+              },
+            ),
+          )
+        }
       } else if turn.status is Active {
         @html.div(
           class="mc-agent-muted",
@@ -193,6 +239,7 @@ fn turn_card(
 
 ///|
 fn transcript_view(
+  diagram_host : @diagrams.DiagramHost,
   session_id : String,
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
@@ -361,6 +408,7 @@ fn transcript_view(
       .iter()
       .map(turn => {
         turn_card(
+          diagram_host,
           session_id,
           turn,
           rec.expanded_tools.contains(turn.turn_id),

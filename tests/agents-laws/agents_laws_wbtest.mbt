@@ -128,6 +128,7 @@ test "law: model and effort survive both RPC turn codecs" {
     for effort in levels {
       let model = Some(slug.value)
       let start : @app_contracts.StartAgentSessionRequest = {
+        view_context: Some(slug.value),
         provider_id: None,
         workspace_id: "ws",
         action: None,

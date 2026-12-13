@@ -1095,6 +1095,7 @@ async test "start_server_call delivers agent_session_event and reconciles droppe
   })
   let got : Array[@state.Msg] = []
   let req : @app.StartAgentSessionRequest = {
+    view_context: None,
     provider_id: Some("claude"),
     workspace_id: "urn:mc:ws:w-00000001",
     prompt: "Check EARS",
