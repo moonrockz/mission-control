@@ -1,0 +1,191 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/product.capability/0.2.json",
+  "title": "product.capability record, version 0.2",
+  "description": "One declared active or archived capability of a project workspace. The object under the key \"product.capability\" of a JSONL line with v 0.2.x.",
+  "type": "object",
+  "required": [
+    "project",
+    "workspace",
+    "title",
+    "description",
+    "bundle_label",
+    "document_path",
+    "components",
+    "source_paths",
+    "linked_documents",
+    "attributes",
+    "problem_count"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "title": {
+      "description": "Display title of the capability.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "description": {
+      "description": "Short description from frontmatter, or empty when omitted.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "bundle_label": {
+      "description": "Stable bundle location key.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "document_path": {
+      "description": "Bundle-rooted Markdown path of the capability document.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "availability": {
+      "description": "Optional availability state: \"Available\", \"Proposed\", or {\"Custom\": text}.",
+      "oneOf": [
+        {
+          "enum": [
+            "Available",
+            "Proposed"
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "required": [
+            "Custom"
+          ],
+          "properties": {
+            "Custom": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "x-since": "0.2.0"
+    },
+    "components": {
+      "description": "Contributing components referenced by this capability.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "bundle_label",
+          "document_path"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "bundle_label": {
+            "type": "string"
+          },
+          "document_path": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.2.0"
+    },
+    "source_paths": {
+      "description": "Declared source paths contributed by this capability and its components.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.2.0"
+    },
+    "linked_documents": {
+      "description": "Linked requirement or reference documents on this capability.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "bundle_label",
+          "document_path"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "bundle_label": {
+            "type": "string"
+          },
+          "document_path": {
+            "type": "string"
+          }
+        }
+      },
+      "x-since": "0.2.0"
+    },
+    "attributes": {
+      "description": "Open custom frontmatter attributes on this capability.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "is_scalar": {
+            "type": "boolean"
+          }
+        }
+      },
+      "x-since": "0.2.0"
+    },
+    "policy_summary": {
+      "description": "Evaluated policy applicability summary for this capability.",
+      "type": "object",
+      "required": [
+        "effective_minimum",
+        "obligations",
+        "classification",
+        "unknown_classification",
+        "matched_rules",
+        "conflicts"
+      ],
+      "x-since": "0.2.0"
+    },
+    "problem_count": {
+      "description": "Number of error and warning findings on this capability.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.2.0"
+    },
+    "archived": {
+      "description": "True when this capability is archived in place.",
+      "type": "boolean",
+      "x-since": "0.2.0"
+    },
+    "archived_at": {
+      "description": "Optional ISO date when this capability was archived.",
+      "type": "string",
+      "x-since": "0.2.0"
+    },
+    "archived_note": {
+      "description": "Optional archive note.",
+      "type": "string",
+      "x-since": "0.2.0"
+    }
+  }
+}

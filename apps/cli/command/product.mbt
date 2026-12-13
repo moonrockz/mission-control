@@ -41,6 +41,9 @@ fn component_summary_of(
     versioning_strategy: comp.versioning_strategy,
     lifecycle: comp.lifecycle,
     owner: comp.owner,
+    attributes: comp.attributes,
+    source_paths: comp.source_paths,
+    policy_summary: comp.policy,
     problem_count: product_count_of(comp.problem_count),
   }
 }
@@ -73,6 +76,9 @@ fn product_record_of_declared(
       prod.components.iter().map(component_summary_of).collect(),
     ),
     problem_count=product_count_of(prod.problem_count),
+    shared_components=prod.shared_components,
+    source_paths=prod.source_paths,
+    policy_summary=prod.policy,
   )
 }
 
@@ -98,7 +104,61 @@ fn product_record_of_standalone(
     requirements=comp.requirements,
     connections=comp.connections,
     problem_count=product_count_of(comp.problem_count),
+    source_paths=comp.source_paths,
+    policy_summary=comp.policy,
   )
+}
+
+///|
+fn capability_record_of_declared(
+  project : @app.ProjectId,
+  workspace : @app.WorkspaceId,
+  cap : @app.DeclaredCapability,
+) -> @output.ProductCapabilityRecord {
+  {
+    project,
+    workspace,
+    title: cap.title,
+    description: cap.description,
+    bundle_label: cap.bundle_label,
+    document_path: cap.document_path,
+    availability: cap.availability,
+    components: cap.components,
+    source_paths: cap.source_paths,
+    linked_documents: cap.linked_documents,
+    attributes: cap.attributes,
+    policy_summary: cap.policy,
+    problem_count: product_count_of(cap.problem_count),
+    archived: false,
+    archived_at: None,
+    archived_note: None,
+  }
+}
+
+///|
+fn capability_record_of_archived(
+  project : @app.ProjectId,
+  workspace : @app.WorkspaceId,
+  cap : @app.ArchivedCapability,
+) -> @output.ProductCapabilityRecord {
+  {
+    project,
+    workspace,
+    title: cap.title,
+    description: cap.description,
+    bundle_label: cap.bundle_label,
+    document_path: cap.document_path,
+    availability: cap.availability,
+    components: [],
+    source_paths: [],
+    linked_documents: [],
+    attributes: [],
+    policy_summary: None,
+    problem_count: product_count_of(0),
+    archived: true,
+    archived_at: cap.archived_at,
+    archived_note: cap.archived_note,
+  }
 }
 
 ///|
@@ -526,13 +586,18 @@ async fn product_list(
   }
   let products = report.products
   let standalone = report.standalone_components
+  let capabilities = report.capabilities
   let archived_items : Array[@app.ArchivedProductResource] = []
+  let archived_caps : Array[@app.ArchivedCapability] = []
   if req.include_archived {
     for ap in report.archived_products {
       archived_items.push(ap)
     }
     for ac in report.archived_components {
       archived_items.push(ac)
+    }
+    for cap in report.archived_capabilities {
+      archived_caps.push(cap)
     }
   }
   let rows = [product_table_header]
@@ -545,10 +610,43 @@ async fn product_list(
   for arch in archived_items {
     rows.push(archived_resource_row(arch))
   }
+  for cap in capabilities {
+    rows.push([
+      cap.title,
+      "capability",
+      "-",
+      cap.availability.map(@app.CapabilityAvailability::label).unwrap_or("-"),
+      "-",
+      cap.components.length().to_string(),
+      cap.linked_documents.length().to_string(),
+      "-",
+      cap.problem_count.to_string(),
+      cap.bundle_label,
+    ])
+  }
+  for cap in archived_caps {
+    rows.push([
+      cap.title,
+      "capability",
+      "-",
+      "archived",
+      "-",
+      "0",
+      "0",
+      "-",
+      "0",
+      cap.bundle_label,
+    ])
+  }
   let lines = columns(rows)
-  if products.is_empty() && standalone.is_empty() && archived_items.is_empty() {
+  let has_catalog_rows = !products.is_empty() ||
+    !standalone.is_empty() ||
+    !archived_items.is_empty() ||
+    !capabilities.is_empty() ||
+    !archived_caps.is_empty()
+  if !has_catalog_rows && !req.include_baseline {
     command.writer.message("No products declared in \{project.title}.")
-  } else if req.instance.format is Text {
+  } else if has_catalog_rows && req.instance.format is Text {
     command.writer.lines.push(Stdout(lines[0]))
   }
   let mut row_idx = 1
@@ -572,6 +670,38 @@ async fn product_list(
       lines[row_idx],
     )
     row_idx += 1
+  }
+  for cap in capabilities {
+    command.writer.record(
+      ProductCapability(
+        capability_record_of_declared(project.id, ws_ref.workspace, cap),
+      ),
+      lines[row_idx],
+    )
+    row_idx += 1
+  }
+  for cap in archived_caps {
+    command.writer.record(
+      ProductCapability(
+        capability_record_of_archived(project.id, ws_ref.workspace, cap),
+      ),
+      lines[row_idx],
+    )
+    row_idx += 1
+  }
+  if req.include_baseline {
+    let baseline = report.baseline_policy.unwrap_or(
+      @app.PolicyApplicabilitySummary::baseline_default(),
+    )
+    let text = "Baseline policy: \{baseline.effective_minimum.title()} (\{baseline.effective_minimum.label()})"
+    command.writer.record(
+      ProductPolicyBaseline({
+        project: project.id,
+        workspace: ws_ref.workspace,
+        policy_summary: baseline,
+      }),
+      text,
+    )
   }
   command.writer.done(ExitCode::success())
 }

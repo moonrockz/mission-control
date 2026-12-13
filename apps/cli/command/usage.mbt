@@ -230,6 +230,9 @@ fn options_of(
           (
             "--include-archived", "Include archived products, suites, and components",
           ),
+          (
+            "--include-baseline", "Include the workspace baseline policy summary",
+          ),
           instance,
           format,
         ],

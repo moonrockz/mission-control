@@ -11,11 +11,12 @@ pub(all) enum ProductChildrenMode {
 }
 
 ///|
-/// Request for `mission-control product list [<project>] [--include-archived]`.
+/// Request for `mission-control product list [<project>] [--include-archived] [--include-baseline]`.
 #derive(Eq, Debug)
 pub(all) struct ProductListRequest {
   project : String?
   include_archived : Bool
+  include_baseline : Bool
   instance : InstanceRequest
 }
 
@@ -183,6 +184,7 @@ fn parse_product_list(args : ArrayView[String]) -> Request raise UsageError {
   let r : Reader = { args, i: 0, }
   let mut project = None
   let mut include_archived = false
+  let mut include_baseline = false
   let mut instance = None
   let mut format = Text
   while r.next() is Some((arg, inline)) {
@@ -193,6 +195,12 @@ fn parse_product_list(args : ArrayView[String]) -> Request raise UsageError {
         }
         include_archived = true
       }
+      "--include-baseline" => {
+        if inline is Some(_) {
+          raise InvalidValue(arg, inline.unwrap(), "this flag takes no value")
+        }
+        include_baseline = true
+      }
       "--format" => format = parse_format(r.value(arg, inline))
       "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
       _ if arg.has_prefix("-") => raise UnknownOption(arg)
@@ -200,7 +208,12 @@ fn parse_product_list(args : ArrayView[String]) -> Request raise UsageError {
       _ => raise UnexpectedArgument(arg)
     }
   }
-  ProductList({ project, include_archived, instance: { instance, format, }, })
+  ProductList({
+    project,
+    include_archived,
+    include_baseline,
+    instance: { instance, format, },
+  })
 }
 
 ///|

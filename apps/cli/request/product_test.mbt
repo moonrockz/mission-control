@@ -8,17 +8,18 @@ test "product list parses optional project and --include-archived" {
   }
   let r2 = @request.Request::parse(
     Product(List),
-    ["demo", "--include-archived", "--format", "jsonl"][:],
+    ["demo", "--include-archived", "--include-baseline", "--format", "jsonl"][:],
   )
   guard r2
     is ProductList(
       {
         project: Some("demo"),
         include_archived: true,
+        include_baseline: true,
         instance: { format: Jsonl, .. },
       },
     ) else {
-    fail("expected ProductList with --include-archived")
+    fail("expected ProductList with --include-archived and --include-baseline")
   }
 }
 

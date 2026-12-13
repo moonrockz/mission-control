@@ -427,6 +427,7 @@ pub fn ProductCreateRequest::to_repr(Self) -> @debug.Repr
 pub(all) struct ProductListRequest {
   project : String?
   include_archived : Bool
+  include_baseline : Bool
   instance : InstanceRequest
 }
 pub fn ProductListRequest::equal(Self, Self) -> Bool

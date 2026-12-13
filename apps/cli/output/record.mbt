@@ -461,6 +461,9 @@ pub(all) struct ProductComponentSummary {
   versioning_strategy : @app.VersioningStrategy?
   lifecycle : @app.ProductLifecycle?
   owner : String?
+  attributes : ReadOnlyArray[@app.ResourceAttribute]
+  source_paths : ReadOnlyArray[String]
+  policy_summary : @app.PolicyApplicabilitySummary?
   problem_count : Count
 }
 
@@ -530,6 +533,9 @@ pub struct ProductRecord {
   priv charter : @app.CharterStatus
   priv requirements : ReadOnlyArray[@app.ProductRequirementDoc]
   priv connections : ReadOnlyArray[@app.ResourceConnection]
+  priv shared_components : ReadOnlyArray[@app.ProductRef]
+  priv source_paths : ReadOnlyArray[String]
+  priv policy_summary : @app.PolicyApplicabilitySummary?
   priv problem_count : Count
   priv archived : Bool
   priv archived_at : String?
@@ -560,6 +566,9 @@ pub fn ProductRecord::ProductRecord(
   connections~ : ReadOnlyArray[@app.ResourceConnection],
   components~ : ReadOnlyArray[ProductComponentSummary],
   problem_count~ : Count,
+  shared_components~ : ReadOnlyArray[@app.ProductRef] = [],
+  source_paths~ : ReadOnlyArray[String] = [],
+  policy_summary~ : @app.PolicyApplicabilitySummary? = None,
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
@@ -596,6 +605,9 @@ pub fn ProductRecord::ProductRecord(
     charter,
     requirements,
     connections,
+    shared_components,
+    source_paths,
+    policy_summary,
     problem_count,
     archived,
     archived_at,
@@ -626,6 +638,9 @@ pub fn ProductRecord::declared(
   connections~ : ReadOnlyArray[@app.ResourceConnection],
   components~ : ReadOnlyArray[ProductComponentSummary],
   problem_count~ : Count,
+  shared_components~ : ReadOnlyArray[@app.ProductRef] = [],
+  source_paths~ : ReadOnlyArray[String] = [],
+  policy_summary~ : @app.PolicyApplicabilitySummary? = None,
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
@@ -646,6 +661,9 @@ pub fn ProductRecord::declared(
     charter,
     requirements,
     connections,
+    shared_components,
+    source_paths,
+    policy_summary,
     problem_count,
     archived,
     archived_at,
@@ -673,6 +691,8 @@ pub fn ProductRecord::standalone_component(
   requirements~ : ReadOnlyArray[@app.ProductRequirementDoc],
   connections~ : ReadOnlyArray[@app.ResourceConnection],
   problem_count~ : Count,
+  source_paths~ : ReadOnlyArray[String] = [],
+  policy_summary~ : @app.PolicyApplicabilitySummary? = None,
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
@@ -693,6 +713,9 @@ pub fn ProductRecord::standalone_component(
     charter,
     requirements,
     connections,
+    shared_components: [],
+    source_paths,
+    policy_summary,
     problem_count,
     archived,
     archived_at,
@@ -838,6 +861,30 @@ pub fn ProductRecord::components(
     Declared(components~, ..) => components
     StandaloneComponent => []
   }
+}
+
+///|
+/// Shared component references declared outside this product's owned children.
+pub fn ProductRecord::shared_components(
+  self : ProductRecord,
+) -> ReadOnlyArray[@app.ProductRef] {
+  self.shared_components
+}
+
+///|
+/// Declared source paths owned by this product, suite, or standalone component.
+pub fn ProductRecord::source_paths(
+  self : ProductRecord,
+) -> ReadOnlyArray[String] {
+  self.source_paths
+}
+
+///|
+/// Optional policy applicability summary for this product, suite, or component.
+pub fn ProductRecord::policy_summary(
+  self : ProductRecord,
+) -> @app.PolicyApplicabilitySummary? {
+  self.policy_summary
 }
 
 ///|
@@ -1100,6 +1147,39 @@ pub(all) struct ErrorRecord {
 }
 
 ///|
+/// One declared active or archived capability of a project workspace
+/// (`product.capability` JSONL record, version `0.2.0`).
+#derive(Eq, Debug)
+pub(all) struct ProductCapabilityRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  title : String
+  description : String
+  bundle_label : String
+  document_path : String
+  availability : @app.CapabilityAvailability?
+  components : ReadOnlyArray[@app.ProductRef]
+  source_paths : ReadOnlyArray[String]
+  linked_documents : ReadOnlyArray[@app.ProductRef]
+  attributes : ReadOnlyArray[@app.ResourceAttribute]
+  policy_summary : @app.PolicyApplicabilitySummary?
+  problem_count : Count
+  archived : Bool
+  archived_at : String?
+  archived_note : String?
+}
+
+///|
+/// Workspace baseline policy summary emitted when `product list --include-baseline`
+/// is requested (`product.policy_baseline` JSONL record, version `0.2.0`).
+#derive(Eq, Debug)
+pub(all) struct ProductPolicyBaselineRecord {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  policy_summary : @app.PolicyApplicabilitySummary
+}
+
+///|
 /// One record of the JSONL output.
 #derive(Eq, Debug)
 pub(all) enum Record {
@@ -1127,6 +1207,8 @@ pub(all) enum Record {
   DeliveryLiveRun(DeliveryLiveRunRecord)
   DeliveryRunAudit(DeliveryRunAuditRecord)
   Product(ProductRecord)
+  ProductCapability(ProductCapabilityRecord)
+  ProductPolicyBaseline(ProductPolicyBaselineRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
   WorkflowPack(WorkflowPackRecord)
@@ -1191,6 +1273,8 @@ pub(all) enum RecordType {
   DeliveryLiveRunType
   DeliveryRunAuditType
   ProductType
+  ProductCapabilityType
+  ProductPolicyBaselineType
   ProductMutationType
   ProductTrashType
   WorkflowPackType
@@ -1240,6 +1324,8 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DeliveryLiveRunType,
   DeliveryRunAuditType,
   ProductType,
+  ProductCapabilityType,
+  ProductPolicyBaselineType,
   ProductMutationType,
   ProductTrashType,
   WorkflowPackType,
@@ -1292,6 +1378,8 @@ pub fn RecordType::key(self : RecordType) -> String {
     DeliveryLiveRunType => "delivery.live_run"
     DeliveryRunAuditType => "delivery.run_audit"
     ProductType => "product"
+    ProductCapabilityType => "product.capability"
+    ProductPolicyBaselineType => "product.policy_baseline"
     ProductMutationType => "product-mutation"
     ProductTrashType => "product-trash"
     WorkflowPackType => "workflow.pack"
@@ -1369,7 +1457,11 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
       }
     // Wrapper union encoding of the run, parked run and product unions, after
     // release v0.14.0 wrote the old forms on the line 0.1.
-    DeliveryRunType | DeliveryParkedRunType | ProductType =>
+    DeliveryRunType
+    | DeliveryParkedRunType
+    | ProductType
+    | ProductCapabilityType
+    | ProductPolicyBaselineType =>
       RecordVersion::RecordVersion("0.2.0") catch {
         _ => panic()
       }
@@ -1408,6 +1500,8 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DeliveryLiveRun(_) => DeliveryLiveRunType
     DeliveryRunAudit(_) => DeliveryRunAuditType
     Product(_) => ProductType
+    ProductCapability(_) => ProductCapabilityType
+    ProductPolicyBaseline(_) => ProductPolicyBaselineType
     ProductMutation(_) => ProductMutationType
     ProductTrash(_) => ProductTrashType
     WorkflowPack(_) => WorkflowPackType
@@ -1659,6 +1753,18 @@ pub extend ProductRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductCapabilityRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProductCapabilityRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend ProductPolicyBaselineRecord with Eq::{not_equal, equal}
+
+///|
+pub extend ProductPolicyBaselineRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend DictionaryTermRecord with Eq::{not_equal, equal}

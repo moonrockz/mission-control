@@ -207,6 +207,8 @@ pub fn encode_trash_manifest(TrashManifest) -> String
 
 pub fn ensure_gitignore_ignores_trash(String) -> String
 
+pub fn evaluate_baseline_policy(WorkspacePolicyConfig) -> @app.PolicyApplicabilitySummary
+
 pub fn evaluate_ready_exit_gate(WorkspaceWorkflow, work_item~ : @rdf.Iri, facts~ : ArrayView[@workflows.ArtifactFact], time~ : @okf.Instant) -> ReadyGateCheck
 
 pub fn evaluate_ready_exit_gate_for_bundle(WorkspaceWorkflow, @okf.Bundle?, String, @intent.ProductUrn, @intent.IntentKey, ArrayView[@app.WireIntentItem], observed~ : @okf.Instant) -> ReadyGateCheck
@@ -501,6 +503,8 @@ pub fn planned_write_kind_to_wire(@intent.PlannedWriteKind) -> @app.WirePlannedW
 
 pub fn planned_write_to_wire(@intent.PlannedFileWrite) -> @app.WirePlannedFileWrite
 
+pub fn policy_summary_of_evaluation(@product.PolicyEvaluation) -> @app.PolicyApplicabilitySummary
+
 pub fn prepare_tool_call(ToolCallerSurface, @app.ToolCallRequest) -> Result[PreparedToolCall, @app.ToolError]
 
 pub fn preview_product_draft_against_loaded(LoadedWorkspaceProducts, @app.ProductSaveMode) -> @app.ProductDraftPreview
@@ -519,7 +523,7 @@ pub fn project_id_of(Anchor) -> @app.ProjectId
 
 pub fn project_loaded_workspace_products(@app.WorkspaceId, LoadedWorkspaceProducts, raw_fingerprints? : Map[(@okf.BundleLabel, String), String], trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], extra_problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
 
-pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
+pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig) -> @app.WorkspaceProducts
 
 pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 
@@ -2352,6 +2356,7 @@ pub(all) struct LoadedWorkspaceProducts {
   writable_bundles : ReadOnlyArray[String]
   disabled_rules : ReadOnlyArray[@okf.RuleName]
   severity_overrides : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  policy_config : WorkspacePolicyConfig
   problems : ReadOnlyArray[String]
 }
 

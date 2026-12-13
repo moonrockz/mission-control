@@ -291,6 +291,11 @@ pub fn project_products_from_knowledge(
   },
   trashed_items~ : ReadOnlyArray[@app.TrashedProductEntry] = [],
   writable_bundles~ : ReadOnlyArray[String] = [],
+  policy_config~ : WorkspacePolicyConfig = {
+    baseline: default_policy_baseline_rule(),
+    activities: [],
+    problems: [],
+  },
 ) -> @app.WorkspaceProducts {
   // 1. Validate with `ProductProfile` rules and apply workspace PolicyLayer
   //    disabled rules and severity overrides.
@@ -331,13 +336,16 @@ pub fn project_products_from_knowledge(
   }
   wire_findings.sort_by(compare_product_findings)
 
-  // 2. Index active and archived products/suites, components, and requirements
-  //    documents.
+  // 2. Index active and archived products/suites, components, capabilities,
+  //    and requirements documents.
   let product_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([])
   let archived_product_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([],
   )
   let component_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([])
   let archived_component_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([],
+  )
+  let capability_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([])
+  let archived_capability_docs : Map[@okf.DocKey, (@okf.Bundle, @okf.Document)] = Map([],
   )
   let req_docs : Array[(@okf.Bundle, @okf.Document)] = []
   for pair in knowledge.concepts() {
@@ -356,6 +364,12 @@ pub fn project_products_from_knowledge(
           archived_component_docs[key] = (bundle, doc)
         } else {
           component_docs[key] = (bundle, doc)
+        }
+      Some(Capability) =>
+        if archived {
+          archived_capability_docs[key] = (bundle, doc)
+        } else {
+          capability_docs[key] = (bundle, doc)
         }
       Some(Requirements) => if !archived { req_docs.push((bundle, doc)) }
       _ => ()
@@ -516,10 +530,123 @@ pub fn project_products_from_knowledge(
     }
   }
 
-  // 5. Project components and group them by owning product or standalone.
+  // 5. Collect policy rules, declared classifications, and single-owner
+  //    component ownership.
+  let selector_id_of = (bundle : @okf.Bundle, doc : @okf.Document) => {
+    stable_doc_selector_id(
+      stable_label_of(bundle.label()),
+      doc.path().to_string(),
+    )
+  }
+  let selector_id_of_key = (k : @okf.DocKey) => {
+    match product_docs.get(k) {
+      Some((b, d)) => Some(selector_id_of(b, d))
+      None =>
+        match component_docs.get(k) {
+          Some((b, d)) => Some(selector_id_of(b, d))
+          None =>
+            match capability_docs.get(k) {
+              Some((b, d)) => Some(selector_id_of(b, d))
+              None => None
+            }
+        }
+    }
+  }
+  let all_policy_rules : Array[@product.PolicyRule] = []
+  for r in policy_config.all_rules() {
+    all_policy_rules.push(r)
+  }
+  let class_by_key : Map[@okf.DocKey, @product.DeclaredRiskClassification] = Map([],
+  )
+  for entry in product_docs {
+    let (key, (bundle, doc)) = entry
+    let sel_id = selector_id_of(bundle, doc)
+    let is_suite = @product.doc_type(doc) == Some(ProductSuite)
+    let auth : @product.AuthorityScope = if is_suite {
+      SuiteAuthority(sel_id)
+    } else {
+      ProductAuthority(sel_id)
+    }
+    let base_sel : @product.PolicySelector = if is_suite {
+      { ..@product.PolicySelector::any(), suite: Some(sel_id), }
+    } else {
+      { ..@product.PolicySelector::any(), product: Some(sel_id), }
+    }
+    for
+      r in @product.parse_risk_policy_rules(
+        doc,
+        authority=auth,
+        base_selector=base_sel,
+        id_prefix=sel_id,
+      ) {
+      all_policy_rules.push(r)
+    }
+    if @product.parse_risk_classification(doc, authority=auth) is Some(cls) {
+      class_by_key[key] = cls
+    }
+  }
+  for entry in component_docs {
+    let (key, (bundle, doc)) = entry
+    let sel_id = selector_id_of(bundle, doc)
+    let auth : @product.AuthorityScope = ComponentAuthority(sel_id)
+    let base_sel : @product.PolicySelector = {
+      ..@product.PolicySelector::any(),
+      component: Some(sel_id),
+    }
+    for
+      r in @product.parse_risk_policy_rules(
+        doc,
+        authority=auth,
+        base_selector=base_sel,
+        id_prefix=sel_id,
+      ) {
+      all_policy_rules.push(r)
+    }
+    if @product.parse_risk_classification(doc, authority=auth) is Some(cls) {
+      class_by_key[key] = cls
+    }
+  }
+  for entry in capability_docs {
+    let (key, (bundle, doc)) = entry
+    let sel_id = selector_id_of(bundle, doc)
+    let auth : @product.AuthorityScope = CapabilityAuthority(sel_id)
+    let base_sel : @product.PolicySelector = {
+      ..@product.PolicySelector::any(),
+      capability: Some(sel_id),
+    }
+    for
+      r in @product.parse_risk_policy_rules(
+        doc,
+        authority=auth,
+        base_selector=base_sel,
+        id_prefix=sel_id,
+      ) {
+      all_policy_rules.push(r)
+    }
+    if @product.parse_risk_classification(doc, authority=auth) is Some(cls) {
+      class_by_key[key] = cls
+    }
+  }
+  let rules_ro = ReadOnlyArray::from_array(all_policy_rules)
+
+  // Determine single owner for every active component before projecting.
+  let owner_of_component : Map[@okf.DocKey, @okf.DocKey] = Map([])
+  for entry in component_docs {
+    let (key, (bundle, doc)) = entry
+    match @product.resolve_component_product(knowledge, bundle, doc) {
+      Ok(Some(owner_key)) if product_docs.contains(owner_key) =>
+        owner_of_component[key] = owner_key
+      _ => ()
+    }
+  }
+
+  // Project components and group them strictly by owning product or standalone.
   let components_by_product : Map[@okf.DocKey, Array[@app.DeclaredComponent]] = Map([],
   )
   let standalone_components : Array[@app.DeclaredComponent] = []
+  let component_source_paths : Map[@okf.DocKey, ReadOnlyArray[String]] = Map([])
+  let component_suite_id : Map[@okf.DocKey, String] = Map([])
+  let component_product_id : Map[@okf.DocKey, String] = Map([])
   let clean_meta_opt = (doc : @okf.Document, k : String) => {
     match doc.metadata().text(k) {
       Some(v) if v.trim().length() > 0 => Some(v.trim().to_owned())
@@ -549,9 +676,46 @@ pub fn project_products_from_knowledge(
     let (key, (bundle, doc)) = entry
     let bl = stable_label_of(bundle.label())
     let dp = doc.path().to_string()
+    let sel_id = stable_doc_selector_id(bl, dp)
     let resolved_ch = @product.resolve_charter(knowledge, bundle, doc)
     let reqs = reqs_by_owner.get(key).unwrap_or([])
     reqs.sort_by(@app.ProductRequirementDoc::compare)
+    let src_paths = @product.declared_source_paths(doc)
+    component_source_paths[key] = src_paths
+    let (suite_opt, prod_opt) : (String?, String?) = match
+      owner_of_component.get(key) {
+      Some(owner_key) =>
+        match product_docs.get(owner_key) {
+          Some((ob, od)) =>
+            if @product.doc_type(od) == Some(ProductSuite) {
+              (Some(selector_id_of(ob, od)), None)
+            } else {
+              let s_opt = suite_of.get(owner_key).bind(selector_id_of_key)
+              (s_opt, Some(selector_id_of(ob, od)))
+            }
+          None => (None, None)
+        }
+      None => (None, None)
+    }
+    if suite_opt is Some(sid) {
+      component_suite_id[key] = sid
+    }
+    if prod_opt is Some(pid) {
+      component_product_id[key] = pid
+    }
+    let classes : Array[@product.DeclaredRiskClassification] = []
+    if class_by_key.get(key) is Some(cls) {
+      classes.push(cls)
+    }
+    let eval = @product.evaluate_policy(rules_ro, {
+      suite: suite_opt,
+      product: prod_opt,
+      component: Some(sel_id),
+      capability: None,
+      source_paths: src_paths,
+      activity: None,
+      classifications: ReadOnlyArray::from_array(classes),
+    })
     let comp : @app.DeclaredComponent = {
       title: doc.display_title(),
       description: doc.metadata().description().unwrap_or(""),
@@ -569,22 +733,215 @@ pub fn project_products_from_knowledge(
       ),
       owner: clean_meta_opt(doc, "owner"),
       repositories: extract_repositories(doc),
+      source_paths: src_paths,
       attributes: extract_custom_attributes(doc),
       charter: charter_status_of_resolved(resolved_ch, stable_label_of),
       requirements: ReadOnlyArray::from_array(reqs),
       connections: connections_of(knowledge, bundle, doc, stable_label_of),
+      policy: Some(policy_summary_of_evaluation(eval)),
       problem_count: charter_problem_count(bl, dp, resolved_ch),
     }
-    match @product.resolve_component_product(knowledge, bundle, doc) {
-      Ok(Some(owner_key)) if product_docs.contains(owner_key) =>
+    match owner_of_component.get(key) {
+      Some(owner_key) =>
         match components_by_product.get(owner_key) {
           Some(list) => list.push(comp)
           None => components_by_product[owner_key] = [comp]
         }
-      _ => standalone_components.push(comp)
+      None => standalone_components.push(comp)
     }
   }
   standalone_components.sort_by(@app.DeclaredComponent::compare)
+
+  // 5b. Project active capabilities and compute shared component references
+  //     for member products without duplicating ownership in `components`.
+  let cap_comp_keys_by_cap : Map[@okf.DocKey, Array[@okf.DocKey]] = Map([])
+  let comp_ref_of_key = (k : @okf.DocKey) => {
+    match component_docs.get(k) {
+      Some((b, d)) =>
+        Some(@app.ProductRef::{
+          title: d.display_title(),
+          bundle_label: stable_label_of(b.label()),
+          document_path: d.path().to_string(),
+        })
+      None => None
+    }
+  }
+  let capabilities : Array[@app.DeclaredCapability] = []
+  for entry in capability_docs {
+    let (key, (bundle, doc)) = entry
+    let bl = stable_label_of(bundle.label())
+    let dp = doc.path().to_string()
+    let sel_id = stable_doc_selector_id(bl, dp)
+    let resolved_comp_keys : Array[@okf.DocKey] = []
+    let resolved_comp_refs : Array[@app.ProductRef] = []
+    let combined_sources : Array[String] = []
+    for sp in @product.declared_source_paths(doc) {
+      if !combined_sources.contains(sp) {
+        combined_sources.push(sp)
+      }
+    }
+    let combined_classes : Array[@product.DeclaredRiskClassification] = []
+    if class_by_key.get(key) is Some(cls) {
+      combined_classes.push(cls)
+    }
+    let mut cap_suite : String? = None
+    let mut cap_product : String? = None
+    for raw in @product.capability_component_refs(doc) {
+      match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
+        Some((tb, td)) if !@product.is_archived(td) &&
+          @product.doc_type(td) == Some(Component) => {
+          let ck = @okf.DocKey::of(tb, td)
+          if !resolved_comp_keys.contains(ck) {
+            resolved_comp_keys.push(ck)
+          }
+          let r : @app.ProductRef = {
+            title: td.display_title(),
+            bundle_label: stable_label_of(tb.label()),
+            document_path: td.path().to_string(),
+          }
+          if !resolved_comp_refs.contains(r) {
+            resolved_comp_refs.push(r)
+          }
+          for sp in component_source_paths.get(ck).unwrap_or([]) {
+            if !combined_sources.contains(sp) {
+              combined_sources.push(sp)
+            }
+          }
+          if class_by_key.get(ck) is Some(cls) &&
+            !combined_classes.contains(cls) {
+            combined_classes.push(cls)
+          }
+          if cap_suite is None && component_suite_id.get(ck) is Some(sid) {
+            cap_suite = Some(sid)
+          }
+          if cap_product is None && component_product_id.get(ck) is Some(pid) {
+            cap_product = Some(pid)
+          }
+        }
+        _ => ()
+      }
+    }
+    cap_comp_keys_by_cap[key] = resolved_comp_keys
+    resolved_comp_refs.sort_by(@app.ProductRef::compare)
+    combined_sources.sort_by(code_point_compare)
+    let linked_docs : Array[@app.ProductRef] = []
+    match doc.metadata().get("requirements") {
+      Some(val) =>
+        for raw in val.as_texts() {
+          match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
+            Some((tb, td)) => {
+              let r : @app.ProductRef = {
+                title: td.display_title(),
+                bundle_label: stable_label_of(tb.label()),
+                document_path: td.path().to_string(),
+              }
+              if !linked_docs.contains(r) {
+                linked_docs.push(r)
+              }
+            }
+            None => ()
+          }
+        }
+      None => ()
+    }
+    linked_docs.sort_by(@app.ProductRef::compare)
+    let cap_eval = @product.evaluate_policy(rules_ro, {
+      suite: cap_suite,
+      product: cap_product,
+      component: None,
+      capability: Some(sel_id),
+      source_paths: ReadOnlyArray::from_array(combined_sources),
+      activity: None,
+      classifications: ReadOnlyArray::from_array(combined_classes),
+    })
+    capabilities.push({
+      title: doc.display_title(),
+      description: doc.metadata().description().unwrap_or(""),
+      bundle_label: bl,
+      document_path: dp,
+      access: access_of(bundle.label()),
+      availability: @product.capability_availability(doc).map(
+        wire_capability_availability,
+      ),
+      components: ReadOnlyArray::from_array(resolved_comp_refs),
+      source_paths: ReadOnlyArray::from_array(combined_sources),
+      linked_documents: ReadOnlyArray::from_array(linked_docs),
+      attributes: extract_custom_attributes(doc),
+      policy: Some(policy_summary_of_evaluation(cap_eval)),
+      problem_count: problem_counts_by_doc.get((bl, dp)).unwrap_or(0),
+    })
+  }
+  capabilities.sort_by(@app.DeclaredCapability::compare)
+
+  // Compute `shared_components` for each product: suite-owned components
+  // referenced by the product's connections, its owned components' connections,
+  // or capabilities that span both an owned component and a suite-owned
+  // component. Never duplicates ownership in `components`.
+  let shared_refs_by_product : Map[@okf.DocKey, Array[@app.ProductRef]] = Map([])
+  let add_shared = (prod_key : @okf.DocKey, comp_key : @okf.DocKey) => {
+    if owner_of_component.get(comp_key) == Some(prod_key) {
+      return
+    }
+    guard comp_ref_of_key(comp_key) is Some(r) else { return }
+    match shared_refs_by_product.get(prod_key) {
+      Some(list) => if !list.contains(r) { list.push(r) }
+      None => shared_refs_by_product[prod_key] = [r]
+    }
+  }
+  // 1) Capabilities that reference both an owned component of P and a suite-owned
+  //    component of P's suite.
+  for entry in cap_comp_keys_by_cap {
+    let comp_keys = entry.1
+    for ck in comp_keys {
+      if owner_of_component.get(ck) is Some(owner_key) &&
+        product_docs.get(owner_key) is Some((_, od)) &&
+        @product.doc_type(od) == Some(Product) {
+        let p_suite = suite_of.get(owner_key)
+        for other_ck in comp_keys {
+          if other_ck == ck {
+            continue
+          }
+          if p_suite is Some(sk) && owner_of_component.get(other_ck) == Some(sk) {
+            add_shared(owner_key, other_ck)
+          }
+        }
+      }
+    }
+  }
+  // 2) Direct connections from a product or its owned components to a
+  //    suite-owned component of that product's suite.
+  for entry in product_docs {
+    let (pkey, (bundle, doc)) = entry
+    guard @product.doc_type(doc) == Some(Product) &&
+      suite_of.get(pkey) is Some(sk) else {
+      continue
+    }
+    for conn in @product.parse_connections(doc) {
+      if @product.resolve_path_ref(knowledge, bundle, doc, conn.target)
+        is Some((tb, td)) {
+        let tk = @okf.DocKey::of(tb, td)
+        if owner_of_component.get(tk) == Some(sk) {
+          add_shared(pkey, tk)
+        }
+      }
+    }
+  }
+  for entry in component_docs {
+    let (ck, (bundle, doc)) = entry
+    guard owner_of_component.get(ck) is Some(pkey) &&
+      suite_of.get(pkey) is Some(sk) else {
+      continue
+    }
+    for conn in @product.parse_connections(doc) {
+      if @product.resolve_path_ref(knowledge, bundle, doc, conn.target)
+        is Some((tb, td)) {
+        let tk = @okf.DocKey::of(tb, td)
+        if owner_of_component.get(tk) == Some(sk) {
+          add_shared(pkey, tk)
+        }
+      }
+    }
+  }
 
   // 6. Project declared products and product suites.
   fn ref_of_key(k : @okf.DocKey) -> @app.ProductRef? {
@@ -603,6 +960,7 @@ pub fn project_products_from_knowledge(
     let (key, (bundle, doc)) = entry
     let bl = stable_label_of(bundle.label())
     let dp = doc.path().to_string()
+    let sel_id = stable_doc_selector_id(bl, dp)
     let kind : @app.ProductKind = match @product.doc_type(doc) {
       Some(ProductSuite) => Suite
       _ => Product
@@ -612,6 +970,8 @@ pub fn project_products_from_knowledge(
     reqs.sort_by(@app.ProductRequirementDoc::compare)
     let comps = components_by_product.get(key).unwrap_or([])
     comps.sort_by(@app.DeclaredComponent::compare)
+    let shared_refs = shared_refs_by_product.get(key).unwrap_or([])
+    shared_refs.sort_by(@app.ProductRef::compare)
     let member_refs : Array[@app.ProductRef] = []
     for mk in members_of.get(key).unwrap_or([]) {
       if ref_of_key(mk) is Some(r) {
@@ -619,6 +979,24 @@ pub fn project_products_from_knowledge(
       }
     }
     member_refs.sort_by(@app.ProductRef::compare)
+    let src_paths = @product.declared_source_paths(doc)
+    let classes : Array[@product.DeclaredRiskClassification] = []
+    if class_by_key.get(key) is Some(cls) {
+      classes.push(cls)
+    }
+    let (suite_sel, prod_sel) : (String?, String?) = match kind {
+      Suite => (Some(sel_id), None)
+      Product => (suite_of.get(key).bind(selector_id_of_key), Some(sel_id))
+    }
+    let prod_eval = @product.evaluate_policy(rules_ro, {
+      suite: suite_sel,
+      product: prod_sel,
+      component: None,
+      capability: None,
+      source_paths: src_paths,
+      activity: None,
+      classifications: ReadOnlyArray::from_array(classes),
+    })
     products.push({
       kind,
       title: doc.display_title(),
@@ -636,6 +1014,7 @@ pub fn project_products_from_knowledge(
       ),
       owner: clean_meta_opt(doc, "owner"),
       repositories: extract_repositories(doc),
+      source_paths: src_paths,
       tags: extract_tags(doc),
       suite: suite_of.get(key).bind(ref_of_key),
       member_products: ReadOnlyArray::from_array(member_refs),
@@ -644,6 +1023,8 @@ pub fn project_products_from_knowledge(
       requirements: ReadOnlyArray::from_array(reqs),
       connections: connections_of(knowledge, bundle, doc, stable_label_of),
       components: ReadOnlyArray::from_array(comps),
+      shared_components: ReadOnlyArray::from_array(shared_refs),
+      policy: Some(policy_summary_of_evaluation(prod_eval)),
       problem_count: charter_problem_count(bl, dp, resolved_ch),
     })
   }
@@ -757,16 +1138,47 @@ pub fn project_products_from_knowledge(
   }
   archived_components.sort_by(@app.ArchivedProductResource::compare)
 
+  let archived_capabilities : Array[@app.ArchivedCapability] = []
+  for entry in archived_capability_docs {
+    let (_, (bundle, doc)) = entry
+    archived_capabilities.push({
+      title: doc.display_title(),
+      description: doc.metadata().description().unwrap_or(""),
+      bundle_label: stable_label_of(bundle.label()),
+      document_path: doc.path().to_string(),
+      access: access_of(bundle.label()),
+      availability: @product.capability_availability(doc).map(
+        wire_capability_availability,
+      ),
+      archived_at: clean_meta_opt(doc, "archived_at"),
+      archived_note: clean_meta_opt(doc, "archived_note"),
+    })
+  }
+  archived_capabilities.sort_by(@app.ArchivedCapability::compare)
+
+  let all_problems : Array[String] = []
+  for p in problems {
+    all_problems.push(p)
+  }
+  for p in policy_config.problems {
+    if !all_problems.contains(p) {
+      all_problems.push(p)
+    }
+  }
+
   Available({
     workspace: workspace_id,
     products: ReadOnlyArray::from_array(products),
     standalone_components: ReadOnlyArray::from_array(standalone_components),
+    capabilities: ReadOnlyArray::from_array(capabilities),
     archived_products: ReadOnlyArray::from_array(archived_products),
     archived_components: ReadOnlyArray::from_array(archived_components),
+    archived_capabilities: ReadOnlyArray::from_array(archived_capabilities),
+    baseline_policy: Some(evaluate_baseline_policy(policy_config)),
     trashed_items,
     writable_bundles,
     findings: ReadOnlyArray::from_array(wire_findings),
-    problems,
+    problems: ReadOnlyArray::from_array(all_problems),
   })
 }
 
@@ -797,27 +1209,8 @@ pub(all) struct LoadedWorkspaceProducts {
   writable_bundles : ReadOnlyArray[String]
   disabled_rules : ReadOnlyArray[@okf.RuleName]
   severity_overrides : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  policy_config : WorkspacePolicyConfig
   problems : ReadOnlyArray[String]
-}
-
-///|
-fn read_committed_kb_files(
-  workspace_root : FolderPath,
-  idx : Int32,
-  acc : Array[(String, String)],
-) -> Inquiry[Array[(String, String)]] {
-  if idx >= committed_project_config_files.length() {
-    return Done(acc)
-  }
-  let rel = committed_project_config_files[idx]
-  let segments : Array[String] = rel.split("/").map(s => s.to_owned()).collect()
-  let path = workspace_root.join(segments)
-  ReadFile(path, answer => {
-    if answer is Found(content) {
-      acc.push((rel, content))
-    }
-    read_committed_kb_files(workspace_root, idx + 1, acc)
-  })
 }
 
 ///|
@@ -861,10 +1254,15 @@ pub fn load_workspace_product_bundles(
       load_kb_bundles(
         bundles, real_root_opt, mount_roots, all_roots, 0, loaded, problems,
       ).then(_ => {
-        read_committed_kb_files(workspace_root, 0, []).map(config_files => {
+        read_workspace_layered_config_files(workspace_root).map(layered_files => {
+          let committed_only : Array[(String, String)] = layered_files
+            .iter()
+            .filter(pair => committed_project_config_files.contains(pair.0))
+            .collect()
+          let policy_config = parse_workspace_policy_config(layered_files[:])
           let merged_disabled : Array[@okf.RuleName] = []
           let merged_severities : Array[(@okf.RuleName, @okf.Severity)] = []
-          match parse_committed_project_kb_settings(config_files[:]) {
+          match parse_committed_project_kb_settings(committed_only[:]) {
             Loaded(settings~, ..) => {
               for r in settings.disabled {
                 merged_disabled.push(r)
@@ -931,6 +1329,7 @@ pub fn load_workspace_product_bundles(
             writable_bundles: ReadOnlyArray::from_array(writable),
             disabled_rules: ReadOnlyArray::from_array(merged_disabled),
             severity_overrides: ReadOnlyArray::from_array(merged_severities),
+            policy_config,
             problems: ReadOnlyArray::from_array(problems),
           }
         })
@@ -994,6 +1393,7 @@ pub fn project_loaded_workspace_products(
     },
     trashed_items~,
     writable_bundles=loaded.writable_bundles,
+    policy_config=loaded.policy_config,
   )
 }
 

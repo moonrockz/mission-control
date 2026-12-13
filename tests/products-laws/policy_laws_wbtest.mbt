@@ -424,3 +424,58 @@ test "Law: Require/Prohibit contradiction, category contradiction, and missing r
     seed=0x504F4C04UL,
   )
 }
+
+///|
+test "Law: resolve_component_product assigns at most one active owner per component even with cross-product capabilities" {
+  @expect.for_all(
+    (seeds : Seeds) => {
+      let dice = Dice(seeds.a)
+      let owner_ref = dice.pick([
+        "/suite.md", "/alpha/product.md", "/beta/product.md",
+      ])
+      let files : Array[(String, String)] = [
+        ("kb/demo/index.md", "---\nokf_version: \"0.3\"\ntitle: Demo\n---\n"),
+        (
+          "kb/demo/suite.md", "---\ntype: Product Suite\ntitle: Demo Suite\nproducts: [/alpha/product.md, /beta/product.md]\n---\n\n## Charter\n\nSuite.\n",
+        ),
+        (
+          "kb/demo/alpha/product.md", "---\ntype: Product\ntitle: Alpha\nsuite: /suite.md\n---\n\n## Charter\n\nAlpha.\n",
+        ),
+        (
+          "kb/demo/beta/product.md", "---\ntype: Product\ntitle: Beta\nsuite: /suite.md\n---\n\n## Charter\n\nBeta.\n",
+        ),
+        (
+          "kb/demo/shared/comp.md",
+          "---\ntype: Component\ntitle: Shared Comp\nproduct: \{owner_ref}\n---\n\n## Charter\n\nShared.\n",
+        ),
+        (
+          "kb/demo/alpha/ui.md", "---\ntype: Component\ntitle: Alpha UI\nproduct: /alpha/product.md\nconnections:\n  - target: /shared/comp.md\n    relation: calls\n---\n\n## Charter\n\nAlpha UI.\n",
+        ),
+        (
+          "kb/demo/capabilities/flow.md", "---\ntype: Capability\ntitle: Shared Flow\nx-components: [/alpha/ui.md, /shared/comp.md]\n---\n\n# Shared Flow\n",
+        ),
+      ]
+      let set = @okf.DocumentSet::of_texts(files)
+      let profile : &@okf.Profile = @product.ProductProfile()
+      let knowledge = @okf.discover(set, profiles=[profile])
+      let bundle = knowledge.bundles()[0]
+      let shared_doc = bundle
+        .document(@okf.BundlePath("/shared/comp.md"))
+        .unwrap()
+      let resolved = @product.resolve_component_product(
+        knowledge, bundle, shared_doc,
+      )
+      match resolved {
+        Ok(Some(owner_key)) =>
+          @expect.expect(owner_key.path, label="single owner").to_equal(
+            @okf.BundlePath(owner_ref),
+          )
+        _ =>
+          @expect.expect(false, label="expected resolved owner").to_equal(true)
+      }
+    },
+    count=60U,
+    max_size=20U,
+    seed=0x504F4C05UL,
+  )
+}

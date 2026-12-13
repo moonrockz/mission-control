@@ -188,6 +188,11 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     } else {
       ["https://github.com/org/repo"]
     },
+    source_paths: if dice.roll(2) == 0 {
+      []
+    } else {
+      ["pkgs/core"]
+    },
     attributes: if dice.roll(2) == 0 {
       []
     } else {
@@ -196,6 +201,36 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     charter: charter_status_of(dice),
     requirements: [req_doc_of(dice)],
     connections: [connection_of(dice)],
+    policy: if dice.roll(2) == 0 {
+      None
+    } else {
+      Some({
+        effective_minimum: IndependentReview,
+        proposed_minimum: Some(IndependentHumanApproval),
+        obligations: [Require("quorum")],
+        proposed_obligations: [Prohibit("self-merge")],
+        classification: Classified(
+          scheme="impact-v1",
+          category="shared",
+          status=Proposed,
+          reason=Some("Shared component"),
+          provenance=Declared,
+        ),
+        unknown_classification: false,
+        matched_rules: [
+          {
+            rule_id: "suite:shared",
+            scheme: "impact-v1",
+            status: Proposed,
+            authority: "Suite: /suite.md",
+            minimum: IndependentReview,
+            obligations: [Require("quorum")],
+            rationale: Some("Suite policy"),
+          },
+        ],
+        conflicts: [],
+      })
+    },
     problem_count: dice.roll(3),
   }
   let prod : @app.DeclaredProduct = {
@@ -219,6 +254,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     lifecycle: lifecycle_of(dice),
     owner: dice.pick([None, Some("team-a")]),
     repositories: [],
+    source_paths: [],
     tags: ["core"],
     suite: if dice.roll(2) == 0 {
       None
@@ -231,7 +267,39 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     requirements: [req_doc_of(dice)],
     connections: [connection_of(dice)],
     components: [comp],
+    shared_components: if dice.roll(2) == 0 {
+      []
+    } else {
+      [
+        {
+          title: "Policy",
+          bundle_label: "kb/a",
+          document_path: "/shared/policy.md",
+        },
+      ]
+    },
+    policy: Some(@app.PolicyApplicabilitySummary::baseline_default()),
     problem_count: dice.roll(3),
+  }
+  let cap : @app.DeclaredCapability = {
+    title: "Review a change",
+    description: "Trace evidence",
+    bundle_label: "kb/a",
+    document_path: "/capabilities/review.md",
+    access: ReadWrite,
+    availability: Some(if dice.roll(2) == 0 { Available } else { Proposed }),
+    components: [
+      {
+        title: "Policy",
+        bundle_label: "kb/a",
+        document_path: "/shared/policy.md",
+      },
+    ],
+    source_paths: ["pkgs/rego"],
+    linked_documents: [],
+    attributes: [],
+    policy: comp.policy,
+    problem_count: 0,
   }
   Available({
     workspace: ws_id,
@@ -241,8 +309,15 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     } else {
       [comp]
     },
+    capabilities: if dice.roll(2) == 0 {
+      []
+    } else {
+      [cap]
+    },
     archived_products: [],
     archived_components: [],
+    archived_capabilities: [],
+    baseline_policy: Some(@app.PolicyApplicabilitySummary::baseline_default()),
     trashed_items: [],
     writable_bundles: ["kb/a"],
     findings: [
