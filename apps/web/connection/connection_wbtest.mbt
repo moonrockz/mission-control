@@ -676,6 +676,24 @@ async test "a stop ends the loop in each step" {
 }
 
 ///|
+async test "discarding a page as its hub closes starts no session check and reports no server stop" {
+  let server = test_server(runs=true)
+  let checks = Ref(0)
+  let connection = server.connection(session=() => {
+    checks.val += 1
+    Invalid
+  })
+  let states = states_of(connection, () => {
+    server.drop_line(after=0)
+    (connection.dispose)()
+  })
+  assert_eq(
+    (states, checks.val, server.opened),
+    ([Connecting, Connected], 0, 1),
+  )
+}
+
+///|
 async test "a stop before the loop starts gives no try" {
   let server = test_server(runs=true)
   let connection = server.connection()

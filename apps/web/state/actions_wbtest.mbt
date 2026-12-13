@@ -244,3 +244,23 @@ test "SaveConfigFileRequested refuses to overwrite when config_files has not loa
   assert_eq(view.waiting().length(), before_calls)
   assert_true(view.model.config_file_save is ConfigFileSaveFailed(_))
 }
+
+///|
+test "Home ignores the sidebar command and preserves visibility and width for workspaces" {
+  for initial in [PrimarySidebar::Shown, Hidden] {
+    let view = TestView(primary_sidebar=initial)
+    let width = view.model.sidebar_width
+    view.send(ActionChosen(SelectStripItem(Home)))
+    assert_false(
+      actions(view.model).iter().any(a => a.id() == PrimarySidebarId),
+    )
+    assert_true(view.model.shortcut_msg(ChangePrimarySidebar) is None)
+    view.send(ActionChosen(SetPrimarySidebar(initial.other())))
+    view.send(ActionChosen(SelectStripItem(Intent)))
+    assert_eq(view.model.primary_sidebar, initial)
+    assert_eq(view.model.sidebar_width, width)
+    assert_true(
+      actions(view.model).contains(SetPrimarySidebar(initial.other())),
+    )
+  }
+}

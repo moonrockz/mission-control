@@ -711,8 +711,10 @@ pub struct Model {
   review_submit_seq : Int32
   /// Per-page-load unique client nonce supplied by the host (`crypto.randomUUID()`).
   client_nonce : String
-  /// Currently focused work item ID in Today, preserved across persona switches and round-trips.
-  focused_work_id : String?
+  /// Tracked project filter. None includes the entire suite.
+  today_project : @app.ProjectId?
+  /// Explicit or retained selection across perspective changes and navigation.
+  today_selection : TodayKey?
   /// Focused Today work item ID to return to when `< Back · <ID> in focus` is activated.
   return_to_today_work : String?
   /// Deferred product/capability/knowledge target while its workspace data loads.
@@ -964,7 +966,8 @@ pub fn Model::Model(
     pending_review_submit: None,
     review_submit_seq: 0,
     client_nonce,
-    focused_work_id: None,
+    today_project: None,
+    today_selection: None,
     return_to_today_work: None,
     pending_today_nav: None,
     product_detail_tab: Overview,
@@ -2173,8 +2176,12 @@ pub(all) enum Msg {
   WorkListed(@app.ProjectId, Int32, @app.WorkspaceWorkReport)
   /// Loading `list_workspace_work` failed for one project and per-project sequence number.
   WorkFailed(@app.ProjectId, Int32, String)
-  /// User selected or cleared a connected work item in Today focus.
-  WorkItemFocused(String?)
+  /// Filter the tracked Today projection without changing membership.
+  TodayProjectChosen(@app.ProjectId?)
+  /// Select a row in the action list.
+  TodayActionChosen(TodayKey)
+  /// Reveal the run table from the Today summary.
+  TodayRunsRequested
   /// User navigated from a focused Today work item to a linked product or component in Products.
   TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
   /// User navigated from a focused Today work item to a linked capability in Products.
@@ -2207,8 +2214,6 @@ pub(all) enum Msg {
   /// User opened a linked document path from Products directly into Knowledge.
   /// Opens a linked Knowledge document `(bundle_label, document_path)` from Products or Capabilities.
   ProductsOpenLinkedDocument(String?, String)
-  /// Moves the Today perspective tab via keyboard and focuses the target tab.
-  TodayPersonaTabMoved(HomePersona)
   /// Moves the Home view sub-tab (`Today` / `My reviews`) via keyboard and focuses it.
   HomeSubTabMoved(HomeView)
   /// Server returned `list_workspace_reviews` for one project and sequence number.
@@ -2247,6 +2252,20 @@ pub(all) enum Msg {
   ProductPreviewReplied(@app.WorkspaceId, Int32, @app.ProductDraftPreview)
   /// Calling `preview_product_draft` failed at the transport layer.
   ProductPreviewFailed(@app.WorkspaceId, Int32, String)
+  /// User interacted with Products Studio `Assist form`.
+  FormAssistAction(FormAssistMsg)
+  /// Lazy read of read-only capable providers for Products Studio `Assist form`.
+  FormAssistProvidersLoaded(Int32, ReadOnlyArray[@app.AgentProviderStatus])
+  /// Lazy provider read for Products Studio `Assist form` failed.
+  FormAssistProvidersFailed(Int32, String)
+  /// Conditional subset `preview_product_draft` reply for Studio `Assist form`.
+  ProductAssistSubsetPreviewReplied(
+    @app.WorkspaceId,
+    Int32,
+    @app.ProductDraftPreview,
+  )
+  /// Conditional subset `preview_product_draft` transport failure.
+  ProductAssistSubsetPreviewFailed(@app.WorkspaceId, Int32, String)
   /// Server returned a reply for save, archive, restore, bin, or purge product mutation.
   ProductMutationReplied(@app.WorkspaceId, @app.ProductMutationReply)
   /// Calling a product mutation RPC failed at the transport layer.
@@ -2676,6 +2695,8 @@ pub(all) enum ServerCall {
   /// tagged with `(op_id, target)` for delayed-reply correlation.
   SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
+  PreviewProductAssistSubset(Int32, @app.PreviewProductDraftRequest)
+  ListFormAssistProviders(Int32, @app.ListAgentProvidersRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)
   RestoreProductResource(@app.RestoreProductResourceRequest)
@@ -2762,10 +2783,9 @@ pub(all) enum FocusTarget {
   BottomPanelTab(DiagnosticsTab)
   /// The header or the row at a place of the list of the `Problems` tab.
   ProblemsTreeItemAt(ProblemsTreePlace)
-  /// A focused connected work item button on Home / Today.
-  TodayWorkItem(String)
-  /// A Today perspective tab button.
-  TodayPersonaTab(HomePersona)
+  /// The selected row on Today and its narrow-screen detail target.
+  TodaySelection
+  TodayDetail
   /// A Home sub-view tab button (`Today` / `My reviews`).
   HomeSubTab(HomeView)
   /// A selectable review request card in `Home / My reviews`.
@@ -2802,8 +2822,8 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     AgentDrawerToggle => agent_drawer_toggle_id
     BottomPanelTab(tab) => tab.tab_id()
     ProblemsTreeItemAt(place) => place.id()
-    TodayWorkItem(work_id) => today_work_item_dom_id(work_id)
-    TodayPersonaTab(persona) => "mc-today-persona-\{persona.key()}"
+    TodaySelection => "mc-today-selection"
+    TodayDetail => "mc-today-detail"
     HomeSubTab(view) => "mc-home-tab-\{view.key()}"
     ReviewItem(request_id) => review_item_dom_id(request_id)
     ProductsModeTab(mode) => mode.tab_id()
@@ -3612,7 +3632,7 @@ fn Model::show(
       resolved_route.workspace() {
       self.products_authoring
     } else {
-      ProductsAuthoringState::initial()
+      self.products_authoring.reset_for_workspace_switch()
     },
   }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
@@ -3667,7 +3687,7 @@ fn Model::show_workspace(
     products_authoring: if self.active_workspace_id() == Some(workspace_id) {
       self.products_authoring
     } else {
-      ProductsAuthoringState::initial()
+      self.products_authoring.reset_for_workspace_switch()
     },
   }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
@@ -4107,8 +4127,8 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       )
     }
     SetHomePersona(home_persona) => {
-      // Preserve home_view, selected_review_id/revision, approval_view_open,
-      // focused_work_id, work_loads, reviews_loads, and actor permissions.
+      // Keep even an implicit first selection when the new perspective reorders the list.
+      let selection = self.today().selected_action.map(a => a.key())
       let moved = if self.strip is Home {
         { ..self, home_persona, settings: Closed, sidebar_hover: None, }
       } else {
@@ -4122,7 +4142,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         }
         { ..with_strip, history: self.history.push(with_strip.nav_target()), }
       }
-      (moved, [])
+      ({ ..moved, today_selection: selection, }, [])
     }
     SetHomeView(home_view) => {
       let moved = if self.strip is Home {
@@ -5602,7 +5622,9 @@ pub fn step(
   let (next, demand) = next.sync_workspace_reads(model, msg, place_changed)
   let effects = [..effects, ..demand]
   let (next, run_effects) = next.sync_runs(before=model, msg)
-  let effects = [..effects, ..run_effects]
+  let next = next.reconcile_today_selection(msg)
+  let (next, review_focus) = next.reconcile_home_review(msg)
+  let effects = [..effects, ..run_effects, ..review_focus]
   let (next, review_effects) = next.sync_review_files()
   let next = next.sync_preview_drafts(model).reconcile_open_resource_view()
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
@@ -5725,6 +5747,7 @@ fn step_alone(
         []
       }
       let (next, agent_effects) = next.reconcile_agents_on_connect()
+      let (next, assist_effects) = next.reconcile_form_assist_on_connect()
       let (next, profile_effects) = next.ensure_profiles()
       (
         next,
@@ -5737,13 +5760,23 @@ fn step_alone(
           ..src_effects,
           ..diag_effects,
           ..agent_effects,
+          ..assist_effects,
           ..profile_effects,
         ],
       )
     }
     ConnectionChanged(Restarted | Stopped as state) => model.end(state)
-    ConnectionChanged(Connecting | Reconnecting as connection) =>
-      ({ ..model.clear_in_flight_loads(), connection, }, [])
+    ConnectionChanged(Connecting | Reconnecting as connection) => {
+      let cleared = model.clear_in_flight_loads()
+      (
+        {
+          ..cleared,
+          connection,
+          products_authoring: cleared.products_authoring.on_transport_disconnected(),
+        },
+        [],
+      )
+    }
     ConnectionFailed(text) => ({ ..model, notice: Some(text), }, [])
     AppStopping => {
       let (model, effects) = model.end(Stopped)
@@ -5802,6 +5835,9 @@ fn step_alone(
       let next = {
         ..model,
         projects: Some(projects),
+        today_project: model.today_project.filter(id => {
+          projects.iter().any(p => p.id == id)
+        }),
         history,
         mockups,
         workspaces,
@@ -6693,6 +6729,7 @@ fn step_alone(
         route: resolved_route,
         strip,
       }
+      let same_ws = model.active_workspace_id() == resolved_route.workspace()
       let next = {
         ..model.visit(target),
         open_place: resolved_route,
@@ -6701,6 +6738,16 @@ fn step_alone(
         diagram_overlay: None,
         live_inspector: LiveInspectorClosed,
         agents: model.agents.clear_workspace_scoped_composer(),
+        products_selection: if same_ws {
+          model.products_selection
+        } else {
+          LandscapeGraph
+        },
+        products_authoring: if same_ws {
+          model.products_authoring
+        } else {
+          model.products_authoring.reset_for_workspace_switch()
+        },
       }
       let effects : Array[Effect] = []
       let mut final_model = next
@@ -7698,14 +7745,40 @@ fn step_alone(
           [],
         )
       }
-    WorkItemFocused(opt_id) => ({ ..model, focused_work_id: opt_id, }, [])
+    TodayProjectChosen(scope) => {
+      guard model.discovery is None && !model.home_scope_locked() else {
+        (model, [])
+      }
+      if scope is Some(id) && model.find(id) is None {
+        return (model, [])
+      }
+      let base = match (scope, model.selected_review) {
+        (Some(id), Some(target)) if id != target.project =>
+          model.clear_review_context()
+        _ => model
+      }
+      ({ ..base, today_project: scope, today_selection: None, }, [])
+    }
+    TodayRunsRequested =>
+      (
+        model,
+        [FocusElementId("mc-today-flight"), ShowElement("mc-today-flight")],
+      )
+    TodayActionChosen(key) => {
+      let fx : Array[Effect] = if model.window is Small {
+        [Focus(TodayDetail), ShowElement(FocusTarget::TodayDetail.id())]
+      } else {
+        []
+      }
+      ({ ..model, today_selection: Some(key), }, fx)
+    }
     TodayOpenWorkProduct(project_id, workspace_id, work_id, doc_path) => {
       let base = {
         ..model,
         open_place: WorkspaceRoute(project_id, workspace_id),
         strip: Products,
         products_mode: Catalog,
-        focused_work_id: Some(work_id),
+        today_selection: model.today().selected_action.map(a => a.key()),
         return_to_today_work: Some(work_id),
         settings: Closed,
         sidebar_hover: None,
@@ -7756,7 +7829,7 @@ fn step_alone(
         open_place: WorkspaceRoute(project_id, workspace_id),
         strip: Products,
         products_mode: Capabilities,
-        focused_work_id: Some(work_id),
+        today_selection: model.today().selected_action.map(a => a.key()),
         return_to_today_work: Some(work_id),
         settings: Closed,
         sidebar_hover: None,
@@ -7809,7 +7882,7 @@ fn step_alone(
         perspective: Knowledge,
         knowledge_view: KnowledgeBase,
         kb_surface: KbReader,
-        focused_work_id: Some(work_id),
+        today_selection: model.today().selected_action.map(a => a.key()),
         return_to_today_work: Some(work_id),
         settings: Closed,
         sidebar_hover: None,
@@ -7865,7 +7938,7 @@ fn step_alone(
         perspective: Review,
         review_surface: ReviewDecision,
         decision: next_dec,
-        focused_work_id: Some(work_id),
+        today_selection: model.today().selected_action.map(a => a.key()),
         return_to_today_work: Some(work_id),
         settings: Closed,
         sidebar_hover: None,
@@ -7929,25 +8002,20 @@ fn step_alone(
         _ => (model, [])
       }
     ReturnToFocusedTodayWork => {
-      let work_id = match model.return_to_today_work {
-        Some(id) => Some(id)
-        None => model.focused_work_id
-      }
       let next = {
         ..model,
         strip: Home,
-        focused_work_id: work_id,
+        home_view: Today,
         return_to_today_work: None,
         pending_today_nav: None,
         settings: Closed,
         sidebar_hover: None,
         live_inspector: LiveInspectorClosed,
       }
-      let fx : Array[Effect] = match work_id {
-        Some(id) => [Focus(TodayWorkItem(id))]
-        None => []
-      }
-      (next, fx)
+      (
+        next,
+        [Focus(TodaySelection), ShowElement(FocusTarget::TodaySelection.id())],
+      )
     }
     ProductsOpenLinkedDocument(bundle_label, doc_path) =>
       match model.active_workspace_ref() {
@@ -7980,10 +8048,6 @@ fn step_alone(
             }
           }
       }
-    TodayPersonaTabMoved(persona) => {
-      let (next, fx) = model.do_action(SetHomePersona(persona))
-      (next, [..fx, Focus(TodayPersonaTab(persona))])
-    }
     HomeSubTabMoved(view) => {
       let (next, fx) = model.do_action(SetHomeView(view))
       (next, [..fx, Focus(HomeSubTab(view))])
@@ -8159,9 +8223,23 @@ fn step_alone(
         Some(p) => p.op_id == op_id && p.target == target
         None => false
       }
+      // A response to an abandoned decision must not replace a newer report.
+      guard is_active_op else {
+        // A decision can finish after the user selects a different request.
+        // Fetch again, superseding any read started before that decision.
+        if (reply is Accepted(..) || reply is Duplicate(..)) &&
+          model.find(target.project) is Some(_) {
+          return model.ask_home_reviews(
+            [target.project],
+            force=true,
+            supersede=true,
+          )
+        }
+        return (model, [])
+      }
       let is_selected = model.selected_review == Some(target)
       match reply {
-        Accepted(record~, report~) => {
+        Accepted(record~, report~) | Duplicate(record~, report~) => {
           // Advance the project's reviews read epoch so an older in-flight
           // `list_workspace_reviews` call cannot overwrite this newer report.
           let next_epoch = model.reviews_epoch(target.project) + 1
@@ -8171,49 +8249,20 @@ fn step_alone(
           (
             {
               ..updated,
-              pending_review_submit: if is_active_op {
-                None
-              } else {
-                updated.pending_review_submit
-              },
-              review_draft_note: if is_active_op && is_selected {
+              pending_review_submit: None,
+              review_draft_note: if is_selected {
                 ""
               } else {
                 updated.review_draft_note
               },
-              review_submit_state: if is_active_op && is_selected {
+              review_submit_state: if is_selected {
+                let label = record.response_kind.label()
                 Submitted(
-                  record.response_kind.label(),
-                  record.artifact_revision,
-                )
-              } else {
-                updated.review_submit_state
-              },
-            },
-            [],
-          )
-        }
-        Duplicate(record~, report~) => {
-          let next_epoch = model.reviews_epoch(target.project) + 1
-          let updated = model
-            .with_reviews_epoch(target.project, next_epoch)
-            .with_reviews_load(target.project, ReviewsReady(next_epoch, report))
-          (
-            {
-              ..updated,
-              pending_review_submit: if is_active_op {
-                None
-              } else {
-                updated.pending_review_submit
-              },
-              review_draft_note: if is_active_op && is_selected {
-                ""
-              } else {
-                updated.review_draft_note
-              },
-              review_submit_state: if is_active_op && is_selected {
-                Submitted(
-                  record.response_kind.label() + " (already recorded)",
+                  if reply is Duplicate(..) {
+                    label + " (already recorded)"
+                  } else {
+                    label
+                  },
                   record.artifact_revision,
                 )
               } else {
@@ -8233,17 +8282,13 @@ fn step_alone(
           (
             {
               ..updated,
-              pending_review_submit: if is_active_op {
-                None
-              } else {
-                updated.pending_review_submit
-              },
-              selected_review_revision: if is_active_op && is_selected {
+              pending_review_submit: None,
+              selected_review_revision: if is_selected {
                 Some(expected)
               } else {
                 updated.selected_review_revision
               },
-              review_submit_state: if is_active_op && is_selected {
+              review_submit_state: if is_selected {
                 StaleRevisionNotice(expected~, received~)
               } else {
                 updated.review_submit_state
@@ -8256,12 +8301,8 @@ fn step_alone(
           (
             {
               ..model,
-              pending_review_submit: if is_active_op {
-                None
-              } else {
-                model.pending_review_submit
-              },
-              review_submit_state: if is_active_op && is_selected {
+              pending_review_submit: None,
+              review_submit_state: if is_selected {
                 SubmitError(reason)
               } else {
                 model.review_submit_state
@@ -8273,12 +8314,8 @@ fn step_alone(
           (
             {
               ..model,
-              pending_review_submit: if is_active_op {
-                None
-              } else {
-                model.pending_review_submit
-              },
-              review_submit_state: if is_active_op && is_selected {
+              pending_review_submit: None,
+              review_submit_state: if is_selected {
                 SubmitError(reason)
               } else {
                 model.review_submit_state
@@ -8290,7 +8327,7 @@ fn step_alone(
           (
             {
               ..model,
-              review_submit_state: if is_active_op && is_selected {
+              review_submit_state: if is_selected {
                 SubmitError(reason)
               } else {
                 model.review_submit_state
@@ -8410,6 +8447,15 @@ fn step_alone(
       step_product_preview_replied(model, ws_id, seq, preview)
     ProductPreviewFailed(ws_id, seq, reason) =>
       step_product_preview_failed(model, ws_id, seq, reason)
+    FormAssistAction(action) => step_form_assist_msg(model, action)
+    FormAssistProvidersLoaded(gen, providers) =>
+      (model.handle_form_assist_providers_loaded(gen, providers), [])
+    FormAssistProvidersFailed(gen, reason) =>
+      (model.handle_form_assist_providers_failed(gen, reason), [])
+    ProductAssistSubsetPreviewReplied(ws_id, seq, preview) =>
+      model.handle_form_assist_subset_preview_replied(ws_id, seq, preview)
+    ProductAssistSubsetPreviewFailed(ws_id, seq, reason) =>
+      model.handle_form_assist_subset_preview_failed(ws_id, seq, reason)
     ProductMutationReplied(ws_id, reply) =>
       step_product_mutation_replied(model, ws_id, reply)
     ProductMutationFailed(ws_id, reason) =>
@@ -9589,20 +9635,25 @@ fn step_alone(
           ]
         _ => []
       }
-      ({ ..model, agents: next_agents, }, effects)
+      let (after_assist, assist_effects) = { ..model, agents: next_agents, }.handle_form_assist_session_read(
+        sid, detail,
+      )
+      (after_assist, [..effects, ..assist_effects])
     }
-    AgentSessionReadFailed(sid, gen, reason) =>
-      match model.agents.record_of(sid) {
+    AgentSessionReadFailed(sid, gen, reason) => {
+      let next_model = match model.agents.record_of(sid) {
         Some(rec) if rec.sync is Syncing(read_generation=expected, ..) &&
           expected == gen => {
           let updated = {
             ..rec,
             sync: LoadFailed(read_generation=gen, reason~),
           }
-          ({ ..model, agents: model.agents.with_record(sid, updated), }, [])
+          { ..model, agents: model.agents.with_record(sid, updated), }
         }
-        _ => (model, [])
+        _ => model
       }
+      next_model.handle_form_assist_session_read_failed(sid, reason)
+    }
     AgentSessionEventReceived(ev) => {
       let (next_agents, catchup) = model.agents.receive_live_event(ev)
       let effects : Array[Effect] = match catchup {
@@ -9617,7 +9668,10 @@ fn step_alone(
           ]
         _ => []
       }
-      ({ ..model, agents: next_agents, }, effects)
+      let (after_assist, assist_effects) = { ..model, agents: next_agents, }.handle_form_assist_session_event(
+        ev,
+      )
+      (after_assist, [..effects, ..assist_effects])
     }
     AgentComposerProviderSelected(provider_id) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
@@ -9944,6 +9998,10 @@ fn step_alone(
     }
     AgentStartSubmitted => model.submit_agent_start()
     AgentStartSucceeded(req_id, reply) => {
+      if model.try_handle_form_assist_start_succeeded(req_id, reply)
+        is Some(handled) {
+        return handled
+      }
       let a = model.agents
       guard a.submit.operation() is Some(StartOp(request~)) &&
         request.client_request_id == Some(req_id) else {
@@ -9989,7 +10047,11 @@ fn step_alone(
         ],
       )
     }
-    AgentStartFailed(req_id, failure) =>
+    AgentStartFailed(req_id, failure) => {
+      if model.try_handle_form_assist_start_failed(req_id, failure)
+        is Some(handled) {
+        return handled
+      }
       match model.agents.submit {
         Submitting(op~) if op.client_request_id() == req_id =>
           match failure {
@@ -10029,6 +10091,7 @@ fn step_alone(
           }
         _ => (model, [])
       }
+    }
     AgentFollowUpPromptTyped(prompt) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
       let a = model.agents
@@ -10145,18 +10208,32 @@ fn step_alone(
     }
     AgentCancelSucceeded(_) =>
       ({ ..model, agents: { ..model.agents, cancel_in_flight: false, }, }, [])
-    AgentCancelFailed(reason) =>
-      (
-        {
-          ..model,
-          agents: {
-            ..model.agents,
-            cancel_in_flight: false,
-            notice: Some(reason),
-          },
-        },
-        [],
+    AgentCancelFailed(reason) => {
+      let (after_assist, assist_effects, handled) = model.handle_form_assist_cancel_failed(
+        reason,
       )
+      if handled {
+        (
+          {
+            ..after_assist,
+            agents: { ..after_assist.agents, cancel_in_flight: false, },
+          },
+          assist_effects,
+        )
+      } else {
+        (
+          {
+            ..model,
+            agents: {
+              ..model.agents,
+              cancel_in_flight: false,
+              notice: Some(reason),
+            },
+          },
+          [],
+        )
+      }
+    }
     AgentProposalApplyRequested(
       session_id~,
       turn_id~,

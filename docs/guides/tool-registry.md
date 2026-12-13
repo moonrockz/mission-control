@@ -1,3 +1,8 @@
+---
+title: Tool Registry and CLI Tool Mode
+summary: Discover, describe, and call Mission Control tools from the CLI, opt-in stdio MCP adapter, hosted agent modes, and Products Studio form assistance.
+order: 11
+---
 # Tool Registry and CLI Tool Mode
 
 Mission Control exposes its server operations through a canonical **Tool registry** (`pkgs/contracts/app/tool_registry.mbt`). Every server contract command has a registered `ToolSpec` with a three-axis classification (`effect`, `scope`, and fail-closed `exposure`), a typed `ParamSchema`, and a request adapter.
@@ -139,3 +144,109 @@ mcp_mode = "auto"
 - **`auto` (default):** On native builds with a registered workspace and an MCP-capable Claude CLI (`--mcp-config` + `--allowedTools`), the server mints a turn-scoped capability token (`max_calls = 32`), writes an ephemeral `0600` MCP config pointing to the running native binary, and verifies `mission-control` reaches `status == "connected"` in Claude's `system` init frame. If an enterprise managed allowlist blocks custom MCP servers (`mcp_servers: []`), the server aborts the probe cleanly (never recording a user cancellation), caches the blocked state, records a diagnostic, and completes the turn through **Hosted Non-MCP Mode**.
 - **`off`:** Skips MCP completely and runs **Hosted Non-MCP Mode** directly — delivering the compact tool catalog in the user prompt over stdin and running up to 4 batched JSON rounds (up to 8 calls per round, 32 KiB total result cap per round, `Final`-only on round 4) via `--resume`.
 - **`required`:** Fails closed with a clear refusal if `mission-control` MCP cannot reach `connected` status or if the session targets an unregistered folder.
+
+## Product Form Assistance Contract (`ProductForm`)
+
+`AgentActionTargetDto::ProductForm` (`ProductFormTarget`, `version: 1`) carries a versioned snapshot of an open Products Studio create or edit form for `Product`, `Suite`, and `Component` resources alongside `ProductFormAssistOutcome` (`version: 1`) on the completed turn's `structured_output`. Every union uses constructor-wrapper JSON encoding with no `type`, `kind`, or `state` discriminator keys.
+
+### Supported Fields and Server-Enforced Eligibility (`FORM-2`)
+
+The server computes field eligibility once from the effective form snapshot (overlaying sparse `UpdateProductPatch` changes onto the stored resource baseline for edits, or validating `CreateProductDraft` placement for creates). Clients may list explicitly requested replacements in `requested_fields`, but never supply an allow mask.
+
+| Field group | Supported kinds / condition | Default eligibility |
+| --- | --- | --- |
+| `Title`, `Description`, `Owner`, `Version`, `VersioningStrategy`, `Lifecycle`, `Repositories` | `Product`, `Suite`, `Component` | Blank & not deliberately cleared -> eligible; populated (including defaults) or deliberately cleared -> locked unless in `requested_fields` |
+| `Tags` | `Product`, `Suite` only (`Component` unsupported) | Empty list & not cleared -> eligible; non-empty or cleared -> locked unless in `requested_fields` |
+| `ComponentKind` | `Component` only | Blank & not cleared -> eligible; populated or cleared -> locked unless in `requested_fields` |
+| `CharterPreamble`, `CharterWhy`, `CharterWho`, `CharterNot` | Only when `charter` is `InlineCharter` (`NoCharter` and `LinkedCharter` unsupported) | Blank & not cleared -> eligible; populated or cleared -> locked unless in `requested_fields` |
+| `CustomAttribute(key)` | Existing, case-insensitively unique, valid scalar `x-*` row (`is_scalar: true`) | Blank & not cleared -> eligible; populated or cleared -> locked unless in `requested_fields`; key stays fixed |
+| Placement (`bundle_dir`, `document_path`, `bootstrap_bundle`), `kind`, fingerprint, linked charter, relationships, requirements, connections, dependencies, complex/duplicate attributes | Never directly suggestible | Always locked, even if requested. On create forms only, selecting a suggested `Title` derives destination changes through the shared `resolve_product_create_placement` rule while preserving independent `bundle_dir_touched`, `bootstrap_bundle_touched`, and `doc_path_touched` choices. |
+
+Any model answer exceeding `32 KiB` (`32,768` bytes), or containing a duplicate, unknown, wrong-kind, mistyped, empty, locked, or unsupported field, an invalid derived placement, a duplicate `source_id`, or a fabricated `source_id`, rejects the entire answer.
+
+### Example `ProductForm` Target (Sparse Edit)
+
+```json
+{
+  "ProductForm": {
+    "version": 1,
+    "workspace": { "project": "urn:mc:proj:alpha", "workspace": "urn:mc:ws:main" },
+    "form_id": "studio-edit-42",
+    "revision": "12",
+    "mode": {
+      "UpdateForm": {
+        "kind": "Product",
+        "patch": {
+          "bundle_label": "kb",
+          "document_path": "/products/billing.md",
+          "expected_fingerprint": "fnv1a64:0123456789abcdef:512",
+          "description": "Clear",
+          "lifecycle": { "Set": "Deprecated" },
+          "tags": { "Set": ["core", "finance"] }
+        }
+      }
+    },
+    "visible": {
+      "title": "Billing Core",
+      "owner": "payments-team",
+      "lifecycle": "Deprecated",
+      "tags": ["core", "finance"],
+      "repositories": [],
+      "charter": {
+        "LinkedCharter": { "path": "charters/billing.md", "create_if_missing": false }
+      },
+      "attributes": [],
+      "cleared_fields": ["Description"]
+    },
+    "requested_fields": ["Owner"]
+  }
+}
+```
+
+### Compatibility
+
+- Existing `StartAgentSessionRequest` payloads and durable session records without `ProductForm` fields retain their prior meaning without migration.
+- Unknown `ProductFormTarget` or `ProductFormAssistOutcome` versions (`version != 1`) fail strict decoding and grant no actionable result.
+- Clients ignore unrecognized optional outcome JSON on older builds, and `assist-form` is advertised in `list_agent_actions` only when the server supports verified read-only form turns.
+
+### Evidence Selection, Limits, and Fallback (`CTX-1`)
+
+When preparing an `assist-form` turn, the server assembles a deterministic, bounded context packet from permitted workspace sources and delivers it strictly over standard input:
+
+| Guardrail | Limit / Rule |
+| --- | --- |
+| Required packet header (eligible fields, RDF-1 descriptions, locked names, form values, user prompt) | `64 KiB` (`65,536` UTF-8 bytes); overflow fails closed with `ContextBudgetExceeded` |
+| Source categories | `product-link`, `product-catalog`, `dictionary`, `knowledge`, `openspec`, `mount`, `repository` (curated root context files only — never a general repository walk) |
+| Collection caps | Up to `128` eligible candidates, `16 KiB` (`16,384` bytes) UTF-8-safe excerpt per file, `512 KiB` (`524,288` bytes) aggregate excerpt reads, cancellation checked between reads |
+| Physical containment & exclusions | Verified via `real_path` before reading; excludes `.git`, local credentials (`.env`, `mission-control.local.toml`, `server.json`, private keys), session storage, and symlink escapes without exposing forbidden paths |
+| Ranking & rotation | Direct links first, then keyword match with title/tags/keys, then code-point order; round-robin rotation across categories, opaque citation IDs (`src-1`, `src-2`, ...), JSON-encoded untrusted text, skipped/truncated items recorded in `omissions` |
+| MCP-off & fallback parity | `[agents] mcp_mode = "off"` (or enterprise-blocked `auto` fallback) runs the same frozen packet and strict answer contract through Hosted Non-MCP Mode with zero writes to the checkout, `.git`, or mounts |
+
+#### Example Outcome Attribution Excerpt (Truncated Mount, `mcp_mode = "off"`)
+
+The `sources` and `omissions` arrays below are an excerpt from the `ProductFormAssistOutcome` payload (`{"ProductFormAssistOutcome": { ... }}`):
+
+```json
+{
+  "sources": [
+    {
+      "id": "src-1",
+      "label": "Mount org-standards: handbook.md",
+      "category": "mount",
+      "excerpt_truncated": true
+    }
+  ],
+  "omissions": [
+    {
+      "category": "mount",
+      "omitted_count": 1,
+      "reason": "truncated to context budget"
+    }
+  ]
+}
+```
+
+## Next steps
+
+- Review the inline Studio workflow and session-history rules in [Assist form (read-only AI suggestions)](products.md#assist-form-read-only-ai-suggestions).
+- Run `mission-control tool list` to inspect every read-only tool registered for your workspace.

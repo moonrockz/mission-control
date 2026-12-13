@@ -228,7 +228,7 @@ impl @shrink.Shrink for RgbPair with fn shrink(self) {
 }
 
 ///|
-test "law: Rgb contrast is symmetric, >= 1.0, and all six scheme/appearance tokens meet WCAG AA 4.5:1" {
+test "law: Rgb contrast is symmetric, >= 1.0, and all eight scheme/appearance tokens meet WCAG AA 4.5:1" {
   @expect.for_all(
     (pair : RgbPair) => {
       let c1 = try! @theme.Rgb(

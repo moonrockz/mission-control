@@ -52,6 +52,11 @@ fn target_summary_text(
       Some("Data Dictionary (\{g})")
     Some(DictionaryTarget(graph_id=None, ..)) => Some("Data Dictionary")
     Some(RulePackTarget(pack_path~, ..)) => Some("Rule pack: \{pack_path}")
+    Some(ProductForm(form)) =>
+      match label {
+        Some(_) => label
+        None => Some("Product form: \{form.form_id}")
+      }
     Some(WorkspaceTarget(_)) => label
     None => label
   }

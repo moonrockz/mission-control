@@ -222,6 +222,7 @@ async fn tool_describe(
   let wire_req : @app.ToolDescribeRequest = {
     tool: req.tool,
     format: req.schema,
+    workspace: None,
   }
   let reply = host.launcher.post_tool_json(
     server,

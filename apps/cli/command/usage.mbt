@@ -617,7 +617,7 @@ fn options_of(
           ),
           ("--model NAME", "Override the provider model for this session"),
           (
-            "--action ACTION", "Authoring action (general, author-document, author-data-dictionary, author-rego-rule, resolve-findings)",
+            "--action ACTION", "Authoring action (general, author-document, author-data-dictionary, author-rego-rule, resolve-findings, assist-form)",
           ),
           (
             "--target TARGET", "Target path, prefixed target (doc:, dict:, rule:, part:, resource:), or JSON target",

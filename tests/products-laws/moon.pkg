@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/core" @server_core,
   "moonrockz/okf",
   "moonrockz/okf/packs",
   "moonrockz/okf/product",

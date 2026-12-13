@@ -199,7 +199,7 @@ const test = base.extend({
 const connected = page => expect(page.getByRole("status").getByText("Connected", { exact: true })).toBeVisible();
 const title = (page, name) => expect(page.getByRole("main").getByRole("heading", { name, exact: true })).toBeVisible();
 const row = (page, name) => page.getByRole("complementary", { name: "Primary sidebar" }).getByRole("button", { name });
-const palette = page => page.getByRole("combobox");
+const palette = page => page.getByRole("dialog").getByRole("combobox");
 const selected = page => page.locator("[role=option][aria-selected=true]");
 const remove = page => page.getByRole("main").getByRole("button", { name: "Remove project from list" });
 // The control of a project card in the primary sidebar that removes the project.
@@ -772,12 +772,20 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await stripItem(page, "Intent").click();
   const hide = page.getByRole("button", { name: "Hide primary sidebar" });
   const show = page.getByRole("button", { name: "Show primary sidebar" });
+  const homeToggle = (await hide.getAttribute("aria-keyshortcuts")).replace(/B$/, "b");
   await hide.click();
   await expect(show).toBeFocused();
   await expect(row(page, /^alpha/)).toHaveCount(0);
   await page.reload();
   await connected(page);
   // A new page opens on Home.
+  await expect(page.getByRole("button", { name: /^(Hide|Show) primary sidebar/ })).toHaveCount(0);
+  await page.keyboard.press(homeToggle);
+  await page.getByRole("button", { name: /^Find/ }).click();
+  await expect(palette(page)).toBeFocused();
+  await palette(page).fill("primary");
+  await expect(page.getByRole("option", { name: /primary sidebar/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await stripItem(page, "Intent").click();
   await expect(show).toBeVisible();
   await expect(hide).toHaveCount(0);
@@ -828,21 +836,21 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
 
   // Home is the first page, on Today (spec app/home "Home opens on Today").
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
-  await title(page, "Home / Today");
+  await title(page, "What should I work on, and what can I reuse?");
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
-  await expect(sidebar.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
-  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
-  await expect(myReviews).toBeVisible();
-  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
-  await expect(myReviews).not.toContainText("No view yet");
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /^My reviews/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Customize appearance and branding/ })).toBeVisible();
+  await expect(page.getByRole("separator", { name: "Resize primary sidebar" })).toHaveCount(0);
   const flight = page.getByRole("region", { name: "Work in flight" });
   await expect(flight.getByRole("rowheader", { name: /feat\/demo/ })).toBeVisible();
-  for (const name of ["Work in flight", "Action items", "Recent"]) {
-    const panel = page.getByRole("region", { name, exact: true });
-    await expect(panel).toHaveCSS("border-top-style", "solid");
-    await expect(panel).toHaveCSS("border-inline-start-width", "1px");
-  }
-  await expect(page.getByRole("group", { name: "Runs in flight" })).toContainText("1");
+  await expect(page.getByRole("combobox", { name: "Home scope" })).toHaveValue("");
+  await expect(page.getByRole("region", { name: "Action items" })).toContainText("Nothing needs you now.");
+  await expect(page.getByRole("region", { name: "Focused work" })).toHaveCount(0);
+  await page.getByRole("button", { name: "1 run in flight" }).press("Enter");
+  await expect(flight).toBeFocused();
+  await expect(flight).toBeInViewport();
   // The `gh` of the test has no login, so the pull requests are unknown.
   await expect(page.getByRole("group", { name: "Open pull requests" })).toContainText("—");
   await expect(page.getByText(/As of \d\d:\d\d/)).toBeVisible();
@@ -857,7 +865,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   }
   await expect(strip.getByRole("button", { name: "Open Settings" })).toBeVisible();
   await expect(strip.getByRole("button", { name: /^Account: / })).toBeVisible();
-  for (const name of ["Action items", "Runs in flight", "Off plan", "Open pull requests"]) {
+  for (const name of ["Action items", "Off plan", "Open pull requests"]) {
     await expect(page.getByRole("group", { name })).toBeVisible();
   }
   for (const name of ["Work in flight", "Action items", "Recent"]) {
@@ -868,21 +876,23 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await page.keyboard.press("7");
   await expect(page.getByRole("main").getByText("This view is not ready.")).toBeVisible();
   await page.keyboard.press("1");
-  await title(page, "Home / Today");
+  await title(page, "What should I work on, and what can I reuse?");
 
   // Base-only activity requires explicit discovery.
   await expect(page.getByText("Tracked activity", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show demo-change in Delivery" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show in Delivery · demo-change" })).toHaveCount(0);
   await page.getByRole("button", { name: /Discover repository activity/ }).click();
   const actions = page.getByRole("region", { name: "Action items" });
-  await expect(actions).toContainText("Each task is done, and the change is not archived.");
-  await actions.getByRole("button", { name: "Show demo-change in Delivery" }).click();
+  await expect(actions.getByRole("button", { name: /demo-change/ })).toHaveAttribute("aria-pressed", "true");
+  const detail = page.getByRole("region", { name: "Focused work" });
+  await expect(detail).toContainText("Each task is done, and the change is not archived.");
+  await detail.getByRole("button", { name: "Show in Delivery · demo-change" }).click();
   await expect(stripItem(page, "Delivery")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "Run demo-change" })).toContainText("No workspace has this branch.");
   await expect(page.getByRole("tab", { name: "Switch to Build" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Switch to Review" })).toBeVisible();
   await stripItem(page, "Home").click();
-  await title(page, "Home / Today");
+  await title(page, "What should I work on, and what can I reuse?");
 
   // Delivery lists the runs of the open project. The run of a peer workspace opens it.
   await page.evaluate(hash => (location.hash = hash), `#/projects/${machine.projectId("home-demo")}`);
@@ -898,6 +908,70 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   // Home has an address of its own.
   await stripItem(page, "Home").click();
   await expect(page).toHaveURL(/#\/home$/);
+});
+
+test("Home keeps its toolbar, labels and Account picker usable across themes", async ({ page, machine }) => {
+  await open(page, machine.link("alpha"), "#/home");
+  const root = page.locator(".mc-shell-root");
+  const account = page.locator("#mc-account-item");
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const scope = page.getByRole("combobox", { name: "Home scope" });
+  for (const name of ["Moonrockz", "Minimal", "Warm Editorial", "Cobalt"]) {
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
+    const settings = page.getByRole("region", { name: "Settings" });
+    const schemes = settings.locator(".mc-seg").filter({ hasText: "Warm Editorial" });
+    await schemes.getByRole("button", { name, exact: true }).click();
+    await settings.getByRole("button", { name: "Light", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(root).toHaveAttribute("data-scheme", name.toLowerCase().replace(" ", "-"));
+    await expect(root).toHaveAttribute("data-appearance", "light");
+    await expect(rail.getByText("Knowledge", { exact: true })).toBeVisible();
+    expect(await rail.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(scope).toBeInViewport();
+    await page.getByRole("button", { name: /Cycle appearance/ }).click();
+    await expect(root).toHaveAttribute("data-appearance", "dark");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(scope).toBeInViewport();
+    await expect(page.getByRole("button", { name: /^Find/ })).toBeInViewport();
+    await account.press("Enter");
+    await expect(page.getByRole("combobox", { name: "Home perspective" })).toBeInViewport({ ratio: 0.98 });
+    await page.keyboard.press("Escape");
+    await expect(account).toBeFocused();
+  }
+});
+
+test("Today scopes repository activity and keeps the picker in sync with the palette", async ({ page, machine }) => {
+  for (const name of ["billing", "orders"]) {
+    machine.run("project", "add", machine.gitRepo(name));
+  }
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  const scope = page.getByRole("combobox", { name: "Home scope" });
+  const discover = page.getByRole("button", { name: /Discover repository activity/ });
+  await expect(discover).toHaveCount(2);
+  await scope.selectOption({ label: "billing" });
+  await expect(discover).toHaveText(["Discover repository activity · billing"]);
+  await discover.click();
+  await page.getByRole("button", { name: "Back to tracked activity" }).click();
+  await expect(scope).toHaveValue(machine.projectId("billing"));
+  await discover.click();
+  await page.getByRole("tab", { name: /^My reviews/ }).click();
+  await expect(scope).toHaveValue(machine.projectId("billing"));
+  await scope.selectOption({ label: "Entire suite" });
+  await page.getByRole("tab", { name: "Today" }).click();
+  await expect(discover).toHaveCount(2);
+  await scope.selectOption({ label: "billing" });
+  await expect(scope).toHaveValue(machine.projectId("billing"));
+  await openPalette(page);
+  await palette(page).fill("Today perspective: Product owner");
+  await palette(page).press("Enter");
+  await title(page, "Are we building the right things?");
+  await page.locator("#mc-account-item").click();
+  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  await expect(picker).toHaveValue("product-owner");
+  await picker.press("Escape");
+  await scope.selectOption({ label: "Entire suite" });
+  await expect(discover).toHaveCount(2);
 });
 
 test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {
@@ -4300,6 +4374,245 @@ test("a Knowledge-only checkout shows external edits on return without loading I
   await expect(page.getByRole("button", { name: /Revised billing guide/ }).first()).toBeVisible();
 });
 
+async function switchToArchitect(page) {
+  const account = page.locator("#mc-account-item");
+  await expect(account).toHaveAttribute("aria-label", /^Account: /);
+  const profile = await account.getAttribute("aria-label");
+  await account.press("Enter");
+  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  await expect(picker).toBeVisible();
+  await expect(picker.locator("option")).toHaveText(["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]);
+  await page.keyboard.press("Tab");
+  await expect(picker).toBeFocused();
+  await page.keyboard.press("a");
+  await expect(picker).toHaveValue("architect");
+  await picker.press("Escape");
+  await expect(page.locator("#mc-account-menu")).toBeHidden();
+  await expect(account).toHaveAttribute("aria-label", profile);
+}
+
+test("Products Studio Assist form reviews create and edit suggestions inline without writing before Save", async ({ page, machine }) => {
+  test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
+  const repo = machine.gitRepo("studio-assist-demo");
+  fs.writeFileSync(
+    path.join(repo, "README.md"),
+    "# Checkout & Billing\n\nDeterministic checkout and invoicing services owned by commerce-team.\n",
+  );
+  fs.mkdirSync(path.join(repo, "kb", "billing"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "kb", "billing", "index.md"),
+    '---\nokf_version: "0.3"\ntitle: Billing\n---\n# Billing\n',
+  );
+  const billingPath = path.join(repo, "kb", "billing", "product.md");
+  const initialBilling = [
+    "---",
+    "type: Product",
+    "title: Billing",
+    'description: "Invoicing service."',
+    "x-tier: silver",
+    "x-meta:",
+    "  nested: true",
+    "---",
+    "",
+    "## Charter",
+    "",
+    "Billing charter.",
+    "",
+  ].join("\n");
+  fs.writeFileSync(billingPath, initialBilling);
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "init studio assist repo");
+
+  const binDir = path.join(machine.root, "assist-bin");
+  const fakeHome = path.join(machine.root, "assist-home");
+  const fakeXdg = path.join(machine.root, "assist-xdg");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(fakeHome, { recursive: true });
+  fs.mkdirSync(fakeXdg, { recursive: true });
+  const userToml = '[agents]\nmcp_mode = "off"\nmax_mutation_policy = "read-only"\n';
+  for (const cfgDir of [
+    path.join(fakeXdg, "mission-control"),
+    path.join(fakeHome, ".config", "mission-control"),
+    path.join(fakeHome, "Library", "Application Support", "mission-control"),
+  ]) {
+    fs.mkdirSync(cfgDir, { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, "mission-control.toml"), userToml);
+  }
+  const createEnvelope = JSON.stringify({
+    kind: "final",
+    calls: [],
+    final_answer: null,
+    final_structured_json: JSON.stringify({
+      suggestions: [
+        {
+          field: "Description",
+          value: { TextValue: "Deterministic checkout service." },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+        {
+          field: "Owner",
+          value: { TextValue: "commerce-team" },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+        {
+          field: "CharterPreamble",
+          value: { TextValue: "Handles deterministic checkout flows." },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+      ],
+    }),
+  });
+  const editEnvelope = JSON.stringify({
+    kind: "final",
+    calls: [],
+    final_answer: null,
+    final_structured_json: JSON.stringify({
+      suggestions: [
+        {
+          field: "Owner",
+          value: { TextValue: "commerce-team" },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+        {
+          field: { CustomAttribute: { key: "x-tier" } },
+          value: { TextValue: "gold" },
+          rationale: "Requested scalar replacement.",
+          source_ids: ["src-1"],
+        },
+      ],
+    }),
+  });
+  const createResultLine = JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: "ext-assist-1",
+    result: "Suggestions ready.",
+    structured_output: JSON.parse(createEnvelope),
+    usage: { input_tokens: 20, output_tokens: 10 },
+  });
+  const editResultLine = JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: "ext-assist-2",
+    result: "Edit suggestions ready.",
+    structured_output: JSON.parse(editEnvelope),
+    usage: { input_tokens: 20, output_tokens: 10 },
+  });
+  const fakeClaude = path.join(binDir, "claude");
+  const claudeScript = [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "claude 2.1.345-browser"; exit 0; fi',
+    'if [ "$1" = "--help" ]; then',
+    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"',
+    "  exit 0",
+    "fi",
+    'STDIN_DATA="$(cat)"',
+    'echo \'{"type":"system","subtype":"init","session_id":"ext-assist-1","cwd":"\'$(pwd)\'"}\'',
+    'if printf "%s" "$STDIN_DATA" | grep -q "Mode: create"; then',
+    "cat <<'MC_CREATE_EOF'",
+    createResultLine,
+    "MC_CREATE_EOF",
+    "else",
+    "cat <<'MC_EDIT_EOF'",
+    editResultLine,
+    "MC_EDIT_EOF",
+    "fi",
+    "",
+  ].join("\n");
+  fs.writeFileSync(fakeClaude, claudeScript, { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(binDir, "codex"),
+    [
+      "#!/bin/sh",
+      'if [ "$1" = "--version" ]; then echo "codex-cli 0.177.4"; exit 0; fi',
+      'if [ "$1" = "exec" ] && [ "$2" = "--help" ]; then echo "--json -s -C --ignore-rules resume"; exit 0; fi',
+      "exit 1",
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
+  machine.setEnv("HOME", fakeHome);
+  machine.setEnv("XDG_CONFIG_HOME", fakeXdg);
+
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("studio-assist-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await stripItem(page, "Products").click();
+
+  // 1. Create flow: open New Product, fill Title, run Assist form, dismiss Owner, apply subset.
+  await page.locator("#mc-products-new-btn").click();
+  await page.getByRole("menuitem", { name: "New Product", exact: true }).click();
+  await page.locator("#mc-studio-title").fill("Checkout");
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator("#mc-studio-assist-panel")).toBeVisible();
+  await expect(page.locator("#mc-studio-assist-panel")).toContainText("Zero workspace files are modified");
+  await expect(page.locator("#mc-assist-submit")).toBeEnabled();
+  await page.locator("#mc-assist-submit").click();
+
+  // Inline cards appear for Description, Owner, and CharterPreamble.
+  await expect(page.locator('[data-assist-suggestion-field="description"]')).toBeVisible();
+  await expect(page.locator('[data-assist-suggestion-field="owner"]')).toBeVisible();
+  await page.locator("#mc-assist-dismiss-owner").click();
+  await expect(page.locator('[data-assist-suggestion-field="owner"]')).toBeHidden();
+  await page.locator("#mc-assist-apply-selected").click();
+
+  // Draft updated in memory only (Owner stays blank; disk untouched until Create Product!).
+  await expect(page.locator("#mc-studio-description")).toHaveValue("Deterministic checkout service.");
+  await expect(page.locator("#mc-studio-owner")).toHaveValue("");
+  await expect(page.locator("#mc-studio-charter-preamble")).toHaveValue("Handles deterministic checkout flows.");
+  const checkoutPath = path.join(repo, "kb", "checkout", "product.md");
+  expect(fs.existsSync(checkoutPath)).toBe(false);
+  expect(fs.existsSync(path.join(repo, "kb", "products", "checkout", "product.md"))).toBe(false);
+
+  // OKF Markdown preview tab works independently before Save.
+  await page.locator("#mc-studio-tab-markdown").click();
+  await expect(page.locator("main")).toContainText("kb/checkout:/product.md");
+  await expect(page.locator("main")).toContainText("Deterministic checkout service.");
+  await expect(page.locator("main")).toContainText("Handles deterministic checkout flows.");
+  await page.locator("#mc-studio-tab-form").click();
+
+  // Explicit Save persists the new product.
+  await page.locator("#mc-studio-save").click();
+  await expect(page.locator("#mc-studio-save")).toBeHidden();
+  expect(fs.existsSync(checkoutPath)).toBe(true);
+
+  // 2. Edit flow: open Billing, request explicit replacement for x-tier (complex x-meta stays hidden).
+  await page.getByRole("button", { name: /Billing/ }).first().click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator('[data-assist-replace-field="attr-x-tier"]')).toBeVisible();
+  await expect(page.locator('[data-assist-replace-field="attr-x-meta"]')).toHaveCount(0);
+  await page.locator('[data-assist-replace-field="attr-x-tier"] input[type="checkbox"]').check();
+  await page.locator("#mc-assist-submit").click();
+  await expect(page.locator('[data-assist-suggestion-field="owner"]')).toBeVisible();
+  await expect(page.locator('[data-assist-suggestion-field="attr-x-tier"]')).toBeVisible();
+  await page.locator("#mc-assist-apply-selected").click();
+  await expect(page.locator("#mc-studio-owner")).toHaveValue("commerce-team");
+  // Disk STILL untouched until explicit Save!
+  expect(fs.readFileSync(billingPath, "utf8")).toBe(initialBilling);
+  await page.locator("#mc-studio-save").click();
+  await expect(page.locator("#mc-studio-save")).toBeHidden();
+  const savedBilling = fs.readFileSync(billingPath, "utf8");
+  expect(savedBilling).toContain("owner: commerce-team");
+  expect(savedBilling).toContain("x-tier: gold");
+  expect(savedBilling).toContain("nested: true");
+
+  // 3. Sessions drawer shows the Assist form session with history-only note and NO follow-up or Apply.
+  await stripItem(page, "Agents").click();
+  await page.getByRole("button", { name: /Assist form/ }).first().click();
+  await expect(page.locator('[data-assist-history-only="true"]')).toBeVisible();
+  await expect(page.locator(".mc-agent-followup")).toHaveCount(0);
+  await expect(page.locator("[data-agent-apply-proposal]")).toHaveCount(0);
+});
+
 test("Today perspectives, connected work, Products Capabilities, policy card, Back focus return, and 390px layout", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {
@@ -4331,8 +4644,17 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
         revision: "rev-42",
         updated_at: "2026-12-12T15:00:00Z",
         product_path: "/products/billing/product.md",
+        component_path: "/shared/policy-engine.md",
         capability_path: "/capabilities/policy-review.md",
         linked_documents: ["kb/docs/policy-prd.md"],
+      },
+      {
+        id: "NW-54",
+        title: "Check billing exports",
+        summary: "Verify totals on each statement.",
+        status: "open",
+        assignee: "ada",
+        url: "https://jira.example.test/browse/NW-54",
       },
       {
         id: "NW-99",
@@ -4441,37 +4763,34 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   const link = machine.run("web", "--no-open");
   await open(page, link, "#/home");
 
-  // Home sidebar: Owner placeholder removed, My reviews is active and selectable.
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
-  await expect(sidebar.getByRole("button", { name: /^Owner/ })).toHaveCount(0);
-  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
-  await expect(myReviews).toBeVisible();
-  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
-  await expect(myReviews).not.toContainText("No view yet");
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^My reviews/ })).toBeVisible();
 
-  // All 5 Today perspectives render; NW-42 appears while Bob's NW-99 is filtered out.
+
   const main = page.getByRole("main");
-  for (const label of ["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]) {
-    await expect(main.getByRole("tab", { name: label, exact: true })).toBeVisible();
-  }
-  const workBtn = main.locator("#mc-today-work-NW-42");
-  await expect(workBtn).toBeVisible();
+  const workBtn = main.locator('[data-today-id="NW-42"]');
+  const other = main.locator('[data-today-id="NW-54"]');
+  const detail = main.getByRole("region", { name: "Focused work" });
+  await expect(workBtn).toHaveAttribute("aria-pressed", "true");
   await expect(main.getByText("Unassigned colleague task")).toHaveCount(0);
-
-  // Focus NW-42 and switch perspective to Architect via keyboard arrow keys: question updates while focus stays.
+  await expect(detail.getByRole("heading")).toHaveText("Connect risk policy card");
+  await expect(detail.locator(".mc-today-resource .mc-today-subtitle")).toHaveText(["Product", "Capability", "Component", "Document"]);
+  await expect(detail.getByRole("button", { name: "View capability" })).toBeVisible();
+  await expect(main.getByRole("tab", { name: "Engineer", exact: true })).toHaveCount(0);
+  expect((await detail.boundingBox()).x).toBeGreaterThan((await workBtn.boundingBox()).x);
+  await other.press("Enter");
+  await expect(detail).toContainText("Verify totals on each statement.");
+  await expect(detail.getByRole("link", { name: "Open in Jira · NW-54" })).toHaveAttribute("href", "https://jira.example.test/browse/NW-54");
   await workBtn.click();
-  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
-  const dirTab = main.getByRole("tab", { name: "Engineering director", exact: true });
-  await dirTab.click();
-  await dirTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-persona-architect");
-  await expect(main.getByText("Are our implementations consistent with our architecture?")).toBeVisible();
-  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
+  await switchToArchitect(page);
+  await title(page, "Are our implementations consistent with our architecture?");
+  await expect(workBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(detail).toContainText("NW-42");
+  await expect(detail.getByRole("button", { name: "View component" })).toBeVisible();
 
   // Navigate to Products Capabilities and inspect Policy & Applicability.
-  await main.getByRole("button", { name: "Open capability" }).click();
+  await detail.getByRole("button", { name: /^Open Capability/ }).click();
   await expect(main.getByRole("heading", { name: "Review risk policy" })).toBeVisible();
   await expect(main.getByText("proposed", { exact: true }).first()).toBeVisible();
   await expect(main.getByText("pkgs/policy").first()).toBeVisible();
@@ -4482,11 +4801,24 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
 
   // Return to Today via `< Back · NW-42 in focus` and verify focus restoration.
   await backBtn.click();
-  await expect(main.getByText("Focused work · NW-42")).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-work-NW-42");
+  await expect(detail).toContainText("NW-42");
+  await expect(workBtn).toBeFocused();
+
+  for (const [kind, heading] of [["Product", "Billing"], ["Component", "Policy Engine"]]) {
+    await detail.getByRole("button", { name: new RegExp("^Open " + kind + " ·") }).press("Enter");
+    // A suite component is shown on its owning suite, with a policy region of its own.
+    if (kind === "Component") {
+      await expect(main.getByRole("region", { name: `Policy · ${heading}` })).toBeVisible();
+    } else {
+      await expect(main.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    }
+    await backBtn.press("Enter");
+    await expect(workBtn).toBeFocused();
+    await expect(workBtn).toBeInViewport();
+  }
 
   // Open linked PRD directly in Knowledge with zero delivery runs.
-  await main.getByRole("button", { name: "Open kb/docs/policy-prd.md" }).click();
+  await main.getByRole("button", { name: "Open Document · Policy PRD · kb/docs/policy-prd.md" }).click();
   await expect(main.getByText("Policy Review PRD").first()).toBeVisible();
   await expect(main.getByRole("button", { name: "< Back · NW-42 in focus" })).toBeVisible();
 
@@ -4506,7 +4838,14 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   // Verify 390px mobile layout on Today has no horizontal page overflow.
   await stripItem(page, "Home").click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show the project list" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Find/ })).toBeVisible();
+  await title(page, "Are our implementations consistent with our architecture?");
+  await other.press("Enter");
+  await expect(detail).toBeFocused();
+  await expect(detail).toBeInViewport({ ratio: 0.8 });
+  expect((await detail.boundingBox()).y).toBeGreaterThan((await other.boundingBox()).y);
+  expect(await main.locator(".mc-today").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
 });
@@ -4547,7 +4886,7 @@ test("Today shows GitHub outage and read-only Jira fixture items without falling
   await open(page, link, "#/home");
 
   const main = page.getByRole("main");
-  await expect(main.locator("#mc-today-work-OUT-1")).toBeVisible();
+  await expect(main.locator('[data-today-id="OUT-1"]')).toBeVisible();
   await expect(main.getByText("Private assigned item")).toHaveCount(0);
   await expect(main.getByText(/outage-demo · GitHub/)).toBeVisible();
   await expect(main.getByText(/outage-demo · Read-only/)).toBeVisible();
@@ -4736,6 +5075,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   machine.run("project", "add", repo);
 
   const link = machine.run("web", "--no-open");
+  await page.clock.install();
   await open(page, link, "#/home");
 
   const main = page.getByRole("main");
@@ -4768,7 +5108,8 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await detailsToggle.click();
   await expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
 
-  await main.getByRole("tab", { name: "Architect", exact: true }).click();
+  await switchToArchitect(page);
+  await expect(main.getByText("Perspective: Architect")).toBeVisible();
   await expect(adrRow).toHaveAttribute("aria-pressed", "true");
   const adrRowId = await adrRow.getAttribute("id");
   await expect(main.locator('[data-open-review-comparison="req-adr-08"]')).toBeVisible();
@@ -4777,6 +5118,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   //    Policy floor Tier 2 independence card, and `< All reviews` focus restoration.
   await main.locator('[data-open-review-comparison="req-adr-08"]').click();
   await expect(main).toContainText("In-memory review state only.");
+  await expect(main.getByRole("combobox", { name: "Home scope" })).toBeDisabled();
   await expect(main).toContainText("Append-only JSONL history guarded by workspace lock and size limit.");
   await expect(main).toContainText("Does not fulfill v4");
   await expect(main).toContainText("Policy floor");
@@ -4784,6 +5126,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
 
   await main.locator('[data-review-back="all"]').click();
   await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe(adrRowId);
+  await expect(main.getByRole("combobox", { name: "Home scope" })).toBeEnabled();
 
   // 5. Re-open Approval comparison, bump fixture revision on disk to v5 before submitting ->
   //    StaleRevision preserves draft note, updates to v5, and NEVER auto-submits.
@@ -4820,6 +5163,59 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await expect(main.locator('[data-review-id="req-adr-08"]')).toBeVisible();
   const listOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(listOverflow).toBeLessThanOrEqual(2);
+
+  // A background refresh should recover lost focus without moving it out of Account.
+  const fixture = makeFixture("v5");
+  const removeRequest = async id => {
+    fixture.requests = fixture.requests.filter(request => request.id !== id);
+    writeRel("fixtures/reviews.json", JSON.stringify(fixture, null, 2));
+    await page.clock.fastForward(35_000);
+    await expect(main.locator('[data-review-back="all"]')).toHaveCount(0);
+    await expect(main.locator('[data-review-id="' + id + '"]')).toHaveCount(0);
+    await expect(main.getByRole("combobox", { name: "Home scope" })).toBeEnabled();
+  };
+  await engRow.click();
+  await main.locator('[data-open-review-comparison="req-eng-27"]').click();
+  await main.locator('[data-review-note-input="req-eng-27"]').fill("Only for engineering");
+  await removeRequest("req-eng-27");
+  await expect(myReviewsTab).toBeFocused();
+  await expect(myReviewsTab).toBeInViewport();
+  await prdRow.click();
+  await main.locator('[data-open-review-comparison="req-prd-12"]').click();
+  await expect(main.locator('[data-review-note-input="req-prd-12"]')).toHaveValue("");
+  await page.locator("#mc-account-item").press("Enter");
+  const picker = page.getByRole("combobox", { name: "Home perspective" });
+  await picker.focus();
+  await removeRequest("req-prd-12");
+  await expect(picker).toBeFocused();
+});
+
+test("discarding a page closes its hub without starting a new session check", async ({ page, machine }) => {
+  const link = machine.link("reload-demo");
+  const hub = page.waitForEvent("websocket");
+  await open(page, link, `#/projects/${machine.projectId("reload-demo")}`);
+  await title(page, "reload-demo");
+  const socket = await hub;
+  // A page restored from the back/forward cache still receives live updates.
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  machine.run("project", "add", machine.folder("after-restore"));
+  await expect(row(page, /^after-restore/)).toBeVisible();
+
+  const requests = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/session" || path === "/hub/negotiate") requests.push(path);
+  });
+
+  // Keep the old document alive so the test can observe work it starts during teardown.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false })));
+  await expect.poll(() => socket.isClosed()).toBe(true);
+  expect.soft(requests).toEqual([]);
+  await page.reload();
+  await connected(page);
 });
 
 test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring rules, keyboard roving focus, Today shortcuts with Back, high-score hold, and fits 390px", async ({ page, machine }) => {

@@ -609,8 +609,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
       commands.push(NewRulePackWithAgent(workspace_id=ws_id, trigger_id=None))
     }
   }
-  if model.window is Wide {
-    commands.push(SetPrimarySidebar(model.primary_sidebar.other()))
+  let sidebar = SetPrimarySidebar(model.primary_sidebar.other())
+  if sidebar.enabled(model) {
+    commands.push(sidebar)
   }
   if model.shows_perspective() {
     commands.push(ToggleNavigationPane(model.navigation_pane.other()))
@@ -1079,7 +1080,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
       model.connection is Connected &&
       model.active_workspace_ref() is Some(_) &&
       dictionary_graph_is_writable(model.active_live_dictionary(), graph_id)
-    SetPrimarySidebar(_) => model.window is Wide
+    SetPrimarySidebar(_) => model.window is Wide && !(model.strip is Home)
     ToggleNavigationPane(_)
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_) => model.shows_perspective()

@@ -34,9 +34,9 @@ fn shell_top_bar(
     on_click=emit(ActionChosen(NavigateForward)),
     @assets.decorative_icon(ChevronRight),
   )
-  let sidebar_toggle = match model.primary_sidebar {
-    Shown => @html.nothing
-    Hidden =>
+  let sidebar_toggle = match (model.strip, model.primary_sidebar) {
+    (Home, _) | (_, Shown) => @html.nothing
+    (_, Hidden) =>
       @html.span(
         class="mc-hidden-primary-sidebar",
         primary_sidebar_button(Shown, emit, mac~),
@@ -58,19 +58,23 @@ fn shell_top_bar(
   } else {
     @html.nothing
   }
-  let find_btn = match model.primary_sidebar {
-    Shown => @html.nothing
-    Hidden =>
-      @rui.button(
-        variant=Ghost,
-        size=Sm,
-        title="Find… (\{Shortcut::OpenPalette.text(mac~)})",
-        attrs=@html.Attrs::build().aria_keyshortcuts(
-          Shortcut::OpenPalette.aria(mac~),
-        ),
-        on_click=emit(PaletteOpened),
-        [@assets.decorative_icon(Search), @html.span("Find…")],
-      )
+  let find_btn = if model.strip is Home {
+    @html.div(class="mc-home-find", palette_button(emit(PaletteOpened), mac~))
+  } else {
+    match model.primary_sidebar {
+      Shown => @html.nothing
+      Hidden =>
+        @rui.button(
+          variant=Ghost,
+          size=Sm,
+          title="Find… (\{Shortcut::OpenPalette.text(mac~)})",
+          attrs=@html.Attrs::build().aria_keyshortcuts(
+            Shortcut::OpenPalette.aria(mac~),
+          ),
+          on_click=emit(PaletteOpened),
+          [@assets.decorative_icon(Search), @html.span("Find…")],
+        )
+    }
   }
   let appearance_glyph : @assets.Icon = match model.appearance {
     System => Monitor
@@ -129,8 +133,9 @@ fn shell_top_bar(
   } else {
     @html.nothing
   }
-  let crumb = match model.open_project() {
-    Some(project) => {
+  let crumb = match (model.strip, model.open_project()) {
+    (Home, _) => @html.nothing
+    (_, Some(project)) => {
       let live_grade_chip : @html.Html = if model.has_perspectives() {
         match model.active_live_sdlc() {
           Some(sdlc) if !sdlc.evaluations.is_empty() =>
@@ -182,17 +187,32 @@ fn shell_top_bar(
         ],
       )
     }
-    None => @html.nothing
+    (_, None) => @html.nothing
   }
-  @html.header(class="mc-shell-bar", [
-    @html.div(class="mc-shell-bar-left", [
-      sidebar_toggle, nav_btn, back_btn, fwd_btn, crumb,
-    ]),
-    @html.div(class="mc-shell-bar-persp", perspectives),
-    @html.div(class="mc-shell-bar-right", [
-      find_btn, agents_btn, appearance_btn, inspector_btn, secondary_btn,
-    ]),
-  ])
+  @html.header(
+    class=if model.strip is Home {
+      "mc-shell-bar mc-home-bar"
+    } else {
+      "mc-shell-bar"
+    },
+    [
+      @html.div(class="mc-shell-bar-left", [
+        if model.strip is Home {
+          brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance)))
+        } else {
+          sidebar_toggle
+        },
+        nav_btn,
+        back_btn,
+        fwd_btn,
+        crumb,
+      ]),
+      @html.div(class="mc-shell-bar-persp", perspectives),
+      @html.div(class="mc-shell-bar-right", [
+        find_btn, agents_btn, appearance_btn, inspector_btn, secondary_btn,
+      ]),
+    ],
+  )
 }
 
 ///|

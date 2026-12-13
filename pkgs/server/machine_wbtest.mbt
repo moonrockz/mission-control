@@ -324,3 +324,25 @@ async test "RealMachine::run delivers standard input and returns raw bytes when 
     })
   })
 }
+
+///|
+async test "RealMachine reads only the requested raw prefix and distinguishes exact EOF" {
+  with_limited_folder("mc-machine-prefix-", async fn(folder) {
+    let file = below(folder, "source.md")
+    let path = @core.FolderPath(file, test_platform())
+    let limit = @core.ReadLimit(4)
+    @async.with_task_group(async fn(reads) {
+      let machine : &Machine = RealMachine::RealMachine(reads)
+      @fs.write_file(file, "abcd" + "x".repeat(1_048_576))
+      guard machine.read_prefix(path, limit) is Prefix(prefix, truncated=true) else {
+        fail("expected a partial read")
+      }
+      assert_eq(prefix, b"abcd")
+      @fs.write_file(file, "abcd", create_mode=CreateOrTruncate)
+      guard machine.read_prefix(path, limit) is Prefix(exact, truncated=false) else {
+        fail("expected exact EOF")
+      }
+      assert_eq(exact, b"abcd")
+    })
+  })
+}

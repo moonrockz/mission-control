@@ -345,6 +345,6 @@ fingerprints rather than cryptographic tamper-proof signatures.
 
 ## Next steps
 
-- [Explore the web UI](web-ui.md) to use **Today** perspectives, **My reviews**, **Focused work**, and **Products** **Capabilities**.
+- [Choose work and respond to reviews](home.md) or [browse product capabilities](products.md#browse-capabilities-and-policy).
 - [Record and audit domain terms](domain-terms.md) to align local terms with shared standards vocabularies.
 - [Product layout and migration](product-layout.md#trial-catalog-and-dictionary-migration) to migrate trial `x-*` frontmatter keys safely.

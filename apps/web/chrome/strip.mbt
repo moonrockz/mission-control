@@ -38,7 +38,14 @@ fn strip_button(
     title="\{item.label()} (\{item.key()})",
     attrs~,
     on_click=emit(ActionChosen(action)),
-    @assets.decorative_icon(strip_icon(item), size=Xl),
+    [
+      @assets.decorative_icon(strip_icon(item), size=Xl),
+      if model.strip is Home {
+        @html.span(class="mc-strip-label", item.label())
+      } else {
+        @html.nothing
+      },
+    ],
   )
 }
 
@@ -52,21 +59,42 @@ fn strip_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       items.push(@html.hr(class="mc-strip-divider"))
     }
   }
-  @html.nav(class="mc-strip", attrs=@html.Attrs::build().aria_label("Main"), [
-    @html.div(class="mc-strip-group", items),
-    @html.div(class="mc-strip-group", [
-      @html.button(
-        class="mc-strip-item",
-        title=Action::OpenSettings.title(),
-        attrs=action_attrs(OpenSettings, model).aria_label(
-          Action::OpenSettings.title(),
+  @html.nav(
+    class=if model.strip is Home {
+      "mc-strip mc-home-strip"
+    } else {
+      "mc-strip"
+    },
+    attrs=@html.Attrs::build().aria_label("Main"),
+    [
+      @html.div(class="mc-strip-group", items),
+      @html.div(class="mc-strip-group", [
+        @html.button(
+          class="mc-strip-item",
+          title=Action::OpenSettings.title(),
+          attrs=action_attrs(OpenSettings, model).aria_label(
+            Action::OpenSettings.title(),
+          ),
+          on_click=emit(ActionChosen(OpenSettings)),
+          @assets.decorative_icon(Settings, size=Xl),
         ),
-        on_click=emit(ActionChosen(OpenSettings)),
-        @assets.decorative_icon(Settings, size=Xl),
-      ),
-      account_item(model, emit),
-    ]),
-  ])
+        if model.strip is Home {
+          @html.button(
+            class="mc-strip-item",
+            title=Action::StopApp.title(),
+            attrs=action_attrs(StopApp, model).aria_label(
+              Action::StopApp.title(),
+            ),
+            on_click=emit(ActionChosen(StopApp)),
+            @assets.decorative_icon(Power, size=Xl),
+          )
+        } else {
+          @html.nothing
+        },
+        account_item(model, emit),
+      ]),
+    ],
+  )
 }
 
 ///|
@@ -115,14 +143,36 @@ fn account_item(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-/// The rows of the account menu: one radio item for each profile, then the text
-/// that says that accounts are not ready.
+/// Keep the Home perspective independent of profile availability and identity.
+fn perspective_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let personas = @state.HomePersona::all()
+  @html.label(class="mc-account-perspective", [
+    @html.text("Home perspective"),
+    @html.select(
+      attrs=@html.Attrs::build().aria_label("Home perspective"),
+      on_change=@cmd.Emit(key => {
+        match personas.iter().find_first(p => p.key() == key) {
+          Some(persona) => emit(ActionChosen(SetHomePersona(persona)))
+          None => @cmd.none
+        }
+      }),
+      personas
+      .iter()
+      .map(p => {
+        @html.option(value=p.key(), selected=p == model.home_persona, p.label())
+      })
+      .collect(),
+    ),
+  ])
+}
+
+///|
 fn account_menu_rows(
   model : Model,
   active : @app.Profile?,
   emit : @cmd.Emit[Msg],
 ) -> Array[@html.Html] {
-  let rows : Array[@html.Html] = []
+  let rows : Array[@html.Html] = [perspective_picker(model, emit)]
   match model.profiles {
     Ready(_) =>
       for profile in model.profile_list() {

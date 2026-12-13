@@ -95,6 +95,7 @@ test "describe_tool_for_caller strips workspace for hosted callers and blocks in
   let ext_desc = @core.describe_tool_for_caller(ExternalCaller, {
     tool: "read_document_text",
     format: JsonSchema,
+    workspace: None,
   })
   guard ext_desc is Ok(d1) else { fail("expected ok") }
   guard d1.json_schema is Some(Object(s1)) else { fail("expected schema") }
@@ -104,7 +105,7 @@ test "describe_tool_for_caller strips workspace for hosted callers and blocks in
 
   let hosted_desc = @core.describe_tool_for_caller(
     HostedCaller(bound_workspace=sample_ws_a(), max_effect=ReadOnly),
-    { tool: "read_document_text", format: JsonSchema, },
+    { tool: "read_document_text", format: JsonSchema, workspace: None, },
   )
   guard hosted_desc is Ok(d2) else { fail("expected ok") }
   guard d2.json_schema is Some(Object(s2)) else { fail("expected schema") }
@@ -115,19 +116,21 @@ test "describe_tool_for_caller strips workspace for hosted callers and blocks in
   // ExternalOnly blocked for hosted caller
   let blocked_ext = @core.describe_tool_for_caller(
     HostedCaller(bound_workspace=sample_ws_a(), max_effect=WorkspaceMutation),
-    { tool: "save_workspace_workflow", format: TypeScript, },
+    { tool: "save_workspace_workflow", format: TypeScript, workspace: None, },
   )
   assert_true(blocked_ext is Err({ code: ToolNotExposed, .. }))
   // InternalRpcOnly blocked for external caller
   let blocked_internal = @core.describe_tool_for_caller(ExternalCaller, {
     tool: "stop_app",
     format: JsonSchema,
+    workspace: None,
   })
   assert_true(blocked_internal is Err({ code: ToolNotExposed, .. }))
   // Unknown tool
   let unknown = @core.describe_tool_for_caller(ExternalCaller, {
     tool: "no_such_tool",
     format: JsonSchema,
+    workspace: None,
   })
   assert_true(unknown is Err({ code: UnknownTool, .. }))
 }

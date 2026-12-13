@@ -20,11 +20,11 @@ fn console_lines(text : String, command : String) -> Array[String] {
 }
 
 ///|
-/// The example lines of `run list` and `product list` in the web UI guide are
+/// The example lines of `run list` and `product list` in the project commands guide are
 /// lines that the command writes: each reads back and writes the same text,
 /// byte for byte (tasks 5.1, 6.6 and 8.4).
-test "the JSONL examples of the web UI guide read back as the same text" {
-  let path = "../docs/guides/web-ui.md"
+test "the JSONL examples of the project commands guide read back as the same text" {
+  let path = "../docs/guides/project-commands.md"
   let text = @fs.read_file_to_string(path) catch {
     _ => abort("cannot read \{path}")
   }

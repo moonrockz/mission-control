@@ -87,6 +87,7 @@ async fn scenario_concurrent_turn_serialization() -> Unit {
             action_id=@core.ActionId::general(),
             target=Workspace(workspace_id="main"),
             client_request_id=None,
+            start_request_digest=None,
           ),
           context=ctx,
         )
@@ -103,6 +104,7 @@ async fn scenario_concurrent_turn_serialization() -> Unit {
             action_id=@core.ActionId::general(),
             target=Workspace(workspace_id="main"),
             client_request_id=None,
+            start_request_digest=None,
           ),
           context=ctx,
         )
@@ -228,6 +230,7 @@ async fn scenario_mediator_fanout_and_failing_subscriber() -> Unit {
         action_id=@core.ActionId::general(),
         target=Workspace(workspace_id="main"),
         client_request_id=None,
+        start_request_digest=None,
       ),
       context=CommandContext(correlation_id=Some(c1)),
     )
@@ -315,6 +318,7 @@ async fn scenario_projection_restart_and_checkpoint_failure() -> Unit {
         action_id=@core.ActionId::general(),
         target=Workspace(workspace_id="main"),
         client_request_id=None,
+        start_request_digest=None,
       ),
     )
     let _ = rt1.dispatch(

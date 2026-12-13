@@ -80,7 +80,11 @@ fn effect_command(
         @ui.settings_test_voice_button_id, @state.settings_back_id,
       )
     KeepFocusOn(target) =>
-      @browser.keep_focus_or_fallback_cmd(target.id(), @state.main_title_id)
+      @browser.keep_focus_or_fallback_cmd(
+        target.id(),
+        @state.main_title_id,
+        reveal=target is HomeSubTab(_),
+      )
     FocusPrimarySidebarControl(state) =>
       @browser.keep_focus_cmd(state.control_id())
     FocusProjectHeaderControl =>

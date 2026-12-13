@@ -663,6 +663,7 @@ async test "two instances sharing storage enforce TurnOwner arbitration and reco
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.SubjectRef::Workspace(workspace_id=ws_dir),
         client_request_id=None,
+        start_request_digest=None,
       ),
     )
     let e2 = codec.encode(
@@ -1062,6 +1063,7 @@ async test "foreign instance B recovers orphaned turn from crashed-and-restarted
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.SubjectRef::Workspace(workspace_id=ws_dir),
         client_request_id=None,
+        start_request_digest=None,
       ),
     )
     let e2 = codec.encode(

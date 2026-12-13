@@ -34,11 +34,13 @@ pub fn is_mac() -> Bool
 
 pub fn keep_focus_cmd(String) -> @cmd.Cmd
 
-pub fn keep_focus_or_fallback_cmd(String, String) -> @cmd.Cmd
+pub fn keep_focus_or_fallback_cmd(String, String, reveal? : Bool) -> @cmd.Cmd
 
 pub fn navigate_to_local_url_cmd(@reconnect.LocalLaunchUrl) -> @cmd.Cmd
 
 pub fn now_millis() -> @app.UnixMillis
+
+pub fn on_page_discard(() -> Unit) -> Unit
 
 pub fn on_shortcuts((@state.Shortcut) -> @cmd.Cmd?, mac~ : Bool) -> @sub.Sub
 
