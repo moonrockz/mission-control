@@ -7,8 +7,9 @@ pub(open) trait StandardsProvider {
 
 ///|
 /// The caller selected a directory containing selection.json and its sources.
-priv struct DirectoryProvider {
+priv struct SelectedSources {
   root : @extension.RepositoryPath
+  download : async (@standards.ArtifactUrl) -> Bytes
 }
 
 ///|
@@ -91,16 +92,40 @@ pub async fn inspect_standards(
 }
 
 ///|
-impl StandardsProvider for DirectoryProvider with fn acquire(self, pin) {
-  let origin = @bundle.ManagedPath(pin.directory.text())
-  let platform = @async.platform
-  let root = self.root.text()
-  guard guard_path(platform, root, origin, inspect_path) is Directory else {
-    raise CannotInspect("\{pin.directory.text()}: missing source directory")
+async fn selected_path(
+  root : String,
+  path : @standards.Path,
+  directory~ : Bool,
+) -> String {
+  let origin = @bundle.ManagedPath(path.text())
+  let kind = guard_path(@async.platform, root, origin, inspect_path)
+  guard (directory && kind is Directory) || (!directory && kind is NonDirectory) else {
+    raise CannotInspect("\{path.text()}: missing source or wrong type")
   }
-  inspect_standards(
-    @extension.RepositoryPath(join_managed(platform, root, origin)),
-  )
+  join_managed(@async.platform, root, origin)
+}
+
+///|
+impl StandardsProvider for SelectedSources with fn acquire(self, pin) {
+  let root = self.root.text()
+  match pin.source {
+    Directory => {
+      let folder = selected_path(root, pin.directory, directory=true)
+      inspect_standards(@extension.RepositoryPath(folder))
+    }
+    Git(repo) => committed_standards(root, repo, pin.directory)
+    Package(pkg) => {
+      let bytes = match pkg.location {
+        Local(path) =>
+          standard_bytes(
+            selected_path(root, path, directory=false),
+            @package_data.max_package_bytes,
+          )
+        Https(url) => (self.download)(url)
+      }
+      @package_data.unpack(pkg, pin.directory, bytes)
+    }
+  }
 }
 
 ///|
@@ -116,14 +141,11 @@ pub async fn resolve_standards(
       Complete(graph) => return graph
       Need(pin) => {
         let snapshot = provider.acquire(pin) catch {
-          e =>
-            raise CannotInspect(
-              "\{pin.id.text()} at \{pin.directory.text()}: \{e}",
-            )
+          e => raise CannotInspect("\{pin.id.text()} at \{pin.origin()}: \{e}")
         }
         guard snapshot.manifest.id == pin.id else {
           raise CannotInspect(
-            "\{pin.directory.text()}: expected \{pin.id.text()}, found \{snapshot.manifest.id.text()}",
+            "\{pin.origin()}: expected \{pin.id.text()}, found \{snapshot.manifest.id.text()}",
           )
         }
         available.push(snapshot)
@@ -133,13 +155,17 @@ pub async fn resolve_standards(
 }
 
 ///|
-async fn selected_graph(folder : @extension.RepositoryPath) -> @standards.Graph {
+async fn selected_graph(
+  folder : @extension.RepositoryPath,
+  download : async (@standards.ArtifactUrl) -> Bytes,
+) -> @standards.Graph {
   let root = standards_root(folder)
   let path = join_segment(@async.platform, root, "selection.json")
   let selection = @standards.Selection(
     standards_text(path, @standards.max_file_bytes),
   )
-  resolve_standards(selection, DirectoryProvider::{
+  resolve_standards(selection, SelectedSources::{
+    download,
     root: @extension.RepositoryPath(root),
   })
 }

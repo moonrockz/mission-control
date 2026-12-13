@@ -8,6 +8,18 @@ import {
 // Values
 pub fn example(String) -> Example raise
 
+pub let governance_digest : String
+
+pub let governance_id : String
+
+pub fn governance_selection(String) -> String
+
+pub let jar_digest : String
+
+pub let jar_pin : String
+
+pub let jar_root : String
+
 pub let local_terms : String
 
 pub let reviewer : String

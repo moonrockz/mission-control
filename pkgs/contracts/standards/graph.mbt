@@ -4,6 +4,7 @@ priv struct SourceWire {
   id : String
   directory : String
   sha256 : String
+  source : Json?
 }
 
 ///|
@@ -20,6 +21,7 @@ pub struct Pin {
   id : Release
   directory : Path
   digest : @managed.Digest
+  source : Source
 }
 
 ///|
@@ -27,11 +29,12 @@ fn pinned(
   id : Release,
   directory : String,
   digest : String,
+  source : Source,
 ) -> Pin raise Problem {
   let checksum = @managed.Digest(digest) catch {
     _ => raise Invalid("\{id.text()}: invalid SHA-256 pin \{digest}")
   }
-  { id, directory: Path(directory), digest: checksum, }
+  { id, directory: Path(directory), digest: checksum, source, }
 }
 
 ///|
@@ -48,11 +51,11 @@ pub fn Selection::Selection(text : String) -> Selection raise Problem {
     raise Invalid("selection too large")
   }
   let wire : SelectionWire = decode(text, "selection")
-  guard wire.format == 1 &&
+  guard wire.format is (1 | 2) &&
     !wire.roots.is_empty() &&
     wire.sources.length() <= max_nodes else {
     raise Invalid(
-      "expected selection format 1 with roots and at most \{max_nodes} sources",
+      "expected selection format 1 or 2 with roots and at most \{max_nodes} sources",
     )
   }
   let seen : Map[Release, Unit] = Map([])
@@ -63,7 +66,14 @@ pub fn Selection::Selection(text : String) -> Selection raise Problem {
       raise Invalid("duplicate source: \{source.id}")
     }
     seen[id] = ()
-    sources.push(pinned(id, source.directory, source.sha256))
+    sources.push(
+      pinned(
+        id,
+        source.directory,
+        source.sha256,
+        Source::parse(wire.format, source.source),
+      ),
+    )
   }
   {
     roots: releases(wire.roots, "roots"),
@@ -110,7 +120,7 @@ pub fn Selection::resolve(
       raise Invalid("no approved source for \{id.text()}")
     }
     guard snapshot.digest == pin.digest else {
-      raise Invalid("\{id.text()} at \{pin.directory.text()}: digest mismatch")
+      raise Invalid("\{id.text()} at \{pin.origin()}: digest mismatch")
     }
     size += snapshot.size
     guard size <= max_bytes else {

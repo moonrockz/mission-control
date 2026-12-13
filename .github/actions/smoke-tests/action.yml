@@ -143,6 +143,7 @@ runs:
       shell: bash
       run: |
         moon test apps/openspec-ext/host/standards_install_wbtest.mbt --deny-warn --target native
+        moon test tests/tools-bundle-acceptance apps/openspec-ext/package_data --deny-warn --target native
         moon test tests/products-acceptance/standards_wbtest.mbt --deny-warn --target native
 
     - name: Test workspace comment files, path spelling and links

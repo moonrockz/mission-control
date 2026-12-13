@@ -20,9 +20,7 @@ async fn execute(command : Command) -> Outcome {
       let stdout = []
       for node in lock.nodes {
         let pin = node.pin
-        stdout.push(
-          "\{pin.id.text()}  \{pin.directory.text()}  \{pin.digest.text()}",
-        )
+        stdout.push("\{pin.id.text()}  \{pin.origin()}  \{pin.digest.text()}")
         for dependency in node.dependencies() {
           stdout.push("  requires \{dependency.text()}")
         }
