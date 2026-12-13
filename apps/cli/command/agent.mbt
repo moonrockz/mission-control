@@ -353,6 +353,15 @@ async fn agent_sessions(
 }
 
 ///|
+/// Returns `true` for session events included in the stable `v: "0.1.0"` CLI
+/// JSONL event stream. Newer additive server events such as
+/// `ProvenanceRecorded` are withheld from CLI `v: "0.1.0"` JSONL so existing
+/// `0.1.0` decoders never fail with `MalformedRecord`.
+fn is_cli_v010_event(ev : @app.AgentSessionEvent) -> Bool {
+  !(ev.payload is ProvenanceRecorded(..))
+}
+
+///|
 async fn agent_show(
   host : Host,
   request : @request.AgentShowRequest,
@@ -385,7 +394,11 @@ async fn agent_show(
         Stdout(@app.encode_agent_cli_record(AgentSessionRecord(detail.summary))),
       )
       for ev in detail.events {
-        (host.write)(Stdout(@app.encode_agent_cli_record(AgentEventRecord(ev))))
+        if is_cli_v010_event(ev) {
+          (host.write)(
+            Stdout(@app.encode_agent_cli_record(AgentEventRecord(ev))),
+          )
+        }
       }
     }
     Text => {
@@ -436,9 +449,11 @@ async fn stream_turn_and_finish(
       on_event=async fn(ev) noraise {
         match format {
           Jsonl =>
-            (host.write)(
-              Stdout(@app.encode_agent_cli_record(AgentEventRecord(ev))),
-            )
+            if is_cli_v010_event(ev) {
+              (host.write)(
+                Stdout(@app.encode_agent_cli_record(AgentEventRecord(ev))),
+              )
+            }
           Text =>
             match ev.payload {
               TextDelta(text~, ..) =>

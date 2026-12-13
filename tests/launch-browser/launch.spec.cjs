@@ -4593,8 +4593,49 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await page.locator("#mc-studio-assist-btn").click();
   await expect(page.locator("#mc-studio-assist-panel")).toBeVisible();
   await expect(page.locator("#mc-studio-assist-panel")).toContainText("Zero workspace files are modified");
+  await expect(page.locator('#mc-studio-assist-panel [data-agent-brand="claude"]')).toBeVisible();
+
+  // Studio composer parity: Custom… model disables submit while blank, clears effort for unknown model, Escape restores focus.
+  await page.locator("#mc-assist-model").selectOption("__custom__");
+  await expect(page.locator("#mc-assist-custom-model")).toBeVisible();
+  await expect(page.locator("#mc-assist-submit")).toBeDisabled();
+  await page.locator("#mc-assist-custom-model").fill("claude-custom-unlisted");
+  await expect(page.locator("#mc-assist-effort")).toHaveCount(0);
   await expect(page.locator("#mc-assist-submit")).toBeEnabled();
-  await page.locator("#mc-assist-submit").click();
+  // Escape from custom model input closes panel, preserves draft Title, and restores focus to toggle.
+  await page.locator("#mc-assist-custom-model").press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+  await expect(page.locator("#mc-studio-title")).toHaveValue("Checkout");
+
+  // Reopen, pick advertised model, and test Escape from prompt + Enter submission.
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator("#mc-studio-assist-panel")).toBeVisible();
+  await page.locator("#mc-assist-model").selectOption("claude-sonnet-4-6");
+  await expect(page.locator("#mc-assist-custom-model")).toHaveCount(0);
+  await page.locator("#mc-assist-prompt").focus();
+  await page.locator("#mc-assist-prompt").press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+
+  // Escape from the model selector also closes the Assist panel and restores focus.
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator("#mc-assist-model")).toBeVisible();
+  await page.locator("#mc-assist-model").focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+
+  // IME composing Enter and key-repeat Enter do NOT trigger submission; plain Enter does.
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator("#mc-assist-submit")).toBeEnabled();
+  await page.locator("#mc-assist-prompt").focus();
+  await page.locator("#mc-assist-prompt").evaluate((el) => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator("#mc-assist-submit")).toBeVisible();
+  await page.locator("#mc-assist-prompt").press("Enter");
 
   // Inline cards appear for Description, Owner, and CharterPreamble.
   await expect(page.locator('[data-assist-suggestion-field="description"]')).toBeVisible();
@@ -4623,7 +4664,8 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await expect(page.locator("#mc-studio-save")).toBeHidden();
   expect(fs.existsSync(checkoutPath)).toBe(true);
 
-  // 2. Edit flow: open Billing, request explicit replacement for x-tier (complex x-meta stays hidden).
+  // 3. Edit flow Escape check from sibling inline suggestion card before apply:
+  // open Billing, run Assist form, verify Escape from inline suggestion dismisses panel and restores focus.
   await page.getByRole("button", { name: /Billing/ }).first().click();
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.locator("#mc-studio-assist-btn").click();
@@ -4644,12 +4686,122 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   expect(savedBilling).toContain("x-tier: gold");
   expect(savedBilling).toContain("nested: true");
 
-  // 3. Sessions drawer shows the Assist form session with history-only note and NO follow-up or Apply.
+  // Verify Escape from terminal notice AND from a sibling inline suggestion card closes Assist panel, restores focus, and preserves unsaved draft edits.
+  await page.getByRole("button", { name: /Billing/ }).first().click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator("#mc-studio-owner").fill("temp-owner");
+  await page.locator("#mc-studio-assist-btn").click();
+  await page.locator('[data-assist-replace-field="owner"] input[type="checkbox"]').check();
+  await page.locator("#mc-assist-submit").click();
+  await expect(page.locator("#mc-studio-assist-panel").getByRole("button", { name: "Start again" })).toBeVisible();
+  await page.locator("#mc-studio-assist-panel").getByRole("button", { name: "Start again" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+
+  await page.locator("#mc-studio-assist-btn").click();
+  await page.locator('[data-assist-replace-field="attr-x-tier"] input[type="checkbox"]').check();
+  await page.locator("#mc-assist-prompt").focus();
+  await page.locator("#mc-assist-prompt").press("Control+Enter");
+  const reviewApplyBtn = page.locator("#mc-assist-apply-selected");
+  await expect(reviewApplyBtn).toBeVisible();
+  await reviewApplyBtn.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+
+  await page.locator("#mc-studio-assist-btn").click();
+  await page.locator('[data-assist-replace-field="attr-x-tier"] input[type="checkbox"]').check();
+  await page.locator("#mc-assist-submit").click();
+  const inlineOwnerCb = page.locator('[data-assist-suggestion-field="owner"] input[type="checkbox"]');
+  await expect(inlineOwnerCb).toBeVisible();
+  await inlineOwnerCb.focus();
+  await inlineOwnerCb.press("Escape");
+  await expect(page.locator("#mc-studio-assist-panel")).toHaveCount(0);
+  await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
+  await expect(page.locator("#mc-studio-owner")).toHaveValue("temp-owner");
+
+  // 4. Sessions view shows distinct target_label values, provenance pills on list + transcript, and >= 4.5:1 contrast across all 8 theme/appearance combos.
   await stripItem(page, "Agents").click();
-  await page.getByRole("button", { name: /Assist form/ }).first().click();
+  const createCard = page.locator(".mc-agent-session-card", { hasText: "New Product" }).first();
+  const editCard = page.locator(".mc-agent-session-card", { hasText: "Edit Product:" }).first();
+  await expect(createCard).toBeVisible();
+  await expect(editCard).toBeVisible();
+  await expect(createCard).not.toContainText("Checkout");
+  await expect(createCard.locator('[data-provenance-context="fresh"]')).toContainText("Fresh context");
+  await expect(createCard.locator('[data-provenance-model="claude-sonnet-4-6"]')).toContainText("Sonnet 4.6");
+  await expect(createCard).not.toContainText("host:fresh:");
+
+  await createCard.click();
   await expect(page.locator('[data-assist-history-only="true"]')).toBeVisible();
   await expect(page.locator(".mc-agent-followup")).toHaveCount(0);
   await expect(page.locator("[data-agent-apply-proposal]")).toHaveCount(0);
+  await expect(page.locator('.mc-agent-session-bar-meta [data-provenance-context="fresh"]')).toContainText("Fresh context");
+  await expect(page.locator('.mc-agent-session-bar-meta [data-provenance-model="claude-sonnet-4-6"]')).toContainText("Sonnet 4.6");
+  await expect(page.locator(".mc-agent-session-bar-meta")).not.toContainText("host:fresh:");
+
+  // Measure rendered WCAG contrast >= 4.5:1 on provenance pills across all 8 themes/appearances (selected, normal, hover, transcript header).
+  for (const scheme of ["moonrockz", "minimal", "warm-editorial", "cobalt"]) {
+    for (const appearance of ["light", "dark"]) {
+      await page.evaluate(({ s, a }) => {
+        const root = document.querySelector(".mc-shell-root");
+        root.setAttribute("data-scheme", s);
+        root.setAttribute("data-appearance", a);
+      }, { s: scheme, a: appearance });
+      await editCard.hover();
+      const ratios = await page.evaluate(() => {
+        const parseRgba = (css) => {
+          const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
+          if (!m) return [0, 0, 0, 1];
+          return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+        };
+        const composite = (fg, bg) => {
+          const a = fg[3];
+          return [
+            fg[0] * a + bg[0] * (1 - a),
+            fg[1] * a + bg[1] * (1 - a),
+            fg[2] * a + bg[2] * (1 - a),
+            1,
+          ];
+        };
+        const effectiveBg = (el) => {
+          const stack = [];
+          let cur = el;
+          while (cur && cur.nodeType === 1) {
+            stack.push(parseRgba(getComputedStyle(cur).backgroundColor));
+            cur = cur.parentElement;
+          }
+          let bg = [255, 255, 255, 1];
+          for (let i = stack.length - 1; i >= 0; i--) {
+            bg = composite(stack[i], bg);
+          }
+          return bg;
+        };
+        const lum = (rgb) => {
+          const ch = rgb.slice(0, 3).map((v) => {
+            const s = v / 255;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+        };
+        const pills = Array.from(document.querySelectorAll(".mc-agent-provenance-pill"));
+        return pills.map((el) => {
+          const bg = effectiveBg(el);
+          const fg = composite(parseRgba(getComputedStyle(el).color), bg);
+          const l1 = lum(fg);
+          const l2 = lum(bg);
+          return {
+            text: el.textContent.trim(),
+            ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+          };
+        });
+      });
+      expect(ratios.length).toBeGreaterThanOrEqual(4);
+      for (const r of ratios) {
+        expect(r.ratio, `${scheme}/${appearance} pill "${r.text}" contrast`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
 });
 
 test("Today perspectives, connected work, Products Capabilities, policy card, Back focus return, and 390px layout", async ({ page, machine }) => {

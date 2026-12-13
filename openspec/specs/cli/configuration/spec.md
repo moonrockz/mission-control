@@ -39,7 +39,7 @@ The command SHALL find its configuration files at the standard system, user and 
 - **THEN** the command runs the rules of the OpenSpec profile
 
 ### Requirement: Knowledge settings
-The command SHALL read the `kb` section of the configuration. The section SHALL accept the keys `use`, `severity`, `disable`, `overridable`, `trust_lower_facts`, `weight` and `extensions`. IF the section has another key, THEN the command SHALL report a finding that names the key and its file.
+The command SHALL read the `kb` section of the configuration. The section SHALL accept the keys `use`, `severity`, `disable`, `overridable`, `trust_lower_facts`, `weight`, `scope`, `exclude` and `extensions`. IF the section has another key, THEN the command SHALL report a finding that names the key and its file.
 
 #### Scenario: Misspelled key
 - **WHEN** the project file has the key `kb.sevrity`
@@ -58,7 +58,7 @@ The command SHALL read the `kb` section of the configuration. The section SHALL 
 - **THEN** the command reports no finding about an unknown key
 
 ### Requirement: Bundle rules
-WHEN the frontmatter of the root `index.md` of a bundle has the key `x-mission-control`, the command SHALL read its `use`, `severity`, `disable` and `weight` keys as the bundle layer for that bundle only. The command SHALL resolve a rule pack path in the bundle layer from the bundle root. IF the real path of a rule pack or a policy file that the bundle layer names is outside the bundle root, THEN the command SHALL NOT read the file and SHALL report a finding that names the path.
+WHEN the frontmatter of the root `index.md` of a bundle has the key `x-mission-control`, the command SHALL read its `use`, `severity`, `disable`, `scope` and `weight` keys as the bundle layer for that bundle only. The command SHALL resolve a rule pack path in the bundle layer from the bundle root. IF the real path of a rule pack or a policy file that the bundle layer names is outside the bundle root, THEN the command SHALL NOT read the file and SHALL report a finding that names the path.
 
 #### Scenario: Pack in the bundle
 - **WHEN** the root `index.md` of the bundle `design` has `x-mission-control: { use: [.rules/decisions.yaml] }`
@@ -442,3 +442,21 @@ The command SHALL treat a structure declaration as no use of its extension, and 
 #### Scenario: Validation of a project with a structure declaration
 - **WHEN** the project file declares `team-notes` as the structure provider for `tnote`, the project has the file `releases/1.4.tnote`, and a user runs `mission-control kb validate`
 - **THEN** the command reads no content of the file of `team-notes`, and reports no finding about `team-notes` or about `releases/1.4.tnote`
+
+### Requirement: Rule scope settings
+The command SHALL accept a list of shared exclusions in `kb.exclude` and optional lists `targets` and `exclude` under `kb.scope.<rule>` in TOML and YAML. The command SHALL merge each list as a unit and retain its origin. IF a selector is invalid, THEN the command SHALL identify the file and key and retain the previous valid entry.
+
+#### Scenario: Invalid tree
+- **WHEN** a project sets a target of `tree:../other`
+- **THEN** the command reports the invalid target and keeps the inherited selection
+
+### Requirement: Bundle scope permits
+IF a bundle sets scope for an inherited rule without the policy root permit `overridable`, THEN the command SHALL report `rule-override-refused` and retain the inherited scope. WHEN the permit exists or the rule is new in that bundle, the command SHALL apply supplied lists only in that bundle and retain shared exclusions.
+
+#### Scenario: Exclude required checks
+- **WHEN** an unpermitted bundle adds an exclusion for a required rule
+- **THEN** the rule still checks that file and the plan shows the refusal
+
+#### Scenario: Local exception
+- **WHEN** an authorized bundle excludes its generated folder
+- **THEN** the change affects no sibling bundle or stray file and shared exclusions still apply

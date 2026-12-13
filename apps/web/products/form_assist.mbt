@@ -180,7 +180,7 @@ fn assist_form_panel(
     AssistComposing => {
       let disclosure = @html.div(class="mc-assist-disclosure", [
         @html.span(
-          "Sends this open form draft, eligible blank or checked fields, and bounded read-only workspace evidence (docs, products, dictionary, intent, mounts) to the selected provider. Zero workspace files are modified; session history keeps only your prompt and the verified suggestion outcome.",
+          "Sends this open form draft, eligible blank or checked fields, and bounded read-only workspace evidence (docs, products, dictionary, intent, mounts) to the selected provider. Zero workspace files are modified. The session list shows only the short mode/identity label (no unsaved create titles or placement paths); the stored session log keeps your prompt, provenance, read-only tool activity/reasoning, and the verified suggestion outcome (including any Title placement impact), not the full form snapshot or workspace evidence packet.",
         ),
       ])
 
@@ -237,39 +237,59 @@ fn assist_form_panel(
                 Some(p) => p.models
                 None => []
               }
-              let efforts : Array[@app.AgentEffortDto] = match effective {
-                Some(p) => {
-                  let mut found : Array[@app.AgentEffortDto] = p.default_efforts
-                  for m in p.models {
-                    if m.id == assist.selected_model && !m.efforts.is_empty() {
-                      found = m.efforts
-                      break
-                    }
-                  }
-                  found
-                }
-                None => []
+              let efforts = assist.efforts()
+              let valid_effort = assist.valid_effort()
+              let model_options : Array[@html.Html] = [
+                @html.option(
+                  value="",
+                  selected=!assist.custom_model &&
+                    assist.selected_model.is_empty(),
+                  "Provider default",
+                ),
+              ]
+              for m in models {
+                model_options.push(
+                  @html.option(
+                    value=m.id,
+                    selected=!assist.custom_model &&
+                      m.id == assist.selected_model,
+                    @ui.agent_model_label(m.id),
+                  ),
+                )
               }
+              model_options.push(
+                @html.option(
+                  value="__custom__",
+                  selected=assist.custom_model,
+                  "Custom…",
+                ),
+              )
               @html.div(class="mc-assist-pickers", [
                 @html.div(class="mc-prod-field", [
                   @html.label(class="mc-prod-label", "Provider (Read-only)"),
-                  @html.select(
-                    id="mc-assist-provider",
-                    class="mc-prod-select",
-                    on_change=v => {
-                      emit(FormAssistAction(SelectAssistProvider(v)))
-                    },
-                    capable
-                    .iter()
-                    .map(p => {
-                      @html.option(
-                        value=p.id,
-                        selected=p.id == eff_id,
-                        p.display_name,
-                      )
-                    })
-                    .collect(),
-                  ),
+                  @html.div(class="mc-assist-provider-row", [
+                    @ui.agent_provider_mark(eff_id),
+                    @html.select(
+                      id="mc-assist-provider",
+                      class="mc-prod-select",
+                      attrs=@html.Attrs::build().aria_label(
+                        "Provider (Read-only)",
+                      ),
+                      on_change=v => {
+                        emit(FormAssistAction(SelectAssistProvider(v)))
+                      },
+                      capable
+                      .iter()
+                      .map(p => {
+                        @html.option(
+                          value=p.id,
+                          selected=p.id == eff_id,
+                          p.display_name,
+                        )
+                      })
+                      .collect(),
+                    ),
+                  ]),
                 ]),
                 @html.div(class="mc-prod-field", [
                   @html.label(class="mc-prod-label", "Model"),
@@ -279,31 +299,41 @@ fn assist_form_panel(
                       class="mc-prod-input",
                       value=assist.selected_model,
                       placeholder="Provider default",
+                      attrs=@html.Attrs::build().aria_label("Model"),
                       on_input=v => emit(FormAssistAction(SetAssistModel(v))),
                     )
                   } else {
-                    @html.select(
-                      id="mc-assist-model",
-                      class="mc-prod-select",
-                      on_change=v => emit(FormAssistAction(SetAssistModel(v))),
-                      [
-                        @html.option(
-                          value="",
-                          selected=assist.selected_model.is_empty(),
-                          "Provider default",
-                        ),
-                        ..models
-                        .iter()
-                        .map(m => {
-                          @html.option(
-                            value=m.id,
-                            selected=m.id == assist.selected_model,
-                            m.id,
-                          )
-                        })
-                        .collect(),
-                      ],
-                    )
+                    @html.div(class="mc-assist-model-group", [
+                      @html.select(
+                        id="mc-assist-model",
+                        class="mc-prod-select",
+                        attrs=@html.Attrs::build().aria_label("Model"),
+                        on_change=v => {
+                          if v == "__custom__" {
+                            emit(FormAssistAction(ChooseAssistModel("", true)))
+                          } else {
+                            emit(FormAssistAction(ChooseAssistModel(v, false)))
+                          }
+                        },
+                        model_options,
+                      ),
+                      if assist.custom_model {
+                        @html.input(
+                          id="mc-assist-custom-model",
+                          class="mc-prod-input",
+                          value=assist.selected_model,
+                          placeholder="Custom model ID",
+                          attrs=@html.Attrs::build().aria_label(
+                            "Custom model ID",
+                          ),
+                          on_input=v => {
+                            emit(FormAssistAction(SetAssistModel(v)))
+                          },
+                        )
+                      } else {
+                        @html.nothing
+                      },
+                    ])
                   },
                 ]),
                 if !efforts.is_empty() {
@@ -312,6 +342,7 @@ fn assist_form_panel(
                     @html.select(
                       id="mc-assist-effort",
                       class="mc-prod-select",
+                      attrs=@html.Attrs::build().aria_label("Effort"),
                       on_change=v => {
                         emit(
                           FormAssistAction(
@@ -322,7 +353,7 @@ fn assist_form_panel(
                       [
                         @html.option(
                           value="",
-                          selected=assist.selected_effort is None,
+                          selected=valid_effort is None,
                           "Default",
                         ),
                         ..efforts
@@ -330,7 +361,7 @@ fn assist_form_panel(
                         .map(ef => {
                           @html.option(
                             value=effort_value(Some(ef)),
-                            selected=assist.selected_effort == Some(ef),
+                            selected=valid_effort == Some(ef),
                             effort_label(ef),
                           )
                         })
@@ -424,10 +455,7 @@ fn assist_form_panel(
         )
       }
 
-      let can_submit = connected &&
-        has_ws &&
-        assist.effective_provider() is Some(_) &&
-        (!blanks.is_empty() || !assist.requested_fields.is_empty())
+      let can_submit = assist.can_submit(model, draft)
 
       @html.div(class="mc-assist-compose-body", [
         disclosure,
@@ -442,6 +470,23 @@ fn assist_form_panel(
             class="mc-prod-input",
             value=assist.prompt,
             placeholder="e.g. Focus on architecture docs and service ownership",
+            attrs=@html.Attrs::build()
+              .aria_label("Optional guidance for Assist form")
+              .on_keydown(event => {
+                guard can_submit &&
+                  event.key() == "Enter" &&
+                  !event.shift_key() &&
+                  !event.alt_key() &&
+                  !event.is_composing() else {
+                  @cmd.none
+                }
+                event.prevent_default()
+                if event.repeat() {
+                  @cmd.none
+                } else {
+                  emit(FormAssistAction(SubmitAssistForm))
+                }
+              }),
             on_input=v => emit(FormAssistAction(SetAssistPrompt(v))),
           ),
         ]),
@@ -452,8 +497,13 @@ fn assist_form_panel(
             id=@state.studio_assist_submit_id,
             type_="button",
             class="mc-prod-btn mc-prod-btn-primary",
+            title="Run Assist form (Enter, Ctrl+Enter or Cmd+Enter)",
             disabled=!can_submit,
-            on_click=emit(FormAssistAction(SubmitAssistForm)),
+            on_click=if can_submit {
+              emit(FormAssistAction(SubmitAssistForm))
+            } else {
+              @cmd.none
+            },
             [
               @assets.decorative_icon(Bot, size=Sm),
               @html.text("Run Assist form"),

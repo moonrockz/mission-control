@@ -9502,16 +9502,9 @@ fn step_alone(
       (after_assist, [..effects, ..assist_effects])
     }
     AgentSessionReadFailed(sid, gen, reason) => {
-      let next_model = match model.agents.record_of(sid) {
-        Some(rec) if rec.sync is Syncing(read_generation=expected, ..) &&
-          expected == gen => {
-          let updated = {
-            ..rec,
-            sync: LoadFailed(read_generation=gen, reason~),
-          }
-          { ..model, agents: model.agents.with_record(sid, updated), }
-        }
-        _ => model
+      let next_model = {
+        ..model,
+        agents: model.agents.fail_session_read(sid, gen, reason),
       }
       next_model.handle_form_assist_session_read_failed(sid, reason)
     }

@@ -184,6 +184,7 @@ pub(all) struct ProductFormAssistState {
   providers_gen : Int32
   selected_provider_id : String?
   selected_model : String
+  custom_model : Bool
   selected_effort : @app.AgentEffortDto?
   prompt : String
   requested_fields : ReadOnlyArray[@app.ProductFormFieldId]
@@ -206,6 +207,7 @@ pub fn ProductFormAssistState::initial() -> ProductFormAssistState {
     providers_gen: 0,
     selected_provider_id: None,
     selected_model: "",
+    custom_model: false,
     selected_effort: None,
     prompt: "",
     requested_fields: [],
@@ -219,6 +221,69 @@ pub fn ProductFormAssistState::initial() -> ProductFormAssistState {
 /// showing a terminal notice).
 pub fn ProductFormAssistState::is_open(self : ProductFormAssistState) -> Bool {
   !(self.phase is AssistClosed)
+}
+
+///|
+/// Returns true if the Assist panel can be dismissed via `Close` or `Escape`
+/// (never while actively starting, reconciling, running, or cancelling).
+pub fn ProductFormAssistState::is_dismissible(
+  self : ProductFormAssistState,
+) -> Bool {
+  self.phase
+  is (AssistComposing | AssistReviewing(..) | AssistTerminalNotice(..))
+}
+
+///|
+/// Advertised effort levels for the effective provider and selected model
+/// (`F7`). Mirrors `AgentsState::efforts`: provider defaults apply ONLY when
+/// no explicit model is selected; exact model matches use their advertised
+/// effort list; unknown custom model IDs offer no effort overrides.
+pub fn ProductFormAssistState::efforts(
+  self : ProductFormAssistState,
+) -> Array[@app.AgentEffortDto] {
+  guard self.effective_provider() is Some(provider) else { return [] }
+  let id = self.selected_model.trim().to_owned()
+  if !self.custom_model && id.is_empty() {
+    return provider.default_efforts
+  }
+  for option in provider.models {
+    if option.id == id {
+      return option.efforts
+    }
+  }
+  []
+}
+
+///|
+/// Returns `selected_effort` only if it is valid for the current effective
+/// provider and model; otherwise returns `None` (`F7`).
+pub fn ProductFormAssistState::valid_effort(
+  self : ProductFormAssistState,
+) -> @app.AgentEffortDto? {
+  if self.selected_effort is Some(level) && self.efforts().contains(level) {
+    self.selected_effort
+  } else {
+    None
+  }
+}
+
+///|
+/// Shared readiness predicate enforced by both the Assist form UI controls and
+/// the `SubmitAssistForm` reducer (`F8`).
+pub fn ProductFormAssistState::can_submit(
+  self : ProductFormAssistState,
+  model : Model,
+  draft : ProductStudioDraft,
+) -> Bool {
+  guard self.phase is AssistComposing else { return false }
+  guard model.connection is Connected else { return false }
+  guard model.active_workspace_ref() is Some(_) else { return false }
+  guard self.effective_provider() is Some(_) else { return false }
+  if self.custom_model && self.selected_model.trim().is_empty() {
+    return false
+  }
+  let blanks = draft_blank_eligible_fields(draft)
+  !blanks.is_empty() || !self.requested_fields.is_empty()
 }
 
 ///|
@@ -947,6 +1012,7 @@ pub(all) enum FormAssistMsg {
   RetryLoadAssistProviders
   SetAssistPrompt(String)
   SelectAssistProvider(String)
+  ChooseAssistModel(String, Bool)
   SetAssistModel(String)
   SelectAssistEffort(@app.AgentEffortDto?)
   ToggleRequestedField(@app.ProductFormFieldId)
@@ -1342,14 +1408,19 @@ fn step_form_assist_msg(
         ({ ..model, products_authoring: { ..pa, assist: next_a, }, }, effects)
       }
     CloseAssistPanel => {
-      let next_a = match a.phase {
-        AssistStarting(..)
-        | AssistReconcilingStart(..)
-        | AssistRunning(..)
-        | AssistCancelling(..) => a
-        _ => { ..a, phase: AssistClosed, capture_issues: [], }
+      if !a.is_dismissible() {
+        return (model, [])
       }
-      ({ ..model, products_authoring: { ..pa, assist: next_a, }, }, [])
+      (
+        {
+          ..model,
+          products_authoring: {
+            ..pa,
+            assist: { ..a, phase: AssistClosed, capture_issues: [], },
+          },
+        },
+        [FocusElementId(studio_assist_toggle_id)],
+      )
     }
     RetryLoadAssistProviders => {
       guard model.connection is Connected else { return (model, []) }
@@ -1378,41 +1449,45 @@ fn step_form_assist_msg(
         [],
       )
     SelectAssistProvider(pid) => {
-      let next_model = match a.providers {
-        AssistProvidersReady(list) =>
-          match
-            read_only_capable_providers(list)
-            .iter()
-            .find_first(p => p.id == pid) {
-            Some(p) => if p.models.length() > 0 { p.models[0].id } else { "" }
-            None => ""
-          }
-        _ => ""
+      let same_provider = a.selected_provider_id == Some(pid)
+      let next_model = if same_provider {
+        a.selected_model
+      } else {
+        match a.providers {
+          AssistProvidersReady(list) =>
+            match
+              read_only_capable_providers(list)
+              .iter()
+              .find_first(p => p.id == pid) {
+              Some(p) => if p.models.length() > 0 { p.models[0].id } else { "" }
+              None => ""
+            }
+          _ => ""
+        }
       }
-      (
-        {
-          ..model,
-          products_authoring: {
-            ..pa,
-            assist: {
-              ..a,
-              selected_provider_id: Some(pid),
-              selected_model: next_model,
-              selected_effort: None,
-            },
-          },
-        },
-        [],
-      )
+      let candidate : ProductFormAssistState = {
+        ..a,
+        selected_provider_id: Some(pid),
+        selected_model: next_model,
+        custom_model: same_provider && a.custom_model,
+      }
+      let next_a = { ..candidate, selected_effort: candidate.valid_effort(), }
+      ({ ..model, products_authoring: { ..pa, assist: next_a, }, }, [])
     }
-    SetAssistModel(selected_model) =>
-      (
-        {
-          ..model,
-          products_authoring: { ..pa, assist: { ..a, selected_model, }, },
-        },
-        [],
-      )
+    ChooseAssistModel(selected_model, custom_model) => {
+      let candidate : ProductFormAssistState = {
+        ..a,
+        selected_model,
+        custom_model,
+      }
+      let next_a = { ..candidate, selected_effort: candidate.valid_effort(), }
+      ({ ..model, products_authoring: { ..pa, assist: next_a, }, }, [])
+    }
+    SetAssistModel(selected_model) => {
+      let candidate : ProductFormAssistState = { ..a, selected_model, }
+      let next_a = { ..candidate, selected_effort: candidate.valid_effort(), }
+      ({ ..model, products_authoring: { ..pa, assist: next_a, }, }, [])
+    }
     SelectAssistEffort(selected_effort) =>
       (
         {
@@ -1458,7 +1533,11 @@ fn step_form_assist_msg(
         [FocusElementId(studio_assist_prompt_id)],
       )
     SubmitAssistForm => {
+      guard a.phase is AssistComposing else { return (model, []) }
       guard pa.draft is Some(draft) else { return (model, []) }
+      if a.custom_model && a.selected_model.trim().is_empty() {
+        return (model, [])
+      }
       guard model.connection is Connected else {
         return (
           {
@@ -1522,6 +1601,9 @@ fn step_form_assist_msg(
           [FocusElementId(studio_assist_status_id)],
         )
       }
+      // Enforce the shared UI/reducer readiness predicate (`F8`): blocks blank
+      // custom models and forms with zero eligible blank or opted-in fields.
+      guard a.can_submit(model, draft) else { return (model, []) }
       let writable_bundles : ReadOnlyArray[String] = match
         model.active_products_report() {
         Some(r) => r.writable_bundles
@@ -1572,7 +1654,7 @@ fn step_form_assist_msg(
             action: Some("assist-form"),
             view_context: Some(model.strip.label()),
             target: Some(ProductForm(form_target)),
-            effort: a.selected_effort,
+            effort: a.valid_effort(),
             client_request_id: Some(cid),
           }
           (
@@ -2106,7 +2188,10 @@ fn Model::handle_form_assist_providers_loaded(
       .any(p => p.id == existing) => Some(existing)
     _ => default_p.map(p => p.id)
   }
-  let sel_model = if !a.selected_model.trim().is_empty() {
+  let same_provider = a.selected_provider_id is Some(_) &&
+    sel_id == a.selected_provider_id
+  let next_custom = same_provider && a.custom_model
+  let sel_model = if same_provider {
     a.selected_model
   } else {
     match default_p {
@@ -2114,16 +2199,18 @@ fn Model::handle_form_assist_providers_loaded(
       _ => ""
     }
   }
+  let candidate : ProductFormAssistState = {
+    ..a,
+    providers: AssistProvidersReady(providers),
+    selected_provider_id: sel_id,
+    selected_model: sel_model,
+    custom_model: next_custom,
+  }
   {
     ..self,
     products_authoring: {
       ..pa,
-      assist: {
-        ..a,
-        providers: AssistProvidersReady(providers),
-        selected_provider_id: sel_id,
-        selected_model: sel_model,
-      },
+      assist: { ..candidate, selected_effort: candidate.valid_effort(), },
     },
   }
 }

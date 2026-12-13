@@ -46,6 +46,8 @@ pub struct SessionSummaryView {
   priv mutation_policy : MutationPolicy
   priv action_id : ActionId
   priv target : SubjectRef?
+  priv target_label : SessionTargetLabel?
+  priv provenance : SessionProvenance?
   priv active_turn_id : TurnId?
   priv active_owner : TurnOwner?
   priv external_handle : ExternalSessionHandle?
@@ -65,6 +67,8 @@ pub fn SessionSummaryView::initial() -> SessionSummaryView {
     mutation_policy: MutationPolicy::default(),
     action_id: ActionId::general(),
     target: None,
+    target_label: None,
+    provenance: None,
     active_turn_id: None,
     active_owner: None,
     external_handle: None,
@@ -121,6 +125,22 @@ pub fn SessionSummaryView::action_id(self : SessionSummaryView) -> ActionId {
 /// Returns the projected Mission Control entity target once started.
 pub fn SessionSummaryView::target(self : SessionSummaryView) -> SubjectRef? {
   self.target
+}
+
+///|
+/// Returns the optional bounded short target label recorded on `SessionStarted`.
+pub fn SessionSummaryView::target_label(
+  self : SessionSummaryView,
+) -> SessionTargetLabel? {
+  self.target_label
+}
+
+///|
+/// Returns the latest committed `SessionProvenance` folded into this summary.
+pub fn SessionSummaryView::provenance(
+  self : SessionSummaryView,
+) -> SessionProvenance? {
+  self.provenance
 }
 
 ///|
@@ -183,6 +203,7 @@ fn evolve_summary_view(
       mutation_policy~,
       action_id~,
       target~,
+      target_label~,
       ..
     ) =>
       {
@@ -193,6 +214,7 @@ fn evolve_summary_view(
         mutation_policy,
         action_id,
         target: Some(target),
+        target_label,
       }
     TurnSubmitted(turn_id~, owner~, ..) =>
       {
@@ -241,14 +263,14 @@ fn evolve_summary_view(
       }
     SessionClosed =>
       { ..base, status: Closed, active_turn_id: None, active_owner: None, }
+    ProvenanceRecorded(provenance~) => { ..base, provenance: Some(provenance), }
     TextChunkRecorded(..)
     | ReasoningChunkRecorded(..)
     | ToolActivityRecorded(..)
     | ProposalRecorded(..)
     | VerificationAttached(..)
     | ProposalApplyStarted(..)
-    | ProposalApplied(..)
-    | ProvenanceRecorded(..) => base
+    | ProposalApplied(..) => base
   }
 }
 

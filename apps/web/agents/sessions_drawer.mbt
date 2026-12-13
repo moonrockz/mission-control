@@ -25,6 +25,50 @@ fn policy_label(policy : @app.AgentMutationPolicyDto) -> String {
 }
 
 ///|
+fn provenance_badges(
+  prov : @app.AgentSessionProvenanceDto?,
+) -> Array[@html.Html] {
+  guard prov is Some(p) else { return [] }
+  let out : Array[@html.Html] = []
+  if p.model_id is Some(mid) && !mid.trim().is_empty() {
+    out.push(
+      @html.span(
+        class="mc-agent-provenance-pill mc-agent-model-pill",
+        attrs=@html.Attrs::build().data_set("provenance-model", mid),
+        title="Latest committed model: \{mid}",
+        agent_model_label(mid),
+      ),
+    )
+  }
+  let (cls, key, text, tip) = match p.context_preparation {
+    FreshContext(..) =>
+      (
+        "mc-agent-provenance-pill mc-agent-context-fresh", "fresh", "Fresh context",
+        "Latest committed turn started with verified fresh context.",
+      )
+    InheritedContext(..) =>
+      (
+        "mc-agent-provenance-pill mc-agent-context-inherited", "inherited", "Inherited context",
+        "Latest committed turn continued from prior session context.",
+      )
+    UnknownContext =>
+      (
+        "mc-agent-provenance-pill mc-agent-context-unknown", "unknown", "Unknown context",
+        "Latest committed turn has no verified context isolation proof.",
+      )
+  }
+  out.push(
+    @html.span(
+      class=cls,
+      attrs=@html.Attrs::build().data_set("provenance-context", key),
+      title=tip,
+      text,
+    ),
+  )
+  out
+}
+
+///|
 fn usage_pill(usage : @app.AgentUsageDto) -> @html.Html {
   let total = usage.input_tokens + usage.output_tokens
   if total <= 0L {
@@ -97,6 +141,11 @@ pub fn session_list_view(
           row.action_id,
           action_name(row.action_id),
           row.target_label.unwrap_or(""),
+          row.provenance.bind(p => p.model_id).unwrap_or(""),
+          row.provenance
+          .bind(p => p.model_id)
+          .map(agent_model_label)
+          .unwrap_or(""),
         ]
         .iter()
         .any(field => field.to_lower().contains(query))
@@ -218,14 +267,18 @@ pub fn session_list_view(
                 provider_mark(s.provider_id),
                 @html.span("· \{count} · \{suffix}"),
               ]),
-              @html.span(class="mc-agent-session-card-meta", [
-                session_status_badge(s.status),
-                if s.target_label is Some(_) {
-                  @html.span(action)
-                } else {
-                  @html.nothing
-                },
-              ]),
+              @html.span(
+                class="mc-agent-session-card-meta",
+                [
+                  session_status_badge(s.status),
+                  if s.target_label is Some(_) {
+                    @html.span(action)
+                  } else {
+                    @html.nothing
+                  },
+                  ..provenance_badges(s.provenance),
+                ],
+              ),
             ],
           ),
         ])

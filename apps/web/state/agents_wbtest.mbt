@@ -52,6 +52,7 @@ fn sample_summary(
     workspace_id,
     turn_count,
     target_label: None,
+    provenance: None,
     active_turn_id: None,
     external_handle: None,
     total_usage: @app.AgentUsageDto::zero(),
@@ -1008,6 +1009,7 @@ test "AlreadyApplied scopes updates strictly to the in-flight session and turn" 
       gap_refetch_attempted=false,
     ),
     expanded_tools: [],
+    metadata_watermark: 2L,
   }
   let rec2 : AgentSessionRecord = {
     summary: sample_summary(session_id="sess-2", workspace_id=ws_str),
@@ -1018,6 +1020,7 @@ test "AlreadyApplied scopes updates strictly to the in-flight session and turn" 
       gap_refetch_attempted=false,
     ),
     expanded_tools: [],
+    metadata_watermark: 2L,
   }
   let s0 : AgentsState = {
     ..AgentsState::initial(),
@@ -1621,6 +1624,7 @@ test "AgentTurnRetryRequested resubmits Failed or Interrupted turn prompt and en
       workspace_id: ws_str,
       turn_count: 4,
       target_label: None,
+      provenance: None,
       active_turn_id: None,
       external_handle: None,
       total_usage: @app.AgentUsageDto::zero(),
@@ -1862,4 +1866,347 @@ test "Agents uses the same draft, fixed follow-up provider and local archive acr
   )
   assert_eq(updated.agents.selected_session_id, Some("s2"))
   assert_eq(updated.agents.follow_up("s1").prompt, "")
+}
+
+///|
+test "F5: live ProvenanceRecorded, background gap catch-up, and equal-watermark merge keep list and transcript in sync" {
+  let (m0, _, ws_id) = agent_test_model()
+  let prov_a : @app.AgentSessionProvenanceDto = {
+    model_id: Some("claude-sonnet-4-6"),
+    context_preparation: FreshContext(proof_ref="host:fresh:s-sync"),
+    supervisor: None,
+  }
+  let prov_b : @app.AgentSessionProvenanceDto = {
+    model_id: Some("claude-opus-4-6"),
+    context_preparation: InheritedContext(parent_session=Some("s-sync")),
+    supervisor: None,
+  }
+  let row_other = sample_summary(
+    session_id="s-other",
+    workspace_id=ws_id.to_string(),
+    status=Ready,
+    last_committed_sequence=10L,
+  )
+  let row_sync = {
+    ..sample_summary(
+      session_id="s-sync",
+      workspace_id=ws_id.to_string(),
+      status=Ready,
+      last_committed_sequence=2L,
+    ),
+    provenance: Some(prov_a),
+  }
+  let m1 = step(m0, AgentSessionsLoaded([row_other, row_sync])).0
+
+  // 1. Live ProvenanceRecorded on background session updates list row immediately to model B.
+  let (m2, fx2) = step(
+    m1,
+    AgentSessionEventReceived({
+      session_id: "s-sync",
+      sequence: 3L,
+      turn_id: None,
+      payload: ProvenanceRecorded(provenance=prov_b),
+    }),
+  )
+  assert_eq(server_calls_of(fx2).length(), 0)
+  let updated_row = m2.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-sync")
+    .unwrap()
+  assert_eq(updated_row.provenance, Some(prov_b))
+
+  // 2. Background sequence gap (seq 3 -> 5) triggers bounded catch-up read without hijacking view.
+  let (m3, fx3) = step(
+    m2,
+    AgentSessionEventReceived({
+      session_id: "s-sync",
+      sequence: 5L,
+      turn_id: Some("t2"),
+      payload: TurnSubmitted(turn_id="t2", prompt="follow-up"),
+    }),
+  )
+  assert_true(
+    server_calls_of(fx3).iter().any(c => c is ReadAgentSession("s-sync", _, _)),
+  )
+  assert_eq(m3.agents.selected_session_id, None)
+
+  // 3. Equal-watermark detail read merges provenance & target_label in place without reordering activity.
+  let m_eq0 = step(
+      m0,
+      AgentSessionsLoaded([
+        row_other,
+        {
+          ..row_sync,
+          provenance: Some(prov_a),
+          target_label: None,
+          last_committed_sequence: 5L,
+        },
+      ]),
+    ).0
+  let (m_sel, sel_fx) = step(m_eq0, AgentSessionSelected("s-sync"))
+  let gen = match server_calls_of(sel_fx)[0] {
+    ReadAgentSession("s-sync", g, _) => g
+    _ => panic()
+  }
+  let auth_detail : @app.AgentSessionDetailDto = {
+    summary: {
+      ..row_sync,
+      target_label: Some("Edit Product: alpha"),
+      provenance: Some(prov_b),
+      last_committed_sequence: 5L,
+    },
+    turns: [],
+    last_committed_sequence: 5L,
+    events: [],
+  }
+  let (m_eq1, _) = step(m_sel, AgentSessionRead("s-sync", gen, auth_detail))
+  // Order stays [s-other, s-sync] (no activity reorder), while BOTH list row and record have model B!
+  assert_eq(m_eq1.agents.sessions[0].session_id, "s-other")
+  assert_eq(m_eq1.agents.sessions[1].session_id, "s-sync")
+  assert_eq(m_eq1.agents.sessions[1].provenance, Some(prov_b))
+  assert_eq(m_eq1.agents.sessions[1].target_label, Some("Edit Product: alpha"))
+  assert_eq(
+    m_eq1.agents.record_of("s-sync").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+
+  // 4. Strictly older snapshot NEVER overwrites newer model B.
+  let m_stale = step(
+      m_eq1,
+      AgentSessionsLoaded([
+        row_other,
+        { ..row_sync, provenance: Some(prov_a), last_committed_sequence: 4L, },
+      ]),
+    ).0
+  let kept = m_stale.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-sync")
+    .unwrap()
+  assert_eq(kept.provenance, Some(prov_b))
+
+  // 5. List reply arriving ahead of delayed live TurnSubmitted MUST NOT double-count
+  // turns (`turn_count` stays 2, not 3), and an older live ProvenanceRecorded MUST NOT
+  // regress newer list metadata (P1 #1).
+  let row_t1 : @app.AgentSessionSummaryDto = {
+    ..row_sync,
+    session_id: "s-delayed",
+    turn_count: 1,
+    provenance: Some(prov_a),
+    last_committed_sequence: 3L,
+  }
+  let detail_t1 : @app.AgentSessionDetailDto = {
+    summary: row_t1,
+    turns: [
+      {
+        turn_id: "t1",
+        prompt: "first",
+        status: Completed,
+        streamed_text: "ok",
+        reasoning_text: "",
+        answer: "ok",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+    ],
+    last_committed_sequence: 3L,
+    events: [],
+  }
+  let md0 = step(m0, AgentSessionsLoaded([row_t1])).0
+  let (md1, sel_d_fx) = step(md0, AgentSessionSelected("s-delayed"))
+  let gen_d = match server_calls_of(sel_d_fx)[0] {
+    ReadAgentSession("s-delayed", g, _) => g
+    _ => panic()
+  }
+  let md2 = step(md1, AgentSessionRead("s-delayed", gen_d, detail_t1)).0
+  // Newer list reply arrives at seq 5 (turn 2, model B) BEFORE delayed live events seq 4 & 5.
+  let row_t2 : @app.AgentSessionSummaryDto = {
+    ..row_t1,
+    turn_count: 2,
+    provenance: Some(prov_b),
+    last_committed_sequence: 5L,
+  }
+  let md3 = step(md2, AgentSessionsLoaded([row_t2])).0
+  assert_eq(
+    md3.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+  // Delayed seq 4 (TurnSubmitted t2) arrives -> turns = 2, turn_count = 2 (NOT 3!).
+  let md4 = step(
+      md3,
+      AgentSessionEventReceived({
+        session_id: "s-delayed",
+        sequence: 4L,
+        turn_id: Some("t2"),
+        payload: TurnSubmitted(turn_id="t2", prompt="second"),
+      }),
+    ).0
+  let rec_d4 = md4.agents.record_of("s-delayed").unwrap()
+  assert_eq(rec_d4.turns.length(), 2)
+  assert_eq(rec_d4.summary.turn_count, 2)
+  assert_eq(rec_d4.summary.provenance, Some(prov_b))
+  // Delayed seq 5 carrying an older provenance would be at seq 5 (>= watermark 5),
+  // whereas an earlier seq 4 ProvenanceRecorded MUST NOT regress model B to model A.
+  let md_old_prov = step(
+      md3,
+      AgentSessionEventReceived({
+        session_id: "s-delayed",
+        sequence: 4L,
+        turn_id: None,
+        payload: ProvenanceRecorded(provenance=prov_a),
+      }),
+    ).0
+  assert_eq(
+    md_old_prov.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+
+  // 6. Both arrival orders for detail vs newer list reply keep list and transcript in sync (P1 #2).
+  // Order A: begin_session_read -> newer list arrives (seq 6, model B) -> older matching-gen detail arrives (seq 3, model A).
+  let mo0 = step(m0, AgentSessionsLoaded([row_t1])).0
+  let (mo1, sel_o_fx) = step(mo0, AgentSessionSelected("s-delayed"))
+  let gen_o = match server_calls_of(sel_o_fx)[0] {
+    ReadAgentSession("s-delayed", g, _) => g
+    _ => panic()
+  }
+  let row_seq6_b : @app.AgentSessionSummaryDto = {
+    ..row_t1,
+    turn_count: 2,
+    provenance: Some(prov_b),
+    target_label: Some("Edit Product: alpha"),
+    last_committed_sequence: 6L,
+  }
+  let mo2 = step(mo1, AgentSessionsLoaded([row_seq6_b])).0
+  let mo3 = step(mo2, AgentSessionRead("s-delayed", gen_o, detail_t1)).0
+  assert_eq(
+    mo3.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+  assert_eq(
+    mo3.agents.record_of("s-delayed").unwrap().summary.target_label,
+    Some("Edit Product: alpha"),
+  )
+  assert_eq(mo3.agents.sessions[0].provenance, Some(prov_b))
+
+  // Order B: begin_session_read -> older list arrives (seq 3, model A) -> newer matching-gen detail arrives (seq 6, model B).
+  let mb0 = step(m0, AgentSessionsLoaded([row_t1])).0
+  let (mb1, sel_b_fx) = step(mb0, AgentSessionSelected("s-delayed"))
+  let gen_b = match server_calls_of(sel_b_fx)[0] {
+    ReadAgentSession("s-delayed", g, _) => g
+    _ => panic()
+  }
+  let detail_seq6_b : @app.AgentSessionDetailDto = {
+    ..detail_t1,
+    summary: row_seq6_b,
+    last_committed_sequence: 6L,
+  }
+  let mb2 = step(mb1, AgentSessionRead("s-delayed", gen_b, detail_seq6_b)).0
+  assert_eq(
+    mb2.agents.record_of("s-delayed").unwrap().summary.provenance,
+    Some(prov_b),
+  )
+  assert_eq(mb2.agents.sessions[0].provenance, Some(prov_b))
+
+  // 7. Regression: failed background catch-up read still flushes buffered events
+  // and keeps the sessions list live for subsequent status, turn-count, and
+  // provenance updates without spamming retries.
+  let prov_c : @app.AgentSessionProvenanceDto = {
+    model_id: Some("gpt-5.4"),
+    context_preparation: UnknownContext,
+    supervisor: None,
+  }
+  let bg_row : @app.AgentSessionSummaryDto = {
+    ..row_sync,
+    session_id: "s-bg-fail",
+    status: Ready,
+    turn_count: 1,
+    provenance: Some(prov_a),
+    last_committed_sequence: 3L,
+  }
+  let m_bg0 = step(m0, AgentSessionsLoaded([bg_row])).0
+  // Sequence gap (3 -> 5) updates list and starts one background catch-up read.
+  let (m_bg1, fx_bg1) = step(
+    m_bg0,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 5L,
+      turn_id: Some("t2"),
+      payload: TurnSubmitted(turn_id="t2", prompt="follow-up"),
+    }),
+  )
+  let bg_gen = match server_calls_of(fx_bg1)[0] {
+    ReadAgentSession("s-bg-fail", g, _) => g
+    _ => panic()
+  }
+  // Event arriving while catch-up is in flight gets buffered...
+  let (m_bg2, fx_bg2) = step(
+    m_bg1,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 6L,
+      turn_id: None,
+      payload: ProvenanceRecorded(provenance=prov_b),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg2).length(), 0)
+  // ...and flushed to the list when the background catch-up read fails!
+  let (m_bg3, _) = step(
+    m_bg2,
+    AgentSessionReadFailed("s-bg-fail", bg_gen, "transient timeout"),
+  )
+  let row_after_fail = m_bg3.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-bg-fail")
+    .unwrap()
+  assert_eq(row_after_fail.status, Running)
+  assert_eq(row_after_fail.turn_count, 2)
+  assert_eq(row_after_fail.provenance, Some(prov_b))
+  assert_eq(row_after_fail.last_committed_sequence, 6L)
+
+  // Subsequent live events after LoadFailed keep updating status, turn count, and provenance!
+  let (m_bg4, fx_bg4) = step(
+    m_bg3,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 7L,
+      turn_id: Some("t2"),
+      payload: TurnCompleted(
+        turn_id="t2",
+        answer="done",
+        structured_output=None,
+        usage=None,
+      ),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg4).length(), 0)
+  let (m_bg5, fx_bg5) = step(
+    m_bg4,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 8L,
+      turn_id: Some("t3"),
+      payload: TurnSubmitted(turn_id="t3", prompt="third"),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg5).length(), 0)
+  let (m_bg6, fx_bg6) = step(
+    m_bg5,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 9L,
+      turn_id: None,
+      payload: ProvenanceRecorded(provenance=prov_c),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg6).length(), 0)
+  let row_final = m_bg6.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-bg-fail")
+    .unwrap()
+  assert_eq(row_final.status, Running)
+  assert_eq(row_final.turn_count, 3)
+  assert_eq(row_final.provenance, Some(prov_c))
+  assert_eq(row_final.last_committed_sequence, 9L)
 }
