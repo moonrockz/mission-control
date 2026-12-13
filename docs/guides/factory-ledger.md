@@ -90,17 +90,28 @@ mission-control-tools factory record-review add-widget \
   --reviewer reviewer-a \
   --finding '{"finding_id":"F1","severity":"Blocker","required_evidence":{"Behavioral":{"require_reproduction":true}},"expected_check":"test","closure_condition":"repro test passes","summary":"Nil input panics"}'
 
-# 3. Record fresh passing evidence (input digest is computed from Git when omitted)
+# 3. Record the failing behavioral reproduction, then the passing fix run
+mission-control-tools factory record-evidence add-widget \
+  --evidence-id ev-repro \
+  --check test \
+  --kind behavioral \
+  --revision abc1234 \
+  --outcome failed \
+  --detail "Nil input panicked before fix" \
+  --addresses-finding F1 \
+  --command "moon test"
+
 mission-control-tools factory record-evidence add-widget \
   --evidence-id ev-1 \
   --check test \
   --kind behavioral \
-  --reproduced-by "tests/widget_test.mbt" \
-  --status passed \
+  --reproduced-by ev-repro \
+  --revision def5678 \
+  --outcome passed \
   --addresses-finding F1 \
   --command "moon test"
 
-# 4. Close the finding against the fresh evidence
+# 4. Close the finding against the fresh passing evidence
 mission-control-tools factory close-finding add-widget \
   --finding-id F1 \
   --evidence-id ev-1 \
@@ -163,13 +174,13 @@ mission-control-tools factory record-exception add-widget \
   --scope "pkgs/okf/reviews" \
   --rationale "Deferred to follow-up wave" \
   --evidence "issue#184#comment-1" \
-  --authorized-by damian \
+  --authorized-by alice \
   --author ada \
   --check test:wasm \
   --recorded-at 1000 \
   --expires-at 5000
 
-# Replay deterministically before expiry (Active waives F1 -> Ready)
+# Replay deterministically before expiry (Active waives F1 so F1 no longer blocks; Ready once required checks pass)
 mission-control-tools factory brief add-widget --now 4000 --json
 
 # Replay at or after expiry (Expired preserves history -> Blocked)
@@ -180,13 +191,14 @@ mission-control-tools factory summary add-widget --now 5000
 mission-control-tools factory invalidate-exception add-widget \
   --exception-id ex-1 \
   --reason revoked \
-  --by damian \
+  --by alice \
   --note "Superseded by fix" \
   --at 4500
 ```
 
-- `--author`, `--evidence`, and `--check` are required; omitting any of them
-  exits with code `2`.
+- `--exception-id`, `--finding-id`, `--scope`, `--rationale`, `--evidence`,
+  `--authorized-by`, `--author`, and `--check` are required; omitting any of
+  them exits with code `2`.
 - `--input-digest` defaults to the live Git repository digest when omitted.
 - Both live commands and synced stream replay reject self-approval
   (`--authorized-by` equal to `--author`) and invalid expiry

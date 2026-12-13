@@ -74,9 +74,14 @@ and a Scala library can use the same definition of **Reviewer**.
      remains. See [Migrate trial dictionary terms](product-layout.md#migrate-trial-dictionary-terms)
      for step-by-step migration and rollback instructions.
 
-In this repository, `.mission-control/dictionary/local.ttl` also defines the
-review and assurance terms **Assurance tier**, **Product capability**,
-**Review request**, **Participation rule**, and **Finding exception**.
+### Review and assurance terms in this repository
+
+In this repository, `.mission-control/dictionary/local.ttl` defines five
+workspace-level terms alongside the installed standards vocabulary:
+**Assurance tier**, **Product capability**, **Review request**,
+**Participation rule**, and **Finding exception**. See
+[Configure work sources, capabilities, and risk policies](capabilities-and-policy.md#configure-review-routing-and-approvals)
+for how they appear in configuration and the web UI.
 
 ## Record a term
 

@@ -278,7 +278,7 @@ Subcommands: `open`, `close`, `record-review`, `authorize-review`, `close-findin
 # Open a change ledger and record fresh evidence
 mission-control-tools factory open add-widget --base-branch main --require-check test
 mission-control-tools factory record-evidence add-widget \
-  --evidence-id ev-1 --check test --kind structural --status passed --command "moon test"
+  --evidence-id ev-1 --check test --kind structural --revision abc1234 --outcome passed --command "moon test"
 
 # Inspect status or synchronize the orphan factory-ledger branch with origin
 mission-control-tools factory brief add-widget --json
