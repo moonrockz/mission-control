@@ -47,6 +47,16 @@ pub extern "js" fn page_origin() -> String =
   #| () => (typeof location !== "undefined" ? location.origin : "")
 
 ///|
+/// Runs when the browser discards this document. A page in the back/forward
+/// cache can resume, so keep listening until the browser discards it.
+pub extern "js" fn on_page_discard(dispose : () -> Unit) -> Unit =
+  #| (dispose) => {
+  #|   window.addEventListener("pagehide", event => {
+  #|     if (!event.persisted) dispose();
+  #|   });
+  #| }
+
+///|
 /// The `data-surface` attribute on `<html>`, or empty string.
 pub extern "js" fn surface_mark() -> String =
   #| () => (typeof document !== "undefined" ? (document.documentElement.dataset.surface ?? "") : "")
