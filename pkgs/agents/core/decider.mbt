@@ -100,6 +100,7 @@ pub(all) enum SessionCommand {
     proposal_id~ : ProposalId,
     applied_fingerprint~ : String,
   )
+  RecordProvenance(provenance~ : SessionProvenance)
   CloseSession
 }
 
@@ -174,6 +175,7 @@ pub(all) enum SessionEvent {
     proposal_id~ : ProposalId,
     applied_fingerprint~ : String,
   )
+  ProvenanceRecorded(provenance~ : SessionProvenance)
   SessionClosed
 }
 
@@ -198,6 +200,7 @@ pub struct SessionState {
   priv committed_turn_ids : ReadOnlyArray[TurnId]
   priv committed_turn_requests : ReadOnlyArray[(ClientRequestId, TurnId)]
   priv proposals : ReadOnlyArray[Proposal]
+  priv provenance : SessionProvenance?
 }
 
 ///|
@@ -221,7 +224,14 @@ pub fn SessionState::initial() -> SessionState {
     committed_turn_ids: [],
     committed_turn_requests: [],
     proposals: [],
+    provenance: None,
   }
+}
+
+///|
+/// Returns the latest recorded `SessionProvenance`, if any.
+pub fn SessionState::provenance(self : SessionState) -> SessionProvenance? {
+  self.provenance
 }
 
 ///|
@@ -664,6 +674,13 @@ fn decide_session(
           }
       }
     }
+    RecordProvenance(provenance~) =>
+      match state.status {
+        Uninitialized => Err(SessionNotStarted)
+        Closed => Err(SessionAlreadyClosed)
+        Ready | Running | Cancelling | Failed =>
+          Ok([ProvenanceRecorded(provenance~)])
+      }
     CloseSession =>
       match state.status {
         Uninitialized => Err(SessionNotStarted)
@@ -809,6 +826,8 @@ fn evolve_session(state : SessionState, event : SessionEvent) -> SessionState {
           Applied,
         ),
       }
+    ProvenanceRecorded(provenance~) =>
+      { ..state, provenance: Some(provenance), }
     SessionClosed =>
       { ..state, status: Closed, active_turn_id: None, active_owner: None, }
   }
