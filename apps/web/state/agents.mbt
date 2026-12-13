@@ -1133,13 +1133,23 @@ pub fn AgentsState::with_sessions(
   self : AgentsState,
   sessions : ReadOnlyArray[@app.AgentSessionSummaryDto],
 ) -> AgentsState {
-  // A text or terminal event can commit while this list call is in flight.
-  let rows : Array[@app.AgentSessionSummaryDto] = []
+  // Compare sequences only within each session. Live rows ahead of the
+  // snapshot keep their activity order, followed by the server's other rows.
+  let remaining : Map[String, Int64] = Map([])
   for row in sessions {
-    match self.sessions.iter().find_first(s => s.session_id == row.session_id) {
-      Some(current) if current.last_committed_sequence >
-        row.last_committed_sequence => rows.push(current)
-      _ => rows.push(row)
+    remaining[row.session_id] = row.last_committed_sequence
+  }
+  let rows : Array[@app.AgentSessionSummaryDto] = []
+  for current in self.sessions {
+    if remaining.get(current.session_id) is Some(sequence) &&
+      current.last_committed_sequence > sequence {
+      rows.push(current)
+      remaining.remove(current.session_id)
+    }
+  }
+  for row in sessions {
+    if remaining.contains(row.session_id) {
+      rows.push(row)
     }
   }
   {

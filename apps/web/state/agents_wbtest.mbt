@@ -184,6 +184,49 @@ test "composer filters policies strictly by effective_allowed_mutations and rese
 }
 
 ///|
+test "late Sessions refresh keeps newer live rows first and preserves other server ordering" {
+  let (base, _, ws) = agent_test_model()
+  let a = sample_summary(session_id="a", workspace_id=ws.to_string())
+  let b = { ..a, session_id: "b", last_committed_sequence: 50L, }
+  let c = { ..a, session_id: "c", last_committed_sequence: 8L, }
+  let d = { ..a, session_id: "d", }
+  let (loaded, _) = step(base, AgentSessionsLoaded([b, a, c, d]))
+  let (refresh, _) = step(loaded, AgentRefreshRequested)
+  assert_true(refresh.agents.sessions_loading)
+  let (first, _) = step(
+    refresh,
+    AgentSessionEventReceived({
+      session_id: "c",
+      sequence: 9L,
+      turn_id: Some("t1"),
+      payload: TextDelta(turn_id="t1", text="first"),
+    }),
+  )
+  let (live, _) = step(
+    first,
+    AgentSessionEventReceived({
+      session_id: "a",
+      sequence: 2L,
+      turn_id: Some("t1"),
+      payload: TextDelta(turn_id="t1", text="last"),
+    }),
+  )
+  let fresh_a = { ..a, last_committed_sequence: 2L, }
+  let fresh_c = { ..c, last_committed_sequence: 9L, }
+  let fresh_d = { ..d, last_committed_sequence: 3L, }
+  assert_eq(live.agents.sessions, [fresh_a, fresh_c, b, d])
+  let (merged, _) = step(live, AgentSessionsLoaded([fresh_d, b, a, c]))
+  assert_eq(merged.agents.sessions, [fresh_a, fresh_c, fresh_d, b])
+  assert_false(merged.agents.sessions_loading)
+  // Once the server has caught up, its global ordering wins again.
+  let (caught_up, _) = step(
+    merged,
+    AgentSessionsLoaded([fresh_d, fresh_a, fresh_c, b]),
+  )
+  assert_eq(caught_up.agents.sessions, [fresh_d, fresh_a, fresh_c, b])
+}
+
+///|
 test "watermark reconciliation deduplicates buffered events, handles gaps, and discards stale replies" {
   let (m0, _, ws_id) = agent_test_model()
   let (m1, _) = step(m0, ActionChosen(OpenAgentSessions))
