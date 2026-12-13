@@ -367,3 +367,101 @@ test "late current-epoch decision reply for workspace A never overwrites active 
   assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
   assert_eq(view.model.selected_decision_finding_id(), Some("dry-2"))
 }
+
+///|
+test "TodayOpenWorkDecision cold navigation preserves non-first requested item until decision report loads" {
+  // 1. Requested by slug before any decision report is loaded
+  let (view_slug, ws1) = decision_test_view()
+  view_slug.send(HashChanged(HomeRoute))
+  view_slug.send(
+    TodayOpenWorkDecision(id(1), ws1.id, "second-change", ScoringRules),
+  )
+  assert_eq(view_slug.model.decision_epoch(ws1.id), 1)
+  assert_true(
+    view_slug.model.decision_load(ws1.id) is Some(DecisionWaiting(1, None)),
+  )
+  assert_eq(
+    view_slug.model.selected_decision_item_slug(),
+    Some("second-change"),
+  )
+
+  let rep1 = sample_decision_report(ws1.id, allow=false)
+  view_slug.send(DecisionLoaded(ws1.id, 1, rep1))
+  assert_eq(
+    view_slug.model.selected_decision_item_slug(),
+    Some("second-change"),
+  )
+  match view_slug.model.active_decision_item(rep1) {
+    Some(item) => {
+      assert_eq(item.slug, "second-change")
+      assert_true(item.replay.allow)
+    }
+    None => fail("expected second-change item to be selected")
+  }
+
+  // 2. Requested by canonical item_id before any decision report is loaded
+  let (view_id, ws2) = decision_test_view()
+  view_id.send(HashChanged(HomeRoute))
+  view_id.send(
+    TodayOpenWorkDecision(
+      id(1),
+      ws2.id,
+      "urn:mc:intent:second-change",
+      CompareSource,
+    ),
+  )
+  let rep2 = sample_decision_report(ws2.id, allow=false)
+  view_id.send(DecisionLoaded(ws2.id, 1, rep2))
+  assert_eq(view_id.model.selected_decision_item_slug(), Some("second-change"))
+  match view_id.model.active_decision_item(rep2) {
+    Some(item) => {
+      assert_eq(item.slug, "second-change")
+      assert_true(item.replay.allow)
+    }
+    None => fail("expected second-change item to resolve from item_id")
+  }
+}
+
+///|
+test "disconnect clears pending decision loads so reconnecting on another surface recovers cleanly" {
+  // 1. Cold DecisionWaiting interrupted by disconnect while navigating away
+  let (view, ws) = decision_test_view()
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(view.model.decision_epoch(ws.id), 1)
+  assert_true(view.model.decision_load(ws.id) is Some(DecisionWaiting(1, None)))
+
+  // Navigate away to Home, drop connection, reconnect while still on Home.
+  view.send(HashChanged(HomeRoute))
+  view.send(ConnectionChanged(Reconnecting))
+  assert_true(view.model.decision_load(ws.id) is None)
+  assert_eq(view.model.decision_epoch(ws.id), 2)
+
+  // Interrupted epoch-1 reply arrives late and is ignored.
+  view.send(ConnectionChanged(Connected))
+  view.send(DecisionLoaded(ws.id, 1, sample_decision_report(ws.id)))
+  assert_true(view.model.decision_load(ws.id) is None)
+
+  // Returning to Delivery -> Review -> Decision & DRY re-issues the RPC.
+  view.send(HashChanged(ProjectRoute(id(1))))
+  let (m_back, eff_back) = step(view.model, ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(m_back.decision_epoch(ws.id), 3)
+  assert_true(m_back.decision_load(ws.id) is Some(DecisionWaiting(3, None)))
+  assert_true(eff_back.iter().any(e => e is Call(ReadWorkspaceDecision(_, 3))))
+
+  // 2. Warm refresh DecisionWaiting(_, Some(last)) restores DecisionReady on disconnect
+  //    so the cached report stays visible and Refresh is no longer stuck disabled.
+  let (m_loaded, _) = step(
+    m_back,
+    DecisionLoaded(ws.id, 3, sample_decision_report(ws.id, allow=false)),
+  )
+  let (m_refresh, _) = step(m_loaded, DecisionRefreshRequested)
+  assert_true(
+    m_refresh.decision_load(ws.id) is Some(DecisionWaiting(4, Some(_))),
+  )
+  let (m_drop, _) = step(m_refresh, ConnectionChanged(Reconnecting))
+  assert_true(m_drop.decision_load(ws.id) is Some(DecisionReady(4, _)))
+  assert_false(
+    m_drop.decision_load(ws.id).map(DecisionLoad::is_waiting).unwrap_or(false),
+  )
+  assert_eq(m_drop.decision_epoch(ws.id), 5)
+}

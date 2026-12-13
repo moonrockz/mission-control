@@ -192,8 +192,11 @@ pub fn Model::active_decision_item(
     return None
   }
   match lookup_ws_string(self.decision.selected_items, report.workspace) {
-    Some(slug) =>
-      match report.items.iter().find_first(i => i.slug == slug) {
+    Some(target) =>
+      match
+        report.items
+        .iter()
+        .find_first(i => i.slug == target || i.item_id == target) {
         Some(found) => Some(found)
         None => Some(report.items[0])
       }
@@ -309,8 +312,15 @@ fn Model::step_decision_loaded(
   }
   let cur_item = lookup_ws_string(self.decision.selected_items, workspace)
   let next_item = match cur_item {
-    Some(slug) if report.items.iter().any(i => i.slug == slug) => Some(slug)
-    _ => report.items.get(0).map(i => i.slug)
+    Some(target) =>
+      match
+        report.items
+        .iter()
+        .find_first(i => i.slug == target || i.item_id == target) {
+        Some(matched) => Some(matched.slug)
+        None => report.items.get(0).map(i => i.slug)
+      }
+    None => report.items.get(0).map(i => i.slug)
   }
   let cur_finding = lookup_ws_string(self.decision.selected_findings, workspace)
   let next_finding = match report.dry_report {
@@ -357,6 +367,41 @@ fn DecisionState::with_selected_finding(
     ..self,
     selected_findings: upsert_ws_string(self.selected_findings, ws, finding_id),
   }
+}
+
+///|
+fn DecisionState::epoch_of(
+  self : DecisionState,
+  ws : @app.WorkspaceId,
+) -> Int32 {
+  for entry in self.epochs {
+    if entry.0 == ws {
+      return entry.1
+    }
+  }
+  0
+}
+
+///|
+/// Clears any in-flight `DecisionWaiting` loads when the server connection is
+/// lost or reset: cold waits are removed so returning to Decision & DRY re-fetches,
+/// refresh waits restore their last received report so Refresh stays enabled, and
+/// each interrupted workspace bumps its epoch so late replies are ignored.
+fn DecisionState::clear_in_flight(self : DecisionState) -> DecisionState {
+  let next_loads : Array[(@app.WorkspaceId, DecisionLoad)] = []
+  let mut next = self
+  for pair in self.loads {
+    match pair.1 {
+      DecisionWaiting(seq, Some(last)) => {
+        next_loads.push((pair.0, DecisionReady(seq, last)))
+        next = next.with_epoch(pair.0, next.epoch_of(pair.0) + 1)
+      }
+      DecisionWaiting(_, None) =>
+        next = next.with_epoch(pair.0, next.epoch_of(pair.0) + 1)
+      DecisionReady(_, _) | DecisionFailed(_, _, _) => next_loads.push(pair)
+    }
+  }
+  { ..next, loads: ReadOnlyArray::from_array(next_loads), }
 }
 
 ///|

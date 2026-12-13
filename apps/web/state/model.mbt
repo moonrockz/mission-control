@@ -1457,6 +1457,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     scorecards: self.scorecards.clear_in_flight(),
     rule_plans: self.rule_plans.clear_in_flight(),
     agents: self.agents.on_transport_dropped(),
+    decision: self.decision.clear_in_flight(),
   }
 }
 
@@ -7840,19 +7841,22 @@ fn step_alone(
       }
     }
     TodayOpenWorkDecision(project_id, workspace_id, work_id, sub_tab) => {
-      let mut next_dec = { ..model.decision, sub_tab, }
-      if model.decision_load(workspace_id).bind(DecisionLoad::report)
-        is Some(rep) {
-        if rep.items
-          .iter()
-          .find_first(i => i.slug == work_id || i.item_id == work_id)
-          is Some(matched) {
-          next_dec = next_dec.with_selected_item(
-            workspace_id,
-            Some(matched.slug),
-          )
-        }
+      let desired_item = match
+        model.decision_load(workspace_id).bind(DecisionLoad::report) {
+        Some(rep) =>
+          match
+            rep.items
+            .iter()
+            .find_first(i => i.slug == work_id || i.item_id == work_id) {
+            Some(matched) => matched.slug
+            None => work_id
+          }
+        None => work_id
       }
+      let next_dec = { ..model.decision, sub_tab, }.with_selected_item(
+        workspace_id,
+        Some(desired_item),
+      )
       let base = {
         ..model,
         open_place: WorkspaceRoute(project_id, workspace_id),

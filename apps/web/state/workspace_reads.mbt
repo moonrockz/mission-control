@@ -90,14 +90,21 @@ fn Model::sync_workspace_reads(
         loads: self.problems.loads.filter(pair => valid(pair.0)),
       },
       decision: {
-        ..self.decision,
-        loads: self.decision.loads.filter(pair => valid(pair.0)),
-        selected_items: self.decision.selected_items.filter(pair => {
-          valid(pair.0)
-        }),
-        selected_findings: self.decision.selected_findings.filter(pair => {
-          valid(pair.0)
-        }),
+        let base_decision = if reconnect || refocus {
+          self.decision.clear_in_flight()
+        } else {
+          self.decision
+        }
+        {
+          ..base_decision,
+          loads: base_decision.loads.filter(pair => valid(pair.0)),
+          selected_items: base_decision.selected_items.filter(pair => {
+            valid(pair.0)
+          }),
+          selected_findings: base_decision.selected_findings.filter(pair => {
+            valid(pair.0)
+          }),
+        }
       },
     }
   }
