@@ -136,7 +136,7 @@ pub fn HomePersona::emphasis(self : HomePersona) -> String {
 pub(all) enum WorkLoad {
   WorkWaiting(Int32, @app.WorkspaceWorkReport?)
   WorkReady(Int32, @app.WorkspaceWorkReport)
-  WorkFailed(Int32, String)
+  WorkFailed(Int32, String, @app.WorkspaceWorkReport?)
 }
 
 ///|
@@ -146,12 +146,13 @@ pub extend WorkLoad with Eq::{equal, not_equal}
 pub extend WorkLoad with @debug.Debug::{to_repr}
 
 ///|
-/// Last received work report, if any (stays visible during refreshes).
+/// Last received work report, if any (stays visible during refreshes and
+/// transport failures so configured-source mode is preserved).
 pub fn WorkLoad::report(self : WorkLoad) -> @app.WorkspaceWorkReport? {
   match self {
     WorkWaiting(_, last) => last
     WorkReady(_, report) => Some(report)
-    WorkFailed(_, _) => None
+    WorkFailed(_, _, last) => last
   }
 }
 
@@ -566,7 +567,7 @@ fn Model::ask_home_work(
         if !force &&
           (
             current is Some(WorkReady(_, _)) ||
-            current is Some(WorkFailed(_, _))
+            current is Some(WorkFailed(_, _, _))
           ) {
           continue
         }
@@ -727,9 +728,10 @@ pub fn Model::today(self : Model) -> TodayFacts {
   let work_actors : Array[(@app.Project, @app.WorkActorSummary)] = []
   for project in projects {
     match self.work_load(project.id) {
-      Some(WorkFailed(_, reason)) =>
-        work_outages.push((project, "Work sources", reason))
-      Some(load) =>
+      Some(load) => {
+        if load is WorkFailed(_, reason, _) {
+          work_outages.push((project, "Work sources", reason))
+        }
         if load.report() is Some(work_report) {
           if work_report.configured {
             work_configured = true
@@ -764,6 +766,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
             }
           }
         }
+      }
       None => ()
     }
     guard self.runs_load(project.id).bind(RunsLoad::reply) is Some(reply) else {

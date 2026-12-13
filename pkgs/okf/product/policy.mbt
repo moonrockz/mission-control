@@ -829,6 +829,26 @@ pub fn evaluate_policy_across_targets(
   let all_active_classes : Array[DeclaredRiskClassification] = []
   let all_proposed_classes : Array[DeclaredRiskClassification] = []
 
+  let check_weakenings = (group : Array[PolicyRule]) => {
+    for hi in group {
+      for lo in group {
+        if hi.authority.rank() > lo.authority.rank() &&
+          lo.minimum.rank() < hi.minimum.rank() {
+          push_unique_conflict(
+            conflicts,
+            WeakeningAttempted(
+              higher_authority=hi.authority,
+              higher_minimum=hi.minimum,
+              lower_authority=lo.authority,
+              lower_minimum=lo.minimum,
+              rule_id=lo.id,
+            ),
+          )
+        }
+      }
+    }
+  }
+
   for target in effective_targets {
     let target_active_classes : Array[DeclaredRiskClassification] = target.classifications
       .iter()
@@ -869,6 +889,8 @@ pub fn evaluate_policy_across_targets(
     }
 
     let target_required_schemes : Array[SchemeId] = []
+    let target_matched_active : Array[PolicyRule] = []
+    let target_matched_proposed : Array[PolicyRule] = []
     for rule in rules {
       guard target_matches_rule(rule, target) else { continue }
       let sorted_obs = rule.obligations.iter().collect()
@@ -892,14 +914,22 @@ pub fn evaluate_policy_across_targets(
       match rule.status {
         Active => {
           push_unique_rule(matched_active, rule)
+          push_unique_rule(target_matched_active, rule)
           if rule.requires_classification &&
             !target_required_schemes.contains(rule.scheme) {
             target_required_schemes.push(rule.scheme)
           }
         }
-        Proposed => push_unique_rule(matched_proposed, rule)
+        Proposed => {
+          push_unique_rule(matched_proposed, rule)
+          push_unique_rule(target_matched_proposed, rule)
+        }
       }
     }
+
+    // Detect weakening attempts only among rules that overlap on this target.
+    check_weakenings(target_matched_active)
+    check_weakenings(target_matched_proposed)
 
     for scheme in target_required_schemes {
       let has_active_for_scheme = target_active_classes
@@ -950,29 +980,6 @@ pub fn evaluate_policy_across_targets(
   } else {
     None
   }
-
-  // Detect weakening attempts across overlapping scopes (same status).
-  let check_weakenings = (group : Array[PolicyRule]) => {
-    for hi in group {
-      for lo in group {
-        if hi.authority.rank() > lo.authority.rank() &&
-          lo.minimum.rank() < hi.minimum.rank() {
-          push_unique_conflict(
-            conflicts,
-            WeakeningAttempted(
-              higher_authority=hi.authority,
-              higher_minimum=hi.minimum,
-              lower_authority=lo.authority,
-              lower_minimum=lo.minimum,
-              rule_id=lo.id,
-            ),
-          )
-        }
-      }
-    }
-  }
-  check_weakenings(matched_active)
-  check_weakenings(matched_proposed)
 
   // Detect Require(c) vs Prohibit(c) contradictions across active rules.
   for r1 in matched_active {

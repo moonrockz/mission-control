@@ -4461,7 +4461,7 @@ pub fn WindowSize::to_repr(Self) -> @debug.Repr
 pub(all) enum WorkLoad {
   WorkWaiting(Int32, @app.WorkspaceWorkReport?)
   WorkReady(Int32, @app.WorkspaceWorkReport)
-  WorkFailed(Int32, String)
+  WorkFailed(Int32, String, @app.WorkspaceWorkReport?)
 }
 pub fn WorkLoad::equal(Self, Self) -> Bool
 pub fn WorkLoad::is_waiting(Self) -> Bool

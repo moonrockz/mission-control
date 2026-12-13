@@ -416,7 +416,11 @@ test "table test over {not configured, available, unavailable} x {known, unknown
       problems: [],
     },
     [
-      (GitHub, "GitHub", Unavailable(reason="gh auth expired")),
+      (
+        GitHub,
+        "GitHub",
+        Unavailable(reason="gh auth expired", actor_login=None),
+      ),
       (JiraFixture, "Jira fixture", Fetched(items=jira_all, actor_login=None)),
     ],
   )
@@ -437,7 +441,11 @@ test "table test over {not configured, available, unavailable} x {known, unknown
       problems: [],
     },
     [
-      (GitHub, "GitHub", Unavailable(reason="network offline")),
+      (
+        GitHub,
+        "GitHub",
+        Unavailable(reason="network offline", actor_login=None),
+      ),
       (JiraFixture, "Jira fixture", Fetched(items=jira_all, actor_login=None)),
     ],
   )
@@ -458,7 +466,11 @@ test "table test over {not configured, available, unavailable} x {known, unknown
     },
     [
       (GitHub, "GitHub", Fetched(items=[gh_item], actor_login=Some("ada-gh"))),
-      (JiraFixture, "Jira fixture", Unavailable(reason="missing fixture")),
+      (
+        JiraFixture,
+        "Jira fixture",
+        Unavailable(reason="missing fixture", actor_login=None),
+      ),
     ],
   )
   assert_true(c5.configured)
@@ -476,8 +488,12 @@ test "table test over {not configured, available, unavailable} x {known, unknown
       problems: [],
     },
     [
-      (GitHub, "GitHub", Unavailable(reason="gh missing")),
-      (JiraFixture, "Jira fixture", Unavailable(reason="fixture missing")),
+      (GitHub, "GitHub", Unavailable(reason="gh missing", actor_login=None)),
+      (
+        JiraFixture,
+        "Jira fixture",
+        Unavailable(reason="fixture missing", actor_login=None),
+      ),
     ],
   )
   assert_true(c6.configured)
@@ -634,4 +650,67 @@ test "collect_dictionary_ambiguities uses Unicode case folding for accented labe
   let ambs = @core.collect_dictionary_ambiguities([local_concept, std_concept])
   assert_eq(ambs.length(), 1)
   assert_eq(ambs[0].entries.length(), 2)
+}
+
+///|
+test "GhWorkSource retains authenticated login when issue or PR retrieval fails so Jira fixture stays actor-filtered" {
+  let root = ws_root()
+  let id = ws_id()
+  let files : Map[String, String] = {
+    "/repo/demo/mission-control.toml": "[work]\ngithub_assignments = true\njira_fixture = \"fixtures/jira.json\"\n",
+    "/repo/demo/fixtures/jira.json": (
+      #|{
+      #|  "items": [
+      #|    {
+      #|      "id": "JIRA-ADA",
+      #|      "title": "Ada's Jira task",
+      #|      "assignee_github": "ada"
+      #|    },
+      #|    {
+      #|      "id": "JIRA-BOB",
+      #|      "title": "Bob's Jira task",
+      #|      "assignee_github": "bob"
+      #|    }
+      #|  ]
+      #|}
+    ),
+  }
+  let login_cmd = "gh api user --jq .login"
+  let issues_cmd = "gh issue list --assignee @me --json number,title,url,state,updatedAt,body"
+  let prs_cmd = "gh pr list --search is:open assignee:@me --json number,title,url,state,updatedAt,headRefOid,isDraft,body"
+
+  // 1. Login succeeds, issue retrieval fails -> GitHub Unavailable, actor Authenticated("ada"), Ada's Jira item returned with read_only=false.
+  let report_issue_fail = run_work_inquiry(
+    @core.inspect_workspace_work(id, root),
+    files~,
+    commands=Map::from_array([
+      (login_cmd, Exited(code=0, stdout="ada\n", stderr="")),
+      (issues_cmd, Exited(code=1, stdout="", stderr="HTTP 502 Bad Gateway")),
+    ]),
+  )
+  assert_true(report_issue_fail.configured)
+  assert_eq(
+    report_issue_fail.actor,
+    Authenticated(login="ada", sources=[GitHub]),
+  )
+  assert_true(report_issue_fail.sources[0].status is Unavailable(..))
+  assert_eq(report_issue_fail.sources[1].status, Available(item_count=1))
+  assert_eq(report_issue_fail.items.map(i => i.id), ["JIRA-ADA"])
+  assert_false(report_issue_fail.items[0].read_only)
+
+  // 2. Login and issue retrieval succeed, PR retrieval fails -> same retention of Authenticated("ada").
+  let report_pr_fail = run_work_inquiry(
+    @core.inspect_workspace_work(id, root),
+    files~,
+    commands=Map::from_array([
+      (login_cmd, Exited(code=0, stdout="ada\n", stderr="")),
+      (issues_cmd, Exited(code=0, stdout="[]", stderr="")),
+      (prs_cmd, Exited(code=1, stdout="", stderr="rate limited")),
+    ]),
+  )
+  assert_true(report_pr_fail.configured)
+  assert_eq(report_pr_fail.actor, Authenticated(login="ada", sources=[GitHub]))
+  assert_true(report_pr_fail.sources[0].status is Unavailable(..))
+  assert_eq(report_pr_fail.items.map(i => i.id), ["JIRA-ADA"])
+  assert_false(report_pr_fail.items[0].read_only)
 }

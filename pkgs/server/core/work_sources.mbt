@@ -41,11 +41,12 @@ pub(all) struct RawWorkItem {
 }
 
 ///|
-/// Outcome of querying one `WorkSource` adapter.
+/// Outcome of querying one `WorkSource` adapter. `Unavailable` may still carry
+/// `actor_login` when authentication succeeded before work retrieval failed.
 #derive(Eq, Debug)
 pub(all) enum WorkSourceFetchResult {
   Fetched(items~ : ReadOnlyArray[RawWorkItem], actor_login~ : String?)
-  Unavailable(reason~ : String)
+  Unavailable(reason~ : String, actor_login~ : String?)
   NotConfigured
 }
 
@@ -410,7 +411,8 @@ pub impl WorkSource for GhWorkSource with fn fetch_work(_, workspace_root, ctx) 
     parse_gh_user_login,
   ).then(login_res => {
     match login_res {
-      Err(failure) => Done(Unavailable(reason=failure.reason()))
+      Err(failure) =>
+        Done(Unavailable(reason=failure.reason(), actor_login=None))
       Ok(login) =>
         gh_call(
           workspace_root,
@@ -418,7 +420,10 @@ pub impl WorkSource for GhWorkSource with fn fetch_work(_, workspace_root, ctx) 
           text => parse_gh_assigned_issues(text, login),
         ).then(issues_res => {
           match issues_res {
-            Err(failure) => Done(Unavailable(reason=failure.reason()))
+            Err(failure) =>
+              Done(
+                Unavailable(reason=failure.reason(), actor_login=Some(login)),
+              )
             Ok(issues) =>
               gh_call(
                 workspace_root,
@@ -428,7 +433,11 @@ pub impl WorkSource for GhWorkSource with fn fetch_work(_, workspace_root, ctx) 
                 text => parse_gh_assigned_prs(text, login),
               ).map(prs_res => {
                 match prs_res {
-                  Err(failure) => Unavailable(reason=failure.reason())
+                  Err(failure) =>
+                    Unavailable(
+                      reason=failure.reason(),
+                      actor_login=Some(login),
+                    )
                   Ok(prs) => {
                     let combined : Array[RawWorkItem] = []
                     for item in issues {
@@ -576,7 +585,7 @@ pub impl WorkSource for JiraFixtureWorkSource with fn fetch_work(
   }
   let tree_path = match parse_fixture_tree_path(rel_path) {
     Ok(p) => p
-    Err(reason) => return Done(Unavailable(reason~))
+    Err(reason) => return Done(Unavailable(reason~, actor_login=None))
   }
   let target = workspace_root.join_tree(tree_path)
   RealPath(workspace_root, root_ans => {
@@ -584,23 +593,31 @@ pub impl WorkSource for JiraFixtureWorkSource with fn fetch_work(
       return Done(
         Unavailable(
           reason="Workspace root could not be resolved to verify Jira fixture containment.",
+          actor_login=None,
         ),
       )
     }
     RealPath(target, target_ans => {
       match target_ans {
         Missing =>
-          Done(Unavailable(reason="Jira fixture `\{rel_path}` was not found."))
+          Done(
+            Unavailable(
+              reason="Jira fixture `\{rel_path}` was not found.",
+              actor_login=None,
+            ),
+          )
         TimedOut =>
           Done(
             Unavailable(
               reason="Timed out resolving Jira fixture `\{rel_path}`.",
+              actor_login=None,
             ),
           )
         Failed(err) =>
           Done(
             Unavailable(
               reason="Cannot resolve Jira fixture `\{rel_path}`: \{err}",
+              actor_login=None,
             ),
           )
         Resolved(real_target) => {
@@ -608,29 +625,36 @@ pub impl WorkSource for JiraFixtureWorkSource with fn fetch_work(
             return Done(
               Unavailable(
                 reason="Jira fixture `\{rel_path}` escapes the workspace root.",
+                actor_login=None,
               ),
             )
           }
           ReadFileUpTo(real_target, ReadLimit::locked(max_jira_fixture_bytes), read_ans => {
             let result : WorkSourceFetchResult = match read_ans {
               Missing =>
-                Unavailable(reason="Jira fixture `\{rel_path}` was not found.")
+                Unavailable(
+                  reason="Jira fixture `\{rel_path}` was not found.",
+                  actor_login=None,
+                )
               TooLarge =>
                 Unavailable(
                   reason="Jira fixture `\{rel_path}` exceeds the 1 MiB size limit.",
+                  actor_login=None,
                 )
               TimedOut =>
                 Unavailable(
                   reason="Timed out reading Jira fixture `\{rel_path}`.",
+                  actor_login=None,
                 )
               Failed(err) =>
                 Unavailable(
                   reason="Cannot read Jira fixture `\{rel_path}`: \{err}",
+                  actor_login=None,
                 )
               Found(content) =>
                 match parse_jira_fixture_items(content) {
                   Ok(items) => Fetched(items~, actor_login=None)
-                  Err(reason) => Unavailable(reason~)
+                  Err(reason) => Unavailable(reason~, actor_login=None)
                 }
             }
             Done(result)
@@ -877,7 +901,12 @@ pub fn fold_workspace_work(
   let mut auth_login : String? = None
   for entry in results {
     let (kind, _, res) = entry
-    if res is Fetched(actor_login=Some(login), ..) {
+    let found_login : String? = match res {
+      Fetched(actor_login~, ..) => actor_login
+      Unavailable(actor_login~, ..) => actor_login
+      NotConfigured => None
+    }
+    if found_login is Some(login) {
       if auth_login is None {
         auth_login = Some(login)
       }
@@ -915,7 +944,7 @@ pub fn fold_workspace_work(
     match res {
       NotConfigured =>
         source_reports.push({ kind, label, status: NotConfigured, })
-      Unavailable(reason~) =>
+      Unavailable(reason~, ..) =>
         source_reports.push({ kind, label, status: Unavailable(reason~), })
       Fetched(items~, ..) => {
         let mut kept_count = 0

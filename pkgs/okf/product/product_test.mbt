@@ -1013,3 +1013,87 @@ test "parse_risk_policy_rules preserves category-specific mandatory conditions f
   })
   assert_true(eval_partial_shared.obligations.contains(quorum))
 }
+
+///|
+test "evaluate_policy_across_targets only reports WeakeningAttempted when rules overlap on the same target" {
+  let scheme = @product.SchemeId("impact-v1")
+  let prod_a_tier3 : @product.PolicyRule = {
+    id: "product-a:floor",
+    scheme,
+    status: Active,
+    authority: ProductAuthority("/product-a.md"),
+    selector: {
+      ..@product.PolicySelector::any(),
+      product: Some("/product-a.md"),
+    },
+    minimum: IndependentHumanApproval,
+    obligations: [],
+    requires_classification: false,
+    rationale: Some("Product A requires tier 3"),
+  }
+  let comp_b_tier1 : @product.PolicyRule = {
+    id: "comp-b:floor",
+    scheme,
+    status: Active,
+    authority: ComponentAuthority("/comp-b.md"),
+    selector: {
+      ..@product.PolicySelector::any(),
+      component: Some("/comp-b.md"),
+    },
+    minimum: SeparateActors,
+    obligations: [],
+    requires_classification: false,
+    rationale: Some("Component B requires tier 1"),
+  }
+  let target_a : @product.PolicyTarget = {
+    suite: None,
+    product: Some("/product-a.md"),
+    component: Some("/comp-a.md"),
+    capability: Some("/cap.md"),
+    source_paths: [],
+    activity: None,
+    classifications: [],
+  }
+  let target_b : @product.PolicyTarget = {
+    suite: None,
+    product: Some("/product-b.md"),
+    component: Some("/comp-b.md"),
+    capability: Some("/cap.md"),
+    source_paths: [],
+    activity: None,
+    classifications: [],
+  }
+  // Product A (tier 3) applies only to target_a; Component B (tier 1) applies
+  // only to target_b -> no overlap, so no WeakeningAttempted conflict.
+  let disjoint = @product.evaluate_policy_across_targets(
+    [prod_a_tier3, comp_b_tier1],
+    [target_a, target_b],
+  )
+  assert_eq(disjoint.effective_minimum, IndependentHumanApproval)
+  assert_eq(disjoint.conflicts, [])
+
+  // Now add a tier-1 rule on Component A, which overlaps with Product A on target_a.
+  let comp_a_weaken : @product.PolicyRule = {
+    id: "comp-a:weaken",
+    scheme,
+    status: Active,
+    authority: ComponentAuthority("/comp-a.md"),
+    selector: {
+      ..@product.PolicySelector::any(),
+      component: Some("/comp-a.md"),
+    },
+    minimum: SeparateActors,
+    obligations: [],
+    requires_classification: false,
+    rationale: None,
+  }
+  let overlapping = @product.evaluate_policy_across_targets(
+    [prod_a_tier3, comp_b_tier1, comp_a_weaken],
+    [target_a, target_b],
+  )
+  assert_eq(overlapping.effective_minimum, IndependentHumanApproval)
+  assert_eq(overlapping.conflicts.length(), 1)
+  assert_true(
+    overlapping.conflicts[0] is WeakeningAttempted(rule_id="comp-a:weaken", ..),
+  )
+}

@@ -7506,7 +7506,11 @@ fn step_alone(
       if model.work_epoch(project_id) != seq {
         (model, [])
       } else {
-        (model.with_work_load(project_id, WorkFailed(seq, reason)), [])
+        let prev_report = model.work_load(project_id).bind(WorkLoad::report)
+        (
+          model.with_work_load(project_id, WorkFailed(seq, reason, prev_report)),
+          [],
+        )
       }
     WorkItemFocused(opt_id) => ({ ..model, focused_work_id: opt_id, }, [])
     TodayOpenWorkProduct(project_id, workspace_id, work_id, doc_path) => {

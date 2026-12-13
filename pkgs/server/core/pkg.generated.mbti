@@ -3715,7 +3715,7 @@ pub fn WorkQueryContext::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkSourceFetchResult {
   Fetched(items~ : ReadOnlyArray[RawWorkItem], actor_login~ : String?)
-  Unavailable(reason~ : String)
+  Unavailable(reason~ : String, actor_login~ : String?)
   NotConfigured
 }
 pub fn WorkSourceFetchResult::equal(Self, Self) -> Bool

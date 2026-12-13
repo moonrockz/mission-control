@@ -410,7 +410,8 @@ test "WorkFailed does not trigger an immediate retry loop and preserves outage n
   view.send(WorkFailed(p1.id, seq, "work RPC timed out"))
   assert_false(view.waiting().contains(work_wire))
   assert_true(
-    view.model.work_load(p1.id) is Some(WorkFailed(_, "work RPC timed out")),
+    view.model.work_load(p1.id)
+    is Some(WorkFailed(_, "work RPC timed out", None)),
   )
   let today = view.model.today()
   assert_true(
@@ -420,6 +421,62 @@ test "WorkFailed does not trigger an immediate retry loop and preserves outage n
   // Explicit / scheduled HomeRefreshDue DOES retry the failed load.
   view.send(HomeRefreshDue)
   assert_true(view.waiting().contains(work_wire))
+
+  // Once a configured report succeeds, a subsequent refresh failure MUST keep
+  // work_configured=true, retain the last personal items and focused item,
+  // avoid falling back to all open non-draft PRs, and still surface the outage.
+  let seq2 = view.model.work_epoch(p1.id)
+  let item = sample_work_item(
+    id="JIRA-42",
+    title="Keep connected mode across refresh failure",
+  )
+  view.answer_runs(
+    p1.id,
+    report([], open=[pull_request(99, "feat/unrelated-pr")]),
+    at=minute(10L),
+  )
+  view.send(
+    WorkListed(p1.id, seq2, {
+      workspace: w1.id,
+      configured: true,
+      actor: ConfiguredActor(actor="ada"),
+      sources: [
+        {
+          kind: JiraFixture,
+          label: "Jira fixture",
+          status: Available(item_count=1),
+        },
+      ],
+      items: [item],
+      problems: [],
+    }),
+  )
+  view.send(WorkItemFocused(Some("JIRA-42")))
+  let before_fail = view.model.today()
+  assert_true(before_fail.work_configured)
+  assert_eq(before_fail.work_items.length(), 1)
+  assert_false(
+    before_fail.action_items.iter().any(a => a is ReviewPullRequest(_, _)),
+  )
+
+  // Trigger refresh and fail it.
+  view.send(HomeRefreshDue)
+  let seq3 = view.model.work_epoch(p1.id)
+  assert_true(seq3 > seq2)
+  view.send(WorkFailed(p1.id, seq3, "transient rpc failure"))
+  let after_fail = view.model.today()
+  assert_true(after_fail.work_configured)
+  assert_eq(after_fail.work_items.length(), 1)
+  assert_eq(after_fail.work_items[0].item.id, "JIRA-42")
+  assert_eq(view.model.focused_work_id, Some("JIRA-42"))
+  assert_false(
+    after_fail.action_items.iter().any(a => a is ReviewPullRequest(_, _)),
+  )
+  assert_true(
+    after_fail.work_outages
+    .iter()
+    .any(o => o.2.contains("transient rpc failure")),
+  )
 }
 
 ///|
