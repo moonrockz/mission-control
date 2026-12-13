@@ -5,6 +5,9 @@ Feature: Workspace commands
     Given the git repository "/code/payments"
     And the git worktree "/worktrees/payments-billing" for "/code/payments" on branch "feat/billing"
     When a user runs "mission-control project add /code/payments"
+    And a user runs "mission-control workspace list payments --format jsonl"
+    Then standard output has 1 lines, and each is a "workspace" record
+    When a user runs "mission-control workspace add payments /worktrees/payments-billing"
     Then the command exits with 0
     When a user runs "mission-control workspace list" in "/code/payments"
     Then the command exits with 0
@@ -22,13 +25,23 @@ Feature: Workspace commands
     And the git worktree "/worktrees/payments-billing" for "/code/payments" on branch "feat/billing"
     When a user runs "mission-control project add /code/payments"
     And a user runs "mission-control workspace list payments --format jsonl"
+    Then standard output has 1 lines, and each is a "workspace" record
+    When a user runs "mission-control workspace add payments /worktrees/payments-billing"
+    And a user runs "mission-control workspace list payments --format jsonl"
     Then the command exits with 0
     And standard output has 2 lines, and each is a "workspace" record
+    When a user runs "mission-control workspace forget payments/payments-billing --format jsonl"
+    Then the command exits with 0
+    When a user runs "mission-control workspace list payments --format jsonl"
+    Then standard output has 1 lines, and each is a "workspace" record
 
   Scenario: Show current workspace and cross-project workspace
     Given the git repository "/code/payments"
     And the git worktree "/worktrees/payments-billing" for "/code/payments" on branch "feat/billing"
     When a user runs "mission-control project add /code/payments"
+    And a user runs "mission-control workspace list payments --format jsonl"
+    Then standard output has 1 lines, and each is a "workspace" record
+    When a user runs "mission-control workspace add payments /worktrees/payments-billing"
     And a user runs "mission-control workspace show" in "/worktrees/payments-billing"
     Then the command exits with 0
     And standard output has "urn:mc:ws:"

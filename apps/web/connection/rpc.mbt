@@ -68,6 +68,21 @@ pub fn start_server_call(
       )
     ReadRuns(project) =>
       client.invoke_with_callbacks(
+        @app.list_tracked_runs,
+        project,
+        runs => send(@state.TrackedListed(project, runs)),
+        error => {
+          send(
+            @state.RunsFailed(
+              project,
+              "Tracked activity failed. If the server is older, upgrade and restart it. " +
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    ReadRepositoryRuns(project) =>
+      client.invoke_with_callbacks(
         @app.list_runs,
         project,
         runs => send(@state.RunsListed(project, runs)),
@@ -348,6 +363,51 @@ pub fn start_server_call(
         result => send(@state.InstanceLaunchLinkReady(result)),
         error => {
           send(@state.InstanceLaunchFailed(instance, failure_text(error)))
+        },
+      )
+    BindCheckout(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.bind_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
+    BindBranch(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.bind_existing_branch,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
+    ConfirmSaved(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.confirm_workspaces,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
+    ForgetCheckout(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.forget_workspace,
+        req,
+        mutation => send(@state.WorkspaceMutated(req_id, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
+        },
+      )
+    ReadChoices(req_id, req) =>
+      client.invoke_with_callbacks(
+        @app.read_workspace_choices,
+        req,
+        mutation => send(@state.ChoicesRead(req_id, req.project, mutation)),
+        error => {
+          send(@state.WorkspaceMutationFailed(req_id, failure_text(error)))
         },
       )
     CreateWorkspace(req_id, req) =>

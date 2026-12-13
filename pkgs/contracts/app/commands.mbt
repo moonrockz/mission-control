@@ -616,6 +616,13 @@ pub let server_commands : ReadOnlyArray[String] = [
   remove_project.name(),
   show_project.name(),
   list_workspaces.name(),
+  resolve_launch_target.name(),
+  read_workspace_choices.name(),
+  bind_workspace.name(),
+  bind_existing_branch.name(),
+  confirm_workspaces.name(),
+  forget_workspace.name(),
+  list_tracked_runs.name(),
   list_runs.name(),
   start_live_run.name(),
   advance_live_run.name(),
@@ -772,3 +779,43 @@ pub extend ChosenFolder with ToJson::{to_json}
 
 ///|
 pub extend ChosenFolder with @json.FromJson::{from_json}
+
+///|
+pub let resolve_launch_target : @proton_contract.Command[String, WorkspaceRef?] = @proton_contract.command(
+  "resolve_launch_target",
+)
+
+///|
+pub let read_workspace_choices : @proton_contract.Command[
+  ReadWorkspaceChoices,
+  WorkspaceChoices,
+] = @proton_contract.command("read_workspace_choices")
+
+///|
+pub let bind_workspace : @proton_contract.Command[
+  BindWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("bind_workspace")
+
+///|
+pub let bind_existing_branch : @proton_contract.Command[
+  BindExistingBranch,
+  WorkspaceMutation,
+] = @proton_contract.command("bind_existing_branch")
+
+///|
+pub let confirm_workspaces : @proton_contract.Command[
+  ConfirmWorkspaces,
+  WorkspaceMutation,
+] = @proton_contract.command("confirm_workspaces")
+
+///|
+pub let forget_workspace : @proton_contract.Command[
+  ForgetWorkspace,
+  WorkspaceMutation,
+] = @proton_contract.command("forget_workspace")
+
+///|
+pub let list_tracked_runs : @proton_contract.Command[ProjectId, TrackedRuns] = @proton_contract.command(
+  "list_tracked_runs",
+)

@@ -27,6 +27,7 @@ pub fn WorkerPoolError::message(self : WorkerPoolError) -> String {
 
 ///|
 priv struct PendingWorkerCall {
+  submitted : Int64
   call_id : @core.CallId
   priority : @core.CallPriority
   request : @core.WorkerCallRequest
@@ -266,6 +267,9 @@ async fn WorkerSlot::apply_actions(
           continue
         }
         guard self.pending.get(call_id) is Some(call) else { continue }
+        if measure_journeys {
+          (self.log)("journey queue_ms=\{@async.now() - call.submitted}")
+        }
         let gen = self.session_gen
         let timeout_ms = self.spec.call_timeout().to_millis()
         let envelope : @core.WorkerRequestEnvelope = Call(
@@ -635,7 +639,12 @@ pub fn[X] WorkerPool::from_starter(
   now~ : () -> @app.UnixMillis = system_time,
   log~ : async (String) -> Unit noraise = write_log,
 ) -> WorkerPool {
-  let driver = ProcessWorkerDriver(group, starter, spec~, log~) as &WorkerDriver
+  let extra_env : Map[String, String] = Map([])
+  if measure_journeys {
+    extra_env["MISSION_CONTROL_BENCH_JOURNEYS"] = "1"
+  }
+  let driver = ProcessWorkerDriver(group, starter, spec~, log~, extra_env~)
+    as &WorkerDriver
   WorkerPool(group, driver, app_version~, pool_size~, spec~, now~, log~)
 }
 
@@ -652,6 +661,11 @@ pub async fn WorkerPool::call(
   let call_id = slot.next_call_id
   slot.next_call_id = call_id.next()
   let pending : PendingWorkerCall = {
+    submitted: if measure_journeys {
+      @async.now()
+    } else {
+      0L
+    },
     call_id,
     priority,
     request,

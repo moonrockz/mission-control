@@ -22,6 +22,16 @@ pub extend WorkspaceDialogPhase with @debug.Debug::{to_repr}
 /// Discriminated union of the four Git worktree lifecycle modal dialogs.
 #derive(Eq, Debug)
 pub(all) enum WorkspaceDialogKind {
+  Register(
+    @app.Project,
+    @app.WorkspaceChoices,
+    String,
+    @app.LocalBranch?,
+    String?,
+  )
+  ReviewSaved(@app.Project, @app.WorkspaceChoices, ReadOnlyArray[String])
+  Forget(@app.Project, @app.Workspace, String)
+  ReadingChoices(@app.Project, @app.Workspace?, Int64)
   CreateWorktree(
     project~ : @app.Project,
     path~ : String,
@@ -131,6 +141,8 @@ pub fn WorkspaceDialogState::with_path(
 ) -> WorkspaceDialogState {
   guard !(self.phase is WsSubmitting(_)) else { self }
   match self.kind {
+    Register(p, c, _, b, _) =>
+      { kind: Register(p, c, path, b, None), phase: WsEditing, }
     CreateWorktree(project~, branch~, start_point~, ..) =>
       {
         kind: CreateWorktree(project~, path~, branch~, start_point~),
@@ -265,6 +277,42 @@ pub fn WorkspaceDialogState::build_call(
   request_id~ : Int64 = 0L,
 ) -> Result[ServerCall, String] {
   match self.kind {
+    Register(p, _, path, branch, expected) => {
+      guard !path.trim().is_empty() else {
+        return Err("Choose a checkout or enter an absolute path.")
+      }
+      match branch {
+        None =>
+          Ok(
+            BindCheckout(request_id, { project: p.id, path, branch: expected, }),
+          )
+        Some(b) =>
+          Ok(
+            BindBranch(request_id, {
+              project: p.id,
+              path,
+              branch: b.name,
+              tip: b.tip,
+            }),
+          )
+      }
+    }
+    ReviewSaved(p, choices, paths) =>
+      Ok(
+        ConfirmSaved(request_id, {
+          project: p.id,
+          revision: choices.revision,
+          paths,
+        }),
+      )
+    Forget(p, w, revision) =>
+      Ok(
+        ForgetCheckout(request_id, {
+          workspace: { project: p.id, workspace: w.id, },
+          revision,
+        }),
+      )
+    ReadingChoices(_, _, _) => Err("Wait for the workspace list.")
     CreateWorktree(project~, path~, branch~, start_point~) => {
       let clean_path = path.trim().to_owned()
       guard !clean_path.is_empty() else {
@@ -361,3 +409,58 @@ pub extend SidebarHoverPopover with @debug.Debug::{to_repr}
 ///|
 /// DOM element ID of the primary input inside the workspace lifecycle modal dialog.
 pub let workspace_dialog_primary_input_id : String = "ws-lifecycle-primary-input"
+
+///|
+fn Model::edit_membership(
+  self : Model,
+  edit : (WorkspaceDialogKind) -> WorkspaceDialogKind,
+) -> (Model, Array[Effect]) {
+  guard self.dialog is WorkspaceLifecycleDialog(state) &&
+    !(state.phase is WsSubmitting(_)) else {
+    return (self, [])
+  }
+  (
+    {
+      ..self,
+      dialog: WorkspaceLifecycleDialog({
+        kind: edit(state.kind),
+        phase: WsEditing,
+      }),
+    },
+    [],
+  )
+}
+
+///|
+fn Model::read_choices(
+  self : Model,
+  p : @app.Project,
+  target : @app.Workspace?,
+  source : @app.ChoiceSource,
+) -> (Model, Array[Effect]) {
+  let id = self.next_mutation_id
+  let dialog = Dialog::WorkspaceLifecycleDialog({
+    kind: ReadingChoices(p, target, id),
+    phase: WsEditing,
+  })
+  let (next, calls) = if self.dialog
+    is WorkspaceLifecycleDialog({ kind: Register(_, _, _, _, _), .. }) {
+    ({ ..self, dialog, }, [])
+  } else {
+    self.open_dialog(dialog)
+  }
+  calls.push(Call(ReadChoices(id, { project: p.id, source, })))
+  ({ ..next, next_mutation_id: id + 1L, }, calls)
+}
+
+///|
+fn manual_registration(p : @app.Project) -> WorkspaceDialogState {
+  let choices : @app.WorkspaceChoices = {
+    revision: "",
+    pending: false,
+    paths: [],
+    branches: [],
+    primary: None,
+  }
+  { kind: Register(p, choices, "", None, None), phase: WsEditing, }
+}

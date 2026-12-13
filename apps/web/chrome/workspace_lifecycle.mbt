@@ -422,11 +422,22 @@ fn project_card_hover_actions(
   let is_git = project.backend == @app.BackendId::git()
   if is_git {
     buttons.push(
+      card_overlay_action_btn(AddWorkspaceAction(project), Link, model, act),
+    )
+    buttons.push(
       card_overlay_action_btn(CreateWorkspaceAction(project), Plus, model, act),
     )
     if !expanded {
       match active_workspace {
         Some(ws) if ws.backend == @app.BackendId::git() => {
+          buttons.push(
+            card_overlay_action_btn(
+              ForgetWorkspaceAction(project, ws),
+              Close,
+              model,
+              act,
+            ),
+          )
           buttons.push(
             card_overlay_action_btn(
               RenameWorkspaceAction(project, ws),
@@ -475,21 +486,33 @@ fn workspace_card_hover_actions(
   act : (Action) -> @cmd.Cmd,
 ) -> @html.Html {
   guard workspace.backend == @app.BackendId::git() else { return @html.nothing }
-  let buttons : Array[@html.Html] = [
+  let buttons : Array[@html.Html] = if workspace.folder == Present {
+    [
+      card_overlay_action_btn(
+        RenameWorkspaceAction(project, workspace),
+        Pencil,
+        model,
+        act,
+      ),
+      card_overlay_action_btn(
+        ResetWorkspaceAction(project, workspace),
+        RotateCcw,
+        model,
+        act,
+      ),
+    ]
+  } else {
+    []
+  }
+  buttons.push(
     card_overlay_action_btn(
-      RenameWorkspaceAction(project, workspace),
-      Pencil,
+      ForgetWorkspaceAction(project, workspace),
+      Close,
       model,
       act,
     ),
-    card_overlay_action_btn(
-      ResetWorkspaceAction(project, workspace),
-      RotateCcw,
-      model,
-      act,
-    ),
-  ]
-  if !model.is_default_workspace(project.id, workspace.id) {
+  )
+  if model.can_delete(project, workspace) {
     buttons.push(
       card_overlay_action_btn(
         DeleteWorkspaceAction(project, workspace),
@@ -573,7 +596,164 @@ fn workspace_lifecycle_form(
   let connected = model.connection is Connected
   let error_node = workspace_lifecycle_error(state.phase)
   let on_submit = emit(WorkspaceDialogSubmitted)
+  let membership_form = (
+    title : String,
+    fields : Array[@html.Html],
+    submit : String,
+  ) => {
+    @html.form(on_submit~, [
+      @rui.dialog_header(@rui.dialog_title(id="ws-lifecycle-title", title)),
+      @html.div(
+        style=[
+          "display:grid;gap:.65rem;max-height:55vh;overflow:auto;overflow-wrap:anywhere;padding:.25rem",
+        ],
+        fields,
+      ),
+      error_node,
+      @rui.dialog_footer([
+        @rui.button(
+          type_="button",
+          variant=Outline,
+          on_click=emit(CloseDialog),
+          "Cancel",
+        ),
+        if submit.is_empty() {
+          @html.nothing
+        } else {
+          @rui.button(
+            type_="submit",
+            attrs=enabled_attrs(connected && !busy),
+            if busy {
+              "Saving…"
+            } else {
+              submit
+            },
+          )
+        },
+      ]),
+    ])
+  }
   match state.kind {
+    ReadingChoices(_, _, _) =>
+      membership_form("Reading workspace choices", [], "")
+    Forget(_, ws, _) =>
+      membership_form(
+        "Forget workspace",
+        [
+          @html.p(
+            "Remove this checkout from Mission Control? Your branch and files will stay on disk.",
+          ),
+          @html.p(style=[text_style], ws.path),
+        ],
+        "Forget workspace",
+      )
+    ReviewSaved(p, choices, paths) => {
+      let fields = [
+        @html.p(
+          "Choose the checkouts to track for " +
+          p.title.to_string() +
+          ". Cancel to decide later.",
+        ),
+      ]
+      for item in choices.paths {
+        let opened = match item.opened {
+          Some(time) =>
+            " · Last opened " + @state.clock_text(time, model.utc_offset)
+          None => ""
+        }
+        fields.push(
+          @html.label(class="mc-checkbox-row", [
+            @html.input(
+              input_type=Checkbox,
+              checked=paths.contains(item.path),
+              attrs=workspace_checkbox_attrs(busy, refused),
+              on_change=@cmd.Emit(_ => emit(ToggleSaved(item.path))),
+            ),
+            @html.span(item.path + opened),
+          ]),
+        )
+      }
+      membership_form("Choose workspaces", fields, "Save selection")
+    }
+    Register(project, choices, path, branch, _) => {
+      let fields = []
+      if branch is Some(b) {
+        fields.push(@html.p("Check out " + b.name + " in a new folder."))
+        fields.push(
+          @rui.button(
+            type_="button",
+            variant=Outline,
+            on_click=emit(ChooseLocalBranch(None)),
+            "Choose another checkout",
+          ),
+        )
+      }
+      fields.push(
+        @rui.field([
+          @rui.field_label(
+            for_=workspace_dialog_primary_input_id,
+            if branch is Some(_) {
+              "New checkout folder"
+            } else {
+              "Existing checkout folder"
+            },
+          ),
+          @rui.input(
+            id=workspace_dialog_primary_input_id,
+            value=path,
+            required=true,
+            read_only=busy,
+            auto_complete="off",
+            placeholder="Absolute path",
+            attrs=workspace_input_attrs(refused),
+            on_input=@cmd.Emit(text => emit(WorkspaceDialogPathTyped(text))),
+          ),
+        ]),
+      )
+      if branch is None {
+        fields.push(
+          @rui.button(
+            type_="button",
+            variant=Outline,
+            attrs=enabled_attrs(!busy && path.is_empty()),
+            on_click=emit(BrowseCheckouts(project)),
+            "Discover checkouts and branches",
+          ),
+        )
+        if !choices.paths.is_empty() {
+          fields.push(@html.p("Existing checkouts"))
+        }
+        for w in choices.paths {
+          fields.push(
+            @rui.button(
+              type_="button",
+              variant=Outline,
+              attrs=enabled_attrs(!busy),
+              style=[
+                "white-space:normal;height:auto;text-align:left;overflow-wrap:anywhere",
+              ],
+              on_click=emit(ChooseCheckout(w)),
+              w.branch.unwrap_or("Detached") + " · " + w.path,
+            ),
+          )
+        }
+        if !choices.branches.is_empty() {
+          fields.push(@html.p("Local branches without a checkout"))
+        }
+        for b in choices.branches {
+          fields.push(
+            @rui.button(
+              type_="button",
+              variant=Outline,
+              attrs=enabled_attrs(!busy),
+              on_click=emit(ChooseLocalBranch(Some(b))),
+              b.name,
+            ),
+          )
+        }
+      }
+      membership_form("Add workspace", fields, "Add workspace")
+    }
     CreateWorktree(project~, path~, branch~, start_point~) => {
       let path_invalid = refused && path.trim().is_empty()
       let branch_invalid = refused && branch.trim().is_empty()
@@ -604,7 +784,7 @@ fn workspace_lifecycle_form(
               invalid=path_invalid,
               autofocus=true,
               auto_complete="off",
-              placeholder="../\{project.name}-feature",
+              placeholder="Absolute path",
               on_input=@cmd.Emit(text => emit(WorkspaceDialogPathTyped(text))),
               attrs=workspace_input_attrs(refused),
               style=["font-family:var(--mc-mono)"],

@@ -423,6 +423,14 @@ pub fn Request::parse(
     Workspace(List) => parse_workspace_list(args)
     Workspace(Show) => parse_workspace_show(args)
     Workspace(Sources) => parse_workspace_sources(args)
+    Workspace(Add) => parse_workspace_add(args)
+    Workspace(Forget) => {
+      let (target, request) = parse_single_argument(args)
+      guard target is Some(ws) else {
+        raise MissingArgument("PROJECT/WORKSPACE")
+      }
+      WorkspaceForget(ws, request)
+    }
     Workspace(Create) => parse_workspace_create(args)
     Workspace(Rename) => parse_workspace_rename(args)
     Workspace(Reset) => parse_workspace_reset(args)
@@ -478,4 +486,23 @@ pub fn Request::parse(
     Tool(Describe) => parse_tool_describe(args)
     Tool(Call) => parse_tool_call(args)
   }
+}
+
+///|
+fn parse_workspace_add(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut instance : @app.InstanceName? = None
+  let mut format = Text
+  let values = []
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if values.length() >= 2 => raise UnexpectedArgument(arg)
+      _ => values.push(arg)
+    }
+  }
+  guard values is [project, path] else { raise MissingArgument("PROJECT PATH") }
+  WorkspaceAdd(project, TargetPath::TargetPath(path), { instance, format, })
 }

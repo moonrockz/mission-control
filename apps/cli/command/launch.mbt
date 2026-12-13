@@ -90,34 +90,33 @@ async fn Host::current_project_target(
 ) -> (@app.Project, @app.WorkspaceId?)? raise LaunchFailure {
   guard self.working_folder() is Some(raw_current) else { return None }
   let current = (self.real_folder)(raw_current)
-  let mut best : (@app.Project, @app.WorkspaceId?, Int32)? = None
-  let folder_backend = @app.BackendId::folder()
-  for project in projects {
-    if project.backend != folder_backend {
-      let result = self.call(server, @app.list_workspaces, project.id)
-      if result is Populated(set) &&
-        nearest_workspace_in_set(set, current) is Some((ws, depth)) {
-        match best {
-          None => best = Some((project, Some(ws.id), depth))
-          Some((_, _, best_depth)) if depth > best_depth =>
-            best = Some((project, Some(ws.id), depth))
-          _ => ()
-        }
-      }
-    }
+  if projects.iter().all(p => p.backend == @app.BackendId::folder()) {
+    return @core.nearest_project(projects, current).map(p => (p, None))
   }
-  if @core.nearest_project(projects, current) is Some(project) {
-    let depth = project.path.length()
-    let should_use = match best {
-      None => true
-      Some((best_project, _, best_depth)) =>
-        best_project.id != project.id && depth > best_depth
-    }
-    if should_use {
-      best = Some((project, None, depth))
-    }
+  let resolved = self.call(
+    server,
+    @app.resolve_launch_target,
+    current.to_string(),
+  ) catch {
+    failure =>
+      raise Refused(
+        "\{failure_text(failure)} If this instance runs an older server, upgrade and restart it before resolving workspaces.",
+      )
   }
-  best.map(found => (found.0, found.1))
+  guard resolved is Some(target) else { return None }
+  projects
+  .iter()
+  .find_first(p => p.id == target.project)
+  .map(p => {
+    (
+      p,
+      if p.backend == @app.BackendId::folder() {
+        None
+      } else {
+        Some(target.workspace)
+      },
+    )
+  })
 }
 
 ///|

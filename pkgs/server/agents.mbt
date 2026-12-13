@@ -1462,35 +1462,14 @@ async fn AgentService::find_session_by_start_request_id(
 }
 
 ///|
-fn App::resolve_agent_workspace(
+async fn App::resolve_agent_workspace(
   self : App,
   raw_workspace : String,
 ) -> (String, @core.FolderPath) raise Refusal {
-  // 1. Check registered workspaces across loaded projects by WorkspaceId URN.
-  for project_entry in self.projects.entries() {
-    let root_fp = project_entry.folder()
-    if @core.workspace_id_of(root_fp).to_string() == raw_workspace {
-      return (raw_workspace, root_fp)
-    }
+  if self.resolve_agent_workspace_ref(raw_workspace) is Some(target) {
+    return (raw_workspace, self.resolve_workspace_root(target))
   }
-  for pair in self.observed_workspaces {
-    match pair.1 {
-      Populated(ws_set) =>
-        for ws in ws_set.workspaces() {
-          if ws.id.to_string() == raw_workspace {
-            let fp = @core.FolderPath(ws.path, self.host_env.platform) catch {
-              _ =>
-                raise Refusal(
-                  "Workspace '\{raw_workspace}' has an invalid path.",
-                )
-            }
-            return (raw_workspace, fp)
-          }
-        }
-      _ => ()
-    }
-  }
-  // 2. Accept an absolute directory path directly (e.g., CLI `--workspace /path`).
+  // Accept an absolute directory path directly (e.g., CLI `--workspace /path`).
   let fp = @core.FolderPath(raw_workspace, self.host_env.platform) catch {
     _ =>
       raise Refusal(
@@ -1502,29 +1481,19 @@ fn App::resolve_agent_workspace(
 
 ///|
 /// Resolves `raw_workspace` to a registered `@app.WorkspaceRef` when it matches
-/// a known project root or observed workspace, or `None` for an unregistered
+/// a registered checkout or folder, or `None` for an unregistered
 /// absolute directory path (SEC-1, P2-9).
 fn App::resolve_agent_workspace_ref(
   self : App,
   raw_workspace : String,
 ) -> @app.WorkspaceRef? {
-  for project_entry in self.projects.entries() {
-    let root_fp = project_entry.folder()
-    let ws_id = @core.workspace_id_of(root_fp)
-    if ws_id.to_string() == raw_workspace ||
-      root_fp.to_string() == raw_workspace {
-      return Some({ project: project_entry.id, workspace: ws_id, })
-    }
-  }
-  for pair in self.observed_workspaces {
-    match pair.1 {
-      Populated(ws_set) =>
-        for ws in ws_set.workspaces() {
-          if ws.id.to_string() == raw_workspace || ws.path == raw_workspace {
-            return Some({ project: pair.0, workspace: ws.id, })
-          }
-        }
-      _ => ()
+  for entry in self.projects.entries() {
+    for root in entry.known_roots() {
+      let workspace = @core.workspace_id_of(root)
+      if workspace.to_string() == raw_workspace ||
+        root.to_string() == raw_workspace {
+        return Some({ project: entry.id, workspace, })
+      }
     }
   }
   None

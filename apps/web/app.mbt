@@ -6,14 +6,32 @@
 /// Translates one declarative `@state.Effect` into a Rabbita command.
 fn effect_command(
   effect : @state.Effect,
+  model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
   connection : @connection.Connection,
 ) -> @cmd.Cmd {
+  let read_epoch = model.read_epoch
+  let run_epoch = model.run_epoch
   match effect {
     Call(call) =>
       @cmd.custom_cmd(scheduler => {
         @connection.start_server_call(call, connection, msg => {
-          scheduler.add(emit(msg))
+          let reply = match call {
+            ReadDocumentText(_)
+            | ReadResourceView(_)
+            | ReadScorecard(_)
+            | ReadWorkspaceSources(_)
+            | ReadWorkspaceIntent(_)
+            | ReadWorkspaceDictionary(_)
+            | ReadWorkspaceKnowledge(_)
+            | ReadWorkspaceProducts(_)
+            | ReadWorkspaceComments(_)
+            | EvaluateWorkspaceSdlc(_)
+            | ReadUiConfig(_) => @state.Msg::ScopedReply(read_epoch, msg)
+            ReadRuns(_) | ReadRepositoryRuns(_) => ActivityReply(run_epoch, msg)
+            _ => msg
+          }
+          scheduler.add(emit(reply))
         })
       })
     ChooseFolder =>
@@ -197,7 +215,7 @@ pub fn update(
   let (next, effects) = @state.step(model, msg, now=Some(@browser.now_millis()))
   let cmds = effects
     .iter()
-    .map(effect => effect_command(effect, emit, connection))
+    .map(effect => effect_command(effect, next, emit, connection))
     .to_array()
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
   cmds.push(@browser.sync_config_editor_cmd(next, emit))

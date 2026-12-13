@@ -114,15 +114,15 @@ test "disconnect clears in-flight workspace loads and reconnect resumes them wit
   view.send(ActionChosen(OpenProject(git_proj)))
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
 
-  // All five workspace loading stages are actively in flight.
-  assert_eq(view.model.sources_load(main_ws.id), Loading)
+  // Only the visible Plan is in flight.
+  assert_eq(view.model.sources_load(main_ws.id), Idle)
   assert_eq(view.model.intent_load(main_ws.id), Loading)
-  assert_eq(view.model.sdlc_load(main_ws.id), Loading)
-  assert_eq(view.model.dictionary_load(main_ws.id), Loading)
-  assert_eq(view.model.knowledge_load(main_ws.id), Loading)
+  assert_eq(view.model.sdlc_load(main_ws.id), Idle)
+  assert_eq(view.model.dictionary_load(main_ws.id), Idle)
+  assert_eq(view.model.knowledge_load(main_ws.id), Idle)
   let active_stages = view.model.workspace_loading_stages(main_ws.id)
   assert_eq(active_stages.length(), 5)
-  assert_true(active_stages.iter().all(st => st.status is StageActive))
+  assert_eq(active_stages.filter(st => st.status is StageActive).length(), 1)
 
   // Connection drops while loads are in flight: none remain stuck in `Loading`.
   view.send(ConnectionChanged(Reconnecting))
@@ -134,16 +134,16 @@ test "disconnect clears in-flight workspace loads and reconnect resumes them wit
   let paused_stages = view.model.workspace_loading_stages(main_ws.id)
   assert_true(paused_stages.iter().all(st => st.status is StagePending))
 
-  // Reconnecting immediately resumes all five interrupted workspace loads.
+  // Reconnect resumes only visible data.
   ignore(view.waiting())
   view.send(ConnectionChanged(Connected))
   let resumed = view.waiting()
   assert_true(resumed.contains("app:list_workspaces"))
-  assert_true(resumed.contains("app:list_workspace_sources"))
+  assert_false(resumed.contains("app:list_workspace_sources"))
   assert_true(resumed.contains("app:list_workspace_intent"))
-  assert_true(resumed.contains("app:list_workspace_dictionary"))
-  assert_true(resumed.contains("app:list_workspace_knowledge"))
-  assert_true(resumed.contains("app:evaluate_workspace_sdlc"))
+  assert_false(resumed.contains("app:list_workspace_dictionary"))
+  assert_false(resumed.contains("app:list_workspace_knowledge"))
+  assert_false(resumed.contains("app:evaluate_workspace_sdlc"))
 }
 
 ///|

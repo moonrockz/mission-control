@@ -136,7 +136,13 @@ fn palette_content(
       attrs=@html.Attrs::build().role("status"),
       if results.is_empty() {
         match PaletteQuery::parse(query).mode {
-          SymbolsMode => "No workspace symbols found"
+          SymbolsMode =>
+            match model.active_dictionary_load() {
+              Loading => "Reading the dictionary…"
+              Failed(_) =>
+                "Cannot read the dictionary. Reload the page to retry."
+              _ => "No workspace symbols found"
+            }
           DocumentsMode => "No specifications or documents found"
           _ => "No command found"
         }
@@ -312,6 +318,9 @@ fn palette_entry(
     | JumpToSymbol(..)
     | JumpToSpec(..)
     | JumpToKbDoc(..)
+    | AddWorkspaceAction(_)
+    | ForgetWorkspaceAction(_, _)
+    | DiscoverAction(_)
     | CreateWorkspaceAction(_)
     | RenameWorkspaceAction(_, _)
     | ResetWorkspaceAction(_, _)
@@ -485,6 +494,9 @@ fn palette_entry(
         )
       AddProject
       | SetPerspective(_)
+      | AddWorkspaceAction(_)
+      | ForgetWorkspaceAction(_, _)
+      | DiscoverAction(_)
       | CreateWorkspaceAction(_)
       | RenameWorkspaceAction(_, _)
       | ResetWorkspaceAction(_, _)

@@ -61,6 +61,15 @@ fn TestApp::record_call(
       })
     ReadRuns(project) =>
       self.calls.push({
+        route: @app.wire_name("list_tracked_runs"),
+        request: project.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(TrackedListed(project, v)), failed)
+        },
+        failure: msg => send(RunsFailed(project, msg)),
+      })
+    ReadRepositoryRuns(project) =>
+      self.calls.push({
         route: @app.wire_name("list_runs"),
         request: project.to_json().stringify(),
         success: raw => {
@@ -384,6 +393,61 @@ fn TestApp::record_call(
           })
         },
         failure: msg => send(InstanceLaunchFailed(name, msg)),
+      })
+    BindCheckout(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("bind_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    BindBranch(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("bind_existing_branch"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    ConfirmSaved(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("confirm_workspaces"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    ForgetCheckout(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("forget_workspace"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(WorkspaceMutated(req_id, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
+      })
+    ReadChoices(req_id, req) =>
+      self.calls.push({
+        route: @app.wire_name("read_workspace_choices"),
+        request: req.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(ChoicesRead(req_id, req.project, v)), msg => {
+            send(WorkspaceMutationFailed(req_id, msg))
+          })
+        },
+        failure: msg => send(WorkspaceMutationFailed(req_id, msg)),
       })
     CreateWorkspace(req_id, req) =>
       self.calls.push({
@@ -946,6 +1010,7 @@ fn project(
     title: @app.ProjectTitle(title_text),
     caption: None,
     name,
+    registration: None,
     parent: None,
     backend: @app.BackendId::folder(),
     path,
@@ -1828,17 +1893,13 @@ test "live workspace switching, missing workspace hash fallback, and empty/unava
   assert_eq(view.model.active_workspace_id(), Some(w1.id))
   assert_eq(view.take_page(), [ReplaceHash(WorkspaceRoute(p1.id, w1.id))])
   assert_true(view.model.has_perspectives())
-  // Switching to peer workspace updates hash and calls open_workspace and list_workspace_sources.
+  // Switching to peer workspace updates hash and calls open_workspace and the visible Intent reads.
   view.send(ActionChosen(OpenWorkspace(p1, w2)))
   assert_eq(view.model.active_workspace_id(), Some(w2.id))
   assert_eq(view.take_page(), [PushHash(WorkspaceRoute(p1.id, w2.id))])
   assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
-    "app:get_ui_config", "app:list_workspace_comments", "app:open_workspace", "app:list_workspace_sources",
-    "app:list_workspace_intent", "app:list_workspace_dictionary", "app:list_workspace_knowledge",
-    "app:evaluate_workspace_sdlc", "app:list_workspace_problems", "app:get_ui_config",
-    "app:list_workspace_comments",
+    "app:list_workspace_intent", "app:get_ui_config", "app:open_workspace", "app:list_workspace_intent",
+    "app:get_ui_config",
   ])
   // Empty workspace hides perspectives and clears workspace hash.
   view.send(WorkspacesChanged({ project: p1.id, workspaces: Empty, }))
@@ -1888,11 +1949,7 @@ test "reconnecting refreshes workspaces in the background while keeping Ready vi
   view.send(HashChanged(ProjectRoute(p1.id)))
   view.reply("open_project", p1)
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
-  assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
-    "app:get_ui_config", "app:list_workspace_comments",
-  ])
+  assert_eq(view.waiting(), ["app:list_workspace_intent", "app:get_ui_config"])
   view.send(ConnectionChanged(Reconnecting))
   view.send(ConnectionChanged(Connected))
   // Cached Ready workspaces remain visible while ReadWorkspaces refreshes in background.
@@ -2195,7 +2252,7 @@ test "Knowledge perspective navigates Dictionary and KB, adds local concepts, an
 }
 
 ///|
-test "workspace sources load on workspace activation and refetch on every open of Settings -> Mounts" {
+test "workspace sources wait for Mounts and refresh when it reopens" {
   let view = connected_view()
   let p1 = project(1, "/code/payments")
   let w1 = sample_workspace(1, "payments", "/code/payments", branch="main")
@@ -2241,85 +2298,17 @@ test "workspace sources load on workspace activation and refetch on every open o
   view.send(HashChanged(ProjectRoute(p1.id)))
   view.reply("open_project", p1)
   view.reply("list_workspaces", @app.ProjectWorkspaces::Populated(set))
-  assert_eq(view.model.active_sources_load(), Loading)
-  assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
-    "app:get_ui_config", "app:list_workspace_comments",
-  ])
-  view.reply("list_workspace_sources", sample_sources)
-  let empty_intent : @app.WorkspaceIntent = {
-    workspace: w1.id,
-    items: [],
-    specs: [],
-    diagnostics: [],
-  }
-  let empty_dict : @app.WorkspaceDictionary = {
-    workspace: w1.id,
-    graphs: [],
-    concepts: [],
-    findings: [],
-    problems: [],
-  }
-  let empty_kb : @app.WorkspaceKnowledge = {
-    workspace: w1.id,
-    bundles: [],
-    documents: [],
-    problems: [],
-  }
-  let empty_sdlc : @app.WorkspaceSdlc = {
-    workspace: w1.id,
-    rollup_outcome: Unscored,
-    workflow: {
-      preset: "openspec-sdlc-v1",
-      min_scorecard: 85,
-      require_security_gate: false,
-      source_origin: "default",
-    },
-    effective_workflow: default_test_workflow(),
-    evaluations: [],
-    policy_notes: [],
-  }
-  view.reply("list_workspace_intent", empty_intent)
-  view.reply("list_workspace_dictionary", empty_dict)
-  view.reply("list_workspace_knowledge", empty_kb)
-  view.reply("evaluate_workspace_sdlc", empty_sdlc)
-  view.reply(
-    "list_workspace_problems",
-    @app.WorkspaceProblems::of_all(workspace=w1.id, problems=[]),
-  )
-  view.reply("get_ui_config", default_ui_config())
-  view.reply("list_workspace_comments", empty_comments(w1.id))
-  assert_eq(view.model.active_sources_load(), Ready(sample_sources))
-  assert_eq(view.waiting(), [])
-  // Opening Settings -> Mounts refetches live sources while keeping Ready visible.
+  assert_eq(view.model.active_sources_load(), Idle)
+  assert_eq(view.waiting(), ["app:list_workspace_intent", "app:get_ui_config"])
+  view.app.calls.clear()
   view.send(OpenSettingsTab(Mounts))
-  assert_eq(view.model.active_sources_load(), Ready(sample_sources))
-  assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
-    "app:get_ui_config", "app:list_workspace_comments",
-  ])
+  assert_eq(view.waiting(), ["app:list_workspace_sources", "app:get_ui_config"])
   view.reply("list_workspace_sources", sample_sources)
-  view.reply("list_workspace_intent", empty_intent)
-  view.reply("list_workspace_dictionary", empty_dict)
-  view.reply("list_workspace_knowledge", empty_kb)
-  view.reply("evaluate_workspace_sdlc", empty_sdlc)
-  view.reply(
-    "list_workspace_problems",
-    @app.WorkspaceProblems::of_all(workspace=w1.id, problems=[]),
-  )
-  view.reply("get_ui_config", default_ui_config())
-  view.reply("list_workspace_comments", empty_comments(w1.id))
-  // Switching to Workflow and back to Mounts refetches again so edits appear immediately.
+  assert_eq(view.model.active_sources_load(), Ready(sample_sources))
   view.send(SettingsTabChosen(Workflow))
-  assert_eq(view.waiting(), [])
+  view.app.calls.clear()
   view.send(SettingsTabChosen(Mounts))
-  assert_eq(view.waiting(), [
-    "app:list_workspace_sources", "app:list_workspace_intent", "app:list_workspace_dictionary",
-    "app:list_workspace_knowledge", "app:evaluate_workspace_sdlc", "app:list_workspace_problems",
-    "app:get_ui_config", "app:list_workspace_comments",
-  ])
+  assert_eq(view.waiting(), ["app:list_workspace_sources", "app:get_ui_config"])
   view.refuse("list_workspace_sources", "server error")
   assert_eq(view.model.active_sources_load(), Failed("server error"))
 }
@@ -2750,12 +2739,73 @@ test "Settings Data Dictionary saves [ui.dictionary] independently and quick tog
 }
 
 ///|
-fn empty_comments(workspace : @app.WorkspaceId) -> @app.WorkspaceComments {
-  {
-    workspace,
-    documents: [],
-    detached: [],
-    problems: [],
-    notes_log: @app.NoNotesLog,
+test "workspace A to B to A rejects obsolete failures and successes" {
+  let view = delivery_view()
+  let project = project(1, "/code/research")
+  let first = sample_workspace(1, "research", "/code/research", branch="main")
+  let second = sample_workspace(
+    2,
+    "shell-home",
+    "/worktrees/shell-home",
+    branch="feat/shell-home",
+  )
+  let epoch = view.model.read_epoch
+  view.send(ActionChosen(OpenWorkspace(project, second)))
+  view.send(ActionChosen(OpenWorkspace(project, first)))
+  assert_true(view.model.read_epoch > epoch)
+  let before = view.model.intent_load(first.id)
+  view.send(ScopedReply(epoch, IntentFailed(first.id, "late")))
+  assert_eq(view.model.intent_load(first.id), before)
+  view.send(
+    ScopedReply(epoch, IntentListed(first.id, comments_intent(first.id))),
+  )
+  assert_eq(view.model.intent_load(first.id), before)
+}
+
+///|
+test "refocus releases a hidden dictionary read and rejects the old reply" {
+  let view = delivery_view()
+  let w = sample_workspace(1, "research", "/code/research", branch="main")
+  view.send(ActionChosen(SetKnowledgeView(Dictionary)))
+  assert_true(view.model.dictionary_load(w.id) is Loading)
+  let epoch = view.model.read_epoch
+  view.send(ActionChosen(SelectStripItem(Intent)))
+  view.send(PageVisibilityChanged(PageHidden))
+  view.send(PageVisibilityChanged(PageVisible))
+  assert_true(view.model.dictionary_load(w.id) is Idle)
+  view.send(ActionChosen(SetKnowledgeView(Dictionary)))
+  assert_true(view.model.dictionary_load(w.id) is Loading)
+  view.send(ScopedReply(epoch, DictionaryFailed(w.id, "late")))
+  assert_true(view.model.dictionary_load(w.id) is Loading)
+}
+
+///|
+test "a reset event invalidates hidden Knowledge even when the branch and commit stay the same" {
+  let view = delivery_view()
+  let pid = project(1, "/code/research").id
+  guard view.model.workspace_load(pid) is Some(Ready(Populated(set))) else {
+    fail("Expected registered workspaces")
   }
+  let w = sample_workspace(1, "research", "/code/research", branch="main")
+  let old : @app.WorkspaceKnowledge = {
+    workspace: w.id,
+    bundles: [],
+    documents: [],
+    problems: [],
+  }
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
+  view.send(KnowledgeListed(w.id, old))
+  view.send(ActionChosen(SelectStripItem(Intent)))
+  assert_true(view.model.knowledge_load(w.id) is Ready(_))
+  let epoch = view.model.read_epoch
+  let changed = set.with_registration(
+    Some({ revision: "after-reset", pending: false, linked: [], }),
+  )
+  view.send(
+    WorkspacesChanged({ project: pid, workspaces: Populated(changed), }),
+  )
+  view.send(ScopedReply(epoch, KnowledgeListed(w.id, old)))
+  assert_true(view.model.knowledge_load(w.id) is Idle)
+  view.send(ActionChosen(SetKnowledgeView(KnowledgeBase)))
+  assert_true(view.model.knowledge_load(w.id) is Loading)
 }

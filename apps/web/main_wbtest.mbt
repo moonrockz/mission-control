@@ -48,6 +48,7 @@ test "top-level perspective composition wires Review Concept Peek and Knowledge 
     id: @app.ProjectId("urn:mc:proj:p-00000001"),
     path: "/code/research",
     name: "research",
+    registration: None,
     parent: Some("/code"),
     title: @app.ProjectTitle("research"),
     caption: None,

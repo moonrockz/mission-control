@@ -186,6 +186,8 @@ fn runs_list_column(
       @html.p(class="mc-list-note", "Reading the runs…")
     Some(load) =>
       match load.reply() {
+        Some({ runs: Empty, .. }) =>
+          @html.p(class="mc-list-note", "No tracked branches.")
         Some({ runs: Unavailable(reason), .. }) =>
           @html.p(class="mc-list-note", "The runs are unavailable: \{reason}")
         Some({ runs: Available(report), .. }) if report.runs.is_empty() &&
@@ -208,6 +210,31 @@ fn runs_list_column(
       @html.span(class="mc-cut", "Runs of \{project.title}"),
     ),
     @rui.sidebar_group_content(body),
+    if model.discovery == Some(project.id) &&
+      model.selected_run is Some(BranchRun(_)) {
+      @rui.button(
+        variant=Outline,
+        on_click=leave(ActionChosen(AddWorkspaceAction(project))),
+        "Add workspace…",
+      )
+    } else {
+      @html.nothing
+    },
+    if model.discovery is Some(_) {
+      @rui.button(
+        variant=Outline,
+        on_click=emit(ReturnToTracked),
+        "Back to tracked activity",
+      )
+    } else if project.backend == @app.BackendId::git() {
+      @rui.button(
+        variant=Outline,
+        on_click=emit(DiscoverActivity(project.id)),
+        "Discover repository activity",
+      )
+    } else {
+      @html.nothing
+    },
   ])
 }
 

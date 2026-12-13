@@ -68,7 +68,7 @@ async fn App::all_registered_workspaces(
 ) -> Array[ResolvedWorkspace] noraise {
   let out : Array[ResolvedWorkspace] = []
   for entry in self.projects.entries() {
-    let obs = answer(self.backends.observe(entry.anchor), self.machine)
+    let obs = self.registered_observation(entry)
     let (_, domain_ws, _) = entry.reconcile(obs)
     let title = entry.title.to_string()
     match domain_ws {
@@ -77,6 +77,9 @@ async fn App::all_registered_workspaces(
         let count = workspaces.length()
         let default_id = set.default_id()
         for ws in workspaces {
+          if ws.folder != Present {
+            continue
+          }
           out.push({
             ws_ref: { project: entry.id, workspace: ws.id, },
             name: ws.name.to_string(),
@@ -87,23 +90,7 @@ async fn App::all_registered_workspaces(
           })
         }
       }
-      Unavailable(remembered~, ..) => {
-        let count = remembered.length()
-        for idx, r in remembered {
-          out.push({
-            ws_ref: {
-              project: entry.id,
-              workspace: @core.workspace_id_of(r.root),
-            },
-            name: r.root.name(),
-            project_title: title,
-            root: r.root,
-            is_default: idx == 0,
-            workspace_count: count,
-          })
-        }
-      }
-      Empty => ()
+      Unavailable(..) | Empty => ()
     }
   }
   out
@@ -134,12 +121,15 @@ async fn App::resolve_sync_workspace(
 }
 
 ///|
-async fn is_existing_dir(root : @core.FolderPath) -> Bool noraise {
-  let exists = @fs.exists(root.to_string()) catch { _ => false }
-  if exists {
-    (@fs.kind(root.to_string()) catch { _ => Regular }) is Directory
+async fn App::verified_peer(
+  self : App,
+  rw : ResolvedWorkspace,
+) -> ResolvedWorkspace? noraise {
+  let root = self.resolve_workspace_root(rw.ws_ref) catch { _ => return None }
+  if root.same_folder(rw.root) {
+    Some(rw)
   } else {
-    false
+    None
   }
 }
 
@@ -152,14 +142,14 @@ async fn App::resolve_peer_workspace_by_key(
   // 1. Exact unambiguous `WorkspaceId` match takes highest priority.
   for rw in all {
     if rw.ws_ref.workspace.to_string() == target_key {
-      return if is_existing_dir(rw.root) { Some(rw) } else { None }
+      return self.verified_peer(rw)
     }
   }
   // 2. Default workspace matching `project_title` (portable single-worktree /
   //    default-worktree key).
   for rw in all {
     if rw.is_default && rw.project_title == target_key {
-      return if is_existing_dir(rw.root) { Some(rw) } else { None }
+      return self.verified_peer(rw)
     }
   }
   // 3. Fallback to workspace name, project title, or root folder name.
@@ -167,7 +157,7 @@ async fn App::resolve_peer_workspace_by_key(
     if rw.name == target_key ||
       rw.project_title == target_key ||
       rw.root.name() == target_key {
-      return if is_existing_dir(rw.root) { Some(rw) } else { None }
+      return self.verified_peer(rw)
     }
   }
   None

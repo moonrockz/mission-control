@@ -324,7 +324,9 @@ pub extend TodayFacts with @debug.Debug::{to_repr}
 ///|
 /// The facts of the Today view from the last reply of each project in the list.
 pub fn Model::today(self : Model) -> TodayFacts {
-  let projects = self.projects.unwrap_or([])
+  let projects = self.projects
+    .unwrap_or([])
+    .filter(p => self.discovery is None || self.discovery == Some(p.id))
   let runs : Array[HomeRun] = []
   let parked : Array[HomeParkedRun] = []
   let reviews : Array[ActionItem] = []
@@ -340,11 +342,15 @@ pub fn Model::today(self : Model) -> TodayFacts {
       waiting = true
       continue
     }
+    if reply.runs is Empty && reply.at == @app.UnixMillis::zero() {
+      continue
+    }
     replied_at = match replied_at {
       Some(time) if time >= reply.at => Some(time)
       _ => Some(reply.at)
     }
     match reply.runs {
+      Empty => ()
       Unavailable(reason) => unavailable.push((project, reason))
       Available(report) => {
         for run in report.runs {

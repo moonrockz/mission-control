@@ -105,7 +105,7 @@ async test "workspace list handles zero workspaces with exit code 0" {
   assert_eq(outcome.exit.to_int(), 0)
   assert_eq(stdout(outcome), [])
   assert_eq(stderr(outcome), [
-    "No workspaces in bare. Run `git worktree add <path>` to create a workspace.",
+    "No workspaces in bare. Run `mission-control workspace add <project> <path>` to track an existing checkout.",
   ])
 }
 

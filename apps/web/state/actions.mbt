@@ -75,6 +75,9 @@ pub(all) enum Action {
   /// Opens a live Knowledge Base document in Knowledge (`#` mode).
   JumpToKbDoc(doc_id~ : String, title~ : String, path~ : String)
   /// Opens the dialog to create a new Git worktree workspace.
+  AddWorkspaceAction(@app.Project)
+  ForgetWorkspaceAction(@app.Project, @app.Workspace)
+  DiscoverAction(@app.Project)
   CreateWorkspaceAction(@app.Project)
   /// Opens the dialog to rename a Git workspace's active branch.
   RenameWorkspaceAction(@app.Project, @app.Workspace)
@@ -185,6 +188,9 @@ pub(all) enum ActionId {
   SymbolId(String)
   SpecDocId(Int32)
   KbDocEntryId(String)
+  AddWorkspaceId(@app.ProjectId)
+  ForgetWorkspaceId(@app.WorkspaceId)
+  DiscoverId(@app.ProjectId)
   CreateWorkspaceId(@app.ProjectId)
   RenameWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
@@ -237,6 +243,9 @@ pub fn Action::id(self : Action) -> ActionId {
     JumpToSymbol(iri~, ..) => SymbolId(iri)
     JumpToSpec(index~, ..) => SpecDocId(index)
     JumpToKbDoc(doc_id~, ..) => KbDocEntryId(doc_id)
+    AddWorkspaceAction(p) => AddWorkspaceId(p.id)
+    ForgetWorkspaceAction(_, w) => ForgetWorkspaceId(w.id)
+    DiscoverAction(p) => DiscoverId(p.id)
     CreateWorkspaceAction(project) => CreateWorkspaceId(project.id)
     RenameWorkspaceAction(project, workspace) =>
       RenameWorkspaceId(project.id, workspace.id)
@@ -338,6 +347,9 @@ pub fn ActionId::key(self : ActionId) -> String {
     SymbolId(iri) => "symbol-\{sanitize_action_key(iri)}"
     SpecDocId(index) => "spec-\{index}"
     KbDocEntryId(doc_id) => "kb-\{sanitize_action_key(doc_id)}"
+    AddWorkspaceId(id) => "add-ws-" + id.short_id()
+    ForgetWorkspaceId(id) => "forget-ws-" + id.short_id()
+    DiscoverId(id) => "discover-" + id.short_id()
     CreateWorkspaceId(project) => "create-ws-\{project.short_id()}"
     RenameWorkspaceId(project, workspace) =>
       "rename-ws-\{project.short_id()}-\{workspace.short_id()}"
@@ -401,6 +413,10 @@ fn look_same(
           ..workspace,
           opened: None,
         })
+      AddWorkspaceAction(p) => AddWorkspaceAction({ ..p, opened: None, })
+      ForgetWorkspaceAction(p, w) =>
+        ForgetWorkspaceAction({ ..p, opened: None, }, { ..w, opened: None, })
+      DiscoverAction(p) => DiscoverAction({ ..p, opened: None, })
       CreateWorkspaceAction(project) =>
         CreateWorkspaceAction({ ..project, opened: None, })
       RenameWorkspaceAction(project, workspace) =>
@@ -494,13 +510,27 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   if model.open_project() is Some(project) {
     commands.push(RemoveProject(project))
     if project.backend == @app.BackendId::git() && model.connection is Connected {
+      commands.push(AddWorkspaceAction(project))
       commands.push(CreateWorkspaceAction(project))
-      if model.active_workspace_value() is Some(ws) &&
-        ws.backend == @app.BackendId::git() {
-        commands.push(RenameWorkspaceAction(project, ws))
-        commands.push(ResetWorkspaceAction(project, ws))
-        if !model.is_default_workspace(project.id, ws.id) {
-          commands.push(DeleteWorkspaceAction(project, ws))
+      commands.push(DiscoverAction(project))
+      if model.workspace_load(project.id) is Some(Ready(Populated(set))) {
+        let active = model.active_workspace_id()
+        let rows = set.workspaces()
+        // The first keyboard match is the active checkout. A peer always
+        // carries its own label in the palette and in the confirmation.
+        for
+          ws in [
+            ..rows.filter(w => Some(w.id) == active),
+            ..rows.filter(w => Some(w.id) != active),
+          ] {
+          if ws.folder == Present {
+            commands.push(RenameWorkspaceAction(project, ws))
+            commands.push(ResetWorkspaceAction(project, ws))
+          }
+          commands.push(ForgetWorkspaceAction(project, ws))
+          if model.can_delete(project, ws) {
+            commands.push(DeleteWorkspaceAction(project, ws))
+          }
         }
       }
     }
@@ -606,6 +636,9 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | GoToPreviousProblem => Some(Navigation)
     AddProject
     | RemoveProject(_)
+    | AddWorkspaceAction(_)
+    | ForgetWorkspaceAction(_, _)
+    | DiscoverAction(_)
     | CreateWorkspaceAction(_)
     | RenameWorkspaceAction(_, _)
     | ResetWorkspaceAction(_, _)
@@ -632,6 +665,9 @@ pub fn Action::title(self : Action) -> String {
     JumpToSymbol(label~, ..) => label
     JumpToSpec(title~, ..) => title
     JumpToKbDoc(title~, ..) => title
+    AddWorkspaceAction(_) => "Add workspace…"
+    ForgetWorkspaceAction(_, _) => "Forget workspace…"
+    DiscoverAction(_) => "Discover repository activity"
     CreateWorkspaceAction(_) => "Create worktree workspace…"
     RenameWorkspaceAction(_, _) => "Rename workspace branch…"
     ResetWorkspaceAction(_, _) => "Reset workspace…"
@@ -691,6 +727,11 @@ pub fn Action::title(self : Action) -> String {
 /// Concise command title rendered after the category prefix in the Command Palette.
 pub fn Action::palette_title(self : Action) -> String {
   match self {
+    RenameWorkspaceAction(_, ws)
+    | ResetWorkspaceAction(_, ws)
+    | ForgetWorkspaceAction(_, ws)
+    | DeleteWorkspaceAction(_, ws) =>
+      self.title() + " · " + ws.name.to_string()
     SetPrimarySidebar(_) => "Toggle Primary Sidebar"
     ToggleNavigationPane(_) => "Toggle Navigation Pane"
     ToggleInspectorPane(_) => "Toggle Inspector"
@@ -718,6 +759,9 @@ pub fn Action::group(self : Action) -> ActionGroup {
     JumpToSymbol(..) => Symbols
     JumpToSpec(..) | JumpToKbDoc(..) => Documents
     AddProject
+    | AddWorkspaceAction(_)
+    | ForgetWorkspaceAction(_, _)
+    | DiscoverAction(_)
     | CreateWorkspaceAction(_)
     | RenameWorkspaceAction(_, _)
     | ResetWorkspaceAction(_, _)
@@ -778,6 +822,9 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     JumpToSpec(path~, ..) =>
       [path, "spec", "openspec", "specification", "review"]
     JumpToKbDoc(path~, ..) => [path, "kb", "knowledge", "doc", "document"]
+    AddWorkspaceAction(p) => ["bind", "checkout", "git", p.title.to_string()]
+    ForgetWorkspaceAction(_, w) => ["forget", w.name.to_string(), w.path]
+    DiscoverAction(p) => ["runs", "branches", p.title.to_string()]
     CreateWorkspaceAction(project) =>
       ["worktree", "git", "branch", "new", project.title.to_string()]
     RenameWorkspaceAction(project, workspace) =>
@@ -955,7 +1002,13 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     | ToggleProblems(_)
     | ToggleSectionReadingTime(_)
     | ToggleVoiceNarration(_) => true
-    GoToNextProblem | GoToPreviousProblem => model.has_matching_problem()
+    GoToNextProblem | GoToPreviousProblem =>
+      model.has_matching_problem() ||
+      (
+        model.connection is Connected &&
+        model.active_workspace_value() is Some({ folder: Present, .. }) &&
+        model.active_problems() is None
+      )
     RefreshProblems =>
       model.connection is Connected && model.active_workspace_ref() is Some(_)
     OpenAgentSessions | ToggleAgentDrawer =>
@@ -975,7 +1028,10 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     | ToggleInspectorPane(_)
     | ToggleSecondarySidebar(_) => model.shows_perspective()
     SetProjectHeader(_) => model.can_change_project_header()
-    CreateWorkspaceAction(project) =>
+    AddWorkspaceAction(project)
+    | ForgetWorkspaceAction(project, _)
+    | DiscoverAction(project)
+    | CreateWorkspaceAction(project) =>
       model.connection is Connected && project.backend == @app.BackendId::git()
     RenameWorkspaceAction(_, workspace) | ResetWorkspaceAction(_, workspace) =>
       model.connection is Connected &&
@@ -983,7 +1039,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     DeleteWorkspaceAction(project, workspace) =>
       model.connection is Connected &&
       workspace.backend == @app.BackendId::git() &&
-      !model.is_default_workspace(project.id, workspace.id)
+      model.can_delete(project, workspace)
     AddProject | RemoveProject(_) | StopApp => model.connection is Connected
   }
 }
@@ -996,6 +1052,9 @@ pub fn Action::tool_id(self : Action) -> String? {
   match self {
     AddProject => Some("add_project")
     RemoveProject(_) => Some("remove_project")
+    AddWorkspaceAction(_) => Some("bind_workspace")
+    ForgetWorkspaceAction(_, _) => Some("forget_workspace")
+    DiscoverAction(_) => Some("list_runs")
     CreateWorkspaceAction(_) => Some("create_workspace")
     RenameWorkspaceAction(_, _) => Some("rename_workspace")
     ResetWorkspaceAction(_, _) => Some("reset_workspace")
@@ -1089,4 +1148,20 @@ fn words_of(text : String) -> Array[String] {
     words.push(tail)
   }
   words
+}
+
+///|
+pub fn Model::can_delete(
+  self : Model,
+  project : @app.Project,
+  workspace : @app.Workspace,
+) -> Bool {
+  guard self.workspace_load(project.id) is Some(Ready(Populated(set))) &&
+    set.registration() is Some(info) else {
+    return false
+  }
+  workspace.folder == Present &&
+  set.default_id() != workspace.id &&
+  info.linked.contains(workspace.id) &&
+  self.active_workspace_id() != Some(workspace.id)
 }

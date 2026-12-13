@@ -1110,3 +1110,124 @@ async test "AnalysisCache detects depth-18 bundles, index.md directories, and co
     },
   )
 }
+
+///|
+async test "equal verified reads share one computation and a refusal leaves a retryable key" {
+  with_workspace_app(
+    "verified-reads",
+    async fn(dir) { seed_synthetic_workspace(dir, 3) },
+    async fn(app, target, _) {
+      ignore(app.list_workspace_intent(target))
+      let cache = app.in_process_cache
+      assert_eq(cache.stats.views_built, 6)
+      guard cache.workspaces.get(target.workspace) is Some(ws) else {
+        fail("No snapshot")
+      }
+      let reads : SharedReads[Int32] = SharedReads::new()
+      let key = verified_read(ws, openspec_snapshot_digest(ws))
+      let starts = Ref(0)
+      let compute = async fn() -> Int32 raise Refusal {
+        if starts.val < 0 {
+          raise Refusal("retry")
+        }
+        starts.val += 1
+        @async.sleep(15)
+        42
+      }
+      @async.with_task_group(group => {
+        let first = group.spawn(() => reads.read(Some(key), compute))
+        let second = group.spawn(() => reads.read(Some(key), compute))
+        let changed = group.spawn(() => {
+          reads.read(Some({ ..key, digest: "edited", }), compute)
+        })
+        assert_eq(first.wait(), 42)
+        assert_eq(second.wait(), 42)
+        assert_eq(changed.wait(), 42)
+      })
+      assert_eq(starts.val, 2)
+      assert_true(reads.pending.is_empty())
+      for cancel_first in [true, false] {
+        starts.val = 0
+        @async.with_task_group(group => {
+          let first = group.spawn(
+            () => reads.read(Some(key), compute),
+            allow_failure=true,
+          )
+          @async.sleep(1)
+          let other = group.spawn(
+            () => reads.read(Some(key), compute),
+            allow_failure=true,
+          )
+          @async.sleep(1)
+          if cancel_first {
+            first.cancel()
+            assert_eq(other.wait(), 42)
+          } else {
+            other.cancel()
+            assert_eq(first.wait(), 42)
+          }
+        })
+        assert_eq(starts.val, 1)
+        assert_true(reads.pending.is_empty())
+      }
+      starts.val = -1
+      let failure = try {
+        ignore(reads.read(Some(key), compute))
+        false
+      } catch {
+        Refusal(_) => true
+      }
+      assert_true(failure)
+      starts.val = 0
+      assert_eq(reads.read(Some(key), compute), 42)
+      assert_true(reads.pending.is_empty())
+      let before = cache.stats.scorecard_computations
+      @async.with_task_group(group => {
+        let scores = group.spawn(() => app.evaluate_workspace_sdlc(target))
+        let problems = group.spawn(() => app.list_workspace_problems(target))
+        ignore(scores.wait())
+        ignore(problems.wait())
+      })
+      assert_eq(cache.stats.scorecard_computations - before, 1)
+    },
+  )
+}
+
+///|
+/// The worker processes frames serially. A later frame must verify inputs
+/// again, even when both frames were queued against the same generation.
+async test "worker dispatch reuses verified analysis and observes intervening edits" {
+  with_workspace_app(
+    "worker-reads",
+    async fn(dir) { seed_synthetic_workspace(dir, 3) },
+    async fn(app, target, dir) {
+      let request = {
+        ..pool_test_request("worker-reads", ListWorkspaceIntent),
+        workspace_id: target.workspace,
+        real_root: app.resolve_workspace_root(target),
+        host_env: app.host_env,
+        payload: target.to_json(),
+      }
+      let cache = app.in_process_cache
+      let dispatch = async fn(op : @core.WorkerOp) -> Unit {
+        guard dispatch_worker_call({ ..request, op, }, app.machine, cache, None)
+          is Ok(_) else {
+          fail("worker refused the read")
+        }
+      }
+      dispatch(ListWorkspaceIntent)
+      dispatch(ListWorkspaceIntent)
+      assert_eq(cache.stats.intent_computations, 1)
+      dispatch(EvaluateWorkspaceSdlc)
+      dispatch(ListWorkspaceProblems)
+      assert_eq(cache.stats.scorecard_computations, 1)
+      @fs.write_file(
+        "\{dir}/openspec/changes/feat-alpha/proposal.md",
+        "# Revised proposal\n\n## Why\n\nEdited outside the app.\n",
+        create_mode=CreateOrTruncate,
+      )
+      dispatch(ListWorkspaceIntent)
+      assert_eq(cache.stats.intent_computations, 2)
+    },
+  )
+}

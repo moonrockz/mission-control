@@ -89,7 +89,11 @@ pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@produ
 
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
 
+pub fn check_registered_store(FolderPath) -> Inquiry[@app.UnavailableReason?]
+
 pub fn check_store_outside_git(FolderPath, ReadOnlyArray[FolderPath], ReadOnlyArray[FolderPath]) -> Result[Unit, FolderPath]
+
+pub fn checkout_role(FolderPath, FolderPath) -> Inquiry[Bool?]
 
 pub fn classifier_limits_key(@packs.RegoClassifierLimits) -> String
 
@@ -257,6 +261,8 @@ pub fn format_product_authoring_error(@product.ProductAuthoringError) -> String
 
 pub fn format_utc_timestamp(@app.UnixMillis) -> String
 
+pub fn git_bind_branch(FolderPath, FolderPath, String, String) -> Inquiry[LifecycleOutcome]
+
 pub fn git_create_worktree(FolderPath, String, String, start_point? : String?) -> Inquiry[LifecycleOutcome]
 
 pub fn git_delete_worktree(FolderPath, FolderPath, force? : Bool) -> Inquiry[LifecycleOutcome]
@@ -291,6 +297,8 @@ pub fn hosted_permitted_tools(@app.AgentMutationPolicyDto) -> ReadOnlyArray[@app
 
 pub fn index_okf_version(String) -> String?
 
+pub fn inspect_registration(FolderPath, FolderPath) -> Inquiry[(Checkout, Bool)]
+
 pub fn inspect_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[@app.WorkspaceDictionary]
 
 pub fn inspect_workspace_effective_workflow(@app.WorkspaceId, @app.WireWorkflowName?, WorkflowFiles) -> @app.EffectiveWorkflowReply
@@ -316,6 +324,8 @@ pub let intrinsic_vocabulary_turtle : String
 pub fn is_design_input(String) -> Bool
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
+
+pub fn is_legacy_project_file(String) -> Bool raise ProjectFileError
 
 pub fn is_mission_control_mcp_connected(ReadOnlyArray[(String, String)]) -> Bool
 
@@ -372,6 +382,8 @@ pub fn load_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSo
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
 
 pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
+
+pub fn local_branches(FolderPath) -> Inquiry[ReadOnlyArray[@app.LocalBranch]?]
 
 pub fn local_dictionary_file(FolderPath, DictionaryFilePath) -> FolderPath
 
@@ -517,6 +529,8 @@ pub let recent_merge_window_millis : Int64
 
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
+pub fn registered_checkout(FolderPath, FolderPath) -> Inquiry[Checkout]
+
 pub fn rego_gate_input_of(@app.WireIntentItem, @scoring.Scorecard, WorkspaceWorkflow, Int32) -> @value.Value
 
 pub fn rejoin_real_path(FolderPath, ArrayView[String]) -> FolderPath
@@ -600,6 +614,8 @@ pub fn sync_conflict_to_wire(@intent.SyncConflict) -> @app.WireSyncConflict
 pub fn sync_link_to_wire(@intent.SyncLink) -> @app.WireSyncLink
 
 pub let system_configuration_label : String
+
+pub fn tracked_candidate_plan(FolderPath, @app.RevisionId, ReadOnlyArray[(@app.LineName, @app.RevisionId)]) -> Array[Inquiry[Result[CandidateFact, RunsUnavailable]]]
 
 pub fn trash_entries_to_wire(TrashManifest) -> ReadOnlyArray[@app.TrashedProductEntry]
 
@@ -1938,10 +1954,12 @@ pub fn Entry::check_folder(Self) -> FolderPath
 pub fn Entry::equal(Self, Self) -> Bool
 pub fn Entry::folder(Self) -> FolderPath
 pub fn Entry::known_roots(Self) -> ReadOnlyArray[FolderPath]
+pub fn Entry::membership_revision(Self) -> String
 pub fn Entry::name(Self) -> String
 pub fn Entry::not_equal(Self, Self) -> Bool
 pub fn Entry::reconcile(Self, Observation) -> (Self, DomainProjectWorkspaces, ReadOnlyArray[DomainEvent])
 pub fn Entry::to_repr(Self) -> @debug.Repr
+pub fn Entry::with_registrations(Self, SeenWorkspaces) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EvaluatedMount {
@@ -2138,6 +2156,7 @@ pub fn GitHubReport::pull_request_of(Self, @app.LineName) -> @app.PullRequest?
 pub fn GitHubReport::recent_merges(Self, now~ : @app.UnixMillis) -> ReadOnlyArray[@app.Merge]
 pub fn GitHubReport::state(Self) -> @app.PullRequestState
 pub fn GitHubReport::to_repr(Self) -> @debug.Repr
+pub fn GitHubReport::tracked(Self, ReadOnlyArray[@app.LineName]) -> Self
 
 pub(all) struct GitProfileSource {
   folder : FolderPath
@@ -2804,6 +2823,7 @@ pub fn ProjectList::of_file_text(String, Platform) -> Self raise ProjectFileErro
 pub fn ProjectList::open(Self, @app.ProjectId, @app.UnixMillis) -> (Self, Entry) raise UnknownProject
 pub fn ProjectList::open_workspace(Self, @app.ProjectId, @app.WorkspaceId, Observation, @app.UnixMillis) -> (Self, Entry, DomainWorkspace, ReadOnlyArray[DomainEvent]) raise OpenWorkspaceError
 pub fn ProjectList::project_of_folder(Self, FolderPath) -> (Entry, @app.WorkspaceId?)?
+pub fn ProjectList::registered_roots(Self) -> ReadOnlyArray[FolderPath]
 pub fn ProjectList::remove(Self, @app.ProjectId) -> (Self, Entry) raise UnknownProject
 pub fn ProjectList::remove_with_events(Self, @app.ProjectId) -> (Self, Entry, ReadOnlyArray[DomainEvent]) raise UnknownProject
 pub fn ProjectList::replace_entry(Self, Entry) -> Self
@@ -2883,6 +2903,17 @@ pub(all) enum RecordDamage {
 pub fn RecordDamage::equal(Self, Self) -> Bool
 pub fn RecordDamage::not_equal(Self, Self) -> Bool
 pub fn RecordDamage::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RegistrationOrigin {
+  Added
+  Created
+  Confirmed
+  Candidate
+}
+pub fn RegistrationOrigin::equal(Self, Self) -> Bool
+pub fn RegistrationOrigin::not_equal(Self, Self) -> Bool
+pub fn RegistrationOrigin::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ResolvedFindingContext {
@@ -3127,6 +3158,7 @@ pub impl @debug.Debug for Secret
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SeenWorkspace {
+  origin : RegistrationOrigin
   root : FolderPath
   opened : @app.UnixMillis?
 }
@@ -3136,16 +3168,23 @@ pub fn SeenWorkspace::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type SeenWorkspaces
-pub fn SeenWorkspaces::SeenWorkspaces(ArrayView[SeenWorkspace]) -> Self raise SeenWorkspacesError
+pub fn SeenWorkspaces::SeenWorkspaces(ArrayView[SeenWorkspace], pending? : Bool, version? : Int64, store_identity? : String?) -> Self raise SeenWorkspacesError
 pub fn SeenWorkspaces::empty() -> Self
 pub fn SeenWorkspaces::equal(Self, Self) -> Bool
 pub fn SeenWorkspaces::find_id(Self, @app.WorkspaceId) -> SeenWorkspace?
 pub fn SeenWorkspaces::find_root(Self, FolderPath) -> SeenWorkspace?
+pub fn SeenWorkspaces::forget(Self, @app.WorkspaceId) -> Self
+pub fn SeenWorkspaces::history(Self) -> ReadOnlyArray[SeenWorkspace]
+pub fn SeenWorkspaces::invalidate(Self) -> Self
 pub fn SeenWorkspaces::items(Self) -> ReadOnlyArray[SeenWorkspace]
 pub fn SeenWorkspaces::not_equal(Self, Self) -> Bool
+pub fn SeenWorkspaces::pending(Self) -> Bool
 pub fn SeenWorkspaces::record_opened(Self, FolderPath, @app.UnixMillis) -> Self
-pub fn SeenWorkspaces::remember(Self, FolderPath) -> Self
+pub fn SeenWorkspaces::remember(Self, FolderPath, origin? : RegistrationOrigin) -> Self
+pub fn SeenWorkspaces::reviewed(Self) -> Self
+pub fn SeenWorkspaces::store_identity(Self) -> String?
 pub fn SeenWorkspaces::to_repr(Self) -> @debug.Repr
+pub fn SeenWorkspaces::with_store_identity(Self, String) -> Self
 
 #derive(Eq, @debug.Debug)
 type ServerAddress

@@ -33,7 +33,9 @@ test "workspace lifecycle actions appear for Git projects, respect default delet
   let git_proj = git_project(2, "/code/payments")
   let main_ws = git_ws(1, "payments", "/code/payments", "main")
   let feat_ws = git_ws(2, "payments-feat", "/code/payments-feat", "feat/ui")
-  let set = @app.WorkspaceSet([main_ws, feat_ws], default_id=main_ws.id)
+  let set = @app.WorkspaceSet([main_ws, feat_ws], default_id=main_ws.id).with_registration(
+    Some({ revision: "1", pending: false, linked: [feat_ws.id], }),
+  )
 
   let view = TestView()
   view.send(ConnectionChanged(Connected))
@@ -55,14 +57,17 @@ test "workspace lifecycle actions appear for Git projects, respect default delet
   assert_true(main_titles.contains("Create worktree workspace…"))
   assert_true(main_titles.contains("Rename workspace branch…"))
   assert_true(main_titles.contains("Reset workspace…"))
-  assert_false(main_titles.contains("Delete workspace…"))
+  assert_true(main_titles.contains("Delete workspace…"))
+  assert_true(DeleteWorkspaceAction(git_proj, feat_ws).enabled(view.model))
+  assert_true(main_titles.contains("Add workspace…"))
+  assert_true(main_titles.contains("Forget workspace…"))
   assert_false(DeleteWorkspaceAction(git_proj, main_ws).enabled(view.model))
 
-  // Switch to non-default peer worktree: Delete workspace… appears and is enabled.
+  // An open checkout is protected even before the server confirms the new default.
   view.send(ActionChosen(OpenWorkspace(git_proj, feat_ws)))
   let feat_titles = actions(view.model).map(Action::title)
-  assert_true(feat_titles.contains("Delete workspace…"))
-  assert_true(DeleteWorkspaceAction(git_proj, feat_ws).enabled(view.model))
+  assert_false(feat_titles.contains("Delete workspace…"))
+  assert_false(DeleteWorkspaceAction(git_proj, feat_ws).enabled(view.model))
 }
 
 ///|
@@ -138,7 +143,9 @@ test "ResetWorktree defaults hard=false, preserves state on dirty refusal, and D
   let git_proj = git_project(2, "/code/payments")
   let main_ws = git_ws(1, "payments", "/code/payments", "main")
   let feat_ws = git_ws(2, "payments-feat", "/code/payments-feat", "feat/ui")
-  let two_set = @app.WorkspaceSet([main_ws, feat_ws], default_id=main_ws.id)
+  let two_set = @app.WorkspaceSet([main_ws, feat_ws], default_id=main_ws.id).with_registration(
+    Some({ revision: "1", pending: false, linked: [feat_ws.id], }),
+  )
   let one_set = @app.WorkspaceSet([main_ws], default_id=main_ws.id)
 
   let view = TestView()
@@ -185,7 +192,8 @@ test "ResetWorktree defaults hard=false, preserves state on dirty refusal, and D
   })
   assert_eq(view.model.dialog, NoDialog)
 
-  // Delete non-default worktree -> switches back to main_ws.
+  // Delete the inactive worktree from its own card.
+  view.send(ActionChosen(OpenWorkspace(git_proj, main_ws)))
   view.send(ActionChosen(DeleteWorkspaceAction(git_proj, feat_ws)))
   assert_true(
     view.model.dialog

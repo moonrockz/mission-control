@@ -511,6 +511,7 @@ pub impl @json.FromJson for FolderState with fn from_json(json, path) {
 /// `name`, `parent` and `path` are display strings supplied by the server.
 #derive(Eq, Debug, ToJson)
 pub(all) struct Project {
+  registration : RegistrationSummary?
   id : ProjectId
   /// The name of the folder or repository.
   name : String
@@ -534,6 +535,7 @@ pub(all) struct Project {
 ///|
 pub impl @json.FromJson for Project with fn from_json(json, path) {
   {
+    registration: optional_field(json, path, "registration"),
     id: required_field(json, path, "id"),
     name: required_field(json, path, "name"),
     title: required_field(json, path, "title"),
@@ -751,3 +753,11 @@ pub extend Project with ToJson::{to_json}
 
 ///|
 pub extend Project with @json.FromJson::{from_json}
+
+///|
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct RegistrationSummary {
+  count : Int32
+  pending : Bool
+  revision : String
+}

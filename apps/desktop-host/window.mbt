@@ -61,12 +61,17 @@ async fn usual_project(
     error => raise call_failure(error)
   }
   let project = match working_folder() {
-    Some(current) =>
-      @core.nearest_project(projects, @server.real_folder(current, reads~))
+    Some(current) => {
+      let path = @server.real_folder(current, reads~)
+      let target = server.call(@app.resolve_launch_target, path.to_string()) catch {
+        error => raise call_failure(error)
+      }
+      target.map(target => target.project)
+    }
     None => None
   }
   match project {
-    Some(project) => Some(project.id)
+    Some(project) => Some(project)
     None => @core.last_opened(projects).map(project => project.id)
   }
 }

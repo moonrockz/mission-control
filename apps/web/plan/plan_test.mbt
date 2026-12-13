@@ -6,6 +6,7 @@ fn sample_project() -> @app.Project {
     id,
     path: "/code/plan-demo",
     name: "plan-demo",
+    registration: None,
     parent: Some("/code"),
     title,
     caption: None,

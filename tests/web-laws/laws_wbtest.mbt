@@ -936,6 +936,7 @@ test "law: WorkspaceDialogState preserves draft across refusals, ignores edits w
     title: try! @app.ProjectTitle("Demo"),
     caption: None,
     name: "demo",
+    registration: None,
     parent: None,
     backend: @app.BackendId::git(),
     path: "/tmp/demo",

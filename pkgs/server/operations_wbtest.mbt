@@ -159,6 +159,7 @@ async test "add_project saves the canonical path and publishes the list one time
       name: "docs",
       title: @app.ProjectTitle::ProjectTitle("docs"),
       caption: None,
+      registration: None,
       parent: None,
       path: docs,
       backend: @app.BackendId::folder(),
@@ -716,7 +717,7 @@ async test "open_workspace refreshes unknown folders after restart before publis
 }
 
 ///|
-async test "list_workspaces refreshes unknown folders after restart before saving" {
+async test "list_workspaces ignores unregistered checkout roots and never saves on read" {
   with_case(async fn(case) {
     let notes = case.make("notes")
     let repo_root = case.make("repo")
@@ -748,21 +749,18 @@ async test "list_workspaces refreshes unknown folders after restart before savin
     let repo_id = match admission {
       Added(entry, _) | Existing(entry, _) => entry.id
     }
-    let porcelain = [
-        "worktree \{root_path.to_string()}",
-        "HEAD \{sha}",
-        "branch refs/heads/main",
-        "",
-        "worktree \{linked_path.to_string()}",
-        "HEAD \{sha}",
-        "branch refs/heads/feat",
-        "",
-      ].join("\u{0}") +
-      "\u{0}"
+    let calls = []
     let events : Array[(String, Json)] = []
     @async.with_task_group(async fn(group) {
       let machine = FakeMachine::FakeMachine(
-        on_run=_ => Exited(code=0, stdout=porcelain, stderr=""),
+        on_run=call => {
+          calls.push(call)
+          Exited(
+            code=0,
+            stdout="\{root_path.to_string()}\n\{store_path.to_string()}\n\{store_path.to_string()}\n\{sha}\nrefs/heads/main\n",
+            stderr="",
+          )
+        },
         on_look=_ => Folder,
       )
       let app = App(
@@ -778,9 +776,16 @@ async test "list_workspaces refreshes unknown folders after restart before savin
       )
       app.call(@app.list_workspaces.name(), repo_id.to_json()) |> ignore
     })
-    assert_eq(events[0].0, "projects_changed")
-    let projects : Array[@app.Project] = @json.from_json(events[0].1)
-    assert_eq(projects.map(project => project.folder), [Present, Present])
+    assert_eq(events.map(e => e.0), ["workspaces_changed"])
+    let event : @app.WorkspacesChanged = @json.from_json(events[0].1)
+    guard event.workspaces is Populated(set) else {
+      fail("registered root missing")
+    }
+    assert_eq(set.length(), 1)
+    assert_eq(calls.length(), 1)
+    assert_false(calls[0].args.contains("worktree"))
+    assert_false(calls[0].cwd.same_folder(linked_path))
+    assert_false(@fs.exists(case.file))
   })
 }
 
@@ -808,15 +813,15 @@ async test "list_workspaces publishes workspaces_changed on branch or availabili
     let events : Array[(String, Json)] = []
     @async.with_task_group(async fn(group) {
       let machine = FakeMachine::FakeMachine(
-        on_run=_ => {
-          let porcelain = [
-              "worktree \{root_path.to_string()}",
-              "HEAD \{sha}",
-              "branch refs/heads/\{branch.val}",
-              "",
-            ].join("\u{0}") +
-            "\u{0}"
-          Exited(code=0, stdout=porcelain, stderr="")
+        on_run=call => {
+          let stdout = if call.args.contains("--show-toplevel") {
+            "\{root_path.to_string()}\n\{store_path.to_string()}\n\{store_path.to_string()}\n\{sha}\nrefs/heads/\{branch.val}\n"
+          } else if call.args.contains("symbolic-ref") {
+            "refs/heads/\{branch.val}\n"
+          } else {
+            sha
+          }
+          Exited(code=0, stdout~, stderr="")
         },
         on_look=path => {
           if path.same_folder(store_path) && !store_present.val {
@@ -1683,7 +1688,7 @@ async test "create_workspace, rename_workspace, reset_workspace, and delete_work
       )
       assert_eq(reset_ok.action, "reset")
       // Opening the linked worktree makes it most-recently-opened, yet deleting the
-      // primary checkout must still be refused and deleting the linked worktree must succeed.
+      // primary checkout and the new default must both be refused.
       let open_wt : @app.WorkspaceRef = { project: proj_id, workspace: wt_id, }
       ignore(app.call(@app.open_workspace.name(), open_wt.to_json()))
       // Deleting the default/primary workspace is refused.
@@ -1701,11 +1706,24 @@ async test "create_workspace, rename_workspace, reset_workspace, and delete_work
         err => Err(err)
       }
       assert_true(refused_default is Err(Refusal(_)))
-      // Deleting the linked worktree succeeds.
+      // The linked checkout becomes eligible only after opening another workspace.
       let del_req : @app.DeleteWorkspace = {
         workspace: { project: proj_id, workspace: wt_id, },
         force: false,
       }
+      let refused_open = try {
+        ignore(app.call(@app.delete_workspace.name(), del_req.to_json()))
+        false
+      } catch {
+        Refusal(_) => true
+        error => raise error
+      }
+      assert_true(refused_open)
+      let primary : @app.WorkspaceRef = {
+        project: proj_id,
+        workspace: primary_id,
+      }
+      ignore(app.call(@app.open_workspace.name(), primary.to_json()))
       let deleted : @app.WorkspaceMutation = @json.from_json(
         app.call(@app.delete_workspace.name(), del_req.to_json()),
       )
