@@ -121,6 +121,24 @@ fn workspace_id_of_target(target : @agents_core.SubjectRef?) -> String {
 }
 
 ///|
+fn provenance_to_dto(
+  prov : @agents_core.SessionProvenance,
+) -> @app.AgentSessionProvenanceDto {
+  let context_preparation : @app.AgentContextPreparationDto = match
+    prov.context_preparation() {
+    FreshContext(proof_ref~) => FreshContext(proof_ref=proof_ref.as_string())
+    InheritedContext(parent_session~) =>
+      InheritedContext(parent_session=parent_session.map(s => s.as_string()))
+    UnknownContext => UnknownContext
+  }
+  {
+    model_id: prov.model().map(m => m.id().as_string()),
+    context_preparation,
+    supervisor: prov.supervisor(),
+  }
+}
+
+///|
 fn summary_view_to_dto(
   view : @agents_core.SessionSummaryView,
 ) -> @app.AgentSessionSummaryDto {
@@ -138,16 +156,21 @@ fn summary_view_to_dto(
     action_id: view.action_id().as_string(),
     workspace_id: workspace_id_of_target(view.target()),
     turn_count: view.turn_count(),
-    target_label: match view.target() {
-      None | Some(Workspace(..)) => None
-      Some(DocumentPath(path~, ..))
-      | Some(PartRange(path~, ..))
-      | Some(RulePackTarget(pack_path=path, ..)) =>
-        Some(path.split("/").last().unwrap_or(path[:]).to_owned())
-      Some(ResourceId(resource_id~, ..)) => Some(resource_id)
-      Some(FindingRef(rule_id~, ..)) => Some(rule_id)
-      Some(DictionaryTarget(graph_id~, ..)) => graph_id
+    target_label: match view.target_label() {
+      Some(label) => Some(label.as_string())
+      None =>
+        match view.target() {
+          None | Some(Workspace(..)) => None
+          Some(DocumentPath(path~, ..))
+          | Some(PartRange(path~, ..))
+          | Some(RulePackTarget(pack_path=path, ..)) =>
+            Some(path.split("/").last().unwrap_or(path[:]).to_owned())
+          Some(ResourceId(resource_id~, ..)) => Some(resource_id)
+          Some(FindingRef(rule_id~, ..)) => Some(rule_id)
+          Some(DictionaryTarget(graph_id~, ..)) => graph_id
+        }
     },
+    provenance: view.provenance().map(provenance_to_dto),
     active_turn_id: view.active_turn_id().map(t => t.as_string()),
     external_handle: view.external_handle().map(h => h.as_string()),
     total_usage: usage_to_dto(view.total_usage()),
@@ -311,7 +334,13 @@ fn session_event_to_wire(
       })
     SessionClosed =>
       Some({ session_id, sequence, turn_id: None, payload: SessionClosed, })
-    ProvenanceRecorded(..) => None
+    ProvenanceRecorded(provenance~) =>
+      Some({
+        session_id,
+        sequence,
+        turn_id: None,
+        payload: ProvenanceRecorded(provenance=provenance_to_dto(provenance)),
+      })
     ProposalRecorded(turn_id~, proposal~) =>
       Some({
         session_id,
@@ -2305,6 +2334,7 @@ async fn App::start_agent_session(
         mutation_policy~,
         action_id~,
         target=subject_target,
+        target_label=form_assist_snap_opt.bind(s => s.target_label),
         client_request_id~,
         start_request_digest~,
       ),
@@ -2531,24 +2561,29 @@ async fn App::send_agent_turn(
   )
   let before_turn = match
     (loaded.state.session_id(), loaded.state.provider_id()) {
-    (Some(existing_sid), Some(existing_pid)) if loaded.state.external_handle()
-      is Some(_) => {
+    (Some(existing_sid), Some(existing_pid)) => {
       let model_desc : @agents_core.ModelDescriptor? = match model {
         Some(m) =>
           Some(@agents_core.ModelDescriptor(provider=existing_pid, id=m))
         None => None
       }
-      let resumed_prov = @agents_core.SessionProvenance(
+      let context_preparation : @agents_core.ContextPreparation = if loaded.state.external_handle()
+        is Some(_) {
+        InheritedContext(parent_session=Some(existing_sid))
+      } else {
+        UnknownContext
+      }
+      let followup_prov = @agents_core.SessionProvenance(
         session_id=existing_sid,
         provider_id=existing_pid,
         model?=model_desc,
-        context_preparation=InheritedContext(parent_session=Some(existing_sid)),
+        context_preparation~,
       )
       let (updated, _) = self.agents.commit_command(
         store,
         sid,
         loaded,
-        RecordProvenance(provenance=resumed_prov),
+        RecordProvenance(provenance=followup_prov),
       )
       updated
     }

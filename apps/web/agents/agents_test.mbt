@@ -222,6 +222,7 @@ test "transcript renders non-fatal StaleConflict notice with rebase button" {
       workspace_id: ws_id.to_string(),
       turn_count: 1,
       target_label: None,
+      provenance: None,
       active_turn_id: None,
       external_handle: None,
       total_usage: @app.AgentUsageDto::zero(),
@@ -318,6 +319,7 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
       workspace_id: ws_id.to_string(),
       turn_count: 5,
       target_label: None,
+      provenance: None,
       active_turn_id: None,
       external_handle: None,
       total_usage: @app.AgentUsageDto::zero(),
@@ -577,6 +579,7 @@ test "assist-form session transcript shows Assist form label and Cancel while ru
     },
     last_committed_sequence: 2L,
     target_label: Some("Assist form"),
+    provenance: None,
   }
   let (m2, fx) = @state.step(m1, AgentSessionSelected("sess-fa-view"))
   let mut gen = 1
@@ -639,4 +642,79 @@ test "assist-form session transcript shows Assist form label and Cancel while ru
   assert_false(done_html.contains("mc-agent-followup"))
   assert_false(done_html.contains("data-agent-retry-turn"))
   assert_false(done_html.contains("data-agent-apply-proposal"))
+}
+
+///|
+test "F10: Sessions list and transcript header render latest provenance badges without raw proof_ref and support model search" {
+  let (m0, ws_id) = agents_view_model()
+  let m0 = @state.step(m0, ActionChosen(ToggleAgentDrawer)).0
+  let prov_fresh : @app.AgentSessionProvenanceDto = {
+    model_id: Some("claude-sonnet-4-6"),
+    context_preparation: FreshContext(proof_ref="host:fresh:SECRET_PROOF_REF"),
+    supervisor: None,
+  }
+  let s_with_prov : @app.AgentSessionSummaryDto = {
+    session_id: "sess-prov-1",
+    provider_id: "claude",
+    status: Ready,
+    mutation_policy: ReadOnly,
+    action_id: "assist-form",
+    workspace_id: ws_id.to_string(),
+    turn_count: 1,
+    target_label: Some("New Product"),
+    provenance: Some(prov_fresh),
+    active_turn_id: None,
+    external_handle: None,
+    total_usage: @app.AgentUsageDto::zero(),
+    last_committed_sequence: 3L,
+  }
+  let s_without_prov : @app.AgentSessionSummaryDto = {
+    ..s_with_prov,
+    session_id: "sess-no-prov",
+    target_label: Some("Edit Product: alpha"),
+    provenance: None,
+  }
+  let m1 = @state.step(m0, AgentSessionsLoaded([s_with_prov, s_without_prov])).0
+  let list_html = @agents.session_list_view(m1, dummy_emit(), leave=_ => {
+    @cmd.none
+  }).render_to_string()
+  assert_true(list_html.contains("New Product"))
+  assert_true(list_html.contains("Edit Product: alpha"))
+  assert_true(list_html.contains("data-provenance-model=\"claude-sonnet-4-6\""))
+  assert_true(list_html.contains("Sonnet 4.6"))
+  assert_true(list_html.contains("data-provenance-context=\"fresh\""))
+  assert_true(list_html.contains("Fresh context"))
+  assert_false(list_html.contains("SECRET_PROOF_REF"))
+
+  // Search matches by friendly model label ("Sonnet 4.6") and excludes sess-no-prov.
+  let m_search = @state.step(m1, AgentSearchTyped("Sonnet 4.6")).0
+  let search_html = @agents.session_list_view(m_search, dummy_emit(), leave=_ => {
+    @cmd.none
+  }).render_to_string()
+  assert_true(search_html.contains("sess-prov-1"))
+  assert_false(search_html.contains("sess-no-prov"))
+
+  // Transcript header also renders model + Fresh context badge without raw proof_ref.
+  let (m2, fx) = @state.step(m1, AgentSessionSelected("sess-prov-1"))
+  let mut gen = 1
+  for eff in fx {
+    if eff is Call(ReadAgentSession("sess-prov-1", g, _)) {
+      gen = g
+    }
+  }
+  let m3 = @state.step(
+      m2,
+      AgentSessionRead("sess-prov-1", gen, {
+        summary: s_with_prov,
+        turns: [],
+        last_committed_sequence: 3L,
+        events: [],
+      }),
+    ).0
+  let tr_html = @agents.drawer(m3, dummy_emit()).render_to_string()
+  assert_true(tr_html.contains("data-provenance-model=\"claude-sonnet-4-6\""))
+  assert_true(tr_html.contains("Sonnet 4.6"))
+  assert_true(tr_html.contains("data-provenance-context=\"fresh\""))
+  assert_true(tr_html.contains("Fresh context"))
+  assert_false(tr_html.contains("SECRET_PROOF_REF"))
 }

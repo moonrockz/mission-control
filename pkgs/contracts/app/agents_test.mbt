@@ -34,6 +34,11 @@ test "agent DTOs round-trip with constructor-wrapper union encoding and no kind/
     workspace_id: "ws-1",
     turn_count: 1,
     target_label: Some("decisions.yaml"),
+    provenance: Some({
+      model_id: Some("claude-sonnet-4-6"),
+      context_preparation: FreshContext(proof_ref="host:fresh:sess-1"),
+      supervisor: None,
+    }),
     active_turn_id: None,
     external_handle: Some("ext-1"),
     total_usage: {
@@ -93,13 +98,14 @@ test "agent DTOs round-trip with constructor-wrapper union encoding and no kind/
   assert_false(p_line.contains("models"))
   assert_false(p_line.contains("default_efforts"))
   assert_false(s_line.contains("target_label"))
+  assert_false(s_line.contains("provenance"))
   assert_eq(
     @app.decode_agent_cli_record(p_line),
     AgentProviderRecord({ ..provider, models: [], default_efforts: [], }),
   )
   assert_eq(
     @app.decode_agent_cli_record(s_line),
-    AgentSessionRecord({ ..summary, target_label: None, }),
+    AgentSessionRecord({ ..summary, target_label: None, provenance: None, }),
   )
 }
 
@@ -315,4 +321,72 @@ test "agent action target kinds use their exact constructor names" {
     _ => None
   }
   assert_true(refused is None)
+}
+
+///|
+test "AgentSessionProvenanceDto and ProvenanceRecorded round-trip strictly and reject malformed context unions" {
+  let cases : Array[@app.AgentSessionProvenanceDto] = [
+    {
+      model_id: Some("claude-sonnet-4-6"),
+      context_preparation: FreshContext(proof_ref="host:fresh:sess-1"),
+      supervisor: Some("sam"),
+    },
+    {
+      model_id: Some("gpt-5.4"),
+      context_preparation: InheritedContext(parent_session=Some("sess-0")),
+      supervisor: None,
+    },
+    {
+      model_id: None,
+      context_preparation: InheritedContext(parent_session=None),
+      supervisor: None,
+    },
+    { model_id: None, context_preparation: UnknownContext, supervisor: None, },
+  ]
+  for prov in cases {
+    let j = prov.to_json()
+    let s = j.stringify()
+    assert_false(s.contains("\"kind\""))
+    assert_false(s.contains("\"type\""))
+    assert_false(s.contains("reasoning"))
+    assert_false(s.contains("restricted_evidence_refs"))
+    let back : @app.AgentSessionProvenanceDto = @json.from_json(j)
+    assert_eq(back, prov)
+
+    let ev : @app.AgentSessionEventPayload = ProvenanceRecorded(provenance=prov)
+    let ej = ev.to_json()
+    assert_false(ej.stringify().contains("\"kind\""))
+    let ev_back : @app.AgentSessionEventPayload = @json.from_json(ej)
+    assert_eq(ev_back, ev)
+  }
+
+  // Independent legacy summary payload omitting `provenance` decodes with `None`.
+  let legacy_json : Json = @json.parse(
+    "{\"session_id\":\"s-old\",\"provider_id\":\"claude\",\"status\":\"Ready\",\"mutation_policy\":\"ReadOnly\",\"action_id\":\"general\",\"workspace_id\":\"ws-1\",\"turn_count\":1,\"active_turn_id\":null,\"external_handle\":null,\"total_usage\":{\"input_tokens\":\"0\",\"cached_input_tokens\":\"0\",\"output_tokens\":\"0\",\"cost_usd\":null,\"note\":null},\"last_committed_sequence\":\"2\"}",
+  )
+  let legacy_summary : @app.AgentSessionSummaryDto = @json.from_json(
+    legacy_json,
+  )
+  assert_eq(legacy_summary.provenance, None)
+  assert_eq(legacy_summary.target_label, None)
+
+  // Negative wire tests (F4): ambiguous multi-key object, unknown variant, blank/control proof_ref.
+  let bad_contexts : Array[Json] = [
+    {
+      "FreshContext": { "proof_ref": "host:fresh:1" },
+      "InheritedContext": { "parent_session": Json::null() },
+    },
+    { "UnknownVariant": {} },
+    { "FreshContext": { "proof_ref": "" } },
+    { "FreshContext": { "proof_ref": "  host:fresh:1 " } },
+    { "FreshContext": { "proof_ref": "host:fresh\n1" } },
+    { "InheritedContext": { "parent_session": "   " } },
+    Json::string("FreshContext"),
+  ]
+  for bad in bad_contexts {
+    let decoded : @app.AgentContextPreparationDto? = Some(@json.from_json(bad)) catch {
+      _ => None
+    }
+    assert_true(decoded is None)
+  }
 }

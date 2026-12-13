@@ -353,13 +353,17 @@ fn transcript_view(
       attrs=@html.Attrs::build().tabindex(-1),
       class="mc-agent-session-bar",
       [
-        @html.div(class="mc-agent-session-bar-meta", [
-          @html.strong(
-            summary.target_label.unwrap_or(action_name(summary.action_id)),
-          ),
-          session_status_badge(summary.status),
-          usage_pill(summary.total_usage),
-        ]),
+        @html.div(
+          class="mc-agent-session-bar-meta",
+          [
+            @html.strong(
+              summary.target_label.unwrap_or(action_name(summary.action_id)),
+            ),
+            session_status_badge(summary.status),
+            ..provenance_badges(summary.provenance),
+            usage_pill(summary.total_usage),
+          ],
+        ),
         if is_running {
           let can_cancel = connected && !agents.cancel_in_flight
           @rui.button(

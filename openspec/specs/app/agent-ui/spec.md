@@ -149,3 +149,39 @@ WHEN the user views an assist session, the UI SHALL show its workspace-scoped hi
 #### Scenario: Cancel from Sessions
 - **WHEN** the user cancels the running assist turn in Sessions
 - **THEN** Studio reflects the cancelled outcome without modifying the draft or another session
+
+### Requirement: Rich session replies
+WHEN an assistant turn finishes, the web UI SHALL render its answer in Sessions and the drawer with the shared Markdown preview, without frontmatter, with highlighted code, wrap and copy controls and themed diagrams with zoom and full-screen controls.
+
+#### Scenario: Streaming a diagram
+- **WHEN** an active or cancelling answer contains a partial Mermaid fence
+- **THEN** the source stays readable without a diagram error
+- **AND** a completed valid diagram renders after the turn finishes
+
+#### Scenario: Reading a reply
+- **WHEN** a completed reply starts with a horizontal rule and includes a table and fenced code
+- **THEN** the rule and table render and the code can be copied and wrapped without widening the drawer
+
+### Requirement: Keyboard composition
+WHEN a user presses Enter, Control+Enter or Command+Enter in an enabled valid composer outside IME composition, the web UI SHALL submit once using the send action and advertise the shortcuts on that control.
+
+#### Scenario: Multiline follow-up
+- **WHEN** a user presses Shift+Enter or confirms IME composition with Enter
+- **THEN** the browser handles the key without sending
+
+#### Scenario: Dismiss a selector
+- **WHEN** Escape is pressed with a composer menu open
+- **THEN** the menu closes and the draft remains intact
+
+### Requirement: Session provenance display
+WHILE viewing a session transcript or session list, the UI SHALL render compact latest-committed-provenance metadata (the recorded model label when present and the context-preparation badge for `FreshContext`, `InheritedContext`, or `UnknownContext`) using existing semantic theme tokens with at least 4.5:1 text contrast across normal, hover, and selected states in all 8 themes and appearances, without exposing private reasoning text or raw proof references in visible badges.
+
+#### Scenario: List and transcript stay synchronized across model changes
+- **WHEN** client A lists a session with model A and receives live events or equal-watermark detail reads after a follow-up turn commits provenance with model B
+- **THEN** both the session list card (and its search matching) and the transcript header show model B and the latest context-preparation badge without reordering unrelated activity or letting older snapshots overwrite newer metadata
+- **AND** sessions without `provenance` render cleanly without empty placeholders
+
+#### Scenario: Form assist labels and contrast across all themes
+- **WHEN** two `assist-form` sessions with distinct `target_label` values and committed provenance render in `Moonrockz`, `Minimal`, `Warm Editorial`, and `Cobalt` across `Light` and `Dark` appearances
+- **THEN** each session card shows its `target_label`, `Assist form` action, model label when present, and context-preparation badge
+- **AND** badge text maintains at least 4.5:1 contrast against normal, hover, and selected surfaces

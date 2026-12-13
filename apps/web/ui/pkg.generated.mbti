@@ -18,6 +18,12 @@ import {
 }
 
 // Values
+pub fn agent_model_label(String) -> String
+
+pub fn agent_provider_mark(String) -> @html.Html
+
+pub fn agent_provider_name(String) -> String
+
 pub fn align_md_sections_to_reading(ReadOnlyArray[MdSection], DocumentReading) -> ReadOnlyArray[MdSection]
 
 pub fn analyze_markdown(doc_key~ : String, doc_title~ : String, lines~ : ReadOnlyArray[String], has_frontmatter? : Bool) -> DocumentReading

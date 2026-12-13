@@ -82,6 +82,7 @@ impl @moonspec.World for AgentsWorld with fn configure(self, setup) {
         mutation_policy=ReadOnly,
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.Workspace(workspace_id="ws-1"),
+        target_label=None,
         client_request_id=None,
         start_request_digest=None,
       ),

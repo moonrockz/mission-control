@@ -53,6 +53,7 @@ pub(all) enum SessionCommand {
     mutation_policy~ : MutationPolicy,
     action_id~ : ActionId,
     target~ : SubjectRef,
+    target_label~ : SessionTargetLabel?,
     client_request_id~ : ClientRequestId?,
     start_request_digest~ : String?,
   )
@@ -119,6 +120,7 @@ pub(all) enum SessionEvent {
     mutation_policy~ : MutationPolicy,
     action_id~ : ActionId,
     target~ : SubjectRef,
+    target_label~ : SessionTargetLabel?,
     client_request_id~ : ClientRequestId?,
     start_request_digest~ : String?,
   )
@@ -195,6 +197,7 @@ pub struct SessionState {
   priv mutation_policy : MutationPolicy
   priv action_id : ActionId
   priv target : SubjectRef?
+  priv target_label : SessionTargetLabel?
   priv start_request_id : ClientRequestId?
   priv start_request_digest : String?
   priv active_turn_id : TurnId?
@@ -220,6 +223,7 @@ pub fn SessionState::initial() -> SessionState {
     mutation_policy: MutationPolicy::default(),
     action_id: ActionId::general(),
     target: None,
+    target_label: None,
     start_request_id: None,
     start_request_digest: None,
     active_turn_id: None,
@@ -283,6 +287,13 @@ pub fn SessionState::start_request_digest(self : SessionState) -> String? {
 /// Returns the session's bound Mission Control entity target once started.
 pub fn SessionState::target(self : SessionState) -> SubjectRef? {
   self.target
+}
+
+///|
+/// Returns the optional bounded short target label recorded when the session
+/// started.
+pub fn SessionState::target_label(self : SessionState) -> SessionTargetLabel? {
+  self.target_label
 }
 
 ///|
@@ -423,6 +434,7 @@ fn decide_session(
       mutation_policy~,
       action_id~,
       target~,
+      target_label~,
       client_request_id~,
       start_request_digest~,
     ) => {
@@ -467,6 +479,7 @@ fn decide_session(
           mutation_policy~,
           action_id~,
           target~,
+          target_label~,
           client_request_id~,
           start_request_digest~,
         ),
@@ -762,6 +775,7 @@ fn evolve_session(state : SessionState, event : SessionEvent) -> SessionState {
       mutation_policy~,
       action_id~,
       target~,
+      target_label~,
       client_request_id~,
       start_request_digest~,
     ) =>
@@ -773,6 +787,7 @@ fn evolve_session(state : SessionState, event : SessionEvent) -> SessionState {
         mutation_policy,
         action_id,
         target: Some(target),
+        target_label,
         start_request_id: client_request_id,
         start_request_digest,
       }

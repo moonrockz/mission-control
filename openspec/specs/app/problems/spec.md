@@ -289,7 +289,7 @@ WHEN a user activates a problem whose subject is a document of a live change, a 
 - **THEN** Review shows the proposal of the change `add-status`, and the reading mode does not change
 
 ### Requirement: Open the view of a problem without a document
-WHEN a user activates a rule plan or policy file problem, the UI SHALL open the `Rules` view with the matching policy (and rule when present) selected. WHEN a user activates a configuration problem for a resolved scope, the UI SHALL open that scope in the configuration editor (at the line when present). WHEN a user activates a workflow problem, the UI SHALL open the Plan workflow view. Each other problem SHALL show as text with no control.
+WHEN a user activates a rule plan or policy problem, the UI SHALL select its policy and available rule in Rules. WHEN a configuration scope resolves, the UI SHALL open its editor at the reported line if present. WHEN a user activates a workflow problem, the UI SHALL open Plan workflow. WHEN a document has no specific destination, the UI SHALL open workspace source. The UI SHALL show remaining problems as text without a control.
 
 #### Scenario: Rule plan problem
 - **WHEN** a user activates the rule plan problem of `mission-control.toml` in the running example
@@ -467,3 +467,17 @@ WHEN the `Problems` drawer is open for the active workspace, the UI SHALL ensure
 #### Scenario: Activate specification problem from Products view
 - **WHEN** a user opens a workspace directly on the `Products` view, opens the `Problems` drawer, and activates an EARS warning on `openspec/specs/status/spec.md` line 12
 - **THEN** the row resolves to that specification and opens it in `Review` in `Source` mode at line 12
+
+### Requirement: Governed stray files
+WHEN a workspace has an OKF bundle, the server SHALL apply the policy root selection for `stray-markdown` before counting paths against the stray file limit and SHALL invalidate cached results when selection changes.
+
+#### Scenario: Limit of one
+- **WHEN** the target is `tree:kb` and the scan encounters `AGENTS.md` before `kb/notes.md` outside all bundles
+- **THEN** only `kb/notes.md` consumes the limit and gives a warning
+
+### Requirement: Read-only workspace source
+WHEN a user opens an unmatched workspace document, the UI SHALL show escaped read-only source and reveal the reported line after load. The UI SHALL ignore obsolete replies and show a local error on refusal.
+
+#### Scenario: New selection
+- **WHEN** a user selects line 9 of `apps/cli/README.md` after selecting `AGENTS.md` and the first reply arrives last
+- **THEN** the reader stays on line 9 of the README

@@ -1149,6 +1149,11 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-agent-session-card-meta { display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem; font-size:0.72rem; color:var(--rui-muted-foreground); }
 .mc-agent-chip { display:inline-flex; align-items:center; padding:0.1rem 0.42rem; border-radius:0.35rem; border:1px solid var(--rui-border); background:var(--rui-background); font-family:var(--mc-mono); font-size:0.6875rem; color:var(--rui-foreground); }
 .mc-agent-usage-pill { display:inline-flex; align-items:center; padding:0.1rem 0.42rem; border-radius:999px; background:var(--rui-muted); font-family:var(--mc-mono); font-size:0.6875rem; font-variant-numeric:tabular-nums; color:var(--rui-muted-foreground); }
+.mc-agent-provenance-pill { display:inline-flex; align-items:center; padding:0.12rem 0.46rem; border-radius:999px; border:1px solid var(--rui-border); background:var(--rui-card); color:var(--rui-foreground); font-size:0.6875rem; font-weight:600; line-height:1.25; }
+.mc-agent-model-pill { font-family:var(--mc-mono); font-weight:500; }
+.mc-agent-context-fresh { border-color:var(--mc-good); color:var(--mc-good-fg); }
+.mc-agent-context-inherited { border-color:var(--mc-brand-border); color:var(--mc-brand-fg); }
+.mc-agent-context-unknown { border-color:var(--rui-border); color:var(--rui-foreground); }
 .mc-agent-badge { display:inline-flex; align-items:center; padding:0.12rem 0.48rem; border-radius:999px; font-size:0.6875rem; font-weight:600; }
 .mc-agent-badge-running { background:var(--mc-brand-surface); border:1px solid var(--mc-brand-border); color:var(--mc-brand-fg); }
 .mc-agent-badge-good { background:var(--mc-good-surface); border:1px solid var(--mc-good); color:var(--mc-good-fg); }
@@ -1486,6 +1491,9 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-assist-diff-label { font-weight:600; color:var(--rui-muted-foreground); min-width:4.5rem; }
 .mc-assist-diff-old { color:var(--rui-muted-foreground); text-decoration:line-through; }
 .mc-assist-diff-new { color:var(--rui-foreground); font-weight:500; }
+.mc-assist-provider-row { display:flex; align-items:center; gap:0.5rem; }
+.mc-assist-provider-row > .mc-prod-select { flex:1; min-width:0; }
+.mc-assist-model-group { display:flex; flex-direction:column; gap:0.35rem; }
 @media (max-width: 720px) {
   .mc-assist-pickers { grid-template-columns:minmax(0, 1fr); }
 }

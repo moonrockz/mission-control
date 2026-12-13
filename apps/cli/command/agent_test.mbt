@@ -119,6 +119,7 @@ async test "agent sessions, show, cancel, and error JSONL records work cleanly" 
     workspace_id: "/w",
     turn_count: 1,
     target_label: None,
+    provenance: None,
     active_turn_id: None,
     external_handle: Some("ext-codex"),
     total_usage: @app.AgentUsageDto::zero(),
@@ -288,4 +289,90 @@ async test "agent actions, authoring start flags, and agent apply typed outcomes
     is AgentProposalApplyRecord(StaleConflict(..)) else {
     fail("expected AgentProposalApplyRecord(StaleConflict)")
   }
+}
+
+///|
+async test "agent show and agent start omit ProvenanceRecorded from v0.1.0 JSONL output" {
+  let prov : @app.AgentSessionProvenanceDto = {
+    model_id: Some("claude-sonnet-4-6"),
+    context_preparation: FreshContext(proof_ref="proof:fresh-1"),
+    supervisor: None,
+  }
+  let summary : @app.AgentSessionSummaryDto = {
+    session_id: "as-prov-1",
+    provider_id: "claude",
+    status: Ready,
+    mutation_policy: ReadOnly,
+    action_id: "assist-form",
+    workspace_id: "/w",
+    turn_count: 1,
+    target_label: Some("New Product"),
+    provenance: Some(prov),
+    active_turn_id: None,
+    external_handle: None,
+    total_usage: @app.AgentUsageDto::zero(),
+    last_committed_sequence: 4L,
+  }
+  let events : Array[@app.AgentSessionEvent] = [
+    {
+      session_id: "as-prov-1",
+      sequence: 2L,
+      turn_id: Some("turn-1"),
+      payload: TurnSubmitted(turn_id="turn-1", prompt="Draft product"),
+    },
+    {
+      session_id: "as-prov-1",
+      sequence: 3L,
+      turn_id: None,
+      payload: ProvenanceRecorded(provenance=prov),
+    },
+    {
+      session_id: "as-prov-1",
+      sequence: 4L,
+      turn_id: Some("turn-1"),
+      payload: TurnCompleted(
+        turn_id="turn-1",
+        answer="Done",
+        structured_output=None,
+        usage=None,
+      ),
+    },
+  ]
+  let fake_show = launcher(agent_sessions=[summary], agent_stream_events=events)
+  let show_out = @command.execute(
+    ["agent", "show", "as-prov-1", "--format", "jsonl"],
+    fake_show.host(),
+  )
+  assert_eq(show_out.exit.to_int(), 0)
+  let show_lines = written_stdout(fake_show.written)
+  // 1 session record + 2 v0.1.0 events (ProvenanceRecorded omitted).
+  assert_eq(show_lines.length(), 3)
+  for line in show_lines {
+    assert_false(line.contains("ProvenanceRecorded"))
+    assert_false(line.contains("\"provenance\""))
+    assert_false(line.contains("\"target_label\""))
+    ignore(@app.decode_agent_cli_record(line))
+  }
+
+  let fake_start = launcher(
+    agent_sessions=[summary],
+    agent_stream_events=events,
+  )
+  let start_out = @command.execute(
+    [
+      "agent", "start", "--provider", "claude", "--workspace", ".", "--format", "jsonl",
+      "Draft product",
+    ],
+    fake_start.host(),
+  )
+  assert_eq(start_out.exit.to_int(), 0)
+  let start_lines = written_stdout(fake_start.written)
+  // 2 v0.1.0 events + 1 terminal result record (ProvenanceRecorded omitted).
+  assert_eq(start_lines.length(), 3)
+  for line in start_lines {
+    assert_false(line.contains("ProvenanceRecorded"))
+  }
+  let decoded = @app.decode_agent_cli_turn_stream(start_lines[:])
+  assert_eq(decoded.length(), 3)
+  assert_true(decoded[2] is AgentTurnResultRecord(status=Completed, ..))
 }

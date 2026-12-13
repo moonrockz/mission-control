@@ -371,6 +371,7 @@ async test "AssistForm Task 3.1: start validation, concurrent idempotent replay,
         mutation_policy=ReadOnly,
         action_id=@agents_core.ActionId("assist-form") catch { _ => panic() },
         target=Workspace(workspace_id=ws_ref.workspace.to_string()),
+        target_label=None,
         client_request_id=Some(cid),
         start_request_digest=Some(partial_digest),
       )
@@ -1187,6 +1188,22 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
           let d_ok = wait_for_agent_session_settled(running, s_ok.session_id)
           assert_eq(d_ok.turns[0].status, Completed)
           assert_eq(d_ok.turns[0].proposals.length(), 0)
+          assert_eq(d_ok.summary.target_label, Some("New Product"))
+          assert_true(
+            d_ok.summary.provenance
+            is Some({ context_preparation: FreshContext(..), .. }),
+          )
+          let listed_after_create = running.call(@app.list_agent_sessions, {
+            workspace_id: Some(ws_ref.workspace.to_string()),
+          })
+          guard listed_after_create
+            .iter()
+            .find_first(s => s.session_id == s_ok.session_id)
+            is Some(listed_create_row) else {
+            fail("expected create form session in list_agent_sessions")
+          }
+          assert_eq(listed_create_row.target_label, Some("New Product"))
+          assert_eq(listed_create_row.provenance, d_ok.summary.provenance)
           assert_eq(snapshot_tree(ws_dir), ws_before)
           guard d_ok.turns[0].structured_output is Some(out_ok_json) else {
             fail("expected SuggestionsReady outcome")
@@ -1421,6 +1438,14 @@ async test "AssistForm Tasks 3.5, 3.6 & 3.7: CHECK-1 verification, conditional p
           let d_stale = wait_for_agent_session_settled(
             running,
             s_stale.session_id,
+          )
+          assert_eq(
+            d_stale.summary.target_label,
+            Some("Edit Product: kb/alpha"),
+          )
+          assert_true(
+            d_stale.summary.provenance
+            is Some({ context_preparation: FreshContext(..), .. }),
           )
           assert_true(mutate_mid_turn.val)
           guard d_stale.turns[0].structured_output is Some(out_st_json) else {
@@ -2135,4 +2160,151 @@ async test "Review regressions: protected server_folder nonce refusal, Windows m
       })
     })
   })
+}
+
+///|
+test "F2/F3: derive_assist_form_target_label covers all 6 kinds, disambiguates conventional filenames, and excludes draft sentinels" {
+  let empty_visible : @app.ProductFormVisibleValues = {
+    title: "SENTINEL_TITLE_PRIVATE",
+    description: Some("SENTINEL_DESC"),
+    owner: None,
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    component_kind: None,
+    tags: [],
+    repositories: [],
+    charter: NoCharter,
+    attributes: [],
+    cleared_fields: [],
+  }
+  ignore(empty_visible)
+  fn make_create(kind : @app.ProductResourceKind) -> @app.ProductFormMode {
+    CreateForm(
+      draft={
+        kind,
+        bundle_dir: "kb/SENTINEL_PLACEMENT_DIR",
+        document_path: "/products/SENTINEL_DOC/product.md",
+        bootstrap_bundle: false,
+        title: "SENTINEL_TITLE_PRIVATE",
+        description: Some("SENTINEL_DESC"),
+        component_kind: None,
+        version: None,
+        versioning_strategy: None,
+        lifecycle: None,
+        owner: None,
+        suite: None,
+        member_products: [],
+        parent_product: None,
+        repositories: [],
+        tags: [],
+        charter: None,
+        requirements: [],
+        connections: [],
+        depends_on: [],
+        attributes: [],
+      },
+      placement={
+        bundle_preset: CustomBundlePath,
+        bundle_dir: "kb/SENTINEL_PLACEMENT_DIR",
+        document_path: "/products/SENTINEL_DOC/product.md",
+        bootstrap_bundle: false,
+        bundle_dir_touched: true,
+        doc_path_touched: true,
+        bootstrap_bundle_touched: false,
+        parent_doc_path: None,
+      },
+    )
+  }
+  fn make_baseline(
+    kind : @app.ProductResourceKind,
+    bundle_label : String,
+    document_path : String,
+  ) -> @core.StoredProductFormBaseline {
+    {
+      kind,
+      bundle_label,
+      document_path,
+      access: ReadWrite,
+      fingerprint: "fp-1",
+      title: "SENTINEL_STORED_TITLE",
+      description: None,
+      owner: None,
+      version: None,
+      versioning_strategy: None,
+      lifecycle: None,
+      component_kind: None,
+      tags: [],
+      repositories: [],
+      charter: NoCharter,
+      attributes: [],
+    }
+  }
+  fn make_update(kind : @app.ProductResourceKind) -> @app.ProductFormMode {
+    UpdateForm(
+      kind~,
+      patch=@app.UpdateProductPatch::empty(
+        bundle_label="kb",
+        document_path="/products/alpha/product.md",
+        expected_fingerprint="fp-1",
+      ),
+    )
+  }
+
+  // All 3 create kinds use mode+kind alone; zero sentinels leak.
+  let c_prod = derive_assist_form_target_label(make_create(Product), None)
+  let c_suite = derive_assist_form_target_label(make_create(Suite), None)
+  let c_comp = derive_assist_form_target_label(make_create(Component), None)
+  assert_eq(c_prod.map(l => l.as_string()), Some("New Product"))
+  assert_eq(c_suite.map(l => l.as_string()), Some("New Product Suite"))
+  assert_eq(c_comp.map(l => l.as_string()), Some("New Component"))
+  for lbl in [c_prod, c_suite, c_comp] {
+    let s = lbl.map(l => l.as_string()).unwrap_or("")
+    assert_false(s.contains("SENTINEL"))
+  }
+
+  // Two conventional product.md edits disambiguate via parent folder.
+  let e_alpha = derive_assist_form_target_label(
+    make_update(Product),
+    Some(make_baseline(Product, "kb", "/products/alpha/product.md")),
+  )
+  let e_beta = derive_assist_form_target_label(
+    make_update(Product),
+    Some(make_baseline(Product, "kb", "/products/beta/product.md")),
+  )
+  let e_suite = derive_assist_form_target_label(
+    make_update(Suite),
+    Some(make_baseline(Suite, "core-suite", "/suites/suite.md")),
+  )
+  let e_comp = derive_assist_form_target_label(
+    make_update(Component),
+    Some(make_baseline(Component, "kb", "/components/ledger.md")),
+  )
+  let e_empty = derive_assist_form_target_label(
+    make_update(Product),
+    Some(make_baseline(Product, "", "")),
+  )
+  assert_eq(e_alpha.map(l => l.as_string()), Some("Edit Product: alpha"))
+  assert_eq(e_beta.map(l => l.as_string()), Some("Edit Product: beta"))
+  assert_eq(
+    e_suite.map(l => l.as_string()),
+    Some("Edit Product Suite: core-suite"),
+  )
+  assert_eq(e_comp.map(l => l.as_string()), Some("Edit Component: ledger"))
+  assert_eq(e_empty.map(l => l.as_string()), Some("Edit Product"))
+
+  // Control characters stripped and 79/80/81 non-BMP Unicode boundaries capped cleanly.
+  let long_id = "🚀".repeat(80)
+  let e_long = derive_assist_form_target_label(
+    make_update(Component),
+    Some(make_baseline(Component, "kb", "/components/\n\t" + long_id + ".md")),
+  )
+  guard e_long is Some(bounded) else { fail("expected bounded label") }
+  let mut scalar_len = 0
+  for ch in bounded.as_string() {
+    assert_true(ch.to_int() >= 0x20 && ch.to_int() != 0x7F)
+    scalar_len += 1
+  }
+  assert_eq(scalar_len, 80)
+  assert_true(bounded.as_string().has_prefix("Edit Component: 🚀"))
 }

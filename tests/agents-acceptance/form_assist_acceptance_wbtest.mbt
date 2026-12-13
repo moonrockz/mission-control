@@ -692,6 +692,7 @@ test "task 3.1 TURN-1: canonical request digest, replay binding, legacy codec co
     mutation_policy=ReadOnly,
     action_id=@agents_core.ActionId::general(),
     target=@agents_core.Workspace(workspace_id="urn:mc:ws:ctx"),
+    target_label=None,
     client_request_id=None,
     start_request_digest=None,
   )
@@ -729,6 +730,7 @@ test "task 3.1 TURN-1: canonical request digest, replay binding, legacy codec co
         mutation_policy=ReadOnly,
         action_id=aid,
         target=Workspace(workspace_id="urn:mc:ws:ctx"),
+        target_label=None,
         client_request_id=Some(req_id),
         start_request_digest=Some(d1),
       ),
@@ -750,6 +752,7 @@ test "task 3.1 TURN-1: canonical request digest, replay binding, legacy codec co
       mutation_policy=ReadOnly,
       action_id=aid,
       target=Workspace(workspace_id="urn:mc:ws:ctx"),
+      target_label=None,
       client_request_id=Some(req_id),
       start_request_digest=Some(d_rev2),
     ),

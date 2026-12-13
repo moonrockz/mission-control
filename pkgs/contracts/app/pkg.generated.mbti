@@ -1071,6 +1071,20 @@ pub fn AgentCliRecord::not_equal(Self, Self) -> Bool
 pub fn AgentCliRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AgentContextPreparationDto {
+  FreshContext(proof_ref~ : String)
+  InheritedContext(parent_session~ : String?)
+  UnknownContext
+}
+pub fn AgentContextPreparationDto::equal(Self, Self) -> Bool
+pub fn AgentContextPreparationDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentContextPreparationDto::not_equal(Self, Self) -> Bool
+pub fn AgentContextPreparationDto::to_json(Self) -> @json.Json
+pub fn AgentContextPreparationDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentContextPreparationDto
+pub impl @json.ToJson for AgentContextPreparationDto
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AgentEffortDto {
   Low
   Medium
@@ -1266,6 +1280,7 @@ pub(all) enum AgentSessionEventPayload {
   VerificationAttached(turn_id~ : String, proposal_id~ : String?, report~ : AgentVerificationReportDto, admission~ : ProposalAdmissionStateDto?)
   ProposalApplyStarted(turn_id~ : String, proposal_id~ : String, target_path~ : String, content_digest~ : String)
   ProposalApplied(turn_id~ : String, proposal_id~ : String, applied_fingerprint~ : String)
+  ProvenanceRecorded(provenance~ : AgentSessionProvenanceDto)
   SessionClosed
 }
 pub fn AgentSessionEventPayload::equal(Self, Self) -> Bool
@@ -1275,6 +1290,20 @@ pub fn AgentSessionEventPayload::to_json(Self) -> @json.Json
 pub fn AgentSessionEventPayload::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for AgentSessionEventPayload
 pub impl @json.ToJson for AgentSessionEventPayload
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentSessionProvenanceDto {
+  model_id : String?
+  context_preparation : AgentContextPreparationDto
+  supervisor : String?
+}
+pub fn AgentSessionProvenanceDto::equal(Self, Self) -> Bool
+pub fn AgentSessionProvenanceDto::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AgentSessionProvenanceDto::not_equal(Self, Self) -> Bool
+pub fn AgentSessionProvenanceDto::to_json(Self) -> @json.Json
+pub fn AgentSessionProvenanceDto::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for AgentSessionProvenanceDto
+pub impl @json.ToJson for AgentSessionProvenanceDto
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AgentSessionStatusDto {
@@ -1303,6 +1332,7 @@ pub(all) struct AgentSessionSummaryDto {
   workspace_id : String
   turn_count : Int32
   target_label : String?
+  provenance : AgentSessionProvenanceDto?
   active_turn_id : String?
   external_handle : String?
   total_usage : AgentUsageDto
