@@ -130,8 +130,9 @@ async fn checkout_rule(root : String, create~ : Bool) -> Unit {
 pub async fn standards(
   repo : @extension.RepositoryPath,
   action : StandardsAction,
+  download~ : async (@standards.ArtifactUrl) -> Bytes = download_package,
 ) -> @standards.Lock {
-  standards_with(repo, action, () => ())
+  standards_with(repo, action, () => (), download~)
 }
 
 ///|
@@ -139,6 +140,7 @@ async fn standards_with(
   repo : @extension.RepositoryPath,
   action : StandardsAction,
   before_commit : async () -> Unit,
+  download~ : async (@standards.ArtifactUrl) -> Bytes = download_package,
 ) -> @standards.Lock {
   let platform = @async.platform
   let root = standards_root(repo)
@@ -163,7 +165,7 @@ async fn standards_with(
       raise CannotInspect("first install needs --selection DIR")
     (None, _) => raise CannotInspect("missing \{standards_lock.text()}")
   }
-  let graph = selected_graph(folder)
+  let graph = selected_graph(folder, download)
   if old is Some(old) {
     old.check_update(graph)
   }

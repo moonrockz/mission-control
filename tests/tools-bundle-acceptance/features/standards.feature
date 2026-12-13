@@ -18,3 +18,17 @@ Feature: A consumer installs one reviewed graph
       | republished    | same release           |
       | traversal      | segment                    |
       | missing        | missing export         |
+
+  Scenario Outline: Package identity stays separate from the installed content
+    Given the publisher supplies packaged governance
+    When the team tries "package <channel>"
+    Then the result mentions "<detail>"
+    And the previous lock and local files still work offline
+
+    Examples:
+      | channel | detail                     |
+      | Zip     | Zip rules.zip              |
+      | TarGz   | TarGz rules.tar.gz         |
+      | GitHub  | GitHub https://github.com/ |
+      | Npm     | Npm governance-1.0.0.tgz   |
+      | Maven   | Maven rules.jar            |

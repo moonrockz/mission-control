@@ -34,3 +34,6 @@ apps/tools/factory_bundle/content.generated.mbt text eol=lf linguist-generated -
 
 # Directory standards retain the exact bytes approved by the consumer.
 standards/** -text
+# The installer verifies each entire package against a fixed SHA-256.
+tests/tools-bundle-acceptance/fixtures/rules.* -text
+tests/tools-bundle-acceptance/fixtures/*.tgz -text

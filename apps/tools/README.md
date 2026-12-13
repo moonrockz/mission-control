@@ -152,6 +152,98 @@ the releases to install under `roots` and an approved directory and SHA-256
 under `sources` for each release, including dependencies. Each directory is
 relative to the folder that holds `selection.json`.
 
+**For a packaged release**, keep the bundle SHA-256 from `standards inspect`
+in the same field. Use selection format 2 and add `source` to every entry.
+The source identifies the approved Git commit or the SHA-256 of the entire
+download. Repacking a file can change the download checksum even when the
+bundle digest stays the same. Check both values with the publisher. A
+directory entry in a mixed selection uses `"source": "Directory"`.
+Existing directory selections can keep format 1.
+
+**Prepare each archive** with one visible folder for the bundle. Keep
+`standards.json` and its exports together there. Put metadata such as
+`package.json` outside that folder. Use regular files and directories
+throughout the archive. ZIP and JAR files can use stored or deflated entries.
+For tar.gz and npm, use regular ustar records. Extended headers, links,
+duplicate paths and names that differ only by case are refused. Keep the
+package at or below 16 MiB, with at most 1,024 entries and 32 MiB after
+decompression. The selected bundle still has a 16 MiB limit, with up to 256
+files of at most 1 MiB each.
+
+#### Install from a Git repository
+
+To use the governance vocabulary in another project, create a folder called
+`../approved` next to that project. Save this as `../approved/selection.json`
+after reviewing the [pinned files](https://github.com/moonrockz/mission-control/tree/f5f331e4a2704a3c53bd233eef8358638c50b5bd/standards/governance).
+
+```json
+{
+  "format": 2,
+  "roots": ["moonrockz/governance@1.0.0"],
+  "sources": [{
+    "id": "moonrockz/governance@1.0.0",
+    "directory": "standards/governance",
+    "sha256": "c73e2b7b93820b3297f5f7c3fbc8cb9e32c394945d98a4921369727437b558c7",
+    "source": {
+      "Git": {
+        "location": "https://github.com/moonrockz/mission-control.git",
+        "commit": "f5f331e4a2704a3c53bd233eef8358638c50b5bd"
+      }
+    }
+  }]
+}
+```
+
+Run these commands in the project with Git on your search path.
+
+```sh
+mission-control-tools standards install --selection ../approved
+mission-control-tools standards check
+```
+
+Look for the commit, folder and bundle digest in the output. You can also
+use a repository under `../approved` with a relative `location`. Git reads
+the committed files. To check a tag, add `"tag": "v1"` beside the full
+commit for that tag. If the tag moves, the next update fails.
+
+#### Switch to a packaged copy
+
+Copy [rules.jar](../../tests/tools-bundle-acceptance/fixtures/rules.jar)
+into `../approved`. Keep the same bundle digest. Change `directory` to
+`META-INF/standards/governance` and replace the value of `source` with
+this object.
+
+```json
+{
+  "Maven": {
+    "location": "rules.jar",
+    "sha256": "af6ca79e76386cbe4eb379736c19a75351b0d17e9c06dc5d262b7a4110c77a31"
+  }
+}
+```
+
+```sh
+mission-control-tools standards update --selection ../approved
+mission-control-tools standards check
+```
+
+The report now names the JAR and its checksum. The final digest stays the
+same. Use the same steps with the other [sample packages](../../tests/tools-bundle-acceptance/fixtures/).
+Replace `Maven` with the source name and use the matching file and checksum.
+
+| Source | Location | Directory | Package SHA-256 |
+| --- | --- | --- | --- |
+| `Zip` | `rules.zip` | `governance` | `cb7f9a46ee71cee5c9c0b623feae926d42a14359cde7044251d162a415324f39` |
+| `TarGz` | `rules.tar.gz` | `governance` | `86cec959b1bba4eb2b4de7f4c9b460806295fb3b603af7200f683053db6cfc70` |
+| `Npm` | `governance-1.0.0.tgz` | `package/governance` | `f447d7b2f24e02e5da74d558814f6b19b731df354b60585967f6f96867792a4c` |
+
+For a public download, put curl on your search path and use the exact
+HTTPS file address. For `GitHub`, use a ZIP or tar.gz release asset at
+`https://github.com/OWNER/REPO/releases/download/TAG/FILE`. Substitute
+the publisher's actual values. Omit credentials, queries and fragments.
+The installer reads package data directly. No registry lookup, Java or
+npm installation is required. A repeat install or check works offline.
+
 ### `factory` command group
 
 The `factory` group has two kinds of subcommands. `install` and `check` are bundle verbs: they act on

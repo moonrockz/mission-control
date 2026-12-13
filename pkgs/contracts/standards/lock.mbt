@@ -7,6 +7,7 @@ priv struct NodeWire {
   sha256 : String
   manifest : String
   hashes : Array[String]
+  source : Json?
 }
 
 ///|
@@ -20,8 +21,13 @@ priv struct LockWire {
 ///|
 /// Render one canonical line. The digest also identifies the directory revision.
 pub fn Graph::encode(self : Graph) -> String {
+  let format = if self.nodes.iter().all(n => n.pin.source is Directory) {
+    1
+  } else {
+    2
+  }
   let wire : LockWire = {
-    format: 1,
+    format,
     roots: self.roots.iter().map(id => id.text()).collect(),
     nodes: self.nodes
     .iter()
@@ -37,6 +43,11 @@ pub fn Graph::encode(self : Graph) -> String {
         sha256: node.pin.digest.text(),
         manifest: node.snapshot.manifest.text,
         hashes,
+        source: if format == 1 {
+          None
+        } else {
+          Some(node.pin.source.wire())
+        },
       }
     })
     .collect(),
@@ -74,9 +85,9 @@ pub struct Lock {
 
 ///|
 /// Allow two bytes per byte of manifest JSON after escaping, one quoted
-/// SHA-256 per export and 1 KiB for each node's pin, root and delimiters.
+/// SHA-256 per export and 3 KiB for each node's pin, root and delimiters.
 pub let max_lock_bytes : Int32 = max_nodes *
-  (2 * max_manifest_bytes + 67 * max_files + 1024)
+  (2 * max_manifest_bytes + 67 * max_files + 3072)
 
 ///|
 /// Check the actual manifest before trusting the release in a partial read.
@@ -91,18 +102,23 @@ pub fn Lock::Lock(text : String) -> Lock raise Problem {
     raise Invalid("lock too large")
   }
   let wire : LockWire = decode(text, "standards.lock.json")
-  guard wire.format == 1 &&
+  guard wire.format is (1 | 2) &&
     !wire.roots.is_empty() &&
     wire.nodes.length() <= max_nodes else {
     raise Invalid(
-      "expected lock format 1 with roots and at most \{max_nodes} nodes",
+      "expected lock format 1 or 2 with roots and at most \{max_nodes} nodes",
     )
   }
   let roots = releases(wire.roots, "locked roots")
   let nodes : Array[LockedNode] = []
   for raw in wire.nodes {
     let manifest = Manifest(raw.manifest)
-    let pin = pinned(manifest.id, raw.directory, raw.sha256)
+    let pin = pinned(
+      manifest.id,
+      raw.directory,
+      raw.sha256,
+      Source::parse(wire.format, raw.source),
+    )
     if nodes.last() is Some(last) && last.pin.id >= pin.id {
       raise Invalid("duplicate or out-of-order node: \{pin.id.text()}")
     }
