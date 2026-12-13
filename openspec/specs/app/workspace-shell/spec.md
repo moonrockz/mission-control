@@ -364,7 +364,7 @@ The UI SHALL show a narrow strip of icons at the left edge with the items `Home`
 - **THEN** the `Delivery` button has `aria-current="page"` and no other strip item has it
 
 ### Requirement: Strip items open views
-WHEN a user selects a strip item, the UI SHALL open its view: `Home` opens the Today view, `Products` opens the Products view, `Intent` opens `Plan`, `Delivery` opens `Build` or the last of `Build` and `Review` that the user opened, and `Knowledge` opens `Knowledge`. WHEN a user selects `Agents` or `Process`, the UI SHALL show a placeholder that says the view is not ready.
+WHEN a user selects a strip item, the UI SHALL open Today for Home, Products for Products, Plan for Intent, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Process, the UI SHALL show a placeholder that says the view is not ready.
 
 #### Scenario: Intent opens Plan
 - **WHEN** a project is open and a user selects `Intent`
@@ -385,6 +385,20 @@ WHEN a user selects a strip item, the UI SHALL open its view: `Home` opens the T
 #### Scenario: Jump to Review keeps the strip correct
 - **WHEN** a user opens the reading packet of a change from the inspector of `Plan`
 - **THEN** the UI shows `Review`, and the strip marks `Delivery`
+
+#### Scenario: Open Agents from a rule
+- **WHEN** the user selects `Agents` or presses `6` outside an input or dialog while the drawer shows a draft
+- **THEN** the strip marks `Agents`, the list column shows Sessions, and the main area shows the same draft with its rule target
+- **AND** the drawer closes and the project and workspace stay selected
+
+#### Scenario: Open Agents before selecting a workspace
+- **WHEN** the user opens `Agents` without an active workspace
+- **THEN** the list column offers project selection and the main area explains how to open a workspace
+- **AND** the UI makes no unfiltered session request
+
+#### Scenario: Open Sessions on a small screen
+- **WHEN** the user selects a session in the primary sidebar sheet
+- **THEN** the sheet closes and focus moves to the selected conversation in the main area
 
 ### Requirement: Delivery lists the runs
 WHILE `Delivery` is selected, the list column SHALL show the active runs of the open project in the order of Home, each with its name, its branch or `On the base` for a run with no branch, its kind and its health, and then the folder of parked runs of `app/home`. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.

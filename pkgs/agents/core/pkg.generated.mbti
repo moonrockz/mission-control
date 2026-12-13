@@ -132,6 +132,14 @@ pub fn ContextPacket::serialized_bytes(Self) -> Int32
 pub fn ContextPacket::system_context(Self) -> String
 pub fn ContextPacket::target(Self) -> SubjectRef
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Effort {
+  Low
+  Medium
+  High
+}
+pub fn Effort::as_string(Self) -> String
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ExternalSessionHandle {
   // private fields
@@ -518,9 +526,10 @@ pub fn TurnOwner::run_nonce(Self) -> String
 pub struct TurnRequest {
   // private fields
 }
-pub fn TurnRequest::TurnRequest(turn_id~ : TurnId, context~ : ContextPacket, mutation_policy~ : MutationPolicy, working_dir~ : WorkingDir, model? : ModelName?, external_handle? : ExternalSessionHandle?, worktree_binding? : WorktreeBinding?, mcp_config_path? : WorkingDir?, allowed_mcp_tools? : ReadOnlyArray[String], stdin_prompt? : Bool, isolate_ambient_mcp? : Bool, extra_env? : ReadOnlyArray[(String, String)]) -> Self
+pub fn TurnRequest::TurnRequest(turn_id~ : TurnId, context~ : ContextPacket, mutation_policy~ : MutationPolicy, working_dir~ : WorkingDir, effort? : Effort?, model? : ModelName?, external_handle? : ExternalSessionHandle?, worktree_binding? : WorktreeBinding?, mcp_config_path? : WorkingDir?, allowed_mcp_tools? : ReadOnlyArray[String], stdin_prompt? : Bool, isolate_ambient_mcp? : Bool, extra_env? : ReadOnlyArray[(String, String)]) -> Self
 pub fn TurnRequest::allowed_mcp_tools(Self) -> ReadOnlyArray[String]
 pub fn TurnRequest::context(Self) -> ContextPacket
+pub fn TurnRequest::effort(Self) -> Effort?
 pub fn TurnRequest::external_handle(Self) -> ExternalSessionHandle?
 pub fn TurnRequest::extra_env(Self) -> ReadOnlyArray[(String, String)]
 pub fn TurnRequest::isolate_ambient_mcp(Self) -> Bool

@@ -53,7 +53,7 @@ field or a dialog has the focus.
 | **Intent** | `3` | the projects | **Plan** of the open project |
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
 | **Knowledge** | `5` | the projects | **Knowledge** of the open project |
-| **Agents** | `6` | the name of the item | a text that says the view is not ready |
+| **Agents** | `6` | **Sessions** for the active workspace, or projects when none is open | New session or the selected conversation |
 | **Process** | `7` | the name of the item | a text that says the view is not ready |
 
 > [!NOTE]
@@ -71,8 +71,8 @@ only this item.
 and Right arrow keys move between the two. Delivery opens the last of the two
 that you used.
 
-**Agents** in the strip shows a placeholder. **Agents** in the top bar opens the
-drawer of agent sessions.
+Press `6` for [Sessions](#agent-sessions). The **Agents** button in the top bar
+opens the drawer while you work elsewhere. In Agents it focuses the session search.
 
 ### Home
 
@@ -820,8 +820,9 @@ has no custom rule packs yet. When an existing editable workspace `.yaml`,
 `.yml`, or `.rego` policy is selected, **Enlist agent** targets that file
 directly while built-in rule sets and gates remain read-only.
 
-In the Agent Sessions composer, selecting **Author Rego Rule** shows the
-**Target rule pack or Rego file** picker with up to two groups:
+In **Author Rego Rule**, select the filename above the prompt to open
+**Target rule pack or Rego file**. Pick a file and select **Done** to return
+to your draft. The picker groups files by how you want to start.
 
 - **Existing rule packs** (shown when editable workspace rule files exist):
   Editable `.yaml`, `.yml`, and `.rego` files already present in the active
@@ -971,24 +972,49 @@ list stays in view with the note `Not current`.
 
 ## Agent sessions
 
-### Retry a failed or interrupted turn
+Press `6` or select **Agents** in the strip. Check the workspace name above
+**Sessions** before starting work. If there is no workspace, select a project
+first. Sessions with the latest activity appear first. Search by filename,
+action, agent or session ID. The last characters of the ID distinguish similar
+sessions. Select a row to load its conversation.
 
-When a turn in the **Agent Sessions** drawer ends as **Failed** or
-**Interrupted**, the turn card displays the failure message once (omitting
-duplicate assistant text when it matches the error) together with a **Retry**
-button.
+![Sessions for the active workspace with a rule conversation and an unsent follow-up](/assets/screenshots/agents-sessions.png)
 
-- **What Retry does:** Resubmits that turn's original prompt as a **new
-  follow-up turn** in the same session, preserving any unrelated draft you have
-  typed in the follow-up prompt box.
-- **How it differs from Retry safely:** When a connection drop leaves an
-  in-flight submission unconfirmed, the yellow recovery banner offers **Retry
-  safely**, which replays the exact frozen request with its original idempotent
-  request ID so the server deduplicates it instead of starting a second turn.
-- **When Retry is enabled:** Available whenever Mission Control is connected,
-  the session can accept follow-up turns (**Ready** or **Failed**), no
-  submission is currently in flight or awaiting reconciliation, and the failed
-  turn has a non-empty prompt.
+### Start beside a rule
+
+In **Rules**, select **Enlist agent** to work on an existing rule pack. Check
+the filename and **Read-only** above the prompt. With **Read-only** you can
+review a verified proposal before you apply it. **Workspace write** lets the
+agent edit files directly when the workspace permits it.
+
+![Rule pack prompt with Claude Code, a model, effort and the send arrow](/assets/screenshots/agents-composer.png)
+
+Choose the agent, **Model** and **Effort** below the prompt. **Default** uses
+the configured model. Select **Custom…** to enter another model ID. A suggested
+model may require access from your provider. **Auto** leaves effort to the
+agent. Other levels appear when the installed command and model support them.
+
+Select the arrow to **Start session**. Use **Open in Agents** for more space.
+Your draft follows you. **New session** brings back any unsent starting prompt.
+A follow-up keeps the session’s agent, action, target and permissions. You can
+change model and effort for that turn. Drafts stay in this page until you
+reload or switch workspaces.
+
+### Archive or resume
+
+**Active** includes running sessions and conversations you can continue.
+Select **Archive session** on a ready or failed conversation to move it to
+**Archived**. Select **Restore session** to continue. Closed sessions stay
+read-only. Archiving saves only session IDs in this browser or desktop profile.
+If local storage is unavailable, the choice lasts until you reload.
+
+### Retry a turn
+
+- **Retry** sends a failed or interrupted prompt as a new turn with the current
+  model and effort. It keeps any other follow-up draft.
+- **Retry safely** appears if the connection dropped and Mission Control could
+  not confirm the result. It sends the same request ID, prompt, model and
+  effort again so the server can recognize a turn it already accepted.
 
 ## See and stop the server
 

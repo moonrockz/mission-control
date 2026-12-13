@@ -1100,6 +1100,7 @@ async test "start_server_call delivers agent_session_event and reconciles droppe
     prompt: "Check EARS",
     mutation_policy: Some(ReadOnly),
     model: None,
+    effort: None,
     client_request_id: Some("mc-web-req-1"),
     action: Some("general"),
     target: None,

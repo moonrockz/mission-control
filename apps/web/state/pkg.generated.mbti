@@ -705,6 +705,8 @@ pub struct AgentComposerDraft {
   rule_target_input : String
   mutation_policy : @app.AgentMutationPolicyDto
   model : String
+  custom_model : Bool
+  effort : @app.AgentEffortDto?
   prompt : String
   validation_error : String?
 }
@@ -779,6 +781,16 @@ pub fn AgentSubmitState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct AgentsState {
+  generation : Int32
+  archived_ids : ReadOnlyArray[String]
+  archive_cache : ReadOnlyArray[(String, ReadOnlyArray[String])]
+  archived_tab : Bool
+  search : String
+  target_open : Bool
+  agent_menu : Bool
+  replacement : AgentComposerDraft?
+  follow_ups : ReadOnlyArray[(String, AgentComposerDraft)]
+  pending : ReadOnlyArray[(String, AgentSubmitOp)]
   open : Bool
   return_focus_id : String?
   view : AgentDrawerView
@@ -803,11 +815,14 @@ pub struct AgentsState {
 }
 pub fn AgentsState::active_record(Self) -> AgentSessionRecord?
 pub fn AgentsState::allocate_client_request_id(Self) -> (Self, String)
+pub fn AgentsState::archived(Self, @app.AgentSessionSummaryDto) -> Bool
 pub fn AgentsState::begin_session_read(Self, String, select? : Bool, gap_refetch? : Bool, initial_buffered? : ArrayView[@app.AgentSessionEvent]) -> (Self, Int32)
 pub fn AgentsState::clear_workspace_scoped_composer(Self) -> Self
 pub fn AgentsState::close_drawer(Self) -> (Self, String?)
 pub fn AgentsState::effective_policies_for(Self, String?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
+pub fn AgentsState::efforts(Self, AgentComposerDraft) -> Array[@app.AgentEffortDto]
 pub fn AgentsState::equal(Self, Self) -> Bool
+pub fn AgentsState::follow_up(Self, String) -> AgentComposerDraft
 pub fn AgentsState::initial(client_nonce? : String) -> Self
 pub fn AgentsState::not_equal(Self, Self) -> Bool
 pub fn AgentsState::on_transport_dropped(Self) -> Self
@@ -815,6 +830,7 @@ pub fn AgentsState::open_composer(Self, action~ : AgentAuthoringAction, target~ 
 pub fn AgentsState::open_drawer(Self, return_focus_id~ : String?) -> Self
 pub fn AgentsState::prepare_rebase_prompt(Self, target_path~ : String) -> Self
 pub fn AgentsState::provider_by_id(Self, String) -> @app.AgentProviderStatus?
+pub fn AgentsState::read_only_session(Self, String) -> Bool
 pub fn AgentsState::receive_apply_reply(Self, @app.ApplyAgentProposalReply) -> Self
 pub fn AgentsState::receive_live_event(Self, @app.AgentSessionEvent) -> (Self, (String, Int32)?)
 pub fn AgentsState::receive_session_detail(Self, String, Int32, @app.AgentSessionDetailDto) -> (Self, (String, Int32)?)
@@ -823,6 +839,7 @@ pub fn AgentsState::select_mutation_policy(Self, @app.AgentMutationPolicyDto) ->
 pub fn AgentsState::select_provider(Self, String) -> Self
 pub fn AgentsState::to_repr(Self) -> @debug.Repr
 pub fn AgentsState::toggle_turn_tools(Self, String, String) -> Self
+pub fn AgentsState::valid_effort(Self, AgentComposerDraft) -> @app.AgentEffortDto?
 pub fn AgentsState::with_providers(Self, ReadOnlyArray[@app.AgentProviderStatus]) -> Self
 pub fn AgentsState::with_sessions(Self, ReadOnlyArray[@app.AgentSessionSummaryDto]) -> Self
 
@@ -1602,6 +1619,9 @@ pub(all) enum Effect {
   StoreSecondarySidebarWidth(SecondarySidebarWidth)
   StoreCompanionPanel(CompanionPanel)
   StoreBottomPanel(BottomPanelPrefs)
+  LoadAgentArchive(String, Int32)
+  StoreAgentArchive(String, ReadOnlyArray[String])
+  FocusSessions
   StoreProjectHeader(ProjectHeader)
   StoreColorScheme(@theme.ColorScheme)
   StoreAppearance(@theme.Appearance)
@@ -2632,6 +2652,16 @@ pub(all) enum Msg {
   RulesGateTabKeyMoved(GateTab)
   RulesListFocused(RulesListFocus)
   AgentDrawerClosed
+  AgentCatalogReply(Int32, Msg)
+  AgentSearchTyped(String)
+  AgentArchivedTab(Bool)
+  AgentArchiveLoaded(String, Int32, ReadOnlyArray[String])
+  AgentArchiveChanged(String, Bool)
+  AgentEditTarget(Bool)
+  AgentMenuChanged(Bool)
+  AgentReplaceDraft(Bool)
+  AgentModelChosen(String, Bool)
+  AgentEffortChosen(@app.AgentEffortDto?)
   AgentViewChosen(AgentDrawerView)
   AgentRefreshRequested
   AgentProvidersLoaded(ReadOnlyArray[@app.AgentProviderStatus])
@@ -3911,9 +3941,9 @@ pub(all) enum ServerCall {
   SetThreadState(@app.SetThreadState)
   AttachResource(@app.AttachResource)
   ConvertNotesLog(@app.WorkspaceRef)
-  ListAgentProviders(@app.ListAgentProvidersRequest)
-  ListAgentActions(@app.ListAgentActionsRequest)
-  ListAgentSessions(@app.ListAgentSessionsRequest)
+  ListAgentProviders(Int32, @app.ListAgentProvidersRequest)
+  ListAgentActions(Int32, @app.ListAgentActionsRequest)
+  ListAgentSessions(Int32, @app.ListAgentSessionsRequest)
   ReadAgentSession(String, Int32, @app.ReadAgentSessionRequest)
   StartAgentSession(String, @app.StartAgentSessionRequest)
   SendAgentTurn(String, @app.SendAgentTurnRequest)
