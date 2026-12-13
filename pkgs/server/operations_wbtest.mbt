@@ -461,8 +461,10 @@ async test "on Windows a cancelled call completes a write that started" {
   guard @async.platform is Windows else { return }
   with_case(async fn(case) {
     let docs = case.make("docs")
-    // The write cannot end while a folder is at the path of the file.
-    @fs.mkdir(case.file)
+    // Registration reads the previous list before staging its replacement.
+    // A read-only list permits that check but holds up the final rename.
+    write_private(case.file, @core.ProjectList::empty().to_file_text())
+    make_read_only(case.file)
     @async.with_task_group(async fn(group) {
       let call = group.spawn(
         async fn() { case.add(docs) |> ignore },
@@ -475,7 +477,12 @@ async test "on Windows a cancelled call completes a write that started" {
       })
       call.cancel()
       @async.sleep(50)
-      @fs.rmdir(case.file)
+      let (code, _, err) = @process.collect_output(
+        "attrib",
+        ["-R", case.file],
+        no_console_window=true,
+      )
+      assert_eq(code, 0, msg="attrib -R \{case.file}: \{err.text()}")
     })
     let projects = case.list()
     assert_eq(projects.map(project => project.path), [docs])
