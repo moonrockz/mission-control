@@ -274,6 +274,8 @@ pub let reconnect_raw_input_id : String
 
 pub fn resolve_slot_role(ReadOnlyArray[DockPanelRole], DockPanelRole?) -> DockPanelRole?
 
+pub fn review_item_dom_id(String) -> String
+
 pub fn rule_has_refused_replacement(@app.WirePlannedRule) -> Bool
 
 pub fn rule_plan_decode_notice() -> String
@@ -538,6 +540,7 @@ pub(all) enum Action {
   SetPerspective(Perspective)
   SetKnowledgeView(KnowledgeView)
   SetHomePersona(HomePersona)
+  SetHomeView(HomeView)
   SetProductsMode(ProductsMode)
   NavigateBack
   NavigateForward
@@ -628,6 +631,7 @@ pub(all) enum ActionId {
   PerspectiveId(Perspective)
   KnowledgeViewId(KnowledgeView)
   HomePersonaId(HomePersona)
+  HomeViewId(HomeView)
   ProductsModeId(ProductsMode)
   NavigateBackId
   NavigateForwardId
@@ -1693,6 +1697,8 @@ pub(all) enum FocusTarget {
   ProblemsTreeItemAt(ProblemsTreePlace)
   TodayWorkItem(String)
   TodayPersonaTab(HomePersona)
+  HomeSubTab(HomeView)
+  ReviewItem(String)
   ProductsModeTab(ProductsMode)
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
@@ -1822,6 +1828,47 @@ pub fn HomePersona::question(Self) -> String
 pub fn HomePersona::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct HomeReviewEntry {
+  project : @app.Project
+  workspace_id : @app.WorkspaceId
+  request : @app.ReviewRequestSummary
+}
+pub fn HomeReviewEntry::equal(Self, Self) -> Bool
+pub fn HomeReviewEntry::not_equal(Self, Self) -> Bool
+pub fn HomeReviewEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HomeReviewNoticeEntry {
+  project : @app.Project
+  workspace_id : @app.WorkspaceId
+  notice : @app.ReviewNotice
+}
+pub fn HomeReviewNoticeEntry::equal(Self, Self) -> Bool
+pub fn HomeReviewNoticeEntry::not_equal(Self, Self) -> Bool
+pub fn HomeReviewNoticeEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HomeReviewsFacts {
+  persona : HomePersona
+  configured : Bool
+  waiting : Bool
+  actor_summary : @app.WorkActorSummary?
+  pending_count : Int32
+  requests : ReadOnlyArray[HomeReviewEntry]
+  recent_notices : ReadOnlyArray[HomeReviewNoticeEntry]
+  problems : ReadOnlyArray[(String, String)]
+  failures : ReadOnlyArray[(@app.Project, String)]
+  selected_request : HomeReviewEntry?
+  approval_view_open : Bool
+  details_expanded : Bool
+  draft_note : String
+  submit_state : ReviewSubmitState
+}
+pub fn HomeReviewsFacts::equal(Self, Self) -> Bool
+pub fn HomeReviewsFacts::not_equal(Self, Self) -> Bool
+pub fn HomeReviewsFacts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct HomeRun {
   project : @app.Project
   run : @app.Run
@@ -1834,11 +1881,12 @@ pub fn HomeRun::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum HomeView {
   Today
-  PersonaView(Persona)
+  MyReviews
 }
 pub fn HomeView::all() -> ReadOnlyArray[Self]
 pub fn HomeView::equal(Self, Self) -> Bool
 pub fn HomeView::is_ready(Self) -> Bool
+pub fn HomeView::key(Self) -> String
 pub fn HomeView::label(Self) -> String
 pub fn HomeView::not_equal(Self, Self) -> Bool
 pub fn HomeView::to_repr(Self) -> @debug.Repr
@@ -2234,8 +2282,18 @@ pub struct Model {
   products_mode : ProductsMode
   products_selection : ProductsSelection
   home_persona : HomePersona
+  home_view : HomeView
   work_loads : ReadOnlyArray[(@app.ProjectId, WorkLoad)]
   work_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
+  reviews_loads : ReadOnlyArray[(@app.ProjectId, ReviewsLoad)]
+  reviews_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
+  selected_review_id : String?
+  selected_review_revision : String?
+  approval_view_open : Bool
+  review_details_expanded : Bool
+  review_draft_note : String
+  review_submit_state : ReviewSubmitState
+  review_submit_seq : Int32
   focused_work_id : String?
   return_to_today_work : String?
   pending_today_nav : PendingTodayNav?
@@ -2330,6 +2388,7 @@ pub fn Model::focused_config_line(Self) -> FocusedConfigLine?
 pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::has_matching_problem(Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
+pub fn Model::home_reviews(Self) -> HomeReviewsFacts
 pub fn Model::home_visible(Self) -> Bool
 pub fn Model::inspector_panel_id(Self) -> String?
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
@@ -2360,6 +2419,7 @@ pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacke
 pub fn Model::open_runs(Self) -> RunsLoad?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
+pub fn Model::pending_review_count(Self) -> Int32
 pub fn Model::problem_destination(Self, @app.WireProblem) -> ProblemDestination
 pub fn Model::problem_destination_among(Self, DocumentDestinations, @app.WireProblem) -> ProblemDestination
 pub fn Model::problems_not_current(Self) -> String?
@@ -2373,6 +2433,8 @@ pub fn Model::range_composer(Self) -> (@text.TextRange, @ui.ComposerView)?
 pub fn Model::resolves_current_specs_review(Self, @app.WorkspaceIntent) -> Bool
 pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
+pub fn Model::reviews_epoch(Self, @app.ProjectId) -> Int32
+pub fn Model::reviews_load(Self, @app.ProjectId) -> ReviewsLoad?
 pub fn Model::route(Self) -> Route
 pub fn Model::rule_plan_load(Self, @app.WorkspaceId, @app.WireRuleScope) -> RulePlanLoad?
 pub fn Model::runs_load(Self, @app.ProjectId) -> RunsLoad?
@@ -2586,6 +2648,18 @@ pub(all) enum Msg {
   ReturnToFocusedTodayWork
   ProductsOpenLinkedDocument(String?, String)
   TodayPersonaTabMoved(HomePersona)
+  HomeSubTabMoved(HomeView)
+  ReviewsListed(@app.ProjectId, Int32, @app.WorkspaceReviewsReport)
+  ReviewsFailed(@app.ProjectId, Int32, String)
+  ReviewSelected(String, String)
+  ReviewComparisonOpened(String, String)
+  ReviewComparisonClosed
+  ReviewDetailsToggled
+  ReviewDraftChanged(String)
+  ReviewResponseSubmitted(@app.ProjectId, @app.WorkspaceId, String, String, @app.ReviewResponseKindDto)
+  ReviewResponseReplied(@app.ProjectId, @app.SubmitReviewResponseReply)
+  ReviewResponseFailed(String)
+  ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   ProductsModeTabMoved(ProductsMode)
   ProductsSelectionChosen(ProductsSelection)
   ProductDetailTabChosen(ProductDetailTab)
@@ -3003,14 +3077,6 @@ pub(all) enum PendingTodayNav {
 pub fn PendingTodayNav::equal(Self, Self) -> Bool
 pub fn PendingTodayNav::not_equal(Self, Self) -> Bool
 pub fn PendingTodayNav::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Persona {
-  Reviewer
-}
-pub fn Persona::equal(Self, Self) -> Bool
-pub fn Persona::not_equal(Self, Self) -> Bool
-pub fn Persona::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Perspective {
@@ -3654,6 +3720,18 @@ pub struct ReviewFilesState {
 pub fn ReviewFilesState::linked_file(Self, String) -> @app.ReviewFile?
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReviewSubmitState {
+  SubmitIdle
+  Submitting(String, @app.ReviewResponseKindDto)
+  Submitted(String, String)
+  StaleRevisionNotice(expected~ : String, received~ : String)
+  SubmitError(String)
+}
+pub fn ReviewSubmitState::equal(Self, Self) -> Bool
+pub fn ReviewSubmitState::not_equal(Self, Self) -> Bool
+pub fn ReviewSubmitState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReviewSurface {
   ReviewLanding
   ReviewReader
@@ -3671,6 +3749,18 @@ pub(all) enum ReviewTab {
 pub fn ReviewTab::equal(Self, Self) -> Bool
 pub fn ReviewTab::not_equal(Self, Self) -> Bool
 pub fn ReviewTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewsLoad {
+  ReviewsWaiting(Int32, @app.WorkspaceReviewsReport?)
+  ReviewsReady(Int32, @app.WorkspaceReviewsReport)
+  ReviewsFailed(Int32, String, @app.WorkspaceReviewsReport?)
+}
+pub fn ReviewsLoad::equal(Self, Self) -> Bool
+pub fn ReviewsLoad::is_waiting(Self) -> Bool
+pub fn ReviewsLoad::not_equal(Self, Self) -> Bool
+pub fn ReviewsLoad::report(Self) -> @app.WorkspaceReviewsReport?
+pub fn ReviewsLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Route {
@@ -4016,6 +4106,8 @@ pub(all) enum ServerCall {
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
+  ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
+  SubmitReviewResponse(@app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)

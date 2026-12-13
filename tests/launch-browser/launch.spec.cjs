@@ -831,9 +831,10 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await title(page, "Home / Today");
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
   await expect(sidebar.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
-  const reviewer = sidebar.getByRole("button", { name: /^Reviewer/ });
-  await expect(reviewer).toHaveAttribute("aria-disabled", "true");
-  await expect(reviewer).toContainText("No view yet");
+  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
+  await expect(myReviews).toBeVisible();
+  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
+  await expect(myReviews).not.toContainText("No view yet");
   const flight = page.getByRole("region", { name: "Work in flight" });
   await expect(flight.getByRole("rowheader", { name: /feat\/demo/ })).toBeVisible();
   for (const name of ["Work in flight", "Action items", "Recent"]) {
@@ -4440,12 +4441,13 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   const link = machine.run("web", "--no-open");
   await open(page, link, "#/home");
 
-  // Home sidebar: Owner placeholder removed, Reviewer disabled with No view yet.
+  // Home sidebar: Owner placeholder removed, My reviews is active and selectable.
   const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
   await expect(sidebar.getByRole("button", { name: /^Owner/ })).toHaveCount(0);
-  const reviewer = sidebar.getByRole("button", { name: /^Reviewer/ });
-  await expect(reviewer).toHaveAttribute("aria-disabled", "true");
-  await expect(reviewer).toContainText("No view yet");
+  const myReviews = sidebar.getByRole("button", { name: /^My reviews/ });
+  await expect(myReviews).toBeVisible();
+  await expect(myReviews).not.toHaveAttribute("aria-disabled", "true");
+  await expect(myReviews).not.toContainText("No view yet");
 
   // All 5 Today perspectives render; NW-42 appears while Bob's NW-99 is filtered out.
   const main = page.getByRole("main");
@@ -4549,4 +4551,273 @@ test("Today shows GitHub outage and read-only Jira fixture items without falling
   await expect(main.getByText("Private assigned item")).toHaveCount(0);
   await expect(main.getByText(/outage-demo · GitHub/)).toBeVisible();
   await expect(main.getByText(/outage-demo · Read-only/)).toBeVisible();
+});
+
+test("Home My reviews and Approval comparison view route RACI requests, persist decisions, recover from stale revisions, and fit 390px", async ({ page, machine }) => {
+  const repo = machine.gitRepo("reviews-demo");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[reviews]",
+    'reviews_fixture = "fixtures/reviews.json"',
+    'actor = "ada"',
+    "",
+    "[policy.baseline]",
+    'scheme = "impact-v1"',
+    'minimum_assurance = "independent-review"',
+    "",
+  ].join("\n"));
+
+  const makeFixture = (adrRevision) => ({
+    workflow_owner: "owner-lead",
+    directory: {
+      actors: [
+        { id: "ada", display_name: "Ada Lovelace", kind: "human", active: true },
+        { id: "kim", display_name: "Kim Lee", kind: "human", active: true },
+        { id: "sam", display_name: "Sam Rivera", kind: "human", active: true },
+        { id: "owner-lead", display_name: "Owner Lead", kind: "human", active: true },
+      ],
+      teams: [
+        { team: "platform", actor: "ada", is_designated_contact: true },
+      ],
+      roles: [
+        { role: "component-architect", actor: "ada" },
+        { role: "product-reviewer", actor: "ada" },
+        { role: "design-advisor", actor: "ada" },
+      ],
+      delegations: [],
+    },
+    rules: [
+      {
+        id: "rule-prd-12",
+        policy_version: "pol-v2",
+        role: "Consulted",
+        target: { kind: "role", id: "design-advisor" },
+        participation: "any_member",
+        required_tier: 1,
+        scope: { artifact_ref: "PRD-12" },
+        rationale: "Design advisor consulted on PRD-12",
+      },
+      {
+        id: "rule-eng-27",
+        policy_version: "pol-v2",
+        role: "Responsible",
+        target: { kind: "role", id: "product-reviewer" },
+        participation: "any_member",
+        required_tier: 1,
+        scope: { artifact_ref: "ENG-27" },
+        rationale: "Product reviewer examines ENG-27",
+      },
+      {
+        id: "rule-adr-08",
+        policy_version: "pol-v2",
+        role: "Accountable",
+        target: { kind: "role", id: "component-architect" },
+        participation: { kind: "quorum", required: 1 },
+        required_tier: 1,
+        scope: { artifact_ref: "ADR-08" },
+        rationale: "Component architect approves ADR-08",
+      },
+      {
+        id: "rule-adr-05",
+        policy_version: "pol-v2",
+        role: "Informed",
+        target: { kind: "team", id: "platform" },
+        participation: "any_member",
+        required_tier: 1,
+        scope: { artifact_ref: "ADR-05" },
+        rationale: "Platform team informed on ADR-05",
+      },
+    ],
+    requests: [
+      {
+        id: "req-prd-12",
+        artifact_id: "PRD-12",
+        artifact_title: "Review queue navigation",
+        artifact_kind: "PRD",
+        artifact_path: "kb/prd/prd-12.md",
+        revision: "v2",
+        author: "kim",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "prd-feedback",
+        previous_revision_label: "v1",
+        previous_revision_summary: "Single flat inbox.",
+        requested_change_summary: "Separate Review requests from Recent informed notices.",
+        workflow_trail: "Discovery · PRD consultation",
+        requester: "Kim",
+        question: "Does the two-section queue keep informed notices non-blocking?",
+        progress_effect: "Recorded as consultation feedback.",
+      },
+      {
+        id: "req-eng-27",
+        artifact_id: "ENG-27",
+        artifact_title: "Participation rule checks",
+        artifact_kind: "Requirements",
+        artifact_path: "kb/eng/eng-27.md",
+        revision: "v3",
+        author: "sam",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "engineering-review",
+        previous_revision_label: "v2",
+        previous_revision_summary: "Counted duplicate principal votes.",
+        requested_change_summary: "Deduplicate quorum credits by represented principal.",
+        workflow_trail: "Delivery · Engineering review",
+        requester: "Sam",
+        question: "Confirm principal deduplication covers delegated approvals.",
+        progress_effect: "Completes Responsible engineering review.",
+      },
+      {
+        id: "req-adr-08",
+        artifact_id: "ADR-08",
+        artifact_title: "Append-only review history",
+        artifact_kind: "ADR",
+        artifact_path: "kb/adrs/adr-08.md",
+        revision: adrRevision,
+        author: "sam",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "adr-approval",
+        previous_revision_label: "v3",
+        previous_revision_summary: "In-memory review state only.",
+        requested_change_summary: "Append-only JSONL history guarded by workspace lock and size limit.",
+        workflow_trail: "Architecture · ADR approval",
+        requester: "Sam",
+        question: "Approve append-only review history under Tier 2 policy floor?",
+        progress_effect: "Unblocks implementation after Accountable approval.",
+        linked_product: "mission-control",
+        linked_capability: "review-routing",
+        linked_component: "server",
+        history: [
+          {
+            schema_version: 1,
+            request_id: "req-adr-08",
+            artifact_revision: "v3",
+            policy_version: "pol-v1",
+            idempotency_key: "hist-v3",
+            actual_actor: "ada",
+            actor_authority_kind: "Authenticated",
+            represented_principal: "ada",
+            selection_reason: "Component architect approves ADR-08",
+            authority_basis: "Direct role holder",
+            response_kind: "Approve",
+            independence_verdict: "Verified",
+            independence_summary: "Verified",
+            note: "Approved v3 before lock safeguard.",
+            recorded_at_ms: "1733000000000",
+          },
+        ],
+      },
+      {
+        id: "req-adr-05",
+        artifact_id: "ADR-05",
+        artifact_title: "Published naming rules",
+        artifact_kind: "ADR",
+        artifact_path: "kb/adrs/adr-05.md",
+        revision: "v1",
+        author: "sam",
+        policy_version: "pol-v2",
+        required_tier: 1,
+        activity: "publish",
+        workflow_trail: "Architecture · Published",
+        requester: "Sam",
+        question: "Published notice",
+      },
+    ],
+  });
+
+  writeRel("fixtures/reviews.json", JSON.stringify(makeFixture("v4"), null, 2));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed review routing fixture");
+  machine.run("project", "add", repo);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, "#/home");
+
+  const main = page.getByRole("main");
+
+  // 1. Keyboard ArrowRight switches Home sub-tab from Today to My reviews with roving focus.
+  const todayTab = main.locator("#mc-home-tab-today");
+  await expect(todayTab).toBeVisible();
+  await todayTab.focus();
+  await page.keyboard.press("ArrowRight");
+  const myReviewsTab = main.locator("#mc-home-tab-my-reviews");
+  await expect(myReviewsTab).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-home-tab-my-reviews");
+
+  // 2. Review requests show distinct Advise / Review / Decide badges; Recent Informed notice has zero buttons.
+  const prdRow = main.locator('[data-review-id="req-prd-12"]');
+  const engRow = main.locator('[data-review-id="req-eng-27"]');
+  const adrRow = main.locator('[data-review-id="req-adr-08"]');
+  await expect(prdRow).toContainText("Advise");
+  await expect(engRow).toContainText("Review");
+  await expect(adrRow).toContainText("Decide");
+
+  const recentSection = main.locator('[data-reviews-recent="true"]');
+  await expect(recentSection).toContainText("ADR-05");
+  await expect(recentSection.locator("button")).toHaveCount(0);
+
+  // 3. Select ADR-08, expand Assignment details, switch persona -> selection & permissions stay intact.
+  await adrRow.click();
+  const detailsToggle = main.locator('[data-review-details-toggle="req-adr-08"]');
+  await expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+  await detailsToggle.click();
+  await expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
+
+  await main.getByRole("tab", { name: "Architect", exact: true }).click();
+  await expect(adrRow).toHaveAttribute("aria-pressed", "true");
+  const adrRowId = await adrRow.getAttribute("id");
+  await expect(main.locator('[data-open-review-comparison="req-adr-08"]')).toBeVisible();
+
+  // 4. Open Approval revision-comparison view, verify Previous vs Requested change, historical badge,
+  //    Policy floor Tier 2 independence card, and `< All reviews` focus restoration.
+  await main.locator('[data-open-review-comparison="req-adr-08"]').click();
+  await expect(main).toContainText("In-memory review state only.");
+  await expect(main).toContainText("Append-only JSONL history guarded by workspace lock and size limit.");
+  await expect(main).toContainText("Does not fulfill v4");
+  await expect(main).toContainText("Policy floor");
+  await expect(main).toContainText("Tier 2");
+
+  await main.locator('[data-review-back="all"]').click();
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe(adrRowId);
+
+  // 5. Re-open Approval comparison, bump fixture revision on disk to v5 before submitting ->
+  //    StaleRevision preserves draft note, updates to v5, and NEVER auto-submits.
+  await main.locator('[data-open-review-comparison="req-adr-08"]').click();
+  const noteInput = main.locator('[data-review-note-input="req-adr-08"]');
+  await noteInput.fill("Verified append-only lock and 4 MiB limit.");
+  writeRel("fixtures/reviews.json", JSON.stringify(makeFixture("v5"), null, 2));
+
+  await main.locator('[data-review-submit="Approve"]').click();
+  const staleAlert = main.locator('[data-stale-revision-alert="true"]');
+  await expect(staleAlert).toBeVisible();
+  await expect(staleAlert).toContainText("v4");
+  await expect(staleAlert).toContainText("v5");
+  await expect(noteInput).toHaveValue("Verified append-only lock and 4 MiB limit.");
+  const historyPath = path.join(repo, ".mission-control", "reviews-history.jsonl");
+  expect(fs.existsSync(historyPath)).toBe(false);
+
+  // 6. Explicitly confirm Approve on v5 -> persists to .mission-control/reviews-history.jsonl!
+  await main.locator('[data-review-submit="Approve"]').click();
+  await expect(main).toContainText("Recorded Approve on revision v5.");
+  await expect.poll(() => fs.existsSync(historyPath)).toBe(true);
+  const historyText = fs.readFileSync(historyPath, "utf8");
+  expect(historyText).toContain('"request_id":"req-adr-08"');
+  expect(historyText).toContain('"artifact_revision":"v5"');
+  expect(historyText).toContain('"response_kind":"Approve"');
+
+  // 7. Verify 390px mobile viewport has zero horizontal overflow on Approval and My reviews.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(main.locator('[data-review-back="all"]')).toBeVisible();
+  const approvalOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(approvalOverflow).toBeLessThanOrEqual(2);
+
+  await main.locator('[data-review-back="all"]').click();
+  await expect(main.locator('[data-review-id="req-adr-08"]')).toBeVisible();
+  const listOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(listOverflow).toBeLessThanOrEqual(2);
 });

@@ -190,8 +190,90 @@ risk_classification:
 - Inspect the evaluated baseline from a terminal with
   `mission-control product list --include-baseline --format jsonl`.
 
+## Configure review routing and approvals
+
+Add an optional `[reviews]` table to `mission-control.toml` (team default) or
+`mission-control.local.toml` (personal local override) to populate **Home / My
+reviews** and enable live response persistence in
+`.mission-control/reviews-history.jsonl`.
+
+```toml
+[reviews]
+reviews_fixture = "fixtures/reviews.json"
+actor = "ada"
+```
+
+| Key | Purpose |
+| --- | --- |
+| `reviews_fixture` | Path to a workspace-confined JSON review routing fixture (paths outside the workspace, symlinks escaping the root, and files over 1 MiB are rejected). |
+| `actor` | Fallback actor ID when no authenticated GitHub login is available. An authenticated login always takes precedence over `[reviews] actor`. |
+
+### Review fixture format
+
+A review fixture defines `directory` (actors, teams, roles, delegations),
+`rules` (RACI role, target, participation rule, scope), and `requests`
+(artifact revision, previous vs requested change summaries, linked product /
+capability / component, and optional prior `history`):
+
+```json
+{
+  "workflow_owner": "owner-lead",
+  "directory": {
+    "actors": [
+      {"id": "ada", "display_name": "Ada Lovelace", "kind": "human", "active": true},
+      {"id": "sam", "display_name": "Sam Rivera", "kind": "human", "active": true}
+    ],
+    "teams": [{"team": "platform", "actor": "ada", "is_designated_contact": true}],
+    "roles": [{"role": "component-architect", "actor": "ada"}],
+    "delegations": []
+  },
+  "rules": [
+    {
+      "id": "rule-adr-08",
+      "policy_version": "pol-v2",
+      "role": "Accountable",
+      "target": {"kind": "role", "id": "component-architect"},
+      "participation": {"kind": "quorum", "required": 1},
+      "required_tier": 1,
+      "scope": {"artifact_ref": "ADR-08"},
+      "rationale": "Component architect approves ADR-08"
+    }
+  ],
+  "requests": [
+    {
+      "id": "req-adr-08",
+      "artifact_id": "ADR-08",
+      "artifact_title": "Append-only review history",
+      "artifact_kind": "ADR",
+      "revision": "v4",
+      "author": "sam",
+      "policy_version": "pol-v2",
+      "required_tier": 1,
+      "activity": "adr-approval",
+      "previous_revision_label": "v3",
+      "previous_revision_summary": "In-memory review state only.",
+      "requested_change_summary": "Append-only JSONL history with lock.",
+      "workflow_trail": "Architecture · ADR approval",
+      "requester": "Sam",
+      "question": "Approve append-only history?",
+      "progress_effect": "Unblocks implementation after approval."
+    }
+  ]
+}
+```
+
+- **Policy floor enforcement:** If `[policy.baseline]`, `[[policy.activities]]`,
+  or the product catalog requires a higher assurance tier than a request's own
+  `required_tier`, Mission Control raises the effective tier monotonically and
+  displays a **Policy floor** badge.
+- **Append-only decision history:** Submitting a response appends one JSONL line
+  to `.mission-control/reviews-history.jsonl` under a per-workspace lock (rejecting
+  symlinks and files above 4 MiB). Re-submitting with the same `idempotency_key`
+  and payload is idempotent; submitting against an older revision returns a
+  stale-revision refresh without mutating the log.
+
 ## Next steps
 
-- [Explore the web UI](web-ui.md) to use **Today** perspectives, **Focused work**, and **Products** **Capabilities**.
+- [Explore the web UI](web-ui.md) to use **Today** perspectives, **My reviews**, **Focused work**, and **Products** **Capabilities**.
 - [Record and audit domain terms](domain-terms.md) to align local terms with shared standards vocabularies.
 - [Product layout and migration](product-layout.md#trial-catalog-and-dictionary-migration) to migrate trial `x-*` frontmatter keys safely.

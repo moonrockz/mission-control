@@ -74,6 +74,10 @@ and a Scala library can use the same definition of **Reviewer**.
      remains. See [Migrate trial dictionary terms](product-layout.md#migrate-trial-dictionary-terms)
      for step-by-step migration and rollback instructions.
 
+In this repository, `.mission-control/dictionary/local.ttl` also defines the
+review and assurance terms **Assurance tier**, **Product capability**,
+**Review request**, **Participation rule**, and **Finding exception**.
+
 ## Record a term
 
 1. Add the term with its definition. `--alt` gives a label that people use now
