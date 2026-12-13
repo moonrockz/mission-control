@@ -662,6 +662,7 @@ fn check_trusted_agents_config_errors(
 async fn probe_builtin_providers_internal(
   config : @core.AgentsConfigResult,
   host_env : @core.HostEnv,
+  test_provider_probe? : (String) -> @agent_common.ProviderAvailability?,
 ) -> Array[ProbedBuiltInProvider] noraise {
   if format_trusted_agents_config_errors(config) is Some(err_reason) {
     let default_id = config.trusted.default_provider
@@ -720,8 +721,13 @@ async fn probe_builtin_providers_internal(
     extra_args=claude_tcfg.extra_args,
     env_passthrough=claude_tcfg.env_passthrough,
   )
-  let claude_avail = @agent_claude.probe_claude(claude_pcfg, env_map, platform) catch {
-    err => @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
+  let claude_avail = match test_provider_probe.bind(f => f("claude")) {
+    Some(avail) => avail
+    None =>
+      @agent_claude.probe_claude(claude_pcfg, env_map, platform) catch {
+        err =>
+          @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
+      }
   }
   let claude_supported : ReadOnlyArray[@app.AgentMutationPolicyDto] = match
     claude_avail {
@@ -769,8 +775,13 @@ async fn probe_builtin_providers_internal(
     extra_args=codex_tcfg.extra_args,
     env_passthrough=codex_tcfg.env_passthrough,
   )
-  let codex_avail = @agent_codex.probe_codex(codex_pcfg, env_map, platform) catch {
-    err => @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
+  let codex_avail = match test_provider_probe.bind(f => f("codex")) {
+    Some(avail) => avail
+    None =>
+      @agent_codex.probe_codex(codex_pcfg, env_map, platform) catch {
+        err =>
+          @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
+      }
   }
   let codex_supported : ReadOnlyArray[@app.AgentMutationPolicyDto] = match
     codex_avail {
@@ -887,6 +898,7 @@ priv struct AgentService {
       async () -> Unit,
     ) -> @agents_core.TurnOutcome)?,
   ]
+  test_provider_probe : Ref[((String) -> @agent_common.ProviderAvailability?)?]
   mut shutting_down : Bool
   mut event_seq_counter : Int64
 }
@@ -938,6 +950,7 @@ fn AgentService::new(
     record_diagnostic_cb: Ref(None),
     call_tool_cb: Ref(None),
     test_provider_runner: Ref(None),
+    test_provider_probe: Ref(None),
     shutting_down: false,
     event_seq_counter: 0L,
   }
@@ -1978,7 +1991,11 @@ async fn App::start_agent_session(
       summary=msg,
     )
   }
-  let probed = probe_builtin_providers_internal(config, self.host_env)
+  let probed = probe_builtin_providers_internal(
+    config,
+    self.host_env,
+    test_provider_probe?=self.agents.test_provider_probe.val,
+  )
   let chosen = pick_provider_for_session(
     probed,
     request.provider_id,
@@ -2227,7 +2244,11 @@ async fn App::send_agent_turn(
       summary=msg,
     )
   }
-  let probed = probe_builtin_providers_internal(config, self.host_env)
+  let probed = probe_builtin_providers_internal(
+    config,
+    self.host_env,
+    test_provider_probe?=self.agents.test_provider_probe.val,
+  )
   let chosen = pick_provider_for_session(probed, Some(provider_id_str), None)
   match chosen.availability {
     Available(..) => ()

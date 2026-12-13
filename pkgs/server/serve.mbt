@@ -61,6 +61,9 @@ priv struct ServerRuntime {
     (@agents_core.AgentStreamItem) -> Unit,
     async () -> Unit,
   ) -> @agents_core.TurnOutcome)?
+  /// Optional white-box test provider probe hook overriding built-in CLI probing
+  /// for deterministic cross-platform bridge tests.
+  test_provider_probe : ((String) -> @agent_common.ProviderAvailability?)?
 }
 
 ///|
@@ -133,6 +136,7 @@ pub async fn[X] serve(
     after_proposal_rename_hook: None,
     tool_tokens: ToolTokens::empty(),
     test_provider_runner: None,
+    test_provider_probe: None,
   }
   serve_with(options, runtime, ready)
 }
@@ -496,6 +500,7 @@ async fn open_server(
     app.call(name, wire_req)
   })
   app.agents.test_provider_runner.val = machine.test_provider_runner
+  app.agents.test_provider_probe.val = machine.test_provider_probe
   app.agents.publish_run_nonce()
   let hub = listen(options.port, port => {
     HubServer::bind(port, views~, commands=app.operation_names(), handlers=port => {

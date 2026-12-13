@@ -9,42 +9,31 @@
 // (SEC-1, CFG-1, BRG-1; closes P0-2, P1-3, P1-6, P1-7, P2-9, P2-10, P2-11).
 
 ///|
-async fn write_mcp_capable_fake_claude(bin_dir : String) -> String {
-  match test_platform() {
-    Windows => {
-      let path = "\{bin_dir}/claude.cmd"
-      @fs.write_file(
-        path,
-        @utf8.encode(
-          "@echo off\r\n" +
-          "if \"%~1\"==\"--version\" (\r\n" +
-          "  echo claude 2.1.345-test\r\n" +
-          "  exit /b 0\r\n" +
-          ")\r\n" +
-          "if \"%~1\"==\"--help\" (\r\n" +
-          "  echo Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --mcp-config --allowedTools\r\n" +
-          "  exit /b 0\r\n" +
-          ")\r\n" +
-          "echo {\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"fallback\"}\r\n",
+fn mcp_capable_test_probe(
+  bin_dir : String,
+) -> (String) -> @agent_common.ProviderAvailability? {
+  let platform = agent_host_platform(test_platform())
+  let exe_path = match test_platform() {
+    Windows => "\{bin_dir}\\claude.exe"
+    Linux | MacOs => "\{bin_dir}/claude"
+  }
+  let executable = @agent_common.AbsoluteExecutable(exe_path, platform) catch {
+    _ => panic()
+  }
+  provider_id => {
+    if provider_id == "claude" {
+      Some(
+        @agent_common.ProviderAvailability::Available(
+          version="2.1.345-test",
+          executable~,
+          supported_mutations=[ReadOnly, WorkspaceWrite],
+          supports_effort=false,
+          supports_isolated_mcp=true,
+          supports_ambient_mcp_isolation=true,
         ),
-        create_mode=CreateOrTruncate,
       )
-      path
-    }
-    Linux | MacOs => {
-      let path = "\{bin_dir}/claude"
-      @fs.write_file(
-        path,
-        @utf8.encode(
-          "#!/bin/sh\n" +
-          "if [ \"$1\" = \"--version\" ]; then echo 'claude 2.1.345-test'; exit 0; fi\n" +
-          "if [ \"$1\" = \"--help\" ]; then echo 'Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --mcp-config --allowedTools'; exit 0; fi\n" +
-          "echo '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"fallback\"}'\n",
-        ),
-        create_mode=CreateOrTruncate,
-        permission=0o755,
-      )
-      path
+    } else {
+      None
     }
   }
 }
@@ -96,7 +85,6 @@ async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOn
       "\{docs}/README.md",
       b"# Bridge Demo\n\nNon-MCP tool result!\n",
     )
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     let observed_requests : Array[@agents_core.TurnRequest] = []
@@ -178,6 +166,7 @@ async test "Hosted Non-MCP bridge (mcp_mode=off): batches reads, enforces ReadOn
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_bridge.serve(place_bridge.options(), (running, _) => {
@@ -264,7 +253,6 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     @fs.write_file("\{docs}/README.md", b"# Auto Fallback\n")
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "auto")
 
     let options = place.options()
@@ -348,6 +336,7 @@ async test "Hosted MCP auto mode: empty mcp_servers: [] triggers FallbackAbort (
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_auto.serve(options, (running, _) => {
@@ -428,7 +417,6 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
     let docs = place.make("docs")
     let unreg = place.make("unregistered-dir")
     @fs.write_file("\{docs}/README.md", b"# Required Mode\n")
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "required")
 
     let fake_runner = async fn(
@@ -456,6 +444,7 @@ async test "Hosted MCP required mode fails closed on mcp_servers: [] and unregis
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_req.serve(place_req.options(), (running, _) => {
@@ -527,7 +516,6 @@ async test "Hosted MCP round-4 Final-only enforcement and mid-loop cancellation"
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     @fs.write_file("\{docs}/README.md", b"# Round 4 Test\n")
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     let seen_rounds = Ref(0)
@@ -589,6 +577,7 @@ async test "Hosted MCP round-4 Final-only enforcement and mid-loop cancellation"
           env_vars,
         },
         test_provider_runner: Some(fake_runner),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_r4.serve(place_r4.options(), (running, _) => {
@@ -632,7 +621,6 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
     let user_dir = place.make("user-cfg")
     let docs = place.make("docs")
     @fs.write_file("\{docs}/README.md", b"# Stream Isolation\n")
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     write_trusted_mcp_mode_config(user_dir, "off")
 
     // Case 1: Provider streams raw JSON bridge envelopes as TextDeltas; committed
@@ -692,6 +680,7 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
           env_vars,
         },
         test_provider_runner: Some(fake_streaming_env),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_stream.serve(place_stream.options(), (running, _) => {
@@ -762,6 +751,7 @@ async test "Hosted Non-MCP bridge: suppresses raw bridge envelope TextDeltas and
           env_vars,
         },
         test_provider_runner: Some(fake_exhaust),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_exhaust.serve(place_exhaust.options(), (running, _) => {
@@ -805,7 +795,6 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
     let docs = place.make("docs")
     let unreg = place.make("unregistered-auto")
     @fs.write_file("\{docs}/README.md", b"# Happy Path & Cancel\n")
-    ignore(write_mcp_capable_fake_claude(bin_dir))
     let env_vars : ReadOnlyArray[(String, String)] = [("PATH", bin_dir)]
 
     // 1. Mid-loop cancellation during round 2 commits Cancelled.
@@ -853,6 +842,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           env_vars,
         },
         test_provider_runner: Some(fake_cancel),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_cancel.serve(place_cancel.options(), (running, _) => {
@@ -940,6 +930,7 @@ async test "Hosted bridge mid-loop cancel, MCP attached happy path, and unregist
           env_vars,
         },
         test_provider_runner: Some(fake_connected),
+        test_provider_probe: Some(mcp_capable_test_probe(bin_dir)),
       },
     }
     place_attached.serve(place_attached.options(), (running, _) => {
