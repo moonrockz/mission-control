@@ -59,9 +59,13 @@ The contracts SHALL list the commands as a tree covering the `kb`, `config`, `pr
 
 ## ADDED Requirements
 
-### Requirement: Shared workspace decision command and replay record
-The shared app contracts SHALL declare `read_workspace_decision` (`WorkspaceRef -> WorkspaceDecisionReport`) with deterministic constructor-wrapper JSON codecs across all four compilation targets, and the CLI JSONL output contract SHALL declare the `decision.replay` record type at version `0.1.0`.
+### Requirement: Shared workspace decision command and mutually exclusive CLI input modes
+The shared app contracts SHALL declare `read_workspace_decision` (`WorkspaceRef -> WorkspaceDecisionReport`, carrying per-item decisions and workspace fallback replay) with deterministic constructor-wrapper JSON codecs across all four targets. The CLI SHALL treat `--workspace` (calling `read_workspace_decision` without reading stdin) and `--stdin` on `decision evaluate` as mutually exclusive.
 
 #### Scenario: WorkspaceDecisionReport round-trips JSON deterministically
-- **WHEN** a caller serializes and deserializes `WorkspaceDecisionReport` containing DRY findings, source snippets, five-dimension rubric breakdown, and Rego replay evidence
+- **WHEN** a caller serializes and deserializes `WorkspaceDecisionReport` containing per-item Rego replay evidence, DRY findings, snapshot snippets, and rubric contributions
 - **THEN** every field round-trips identically across all compilation targets
+
+#### Scenario: Decision evaluate with --workspace never reads stdin
+- **WHEN** a caller invokes `mission-control decision evaluate --workspace main`
+- **THEN** the CLI calls `read_workspace_decision` without reading standard input, and passing both `--workspace` and `--stdin` exits with usage error code `2`
