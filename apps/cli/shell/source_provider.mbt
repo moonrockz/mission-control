@@ -22,6 +22,26 @@ fn unavailable_provider(reason : String) -> &@analysis.Provider {
 }
 
 ///|
+/// When the deadline cancels the process, a pipe can fail during cleanup.
+/// Return errors as values until all readers have joined. A late error
+/// then cannot replace the timeout that started cancellation.
+async fn provider_reply_within(
+  timeout_ms : Int32,
+  read_reply : async () -> Bytes,
+) -> Bytes? {
+  let result : Result[Bytes, Error]? = @async.with_timeout_opt(timeout_ms, () => {
+    Ok(read_reply()) catch {
+      err => Err(err)
+    }
+  })
+  match result {
+    None => None
+    Some(Ok(reply)) => Some(reply)
+    Some(Err(err)) => raise err
+  }
+}
+
+///|
 /// The native program is trusted code. The deadline and byte limits protect
 /// the request. They do not isolate the program from the user's machine.
 async fn native_reply(
@@ -38,7 +58,7 @@ async fn native_reply(
   let (errors, stderr) = @process.read_from_process()
   defer errors.close()
   defer stderr.close()
-  let answer = @async.with_timeout_opt(3000, () => {
+  let answer = provider_reply_within(3000, () => {
     @async.with_task_group(group => {
       let (input, writer) = @process.write_to_process()
       let child = group.spawn(() => {

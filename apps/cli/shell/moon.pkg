@@ -35,6 +35,10 @@ import {
   "moonbitlang/core/env",
 }
 
+import {
+  "moonrockz/expect",
+} for "wbtest"
+
 // The shell of the command: it builds the host of a command from the process, runs the
 // command and writes its lines. It reads bundles and configuration files through the OKF
 // file store (`moonrockz/okf/fs`), and it runs the server. Both support native and wasm
