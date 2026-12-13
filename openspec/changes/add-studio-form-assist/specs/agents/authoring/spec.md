@@ -42,8 +42,12 @@ WHEN a file authoring turn completes in `ReadOnly` mode (overlaying bounded `str
 WHEN a caller starts `AssistForm`, the server SHALL require a registered workspace matching the product form and an effective policy of `ReadOnly`, permit only one turn, and keep the checkout, mounted sources and Git state unchanged throughout the session.
 
 #### Scenario: Unauthorized start
-- **WHEN** a caller supplies a path in place of a registered workspace, a mismatched binding, a write policy or a provider unable to honor read-only operation
+- **WHEN** a caller supplies an unregistered path, a mismatched binding, a write policy or a provider unable to honor read-only operation
 - **THEN** the server refuses before sending form data to a provider or creating a worktree
+
+#### Scenario: A temporary directory overlaps a protected root
+- **WHEN** the session store, provider scratch directory or private MCP configuration would write inside a checkout, Git directory or mount, including through a filesystem alias
+- **THEN** the server redirects temporary work to a verified private location or refuses before the first such write, even when cleanup would remove it later
 
 #### Scenario: No route to file application
 - **WHEN** a caller attempts a follow-up turn or applies a form result as a file proposal

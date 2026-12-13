@@ -31,6 +31,10 @@ WHEN a form start supplies a client request ID, the server SHALL bind retries to
 ### Requirement: Conditional preview of selected values
 WHEN a product preview request carries an assist precondition, the server SHALL require the original workspace binding and unchanged target state before returning a usable preview, with existing behavior preserved for ordinary previews.
 
+#### Scenario: The selected fields change the destination
+- **WHEN** a user excludes a proposed title that would have selected another bundle
+- **THEN** the precondition applies to the actual selected destination including bundle existence, bootstrap state and document path
+
 #### Scenario: A file changes during review
 - **WHEN** the edited file changes or a creation path becomes occupied between the first preview and confirmation
 - **THEN** the conditional preview reports a conflict and the user can refresh without changing the draft

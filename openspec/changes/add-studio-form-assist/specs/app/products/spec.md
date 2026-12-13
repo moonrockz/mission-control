@@ -21,6 +21,11 @@ WHEN verified suggestions arrive for the current draft, the UI SHALL present cur
 - **WHEN** the user selects the description, dismisses a proposed owner and confirms
 - **THEN** only the description changes after a current successful preview, the owner and other edits remain intact and the user still has to choose Save to persist the draft
 
+#### Scenario: A create title controls automatic placement
+- **WHEN** a proposed title changes an automatically derived bundle, bootstrap choice or document path
+- **THEN** Studio shows the resulting destination and requires confirmation of the change, preserving every explicit placement choice
+- **AND** excluding the title previews the original destination and cannot apply a placement change
+
 #### Scenario: A subset is invalid
 - **WHEN** the full candidate passes but the selected subset fails validation or preview is unavailable
 - **THEN** no value changes and the UI explains how to revise the selection or retry

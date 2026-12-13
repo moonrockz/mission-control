@@ -4,7 +4,8 @@
 
 - [ ] 1.1 Add the versioned ProductForm target, closed field and suggestion types and verified outcomes in FORM-1. Verify old requests, unknown versions, Unicode, explicit clears, typed lists and sparse edits with independent JSON fixtures and four-target round trips in tests/agents-laws.
 - [ ] 1.2 Implement FORM-2 for all three resource kinds. Prove locked fields survive arbitrary suggestion sets in tests/products-laws. Cover defaults, changed and unchanged values, deliberate clears, unsupported fields, duplicate keys, complex attributes and title-derived placement.
-- [ ] 1.3 Document supported fields and compatibility in the authoring contract guide. Check the examples against the fixtures and regenerate public package interfaces. Keep Assist unadvertised until a verified turn can run.
+- [ ] 1.3 Block title assistance on review finding P2 (creation destination) until shared placement tests in tests/products-laws prove the selected and deselected title produce the correct destinations for existing and new bundles, bootstrap transitions, explicit overrides and manually chosen paths.
+- [ ] 1.4 Document supported fields and compatibility in the authoring contract guide. Check the examples against the fixtures and regenerate public package interfaces. Keep Assist unadvertised until a verified turn can run.
 
 ## 2. Prepare evidence and enrich product parameters (moonbase-lyt.16)
 
@@ -16,16 +17,18 @@
 ## 3. Verify read-only form turns and selected previews (moonbase-lyt.17)
 
 - [ ] 3.1 Implement TURN-1 start validation and replay binding. Verify concurrent starts across instances, mismatched request IDs, partial commits, restart, older session records and rollback readers in tests/agents-acceptance. Test unsupported policies, unregistered workspaces and an unsafe history location before provider invocation.
-- [ ] 3.2 Pass the packet and typed answer contract through both hosted modes. Test restricted shell-free completion, batching, denied writes, fallback, required attachment failure and malformed or oversized answers with deterministic provider fixtures in tests/agents-acceptance.
-- [ ] 3.3 Implement CHECK-1 candidate overlay and profile verification. Test workspace overrides, additional files, unavailable preview, warnings, errors and changed targets in tests/products-acceptance. Compare checkout, Git and mount snapshots before and after each outcome.
-- [ ] 3.4 Add the optional preview precondition and corresponding tool schema. Verify normal requests still decode, cache entries cannot cross preconditions and stale edit and create targets fail in tests/tool-registry-laws and tests/products-acceptance.
-- [ ] 3.5 Publish the action and persist only the authoritative outcome alongside normal history. Test cancellation races, interrupted turns, session replay, generic CLI target parsing, rejected follow-ups and Apply, and unchanged file authoring with tests/agents-acceptance and launch scenarios. Verify documented CLI behavior against the built command.
+- [ ] 3.2 Block provider launch on review finding P1 (temporary writes) until instrumented tests/agents-acceptance observe zero writes throughout startup, turns, cancellation and cleanup with unsafe history, temporary and MCP locations including aliases into the checkout, Git directory and mounts.
+- [ ] 3.3 Block form answers on review finding P1 (answer channel) until provider fixtures prove private input arrives only over stdin, a strict structured bridge final succeeds and direct, malformed or dual-channel bridge replies fail before conversion. Check both providers, attachment and automatic fallback.
+- [ ] 3.4 Pass the packet and typed answer contract through both hosted modes. Test restricted shell-free completion, batching, denied writes, fallback, required attachment failure and malformed or oversized answers with deterministic provider fixtures in tests/agents-acceptance.
+- [ ] 3.5 Implement CHECK-1 candidate overlay and profile verification. Test workspace overrides, additional files, unavailable preview, warnings, errors and changed targets in tests/products-acceptance. Compare checkout, Git and mount snapshots before and after each outcome.
+- [ ] 3.6 Add the optional preview precondition and corresponding tool schema. Verify normal requests still decode, cache entries cannot cross preconditions and stale edit and create targets fail in tests/tool-registry-laws and tests/products-acceptance. Exercise both title selections and a changed bootstrap destination.
+- [ ] 3.7 Publish the action and persist only the authoritative outcome alongside normal history. Test cancellation races, interrupted turns, session replay, generic CLI target parsing, rejected follow-ups and Apply, and unchanged file authoring with tests/agents-acceptance and launch scenarios. Verify documented CLI behavior against the built command.
 
 ## 4. Review suggestions in Products Studio (moonbase-lyt.18)
 
 - [ ] 4.1 Add on-demand form capture and read-only provider choices. Test default locks, explicit replacements, incomplete inputs, disconnected state and zero assist reads on ordinary navigation in web state tests and tests/web-laws.
 - [ ] 4.2 Implement UI-1 request, cancellation and reconnect handling. Exercise late starts, duplicate terminal events, workspace A to B to A, reopened forms, history-only viewing and preservation of an unrelated drawer prompt in tests/web-laws.
-- [ ] 4.3 Render inline suggestions, sources and findings. Verify keyboard navigation, focus, dismissal, subset preview, intervening typing, changed selection, explicit Save and independent Markdown preview in web state tests and browser scenarios for create and edit.
+- [ ] 4.3 Render inline suggestions, sources and findings. Verify keyboard navigation, focus, dismissal, subset preview, intervening typing, changed selection, confirmed placement changes, explicit Save and independent Markdown preview in web state tests and browser scenarios for create and edit.
 - [ ] 4.4 Update Products and Sessions guides and screenshots, including what leaves the workspace and what history retains. Check the published examples and screenshots against the UI, rebuild with `mise run web:bundle` and verify freshness with `mise run validate`.
 
 ## 5. Verify the integrated landing wave (moonbase-lyt.19)
