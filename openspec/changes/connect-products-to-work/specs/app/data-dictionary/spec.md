@@ -3,12 +3,16 @@
 ## ADDED Requirements
 
 ### Requirement: Reviewed mapping of trial dictionary identifiers
-WHEN a local dictionary graph defines a concept whose preferred label matches an installed standards bundle concept with a different identifier, the server and dictionary CLI SHALL recognize explicit `skos:exactMatch` mappings without deleting the local concept or altering untouched bytes, and SHALL report an unmapped ambiguous-label diagnostic when two concepts in local and standards graphs share a preferred label without an explicit mapping.
+WHEN a local dictionary graph and an installed standards graph define concepts with the same case-folded preferred label and different IRIs, the server and dictionary CLI SHALL recognize `skos:exactMatch` (equivalent) and `owl:differentFrom` (explicitly distinct) statements without deleting local concepts, SHALL preserve mapping predicates during `add_dictionary_concept` upserts, and SHALL report unmapped pairs via a non-fatal `ambiguities` list so `show`, `add`, and `format` exit 0.
 
-#### Scenario: Mapped trial concept clears ambiguity while keeping local term
-- **WHEN** `.mission-control/dictionary/local.ttl` defines `local:capability` (`Capability`) with `skos:exactMatch governance:capability` alongside the installed governance bundle
-- **THEN** both concepts remain loadable by their original identifiers, local file bytes are preserved, and no ambiguous-label diagnostic is emitted for `Capability`
+#### Scenario: Mapped or distinct same-label terms clear ambiguity
+- **WHEN** `.mission-control/dictionary/local.ttl` links `local:capability` via `skos:exactMatch governance:capability` and links `role:reviewer` via `owl:differentFrom governance:reviewer` alongside `moonrockz/governance`
+- **THEN** both local and standards concepts remain loadable by their original identifiers, `dictionary show`, `add`, and `format` exit 0, and neither pair appears in `ambiguities`
 
-#### Scenario: Unmapped duplicate label between local and standards graphs is diagnosed
-- **WHEN** `.mission-control/dictionary/local.ttl` defines `local:risk-classification` (`Risk classification`) without a `skos:exactMatch` statement while the installed governance bundle defines `governance:risk-classification` (`Risk classification`)
-- **THEN** the dictionary load reports an ambiguous-label diagnostic naming both identifiers and origins without deleting either term
+#### Scenario: Unmapped duplicate label is reported without blocking CLI commands
+- **WHEN** a local dictionary defines `role:reviewer` (`Reviewer`) and `moonrockz/governance` defines `governance:reviewer` (`Reviewer`) with neither `skos:exactMatch` nor `owl:differentFrom`
+- **THEN** `list_workspace_dictionary` includes an entry in `ambiguities` naming both IRIs and origins, and `dictionary show`, `add`, and `format` still succeed with exit code 0
+
+#### Scenario: Upserting a local concept preserves existing mapping triples
+- **WHEN** `add_dictionary_concept` updates `Capability` in `.mission-control/dictionary/local.ttl` where `local:capability` already has `skos:exactMatch governance:capability`
+- **THEN** the saved Turtle retains the `skos:exactMatch` statement alongside the updated definition
