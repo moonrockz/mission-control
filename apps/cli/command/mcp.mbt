@@ -181,7 +181,11 @@ async fn mcp_dispatch_action(
       }
     }
     NeedToolDescribe(id~, tool~, schema~) => {
-      let wire_req : @app.ToolDescribeRequest = { tool, format: schema, }
+      let wire_req : @app.ToolDescribeRequest = {
+        tool,
+        format: schema,
+        workspace: None,
+      }
       let reply = mcp_post_json(
         host,
         backend,

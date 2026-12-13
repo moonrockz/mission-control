@@ -524,13 +524,18 @@ test "tool wire DTOs round-trip losslessly and error status/exit tables hold" {
   let desc_req : @app.ToolDescribeRequest = {
     tool: "read_scorecard",
     format: TypeScript,
+    workspace: None,
   }
   let desc_rt : @app.ToolDescribeRequest = @json.from_json(desc_req.to_json())
   assert_eq(desc_rt, desc_req)
   let desc_default : @app.ToolDescribeRequest = @json.from_json(
     Json::object({ "tool": Json::string("read_scorecard") }),
   )
-  assert_eq(desc_default, { tool: "read_scorecard", format: JsonSchema, })
+  assert_eq(desc_default, {
+    tool: "read_scorecard",
+    format: JsonSchema,
+    workspace: None,
+  })
   let ws : @app.WorkspaceRef = {
     project: @app.ProjectId("urn:mc:proj:demo-12345678"),
     workspace: @app.WorkspaceId("urn:mc:ws:demo-main-12345678"),

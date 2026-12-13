@@ -459,6 +459,7 @@ async test "Task 2.2: full Mission Control trial catalog (1 suite, 2 products, 1
     let cap_preview = server.call(@app.preview_product_draft, {
       workspace: ws_ref,
       mode: Update(cap_patch),
+      precondition: None,
     })
     assert_true(
       cap_preview is Unavailable(reason) && reason.contains("read-only"),

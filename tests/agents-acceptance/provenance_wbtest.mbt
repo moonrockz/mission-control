@@ -89,6 +89,7 @@ test "GOV-1: AgentReviewEvidence captures session/model/context/supervisor and e
       action_id=@agents_core.ActionId::general(),
       target=Workspace(workspace_id=ws_id),
       client_request_id=None,
+      start_request_digest=None,
     ),
     ProvenanceRecorded(provenance=prov),
     TurnSubmitted(
@@ -182,6 +183,7 @@ test "GOV-1: inherited context fails Tier 2, legacy/unknown provenance stays Unv
       action_id=@agents_core.ActionId::general(),
       target=Workspace(workspace_id=ws_id),
       client_request_id=None,
+      start_request_digest=None,
     ),
     ProvenanceRecorded(
       provenance=@agents_core.SessionProvenance(
@@ -218,6 +220,7 @@ test "GOV-1: inherited context fails Tier 2, legacy/unknown provenance stays Unv
       action_id=@agents_core.ActionId::general(),
       target=Workspace(workspace_id=ws_id),
       client_request_id=None,
+      start_request_digest=None,
     ),
   ])
   guard legacy_transcript.review_evidence_packet() is Some(legacy_ev) else {
@@ -248,6 +251,7 @@ test "GOV-1: inherited context fails Tier 2, legacy/unknown provenance stays Unv
       action_id=@agents_core.ActionId::general(),
       target=Workspace(workspace_id=ws_id),
       client_request_id=None,
+      start_request_digest=None,
     ),
     ProvenanceRecorded(
       provenance=@agents_core.SessionProvenance(
@@ -302,6 +306,7 @@ test "GOV-1: RecordProvenance rejects mismatched session_id, provider_id, and mo
       action_id=@agents_core.ActionId::general(),
       target=Workspace(workspace_id="urn:mc:ws:prov-mismatch"),
       client_request_id=None,
+      start_request_digest=None,
     ),
     state,
   )

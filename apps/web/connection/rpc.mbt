@@ -235,6 +235,45 @@ pub fn start_server_call(
           )
         },
       )
+    PreviewProductAssistSubset(seq, req) =>
+      client.invoke_with_callbacks(
+        @app.preview_product_draft,
+        req,
+        preview => {
+          send(
+            @state.ProductAssistSubsetPreviewReplied(
+              req.workspace.workspace,
+              seq,
+              preview,
+            ),
+          )
+        },
+        error => {
+          send(
+            @state.ProductAssistSubsetPreviewFailed(
+              req.workspace.workspace,
+              seq,
+              failure_text(error),
+            ),
+          )
+        },
+      )
+    ListFormAssistProviders(gen, req) =>
+      client.invoke_with_callbacks(
+        @app.list_agent_providers,
+        req,
+        providers => {
+          send(
+            @state.FormAssistProvidersLoaded(
+              gen,
+              ReadOnlyArray::from_array(providers),
+            ),
+          )
+        },
+        error => {
+          send(@state.FormAssistProvidersFailed(gen, failure_text(error)))
+        },
+      )
     SaveProductResource(req) =>
       client.invoke_with_callbacks(
         @app.save_product_resource,

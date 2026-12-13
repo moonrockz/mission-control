@@ -127,11 +127,24 @@ fn AgentOrientation::packet(
       )
     }
   }
+  // Assist keeps its system instructions static because some providers put
+  // them in argv. Send the quoted launch metadata with the stdin packet.
+  let (prompt, system_context) = if base.action_id().as_string() ==
+    "assist-form" {
+    let combined = @agents_core.PromptText(
+      prefix.to_string() + base.prompt().as_string(),
+    ) catch {
+      _ => return base
+    }
+    (combined, required)
+  } else {
+    (base.prompt(), prefix.to_string() + required)
+  }
   @agents_core.ContextPacket(
     action_id=base.action_id(),
     target=base.target(),
-    prompt=base.prompt(),
-    system_context=prefix.to_string() + required,
+    prompt~,
+    system_context~,
     output_schema=base.output_schema(),
     omitted_sections=ReadOnlyArray::from_array(omitted),
     serialized_bytes=bytes + used,

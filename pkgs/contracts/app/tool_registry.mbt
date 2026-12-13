@@ -140,6 +140,7 @@ let versioning_strategy_schema : ParamSchema = param_union(
       payload=param_string("Custom versioning strategy label.", format=NonEmpty),
     ),
   ],
+  rdf_term=Some("urn:mc:vocab#versioningStrategy"),
 )
 
 ///|
@@ -222,6 +223,7 @@ let charter_draft_schema : ParamSchema = param_union(
       ]),
     ),
   ],
+  rdf_term=Some("urn:mc:vocab#hasCharter"),
 )
 
 ///|
@@ -307,12 +309,27 @@ let create_product_draft_schema : ParamSchema = param_object(
     ParamField::optional("description", param_string("Resource description.")),
     ParamField::optional(
       "component_kind",
-      param_string("Component classification when kind is Component."),
+      param_string(
+        "Component classification when kind is Component.",
+        rdf_term=Some("urn:mc:vocab#componentKind"),
+      ),
     ),
-    ParamField::optional("version", param_string("Current version string.")),
+    ParamField::optional(
+      "version",
+      param_string(
+        "Current version string.",
+        rdf_term=Some("urn:mc:vocab#version"),
+      ),
+    ),
     ParamField::optional("versioning_strategy", versioning_strategy_schema),
     ParamField::optional("lifecycle", product_lifecycle_schema),
-    ParamField::optional("owner", param_string("Owning team or person.")),
+    ParamField::optional(
+      "owner",
+      param_string(
+        "Owning team or person.",
+        rdf_term=Some("urn:mc:vocab#owner"),
+      ),
+    ),
     ParamField::optional("suite", product_ref_schema),
     ParamField::optional(
       "member_products",
@@ -323,7 +340,8 @@ let create_product_draft_schema : ParamSchema = param_object(
       "repositories",
       param_array(
         "Repository URLs or identifiers.",
-        param_string("Repository."),
+        param_string("Repository.", rdf_term=Some("urn:mc:vocab#repository")),
+        rdf_term=Some("urn:mc:vocab#repository"),
       ),
     ),
     ParamField::optional(
@@ -377,12 +395,18 @@ let update_product_patch_schema : ParamSchema = param_object(
       "component_kind",
       field_patch_schema(
         "Component kind patch.",
-        param_string("New component kind."),
+        param_string(
+          "New component kind.",
+          rdf_term=Some("urn:mc:vocab#componentKind"),
+        ),
       ),
     ),
     ParamField::optional(
       "version",
-      field_patch_schema("Version patch.", param_string("New version.")),
+      field_patch_schema(
+        "Version patch.",
+        param_string("New version.", rdf_term=Some("urn:mc:vocab#version")),
+      ),
     ),
     ParamField::optional(
       "versioning_strategy",
@@ -396,7 +420,10 @@ let update_product_patch_schema : ParamSchema = param_object(
     ),
     ParamField::optional(
       "owner",
-      field_patch_schema("Owner patch.", param_string("New owner.")),
+      field_patch_schema(
+        "Owner patch.",
+        param_string("New owner.", rdf_term=Some("urn:mc:vocab#owner")),
+      ),
     ),
     ParamField::optional(
       "suite",
@@ -417,7 +444,11 @@ let update_product_patch_schema : ParamSchema = param_object(
       "repositories",
       field_patch_schema(
         "Repositories patch.",
-        param_array("Repositories.", param_string("Repository.")),
+        param_array(
+          "Repositories.",
+          param_string("Repository.", rdf_term=Some("urn:mc:vocab#repository")),
+          rdf_term=Some("urn:mc:vocab#repository"),
+        ),
       ),
     ),
     ParamField::optional_omit_only(
@@ -465,6 +496,96 @@ let update_product_patch_schema : ParamSchema = param_object(
         param_string("Attribute key."),
       ),
     ),
+  ],
+)
+
+///|
+let workspace_binding_stamp_schema : ParamSchema = param_object(
+  "Server-captured workspace binding stamp.",
+  [
+    ParamField::required(
+      "project",
+      param_string("Registered project URN.", format=ProjectUrn),
+    ),
+    ParamField::required(
+      "workspace",
+      param_string("Registered workspace URN.", format=WorkspaceUrn),
+    ),
+    ParamField::required(
+      "registered_root",
+      param_string("Registered root path.", format=NonEmpty),
+    ),
+    ParamField::required(
+      "physical_root",
+      param_string("Physical root path.", format=NonEmpty),
+    ),
+    ParamField::required(
+      "repo_identity",
+      param_string("Repository identity.", format=NonEmpty),
+    ),
+    ParamField::optional("branch", param_string("Current Git branch.")),
+    ParamField::optional("head_tip", param_string("Current Git HEAD revision.")),
+    ParamField::required(
+      "workspace_generation",
+      param_int64_string("Server workspace generation.", min=Some(0L)),
+    ),
+  ],
+)
+
+///|
+let product_destination_expectation_schema : ParamSchema = param_union(
+  "Expected destination state for a conditional assist preview.",
+  [
+    Tagged(
+      name="CreateDestination",
+      description="Expected create destination state.",
+      payload=param_object("Create destination expectation.", [
+        ParamField::required("bundle_dir", param_string("Bundle directory.")),
+        ParamField::required(
+          "document_path",
+          param_string("Bundle-relative document path."),
+        ),
+        ParamField::required(
+          "bootstrap_bundle",
+          param_bool("Whether bundle bootstrap is enabled."),
+        ),
+        ParamField::required(
+          "bundle_exists",
+          param_bool("Whether the target bundle exists."),
+        ),
+        ParamField::required(
+          "document_exists",
+          param_bool("Whether the target document exists."),
+        ),
+      ]),
+    ),
+    Tagged(
+      name="UpdateDestination",
+      description="Expected update destination state.",
+      payload=param_object("Update destination expectation.", [
+        ParamField::required(
+          "bundle_label",
+          param_string("Target bundle label."),
+        ),
+        ParamField::required(
+          "document_path",
+          param_string("Bundle-relative document path."),
+        ),
+        ParamField::required(
+          "expected_fingerprint",
+          param_string("Expected raw file fingerprint.", format=NonEmpty),
+        ),
+      ]),
+    ),
+  ],
+)
+
+///|
+let product_preview_precondition_schema : ParamSchema = param_object(
+  "Optional assist precondition enforcing workspace binding and destination freshness.",
+  [
+    ParamField::required("binding", workspace_binding_stamp_schema),
+    ParamField::required("destination", product_destination_expectation_schema),
   ],
 )
 
@@ -1126,6 +1247,9 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
       [
         workspace_field(),
         ParamField::required("mode", product_save_mode_schema),
+        ParamField::optional(
+          "precondition", product_preview_precondition_schema,
+        ),
       ],
     ),
     output_schema: None,

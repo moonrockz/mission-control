@@ -20,6 +20,7 @@ pub(all) enum AgentActionTargetDto {
   )
   DictionaryTarget(workspace_id~ : String, graph_id~ : String?)
   RulePackTarget(workspace_id~ : String, pack_path~ : String)
+  ProductForm(ProductFormTarget)
 }
 
 ///|
@@ -84,6 +85,7 @@ pub impl ToJson for AgentActionTargetDto with fn to_json(self) {
           "pack_path": Json::string(pack_path),
         },
       }
+    ProductForm(form) => { "ProductForm": form.to_json() }
   }
 }
 
@@ -170,6 +172,11 @@ pub impl @json.FromJson for AgentActionTargetDto with fn from_json(json, path) {
     }
     _ => ()
   }
+  match outer.get("ProductForm") {
+    Some(v) =>
+      return ProductForm(@json.from_json(v, path=path.add_key("ProductForm")))
+    None => ()
+  }
   raise path.error("unknown AgentActionTargetDto variant")
 }
 
@@ -184,6 +191,7 @@ pub(all) enum AgentActionTargetKindDto {
   FindingRefKind
   DictionaryTargetKind
   RulePackTargetKind
+  ProductFormKind
 }
 
 ///|
@@ -196,6 +204,7 @@ pub impl ToJson for AgentActionTargetKindDto with fn to_json(self) {
     FindingRefKind => Json::string("FindingRefKind")
     DictionaryTargetKind => Json::string("DictionaryTargetKind")
     RulePackTargetKind => Json::string("RulePackTargetKind")
+    ProductFormKind => Json::string("ProductFormKind")
   }
 }
 
@@ -212,6 +221,7 @@ pub impl @json.FromJson for AgentActionTargetKindDto with fn from_json(
     String("FindingRefKind") => FindingRefKind
     String("DictionaryTargetKind") => DictionaryTargetKind
     String("RulePackTargetKind") => RulePackTargetKind
+    String("ProductFormKind") => ProductFormKind
     _ => raise path.error("expected AgentActionTargetKindDto")
   }
 }

@@ -83,6 +83,7 @@ impl @moonspec.World for AgentsWorld with fn configure(self, setup) {
         action_id=@agents_core.ActionId::general(),
         target=@agents_core.Workspace(workspace_id="ws-1"),
         client_request_id=None,
+        start_request_digest=None,
       ),
     )
     @expect.expect(self.last_rejection is None).to_be_true()

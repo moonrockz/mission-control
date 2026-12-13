@@ -553,3 +553,90 @@ test "transcript renders Retry on Failed/Interrupted turns, deduplicates identic
     @state.step(closed, AgentArchiveChanged("sess-err", false)).1.is_empty(),
   )
 }
+
+///|
+test "assist-form session transcript shows Assist form label and Cancel while running, and omits follow-up, Retry, and Apply" {
+  let (m0, ws_id) = agents_view_model()
+  let (m1, _) = @state.step(m0, ActionChosen(ToggleAgentDrawer))
+  let summary_running : @app.AgentSessionSummaryDto = {
+    session_id: "sess-fa-view",
+    provider_id: "claude",
+    workspace_id: ws_id.to_string(),
+    action_id: "assist-form",
+    mutation_policy: ReadOnly,
+    status: Running,
+    turn_count: 1,
+    active_turn_id: Some("turn-1"),
+    external_handle: None,
+    total_usage: {
+      input_tokens: 0L,
+      cached_input_tokens: 0L,
+      output_tokens: 0L,
+      cost_usd: None,
+      note: None,
+    },
+    last_committed_sequence: 2L,
+    target_label: Some("Assist form"),
+  }
+  let (m2, fx) = @state.step(m1, AgentSessionSelected("sess-fa-view"))
+  let mut gen = 1
+  for eff in fx {
+    if eff is Call(ReadAgentSession("sess-fa-view", g, _)) {
+      gen = g
+    }
+  }
+  let running_detail : @app.AgentSessionDetailDto = {
+    summary: summary_running,
+    turns: [
+      {
+        turn_id: "turn-1",
+        prompt: "Fill missing product fields",
+        status: Active,
+        streamed_text: "",
+        reasoning_text: "",
+        answer: "",
+        structured_output: None,
+        tool_activities: [],
+        usage: None,
+        proposals: [],
+        verification: None,
+      },
+    ],
+    last_committed_sequence: 2L,
+    events: [],
+  }
+  let (m3, _) = @state.step(
+    m2,
+    AgentSessionRead("sess-fa-view", gen, running_detail),
+  )
+  let running_html = @agents.drawer(m3, dummy_emit()).render_to_string()
+  assert_true(running_html.contains("Assist form"))
+  assert_true(running_html.contains("data-agent-cancel=\"sess-fa-view\""))
+  assert_true(running_html.contains("data-assist-history-only=\"true\""))
+  assert_false(running_html.contains("mc-agent-followup"))
+  assert_false(running_html.contains("data-agent-apply-proposal"))
+
+  // Completed assist-form session still omits follow-up composer, Retry, and Apply!
+  let completed_detail : @app.AgentSessionDetailDto = {
+    summary: { ..summary_running, status: Ready, active_turn_id: None, },
+    turns: [
+      {
+        ..running_detail.turns[0],
+        status: Completed,
+        answer: "2 verified suggestion(s) ready.",
+      },
+    ],
+    last_committed_sequence: 3L,
+    events: [],
+  }
+  let (m4, _) = @state.step(
+    m2,
+    AgentSessionRead("sess-fa-view", gen, completed_detail),
+  )
+  let done_html = @agents.drawer(m4, dummy_emit()).render_to_string()
+  assert_true(done_html.contains("Assist form"))
+  assert_true(done_html.contains("data-assist-history-only=\"true\""))
+  assert_false(done_html.contains("mc-agent-followup"))
+  assert_false(done_html.contains("data-agent-retry-turn"))
+  assert_false(done_html.contains("data-agent-apply-proposal"))
+}

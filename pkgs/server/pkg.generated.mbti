@@ -17,12 +17,17 @@ import {
   "moonrockz/mission-control-server/trigger_plan",
   "moonrockz/mission-control-server/trigger_sources",
   "moonrockz/moon-lander-core/authorization",
+  "moonrockz/okf",
   "moonrockz/okf/workflows",
   "moonrockz/resource/extension",
 }
 
 // Values
 pub async fn[T] answer(@core.Inquiry[T], &Machine) -> T noraise
+
+pub async fn collect_form_assist_evidence(@core.FormEvidenceCollectionInput, &Machine, is_cancelled? : () -> Bool) -> Result[@core.CollectedFormEvidence, @core.FormEvidenceError] noraise
+
+pub async fn collect_protected_roots_for_workspace(&Machine, @app.WorkspaceId, @core.FolderPath, @core.HostEnv) -> ReadOnlyArray[@core.FolderPath] noraise
 
 pub fn default_backends() -> @core.Backends
 
@@ -68,6 +73,8 @@ pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
 
 pub async fn resolve_advisory_context_paths(@core.FolderPath, ReadOnlyArray[@app.TreePath]) -> (Array[@core.FolderPath], Array[String]) noraise
 
+pub async fn reverify_assist_scratch_on_machine(&Machine, VerifiedAssistScratch) -> Result[Unit, String] noraise
+
 pub async fn[X] run_analysis_worker(reads~ : @async.TaskGroup[X], app_version? : String, extension_host? : &@extension.ExtensionHost, frame_limit? : @core.FrameByteLimit) -> Unit noraise
 
 pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTransportError
@@ -77,6 +84,12 @@ pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @core.Folder
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
 
 pub fn trigger_file_write(@app.LiveRunSummary, @trigger_sources.Root, String, String) -> @trigger_execution.Write raise @trigger_execution.ExecutionError
+
+pub async fn verify_assist_storage_and_scratch_on_machine(&Machine, String, @core.FolderPath, Map[String, String], ReadOnlyArray[@core.FolderPath]) -> Result[VerifiedAssistScratch, String] noraise
+
+pub async fn verify_private_path_on_machine(&Machine, @core.FolderPath, ReadOnlyArray[@core.FolderPath]) -> Result[@core.FolderPath, @core.PrivatePathSafetyError] noraise
+
+pub fn verify_product_preview_precondition(@app.ProductPreviewPrecondition, @app.WorkspaceBindingStamp, @core.LoadedWorkspaceProducts, Map[(@okf.BundleLabel, String), String], mode? : @app.ProductSaveMode?, allow_occupied_create? : Bool) -> Result[Unit, String]
 
 pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
@@ -476,6 +489,15 @@ pub(all) struct TriggerWatch {
   worktree : @core.FolderPath
 }
 
+pub struct VerifiedAssistScratch {
+  // private fields
+}
+pub fn VerifiedAssistScratch::safe_env(Self) -> ReadOnlyArray[(String, String)]
+pub fn VerifiedAssistScratch::safe_env_map(Self) -> Map[String, String]
+pub fn VerifiedAssistScratch::safe_scratch_dir(Self) -> @core.FolderPath
+pub fn VerifiedAssistScratch::safe_tmp_dir(Self) -> @core.FolderPath
+pub fn VerifiedAssistScratch::verified_store_dir(Self) -> @core.FolderPath
+
 pub struct WorkerPool {
   // private fields
 }
@@ -501,6 +523,7 @@ pub(open) trait Machine {
   async fn look(Self, @core.FolderPath) -> @core.Looked noraise
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
+  async fn read_prefix(Self, @core.FolderPath, @core.ReadLimit) -> @core.EvidencePrefix noraise = _
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 }
 
