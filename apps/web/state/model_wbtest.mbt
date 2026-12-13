@@ -2952,3 +2952,50 @@ test "WorkspaceSourceRead scrolls only for in-range 1-based line numbers" {
     assert_eq(fx.iter().collect(), expected)
   }
 }
+
+///|
+test "same-workspace Back clears WorkspaceSource and ResolvingDocument and drops late source replies" {
+  let view = delivery_view()
+  let ws_ref = view.model.active_workspace_ref().unwrap()
+  // Visit Plan, then Knowledge in the same workspace so Back targets Plan.
+  view.send(ActionChosen(SetPerspective(Plan)))
+  view.send(ActionChosen(SetPerspective(Knowledge)))
+  assert_eq(view.model.perspective, Knowledge)
+
+  // 1. Open an unmatched finding into WorkspaceSource (read pending), press Back before reply arrives.
+  let pending_req : SourceRequest = {
+    workspace: ws_ref,
+    path: "AGENTS.md",
+    line: Some(1),
+    generation: 1,
+  }
+  let m_loading = {
+    ..view.model,
+    main_surface: WorkspaceSource(pending_req, None),
+  }
+  let (m_back, _) = step(m_loading, ActionChosen(NavigateBack))
+  assert_eq(m_back.perspective, Plan)
+  assert_eq(m_back.main_surface, PerspectiveSurface)
+  // Late reply for the abandoned request must be ignored.
+  let (m_after_reply, reply_fx) = step(
+    m_back,
+    WorkspaceSourceRead(pending_req, Ok("# Agents\n")),
+  )
+  assert_eq(m_after_reply.main_surface, PerspectiveSurface)
+  assert_eq(reply_fx.iter().collect(), [])
+
+  // 2. Same-workspace Back also clears ResolvingDocument.
+  let problem = try! @app.WireProblem(
+    severity=Warning,
+    source=Rule(rule="stray-markdown"),
+    subject=Document(path="AGENTS.md"),
+    message=@app.ProblemMessage::cut("unbundled markdown"),
+  )
+  let m_resolving = {
+    ..view.model,
+    main_surface: ResolvingDocument(ws_ref, problem),
+  }
+  let (m_back2, _) = step(m_resolving, ActionChosen(NavigateBack))
+  assert_eq(m_back2.perspective, Plan)
+  assert_eq(m_back2.main_surface, PerspectiveSurface)
+}

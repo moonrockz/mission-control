@@ -3542,6 +3542,10 @@ fn Model::apply_history(
   let place_changed = resolved_route != self.open_place
   let workspace_changed = resolved_route.project() != self.open_id() ||
     resolved_route.workspace() != self.active_workspace_id()
+  let main_surface = match self.main_surface {
+    WorkspaceSource(_, _) | ResolvingDocument(_, _) => PerspectiveSurface
+    other => other
+  }
   let next = {
     ..self,
     open_place: resolved_route,
@@ -3553,6 +3557,7 @@ fn Model::apply_history(
     plan_view: target.plan_view,
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
+    main_surface,
     settings: Closed,
     diagram_overlay: None,
     live_inspector: LiveInspectorClosed,
