@@ -274,7 +274,7 @@ pub let reconnect_raw_input_id : String
 
 pub fn resolve_slot_role(ReadOnlyArray[DockPanelRole], DockPanelRole?) -> DockPanelRole?
 
-pub fn review_item_dom_id(String) -> String
+pub fn review_item_dom_id(ReviewRef) -> String
 
 pub fn rule_has_refused_replacement(@app.WirePlannedRule) -> Bool
 
@@ -1698,7 +1698,7 @@ pub(all) enum FocusTarget {
   TodayWorkItem(String)
   TodayPersonaTab(HomePersona)
   HomeSubTab(HomeView)
-  ReviewItem(String)
+  ReviewItem(ReviewRef)
   ProductsModeTab(ProductsMode)
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
@@ -1835,6 +1835,7 @@ pub(all) struct HomeReviewEntry {
 }
 pub fn HomeReviewEntry::equal(Self, Self) -> Bool
 pub fn HomeReviewEntry::not_equal(Self, Self) -> Bool
+pub fn HomeReviewEntry::ref_key(Self) -> ReviewRef
 pub fn HomeReviewEntry::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -2287,13 +2288,15 @@ pub struct Model {
   work_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
   reviews_loads : ReadOnlyArray[(@app.ProjectId, ReviewsLoad)]
   reviews_epochs : ReadOnlyArray[(@app.ProjectId, Int32)]
-  selected_review_id : String?
+  selected_review : ReviewRef?
   selected_review_revision : String?
   approval_view_open : Bool
   review_details_expanded : Bool
   review_draft_note : String
   review_submit_state : ReviewSubmitState
+  pending_review_submit : PendingReviewSubmit?
   review_submit_seq : Int32
+  client_nonce : String
   focused_work_id : String?
   return_to_today_work : String?
   pending_today_nav : PendingTodayNav?
@@ -2651,14 +2654,14 @@ pub(all) enum Msg {
   HomeSubTabMoved(HomeView)
   ReviewsListed(@app.ProjectId, Int32, @app.WorkspaceReviewsReport)
   ReviewsFailed(@app.ProjectId, Int32, String)
-  ReviewSelected(String, String)
-  ReviewComparisonOpened(String, String)
+  ReviewSelected(ReviewRef, String)
+  ReviewComparisonOpened(ReviewRef, String)
   ReviewComparisonClosed
   ReviewDetailsToggled
   ReviewDraftChanged(String)
-  ReviewResponseSubmitted(@app.ProjectId, @app.WorkspaceId, String, String, @app.ReviewResponseKindDto)
-  ReviewResponseReplied(@app.ProjectId, @app.SubmitReviewResponseReply)
-  ReviewResponseFailed(String)
+  ReviewResponseSubmitted(ReviewRef, String, @app.ReviewResponseKindDto)
+  ReviewResponseReplied(Int32, ReviewRef, @app.SubmitReviewResponseReply)
+  ReviewResponseFailed(Int32, ReviewRef, String)
   ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   ProductsModeTabMoved(ProductsMode)
   ProductsSelectionChosen(ProductsSelection)
@@ -3059,6 +3062,19 @@ pub(all) struct PendingConfigProblem {
 pub fn PendingConfigProblem::equal(Self, Self) -> Bool
 pub fn PendingConfigProblem::not_equal(Self, Self) -> Bool
 pub fn PendingConfigProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingReviewSubmit {
+  op_id : Int32
+  target : ReviewRef
+  expected_revision : String
+  kind : @app.ReviewResponseKindDto
+  note : String
+  idempotency_key : String
+}
+pub fn PendingReviewSubmit::equal(Self, Self) -> Bool
+pub fn PendingReviewSubmit::not_equal(Self, Self) -> Bool
+pub fn PendingReviewSubmit::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PendingRulesTarget {
@@ -3720,6 +3736,16 @@ pub struct ReviewFilesState {
 pub fn ReviewFilesState::linked_file(Self, String) -> @app.ReviewFile?
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ReviewRef {
+  project : @app.ProjectId
+  workspace : @app.WorkspaceId
+  request_id : String
+}
+pub fn ReviewRef::equal(Self, Self) -> Bool
+pub fn ReviewRef::not_equal(Self, Self) -> Bool
+pub fn ReviewRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReviewSubmitState {
   SubmitIdle
   Submitting(String, @app.ReviewResponseKindDto)
@@ -4107,7 +4133,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceProducts(@app.WorkspaceRef)
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
-  SubmitReviewResponse(@app.SubmitReviewResponse)
+  SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)
