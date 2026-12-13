@@ -467,7 +467,11 @@ pub(all) enum PendingTodayNav {
     path~ : String,
     prefer_capability~ : Bool,
   )
-  OpenKnowledgePath(workspace~ : @app.WorkspaceId, path~ : String)
+  OpenKnowledgePath(
+    workspace~ : @app.WorkspaceId,
+    bundle_label~ : String?,
+    path~ : String,
+  )
 }
 
 ///|
@@ -2138,7 +2142,12 @@ pub(all) enum Msg {
   /// User activated `< Back · <ID> in focus` to return to Today with focus restored.
   ReturnToFocusedTodayWork
   /// User opened a linked document path from Products directly into Knowledge.
-  ProductsOpenLinkedDocument(String)
+  /// Opens a linked Knowledge document `(bundle_label, document_path)` from Products or Capabilities.
+  ProductsOpenLinkedDocument(String?, String)
+  /// Moves the Today perspective tab via keyboard and focuses the target tab.
+  TodayPersonaTabMoved(HomePersona)
+  /// Moves the Products mode tab via keyboard and focuses the target tab.
+  ProductsModeTabMoved(ProductsMode)
   /// User selected Landscape Graph, a product/suite, or a standalone component in `Products`.
   ProductsSelectionChosen(ProductsSelection)
   /// User switched between `Overview` and `Graph` inside the `Products` detail canvas.
@@ -2653,6 +2662,10 @@ pub(all) enum FocusTarget {
   ProblemsTreeItemAt(ProblemsTreePlace)
   /// A focused connected work item button on Home / Today.
   TodayWorkItem(String)
+  /// A Today perspective tab button.
+  TodayPersonaTab(HomePersona)
+  /// A Products browse mode tab button (`Catalog` / `Capabilities`).
+  ProductsModeTab(ProductsMode)
 }
 
 ///|
@@ -2684,6 +2697,8 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     BottomPanelTab(tab) => tab.tab_id()
     ProblemsTreeItemAt(place) => place.id()
     TodayWorkItem(work_id) => today_work_item_dom_id(work_id)
+    TodayPersonaTab(persona) => "mc-today-persona-\{persona.key()}"
+    ProductsModeTab(mode) => mode.tab_id()
   }
 }
 
@@ -5853,16 +5868,15 @@ fn step_alone(
       let scorecards = next.scorecards.without_workspace(workspace)
       let base = { ..next, comments, resource_views, scorecards, }
       match base.pending_today_nav {
-        Some(OpenKnowledgePath(workspace=target_ws, path=target_path)) if target_ws ==
-          workspace => {
+        Some(
+          OpenKnowledgePath(
+            workspace=target_ws,
+            bundle_label=target_bundle,
+            path=target_path,
+          ),
+        ) if target_ws == workspace => {
           let cleared = { ..base, pending_today_nav: None, }
-          match
-            kb.documents
-            .iter()
-            .find_first(d => {
-              d.id == target_path ||
-              matches_catalog_path(target_path, d.bundle_path)
-            }) {
+          match find_kb_document_by_ref(kb, target_bundle, target_path) {
             Some(doc) => step_alone(cleared, LiveKbDocSelected(doc.id))
             None => (cleared, [])
           }
@@ -7614,12 +7628,7 @@ fn step_alone(
       let base = { ..base, history: model.history.push(base.nav_target()), }
       match base.knowledge_load(workspace_id) {
         Ready(kb) =>
-          match
-            kb.documents
-            .iter()
-            .find_first(d => {
-              d.id == doc_path || matches_catalog_path(doc_path, d.bundle_path)
-            }) {
+          match find_kb_document_by_ref(kb, None, doc_path) {
             Some(doc) => step_alone(base, LiveKbDocSelected(doc.id))
             None => (base, [])
           }
@@ -7629,7 +7638,11 @@ fn step_alone(
             {
               ..loaded,
               pending_today_nav: Some(
-                OpenKnowledgePath(workspace=workspace_id, path=doc_path),
+                OpenKnowledgePath(
+                  workspace=workspace_id,
+                  bundle_label=None,
+                  path=doc_path,
+                ),
               ),
             },
             fx,
@@ -7658,19 +7671,13 @@ fn step_alone(
       }
       (next, fx)
     }
-    ProductsOpenLinkedDocument(doc_path) =>
+    ProductsOpenLinkedDocument(bundle_label, doc_path) =>
       match model.active_workspace_ref() {
         None => (model, [])
         Some({ project, workspace, }) =>
           match model.knowledge_load(workspace) {
             Ready(kb) =>
-              match
-                kb.documents
-                .iter()
-                .find_first(d => {
-                  d.id == doc_path ||
-                  matches_catalog_path(doc_path, d.bundle_path)
-                }) {
+              match find_kb_document_by_ref(kb, bundle_label, doc_path) {
                 Some(doc) => model.open_kb_document_from_elsewhere(doc.id)
                 None => {
                   let (next, fx) = model.do_action(
@@ -7687,7 +7694,7 @@ fn step_alone(
                 ..moved,
                 kb_surface: KbReader,
                 pending_today_nav: Some(
-                  OpenKnowledgePath(workspace~, path=doc_path),
+                  OpenKnowledgePath(workspace~, bundle_label~, path=doc_path),
                 ),
               }
               let (loaded, kb_fx) = moved.ensure_knowledge(project, workspace)
@@ -7695,6 +7702,14 @@ fn step_alone(
             }
           }
       }
+    TodayPersonaTabMoved(persona) => {
+      let (next, fx) = model.do_action(SetHomePersona(persona))
+      (next, [..fx, Focus(TodayPersonaTab(persona))])
+    }
+    ProductsModeTabMoved(mode) => {
+      let (next, fx) = model.do_action(SetProductsMode(mode))
+      (next, [..fx, Focus(ProductsModeTab(mode))])
+    }
     ProductsSelectionChosen(selection) => {
       let pa = model.products_authoring
       let clear_draft = !(selection is CreateDraft ||

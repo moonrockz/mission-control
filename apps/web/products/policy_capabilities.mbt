@@ -26,23 +26,51 @@ fn products_mode_bar(
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
-  let tabs = @state.ProductsMode::all()
-    .iter()
-    .map(mode => {
-      let active = model.products_mode == mode
+  let all_modes = @state.ProductsMode::all()
+  let count = all_modes.length()
+  let tabs : Array[@html.Html] = []
+  for idx, mode in all_modes {
+    let active = model.products_mode == mode
+    tabs.push(
       @html.button(
+        id=mode.tab_id(),
         type_="button",
         class=if active {
           "mc-prod-mode-tab mc-prod-mode-tab-active"
         } else {
           "mc-prod-mode-tab"
         },
-        attrs=@html.Attrs::build().role("tab").aria_selected(active.to_string()),
+        attrs=@html.Attrs::build()
+          .role("tab")
+          .aria_selected(active.to_string())
+          .tabindex(if active { 0 } else { -1 })
+          .on_keydown(event => {
+            if event.is_composing() ||
+              event.ctrl_key() ||
+              event.alt_key() ||
+              event.meta_key() {
+              return @cmd.none
+            }
+            let target_opt : @state.ProductsMode? = match event.key() {
+              "ArrowRight" => Some(all_modes[(idx + 1) % count])
+              "ArrowLeft" => Some(all_modes[(idx + count - 1) % count])
+              "Home" => Some(all_modes[0])
+              "End" => Some(all_modes[count - 1])
+              _ => None
+            }
+            match target_opt {
+              Some(target) => {
+                event.prevent_default()
+                emit(ProductsModeTabMoved(target))
+              }
+              None => @cmd.none
+            }
+          }),
         on_click=emit(ActionChosen(SetProductsMode(mode))),
         mode.label(),
-      )
-    })
-    .collect()
+      ),
+    )
+  }
   @html.div(
     class="mc-prod-mode-tabs",
     attrs=@html.Attrs::build().role("tablist").aria_label("Products views"),
@@ -422,7 +450,12 @@ fn capability_detail_view(
       @html.button(
         type_="button",
         class="mc-chip-btn",
-        on_click=emit(ProductsOpenLinkedDocument(dref.document_path)),
+        on_click=emit(
+          ProductsOpenLinkedDocument(
+            Some(dref.bundle_label),
+            dref.document_path,
+          ),
+        ),
         "Open \{dref.title}",
       )
     })

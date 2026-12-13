@@ -4403,10 +4403,15 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(workBtn).toBeVisible();
   await expect(main.getByText("Unassigned colleague task")).toHaveCount(0);
 
-  // Focus NW-42 and switch perspective to Architect: question updates while focus stays.
+  // Focus NW-42 and switch perspective to Architect via keyboard arrow keys: question updates while focus stays.
   await workBtn.click();
   await expect(main.getByText("Focused work · NW-42")).toBeVisible();
-  await main.getByRole("tab", { name: "Architect", exact: true }).click();
+  const dirTab = main.getByRole("tab", { name: "Engineering director", exact: true });
+  await dirTab.click();
+  await dirTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(main.getByRole("tab", { name: "Architect", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-today-persona-architect");
   await expect(main.getByText("Are our implementations consistent with our architecture?")).toBeVisible();
   await expect(main.getByText("Focused work · NW-42")).toBeVisible();
 
@@ -4430,9 +4435,14 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(main.getByText("Policy Review PRD").first()).toBeVisible();
   await expect(main.getByRole("button", { name: "< Back · NW-42 in focus" })).toBeVisible();
 
-  // Verify Products Catalog shows Shared components separately and Contributing capabilities.
+  // Verify Products Catalog shows Shared components separately and Contributing capabilities,
+  // and switch Catalog <-> Capabilities via keyboard ArrowLeft/ArrowRight with roving focus.
   await stripItem(page, "Products").click();
-  await main.getByRole("tab", { name: "Catalog", exact: true }).first().click();
+  const capTab = main.getByRole("tab", { name: "Capabilities", exact: true }).first();
+  await capTab.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(main.getByRole("tab", { name: "Catalog", exact: true }).first()).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-prod-mode-catalog");
   await sidebar.getByRole("button", { name: /^Billing/ }).click();
   await expect(main.getByText("Shared components (1)")).toBeVisible();
   await expect(main.getByRole("button", { name: "Policy Engine (shared)" })).toBeVisible();

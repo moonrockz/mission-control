@@ -96,6 +96,7 @@ fn attributes_strip(
 fn charter_card(
   status : @app.CharterStatus,
   owner_bundle_label : String,
+  emit : @cmd.Emit[@state.Msg],
   on_write_charter~ : @cmd.Cmd? = None,
 ) -> @html.Html {
   match status {
@@ -170,6 +171,18 @@ fn charter_card(
       } else {
         summary.preamble
       }
+      let open_linked_btn : @html.Html = match summary.source {
+        LinkedDocument(bundle_label~, document_path~) =>
+          @html.button(
+            type_="button",
+            class="mc-chip-btn",
+            on_click=emit(
+              ProductsOpenLinkedDocument(Some(bundle_label), document_path),
+            ),
+            "Open in Knowledge",
+          )
+        InlineSection => @html.nothing
+      }
       @html.div(
         class="mc-surface-card",
         style=[
@@ -182,7 +195,15 @@ fn charter_card(
             ],
             [
               @html.span(class="mc-kicker", "Charter"),
-              @html.span(class="mc-pill-good", source_label),
+              @html.div(
+                style=[
+                  "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
+                ],
+                [
+                  @html.span(class="mc-pill-good", source_label),
+                  open_linked_btn,
+                ],
+              ),
             ],
           ),
           if !main_text.is_empty() {
@@ -214,6 +235,7 @@ fn charter_card(
 ///|
 fn requirements_card(
   requirements : ReadOnlyArray[@app.ProductRequirementDoc],
+  emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   let body : @html.Html = if requirements.is_empty() {
     @html.p(
@@ -225,7 +247,19 @@ fn requirements_card(
       .iter()
       .map(req => {
         @html.tr([
-          @html.td(style=["padding:0.4rem 0.5rem;font-weight:500"], req.title),
+          @html.td(style=["padding:0.4rem 0.5rem;font-weight:500"], [
+            @html.button(
+              type_="button",
+              class="mc-chip-btn",
+              on_click=emit(
+                ProductsOpenLinkedDocument(
+                  Some(req.bundle_label),
+                  req.document_path,
+                ),
+              ),
+              req.title,
+            ),
+          ]),
           @html.td(
             style=[
               "padding:0.4rem 0.5rem;font-family:var(--mc-mono);font-size:0.75rem",
@@ -910,10 +944,11 @@ fn product_detail_view(
         charter_card(
           prod.charter,
           prod.bundle_label,
+          emit,
           on_write_charter=write_charter_cmd,
         ),
         member_card,
-        requirements_card(prod.requirements),
+        requirements_card(prod.requirements, emit),
         components_card,
         shared_components_card(report, prod.shared_components, emit),
         contributing_capabilities_card(report, cap_lookup_keys, emit),
@@ -1172,9 +1207,10 @@ fn standalone_component_detail_view(
         charter_card(
           comp.charter,
           comp.bundle_label,
+          emit,
           on_write_charter=write_charter_cmd,
         ),
-        requirements_card(comp.requirements),
+        requirements_card(comp.requirements, emit),
         contributing_capabilities_card(report, comp_cap_keys, emit),
         connections_table_card(conn_rows),
         findings_card(scoped_findings),

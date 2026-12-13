@@ -140,11 +140,14 @@ fn header(
       ),
     )
   }
-  let persona_tabs = @state.HomePersona::all()
-    .iter()
-    .map(persona => {
-      let active = persona == facts.persona
+  let all_personas = @state.HomePersona::all()
+  let persona_tabs : Array[@html.Html] = []
+  for idx, persona in all_personas {
+    let active = persona == facts.persona
+    let count = all_personas.length()
+    persona_tabs.push(
       @html.button(
+        id="mc-today-persona-\{persona.key()}",
         type_="button",
         class=if active {
           "mc-today-persona-btn mc-today-persona-active"
@@ -154,12 +157,35 @@ fn header(
         attrs=@html.Attrs::build()
           .role("tab")
           .aria_selected(active.to_string())
-          .data_set("persona", persona.key()),
+          .tabindex(if active { 0 } else { -1 })
+          .data_set("persona", persona.key())
+          .on_keydown(event => {
+            if event.is_composing() ||
+              event.ctrl_key() ||
+              event.alt_key() ||
+              event.meta_key() {
+              return @cmd.none
+            }
+            let target_opt : @state.HomePersona? = match event.key() {
+              "ArrowRight" => Some(all_personas[(idx + 1) % count])
+              "ArrowLeft" => Some(all_personas[(idx + count - 1) % count])
+              "Home" => Some(all_personas[0])
+              "End" => Some(all_personas[count - 1])
+              _ => None
+            }
+            match target_opt {
+              Some(target) => {
+                event.prevent_default()
+                emit(TodayPersonaTabMoved(target))
+              }
+              None => @cmd.none
+            }
+          }),
         on_click=emit(ActionChosen(SetHomePersona(persona))),
         persona.label(),
-      )
-    })
-    .collect()
+      ),
+    )
+  }
   @html.header(class="mc-today-head", [
     @html.div(class="mc-today-head-row", [
       @html.h1(
@@ -266,6 +292,19 @@ fn focused_work_panel(
   }
   if item.revision is Some(rev) {
     meta_parts.push(@html.span(class="mc-today-muted", "Revision: \{rev}"))
+  }
+  if item.policy is Some(pol) {
+    meta_parts.push(
+      @html.span(
+        class="mc-pill-brand",
+        "Policy: \{pol.effective_minimum.title()}",
+      ),
+    )
+    if pol.proposed_minimum is Some(pm) {
+      meta_parts.push(
+        @html.span(class="mc-pill-warn", "Proposed: \{pm.title()}"),
+      )
+    }
   }
   let nav_controls : Array[@html.Html] = []
   if item.capability_path is Some(cap_path) {

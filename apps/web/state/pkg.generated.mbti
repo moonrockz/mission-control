@@ -1690,6 +1690,8 @@ pub(all) enum FocusTarget {
   BottomPanelTab(DiagnosticsTab)
   ProblemsTreeItemAt(ProblemsTreePlace)
   TodayWorkItem(String)
+  TodayPersonaTab(HomePersona)
+  ProductsModeTab(ProductsMode)
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
 pub fn FocusTarget::id(Self) -> String
@@ -2577,7 +2579,9 @@ pub(all) enum Msg {
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
   ReturnToFocusedTodayWork
-  ProductsOpenLinkedDocument(String)
+  ProductsOpenLinkedDocument(String?, String)
+  TodayPersonaTabMoved(HomePersona)
+  ProductsModeTabMoved(ProductsMode)
   ProductsSelectionChosen(ProductsSelection)
   ProductDetailTabChosen(ProductDetailTab)
   ProductsRefreshRequested
@@ -2986,7 +2990,7 @@ pub fn PendingRulesTarget::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum PendingTodayNav {
   OpenProductPath(workspace~ : @app.WorkspaceId, path~ : String, prefer_capability~ : Bool)
-  OpenKnowledgePath(workspace~ : @app.WorkspaceId, path~ : String)
+  OpenKnowledgePath(workspace~ : @app.WorkspaceId, bundle_label~ : String?, path~ : String)
 }
 pub fn PendingTodayNav::equal(Self, Self) -> Bool
 pub fn PendingTodayNav::not_equal(Self, Self) -> Bool
@@ -3394,8 +3398,10 @@ pub(all) enum ProductsMode {
 }
 pub fn ProductsMode::all() -> ReadOnlyArray[Self]
 pub fn ProductsMode::equal(Self, Self) -> Bool
+pub fn ProductsMode::key(Self) -> String
 pub fn ProductsMode::label(Self) -> String
 pub fn ProductsMode::not_equal(Self, Self) -> Bool
+pub fn ProductsMode::tab_id(Self) -> String
 pub fn ProductsMode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)

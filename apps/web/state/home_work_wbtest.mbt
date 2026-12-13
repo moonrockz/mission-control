@@ -384,3 +384,160 @@ test "single fallback rule, outages, persona switching with preserved focus, and
   view.send(KnowledgeListed(w1.id, kb))
   assert_eq(view.model.selected_live_kb_doc, Some("kb:docs/prd.md"))
 }
+
+///|
+test "WorkFailed does not trigger an immediate retry loop and preserves outage notice until refresh" {
+  let view = TestView(strip=Home)
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  let p1 = registered_project(1, "/code/p1")
+  let w1 = sample_workspace(1, "ws-1", "/code/p1", branch="main")
+  view.send(ProjectsListed([p1]))
+  view.send(
+    WorkspacesListed(
+      p1.id,
+      Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+    ),
+  )
+  let seq = view.model.work_epoch(p1.id)
+  assert_true(seq > 0)
+  let work_wire = @app.wire_name("list_workspace_work")
+  // Drain the initial list_workspace_work request from the queue.
+  let _ = view.take("list_workspace_work")
+  assert_false(view.waiting().contains(work_wire))
+
+  // Persistent RPC failure must NOT emit a replacement ReadWorkspaceWork in the same step.
+  view.send(WorkFailed(p1.id, seq, "work RPC timed out"))
+  assert_false(view.waiting().contains(work_wire))
+  assert_true(
+    view.model.work_load(p1.id) is Some(WorkFailed(_, "work RPC timed out")),
+  )
+  let today = view.model.today()
+  assert_true(
+    today.work_outages.iter().any(o => o.2.contains("work RPC timed out")),
+  )
+
+  // Explicit / scheduled HomeRefreshDue DOES retry the failed load.
+  view.send(HomeRefreshDue)
+  assert_true(view.waiting().contains(work_wire))
+}
+
+///|
+test "ProductsOpenLinkedDocument preserves bundle_label when two bundles share /docs/prd.md and keyboard tabs emit Focus" {
+  let view = TestView(strip=Home)
+  view.send(ConnectionChanged(Connected))
+  view.reply("app_info", info())
+  let p1 = registered_project(1, "/code/p1")
+  let w1 = sample_workspace(1, "ws-1", "/code/p1", branch="main")
+  view.send(ProjectsListed([p1]))
+  view.send(
+    WorkspacesListed(
+      p1.id,
+      Populated(@app.WorkspaceSet([w1], default_id=w1.id)),
+    ),
+  )
+  view.send(ActionChosen(OpenProject(p1)))
+  view.take_page() |> ignore
+
+  // Keyboard tab transitions update state and emit Focus for roving focus.
+  view.send(TodayPersonaTabMoved(Architect))
+  assert_eq(view.model.home_persona, Architect)
+  assert_true(view.take_page().contains(Focus(TodayPersonaTab(Architect))))
+
+  view.send(ProductsModeTabMoved(Capabilities))
+  assert_eq(view.model.products_mode, Capabilities)
+  assert_true(view.take_page().contains(Focus(ProductsModeTab(Capabilities))))
+
+  // Duplicate `/docs/prd.md` across two bundles (`kb/alpha` and `kb/beta`):
+  // opening `(Some("kb/beta"), "/docs/prd.md")` MUST select `kb/beta`'s doc,
+  // both deferred (before KB loads) and immediately (after KB is ready).
+  let alpha_id = @app.SourceId("urn:mc:src:alpha-12345678")
+  let beta_id = @app.SourceId("urn:mc:src:beta-12345678")
+  let alpha_bundle : @app.WireKnowledgeBundle = {
+    source: {
+      id: alpha_id,
+      name: @app.SourceName("alpha"),
+      kind: Okf(version="0.3"),
+      container: Workspace,
+      location: Subpath(@app.TreePath("kb/alpha")),
+      path: "/code/p1/kb/alpha",
+      access: ReadWrite,
+      status: Available,
+      found_by: [],
+    },
+    title: "Alpha Knowledge",
+    description: "",
+    document_count: 1,
+  }
+  let beta_bundle : @app.WireKnowledgeBundle = {
+    source: {
+      id: beta_id,
+      name: @app.SourceName("beta"),
+      kind: Okf(version="0.3"),
+      container: Workspace,
+      location: Subpath(@app.TreePath("kb/beta")),
+      path: "/code/p1/kb/beta",
+      access: ReadWrite,
+      status: Available,
+      found_by: [],
+    },
+    title: "Beta Knowledge",
+    description: "",
+    document_count: 1,
+  }
+  let kb : @app.WorkspaceKnowledge = {
+    workspace: w1.id,
+    bundles: [alpha_bundle, beta_bundle],
+    documents: [
+      {
+        id: "alpha:docs/prd.md",
+        bundle_id: alpha_id,
+        bundle_name: @app.SourceName("alpha"),
+        bundle_path: "/docs/prd.md",
+        title: "Alpha PRD",
+        summary: "Alpha",
+        kind: Document,
+        concept_type: Some("Requirements"),
+        status: None,
+        trust_tier: HumanReviewed,
+        tags: [],
+        stale_after: None,
+        body_lines: ["# Alpha PRD"],
+        source_lines: ["# Alpha PRD"],
+        headings: [],
+        outgoing_links: [],
+        incoming_links: [],
+      },
+      {
+        id: "beta:docs/prd.md",
+        bundle_id: beta_id,
+        bundle_name: @app.SourceName("beta"),
+        bundle_path: "/docs/prd.md",
+        title: "Beta PRD",
+        summary: "Beta",
+        kind: Document,
+        concept_type: Some("Requirements"),
+        status: None,
+        trust_tier: HumanReviewed,
+        tags: [],
+        stale_after: None,
+        body_lines: ["# Beta PRD"],
+        source_lines: ["# Beta PRD"],
+        headings: [],
+        outgoing_links: [],
+        incoming_links: [],
+      },
+    ],
+    problems: [],
+  }
+
+  // Deferred path (KB not yet loaded, zero delivery runs):
+  view.send(ProductsOpenLinkedDocument(Some("kb/beta"), "/docs/prd.md"))
+  assert_eq(view.model.strip, Knowledge)
+  view.send(KnowledgeListed(w1.id, kb))
+  assert_eq(view.model.selected_live_kb_doc, Some("beta:docs/prd.md"))
+
+  // Immediate path (KB already loaded):
+  view.send(ProductsOpenLinkedDocument(Some("kb/alpha"), "/docs/prd.md"))
+  assert_eq(view.model.selected_live_kb_doc, Some("alpha:docs/prd.md"))
+}

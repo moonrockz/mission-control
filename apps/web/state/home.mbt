@@ -540,10 +540,11 @@ fn Model::home_work_workspace_ref(
 
 ///|
 /// Issues per-project `list_workspace_work` calls (at most one per project with
-/// a loaded workspace; never re-sending while `WorkWaiting`). When a project has
-/// not yet loaded its workspace list on Home and is not known to have zero
-/// workspaces, also requests `ReadWorkspaces` once so Home discovers its default
-/// workspace automatically.
+/// a loaded workspace; never re-sending while `WorkWaiting`, and keeping
+/// `WorkFailed` intact until an explicit or scheduled `force=true` refresh).
+/// When a project has not yet loaded its workspace list on Home and is known
+/// to have registered workspaces, requests `ReadWorkspaces` once so Home
+/// discovers its default workspace automatically.
 fn Model::ask_home_work(
   self : Model,
   ids : Array[@app.ProjectId],
@@ -562,7 +563,11 @@ fn Model::ask_home_work(
         if current is Some(WorkWaiting(_, _)) {
           continue
         }
-        if !force && current is Some(WorkReady(_, _)) {
+        if !force &&
+          (
+            current is Some(WorkReady(_, _)) ||
+            current is Some(WorkFailed(_, _))
+          ) {
           continue
         }
         let seq = next.work_epoch(pid) + 1
