@@ -177,6 +177,12 @@ async fn dry_fixture() -> Unit {
     @env.get_env_var("MC_DRY_CHECKOUT") is None else {
     fail("checkout settings reached the provider")
   }
+  if @async.platform is Windows {
+    guard @env.get_env_var("MISSION_CONTROL_SOURCE_PROVIDER_FORMAT")
+      is Some("1") else {
+      fail("missing source provider format")
+    }
+  }
   let request = @json.parse(@stdio.stdin.read_all().text())
   guard request is { "provider": String(provider), "scope": String(scope), .. } else {
     fail("missing collection")

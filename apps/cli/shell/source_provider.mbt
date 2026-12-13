@@ -22,6 +22,18 @@ fn unavailable_provider(reason : String) -> &@analysis.Provider {
 }
 
 ///|
+/// With inheritance off, moonbitlang/async leaves an empty Windows
+/// environment block uninitialized. One fixed entry writes both terminators.
+fn native_provider_environment(
+  platform : @core.Platform,
+) -> Map[String, String] {
+  match platform {
+    Windows => { "MISSION_CONTROL_SOURCE_PROVIDER_FORMAT": "1" }
+    MacOs | Linux => {}
+  }
+}
+
+///|
 /// The native program is trusted code. The deadline and byte limits protect
 /// the request. They do not isolate the program from the user's machine.
 async fn native_reply(
@@ -50,6 +62,7 @@ async fn native_reply(
           stderr~,
           cwd=directory.to_string(),
           inherit_env=false,
+          extra_env=native_provider_environment(program.platform()),
           no_console_window=true,
           cancel_handler=@process.hard_cancel(),
         )

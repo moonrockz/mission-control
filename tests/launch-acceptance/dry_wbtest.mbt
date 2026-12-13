@@ -44,6 +44,7 @@ fn dry_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
         permission=0o700,
       )
       place.variables["MC_DRY_CHECKOUT"] = "hidden"
+      place.variables["MISSION_CONTROL_SOURCE_PROVIDER_FORMAT"] = "unexpected"
       let pin = @managed.Digest::of(
         if permission == "wrong" {
           b""
