@@ -45,8 +45,10 @@ and explains why the provider is unavailable.
 ### Collection contract
 
 Both adapters receive UTF-8 JSON. Native programs read standard input and
-write one JSON object to standard output. The size limits are 64 MiB for a
-provider, 512 KiB for a reply and 64 KiB for native diagnostics.
+write one JSON object to standard output. The host sets
+`MISSION_CONTROL_SOURCE_FORMAT=1` itself and passes no variables from the
+calling environment. The size limits are 64 MiB for a provider, 512 KiB for
+a reply and 64 KiB for native diagnostics.
 
 | Field | Request and reply |
 | --- | --- |
