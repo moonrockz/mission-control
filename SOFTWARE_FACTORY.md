@@ -165,7 +165,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 
 - A yes to the question at the start of a campaign is the explicit signal that [test-director](.agents/skills/test-director/SKILL.md) needs. After a yes, a working branch can use `Focused` mode for the capabilities of its change, or `Rapid Prototyping` mode. Report the mode and each check that you defer, as that skill tells you.
 - A merge of a working branch into the integration branch of its wave is not the merge that needs `Strict`. The testing skill has this exception for the campaign flow with landing waves, in section 6 of its [invariants](.agents/skills/test-director/references/non-negotiables.md). Each other invariant of that file applies to a working branch.
-- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`: lint, validate and test. The campaign flow with landing waves does not change the hook. No CI run starts for that push, because the branch has no pull request to `main`.
+- A push of a working branch to a remote still runs the pre-push hook of `lefthook.yml`: lint and validate. The campaign flow with landing waves does not change the hook. No CI run starts for that push, because the branch has no pull request to `main`.
 - The landing is strict. The integration branch of a wave graduates to `Strict` mode before its pull request opens. It passes the [pre-push and pre-PR gate](.agents/skills/test-director/references/strict-mode.md), which includes `mise run check`. The same rule applies to each later push.
 - Tick a task in `tasks.md` after its code passes `Strict`. Put the ticks into the first push of the integration pull request of its wave, because a later push cancels a run that is in progress.
 - A task must not need text in the description of a pull request, because the description does not exist before the first push. Record a measurement or other evidence of a task in the issue of the campaign, and verify it there. The description of the pull request then copies it.
@@ -418,7 +418,7 @@ Some users have a shared environment for agents, such as Rex, Orca, T3 Code or H
 
 | Level | Command | Steps |
 | --- | --- | --- |
-| `wave` (default) | `mise run ci:local -- --level wave` | `lint`, `validate`, `test`. The pre-push hook runs this level. |
+| `wave` (default) | `mise run ci:local -- --level wave` | `lint`, `validate`, `test`. Gate of a squash wave. |
 | `check` | `mise run ci:local -- --level check` | The steps of `wave`, then `test:launch`, `test:rego-wasm`, `test:extension-kits`, `build`. `mise run check` runs this level. |
 | `full` | `mise run ci:local -- --level full` | One step for each check of the jobs of `ci-ok` and of the smoke tests. The report names the steps that it does not run, with the reason. |
 

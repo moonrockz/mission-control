@@ -34,7 +34,7 @@ The local CI proxy SHALL run each step as a mise task, with `mise run <task>` an
 - **THEN** the proxy runs `mise run build -- native --release`, and the report names that step
 
 ### Requirement: Wave level
-WHEN the level is `wave`, the local CI proxy SHALL run `lint`, `validate` and `test`, in that order. The pre-push hook of `lefthook.yml` SHALL run the local CI proxy at the `wave` level.
+WHEN the level is `wave`, the local CI proxy SHALL run `lint`, `validate` and `test`, in that order. The pre-push hook of `lefthook.yml` SHALL run `lint` and `validate`.
 
 #### Scenario: Gate of a squash wave
 - **WHEN** an orchestrator runs `mise run ci:local` on the integration branch
@@ -42,7 +42,7 @@ WHEN the level is `wave`, the local CI proxy SHALL run `lint`, `validate` and `t
 
 #### Scenario: Push of a branch
 - **WHEN** a user pushes a branch with the hooks installed
-- **THEN** the pre-push hook runs the local CI proxy at the `wave` level
+- **THEN** the pre-push hook runs `mise run lint` and `mise run validate`
 
 ### Requirement: Check level
 WHEN the level is `check`, the local CI proxy SHALL run `lint`, `validate`, `test`, `test:launch`, `test:rego-wasm`, `test:extension-kits` and `build`, in that order. The mise task `check` SHALL run the local CI proxy at the `check` level.

@@ -17,7 +17,7 @@ import {
 ///
 /// Each check is a mise task. This script holds only the lists of steps, the levels:
 ///
-/// - `wave` (default): `lint`, `validate` and `test`. The pre-push hook and the gate of a squash wave.
+/// - `wave` (default): `lint`, `validate` and `test`. The gate of a squash wave.
 /// - `check`: the tasks of `mise run check`, the `Strict` gate.
 /// - `full`: the check steps of the coverage table of the jobs that `ci-ok` needs. Optional evidence, not a
 ///   gate. The report names each step that the level does not run, with the reason.
