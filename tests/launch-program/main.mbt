@@ -183,7 +183,16 @@ async fn dry_fixture() -> Unit {
   }
   match provider {
     "wait@1" => @async.sleep(15000)
-    "oversize@1" => @stdio.stdout.write("x".repeat(530000))
+    "oversize@1" | "diagnostics@1" => {
+      if provider == "oversize@1" {
+        @stdio.stdout.write("x".repeat(530000))
+      } else {
+        @stdio.stderr.write("x".repeat(65537))
+      }
+      // Hold both pipes open. The host must stop the child as soon as
+      // either limit is exceeded, before the deadline or a natural EOF.
+      @async.sleep(15000)
+    }
     "probe@1" => {
       let reply : Json = {
         "format": 1,

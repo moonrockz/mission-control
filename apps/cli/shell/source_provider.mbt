@@ -29,13 +29,18 @@ async fn native_reply(
   directory : @core.FolderPath,
   request : Bytes,
 ) -> &@analysis.Provider {
+  // Keep the read handles registered until the task group has joined all
+  // readers. On Windows, cancellation of a pending read still needs the
+  // handle to receive its completion notification.
+  let (reader, output) = @process.read_from_process()
+  defer reader.close()
+  defer output.close()
+  let (errors, stderr) = @process.read_from_process()
+  defer errors.close()
+  defer stderr.close()
   let answer = @async.with_timeout_opt(3000, () => {
     @async.with_task_group(group => {
       let (input, writer) = @process.write_to_process()
-      let (reader, output) = @process.read_from_process()
-      defer reader.close()
-      let (errors, stderr) = @process.read_from_process()
-      defer errors.close()
       let child = group.spawn(() => {
         @process.run(
           program.to_string(),
