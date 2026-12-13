@@ -112,6 +112,7 @@ pub(all) struct SettingProblem {
 pub(all) struct KbSettings {
   uses : ReadOnlyArray[RuleSourceRef]
   severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  scopes : ReadOnlyArray[ScopeSetting]
   weights : ReadOnlyArray[(@okf.RuleName, @okf.Points)]
   disabled : ReadOnlyArray[@okf.RuleName]
   /// Always empty in the bundle scope.
@@ -131,6 +132,7 @@ pub fn KbSettings::empty() -> KbSettings {
   {
     uses: [],
     severities: [],
+    scopes: [],
     weights: [],
     disabled: [],
     overridable: [],
@@ -145,6 +147,7 @@ pub fn KbSettings::empty() -> KbSettings {
 pub fn KbSettings::is_empty(self : KbSettings) -> Bool {
   self.uses.is_empty() &&
   self.severities.is_empty() &&
+  self.scopes.is_empty() &&
   self.weights.is_empty() &&
   self.disabled.is_empty() &&
   self.overridable.is_empty() &&
@@ -185,6 +188,7 @@ pub fn KbSettings::from_command_line(
   {
     uses: ReadOnlyArray::from_array(uses.to_owned()),
     severities: ReadOnlyArray::from_array(severities.to_owned()),
+    scopes: [],
     weights: ReadOnlyArray::from_array(weights.to_owned()),
     disabled: ReadOnlyArray::from_array(disabled.to_owned()),
     overridable: [],
@@ -240,9 +244,9 @@ fn allowed_kb_keys(scope : SettingsScope) -> Array[String] {
     ConfigScope =>
       [
         "use", "severity", "weight", "disable", "overridable", "trust_lower_facts",
-        "extensions",
+        "extensions", "scope", "exclude",
       ]
-    BundleScope => ["use", "severity", "weight", "disable"]
+    BundleScope => ["use", "severity", "weight", "disable", "scope"]
   }
 }
 
@@ -316,6 +320,7 @@ fn decode_raw_kb(
   }
   let uses = []
   let severities = []
+  let scopes = []
   let weights = []
   let disabled = []
   let overridable = []
@@ -343,6 +348,8 @@ fn decode_raw_kb(
           record_origin(key)
         }
       }
+      "scope" => decode_rule_scopes(key, value, origin, problem, scopes)
+      "exclude" => decode_scope(key, value, Shared, origin, problem, scopes)
       "severity" =>
         match value {
           Map(items) =>
@@ -476,6 +483,7 @@ fn decode_raw_kb(
     {
       uses: ReadOnlyArray::from_array(uses),
       severities: ReadOnlyArray::from_array(severities),
+      scopes: ReadOnlyArray::from_array(scopes),
       weights: ReadOnlyArray::from_array(weights),
       disabled: ReadOnlyArray::from_array(disabled),
       overridable: ReadOnlyArray::from_array(overridable),

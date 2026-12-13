@@ -527,6 +527,8 @@ pub fn ready_gate_required_kinds(WorkspaceWorkflow) -> Array[@workflows.Artifact
 
 pub let recent_merge_window_millis : Int64
 
+pub fn recover_rule_scopes(@packs.KbSettings, ArrayView[@packs.SettingProblem], ArrayView[(String, String)]) -> @packs.KbSettings
+
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
 pub fn registered_checkout(FolderPath, FolderPath) -> Inquiry[Checkout]

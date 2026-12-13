@@ -31,7 +31,7 @@ pub fn kb_settings_without_machine_files(@moon-lander-config.Config) -> (@packs.
 
 pub async fn load_agents_config(&ConfigFiles, SearchPlace) -> @core.AgentsConfigResult noraise
 
-pub async fn load_config(&ConfigFiles, @moon-lander-config.ConfigBuilder) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
+pub async fn load_config(&ConfigFiles, @moon-lander-config.ConfigBuilder, on_file? : (String, String) -> Unit) -> @moon-lander-config.Config raise @moon-lander-config.ConfigError
 
 pub fn machine_files(@moon-lander-config.Config) -> Array[String]
 

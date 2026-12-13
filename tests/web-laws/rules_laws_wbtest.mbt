@@ -301,6 +301,7 @@ fn law_build_plan(
       } else {
         TrustedBy(defined_in)
       },
+      scope_history: [],
       selector_text: None,
       check_text: "Check in code",
       definition_kind: if p_key.contains(".yaml") {

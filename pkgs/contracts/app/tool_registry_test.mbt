@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 78)
+  assert_eq(@app.tool_registry.length(), 79)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -13,7 +13,7 @@ test "tool_registry has exact 1:1 order and name parity with server_commands" {
 }
 
 ///|
-test "tool_registry matches all 78 rows of the approved REG-1 classification table" {
+test "tool_registry matches all 79 rows of the approved REG-1 classification table" {
   let expected : Array[
     (String, @app.ToolEffect, @app.ToolScope, @app.ToolExposure, String),
   ] = [
@@ -236,6 +236,13 @@ test "tool_registry matches all 78 rows of the approved REG-1 classification tab
       WorkspaceScoped,
       HostedAndExternal,
       "comments",
+    ),
+    (
+      "read_workspace_source",
+      ReadOnly,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "documents",
     ),
     (
       "read_document_text",

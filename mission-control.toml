@@ -1,0 +1,8 @@
+# Only check for unbundled Markdown in our knowledge roots.
+[kb.scope.stray-markdown]
+targets = ["tree:rules/fixtures/user-docs", "tree:tests/okf-fixtures", "tree:kb"]
+exclude = [
+  "path:kb/generated/**",
+  "path:tests/okf-fixtures/README.md",
+  "path:tests/okf-fixtures/morphir/kb/bundles/morphir/README.md",
+]

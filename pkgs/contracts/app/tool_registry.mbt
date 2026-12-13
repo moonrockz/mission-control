@@ -1613,6 +1613,24 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  {
+    id: read_workspace_source.name(),
+    description: "Read a bounded UTF-8 workspace source file.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: InternalRpcOnly,
+    namespace_name: "documents",
+    tags: ["documents", "read"],
+    adapter: Identity,
+    input_schema: param_object("Read workspace source.", [
+      workspace_field(),
+      ParamField::required(
+        "path",
+        param_string("Workspace-relative file path."),
+      ),
+    ]),
+    output_schema: None,
+  },
   // 26. read_document_text
   {
     id: read_document_text.name(),

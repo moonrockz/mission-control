@@ -501,6 +501,7 @@ let operations : ReadOnlyArray[Operation] = [
     app.inspect_effective_workflow(req)
   }),
   on(@app.list_workspace_comments, App::list_workspace_comments),
+  on(@app.read_workspace_source, App::read_workspace_source),
   on(@app.read_document_text, App::read_document_text),
   on(@app.read_review_files, App::read_review_files),
   on_analysis(

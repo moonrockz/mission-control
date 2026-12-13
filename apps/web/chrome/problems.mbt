@@ -103,6 +103,7 @@ fn problem_destination_title(destination : ProblemDestination) -> String? {
     ProductItem(..) => Some("Open in Products")
     ConfigEditorTarget(..) => Some("Open in the configuration editor")
     RulesView(..) => Some("Open the Rules view")
+    WorkspaceFile(_) => Some("Open read-only source")
     WorkflowView => Some("Open the workflow view")
     NoDestination => None
   }

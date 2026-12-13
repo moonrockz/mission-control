@@ -148,6 +148,7 @@ fn check_not_ears(
   }
   // Native Requirement concepts: project the requirement from the view.
   for pair in ctx.knowledge.concepts() {
+    guard ctx.selected(pair.0, pair.1) else { continue }
     let (bundle, doc) = pair
     guard type_of(doc) is Some(RequirementConcept) else { continue }
     guard capability_of(doc) is Some(_) else { continue }

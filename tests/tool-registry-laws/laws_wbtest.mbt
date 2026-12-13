@@ -540,7 +540,7 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
           min_scorecard: d.roll(101),
           require_security_gate: d.bool(),
         } : @app.SaveWorkspaceWorkflow).to_json()
-    "read_document_text" =>
+    "read_document_text" | "read_workspace_source" =>
       (
         {
           workspace: make_workspace_ref(d),
@@ -844,7 +844,7 @@ fn decode_contract_request(
         let _ : @app.SaveWorkspaceWorkflow = @json.from_json(wire_json)
         ()
       }
-      "read_document_text" => {
+      "read_document_text" | "read_workspace_source" => {
         let _ : @app.ReadDocumentText = @json.from_json(wire_json)
         ()
       }
