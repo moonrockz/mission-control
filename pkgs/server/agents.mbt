@@ -1296,6 +1296,10 @@ fn session_rejection_message(rej : @agents_core.SessionRejection) -> String {
       "Proposal '\{proposal_id.as_string()}' already exists in turn '\{turn_id.as_string()}'."
     ProposalTargetMismatch(proposal_id~, ..) =>
       "Proposal '\{proposal_id.as_string()}' target path mismatch."
+    StartRequestDigestMismatch =>
+      "client_request_id was already used for a different Assist form request."
+    SingleTurnActionDisallowsFollowUp(action_id~) =>
+      "Action '\{action_id.as_string()}' permits only one turn and cannot accept follow-up turns."
     ProvenanceSessionMismatch(expected~, actual~) =>
       "Provenance session '\{actual.as_string()}' does not match session '\{expected.as_string()}'."
     ProvenanceProviderMismatch(expected~, actual~) =>
@@ -1522,13 +1526,23 @@ fn find_turn_submitted_sequence(
 }
 
 ///|
+priv enum StartReplayLookup {
+  NoExistingSession
+  CompletedStart(@app.StartAgentSessionReply)
+  PartialStartNeedsTurn(session_id~ : String)
+}
+
+///|
 /// Finds a previously started session matching `client_request_id` for
-/// idempotent `start_agent_session` retry handling.
+/// idempotent `start_agent_session` retry handling, enforcing canonical
+/// `start_request_digest` binding for `assist-form` (`TURN-1`, task 3.1).
 async fn AgentService::find_session_by_start_request_id(
   self : AgentService,
   store : @jsonl_core.JsonlStore[PrivateOsFileSystem],
   client_request_id : @agents_core.ClientRequestId,
-) -> @app.StartAgentSessionReply? raise Refusal {
+  incoming_action_id : String,
+  incoming_digest : String?,
+) -> StartReplayLookup raise Refusal {
   ignore(self)
   let all = store.event_store().read_all() catch {
       err =>
@@ -1541,11 +1555,26 @@ async fn AgentService::find_session_by_start_request_id(
       _ => continue
     }
     match ev {
-      SessionStarted(session_id~, client_request_id=Some(cid), ..) if cid ==
-        client_request_id => matched_session = Some(session_id.as_string())
+      SessionStarted(
+        session_id~,
+        action_id~,
+        client_request_id=Some(cid),
+        start_request_digest~,
+        ..
+      ) if cid == client_request_id =>
+        match
+          @core.evaluate_start_request_replay(
+            existing_action_id=action_id.as_string(),
+            existing_digest=start_request_digest,
+            incoming_action_id~,
+            incoming_digest~,
+          ) {
+          ReuseExisting => matched_session = Some(session_id.as_string())
+          RejectMismatch(msg) => raise Refusal(msg)
+        }
       TurnSubmitted(turn_id~, ..) if matched_session is Some(sid) &&
         item.stream_id().as_string() == "agent-session/\{sid}" =>
-        return Some({
+        return CompletedStart({
           session_id: sid,
           turn_id: turn_id.as_string(),
           start_sequence: item.stream_version().to_int64(),
@@ -1553,7 +1582,10 @@ async fn AgentService::find_session_by_start_request_id(
       _ => ()
     }
   }
-  None
+  match matched_session {
+    Some(sid) => PartialStartNeedsTurn(session_id=sid)
+    None => NoExistingSession
+  }
 }
 
 ///|
@@ -1749,6 +1781,12 @@ fn AgentService::spawn_provider_turn(
   turn_request : @agents_core.TurnRequest,
   orientation : AgentOrientation,
   authoring_snapshot~ : AuthoringTurnSnapshot? = None,
+  form_assist_snapshot~ : FormAssistTurnSnapshot? = None,
+  form_assist_verifier~ : (async (
+    FormAssistTurnSnapshot,
+    @agents_core.TurnOutcome,
+  ) -> (String, @app.ProductFormAssistOutcome) noraise)? = None,
+  machine~ : &Machine? = None,
   workspace_ref~ : @app.WorkspaceRef? = None,
   mcp_mode~ : @app.AgentMcpMode = @app.AgentMcpMode::default(),
 ) -> Unit raise Refusal {
@@ -1844,8 +1882,20 @@ fn AgentService::spawn_provider_turn(
         }
       })
       let outcome = self.run_hosted_turn_with_tools(
-        session_id, turn_id, provider, turn_request, orientation, workspace_ref,
-        mcp_mode, active, env_map, platform, sink, wait_cancel,
+        session_id,
+        turn_id,
+        provider,
+        turn_request,
+        orientation,
+        workspace_ref,
+        mcp_mode,
+        active,
+        env_map,
+        platform,
+        sink,
+        wait_cancel,
+        assist_scratch=form_assist_snapshot.map(s => s.scratch),
+        machine~,
       )
       outcome_ref.val = outcome
       ignore(item_queue.try_put(None)) catch {
@@ -1855,6 +1905,15 @@ fn AgentService::spawn_provider_turn(
       _ => ()
     }
     let outcome = outcome_ref.val
+    // Task 3.5 CHECK-1: run AssistForm candidate overlay + ProductProfile
+    // preview OUTSIDE the session lock so expensive workspace reads never block
+    // concurrent cancellation or session reads.
+    let verified_form_result : (String, @app.ProductFormAssistOutcome)? = match
+      (form_assist_snapshot, form_assist_verifier, outcome.status()) {
+      (Some(snap), Some(verify_fn), Completed) if !active.cancel_requested.val =>
+        Some(verify_fn(snap, outcome))
+      _ => None
+    }
     // Commit terminal turn outcome after all queued live items have been persisted.
     let lock = self.session_lock(session_id)
     lock.acquire()
@@ -1873,25 +1932,55 @@ fn AgentService::spawn_provider_turn(
         commit_incremental(BindWorktree(turn_id~, binding~))
       }
       match outcome.status() {
-        Completed => {
-          if authoring_snapshot is Some(snap) {
-            run_post_turn_authoring_verification(
-              snap,
-              turn_id,
-              turn_request.mutation_policy(),
-              outcome,
-              commit_incremental,
+        Completed =>
+          if form_assist_snapshot is Some(_) {
+            if active.cancel_requested.val {
+              if live_loaded.val.state.status() == Running {
+                commit_incremental(RequestCancel(turn_id~))
+              }
+              commit_incremental(
+                CompleteCancel(turn_id~, usage=outcome.usage()),
+              )
+            } else {
+              match verified_form_result {
+                Some((summary_text, form_outcome)) =>
+                  commit_incremental(
+                    CompleteTurn(
+                      turn_id~,
+                      answer=summary_text,
+                      structured_output=Some(form_outcome.to_json()),
+                      usage=outcome.usage(),
+                    ),
+                  )
+                None =>
+                  commit_incremental(
+                    FailTurn(
+                      turn_id~,
+                      reason="Assist form verification did not produce an outcome.",
+                      usage=outcome.usage(),
+                    ),
+                  )
+              }
+            }
+          } else {
+            if authoring_snapshot is Some(snap) {
+              run_post_turn_authoring_verification(
+                snap,
+                turn_id,
+                turn_request.mutation_policy(),
+                outcome,
+                commit_incremental,
+              )
+            }
+            commit_incremental(
+              CompleteTurn(
+                turn_id~,
+                answer=outcome.answer(),
+                structured_output=outcome.structured_output(),
+                usage=outcome.usage(),
+              ),
             )
           }
-          commit_incremental(
-            CompleteTurn(
-              turn_id~,
-              answer=outcome.answer(),
-              structured_output=outcome.structured_output(),
-              usage=outcome.usage(),
-            ),
-          )
-        }
         Cancelled => {
           if live_loaded.val.state.status() == Running {
             commit_incremental(RequestCancel(turn_id~))
@@ -1943,12 +2032,117 @@ async fn App::start_agent_session(
       )
     None => None
   }
+  let action_id_str = request.action.unwrap_or(
+    @core.AuthoringAction::General.as_id(),
+  )
+  let action = match @core.AuthoringAction::parse(action_id_str) {
+    Some(a) => a
+    None => raise Refusal("Unknown agent authoring action '\{action_id_str}'.")
+  }
+  let action_id = @agents_core.ActionId(action.as_id()) catch {
+    err => raise Refusal("Invalid action id: \{@debug.to_string(err)}")
+  }
+  let target_dto : @app.AgentActionTargetDto = request.target.unwrap_or(
+    WorkspaceTarget(workspace_id~),
+  )
+  let target_ws = target_workspace_id_of_dto(target_dto)
+  if !target_ws.is_empty() &&
+    target_ws != workspace_id &&
+    target_ws != request.workspace_id {
+    raise Refusal(
+      "Target workspace '\{target_ws}' does not match session workspace '\{workspace_id}'.",
+    )
+  }
+  if !action.supports_target(target_dto) {
+    raise Refusal(
+      "Action '\{action.as_id()}' does not support target kind \{@debug.to_string(@core.agent_action_target_kind(target_dto))}.",
+    )
+  }
+  let requested_policy_dto = request.mutation_policy.unwrap_or(ReadOnly)
+  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
+  let mut start_request_digest : String? = None
+  let mut verified_assist_scratch : VerifiedAssistScratch? = None
+  let mut assist_form_target : @app.ProductFormTarget? = None
+  let mut assist_ws_ref : @app.WorkspaceRef? = None
+  if action == AssistForm {
+    guard target_dto is ProductForm(form) else {
+      raise Refusal("Action 'assist-form' requires a ProductForm target.")
+    }
+    if requested_policy_dto != ReadOnly {
+      raise Refusal(
+        "Action 'assist-form' requires ReadOnly mutation policy; write policies are refused.",
+      )
+    }
+    guard workspace_ref is Some(ws_ref) else {
+      raise Refusal(
+        "Action 'assist-form' requires a registered Mission Control workspace.",
+      )
+    }
+    if ws_ref != form.workspace {
+      raise Refusal(
+        "ProductForm workspace binding does not match the registered session workspace.",
+      )
+    }
+    // Task 3.2 P1 gate: verify storage, scratch, and temp paths BEFORE
+    // `ensure_store`, `publish_run_nonce`, provider probes, or dispatch!
+    let pre_cfg = load_agents_config_from_disk(Some(ws_folder), self.host_env)
+    check_trusted_agents_config_errors(pre_cfg)
+    let resolved_store_raw = match self.agents.store_dir.val {
+      Some(explicit) => explicit
+      None => @core.resolve_agent_sessions_dir(pre_cfg, self.folder).to_string()
+    }
+    let protected_roots = collect_protected_roots_for_workspace(
+      self.machine,
+      ws_ref.workspace,
+      ws_folder,
+      self.host_env,
+    )
+    let server_folder_fp = @core.FolderPath(
+      self.folder.path(),
+      self.folder.platform(),
+    ) catch {
+      _ => raise Refusal("Invalid server instance folder path.")
+    }
+    let verified = match
+      verify_assist_storage_and_scratch_on_machine(
+        self.machine,
+        resolved_store_raw,
+        server_folder_fp,
+        agent_env_map(self.host_env),
+        protected_roots,
+      ) {
+      Ok(v) => v
+      Err(msg) => raise Refusal(msg)
+    }
+    verified_assist_scratch = Some(verified)
+    assist_form_target = Some(form)
+    assist_ws_ref = Some(ws_ref)
+    start_request_digest = Some(
+      @core.canonical_form_assist_request_digest(
+        workspace_id~,
+        prompt=request.prompt,
+        provider_id=request.provider_id,
+        model=request.model,
+        effort=request.effort,
+        mutation_policy=Some(requested_policy_dto),
+        form~,
+      ),
+    )
+  }
   let store = self.agents.ensure_store()
   // A committed request remains replayable after provider configuration changes.
   // Repeat the lookup under the commit lock below for simultaneous starts.
-  if client_request_id is Some(cid) &&
-    self.agents.find_session_by_start_request_id(store, cid) is Some(existing) {
-    return existing
+  if client_request_id is Some(cid) {
+    match
+      self.agents.find_session_by_start_request_id(
+        store,
+        cid,
+        action.as_id(),
+        start_request_digest,
+      ) {
+      CompletedStart(existing) => return existing
+      PartialStartNeedsTurn(..) | NoExistingSession => ()
+    }
   }
   let config = load_agents_config_from_disk(Some(ws_folder), self.host_env)
   check_trusted_agents_config_errors(config)
@@ -1964,7 +2158,11 @@ async fn App::start_agent_session(
       summary=msg,
     )
   }
-  let probed = probe_builtin_providers_internal(config, self.host_env)
+  let probe_host_env = match verified_assist_scratch {
+    Some(sc) => { ..self.host_env, env_vars: sc.safe_env(), }
+    None => self.host_env
+  }
+  let probed = probe_builtin_providers_internal(config, probe_host_env)
   let chosen = pick_provider_for_session(
     probed,
     request.provider_id,
@@ -1981,7 +2179,6 @@ async fn App::start_agent_session(
     Unusable(reason~) =>
       raise Refusal("Agent provider '\{chosen.id}' is unusable: \{reason}")
   }
-  let requested_policy_dto = request.mutation_policy.unwrap_or(ReadOnly)
   if !chosen.effective_allowed_mutations.contains(requested_policy_dto) {
     raise Refusal(
       "Mutation policy \{@debug.to_string(requested_policy_dto)} is not allowed for provider '\{chosen.id}' under trusted configuration.",
@@ -2021,41 +2218,31 @@ async fn App::start_agent_session(
   let working_dir = @agents_core.WorkingDir(ws_folder.to_string()) catch {
     err => raise Refusal("Invalid working directory: \{@debug.to_string(err)}")
   }
-  let action_id_str = request.action.unwrap_or(
-    @core.AuthoringAction::General.as_id(),
-  )
-  let action = match @core.AuthoringAction::parse(action_id_str) {
-    Some(a) => a
-    None => raise Refusal("Unknown agent authoring action '\{action_id_str}'.")
-  }
-  let action_id = @agents_core.ActionId(action.as_id()) catch {
-    err => raise Refusal("Invalid action id: \{@debug.to_string(err)}")
-  }
-  let target_dto : @app.AgentActionTargetDto = request.target.unwrap_or(
-    WorkspaceTarget(workspace_id~),
-  )
-  let target_ws = target_workspace_id_of_dto(target_dto)
-  if !target_ws.is_empty() &&
-    target_ws != workspace_id &&
-    target_ws != request.workspace_id {
-    raise Refusal(
-      "Target workspace '\{target_ws}' does not match session workspace '\{workspace_id}'.",
-    )
-  }
   let subject_target = subject_ref_from_target_dto(target_dto, workspace_id)
-  let (context, authoring_snap) = self.prepare_authoring_turn(
-    action,
-    subject_target,
-    target_dto,
-    prompt,
-    workspace_id,
-    ws_folder,
-    mutation_policy,
-    None,
-    advisory_paths,
-    allow_finding_refresh=false,
-  )
-  let workspace_ref = self.resolve_agent_workspace_ref(workspace_id)
+  let (context, authoring_snap_opt, form_assist_snap_opt) = match
+    (assist_form_target, assist_ws_ref, verified_assist_scratch) {
+    (Some(form), Some(ws_ref), Some(scratch)) => {
+      let (live_ctx, fa_snap) = self.prepare_assist_form_turn(
+        form, ws_ref, ws_folder, workspace_id, prompt, scratch,
+      )
+      (live_ctx, None, Some(fa_snap))
+    }
+    _ => {
+      let (ctx, a_snap) = self.prepare_authoring_turn(
+        action,
+        subject_target,
+        target_dto,
+        prompt,
+        workspace_id,
+        ws_folder,
+        mutation_policy,
+        None,
+        advisory_paths,
+        allow_finding_refresh=false,
+      )
+      (ctx, Some(a_snap), None)
+    }
+  }
   let orientation = self.agent_orientation(
     workspace_ref,
     ws_folder,
@@ -2074,33 +2261,58 @@ async fn App::start_agent_session(
     _ => None
   }
   defer (if store_start_lock is Some(f) { f.close() })
+  let mut resume_partial_sid : String? = None
   if client_request_id is Some(cid) {
-    match self.agents.find_session_by_start_request_id(store, cid) {
-      Some(existing) => return existing
-      None => ()
+    match
+      self.agents.find_session_by_start_request_id(
+        store,
+        cid,
+        action.as_id(),
+        start_request_digest,
+      ) {
+      CompletedStart(existing) => return existing
+      PartialStartNeedsTurn(session_id=partial_sid) =>
+        resume_partial_sid = Some(partial_sid)
+      NoExistingSession => ()
     }
   }
-  let session_id = self.agents.new_session_id()
-  let sid_str = session_id.as_string()
+  let (session_id, sid_str) = match resume_partial_sid {
+    Some(existing_sid) => {
+      let typed = @agents_core.SessionId(existing_sid) catch {
+        _ => self.agents.new_session_id()
+      }
+      (typed, existing_sid)
+    }
+    None => {
+      let fresh = self.agents.new_session_id()
+      (fresh, fresh.as_string())
+    }
+  }
   let lock = self.agents.session_lock(sid_str)
   lock.acquire()
   defer lock.release()
   let initial = self.agents.load_session(store, sid_str)
-  let (after_start, _) = self.agents.commit_command(
-    store,
-    sid_str,
-    initial,
-    StartSession(
-      session_id~,
-      provider_id~,
-      capabilities~,
-      policy_ceiling=effective_ceiling,
-      mutation_policy~,
-      action_id~,
-      target=subject_target,
-      client_request_id~,
-    ),
-  )
+  let after_start = if initial.state.status() == Uninitialized {
+    let (s, _) = self.agents.commit_command(
+      store,
+      sid_str,
+      initial,
+      StartSession(
+        session_id~,
+        provider_id~,
+        capabilities~,
+        policy_ceiling=effective_ceiling,
+        mutation_policy~,
+        action_id~,
+        target=subject_target,
+        client_request_id~,
+        start_request_digest~,
+      ),
+    )
+    s
+  } else {
+    initial
+  }
   let initial_provenance : @agents_core.SessionProvenance = {
     let proof_ref = @agents_core.ContextProofRef("host:fresh:\{sid_str}") catch {
       _ => abort("valid host fresh-context proof")
@@ -2116,12 +2328,17 @@ async fn App::start_agent_session(
       context_preparation=FreshContext(proof_ref~),
     )
   }
-  let (after_prov, _) = self.agents.commit_command(
-    store,
-    sid_str,
-    after_start,
-    RecordProvenance(provenance=initial_provenance),
-  )
+  // A retry can resume a start that committed provenance before SubmitTurn.
+  let after_prov = if after_start.state.provenance() is Some(_) {
+    after_start
+  } else {
+    self.agents.commit_command(
+      store,
+      sid_str,
+      after_start,
+      RecordProvenance(provenance=initial_provenance),
+    ).0
+  }
   let (after_turn, turn_events) = self.agents.commit_command(
     store,
     sid_str,
@@ -2145,8 +2362,19 @@ async fn App::start_agent_session(
     working_dir~,
     model~,
     effort~,
+    stdin_prompt=form_assist_snap_opt is Some(_),
   )
   let effective_mcp_mode = config.trusted.effective_mcp_mode(chosen.id)
+  let verifier_opt : (async (FormAssistTurnSnapshot, @agents_core.TurnOutcome) -> (
+    String,
+    @app.ProductFormAssistOutcome,
+  ) noraise)? = if form_assist_snap_opt is Some(_) {
+    Some(async fn(snap, out) noraise {
+      self.verify_assist_form_turn_outcome(snap, out)
+    })
+  } else {
+    None
+  }
   self.agents.spawn_provider_turn(
     store,
     sid_str,
@@ -2155,7 +2383,10 @@ async fn App::start_agent_session(
     chosen,
     turn_req,
     orientation,
-    authoring_snapshot=Some(authoring_snap),
+    authoring_snapshot=authoring_snap_opt,
+    form_assist_snapshot=form_assist_snap_opt,
+    form_assist_verifier=verifier_opt,
+    machine=Some(self.machine),
     workspace_ref~,
     mcp_mode=effective_mcp_mode,
   )
@@ -2192,6 +2423,11 @@ async fn App::send_agent_turn(
   let mut loaded = self.agents.load_session(store, sid)
   if loaded.version is None {
     raise Refusal("Agent session '\{sid}' was not found.")
+  }
+  if loaded.state.action_id().as_string() == "assist-form" {
+    raise Refusal(
+      "Action 'assist-form' permits only one turn; start a new Assist form request from the form instead.",
+    )
   }
   let ownership = self.agents.reconcile_ownership(store, sid, loaded)
   match ownership {

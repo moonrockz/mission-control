@@ -28,6 +28,7 @@ pub(all) enum AuthoringAction {
   AuthorDataDictionary
   AuthorRegoRule
   ResolveFindings
+  AssistForm
 }
 
 ///|
@@ -45,6 +46,7 @@ pub fn AuthoringAction::parse(raw : String) -> AuthoringAction? {
     "author-data-dictionary" => Some(AuthorDataDictionary)
     "author-rego-rule" => Some(AuthorRegoRule)
     "resolve-findings" => Some(ResolveFindings)
+    "assist-form" => Some(AssistForm)
     _ => None
   }
 }
@@ -58,6 +60,7 @@ pub fn AuthoringAction::as_id(self : AuthoringAction) -> String {
     AuthorDataDictionary => "author-data-dictionary"
     AuthorRegoRule => "author-rego-rule"
     ResolveFindings => "resolve-findings"
+    AssistForm => "assist-form"
   }
 }
 
@@ -115,6 +118,14 @@ pub fn AuthoringAction::descriptor(
         supported_targets: [FindingRefKind],
         default_mutation_policy: ReadOnly,
       }
+    AssistForm =>
+      {
+        id: "assist-form",
+        display_name: "Assist form",
+        description: "Suggest grounded, ProductProfile-verified field values for an open Products Studio create or edit form without modifying files.",
+        supported_targets: [ProductFormKind],
+        default_mutation_policy: ReadOnly,
+      }
   }
 }
 
@@ -128,7 +139,7 @@ pub fn AuthoringAction::supports_target(
 }
 
 ///|
-/// Returns the five built-in Mission Control authoring action descriptors in
+/// Returns the six built-in Mission Control authoring action descriptors in
 /// canonical order (`list_agent_actions`).
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto] {
   [
@@ -137,6 +148,7 @@ pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto] {
     AuthorDataDictionary.descriptor(),
     AuthorRegoRule.descriptor(),
     ResolveFindings.descriptor(),
+    AssistForm.descriptor(),
   ]
 }
 
@@ -153,6 +165,7 @@ pub fn agent_action_target_kind(
     FindingRef(..) => FindingRefKind
     DictionaryTarget(..) => DictionaryTargetKind
     RulePackTarget(..) => RulePackTargetKind
+    ProductForm(_) => ProductFormKind
   }
 }
 
@@ -493,6 +506,7 @@ pub fn check_proposal_in_action_scope(
       }
     }
     General => raise ActionDisallowsProposalApply(General)
+    AssistForm => raise ActionDisallowsProposalApply(AssistForm)
   }
 }
 

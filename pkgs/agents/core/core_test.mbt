@@ -279,6 +279,7 @@ test "decider rejects unsupported mutation policy and policy ceiling violations"
       action_id=@core.ActionId::general(),
       target~,
       client_request_id=None,
+      start_request_digest=None,
     ),
     decider.initial(),
   )
@@ -292,6 +293,7 @@ test "decider rejects unsupported mutation policy and policy ceiling violations"
       action_id=@core.ActionId::general(),
       target~,
       client_request_id=None,
+      start_request_digest=None,
     ),
     decider.initial(),
   )
@@ -350,6 +352,7 @@ test "cumulative provider usage snapshots normalize into exact deltas and detect
       action_id=@core.ActionId::general(),
       target=@core.Workspace(workspace_id="ws"),
       client_request_id=None,
+      start_request_digest=None,
     ),
   )
   apply_cmd(
@@ -491,6 +494,7 @@ test "decider enforces crash recovery from Running and Cancelling, cancel race, 
       action_id=@core.ActionId::general(),
       target=@core.Workspace(workspace_id="ws"),
       client_request_id=Some(start_req),
+      start_request_digest=None,
     ),
   )
   // Turn 1: submit -> RequestCancel -> RecoverOrphanedTurn from Cancelling
@@ -614,6 +618,7 @@ test "decider enforces crash recovery from Running and Cancelling, cancel race, 
       action_id=@core.ActionId::general(),
       target=@core.Workspace(workspace_id="ws"),
       client_request_id=Some(start_req),
+      start_request_digest=None,
     ),
   )
   let submit_after_close = step(
@@ -694,6 +699,7 @@ test "session_event_codec round-trips events and strictly rejects malformed payl
         occurrence_index=@core.NonNegCount(0),
       ),
       client_request_id=Some(@core.ClientRequestId("req-start")),
+      start_request_digest=None,
     ),
     @core.TurnSubmitted(
       turn_id=t1,

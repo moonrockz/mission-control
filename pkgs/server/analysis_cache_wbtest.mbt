@@ -926,6 +926,7 @@ async test "AnalysisCache shares composed sources and product bundles across RPC
           ),
           version: Set("1.1.0"),
         }),
+        precondition: None,
       })
       assert_true(preview is Available(..))
       ignore(app.list_workspace_sources(ws_ref))

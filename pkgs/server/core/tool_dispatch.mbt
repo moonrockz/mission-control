@@ -112,10 +112,24 @@ pub fn list_tools_for_caller(
 }
 
 ///|
-/// Describes a single exposed tool for `POST /api/tools/describe`.
+/// Describes a single exposed tool for `POST /api/tools/describe` without
+/// workspace dictionary enrichment (unbound describe; zero dictionary scan).
 pub fn describe_tool_for_caller(
   caller : ToolCallerSurface,
   request : @app.ToolDescribeRequest,
+) -> Result[@app.ToolDescription, @app.ToolError] {
+  describe_tool_for_caller_with_dictionary(caller, request, dictionary=None)
+}
+
+///|
+/// Describes a single exposed tool for `POST /api/tools/describe`, optionally
+/// enriching a fresh copy of its parameter schema descriptions with `RDF-1`
+/// from the bound workspace's `dictionary`. Leaves shared `tool_registry`,
+/// validation rules, allowed values, effect, scope, and exposure unchanged.
+pub fn describe_tool_for_caller_with_dictionary(
+  caller : ToolCallerSurface,
+  request : @app.ToolDescribeRequest,
+  dictionary~ : @app.WorkspaceDictionary?,
 ) -> Result[@app.ToolDescription, @app.ToolError] {
   guard @app.find_tool_spec(request.tool) is Some(spec) else {
     return Err(
@@ -135,19 +149,33 @@ pub fn describe_tool_for_caller(
       ),
     )
   }
+  if caller is HostedCaller(bound_workspace=bound_ws, ..) {
+    if request.workspace is Some(req_ws) && req_ws != bound_ws {
+      return Err(
+        @app.ToolError(
+          WorkspaceMismatch,
+          "Hosted tool describe cannot consult a different workspace.",
+          field=Some("workspace"),
+        ),
+      )
+    }
+  }
+  let effective_spec = enrich_tool_spec_with_rdf(spec, dictionary)
   let omit_bound_workspace = caller is HostedCaller(..)
   let (json_schema, typescript_decl) = match request.format {
-    JsonSchema => (Some(spec.to_json_schema(omit_bound_workspace~)), None)
-    TypeScript => (None, Some(spec.to_typescript_decl(omit_bound_workspace~)))
+    JsonSchema =>
+      (Some(effective_spec.to_json_schema(omit_bound_workspace~)), None)
+    TypeScript =>
+      (None, Some(effective_spec.to_typescript_decl(omit_bound_workspace~)))
   }
   Ok({
-    id: spec.id,
-    description: spec.description,
-    effect: spec.effect,
-    scope: spec.scope,
-    exposure: spec.exposure,
-    namespace_name: spec.namespace_name,
-    tags: spec.tags,
+    id: effective_spec.id,
+    description: effective_spec.description,
+    effect: effective_spec.effect,
+    scope: effective_spec.scope,
+    exposure: effective_spec.exposure,
+    namespace_name: effective_spec.namespace_name,
+    tags: effective_spec.tags,
     format: request.format,
     json_schema,
     typescript_decl,

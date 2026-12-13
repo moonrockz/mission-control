@@ -10,6 +10,7 @@ pub(open) trait Machine {
   async fn look(Self, @core.FolderPath) -> @core.Looked noraise
   async fn names(Self, @core.FolderPath) -> @core.Listing noraise
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
+  async fn read_prefix(Self, @core.FolderPath, @core.ReadLimit) -> @core.EvidencePrefix noraise = _
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 }
 
@@ -400,6 +401,45 @@ pub impl Machine for RealMachine with fn read_file(self, path, limit) {
 }
 
 ///|
+/// Custom machines without prefix support must not fall back to an unbounded read.
+impl Machine with fn read_prefix(_self, _path, _limit) {
+  Unreadable
+}
+
+///|
+async fn read_prefix_path(
+  path : @core.FolderPath,
+  limit : @core.ReadLimit,
+) -> @core.EvidencePrefix noraise {
+  try {
+    let file = @fs.open(path.to_string(), mode=ReadOnly)
+    defer file.close()
+    guard file.kind() is Regular else { return Unreadable }
+    let size = file.size()
+    let count = @cmp.minimum(size, limit.bytes().to_int64()).to_int()
+    let bytes = if count == 0 {
+      b""
+    } else {
+      file.read_exactly_at(count, position=0L)
+    }
+    Prefix(bytes, truncated=size > count.to_int64())
+  } catch {
+    error if is_missing(error) => Missing
+    _ => Unreadable
+  }
+}
+
+///|
+pub impl Machine for RealMachine with fn read_prefix(self, path, limit) {
+  run_detached(
+    self.spawn,
+    self.timeout,
+    () => read_prefix_path(path, limit),
+    Unreadable,
+  )
+}
+
+///|
 pub impl Machine for RealMachine with fn real_path(self, path) {
   run_detached(
     self.spawn,
@@ -451,6 +491,22 @@ pub impl Machine for FakeMachine with fn names(self, path) {
 ///|
 pub impl Machine for FakeMachine with fn read_file(self, path, _limit) {
   (self.on_read_file)(path)
+}
+
+///|
+pub impl Machine for FakeMachine with fn read_prefix(self, path, limit) {
+  match (self.on_read_file)(path) {
+    Found(text) => {
+      let bytes = @utf8.encode(text)
+      if bytes.length() > limit.bytes() {
+        Prefix(bytes[:limit.bytes()].to_owned(), truncated=true)
+      } else {
+        Prefix(bytes, truncated=false)
+      }
+    }
+    Missing => Missing
+    _ => Unreadable
+  }
 }
 
 ///|

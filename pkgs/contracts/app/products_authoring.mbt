@@ -1071,14 +1071,19 @@ pub impl @json.FromJson for ProductSaveMode with fn from_json(json, path) {
 pub(all) struct PreviewProductDraftRequest {
   workspace : WorkspaceRef
   mode : ProductSaveMode
+  precondition : ProductPreviewPrecondition?
 }
 
 ///|
 pub impl ToJson for PreviewProductDraftRequest with fn to_json(self) {
-  Json::object({
+  let obj : Map[String, Json] = {
     "workspace": self.workspace.to_json(),
     "mode": self.mode.to_json(),
-  })
+  }
+  if self.precondition is Some(p) {
+    obj["precondition"] = p.to_json()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -1089,6 +1094,7 @@ pub impl @json.FromJson for PreviewProductDraftRequest with fn from_json(
   {
     workspace: required_field(json, path, "workspace"),
     mode: required_field(json, path, "mode"),
+    precondition: optional_field(json, path, "precondition"),
   }
 }
 

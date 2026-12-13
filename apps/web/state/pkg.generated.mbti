@@ -56,11 +56,15 @@ pub let agent_rule_target_select_id : String
 
 pub let appearance_key : String
 
+pub fn apply_selected_form_suggestions_to_draft(ProductStudioDraft, ReadOnlyArray[@app.ProductFormSuggestion], ReadOnlyArray[@app.ProductFormFieldId], ReadOnlyArray[String]) -> ProductStudioDraft
+
 pub fn assign_dock_roles(@app.PanelDockConfig, has_navigation~ : Bool, has_inspector~ : Bool, has_project~ : Bool) -> SlotRoleAssignment
 
 pub let bottom_panel_key : String
 
 pub let brand_key : String
+
+pub fn build_subset_preview_request(@app.WorkspaceRef, ProductStudioDraft, @app.ProductFormAssistOutcome, ReadOnlyArray[@app.ProductFormSuggestion], ReadOnlyArray[@app.ProductFormFieldId], @app.ProductFormPlacementImpact?, ReadOnlyArray[String]) -> @app.PreviewProductDraftRequest
 
 pub let canonical_rego_policy_path : String
 
@@ -84,6 +88,8 @@ pub fn default_concept_card() -> ConceptCard
 
 pub let default_diagnostics_height : Int32
 
+pub let default_form_assist_prompt : String
+
 pub let default_inspector_width : Int32
 
 pub let default_navigation_width : Int32
@@ -102,11 +108,23 @@ pub fn dictionary_graph_is_writable(@app.WorkspaceDictionary?, String?) -> Bool
 
 pub fn doc_content(ReviewDocId, WorkflowItem) -> DocContent
 
+pub fn draft_blank_eligible_fields(ProductStudioDraft) -> ReadOnlyArray[@app.ProductFormFieldId]
+
+pub fn draft_current_field_display(ProductStudioDraft, @app.ProductFormFieldId) -> String?
+
+pub fn draft_explicitly_cleared_fields(ProductStudioDraft) -> ReadOnlyArray[@app.ProductFormFieldId]
+
+pub fn draft_replaceable_locked_fields(ProductStudioDraft) -> ReadOnlyArray[@app.ProductFormFieldId]
+
 pub fn editable_rule_pack_path(@app.WirePolicy, plan? : @app.WorkspaceRulePlan?, kb? : @app.WorkspaceKnowledge?) -> String?
 
 pub fn finding_problem(String, @app.WireRuleFinding) -> @app.WireProblem?
 
 pub fn finds(String, String, Array[String]) -> Bool
+
+pub fn form_assist_field_label(@app.ProductFormFieldId) -> String
+
+pub fn format_form_assist_field_value(@app.ProductFormFieldValue) -> String
 
 pub fn format_shown_score(@numerics.Decimal) -> String
 
@@ -206,6 +224,8 @@ pub let perspective_panel_id : String
 
 pub fn pick_default_provider_id(ReadOnlyArray[@app.AgentProviderStatus]) -> String?
 
+pub fn pick_default_read_only_provider(ReadOnlyArray[@app.AgentProviderStatus]) -> @app.AgentProviderStatus?
+
 pub fn policy_groups(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyGroup]
 
 pub fn policy_options(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyChoice]
@@ -265,6 +285,8 @@ pub fn project_of_hash(String) -> @app.ProjectId?
 pub fn project_rule_list(@app.WorkspaceRulePlan, PolicyChoice, RuleFilter) -> RuleListProjection
 
 pub fn prose_marks_of(@text.DocumentText, ReadOnlyArray[@app.WireCommentThread], rendered~ : ReadOnlyArray[String], offset~ : Int32, focused~ : @app.CommentId?) -> ReadOnlyArray[@ui.ProseMark]
+
+pub fn read_only_capable_providers(ReadOnlyArray[@app.AgentProviderStatus]) -> ReadOnlyArray[@app.AgentProviderStatus]
 
 pub let recent_limit : Int32
 
@@ -354,7 +376,25 @@ pub fn stage_accent(StageId) -> String
 
 pub fn step(Model, Msg, now? : @app.UnixMillis?) -> (Model, ReadOnlyArray[Effect])
 
+pub let studio_assist_apply_id : String
+
+pub let studio_assist_confirm_placement_id : String
+
+pub let studio_assist_issues_id : String
+
+pub let studio_assist_preview_error_id : String
+
+pub let studio_assist_prompt_id : String
+
+pub let studio_assist_status_id : String
+
+pub let studio_assist_submit_id : String
+
+pub let studio_assist_toggle_id : String
+
 pub fn studio_format_code_language(StudioFormat) -> @ui.CodeLanguage
+
+pub fn subset_requires_placement_confirmation(ReadOnlyArray[@app.ProductFormFieldId], @app.ProductFormPlacementImpact?) -> Bool
 
 pub fn target_scope_for_policy(@app.WorkspaceRulePlan, @app.WirePolicy, @app.WireRuleScope) -> @app.WireRuleScope
 
@@ -1716,6 +1756,78 @@ pub fn FocusedConfigLine::not_equal(Self, Self) -> Bool
 pub fn FocusedConfigLine::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FormAssistMsg {
+  ToggleAssistPanel
+  CloseAssistPanel
+  RetryLoadAssistProviders
+  SetAssistPrompt(String)
+  SelectAssistProvider(String)
+  SetAssistModel(String)
+  SelectAssistEffort(@app.AgentEffortDto?)
+  ToggleRequestedField(@app.ProductFormFieldId)
+  SubmitAssistForm
+  CancelAssistForm
+  ResetAssistToCompose
+  ToggleSuggestionSelected(@app.ProductFormFieldId)
+  DismissSuggestion(@app.ProductFormFieldId)
+  SelectAllSuggestions
+  ClearSelectedSuggestions
+  TogglePlacementConfirmed
+  ToggleAssistSources
+  ApplySelectedSuggestions
+}
+pub fn FormAssistMsg::equal(Self, Self) -> Bool
+pub fn FormAssistMsg::not_equal(Self, Self) -> Bool
+pub fn FormAssistMsg::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormAssistNoticeKind {
+  NoticeNoSuggestions
+  NoticeMissingInput
+  NoticeRefused
+  NoticeCancelled
+  NoticeFailed
+  NoticeSuperseded
+  NoticeMerged
+}
+pub fn FormAssistNoticeKind::equal(Self, Self) -> Bool
+pub fn FormAssistNoticeKind::not_equal(Self, Self) -> Bool
+pub fn FormAssistNoticeKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormAssistProvidersLoad {
+  AssistProvidersIdle
+  AssistProvidersLoading(Int32)
+  AssistProvidersReady(ReadOnlyArray[@app.AgentProviderStatus])
+  AssistProvidersFailed(String)
+}
+pub fn FormAssistProvidersLoad::equal(Self, Self) -> Bool
+pub fn FormAssistProvidersLoad::not_equal(Self, Self) -> Bool
+pub fn FormAssistProvidersLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormAssistRequestKey {
+  workspace_generation : Int32
+  workspace_id : @app.WorkspaceId
+  form_id : String
+  draft_revision : Int64
+  client_request_id : String
+}
+pub fn FormAssistRequestKey::equal(Self, Self) -> Bool
+pub fn FormAssistRequestKey::not_equal(Self, Self) -> Bool
+pub fn FormAssistRequestKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormAssistSubsetPreviewState {
+  SubsetPreviewIdle
+  SubsetPreviewPending(preview_seq~ : Int32, draft_revision~ : Int64, selected_fields~ : ReadOnlyArray[@app.ProductFormFieldId], candidate_mode~ : @app.ProductSaveMode)
+  SubsetPreviewFailed(message~ : String, findings~ : ReadOnlyArray[@app.ProductFinding])
+}
+pub fn FormAssistSubsetPreviewState::equal(Self, Self) -> Bool
+pub fn FormAssistSubsetPreviewState::not_equal(Self, Self) -> Bool
+pub fn FormAssistSubsetPreviewState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct GateCheck {
   passed : Bool
   label : String
@@ -2673,6 +2785,11 @@ pub(all) enum Msg {
   ProductsAction(ProductsMsg)
   ProductPreviewReplied(@app.WorkspaceId, Int32, @app.ProductDraftPreview)
   ProductPreviewFailed(@app.WorkspaceId, Int32, String)
+  FormAssistAction(FormAssistMsg)
+  FormAssistProvidersLoaded(Int32, ReadOnlyArray[@app.AgentProviderStatus])
+  FormAssistProvidersFailed(Int32, String)
+  ProductAssistSubsetPreviewReplied(@app.WorkspaceId, Int32, @app.ProductDraftPreview)
+  ProductAssistSubsetPreviewFailed(@app.WorkspaceId, Int32, String)
   ProductMutationReplied(@app.WorkspaceId, @app.ProductMutationReply)
   ProductMutationFailed(@app.WorkspaceId, String)
   ConfigFilesLoaded(@app.WorkspaceRef?, @app.WorkspaceConfigFiles)
@@ -3353,6 +3470,44 @@ pub fn ProductDraftSnapshot::not_equal(Self, Self) -> Bool
 pub fn ProductDraftSnapshot::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ProductFormAssistPhase {
+  AssistClosed
+  AssistComposing
+  AssistStarting(req_key~ : FormAssistRequestKey, request~ : @app.StartAgentSessionRequest)
+  AssistReconcilingStart(req_key~ : FormAssistRequestKey, request~ : @app.StartAgentSessionRequest)
+  AssistRunning(req_key~ : FormAssistRequestKey, session_id~ : String, turn_id~ : String, read_generation~ : Int32, last_sequence~ : Int64)
+  AssistCancelling(req_key~ : FormAssistRequestKey, session_id~ : String, turn_id~ : String, read_generation~ : Int32)
+  AssistReviewing(req_key~ : FormAssistRequestKey, session_id~ : String, outcome~ : @app.ProductFormAssistOutcome, suggestions~ : ReadOnlyArray[@app.ProductFormSuggestion], findings~ : ReadOnlyArray[@app.ProductFinding], placement_impact~ : @app.ProductFormPlacementImpact?, selected_fields~ : ReadOnlyArray[@app.ProductFormFieldId], dismissed_fields~ : ReadOnlyArray[@app.ProductFormFieldId], placement_confirmed~ : Bool, sources_expanded~ : Bool, preview_state~ : FormAssistSubsetPreviewState)
+  AssistTerminalNotice(kind~ : FormAssistNoticeKind, message~ : String, findings~ : ReadOnlyArray[@app.ProductFinding], missing_fields~ : ReadOnlyArray[@app.ProductFormFieldId], session_id~ : String?)
+}
+pub fn ProductFormAssistPhase::equal(Self, Self) -> Bool
+pub fn ProductFormAssistPhase::not_equal(Self, Self) -> Bool
+pub fn ProductFormAssistPhase::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProductFormAssistState {
+  phase : ProductFormAssistPhase
+  providers : FormAssistProvidersLoad
+  providers_gen : Int32
+  selected_provider_id : String?
+  selected_model : String
+  selected_effort : @app.AgentEffortDto?
+  prompt : String
+  requested_fields : ReadOnlyArray[@app.ProductFormFieldId]
+  capture_issues : ReadOnlyArray[ProductDraftIssue]
+  reconciled_terminal_sessions : ReadOnlyArray[String]
+}
+pub fn ProductFormAssistState::active_session_id(Self) -> String?
+pub fn ProductFormAssistState::effective_provider(Self) -> @app.AgentProviderStatus?
+pub fn ProductFormAssistState::equal(Self, Self) -> Bool
+pub fn ProductFormAssistState::initial() -> Self
+pub fn ProductFormAssistState::is_open(Self) -> Bool
+pub fn ProductFormAssistState::not_equal(Self, Self) -> Bool
+pub fn ProductFormAssistState::pending_start_request_id(Self) -> String?
+pub fn ProductFormAssistState::to_repr(Self) -> @debug.Repr
+pub fn ProductFormAssistState::tracked_session_id(Self) -> String?
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProductMutationContext {
   NoPendingMutation
   SavingDraft
@@ -3396,6 +3551,7 @@ pub(all) struct ProductStudioDraft {
   bundle_choice : DraftBundleChoice
   bundle_dir_touched : Bool
   doc_path_touched : Bool
+  bootstrap_bundle_touched : Bool
   expected_fingerprint : String?
   title : String
   description : String
@@ -3423,11 +3579,13 @@ pub(all) struct ProductStudioDraft {
   return_to : ProductsSelection
 }
 pub fn ProductStudioDraft::can_save(Self) -> Bool
+pub fn ProductStudioDraft::capture_form_target(Self, workspace~ : @app.WorkspaceRef, form_id~ : String, revision~ : Int64, requested_fields~ : ReadOnlyArray[@app.ProductFormFieldId], writable_bundles~ : ReadOnlyArray[String]) -> Result[@app.ProductFormTarget, ReadOnlyArray[ProductDraftIssue]]
 pub fn ProductStudioDraft::equal(Self, Self) -> Bool
 pub fn ProductStudioDraft::from_component(@app.DeclaredComponent, parent_product~ : @app.ProductRef?, focus_charter? : Bool) -> Self
 pub fn ProductStudioDraft::from_product(@app.DeclaredProduct, focus_charter? : Bool) -> Self
 pub fn ProductStudioDraft::new_create(kind~ : @app.ProductResourceKind, report~ : @app.ProductsReport?, suite? : @app.ProductRef?, parent_product? : @app.ProductRef?, default_bundle? : String?, return_to? : ProductsSelection) -> Self
 pub fn ProductStudioDraft::not_equal(Self, Self) -> Bool
+pub fn ProductStudioDraft::to_placement_state(Self) -> @app.ProductFormPlacementState
 pub fn ProductStudioDraft::to_repr(Self) -> @debug.Repr
 pub fn ProductStudioDraft::to_save_mode(Self) -> @app.ProductSaveMode
 pub fn ProductStudioDraft::validation_issues(Self) -> ReadOnlyArray[ProductDraftIssue]
@@ -3456,10 +3614,17 @@ pub(all) struct ProductsAuthoringState {
   fingerprint_conflict : String?
   children_prompt : ProductChildrenPrompt?
   purge_confirm : ProductPurgeConfirm
+  workspace_generation : Int32
+  form_counter : Int32
+  active_form_id : String
+  draft_revision : Int64
+  assist_preview_seq : Int32
+  assist : ProductFormAssistState
 }
 pub fn ProductsAuthoringState::equal(Self, Self) -> Bool
 pub fn ProductsAuthoringState::initial() -> Self
 pub fn ProductsAuthoringState::not_equal(Self, Self) -> Bool
+pub fn ProductsAuthoringState::reset_for_workspace_switch(Self) -> Self
 pub fn ProductsAuthoringState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -4138,6 +4303,8 @@ pub(all) enum ServerCall {
   ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
   SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
+  PreviewProductAssistSubset(Int32, @app.PreviewProductDraftRequest)
+  ListFormAssistProviders(Int32, @app.ListAgentProvidersRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)
   RestoreProductResource(@app.RestoreProductResourceRequest)

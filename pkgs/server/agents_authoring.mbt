@@ -227,6 +227,7 @@ fn target_workspace_id_of_dto(target : @app.AgentActionTargetDto) -> String {
     | FindingRef(workspace_id~, ..)
     | DictionaryTarget(workspace_id~, ..)
     | RulePackTarget(workspace_id~, ..) => workspace_id
+    ProductForm(form) => form.workspace.workspace.to_string()
   }
 }
 
@@ -266,6 +267,7 @@ fn subject_ref_from_target_dto(
     DictionaryTarget(graph_id~, ..) =>
       DictionaryTarget(workspace_id~, graph_id~)
     RulePackTarget(pack_path~, ..) => RulePackTarget(workspace_id~, pack_path~)
+    ProductForm(_) => Workspace(workspace_id~)
   }
 }
 
@@ -1259,7 +1261,7 @@ async fn App::prepare_authoring_turn(
         err => raise Refusal(err.message())
       }
     }
-    General => abort("General handled above")
+    General | AssistForm => abort("General/AssistForm handled above")
   }
   let action_id = @agents_core.ActionId(action.as_id()) catch {
     err => raise Refusal("Invalid action id: \{@debug.to_string(err)}")
@@ -1444,7 +1446,7 @@ async fn run_single_file_domain_verifier(
         eval_real_root,
         snapshot.workspace_eval,
       )
-    General => {
+    General | AssistForm => {
       let msg = "Action 'general' does not have a ReadOnly proposal domain verifier."
       {
         report: {
@@ -2045,6 +2047,12 @@ async fn App::apply_agent_proposal(
   let mut loaded = self.agents.load_session(store, sid)
   if loaded.version is None {
     return NotFound(reason="Agent session '\{sid}' was not found.")
+  }
+  if loaded.state.action_id().as_string() == "assist-form" {
+    return OutOfScope(
+      target_path="",
+      reason="Action 'assist-form' does not produce file proposals and cannot be applied through apply_agent_proposal.",
+    )
   }
   match self.agents.reconcile_ownership(store, sid, loaded) {
     LiveForeign(other) =>

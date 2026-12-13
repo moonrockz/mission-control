@@ -130,6 +130,7 @@ fn agent_target_kind_label(kind : @app.AgentActionTargetKindDto) -> String {
     FindingRefKind => "finding"
     DictionaryTargetKind => "dictionary"
     RulePackTargetKind => "rule-pack"
+    ProductFormKind => "product-form"
   }
 }
 
