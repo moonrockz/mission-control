@@ -1230,6 +1230,54 @@ pub fn AgentsState::receive_session_detail(
 }
 
 ///|
+/// Reconciles a failed `read_agent_session` reply matching `(session_id,
+/// read_generation)`: flushes any live events buffered during the in-flight
+/// read onto the sessions list summary so background updates are not lost, and
+/// transitions the record to `LoadFailed`.
+pub fn AgentsState::fail_session_read(
+  self : AgentsState,
+  session_id : String,
+  read_generation : Int32,
+  reason : String,
+) -> AgentsState {
+  guard self.record_of(session_id) is Some(rec) else { return self }
+  guard rec.sync is Syncing(read_generation=expected, buffered_events~, ..) &&
+    expected == read_generation else {
+    return self
+  }
+  let mut state = self
+  let mut updated = { ..rec, sync: LoadFailed(read_generation~, reason~), }
+  if !buffered_events.is_empty() {
+    let sorted = buffered_events.iter().collect()
+    sorted.sort_by((a, b) => a.sequence.compare(b.sequence))
+    for ev in sorted {
+      if state.sessions.iter().find_first(s => s.session_id == session_id)
+        is Some(existing_sum) &&
+        ev.sequence > existing_sum.last_committed_sequence {
+        let folded = apply_event_to_record(
+          {
+            summary: existing_sum,
+            turns: [],
+            sync: NotLoaded,
+            expanded_tools: [],
+            metadata_watermark: existing_sum.last_committed_sequence,
+          },
+          ev,
+        )
+        state = state.upsert_session_summary(folded.summary)
+        updated = merge_newer_summary_metadata(
+          updated,
+          folded.summary,
+          folded.summary.last_committed_sequence,
+          prefer_incoming_on_tie=true,
+        )
+      }
+    }
+  }
+  state.with_record(session_id, updated)
+}
+
+///|
 /// Updates the sessions list after `list_agent_sessions`.
 pub fn AgentsState::with_sessions(
   self : AgentsState,
@@ -1603,7 +1651,39 @@ pub fn AgentsState::receive_live_event(
             .upsert_session_summary(final_rec.summary)
           (next, None)
         }
-        NotLoaded | LoadFailed(..) => (self, None)
+        NotLoaded | LoadFailed(..) =>
+          // Transcript sync is unavailable (for example after a failed
+          // background catch-up read); keep the sessions list summary current
+          // without triggering another catch-up loop.
+          match self.sessions.iter().find_first(s => s.session_id == sid) {
+            Some(existing_sum) if ev.sequence >
+              existing_sum.last_committed_sequence => {
+              let updated_rec = apply_event_to_record(
+                {
+                  summary: existing_sum,
+                  turns: [],
+                  sync: NotLoaded,
+                  expanded_tools: [],
+                  metadata_watermark: existing_sum.last_committed_sequence,
+                },
+                ev,
+              )
+              let next_state = self.upsert_session_summary(updated_rec.summary)
+              (
+                next_state.with_record(
+                  sid,
+                  merge_newer_summary_metadata(
+                    record,
+                    updated_rec.summary,
+                    updated_rec.summary.last_committed_sequence,
+                    prefer_incoming_on_tie=true,
+                  ),
+                ),
+                None,
+              )
+            }
+            _ => (self, None)
+          }
       }
   }
 }

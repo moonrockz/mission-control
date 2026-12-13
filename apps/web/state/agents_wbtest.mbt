@@ -2108,4 +2108,105 @@ test "F5: live ProvenanceRecorded, background gap catch-up, and equal-watermark 
     Some(prov_b),
   )
   assert_eq(mb2.agents.sessions[0].provenance, Some(prov_b))
+
+  // 7. Regression: failed background catch-up read still flushes buffered events
+  // and keeps the sessions list live for subsequent status, turn-count, and
+  // provenance updates without spamming retries.
+  let prov_c : @app.AgentSessionProvenanceDto = {
+    model_id: Some("gpt-5.4"),
+    context_preparation: UnknownContext,
+    supervisor: None,
+  }
+  let bg_row : @app.AgentSessionSummaryDto = {
+    ..row_sync,
+    session_id: "s-bg-fail",
+    status: Ready,
+    turn_count: 1,
+    provenance: Some(prov_a),
+    last_committed_sequence: 3L,
+  }
+  let m_bg0 = step(m0, AgentSessionsLoaded([bg_row])).0
+  // Sequence gap (3 -> 5) updates list and starts one background catch-up read.
+  let (m_bg1, fx_bg1) = step(
+    m_bg0,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 5L,
+      turn_id: Some("t2"),
+      payload: TurnSubmitted(turn_id="t2", prompt="follow-up"),
+    }),
+  )
+  let bg_gen = match server_calls_of(fx_bg1)[0] {
+    ReadAgentSession("s-bg-fail", g, _) => g
+    _ => panic()
+  }
+  // Event arriving while catch-up is in flight gets buffered...
+  let (m_bg2, fx_bg2) = step(
+    m_bg1,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 6L,
+      turn_id: None,
+      payload: ProvenanceRecorded(provenance=prov_b),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg2).length(), 0)
+  // ...and flushed to the list when the background catch-up read fails!
+  let (m_bg3, _) = step(
+    m_bg2,
+    AgentSessionReadFailed("s-bg-fail", bg_gen, "transient timeout"),
+  )
+  let row_after_fail = m_bg3.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-bg-fail")
+    .unwrap()
+  assert_eq(row_after_fail.status, Running)
+  assert_eq(row_after_fail.turn_count, 2)
+  assert_eq(row_after_fail.provenance, Some(prov_b))
+  assert_eq(row_after_fail.last_committed_sequence, 6L)
+
+  // Subsequent live events after LoadFailed keep updating status, turn count, and provenance!
+  let (m_bg4, fx_bg4) = step(
+    m_bg3,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 7L,
+      turn_id: Some("t2"),
+      payload: TurnCompleted(
+        turn_id="t2",
+        answer="done",
+        structured_output=None,
+        usage=None,
+      ),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg4).length(), 0)
+  let (m_bg5, fx_bg5) = step(
+    m_bg4,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 8L,
+      turn_id: Some("t3"),
+      payload: TurnSubmitted(turn_id="t3", prompt="third"),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg5).length(), 0)
+  let (m_bg6, fx_bg6) = step(
+    m_bg5,
+    AgentSessionEventReceived({
+      session_id: "s-bg-fail",
+      sequence: 9L,
+      turn_id: None,
+      payload: ProvenanceRecorded(provenance=prov_c),
+    }),
+  )
+  assert_eq(server_calls_of(fx_bg6).length(), 0)
+  let row_final = m_bg6.agents.sessions
+    .iter()
+    .find_first(s => s.session_id == "s-bg-fail")
+    .unwrap()
+  assert_eq(row_final.status, Running)
+  assert_eq(row_final.turn_count, 3)
+  assert_eq(row_final.provenance, Some(prov_c))
+  assert_eq(row_final.last_committed_sequence, 9L)
 }

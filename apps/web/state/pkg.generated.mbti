@@ -881,6 +881,7 @@ pub fn AgentsState::close_drawer(Self) -> (Self, String?)
 pub fn AgentsState::effective_policies_for(Self, String?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 pub fn AgentsState::efforts(Self, AgentComposerDraft) -> Array[@app.AgentEffortDto]
 pub fn AgentsState::equal(Self, Self) -> Bool
+pub fn AgentsState::fail_session_read(Self, String, Int32, String) -> Self
 pub fn AgentsState::follow_up(Self, String) -> AgentComposerDraft
 pub fn AgentsState::initial(client_nonce? : String) -> Self
 pub fn AgentsState::not_equal(Self, Self) -> Bool
