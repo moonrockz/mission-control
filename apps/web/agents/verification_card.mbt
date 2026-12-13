@@ -221,7 +221,8 @@ pub fn verification_and_proposal_card(
       .map(prop => {
         let is_eligible = prop.admission is Eligible
         let can_apply = is_eligible && connected && !apply_busy
-        let apply_btn : @html.Html = if is_eligible {
+        let apply_btn : @html.Html = if is_eligible &&
+          !model.agents.read_only_session(session_id) {
           @rui.button(
             variant=Default,
             size=Sm,

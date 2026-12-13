@@ -12,6 +12,8 @@ test "agent DTOs round-trip with constructor-wrapper union encoding and no kind/
     },
     effective_allowed_mutations: [ReadOnly],
     is_default: true,
+    models: [{ id: "claude-sonnet-4-6", efforts: [Low, Medium, High], }],
+    default_efforts: [Low],
     is_preferred: false,
   }
   let p_json = provider.to_json()
@@ -31,6 +33,7 @@ test "agent DTOs round-trip with constructor-wrapper union encoding and no kind/
     action_id: "general",
     workspace_id: "ws-1",
     turn_count: 1,
+    target_label: Some("decisions.yaml"),
     active_turn_id: None,
     external_handle: Some("ext-1"),
     total_usage: {
@@ -84,6 +87,20 @@ test "agent DTOs round-trip with constructor-wrapper union encoding and no kind/
   }
   let d_decoded : @app.AgentSessionDetailDto = @json.from_json(detail.to_json())
   assert_eq(d_decoded, detail)
+  // CLI v0.1.0 keeps the historical shape even when the RPC has suggestions.
+  let p_line = @app.encode_agent_cli_record(AgentProviderRecord(provider))
+  let s_line = @app.encode_agent_cli_record(AgentSessionRecord(summary))
+  assert_false(p_line.contains("models"))
+  assert_false(p_line.contains("default_efforts"))
+  assert_false(s_line.contains("target_label"))
+  assert_eq(
+    @app.decode_agent_cli_record(p_line),
+    AgentProviderRecord({ ..provider, models: [], default_efforts: [], }),
+  )
+  assert_eq(
+    @app.decode_agent_cli_record(s_line),
+    AgentSessionRecord({ ..summary, target_label: None, }),
+  )
 }
 
 ///|
@@ -160,6 +177,24 @@ test "Wave A StartAgentSessionRequest decodes without action/target and authorin
   let decoded_start : @app.StartAgentSessionRequest = @json.from_json(
     wave_a_json,
   )
+  assert_eq(decoded_start.effort, None)
+  let follow : @app.SendAgentTurnRequest = @json.from_json({
+    "session_id": "s",
+    "prompt": "Review",
+  })
+  assert_eq(follow.model, None)
+  assert_eq(follow.effort, None)
+  let invalid = try {
+    let _ : @app.SendAgentTurnRequest = @json.from_json({
+      "session_id": "s",
+      "prompt": "Review",
+      "effort": "turbo",
+    })
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(invalid)
   assert_eq(decoded_start.action, None)
   assert_eq(decoded_start.target, None)
   assert_eq(decoded_start.workspace_id, "urn:mc:ws:1")
@@ -179,6 +214,7 @@ test "Wave A StartAgentSessionRequest decodes without action/target and authorin
     prompt: "Resolve EARS finding",
     mutation_policy: Some(ReadOnly),
     model: None,
+    effort: None,
     client_request_id: Some("req-auth-1"),
     action: Some("resolve-findings"),
     target: Some(finding_target),

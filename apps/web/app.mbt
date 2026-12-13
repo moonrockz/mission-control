@@ -3,9 +3,19 @@
 // composes the pure perspective and chrome views.
 
 ///|
+/// rui shows the sheet and restores trigger focus after rendering. Queue the
+/// requested destination after that transition, including keyboard navigation.
+fn focus_after_sidebar(id : String) -> @cmd.Cmd {
+  @cmd.custom_cmd(kind=@cmd.after_render, scheduler => {
+    scheduler.add(@cmd.delay(@browser.focus_element_cmd(id), 0))
+  })
+}
+
+///|
 /// Translates one declarative `@state.Effect` into a Rabbita command.
 fn effect_command(
   effect : @state.Effect,
+  open_sheet : @cmd.Cmd,
   emit : @cmd.Emit[@state.Msg],
   connection : @connection.Connection,
 ) -> @cmd.Cmd {
@@ -27,6 +37,8 @@ fn effect_command(
     ReplaceHash(route) => @browser.replace_hash_cmd(route.to_hash())
     FocusPath => @browser.focus_element_cmd(@state.add_path_id)
     FocusSettingsBack => @browser.focus_element_cmd(@state.settings_back_id)
+    FocusElementId("agent-conversation") =>
+      focus_after_sidebar("agent-conversation")
     FocusElementId(id) => @browser.focus_element_cmd(id)
     RedeemReconnect(RedeemOnOrigin(token)) =>
       @cmd.custom_cmd(scheduler => {
@@ -111,6 +123,26 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.project_header_key, state.stored())
       })
+    LoadAgentArchive(ws, gen) =>
+      @cmd.custom_cmd(scheduler => {
+        let value = @browser.stored_text("mc-agent-archive/" + ws)
+        let ids = value
+          .split("\n")
+          .filter(id => !id.is_empty())
+          .map(id => id.to_owned())
+          .collect()
+        scheduler.add(
+          emit(
+            @state.AgentArchiveLoaded(ws, gen, ReadOnlyArray::from_array(ids)),
+          ),
+        )
+      })
+    StoreAgentArchive(ws, ids) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text("mc-agent-archive/" + ws, ids.iter().join("\n"))
+      })
+    FocusSessions =>
+      @cmd.batch([open_sheet, focus_after_sidebar("agent-session-search")])
     StoreBottomPanel(prefs) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.bottom_panel_key, prefs.stored())
@@ -194,10 +226,21 @@ pub fn update(
   emit : @cmd.Emit[@state.Msg],
   connection : @connection.Connection,
 ) -> (@state.Model, @cmd.Cmd) {
+  update_with_sheet(model, msg, emit, connection, @cmd.none)
+}
+
+///|
+fn update_with_sheet(
+  model : @state.Model,
+  msg : @state.Msg,
+  emit : @cmd.Emit[@state.Msg],
+  connection : @connection.Connection,
+  open_sheet : @cmd.Cmd,
+) -> (@state.Model, @cmd.Cmd) {
   let (next, effects) = @state.step(model, msg, now=Some(@browser.now_millis()))
   let cmds = effects
     .iter()
-    .map(effect => effect_command(effect, emit, connection))
+    .map(effect => effect_command(effect, open_sheet, emit, connection))
     .to_array()
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
   cmds.push(@browser.sync_config_editor_cmd(next, emit))
@@ -377,6 +420,7 @@ pub fn app(
   let host = @browser.diagram_host()
   // `rui` gives the command that closes the mobile sheet only to the sidebar view.
   let close_sheet = Ref(@cmd.none)
+  let open_sheet = Ref(@cmd.none)
   let (model, emit) = @rabbita.create_state_with_init(
     init=emit => {
       (
@@ -422,7 +466,19 @@ pub fn app(
         ]),
       )
     },
-    update=(model, msg, emit) => update(model, msg, emit, connection),
+    update=(model, msg, emit) => {
+      update_with_sheet(
+        model,
+        msg,
+        emit,
+        connection,
+        if model.window is Small {
+          open_sheet.val
+        } else {
+          @cmd.none
+        },
+      )
+    },
     subscriptions=(model, emit) => {
       @sub.batch([
         if model.is_over() {
@@ -504,6 +560,7 @@ pub fn app(
       }
     }),
     (scope, model) => {
+      open_sheet.val = @rui.sidebar_open_mobile(scope)
       close_sheet.val = @rui.sidebar_close_mobile(scope)
       @chrome.screen(
         scope,
@@ -523,6 +580,12 @@ pub fn app(
           @html.nothing
         },
         settings_view=tab => @settings.overlay(model, tab, emit),
+        agents_view=if model.strip is Agents {
+          @agents.workspace_view(model, emit)
+        } else {
+          @html.nothing
+        },
+        sessions=leave => @agents.session_list_view(model, emit, leave~),
         agents_drawer=@agents.drawer(model, emit),
         diagram_overlay=if model.is_over() {
           @html.nothing

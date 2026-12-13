@@ -16,7 +16,7 @@ pub(all) enum StripItem {
   Delivery
   /// The `Knowledge` perspective of the open project.
   Knowledge
-  /// The agents. The view is not ready, and the item does not open the drawer.
+  /// Agent Sessions for the active workspace.
   Agents
   /// The process. The view is not ready.
   Process

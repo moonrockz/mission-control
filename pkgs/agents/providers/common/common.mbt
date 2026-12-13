@@ -581,6 +581,7 @@ pub(all) enum ProviderAvailability {
     version~ : String,
     executable~ : AbsoluteExecutable,
     supported_mutations~ : ReadOnlyArray[@core.MutationPolicy],
+    supports_effort~ : Bool,
     supports_isolated_mcp~ : Bool,
     supports_ambient_mcp_isolation~ : Bool,
   )

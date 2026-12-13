@@ -123,6 +123,9 @@ pub(all) enum Icon {
   Package
   Target
   Bot
+  ClaudeCode
+  OpenAI
+  ArrowUp
   Workflow
   OctagonX
   Info
@@ -202,6 +205,7 @@ pub struct IconsFixture {
   commit_svg : String
   folder_svg : String
   layers_svg : String
+  openai_svg : String
   pencil_svg : String
   search_svg : String
   shield_svg : String
@@ -215,6 +219,7 @@ pub struct IconsFixture {
   refresh_svg : String
   warning_svg : String
   activity_svg : String
+  arrow_up_svg : String
   database_svg : String
   maximize_svg : String
   minimize_svg : String
@@ -229,6 +234,7 @@ pub struct IconsFixture {
   wrap_text_svg : String
   chevron_up_svg : String
   rotate_ccw_svg : String
+  claude_code_svg : String
   layout_grid_svg : String
   chevron_down_svg : String
   chevron_left_svg : String

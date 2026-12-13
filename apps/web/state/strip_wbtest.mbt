@@ -46,9 +46,10 @@ test "scenario Placeholder: Process keeps the project and the perspective" {
   assert_eq(view.model.strip, Process)
   assert_eq(view.model.perspective, Plan)
   assert_eq(view.model.open_id(), Some(id(1)))
-  // Agents shows its placeholder and does not open the drawer.
+  // Agents opens Sessions without mounting the drawer.
   view.send(ActionChosen(SelectStripItem(Agents)))
   assert_eq(view.model.strip, Agents)
+  assert_eq(view.model.agents.view, ComposerView)
   assert_false(view.model.agents.open)
 }
 

@@ -855,6 +855,8 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   for (const name of ["Work in flight", "Action items", "Recent"]) {
     await expect(page.getByRole("region", { name })).toBeVisible();
   }
+  await page.keyboard.press("6");
+  await expect(page.getByRole("main")).toContainText("Select a project and workspace");
   await page.keyboard.press("7");
   await expect(page.getByRole("main").getByText("This view is not ready.")).toBeVisible();
   await page.keyboard.press("1");
@@ -3303,6 +3305,18 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
     summary: "Add decision-needs-date rule",
     content: updatedPack,
   });
+  // Keep discovery independent of a Codex installation on the test host.
+  fs.writeFileSync(path.join(binDir, "codex"), [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "codex-cli 0.177.4"; exit 0; fi',
+    'if [ "$1" = "exec" ] && [ "$2" = "--help" ]; then',
+    '  echo "--json -s -C --ignore-rules resume --config model_reasoning_effort --ignore-user-config --disable"',
+    "  exit 0",
+    "fi",
+    "exit 1",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  const argvFile = path.join(machine.root, "claude-args");
   const fakeClaude = path.join(binDir, "claude");
   const script = [
     "#!/bin/sh",
@@ -3311,10 +3325,11 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
     "  exit 0",
     "fi",
     'if [ "$1" = "--help" ]; then',
-    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode"',
+    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"',
     "  exit 0",
     "fi",
     `echo "launch" >> "${launchLogFile}"`,
+    `printf "%s\\n" "$@" > "${argvFile}"`,
     'echo \'{"type":"system","subtype":"init","session_id":"ext-browser-1","cwd":"\'$(pwd)\'"}\'',
     'echo \'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Drafting rule update... "}}}\'',
     "i=0",
@@ -3406,16 +3421,46 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await expect(drawer.locator('[data-agent-target]')).toContainText("rules/decisions.yaml");
 
   // 4. Verify Claude is available and effective_allowed_mutations disables Workspace write & Isolated worktree.
+  const agentButton = drawer.locator("#agent-provider");
+  await expect(agentButton).toContainText("Claude Code");
+  await agentButton.press("Enter");
   const claudeOpt = drawer.locator('[data-provider-id="claude"]');
   await expect(claudeOpt).toContainText("2.1.339-browser");
-  await expect(drawer.locator('[data-mutation-policy="Read-only"]')).toBeVisible();
+  await expect(claudeOpt.locator("svg")).toBeVisible();
+  await expect(drawer.locator('[data-agent-brand="codex"] svg')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(agentButton).toBeFocused();
+  await expect(drawer.getByLabel("Mutation policy")).toHaveValue("Read-only");
   await expect(drawer.locator('[data-mutation-policy="Read-only"]')).not.toHaveAttribute("aria-disabled", "true");
   await expect(drawer.locator('[data-mutation-policy="Workspace write"]')).toHaveAttribute("aria-disabled", "true");
   await expect(drawer.locator('[data-mutation-policy="Isolated worktree"]')).toHaveAttribute("aria-disabled", "true");
 
   // 5. Start the session, observe live streamed delta, force a SignalR offline/online reconnect mid-turn,
   //    then release the fake CLI to complete and verify at-most-once launch & eligible proposal.
+  const modelPicker = drawer.getByLabel("Model", { exact: true });
+  const effortPicker = drawer.getByLabel("Effort", { exact: true });
+  await agentButton.click();
+  await drawer.locator('[data-provider-id="codex"]').press("Enter");
+  await expect(agentButton).toContainText("Codex");
+  await modelPicker.selectOption("gpt-5.4");
+  await effortPicker.selectOption("Medium");
+  await agentButton.click();
+  await claudeOpt.press("Enter");
+  await expect(modelPicker).toHaveValue("");
+  await expect(effortPicker).toHaveValue("");
+  await modelPicker.selectOption("claude-sonnet-4-6");
+  await drawer.getByLabel("Effort", { exact: true }).selectOption("High");
   await drawer.locator("#mc-agent-composer-prompt").fill("Add decision-needs-date rule");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await drawer.getByRole("button", { name: "Open in Agents" }).click();
+  const workspace = page.locator("[data-agent-workspace]");
+  await expect(workspace).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator("#mc-agent-composer-prompt")).toHaveCount(1);
+  await expect(workspace.getByLabel("Prompt", { exact: true })).toHaveValue("Add decision-needs-date rule");
+  await stripItem(page, "Knowledge").click();
+  await toggleBtn.click();
+  await expect(drawer.getByLabel("Effort", { exact: true })).toHaveValue("High");
   await drawer.locator('[data-agent-submit="start"]').click();
   await expect(drawer).toContainText("Drafting rule update...", { timeout: 15_000 });
 
@@ -3434,6 +3479,9 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
       ? fs.readFileSync(launchLogFile, "utf8").trim().split("\n").filter(Boolean).length
       : 0;
   expect(countLaunches()).toBe(1);
+  const argv = fs.readFileSync(argvFile, "utf8").split("\n");
+  expect(argv[argv.indexOf("--effort") + 1]).toBe("high");
+  expect(argv[argv.indexOf("--model") + 1]).toBe("claude-sonnet-4-6");
 
   // 6. Trigger typed `StaleConflict` by mutating the file on disk before applying.
   fs.writeFileSync(packFile, initialPack + "# concurrent edit\n");
@@ -3447,17 +3495,58 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await expect(drawer).toContainText("Applied proposal cleanly", { timeout: 10_000 });
   await expect(page.getByRole("listbox", { name: "Rules" })).toContainText("decision-needs-date", { timeout: 15_000 });
 
+  await stripItem(page, "Agents").click();
+  const search = page.getByRole("searchbox", { name: "Search sessions" });
+  await expect(search).toBeVisible();
+  const session = page.locator("[data-session-id]").filter({ hasText: "decisions.yaml", visible: true });
+  await expect(session).toBeVisible();
+  await expect(page.locator(".mc-agent-sessions .mc-agent-workspace")).toContainText("agent-ui-demo");
+  const followUp = workspace.getByLabel("Follow-up prompt");
+  await followUp.fill("Check the decision date again");
+  await search.fill("missing-session");
+  await expect(session).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(followUp).toHaveValue("Check the decision date again");
+  await workspace.getByRole("button", { name: "Archive session" }).click();
+  await expect(followUp).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Archived", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await workspace.getByRole("button", { name: "Restore session" }).click();
+  await expect(followUp).toHaveValue("Check the decision date again");
+  await page.getByRole("button", { name: "New session", exact: true }).click();
+  await expect(workspace.locator("#mc-agent-composer-prompt")).toHaveValue("");
+  await session.click();
+  await expect(followUp).toHaveValue("Check the decision date again");
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.getByRole("button", { name: "Focus Sessions" }).click();
+  await expect(search).toBeFocused();
+  await session.click();
+  await expect(workspace.locator("#agent-conversation")).toBeFocused();
+  await expect(search).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await workspace.getByLabel("Model", { exact: true }).selectOption("claude-opus-4-6");
+  await workspace.getByLabel("Effort", { exact: true }).selectOption("Low");
+  await workspace.getByRole("button", { name: "Send follow-up" }).click();
+  await expect.poll(countLaunches).toBe(2);
+  const resumed = fs.readFileSync(argvFile, "utf8").split("\n");
+  expect(resumed[resumed.indexOf("--effort") + 1]).toBe("low");
+  expect(resumed[resumed.indexOf("--model") + 1]).toBe("claude-opus-4-6");
+  await expect(workspace.locator("[data-turn-id]")).toHaveCount(2);
+  await workspace.getByRole("button", { name: "Archive session" }).click();
+  await stripItem(page, "Knowledge").click();
+
   // 8. Reload the page and start a second session: unique per-load `client_request_id`
-  //    MUST create a brand-new session (launches === 2) rather than colliding with session 1!
+  //    MUST create a brand-new session (launches === 3) rather than colliding with session 1!
   await page.reload();
   await connected(page);
   await page.locator("#mc-agent-drawer-toggle").click();
   await expect(drawer).toBeVisible();
-  await drawer.getByRole("button", { name: "Start new agent session" }).click();
-  await expect(drawer.locator('[data-provider-id="claude"]')).toContainText("2.1.339-browser");
+  await drawer.getByRole("button", { name: "Archived", exact: true }).click();
+  await expect(session).toBeVisible();
+  await drawer.getByRole("button", { name: "New session" }).click();
+  await expect(agentButton).toContainText("Claude Code");
   await drawer.locator("#mc-agent-composer-prompt").fill("Second session after reload");
   await drawer.locator('[data-agent-submit="start"]').click();
-  await expect.poll(countLaunches, { timeout: 15_000 }).toBe(2);
+  await expect.poll(countLaunches, { timeout: 15_000 }).toBe(3);
 });
 
 test("Products strip view renders Landscape Graph, suites, component interactions, and Data Dictionary toggles intrinsic concepts", async ({ page, machine }) => {
@@ -3704,13 +3793,16 @@ test("Rules header does not wrap vertically, New rule pack opens Author Rego Rul
   await expect(drawer).toBeVisible();
   const ruleSelect = drawer.locator("#mc-agent-rule-target-select");
   const rulePathInput = drawer.locator("#mc-agent-rule-target-path");
+  await expect(drawer.locator("[data-agent-target]")).toContainText("rules/custom-rules.yaml");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(drawer.locator(".mc-agent-prompt-box")).toBeVisible();
+  expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await drawer.locator("#agent-edit-target").click();
   await expect(ruleSelect).toBeVisible();
   await expect(rulePathInput).toHaveValue("rules/custom-rules.yaml");
-  await expect(drawer.locator("[data-agent-target]")).toContainText("rules/custom-rules.yaml");
-
   await ruleSelect.selectOption("__new_rego__");
   await expect(rulePathInput).toHaveValue("rules/custom-policy.rego");
-  await expect(drawer.locator("[data-agent-target]")).toContainText("rules/custom-policy.rego");
+  await expect(drawer.locator("[data-agent-target]")).toHaveCount(0);
 
   await ruleSelect.selectOption("__custom__");
   await expect(rulePathInput).toHaveValue("");
@@ -3719,6 +3811,8 @@ test("Rules header does not wrap vertically, New rule pack opens Author Rego Rul
 
   await rulePathInput.fill("rules/scala-rules.yaml");
   await expect(drawer.locator(".mc-agent-field-error")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(drawer.locator("#agent-edit-target")).toBeFocused();
   await expect(drawer.locator("[data-agent-target]")).toContainText("rules/scala-rules.yaml");
 });
 

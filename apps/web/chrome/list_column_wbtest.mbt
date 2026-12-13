@@ -155,8 +155,12 @@ test "scenario Open a project: Intent and Knowledge list the projects" {
 }
 
 ///|
-test "Agents and Process show the name of the item" {
-  for item in [StripItem::Agents, StripItem::Process] {
+test "Agents offers projects without a workspace and Process keeps its placeholder" {
+  let empty = apply_msgs(connected_model(), [
+    ActionChosen(SelectStripItem(Agents)),
+  ])
+  assert_true(sidebar_html(empty).contains(">Projects<"))
+  for item in [StripItem::Process] {
     let model = apply_msgs(connected_model(), [
       ActionChosen(SelectStripItem(item)),
     ])

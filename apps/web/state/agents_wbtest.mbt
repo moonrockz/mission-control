@@ -28,6 +28,8 @@ fn sample_provider(
     },
     effective_allowed_mutations: effective_mutations,
     is_default,
+    models: [],
+    default_efforts: [],
     is_preferred,
   }
 }
@@ -49,6 +51,7 @@ fn sample_summary(
     action_id,
     workspace_id,
     turn_count,
+    target_label: None,
     active_turn_id: None,
     external_handle: None,
     total_usage: @app.AgentUsageDto::zero(),
@@ -795,6 +798,34 @@ test "contextual composer drafts stay bound to their original workspace across w
   assert_eq(m7.agents.composer.action, General)
   assert_eq(m7.agents.composer.target, None)
   assert_eq(m7.agents.composer.workspace_id, None)
+  let (draft, _) = step(m6, AgentComposerPromptTyped("Draft for A"))
+  let (sending, _) = step(draft, AgentStartSubmitted)
+  guard sending.agents.submit is Submitting(op~) else { fail("expected start") }
+  let (away, _) = step(sending, ActionChosen(OpenWorkspace(proj, ws_b)))
+  assert_eq(away.agents.submit, SubmitIdle)
+  assert_eq(away.agents.composer.prompt, "")
+  let (late, _) = step(
+    away,
+    AgentStartSucceeded(op.client_request_id(), {
+      session_id: "a",
+      turn_id: "one",
+      start_sequence: 1L,
+    }),
+  )
+  assert_eq(late.agents, away.agents)
+  let (back, calls) = step(late, ActionChosen(OpenWorkspace(proj, ws_a)))
+  assert_true(
+    calls
+    .iter()
+    .any(e => {
+      e is Call(StartAgentSession(req, _)) && req == op.client_request_id()
+    }),
+  )
+  let (obsolete, _) = step(
+    back,
+    AgentCatalogReply(m6.agents.generation, AgentProvidersFailed("obsolete")),
+  )
+  assert_eq(obsolete.agents, back.agents)
   // Defense-in-depth: even if a composer draft still carries workspace A's target
   // while workspace B is active, submit_agent_start refuses and resets it.
   let poisoned : Model = {
@@ -1545,6 +1576,7 @@ test "AgentTurnRetryRequested resubmits Failed or Interrupted turn prompt and en
       action_id: "general",
       workspace_id: ws_str,
       turn_count: 4,
+      target_label: None,
       active_turn_id: None,
       external_handle: None,
       total_usage: @app.AgentUsageDto::zero(),
@@ -1715,4 +1747,75 @@ test "AgentTurnRetryRequested resubmits Failed or Interrupted turn prompt and en
     }),
   )
   assert_eq(m_late_ok.agents.follow_up_prompt, "Fresh follow-up after discard")
+}
+
+///|
+test "Agents uses the same draft, fixed follow-up provider and local archive across selection changes" {
+  let (base, _, ws) = agent_test_model()
+  let (drawer, _) = step(base, ActionChosen(EnlistAgent))
+  let provider = {
+    ..sample_provider(id="claude", name="Claude Code"),
+    models: [{ id: "sonnet", efforts: [Low, High], }],
+  }
+  let (loaded, _) = step(drawer, AgentProvidersLoaded([provider]))
+  let (model, _) = step(loaded, AgentModelChosen("sonnet", false))
+  let (high, _) = step(model, AgentEffortChosen(Some(High)))
+  let (draft, _) = step(high, AgentComposerPromptTyped("Keep this draft"))
+  let (full, effects) = step(draft, ActionChosen(SelectStripItem(Agents)))
+  assert_false(full.agents.open)
+  assert_eq(full.agents.composer, draft.agents.composer)
+  assert_true(
+    effects
+    .iter()
+    .any(e => {
+      e is Call(ListAgentSessions(_, req)) &&
+      req.workspace_id == Some(ws.to_string())
+    }),
+  )
+  let (custom, _) = step(full, AgentComposerModelTyped("other"))
+  assert_eq(custom.agents.composer.effort, None)
+  let row = sample_summary(session_id="s1", workspace_id=ws.to_string())
+  let (list, _) = step(
+    custom,
+    AgentSessionsLoaded([row, { ..row, session_id: "s2", }]),
+  )
+  let (first, _) = step(list, AgentSessionSelected("s1"))
+  let (text, _) = step(first, AgentFollowUpPromptTyped("For session one"))
+  let (second, _) = step(text, AgentSessionSelected("s2"))
+  assert_eq(second.agents.follow_up_prompt, "")
+  let (back, _) = step(second, AgentSessionSelected("s1"))
+  assert_eq(back.agents.follow_up_prompt, "For session one")
+  let (archived, _) = step(back, AgentArchiveChanged("s1", true))
+  assert_true(archived.agents.archived(row))
+  assert_false(archived.agents.archived({ ..row, status: Running, }))
+  assert_true(
+    archived.agents.archived({ ..row, session_id: "permanent", status: Closed, }),
+  )
+  assert_true(step(archived, AgentTurnSubmitted("s1")).1.is_empty())
+  let (restored, _) = step(archived, AgentArchiveChanged("s1", false))
+  let (selected, _) = step(restored, AgentModelChosen("sonnet", false))
+  let (configured, _) = step(selected, AgentEffortChosen(Some(Low)))
+  let (sent, calls) = step(configured, AgentTurnSubmitted("s1"))
+  guard calls[:] is [Call(SendAgentTurn(_, req))] else {
+    fail("expected one follow-up")
+  }
+  assert_eq(req.model, Some("sonnet"))
+  assert_eq(req.effort, Some(Low))
+  assert_eq(req.prompt, "For session one")
+  assert_eq(sent.agents.composer.prompt, "Keep this draft")
+  let (offline, _) = step(sent, ConnectionChanged(Reconnecting))
+  let (online, replay) = step(offline, ConnectionChanged(Connected))
+  assert_true(replay.contains(calls[0]))
+  assert_true(replay.iter().any(e => e is Call(ListAgentSessions(_, _))))
+  let (away, _) = step(online, AgentSessionSelected("s2"))
+  let (updated, _) = step(
+    away,
+    AgentTurnSucceeded(req.client_request_id.unwrap(), {
+      session_id: "s1",
+      turn_id: "turn-2",
+      start_sequence: 3L,
+    }),
+  )
+  assert_eq(updated.agents.selected_session_id, Some("s2"))
+  assert_eq(updated.agents.follow_up("s1").prompt, "")
 }

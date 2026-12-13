@@ -11,7 +11,11 @@ import {
 // Values
 pub fn drawer(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
+pub fn session_list_view(@state.Model, @cmd.Emit[@state.Msg], leave~ : (@state.Msg) -> @cmd.Cmd) -> @html.Html
+
 pub fn verification_and_proposal_card(String, @app.AgentTurnViewDto, @state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
+pub fn workspace_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 // Errors
 
