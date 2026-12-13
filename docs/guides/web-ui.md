@@ -49,8 +49,8 @@ field or a dialog has the focus.
 
 | Item | Key | List in the primary sidebar | Main area |
 | --- | --- | --- | --- |
-| **Home** | `1` | **Today** and the views of each persona | Today |
-| **Products** | `2` | Search, kind filters, **Landscape Graph**, suites, products, **Standalone Components**, **Archive**, and **Recycle bin** (or the projects when none is open) | Landscape Graph, **Overview** / **Graph**, in-place authoring studio, **Archive**, or **Recycle bin** |
+| **Home** | `1` | **Today** and **Reviewer** (`No view yet`) | Today (with five role perspectives) |
+| **Products** | `2` | **Catalog** / **Capabilities** switch, search, kind filters, **Landscape Graph**, suites, products, **Standalone Components**, **Archive**, and **Recycle bin** (or the projects when none is open) | Landscape Graph, **Overview** / **Graph**, **Capabilities**, **Policy & Applicability**, in-place authoring studio, **Archive**, or **Recycle bin** |
 | **Intent** | `3` | the projects | **Plan** of the open project |
 | **Delivery** | `4` | the runs of the open project | **Build** or **Review** of the open project |
 | **Knowledge** | `5` | the projects | **Knowledge** of the open project |
@@ -81,7 +81,49 @@ The page opens on **Home**, with the view **Today**, when the address has no
 project. The address of Home is `#/home`. Home keeps the open project, so a
 return to **Delivery** shows the same project and workspace.
 
-![Mission Control Home Today view showing the left navigation strip, summary cards, Work in flight table, Action items, and Recent panels](/assets/screenshots/home-today.png)
+![Mission Control Home Today view showing the left navigation strip, five Today role perspectives, summary cards, focused work card, Work in flight table, Action items, and Recent panels](/assets/screenshots/home-today.png)
+
+#### Switch Today perspectives
+
+Choose a perspective in the **Today** header (or from the Command Palette) to
+reframe the header question and emphasis order without losing your focused work
+item or changing actor permissions:
+
+| Perspective | Starting question | Primary emphasis |
+| --- | --- | --- |
+| **Product owner** | Are we building the right things? | Intent, charters, and declared capabilities |
+| **Engineering director** | Where are the delivery risks and policy gaps? | Off-plan runs, assurance gaps, and cross-product dependencies |
+| **Architect** | Are our implementations consistent with our architecture? | Shared components, architecture connections, and ADRs |
+| **Engineering lead** | What is blocked or waiting on review right now? | Stuck changes, off-plan runs, and pending reviews |
+| **Engineer** | What is assigned to me and what can I reuse? | Assigned work items, source paths, and reusable components |
+
+#### Connect personal work sources
+
+Add an optional `[work]` table to `mission-control.toml` or
+`mission-control.local.toml` (kept separate from `.mission-control/workflow.toml`
+so saving workflow presets never overwrites work settings):
+
+```toml
+[work]
+github_assignments = true
+jira_fixture = "fixtures/jira.json"
+actor = "ada"
+```
+
+- When **zero** personal work sources are configured, **Action items** retains
+  non-draft open pull requests (**Open** opens on the host) alongside **Stuck**
+  and **Off plan** runs (**Show** opens **Delivery**).
+- When **one or more** sources are configured, **Action items** lists your
+  connected work items (deduplicated across workspaces and explicit
+  cross-source links with matching `activity` and `revision`) alongside
+  **Stuck** and **Off plan** runs.
+- If a configured source is unavailable or no verified actor exists, **Today**
+  shows an explicit outage or read-only banner without hiding other healthy
+  sources or widening permissions.
+- Select any connected work item to open the **Focused work** card, jump
+  directly to its linked capability, product, component, or PRD/ADR document
+  (even before a delivery run exists), and return via **< Back · `<ID>` in
+  focus**.
 
 **Tracked activity** shows work on the local branches checked out in the
 [workspaces you added](#choose-your-workspaces). Switching branches in a
@@ -131,7 +173,9 @@ last update of the base, such as `origin/main`. The server does not fetch, so
 run `git fetch` to see new work of other people. Tracked activity refreshes every
 30 seconds while Home is visible and connected. Discovery is a one-time read.
 
-The views of the personas show **No view yet**, and you cannot select them.
+In the Home list column, **Today** stays active and **Reviewer** shows **No view
+yet** (disabled until review queues land). Use the five **Today** perspectives in
+the header above the summary cards to switch role focus.
 
 ### Runs in Delivery
 
@@ -152,16 +196,41 @@ workspace's knowledge bundles.
 
 ![Mission Control Products view showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with authoring controls](/assets/screenshots/products-catalog.png)
 
+#### Browse capabilities and policy
+
+- **Catalog | Capabilities switch:** Toggle between **Catalog** (suites,
+  products, and components) and **Capabilities** (read-only declared
+  `type: Capability` documents with `available`/`proposed` badges and component
+  counts) in the sidebar or canvas header.
+  - Selecting a capability shows its outcome, clickable **Contributing
+    components** (opening each component in **Catalog**), declared
+    `source_paths`, clickable **Linked documents** (opening PRDs, ADRs, or
+    charters directly in **Knowledge**), and its **Policy & Applicability**
+    summary.
+  - When you navigate to **Products** or **Knowledge** from a focused work item
+    in **Today**, a **< Back · `<ID>` in focus** banner returns you to **Today**
+    with the same work item selected and keyboard focus restored.
+
+![Mission Control Products Capabilities view showing the Catalog and Capabilities switcher, capability outcome, contributing components, declared source paths, Policy and Applicability card, and Back focus return control](/assets/screenshots/products-capabilities.png)
+
+#### Inspect and author the catalog
+
 - **Catalog sidebar:** Search by title, path, owner, or component kind and
   filter with **All**, **Suites**, **Products**, and **Components** chips.
   Validation problem badges appear beside affected items, and **Archive** and
   **Recycle bin** remain reachable even when a filter is active or the active
   catalog is empty.
-- **Landscape Graph and detail views (`Overview` | `Graph`):** Inspect the
-  workspace relationship diagram, scoped **Component Interaction Graph**,
+- **Landscape Graph, Policy & Applicability, and detail views (`Overview` | `Graph`):**
+  Inspect the workspace relationship diagram, scoped **Component Interaction
+  Graph**, declared `source_paths`, separate **Shared components** (suite-owned
+  references kept distinct from owned **Components** so cascading a member
+  product never archives shared modules), **Contributing capabilities**,
   accessible **Connections** tables, custom `x-*` **Attributes**, **Charter**,
-  **Member Products**, versioned **Requirements**, **Components**, and
-  `ProductProfile` **Validation Findings**.
+  **Member Products**, versioned **Requirements**, **Policy & Applicability**
+  (active vs proposed minimum assurance tiers, classification status, mandatory
+  obligations, contributing authorities, and policy conflicts — including
+  `[policy.baseline]` in catalog-free repositories), and `ProductProfile`
+  **Validation Findings**.
 - **In-place authoring studio:** Use **+ New** (**New Product**, **New Product
   Suite**, **New Component**), contextual triggers (**+ New member product**,
   **+ Add component**, **Write charter**, **Edit**), or the empty-workspace
