@@ -363,6 +363,7 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
     | "validate_workflows"
     | "list_workspace_comments"
     | "list_workspace_problems"
+    | "list_workspace_work"
     | "convert_notes_log" => make_workspace_ref(d).to_json()
     "intent_sync_status" =>
       (
@@ -784,6 +785,7 @@ fn decode_contract_request(
       | "validate_workflows"
       | "list_workspace_comments"
       | "list_workspace_problems"
+      | "list_workspace_work"
       | "convert_notes_log" => {
         let _ : @app.WorkspaceRef = @json.from_json(wire_json)
         ()

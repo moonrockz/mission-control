@@ -175,6 +175,8 @@ pub let default_root_config_file : String
 
 pub fn default_source_adapters() -> SourceAdapters
 
+pub fn default_work_sources() -> ReadOnlyArray[&WorkSource]
+
 pub let default_workflow_label : String
 
 pub fn default_workspace_name(FolderPath) -> @app.WorkspaceName
@@ -257,6 +259,8 @@ pub fn fold_profiles(ArrayView[@app.Profile?]) -> @app.Profiles
 
 pub fn fold_runs(RunsBase, RunCandidates, ArrayView[RunFact], GitHubReport, now~ : @app.UnixMillis) -> @app.ProjectRuns
 
+pub fn fold_workspace_work(@app.WorkspaceId, WorkspaceWorkConfig, ReadOnlyArray[(@app.WorkSourceKind, String, WorkSourceFetchResult)]) -> @app.WorkspaceWorkReport
+
 pub fn format_hosted_bridge_round_results(Int32, ReadOnlyArray[(String, Result[@json.Json, @app.ToolError])], max_total_bytes? : Int32) -> String
 
 pub fn format_hosted_tool_catalog_prompt(String, ReadOnlyArray[@app.ToolSpec], action_output_schema? : @json.Json?) -> String
@@ -314,6 +318,8 @@ pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[
 pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
 
 pub fn inspect_workspace_products(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[@app.WorkspaceProducts]
+
+pub fn inspect_workspace_work(@app.WorkspaceId, FolderPath, sources? : ReadOnlyArray[&WorkSource]) -> Inquiry[@app.WorkspaceWorkReport]
 
 pub fn intent_projection_to_wire(@app.WorkspaceId, @intent.IntentProjection, designs? : DesignSelection) -> @app.WorkspaceIntent
 
@@ -409,6 +415,8 @@ pub let max_extension_file_bytes : Int64
 
 pub let max_frame_byte_limit : Int32
 
+pub let max_jira_fixture_bytes : Int32
+
 pub let max_kb_file_bytes : Int32
 
 pub let max_kb_files_per_bundle : Int32
@@ -477,7 +485,15 @@ pub fn parse_committed_project_kb_settings(ArrayView[(String, String)]) -> Commi
 
 pub fn parse_committed_project_workflow_policy(ArrayView[(String, String)]) -> CommittedWorkflowPolicy
 
+pub fn parse_gh_assigned_issues(String, String) -> ReadOnlyArray[RawWorkItem] raise GhOutputError
+
+pub fn parse_gh_assigned_prs(String, String) -> ReadOnlyArray[RawWorkItem] raise GhOutputError
+
+pub fn parse_gh_user_login(String) -> String raise GhOutputError
+
 pub fn parse_hosted_bridge_call_args(String) -> Result[@json.Json, @app.ToolError]
+
+pub fn parse_jira_fixture_items(String) -> Result[ReadOnlyArray[RawWorkItem], String]
 
 pub fn parse_merged_pull_requests(String) -> ReadOnlyArray[MergedPullRequest] raise GhOutputError
 
@@ -2120,6 +2136,11 @@ pub fn GhCliSource::open_arguments() -> Array[String]
 pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
 pub impl GitHubSource for GhCliSource
 
+pub struct GhWorkSource {
+}
+pub fn GhWorkSource::new() -> Self
+pub impl WorkSource for GhWorkSource
+
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubFailure {
   NotInstalled
@@ -2246,6 +2267,11 @@ pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::runs_dir(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
+
+pub struct JiraFixtureWorkSource {
+}
+pub fn JiraFixtureWorkSource::new() -> Self
+pub impl WorkSource for JiraFixtureWorkSource
 
 pub struct JsonWorkerCodec {
 }
@@ -2881,6 +2907,33 @@ pub(all) struct QueuedCall {
 pub fn QueuedCall::equal(Self, Self) -> Bool
 pub fn QueuedCall::not_equal(Self, Self) -> Bool
 pub fn QueuedCall::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RawWorkItem {
+  id : String
+  title : String
+  summary : String
+  kind : @app.WorkItemKind
+  status : String
+  source_kind : @app.WorkSourceKind
+  external_id : String
+  url : String?
+  assignee : String?
+  assignee_github : String?
+  assigned_to_actor : Bool
+  unassigned_visible : Bool
+  activity : String?
+  revision : String?
+  updated_at : String?
+  external_links : ReadOnlyArray[String]
+  product_path : String?
+  capability_path : String?
+  component_path : String?
+  linked_documents : ReadOnlyArray[String]
+}
+pub fn RawWorkItem::equal(Self, Self) -> Bool
+pub fn RawWorkItem::not_equal(Self, Self) -> Bool
+pub fn RawWorkItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type ReadLimit
@@ -3621,6 +3674,24 @@ pub fn WaitingProject::take(Self, @app.UnixMillis) -> (@app.ProjectId?, Self)
 pub fn WaitingProject::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WorkQueryContext {
+  config : WorkspaceWorkConfig
+}
+pub fn WorkQueryContext::equal(Self, Self) -> Bool
+pub fn WorkQueryContext::not_equal(Self, Self) -> Bool
+pub fn WorkQueryContext::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkSourceFetchResult {
+  Fetched(items~ : ReadOnlyArray[RawWorkItem], actor_login~ : String?)
+  Unavailable(reason~ : String)
+  NotConfigured
+}
+pub fn WorkSourceFetchResult::equal(Self, Self) -> Bool
+pub fn WorkSourceFetchResult::not_equal(Self, Self) -> Bool
+pub fn WorkSourceFetchResult::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WorkerCallRequest {
   op : WorkerOp
   workspace_id : @app.WorkspaceId
@@ -3952,6 +4023,12 @@ pub(open) trait VcsBackend {
   fn id(Self) -> @app.BackendId
   fn locate(Self, FolderPath) -> Inquiry[Located?]
   fn observe(Self, FolderPath) -> Inquiry[Observation]
+}
+
+pub(open) trait WorkSource {
+  fn source_kind(Self) -> @app.WorkSourceKind
+  fn source_label(Self) -> String
+  fn fetch_work(Self, FolderPath, WorkQueryContext) -> Inquiry[WorkSourceFetchResult]
 }
 
 pub(open) trait WorkerCodec {

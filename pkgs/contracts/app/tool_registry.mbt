@@ -2090,6 +2090,21 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "server",
     ["server", "admin"],
   ),
+  // 56. list_workspace_work
+  {
+    id: list_workspace_work.name(),
+    description: "List connected personal work items, source availability or outage notices, and actor summary for one workspace.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "work",
+    tags: ["work", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose connected personal work items should be listed.",
+    ),
+    output_schema: None,
+  },
 ]
 
 ///|

@@ -704,7 +704,7 @@ test "names of the commands and events" {
     "instance_launch_link", "get_ui_config", "save_ui_config", "list_config_files",
     "save_config_file", "list_agent_providers", "list_agent_actions", "list_agent_sessions",
     "read_agent_session", "start_agent_session", "send_agent_turn", "cancel_agent_session",
-    "apply_agent_proposal", "stop_app",
+    "apply_agent_proposal", "stop_app", "list_workspace_work",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

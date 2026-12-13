@@ -144,6 +144,8 @@ pub let list_workspace_problems : @proton_contract.Command[WorkspaceRef, Workspa
 
 pub let list_workspace_sources : @proton_contract.Command[WorkspaceRef, WorkspaceSources]
 
+pub let list_workspace_work : @proton_contract.Command[WorkspaceRef, WorkspaceWorkReport]
+
 pub let list_workspaces : @proton_contract.Command[ProjectId, ProjectWorkspaces]
 
 pub let live_run_changed : @proton_contract.Event[LiveRunChanged]
@@ -8266,6 +8268,67 @@ pub fn WireWorkflowStep::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireWorkflowStep
 pub impl @json.ToJson for WireWorkflowStep
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkActorSummary {
+  Authenticated(login~ : String, sources~ : ReadOnlyArray[WorkSourceKind])
+  ConfiguredActor(actor~ : String)
+  ReadOnly(reason~ : String)
+  NotRequired
+}
+pub fn WorkActorSummary::equal(Self, Self) -> Bool
+pub fn WorkActorSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkActorSummary::not_equal(Self, Self) -> Bool
+pub fn WorkActorSummary::to_json(Self) -> @json.Json
+pub fn WorkActorSummary::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkActorSummary
+pub impl @json.ToJson for WorkActorSummary
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkItem {
+  id : String
+  title : String
+  summary : String
+  kind : WorkItemKind
+  status : String
+  source_kind : WorkSourceKind
+  external_id : String
+  url : String?
+  assignee : String?
+  activity : String?
+  revision : String?
+  updated_at : String?
+  read_only : Bool
+  linked_sources : ReadOnlyArray[WorkItemSourceLink]
+  product_path : String?
+  capability_path : String?
+  component_path : String?
+  linked_documents : ReadOnlyArray[String]
+}
+pub fn WorkItem::compare(Self, Self) -> Int32
+pub fn WorkItem::equal(Self, Self) -> Bool
+pub fn WorkItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkItem::not_equal(Self, Self) -> Bool
+pub fn WorkItem::to_json(Self) -> @json.Json
+pub fn WorkItem::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkItem
+pub impl @json.ToJson for WorkItem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkItemKind {
+  Issue
+  PullRequest
+  Task
+  Custom(String)
+}
+pub fn WorkItemKind::equal(Self, Self) -> Bool
+pub fn WorkItemKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkItemKind::label(Self) -> String
+pub fn WorkItemKind::not_equal(Self, Self) -> Bool
+pub fn WorkItemKind::to_json(Self) -> @json.Json
+pub fn WorkItemKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkItemKind
+pub impl @json.ToJson for WorkItemKind
+
 #derive(Eq, Hash, @debug.Debug)
 type WorkItemRef
 pub fn WorkItemRef::WorkItemRef(String) -> Self raise LiveRunWireError
@@ -8287,6 +8350,65 @@ pub impl Compare for WorkItemRef
 pub impl Show for WorkItemRef
 pub impl @json.FromJson for WorkItemRef
 pub impl @json.ToJson for WorkItemRef
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkItemSourceLink {
+  source_kind : WorkSourceKind
+  external_id : String
+  url : String?
+}
+pub fn WorkItemSourceLink::compare(Self, Self) -> Int32
+pub fn WorkItemSourceLink::equal(Self, Self) -> Bool
+pub fn WorkItemSourceLink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkItemSourceLink::not_equal(Self, Self) -> Bool
+pub fn WorkItemSourceLink::to_json(Self) -> @json.Json
+pub fn WorkItemSourceLink::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkItemSourceLink
+pub impl @json.ToJson for WorkItemSourceLink
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkSourceKind {
+  GitHub
+  JiraFixture
+  Custom(String)
+}
+pub fn WorkSourceKind::compare(Self, Self) -> Int32
+pub fn WorkSourceKind::equal(Self, Self) -> Bool
+pub fn WorkSourceKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkSourceKind::label(Self) -> String
+pub fn WorkSourceKind::not_equal(Self, Self) -> Bool
+pub fn WorkSourceKind::to_json(Self) -> @json.Json
+pub fn WorkSourceKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkSourceKind
+pub impl @json.ToJson for WorkSourceKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkSourceReport {
+  kind : WorkSourceKind
+  label : String
+  status : WorkSourceStatus
+}
+pub fn WorkSourceReport::equal(Self, Self) -> Bool
+pub fn WorkSourceReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkSourceReport::not_equal(Self, Self) -> Bool
+pub fn WorkSourceReport::to_json(Self) -> @json.Json
+pub fn WorkSourceReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkSourceReport
+pub impl @json.ToJson for WorkSourceReport
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkSourceStatus {
+  Available(item_count~ : Int32)
+  Unavailable(reason~ : String)
+  NotConfigured
+}
+pub fn WorkSourceStatus::equal(Self, Self) -> Bool
+pub fn WorkSourceStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkSourceStatus::not_equal(Self, Self) -> Bool
+pub fn WorkSourceStatus::to_json(Self) -> @json.Json
+pub fn WorkSourceStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkSourceStatus
+pub impl @json.ToJson for WorkSourceStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowDetailReply {
@@ -8657,6 +8779,23 @@ pub fn WorkspaceUiConfig::to_json(Self) -> @json.Json
 pub fn WorkspaceUiConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceUiConfig
 pub impl @json.ToJson for WorkspaceUiConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceWorkReport {
+  workspace : WorkspaceId
+  configured : Bool
+  actor : WorkActorSummary
+  sources : ReadOnlyArray[WorkSourceReport]
+  items : ReadOnlyArray[WorkItem]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceWorkReport::equal(Self, Self) -> Bool
+pub fn WorkspaceWorkReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspaceWorkReport::not_equal(Self, Self) -> Bool
+pub fn WorkspaceWorkReport::to_json(Self) -> @json.Json
+pub fn WorkspaceWorkReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspaceWorkReport
+pub impl @json.ToJson for WorkspaceWorkReport
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspaceWorkflows {
