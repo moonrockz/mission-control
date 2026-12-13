@@ -1268,7 +1268,53 @@ async fn App::preview_product_draft(
   self : App,
   request : @app.PreviewProductDraftRequest,
 ) -> @app.ProductDraftPreview raise Refusal {
-  self.analysis_executor().preview_product_draft(request)
+  match request.precondition {
+    None => self.analysis_executor().preview_product_draft(request)
+    Some(precond) => {
+      // Enforce assist precondition BEFORE analysis, bypassing stale cached
+      // reads, then run analysis and recheck AFTER analysis (`CHECK-1`, task 3.6).
+      let ws_root = self.resolve_workspace_root(request.workspace)
+      let binding_before = self.capture_workspace_binding_stamp(
+        request.workspace,
+        ws_root,
+      )
+      let (loaded_before, fps_before) = self.load_fresh_workspace_products(
+        request.workspace,
+        ws_root,
+      )
+      match
+        verify_product_preview_precondition(
+          precond,
+          binding_before,
+          loaded_before,
+          fps_before,
+          mode=Some(request.mode),
+        ) {
+        Err(msg) => return Unavailable(msg)
+        Ok(_) => ()
+      }
+      let preview = self.analysis_executor().preview_product_draft(request)
+      let binding_after = self.capture_workspace_binding_stamp(
+        request.workspace,
+        ws_root,
+      )
+      let (loaded_after, fps_after) = self.load_fresh_workspace_products(
+        request.workspace,
+        ws_root,
+      )
+      match
+        verify_product_preview_precondition(
+          precond,
+          binding_after,
+          loaded_after,
+          fps_after,
+          mode=Some(request.mode),
+        ) {
+        Err(msg) => Unavailable(msg)
+        Ok(_) => preview
+      }
+    }
+  }
 }
 
 ///|

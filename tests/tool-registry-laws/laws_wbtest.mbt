@@ -483,8 +483,11 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
         } : @app.InspectWorkflowRequest).to_json()
     "preview_product_draft" =>
       (
-        { workspace: make_workspace_ref(d), mode: make_product_save_mode(d), } :
-        @app.PreviewProductDraftRequest).to_json()
+        {
+          workspace: make_workspace_ref(d),
+          mode: make_product_save_mode(d),
+          precondition: None,
+        } : @app.PreviewProductDraftRequest).to_json()
     "save_product_resource" =>
       (
         { workspace: make_workspace_ref(d), mode: make_product_save_mode(d), } :
@@ -1058,6 +1061,7 @@ test "law: tool wire DTOs round-trip losslessly over JSON" {
       let desc_req : @app.ToolDescribeRequest = {
         tool: "read_scorecard",
         format: fmt,
+        workspace: None,
       }
       let desc : @app.ToolDescription = {
         id: summary.id,

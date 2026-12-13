@@ -1390,6 +1390,38 @@ div.CodeMirror-dragcursors { visibility:visible; }
   .mc-prod-form-grid, .mc-prod-row-item, .mc-prod-conn-item, .mc-prod-req-item { grid-template-columns:minmax(0, 1fr); }
 }
 
+/* Products Studio Assist form panel and inline field review cards */
+.mc-prod-assist-btn-active { border-color:var(--rui-primary); background:var(--rui-accent); color:var(--rui-accent-foreground); }
+.mc-assist-panel { display:flex; flex-direction:column; gap:0.75rem; padding:0.875rem 1rem; border:1px solid var(--rui-border); border-inline-start:3px solid var(--rui-primary); border-radius:var(--rui-radius); background:var(--rui-card); color:var(--rui-foreground); }
+.mc-assist-panel-head { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; }
+.mc-assist-panel-title-group { display:inline-flex; align-items:center; gap:0.45rem; font-size:0.875rem; }
+.mc-assist-disclosure { padding:0.5rem 0.7rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius-sm); background:var(--rui-muted); color:var(--rui-foreground); font-size:0.75rem; line-height:1.45; }
+.mc-assist-compose-body, .mc-assist-review-bar, .mc-assist-eligibility, .mc-assist-locked-group, .mc-assist-sources-body { display:flex; flex-direction:column; gap:0.6rem; }
+.mc-assist-pickers { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0.6rem; }
+.mc-assist-checkbox-list { display:flex; flex-wrap:wrap; gap:0.4rem; }
+.mc-assist-field-toggle { display:inline-flex; align-items:center; gap:0.35rem; font-size:0.75rem; cursor:pointer; color:var(--rui-foreground); }
+.mc-assist-actions { display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap; }
+.mc-assist-running { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; font-size:0.8125rem; padding:0.45rem 0.65rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius-sm); background:var(--rui-muted); }
+.mc-assist-review-summary { font-size:0.8125rem; color:var(--rui-foreground); }
+.mc-assist-placement-banner { display:flex; flex-direction:column; gap:0.45rem; padding:0.6rem 0.75rem; border:1px solid var(--mc-wait); border-radius:var(--rui-radius-sm); background:var(--rui-muted); font-size:0.8125rem; }
+.mc-assist-placement-copy { overflow-wrap:anywhere; }
+.mc-assist-notice { display:flex; flex-direction:column; gap:0.45rem; padding:0.6rem 0.75rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius-sm); background:var(--rui-muted); color:var(--rui-foreground); font-size:0.8125rem; }
+.mc-assist-notice-good { border-color:var(--mc-good); }
+.mc-assist-findings, .mc-assist-source-list { margin:0; padding-inline-start:1.1rem; display:flex; flex-direction:column; gap:0.25rem; font-size:0.75rem; }
+.mc-assist-finding-item { display:flex; align-items:baseline; gap:0.4rem; flex-wrap:wrap; }
+.mc-assist-inline-card { margin-top:0.35rem; padding:0.55rem 0.7rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius-sm); background:var(--rui-muted); display:flex; flex-direction:column; gap:0.4rem; font-size:0.75rem; }
+.mc-assist-inline-card-selected { border-color:var(--rui-primary); }
+.mc-assist-inline-head { display:flex; align-items:center; justify-content:space-between; gap:0.45rem; flex-wrap:wrap; }
+.mc-assist-inline-badges { display:inline-flex; align-items:center; gap:0.35rem; flex-wrap:wrap; }
+.mc-assist-inline-diff { display:flex; flex-direction:column; gap:0.2rem; }
+.mc-assist-diff-row { display:flex; align-items:baseline; gap:0.4rem; flex-wrap:wrap; overflow-wrap:anywhere; }
+.mc-assist-diff-label { font-weight:600; color:var(--rui-muted-foreground); min-width:4.5rem; }
+.mc-assist-diff-old { color:var(--rui-muted-foreground); text-decoration:line-through; }
+.mc-assist-diff-new { color:var(--rui-foreground); font-weight:500; }
+@media (max-width: 720px) {
+  .mc-assist-pickers { grid-template-columns:minmax(0, 1fr); }
+}
+
 /* Wave 5: Today perspectives, focused work card, Products Capabilities & Policy cards */
 .mc-today-head-row { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; }
 .mc-today-personas { display:inline-flex; flex-wrap:wrap; gap:0.25rem; padding:0.15rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius-sm); background:var(--rui-muted); }

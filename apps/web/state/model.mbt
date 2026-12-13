@@ -2222,6 +2222,20 @@ pub(all) enum Msg {
   ProductPreviewReplied(@app.WorkspaceId, Int32, @app.ProductDraftPreview)
   /// Calling `preview_product_draft` failed at the transport layer.
   ProductPreviewFailed(@app.WorkspaceId, Int32, String)
+  /// User interacted with Products Studio `Assist form`.
+  FormAssistAction(FormAssistMsg)
+  /// Lazy read of read-only capable providers for Products Studio `Assist form`.
+  FormAssistProvidersLoaded(Int32, ReadOnlyArray[@app.AgentProviderStatus])
+  /// Lazy provider read for Products Studio `Assist form` failed.
+  FormAssistProvidersFailed(Int32, String)
+  /// Conditional subset `preview_product_draft` reply for Studio `Assist form`.
+  ProductAssistSubsetPreviewReplied(
+    @app.WorkspaceId,
+    Int32,
+    @app.ProductDraftPreview,
+  )
+  /// Conditional subset `preview_product_draft` transport failure.
+  ProductAssistSubsetPreviewFailed(@app.WorkspaceId, Int32, String)
   /// Server returned a reply for save, archive, restore, bin, or purge product mutation.
   ProductMutationReplied(@app.WorkspaceId, @app.ProductMutationReply)
   /// Calling a product mutation RPC failed at the transport layer.
@@ -2649,6 +2663,8 @@ pub(all) enum ServerCall {
   /// tagged with `(op_id, target)` for delayed-reply correlation.
   SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
+  PreviewProductAssistSubset(Int32, @app.PreviewProductDraftRequest)
+  ListFormAssistProviders(Int32, @app.ListAgentProvidersRequest)
   SaveProductResource(@app.SaveProductResourceRequest)
   ArchiveProductResource(@app.ArchiveProductResourceRequest)
   RestoreProductResource(@app.RestoreProductResourceRequest)
@@ -3568,7 +3584,7 @@ fn Model::show(
       resolved_route.workspace() {
       self.products_authoring
     } else {
-      ProductsAuthoringState::initial()
+      self.products_authoring.reset_for_workspace_switch()
     },
   }
   let (next, ws_effects) = next.ensure_workspaces(id, force=true)
@@ -3623,7 +3639,7 @@ fn Model::show_workspace(
     products_authoring: if self.active_workspace_id() == Some(workspace_id) {
       self.products_authoring
     } else {
-      ProductsAuthoringState::initial()
+      self.products_authoring.reset_for_workspace_switch()
     },
   }
   let (next, ws_effects) = if self.open_id() != Some(project_id) {
@@ -5681,6 +5697,7 @@ fn step_alone(
         []
       }
       let (next, agent_effects) = next.reconcile_agents_on_connect()
+      let (next, assist_effects) = next.reconcile_form_assist_on_connect()
       let (next, profile_effects) = next.ensure_profiles()
       (
         next,
@@ -5693,13 +5710,23 @@ fn step_alone(
           ..src_effects,
           ..diag_effects,
           ..agent_effects,
+          ..assist_effects,
           ..profile_effects,
         ],
       )
     }
     ConnectionChanged(Restarted | Stopped as state) => model.end(state)
-    ConnectionChanged(Connecting | Reconnecting as connection) =>
-      ({ ..model.clear_in_flight_loads(), connection, }, [])
+    ConnectionChanged(Connecting | Reconnecting as connection) => {
+      let cleared = model.clear_in_flight_loads()
+      (
+        {
+          ..cleared,
+          connection,
+          products_authoring: cleared.products_authoring.on_transport_disconnected(),
+        },
+        [],
+      )
+    }
     ConnectionFailed(text) => ({ ..model, notice: Some(text), }, [])
     AppStopping => {
       let (model, effects) = model.end(Stopped)
@@ -6641,6 +6668,7 @@ fn step_alone(
         route: resolved_route,
         strip,
       }
+      let same_ws = model.active_workspace_id() == resolved_route.workspace()
       let next = {
         ..model.visit(target),
         open_place: resolved_route,
@@ -6649,6 +6677,16 @@ fn step_alone(
         diagram_overlay: None,
         live_inspector: LiveInspectorClosed,
         agents: model.agents.clear_workspace_scoped_composer(),
+        products_selection: if same_ws {
+          model.products_selection
+        } else {
+          LandscapeGraph
+        },
+        products_authoring: if same_ws {
+          model.products_authoring
+        } else {
+          model.products_authoring.reset_for_workspace_switch()
+        },
       }
       let effects : Array[Effect] = []
       let mut final_model = next
@@ -8270,6 +8308,15 @@ fn step_alone(
       step_product_preview_replied(model, ws_id, seq, preview)
     ProductPreviewFailed(ws_id, seq, reason) =>
       step_product_preview_failed(model, ws_id, seq, reason)
+    FormAssistAction(action) => step_form_assist_msg(model, action)
+    FormAssistProvidersLoaded(gen, providers) =>
+      (model.handle_form_assist_providers_loaded(gen, providers), [])
+    FormAssistProvidersFailed(gen, reason) =>
+      (model.handle_form_assist_providers_failed(gen, reason), [])
+    ProductAssistSubsetPreviewReplied(ws_id, seq, preview) =>
+      model.handle_form_assist_subset_preview_replied(ws_id, seq, preview)
+    ProductAssistSubsetPreviewFailed(ws_id, seq, reason) =>
+      model.handle_form_assist_subset_preview_failed(ws_id, seq, reason)
     ProductMutationReplied(ws_id, reply) =>
       step_product_mutation_replied(model, ws_id, reply)
     ProductMutationFailed(ws_id, reason) =>
@@ -9449,20 +9496,25 @@ fn step_alone(
           ]
         _ => []
       }
-      ({ ..model, agents: next_agents, }, effects)
+      let (after_assist, assist_effects) = { ..model, agents: next_agents, }.handle_form_assist_session_read(
+        sid, detail,
+      )
+      (after_assist, [..effects, ..assist_effects])
     }
-    AgentSessionReadFailed(sid, gen, reason) =>
-      match model.agents.record_of(sid) {
+    AgentSessionReadFailed(sid, gen, reason) => {
+      let next_model = match model.agents.record_of(sid) {
         Some(rec) if rec.sync is Syncing(read_generation=expected, ..) &&
           expected == gen => {
           let updated = {
             ..rec,
             sync: LoadFailed(read_generation=gen, reason~),
           }
-          ({ ..model, agents: model.agents.with_record(sid, updated), }, [])
+          { ..model, agents: model.agents.with_record(sid, updated), }
         }
-        _ => (model, [])
+        _ => model
       }
+      next_model.handle_form_assist_session_read_failed(sid, reason)
+    }
     AgentSessionEventReceived(ev) => {
       let (next_agents, catchup) = model.agents.receive_live_event(ev)
       let effects : Array[Effect] = match catchup {
@@ -9477,7 +9529,10 @@ fn step_alone(
           ]
         _ => []
       }
-      ({ ..model, agents: next_agents, }, effects)
+      let (after_assist, assist_effects) = { ..model, agents: next_agents, }.handle_form_assist_session_event(
+        ev,
+      )
+      (after_assist, [..effects, ..assist_effects])
     }
     AgentComposerProviderSelected(provider_id) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
@@ -9804,6 +9859,10 @@ fn step_alone(
     }
     AgentStartSubmitted => model.submit_agent_start()
     AgentStartSucceeded(req_id, reply) => {
+      if model.try_handle_form_assist_start_succeeded(req_id, reply)
+        is Some(handled) {
+        return handled
+      }
       let a = model.agents
       guard a.submit.operation() is Some(StartOp(request~)) &&
         request.client_request_id == Some(req_id) else {
@@ -9849,7 +9908,11 @@ fn step_alone(
         ],
       )
     }
-    AgentStartFailed(req_id, failure) =>
+    AgentStartFailed(req_id, failure) => {
+      if model.try_handle_form_assist_start_failed(req_id, failure)
+        is Some(handled) {
+        return handled
+      }
       match model.agents.submit {
         Submitting(op~) if op.client_request_id() == req_id =>
           match failure {
@@ -9889,6 +9952,7 @@ fn step_alone(
           }
         _ => (model, [])
       }
+    }
     AgentFollowUpPromptTyped(prompt) => {
       guard model.agents.submit is SubmitIdle else { return (model, []) }
       let a = model.agents
@@ -10005,18 +10069,32 @@ fn step_alone(
     }
     AgentCancelSucceeded(_) =>
       ({ ..model, agents: { ..model.agents, cancel_in_flight: false, }, }, [])
-    AgentCancelFailed(reason) =>
-      (
-        {
-          ..model,
-          agents: {
-            ..model.agents,
-            cancel_in_flight: false,
-            notice: Some(reason),
-          },
-        },
-        [],
+    AgentCancelFailed(reason) => {
+      let (after_assist, assist_effects, handled) = model.handle_form_assist_cancel_failed(
+        reason,
       )
+      if handled {
+        (
+          {
+            ..after_assist,
+            agents: { ..after_assist.agents, cancel_in_flight: false, },
+          },
+          assist_effects,
+        )
+      } else {
+        (
+          {
+            ..model,
+            agents: {
+              ..model.agents,
+              cancel_in_flight: false,
+              notice: Some(reason),
+            },
+          },
+          [],
+        )
+      }
+    }
     AgentProposalApplyRequested(
       session_id~,
       turn_id~,

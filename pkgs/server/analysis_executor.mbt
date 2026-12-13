@@ -540,7 +540,7 @@ async fn exec_preview_product_draft(
     problems=cfg.source_problems(),
     plan=cfg.plan,
     generation=rt.generation,
-    force_rehash=rt.force_rehash,
+    force_rehash=rt.force_rehash || request.precondition is Some(_),
     machine=rt.machine,
   )
   @core.preview_product_draft_against_loaded(loaded, request.mode)

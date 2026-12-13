@@ -482,14 +482,19 @@ pub extend ToolListReply with @json.FromJson::{from_json}
 pub(all) struct ToolDescribeRequest {
   tool : String
   format : ToolSchemaFormat
+  workspace : WorkspaceRef?
 }
 
 ///|
 pub impl ToJson for ToolDescribeRequest with fn to_json(self) {
-  Json::object({
+  let obj : Map[String, Json] = {
     "tool": Json::string(self.tool),
     "format": self.format.to_json(),
-  })
+  }
+  if self.workspace is Some(ws) {
+    obj["workspace"] = ws.to_json()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -497,6 +502,7 @@ pub impl @json.FromJson for ToolDescribeRequest with fn from_json(json, path) {
   {
     tool: required_field(json, path, "tool"),
     format: optional_field(json, path, "format").unwrap_or(JsonSchema),
+    workspace: optional_field(json, path, "workspace"),
   }
 }
 

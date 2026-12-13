@@ -4300,6 +4300,228 @@ test("a Knowledge-only checkout shows external edits on return without loading I
   await expect(page.getByRole("button", { name: /Revised billing guide/ }).first()).toBeVisible();
 });
 
+test("Products Studio Assist form reviews create and edit suggestions inline without writing before Save", async ({ page, machine }) => {
+  test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
+  const repo = machine.gitRepo("studio-assist-demo");
+  fs.writeFileSync(
+    path.join(repo, "README.md"),
+    "# Checkout & Billing\n\nDeterministic checkout and invoicing services owned by commerce-team.\n",
+  );
+  fs.mkdirSync(path.join(repo, "kb", "billing"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, "kb", "billing", "index.md"),
+    '---\nokf_version: "0.3"\ntitle: Billing\n---\n# Billing\n',
+  );
+  const billingPath = path.join(repo, "kb", "billing", "product.md");
+  const initialBilling = [
+    "---",
+    "type: Product",
+    "title: Billing",
+    'description: "Invoicing service."',
+    "x-tier: silver",
+    "x-meta:",
+    "  nested: true",
+    "---",
+    "",
+    "## Charter",
+    "",
+    "Billing charter.",
+    "",
+  ].join("\n");
+  fs.writeFileSync(billingPath, initialBilling);
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "init studio assist repo");
+
+  const binDir = path.join(machine.root, "assist-bin");
+  const fakeHome = path.join(machine.root, "assist-home");
+  const fakeXdg = path.join(machine.root, "assist-xdg");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(fakeHome, { recursive: true });
+  fs.mkdirSync(fakeXdg, { recursive: true });
+  const userToml = '[agents]\nmcp_mode = "off"\nmax_mutation_policy = "read-only"\n';
+  for (const cfgDir of [
+    path.join(fakeXdg, "mission-control"),
+    path.join(fakeHome, ".config", "mission-control"),
+    path.join(fakeHome, "Library", "Application Support", "mission-control"),
+  ]) {
+    fs.mkdirSync(cfgDir, { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, "mission-control.toml"), userToml);
+  }
+  const createEnvelope = JSON.stringify({
+    kind: "final",
+    calls: [],
+    final_answer: null,
+    final_structured_json: JSON.stringify({
+      suggestions: [
+        {
+          field: "Description",
+          value: { TextValue: "Deterministic checkout service." },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+        {
+          field: "Owner",
+          value: { TextValue: "commerce-team" },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+        {
+          field: "CharterPreamble",
+          value: { TextValue: "Handles deterministic checkout flows." },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+      ],
+    }),
+  });
+  const editEnvelope = JSON.stringify({
+    kind: "final",
+    calls: [],
+    final_answer: null,
+    final_structured_json: JSON.stringify({
+      suggestions: [
+        {
+          field: "Owner",
+          value: { TextValue: "commerce-team" },
+          rationale: "Grounded in README.md.",
+          source_ids: ["src-1"],
+        },
+        {
+          field: { CustomAttribute: { key: "x-tier" } },
+          value: { TextValue: "gold" },
+          rationale: "Requested scalar replacement.",
+          source_ids: ["src-1"],
+        },
+      ],
+    }),
+  });
+  const createResultLine = JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: "ext-assist-1",
+    result: "Suggestions ready.",
+    structured_output: JSON.parse(createEnvelope),
+    usage: { input_tokens: 20, output_tokens: 10 },
+  });
+  const editResultLine = JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: "ext-assist-2",
+    result: "Edit suggestions ready.",
+    structured_output: JSON.parse(editEnvelope),
+    usage: { input_tokens: 20, output_tokens: 10 },
+  });
+  const fakeClaude = path.join(binDir, "claude");
+  const claudeScript = [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "claude 2.1.345-browser"; exit 0; fi',
+    'if [ "$1" = "--help" ]; then',
+    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"',
+    "  exit 0",
+    "fi",
+    'STDIN_DATA="$(cat)"',
+    'echo \'{"type":"system","subtype":"init","session_id":"ext-assist-1","cwd":"\'$(pwd)\'"}\'',
+    'if printf "%s" "$STDIN_DATA" | grep -q "Mode: create"; then',
+    "cat <<'MC_CREATE_EOF'",
+    createResultLine,
+    "MC_CREATE_EOF",
+    "else",
+    "cat <<'MC_EDIT_EOF'",
+    editResultLine,
+    "MC_EDIT_EOF",
+    "fi",
+    "",
+  ].join("\n");
+  fs.writeFileSync(fakeClaude, claudeScript, { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(binDir, "codex"),
+    [
+      "#!/bin/sh",
+      'if [ "$1" = "--version" ]; then echo "codex-cli 0.177.4"; exit 0; fi',
+      'if [ "$1" = "exec" ] && [ "$2" = "--help" ]; then echo "--json -s -C --ignore-rules resume"; exit 0; fi',
+      "exit 1",
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
+  machine.setEnv("HOME", fakeHome);
+  machine.setEnv("XDG_CONFIG_HOME", fakeXdg);
+
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("studio-assist-demo");
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${projId}`);
+  await stripItem(page, "Products").click();
+
+  // 1. Create flow: open New Product, fill Title, run Assist form, dismiss Owner, apply subset.
+  await page.locator("#mc-products-new-btn").click();
+  await page.getByRole("menuitem", { name: "New Product", exact: true }).click();
+  await page.locator("#mc-studio-title").fill("Checkout");
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator("#mc-studio-assist-panel")).toBeVisible();
+  await expect(page.locator("#mc-studio-assist-panel")).toContainText("Zero workspace files are modified");
+  await expect(page.locator("#mc-assist-submit")).toBeEnabled();
+  await page.locator("#mc-assist-submit").click();
+
+  // Inline cards appear for Description, Owner, and CharterPreamble.
+  await expect(page.locator('[data-assist-suggestion-field="description"]')).toBeVisible();
+  await expect(page.locator('[data-assist-suggestion-field="owner"]')).toBeVisible();
+  await page.locator("#mc-assist-dismiss-owner").click();
+  await expect(page.locator('[data-assist-suggestion-field="owner"]')).toBeHidden();
+  await page.locator("#mc-assist-apply-selected").click();
+
+  // Draft updated in memory only (Owner stays blank; disk untouched until Create Product!).
+  await expect(page.locator("#mc-studio-description")).toHaveValue("Deterministic checkout service.");
+  await expect(page.locator("#mc-studio-owner")).toHaveValue("");
+  await expect(page.locator("#mc-studio-charter-preamble")).toHaveValue("Handles deterministic checkout flows.");
+  const checkoutPath = path.join(repo, "kb", "checkout", "product.md");
+  expect(fs.existsSync(checkoutPath)).toBe(false);
+  expect(fs.existsSync(path.join(repo, "kb", "products", "checkout", "product.md"))).toBe(false);
+
+  // OKF Markdown preview tab works independently before Save.
+  await page.locator("#mc-studio-tab-markdown").click();
+  await expect(page.locator("main")).toContainText("kb/checkout:/product.md");
+  await expect(page.locator("main")).toContainText("Deterministic checkout service.");
+  await expect(page.locator("main")).toContainText("Handles deterministic checkout flows.");
+  await page.locator("#mc-studio-tab-form").click();
+
+  // Explicit Save persists the new product.
+  await page.locator("#mc-studio-save").click();
+  await expect(page.locator("#mc-studio-save")).toBeHidden();
+  expect(fs.existsSync(checkoutPath)).toBe(true);
+
+  // 2. Edit flow: open Billing, request explicit replacement for x-tier (complex x-meta stays hidden).
+  await page.getByRole("button", { name: /Billing/ }).first().click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator("#mc-studio-assist-btn").click();
+  await expect(page.locator('[data-assist-replace-field="attr-x-tier"]')).toBeVisible();
+  await expect(page.locator('[data-assist-replace-field="attr-x-meta"]')).toHaveCount(0);
+  await page.locator('[data-assist-replace-field="attr-x-tier"] input[type="checkbox"]').check();
+  await page.locator("#mc-assist-submit").click();
+  await expect(page.locator('[data-assist-suggestion-field="owner"]')).toBeVisible();
+  await expect(page.locator('[data-assist-suggestion-field="attr-x-tier"]')).toBeVisible();
+  await page.locator("#mc-assist-apply-selected").click();
+  await expect(page.locator("#mc-studio-owner")).toHaveValue("commerce-team");
+  // Disk STILL untouched until explicit Save!
+  expect(fs.readFileSync(billingPath, "utf8")).toBe(initialBilling);
+  await page.locator("#mc-studio-save").click();
+  await expect(page.locator("#mc-studio-save")).toBeHidden();
+  const savedBilling = fs.readFileSync(billingPath, "utf8");
+  expect(savedBilling).toContain("owner: commerce-team");
+  expect(savedBilling).toContain("x-tier: gold");
+  expect(savedBilling).toContain("nested: true");
+
+  // 3. Sessions drawer shows the Assist form session with history-only note and NO follow-up or Apply.
+  await stripItem(page, "Agents").click();
+  await page.getByRole("button", { name: /Assist form/ }).first().click();
+  await expect(page.locator('[data-assist-history-only="true"]')).toBeVisible();
+  await expect(page.locator(".mc-agent-followup")).toHaveCount(0);
+  await expect(page.locator("[data-agent-apply-proposal]")).toHaveCount(0);
+});
+
 test("Today perspectives, connected work, Products Capabilities, policy card, Back focus return, and 390px layout", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {

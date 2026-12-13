@@ -100,6 +100,7 @@ async test "zero-bundle OKF v0.3 bootstrap creates discoverable bundle, product,
     let preview = app.preview_product_draft({
       workspace: ws_ref,
       mode: Create(draft),
+      precondition: None,
     })
     guard preview
       is Available(
@@ -362,6 +363,7 @@ async test "sparse update preserves untouched keys, detects FingerprintConflict,
           ),
           version: Set("3.0.0"),
         }),
+        precondition: None,
       }
       let in_preview = app.preview_product_draft(preview_req)
       let driver = InMemoryPipeWorkerDriver::{
