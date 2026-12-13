@@ -293,6 +293,38 @@ diagnostic rather than silently weakening requirements.
   `idempotency_key` and payload is idempotent; submitting against an older
   revision returns a stale-revision refresh without mutating the log.
 
+## Evaluate and replay delivery decisions
+
+Mission Control evaluates mandatory scorecards, actor-independent review
+obligations, and advisory DRY facts through a single pure Rego policy
+(`package mc.decisions`) shared by the server (`read_workspace_decision`) and
+the CLI (`mission-control decision`).
+
+```shell
+# Evaluate a registered workspace and save its decision.replay JSONL record
+mission-control decision evaluate --workspace my-service --format jsonl > decision.jsonl
+
+# Replay the recorded evidence deterministically (exit 0 = Verified, exit 1 = drift)
+mission-control decision replay --format jsonl < decision.jsonl
+
+# Evaluate raw Rego input JSON directly from standard input (mutually exclusive with --workspace)
+mission-control decision evaluate --stdin --format jsonl < input.json
+```
+
+| Verification result | Exit code | Meaning |
+| --- | --- | --- |
+| `Verified` | `0` | Policy digest, canonical input digest, and recomputed `allow`/check verdicts match the recorded evidence. |
+| `PolicyVersionMismatch` | `1` | The active Rego policy digest differs from the recorded `policy_digest`. |
+| `InputDigestMismatch` | `1` | Canonical input serialization produces a different `input_digest` than recorded. |
+| `VerdictDrift` | `1` | Re-evaluating the canonical input produces a different `allow` verdict or check breakdown than recorded. |
+
+- **Actor-independent gating:** Review approval checks evaluate every required
+  non-`Informed` assignment regardless of who queries the workspace, re-check
+  authorship on persisted history lines to reject forged self-approvals, and
+  fail closed if `[reviews]` configuration or history has load problems.
+- **Advisory DRY:** A high DRY score never overrides a missing independent
+  review approval, and a low DRY score never blocks delivery on its own.
+
 ## Next steps
 
 - [Explore the web UI](web-ui.md) to use **Today** perspectives, **My reviews**, **Focused work**, and **Products** **Capabilities**.

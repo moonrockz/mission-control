@@ -117,6 +117,31 @@ as the value of `rubric` in the snapshot. Installation alone leaves the
 command defaults unchanged. In a project with an existing lock, compose
 the selection before an explicit update.
 
+## Inspect DRY in Delivery -> Review
+
+Point `mission-control.toml` at a workspace-confined snapshot file (under 2 MiB,
+rejecting symlinks and paths outside the workspace) to inspect source reuse and
+live Rego delivery decisions inside the web UI:
+
+```toml
+[dry]
+snapshot = "fixtures/dry-snapshot.json"
+```
+
+Open **Delivery -> Review -> Decision & DRY** (or select **Find reusable code**,
+**Compare source**, or **Explain the score** on a focused work card in **Today**)
+to switch between three views:
+
+| Sub-tab | What you see |
+| --- | --- |
+| **Finding** | Advisory change score, match and reuse confidence meters, candidate vs target code locations, and any blocking mandatory gates (such as missing independent review approvals). |
+| **Compare source** | Side-by-side line-numbered excerpts sliced from the snapshot by Unicode code points, plus real analyzer contribution factors. |
+| **Scoring rules** | Exact rubric weights, honest dimension status (`Assessed`, `Incomplete`, or `Not assessed` without invented points), and live Rego **Decision replay** digests and checks. |
+
+DRY findings stay **report-only (advisory)** and never block delivery on their
+own. When `[dry]` is omitted, **Decision & DRY** falls back cleanly to show
+mandatory Rego checks and review approval gates without fake DRY scores.
+
 ## Next steps
 
 - [Supply a collection provider](extensions.md#analyze-source-across-files) for compiler evidence.

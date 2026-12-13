@@ -517,7 +517,7 @@ pub fn evaluate_decision_replay(
     if stage == "verify" && tasks_total > 0 {
       "All \{tasks_completed}/\{tasks_total} tasks completed."
     } else {
-      "Task completion gate satisfied for stage `\{stage}`."
+      "Task completion gate satisfied for stage \{stage}."
     }
   } else {
     "\{tasks_completed}/\{tasks_total} tasks completed in verify stage."
@@ -1058,14 +1058,14 @@ fn build_dry_finding_detail(
   let evidence_bullets : Array[String] = []
   if equal_tokens {
     evidence_bullets.push(
-      "Normalized bodies of `\{candidate_site.name}` and `\{target_site.name}` match.",
+      "Normalized bodies of \{candidate_site.name} and \{target_site.name} match.",
     )
   }
   if equal_sig {
     evidence_bullets.push("Function signatures match in the same language.")
   }
   if visible {
-    evidence_bullets.push("`\{target_site.name}` is visible for reuse.")
+    evidence_bullets.push("\{target_site.name} is visible for reuse.")
   }
   if dependency == "allowed" {
     let via = match citation {
@@ -1086,7 +1086,7 @@ fn build_dry_finding_detail(
   }
   if !visible {
     contrary_facts.push(
-      "`\{target_site.name}` is not exported; reuse requires widening visibility.",
+      "\{target_site.name} is not exported; reuse requires widening visibility.",
     )
   }
   if dependency == "forbidden" {
@@ -1137,7 +1137,7 @@ fn build_dry_finding_detail(
   } else if status == "unchanged" {
     "Existing similarity carried over unchanged from base; debit is 0."
   } else if action == "consider reuse" {
-    "New or expanded code matches visible target `\{target_site.name}` along an allowed dependency edge."
+    "New or expanded code matches visible target \{target_site.name} along an allowed dependency edge."
   } else {
     "Similar implementation detected; inspect visibility, dependency edge, and signatures before reusing."
   }

@@ -1,0 +1,866 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+/// End-to-end clean Scala 3 consumer trial (Campaign #184 Task 10.2 / Wave 7 Task 4.1).
+///
+/// Builds the native `mission-control` and `mission-control-tools` binaries, creates a
+/// clean temporary Scala 3 repository with zero Mission Control source files, compiles
+/// the Scala 3 sources with `scala-cli`, and exercises:
+/// 1. Locked standards install from a Maven JAR (`rules.jar`) without executing scripts
+/// 2. Offline repeat install and lock verification after removing the origin JAR
+/// 3. Shared + local Data Dictionary lookup (`mission-control dictionary show --root`)
+/// 4. DRY assessment across Scala 3 copy, clean, intentional parity, and incomplete cases
+/// 5. Live server + CLI Rego decision evaluation and replay (high DRY score held on
+///    missing independent approval, passing once approved, drift detected with exit 1)
+/// 6. Failed-update rollback on a tampered JAR leaving the prior locked state intact
+///
+/// Usage: `mise run test:scala-consumer` (also run by `mise run test:extension-kits`).
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run test:scala-consumer"
+
+///|
+let out_dir : String = "_build/scala-consumer"
+
+///|
+let jar_fixture_path : String = "tests/tools-bundle-acceptance/fixtures/rules.jar"
+
+///|
+let governance_id : String = "moonrockz/governance@1.0.0"
+
+///|
+let governance_digest : String = "c73e2b7b93820b3297f5f7c3fbc8cb9e32c394945d98a4921369727437b558c7"
+
+///|
+let jar_digest : String = "af6ca79e76386cbe4eb379736c19a75351b0d17e9c06dc5d262b7a4110c77a31"
+
+///|
+let jar_root : String = "META-INF/standards/governance"
+
+///|
+let scala_shared_billing : String =
+  #|//> using scala 3.6.4
+  #|package acme.billing
+  #|
+  #|object SharedBilling:
+  #|  def formatInvoiceTotal(cents: Int, currency: String): String =
+  #|    val dollars = cents / 100
+  #|    val rem = cents % 100
+  #|    s"$currency$dollars.$rem"
+  #|
+  #|  def mirrorParityFormat(code: String, amount: Int): String =
+  #|    val clean = code.trim.toUpperCase
+  #|    val units = amount * 10
+  #|    s"$clean:$units"
+  #|
+
+///|
+let scala_checkout_copy : String =
+  #|//> using scala 3.6.4
+  #|package acme.checkout
+  #|
+  #|object CheckoutCopy:
+  #|  def formatCheckoutTotal(cents: Int, currency: String): String =
+  #|    val dollars = cents / 100
+  #|    val rem = cents % 100
+  #|    s"$currency$dollars.$rem"
+  #|
+
+///|
+let scala_checkout_clean : String =
+  #|//> using scala 3.6.4
+  #|package acme.checkout
+  #|
+  #|object CheckoutClean:
+  #|  def calculateLoyaltyPoints(orders: Int, multiplier: Int): Int =
+  #|    val base = orders * multiplier
+  #|    if base > 1000 then base + 50 else base
+  #|
+
+///|
+let scala_checkout_parity : String =
+  #|//> using scala 3.6.4
+  #|package acme.checkout
+  #|
+  #|object CheckoutParity:
+  #|  def mirrorCheckoutFormat(code: String, amount: Int): String =
+  #|    val clean = code.trim.toUpperCase
+  #|    val units = amount * 10
+  #|    s"$clean:$units"
+  #|
+
+///|
+fn governance_selection_json() -> String {
+  let out =
+    $|{"format":2,"roots":["\{governance_id}"],"sources":[{"id":"\{governance_id}","directory":"\{jar_root}","sha256":"\{governance_digest}","source":{"Maven":{"location":"rules.jar","sha256":"\{jar_digest}"}}}]}
+  out
+}
+
+///|
+fn scala_copy_snapshot_json() -> String {
+  let snap : Json = {
+    "format": 1,
+    "files": [
+      {
+        "side": "base",
+        "repo": "acme-scala",
+        "revision": "base",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000202",
+        "path": "src/CheckoutCopy.scala",
+        "language": "scala3",
+        "package_name": "acme.checkout",
+        "targets": ["jvm"],
+        "dependencies": { "acme.billing": "allow:declared in project.scala" },
+        "text": scala_checkout_copy,
+      },
+    ],
+  }
+  snap.stringify()
+}
+
+///|
+fn scala_clean_snapshot_json() -> String {
+  let snap : Json = {
+    "format": 1,
+    "files": [
+      {
+        "side": "base",
+        "repo": "acme-scala",
+        "revision": "base",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000203",
+        "path": "src/CheckoutClean.scala",
+        "language": "scala3",
+        "package_name": "acme.checkout",
+        "targets": ["jvm"],
+        "dependencies": { "acme.billing": "allow:declared in project.scala" },
+        "text": scala_checkout_clean,
+      },
+    ],
+  }
+  snap.stringify()
+}
+
+///|
+fn scala_parity_snapshot_json() -> String {
+  let snap : Json = {
+    "format": 1,
+    "files": [
+      {
+        "side": "base",
+        "repo": "acme-scala",
+        "revision": "base",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "tags": { "mirrorParityFormat": "parity:mirror" },
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "tags": { "mirrorParityFormat": "parity:mirror" },
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000204",
+        "path": "src/CheckoutParity.scala",
+        "language": "scala3",
+        "package_name": "acme.checkout",
+        "targets": ["jvm"],
+        "dependencies": { "acme.billing": "allow:declared in project.scala" },
+        "tags": { "mirrorCheckoutFormat": "parity:mirror" },
+        "text": scala_checkout_parity,
+      },
+    ],
+  }
+  snap.stringify()
+}
+
+///|
+fn scala_incomplete_snapshot_json() -> String {
+  let snap : Json = {
+    "format": 1,
+    "rubric": {
+      "version": "dry-trial/strict-refs",
+      "body": 60,
+      "signature": 20,
+      "visibility": 30,
+      "dependency": 30,
+      "targets": 20,
+      "compatible": 12,
+      "debit": 10,
+      "require_references": true,
+    },
+    "files": [
+      {
+        "side": "base",
+        "repo": "acme-scala",
+        "revision": "base",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000201",
+        "path": "src/SharedBilling.scala",
+        "language": "scala3",
+        "package_name": "acme.billing",
+        "targets": ["jvm"],
+        "text": scala_shared_billing,
+      },
+      {
+        "side": "candidate",
+        "repo": "acme-scala",
+        "revision": "proposed",
+        "id": "urn:mc:res:01jf2m00000000000000000202",
+        "path": "src/CheckoutCopy.scala",
+        "language": "scala3",
+        "package_name": "acme.checkout",
+        "targets": ["jvm"],
+        "dependencies": { "acme.billing": "allow:declared in project.scala" },
+        "text": scala_checkout_copy,
+      },
+    ],
+  }
+  snap.stringify()
+}
+
+///|
+fn scala_reviews_fixture_json(approved~ : Bool) -> String {
+  let history = if approved {
+    (
+      #|[
+      #|  {
+      #|    "schema_version": 1,
+      #|    "request_id": "rev-scala-1",
+      #|    "assignment_id": "rule-arch",
+      #|    "artifact_revision": "rev-001",
+      #|    "policy_version": "v1",
+      #|    "idempotency_key": "scala-trial-approve-1",
+      #|    "actual_actor": "bob",
+      #|    "actor_authority_kind": "Configured",
+      #|    "represented_principal": "bob",
+      #|    "selection_reason": "Matched role component-architect",
+      #|    "authority_basis": "Organizational role component-architect",
+      #|    "response_kind": "Approve",
+      #|    "independence_verdict": "Verified",
+      #|    "independence_summary": "Distinct human reviewer bob != author alice",
+      #|    "evaluated_tier": 2,
+      #|    "held_roles": ["component-architect"],
+      #|    "note": "Verified Scala 3 billing reuse independently.",
+      #|    "recorded_at_ms": 1734000001000
+      #|  }
+      #|]
+    )
+  } else {
+    "[]"
+  }
+  (
+    $|{
+    $|  "workflow_owner": "lead",
+    $|  "directory": {
+    $|    "actors": [
+    $|      { "id": "alice", "display_name": "Alice Author", "kind": "human", "active": true },
+    $|      { "id": "bob", "display_name": "Bob Reviewer", "kind": "human", "active": true },
+    $|      { "id": "lead", "display_name": "Lead Owner", "kind": "human", "active": true }
+    $|    ],
+    $|    "roles": [
+    $|      { "role": "component-architect", "actor": "bob" }
+    $|    ]
+    $|  },
+    $|  "rules": [
+    $|    {
+    $|      "id": "rule-arch",
+    $|      "policy_version": "v1",
+    $|      "role": "accountable",
+    $|      "target": { "kind": "role", "id": "component-architect" },
+    $|      "participation": "any_member",
+    $|      "required_tier": 2
+    $|    }
+    $|  ],
+    $|  "requests": [
+    $|    {
+    $|      "id": "rev-scala-1",
+    $|      "artifact_id": "scala-billing-reuse",
+    $|      "artifact_title": "Reuse SharedBilling formatter",
+    $|      "artifact_kind": "Proposal",
+    $|      "artifact_path": "openspec/changes/scala-billing-reuse/proposal.md",
+    $|      "revision": "rev-001",
+    $|      "author": "alice",
+    $|      "authored_revision": "rev-001",
+    $|      "required_tier": 2,
+    $|      "activity": "review",
+    $|      "history": \{history}
+    $|    }
+    $|  ]
+    $|}
+  )
+}
+
+///|
+fn parse_args(args : ArrayView[String]) -> Bool {
+  args.is_empty()
+}
+
+///|
+fn mutate_allow_false_to_true(jsonl : String) -> String {
+  jsonl.replace(old="\"allow\":false", new="\"allow\":true")
+}
+
+///|
+async fn build_native_binary(
+  package_dir : String,
+  built : String,
+  copy_name : String,
+) -> String {
+  println("🔨 Building \{package_dir} (native release)...")
+  let code = @process.run(
+    "moon",
+    ["build", package_dir, "--target", "native", "--release"],
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    fail("moon build \{package_dir} failed with exit code \{code}")
+  }
+  let file_name = built
+    .rev_split_once("/")
+    .map(parts => parts.1.to_owned())
+    .unwrap_or(built)
+  @fs.mkdir(out_dir, recursive=true, allow_exist=true)
+  let dest = "\{out_dir}/\{copy_name}.exe"
+  @fs.write_file(
+    dest,
+    @fs.read_file(
+      "_build/native/release/build/moonrockz/\{built}/\{file_name}.exe",
+    ).binary(),
+    permission=0o755,
+    create_mode=CreateOrTruncate,
+  )
+  @fs.realpath(dest)
+}
+
+///|
+async fn run_cmd(
+  program : String,
+  args : Array[String],
+  cwd? : String,
+  env~ : Map[String, String] = {},
+  stdin_text? : String,
+) -> (Int, String, String) {
+  let cwd_view = cwd.map(s => s[:])
+  match stdin_text {
+    Some(input) => {
+      let (r, w) = @process.write_to_process()
+      @async.with_task_group(async fn(group) {
+        group.spawn_bg(async fn() {
+          defer w.close()
+          w.write(input)
+        })
+        let (code, out, err) = @process.collect_output(
+          program,
+          args,
+          cwd?=cwd_view,
+          extra_env=env,
+          stdin=r,
+        )
+        (code, out.text(), err.text())
+      })
+    }
+    None => {
+      let (code, out, err) = @process.collect_output(
+        program,
+        args,
+        cwd?=cwd_view,
+        extra_env=env,
+      )
+      (code, out.text(), err.text())
+    }
+  }
+}
+
+///|
+async fn expect_ok(
+  label : String,
+  program : String,
+  args : Array[String],
+  cwd? : String,
+  env~ : Map[String, String] = {},
+  stdin_text? : String,
+) -> String {
+  let (code, out, err) = run_cmd(program, args, cwd?, env~, stdin_text?)
+  if code != 0 {
+    fail(
+      "\{label} failed (exit \{code}):\nstdout:\n\{out}\nstderr:\n\{err}",
+    )
+  }
+  out
+}
+
+///|
+async fn write_text_file(path : String, text : String) -> Unit {
+  if path.rev_split_once("/") is Some((parent, _)) {
+    @fs.mkdir(parent, recursive=true, allow_exist=true)
+  }
+  @fs.write_file(path, text, create_mode=CreateOrTruncate)
+}
+
+///|
+fn first_jsonl_line(raw : String) -> String raise {
+  for line in raw.split("\n") {
+    let trimmed = line.to_owned().trim().to_owned()
+    if !trimmed.is_empty() {
+      return trimmed
+    }
+  }
+  fail("expected JSONL line, got empty output")
+}
+
+///|
+async fn run_trial() -> Unit {
+  let cli = build_native_binary(
+    "apps/cli/native", "mission-control-cli/native", "mission-control-cli",
+  )
+  let tools = build_native_binary(
+    "apps/tools", "mission-control-tools", "mission-control-tools",
+  )
+  let jar_bytes = @fs.read_file(jar_fixture_path).binary()
+
+  let base = @fs.tmpdir(prefix="mc-scala-consumer-")
+  defer (@async.protect_from_cancel(async fn() {
+    @fs.rmdir(base, recursive=true) catch { _ => () }
+  }) catch {
+    _ => ()
+  })
+  let origin = "\{base}/origin"
+  let consumer = "\{base}/acme-scala"
+  let mc_home = "\{base}/mc-home"
+  @fs.mkdir("\{origin}", recursive=true, allow_exist=true)
+  @fs.mkdir("\{consumer}/src", recursive=true, allow_exist=true)
+  @fs.mkdir("\{mc_home}", recursive=true, allow_exist=true)
+  let mc_env = { "MISSION_CONTROL_HOME": mc_home }
+
+  // 1. Write and compile real Scala 3 source files in a clean external repository.
+  println("🧪 Compiling clean Scala 3 consumer project with scala-cli...")
+  write_text_file("\{consumer}/src/SharedBilling.scala", scala_shared_billing)
+  write_text_file("\{consumer}/src/CheckoutCopy.scala", scala_checkout_copy)
+  write_text_file("\{consumer}/src/CheckoutClean.scala", scala_checkout_clean)
+  write_text_file("\{consumer}/src/CheckoutParity.scala", scala_checkout_parity)
+  ignore(
+    expect_ok(
+      "scala-cli compile",
+      "scala-cli",
+      ["compile", "--server=false", "src"],
+      cwd=consumer,
+    ),
+  )
+
+  // 2. Locked standards install from Maven JAR without executing scripts.
+  println("🧪 Installing locked governance standards from Maven JAR...")
+  write_text_file("\{origin}/selection.json", governance_selection_json())
+  @fs.write_file("\{origin}/rules.jar", jar_bytes, create_mode=CreateOrTruncate)
+  ignore(
+    expect_ok(
+      "standards install",
+      tools,
+      ["standards", "install", "--selection", origin, consumer],
+    ),
+  )
+  if @fs.exists("\{origin}/executed") {
+    fail("standards install must not execute scripts")
+  }
+  let lock_path = "\{consumer}/.mission-control/standards.lock.json"
+  let lock_before = @fs.read_file(lock_path).text()
+  if !lock_before.contains(governance_digest) {
+    fail("lock file missing governance digest")
+  }
+
+  // 3. Offline repeat install + check after deleting origin completely.
+  println("🧪 Verifying offline repeat install and lock check...")
+  @fs.rmdir(origin, recursive=true)
+  ignore(
+    expect_ok(
+      "standards offline repeat install",
+      tools,
+      ["standards", "install", consumer],
+    ),
+  )
+  ignore(
+    expect_ok("standards offline check", tools, ["standards", "check", consumer]),
+  )
+  let lock_offline = @fs.read_file(lock_path).text()
+  if lock_offline != lock_before {
+    fail("offline repeat install altered standards.lock.json")
+  }
+
+  // 4. Shared + local dictionary lookup.
+  println("🧪 Verifying shared + local Data Dictionary lookup...")
+  write_text_file(
+    "\{consumer}/.mission-control/dictionary/local.ttl",
+    (
+      #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+      #|@prefix local: <https://acme-scala.local/dict/> .
+      #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+      #|
+      #|local:reviewer a skos:Concept ;
+      #|    skos:prefLabel "Reviewer"@en ;
+      #|    skos:definition "Independent reviewer for Scala service changes."@en ;
+      #|    skos:exactMatch gov:reviewer .
+      #|
+    ),
+  )
+  let dict_out = expect_ok(
+    "dictionary show",
+    cli,
+    ["dictionary", "show", "--root", consumer],
+    env=mc_env,
+  )
+  if !dict_out.contains("Reviewer") {
+    fail("dictionary show missing Reviewer:\n\{dict_out}")
+  }
+
+  // 5. Scala 3 DRY assessment across copy, clean, intentional parity, and incomplete cases.
+  println("🧪 Running DRY assessment across Scala 3 copy, clean, parity, and incomplete cases...")
+  let dry_copy = expect_ok(
+    "dry copy",
+    cli,
+    ["dry", "--format", "jsonl"],
+    env=mc_env,
+    stdin_text=scala_copy_snapshot_json(),
+  )
+  if !dry_copy.contains("formatCheckoutTotal") ||
+    !dry_copy.contains("formatInvoiceTotal") {
+    fail("Scala 3 copy case missed duplicate:\n\{dry_copy}")
+  }
+  let dry_clean = expect_ok(
+    "dry clean",
+    cli,
+    ["dry", "--format", "jsonl"],
+    env=mc_env,
+    stdin_text=scala_clean_snapshot_json(),
+  )
+  if !dry_clean.contains("\"score\":100") && !dry_clean.contains("100") {
+    fail("Scala 3 clean case did not report clean 100:\n\{dry_clean}")
+  }
+  let dry_parity = expect_ok(
+    "dry parity",
+    cli,
+    ["dry", "--format", "jsonl"],
+    env=mc_env,
+    stdin_text=scala_parity_snapshot_json(),
+  )
+  if !dry_parity.contains("preserve intentional parity") {
+    fail("Scala 3 parity case did not preserve intentional parity:\n\{dry_parity}")
+  }
+  let dry_incomplete = expect_ok(
+    "dry incomplete",
+    cli,
+    ["dry", "--format", "jsonl"],
+    env=mc_env,
+    stdin_text=scala_incomplete_snapshot_json(),
+  )
+  if !dry_incomplete.contains("incomplete") &&
+    !dry_incomplete.contains("Incomplete") &&
+    !dry_incomplete.contains("reference") {
+    fail("Scala 3 incomplete case did not mark missing evidence:\n\{dry_incomplete}")
+  }
+
+  // 6. Live server + CLI Rego decision evaluation and replay (hold -> approve -> verify -> drift).
+  println("🧪 Running live Rego decision evaluate & replay (hold, approve, drift)...")
+  write_text_file(
+    "\{consumer}/openspec/changes/scala-billing-reuse/proposal.md",
+    "# Reuse SharedBilling formatter\n\n## Why\n\nAvoid duplicating invoice formatting in Checkout.\n\n## What Changes\n\n- Call `SharedBilling.formatInvoiceTotal` from checkout.\n",
+  )
+  write_text_file(
+    "\{consumer}/openspec/changes/scala-billing-reuse/design.md",
+    "# Design\n\nKeep formatting logic in `acme.billing.SharedBilling`.\n\n## Decisions\n\n- Keep DRY advisory-only.\n",
+  )
+  write_text_file(
+    "\{consumer}/fixtures/dry-snapshot.json",
+    scala_copy_snapshot_json(),
+  )
+  write_text_file(
+    "\{consumer}/fixtures/reviews.json",
+    scala_reviews_fixture_json(approved=false),
+  )
+  write_text_file(
+    "\{consumer}/mission-control.toml",
+    (
+      #|[reviews]
+      #|reviews_fixture = "fixtures/reviews.json"
+      #|actor = "bob"
+      #|
+      #|[dry]
+      #|snapshot = "fixtures/dry-snapshot.json"
+      #|
+    ),
+  )
+
+  defer (@async.protect_from_cancel(async fn() {
+    ignore(run_cmd(cli, ["stop"], env=mc_env)) catch { _ => () }
+  }) catch {
+    _ => ()
+  })
+  ignore(
+    expect_ok(
+      "project add",
+      cli,
+      ["project", "add", consumer],
+      env=mc_env,
+    ),
+  )
+
+  let eval_before = expect_ok(
+    "decision evaluate (before approval)",
+    cli,
+    [
+      "decision",
+      "evaluate",
+      "--workspace",
+      "acme-scala",
+      "--format",
+      "jsonl",
+    ],
+    env=mc_env,
+  )
+  let before_line = first_jsonl_line(eval_before)
+  if !before_line.contains("\"allow\":false") {
+    fail("expected HOLD before independent approval, got:\n\{before_line}")
+  }
+  if !before_line.contains("\"advisory_only_dry\":true") {
+    fail("expected advisory_only_dry=true, got:\n\{before_line}")
+  }
+
+  // Authentic replay exits 0 (Verified).
+  let replay_ok = expect_ok(
+    "decision replay (verified hold)",
+    cli,
+    ["decision", "replay", "--format", "jsonl"],
+    env=mc_env,
+    stdin_text=before_line,
+  )
+  if !replay_ok.contains("\"Verified\"") {
+    fail("expected Verified replay, got:\n\{replay_ok}")
+  }
+
+  // Tampered verdict replay exits 1 (VerdictDrift).
+  let tampered = mutate_allow_false_to_true(before_line)
+  let (drift_code, drift_out, drift_err) = run_cmd(
+    cli,
+    ["decision", "replay", "--format", "jsonl"],
+    env=mc_env,
+    stdin_text=tampered,
+  )
+  if drift_code != 1 ||
+    (!drift_out.contains("VerdictDrift") && !drift_err.contains("VerdictDrift")) {
+    fail(
+      "expected exit 1 with VerdictDrift on tampered decision, got code=\{drift_code}\nout=\{drift_out}\nerr=\{drift_err}",
+    )
+  }
+
+  // Record independent approval and re-evaluate -> now allows and verifies cleanly.
+  write_text_file(
+    "\{consumer}/fixtures/reviews.json",
+    scala_reviews_fixture_json(approved=true),
+  )
+  let eval_after = expect_ok(
+    "decision evaluate (after approval)",
+    cli,
+    [
+      "decision",
+      "evaluate",
+      "--workspace",
+      "acme-scala",
+      "--format",
+      "jsonl",
+    ],
+    env=mc_env,
+  )
+  let after_line = first_jsonl_line(eval_after)
+  if !after_line.contains("\"allow\":true") ||
+    !after_line.contains("\"approvals_complete\":true") {
+    fail("expected ALLOW after independent approval, got:\n\{after_line}")
+  }
+  let replay_after = expect_ok(
+    "decision replay (verified allow)",
+    cli,
+    ["decision", "replay", "--format", "jsonl"],
+    env=mc_env,
+    stdin_text=after_line,
+  )
+  if !replay_after.contains("\"Verified\"") {
+    fail("expected Verified replay after approval, got:\n\{replay_after}")
+  }
+
+  // 7. Failed-update rollback on a tampered JAR.
+  println("🧪 Verifying failed-update rollback on tampered JAR...")
+  @fs.mkdir(origin, recursive=true, allow_exist=true)
+  write_text_file("\{origin}/selection.json", governance_selection_json())
+  @fs.write_file(
+    "\{origin}/rules.jar",
+    jar_bytes + b"tampered",
+    create_mode=CreateOrTruncate,
+  )
+  let (upd_code, upd_out, upd_err) = run_cmd(
+    tools,
+    ["standards", "update", "--selection", origin, consumer],
+  )
+  if upd_code == 0 ||
+    (!upd_out.contains("package SHA-256 mismatch") &&
+    !upd_err.contains("package SHA-256 mismatch")) {
+    fail(
+      "expected non-zero SHA-256 mismatch on tampered update, got code=\{upd_code}\nout=\{upd_out}\nerr=\{upd_err}",
+    )
+  }
+  let lock_after_rollback = @fs.read_file(lock_path).text()
+  if lock_after_rollback != lock_before {
+    fail("failed update altered standards.lock.json")
+  }
+  ignore(
+    expect_ok(
+      "standards check after rollback",
+      tools,
+      ["standards", "check", consumer],
+    ),
+  )
+
+  println("✅ Clean Scala 3 consumer end-to-end trial passed (install -> offline -> dictionary -> DRY -> Rego replay -> rollback)")
+}
+
+///|
+async fn main {
+  guard parse_args(@env.args()[1:]) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  run_trial() catch {
+    err => {
+      eprintln("❌ Scala 3 consumer trial failed: \{err}")
+      ExitCode::Failure.exit()
+    }
+  }
+}
+
+///|
+test "parse_args accepts no extra arguments and rejects unknown ones" {
+  assert_true(parse_args([]))
+  assert_false(parse_args(["--unknown"]))
+}
+
+///|
+test "Scala 3 trial snapshot builders emit valid JSON for copy, clean, parity, and incomplete cases" {
+  for raw in [
+    scala_copy_snapshot_json(),
+    scala_clean_snapshot_json(),
+    scala_parity_snapshot_json(),
+    scala_incomplete_snapshot_json(),
+  ] {
+    let parsed = @json.parse(raw)
+    assert_true(parsed is Object(_))
+    assert_true(raw.contains("\"language\":\"scala3\""))
+  }
+  assert_true(scala_parity_snapshot_json().contains("parity:mirror"))
+  assert_true(scala_incomplete_snapshot_json().contains("require_references"))
+}
+
+///|
+test "mutate_allow_false_to_true flips verdict field for drift verification" {
+  let sample = "{\"decision.replay\":{\"allow\":false}}"
+  assert_eq(
+    mutate_allow_false_to_true(sample),
+    "{\"decision.replay\":{\"allow\":true}}",
+  )
+}
