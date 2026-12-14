@@ -170,7 +170,7 @@ fn setup_form(
       ]
       fields.push(
         @html.div(
-          class="rolegrid",
+          class="mc-persona-options",
           attrs=@html.Attrs::build().role("group").aria_label("Default persona"),
           roles.map(role => {
             let active = role == d.role
@@ -178,14 +178,7 @@ fn setup_form(
               type_="button",
               attrs=@html.Attrs::build().aria_pressed(active.to_string()),
               on_click=send(Edit(Role(role))),
-              [
-                if active {
-                  @assets.decorative_icon(Check, size=Sm)
-                } else {
-                  @html.nothing
-                },
-                @html.text(role.label()),
-              ],
+              role.label(),
             )
           }),
         ),

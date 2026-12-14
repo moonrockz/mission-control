@@ -5566,7 +5566,15 @@ test("guided setup resumes across Home and the terminal without checkout writes"
   await expect(entry).toBeEnabled();
   await entry.press("Enter");
   await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeFocused();
-  await setup.getByRole("button", { name: "Architect", exact: true }).press("Space");
+  const personas = setup.getByRole("group", { name: "Default persona" });
+  const options = personas.getByRole("button");
+  const positions = () => options.evaluateAll(nodes => nodes.map(node => [node.offsetLeft, node.offsetTop]));
+  await expect(options).toHaveCount(5);
+  await expect(personas.getByRole("button", { pressed: true })).toHaveText("Engineer");
+  const before = await positions();
+  await personas.getByRole("button", { name: "Architect", exact: true }).press("Space");
+  await expect(personas.getByRole("button", { pressed: true })).toHaveText("Architect");
+  expect(await positions()).toEqual(before);
   await expect(setup.locator(".sample")).toContainText("consistent with our architecture");
   await setup.getByRole("button", { name: "Save and continue" }).press("Enter");
   await expect(setup.getByLabel("Local folder")).toBeVisible();

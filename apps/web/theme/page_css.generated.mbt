@@ -1732,9 +1732,11 @@ let _embed_page_css : String =
   #|.mc-setup .circle.done { background:var(--rui-accent);border-color:transparent;color:var(--ink) }
   #|.mc-setup .section { padding:clamp(16px,3.2vw,29px);min-width:0 }
   #|.mc-setup .section>.crumb { margin-bottom:8px;font-size:12px;font-weight:600 }
-  #|.mc-setup .rolegrid { display:flex;flex-wrap:wrap;gap:7px;margin:18px 0 16px }
-  #|.mc-setup .rolegrid button, .mc-setup .plain, .mc-setup .primary { border:1px solid var(--line);padding:8px 12px;border-radius:6px;font-size:13px }
-  #|.mc-setup .rolegrid button[aria-pressed=true] { border-color:var(--key);background:var(--tint);color:var(--key) }
+  #|.mc-persona-options { display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px }
+  #|.mc-persona-options button { min-height:32px;font-size:13px;font-weight:500;color:var(--sub);border-bottom:2px solid transparent }
+  #|.mc-persona-options button:hover { color:var(--ink);text-decoration:none;border-bottom-color:var(--line) }
+  #|.mc-persona-options button[aria-pressed=true] { color:var(--key);border-bottom-color:currentColor }
+  #|.mc-setup .plain, .mc-setup .primary { border:1px solid var(--line);padding:8px 12px;border-radius:6px;font-size:13px }
   #|.mc-setup .primary { background:var(--rui-primary);color:var(--rui-primary-foreground);border-color:transparent }
   #|.mc-setup .sample { padding:15px;background:var(--rui-background);border:1px solid var(--line);border-radius:7px;margin-top:16px }
   #|.mc-setup .sample strong { display:block;font-size:17px;line-height:1.25;letter-spacing:-.4px;margin:7px 0 }
@@ -1758,7 +1760,7 @@ let _embed_page_css : String =
   #|  .mc-setup .step .circle { margin-top:0 }
   #|  .mc-setup .intro { padding:14px 0 }
   #|  .mc-setup .actions { gap:10px }
-  #|  .mc-setup .rolegrid button { padding:7px 9px }
+  #|  .mc-persona-options { column-gap:14px }
   #|  .mc-setup .section { padding:15px }
   #|  .mc-setup .primary { padding:8px 10px }
   #|}

@@ -16,7 +16,7 @@ Follow the [interactive mockup](mockups/onboarding.html) and [handoff](mockups/o
 
 A new visitor can open the checklist from Today, preview Architect and leave. The saved persona orders Today, including after a change from Account. A perspective groups information and actions for a kind of work. Persona selects priorities inside it. Define both in Knowledge and the intrinsic dictionary. Keep existing work sources optional.
 
-Compare the [desktop captures](mockups/compare-1200.png) and [narrow captures](mockups/compare-390.png). Each pair shows the reference on the left and the application on the right. At 390 pixels the application rail leaves less room for the persona buttons. They wrap onto an extra line to keep the labels legible.
+Compare the [desktop captures](mockups/compare-1200.png) and [narrow captures](mockups/compare-390.png). Each pair shows the reference on the left and the application on the right. In response to feedback about the space used by the boxed buttons, the application underlines the selected persona. Selecting a role leaves each label in place. The five choices fit on one row at 1200 pixels and two rows at 390 pixels in all eight theme and appearance combinations.
 
 ### DB-1. Share between clients
 
