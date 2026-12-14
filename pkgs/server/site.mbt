@@ -30,6 +30,7 @@ async fn StopRequest::wait(self : StopRequest) -> Unit {
 /// The requests of one server: who can send one, and what the server does with it.
 priv struct Site {
   app : App
+  triggers : TriggerRuntime?
   login : Login
   views : Views
   stop : StopRequest
@@ -43,7 +44,12 @@ priv struct Site {
 ///|
 /// Does a command, for the hub and for a control request. After the stop, only a
 /// second `stop_app` gets its reply.
-async fn Site::call(self : Site, name : String, request : Json) -> Json {
+async fn Site::call(
+  self : Site,
+  name : String,
+  request : Json,
+  view? : String,
+) -> Json {
   guard !self.stop.requested || name == @app.stop_app.name() else {
     raise stops_now()
   }
@@ -53,6 +59,23 @@ async fn Site::call(self : Site, name : String, request : Json) -> Json {
     if self.calls == 0 {
       self.idle.broadcast()
     }
+  }
+  if self.triggers is Some(runtime) && is_trigger_operation(name) {
+    let peer : TriggerPeer = match view {
+      Some(id) => View(id)
+      None => {
+        guard (self.app.random)(32) is Some(nonce) else { raise ControlRefused }
+        Control(@app.RevisionId(@runs.sha256_hex(nonce)))
+      }
+    }
+    let session = runtime.session(peer, active=() => {
+      match view {
+        None => !self.stop.requested
+        Some(id) => !self.stop.requested && self.views.connections.contains(id)
+      }
+    })
+    let scoped = { ..self.app, trigger_session: Some(session), }
+    return scoped.call(name, request)
   }
   self.app.call(name, request)
 }
@@ -88,7 +111,7 @@ fn Site::handlers(self : Site) -> Handlers {
     tool: (request, caller, body) => {
       self.handle_tool_request(request, caller, body)
     },
-    call: (name, request) => self.call(name, request),
+    call: (id, name, request) => self.call(name, request, view=id),
   }
 }
 

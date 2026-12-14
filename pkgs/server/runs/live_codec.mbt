@@ -43,46 +43,8 @@ pub fn LiveRunCodecError::message(self : LiveRunCodecError) -> String {
 }
 
 ///|
-fn pad_digits(n : Int64, width : Int32) -> String {
-  let raw = n.to_string()
-  if raw.length() >= width {
-    raw
-  } else {
-    "0".repeat(width - raw.length()) + raw
-  }
-}
-
-///|
-/// Pure Howard Hinnant civil-from-days algorithm converting Unix milliseconds
-/// to canonical RFC 3339 / ISO-8601 UTC text (`YYYY-MM-DDTHH:MM:SS.sssZ`).
 pub fn unix_millis_to_iso8601(ms : @app.UnixMillis) -> String {
-  let raw = ms.to_int64()
-  let mut total_secs = raw / 1000L
-  let mut millis = raw % 1000L
-  if millis < 0L {
-    millis += 1000L
-    total_secs -= 1L
-  }
-  let mut days = total_secs / 86_400L
-  let mut rem_secs = total_secs % 86_400L
-  if rem_secs < 0L {
-    rem_secs += 86_400L
-    days -= 1L
-  }
-  let z = days + 719_468L
-  let era = if z >= 0L { z / 146_097L } else { (z - 146_096L) / 146_097L }
-  let doe = z - era * 146_097L
-  let yoe = (doe - doe / 1460L + doe / 36_524L - doe / 146_096L) / 365L
-  let y = yoe + era * 400L
-  let doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
-  let mp = (5L * doy + 2L) / 153L
-  let day = doy - (153L * mp + 2L) / 5L + 1L
-  let month = if mp < 10L { mp + 3L } else { mp - 9L }
-  let year = if month <= 2L { y + 1L } else { y }
-  let hour = rem_secs / 3600L
-  let minute = rem_secs % 3600L / 60L
-  let second = rem_secs % 60L
-  "\{pad_digits(year, 4)}-\{pad_digits(month, 2)}-\{pad_digits(day, 2)}T\{pad_digits(hour, 2)}:\{pad_digits(minute, 2)}:\{pad_digits(second, 2)}.\{pad_digits(millis, 3)}Z"
+  ms.iso8601()
 }
 
 ///|
@@ -165,6 +127,7 @@ pub fn encode_live_run_event_json(event : LiveRunEvent) -> Json {
       binding~,
       workflow~,
       workflow_digest~,
+      initial_triggers~,
       stage~,
       step~,
       policy~,
@@ -179,6 +142,9 @@ pub fn encode_live_run_event_json(event : LiveRunEvent) -> Json {
         ("stage", stage.to_json()),
         ("started_at", Json::string(unix_millis_to_iso8601(started_at))),
       ])
+      if !initial_triggers.is_empty() {
+        obj["trigger_snapshot"] = encode_trigger_snapshot(initial_triggers)
+      }
       if step is Some(v) {
         obj["step"] = v.to_json()
       }
@@ -443,6 +409,11 @@ fn decode_event_json(
         binding=decode_req(stream, sequence, obj, "binding"),
         workflow=decode_req(stream, sequence, obj, "workflow"),
         workflow_digest=decode_req(stream, sequence, obj, "workflow_digest"),
+        initial_triggers=decode_trigger_snapshot(
+          stream,
+          sequence,
+          obj.get("trigger_snapshot"),
+        ),
         stage=decode_req(stream, sequence, obj, "stage"),
         step=decode_opt(stream, sequence, obj, "step"),
         policy~,

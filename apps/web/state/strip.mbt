@@ -18,7 +18,7 @@ pub(all) enum StripItem {
   Knowledge
   /// Agent Sessions for the active workspace.
   Agents
-  /// The process. The view is not ready.
+  /// Workflow automation and the visual rule editor.
   Process
 }
 

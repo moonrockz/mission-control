@@ -54,6 +54,8 @@ pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, 
 
 pub let confirm_workspaces : @proton_contract.Command[ConfirmWorkspaces, WorkspaceMutation]
 
+pub let control_trigger : @proton_contract.Command[TriggerMutation, TriggerReceipt]
+
 pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
 
 pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
@@ -81,6 +83,8 @@ pub let drifting_requirement_lines : Int32
 pub fn emit_tool_typescript_decl(tool_id~ : String, description~ : String, input_schema~ : ParamSchema, output_schema? : ParamSchema?, omit_bound_workspace? : Bool) -> String
 
 pub fn encode_agent_cli_record(AgentCliRecord) -> String
+
+pub let evaluate_trigger : @proton_contract.Command[TriggerSelection, TriggerEvaluation]
 
 pub let evaluate_workspace_sdlc : @proton_contract.Command[WorkspaceRef, WorkspaceSdlc]
 
@@ -202,7 +206,11 @@ pub let perspective_guide : String
 
 pub let plan_intent_reconcile : @proton_contract.Command[PlanIntentReconcileRequest, IntentReconcileDraftReply]
 
+pub let preview_adoption : @proton_contract.Command[TriggerSelection, TriggerAdoption]
+
 pub let preview_product_draft : @proton_contract.Command[PreviewProductDraftRequest, ProductDraftPreview]
+
+pub let preview_trigger_edit : @proton_contract.Command[TriggerDraft, TriggerDiff]
 
 pub let problem_message_cut_mark : String
 
@@ -229,6 +237,8 @@ pub let read_rule_definition : @proton_contract.Command[ReadRuleDefinition, Wire
 pub let read_rule_plan : @proton_contract.Command[ReadRulePlan, WireRulePlanReply]
 
 pub let read_scorecard : @proton_contract.Command[ReadScorecardRequest, ScorecardReply]
+
+pub let read_triggers : @proton_contract.Command[TriggerRead, TriggerReport]
 
 pub let read_workspace_choices : @proton_contract.Command[ReadWorkspaceChoices, WorkspaceChoices]
 
@@ -258,6 +268,8 @@ pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, Works
 
 pub let save_product_resource : @proton_contract.Command[SaveProductResourceRequest, ProductMutationReply]
 
+pub let save_trigger_edit : @proton_contract.Command[TriggerSave, TriggerReceipt]
+
 pub let save_ui_config : @proton_contract.Command[SaveUiConfigRequest, WorkspaceUiConfig]
 
 pub let save_workspace_workflow : @proton_contract.Command[SaveWorkspaceWorkflow, WorkspaceSdlc]
@@ -275,6 +287,8 @@ pub let show_live_run : @proton_contract.Command[ShowLiveRunRequest, LiveRunDeta
 pub let show_project : @proton_contract.Command[ShownProject, Project]
 
 pub let show_workflow : @proton_contract.Command[ShowWorkflowRequest, WorkflowDetailReply]
+
+pub let simulate_trigger : @proton_contract.Command[TriggerSimulation, TriggerEvaluation]
 
 pub fn slugify_product_title(String, fallback~ : String) -> String
 
@@ -684,6 +698,16 @@ pub fn TreePathError::to_json(Self) -> @json.Json
 pub fn TreePathError::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for TreePathError
 pub impl @json.ToJson for TreePathError
+
+#derive(@debug.Debug)
+pub suberror TriggerAnswerError {
+  InvalidAnswer
+}
+
+#derive(@debug.Debug)
+pub suberror TriggerKeyError {
+  InvalidTriggerKey
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror UnixMillisError {
@@ -3735,6 +3759,16 @@ pub(all) enum NotesLog {
 pub impl @json.FromJson for NotesLog
 pub impl @json.ToJson for NotesLog
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum ObservationState {
+  Unconfirmed
+  Watching
+  Interrupted
+  AwaitingReceipt
+  Reconcile
+  Inactive
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum OpenIdRule {
   Length
@@ -6659,6 +6693,296 @@ pub fn TreePathRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for TreePathRule
 pub impl @json.ToJson for TreePathRule
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerActivity {
+  request : ActionItemId
+  at : UnixMillis
+  audit : TriggerAudit?
+  status : String
+  reason : String?
+  answer : TriggerAnswer?
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TriggerAdoption {
+  previous : String
+  definition : String
+  obsolete : ReadOnlyArray[ActionItemId]
+  in_flight : ReadOnlyArray[ActionItemId]
+  permitted : Bool
+  issued : UnixMillis
+  review : RevisionId
+}
+pub impl @json.FromJson for TriggerAdoption
+
+#derive(Eq, @debug.Debug)
+pub struct TriggerAnswer {
+  text : String
+}
+pub fn TriggerAnswer::TriggerAnswer(String) -> Self raise TriggerAnswerError
+pub impl @json.FromJson for TriggerAnswer
+pub impl @json.ToJson for TriggerAnswer
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerApproval {
+  request : ActionItemId
+  review : RevisionId
+  expires : UnixMillis
+  operation : TriggerKey
+  destination : RevisionId
+  worker : RevisionId
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TriggerAudit {
+  documents : ReadOnlyArray[TriggerDocumentLink]
+  observed : UnixMillis
+  event : String
+  inputs : ReadOnlyArray[RevisionId]
+  outputs : ReadOnlyArray[RevisionId]
+  decisions : ReadOnlyArray[TriggerDecisionEvidence]
+}
+pub impl @json.FromJson for TriggerAudit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerControl {
+  Adopt(RevisionId, UnixMillis)
+  Pause
+  Resume
+  Grant(UnixMillis)
+  Revoke(RevisionId)
+  Approve(ActionItemId, RevisionId)
+  Reject(ActionItemId, RevisionId)
+  Respond(ActionItemId, TriggerAnswer)
+}
+pub impl @json.FromJson for TriggerControl
+pub impl @json.ToJson for TriggerControl
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerDecisionEvidence {
+  at : UnixMillis
+  actor : RevisionId?
+  grantor : RevisionId?
+  policy : RevisionId?
+  target : RevisionId?
+  operation : String
+  outcome : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerDefinition {
+  overview : TriggerOverview?
+  workflow : WireWorkflowName
+  paused : Bool
+  definition : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerDetail {
+  Definition(TriggerDefinition)
+  Activity(TriggerActivity)
+  Adoption(TriggerAdoption)
+  Evaluation(TriggerEvaluation)
+  Approval(TriggerApproval)
+  Action(TriggerItem)
+}
+pub impl @json.FromJson for TriggerDetail
+pub impl @json.ToJson for TriggerDetail
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerDiff {
+  draft : TriggerDraft
+  rule : TriggerKey
+  previous : String
+  effective : String
+  revision : WorkflowDigest
+  line : Int32
+  removed : String
+  inserted : String
+  permitted : Bool
+  issued : UnixMillis
+  review : RevisionId
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerDocument {
+  workspace : WorkspaceRef
+  item : String
+  path_digest : RevisionId
+  step : Int32
+  role : WireArtifactRole
+}
+pub fn TriggerDocument::digest_path(String) -> RevisionId raise
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerDocumentLink {
+  reference : RevisionId
+  document : TriggerDocument
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerDraft {
+  workspace : WorkspaceRef
+  workflow : WireWorkflowName
+  file : String
+  policy_root : Bool
+  create : Bool
+  definition : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerEntry {
+  project : ProjectId
+  run : LiveRunId
+  rule : TriggerKey
+  revision : WorkflowDigest
+  detail : TriggerDetail
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TriggerEvaluation {
+  matches : Bool
+  conditions : String
+  operation : TriggerKey
+  policy : String
+  rights : ReadOnlyArray[TriggerKey]
+  missing : ReadOnlyArray[TriggerKey]
+  paused : Bool
+  request : ActionItemId?
+}
+pub impl @json.FromJson for TriggerEvaluation
+pub impl @json.ToJson for TriggerEvaluation
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerExample {
+  Started
+  Blocked
+  Completed
+  Cancelled
+  Stage(WireStageId)
+  Step(WireStepId)
+  Health(RunHealth, RunHealth)
+  CommitBudget
+  LineBudget
+  Added(TriggerKey, String)
+  Modified(TriggerKey, String)
+  Deleted(TriggerKey, String)
+  Renamed(TriggerKey, String, String)
+}
+pub impl @json.FromJson for TriggerExample
+pub impl @json.ToJson for TriggerExample
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerItem {
+  request : ActionItemId
+  question : Bool
+  text : String
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct TriggerKey {
+  text : String
+}
+pub fn TriggerKey::TriggerKey(String) -> Self raise TriggerKeyError
+pub impl @json.FromJson for TriggerKey
+pub impl @json.ToJson for TriggerKey
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerMutation {
+  project : ProjectId
+  run : LiveRunId
+  rule : TriggerKey
+  revision : WorkflowDigest
+  mutation : RevisionId
+  control : TriggerControl
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerOverview {
+  event : String
+  policy : String
+  effective : String?
+  permissions : TriggerPermissions
+  observation : ObservationState
+  checked : UnixMillis?
+  due : UnixMillis?
+  latest : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerPermissions {
+  edit : Bool
+  evaluate : Bool
+  history : Bool
+  adopt : Bool
+  pause : Bool
+  can_resume : Bool
+  delegate : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TriggerQuery {
+  List
+  Show(TriggerKey)
+  History(TriggerKey?)
+  Approvals
+  Actions
+  Action(ActionItemId)
+}
+pub impl @json.FromJson for TriggerQuery
+pub impl @json.ToJson for TriggerQuery
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerRead {
+  project : ProjectId
+  run : LiveRunId?
+  query : TriggerQuery
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerReceipt {
+  reference : RevisionId
+  at : UnixMillis
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TriggerReport {
+  entries : ReadOnlyArray[TriggerEntry]
+}
+pub impl @json.FromJson for TriggerReport
+pub impl @json.ToJson for TriggerReport
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerSample {
+  stage : WireStageId
+  step : WireStepId?
+  health : RunHealth?
+  event : TriggerExample
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerSave {
+  draft : TriggerDraft
+  issued : UnixMillis
+  review : RevisionId
+  mutation : RevisionId
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerSelection {
+  project : ProjectId
+  run : LiveRunId
+  rule : TriggerKey
+  revision : WorkflowDigest
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TriggerSimulation {
+  selection : TriggerSelection
+  sample : TriggerSample?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum TrustTier {
   ProjectMount
@@ -6777,6 +7101,7 @@ pub fn UnixMillis::equal(Self, Self) -> Bool
 pub fn UnixMillis::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn UnixMillis::hash(Self) -> Int32
 pub fn UnixMillis::hash_combine(Self, Hasher) -> Unit
+pub fn UnixMillis::iso8601(Self) -> String
 pub fn UnixMillis::next(Self) -> Self
 pub fn UnixMillis::not_equal(Self, Self) -> Bool
 pub fn UnixMillis::op_ge(Self, Self) -> Bool

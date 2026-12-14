@@ -35,6 +35,62 @@ fn action_text(model : Model, action : @state.ActionItem) -> ActionText {
         summary: item.summary,
       }
     }
+    TriggerDecision(project, run, row) => {
+      let (status, title, summary) = match row.detail {
+        Approval(a) =>
+          (
+            "Approval",
+            "Approve " + a.operation.text + "?",
+            "Approval for " +
+            a.operation.text +
+            " · " +
+            project.title.to_string() +
+            " · " +
+            project.id.to_string() +
+            " · run " +
+            row.run.to_string() +
+            " · " +
+            row.rule.text +
+            " · " +
+            row.revision.to_string() +
+            " · request " +
+            a.request.to_string() +
+            " · worker " +
+            a.worker.to_string() +
+            " · destination " +
+            a.destination.to_string() +
+            " · expires " +
+            a.expires.to_int64().to_string() +
+            " Unix ms",
+          )
+        Action(a) =>
+          (
+            if a.question {
+              "Question"
+            } else {
+              "Action"
+            },
+            a.text,
+            run.name.to_string(),
+          )
+        Activity({ status: "uncertain", .. }) =>
+          (
+            "Unconfirmed",
+            "Verify the provider receipt before retrying this action.",
+            run.name.to_string(),
+          )
+        _ => ("Review", row.rule.text, run.name.to_string())
+      }
+      {
+        icon: Activity,
+        source: "Automation",
+        reference: row.rule.text,
+        status,
+        title,
+        subtitle: project.title.to_string(),
+        summary,
+      }
+    }
     ReviewPullRequest(project, pr) =>
       {
         icon: Repo,
@@ -354,6 +410,68 @@ fn focused_panel(
   let text = action_text(model, item)
   let controls = match item {
     ConnectedWork(hw) => work_details(model, hw, emit)
+    TriggerDecision(project, run, row) => {
+      let state = model.automation
+      let controls = [
+        @html.button(
+          type_="button",
+          class="mc-today-primary",
+          on_click=emit(Automation(ReviewRequest(row))),
+          [@html.text("Review"), @assets.decorative_icon(ChevronRight, size=Lg)],
+        ),
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          attrs=@html.Attrs::build().aria_label(
+            "Show in Delivery · \{run.name}",
+          ),
+          on_click=emit(RunShown(project.id, @state.RunKey::of_run(run))),
+          "Show in Delivery",
+        ),
+      ]
+      if row.detail is Approval(a) {
+        if state.confirmation is Some((subject, choice)) && subject == row {
+          let label = if choice is Approve(_, _) {
+            "Confirm approval"
+          } else {
+            "Confirm rejection"
+          }
+          controls.push(
+            @rui.button(size=Sm, on_click=emit(Automation(Confirm)), label),
+          )
+          controls.push(
+            @rui.button(
+              size=Sm,
+              variant=Outline,
+              on_click=emit(Automation(Cancel)),
+              "Cancel",
+            ),
+          )
+        } else if !state.writing() {
+          controls.push(
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(
+                Automation(Prepare(row, Approve(a.request, a.review))),
+              ),
+              "Approve",
+            ),
+          )
+          controls.push(
+            @rui.button(
+              variant=Outline,
+              size=Sm,
+              on_click=emit(
+                Automation(Prepare(row, Reject(a.request, a.review))),
+              ),
+              "Reject",
+            ),
+          )
+        }
+      }
+      @html.div(class="mc-automation-actions", controls)
+    }
     ReviewPullRequest(_, pr) =>
       host_action(pr.url, text.reference, "Open pull request")
     ArchiveRun(project, run) | ReplanRun(project, run) => {

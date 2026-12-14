@@ -8,6 +8,7 @@ import {
   "moonrockz/okf/packs",
   "moonrockz/okf/scoring",
   "moonrockz/okf/workflows",
+  "moonrockz/mission-control-server/runs",
   "moonrockz/rdf",
   "moonrockz/rego/vm",
   "moonrockz/resource",

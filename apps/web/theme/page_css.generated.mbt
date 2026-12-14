@@ -1467,6 +1467,39 @@ let _embed_page_css : String =
   #|  .mc-prod-form-grid, .mc-prod-row-item, .mc-prod-conn-item, .mc-prod-req-item { grid-template-columns:minmax(0, 1fr); }
   #|}
   #|
+  #|/* Automation uses the available canvas width, including when both sidebars are open. */
+  #|.mc-automation { flex:1; min-width:0; min-height:0; overflow:auto; container-type:inline-size; padding:clamp(1rem,3vw,2.25rem); background:var(--rui-background); color:var(--rui-foreground); font-size:.875rem; line-height:1.5; overflow-wrap:anywhere; }
+  #|.mc-automation :is(h1,h2,h3,p,pre) { margin:0; }
+  #|.mc-automation h1 { font-size:1.625rem; line-height:1.25; letter-spacing:-.025em; }
+  #|.mc-automation h2 { font-size:1.125rem; line-height:1.4; letter-spacing:-.012em; }
+  #|.mc-automation h3 { font-size:.9375rem; line-height:1.4; }
+  #|.mc-automation p { color:var(--rui-muted-foreground); }
+  #|.mc-automation-header,.mc-automation-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.625rem; }
+  #|.mc-automation-header { justify-content:space-between; margin-bottom:1.5rem; padding-bottom:1.125rem; border-bottom:1px solid var(--rui-border); }
+  #|.mc-automation-header h1 { margin-bottom:.25rem; }
+  #|.mc-automation-editor,.mc-automation-group,.mc-automation-detail,.mc-automation-list,.mc-automation-field,.mc-automation-notice { display:flex; min-width:0; flex-direction:column; align-items:stretch; gap:.875rem; }
+  #|.mc-automation-group { border-top:1px solid var(--rui-border); padding-top:1rem; gap:.75rem; }
+  #|.mc-automation-group > button:not(.mc-automation-rule),.mc-automation-detail > button { align-self:flex-start; }
+  #|.mc-automation-field { gap:.375rem; }
+  #|.mc-automation-input { box-sizing:border-box; min-width:0; width:100%; font:inherit; padding:.375rem .625rem; min-height:2.25rem; border:1px solid var(--rui-border); color:var(--rui-foreground); background:var(--rui-input-background); border-radius:var(--rui-radius); resize:vertical; }
+  #|.mc-automation-columns,.mc-automation-grid { display:grid; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem; }
+  #|.mc-automation-columns { grid-template-columns:minmax(14rem,1fr) minmax(0,2fr); gap:2rem; }
+  #|.mc-automation-list .mc-automation-group { gap:.25rem; }
+  #|.mc-automation-list h3 { margin-bottom:.375rem; }
+  #|.mc-automation-rule,.mc-automation-event { display:flex; flex-direction:column; align-items:flex-start; gap:.25rem; border:0; background:transparent; color:var(--rui-muted-foreground); padding:.75rem; border-radius:var(--rui-radius); font-size:.8125rem; text-align:left; overflow-wrap:anywhere; }
+  #|.mc-automation-rule { cursor:pointer; border-inline-start:3px solid transparent; }
+  #|.mc-automation-rule:hover,.mc-automation-rule.is-selected,.mc-automation-event,.mc-automation pre { background:var(--rui-muted); }
+  #|.mc-automation-rule.is-selected { border-inline-start-color:var(--rui-primary); }
+  #|.mc-automation-name { font-size:.875rem; color:var(--rui-foreground); font-weight:600; }
+  #|.mc-automation-revision,.mc-automation pre { font: .75rem/1.65 var(--mc-mono); white-space:pre-wrap; overflow-wrap:anywhere; }
+  #|.mc-automation pre { padding:.75rem; max-height:18rem; overflow:auto; border-radius:var(--rui-radius); }
+  #|.mc-automation-editor + .mc-automation-detail,.mc-automation-notice { margin-block:1rem; border-inline-start:3px solid var(--rui-primary); padding:.5rem 1rem; }
+  #|.mc-automation :focus-visible { outline:2px solid var(--rui-primary); outline-offset:3px; }
+  #|@container (max-width:42rem) {
+  #|  .mc-automation-columns,.mc-automation-grid { grid-template-columns:minmax(0,1fr); }
+  #|  .mc-automation :is(button,select,input) { min-height:2.75rem; }
+  #|}
+  #|
   #|/* Products Studio Assist form panel and inline field review cards */
   #|.mc-prod-assist-btn-active { border-color:var(--rui-primary); background:var(--rui-accent); color:var(--rui-accent-foreground); }
   #|.mc-assist-panel { display:flex; flex-direction:column; gap:0.75rem; padding:0.875rem 1rem; border:1px solid var(--rui-border); border-inline-start:3px solid var(--rui-primary); border-radius:var(--rui-radius); background:var(--rui-card); color:var(--rui-foreground); }

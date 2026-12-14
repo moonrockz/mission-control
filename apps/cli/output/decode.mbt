@@ -1479,6 +1479,22 @@ fn decode_record(
     DeliveryRunType => DeliveryRun(f.delivery_run())
     DeliveryParkedRunType => DeliveryParkedRun(f.delivery_parked_run())
     DeliveryLiveRunType => DeliveryLiveRun(f.delivery_live_run())
+    TriggerEditType =>
+      match f.fields.get("edit") {
+        Some(json) => TriggerEdit(f.decoded("edit", json, "a trigger edit"))
+        None => raise f.fail("edit", "is missing")
+      }
+    TriggerEntryType =>
+      match f.fields.get("entry") {
+        Some(json) => TriggerEntry(f.decoded("entry", json, "a trigger entry"))
+        None => raise f.fail("entry", "is missing")
+      }
+    TriggerReceiptType =>
+      match f.fields.get("receipt") {
+        Some(json) =>
+          TriggerReceipt(f.decoded("receipt", json, "a trigger receipt"))
+        None => raise f.fail("receipt", "is missing")
+      }
     DeliveryRunAuditType => DeliveryRunAudit(f.delivery_run_audit())
     ProductType => Product(f.product_record())
     ProductCapabilityType => ProductCapability(f.product_capability_record())

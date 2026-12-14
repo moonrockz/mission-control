@@ -232,10 +232,3 @@ fn account_menu_rows(
   )
   rows
 }
-
-///|
-/// The main area of a strip item with a view of its own. The views are not
-/// ready in this version.
-fn strip_placeholder(item : StripItem) -> @html.Html {
-  message_view(item.label(), "This view is not ready.", @html.nothing)
-}

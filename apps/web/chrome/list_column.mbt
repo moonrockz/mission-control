@@ -12,8 +12,6 @@ priv enum ListColumn {
   Runs(@app.Project)
   /// The declared products, suites, and standalone components of the open project.
   ProductsList(@app.Project)
-  /// The name of a strip item whose view is not ready.
-  NotReady(StripItem)
   Sessions
 }
 
@@ -34,13 +32,13 @@ fn ListColumn::of_model(model : Model) -> ListColumn {
         Some(project) => ProductsList(project)
         None => Projects
       }
+    Process => Projects
     Agents =>
       if model.active_workspace_ref() is Some(_) {
         Sessions
       } else {
         Projects
       }
-    Process => NotReady(model.strip)
   }
 }
 
@@ -52,7 +50,6 @@ fn ListColumn::sheet_label(self : ListColumn) -> String {
     Runs(_) => "Runs"
     ProductsList(_) => "Product catalog"
     Sessions => "Sessions"
-    NotReady(item) => item.label()
   }
 }
 
@@ -64,7 +61,6 @@ fn ListColumn::sheet_trigger_label(self : ListColumn) -> String {
     Runs(_) => "Show the run list"
     ProductsList(_) => "Show the products list"
     Sessions => "Show sessions"
-    NotReady(item) => "Show the list of \{item.label()}"
   }
 }
 
@@ -76,7 +72,6 @@ fn ListColumn::sheet_close_label(self : ListColumn) -> String {
     Runs(_) => "Close the run list"
     ProductsList(_) => "Close the products list"
     Sessions => "Close sessions"
-    NotReady(item) => "Close the list of \{item.label()}"
   }
 }
 
@@ -101,11 +96,6 @@ fn list_column_content(
     Projects => projects_list_column(model, emit, act~, sheet~)
     Runs(project) => runs_list_column(model, project, emit, leave~)
     ProductsList(project) => products_list_column(model, project, emit, leave~)
-    NotReady(item) =>
-      @rui.sidebar_group([
-        @rui.sidebar_group_label(item.label()),
-        @html.p(class="mc-list-note", "This view is not ready."),
-      ])
   }
 }
 
@@ -172,7 +162,77 @@ fn runs_list_column(
             .iter()
             .map(run => run_row(run, marked~, leave~))
             .collect()
-          rows.append(parked_rows(report.parked, model.parked_folder, at, emit))
+          if marked is Some(key) &&
+            report.runs.iter().find_first(run => key.is_of(run)) is Some(run) &&
+            run.live is Some(_) {
+            if model.automation.errors
+              .iter()
+              .any(error => error.0 == project.id) ||
+              model.automation
+              .for_run(project.id, run)
+              .iter()
+              .any(row => {
+                row.detail
+                is Definition(
+                  {
+                    overview: Some({ permissions: { history: false, .. }, .. }),
+                    ..
+                  },
+                )
+              }) {
+              rows.push(
+                @html.li(
+                  class="mc-list-note",
+                  "Some trigger history is restricted or unavailable.",
+                ),
+              )
+            }
+            for entry in model.automation.for_run(project.id, run) {
+              guard entry.detail is Activity(activity) else { continue }
+              rows.push(
+                @html.li(class="mc-automation-event", [
+                  @html.span(
+                    class="mc-automation-name",
+                    @state.clock_text(activity.at, model.utc_offset) +
+                    " · " +
+                    activity.status,
+                  ),
+                  @html.span(entry.rule.text),
+                  @html.span(
+                    class="mc-automation-revision",
+                    entry.revision.to_string(),
+                  ),
+                  if activity.reason is Some(reason) {
+                    @html.span(reason)
+                  } else {
+                    @html.nothing
+                  },
+                  automation_evidence(model, entry, activity, emit),
+                  if activity.answer is Some(answer) {
+                    @html.span(answer.text)
+                  } else {
+                    @html.nothing
+                  },
+                  @rui.button(
+                    size=Sm,
+                    variant=Outline,
+                    on_click=leave(Automation(ReviewRequest(entry))),
+                    "Inspect rule",
+                  ),
+                ]),
+              )
+            }
+          }
+          rows.append(
+            parked_rows(
+              model,
+              project.id,
+              report,
+              model.parked_folder,
+              at,
+              emit,
+            ),
+          )
           @rui.sidebar_menu(style=["gap:0.25rem"], rows)
         }
         None => @html.nothing
@@ -845,11 +905,14 @@ pub let delivery_parked_rows_id : String = "mc-delivery-parked-rows"
 /// The folder of parked runs after the runs in the list column of Delivery,
 /// and its rows only while it is open (spec "Parked runs in Delivery").
 fn parked_rows(
-  parked : ReadOnlyArray[@app.ParkedRun],
+  model : Model,
+  project : @app.ProjectId,
+  report : @app.RunsReport,
   folder : @state.ParkedFolder,
   at : @app.UnixMillis,
   emit : @cmd.Emit[Msg],
 ) -> Array[@html.Html] {
+  let parked = report.parked
   guard !parked.is_empty() else { [] }
   let attrs = @html.Attrs::build().aria_expanded(folder.expanded())
   if folder is FolderOpen {
@@ -877,13 +940,45 @@ fn parked_rows(
   let items = parked
     .iter()
     .map(item => {
-      @html.li(class="mc-parked-item", [
-        @html.span(class="mc-cut mc-list-title", item.name().to_string()),
-        @html.span(class="mc-list-meta", [
-          @html.span(@state.parked_reason_text(item.reason)),
-          @html.span(@state.age_text(item.last_commit_at, at)),
-        ]),
-      ])
+      @html.li(
+        class="mc-parked-item",
+        [
+          @html.span(class="mc-cut mc-list-title", item.name().to_string()),
+          @html.span(class="mc-list-meta", [
+            @html.span(@state.parked_reason_text(item.reason)),
+            @html.span(@state.age_text(item.last_commit_at, at)),
+          ]),
+          ..[
+            for entry in model.automation.parked_history(project, report, item) => {
+              if entry.detail is Definition(_) {
+                @html.span(
+                  class="mc-list-note",
+                  "Some trigger history is restricted.",
+                )
+              } else if entry.detail is Activity(a) {
+                @html.div(class="mc-automation-event", [
+                  @html.span(entry.run.to_string() + " · " + a.status),
+                  @html.span(entry.rule.text),
+                  automation_evidence(model, entry, a, emit),
+                  if a.answer is Some(answer) {
+                    @html.span(answer.text)
+                  } else {
+                    @html.nothing
+                  },
+                  @rui.button(
+                    size=Sm,
+                    variant=Outline,
+                    on_click=emit(Automation(ReviewRequest(entry))),
+                    "Inspect rule",
+                  ),
+                ])
+              } else {
+                @html.nothing
+              }
+            }
+          ],
+        ],
+      )
     })
     .collect()
   [

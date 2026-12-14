@@ -65,7 +65,7 @@ field or a dialog has the focus.
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
 | `6` | **Agents** | Find a session in the current workspace or start a conversation. |
-| `7` | **Process** | This view is still under development. |
+| `7` | **Process** | Open [Automation](automation.md) to edit workflow triggers and review their history. |
 
 **Settings** and **Account** are at the bottom of the strip. Home also has
 **Stop Mission Control** just above Account. Account shows

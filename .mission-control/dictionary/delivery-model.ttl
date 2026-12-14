@@ -2,6 +2,35 @@
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix local: <https://mission-control.local/dict/> .
+
+local:action-item a skos:Concept ;
+    skos:definition "A request for a person or an agent to act on pending work, with a reference to that work and a resolution status."@en ;
+    skos:prefLabel "Action item"@en .
+
+local:handoff a skos:Concept ;
+    skos:definition "An observation and the full set of matching trigger revisions that the source retains until the server records them together."@en ;
+    skos:prefLabel "Handoff"@en .
+
+local:observation a skos:Concept ;
+    skos:definition "A record of an event or change detected for a run, with the time and an identifier for that occurrence."@en ;
+    skos:prefLabel "Observation"@en .
+
+local:pre-authorization a skos:Concept ;
+    skos:definition "A revocable grant from the owner that permits a specified actor to perform a bounded action without a separate approval for each occurrence."@en ;
+    skos:prefLabel "Pre-authorization"@en .
+
+local:subscription a skos:Concept ;
+    skos:definition "The link between one source and the trigger revisions that observe it for a run, including when observation begins."@en ;
+    skos:prefLabel "Subscription"@en .
+
+local:trigger a skos:Concept ;
+    skos:definition "A rule in a workflow that requests an action for a run when an observation meets its conditions."@en ;
+    skos:prefLabel "Trigger"@en .
+
+local:verdict a skos:Concept ;
+    skos:definition "A recommendation from the delivery manager to continue, cut the scope or ask the owner one question, with the reason for that choice."@en ;
+    skos:prefLabel "Verdict"@en .
 
 delivery:Artifact a rdfs:Class ;
     rdfs:comment "A thing with an identity, a producer and a status that a check can read. Examples: a file, a pull request, a check result, a review verdict, an approval."@en ;

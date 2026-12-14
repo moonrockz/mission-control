@@ -105,6 +105,9 @@ pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
+  trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
   extensions~ : ServerExtensions = ServerExtensions(),
   worker_starter? : Starter,
   mcp_starter? : Starter,
@@ -134,7 +137,14 @@ pub async fn[X] serve(
     tool_tokens: ToolTokens::empty(),
     test_provider_runner: None,
   }
-  serve_with(options, runtime, ready)
+  serve_with(
+    options,
+    runtime,
+    ready,
+    trigger_sources~,
+    trigger_host?,
+    trigger_session?,
+  )
 }
 
 ///|
@@ -173,10 +183,22 @@ async fn serve_with(
   options : ServeOptions,
   machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
+  trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
 ) -> Unit raise ServeError {
   // After a cancellation, `handle_cancellation` gives `None`, so this function
   // returns, and the caller can end the process.
-  (@async.handle_cancellation(() => serve_instance(options, machine, ready))
+  (@async.handle_cancellation(() => {
+    serve_instance(
+      options,
+      machine,
+      ready,
+      trigger_sources,
+      trigger_host?,
+      trigger_session?,
+    )
+  })
   |> ignore) catch {
     AlreadyRunning => raise AlreadyRunning
     NotStarted(failure) => raise NotStarted(failure)
@@ -190,12 +212,23 @@ async fn serve_instance(
   options : ServeOptions,
   machine : ServerRuntime,
   ready : async (RunningServer) -> Unit noraise,
+  trigger_sources : TriggerSourcePorts,
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
 ) -> Unit {
   let folder = options.folder
   make_private_folder(folder.path())
   let lock = take_lock(folder, machine.lock_limit)
   defer lock.close()
-  let (site, hub) = open_server(options, machine) catch {
+  // Release ownership after record cleanup, even if another descriptor still
+  // refers to the same open file when the server returns.
+  defer lock.unlock()
+  let (site, hub) = open_server(
+    options,
+    machine,
+    trigger_host?,
+    trigger_session?,
+  ) catch {
     error => raise record_failure(folder, machine, error)
   }
   defer @async.protect_from_cancel(() => remove_record(folder, machine.log))
@@ -214,6 +247,7 @@ async fn serve_instance(
           site,
           hub,
           machine.drain_limit,
+          trigger_sources~,
           worker_starter=machine.worker_starter,
           worker_pool_size=machine.worker_pool_size,
         )
@@ -262,8 +296,8 @@ async fn remove_record(
 }
 
 ///|
-/// Takes the lock of an instance. The system releases it when the file closes, and
-/// also after a crash. A server that stops needs a moment, so a start waits for it. It
+/// Takes the lock of an instance. The server unlocks it on shutdown. The system
+/// also releases it after a crash. A start waits briefly for a server that stops. It
 /// does not wait for a server that answers: a second start would then become the server
 /// when the user stops the first one.
 async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File {
@@ -292,6 +326,8 @@ async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File 
 async fn open_server(
   options : ServeOptions,
   machine : ServerRuntime,
+  trigger_host? : TriggerHost,
+  trigger_session? : &TriggerSession,
 ) -> (Site, HubServer) {
   let folder = options.folder
   remove_left_files(folder, machine.log)
@@ -462,6 +498,7 @@ async fn open_server(
     projects,
     fresh_instance~,
     states=machine.states,
+    trigger_session?,
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,
@@ -482,6 +519,13 @@ async fn open_server(
     now=machine.now,
     diagnostic_now=Some(machine.now),
   )
+  let triggers = match trigger_host {
+    None => None
+    Some(host) => {
+      guard trigger_session is None else { raise ControlRefused }
+      Some(TriggerRuntime(app, host))
+    }
+  }
   app.agents.after_proposal_staged_hook.val = machine.after_proposal_staged_hook
   app.agents.after_proposal_rename_hook.val = machine.after_proposal_rename_hook
   app.agents.tool_tokens.val = machine.tool_tokens
@@ -505,6 +549,7 @@ async fn open_server(
       bound_address.val = port.address().to_string()
       let made = Site::{
         app,
+        triggers,
         login: Login(
           folder.name(),
           port~,
@@ -583,12 +628,25 @@ async fn run_until_stop(
   site : Site,
   hub : HubServer,
   drain_limit : Duration,
+  trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   worker_starter~ : Starter? = None,
   worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
 ) -> Unit {
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
+    let observer = group.spawn(no_wait=true, () => {
+      site.app.observe_triggers(trigger_sources, runtime?=site.triggers)
+    })
+    // A slow provider cannot interrupt the observer's elapsed-time samples.
+    // A single worker also keeps recovery separate from in-flight calls.
+    let trigger_worker = group.spawn(no_wait=true, () => {
+      guard site.triggers is Some(runtime) else { return }
+      while !@async.is_being_cancelled() {
+        runtime.wake.wait()
+        runtime.pump()
+      }
+    })
     let worker_pool : WorkerPool? = match worker_starter {
       Some(starter) => {
         let pool = WorkerPool::from_starter(
@@ -611,6 +669,16 @@ async fn run_until_stop(
       site.stop.request()
     })
     site.stop.wait()
+    observer.cancel()
+    trigger_worker.cancel()
+    trigger_worker.wait() catch {
+      @async.WaitedTaskAlreadyCancelled => ()
+      err => failure.val = Some(err)
+    }
+    observer.wait() catch {
+      @async.WaitedTaskAlreadyCancelled => ()
+      err => failure.val = Some(err)
+    }
     if failure.val is Some(error) {
       site.app.agents.shutdown(drain_limit)
       site.app.live_runs.close()

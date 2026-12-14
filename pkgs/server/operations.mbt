@@ -127,6 +127,7 @@ priv struct App {
   agents : AgentService
   /// Durable event-sourced live workflow run service (design LRUN-1..5).
   live_runs : LiveRunService
+  trigger_session : &TriggerSession?
   /// Snapshot of registered project roots kept in sync for live-run store
   /// real-path Git containment checks.
   registered_roots : Ref[ReadOnlyArray[@core.FolderPath]]
@@ -171,6 +172,7 @@ fn App::App(
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
   github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
+  trigger_session? : &TriggerSession,
   publish~ : (String, Json) -> Unit,
   publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
   has_view~ : (@app.Surface) -> Bool,
@@ -266,6 +268,7 @@ fn App::App(
     extensions,
     agents: AgentService::new(folder, host_env, now, publish, random),
     live_runs: LiveRunService(store=live_run_store, now~, publish~, random~),
+    trigger_session,
     registered_roots: initial_roots,
     in_process_cache: AnalysisCache(now~),
     worker_pool: Ref(None),
@@ -446,6 +449,13 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.record_run_step, App::record_run_step),
   on(@app.show_live_run, App::show_live_run),
   on(@app.list_run_audit, App::list_run_audit),
+  on(@app.read_triggers, App::read_triggers),
+  on(@app.preview_trigger_edit, App::preview_trigger_edit),
+  on(@app.save_trigger_edit, App::save_trigger_edit),
+  on(@app.preview_adoption, App::preview_adoption),
+  on(@app.simulate_trigger, App::simulate_trigger),
+  on(@app.evaluate_trigger, App::evaluate_trigger),
+  on(@app.control_trigger, App::control_trigger),
   on_analysis(
     @app.list_products,
     ListProducts,

@@ -486,6 +486,7 @@ priv struct StageDraft {
 
 ///|
 priv struct Draft {
+  triggers : Map[TriggerId, EffectiveTrigger]
   initial : StageId
   mut floor : ScoreFloor
   mut floor_overridable : Bool
@@ -540,7 +541,12 @@ fn Draft::of_definition(
     })
     .collect()
   }
+  let triggers : Map[TriggerId, EffectiveTrigger] = Map([])
+  for d in definition.triggers {
+    triggers[d.rule.id] = effective_trigger(d.rule, Preset, source, d.line, [])
+  }
   {
+    triggers,
     initial: definition.initial,
     floor: definition.score_floor.value,
     floor_overridable: definition.score_floor.overridable,
@@ -948,6 +954,9 @@ fn Draft::apply_pack(
   layer : Layer,
   source : StepSource,
 ) -> Unit {
+  for trigger in change.triggers {
+    self.apply_trigger(trigger, layer, source)
+  }
   if change.model_policy_yaml is Some(yaml) {
     self.model_policy_yaml = Some(yaml)
   }
@@ -1629,6 +1638,7 @@ fn Draft::finish(
     title,
     description,
     definition: definition.name,
+    triggers: ReadOnlyArray::from_array(self.triggers.values().collect()),
     initial: definition.initial,
     score_floor: {
       value: self.floor,

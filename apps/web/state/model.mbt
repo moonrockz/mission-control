@@ -677,6 +677,7 @@ pub struct Model {
   dictionary_display : @app.DictionaryDisplayConfig
   /// Per-workspace `list_products` replies for the `Products` strip view.
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
+  automation : AutomationState
   /// Top-level browse mode in the `Products` strip view (`Catalog` or `Capabilities`).
   products_mode : ProductsMode
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
@@ -950,6 +951,7 @@ pub fn Model::Model(
     panel_docks: @app.PanelDockConfig::default(),
     dictionary_display: @app.DictionaryDisplayConfig::default(),
     products: [],
+    automation: AutomationState::initial(),
     products_mode: Catalog,
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
@@ -1042,15 +1044,12 @@ pub fn Model::route(self : Model) -> Route {
 }
 
 ///|
-/// The strip item after a step that opens a place: an item with a view of its own
-/// gives way to the item of the perspective, so the user sees the place.
+/// Opening a place from Home reveals the perspective. The other views
+/// follow the selected project or workspace.
 fn Model::strip_for_place(self : Model) -> StripItem {
-  if self.strip is (Products | Agents) {
-    return self.strip
-  }
-  match self.strip.perspective(self.delivery_view) {
-    Some(_) => self.strip
-    None => StripItem::of_perspective(self.perspective)
+  match self.strip {
+    Home => StripItem::of_perspective(self.perspective)
+    Products | Intent | Delivery | Knowledge | Agents | Process => self.strip
   }
 }
 
@@ -1068,8 +1067,7 @@ fn Model::nav_target(self : Model) -> NavTarget {
 }
 
 ///|
-/// The strip item shows the open place: it is the item of a perspective. Home and
-/// the items that are not ready have a view of their own.
+/// True when the selected item shows a perspective of the open place.
 fn Model::strip_shows_place(self : Model) -> Bool {
   self.strip.perspective(self.delivery_view) is Some(_)
 }
@@ -1089,9 +1087,8 @@ fn Model::visit(self : Model, target : NavTarget) -> Model {
 }
 
 ///|
-/// Shows the open place again, after a step that opens the same place. When the
-/// strip item has a view of its own, such as Home, the strip goes back to the
-/// item of the perspective, the history gets an entry and the address follows.
+/// Shows the open place again. From Home this returns to the perspective
+/// and adds a history entry. Project-specific views keep their selection.
 /// When the strip shows the place already, the step only closes the settings.
 fn Model::show_place_again(self : Model) -> (Model, Array[Effect]) {
   guard !self.strip_shows_place() else {
@@ -1853,6 +1850,7 @@ pub fn hash_of_project(project : @app.ProjectId?) -> String {
 ///|
 /// What happens to a view.
 pub(all) enum Msg {
+  Automation(AutomationMsg)
   SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
@@ -2677,6 +2675,7 @@ pub(all) enum Msg {
 /// A call of the server.
 #derive(Eq, Debug)
 pub(all) enum ServerCall {
+  AutomationCall(Int32, AutomationOperation)
   GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
   ReadProjects
@@ -5636,10 +5635,11 @@ pub fn step(
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
   let (next, text_effects) = next.ensure_open_document_text()
+  let (next, automation_effects) = next.sync_automation(model, msg)
   let (next, rule_plan_effects) = next.sync_rule_plan_after_step()
   let effects = [
     ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..review_effects,
-    ..rule_plan_effects,
+    ..rule_plan_effects, ..automation_effects,
   ]
   let (next, extra) = if (
       msg is ConnectionChanged(Connected) ||
@@ -5714,6 +5714,7 @@ fn step_alone(
   now~ : @app.UnixMillis? = None,
 ) -> (Model, Array[Effect]) {
   match msg {
+    Automation(action) => model.automation_step(action)
     SetupChanged(event) => model.setup_event(event)
     ScopedReply(_, _) | ActivityReply(_, _) => (model, [])
     DiscoverActivity(id) =>

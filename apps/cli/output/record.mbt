@@ -1206,6 +1206,9 @@ pub(all) enum Record {
   DeliveryParkedRun(DeliveryParkedRunRecord)
   DeliveryLiveRun(DeliveryLiveRunRecord)
   DeliveryRunAudit(DeliveryRunAuditRecord)
+  TriggerEdit(@app.TriggerDiff)
+  TriggerEntry(@app.TriggerEntry)
+  TriggerReceipt(@app.TriggerReceipt)
   Product(ProductRecord)
   ProductCapability(ProductCapabilityRecord)
   ProductPolicyBaseline(ProductPolicyBaselineRecord)
@@ -1289,6 +1292,9 @@ pub(all) enum RecordType {
   DeliveryParkedRunType
   DeliveryLiveRunType
   DeliveryRunAuditType
+  TriggerEditType
+  TriggerEntryType
+  TriggerReceiptType
   ProductType
   ProductCapabilityType
   ProductPolicyBaselineType
@@ -1341,6 +1347,9 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DeliveryParkedRunType,
   DeliveryLiveRunType,
   DeliveryRunAuditType,
+  TriggerEditType,
+  TriggerEntryType,
+  TriggerReceiptType,
   ProductType,
   ProductCapabilityType,
   ProductPolicyBaselineType,
@@ -1396,6 +1405,9 @@ pub fn RecordType::key(self : RecordType) -> String {
     DeliveryParkedRunType => "delivery.parked_run"
     DeliveryLiveRunType => "delivery.live_run"
     DeliveryRunAuditType => "delivery.run_audit"
+    TriggerEditType => "trigger.edit"
+    TriggerEntryType => "trigger.entry"
+    TriggerReceiptType => "trigger.receipt"
     ProductType => "product"
     ProductCapabilityType => "product.capability"
     ProductPolicyBaselineType => "product.policy_baseline"
@@ -1450,6 +1462,9 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DoctorSummaryType
     | DeliveryLiveRunType
     | DeliveryRunAuditType
+    | TriggerEditType
+    | TriggerEntryType
+    | TriggerReceiptType
     | ProductMutationType
     | ProductTrashType
     | WorkflowPackType
@@ -1520,6 +1535,9 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DeliveryParkedRun(_) => DeliveryParkedRunType
     DeliveryLiveRun(_) => DeliveryLiveRunType
     DeliveryRunAudit(_) => DeliveryRunAuditType
+    TriggerEdit(_) => TriggerEditType
+    TriggerEntry(_) => TriggerEntryType
+    TriggerReceipt(_) => TriggerReceiptType
     Product(_) => ProductType
     ProductCapability(_) => ProductCapabilityType
     ProductPolicyBaseline(_) => ProductPolicyBaselineType

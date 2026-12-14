@@ -10,6 +10,9 @@ pub(all) enum Command {
   Config(ConfigCommand)
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
+  Trigger(TriggerCommand)
+  Approval(ApprovalCommand)
+  Action(ActionCommand)
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
@@ -113,6 +116,38 @@ pub(all) enum RunCommand {
   RecordStep
   Show
   Audit
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum TriggerCommand {
+  List
+  Show
+  History
+  Preview
+  Save
+  Adopt
+  Evaluate
+  Pause
+  Resume
+  Grant
+  Revoke
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum ApprovalCommand {
+  List
+  Approve
+  Reject
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum ActionCommand {
+  List
+  Show
+  Respond
 }
 
 ///|
@@ -222,6 +257,9 @@ pub(all) enum Noun {
   Project
   Workspace
   Run
+  Trigger
+  Approval
+  Action
   Product
   Workflow
   Intent
@@ -266,6 +304,23 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Rename),
   Workspace(Reset),
   Workspace(Delete),
+  Trigger(List),
+  Trigger(Show),
+  Trigger(History),
+  Trigger(Preview),
+  Trigger(Save),
+  Trigger(Adopt),
+  Trigger(Evaluate),
+  Trigger(Pause),
+  Trigger(Resume),
+  Trigger(Grant),
+  Trigger(Revoke),
+  Approval(List),
+  Approval(Approve),
+  Approval(Reject),
+  Action(List),
+  Action(Show),
+  Action(Respond),
   Run(List),
   Run(Start),
   Run(Advance),
@@ -331,6 +386,9 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Project,
   Workspace,
   Run,
+  Trigger,
+  Approval,
+  Action,
   Product,
   Workflow,
   Intent,
@@ -452,6 +510,38 @@ pub fn Command::parse(
         Some("record-step") => (Run(RecordStep), args[2:])
         Some("show") => (Run(Show), args[2:])
         Some("audit") => (Run(Audit), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("trigger") =>
+      match verb(1) {
+        None => raise MissingVerb(Trigger)
+        Some("list") => (Trigger(List), args[2:])
+        Some("show") => (Trigger(Show), args[2:])
+        Some("history") => (Trigger(History), args[2:])
+        Some("save") => (Trigger(Save), args[2:])
+        Some("preview") => (Trigger(Preview), args[2:])
+        Some("adopt") => (Trigger(Adopt), args[2:])
+        Some("evaluate") => (Trigger(Evaluate), args[2:])
+        Some("pause") => (Trigger(Pause), args[2:])
+        Some("resume") => (Trigger(Resume), args[2:])
+        Some("grant") => (Trigger(Grant), args[2:])
+        Some("revoke") => (Trigger(Revoke), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("approval") =>
+      match verb(1) {
+        None => raise MissingVerb(Approval)
+        Some("list") => (Approval(List), args[2:])
+        Some("approve") => (Approval(Approve), args[2:])
+        Some("reject") => (Approval(Reject), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("action") =>
+      match verb(1) {
+        None => raise MissingVerb(Action)
+        Some("list") => (Action(List), args[2:])
+        Some("show") => (Action(Show), args[2:])
+        Some("respond") => (Action(Respond), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("product") =>
@@ -653,6 +743,41 @@ pub fn Command::path(self : Command) -> Array[String] {
           Delete => "delete"
         },
       ]
+    Trigger(verb) =>
+      [
+        "trigger",
+        match verb {
+          List => "list"
+          Show => "show"
+          History => "history"
+          Preview => "preview"
+          Save => "save"
+          Adopt => "adopt"
+          Evaluate => "evaluate"
+          Pause => "pause"
+          Resume => "resume"
+          Grant => "grant"
+          Revoke => "revoke"
+        },
+      ]
+    Approval(verb) =>
+      [
+        "approval",
+        match verb {
+          List => "list"
+          Approve => "approve"
+          Reject => "reject"
+        },
+      ]
+    Action(verb) =>
+      [
+        "action",
+        match verb {
+          Respond => "respond"
+          List => "list"
+          Show => "show"
+        },
+      ]
     Run(verb) =>
       [
         "run",
@@ -786,6 +911,9 @@ pub fn Command::noun(self : Command) -> Noun? {
     Config(_) => Some(Config)
     Project(_) => Some(Project)
     Workspace(_) => Some(Workspace)
+    Trigger(_) => Some(Trigger)
+    Approval(_) => Some(Approval)
+    Action(_) => Some(Action)
     Run(_) => Some(Run)
     Product(_) => Some(Product)
     Workflow(_) => Some(Workflow)
@@ -833,6 +961,23 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Rename) => "Rename the active branch of a Git workspace"
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
+    Trigger(List) => "List pinned triggers"
+    Trigger(Show) => "Show the selected trigger"
+    Trigger(History) => "Show the execution history of a trigger"
+    Trigger(Preview) => "Review a draft or adoption on a selected run"
+    Trigger(Save) => "Save a reviewed rule for future runs"
+    Trigger(Adopt) => "Adopt a reviewed trigger on one run"
+    Trigger(Evaluate) => "Evaluate the current observation or preview a sample"
+    Trigger(Pause) => "Pause a trigger"
+    Trigger(Resume) => "Resume a trigger"
+    Trigger(Grant) => "Pre-authorize a trigger until expiry"
+    Trigger(Revoke) => "Revoke a trigger grant"
+    Approval(List) => "List pending trigger approvals"
+    Approval(Approve) => "Approve one reviewed request"
+    Approval(Reject) => "Reject one reviewed request"
+    Action(List) => "List pending trigger actions"
+    Action(Show) => "Show one pending action"
+    Action(Respond) => "Answer a pending trigger item"
     Run(List) => "List the runs of a project and the health of each run"
     Run(Start) => "Start a live workflow run for a project"
     Run(Advance) =>
@@ -922,6 +1067,9 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Config => ["config"]
     Project => ["project"]
     Workspace => ["workspace"]
+    Trigger => ["trigger"]
+    Approval => ["approval"]
+    Action => ["action"]
     Run => ["run"]
     Product => ["product"]
     Workflow => ["workflow"]
@@ -949,6 +1097,9 @@ pub fn Noun::description(self : Noun) -> String {
     Config => "Show the configuration"
     Project => "Add, remove, list and show projects"
     Workspace => "List and show peer workspaces"
+    Trigger => "Inspect and control workflow triggers"
+    Approval => "Review pending trigger requests"
+    Action => "Inspect pending trigger actions"
     Run => "List and manage runs and live workflow runs of a project"
     Product =>
       "List, author, archive, and manage products, suites, and components"

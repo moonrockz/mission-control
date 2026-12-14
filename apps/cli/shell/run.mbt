@@ -143,8 +143,12 @@ async fn StdinLineReader::next_line(
 /// lines, and nothing here waits.
 ///
 /// `extension_host` loads the module of an extension. An entry package without an engine
-/// gives none.
-pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
+/// gives none. An embedding host can install trusted trigger services in
+/// the serving process. No provider or credential is read from a project.
+pub async fn run(
+  extension_host? : &@extension.ExtensionHost,
+  trigger_host? : @server.TriggerHost,
+) -> Unit {
   @async.with_task_group(reads => {
     let args = program_args()
     if args == [analysis_worker_subcommand] {
@@ -188,6 +192,7 @@ pub async fn run(extension_host? : &@extension.ExtensionHost) -> Unit {
         @okf.Instant::of_millis(@env.now().reinterpret_as_int64()),
       ),
       launcher: MachineLauncher::{
+        trigger_host,
         env_vars,
         platform: path_platform,
         reads,

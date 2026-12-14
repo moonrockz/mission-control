@@ -13,6 +13,8 @@ keywords = [ "mission-control", "server", "instance" ]
 readme = "README.md"
 
 import {
+  "caijiewei295/tzif-engine@0.1.0",
+  "walkzzz/chrono_tz-mbt@0.1.9",
   "moonrockz/ears@0.17.0",
   "moonrockz/intent@0.17.0",
   "moonrockz/mdc@0.17.0",
@@ -25,7 +27,8 @@ import {
   "moonrockz/mission-control-contracts@0.17.0",
   "moonrockz/eventing@0.2.0",
   "moonrockz/eventing-jsonl@0.2.0",
-  "moonrockz/moon-lander-core@0.20.0",
+  "moonrockz/expect@0.7.0",
+  "moonrockz/moon-lander-core@0.21.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/ion@0.8.0",
   "moonbit-community/casefold@0.1.7",

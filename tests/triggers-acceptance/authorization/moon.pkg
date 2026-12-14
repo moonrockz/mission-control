@@ -1,0 +1,19 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonrockz/expect",
+  "moonrockz/moonspec/async" @moonspec,
+  "moonrockz/mission-control-server/trigger_sources" @sources,
+  "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-agents/model_policy",
+  "moonrockz/mission-control-server/trigger_plan" @plan,
+  "moonrockz/okf/workflows",
+  "moonrockz/moon-lander-core/authorization" @auth,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/trigger_execution" @execution,
+  "moonrockz/mission-control-server/trigger_authorization" @policy,
+} for "wbtest"
+
+supported_targets = "native+wasm"

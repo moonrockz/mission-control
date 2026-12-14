@@ -935,7 +935,7 @@ let rule_definition_target_schema : ParamSchema = param_union(
 )
 
 ///|
-/// Canonical registry of all 71 Mission Control server commands in the exact
+/// Canonical registry of all Mission Control server commands in the exact
 /// order of `server_commands` (REG-1).
 pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   // 1. app_info
@@ -1168,6 +1168,63 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // These operations require a peer-bound trigger session.
+  internal_spec(
+    read_triggers.name(),
+    "Read authorized trigger definitions and activity.",
+    ReadOnly,
+    ProjectScoped,
+    "triggers",
+    ["triggers", "read"],
+  ),
+  internal_spec(
+    preview_trigger_edit.name(),
+    "Preview a trigger edit in a registered workspace.",
+    ReadOnly,
+    WorkspaceScoped,
+    "triggers",
+    ["triggers", "read"],
+  ),
+  internal_spec(
+    save_trigger_edit.name(),
+    "Save a reviewed trigger edit.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "triggers",
+    ["triggers", "write"],
+  ),
+  internal_spec(
+    preview_adoption.name(),
+    "Preview a trigger revision for a live run.",
+    ReadOnly,
+    ProjectScoped,
+    "triggers",
+    ["triggers", "read"],
+  ),
+  internal_spec(
+    simulate_trigger.name(),
+    "Simulate a pinned trigger without starting work.",
+    ReadOnly,
+    ProjectScoped,
+    "triggers",
+    ["triggers", "read"],
+  ),
+  internal_spec(
+    evaluate_trigger.name(),
+    "Evaluate the current trigger observation.",
+    AdminOrControl,
+    ProjectScoped,
+    "triggers",
+    ["triggers", "admin"],
+  ),
+  internal_spec(
+    control_trigger.name(),
+    "Apply a reviewed trigger decision or control.",
+    AdminOrControl,
+    ProjectScoped,
+    "triggers",
+    ["triggers", "admin"],
+  ),
   // 9. list_products
   {
     id: list_products.name(),

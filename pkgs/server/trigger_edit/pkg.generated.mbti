@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/trigger_edit"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/okf/workflows",
+}
+
+// Values
+pub fn draft_patch(Bytes, @workflows.WorkflowName, create~ : Bool, @workflows.Trigger) -> Patch raise EditError
+
+pub fn preview(Bytes, @workflows.WorkflowName, Edit, @workflows.Trigger) -> Patch raise EditError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror EditError {
+  InvalidPack(@workflows.WorkflowPackError)
+  InvalidEncoding
+  Conflict
+  IneffectiveEdit
+  InheritedRestriction
+  AmbiguousLayout(Int32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Edit {
+  Create
+  Replace(@workflows.TriggerRevision)
+}
+
+pub struct Patch {
+  pack : @workflows.WorkflowPack
+  before : @workflows.Trigger?
+  after : @workflows.Trigger
+  line : Int32
+  removed : String
+  inserted : String
+  // private fields
+}
+pub fn Patch::overlay(Self, Bytes) -> String raise EditError
+pub fn Patch::review(Self, Selection, @workflows.PolicyLayer, @workflows.WorkspaceLayer, @app.UnixMillis) -> Review raise EditError
+pub fn Patch::review_effective(Self, Selection, @workflows.EffectiveWorkflow, @app.UnixMillis) -> Review raise EditError
+
+pub struct Review {
+  patch : Patch
+  effective : @workflows.EffectiveTrigger
+  // private fields
+}
+pub fn Review::confirm(Self, Selection, Bytes, @app.UnixMillis) -> Bytes raise EditError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Selection {
+  project : @app.ProjectId
+  actor : @app.ActorRef
+  path : @workflows.PackPath
+  layer : @workflows.Layer
+  revision : @app.RevisionId
+}
+
+// Type aliases
+
+// Traits

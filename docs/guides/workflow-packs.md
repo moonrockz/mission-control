@@ -139,6 +139,7 @@ times in one mapping is also an error, at the line of its second place.
 | `waive` | entry of a change pack | `true` removes the entry from the contract. |
 | `transitions` | definition | Each transition, with `from` and `to`. |
 | `tests` | pack | The tests of the pack. See [Test a pack](#test-a-pack). |
+| `triggers` | pack | Optional rules that request actions for a run. See [Declare a trigger](#declare-a-trigger). |
 
 ### Artifact kinds
 
@@ -442,6 +443,100 @@ The repository workflow packs under `.mission-control/workflows/`
 `campaign-flow-with-landing-waves.yaml`, `spike-flow.yaml`, and
 `product-lifecycle.yaml`) are complete examples with tests. `mise run test`
 parses them, merges them together, and runs their tests.
+
+## Declare a trigger
+
+A trigger requests an action for a run when an observation meets its conditions.
+For example, ask the delivery manager to review a run when its health changes
+to **Off plan**. Add a second rule to check a report after file activity stops.
+
+```yaml
+workflow: reviews
+initial: work
+stages: [{id: work}]
+triggers:
+  - id: budget-review
+    on: {event: run.health_changed, to: OffPlan}
+    action: {kind: enlist_agent, role: delivery-manager}
+    policy: automatic
+  - id: check-report
+    on:
+      event: filesystem.changed
+      root: reports
+      patterns: ["**/*.md"]
+      exclude: ["drafts/**"]
+      changes: [added, modified]
+      debounce: 2s
+    conditions:
+      - stage: work
+      - artifact: {kind: design, status: present}
+    action: {kind: run_check, check: report-quality}
+    policy: notify
+    cooldown: 10m
+    overridable: true
+```
+
+Each `id` follows the workflow name rules and occurs once per pack. Each
+rule has one `on` event, one `action` and a `policy`. Every condition must
+match. An unknown fact cannot satisfy a condition.
+
+> [!IMPORTANT]
+> A declaration gives no permission to watch a folder, run a program or
+> send data. The host must approve the root and the requested action separately.
+
+### Choose the event and action
+
+| Event | Fields in `on` |
+| --- | --- |
+| `run.started`, `run.blocked`, `run.completed`, `run.cancelled` | No other fields |
+| `run.stage_entered`, `run.step_recorded` | Optional `stage` or `step`, respectively |
+| `run.health_changed` | `to` selects `OffPlan`, `Stuck`, `Drifting`, `OnPlan` or `Idle` |
+| `run.budget_exceeded` | Optional `budget` selects `lines` or `commits` |
+| `pr.checks_changed` | Optional `result` selects `pending`, `passed`, `failed`, `cancelled` or `skipped` |
+| `filesystem.changed` | A `root` name and relative `patterns`. Optional `exclude`, `debounce` and `changes`. The default includes `added`, `modified`, `deleted` and `renamed`. |
+| `time.elapsed` | A `duration` and one continuous `condition`, such as `{stage: work}` |
+| `time.schedule` | Local `time` such as `"09:30"`, `weekdays` such as `[monday, friday]` and a supported IANA `zone` such as `America/Chicago` or `UTC` |
+
+Use one test per condition. Choose `stage`, `step`, `health`, `check-result`
+or an `artifact` with a `kind` and a [status](#read-the-statuses).
+Use positive whole numbers with `ms`, `s`, `m`, `h` or `d` for intervals.
+Only a file event accepts `debounce`. Put `cooldown` on the rule.
+
+For `run_check`, name a registered `check`. For `enlist_agent`, name a
+`role`. Use a text `template` for `create_action_item` or `open_issue`.
+For `open_issue`, also supply a configured `repository` name. A check
+name cannot contain a shell command.
+
+### Restrict an inherited trigger
+
+This workspace requires approval for the review and disables the report check.
+
+```yaml
+workflow: local-reviews
+extends: reviews
+triggers:
+  - id: budget-review
+    policy: approval_required
+  - id: check-report
+    enabled: false
+```
+
+The workspace can add a rule, add conditions, increase a cooldown or move
+the requested policy from `automatic` toward `notify`, `approval_required` and
+`prohibited`, in that order. A rule starts enabled and protected.
+Only `overridable: true` permits the workspace to disable it. The workspace
+cannot change an inherited source, action or permit, drop a condition or
+enable a disabled rule. The policy root can replace a rule.
+
+Inspect `EffectiveWorkflow.triggers` for the accepted rule, layer, file,
+line and revision. Its `steps` include refused changes and their reasons.
+The identity includes the project, parent workflows and stages, workflow
+and local ID. A child run uses its own rules.
+
+Each rule has a separate SHA-256 revision. Editing a pattern changes the
+revision. Comments, file paths and mapping order have no effect. Trigger
+edits leave the workflow digest for stages and steps unchanged. A pack
+without `triggers` has an empty list and keeps its existing digest.
 
 ## Run workflows as durable live runs
 

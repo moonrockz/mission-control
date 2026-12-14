@@ -129,6 +129,8 @@ pub(all) suberror PackProblem {
   TestInvalidProducer(test_name~ : String, text~ : String)
   /// The text is not a status of a pack test.
   InvalidStatus(String)
+  InvalidTrigger(field~ : String, value~ : String, expected~ : String)
+  DuplicateTrigger(String)
 }
 
 ///|
@@ -197,6 +199,9 @@ pub fn PackProblem::message(self : PackProblem) -> String {
       "the producer `\{text}` of a fact of the test `\{test_name}` is not a valid actor"
     InvalidStatus(text) =>
       "`\{text}` is not a status: use present, stale, missing or not-tracked"
+    InvalidTrigger(field~, value~, expected~) =>
+      "trigger field `\{field}` needs \{expected}, got `\{value}`"
+    DuplicateTrigger(id) => "duplicate trigger id `\{id}`"
   }
 }
 
@@ -511,6 +516,7 @@ pub fn PackTest::PackTest(
 /// floor. A pack without the key `extends` is a definition.
 #derive(Eq, Debug)
 pub struct Definition {
+  triggers : ReadOnlyArray[TriggerDeclaration]
   name : WorkflowName
   /// The title of the workflow. It is the name when the pack gives none.
   title : String
@@ -540,8 +546,10 @@ pub fn Definition::Definition(
   stages~ : ArrayView[DefinedStage],
   transitions~ : ArrayView[StageTransition] = [],
   tests~ : ArrayView[PackTest] = [],
+  triggers~ : ArrayView[TriggerDeclaration] = [],
   model_policy_yaml? : String,
 ) -> Definition raise PackProblem {
+  check_trigger_ids(triggers.iter().map(t => t.rule.id))
   if title is Some(text) && text.trim(chars=" \t").length() == 0 {
     raise BlankText("title")
   }
@@ -611,6 +619,7 @@ pub fn Definition::Definition(
     stages: ReadOnlyArray::from_array(stages.to_owned()),
     transitions: ReadOnlyArray::from_array(transitions.to_owned()),
     tests: ReadOnlyArray::from_array(tests.to_owned()),
+    triggers: ReadOnlyArray::from_array(triggers.to_owned()),
     model_policy_yaml,
   }
 }
@@ -821,6 +830,7 @@ pub fn FloorChange::FloorChange(
 /// names. It cannot add a stage or a transition.
 #derive(Eq, Debug)
 pub struct ChangePack {
+  triggers : ReadOnlyArray[TriggerChange]
   name : WorkflowName
   /// The title of the workflow. It is the name when the pack gives none.
   title : String
@@ -845,8 +855,10 @@ pub fn ChangePack::ChangePack(
   score_floor? : FloorChange,
   stages~ : ArrayView[StageChange] = [],
   tests~ : ArrayView[PackTest] = [],
+  triggers~ : ArrayView[TriggerChange] = [],
   model_policy_yaml? : String,
 ) -> ChangePack raise PackProblem {
+  check_trigger_ids(triggers.iter().map(t => t.id()))
   if title is Some(text) && text.trim(chars=" \t").length() == 0 {
     raise BlankText("title")
   }
@@ -868,6 +880,7 @@ pub fn ChangePack::ChangePack(
     score_floor,
     stages: ReadOnlyArray::from_array(stages.to_owned()),
     tests: ReadOnlyArray::from_array(tests.to_owned()),
+    triggers: ReadOnlyArray::from_array(triggers.to_owned()),
     model_policy_yaml,
   }
 }

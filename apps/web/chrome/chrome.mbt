@@ -1176,12 +1176,12 @@ fn main_content(
   products_view~ : @html.Html = @html.nothing,
 ) -> @html.Html {
   // A strip item with a view of its own shows it, also with an open project.
-  // `Products` requires an open project; without one it falls through to the
-  // no-open-project message view ("Select a project").
+  // Products keeps Config DB available before a project is selected.
   if model.strip.perspective(model.delivery_view) is None &&
     !(model.main_surface is ConfigEditorSurface(_)) {
     match model.strip {
       Home => return home_view
+      Process => return automation_view(model, emit)
       Agents => return agents_view
       Products =>
         return if model.open_project() is None {
@@ -1192,7 +1192,7 @@ fn main_content(
         } else {
           products_view
         }
-      _ => return strip_placeholder(model.strip)
+      Intent | Delivery | Knowledge => ()
     }
   }
   match (model.open_project(), model.projects) {

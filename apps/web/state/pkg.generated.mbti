@@ -709,6 +709,7 @@ pub(all) enum ActionItem {
   ReviewPullRequest(@app.Project, @app.PullRequest)
   ArchiveRun(@app.Project, @app.Run)
   ReplanRun(@app.Project, @app.Run)
+  TriggerDecision(@app.Project, @app.Run, @app.TriggerEntry)
 }
 pub fn ActionItem::equal(Self, Self) -> Bool
 pub fn ActionItem::key(Self) -> TodayKey
@@ -953,6 +954,88 @@ pub fn AuditStatus::equal(Self, Self) -> Bool
 pub fn AuditStatus::is_resolved(Self) -> Bool
 pub fn AuditStatus::not_equal(Self, Self) -> Bool
 pub fn AuditStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AutomationMsg {
+  Refresh
+  ReviewRequest(@app.TriggerEntry)
+  Select(@app.TriggerEntry)
+  New
+  Edit
+  Discard
+  ResumeDraft
+  Change(RuleField, String)
+  AppendCondition
+  RemoveCondition(Int32)
+  Compare
+  Save
+  Simulate
+  Example(ExampleField, String)
+  SimulateSample
+  Revision(String)
+  PreviewAdoption
+  Prepare(@app.TriggerEntry, @app.TriggerControl)
+  Confirm
+  Cancel
+  Answer(@app.ActionItemId, String)
+  Expiration(String)
+  GrantId(String)
+  Preauthorize
+  Revoke
+  Respond(@app.TriggerEntry)
+  Retry
+  Reply(Int32, AutomationReply)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AutomationOperation {
+  Inspect(@app.TriggerRead)
+  Simulate(@app.TriggerSimulation)
+  ReviewFile(@app.TriggerDraft)
+  SaveFile(@app.TriggerSave)
+  ReviewAdoption(@app.TriggerSelection)
+  Control(@app.TriggerMutation)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AutomationReply {
+  Entries(@app.TriggerReport)
+  Simulation(@app.TriggerEvaluation)
+  Comparison(@app.TriggerDiff)
+  Impact(@app.TriggerAdoption)
+  Receipt(@app.TriggerReceipt)
+  Failed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct AutomationState {
+  serial : Int32
+  pending : ReadOnlyArray[(Int32, AutomationOperation)]
+  rows : ReadOnlyArray[@app.TriggerEntry]
+  errors : ReadOnlyArray[(@app.ProjectId, String)]
+  selected : @app.TriggerEntry?
+  suspended : Bool
+  receipt : (@app.ProjectId, @app.TriggerReceipt)?
+  grants : ReadOnlyArray[(@app.TriggerSelection, @app.RevisionId)]
+  saved : @app.TriggerDiff?
+  draft : RuleForm?
+  comparison : @app.TriggerDiff?
+  sample : SimulationInput
+  simulated_event : String?
+  simulation : @app.TriggerEvaluation?
+  impact : @app.TriggerAdoption?
+  confirmation : (@app.TriggerEntry, @app.TriggerControl)?
+  retry : AutomationOperation?
+  answering : @app.ActionItemId?
+  answer : String
+  expiration : String
+  revision : String
+  grant_id : String
+  notice : String?
+}
+pub fn AutomationState::for_run(Self, @app.ProjectId, @app.Run) -> ReadOnlyArray[@app.TriggerEntry]
+pub fn AutomationState::parked_history(Self, @app.ProjectId, @app.RunsReport, @app.ParkedRun) -> ReadOnlyArray[@app.TriggerEntry]
+pub fn AutomationState::writing(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub struct BaseAge {
@@ -1746,6 +1829,18 @@ pub fn Effect::not_equal(Self, Self) -> Bool
 pub fn Effect::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ExampleField {
+  EventKind
+  CurrentStage
+  CurrentStep
+  CurrentHealth
+  BeforeHealth
+  RootAlias
+  RelativePath
+  PreviousPath
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ExtraArtifactInput {
   ThreatModel
   DictionaryAudit
@@ -2024,6 +2119,7 @@ pub fn HomeReviewsFacts::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct HomeRun {
+  verdict : @app.TriggerActivity?
   project : @app.Project
   run : @app.Run
   at : @app.UnixMillis
@@ -2434,6 +2530,7 @@ pub struct Model {
   panel_docks : @app.PanelDockConfig
   dictionary_display : @app.DictionaryDisplayConfig
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
+  automation : AutomationState
   products_mode : ProductsMode
   products_selection : ProductsSelection
   setup : Setup
@@ -2532,6 +2629,7 @@ pub fn Model::active_workspace_value(Self) -> @app.Workspace?
 pub fn Model::brand_emblem(Self) -> @ui.BrandEmblemKind
 pub fn Model::can_change_project_header(Self) -> Bool
 pub fn Model::can_delete(Self, @app.Project, @app.Workspace) -> Bool
+pub fn Model::can_retry_automation(Self, AutomationOperation) -> Bool
 pub fn Model::card_composer(Self) -> (String, @ui.ComposerView)?
 pub fn Model::comment_document_link(Self, String) -> CommentDocumentLink?
 pub fn Model::comments_load(Self, @app.WorkspaceId) -> CommentsLoad
@@ -2646,6 +2744,7 @@ pub fn MonitorTab::tab(Self) -> DiagnosticsTab
 pub fn MonitorTab::to_repr(Self) -> @debug.Repr
 
 pub(all) enum Msg {
+  Automation(AutomationMsg)
   SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
@@ -4071,6 +4170,41 @@ pub fn RuleDefinitionLoad::not_equal(Self, Self) -> Bool
 pub fn RuleDefinitionLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RuleField {
+  File
+  WorkflowNameField
+  Layer
+  Identifier
+  Enabled
+  Overridable
+  Event
+  Stage
+  Step
+  Health
+  Budget
+  CheckResult
+  Root
+  Patterns
+  Exclusions
+  Changes
+  Debounce
+  Duration
+  Clock
+  Weekdays
+  Zone
+  ConditionKind(Int32)
+  ConditionValue(Int32)
+  ConditionStatus(Int32)
+  Action
+  Check
+  Role
+  Repository
+  Template
+  PolicyField
+  Cooldown
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RuleFilter {
   AnyRule
   ScoringRules
@@ -4084,6 +4218,22 @@ pub fn RuleFilter::label(Self) -> String
 pub fn RuleFilter::matches(Self, @app.WirePlannedRule) -> Bool
 pub fn RuleFilter::not_equal(Self, Self) -> Bool
 pub fn RuleFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RuleForm {
+  workspace : @app.WorkspaceRef
+  create : Bool
+  count : Int32
+  // private fields
+}
+pub fn RuleForm::append_condition(Self) -> Self
+pub fn RuleForm::change(Self, RuleField, String) -> Self
+pub fn RuleForm::definition(Self) -> String
+pub fn RuleForm::draft(Self) -> Result[@app.TriggerDraft, String]
+pub fn RuleForm::edit(@app.WorkspaceRef, @app.WireWorkflowName, String) -> Self?
+pub fn RuleForm::new(@app.WorkspaceRef) -> Self
+pub fn RuleForm::remove_condition(Self, Int32) -> Self
+pub fn RuleForm::value(Self, RuleField) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct RuleListProjection {
@@ -4355,6 +4505,7 @@ pub fn SentThread::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ServerCall {
+  AutomationCall(Int32, AutomationOperation)
   GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
   ReadProjects
@@ -4631,6 +4782,12 @@ pub fn SidebarWidth::stored(Self) -> String
 pub fn SidebarWidth::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct SimulationInput {
+  // private fields
+}
+pub fn SimulationInput::value(Self, ExampleField) -> String
+
+#derive(Eq, @debug.Debug)
 pub struct SkippedInput {
   path : String
   reason : String
@@ -4884,6 +5041,7 @@ pub(all) enum TodayKey {
   Work(@app.WorkSourceKind, String)
   Pull(@app.ProjectId, @app.PullRequestNumber)
   Run(@app.ProjectId, RunKey)
+  Decision(@app.ProjectId, @app.LiveRunId, @app.ActionItemId)
 }
 pub fn TodayKey::equal(Self, Self) -> Bool
 pub fn TodayKey::not_equal(Self, Self) -> Bool

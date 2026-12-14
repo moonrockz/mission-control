@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/trigger.edit/0.1.json",
+  "title": "trigger.edit record, version 0.1",
+  "type": "object",
+  "required": [
+    "edit"
+  ],
+  "properties": {
+    "edit": {
+      "x-since": "0.1.0",
+      "type": "object",
+      "required": [
+        "draft",
+        "rule",
+        "previous",
+        "effective",
+        "revision",
+        "line",
+        "removed",
+        "inserted",
+        "permitted",
+        "issued",
+        "review"
+      ],
+      "properties": {
+        "draft": {
+          "type": "object",
+          "required": [
+            "workspace",
+            "workflow",
+            "file",
+            "policy_root",
+            "create",
+            "definition"
+          ],
+          "properties": {
+            "workspace": {
+              "type": "object",
+              "required": [
+                "project",
+                "workspace"
+              ],
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "workspace": {
+                  "type": "string"
+                }
+              }
+            },
+            "workflow": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "policy_root": {
+              "type": "boolean"
+            },
+            "create": {
+              "type": "boolean"
+            },
+            "definition": {
+              "type": "string"
+            }
+          }
+        },
+        "rule": {
+          "type": "string"
+        },
+        "previous": {
+          "type": "string"
+        },
+        "effective": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "removed": {
+          "type": "string"
+        },
+        "inserted": {
+          "type": "string"
+        },
+        "permitted": {
+          "type": "boolean"
+        },
+        "issued": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "review": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

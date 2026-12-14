@@ -1,0 +1,53 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/trigger_plan"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/trigger_execution",
+  "moonrockz/mission-control-server/trigger_sources",
+  "moonrockz/okf/workflows",
+}
+
+// Values
+pub fn preview(@workflows.Trigger, @trigger_sources.Event, Facts) -> MatchPreview raise @trigger_sources.SourceError
+
+// Errors
+
+// Types and methods
+pub(all) struct Facts {
+  stage : @app.WireStageId
+  step : @app.WireStepId?
+  health : @app.RunHealth?
+  checks : @trigger_sources.Checks?
+  artifacts : ReadOnlyArray[(@workflows.ArtifactKind, @workflows.ContractStatus)]
+}
+pub fn Facts::conditions(Self, @workflows.Trigger) -> @trigger_execution.Conditions
+pub fn Facts::evaluate(Self, @workflows.TriggerCondition) -> @trigger_execution.Conditions
+
+#derive(Eq, @debug.Debug)
+pub struct MatchPreview {
+  source : Bool
+  conditions : @trigger_execution.Conditions
+}
+
+pub struct Plan {
+  subscriptions : ReadOnlyArray[@trigger_sources.Subscription]
+  unavailable : ReadOnlyArray[(@trigger_sources.Recipient, @trigger_sources.SourceError)]
+}
+pub fn Plan::Plan(@app.ProjectId, @app.LiveRunId, @app.LineName?, ReadOnlyArray[Target], zones? : ReadOnlyArray[@trigger_sources.Zone]) -> Self
+
+pub struct Target {
+  generation : Int64
+  active : Bool
+  recipient : @trigger_sources.Recipient
+  rule : @workflows.Trigger
+  first : Int64
+  since : @app.UnixMillis
+}
+pub fn Target::Target(@trigger_execution.Rule, Int64, @app.UnixMillis, generation? : Int64, active? : Bool) -> Self raise @trigger_execution.ExecutionError
+pub fn Target::matches(Self, @trigger_sources.Recipient, @trigger_sources.Event) -> Bool
+
+// Type aliases
+
+// Traits

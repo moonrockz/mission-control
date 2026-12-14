@@ -8,6 +8,7 @@ import {
   "moonrockz/okf/packs",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 import {

@@ -30,7 +30,7 @@ import {
   "moonrockz/mission-control-tools@0.6.0",
   "moonbitlang/x@0.5.8",
   "moonrockz/moon-lander-logging@0.20.0",
-  "moonrockz/moon-lander-core@0.20.0",
+  "moonrockz/moon-lander-core@0.21.0",
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/moonspec@0.12.0",
   "moonrockz/expect@0.7.0",

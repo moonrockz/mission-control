@@ -74,7 +74,7 @@ test "scenario Settings at the bottom keeps the selected item" {
 }
 
 ///|
-test "scenario Placeholder shows the name of the item and says that it is not ready" {
+test "scenario Agents opens its own canvas" {
   let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
   let agents = apply_msgs(open_model(), [ActionChosen(SelectStripItem(Agents))])
   assert_true(
@@ -82,13 +82,17 @@ test "scenario Placeholder shows the name of the item and says that it is not re
     .render_to_string()
     .contains("Agents canvas"),
   )
-  for item in [StripItem::Process] {
-    let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(item))])
-    let html = main_content(model, emit).render_to_string()
-    assert_true(html.contains(">\{item.label()}<"))
-    assert_true(html.contains("This view is not ready."))
-    assert_false(html.contains(perspective_panel_id))
-  }
+}
+
+///|
+test "scenario Process opens Automation and keeps shortcut 7" {
+  let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+  let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(Process))])
+  let html = main_content(model, emit).render_to_string()
+  assert_true(html.contains(">Automation<"))
+  assert_true(html.contains("New rule"))
+  assert_false(html.contains("This view is not ready."))
+  assert_eq(model.strip.key(), "7")
 }
 
 ///|

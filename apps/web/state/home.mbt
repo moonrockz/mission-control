@@ -435,6 +435,7 @@ pub fn grouped(count : Int32) -> String {
 /// A run of a project on Home, with the time of the reply that gave it.
 #derive(Eq, Debug)
 pub struct HomeRun {
+  verdict : @app.TriggerActivity?
   project : @app.Project
   run : @app.Run
   /// The time of the reply. The idle time of the run is counted to it.
@@ -460,6 +461,7 @@ pub(all) enum ActionItem {
   ArchiveRun(@app.Project, @app.Run)
   /// A run with more requirements or commits after delivery than its budget.
   ReplanRun(@app.Project, @app.Run)
+  TriggerDecision(@app.Project, @app.Run, @app.TriggerEntry)
 }
 
 ///|
@@ -476,6 +478,7 @@ pub(all) enum TodayKey {
   Work(@app.WorkSourceKind, String)
   Pull(@app.ProjectId, @app.PullRequestNumber)
   Run(@app.ProjectId, RunKey)
+  Decision(@app.ProjectId, @app.LiveRunId, @app.ActionItemId)
 }
 
 ///|
@@ -490,6 +493,11 @@ pub fn ActionItem::key(self : ActionItem) -> TodayKey {
   match self {
     ConnectedWork(hw) => Work(hw.item.source_kind, hw.item.external_id)
     ReviewPullRequest(project, pr) => Pull(project.id, pr.number)
+    TriggerDecision(project, run, row) =>
+      match pending_request(row) {
+        Some(request) => Decision(project.id, row.run, request)
+        None => Run(project.id, RunKey::of_run(run))
+      }
     ArchiveRun(project, run) | ReplanRun(project, run) =>
       Run(project.id, RunKey::of_run(run))
   }
@@ -804,6 +812,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ReviewPullRequest(_, _) => 2
         ReplanRun(_, _) => 3
         ArchiveRun(_, _) => 4
+        TriggerDecision(_, _, _) => 5
       }
     EngineeringDirector =>
       match item {
@@ -813,6 +822,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
           hw.item.product_path is Some(_) => 2
         ConnectedWork(_) => 3
         ReviewPullRequest(_, _) => 4
+        TriggerDecision(_, _, _) => 5
       }
     Architect =>
       match item {
@@ -822,6 +832,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ReplanRun(_, _) => 2
         ReviewPullRequest(_, _) => 3
         ArchiveRun(_, _) => 4
+        TriggerDecision(_, _, _) => 5
       }
     EngineeringLead =>
       match item {
@@ -829,6 +840,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ReplanRun(_, _) => 1
         ConnectedWork(_) => 2
         ReviewPullRequest(_, _) => 3
+        TriggerDecision(_, _, _) => 4
       }
     Engineer =>
       match item {
@@ -836,6 +848,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ReviewPullRequest(_, _) => 0
         ArchiveRun(_, _) => 1
         ReplanRun(_, _) => 2
+        TriggerDecision(_, _, _) => 3
       }
   }
 }
@@ -845,12 +858,22 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
 /// Loading and failed requests can still carry the previous report.
 fn Model::reconcile_today_selection(self : Model, msg : Msg) -> Model {
   guard self.today_selection is Some(key) else { self }
+  // A run refresh collects history, approvals and actions separately.
+  // Keep the selected request until the last report for that project arrives.
+  if key is Decision(project, _, _) &&
+    self.automation.pending
+    .iter()
+    .any(p => p.1 is Inspect(req) && req.project == project) {
+    return self
+  }
   match (key, msg) {
+    (Decision(_, _, _), Automation(Reply(_, Entries(_)))) => ()
     (_, ProjectsListed(_)) => ()
     (_, WorkListed(id, seq, _)) if self.work_epoch(id) == seq => ()
     (
       Run(project, _)
-      | Pull(project, _),
+      | Pull(project, _)
+      | Decision(project, _, _),
       TrackedListed(id, Available(_) | Empty)
       | RunsListed(id, Available(_)),
     ) if id == project => ()
@@ -951,7 +974,12 @@ pub fn Model::today(self : Model) -> TodayFacts {
       Unavailable(reason) => unavailable.push((project, reason))
       Available(report) => {
         for run in report.runs {
-          runs.push({ project, run, at: reply.at, })
+          runs.push({
+            project,
+            run,
+            at: reply.at,
+            verdict: self.automation.latest(project.id, run),
+          })
         }
         for item in report.parked {
           parked.push({ project, parked: item, at: reply.at, })
@@ -1005,6 +1033,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
       action_items.push(ReplanRun(item.project, item.run))
     }
   }
+  self.automation.append_inbox(runs, action_items)
   let persona = self.home_persona
   if persona != Engineer {
     action_items.sort_by((a, b) => {

@@ -1,0 +1,15 @@
+import {
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/trigger_sources" @sources,
+  "moonrockz/moonspec/async" @moonspec,
+  "moonrockz/expect",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+} for "wbtest"
+
+// The server and the real filesystem are available on these two targets.
+
+supported_targets = "native+wasm"

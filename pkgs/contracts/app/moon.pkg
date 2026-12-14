@@ -3,6 +3,8 @@ import {
   "moonrockz/numerics",
   "moonbit-community/proton_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/crypto",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
 }

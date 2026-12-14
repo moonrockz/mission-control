@@ -1,0 +1,6 @@
+import {
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/trigger_sources" @sources,
+  "moonrockz/mission-control-server/runs",
+  "moonrockz/expect",
+} for "wbtest"

@@ -89,6 +89,16 @@ full title, **Review risk policy**. To read the requirements instead, select
 **Policy PRD** in the same panel. The links come from the work item, so
 you can follow them before a run exists.
 
+## Answer a trigger request
+
+Select the question in **Action items**. Choose **Review** in the detail
+panel to [answer it in Automation](automation.md#answer-a-question-from-home).
+For an approval, check the worker, destination and expiry before you choose
+**Approve** or **Reject** and confirm. **Show in Delivery** opens the run.
+
+Each pending request counts once. A warning about the run stays in the
+list until its cause clears, even after you answer the question.
+
 ## Switch Today personas
 
 Open **Account** using your initials at the bottom of the strip. With

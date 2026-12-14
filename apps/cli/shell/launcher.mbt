@@ -1,6 +1,7 @@
 ///|
 /// The servers, the browser and the desktop app of this machine.
 priv struct MachineLauncher {
+  trigger_host : @server.TriggerHost?
   env_vars : Map[String, String]
   platform : @core.Platform
   /// The folder reads of a server that runs in this process. They can need 40 seconds,
@@ -445,6 +446,7 @@ impl @command.Launcher for MachineLauncher with fn serve(
   @server.serve(
     options,
     reads=self.reads,
+    trigger_host?=self.trigger_host,
     extensions~,
     worker_starter?,
     mcp_starter?,

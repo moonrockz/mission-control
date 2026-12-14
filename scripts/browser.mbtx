@@ -16,7 +16,8 @@ import {
 /// - The browser store checks. It builds `tests/okf-browser` for js, copies the page to
 ///   `_build/okf-browser/site`, and runs `tests/okf-browser/opfs.spec.cjs`.
 /// - The checks of the web UI. It builds the native `mission-control` command and runs
-///   `tests/launch-browser/launch.spec.cjs` with it.
+///   `tests/launch-browser/launch.spec.cjs` with it. The budget scenario also checks
+///   the same request through the command and the browser.
 /// - The policy modules. `scripts/rego-wasm.mbtx` makes them, and `tests/rego-wasm-sdk/browser/policy.spec.cjs`
 ///   runs them with the npm SDK. The mise task installs Binaryen for the engine module.
 ///
@@ -193,6 +194,24 @@ async fn main {
     if run("playwright", ["test", "-c", "\{suite}/playwright.config.cjs"], env~) !=
       0 {
       failed.push(suite)
+    }
+  }
+  // The launch harness starts a private server with a verified test session.
+  // Each engine gets a fresh project and a separate owner question.
+  run_or_exit("moon", [
+    "build", "tests/launch-program", "--target", "native", "--release",
+  ])
+  env["MISSION_CONTROL_TEST_BROWSER"] = @fs.realpath(
+    "_build/native/release/build/moonrockz/mission-control-tests/launch-program/launch-program.exe",
+  )
+  for engine in ["chromium", "webkit", "firefox"] {
+    println("🧪 Checking the budget question in \{engine}...")
+    env["MISSION_CONTROL_TEST_TRIGGER_BROWSER"] = engine
+    if run("moon", [
+        "test", "tests/launch-acceptance", "--target", "native", "-f",
+        "trigger budget launch scenario",
+      ], env~) != 0 {
+      failed.push("trigger budget in \{engine}")
     }
   }
   if !failed.is_empty() {

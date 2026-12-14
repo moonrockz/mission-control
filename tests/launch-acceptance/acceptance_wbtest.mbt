@@ -11,9 +11,9 @@ let features : Array[String] = [
 ]
 
 ///|
-fn options() -> @moonspec.RunOptions {
+fn options(inputs : Array[String]) -> @moonspec.RunOptions {
   let options = @moonspec.RunOptions::RunOptions(
-    features.map(f => @moonspec.FeatureSource::File(f)),
+    inputs.map(f => @moonspec.FeatureSource::File(f)),
   )
   // Windows has no file modes, no signals and no `script`. Only the native form of the
   // command has an extension host, so some scenarios are for one form. Moonspec reads a
@@ -42,13 +42,34 @@ fn command_is_wasm() -> Bool {
 
 ///|
 async test "launch acceptance scenarios" {
+  run_launch_features(features)
+}
+
+///|
+async test "trigger budget launch scenario" {
+  let inputs = ["launch-acceptance/features/trigger_budget.feature"]
+  if budget_browser() is Some(_) {
+    inputs.push("launch-acceptance/features/trigger_browser.feature")
+  }
+  run_launch_features(inputs)
+}
+
+///|
+async fn run_launch_features(inputs : Array[String]) -> Unit {
+  // Async tests can overlap. Each feature group owns both passes of its plans.
+  let plans = []
+  let next_plan = Ref(0)
   let programs = Programs::of_env()
   // Pass 1 records the steps; the async test runs them; pass 2 reports the results.
-  phase.val = Record
-  @moonspec.run_or_fail(() => LaunchWorld::LaunchWorld(), options())
+  @moonspec.run_or_fail(
+    () => LaunchWorld::LaunchWorld(Record(plans)),
+    options(inputs),
+  )
   assert_true(plans.length() > 0)
-  run_plans(programs)
-  phase.val = Report
-  @moonspec.run_or_fail(() => LaunchWorld::LaunchWorld(), options())
+  run_plans(programs, plans)
+  @moonspec.run_or_fail(
+    () => LaunchWorld::LaunchWorld(Report(plans, next_plan)),
+    options(inputs),
+  )
   assert_eq(next_plan.val, plans.length())
 }

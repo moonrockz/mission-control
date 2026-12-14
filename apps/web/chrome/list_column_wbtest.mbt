@@ -142,19 +142,15 @@ test "scenario Open a project: Intent and Knowledge list the projects" {
 }
 
 ///|
-test "Agents offers projects without a workspace and Process keeps its placeholder" {
-  let empty = apply_msgs(connected_model(), [
-    ActionChosen(SelectStripItem(Agents)),
-  ])
-  assert_true(sidebar_html(empty).contains(">Projects<"))
-  for item in [StripItem::Process] {
+test "Automation and Agents offer projects without a workspace" {
+  for item in [StripItem::Process, Agents] {
     let model = apply_msgs(connected_model(), [
       ActionChosen(SelectStripItem(item)),
     ])
     let html = sidebar_html(model)
-    assert_true(html.contains(">\{item.label()}<"))
-    assert_true(html.contains("This view is not ready."))
-    assert_false(html.contains("/code/research"))
+    assert_true(html.contains(">Projects<"))
+    assert_true(html.contains("/code/research"))
+    assert_false(html.contains("This view is not ready."))
   }
 }
 

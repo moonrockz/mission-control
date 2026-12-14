@@ -297,8 +297,27 @@ test "guide of the workflow packs: each example pack parses, and the examples do
     packs.push(pack)
   }
   assert_eq(packs.map(pack => pack.name().to_string()), [
-    "team-delivery", "team-strict", "org-delivery-policy", "org-floor",
+    "team-delivery", "team-strict", "org-delivery-policy", "org-floor", "reviews",
+    "local-reviews",
   ])
+  let reviews = @workflows.merge(
+    workspace=@workflows.WorkspaceLayer(preset=packs[5].name(), packs=[
+      @workflows.SourcedPack(packs[4], @workflows.PackPath("reviews.yaml")),
+      @workflows.SourcedPack(
+        packs[5],
+        @workflows.PackPath("local-reviews.yaml"),
+      ),
+    ]),
+  )
+  guard reviews.triggers is [budget, report] else {
+    fail("expected both guide triggers")
+  }
+  @expect.expect_all(s => {
+    s.expect(reviews.problems.length()).to_equal(0)
+    s.expect(budget.rule.policy).to_equal(Approval)
+    s.expect(report.rule.enabled).to_equal(false)
+    s.expect(report.rule.source is FilesystemChanged(_)).to_equal(true)
+  })
   guard packs[0] is Defines(definition) else {
     fail("the first example is a definition")
   }

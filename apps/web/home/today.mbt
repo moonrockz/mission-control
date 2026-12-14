@@ -42,6 +42,27 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         facts.work_outages.is_empty() {
         body.push(status_line("Reading the runs…"))
       } else {
+        if model.automation.notice is Some(note) {
+          body.push(status_line(note))
+        }
+        for project in model.projects.unwrap_or([]) {
+          let scope = match model.discovery {
+            Some(id) => Some(id)
+            None => model.today_project
+          }
+          if scope is Some(id) && id != project.id {
+            continue
+          }
+          if model.automation.errors.iter().any(e => e.0 == project.id) {
+            body.push(
+              status_line(
+                "Some automation details are unavailable for " +
+                project.title.to_string() +
+                ".",
+              ),
+            )
+          }
+        }
         body.push(counters(facts, emit))
         body.push(notes(facts))
         body.push(action_items(model, facts, emit))
@@ -592,7 +613,14 @@ fn work_in_flight(
         class="mc-today-num",
         @state.age_text(run.last_commit_at, item.at),
       ),
-      @html.td(@ui.run_health_badge(run.health)),
+      @html.td([
+        @ui.run_health_badge(run.health),
+        if item.verdict is Some(activity) {
+          @html.span(class="mc-today-branch", activity.status)
+        } else {
+          @html.nothing
+        },
+      ]),
     ])
   })
   @html.section(

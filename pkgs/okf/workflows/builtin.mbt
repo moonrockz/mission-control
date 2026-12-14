@@ -458,6 +458,7 @@ fn last_resort_definition() -> Definition {
       },
     ],
     transitions: [],
+    triggers: [],
     tests: [],
     model_policy_yaml: None,
   }

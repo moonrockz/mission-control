@@ -414,6 +414,7 @@ test "schema_version 1 codec round-trips, handles omitted optional fields, and r
       ),
       workflow=@app.WireWorkflowName("standard-flow"),
       workflow_digest=@app.WorkflowDigest("sha256:" + "a".repeat(64)),
+      initial_triggers=[],
       stage=@app.WireStageId("propose"),
       step=None,
       policy=None,
@@ -437,6 +438,12 @@ test "schema_version 1 codec round-trips, handles omitted optional fields, and r
   )
   assert_eq(decoded_min.sequence, 1L)
   assert_true(decoded_min.event is RunStarted(step=None, policy=None, ..))
+  assert_true(
+    @runs.fold_live_run_events([decoded_min.event])
+    .initial_triggers()
+    .is_empty(),
+  )
+  assert_false(encoded.contains("trigger_snapshot"))
 
   // Unknown future schema_version: 2 fails closed with UnsupportedEventSchemaVersion.
   let future_v2 =

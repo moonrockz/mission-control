@@ -1,0 +1,7 @@
+import {
+  "moonrockz/expect",
+  "moonrockz/moon-lander-core/authorization" @auth,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/trigger_authorization" @policy,
+  "moonrockz/mission-control-server/trigger_execution" @execution,
+} for "wbtest"

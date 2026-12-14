@@ -1,0 +1,313 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/trigger.entry/0.1.json",
+  "title": "trigger.entry record, version 0.1",
+  "type": "object",
+  "required": [
+    "entry"
+  ],
+  "properties": {
+    "entry": {
+      "x-since": "0.1.0",
+      "type": "object",
+      "required": [
+        "project",
+        "run",
+        "rule",
+        "revision",
+        "detail"
+      ],
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "detail": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "Adoption"
+              ],
+              "properties": {
+                "Adoption": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "previous",
+                    "definition",
+                    "obsolete",
+                    "in_flight",
+                    "permitted",
+                    "issued",
+                    "review"
+                  ],
+                  "properties": {
+                    "previous": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "obsolete": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "in_flight": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "permitted": {
+                      "type": "boolean"
+                    },
+                    "issued": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "review": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    }
+                  }
+                }
+              },
+              "maxProperties": 1
+            },
+            {
+              "type": "object",
+              "required": [
+                "Evaluation"
+              ],
+              "properties": {
+                "Evaluation": {
+                  "type": "object",
+                  "required": [
+                    "matches",
+                    "conditions",
+                    "operation",
+                    "policy",
+                    "rights",
+                    "missing",
+                    "paused",
+                    "request"
+                  ],
+                  "properties": {
+                    "matches": {
+                      "type": "boolean"
+                    },
+                    "conditions": {
+                      "enum": [
+                        "match",
+                        "cleared",
+                        "unknown"
+                      ]
+                    },
+                    "operation": {
+                      "type": "string"
+                    },
+                    "policy": {
+                      "enum": [
+                        "automatic",
+                        "notify",
+                        "approval_required",
+                        "preauthorized",
+                        "denied",
+                        "prohibited",
+                        "unavailable"
+                      ]
+                    },
+                    "rights": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "paused": {
+                      "type": "boolean"
+                    },
+                    "request": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "maxProperties": 1
+            },
+            {
+              "type": "object",
+              "required": [
+                "Definition"
+              ],
+              "properties": {
+                "Definition": {
+                  "type": "object",
+                  "required": [
+                    "workflow",
+                    "paused"
+                  ],
+                  "properties": {
+                    "workflow": {
+                      "type": "string"
+                    },
+                    "paused": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "maxProperties": 1
+            },
+            {
+              "type": "object",
+              "required": [
+                "Activity"
+              ],
+              "properties": {
+                "Activity": {
+                  "type": "object",
+                  "required": [
+                    "request",
+                    "at",
+                    "status"
+                  ],
+                  "properties": {
+                    "request": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "answer": { "type": "string", "minLength": 1 },
+                    "reason": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "maxProperties": 1
+            },
+            {
+              "type": "object",
+              "required": [
+                "Approval"
+              ],
+              "properties": {
+                "Approval": {
+                  "type": "object",
+                  "required": [
+                    "request",
+                    "review",
+                    "expires",
+                    "operation",
+                    "destination",
+                    "worker"
+                  ],
+                  "properties": {
+                    "request": {
+                      "type": "string"
+                    },
+                    "review": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "expires": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "operation": {
+                      "type": "string"
+                    },
+                    "destination": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "worker": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    }
+                  }
+                }
+              },
+              "maxProperties": 1
+            },
+            {
+              "type": "object",
+              "required": [
+                "Action"
+              ],
+              "properties": {
+                "Action": {
+                  "type": "object",
+                  "required": [
+                    "request",
+                    "question",
+                    "text"
+                  ],
+                  "properties": {
+                    "request": {
+                      "type": "string"
+                    },
+                    "question": {
+                      "type": "boolean"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "maxProperties": 1
+            }
+          ]
+        }
+      }
+    }
+  }
+}

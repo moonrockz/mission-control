@@ -23,7 +23,7 @@ The Today view SHALL count `Action items` beside the list heading and show activ
 - **THEN** `Runs in flight` is 3
 
 ### Requirement: Action items panel
-The Today view SHALL list pending personal work from configured `[work]` sources and active `Stuck` or `Off plan` runs. WHERE no personal sources are configured, the UI SHALL include non-draft open pull requests. WHERE the selected item has a destination, the UI SHALL offer one primary action to open the host, show a run in Delivery or navigate to a workspace resource.
+The Today view SHALL list pending personal work from configured `[work]` sources, active `Stuck` or `Off plan` runs and one item per open trigger request on an active run. WHERE no sources are configured, the UI SHALL include non-draft open pull requests. The UI SHALL offer one primary destination for the selected item where available. The UI SHALL offer `Review`, a run link and permitted decisions for a selected trigger request.
 
 #### Scenario: Pull request to review
 - **WHEN** zero personal work sources are configured and the tracked open pull request #121 is not a draft
@@ -40,6 +40,10 @@ The Today view SHALL list pending personal work from configured `[work]` sources
 #### Scenario: Connected GitHub and Jira fixture queue with explicit deduplication
 - **WHEN** `[work]` enables `github_assignments = true` and a `jira_fixture`, and a GitHub PR (`activity = "pull-request-review"`, `revision = <sha>`) matches a Jira item carrying an explicit link to that PR with the same `activity` and `revision` alongside a distinct Jira task
 - **THEN** the panel counts the linked pair once while preserving both source links, shows the distinct Jira task separately, never falls back to unconfigured repository PRs, and offers one primary destination for the selected item
+
+#### Scenario: Waiting for an owner
+- **WHEN** the owner selects a pending approval in Today on an active run
+- **THEN** the panel offers review, approve and reject for that request and counts it once
 
 ### Requirement: Home persona perspectives preserving work context
 WHILE Home is visible on `Today` or `My reviews`, the UI SHALL provide a keyboard-accessible perspective picker through the Account button and the Command Palette for `Product owner`, `Engineering director`, `Architect`, `Engineering lead`, and `Engineer` with each perspective's starting question and relevant emphasis. WHEN a user switches perspective, the UI SHALL preserve the selected work item, selected review and revision, linked resource focus, and actor permissions.
