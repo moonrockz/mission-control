@@ -97,9 +97,10 @@ pub fn ProtocolVersion::ProtocolVersion(
 }
 
 ///|
-/// Current worker pipe protocol version (`1`).
+/// Version 2 carries the planned index text with the product preview.
+/// Reject workers that still send the preview alone, even on the same build tag.
 pub fn ProtocolVersion::current() -> ProtocolVersion {
-  { value: 1, }
+  { value: 2, }
 }
 
 ///|

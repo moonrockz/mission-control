@@ -211,6 +211,11 @@ lossless OKF patcher, Archive semantics, and Recycle bin safety checks as the
 **Product catalog** in **Config DB**. Without a project argument, each subcommand targets the
 project that contains the current folder (or accepts an ID, path, or name).
 
+When you create a product, Mission Control checks the indexes in the OKF
+bundle. If no entry points to the product, it adds a list item to the root
+`index.md` with the product title and any description you supply. It keeps
+existing entries and prose unchanged.
+
 ```shell
 mission-control product list
 mission-control product list --include-archived --include-baseline --format jsonl

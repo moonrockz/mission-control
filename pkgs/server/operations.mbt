@@ -1288,7 +1288,7 @@ async fn App::preview_product_draft(
   request : @app.PreviewProductDraftRequest,
 ) -> @app.ProductDraftPreview raise Refusal {
   match request.precondition {
-    None => self.analysis_executor().preview_product_draft(request)
+    None => self.analysis_executor().preview_product_draft(request).0
     Some(precond) => {
       // Enforce assist precondition BEFORE analysis, bypassing stale cached
       // reads, then run analysis and recheck AFTER analysis (`CHECK-1`, task 3.6).
@@ -1312,7 +1312,7 @@ async fn App::preview_product_draft(
         Err(msg) => return Unavailable(msg)
         Ok(_) => ()
       }
-      let preview = self.analysis_executor().preview_product_draft(request)
+      let (preview, _) = self.analysis_executor().preview_product_draft(request)
       let binding_after = self.capture_workspace_binding_stamp(
         request.workspace,
         ws_root,
