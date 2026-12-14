@@ -34,6 +34,13 @@ here, not in a wrapper.
    `.agents/skills/adversarial-review/SKILL.md`, say in the report that it needs
    an adversarial review. That review is a different one, by a different agent.
    Do not do it here.
+6. When the change touches performance-sensitive hot paths, introduces an
+   optimization tradeoff against module design principles (such as local
+   mutability, caching, or target-specific fast paths), or shows an avoidable
+   scaling/I/O trap, note in the report that it needs a
+   [performance-reviewer](../performance-reviewer/SKILL.md) pass (or a
+   [performance-auditor](../performance-auditor/SKILL.md) baseline/tuning pass
+   for deep bottleneck diagnosis). Do not duplicate the performance rubric here.
 
 Use the compiler and validators for mechanical questions. Check the evidence for `type-check`, affected `unit-tests` and `validate` (including OpenSpec when changed). Reuse only proven passes under the Strict evidence rules. Flag changed dependencies, missing coverage and isolated retries presented as a passing job. Check that remaining work has a selected CI job and that the landing decision uses the fetched target and pushed draft head. Do not run
 commands that write to the repository, push, or change the tracker.

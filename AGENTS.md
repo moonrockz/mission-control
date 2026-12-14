@@ -11,6 +11,8 @@ Keep context focused by reading these references when your task enters their are
 | Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) |
+| Auditing, measuring, grading (`0–100`, `A–F`), or tuning performance bottlenecks, hot spots, algorithms, allocations, I/O, or bundle/runtime health | [.agents/skills/performance-auditor/SKILL.md](.agents/skills/performance-auditor/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) |
+| Running an independent, read-only performance review that weighs performance needs against module/project design principles by degrees (`0–100`, `A–F`) | [.agents/skills/performance-reviewer/SKILL.md](.agents/skills/performance-reviewer/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) |
 | Trying to prove a proposal, design, plan, format, security boundary or tool claim wrong | [.agents/skills/adversarial-review/SKILL.md](.agents/skills/adversarial-review/SKILL.md) |
 | Defining, changing or using a domain term in a conversation, a proposal, a design, a guide or a diff | [.agents/skills/domain-language/SKILL.md](.agents/skills/domain-language/SKILL.md) |
 | Planning or running tests, choosing verification modes (Strict, Focused, Rapid Prototyping), or locating test suites | [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) |
@@ -217,6 +219,38 @@ For writing, refactoring, reviewing, or scoring approachable user documentation 
 | Grok Build | `user-docs` skill | `.grok/skills/user-docs/SKILL.md` |
 | OpenCode | `.opencode/agents/docs-writer.md` | `.opencode/skills/user-docs/SKILL.md` |
 | Muse | `user-docs` skill | `.agents/skills/user-docs/SKILL.md` |
+
+## Performance auditor agent
+
+For finding, measuring, grading (`0–100`, `A–F`), and eliminating performance bottlenecks, scaling traps, allocation churn, I/O amplification, UI/bundle bloat, and concurrency hot spots across products, services, components, libraries, and code, read [.agents/skills/performance-auditor/SKILL.md](.agents/skills/performance-auditor/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md). `.agents/skills/performance-auditor/` is the single source of truth for language-neutral performance auditing, bottleneck taxonomy, measurement-first tuning, and the shared five-dimension `0–100` (`A`–`F`) rubric (`.agents/skills/performance-auditor/references/*`), while `.agents/factory/local.md` holds Mission Control's local benchmark harness (`mise run bench:server`) and hot paths. Every agent wrapper and per-tool skill only points to it; change rules only under `.agents/skills/performance-auditor/`, `.agents/factory/profile.md`, and `.agents/factory/local.md`.
+
+| Agent | Performance auditor agent | Performance auditor skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/performance-auditor.md` | `.claude/skills/performance-auditor/SKILL.md` |
+| Codex | `.codex/agents/performance-auditor.toml` | `.agents/skills/performance-auditor/SKILL.md` |
+| Cursor | `.cursor/agents/performance-auditor.md` | `.cursor/skills/performance-auditor/SKILL.md` |
+| GitHub Copilot | `.github/agents/performance-auditor.agent.md` | `.github/skills/performance-auditor/SKILL.md` |
+| Antigravity | `performance-auditor` skill | `.agents/skills/performance-auditor/SKILL.md` |
+| Gemini CLI | `performance-auditor` skill | `.gemini/skills/performance-auditor/SKILL.md` |
+| Grok Build | `performance-auditor` skill | `.grok/skills/performance-auditor/SKILL.md` |
+| OpenCode | `.opencode/agents/performance-auditor.md` | `.opencode/skills/performance-auditor/SKILL.md` |
+| Muse | `performance-auditor` skill | `.agents/skills/performance-auditor/SKILL.md` |
+
+## Performance reviewer agent
+
+For independent, read-only performance reviews of diffs, branches, pull requests, and optimization proposals—weighing real performance needs and measured evidence against module, component, and project design principles by degrees (`0–100`, `A–F`) rather than binary pass/fail verdicts—read [.agents/skills/performance-reviewer/SKILL.md](.agents/skills/performance-reviewer/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md). `.agents/skills/performance-reviewer/` is the single source of truth for performance-vs-design tradeoff evaluation (`.agents/skills/performance-reviewer/references/tradeoff-evaluation.md`) and shares the `0–100` rubric and bottleneck taxonomy with `.agents/skills/performance-auditor/`. Every agent wrapper and per-tool skill only points to it; change rules only under `.agents/skills/performance-reviewer/` and `.agents/skills/performance-auditor/references/`.
+
+| Agent | Performance reviewer agent | Performance reviewer skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/performance-reviewer.md` | `.claude/skills/performance-reviewer/SKILL.md` |
+| Codex | `.codex/agents/performance-reviewer.toml` | `.agents/skills/performance-reviewer/SKILL.md` |
+| Cursor | `.cursor/agents/performance-reviewer.md` | `.cursor/skills/performance-reviewer/SKILL.md` |
+| GitHub Copilot | `.github/agents/performance-reviewer.agent.md` | `.github/skills/performance-reviewer/SKILL.md` |
+| Antigravity | `performance-reviewer` skill (read-only subagent) | `.agents/skills/performance-reviewer/SKILL.md` |
+| Gemini CLI | `performance-reviewer` skill | `.gemini/skills/performance-reviewer/SKILL.md` |
+| Grok Build | `performance-reviewer` skill | `.grok/skills/performance-reviewer/SKILL.md` |
+| OpenCode | `.opencode/agents/performance-reviewer.md` | `.opencode/skills/performance-reviewer/SKILL.md` |
+| Muse | `performance-reviewer` skill | `.agents/skills/performance-reviewer/SKILL.md` |
 
 ## Working documents
 

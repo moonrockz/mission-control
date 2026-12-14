@@ -13,7 +13,8 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Domain language | The terms of the product, of the delivery model and of the software factory | The project data dictionary in [.mission-control/dictionary/](.mission-control/dictionary/). `mission-control dictionary show` lists the terms |
 | Skills | The method for one kind of work (language-neutral core for shared factory skills) | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
 | Language profile and local rules | Maps command roles, targets, suites, and language review rules (`moonbit`), plus Mission Control's workspace test catalog and multi-suite gates | [.agents/factory/profile.md](.agents/factory/profile.md) and [.agents/factory/local.md](.agents/factory/local.md) |
-| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `ui-designer`, `test-director`, `delivery-manager`, `docs-writer` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `performance-auditor`, `performance-reviewer`, `ui-designer`, `test-director`, `delivery-manager`, `docs-writer` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Performance engineering | Progressive-disclosure performance auditing/tuning (`performance-auditor`) and independent read-only performance-vs-design review (`performance-reviewer`), sharing a five-dimension `0–100` (`A`–`F`) graded rubric | [.agents/skills/performance-auditor/SKILL.md](.agents/skills/performance-auditor/SKILL.md) and [.agents/skills/performance-reviewer/SKILL.md](.agents/skills/performance-reviewer/SKILL.md) |
 | User documentation | Progressive-disclosure authoring blueprints, read-only doc review mode, UI-change documentation and screenshot parity triggers, anti-wall-of-text rubric, reusable OKF rule pack, and draft docs quality check | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md), `rules/user-docs.yaml`, and `checks/drafts/user-docs-quality/` |
 | Delivery manager | Compares the work with the approved plan at each delivery checkpoint, from the facts of `mission-control-tools factory converge`, and gives one verdict. The draft check `delivery-convergence` is the trial of the check | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md), `apps/tools/converge/` and `checks/drafts/delivery-convergence/` |
 | Requirements and designs | The requirements that the team keeps, and the changes to them | `openspec/` and the OpenSpec skills |
@@ -36,8 +37,8 @@ A change goes through these stages. Each skill states its own gate, so this tabl
 | Explore the problem | `openspec-explore` |
 | Write the proposal, the design, the requirements and the tasks | `openspec-propose` |
 | Try to prove the proposal wrong | `adversarial-review` |
-| Build and test | `openspec-apply-change`, `test-director`, `ui-design`, `user-docs` |
-| Compare the diff with the standards (and review user docs / UI screenshot parity for user-facing changes) | `code-review`, `user-docs` (doc review mode) |
+| Build, tune, and test | `openspec-apply-change`, `test-director`, `performance-auditor`, `ui-design`, `user-docs` |
+| Compare the diff with the standards (and review performance tradeoffs, user docs, and UI screenshot parity where applicable) | `code-review`, `performance-reviewer`, `user-docs` (doc review mode) |
 | Land the code on `main` | A pull request and `ci-ok` |
 | Move the requirements into the main specs | `openspec-archive-change` |
 | Publish | The release process |
