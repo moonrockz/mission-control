@@ -183,10 +183,21 @@ pub(all) struct WorkspaceDeleteRequest {
 }
 
 ///|
-/// `doctor`: optional `--fix` flag and output format.
+/// Repair mode for `mission-control doctor`: check only, safe auto-repair
+/// (`--fix`), or forced repair overwriting locally edited managed files
+/// (`--fix --force`).
+#derive(Eq, Debug)
+pub(all) enum DoctorFixMode {
+  Check
+  FixSafe
+  FixForce
+}
+
+///|
+/// `doctor`: diagnostic mode and output format.
 #derive(Eq, Debug)
 pub(all) struct DoctorRequest {
-  fix : Bool
+  mode : DoctorFixMode
   format : OutputFormat
 }
 

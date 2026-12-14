@@ -307,6 +307,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
     stderr_is_terminal: false,
     extension_host,
     workspace_files: @command.MemoryFiles::new(),
+    repo_setup: @command.NoopRepoSetupHost::{ },
   }
   let names = inputs.uses.map(name => @extension.ExtensionName(name))
   let run = @command.load_extensions(host, names)

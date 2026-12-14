@@ -357,6 +357,7 @@ fn DictionaryMachine::host(
     },
     launcher: WatchedLauncher::{ calls, },
     workspace_files: self.files,
+    repo_setup: @command.NoopRepoSetupHost::{ },
   }
   (host, calls)
 }

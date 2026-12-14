@@ -1,13 +1,13 @@
 import {
-  "moonrockz/openspec-ext" @extension,
+  "moonrockz/openspec-ext/factory_bundle" @shared,
   "moonrockz/openspec-ext/bundle",
-  "moonbitlang/core/encoding/utf8",
 }
 
 import {
   "moonbit-community/yaml",
   "moonbitlang/async",
   "moonbitlang/async/fs" @async_fs,
+  "moonbitlang/core/encoding/utf8",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-tools/commands",
 } for "wbtest"
@@ -18,7 +18,7 @@ import {
 
 warnings = "-unused_package"
 
-// The factory bundle is pure. It builds and tests on wasm and native, the targets of the tools CLI
-// module, whose host packages have no JS or wasm-gc backend.
+// Thin re-export of `moonrockz/openspec-ext/factory_bundle` for `apps/tools`.
+// Its wbtests validate the embedded skill text against `apps/tools/commands`.
 
 supported_targets = "wasm+native"

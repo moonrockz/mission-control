@@ -163,6 +163,7 @@ pub(all) struct Host {
   stderr_is_terminal : Bool
   extension_host : &@extension.ExtensionHost?
   workspace_files : &WorkspaceFiles
+  repo_setup : &RepoSetupHost
 }
 
 #derive(Eq, @debug.Debug)
@@ -240,6 +241,10 @@ pub fn MemoryFiles::text(Self, @core.FolderPath) -> String?
 pub async fn MemoryFiles::write_file(Self, @core.FolderPath, String) -> FileChange noraise
 pub impl WorkspaceFiles for MemoryFiles
 
+pub(all) struct NoopRepoSetupHost {
+}
+pub impl RepoSetupHost for NoopRepoSetupHost
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Out {
   Stdout(String)
@@ -269,6 +274,49 @@ pub(all) struct ReleaseAccess {
 pub fn ReleaseAccess::equal(Self, Self) -> Bool
 pub fn ReleaseAccess::not_equal(Self, Self) -> Bool
 pub fn ReleaseAccess::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepoBundleCheckState {
+  NotInstalled
+  Healthy(String)
+  Outdated(String)
+  MissingProfile(String)
+  InterruptedInstall(String)
+  CorruptLock(String)
+  Broken(ReadOnlyArray[String])
+  SymlinkBlocked(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepoGitattributesState {
+  NotRequired
+  Healthy
+  MissingRules(ReadOnlyArray[String])
+  SymlinkBlocked(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepoRepairMode {
+  Safe
+  Force
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepoSetupRepairOutcome {
+  repaired_actions : ReadOnlyArray[String]
+  refusals : ReadOnlyArray[String]
+  local_edit_paths : ReadOnlyArray[String]
+  after : RepoSetupSnapshot
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepoSetupSnapshot {
+  factory : RepoBundleCheckState
+  openspec : RepoBundleCheckState
+  gitattributes : RepoGitattributesState
+  has_crlf_drift : Bool
+}
+pub fn RepoSetupSnapshot::uninitialized() -> Self
 
 pub struct RunExtensions {
   warnings : ReadOnlyArray[@packs.SettingProblem]
@@ -341,6 +389,11 @@ pub(open) trait Launcher {
   async fn serve(Self, @app.InstanceName, @core.PortChoice, ready~ : async (ServerInfo) -> Unit noraise, permit~ : @core.ProjectExtensions, extension_host~ : &@extension.ExtensionHost?) -> Unit raise LaunchFailure
   async fn open_browser(Self, String) -> BrowserOutcome noraise
   async fn copy_to_clipboard(Self, String) -> ClipboardOutcome noraise
+}
+
+pub(open) trait RepoSetupHost {
+  async fn inspect_repo(Self, String) -> RepoSetupSnapshot noraise
+  async fn repair_repo(Self, String, RepoRepairMode) -> RepoSetupRepairOutcome noraise
 }
 
 pub(open) trait WorkspaceFiles {

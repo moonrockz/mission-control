@@ -387,6 +387,7 @@ async test "an archive has one line that changes in a terminal" {
       stderr_is_terminal: true,
       extension_host: None,
       workspace_files: @command.MemoryFiles::new(),
+      repo_setup: @command.NoopRepoSetupHost::{ },
     })
     |> ignore
     assert_eq(

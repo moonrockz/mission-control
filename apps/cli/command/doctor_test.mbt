@@ -30,10 +30,11 @@ async test "doctor passes on clean environment and emits doctor.check and doctor
   let outcome = @command.execute(["doctor", "--format", "jsonl"], host())
   assert_eq(outcome.exit.to_int(), 0)
   let lines = stdout(outcome)
-  // 5 checks (env, config, mounts, agents.config, agents.providers) + 1 summary = 6
-  assert_eq(lines.length(), 6)
+  // 8 checks (env, config, mounts, agents.config, agents.providers, setup.factory, setup.openspec, setup.gitattributes) + 1 summary = 9
+  assert_eq(lines.length(), 9)
   let mut saw_cfg = false
   let mut saw_prov = false
+  let mut saw_factory = false
   for i = 0; i < lines.length() - 1; i = i + 1 {
     let parsed = @output.Line::parse(lines[i])
     match parsed.record() {
@@ -44,18 +45,22 @@ async test "doctor passes on clean environment and emits doctor.check and doctor
         } else if check.id == "agents.providers" {
           assert_eq(check.status, Pass)
           saw_prov = true
+        } else if check.id == "setup.factory" {
+          assert_eq(check.status, Pass)
+          saw_factory = true
         }
       _ => ()
     }
   }
   assert_true(saw_cfg)
   assert_true(saw_prov)
+  assert_true(saw_factory)
   let last = @output.Line::parse(lines[lines.length() - 1])
   guard last.record() is DoctorSummary(summary) else {
     fail("expected final doctor.summary record")
   }
   assert_true(summary.ok)
-  assert_eq(summary.passed.to_int(), 5)
+  assert_eq(summary.passed.to_int(), 8)
   assert_eq(summary.warned.to_int(), 0)
   assert_eq(summary.failed.to_int(), 0)
 }
@@ -107,7 +112,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       ],
       Pass,
       Pass,
-      5,
+      8,
       0,
       0,
     ),
@@ -120,7 +125,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       ],
       Pass,
       Warn,
-      4,
+      7,
       1,
       0,
     ),
@@ -133,7 +138,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       ],
       Pass,
       Pass,
-      5,
+      8,
       0,
       0,
     ),
@@ -149,7 +154,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       ],
       Pass,
       Warn,
-      4,
+      7,
       1,
       0,
     ),
@@ -162,7 +167,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       ],
       Pass,
       Warn,
-      4,
+      7,
       1,
       0,
     ),
@@ -176,7 +181,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       [mk_provider_status("claude", Available(version="2.1.339"))],
       Warn,
       Pass,
-      4,
+      7,
       1,
       0,
     ),
@@ -190,7 +195,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       [mk_provider_status("claude", Available(version="2.1.339"))],
       Fail,
       Pass,
-      4,
+      7,
       0,
       1,
     ),
@@ -228,7 +233,7 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       want_exit,
       msg="jsonl exit: \{label}: \{lines_str}",
     )
-    assert_eq(lines.length(), 6, msg="jsonl line count: \{label}")
+    assert_eq(lines.length(), 9, msg="jsonl line count: \{label}")
     let mut got_cfg : @output.DoctorCheckStatus? = None
     let mut got_prov : @output.DoctorCheckStatus? = None
     for i = 0; i < lines.length() - 1; i = i + 1 {
@@ -271,4 +276,150 @@ async test "doctor matrix verifies text, JSONL counts, and exit codes across pro
       assert_true(joined.contains("Project"))
     }
   }
+}
+
+///|
+priv struct StubRepoSetupHost {
+  snapshot : @command.RepoSetupSnapshot
+  on_repair : (@command.RepoRepairMode) -> @command.RepoSetupRepairOutcome
+}
+
+///|
+impl @command.RepoSetupHost for StubRepoSetupHost with fn inspect_repo(
+  self,
+  _dir,
+) {
+  self.snapshot
+}
+
+///|
+impl @command.RepoSetupHost for StubRepoSetupHost with fn repair_repo(
+  self,
+  _dir,
+  mode,
+) {
+  (self.on_repair)(mode)
+}
+
+///|
+async test "doctor rejects --force without --fix with exit code 2" {
+  let out = @command.execute(["doctor", "--force"], host())
+  assert_eq(out.exit.to_int(), 2)
+}
+
+///|
+async test "doctor reports broken setup and repairs safely or with --force" {
+  let broken_snap : @command.RepoSetupSnapshot = {
+    factory: Broken(["Missing file: .agents/skills/code-review/SKILL.md"]),
+    openspec: NotInstalled,
+    gitattributes: MissingRules([".agents/skills/** text eol=lf"]),
+    has_crlf_drift: true,
+  }
+  let healthy_snap : @command.RepoSetupSnapshot = {
+    factory: Healthy("mission-control 0.17.0"),
+    openspec: NotInstalled,
+    gitattributes: Healthy,
+    has_crlf_drift: false,
+  }
+  let stub : StubRepoSetupHost = {
+    snapshot: broken_snap,
+    on_repair: mode => {
+      match mode {
+        Safe =>
+          {
+            repaired_actions: [],
+            refusals: [
+              "Refused to overwrite locally edited managed file: .agents/skills/code-review/SKILL.md",
+            ],
+            local_edit_paths: [".agents/skills/code-review/SKILL.md"],
+            after: broken_snap,
+          }
+        Force =>
+          {
+            repaired_actions: [
+              "Repaired factory bundle (.config/factory.lock.json)", "Updated .gitattributes with missing LF rules for managed paths",
+            ],
+            refusals: [],
+            local_edit_paths: [],
+            after: healthy_snap,
+          }
+      }
+    },
+  }
+  let h : @command.Host = { ..host(), repo_setup: stub, }
+
+  // Read-only doctor fails on broken setup and CRLF-backed missing .gitattributes.
+  let diag = @command.execute(["doctor"], h)
+  assert_eq(diag.exit.to_int(), 1)
+  let diag_text = stdout(diag).join("\n")
+  assert_true(diag_text.contains("[FAIL] setup/setup.factory"))
+  assert_true(diag_text.contains("[FAIL] setup/setup.gitattributes"))
+
+  // Safe --fix refuses local edit and advises --fix --force.
+  let safe = @command.execute(["doctor", "--fix"], h)
+  assert_eq(safe.exit.to_int(), 1)
+  let safe_text = stdout(safe).join("\n")
+  assert_true(safe_text.contains("[FAIL] repair/auto-fix"))
+  assert_true(safe_text.contains("--fix --force"))
+
+  // Forced --fix --force repairs and exits 0.
+  let forced = @command.execute(["doctor", "--fix", "--force"], h)
+  assert_eq(forced.exit.to_int(), 0)
+  let forced_text = stdout(forced).join("\n")
+  assert_true(forced_text.contains("[PASS] setup/setup.factory"))
+  assert_true(forced_text.contains("[PASS] repair/auto-fix"))
+}
+
+///|
+async test "doctor classifies MissingProfile, Outdated, InterruptedInstall, CorruptLock, and setup.openspec" {
+  // MissingProfile + Outdated OpenSpec: Warn on inspect (exit 0), Fail on --fix (exit 1).
+  let warn_snap : @command.RepoSetupSnapshot = {
+    factory: MissingProfile("Factory lock omits a valid language profile"),
+    openspec: Outdated("locked at 0.1.0; current bundle is 0.17.0"),
+    gitattributes: MissingRules([".agents/skills/** text eol=lf"]),
+    has_crlf_drift: false,
+  }
+  let warn_stub : StubRepoSetupHost = {
+    snapshot: warn_snap,
+    on_repair: _ => {
+      repaired_actions: [],
+      refusals: ["Factory lock omits a valid language profile"],
+      local_edit_paths: [],
+      after: warn_snap,
+    },
+  }
+  let h_warn : @command.Host = { ..host(), repo_setup: warn_stub, }
+  let r_warn = @command.execute(["doctor"], h_warn)
+  assert_eq(r_warn.exit.to_int(), 0)
+  let warn_text = stdout(r_warn).join("\n")
+  assert_true(warn_text.contains("[WARN] setup/setup.factory"))
+  assert_true(warn_text.contains("[WARN] setup/setup.openspec"))
+  assert_true(warn_text.contains("[WARN] setup/setup.gitattributes"))
+  let r_fix_refused = @command.execute(["doctor", "--fix"], h_warn)
+  assert_eq(r_fix_refused.exit.to_int(), 1)
+  assert_true(
+    stdout(r_fix_refused).join("\n").contains("[FAIL] repair/auto-fix"),
+  )
+
+  // InterruptedInstall + CorruptLock on OpenSpec both Fail.
+  let fail_snap : @command.RepoSetupSnapshot = {
+    factory: InterruptedInstall("Found leftover .config/factory.lock.json.next"),
+    openspec: CorruptLock("Unsupported extension lock"),
+    gitattributes: NotRequired,
+    has_crlf_drift: false,
+  }
+  let fail_stub : StubRepoSetupHost = {
+    snapshot: fail_snap,
+    on_repair: _ => {
+      repaired_actions: [],
+      refusals: ["Unsupported extension lock"],
+      local_edit_paths: [],
+      after: fail_snap,
+    },
+  }
+  let r_fail = @command.execute(["doctor"], { ..host(), repo_setup: fail_stub, })
+  assert_eq(r_fail.exit.to_int(), 1)
+  let fail_text = stdout(r_fail).join("\n")
+  assert_true(fail_text.contains("[FAIL] setup/setup.factory"))
+  assert_true(fail_text.contains("[FAIL] setup/setup.openspec"))
 }

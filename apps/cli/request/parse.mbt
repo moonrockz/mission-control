@@ -375,6 +375,7 @@ fn parse_setup(args : ArrayView[String]) -> Request raise UsageError {
 fn parse_doctor(args : ArrayView[String]) -> Request raise UsageError {
   let r : Reader = { args, i: 0, }
   let mut fix = false
+  let mut force = false
   let mut format = Text
   while r.next() is Some((arg, inline)) {
     match arg {
@@ -384,12 +385,26 @@ fn parse_doctor(args : ArrayView[String]) -> Request raise UsageError {
         }
         fix = true
       }
+      "--force" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        force = true
+      }
       "--format" => format = parse_format(r.value(arg, inline))
       _ if arg.has_prefix("-") => raise UnknownOption(arg)
       _ => raise UnexpectedArgument(arg)
     }
   }
-  Doctor({ fix, format, })
+  if force && !fix {
+    raise Needs("--force", "--fix")
+  }
+  let mode : DoctorFixMode = match (fix, force) {
+    (false, _) => Check
+    (true, false) => FixSafe
+    (true, true) => FixForce
+  }
+  Doctor({ mode, format, })
 }
 
 ///|

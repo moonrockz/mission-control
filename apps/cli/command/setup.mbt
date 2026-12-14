@@ -69,6 +69,26 @@ fn setup_status(report : @app.SetupReport) -> String {
     report.discovery,
     "Config DB · Product catalog",
   ]
+  if report.repo_setup is Some(rs) {
+    lines.push("Skills & factory · " + repo_bundle_label(rs.factory))
+    if !rs.agents.is_empty() {
+      lines.push(
+        "Factory agents · " +
+        rs.agents.iter().map(a => a.id()).join(", ") +
+        rs.profile.map(p => " · profile " + p.id()).unwrap_or(""),
+      )
+    }
+    if !(rs.openspec is NotInstalled) {
+      lines.push(
+        "OpenSpec schema · " +
+        rs.openspec_schema.map(s => s.id() + " · ").unwrap_or("") +
+        repo_bundle_label(rs.openspec),
+      )
+    }
+    if !(rs.gitattributes is NotInstalled) {
+      lines.push(".gitattributes · " + repo_bundle_label(rs.gitattributes))
+    }
+  }
   if report.data.account is Some(a) {
     lines.push("Account · Individual · " + a.person.label())
     for id in a.identities {
@@ -113,6 +133,161 @@ fn setup_status(report : @app.SetupReport) -> String {
     "Resume with mission-control setup or open the setup checklist in Home.",
   )
   lines.join("\n")
+}
+
+///|
+fn repo_bundle_label(state : @app.RepoFactoryBundleState) -> String {
+  match state {
+    NotInstalled => "Not installed"
+    Healthy(detail) => "Healthy (" + detail + ")"
+    Outdated(detail) => "Outdated (" + detail + ")"
+    NeedsAttention(problems) => "Needs attention: " + problems.iter().join("; ")
+  }
+}
+
+///|
+fn parse_cli_factory_agents(
+  raw : String,
+) -> ReadOnlyArray[@app.FactoryAgentId] raise LaunchFailure {
+  let trimmed = raw.trim().to_owned()
+  if trimmed == "all" {
+    return @app.FactoryAgentId::all()
+  }
+  let chosen : Array[@app.FactoryAgentId] = []
+  for part in trimmed.split(",") {
+    let id = part.trim().to_owned()
+    if id.is_empty() {
+      raise Refused("Invalid agent list '\{raw}'.")
+    }
+    guard @app.FactoryAgentId::parse(id) is Some(agent) else {
+      raise Refused("Unknown agent '\{id}'.")
+    }
+    if !chosen.contains(agent) {
+      chosen.push(agent)
+    }
+  }
+  guard !chosen.is_empty() else {
+    raise Refused(
+      "Choose at least one agent (for example claude,codex or all).",
+    )
+  }
+  ReadOnlyArray::from_array(
+    @app.FactoryAgentId::all().iter().filter(a => chosen.contains(a)).to_array(),
+  )
+}
+
+///|
+async fn SetupSession::factory(self : SetupSession) -> Unit raise LaunchFailure {
+  guard self.report.project is Some(project) &&
+    self.report.workspace is Some(ws) else {
+    raise Refused("Choose a repository first.")
+  }
+  let existing_agents = self.report.repo_setup
+    .map(rs => rs.agents)
+    .unwrap_or([])
+  let default_agents_hint = if !existing_agents.is_empty() {
+    existing_agents.iter().map(a => a.id()).join(",")
+  } else {
+    "claude,codex"
+  }
+  let agent_hint = @app.FactoryAgentId::all().iter().map(a => a.id()).join(", ")
+  (self.host.write)(
+    Stdout("Skills & factory · Available agents: \{agent_hint}, or all"),
+  )
+  let raw_agents = self.ask(
+    "Agents (comma list, 'all', 'skip' to skip, or Enter for \{default_agents_hint})",
+  )
+  if raw_agents.to_lower() == "skip" {
+    return self.save(Skip({ step: "factory", project: Some(project.id), }))
+  }
+  let agents = if raw_agents == "" {
+    if !existing_agents.is_empty() {
+      existing_agents
+    } else {
+      parse_cli_factory_agents(default_agents_hint)
+    }
+  } else {
+    parse_cli_factory_agents(raw_agents)
+  }
+  let profiles = @app.FactoryProfileId::all()
+  let profile_choice = self.choose(
+    "Language profile",
+    profiles.iter().map(p => p.label()).to_array(),
+  )
+  guard profile_choice is Some(pi) else {
+    return self.save(Skip({ step: "factory", project: Some(project.id), }))
+  }
+  let profile = profiles[pi]
+  let schemas = @app.OpenSpecSchemaId::all()
+  let schema_choice = self.choose(
+    "OpenSpec schema (optional)",
+    ["Skip OpenSpec schema", ..schemas.iter().map(s => s.label()).to_array()],
+  )
+  let openspec_schema : @app.OpenSpecSchemaId? = match schema_choice {
+    Some(si) if si > 0 => Some(schemas[si - 1])
+    _ => None
+  }
+  let ga_answer = self.ask("Add LF line-ending rules to .gitattributes? [Y/n]")
+  let update_gitattributes = ga_answer.to_lower() != "n"
+  let run_openspec_init = if openspec_schema is Some(_) {
+    self
+    .ask("Run `openspec init` if OpenSpec CLI is available? [y/N]")
+    .to_lower() ==
+    "y"
+  } else {
+    false
+  }
+  let selection : @app.RepoFactorySelection = {
+    agents,
+    profile,
+    openspec_schema,
+    update_gitattributes,
+    run_openspec_init,
+  }
+  self.save(PreviewFactorySetup(selection))
+  guard self.report.factory_preview is Some(preview) else {
+    raise Refused("Could not compute repository setup preview.")
+  }
+  if !preview.refusals.is_empty() {
+    for refusal in preview.refusals {
+      (self.host.write)(Stdout("Refusal · " + refusal))
+    }
+    raise Refused(
+      "Resolve the reported issues before installing repository skills and factory tooling.",
+    )
+  }
+  (self.host.write)(
+    Stdout("Preview · \{preview.changes.length()} file change(s):"),
+  )
+  for change in preview.changes {
+    let prefix = match change.kind {
+      AddFile => "Create"
+      ReplaceFile => "Update"
+      RemoveFile => "Delete"
+    }
+    (self.host.write)(Stdout("  \{prefix} \{change.path}"))
+  }
+  for note in preview.notes {
+    (self.host.write)(Stdout("Note · " + note))
+  }
+  if preview.changes.is_empty() && preview.notes.is_empty() {
+    (self.host.write)(
+      Stdout("Repository skills and factory tooling are already up to date."),
+    )
+    return
+  }
+  if self
+    .ask("Apply these repository changes to \{project.name}? [y/N]")
+    .to_lower() ==
+    "y" {
+    self.save(
+      ApplyFactorySetup({
+        target: { project: project.id, workspace: ws.id, },
+        selection,
+        preview_digest: preview.digest,
+      }),
+    )
+  }
 }
 
 ///|
@@ -429,7 +604,7 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
     } else {
       self.choose("Setup checklist · Enter to finish later", [
         "Default persona", "Repository", "Product catalog", "People & teams", "Review setup",
-        "My profile", "My teams",
+        "My profile", "My teams", "Skills & factory",
       ])
     }
     first = false
@@ -476,6 +651,7 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
           Some(a) => self.relationships(a.person, true)
           None => (self.host.write)(Stdout("Set up My profile first."))
         }
+      Some(7) => self.factory()
       Some(_) => {
         self.save(
           Skip({

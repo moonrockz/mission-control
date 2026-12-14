@@ -22,10 +22,10 @@ The published modules, in the order that the release publishes them, are:
 - `moonrockz/ears`
 - `moonrockz/okf`
 - `moonrockz/mission-control-knowledge`
+- `moonrockz/openspec-ext`
 - `moonrockz/mission-control-server`
 - `moonrockz/mission-control-desktop`
 - `moonrockz/mission-control-cli`
-- `moonrockz/openspec-ext`
 - `moonrockz/mission-control-web`
 
 The GitHub release also has the desktop app for three platforms.

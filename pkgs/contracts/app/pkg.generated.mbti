@@ -2974,6 +2974,38 @@ pub impl @json.FromJson for EffectiveWorkflowReply
 pub impl @json.ToJson for EffectiveWorkflowReply
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FactoryAgentId {
+  Claude
+  Codex
+  Cursor
+  GithubCopilot
+  Gemini
+  Grok
+  Opencode
+  Antigravity
+  Muse
+}
+pub fn FactoryAgentId::all() -> ReadOnlyArray[Self]
+pub fn FactoryAgentId::id(Self) -> String
+pub fn FactoryAgentId::label(Self) -> String
+pub fn FactoryAgentId::parse(String) -> Self?
+pub impl @json.FromJson for FactoryAgentId
+pub impl @json.ToJson for FactoryAgentId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FactoryProfileId {
+  Moonbit
+  Scala3SbtKyo
+  Custom
+}
+pub fn FactoryProfileId::all() -> ReadOnlyArray[Self]
+pub fn FactoryProfileId::id(Self) -> String
+pub fn FactoryProfileId::label(Self) -> String
+pub fn FactoryProfileId::parse(String) -> Self?
+pub impl @json.FromJson for FactoryProfileId
+pub impl @json.ToJson for FactoryProfileId
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FieldPatchDto[T] {
   Keep
   Set(T)
@@ -3807,6 +3839,18 @@ pub fn OpenIdRule::to_json(Self) -> @json.Json
 pub fn OpenIdRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for OpenIdRule
 pub impl @json.ToJson for OpenIdRule
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OpenSpecSchemaId {
+  MoonrockzDesign
+  HtmlDesign
+}
+pub fn OpenSpecSchemaId::all() -> ReadOnlyArray[Self]
+pub fn OpenSpecSchemaId::id(Self) -> String
+pub fn OpenSpecSchemaId::label(Self) -> String
+pub fn OpenSpecSchemaId::parse(String) -> Self?
+pub impl @json.FromJson for OpenSpecSchemaId
+pub impl @json.ToJson for OpenSpecSchemaId
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct PacketReview {
@@ -5234,6 +5278,70 @@ pub fn RenameWorkspace::not_equal(Self, Self) -> Bool
 pub fn RenameWorkspace::to_json(Self) -> @json.Json
 pub fn RenameWorkspace::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RepoFactoryApply {
+  target : WorkspaceRef
+  selection : RepoFactorySelection
+  preview_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepoFactoryBundleState {
+  NotInstalled
+  Healthy(String)
+  Outdated(String)
+  NeedsAttention(ReadOnlyArray[String])
+}
+pub impl @json.FromJson for RepoFactoryBundleState
+pub impl @json.ToJson for RepoFactoryBundleState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepoFactoryChangeKind {
+  AddFile
+  ReplaceFile
+  RemoveFile
+}
+pub impl @json.FromJson for RepoFactoryChangeKind
+pub impl @json.ToJson for RepoFactoryChangeKind
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RepoFactoryFileChange {
+  path : String
+  kind : RepoFactoryChangeKind
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RepoFactoryPreview {
+  target : WorkspaceRef
+  selection : RepoFactorySelection
+  changes : ReadOnlyArray[RepoFactoryFileChange]
+  refusals : ReadOnlyArray[String]
+  notes : ReadOnlyArray[String]
+  digest : String
+}
+pub impl @json.FromJson for RepoFactoryPreview
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RepoFactorySelection {
+  agents : ReadOnlyArray[FactoryAgentId]
+  profile : FactoryProfileId
+  openspec_schema : OpenSpecSchemaId?
+  update_gitattributes : Bool
+  run_openspec_init : Bool
+}
+pub impl @json.FromJson for RepoFactorySelection
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RepoFactoryStatus {
+  factory : RepoFactoryBundleState
+  agents : ReadOnlyArray[FactoryAgentId]
+  profile : FactoryProfileId?
+  openspec : RepoFactoryBundleState
+  openspec_schema : OpenSpecSchemaId?
+  gitattributes : RepoFactoryBundleState
+}
+pub impl @json.FromJson for RepoFactoryStatus
+
 #derive(Eq, @debug.Debug)
 pub(all) enum RequirementDraft {
   LinkExisting(bundle_label~ : String?, path~ : String)
@@ -6029,6 +6137,8 @@ pub(all) enum SetupAction {
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
   CreateReviewed(ReviewedCreation)
+  PreviewFactorySetup(RepoFactorySelection)
+  ApplyFactorySetup(RepoFactoryApply)
   Persona(String)
   Register(String)
   Skip(SetupSkip)
@@ -6081,6 +6191,8 @@ pub(all) struct SetupReport {
   project : Project?
   overviews : ReadOnlyArray[ProductOverview]
   catalog : ReadOnlyArray[SetupProduct]
+  repo_setup : RepoFactoryStatus?
+  factory_preview : RepoFactoryPreview?
   notice : String?
 }
 pub fn SetupReport::choices(Self) -> Array[SetupProduct]

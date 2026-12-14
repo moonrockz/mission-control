@@ -94,6 +94,23 @@ pub fn install_reads(
 }
 
 ///|
+/// How `plan_install` treats line-ending differences and local edits on disk.
+#derive(Eq, Debug)
+pub(all) enum InstallPolicy {
+  /// Default for normal installs: refuse CRLF-only drift, local edits, and
+  /// edited retired files before any write.
+  Strict
+  /// Safe repair (`mission-control doctor --fix`): restore missing files,
+  /// normalize CRLF-only managed files to LF, upgrade unchanged files, and
+  /// delete unchanged or CRLF-only retired files, while still refusing
+  /// non-CRLF local edits and edited retired files.
+  SafeRepair
+  /// Forced repair (`mission-control doctor --fix --force`): also overwrite
+  /// locally edited managed files and delete edited retired files.
+  ForceRepair
+}
+
+///|
 /// Plan an install of the validated `target` by `tool`, from the previous lock and the bytes on
 /// disk (`current` gives `None` for no file). The plan reads no file: `current` is called only
 /// for the paths of `install_reads`. A refusal plans no write and no delete.
@@ -102,6 +119,7 @@ pub fn plan_install(
   tool~ : Tool,
   previous~ : PreviousLock,
   current~ : (ManagedPath) -> Bytes?,
+  policy~ : InstallPolicy = Strict,
 ) -> InstallPlan raise Refusal {
   let bundle = target.bundle
   if lock_refusal(bundle, previous) is Some(refusal) {
@@ -120,13 +138,21 @@ pub fn plan_install(
       Some(bytes) if bytes == file.content => ()
       Some(bytes) => {
         let digest = recorded(file.path)
-        if digest == Some(Digest::of(bytes)) {
+        let matches_recorded = digest == Some(Digest::of(bytes))
+        let only_crlf = only_line_endings(bytes, file.content) ||
+          (digest is Some(d) && only_line_endings_of_digest(bytes, d))
+        if matches_recorded {
           writes.push(file)
-        } else if only_line_endings(bytes, file.content) ||
-          (digest is Some(d) && only_line_endings_of_digest(bytes, d)) {
-          raise LineEndings(file.path)
+        } else if only_crlf {
+          match policy {
+            Strict => raise LineEndings(file.path)
+            SafeRepair | ForceRepair => writes.push(file)
+          }
         } else {
-          raise LocalEdit(file.path)
+          match policy {
+            Strict | SafeRepair => raise LocalEdit(file.path)
+            ForceRepair => writes.push(file)
+          }
         }
       }
     }
@@ -135,12 +161,25 @@ pub fn plan_install(
   for path in recorded_retired(bundle, previous) {
     match current(path) {
       None => ()
-      Some(bytes) =>
-        if recorded(path) == Some(Digest::of(bytes)) {
+      Some(bytes) => {
+        let digest = recorded(path)
+        let matches_recorded = digest == Some(Digest::of(bytes))
+        let only_crlf = digest is Some(d) &&
+          only_line_endings_of_digest(bytes, d)
+        if matches_recorded {
           deletes.push(path)
+        } else if only_crlf {
+          match policy {
+            Strict => raise EditedRetired(path)
+            SafeRepair | ForceRepair => deletes.push(path)
+          }
         } else {
-          raise EditedRetired(path)
+          match policy {
+            Strict | SafeRepair => raise EditedRetired(path)
+            ForceRepair => deletes.push(path)
+          }
         }
+      }
     }
   }
   { writes, deletes, lock: lock_text(target, tool), }

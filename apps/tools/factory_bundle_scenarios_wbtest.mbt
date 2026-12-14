@@ -360,7 +360,7 @@ async test "Lock of a later release with a profile" {
   edit_lock(root, fields => set_selection(fields, "tier", ["enterprise"]))
   let before = files_of(root)
   for value in [None, Some("claude")] {
-    for prof in [None, Some(@factory_bundle.Scala3SbtKyo)] {
+    for prof in [None, Some(@factory_bundle.Profile::Scala3SbtKyo)] {
       let outcome = install_example(root, value, profile=prof)
       assert_true(outcome.exit_code is Failure)
       assert_eq(outcome.stderr, [
@@ -786,7 +786,7 @@ async test "Profile of a later release" {
   let _ = install_example(root, Some("claude"))
   edit_lock(root, fields => set_selection(fields, "profile", ["rust-cargo"]))
   let before = files_of(root)
-  for prof in [None, Some(@factory_bundle.Scala3SbtKyo)] {
+  for prof in [None, Some(@factory_bundle.Profile::Scala3SbtKyo)] {
     let outcome = install_example(root, None, profile=prof)
     assert_true(outcome.exit_code is Failure)
     assert_eq(outcome.stderr, [
