@@ -55,9 +55,9 @@ stages:
     label: Verify
     steps:
       - id: select-checks
-        label: Identify affected checks and remaining CI jobs
+        label: Select checks, use mise run verify:browser and name remaining CI jobs
       - id: review-evidence
-        label: Review results, retries and evidence for this candidate
+        label: Review results, retries and any pending WebKit coverage for this candidate
     requires:
       - kind: code
       - kind: test

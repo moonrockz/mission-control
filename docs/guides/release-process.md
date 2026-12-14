@@ -77,11 +77,14 @@ the PR only. Publication runs its own checks on the release candidate.
 ## Release workflow
 
 The merge changes `moon.mod` on `main`, so the Release workflow
-(`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`,
+(`.github/workflows/release.yml`) runs. The jobs are `plan`, `validate`, `test-browser`,
 `binaries`, `build-desktop`, `build`, `smoke-linux`, `smoke-desktop-linux`,
 `smoke-engine`, `verify-macos`, `smoke-darwin-x64`, `verify-windows`,
 `smoke-windows-arm64`, `site`, `release-ok`, `publish` and `release`.
 
+- `test-browser` runs Chromium, WebKit and Firefox against the release
+  candidate on Linux, including for dry runs. A skipped or failed engine
+  blocks publication. Local deferrals and PR scope do not apply here.
 - `binaries` (`.github/workflows/binaries.yml`, which CI calls only when the
   `ci:binaries` or `ci:full` label is present) builds each native binary in its
   own job, at the same time, with `moonx scripts/dist.mbtx build-binary TARGET`.

@@ -13,6 +13,9 @@ inputs:
     default: ''
 
 outputs:
+  browser-required:
+    description: Only a verified independent diff may omit the browser job from a selected Linux run.
+    value: ${{ steps.changes.outputs.browser-required }}
   site-required:
     description: Rebuild the site even if a program pass is reused.
     value: >-

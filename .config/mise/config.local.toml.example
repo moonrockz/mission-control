@@ -1,0 +1,10 @@
+# If WebKit cannot load Ubuntu libraries on Linux (for example, libicudata.so.74
+# on Arch), run the browser checks in the repository's local CI image.
+# Use the image from ci:local --linux, or build it from the repository root:
+# docker build -f .config/ci-local/Dockerfile -t mission-control-ci-local-ci-local:latest .
+#
+# Copy this file to config.local.toml beside it, or add the setting to your
+# existing [env] section. Run mise run test:browser as usual. Rebuild the
+# image when the tool pins change. Remove the setting to run on the host.
+[env]
+MISSION_CONTROL_BROWSER_IMAGE = "mission-control-ci-local-ci-local:latest"

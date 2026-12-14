@@ -57,7 +57,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: moonx scripts/ci-scope.mbtx [--landing [target] | --ready PR | --draft]"
+let usage : String = "Usage: moonx scripts/ci-scope.mbtx [--browser [target] | --landing [target] | --ready PR | --draft]"
 
 ///|
 /// `git` or `gh` did not do what the script needs.
@@ -496,7 +496,119 @@ enum Coverage {
 }
 
 ///|
+/// Only established independent inputs may skip the browser suites.
+#derive(Eq, Debug)
+enum BrowserScope {
+  Required(String)
+  Independent
+}
+
+///|
+fn independent_of_browsers(path : String) -> Bool {
+  if FileKind::of(path) is Requirement {
+    return true
+  }
+  if path.has_suffix(".md") {
+    return match path {
+      "README.md"
+      | "AGENTS.md"
+      | "SOFTWARE_FACTORY.md"
+      | "CODING_STANDARDS.md"
+      | "CHANGELOG.md"
+      | "tests/README.md" => true
+      _ =>
+        path.has_prefix("docs/guides/") ||
+        path.has_prefix("docs/tutorials/") ||
+        path.has_prefix(".agents/")
+    }
+  }
+  if path.has_suffix(".mbt") &&
+    (path.has_prefix("apps/tools/") || path.has_prefix("apps/site/")) {
+    return true
+  }
+  // Only standalone tests. The launch harness includes the browser budget scenario.
+  for
+    folder in [
+      "tests/factory-acceptance/", "tests/factory-laws/", "tests/factory-converge-acceptance/",
+      "tests/factory-converge-laws/", "tests/cli-laws/", "tests/cli-acceptance/",
+      "tests/numerics-laws/", "tests/mdc-laws/", "tests/mdc-acceptance/", "tests/ears-laws/",
+      "tests/ears-acceptance/", "tests/rdf-laws/", "tests/rdf-acceptance/",
+    ] {
+    if path.has_prefix(folder) {
+      return path.has_suffix(".mbt") || path.has_suffix(".feature")
+    }
+  }
+  false
+}
+
+///|
+fn BrowserScope::of_paths(paths : ArrayView[String]) -> BrowserScope {
+  if paths.is_empty() {
+    return Required("no changed paths")
+  }
+  for path in paths {
+    if !independent_of_browsers(path) {
+      return Required(path)
+    }
+  }
+  Independent
+}
+
+///|
+fn changed_paths(names : String) -> Array[String] {
+  names
+  .split("\u{0}")
+  .filter(name => name != "")
+  .map(name => name.to_owned())
+  .to_array()
+}
+
+///|
+/// Include the index, both sides of moves and untracked files. CI evaluates
+/// the validated candidate separately.
+async fn local_browser_scope(dir : String, target : String) -> BrowserScope {
+  let base = CommitId(
+    git(dir, ["merge-base", "--", target, "HEAD"]).trim().to_owned(),
+  )
+  // An assume-unchanged or skip-worktree entry can hide a local edit.
+  // Only ordinary cached entries have the uppercase H marker.
+  let tracked = git(dir, ["ls-files", "--cached", "-v", "-z"])
+  for entry in tracked.split("\u{0}") {
+    if entry != "" && !entry.has_prefix("H ") {
+      return Required("index flags may hide changes")
+    }
+  }
+  let diff = [
+    "--name-only",
+    "--no-renames",
+    "--no-relative",
+    "-z",
+    base.text,
+    "--",
+  ]
+  let paths = changed_paths(git(dir, ["diff", ..diff]))
+  paths.append(changed_paths(git(dir, ["diff", "--cached", ..diff])))
+  paths.append(
+    changed_paths(
+      git(dir, ["ls-files", "--others", "--exclude-standard", "-z"]),
+    ),
+  )
+  BrowserScope::of_paths(paths)
+}
+
+///|
+fn BrowserScope::advice(self : BrowserScope) -> String {
+  match self {
+    Independent =>
+      "Browser checks can be skipped. All changed paths are independent of the browser suites. Keep other affected checks."
+    Required(reason) =>
+      "Browser checks required (\{reason}). Run mise run test:browser. For an incompatible local WebKit with test-browser selected in CI, use mise run test:browser -- --defer-webkit and record pending CI coverage."
+  }
+}
+
+///|
 struct Comparison {
+  browser : BrowserScope
   changes : Changes
   coverage : Coverage
   // Substitute the base entry only for a verified prose edit. A mode change,
@@ -507,7 +619,13 @@ struct Comparison {
 
 ///|
 fn ordinary(changes : Changes, cacheable~ : Bool = false) -> Comparison {
-  { changes, coverage: Ordinary, originals: {}, cacheable, }
+  {
+    changes,
+    coverage: Ordinary,
+    browser: Required("unverified comparison"),
+    originals: {},
+    cacheable,
+  }
 }
 
 ///|
@@ -576,11 +694,7 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
   let names = git(dir, [
     "diff", "--name-only", "--no-renames", "--no-relative", "-z", revision, "HEAD",
   ])
-  let paths = names
-    .split("\u{0}")
-    .filter(name => name != "")
-    .map(name => name.to_owned())
-    .to_array()
+  let paths = changed_paths(names)
   let changes = Changes::of_paths(paths)
   guard eligible && !paths.is_empty() && changes is Code(_) else {
     return ordinary(changes)
@@ -604,7 +718,13 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
   } else {
     Ordinary
   }
-  { changes, coverage, originals, cacheable: true, }
+  {
+    changes,
+    coverage,
+    originals,
+    browser: BrowserScope::of_paths(paths),
+    cacheable: true,
+  }
 }
 
 ///|
@@ -620,6 +740,7 @@ fn decisions(
   comparison : Comparison,
   code : CodeId,
   slices : SliceSelection,
+  force_browser~ : Bool = false,
 ) -> String {
   let extra_site = !comparison.originals.is_empty() ||
     comparison.coverage == Preparation
@@ -630,6 +751,7 @@ fn decisions(
     coverage=comparison.coverage,
   )
   standard +
+  "browser-required=\{bool_text(force_browser || comparison.browser != Independent)}\n" +
   "site-required=\{bool_text(extra_site)}\n" +
   "preparation=\{bool_text(comparison.coverage == Preparation)}\n" +
   "cacheable=\{bool_text(comparison.cacheable)}\n"
@@ -723,6 +845,20 @@ async fn ready_intent(pr : String) -> Intent {
 
 ///|
 async fn main {
+  match @env.args()[1:] {
+    ["--browser"] | ["--browser", _] => {
+      let target = @env.args().get(2).unwrap_or("origin/main")
+      let scope = local_browser_scope(".", target) catch {
+        _ =>
+          BrowserScope::Required(
+            "cannot establish the comparison with \{target}",
+          )
+      }
+      println(scope.advice())
+      return
+    }
+    _ => ()
+  }
   if @env.args().length() > 1 {
     try {
       let intent = match @env.args()[1:] {
@@ -806,7 +942,10 @@ async fn main {
     } else {
       CodeId::of_tree(tree, originals={})
     }
-    decisions(comparison, code, slices) + "site=\{site.text}\n"
+    let force_browser = labels
+      .iter()
+      .any(label => CiLabel::parse(label) is Some(CiFull))
+    decisions(comparison, code, slices, force_browser~) + "site=\{site.text}\n"
   } catch {
     error => {
       let msg = match error {
@@ -1370,6 +1509,101 @@ async fn on_branch(
 ///|
 async fn changes_since(dir : String, base : Base) -> Changes {
   compare_tree(dir, base, false).changes
+}
+
+///|
+test "browser selection fails closed for shared inputs, harnesses and unknown paths" {
+  let safe = [
+    "docs/guides/home.md", "openspec/changes/sample/tasks.md", ".agents/skills/test-director/SKILL.md",
+    "apps/tools/commands/main.mbt", "apps/site/driver/main.mbt", "tests/cli-laws/items_wbtest.mbt",
+    "tests/factory-acceptance/features/a.feature",
+  ]
+  @expect.expect(BrowserScope::of_paths(safe)).to_equal(Independent)
+  @expect.expect(BrowserScope::of_paths([]) is Required(_)).to_be_true()
+  for
+    path in [
+      "apps/web/home/view.mbt", "apps/cli/main.mbt", "apps/tools/moon.mod", "apps/tools-other/a.mbt",
+      "pkgs/server/ui/bundle.mbt", "pkgs/server/core/handler.mbt", "pkgs/contracts/app/setup.mbt",
+      "pkgs/okf/browser/store.mbt", "pkgs/rego/vm.mbt", "docs/assets/brand/icons/favicon-32.png",
+      "tests/launch-acceptance/features/trigger_browser.feature", "tests/launch-program/main.mbt",
+      "tests/launch-browser/launch.spec.cjs", "tests/okf-browser/opfs.spec.cjs",
+      "tests/rego-wasm-sdk/cases/rule.rego", ".config/mise/config.toml", ".github/workflows/ci.yml",
+      "scripts/browser.mbtx", "moon.work", "unknown/new.mbt",
+    ] {
+    @expect.expect(BrowserScope::of_paths([..safe, path]), label=path).to_equal(
+      Required(path),
+    )
+  }
+}
+
+///|
+async test "browser scope covers committed, staged, untracked and moved paths and only trusts validated comparisons" {
+  with_repository(async fn(dir) {
+    let revision = git(dir, ["rev-parse", "HEAD"]).trim().to_owned()
+    let base = Commit(CommitId(revision))
+    let labels = SliceSelection::linux_only()
+    let code : CodeId = { text: "digest", }
+    commit(dir, "apps/tools/cli.mbt", "one")
+    let independent = compare_tree(dir, base, true)
+    let out = decisions(independent, code, labels)
+    assert_true(out.contains("linux-selected=true"))
+    assert_true(out.contains("browser-required=false"))
+    assert_true(
+      decisions(independent, code, labels, force_browser=true).contains(
+        "browser-required=true",
+      ),
+    )
+    assert_true(
+      decisions(compare_tree(dir, base, false), code, labels).contains(
+        "browser-required=true",
+      ),
+    )
+    assert_true(
+      decisions(compare_tree(dir, Missing("unknown"), true), code, labels).contains(
+        "browser-required=true",
+      ),
+    )
+    @expect.expect(local_browser_scope(dir, revision)).to_equal(Independent)
+    for flag in ["skip-worktree", "assume-unchanged"] {
+      ignore(git(dir, ["update-index", "--\{flag}", "apps/main.mbt"]))
+      @expect.expect(local_browser_scope(dir, revision)).to_equal(
+        Required("index flags may hide changes"),
+      )
+      ignore(git(dir, ["update-index", "--no-\{flag}", "apps/main.mbt"]))
+    }
+    @fs.write_file("\{dir}/apps/unknown.mbt", "test", create_mode=CreateNew)
+    @expect.expect(local_browser_scope(dir, revision)).to_equal(
+      Required("apps/unknown.mbt"),
+    )
+    ignore(git(dir, ["add", "apps/unknown.mbt"]))
+    @fs.remove("\{dir}/apps/unknown.mbt")
+    @expect.expect(local_browser_scope(dir, revision)).to_equal(
+      Required("apps/unknown.mbt"),
+    )
+    ignore(git(dir, ["add", "--all"]))
+    ignore(git(dir, ["mv", "apps/main.mbt", "apps/tools/moved.mbt"]))
+    ignore(git(dir, ["commit", "--quiet", "-m", "move"]))
+    @expect.expect(compare_tree(dir, base, true).browser).to_equal(
+      Required("apps/main.mbt"),
+    )
+  })
+}
+
+///|
+async test "CI and release invoke the full browser task without local deferral" {
+  for file in ["ci.yml", "release.yml"] {
+    let jobs = jobs_of(file)
+    guard jobs.get("test-browser") is Some(Map({ "steps": Array(steps), .. })) else {
+      fail("Missing browser steps in \{file}")
+    }
+    assert_true(
+      steps
+      .iter()
+      .any(step => {
+        step is Map({ "run": String("mise run test:browser -- --install"), .. })
+      }),
+    )
+  }
 }
 
 ///|
