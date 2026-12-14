@@ -364,7 +364,7 @@ The UI SHALL show a narrow strip of icons at the left edge with the items `Home`
 - **THEN** the `Delivery` button has `aria-current="page"` and no other strip item has it
 
 ### Requirement: Strip items open views
-WHEN a user selects a strip item, the UI SHALL open Today for Home, Products for Products, Plan for Intent, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Process, the UI SHALL show a placeholder that says the view is not ready.
+WHEN a user selects a strip item, the UI SHALL open Today for Home, Products for Products, Plan for Intent, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Process, the UI SHALL open Automation.
 
 #### Scenario: Intent opens Plan
 - **WHEN** a project is open and a user selects `Intent`
@@ -375,8 +375,12 @@ WHEN a user selects a strip item, the UI SHALL open Today for Home, Products for
 - **THEN** the strip marks `Products` and the main area opens the Products view instead of a placeholder
 
 #### Scenario: Placeholder
-- **WHEN** a user selects `Process`
-- **THEN** the main area shows `Process` and a text that says the view is not ready
+- **WHEN** the user selects `Agents` or `Process`
+- **THEN** the main area shows the selected view without a placeholder
+
+#### Scenario: Process opens Automation
+- **WHEN** a user selects Process or presses its shortcut
+- **THEN** the strip marks Process and the main area opens Automation
 
 #### Scenario: No open project
 - **WHEN** no project is open and a user selects `Intent` or presses `3`
@@ -548,3 +552,14 @@ WHEN a user launches, switches workspace or navigates, the UI SHALL request only
 #### Scenario: Cold shortcut
 - **WHEN** a user invokes dictionary search before opening Knowledge
 - **THEN** the UI loads the dictionary for the search and displays results or an actionable error without loading other hidden views
+
+### Requirement: Trigger history in Delivery
+WHEN a user opens run activity in Delivery, the UI SHALL show the authorized timeline of events, reasons, trigger revisions, policy decisions, actors, inputs, outputs, outcomes and follow-up actions for that run. The UI SHALL link accessible artifacts and definitions and withhold protected details.
+
+#### Scenario: Budget review
+- **WHEN** the owner follows an Off plan review from Today
+- **THEN** Delivery selects the matching project and run and shows the budget crossing, review and verdict in order
+
+#### Scenario: No audit access
+- **WHEN** a user can read the run but lacks audit permission
+- **THEN** the run remains visible and the UI explains that history is restricted without displaying protected details
