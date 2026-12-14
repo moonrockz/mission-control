@@ -32,15 +32,18 @@ The server SHALL mark one profile as the default: the `GitHub` profile, or the `
 - **THEN** the `Git` profile is the default
 
 ### Requirement: Account item
-The strip SHALL show at its bottom an account item with the initials of the active profile. WHEN a user selects the account item, the UI SHALL show a menu with each profile, its source, the mark of the active profile, and a text that says that accounts are not ready.
+
+WHEN a user selects the account item, the UI SHALL show the active display profile, other available profiles, the linked Individual, verified identities, My teams, direct and team responsibilities, the default persona and setup actions.
 
 #### Scenario: Initials
-- **WHEN** the active profile is the `Git` profile `Mona Lisa`
-- **THEN** the account item shows `ML` and has the accessible name `Account: Mona Lisa (Git)`
+
+- **WHEN** the active profile is the Git profile Mona Lisa
+- **THEN** the account item shows ML and has the accessible name Account: Mona Lisa (Git)
 
 #### Scenario: Menu
-- **WHEN** a user selects the account item
-- **THEN** the menu lists the profiles with their sources and says that accounts are not ready
+
+- **WHEN** the user has only a local display name
+- **THEN** Account shows how to connect GitHub and how to continue without a link
 
 ### Requirement: Choice of the active profile
 WHEN a user selects a profile in the account menu, the UI SHALL make it the active profile and SHALL keep the choice for the next page of the same browser. WHERE the kept profile is not in the reply, the UI SHALL use the default profile.
@@ -54,8 +57,38 @@ WHEN a user selects a profile in the account menu, the UI SHALL make it the acti
 - **THEN** the account item shows the default profile
 
 ### Requirement: Profile has no effect on data
-WHILE profiles are a placeholder, the active profile SHALL NOT change the author of a comment, the runs, or another value that the server writes or derives.
+
+WHEN a user selects a display profile, the system SHALL keep authorship, runs, identity links and permissions unchanged.
 
 #### Scenario: Comment author
-- **WHEN** a user selects the `GitHub` profile and adds a comment
-- **THEN** the author of the comment is the same as before the selection
+
+- **WHEN** a user selects a Git profile with a colleague's name
+- **THEN** the linked Individual stays the same and the comment author does not change
+
+### Requirement: Personal GitHub links
+
+WHEN a user links an identity, the server SHALL verify the current GitHub user, compare its stable identifier with the reviewed identity and require separate confirmation to use an existing Individual.
+
+#### Scenario: GitHub account changes
+
+- **WHEN** the active GitHub user changes between review and save or verification fails
+- **THEN** the server refuses the link and keeps all saved data
+
+#### Scenario: Multiple identities
+
+- **WHEN** a user verifies another GitHub identity and confirms the link
+- **THEN** both identities refer to the same Individual and the user can remove either link without losing the Individual or relationships
+
+#### Scenario: Same name
+
+- **WHEN** a verified user sees two Individuals with the same name
+- **THEN** the user can inspect their identifiers and relationships and neither match is automatic
+
+### Requirement: Account vocabulary
+
+The system SHALL distinguish Account, Individual, verified external identity and default persona in the dictionary and intrinsic Knowledge.
+
+#### Scenario: Create a colleague
+
+- **WHEN** a user adds a colleague
+- **THEN** the directory contains an Individual without a new login, invitation, identity link or permission
