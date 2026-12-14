@@ -571,6 +571,7 @@ pub(all) enum Record {
   ToolResult(ToolResultRecord)
   DryReport(@json.Json)
   DecisionReplay(DecisionReplayRecord)
+  WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -631,6 +632,7 @@ pub(all) enum RecordType {
   ToolResultType
   DryReportType
   DecisionReplayType
+  WorkflowLedgerDiscoveryType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
@@ -795,6 +797,32 @@ pub(all) struct WorkflowFindingRecord {
 pub fn WorkflowFindingRecord::equal(Self, Self) -> Bool
 pub fn WorkflowFindingRecord::not_equal(Self, Self) -> Bool
 pub fn WorkflowFindingRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowLedgerDiscoveryRecord {
+  project : @app.ProjectId
+  discovery_id : @app.WireDiscoveryId
+  title : @app.WireDiscoveryTitle
+  lifecycle : @app.WireDiscoveryLifecycle
+  current_revision : @app.WireRevisionNumber?
+  latest_handoff_revision : @app.WireRevisionNumber?
+  revision_count : Count
+  handoff_count : Count
+  freshness : @app.WireLedgerFreshness
+  created_at : @app.UnixMillis
+  updated_at : @app.UnixMillis
+  producer : @app.WireProducerRef?
+  source_ref : @app.WireSourceRef?
+  rationale : @app.WireRationale?
+  revisions : ReadOnlyArray[@app.WireLedgerRevision]
+  handoffs : ReadOnlyArray[@app.WireIntentHandoff]
+  decisions : ReadOnlyArray[@app.WireLedgerDecision]
+}
+pub fn WorkflowLedgerDiscoveryRecord::equal(Self, Self) -> Bool
+pub fn WorkflowLedgerDiscoveryRecord::from_detail(@app.WireLedgerDiscoveryDetail) -> Self
+pub fn WorkflowLedgerDiscoveryRecord::from_summary(@app.WireLedgerDiscoverySummary) -> Self
+pub fn WorkflowLedgerDiscoveryRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowLedgerDiscoveryRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkflowPackRecord {

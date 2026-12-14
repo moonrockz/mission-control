@@ -17,6 +17,7 @@ pub(all) enum Command {
   Product(ProductCommand)
   Workflow(WorkflowCommand)
   Intent(IntentCommand)
+  Ledger(LedgerCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Tool(ToolCommand)
@@ -189,6 +190,20 @@ pub(all) enum IntentCommand {
 }
 
 ///|
+/// A verb of the `ledger` noun, which records and queries workflow ledger
+/// discoveries, revisions, deferrals, withdrawals, and intent handoffs.
+#derive(Eq, Debug)
+pub(all) enum LedgerCommand {
+  Discover
+  Revise
+  Defer
+  Withdraw
+  Handoff
+  Show
+  List
+}
+
+///|
 /// A verb of the `dictionary` noun, which reads, changes and audits the Data
 /// Dictionary of a workspace without a server.
 #derive(Eq, Debug)
@@ -263,6 +278,7 @@ pub(all) enum Noun {
   Product
   Workflow
   Intent
+  Ledger
   Dictionary
   Agent
   Tool
@@ -343,6 +359,13 @@ pub let commands : ReadOnlyArray[Command] = [
   Intent(Adopt),
   Intent(Materialize),
   Intent(Reconcile),
+  Ledger(Discover),
+  Ledger(Revise),
+  Ledger(Defer),
+  Ledger(Withdraw),
+  Ledger(Handoff),
+  Ledger(Show),
+  Ledger(List),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -392,6 +415,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Product,
   Workflow,
   Intent,
+  Ledger,
   Dictionary,
   Agent,
   Tool,
@@ -573,6 +597,18 @@ pub fn Command::parse(
         Some("adopt") => (Intent(Adopt), args[2:])
         Some("materialize") => (Intent(Materialize), args[2:])
         Some("reconcile") => (Intent(Reconcile), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("ledger") =>
+      match verb(1) {
+        None => raise MissingVerb(Ledger)
+        Some("discover") => (Ledger(Discover), args[2:])
+        Some("revise") => (Ledger(Revise), args[2:])
+        Some("defer") => (Ledger(Defer), args[2:])
+        Some("withdraw") => (Ledger(Withdraw), args[2:])
+        Some("handoff") => (Ledger(Handoff), args[2:])
+        Some("show") => (Ledger(Show), args[2:])
+        Some("list") => (Ledger(List), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -824,6 +860,19 @@ pub fn Command::path(self : Command) -> Array[String] {
           Reconcile => "reconcile"
         },
       ]
+    Ledger(verb) =>
+      [
+        "ledger",
+        match verb {
+          Discover => "discover"
+          Revise => "revise"
+          Defer => "defer"
+          Withdraw => "withdraw"
+          Handoff => "handoff"
+          Show => "show"
+          List => "list"
+        },
+      ]
     Dictionary(verb) =>
       [
         "dictionary",
@@ -918,6 +967,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Product(_) => Some(Product)
     Workflow(_) => Some(Workflow)
     Intent(_) => Some(Intent)
+    Ledger(_) => Some(Ledger)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
     Tool(_) => Some(Tool)
@@ -1017,6 +1067,18 @@ pub fn Command::description(self : Command) -> String {
       "Materialize a Ready product intent document into a framework repository"
     Intent(Reconcile) =>
       "Plan or apply digest-bound human-approved reconciliation for a drifted intent link"
+    Ledger(Discover) =>
+      "Record a product discovery in the workflow ledger without requiring a branch or run"
+    Ledger(Revise) =>
+      "Record a new intent revision linked to its preceding revision in the workflow ledger"
+    Ledger(Defer) => "Defer a workflow ledger discovery with a rationale"
+    Ledger(Withdraw) => "Withdraw a workflow ledger discovery with a rationale"
+    Ledger(Handoff) =>
+      "Offer a Ready intent revision for delivery after verifying exact source and gate evidence"
+    Ledger(Show) =>
+      "Show one workflow ledger discovery, its revisions, decisions, handoffs, and source freshness"
+    Ledger(List) =>
+      "List workflow ledger discoveries for a project with source freshness"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -1074,6 +1136,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Product => ["product"]
     Workflow => ["workflow"]
     Intent => ["intent"]
+    Ledger => ["ledger"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
     Tool => ["tool"]
@@ -1106,6 +1169,8 @@ pub fn Noun::description(self : Noun) -> String {
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
+    Ledger =>
+      "Record and query workflow ledger discoveries, revisions, and intent handoffs"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
     Tool => "Discover, describe, and invoke Mission Control tools"
@@ -1424,3 +1489,9 @@ pub extend IntentCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend IntentCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerCommand with @debug.Debug::{to_repr}

@@ -1,0 +1,764 @@
+// Open `WorkflowLedgerStore` trait, private outside-Git
+// `JsonlWorkflowLedgerStore` backed by `moonrockz/eventing-jsonl/core` +
+// `PrivateOsFileSystem`, and `InMemoryWorkflowLedgerStore` for shared contract
+// testing (`add-workflow-ledger` PUB-1).
+
+///|
+/// Typed failure raised by `WorkflowLedgerStore` operations.
+#derive(Eq, Debug)
+pub(all) suberror WorkflowLedgerStoreError {
+  LedgerStoreInsideGitRepository(store_path~ : String, git_root~ : String)
+  LedgerStorePathEscapesRoot(store_path~ : String, expected_root~ : String)
+  LedgerUnsupportedEventSchemaVersion(
+    stream~ : String,
+    sequence~ : Int64,
+    found~ : Int32,
+    supported~ : Int32,
+  )
+  LedgerVersionConflict(
+    discovery_id~ : @workflow_ledger.DiscoveryId,
+    expected~ : @eventing.ExpectedVersion,
+    actual~ : Int64?,
+  )
+  LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
+  LedgerIoError(operation~ : String, reason~ : String)
+}
+
+///|
+/// Human-readable message for a `WorkflowLedgerStoreError`.
+pub fn WorkflowLedgerStoreError::message(
+  self : WorkflowLedgerStoreError,
+) -> String {
+  match self {
+    LedgerStoreInsideGitRepository(store_path~, git_root~) =>
+      "StoreInsideGitRepository: workflow ledger store path '\{store_path}' resolves inside Git repository or workspace root '\{git_root}'"
+    LedgerStorePathEscapesRoot(store_path~, expected_root~) =>
+      "StorePathEscapesRoot: workflow ledger store path '\{store_path}' resolves outside canonical workflow ledger root '\{expected_root}'"
+    LedgerUnsupportedEventSchemaVersion(stream~, sequence~, found~, supported~) =>
+      "UnsupportedEventSchemaVersion: stream '\{stream}' sequence \{sequence} has schema_version \{found} (supported: \{supported})"
+    LedgerVersionConflict(discovery_id~, expected~, actual~) =>
+      "VersionConflict on discovery '\{discovery_id}': expected \{Repr(expected)}, actual \{Repr(actual)}"
+    LedgerCorruptEvent(stream~, sequence~, reason~) =>
+      "Corrupt workflow ledger event in stream '\{stream}' at sequence \{sequence}: \{reason}"
+    LedgerIoError(operation~, reason~) =>
+      "Workflow ledger store I/O failure during \{operation}: \{reason}"
+  }
+}
+
+///|
+/// Open async storage trait for private event-sourced workflow ledger streams
+/// (`add-workflow-ledger` PUB-1).
+pub(open) trait WorkflowLedgerStore {
+  async fn with_project_lock(
+    Self,
+    @app.ProjectId,
+    async () -> Unit raise WorkflowLedgerStoreError,
+  ) -> Unit raise WorkflowLedgerStoreError
+  async fn append(
+    Self,
+    @app.ProjectId,
+    @workflow_ledger.DiscoveryId,
+    @eventing.ExpectedVersion,
+    ReadOnlyArray[@workflow_ledger.WorkflowLedgerEvent],
+  ) -> Int64 raise WorkflowLedgerStoreError
+  async fn stream_version(Self, @app.ProjectId, @workflow_ledger.DiscoveryId) -> Int64? raise WorkflowLedgerStoreError
+  async fn read_stream(Self, @app.ProjectId, @workflow_ledger.DiscoveryId) -> ReadOnlyArray[
+    @workflow_ledger.StoredLedgerEvent,
+  ] raise WorkflowLedgerStoreError
+  async fn list_project_discoveries(Self, @app.ProjectId) -> ReadOnlyArray[
+    @workflow_ledger.DiscoveryId,
+  ] raise WorkflowLedgerStoreError
+  async fn close(Self) -> Unit
+}
+
+///|
+fn map_containment_err(err : LiveRunStoreError) -> WorkflowLedgerStoreError {
+  match err {
+    StoreInsideGitRepository(store_path~, git_root~) =>
+      LedgerStoreInsideGitRepository(store_path~, git_root~)
+    StorePathEscapesRoot(store_path~, expected_root~) =>
+      LedgerStorePathEscapesRoot(store_path~, expected_root~)
+    IoError(operation~, reason~) => LedgerIoError(operation~, reason~)
+    other => LedgerIoError(operation="containment", reason=other.message())
+  }
+}
+
+///|
+fn event_recorded_at(
+  event : @workflow_ledger.WorkflowLedgerEvent,
+) -> @app.UnixMillis {
+  match event {
+    DiscoveryRecorded(recorded_at~, ..) => recorded_at
+    RevisionRecorded(recorded_at~, ..) => recorded_at
+    DiscoveryDeferred(recorded_at~, ..) => recorded_at
+    DiscoveryWithdrawn(recorded_at~, ..) => recorded_at
+    IntentHandoffRecorded(recorded_at~, ..) => recorded_at
+  }
+}
+
+///|
+/// Private outside-Git JSONL implementation of `WorkflowLedgerStore` under
+/// `<InstanceFolder>/workflow-ledger/projects/p_<project_short_id>/`.
+pub struct JsonlWorkflowLedgerStore {
+  priv ledger_dir : @core.FolderPath
+  priv workspace_roots_fn : () -> ReadOnlyArray[@core.FolderPath]
+  priv now : () -> @app.UnixMillis
+  priv probe : Ref[ContainmentProbe]
+  priv stores_mutex : @async.Mutex
+  priv project_locks : Map[@app.ProjectId, @async.Mutex]
+  priv project_stores : Map[
+    @app.ProjectId,
+    @jsonl_core.JsonlStore[PrivateOsFileSystem],
+  ]
+  priv mut event_counter : Int64
+  priv mut closed : Bool
+}
+
+///|
+/// Constructs a lazy `JsonlWorkflowLedgerStore` rooted at `ledger_dir`. No
+/// directory or file is created until verified outside Git on first write.
+pub fn JsonlWorkflowLedgerStore::JsonlWorkflowLedgerStore(
+  ledger_dir~ : @core.FolderPath,
+  workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath] = () => [],
+  now~ : () -> @app.UnixMillis,
+) -> JsonlWorkflowLedgerStore {
+  {
+    ledger_dir,
+    workspace_roots_fn: workspace_roots,
+    now,
+    probe: Ref(os_containment_probe()),
+    stores_mutex: @async.Mutex(),
+    project_locks: Map([]),
+    project_stores: Map([]),
+    event_counter: 0L,
+    closed: false,
+  }
+}
+
+///|
+fn JsonlWorkflowLedgerStore::project_dir(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+) -> @core.FolderPath {
+  self.ledger_dir
+  .child("projects")
+  .child(@workflow_ledger.project_store_dir_name(project_id))
+}
+
+///|
+fn JsonlWorkflowLedgerStore::project_mutex(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+) -> @async.Mutex {
+  match self.project_locks.get(project_id) {
+    Some(m) => m
+    None => {
+      let m = @async.Mutex()
+      self.project_locks[project_id] = m
+      m
+    }
+  }
+}
+
+///|
+fn JsonlWorkflowLedgerStore::clock(
+  self : JsonlWorkflowLedgerStore,
+) -> @eventing.Clock {
+  @eventing.Clock(() => {
+    @eventing.Timestamp((self.now)().to_int64()) catch {
+      _ => abort("workflow ledger clock timestamp must be valid")
+    }
+  })
+}
+
+///|
+fn JsonlWorkflowLedgerStore::next_event_id(
+  self : JsonlWorkflowLedgerStore,
+  discovery_id : @workflow_ledger.DiscoveryId,
+  sequence : Int64,
+) -> @eventing.EventId {
+  self.event_counter += 1L
+  let ts = (self.now)().to_int64()
+  let raw = "wl-\{discovery_id.as_str()}-v\{sequence}-\{ts}-\{self.event_counter}"
+  @eventing.EventId(raw) catch {
+    _ => abort("generated workflow ledger event id is valid")
+  }
+}
+
+///|
+fn ledger_stream_id(
+  discovery_id : @workflow_ledger.DiscoveryId,
+) -> @eventing.StreamId raise WorkflowLedgerStoreError {
+  let name = @workflow_ledger.discovery_stream_name(discovery_id)
+  @eventing.StreamId(name) catch {
+    err =>
+      raise LedgerIoError(
+        operation="StreamId(\{name})",
+        reason=@debug.to_string(err),
+      )
+  }
+}
+
+///|
+async fn JsonlWorkflowLedgerStore::verify_project_subtree(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+) -> (@core.FolderPath, @core.FolderPath) raise WorkflowLedgerStoreError {
+  let ws_roots = (self.workspace_roots_fn)()
+  let probe = self.probe.val
+  let resolved_root = verify_folder_outside_git_with(
+    self.ledger_dir,
+    ws_roots,
+    probe,
+  ) catch {
+    err => raise map_containment_err(err)
+  }
+  let projects_dir = self.ledger_dir.child("projects")
+  let resolved_projects = verify_folder_outside_git_with(
+    projects_dir, ws_roots, probe,
+  ) catch {
+    err => raise map_containment_err(err)
+  }
+  if !resolved_root.contains(resolved_projects) {
+    raise LedgerStorePathEscapesRoot(
+      store_path=resolved_projects.to_string(),
+      expected_root=resolved_root.to_string(),
+    )
+  }
+  let proj_dir = self.project_dir(project_id)
+  let resolved_proj = verify_folder_outside_git_with(proj_dir, ws_roots, probe) catch {
+    err => raise map_containment_err(err)
+  }
+  if !resolved_projects.contains(resolved_proj) {
+    raise LedgerStorePathEscapesRoot(
+      store_path=resolved_proj.to_string(),
+      expected_root=resolved_root.to_string(),
+    )
+  }
+  for child_name in ["project.lock", "store.lock", "manifest.json", "streams"] {
+    let child_path = proj_dir.child(child_name)
+    let resolved_child = verify_folder_outside_git_with(
+      child_path, ws_roots, probe,
+    ) catch {
+      err => raise map_containment_err(err)
+    }
+    if !resolved_proj.contains(resolved_child) {
+      raise LedgerStorePathEscapesRoot(
+        store_path=resolved_child.to_string(),
+        expected_root=resolved_proj.to_string(),
+      )
+    }
+  }
+  (resolved_root, resolved_proj)
+}
+
+///|
+async fn JsonlWorkflowLedgerStore::verify_streams_entries(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+) -> Unit raise WorkflowLedgerStoreError {
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let streams_dir = self.project_dir(project_id).child("streams")
+  let streams_raw = streams_dir.to_string()
+  let has_streams = (self.probe.val.path_exists)(streams_raw) catch {
+    err => raise map_containment_err(err)
+  }
+  if !has_streams {
+    return
+  }
+  let entries = @fs.readdir(streams_raw) catch {
+    err =>
+      raise LedgerIoError(
+        operation="readdir(\{streams_raw})",
+        reason=reason_of(err),
+      )
+  }
+  let ws_roots = (self.workspace_roots_fn)()
+  let probe = self.probe.val
+  for name in entries {
+    let entry_path = streams_dir.child(name)
+    let resolved_entry = verify_folder_outside_git_with(
+      entry_path, ws_roots, probe,
+    ) catch {
+      err => raise map_containment_err(err)
+    }
+    if !resolved_proj.contains(resolved_entry) {
+      raise LedgerStorePathEscapesRoot(
+        store_path=resolved_entry.to_string(),
+        expected_root=resolved_proj.to_string(),
+      )
+    }
+  }
+}
+
+///|
+async fn JsonlWorkflowLedgerStore::verify_stream_path(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+  discovery_id : @workflow_ledger.DiscoveryId,
+) -> Unit raise WorkflowLedgerStoreError {
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let streams_dir = self.project_dir(project_id).child("streams")
+  let sid = ledger_stream_id(discovery_id)
+  let stem = @jsonl_core.SafeFileStem::for_stream(sid).as_string()
+  let stream_file = streams_dir.child("\{stem}.jsonl")
+  let resolved_stream = verify_folder_outside_git_with(
+    stream_file,
+    (self.workspace_roots_fn)(),
+    self.probe.val,
+  ) catch {
+    err => raise map_containment_err(err)
+  }
+  if !resolved_proj.contains(resolved_stream) {
+    raise LedgerStorePathEscapesRoot(
+      store_path=resolved_stream.to_string(),
+      expected_root=resolved_proj.to_string(),
+    )
+  }
+}
+
+///|
+async fn JsonlWorkflowLedgerStore::open_project_store(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+  create_if_missing~ : Bool,
+) -> @jsonl_core.JsonlStore[PrivateOsFileSystem]? raise WorkflowLedgerStoreError {
+  if self.closed {
+    raise LedgerIoError(
+      operation="open_project_store",
+      reason="store is closed",
+    )
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  self.stores_mutex.acquire()
+  defer self.stores_mutex.release()
+  match self.project_stores.get(project_id) {
+    Some(existing) if !existing.is_closed() => return Some(existing)
+    _ => ()
+  }
+  let raw_dir = resolved_proj.to_string()
+  if !create_if_missing {
+    let manifest_raw = resolved_proj.child("manifest.json").to_string()
+    let has_manifest = (self.probe.val.path_exists)(manifest_raw) catch {
+      err => raise map_containment_err(err)
+    }
+    if !has_manifest {
+      return None
+    }
+  }
+  let root = @jsonl_core.JsonlRootDir(raw_dir) catch {
+    err =>
+      raise LedgerIoError(
+        operation="JsonlRootDir(\{raw_dir})",
+        reason=@debug.to_string(err),
+      )
+  }
+  let config = @jsonl_core.JsonlConfig::directory(
+      root,
+      clock=self.clock(),
+      layout=@jsonl_core.JsonlLayout::PerStream,
+    )
+    .with_recovery_policy(@jsonl_core.RecoveryPolicy::RepairTornTail)
+    .with_sync_policy(@jsonl_core.SyncPolicy::Data)
+  let opened = @jsonl_core.JsonlStore::open(PrivateOsFileSystem(), config) catch {
+    err =>
+      raise LedgerIoError(
+        operation="JsonlStore::open(\{raw_dir})",
+        reason=@debug.to_string(err),
+      )
+  }
+  self.project_stores[project_id] = opened
+  Some(opened)
+}
+
+///|
+fn decode_stored_ledger_event(
+  stream_name : String,
+  stored : @eventing.StoredEvent[@eventing.Payload],
+) -> @workflow_ledger.StoredLedgerEvent raise WorkflowLedgerStoreError {
+  let seq = stored.stream_version().to_int64()
+  let outer_schema = stored.schema_version().to_int()
+  if outer_schema != @workflow_ledger.workflow_ledger_event_schema_version {
+    raise LedgerUnsupportedEventSchemaVersion(
+      stream=stream_name,
+      sequence=seq,
+      found=outer_schema,
+      supported=@workflow_ledger.workflow_ledger_event_schema_version,
+    )
+  }
+  let payload_json : Json = match stored.data() {
+    Json(j) => j
+    _ =>
+      raise LedgerCorruptEvent(
+        stream=stream_name,
+        sequence=seq,
+        reason="unexpected non-JSON payload in workflow ledger event stream",
+      )
+  }
+  let event = @workflow_ledger.decode_event_json(payload_json) catch {
+    UnsupportedSchemaVersion(found~, supported~) =>
+      raise LedgerUnsupportedEventSchemaVersion(
+        stream=stream_name,
+        sequence=seq,
+        found~,
+        supported~,
+      )
+    MalformedEnvelope(reason~) =>
+      raise LedgerCorruptEvent(stream=stream_name, sequence=seq, reason~)
+  }
+  @workflow_ledger.StoredLedgerEvent(
+    sequence=seq,
+    recorded_at=event_recorded_at(event),
+    event~,
+  ) catch {
+    err =>
+      raise LedgerCorruptEvent(
+        stream=stream_name,
+        sequence=seq,
+        reason=err.message(),
+      )
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn with_project_lock(
+  self,
+  project_id,
+  body,
+) {
+  if self.closed {
+    raise LedgerIoError(operation="with_project_lock", reason="store is closed")
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let mutex = self.project_mutex(project_id)
+  mutex.acquire()
+  defer mutex.release()
+
+  let raw_dir = resolved_proj.to_string()
+  @fs.mkdir(
+    raw_dir,
+    recursive=true,
+    allow_exist=true,
+    permission=private_folder_mode,
+  ) catch {
+    err =>
+      raise LedgerIoError(operation="mkdir(\{raw_dir})", reason=reason_of(err))
+  }
+  let lock_path = resolved_proj.child("project.lock").to_string()
+  let lock_file = @fs.open(
+    lock_path,
+    mode=ReadWrite,
+    create_mode=OpenOrCreate,
+    permission=private_file_mode,
+  ) catch {
+    err =>
+      raise LedgerIoError(operation="open(\{lock_path})", reason=reason_of(err))
+  }
+  defer lock_file.close()
+  lock_file.lock(Exclusive) catch {
+    err =>
+      raise LedgerIoError(operation="lock(\{lock_path})", reason=reason_of(err))
+  }
+  defer lock_file.unlock()
+  body()
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append(
+  self,
+  project_id,
+  discovery_id,
+  expected_version,
+  events,
+) {
+  self.verify_stream_path(project_id, discovery_id)
+  guard self.open_project_store(project_id, create_if_missing=true)
+    is Some(store) else {
+    raise LedgerIoError(
+      operation="append",
+      reason="could not open project store",
+    )
+  }
+  let sid = ledger_stream_id(discovery_id)
+  let current_ver = store.event_store().stream_version(sid) catch {
+      err =>
+        raise LedgerIoError(
+          operation="stream_version(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  let base_seq : Int64 = match current_ver {
+    Some(v) => v.to_int64()
+    None => 0L
+  }
+  let proposed : Array[@eventing.ProposedEvent] = []
+  for idx, ev in events {
+    let seq = base_seq + idx.to_int64() + 1L
+    let envelope = @workflow_ledger.encode_event_json(ev)
+    let event_type = @eventing.EventType(@workflow_ledger.event_type_name(ev)) catch {
+      _ => abort("event type name is valid")
+    }
+    let schema_version = @eventing.SchemaVersion(
+      @workflow_ledger.workflow_ledger_event_schema_version,
+    ) catch {
+      _ => abort("schema version 1 is valid")
+    }
+    proposed.push(
+      @eventing.ProposedEvent(
+        event_id=self.next_event_id(discovery_id, seq),
+        event_type~,
+        schema_version~,
+        payload=@eventing.Payload::Json(envelope),
+      ),
+    )
+  }
+  let res = store
+    .event_store()
+    .append(sid, expected_version, ReadOnlyArray::from_array(proposed)) catch {
+      @eventing.EventStoreError::ConcurrencyConflict(expected~, actual~, ..) =>
+        raise LedgerVersionConflict(
+          discovery_id~,
+          expected~,
+          actual=actual.map(v => v.to_int64()),
+        )
+      err =>
+        raise LedgerIoError(
+          operation="append(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  match res.next_expected_version() {
+    Some(v) => v.to_int64()
+    None => base_seq
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn stream_version(
+  self,
+  project_id,
+  discovery_id,
+) {
+  self.verify_stream_path(project_id, discovery_id)
+  guard self.open_project_store(project_id, create_if_missing=false)
+    is Some(store) else {
+    return None
+  }
+  let sid = ledger_stream_id(discovery_id)
+  let ver = store.event_store().stream_version(sid) catch {
+      err =>
+        raise LedgerIoError(
+          operation="stream_version(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  ver.map(v => v.to_int64())
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_stream(
+  self,
+  project_id,
+  discovery_id,
+) {
+  self.verify_stream_path(project_id, discovery_id)
+  guard self.open_project_store(project_id, create_if_missing=false)
+    is Some(store) else {
+    return []
+  }
+  let sid = ledger_stream_id(discovery_id)
+  let opts = @eventing.ReadStreamOptions::default().with_from_version(
+    Some(@eventing.StreamVersion::first()),
+  )
+  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
+      err =>
+        raise LedgerIoError(
+          operation="read_stream(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  let out : Array[@workflow_ledger.StoredLedgerEvent] = []
+  let stream_name = sid.as_string()
+  for ev in raw_events {
+    out.push(decode_stored_ledger_event(stream_name, ev))
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn list_project_discoveries(
+  self,
+  project_id,
+) {
+  self.verify_streams_entries(project_id)
+  guard self.open_project_store(project_id, create_if_missing=false)
+    is Some(store) else {
+    return []
+  }
+  let all_events = store.event_store().read_all() catch {
+      err =>
+        raise LedgerIoError(
+          operation="read_all(\{project_id})",
+          reason=@debug.to_string(err),
+        )
+    }
+  let seen : Map[@workflow_ledger.DiscoveryId, Unit] = Map([])
+  let out : Array[@workflow_ledger.DiscoveryId] = []
+  for ev in all_events {
+    let raw_stream = ev.stream_id().as_string()
+    if @workflow_ledger.decode_discovery_stream_name(raw_stream) is Some(id) {
+      if !seen.contains(id) {
+        seen[id] = ()
+        out.push(id)
+      }
+    }
+  }
+  out.sort()
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn close(self) {
+  self.stores_mutex.acquire()
+  defer self.stores_mutex.release()
+  self.closed = true
+  for store in self.project_stores.values() {
+    store.close() catch {
+      _ => ()
+    }
+  }
+  self.project_stores.clear()
+}
+
+///|
+/// In-memory `WorkflowLedgerStore` for pure contract and unit testing.
+pub struct InMemoryWorkflowLedgerStore {
+  priv now : () -> @app.UnixMillis
+  priv streams : Map[
+    (@app.ProjectId, @workflow_ledger.DiscoveryId),
+    Array[@workflow_ledger.StoredLedgerEvent],
+  ]
+  priv locks : Map[@app.ProjectId, @async.Mutex]
+}
+
+///|
+pub fn InMemoryWorkflowLedgerStore::InMemoryWorkflowLedgerStore(
+  now~ : () -> @app.UnixMillis,
+) -> InMemoryWorkflowLedgerStore {
+  { now, streams: Map([]), locks: Map([]), }
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn with_project_lock(
+  self,
+  project_id,
+  body,
+) {
+  let m = match self.locks.get(project_id) {
+    Some(m) => m
+    None => {
+      let m = @async.Mutex()
+      self.locks[project_id] = m
+      m
+    }
+  }
+  m.acquire()
+  defer m.release()
+  body()
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn append(
+  self,
+  project_id,
+  discovery_id,
+  expected_version,
+  events,
+) {
+  let key = (project_id, discovery_id)
+  let current = self.streams.get(key).unwrap_or([])
+  let actual : Int64? = if current.is_empty() {
+    None
+  } else {
+    Some(current.length().to_int64())
+  }
+  let ok = match expected_version {
+    Any => true
+    NoStream => actual is None
+    Exact(v) => actual == Some(v.to_int64())
+    StreamExists => actual is Some(_)
+  }
+  if !ok {
+    raise LedgerVersionConflict(
+      discovery_id~,
+      expected=expected_version,
+      actual~,
+    )
+  }
+  let next = current.copy()
+  let ts = (self.now)()
+  for ev in events {
+    let seq = next.length().to_int64() + 1L
+    let stored = @workflow_ledger.StoredLedgerEvent(
+      sequence=seq,
+      recorded_at=ts,
+      event=ev,
+    ) catch {
+      err =>
+        raise LedgerCorruptEvent(
+          stream=@workflow_ledger.discovery_stream_name(discovery_id),
+          sequence=seq,
+          reason=err.message(),
+        )
+    }
+    next.push(stored)
+  }
+  self.streams[key] = next
+  next.length().to_int64()
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn stream_version(
+  self,
+  project_id,
+  discovery_id,
+) {
+  match self.streams.get((project_id, discovery_id)) {
+    Some(items) if !items.is_empty() => Some(items.length().to_int64())
+    _ => None
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_stream(
+  self,
+  project_id,
+  discovery_id,
+) {
+  match self.streams.get((project_id, discovery_id)) {
+    Some(items) => ReadOnlyArray::from_array(items.copy())
+    None => []
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn list_project_discoveries(
+  self,
+  project_id,
+) {
+  let ids : Array[@workflow_ledger.DiscoveryId] = []
+  for key, items in self.streams {
+    if key.0 == project_id && !items.is_empty() {
+      ids.push(key.1)
+    }
+  }
+  ids.sort()
+  ReadOnlyArray::from_array(ids)
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn close(
+  _self,
+) {
+  ()
+}

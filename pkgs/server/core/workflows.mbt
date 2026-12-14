@@ -124,11 +124,19 @@ pub fn parse_workflow_settings(
   guard parsed is Some(TomlTable(root)) else { return (stated, notes) }
   let table : Map[String, @toml.TomlValue] = match root.get("workflow") {
     Some(TomlTable(tbl)) => tbl
-    _ => root
+    Some(_) => {
+      notes.push("Ignored non-table 'workflow' section in \{origin}")
+      return (stated, notes)
+    }
+    None => root
   }
   let preset = match table.get("preset") {
     Some(TomlString(name)) => Some(PresetSetting::parse(name))
-    _ => None
+    Some(_) => {
+      notes.push("Ignored non-string preset in \{origin}")
+      None
+    }
+    None => None
   }
   let min_scorecard : @workflows.ScoreFloor? = match
     table.get("min_scorecard") {
@@ -146,11 +154,19 @@ pub fn parse_workflow_settings(
       }
       floor
     }
-    _ => None
+    Some(_) => {
+      notes.push("Ignored non-integer min_scorecard in \{origin}")
+      None
+    }
+    None => None
   }
   let require_security_gate = match table.get("require_security_gate") {
     Some(TomlBoolean(state)) => Some(state)
-    _ => None
+    Some(_) => {
+      notes.push("Ignored non-boolean require_security_gate in \{origin}")
+      None
+    }
+    None => None
   }
   ({ preset, min_scorecard, require_security_gate, origin, }, notes)
 }

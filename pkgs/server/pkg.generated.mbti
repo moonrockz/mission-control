@@ -17,6 +17,7 @@ import {
   "moonrockz/mission-control-server/trigger_execution",
   "moonrockz/mission-control-server/trigger_plan",
   "moonrockz/mission-control-server/trigger_sources",
+  "moonrockz/mission-control-server/workflow_ledger",
   "moonrockz/moon-lander-actors/workers",
   "moonrockz/moon-lander-core/authorization",
   "moonrockz/okf",
@@ -222,6 +223,17 @@ pub fn WorkerTransportError::message(Self) -> String
 pub fn WorkerTransportError::not_equal(Self, Self) -> Bool
 pub fn WorkerTransportError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkflowLedgerStoreError {
+  LedgerStoreInsideGitRepository(store_path~ : String, git_root~ : String)
+  LedgerStorePathEscapesRoot(store_path~ : String, expected_root~ : String)
+  LedgerUnsupportedEventSchemaVersion(stream~ : String, sequence~ : Int64, found~ : Int32, supported~ : Int32)
+  LedgerVersionConflict(discovery_id~ : @workflow_ledger.DiscoveryId, expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
+  LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
+  LedgerIoError(operation~ : String, reason~ : String)
+}
+pub fn WorkflowLedgerStoreError::message(Self) -> String
+
 // Types and methods
 pub struct FakeMachine {
   // private fields
@@ -248,6 +260,12 @@ pub struct InMemoryLiveRunStore {
 pub fn InMemoryLiveRunStore::InMemoryLiveRunStore(now~ : () -> @app.UnixMillis) -> Self
 pub impl LiveRunStore for InMemoryLiveRunStore
 
+pub struct InMemoryWorkflowLedgerStore {
+  // private fields
+}
+pub fn InMemoryWorkflowLedgerStore::InMemoryWorkflowLedgerStore(now~ : () -> @app.UnixMillis) -> Self
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore
+
 #derive(Eq, @debug.Debug)
 pub(all) struct IssuedAccessCode {
   code : @core.AccessCode
@@ -262,6 +280,12 @@ pub struct JsonlLiveRunStore {
 }
 pub fn JsonlLiveRunStore::JsonlLiveRunStore(runs_dir~ : @core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
 pub impl LiveRunStore for JsonlLiveRunStore
+
+pub struct JsonlWorkflowLedgerStore {
+  // private fields
+}
+pub fn JsonlWorkflowLedgerStore::JsonlWorkflowLedgerStore(ledger_dir~ : @core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore
 
 pub struct LiveRunService {
   // private fields
@@ -514,6 +538,13 @@ pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallReque
 pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 
+pub struct WorkflowLedgerService {
+  // private fields
+}
+pub fn WorkflowLedgerService::WorkflowLedgerService(store~ : &WorkflowLedgerStore, now~ : () -> @app.UnixMillis) -> Self
+pub async fn WorkflowLedgerService::close(Self) -> Unit noraise
+pub fn WorkflowLedgerService::set_store(Self, &WorkflowLedgerStore) -> Unit
+
 // Type aliases
 
 // Traits
@@ -608,4 +639,13 @@ pub(open) trait WorkerTransport {
   async fn recv_frame(Self, @core.FrameByteLimit) -> Bytes raise WorkerTransportError
   fn close_input(Self) -> Unit
   fn close_output(Self) -> Unit
+}
+
+pub(open) trait WorkflowLedgerStore {
+  async fn with_project_lock(Self, @app.ProjectId, async () -> Unit raise WorkflowLedgerStoreError) -> Unit raise WorkflowLedgerStoreError
+  async fn append(Self, @app.ProjectId, @workflow_ledger.DiscoveryId, @eventing.ExpectedVersion, ReadOnlyArray[@workflow_ledger.WorkflowLedgerEvent]) -> Int64 raise WorkflowLedgerStoreError
+  async fn stream_version(Self, @app.ProjectId, @workflow_ledger.DiscoveryId) -> Int64? raise WorkflowLedgerStoreError
+  async fn read_stream(Self, @app.ProjectId, @workflow_ledger.DiscoveryId) -> ReadOnlyArray[@workflow_ledger.StoredLedgerEvent] raise WorkflowLedgerStoreError
+  async fn list_project_discoveries(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.DiscoveryId] raise WorkflowLedgerStoreError
+  async fn close(Self) -> Unit
 }

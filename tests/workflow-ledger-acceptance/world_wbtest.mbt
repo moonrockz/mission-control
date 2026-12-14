@@ -1,0 +1,405 @@
+///|
+priv struct RealServerLauncher {
+  server : @server.RunningServer
+}
+
+///|
+fn RealServerLauncher::info(self : RealServerLauncher) -> @command.ServerInfo {
+  {
+    instance: self.server.instance(),
+    port: self.server.port(),
+    version: self.server.version(),
+  }
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn start(
+  self,
+  _name,
+  _port,
+  late~,
+) {
+  ignore(late)
+  self.info()
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn start_desktop(
+  self,
+  _name,
+  folder~,
+  late~,
+) {
+  ignore((folder, late))
+  self.info()
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn running(self, _base) {
+  ignore(self)
+  []
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn link(
+  self,
+  _server,
+  _surface,
+  _project,
+) {
+  self.server.address()
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn call(
+  self,
+  _server,
+  name,
+  request,
+) {
+  self.server.call_json(name, request) catch {
+    @server.ServerCallError::Refused(msg) => raise @command.Refused(msg)
+    err => raise @command.NotReachable(@debug.to_string(err))
+  }
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn stop(self, _) {
+  ignore(self)
+  @command.StopOutcome::WasStopped
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn post_tool_json(_, _, _, _) {
+  raise NotReachable("no tool")
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn post_hosted_tool_json(
+  _,
+  server_url~,
+  token~,
+  path~,
+  body~,
+) {
+  ignore((server_url, token, path, body))
+  raise NotReachable("no hosted tool")
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn serve(
+  self,
+  _,
+  _,
+  ready~,
+  permit~,
+  extension_host~,
+) {
+  ignore((self, ready, permit, extension_host))
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn open_browser(self, _) {
+  ignore(self)
+  @command.BrowserOutcome::Opened
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn code(self, _, _) {
+  ignore(self)
+  {
+    code: @core.AccessCode("1234-5678") catch {
+      _ => panic()
+    },
+    expires_in_seconds: 60,
+  }
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn copy_to_clipboard(self, _) {
+  ignore(self)
+  @command.ClipboardOutcome::Copied
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn probe_agent_providers(
+  self,
+  _,
+) {
+  ignore(self)
+  []
+}
+
+///|
+impl @command.Launcher for RealServerLauncher with fn stream_agent_session(
+  self,
+  _,
+  session_id~,
+  after~,
+  turn_id~,
+  on_event~,
+) {
+  ignore((self, session_id, after, turn_id, on_event))
+}
+
+///|
+fn config_platform_of(platform : @core.Platform) -> @config.Platform {
+  match platform {
+    Linux => Linux
+    MacOs => MacOs
+    Windows => Windows
+  }
+}
+
+///|
+priv struct LedgerEnv {
+  platform : @core.Platform
+  project_root : @core.FolderPath
+  home_root : @core.FolderPath
+  instance : @core.InstanceFolder
+  server : @server.RunningServer
+  git_env : Map[String, String]
+  mut project_id : @app.ProjectId?
+  mut has_git : Bool
+  mut initial_git_refs : String
+  mut last_outcome : @command.Outcome?
+}
+
+///|
+async fn with_ledger_env(run : async (LedgerEnv) -> Unit) -> Unit {
+  let platform = @server.machine_platform()
+  let temp_root = @core.FolderPath(
+    @fs.realpath(@fs.tmpdir(prefix="mc-workflow-ledger-")),
+    platform,
+  )
+  defer @server.remove_tree(temp_root)
+  let project_root = temp_root.join_tree(@app.TreePath("search-project"))
+  @fs.mkdir(project_root.to_string(), recursive=true, allow_exist=true)
+  let home_root = temp_root.join_tree(@app.TreePath("home"))
+  let instance = @core.BaseFolder::of_env(platform, {
+    "MISSION_CONTROL_HOME": home_root.to_string(),
+  }).instance(@app.InstanceName::dev())
+  let git_env : Map[String, String] = Map([
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_ATTR_NOSYSTEM", "1"),
+    ("GIT_CONFIG_GLOBAL", temp_root.child("empty-gitconfig").to_string()),
+  ])
+  let ready = @aqueue.Queue(kind=Unbounded)
+  @async.with_task_group(group => {
+    let serving = group.spawn(no_wait=true, () => {
+      @server.serve(
+        { folder: instance, port: Free, version: @contracts.version(), },
+        running => ignore(ready.try_put(running) catch { _ => false }),
+        reads=group,
+      )
+    })
+    let server = ready.get()
+    run({
+      platform,
+      project_root,
+      home_root,
+      instance,
+      server,
+      git_env,
+      project_id: None,
+      has_git: false,
+      initial_git_refs: "",
+      last_outcome: None,
+    })
+    server.stop()
+    serving.wait()
+  })
+}
+
+///|
+async fn LedgerEnv::git(self : LedgerEnv, args : Array[String]) -> String {
+  let env : Map[String, String] = Map([])
+  for k, v in self.git_env {
+    env[k] = v
+  }
+  env["GIT_AUTHOR_DATE"] = "@1765700000 +0000"
+  env["GIT_COMMITTER_DATE"] = "@1765700000 +0000"
+  let (code, out, err) = @process.collect_output(
+    "git",
+    args,
+    extra_env=env,
+    cwd=self.project_root.to_string(),
+    no_console_window=true,
+  )
+  guard code == 0 else {
+    fail("git \{args.join(" ")} failed (\{code}): \{err.text()}")
+  }
+  out.text()
+}
+
+///|
+async fn LedgerEnv::write_file(
+  self : LedgerEnv,
+  rel : String,
+  content : String,
+) -> Unit {
+  let file = self.project_root.join_tree(@app.TreePath(rel))
+  guard file.parent() is Some(parent) else {
+    fail("expected parent dir for \{rel}")
+  }
+  @fs.mkdir(parent.to_string(), recursive=true, allow_exist=true)
+  @fs.write_file(
+    file.to_string(),
+    @utf8.encode(content),
+    create_mode=CreateOrTruncate,
+  )
+}
+
+///|
+async fn LedgerEnv::setup_project_without_git(self : LedgerEnv) -> Unit {
+  let added = self.server.call(@app.add_project, {
+    path: self.project_root.to_string(),
+    title: Some(@app.ProjectTitle("Search Project")),
+    caption: None,
+  })
+  self.project_id = Some(added.project.id)
+  self.has_git = false
+}
+
+///|
+async fn LedgerEnv::setup_git_project_with_lifecycle(self : LedgerEnv) -> Unit {
+  ignore(self.git(["init", "--quiet", "--initial-branch=main"]))
+  for setting in @core.isolated_git_settings() {
+    ignore(self.git(["config", setting.name, setting.value]))
+  }
+  self.write_file(
+    ".mission-control/workflow.toml", "[workflow]\npreset = \"product-lifecycle-v1\"\n",
+  )
+  ignore(self.git(["add", "."]))
+  ignore(self.git(["commit", "--quiet", "-m", "chore: init workspace"]))
+  self.initial_git_refs = self.git(["show-ref"])
+  self.has_git = true
+  let added = self.server.call(@app.add_project, {
+    path: self.project_root.to_string(),
+    title: Some(@app.ProjectTitle("Search Project")),
+    caption: None,
+  })
+  self.project_id = Some(added.project.id)
+}
+
+///|
+async fn LedgerEnv::write_complete_refine_artifacts(
+  self : LedgerEnv,
+  intent_id : String,
+  dir : String,
+) -> Unit {
+  self.write_file(
+    "\{dir}/\{intent_id}-design.md",
+    "---\ntype: Design\ntitle: Offline Search Design\nwork_item: \{intent_id}\n---\n# Design\n",
+  )
+  self.write_file(
+    "\{dir}/\{intent_id}-spec.md",
+    "---\ntype: Requirements Specification\ntitle: Offline Search Spec\nwork_item: \{intent_id}\n---\n# Spec\n",
+  )
+  self.write_file(
+    "\{dir}/\{intent_id}-tasks.md",
+    "---\ntype: Task List\ntitle: Offline Search Tasks\nwork_item: \{intent_id}\n---\n# Tasks\n",
+  )
+  self.write_file(
+    "\{dir}/\{intent_id}-review.md",
+    "---\ntype: Review Verdict\ntitle: Offline Search Review\nwork_item: \{intent_id}\n---\n# Review\nApproved.\n",
+  )
+}
+
+///|
+/// Splits a single shell-like CLI command line supporting double-quoted strings.
+fn split_cli_args(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let cur = StringBuilder()
+  let mut in_quotes = false
+  let mut has_token = false
+  for c in raw.trim() {
+    if c == '"' {
+      in_quotes = !in_quotes
+      has_token = true
+    } else if !in_quotes && (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+      if has_token {
+        out.push(cur.to_string())
+        cur.reset()
+        has_token = false
+      }
+    } else {
+      cur.write_char(c)
+      has_token = true
+    }
+  }
+  if has_token {
+    out.push(cur.to_string())
+  }
+  out
+}
+
+///|
+async fn LedgerEnv::run_cli(self : LedgerEnv, cmd_text : String) -> Unit {
+  let args = split_cli_args(cmd_text)
+  let store = @memory.MemoryStore()
+  let host : @command.Host = {
+    store,
+    config_files: @settings.StoreFiles(store),
+    working_dir: self.project_root.to_string(),
+    env_vars: Map([
+      ("MISSION_CONTROL_HOME", self.home_root.to_string()),
+      ("MISSION_CONTROL_INSTANCE", "dev"),
+    ]),
+    platform: Some(config_platform_of(self.platform)),
+    read_stdin: fn() { "" },
+    read_stdin_line: None,
+    clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    launcher: RealServerLauncher::{ server: self.server, },
+    desktop_app: (_, _) => {
+      raise @desktop.ProviderError::Failed("This suite has no desktop app.")
+    },
+    log: (_, work) => (work(@logging.null_logger()), NoSteps),
+    real_folder: fn(folder) noraise { folder },
+    real_folder_strict: fn(folder) noraise { Some(folder) },
+    write: fn(_) noraise {  },
+    stderr_is_terminal: false,
+    extension_host: None,
+    workspace_files: @command.MemoryFiles::new(),
+    repo_setup: @command.NoopRepoSetupHost::{ },
+  }
+  self.last_outcome = Some(@command.execute(args[:], host))
+}
+
+///|
+fn LedgerEnv::stdout_lines(self : LedgerEnv) -> Array[String] raise {
+  guard self.last_outcome is Some(outcome) else { fail("no CLI command ran") }
+  let out : Array[String] = []
+  for line in outcome.lines {
+    if line is Stdout(text) {
+      out.push(text)
+    }
+  }
+  out
+}
+
+///|
+fn LedgerEnv::stderr_lines(self : LedgerEnv) -> Array[String] raise {
+  guard self.last_outcome is Some(outcome) else { fail("no CLI command ran") }
+  let out : Array[String] = []
+  for line in outcome.lines {
+    if line is Stderr(text) {
+      out.push(text)
+    }
+  }
+  out
+}
+
+///|
+fn LedgerEnv::parse_jsonl_records(
+  self : LedgerEnv,
+) -> Array[@output.WorkflowLedgerDiscoveryRecord] raise {
+  let out : Array[@output.WorkflowLedgerDiscoveryRecord] = []
+  for line in self.stdout_lines() {
+    let parsed = @output.Line::parse(line)
+    if parsed.record() is WorkflowLedgerDiscovery(rec) {
+      out.push(rec)
+    }
+  }
+  out
+}
