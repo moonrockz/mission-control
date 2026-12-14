@@ -86,22 +86,82 @@ pub fn ViewKey::ViewKey(text : String) -> ViewKey raise ViewKeyError {
 let session_check_limit : Int32 = 5000
 
 ///|
+/// Issues `GET <url>` with `Authorization: Bearer <token>` and
+/// `credentials: "same-origin"`, aborting immediately if `dispose_signal` or
+/// `cancel_signal` aborts or when `timeout_ms` elapses. Returns the HTTP status
+/// code, or `0` on abort, timeout, or network error.
+extern "js" fn fetch_session_status_js(
+  url : String,
+  bearer : String,
+  timeout_ms : Int32,
+  dispose_signal : @js_async.AbortSignal,
+  cancel_signal : @js_async.AbortSignal,
+) -> @js_async.Promise[Int32] =
+  #| (url, bearer, timeoutMs, disposeSignal, cancelSignal) => {
+  #|   if (typeof fetch !== "function" || disposeSignal.aborted || cancelSignal.aborted) {
+  #|     return Promise.resolve(0);
+  #|   }
+  #|   const local = new AbortController();
+  #|   const onAbort = () => local.abort();
+  #|   disposeSignal.addEventListener("abort", onAbort, { once: true });
+  #|   cancelSignal.addEventListener("abort", onAbort, { once: true });
+  #|   const timer = setTimeout(() => local.abort(), timeoutMs);
+  #|   const cleanup = () => {
+  #|     clearTimeout(timer);
+  #|     disposeSignal.removeEventListener("abort", onAbort);
+  #|     cancelSignal.removeEventListener("abort", onAbort);
+  #|   };
+  #|   try {
+  #|     return fetch(url, {
+  #|       method: "GET",
+  #|       credentials: "same-origin",
+  #|       headers: { Authorization: bearer },
+  #|       signal: local.signal,
+  #|     }).then(
+  #|       (res) => {
+  #|         cleanup();
+  #|         return res.status;
+  #|       },
+  #|       () => {
+  #|         cleanup();
+  #|         return 0;
+  #|       },
+  #|     );
+  #|   } catch {
+  #|     cleanup();
+  #|     return Promise.resolve(0);
+  #|   }
+  #| }
+
+///|
+/// Asks the server for the session of this view, cancelling synchronously if
+/// `dispose_signal` aborts (for example on page discard or before reload).
+/// `url` is the complete URL of `/session`, for example `http://127.0.0.1:3090/session`.
+/// A failed or aborted request, also because of a wrong URL, is `NoAnswer`.
+pub async fn check_session_with_signal(
+  url : String,
+  key : ViewKey,
+  dispose_signal : @js_async.AbortSignal,
+) -> SessionCheck {
+  let cancel = @js_async.AbortController()
+  let status = fetch_session_status_js(
+    url,
+    "Bearer \{key.token.expose()}",
+    session_check_limit,
+    dispose_signal,
+    cancel.signal(),
+  ).wait(abort_controller=cancel) catch {
+    _ => 0
+  }
+  SessionCheck::of_status(status)
+}
+
+///|
 /// Asks the server for the session of this view. `url` is the complete URL of
 /// `/session`, for example `http://127.0.0.1:3090/session`. The browser adds the
 /// cookie. A failed request, also because of a wrong URL, is `NoAnswer`.
 pub async fn check_session(url : String, key : ViewKey) -> SessionCheck {
-  let status = @async.with_timeout_opt(session_check_limit, () => {
-    let (response, _) = @http.get(url, headers={
-      "Authorization": "Bearer \{key.token.expose()}",
-    })
-    response.code
-  }) catch {
-    _ => None
-  }
-  match status {
-    Some(status) => SessionCheck::of_status(status)
-    None => NoAnswer
-  }
+  check_session_with_signal(url, key, @js_async.AbortController().signal())
 }
 
 ///|
@@ -232,18 +292,44 @@ pub fn Connection::to_hub(
   url : String,
   key : ViewKey,
   session : async () -> SessionCheck,
+  log~ : (String) -> Unit = console_warn,
+  on_dispose~ : () -> Unit = () => (),
 ) -> Connection {
   // An error text can come from the server, so it is not safe to show as it is.
-  let log = (text : String) => {
-    console_warn(text.replace_all(old=key.token.expose(), new="[REDACTED]"))
+  let safe_log = (text : String) => {
+    log(text.replace_all(old=key.token.expose(), new="[REDACTED]"))
   }
-  let open = hub_at(url, key, log) catch {
+  let open = hub_at(url, key, safe_log) catch {
     error => {
       let fail : async () -> Unit = () => raise error
-      return { ..Connection::over(_ => fail(), session), run: _ => fail(), }
+      return {
+        ..Connection::over(_ => fail(), session, log=safe_log, on_dispose~),
+        run: _ => fail(),
+      }
     }
   }
-  Connection::over(open, session, log~)
+  Connection::over(open, session, log=safe_log, on_dispose~)
+}
+
+///|
+/// The connection to a server `origin` (for example `http://127.0.0.1:3090`) with
+/// a synchronously cancellable `GET /session` check owned by this connection.
+/// Calling `dispose` synchronously aborts any in-flight session check before
+/// returning, preventing WebKit `pagehide` fetch errors during reload.
+pub fn Connection::to_origin(
+  origin : String,
+  key : ViewKey,
+  log~ : (String) -> Unit = console_warn,
+) -> Connection {
+  let dispose_controller = @js_async.AbortController()
+  let signal = dispose_controller.signal()
+  Connection::to_hub(
+    "\{origin}/hub",
+    key,
+    () => check_session_with_signal("\{origin}/session", key, signal),
+    log~,
+    on_dispose=() => dispose_controller.abort(),
+  )
 }
 
 ///|
@@ -282,6 +368,7 @@ fn Connection::over(
   sleep~ : async (Int32) -> Unit = delay => @async.sleep(delay),
   now~ : () -> Int64 = page_time,
   log~ : (String) -> Unit = console_warn,
+  on_dispose~ : () -> Unit = () => (),
 ) -> Connection {
   let progress : Ref[Progress] = Ref({ state: first, failed_tries: 0, })
   let report : Ref[(ConnectionState) -> Unit] = Ref(_ => ())
@@ -417,6 +504,7 @@ fn Connection::over(
     stopped: stop,
     dispose: () => {
       report.val = _ => ()
+      on_dispose()
       stop()
     },
   }

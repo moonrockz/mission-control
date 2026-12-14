@@ -1144,3 +1144,133 @@ async test "start_server_call delivers agent_session_event and reconciles droppe
     reply.session_id == "sess-idempotent-1",
   )
 }
+
+///|
+#external
+priv type FetchTrap
+
+///|
+/// Intercepts `globalThis.fetch` only for the exact `target_url`, holding the
+/// pending promise open until its `AbortSignal` aborts, and recording each
+/// matching request's `AbortSignal`.
+extern "js" fn install_session_fetch_trap(target_url : String) -> FetchTrap =
+  #| (targetUrl) => {
+  #|   const original = globalThis.fetch;
+  #|   const signals = [];
+  #|   let count = 0;
+  #|   let waitResolve = null;
+  #|   const waitForFetch = new Promise((r) => { waitResolve = r; });
+  #|   globalThis.fetch = (url, init) => {
+  #|     if (String(url) === targetUrl) {
+  #|       count += 1;
+  #|       const signal = init?.signal ?? null;
+  #|       signals.push(signal);
+  #|       if (waitResolve) { waitResolve(); waitResolve = null; }
+  #|       return new Promise((_resolve, reject) => {
+  #|         if (signal?.aborted) {
+  #|           reject(new DOMException("Aborted", "AbortError"));
+  #|           return;
+  #|         }
+  #|         signal?.addEventListener("abort", () => {
+  #|           reject(new DOMException("Aborted", "AbortError"));
+  #|         }, { once: true });
+  #|       });
+  #|     }
+  #|     return original(url, init);
+  #|   };
+  #|   return {
+  #|     waitForFetch,
+  #|     count: () => count,
+  #|     firstAborted: () => Boolean(signals[0]?.aborted),
+  #|     restore: () => { globalThis.fetch = original; },
+  #|   };
+  #| }
+
+///|
+extern "js" fn FetchTrap::wait_for_fetch(
+  self : FetchTrap,
+) -> @js_async.Promise[Unit] =
+  #| (t) => t.waitForFetch
+
+///|
+extern "js" fn FetchTrap::count(self : FetchTrap) -> Int32 =
+  #| (t) => t.count()
+
+///|
+extern "js" fn FetchTrap::first_aborted(self : FetchTrap) -> Bool =
+  #| (t) => t.firstAborted()
+
+///|
+extern "js" fn FetchTrap::restore(self : FetchTrap) -> Unit =
+  #| (t) => t.restore()
+
+///|
+async test "dispose synchronously aborts an in-flight session fetch before returning" {
+  let hub = start_node_hub().wait()
+  let closed_origin = hub.url()
+  // Stop the test server immediately so Connection::to_origin fails /hub/negotiate
+  // and immediately invokes its production check_session_with_signal("/session").
+  hub.stop()
+  let session_url = "\{closed_origin}/session"
+  let trap = install_session_fetch_trap(session_url)
+  defer trap.restore()
+  let key = ViewKey("topsecret")
+  let states : Array[ConnectionState] = []
+  let aborted_at_reload_boundary = Ref(false)
+  let connection = Connection::to_origin(closed_origin, key, log=_ => ())
+  @async.with_task_group(group => {
+    let run_task = group.spawn(no_wait=true, () => {
+      (connection.run)(state => states.push(state))
+    })
+    @async.with_timeout(2_000, () => trap.wait_for_fetch().wait())
+    // Simulate successful token redemption calling dispose() right before location.reload().
+    (connection.dispose)()
+    // Must be aborted SYNCHRONOUSLY before dispose() returns (before any microtask/reload).
+    aborted_at_reload_boundary.val = trap.first_aborted()
+    @async.with_timeout(2_000, () => run_task.wait())
+  })
+  @expect.expect_all(s => {
+    s.expect(aborted_at_reload_boundary.val).to_equal(true)
+    s.expect(trap.count()).to_equal(1)
+    s.expect(states.contains(Stopped)).to_equal(false)
+  })
+}
+
+///|
+async test "check_session_with_signal classifies 204, 403, unreachable, and pre-aborted" {
+  let hub = start_node_hub().wait()
+  let key = ViewKey("checkkey")
+  let live = @js_async.AbortController()
+  let valid = check_session_with_signal(
+    "\{hub.url()}/session",
+    key,
+    live.signal(),
+  )
+  let invalid = check_session_with_signal(
+    "\{hub.url()}/refused",
+    key,
+    live.signal(),
+  )
+  let requests_before_aborted = hub.seen().length()
+  let pre_aborted = @js_async.AbortController()
+  pre_aborted.abort()
+  let skipped = check_session_with_signal(
+    "\{hub.url()}/session",
+    key,
+    pre_aborted.signal(),
+  )
+  let requests_after_aborted = hub.seen().length()
+  let closed_url = "\{hub.url()}/session"
+  hub.stop()
+  let offline = check_session_with_signal(closed_url, key, live.signal())
+  @expect.expect_all(s => {
+    s.expect(valid).to_equal(Valid)
+    s.expect(invalid).to_equal(Invalid)
+    s.expect(skipped).to_equal(NoAnswer)
+    s.expect(offline).to_equal(NoAnswer)
+    s.expect(requests_after_aborted).to_equal(requests_before_aborted)
+    s
+    .expect(Array::from_fixed_array(hub.seen()))
+    .to_equal(["GET /session Bearer checkkey", "GET /refused Bearer checkkey"])
+  })
+}
