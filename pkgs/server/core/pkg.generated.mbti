@@ -36,6 +36,8 @@ pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTa
 
 pub fn ancestor_folders(FolderPath) -> ReadOnlyArray[FolderPath]
 
+pub fn apply_setup(@app.SetupData, @app.SetupAction) -> @app.SetupData raise SetupError
+
 pub fn artifact_kind_labels(@app.WorkspaceDictionary) -> (@workflows.ArtifactKind) -> String
 
 pub fn artifact_kind_of_document_type(String) -> @workflows.ArtifactKind?
@@ -592,6 +594,8 @@ pub fn parse_reviews_fixture(String) -> Result[ParsedReviewsFixture, String]
 
 pub fn parse_reviews_history_jsonl(String) -> (ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String])
 
+pub fn parse_setup(@app.SetupData) -> @app.SetupData raise SetupError
+
 pub fn parse_workflow_settings(String, origin? : String) -> (WorkflowSettings, Array[String])
 
 pub fn parse_workspace_dry_config(ArrayView[(String, String)]) -> WorkspaceDryConfig
@@ -653,6 +657,8 @@ pub fn ready_gate_required_kinds(WorkspaceWorkflow) -> Array[@workflows.Artifact
 pub let recent_merge_window_millis : Int64
 
 pub fn recover_rule_scopes(@packs.KbSettings, ArrayView[@packs.SettingProblem], ArrayView[(String, String)]) -> @packs.KbSettings
+
+pub fn refresh_catalog(@app.SetupData, ArrayView[@app.SetupProduct]) -> @app.SetupData
 
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
@@ -1179,6 +1185,11 @@ pub(all) suberror ServerRecordError {
 pub fn ServerRecordError::equal(Self, Self) -> Bool
 pub fn ServerRecordError::not_equal(Self, Self) -> Bool
 pub fn ServerRecordError::to_repr(Self) -> @debug.Repr
+
+pub suberror SetupError {
+  InvalidSetup(String)
+}
+pub fn SetupError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SyncLinkIndexError {

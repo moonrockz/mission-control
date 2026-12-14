@@ -267,6 +267,10 @@ pub async fn execute_with_provider(
         @analysis.Invalid(reason) => out.fail("dry: " + reason)
       }
     }
+    Setup(folder, status, r) =>
+      run_setup(host, folder, status, r) catch {
+        e => usage_failure(command, e)
+      }
     Doctor(r) => doctor_run(host, r)
     AgentProviders(r) =>
       agent_providers(host, r) catch {

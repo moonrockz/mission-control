@@ -739,7 +739,7 @@ async test "web opens the project of the current folder or the last one" {
     assert_eq(fake.calls[1:].to_owned(), [
       "list_projects {}",
       "open_project \"\{id}\"",
-      "link \{id}",
+      "link",
       "open \{link}",
     ])
   }
@@ -1269,7 +1269,7 @@ async test "serve writes the link while the server runs" {
     "serve \{channel.to_string()} free",
     "list_projects {}",
     "open_project \"urn:mc:proj:w-00000002\"",
-    "link urn:mc:proj:w-00000002",
+    "link",
   ])
   let fake = launcher()
   @command.execute(["serve", "--format", "jsonl"], fake.host()) |> ignore

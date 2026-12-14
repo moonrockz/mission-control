@@ -290,9 +290,9 @@ test "before the reply the account item has the name Account" {
 }
 
 ///|
-test "Account offers every Home perspective before profiles load and keeps the chosen profile" {
+test "Account offers every Default persona before profiles load and keeps the chosen profile" {
   let html = strip_html(open_model())
-  assert_true(html.contains("Home perspective"))
+  assert_true(html.contains("Default persona"))
   for persona in @state.HomePersona::all() {
     assert_true(html.contains(persona.label()))
   }

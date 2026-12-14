@@ -5,11 +5,30 @@ order: 2
 ---
 # Products and capabilities
 
-Press `2` to open **Products**. Choose **Catalog** to work on a product,
+Press `2` to open **Config DB**. In **Product catalog**, choose **Catalog** to work on a product,
 suite or component, or **Capabilities** to check what the workspace already
 provides. If no workspace is open, choose a project first.
 
-![Mission Control Products view showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with Policy and Applicability, Charter, Requirements, and Components cards](/assets/screenshots/products-catalog.png)
+![Config DB showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with Policy and Applicability, Charter, Requirements, and Components cards](/assets/screenshots/products-catalog.png)
+
+## Connect products and people
+
+**Config DB** is the configuration database for the projects in this instance.
+Choose **Set up a product** to link an existing workspace product or make
+a product for this instance. Add a component if the repository supplies
+only part of the product. Repeat for each additional product or component.
+
+Choose **People & structure** to add or reuse a Company, Organization,
+Foundation, Line of Business (LOB), Department, Team or Individual.
+
+- Leave **No relationship** selected to save a record on its own.
+- Choose **Member of a team** or **Part of a group** to connect two records.
+- Choose **Owns this product** and select a saved product to record ownership.
+- Give people with the same name different identifiers to keep their memberships separate.
+
+Review the links in **Your setup**. Config DB shares these records across
+projects in your local instance. Setup leaves the checkout unchanged.
+Use the catalog studio to publish product documents with your workspace.
 
 ## Browse capabilities and policy
 
@@ -24,7 +43,7 @@ provides. If no workspace is open, choose a project first.
     `source_paths`, clickable **Linked documents** (opening PRDs, ADRs, or
     charters directly in **Knowledge**), and its **Policy & Applicability**
     summary.
-  - When you navigate to **Products** or **Knowledge** from a focused work item
+  - When you navigate to **Config DB** or **Knowledge** from a focused work item
     in **Today**, a **< Back · ID in focus** banner returns you to **Today**
     with the same work item selected and keyboard focus restored.
   - See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
@@ -84,7 +103,7 @@ provides. If no workspace is open, choose a project first.
 
 Select **Assist form** in the studio header while creating or editing a
 **Product**, **Product Suite**, or **Component** to ask an installed read-only
-agent for field suggestions grounded in your workspace. Opening **Products** or
+agent for field suggestions grounded in your workspace. Opening **Config DB** or
 switching workspaces runs zero assist reads until you open the panel.
 
 - **Fixed read-only access and composer parity:** Only providers that enforce

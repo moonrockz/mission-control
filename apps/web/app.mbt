@@ -602,7 +602,14 @@ pub fn app(
           @html.nothing
         },
         products_view=if model.strip is Products {
-          @products.view(model, emit, host~)
+          @html.div(class="mc-config-db", [
+            @home.config_records(model, emit, catalog=true),
+            if model.open_project() is Some(_) {
+              @products.view(model, emit, host~)
+            } else {
+              @html.nothing
+            },
+          ])
         } else {
           @html.nothing
         },

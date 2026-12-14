@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 83)
+  assert_eq(@app.tool_registry.length(), 84)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -13,12 +13,19 @@ test "tool_registry has exact 1:1 order and name parity with server_commands" {
 }
 
 ///|
-test "tool_registry matches all 80 rows of the approved REG-1 classification table" {
+test "tool_registry matches all 84 rows of the approved REG-1 classification table" {
   let expected : Array[
     (String, @app.ToolEffect, @app.ToolScope, @app.ToolExposure, String),
   ] = [
     ("app_info", ReadOnly, InstanceScoped, ExternalOnly, "server"),
     ("list_projects", ReadOnly, InstanceScoped, ExternalOnly, "projects"),
+    (
+      "guided_setup",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "projects",
+    ),
     ("add_project", AdminOrControl, InstanceScoped, InternalRpcOnly, "projects"),
     ("open_project", AdminOrControl, ProjectScoped, InternalRpcOnly, "projects"),
     (

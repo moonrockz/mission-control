@@ -177,7 +177,7 @@ async fn run_app(
   let window = MainWindow(instance, source, server)
   let project = match start {
     Recorded(project) => Some(project)
-    Usual(project) => project
+    Usual(_) => None
   }
   let link = window_link(server, project)
   // Only the first app of an instance runs its setup. A later one brings the window of the

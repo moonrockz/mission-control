@@ -558,6 +558,14 @@ fn options_of(
           format,
         ],
       )
+    Setup =>
+      (
+        "[FOLDER]",
+        [
+          ("--status", "Show saved choices without registering a folder"),
+          instance,
+        ],
+      )
     Decision(Evaluate) =>
       (
         "(--workspace REF [--item SLUG] | --stdin [--policy PATH])",

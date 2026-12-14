@@ -1183,7 +1183,15 @@ fn main_content(
     match model.strip {
       Home => return home_view
       Agents => return agents_view
-      Products => if model.open_project() is Some(_) { return products_view }
+      Products =>
+        return if model.open_project() is None {
+          @html.div(class="mc-config-db", [
+            products_view,
+            @html.p("Select a project to browse its Product catalog."),
+          ])
+        } else {
+          products_view
+        }
       _ => return strip_placeholder(model.strip)
     }
   }

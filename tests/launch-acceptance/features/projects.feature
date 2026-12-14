@@ -1,6 +1,14 @@
 Feature: Projects
   The list of the folders that the user works in.
 
+  Scenario: Inspect a registered folder without writing to it
+    Given the project "/code/research"
+    When a user runs "mission-control setup . --status" in "/code/research"
+    Then the command exits with 0
+    And standard output has "No product linked yet."
+    And standard output has "/code/research"
+    And the project list is "/code/research"
+
   Scenario: First project
     Given the folder "/code/research"
     When a user runs "mission-control project add /code/research --format jsonl"
@@ -35,14 +43,14 @@ Feature: Projects
     And the project "/code/research/papers"
     And the folder "/code/research/papers/2026"
     When a user runs "mission-control web --no-open" in "/code/research/papers/2026"
-    Then the link opens "/code/research/papers"
+    Then the link opens Home with "/code/research/papers" in context
 
   Scenario: Other folder
     Given the project "/code/research"
     And the project "/code/docs"
     When a user runs "mission-control web /code/research --no-open"
     And a user runs "mission-control web --no-open" in "/"
-    Then the link opens "/code/research"
+    Then the link opens Home with "/code/research" in context
 
   Scenario: Files stay
     Given the project "/code/research"
