@@ -37,6 +37,10 @@ local:organization a skos:Concept ;
     skos:definition "A group of people working toward a common purpose."@en ;
     skos:prefLabel "Organization"@en .
 
+local:organizational-role a skos:Concept ;
+    skos:definition "A position that an Individual holds in a team or other group. Recording a position grants no permissions."@en ;
+    skos:prefLabel "Organizational role"@en .
+
 local:persona a skos:Concept ;
     skos:definition "The role whose priorities order information and suggest actions within a perspective. A persona grants no permissions."@en ;
     skos:prefLabel "Persona"@en .

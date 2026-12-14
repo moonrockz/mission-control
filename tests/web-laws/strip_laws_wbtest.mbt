@@ -63,7 +63,9 @@ test "law: a strip item with a perspective is the item of that perspective" {
           ).to_equal(item)
         None =>
           @expect.expect(
-            [@state.StripItem::Home, Products, Agents, Process].contains(item),
+            [@state.StripItem::Home, Products, Agents, Process, People].contains(
+              item,
+            ),
             label="item with a view of its own",
           ).to_be_true()
       }

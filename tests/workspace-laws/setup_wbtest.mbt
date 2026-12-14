@@ -94,3 +94,52 @@ test "law: either end of a membership edits the same edge and unlink preserves i
     seed=0x5e7002UL,
   )
 }
+
+///|
+test "law: scoped leadership round trips and can be removed without changing identity" {
+  @expect.for_all(
+    (id : UInt32) => {
+      let party : @app.Party = {
+        kind: Individual,
+        name: "Sam",
+        identifier: Some(id.to_string()),
+      }
+      let group : @app.Party = {
+        kind: Department,
+        name: "Product",
+        identifier: Some(id.to_string()),
+      }
+      let start = @core.apply_setup(
+        @app.SetupData::empty(),
+        Record({ party: group, relation: None, }),
+      )
+      let before = @core.apply_setup(start, Record({ party, relation: None, }))
+      for role in @app.LeadershipRole::all() {
+        let link : @app.PartyLink = {
+          party,
+          relation: Some(Holds({ role, group, })),
+        }
+        let saved = @core.apply_setup(
+          before,
+          Directory(before.review_directory(party, [link])),
+        )
+        let decoded : @app.SetupData = @json.from_json(ToJson::to_json(saved))
+        let parsed = @core.parse_setup(decoded)
+        let cleared = @core.apply_setup(
+          parsed,
+          Directory(parsed.review_directory(party, [link])),
+        )
+        @expect.expect_all(s => {
+          s.expect(parsed, label="round trip").to_equal(saved)
+          s.expect(cleared, label="remove").to_equal(before)
+          s
+          .expect(before.records.contains(link), label="immutable")
+          .to_equal(false)
+        })
+      }
+    },
+    count=50,
+    max_size=24,
+    seed=0x5e7003UL,
+  )
+}

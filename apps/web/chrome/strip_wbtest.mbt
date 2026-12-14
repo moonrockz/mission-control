@@ -23,7 +23,7 @@ test "scenario Items and divider" {
   let positions = StripItem::all().map(item => {
     html.find("id=\"\{item.button_id()}\"").unwrap_or(-1)
   })
-  assert_eq(positions.length(), 7)
+  assert_eq(positions.length(), 8)
   for i in 1..<positions.length() {
     assert_true(positions[i - 1] >= 0 && positions[i - 1] < positions[i])
   }
@@ -37,7 +37,7 @@ test "scenario Items and divider" {
   guard html.find(Action::OpenSettings.title()) is Some(settings_at) else {
     fail("the strip must have Settings")
   }
-  assert_true(settings_at > positions[6])
+  assert_true(settings_at > positions[7])
 }
 
 ///|
@@ -241,7 +241,7 @@ test "the account item is the last item of the strip, below Settings" {
     fail("the strip must have the account item")
   }
   assert_true(settings_at < account_at)
-  assert_eq(count_of(html, "<button"), 9)
+  assert_eq(count_of(html, "<button"), 10)
   assert_true(html.rev_find("<button").unwrap_or(-1) < account_at)
 }
 

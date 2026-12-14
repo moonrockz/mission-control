@@ -193,6 +193,27 @@ test "Approval comparison view renders Previous vs Requested change, historical 
     revision="v4",
     decisions=[prior],
   )
+  let delegated = {
+    ..prior,
+    represented_principal: "grace",
+    delegation_id: Some("one"),
+  }
+  let visible = {
+    ..adr,
+    decisions: [delegated],
+    can_respond: false,
+    authority_statement: "Read-only mode (no active actor)",
+  }
+  let responsibilities = review_responsibilities(
+    reviews_model_with([visible]).home_reviews(),
+  ).render_to_string()
+  assert_true(
+    responsibilities.contains("Read only · Read-only mode (no active actor)"),
+  )
+  assert_true(
+    responsibilities.contains("Delegated decision · Ada on behalf of grace"),
+  )
+  assert_false(responsibilities.contains("<button"))
   let pid = project_of(1, "mission-control").id
   let ws_id = @app.WorkspaceId("urn:mc:ws:w-00000001")
   let rev_ref : @state.ReviewRef = {

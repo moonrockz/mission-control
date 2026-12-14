@@ -1,4 +1,36 @@
 ///|
+test "People keeps the selected section and the reload action across a failed directory read" {
+  let view = connected_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  guard view.model.setup.report is Some(report) else {
+    fail("expected the initial setup report")
+  }
+  let (loading, _) = step(view.model, ActionChosen(SelectStripItem(People)))
+  let epoch = loading.setup.epoch
+  let (teams, _) = step(loading, SetupChanged(Browse(Teams)))
+  assert_eq(teams.setup.people, Teams)
+  assert_true(teams.setup.pending)
+  let (failed, _) = step(
+    teams,
+    SetupChanged(Loaded(epoch, Status, Err("Directory unavailable"))),
+  )
+  let (roles, _) = step(failed, SetupChanged(Browse(Roles)))
+  assert_eq(roles.setup.people, Roles)
+  assert_eq(roles.setup.problem, Some("Directory unavailable"))
+  let (retry, _) = step(roles, SetupChanged(Save(Status, None)))
+  assert_true(retry.setup.pending)
+  assert_eq(retry.setup.epoch, epoch + 1)
+  assert_eq(retry.setup.problem, None)
+  let (loaded, _) = step(
+    retry,
+    SetupChanged(Loaded(retry.setup.epoch, Status, Ok(report))),
+  )
+  assert_eq(loaded.setup.people, Roles)
+  assert_false(loaded.setup.pending)
+  assert_true(loaded.setup.report is Some(_))
+}
+
+///|
 test "setup submits all edits even if the next render has not run" {
   let draft = Setup::initial().draft
   let report : @app.SetupReport = {

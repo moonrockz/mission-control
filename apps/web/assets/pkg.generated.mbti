@@ -127,6 +127,7 @@ pub(all) enum Icon {
   OpenAI
   ArrowUp
   Workflow
+  Users
   OctagonX
   Info
   Archive
@@ -201,6 +202,7 @@ pub struct IconsFixture {
   pause_svg : String
   power_svg : String
   trash_svg : String
+  users_svg : String
   branch_svg : String
   commit_svg : String
   folder_svg : String

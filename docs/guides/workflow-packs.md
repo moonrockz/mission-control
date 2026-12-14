@@ -410,6 +410,11 @@ Stages and transitions accept optional keys that leave existing packs valid with
 - **Transition exit gates (`gate:`):** A transition can declare an optional `gate:` identifier (for example `gate: ready` on `refine -> deliver`), projected as `delivery:hasGate` to a `delivery:Gate`.
 - **Optional `model:` policy hook:** Packs, stages, and steps accept an optional `model:` YAML mapping whose keys belong to `default`, `allow`, `exclude`, `different-family-from`, `different-model-from`, and `rego`.
 
+A stage can name `director-of-engineering`, `director-of-product`, `team-lead`
+or `engineering-lead`. For example, `roles: [engineering-lead, reviewer]`
+describes who participates in a technical review. Recording a title in
+[People](people.md) or selecting a persona does not assign the review.
+
 ## Inspect workflows from the CLI
 
 Use `mission-control workflow` to inspect packs and merged effective workflows from the terminal or scripts (both `--format text` and `--format jsonl`):

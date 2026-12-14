@@ -20,12 +20,12 @@ test "each perspective has a strip item that shows it again" {
     assert_eq(item.perspective(delivery), Some(perspective))
   }
   assert_eq(StripItem::all().map(StripItem::key), [
-    "1", "2", "3", "4", "5", "6", "7",
+    "1", "2", "3", "4", "5", "6", "7", "8",
   ])
   for item in StripItem::all() {
     assert_eq(StripItem::of_key(item.key()), Some(item))
   }
-  assert_eq(StripItem::of_key("8"), None)
+  assert_eq(StripItem::of_key("9"), None)
   assert_eq(StripItem::all().filter(StripItem::divider_after), [Delivery])
 }
 
@@ -194,8 +194,8 @@ test "step 9 of 9: OpenBacklinkInReview sets the strip" {
 }
 
 ///|
-test "scenario Perspective keyboard shortcuts: keys 1 to 7 select the strip items" {
-  let keys = ["1", "2", "3", "4", "5", "6", "7"]
+test "scenario Perspective keyboard shortcuts: keys 1 to 8 select the strip items" {
+  let keys = ["1", "2", "3", "4", "5", "6", "7", "8"]
   let shortcuts = keys.map(key => shortcut(key, mac=false))
   assert_eq(shortcuts, [
     Some(SelectStrip(Home)),
@@ -205,8 +205,9 @@ test "scenario Perspective keyboard shortcuts: keys 1 to 7 select the strip item
     Some(SelectStrip(Knowledge)),
     Some(SelectStrip(Agents)),
     Some(SelectStrip(Process)),
+    Some(SelectStrip(People)),
   ])
-  assert_eq(shortcut("8", mac=false), None)
+  assert_eq(shortcut("9", mac=false), None)
   assert_eq(shortcut("0", mac=false), None)
   assert_eq(shortcut("ctrl+3", mac=false), None)
   // No key works while a text field has the focus.
@@ -263,7 +264,16 @@ test "the arrow keys of the switch move only between Build and Review" {
   assert_eq(Build.move_tab("End", tabs), Some(Review))
   assert_eq(Build.move_tab("ArrowDown", tabs), None)
   assert_eq(Plan.move_tab("ArrowRight", tabs), None)
-  for item in [StripItem::Home, Products, Intent, Knowledge, Agents, Process] {
+  for
+    item in [
+      StripItem::Home,
+      Products,
+      Intent,
+      Knowledge,
+      Agents,
+      Process,
+      People,
+    ] {
     assert_eq(item.switch_tabs(), [])
   }
 }
