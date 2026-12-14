@@ -174,10 +174,17 @@ reload the page to pick up changes from another editor.
 
 ## Inspect running processes
 
-Open **Diagnostics** in the status bar and select **Activity**. Servers and
-clients appear on the left and processes on the right. Scroll each list
-independently. In a narrow panel, select **Servers & clients** or **Processes**
-above the list to switch views.
+Open **Diagnostics** in the status bar and select **Activity**. Scroll the
+servers and clients on the left or the processes on the right. The other
+list stays in place.
+
+![Activity shows the current server and two browser clients on the left and a ready analysis worker on the right](/assets/screenshots/diagnostics-activity.png)
+
+In a narrow panel, select **Processes** to check the worker queue. Select
+**Servers & clients** to return to the server list. Both buttons stay above
+the list as you scroll.
+
+![Narrow Activity panel with Processes selected above the queue counts and the worker in slot 0](/assets/screenshots/diagnostics-activity-narrow.png)
 
 Under **Processes on this server**, look at the queue and the analysis
 worker in each slot. A slot can stay in the pool after its child process exits.
