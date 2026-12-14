@@ -241,6 +241,34 @@ new server. `mise run test:browser` builds the native command and runs it, after
 store checks. The tests make no trace and no picture, because these can have a link that
 gives access to a server.
 
+### Choosing browser checks
+
+Run `mise run verify:browser` to check the current diff against `origin/main`.
+For another base, use `mise run verify:browser -- <target-ref>`. The command
+includes staged, unstaged and untracked files and only reports the decision.
+See [Browser checks](../SOFTWARE_FACTORY.md#browser-checks) for the merge rules.
+
+### WebKit cannot load a shared library on Linux
+
+If local WebKit cannot start and CI will run `test-browser`, use
+`mise run test:browser -- --defer-webkit`. This explicitly selects host
+Chromium and Firefox for storage, UI, policy and budget checks, even when
+the Docker image is configured. It uses a debug CLI. Record WebKit and the
+release CLI as pending. This option is unavailable in CI.
+
+For all three engines, use the container option below.
+
+On Arch, Playwright can download an Ubuntu build of WebKit that needs
+`libicudata.so.74`, Flite and `libxml2.so.2`. With a local Docker engine, follow
+[the local mise example](../.config/mise/config.local.toml.example) once per
+checkout. Then run `mise run test:browser` as usual.
+
+All three engines run in the repository's Ubuntu image. Docker mounts the
+current checkout read-only, so the tests include uncommitted edits. Each run
+downloads dependencies and builds in temporary folders. Build output and test
+reports disappear when the container exits. The image already has the system
+libraries, so `--install` installs only the browsers inside the container.
+
 ## Launch laws
 
 `launch-laws/` checks the project list of `mission-control-server/core` on all

@@ -120,6 +120,21 @@ The guide SHALL tell an agent to tick a task in the first push of the integratio
 - **WHEN** the integration branch of a wave passes the `Strict` gate
 - **THEN** the first push of its pull request has the tick of each complete task of the wave
 
+### Requirement: Browser verification in delivery flows
+The factory SHALL tell agents to assess browser dependencies for the combined change, record local engines and identify pending CI coverage before handing off work.
+
+#### Scenario: Independent change
+- **WHEN** all changed paths are known to be independent of the product browser suites
+- **THEN** the agent may omit those suites and keeps other affected checks
+
+#### Scenario: WebKit unavailable on the host
+- **WHEN** the host lacks WebKit libraries and the candidate has a selected `test-browser` job
+- **THEN** the agent may run Chromium and Firefox locally, records WebKit and release CLI coverage as pending and requires the full job before merge
+
+#### Scenario: No CI coverage
+- **WHEN** a browser change has no selected job to supply missing evidence
+- **THEN** the agent runs all three engines on a compatible host or in the Ubuntu image before landing
+
 ### Requirement: Cost of a pull request in CI
 The guide SHALL state the CI runs that each pull request of the campaign flow causes: Linux-only default runs for its pushes and for the push to `main` after its merge, and optional non-Linux slices (`ci:windows`, `ci:macos`, `ci:binaries`, `ci:full`) selected by pull request labels with per-slice cache reuse on re-runs. The guide SHALL state that a requirements pull request that also changes a file that is not a requirement file gets a Linux code run.
 
@@ -145,7 +160,7 @@ The guide SHALL state the CI runs that each pull request of the campaign flow ca
 
 #### Scenario: Later push after main moved
 - **WHEN** the run of an integration pull request passed, other code merged into `main`, and a later push changes only a tick in `tasks.md`
-- **THEN** the guide gives a full Linux run (plus any labeled slices) for that push
+- **THEN** the guide applies Linux coverage to the combined change, including browser selection and any labeled slices
 
 #### Scenario: Pull request from a fork
 - **WHEN** a pull request with code comes from a fork, and a later push changes only a tick in `tasks.md`

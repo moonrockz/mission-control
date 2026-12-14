@@ -35,6 +35,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      browser-required: ${{ steps.scope.outputs.browser-required }}
       site-required: ${{ steps.scope.outputs.site-required }}
       linux-scope: ${{ steps.scope.outputs.linux-scope }}
       windows-scope: ${{ steps.scope.outputs.windows-scope }}
@@ -238,7 +239,7 @@ jobs:
     name: Test browser (chromium, webkit, firefox)
     runs-on: ubuntu-latest
     needs: [lint]
-    if: needs.lint.outputs.linux-scope == 'run'
+    if: needs.lint.outputs.linux-scope == 'run' && needs.lint.outputs.browser-required != 'false'
     # The browser task builds the CLI before the suites and the launch program
     # before the trigger scenarios, in addition to running all three engines.
     timeout-minutes: 45
@@ -347,6 +348,7 @@ jobs:
         id: evaluate
         env:
           NEEDS: ${{ toJSON(needs) }}
+          BROWSER_REQUIRED: ${{ needs.lint.outputs.browser-required }}
           SITE_REQUIRED: ${{ needs.lint.outputs.site-required }}
           LINUX_SCOPE: ${{ needs.lint.outputs.linux-scope }}
           WINDOWS_SCOPE: ${{ needs.lint.outputs.windows-scope }}
@@ -355,6 +357,7 @@ jobs:
         run: |
           set -euo pipefail
           failed="$(jq -r \
+            --arg browser "$BROWSER_REQUIRED" \
             --arg site "$SITE_REQUIRED" \
             --arg linux "$LINUX_SCOPE" \
             --arg windows "$WINDOWS_SCOPE" \
@@ -362,6 +365,7 @@ jobs:
             --arg binaries "$BINARIES_SCOPE" '
             def expected($job):
               if $job == "lint" or ($job == "site" and $site == "true") then "success"
+              elif $job == "test-browser" and $browser == "false" then "skip"
               elif ($job == "smoke-tests-windows") then (if $windows == "run" then "success" else "skip" end)
               elif ($job == "smoke-tests-macos") then (if $macos == "run" then "success" else "skip" end)
               elif ($job == "binaries" or $job == "cross-build") then
@@ -386,6 +390,7 @@ jobs:
             --arg macos "$MACOS_SCOPE" \
             --arg binaries "$BINARIES_SCOPE" '
             def lint_ok: (.lint.result == "success" and ($site != "true" or .site.result == "success"));
+            # Keep test-browser in the complete Linux pass even when it was optional.
             def linux_jobs:
               to_entries
               | map(select(.key != "lint"

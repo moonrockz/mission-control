@@ -124,6 +124,8 @@ Feature: Scope of a CI run
       | smoke-tests-windows |
       | smoke-tests-macos   |
       | ci-ok               |
+      | test-browser        |
+    And the job "test-browser" of "ci.yml" has the condition "needs.lint.outputs.linux-scope == 'run' && needs.lint.outputs.browser-required != 'false'"
     And the job "site" of "ci.yml" has the condition "needs.lint.outputs.linux-scope == 'run' || needs.lint.outputs.site-required == 'true'"
     And the job "binaries" of "ci.yml" has the condition "needs.lint.outputs.binaries-scope == 'run'"
     And the job "cross-build" of "ci.yml" has the condition "needs.lint.outputs.binaries-scope == 'run'"
@@ -149,6 +151,8 @@ Feature: Scope of a CI run
 
   Scenario: Release workflows gate publication through release-ok and release-tools-ok
     Then the job "release-ok" of "release.yml" has the condition "always() && (github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000')"
+    And the job "release-ok" of "release.yml" needs "test-browser"
+    And the job "test-browser" of "release.yml" has the condition "needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'"
     And the job "release-ok" of "release.yml" needs "verify-macos"
     And the job "release-ok" of "release.yml" needs "verify-windows"
     And the job "release-ok" of "release.yml" needs "smoke-darwin-x64"

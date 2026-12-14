@@ -41,7 +41,7 @@ Read on demand before designing or editing UI code:
    - Run `mise exec -- moon check apps/web --deny-warn --target js`.
    - Run `mise exec -- moon test apps/web --target js` and `mise exec -- moon test tests/web-laws --target js`.
    - Regenerate and verify the server bundle with `mise run web:bundle` and `mise run validate:web-bundle`.
-   - Run `mise run test:browser` for interactive changes before opening a pull request.
+   - Follow [Browser checks](../../../SOFTWARE_FACTORY.md#browser-checks) for interactive changes. Report the engines exercised locally and any remaining `test-browser` coverage to the caller. Verify the full result before merge.
    - Review the diff against `.agents/skills/code-review/SKILL.md`.
 6. **Pair documentation and screenshot updates for visible UI changes.**
    - Whenever a change adds or alters visible screens, navigation, labels, controls, dialogs, drawers, keyboard shortcuts, or layout, follow the user-documentation item of section 7 of `.agents/skills/code-review/SKILL.md` and the section **Documentation of a change** of `.agents/skills/user-docs/SKILL.md`: update the affected guides (`docs/guides/web-ui.md`, `docs/guides/desktop.md`, or the project's UI docs), recapture stale screenshots in `site/assets/screenshots/`, and verify with `mise run checks -- draft user-docs-quality` and `mise run build:site -- --main && mise run check:site`.
