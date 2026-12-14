@@ -371,6 +371,13 @@ let embedded_3 : String =
   #|   `.agents/skills/adversarial-review/SKILL.md`, say in the report that it needs
   #|   an adversarial review. That review is a different one, by a different agent.
   #|   Do not do it here.
+  #|6. When the change touches performance-sensitive hot paths, introduces an
+  #|   optimization tradeoff against module design principles (such as local
+  #|   mutability, caching, or target-specific fast paths), or shows an avoidable
+  #|   scaling/I/O trap, note in the report that it needs a
+  #|   [performance-reviewer](../performance-reviewer/SKILL.md) pass (or a
+  #|   [performance-auditor](../performance-auditor/SKILL.md) baseline/tuning pass
+  #|   for deep bottleneck diagnosis). Do not duplicate the performance rubric here.
   #|
   #|Use the compiler and validators for mechanical questions. Check the evidence for `type-check`, affected `unit-tests` and `validate` (including OpenSpec when changed). Reuse only proven passes under the Strict evidence rules. Flag changed dependencies, missing coverage and isolated retries presented as a passing job. Check that remaining work has a selected CI job and that the landing decision uses the fetched target and pushed draft head. Do not run
   #|commands that write to the repository, push, or change the tracker.
@@ -1007,7 +1014,7 @@ let embedded_7 : String =
   #|| `mission-control-tools openspec install --schema <schema>` | Install or update `moonrockz-design` or `html-design` and write its lock. Omit `--schema` to keep the locked schema. |
   #|| `mission-control-tools openspec setup` | Check the OpenSpec snapshot and regenerate the core OpenSpec agent skills. |
   #|| `mission-control-tools factory help` | List the factory bundle, ledger, and check subcommands. |
-  #|| `mission-control-tools factory install --agents <list> --profile <profile>` | Install or update the six factory skills, selected wrappers, skeleton template, and language profile (`moonbit`, `scala3-sbt-kyo`, or `custom`). |
+  #|| `mission-control-tools factory install --agents <list> --profile <profile>` | Install or update the eight factory skills, selected wrappers, skeleton template, and language profile (`moonbit`, `scala3-sbt-kyo`, or `custom`). |
   #|| `mission-control-tools factory check --bundle` | Check the installed factory files and lock against this binary without writing. |
   #|| `mission-control-tools factory converge` | Report Git delivery convergence facts for the current branch (add `--json` for machine output). |
   #|| `mission-control-tools factory open <change-id>` | Open a factory ledger stream for a change. |
@@ -1032,7 +1039,7 @@ let embedded_7 : String =
   #|
   #|`mission-control-tools` manages two sets of files in a consumer repository and records their SHA-256 digests in two lock files:
   #|
-  #|- **Six factory skills:** `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, and `domain-language` under `.agents/skills/<skill>/`, plus wrapper folders for selected agent tools (`.claude/skills/<skill>/`, `.cursor/skills/<skill>/`, `.github/skills/<skill>/`, `.gemini/skills/<skill>/`, `.grok/skills/<skill>/`, `.opencode/skills/<skill>/`), locked in `.config/factory.lock.json`.
+  #|- **Eight factory skills:** `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, and `performance-reviewer` under `.agents/skills/<skill>/`, plus wrapper folders for selected agent tools (`.claude/skills/<skill>/`, `.cursor/skills/<skill>/`, `.github/skills/<skill>/`, `.gemini/skills/<skill>/`, `.grok/skills/<skill>/`, `.opencode/skills/<skill>/`), locked in `.config/factory.lock.json`.
   #|- **Language profile and template:** `.agents/factory/profile.md` (managed for `--profile moonbit` or `--profile scala3-sbt-kyo`; omitted and unlocked for `--profile custom`) and `.agents/factory/SOFTWARE_FACTORY.template.md` (managed skeleton you can copy to your own unlocked `SOFTWARE_FACTORY.md`), locked in `.config/factory.lock.json`.
   #|- **Optional consumer-owned files (unlocked):** `.agents/factory/local.md` (repository-specific test catalogs, extra CI gates, and local overrides) and `SOFTWARE_FACTORY.md` (local factory guide copied or adapted from `.agents/factory/SOFTWARE_FACTORY.template.md`).
   #|- **OpenSpec schema:** `openspec/schemas/<schema>/`, locked in `openspec/extensions.lock.json`.
@@ -1102,7 +1109,7 @@ let embedded_7 : String =
   #|| --- | --- |
   #|| Repository rules, local commands, and overrides | `AGENTS.md`, optional `.agents/factory/local.md`, and local `SOFTWARE_FACTORY.md` |
   #|| Language command roles, targets, suites, and review additions | `.agents/factory/profile.md` |
-  #|| Shared method skills (testing, review, adversarial, delivery, domain terms) | `.agents/skills/<skill>/SKILL.md` |
+  #|| Shared method skills (testing, review, adversarial, performance auditing & review, delivery, domain terms) | `.agents/skills/<skill>/SKILL.md` |
   #|| Installed factory skills, profile, and agent selection | `.config/factory.lock.json` |
   #|| Managed factory skeleton template | `.agents/factory/SOFTWARE_FACTORY.template.md` |
   #|| Installed OpenSpec schema pin and digests | `openspec/extensions.lock.json` |
@@ -1115,6 +1122,543 @@ let embedded_7 : String =
 
 ///|
 let embedded_8 : String =
+  #|---
+  #|name: performance-auditor
+  #|description: Audit, measure, grade, and tune performance bottlenecks, algorithmic traps, allocation churn, I/O amplification, UI/bundle bloat, and concurrency hot spots across products, services, components, libraries, and code. Uses a 0–100 graded rubric (A–F) rather than binary pass/fail verdicts and preserves module design principles while tuning.
+  #|---
+  #|
+  #|# Performance auditor (`performance-auditor`)
+  #|
+  #|Use this skill to find, measure, grade, and eliminate performance bottlenecks, avoidable hot spots, and scaling traps across products, services, components, libraries, and code.
+  #|
+  #|This file is the single source of truth for every agent tool. Per-tool `performance-auditor` agent wrappers and per-tool skill wrappers only point here; change rules only under `.agents/skills/performance-auditor/`.
+  #|
+  #|## Role boundary
+  #|
+  #|- **`performance-auditor` (this skill):** Diagnoses, measures, grades, and tunes bottlenecks and systemic performance health. Supports both **audit-only mode** (read-only measurement, diagnosis, and scorecard) and **audit-and-tune mode** (diagnose, implement principle-preserving optimizations, and verify before/after deltas).
+  #|- **`performance-reviewer` ([../performance-reviewer/SKILL.md](../performance-reviewer/SKILL.md)):** Read-only sibling reviewer that evaluates performance changes and tradeoffs against module, component, and project design principles. Hand off non-trivial design tradeoffs or tuning PRs to `performance-reviewer`.
+  #|- **`code-review` ([../code-review/SKILL.md](../code-review/SKILL.md)):** Enforces coding standards, domain types, purity, and test rules. Do not duplicate the code review checklist here.
+  #|- **`adversarial-review` ([../adversarial-review/SKILL.md](../adversarial-review/SKILL.md)):** Tries to prove a proposal, design, format, or claim wrong with evidence.
+  #|
+  #|## Progressive disclosure map
+  #|
+  #|Keep context focused by reading only the reference files your task needs:
+  #|
+  #|| When your task involves | Read |
+  #|| --- | --- |
+  #|| Identifying performance traps across algorithms, memory/allocations, I/O/boundaries, serialization, UI/bundles, or concurrency, and triaging hot vs. cold paths | [references/bottleneck-taxonomy.md](references/bottleneck-taxonomy.md) |
+  #|| Establishing reproducible baselines, choosing measurement methodology, applying the principle-preserving tuning hierarchy, and verifying before/after gains | [references/profiling-and-tuning.md](references/profiling-and-tuning.md) |
+  #|| Grading performance health on the 0–100 (`A`–`F`) five-dimension rubric, scaling finding deductions by degree, handling incomplete coverage, and formatting the audit report | [references/scoring-rubric.md](references/scoring-rubric.md) |
+  #|| Weighing a tuning change against module/project design principles or requesting an independent read-only review | [../performance-reviewer/SKILL.md](../performance-reviewer/SKILL.md) |
+  #|| Resolving language build/test/law verification command roles and supported runtime targets | `.agents/factory/profile.md` (and `.agents/factory/local.md` when present) |
+  #|| Finding repository-specific benchmark harnesses, target budgets, and known hot paths | `.agents/factory/local.md` (when present) and the repository's build/task config |
+  #|
+  #|## Operating modes
+  #|
+  #|Select the mode that matches the caller's request:
+  #|
+  #|1. **Audit-only mode (read-only):** Measure, inspect code, score all applicable dimensions on the 0–100 rubric, and report prioritized bottlenecks (`P0`–`P3`) with concrete principle-preserving tuning recommendations. Do not edit tracked files.
+  #|2. **Audit-and-tune mode:** Complete the baseline audit first, apply the highest-leverage principle-preserving fixes, verify correctness and cross-target behavior through the standard verification roles in `.agents/factory/profile.md` (`unit-tests`, `property-laws`, `acceptance-tests`, `type-check`, `lint`), re-measure under identical conditions, and report both before and after scores and metrics.
+  #|
+  #|## Audit and tuning workflow
+  #|
+  #|```mermaid
+  #|flowchart LR
+  #|  Scope["1. Scope, workload & budgets"] --> Baseline["2. Measure baseline (or mark coverage gap)"]
+  #|  Baseline --> Hunt["3. Hunt traps & hot spots"]
+  #|  Hunt --> Grade["4. Grade on 0-100 rubric (A-F)"]
+  #|  Grade --> Tune["5. Apply principle-preserving fixes"]
+  #|  Tune --> Verify["6. Re-measure, verify tests & targets"]
+  #|```
+  #|
+  #|1. **Define scope, workload, and budgets.**
+  #|   - Read `AGENTS.md`, `CODING_STANDARDS.md` (when present), `.agents/factory/profile.md`, and `.agents/factory/local.md` (when present) to learn the repository's design principles, required runtime targets, and local benchmark harnesses.
+  #|   - Identify the target product, service, component, library, or code path, its realistic workload sizes (`N`, concurrency, payload size, cold vs. warm state), and whether each path is **Hot**, **Warm**, or **Cold** (see [references/bottleneck-taxonomy.md](references/bottleneck-taxonomy.md)).
+  #|2. **Establish a reproducible baseline before tuning.**
+  #|   - Discover and run existing benchmark or profiling commands from `.agents/factory/local.md` or the repository's build/task configuration (using release/optimized builds, never debug-only timings for production conclusions).
+  #|   - If no harness exists, create a minimal isolated reproduction in `.dev/out/` or a temporary directory outside tracked files (never commit scratch harnesses).
+  #|   - If runtime measurement is impossible in the current environment, proceed with verified static analysis (`path:line` complexity, allocation, and I/O traces), explicitly mark `Coverage: Partial (static-only)`, and record the gap under `evidence-rigor` rather than guessing numbers.
+  #|3. **Hunt bottlenecks systematically.**
+  #|   - Inspect full relevant modules—not isolated snippets—against all six trap categories in [references/bottleneck-taxonomy.md](references/bottleneck-taxonomy.md): algorithmic complexity, memory/allocations, I/O/boundaries, serialization/payloads, UI/rendering/bundles, and concurrency/contention.
+  #|   - Separate **confirmed bottlenecks** (measured or directly verified at `path:line` on a hot/scaling path) from **hypotheses** (unverified suspicions that need measurement).
+  #|4. **Grade performance health by degrees (`0`–`100`, `A`–`F`).**
+  #|   - Score every applicable dimension in [references/scoring-rubric.md](references/scoring-rubric.md) (`algorithmic-scaling`, `memory-resources`, `io-concurrency`, `evidence-rigor`, `design-alignment`), excluding genuinely non-applicable dimensions from the composite mean.
+  #|   - Apply degree-scaled deductions based on hot-path criticality, scale sensitivity, and blast radius—never a blunt binary pass/fail.
+  #|   - Report the composite score, letter grade, lowest-scoring dimension, coverage tier, and graded disposition (keeping any unresolved `P0` blocking disposition distinct from the numeric grade).
+  #|5. **Tune with design discipline (audit-and-tune mode only).**
+  #|   - Follow the principle-preserving tuning hierarchy in [references/profiling-and-tuning.md](references/profiling-and-tuning.md):
+  #|     1. Eliminate unnecessary work (caching by digest/mtime, hoisting invariants, early exit).
+  #|     2. Improve algorithms and data structures (`O(N^2)` to `O(N log N)` or `O(N)`).
+  #|     3. Reduce I/O, serialization, and boundary round-trips.
+  #|     4. Encapsulate local mutability or pre-allocation inside pure implementations while preserving boundary immutability and domain invariants.
+  #|     5. Consider low-level or target-specific fast paths only with strong measured justification and tight isolation.
+  #|   - Never sacrifice domain invariants, boundary purity, or correctness for an unmeasured micro-optimization. When a fix introduces non-trivial architectural tension, flag it explicitly for `performance-reviewer`.
+  #|6. **Re-measure and verify.**
+  #|   - Re-run the exact baseline workload on the tuned code and report exact before/after deltas (`ms`, `%`, `bytes`, allocations, bundle size).
+  #|   - Verify correctness and cross-target health using the standard command roles in `.agents/factory/profile.md` (`format-check`, `type-check`, `unit-tests`, `property-laws`, `acceptance-tests`, `lint`, `validate`) and check secondary runtime targets so a speedup on one target does not regress another.
+  #|   - Emit the structured audit report defined in [references/scoring-rubric.md](references/scoring-rubric.md).
+  #|
+
+///|
+let embedded_9 : String =
+  #|# Performance Bottleneck Taxonomy and Hot-Path Triage
+  #|
+  #|Use this catalog during performance audits and reviews to locate avoidable bottlenecks, scaling traps, and runtime health risks systematically across products, services, components, libraries, and code.
+  #|
+  #|## Hot-path triage matrix
+  #|
+  #|Not every slow line deserves optimization. Always classify the execution path before scoring severity or writing tuning code:
+  #|
+  #|| Path tier | Characteristics | Audit & tuning stance |
+  #|| --- | --- | --- |
+  #|| **Hot path** | Runs per item, per token/line/node, per request, per keystroke/frame, or scales with input size `N` (`N >= 10^3` or user-controlled) | High priority. Asymptotic traps, allocation churn, and I/O amplification here warrant aggressive measurement and tuning. |
+  #|| **Warm path** | Runs per user action, per document/workspace refresh, per startup/navigation, or in interactive CLI/UI loops | Medium priority. Focus on user-perceived latency (startup, p90/p99 response time, incremental invalidation, payload size). |
+  #|| **Cold path** | Runs once per setup, rare admin flow, tiny fixed-size config (`N < 20`), or error reporting | Low priority. Prefer clarity, domain safety, and maintainability; avoid micro-optimizations unless a real startup/memory regression is measured. |
+  #|
+  #|---
+  #|
+  #|## Six bottleneck categories
+  #|
+  #|### 1. Algorithmic and complexity traps (`algorithmic-scaling`)
+  #|
+  #|| Trap | Common symptom | Diagnostic signal | Principle-preserving remedy |
+  #|| --- | --- | --- | --- |
+  #|| **Hidden quadratic/cubic loops (`O(N^2)`, `O(N*M)`)** | Linear scan (`contains`, `find`, `filter`) inside an outer loop over the same or sibling collection | Latency grows 4x+ when input doubles | Pre-index into a `Map`/`Set`, sort-and-merge, or maintain an incremental lookup structure |
+  #|| **Quadratic rebuilds** | Repeated immutable array/list append-copying or string concatenation inside a loop (`acc = acc + item`) | Memory allocations and time grow quadratically with output size | Build with a local builder/buffer inside a pure function and freeze/return an immutable value at the boundary |
+  #|| **Repeated work inside loops** | Re-sorting, re-parsing, recompiling regexes, or recomputing loop-invariant metadata per iteration | Profiler shows parser/sorter/compiler dominating inner loop | Hoist invariants outside the loop; precompile patterns or plans once at construction/boundary |
+  #|| **Full recomputation on small edits** | Re-validating, re-indexing, or re-rendering an entire workspace or tree when one item changes | Single-item edit latency scales with total workspace size `N` | Cache derived views by content digest/version and recompute incrementally for dirty nodes |
+  #|| **Catastrophic backtracking** | Pathological regexes or recursive-descent parsers without memoization/limits on untrusted input | Latency spikes exponentially on adversarial or malformed inputs | Use linear-time regex engines/automata, explicit depth/step budgets, or non-backtracking grammars |
+  #|
+  #|### 2. Memory, allocation, and data-layout traps (`memory-resources`)
+  #|
+  #|| Trap | Common symptom | Diagnostic signal | Principle-preserving remedy |
+  #|| --- | --- | --- | --- |
+  #|| **Hot-loop allocation churn** | Creating transient wrapper objects, intermediate arrays from chained `map`/`filter`/`collect`, or substrings per iteration | High GC pause time, allocator pressure, or Wasm linear-memory growth | Fuse passes into a single traversal, iterate lazily/via views/slices, or use a local scratch buffer inside a pure boundary |
+  #|| **Unnecessary defensive cloning** | Deep-copying immutable or already-owned structures across internal helper calls | Copy functions appear high in CPU/allocation profiles | Copy once at the public boundary (or return read-only views) and share immutable references internally |
+  #|| **Unbounded caches, queues, or retained graphs** | Memo tables, event histories, or listeners that grow without eviction or size bounds | Resident memory climbs monotonically over long sessions | Enforce explicit capacity/TTL bounds, LRU/bounded eviction, and deterministic cleanup on close/unsubscribe |
+  #|| **Poor data locality / excessive indirection** | Deep pointer-chasing trees, boxed primitives in dense numeric arrays, or sparse maps for small dense integer keys | Cache misses dominate compute-bound kernels | Use contiguous/flat arrays or compact structs behind the same clean domain interface |
+  #|| **Oversized payloads and client bundles** | Shipping heavy transitive dependencies, uncompressed assets, or redundant fields over RPC/HTTP/web bundles | Slow page load, large bundle diffs, high JSON parse time | Tree-shake/split optional features, paginate/cap RPC responses, strip redundant derived wire fields |
+  #|
+  #|### 3. I/O, persistence, and boundary traps (`io-concurrency`)
+  #|
+  #|| Trap | Common symptom | Diagnostic signal | Principle-preserving remedy |
+  #|| --- | --- | --- | --- |
+  #|| **N+1 I/O amplification** | Reading one file, database row, or RPC per item in a loop | Syscall/query/RPC count scales linearly with `N` instead of `O(1)` or batched `O(N/B)` | Batch reads/writes at the imperative shell, prefetch metadata in one pass, or push filtering to the store |
+  #|| **Unnecessary full-file reads** | Reading and parsing unchanged files on disk when `stat` (mtime/size) or content digest has not changed | Disk read bytes stay high during warm/no-op refreshes | Stat-walk and compare fingerprints/mtimes before reading and parsing unchanged files |
+  #|| **Unbatched small writes/flushes** | Flushing or rewriting an entire file/journal on every minor event | High disk write latency and lock contention | Buffer/coalesce writes at the boundary with clear durability checkpoints |
+  #|| **Synchronous blocking on interactive paths** | Heavy CPU parsing, subprocess execution, or blocking disk I/O running directly on a UI thread or main event loop | UI jank, dropped frames, or stalled health/ping responses | Offload heavy analysis to worker tasks/executors, stream incremental results, or yield cleanly |
+  #|| **Repeated subprocess spawning** | Forking/spawning external CLI tools per item in a loop | Process startup overhead dominates wall-clock time | Batch inputs into a single invocation, use persistent workers, or replace trivial shell-outs with native library calls |
+  #|
+  #|### 4. Serialization, parsing, and wire-payload traps (`memory-resources` / `io-concurrency`)
+  #|
+  #|| Trap | Common symptom | Diagnostic signal | Principle-preserving remedy |
+  #|| --- | --- | --- | --- |
+  #|| **Redundant parse-serialize round-trips** | Converting domain types to JSON/strings and immediately re-parsing them between in-process layers | Codec time shows up in internal calls | Pass typed domain values across in-process boundaries; serialize only at true I/O or IPC edges |
+  #|| **Repeated boundary validation inside core** | Re-validating strings, paths, or invariants inside inner loops | Guard checks and regexes repeat on already-trusted values | Parse once into domain types at the boundary (Domain Modeling Made Functional) and trust invariants in the core |
+  #|| **Unbounded wire responses** | Returning every record or uncapped error messages in a single RPC/HTTP response | Peak memory and parse time spike on large workspaces | Paginate, cap item/message sizes, and fetch details on demand |
+  #|
+  #|### 5. UI, rendering, and bundle-health traps (`memory-resources` / `algorithmic-scaling`)
+  #|
+  #|| Trap | Common symptom | Diagnostic signal | Principle-preserving remedy |
+  #|| --- | --- | --- | --- |
+  #|| **Redundant view-model derivation** | Re-filtering, re-sorting, or re-scoring full lists on every unrelated state tick or keystroke | Input lag during typing or scrolling | Memoize/derive view projections only when relevant inputs change; debounce high-frequency search |
+  #|| **Unvirtualized massive lists/DOM trees** | Rendering thousands of rows, SVG nodes, or diagnostics eagerly into the DOM | Slow initial mount, sluggish scroll, high layout cost | Paginate, window/virtualize visible rows, or collapse secondary panels lazily |
+  #|| **Layout thrashing** | Interleaving DOM writes and synchronous geometric reads inside a loop | Forced synchronous reflows in browser profiles | Batch reads before writes or rely on CSS layout instead of JS measurement loops |
+  #|| **Cold-start & bundle bloat** | Bundling rarely used parsers, diagrams, or large datasets into the initial entry chunk | High Time-to-Interactive and large initial JS/Wasm payload | Lazy-load heavy views/assets and keep the critical shell bundle lean |
+  #|
+  #|### 6. Concurrency, scheduling, and contention traps (`io-concurrency`)
+  #|
+  #|| Trap | Common symptom | Diagnostic signal | Principle-preserving remedy |
+  #|| --- | --- | --- | --- |
+  #|| **Busy-wait or fixed-interval polling** | Sleeping/polling in a loop waiting for I/O, tests, or worker completion | Wasted CPU, artificial latency floor, flaky timing | Use event-driven wakeups, promises/futures, channels, or awaitable completion signals |
+  #|| **Coarse lock or single-writer contention** | Holding a global lock across disk/network I/O or serializing independent reads | Throughput plateaus or degrades under concurrency | Narrow critical sections to in-memory state swaps; keep I/O outside locks |
+  #|| **Head-of-line blocking** | One large/slow task blocks small interactive pings or quick queries on a shared single queue | High p99/max ping latency during background work | Separate priority lanes or cancel/supersede stale background work when newer input arrives |
+  #|| **Unbounded parallel fan-out** | Launching thousands of concurrent file opens, HTTP requests, or subprocesses simultaneously | File-descriptor exhaustion, memory spikes, or thrashing | Bound concurrency with a worker pool or semaphore sized to the resource |
+  #|| **Cross-target runtime asymmetry** | Code that looks fast on Native/JVM hits severe GC, allocation, startup, or single-threaded bottlenecks on Wasm or JS | Large performance gap across required runtime targets | Measure on every target that runs the hot path (see `.agents/factory/profile.md` and `.agents/factory/local.md`) |
+  #|
+
+///|
+let embedded_10 : String =
+  #|# Measurement-First Profiling and Principle-Preserving Tuning
+  #|
+  #|Performance engineering succeeds when every optimization rests on measured reality and preserves the long-term health of the codebase.
+  #|
+  #|## 1. Measurement-first discipline
+  #|
+  #|Never optimize on intuition alone. Before proposing or implementing a non-trivial performance change, establish what is actually slow and why.
+  #|
+  #|### Evidence tiers
+  #|
+  #|Label every performance claim with its evidence tier:
+  #|
+  #|| Tier | Definition | When it is sufficient |
+  #|| --- | --- | --- |
+  #|| **Measured** | Reproducible runtime benchmark, phase timing, allocation profile, memory snapshot, or bundle-size output with command, workload, target, and build mode recorded | Required before landing non-trivial optimization complexity or claiming a numeric speedup |
+  #|| **Static-Verified** | Direct code inspection (`path:line`) proving an asymptotic bound (e.g., `O(N^2)` nested loop), an N+1 I/O loop, or an unbounded structure without runtime timing | Sufficient to flag an obvious scaling defect or prioritize what to benchmark; marks runtime coverage as `Partial (static-only)` |
+  #|| **Unassessed** | Target, workload, or secondary runtime platform not measured or inspected | Never treat as passing; list explicitly under coverage gaps |
+  #|
+  #|### Reproducible baseline checklist
+  #|
+  #|1. **Discover existing harnesses first:** Check `.agents/factory/local.md` and the repository's build/task config for committed benchmarks or phase-timing harnesses before inventing a new one.
+  #|2. **Use release/optimized builds:** Never draw latency or allocation conclusions from unoptimized debug builds unless specifically auditing debug/dev-loop speed.
+  #|3. **Control warm vs. cold measurements:** State clearly whether numbers represent cold start (first run, empty caches) or warm steady state (after warm-up iterations).
+  #|4. **Use realistic scaling workloads:** Test across at least two input sizes (for example `1x` and `10x`) whenever checking algorithmic scaling—tiny fixtures hide `O(N^2)` traps behind constant factors.
+  #|5. **Report distribution, not a lucky minimum:** Record median (p50) and tail (p90/p99 or max) across multiple runs, alongside exact memory/payload/bundle bytes where relevant.
+  #|6. **Record the environment:** Capture OS, CPU architecture, runtime/target (e.g., Native, Wasm, JS, JVM), build mode, commit SHA, and exact command so anyone can reproduce the baseline.
+  #|7. **Keep scratch experiments out of Git:** Put temporary benchmark drivers or flamegraphs in `.dev/out/` or a system temporary directory outside the repository.
+  #|
+  #|---
+  #|
+  #|## 2. Principle-preserving tuning hierarchy
+  #|
+  #|When fixing a confirmed bottleneck, work from top to bottom. Higher tiers typically improve *both* performance and clarity; lower tiers require progressively stronger measured evidence and tighter encapsulation.
+  #|
+  #|### Tier 1 — Eliminate unnecessary work (highest leverage, lowest design cost)
+  #|
+  #|- Skip unchanged inputs using content digests, mtimes, or structural equality checks.
+  #|- Short-circuit early when a predicate or error condition is already decided.
+  #|- Hoist invariant parsing, sorting, regex compilation, or config lookup out of hot loops.
+  #|- Remove redundant serialization/deserialization across in-process boundaries.
+  #|
+  #|### Tier 2 — Improve algorithms and data structures
+  #|
+  #|- Replace `O(N^2)` linear scans inside loops with `Map`/`Set` indexes, sorted merges, or tries (`O(N log N)` or `O(N)`).
+  #|- Replace full-tree recomputation with incremental invalidation of dirty subtrees.
+  #|- Replace exponential backtracking with linear-time automata or bounded parsing.
+  #|
+  #|### Tier 3 — Reduce I/O, payload, and boundary overhead
+  #|
+  #|- Batch filesystem, database, or RPC operations in the imperative shell while keeping core transforms pure.
+  #|- Stream, slice, or paginate large data instead of materializing entire payloads at once.
+  #|- Trim redundant derived fields from wire payloads and lazy-load heavy optional UI chunks.
+  #|
+  #|### Tier 4 — Encapsulate local mutability and allocation control
+  #|
+  #|- Inside a pure function implementation, use local mutable accumulators, loops, string/byte builders, or pre-sized arrays to eliminate hot-loop allocation churn while keeping:
+  #|  - the function signature pure,
+  #|  - all domain invariants intact,
+  #|  - zero mutable aliases escaping to callers (freeze, return immutable/read-only collections, or copy at the boundary).
+  #|- Prefer zero-copy immutable views/slices over repeated substring or subarray cloning.
+  #|- Note: Local mutability is one valuable, principle-preserving technique—not a universal requirement. Always weigh it against clearer Tier 1–3 fixes first.
+  #|
+  #|### Tier 5 — Isolated low-level or target-specific fast paths (highest evidence bar)
+  #|
+  #|- Specialized memory layouts, target-conditional fast paths, or unsafe/FFI kernels are justified **only** when:
+  #|  1. Tiers 1–4 cannot meet the target budget on a measured hot path,
+  #|  2. the speedup is large and reproducibly measured on realistic workloads,
+  #|  3. the fast path is strictly encapsulated behind a clean, pure interface with documented invariants and safety/removal conditions,
+  #|  4. differential or property-based tests prove behavioral equivalence against the clear reference semantics, and
+  #|  5. `performance-reviewer` evaluates the tradeoff against the module's design principles.
+  #|
+  #|---
+  #|
+  #|## 3. Post-tuning verification protocol
+  #|
+  #|Every tuning change must prove **both** behavioral equivalence and real performance improvement:
+  #|
+  #|1. **Behavioral correctness first:** Run the applicable verification roles from `.agents/factory/profile.md` (`format-check`, `type-check`, `unit-tests`, `property-laws`, `acceptance-tests`, `lint`, `validate`). Never weaken a test, domain invariant, or error check to make code faster.
+  #|2. **Identical before/after comparison:** Run the exact baseline command and workload on both the base commit and the tuned revision. Present a side-by-side table showing `Before`, `After`, `Delta`, and `% Change`.
+  #|3. **Cross-target sanity check:** For multi-target libraries or apps, verify that an optimization tuned for one target (such as Native or JVM) does not materially regress another required target (such as Wasm or JS).
+  #|4. **Guard against regressions:** When a bottleneck came from a subtle algorithmic or caching bug, add a focused deterministic regression test (such as operation-count assertions, bounded-payload checks, or scaling invariant checks) that stays stable across noisy CI hardware.
+  #|5. **Hand off design tradeoffs:** If the optimization touches Tier 4 (non-trivial internal complexity) or Tier 5 (escape hatches, new caches, or cross-module structural changes), request an independent `performance-reviewer` pass before merge.
+  #|
+
+///|
+let embedded_11 : String =
+  #|# Performance Scoring Rubric and Report Formats
+  #|
+  #|This file is the single source of truth for graded performance scoring used by both `performance-auditor` and `performance-reviewer`.
+  #|
+  #|## Why graded scoring (degrees, not binary pass/fail)
+  #|
+  #|Performance engineering and architectural balance exist on a spectrum. A binary `fast/slow` or `pass/fail` verdict hides critical distinctions:
+  #|
+  #|- A minor allocation inefficiency on a warm path (`B`, `84`) is very different from an `O(N^2)` hot-path stall (`F`, `42`).
+  #|- An optimization that yields an `A` speedup (`95`) while degrading module design principles to a `D` (`62`) must be visible as a nuanced tradeoff rather than collapsed into one opaque boolean.
+  #|
+  #|Both `performance-auditor` and `performance-reviewer` therefore score every applicable dimension on a **0–100 scale** with **letter grades (`A`–`F`)**, degree-scaled deductions, explicit coverage reporting, and a separate blocking disposition for unresolved `P0` defects.
+  #|
+  #|---
+  #|
+  #|## Scoring formula and grade bands
+  #|
+  #|The arithmetic follows the canonical scoring model (`100` base, exact half-open grade bands, and half-away-from-zero rounding on means):
+  #|
+  #|- **Dimension score:** `max(0, 100 - sum of finding deductions attributed to that dimension)`
+  #|- **Non-applicable dimensions:** If a dimension genuinely does not apply to the target (for example, `io-concurrency` on a pure math helper with zero I/O or concurrency), mark it `Not applicable (unscored)` and exclude it from the composite mean—never award an unearned `100`.
+  #|- **Zero applicable dimensions:** If `0` dimensions apply, report `Unscored (no applicable dimensions)` with no composite score or grade.
+  #|- **Composite score:** Arithmetic mean of all scored dimensions, rounded half-away-from-zero to two decimal places.
+  #|- **Lowest-dimension callout:** Always report the lowest-scoring dimension alongside the composite score so strong scores in other dimensions cannot mask a weak dimension.
+  #|
+  #|### Exact half-open grade bands
+  #|
+  #|| Grade | Score condition | Meaning |
+  #|| --- | --- | --- |
+  #|| **A** | `score >= 90` | Strong / Healthy — no material bottlenecks or design-principle regressions |
+  #|| **B** | `80 <= score < 90` | Solid — minor inefficiencies, polish items, or small evidence gaps |
+  #|| **C** | `70 <= score < 80` | Mixed / Conditional — noticeable hot-spot risk, weak measurement rigor, or nontrivial design friction |
+  #|| **D** | `60 <= score < 70` | Degraded / At Risk — significant bottleneck, unverified hot-path claims, or material erosion of module principles |
+  #|| **F** | `score < 60` | Critical — severe scaling/resource trap, major unmitigated regression, or severe principle breach |
+  #|
+  #|### Graded dispositions (separate from numeric letter grade)
+  #|
+  #|Keep the numeric composite score and letter grade completely honest even when a single `P0` blocker exists, and report the **Disposition** separately so a high average across other dimensions can never hide a blocker:
+  #|
+  #|| Disposition | Condition | Action guidance |
+  #|| --- | --- | --- |
+  #|| **Strong / Ready** | Composite Grade `A` and zero unresolved `P0` blockers (and lowest dimension `>= 80`) | Ready to ship; record baseline metrics if helpful |
+  #|| **Solid / Ship with optional follow-ups** | Composite Grade `B` (or Grade `A` with lowest dimension `< 80`) and zero unresolved `P0` blockers | Acceptable to ship; track minor polish or follow-up measurements |
+  #|| **Conditional / Targeted follow-up needed** | Composite Grade `C` and zero unresolved `P0` blockers | Address targeted bottlenecks, gather missing measurements, or tighten encapsulation before scaling/landing high-traffic paths |
+  #|| **At Risk / Rework recommended** | Composite Grade `D` and zero unresolved `P0` blockers | Rework bottleneck or principle-eroding optimization before shipping |
+  #|| **Critical / Block until resolved** | Composite Grade `F` **OR** any unresolved `P0` blocker (regardless of numeric composite grade) | Block merge/release until every `P0` closure condition is verified |
+  #|
+  #|---
+  #|
+  #|## Five scored dimensions
+  #|
+  #|| Dimension ID | Dimension | Core question |
+  #|| --- | --- | --- |
+  #|| `algorithmic-scaling` | **Algorithmic & Scaling Health** | Does work scale cleanly with input size `N` on hot and warm paths without hidden quadratic or redundant loops? |
+  #|| `memory-resources` | **Memory, Allocation & Resource Efficiency** | Are allocations, copies, caches, memory bounds, and wire/bundle footprints well controlled? |
+  #|| `io-concurrency` | **I/O, Boundary & Concurrency Efficiency** | Are I/O calls batched, serialization minimal, concurrency non-blocking/bounded, and secondary targets healthy? |
+  #|| `evidence-rigor` | **Measurement & Evidence Rigor** | Are baselines, deltas, and scaling claims backed by reproducible measurements, with unmeasured paths disclosed honestly? |
+  #|| `design-alignment` | **Design Principle Alignment & Proportionality** | Do performance choices preserve module/project design principles, encapsulate low-level tricks cleanly, and justify their complexity? |
+  #|
+  #|---
+  #|
+  #|## Weighted deduction catalog (degree-scaled)
+  #|
+  #|Deductions are **degree-scaled**, not all-or-nothing. Choose a deduction between `1` and `Max Weight` according to degree:
+  #|
+  #|- **Low degree (~25% of max):** Localized warm/cold path, small constant factor, or narrow blast radius.
+  #|- **Moderate degree (~50% of max):** Noticeable warm-path impact, partial evidence gap, or moderate encapsulation leak.
+  #|- **High degree (~75% of max):** Confirmed hot-path bottleneck, scaling sensitivity, or significant principle erosion.
+  #|- **Severe degree (100% of max):** Proven `P0` scaling failure, unbounded resource leak, or severe public-boundary principle breach.
+  #|
+  #|| Rule ID | Dimension | Typical severity | Max weight | Trigger condition |
+  #|| --- | --- | --- | --- | --- |
+  #|| `perf-asymptotic-hotspot` | `algorithmic-scaling` | `P0`–`P1` | `30` | Superlinear (`O(N^2)`, `O(N*M)`, exponential) or unbounded repeated work on a hot or scaling path |
+  #|| `perf-redundant-computation` | `algorithmic-scaling` | `P1`–`P2` | `15` | Repeated parsing, sorting, pattern compilation, or full derived-state recomputation that can be hoisted, memoized, or made incremental |
+  #|| `perf-allocation-churn` | `memory-resources` | `P1`–`P2` | `20` | Heavy per-iteration allocations, unnecessary cloning, or quadratic string/buffer copies on a hot path |
+  #|| `perf-unbounded-resource` | `memory-resources` | `P0`–`P1` | `25` | Unbounded cache, queue, listener, or memory growth, or missing depth/size/count limits |
+  #|| `perf-bundle-payload-bloat` | `memory-resources` | `P1`–`P3` | `15` | Avoidable wire-payload, serialization, or client bundle bloat hurting startup, memory, or transfer |
+  #|| `perf-io-amplification` | `io-concurrency` | `P0`–`P1` | `25` | N+1 filesystem/DB/RPC/process calls, unbatched small writes, redundant full-file reads, or blocking I/O on an interactive path |
+  #|| `perf-contention-or-polling` | `io-concurrency` | `P0`–`P2` | `20` | Busy-wait polling, coarse lock contention across I/O, head-of-line blocking, or unbounded parallel fan-out |
+  #|| `perf-cross-target-regression` | `io-concurrency` | `P1`–`P2` | `15` | Pattern or optimization that materially degrades a required secondary runtime target |
+  #|| `perf-unmeasured-optimization` | `evidence-rigor` | `P1`–`P2` | `20` | Performance-motivated complexity introduced without reproducible before/after measurements or concrete hot-path complexity proof |
+  #|| `perf-incomplete-measurement` | `evidence-rigor` | `P2`–`P3` | `12` | Debug-only timings, unrealistic tiny inputs, missing tail latency/memory view, or static-only coverage on a runtime-sensitive hot path |
+  #|| `perf-principle-violation` | `design-alignment` | `P0`–`P1` | `30` | Optimization breaks core module/project design principles unnecessarily (e.g., leaking mutable aliases across immutable boundaries, bypassing domain invariants, pushing I/O into a pure core) when a principle-preserving alternative exists |
+  #|| `perf-disproportionate-complexity` | `design-alignment` | `P1`–`P3` | `18` | Complexity, coupling, or maintenance cost far outweighs the measured or realistic gain (including premature cold-path micro-optimization) |
+  #|| `perf-poor-encapsulation` | `design-alignment` | `P2`–`P3` | `12` | Justified low-level optimization (such as local mutability, caching, or a target-specific fast path) leaks across public APIs or callers instead of staying isolated behind a clean boundary |
+  #|
+  #|---
+  #|
+  #|## Incomplete coverage rule
+  #|
+  #|Never award unearned confidence when runtime measurements are missing:
+  #|
+  #|- Mark every dimension with its **Coverage tier**: `Measured`, `Static-Verified`, or `Unassessed`.
+  #|- Report overall **Coverage**: `Complete (measured)`, `Partial (static-only)`, or `Partial (missing targets/workloads — name gaps)`.
+  #|- When a runtime-sensitive hot path is evaluated without runtime benchmark or profile data, mark `Coverage: Partial (static-only)` and apply a proportionate `perf-incomplete-measurement` deduction (typically `6`–`12` points depending on hot-path criticality) rather than leaving `evidence-rigor` at `100`.
+  #|
+  #|---
+  #|
+  #|## Report formats
+  #|
+  #|### A. Performance audit report (`performance-auditor`)
+  #|
+  #|Use this concise structure for both audit-only and audit-and-tune runs:
+  #|
+  #|1. **Scope & Workload:** Target product/service/component/library, mode (`Audit-only` or `Audit-and-tune`), revision/branch, runtime targets checked, and workload description.
+  #|2. **Scorecard Summary:**
+  #|   - Markdown table with columns `Dimension`, `Score`, `Grade`, `Coverage`, `Key Deductions` for all five dimensions (or `Not applicable (unscored)` where excluded).
+  #|   - Summary line: `Composite: <score> (<grade>) | Lowest: <dimension> (<score>, <grade>) | Unresolved P0s: <n> | Coverage: <status> | Disposition: <disposition>`.
+  #|3. **Measurements (Baseline / Before vs. After):** Exact command(s), environment/target/build mode, and numeric table (`Metric`, `Baseline`, `After` if tuned, `Delta`). If static-only, state why runtime measurement did not run.
+  #|4. **Prioritized Bottlenecks (`P0` / `P1` / `P2` / `P3`):** Ordered by severity. For each finding give:
+  #|   - `path:line`
+  #|   - Rule ID, dimension, and degree-scaled point deduction (`-X` of `max`)
+  #|   - Status (`confirmed-measured`, `confirmed-static`, or `hypothesis`)
+  #|   - Problem and scaling/hot-path impact in 1–2 sentences
+  #|   - Concrete principle-preserving fix and expected (or measured) gain
+  #|   - Closure condition and verification check
+  #|   *(If no bottlenecks are found, state `No performance bottlenecks found.` in one line.)*
+  #|5. **Tuning & Verification Summary (audit-and-tune mode only):** Changes applied, tests/laws/target checks passed (using `.agents/factory/profile.md` roles), and any non-trivial tradeoffs referred to `performance-reviewer`.
+  #|
+  #|### B. Performance review report (`performance-reviewer`)
+  #|
+  #|Use this concise, read-only structure for diff, branch, PR, or design reviews:
+  #|
+  #|1. **Scope & Performance Context:** Target diff/PR/proposal, authoritative design principles consulted, hot/warm/cold path classification, and whether the change is a feature/refactor or an explicit performance optimization.
+  #|2. **Performance-vs-Design Scorecard:**
+  #|   - Five-dimension table (`Dimension`, `Score`, `Grade`, `Coverage`, `Key Deductions`) plus explicit **Performance Health** (mean of applicable performance/evidence dimensions) vs. **Design Alignment** (`design-alignment` score and grade) balance callout (see [../../performance-reviewer/references/tradeoff-evaluation.md](../../performance-reviewer/references/tradeoff-evaluation.md)).
+  #|   - Summary line: `Composite: <score> (<grade>) | Lowest: <dimension> (<score>, <grade>) | Unresolved P0s: <n> | Coverage: <status> | Disposition: <disposition>`.
+  #|3. **Evidence & Coverage Assessment:** What measurements were provided or replayed, what remains static-only or unassessed (including secondary runtime targets), and whether evidence matches the complexity introduced.
+  #|4. **Findings (`P0` / `P1` / `P2` / `P3`):** Ordered by severity. For each finding give:
+  #|   - `path:line`
+  #|   - Rule ID, dimension, and degree-scaled point deduction (`-X` of `max`)
+  #|   - Tag: **confirmed** (inspected code or ran read-only measurement) or **question** (needs author intent or missing measurement)
+  #|   - Problem and tradeoff analysis (performance need vs. design principle impact)
+  #|   - Concrete principle-preserving alternative (or explicit justification criteria if an escape hatch is warranted)
+  #|   - Closure condition and lowest-cost verification check
+  #|   *(If no findings exist, state `No performance or tradeoff findings.` in one line.)*
+  #|5. **Verdict & Graded Disposition:** State the graded disposition (`Strong / Ready`, `Solid / Ship with optional follow-ups`, `Conditional / Targeted follow-up needed`, `At Risk / Rework recommended`, `Critical / Block until resolved`, or `Unscored (no applicable dimensions)`), list any blocking closure conditions, and note whether a `performance-auditor` deep dive or `code-review` pass is recommended.
+  #|
+
+///|
+let embedded_12 : String =
+  #|---
+  #|name: performance-reviewer
+  #|description: Perform independent, read-only performance reviews of diffs, branches, pull requests, and optimization proposals. Weighs real performance needs and measured evidence against module, component, and project design principles using a shared 0–100 graded rubric (A–F) so tradeoffs are understood by degrees rather than binary yes/no verdicts. Does not edit files.
+  #|---
+  #|
+  #|# Performance reviewer (`performance-reviewer`)
+  #|
+  #|Use this skill to perform an independent, read-only performance review of a diff, branch, pull request, optimization proposal, or design change. The reviewer evaluates **both** performance health and design-principle preservation—grading degrees on a `0`–`100` (`A`–`F`) rubric rather than issuing blunt binary pass/fail verdicts.
+  #|
+  #|This file is the single source of truth for every agent tool. Per-tool `performance-reviewer` agent wrappers and per-tool skill wrappers only point here; change rules only under `.agents/skills/performance-reviewer/`.
+  #|
+  #|**Read-only guarantee:** Do not edit repository files, push, or mutate issue trackers. You may run read-only inspection or benchmark replay commands to verify evidence.
+  #|
+  #|## Role boundary
+  #|
+  #|- **`performance-reviewer` (this skill):** Independent, read-only review weighing performance impact, scaling risks, and measurement rigor against the design principles of the modules, components, and projects involved.
+  #|- **`performance-auditor` ([../performance-auditor/SKILL.md](../performance-auditor/SKILL.md)):** Sibling role that actively profiles, diagnoses, grades, and tunes bottlenecks across products, services, components, and libraries. Refer deep bottleneck hunting or tuning implementation back to `performance-auditor`.
+  #|- **`code-review` ([../code-review/SKILL.md](../code-review/SKILL.md)):** Enforces general coding standards, domain types, and test rules. When you notice a non-performance coding-standards defect, give it one line and refer it to `code-review`.
+  #|- **`adversarial-review` ([../adversarial-review/SKILL.md](../adversarial-review/SKILL.md)):** Tries to prove proposals, formats, security boundaries, or tool claims wrong.
+  #|
+  #|## Progressive disclosure map
+  #|
+  #|Keep context focused by reading only the reference files your review needs:
+  #|
+  #|| When your review involves | Read |
+  #|| --- | --- |
+  #|| Weighing performance gains against module/project design principles, proportionality, reversibility, illustrative principle-preserving patterns, and the Performance-vs-Design Balance Matrix | [references/tradeoff-evaluation.md](references/tradeoff-evaluation.md) |
+  #|| Grading all five dimensions on the 0–100 (`A`–`F`) rubric, scaling deductions by degree, applying the incomplete-coverage rule, and formatting the review report | [../performance-auditor/references/scoring-rubric.md](../performance-auditor/references/scoring-rubric.md) |
+  #|| Recognizing algorithmic, memory/allocation, I/O, serialization, UI/bundle, and concurrency traps in a diff, and classifying hot vs. warm vs. cold paths | [../performance-auditor/references/bottleneck-taxonomy.md](../performance-auditor/references/bottleneck-taxonomy.md) |
+  #|| Repository design principles, language targets, verification roles, and local benchmark harnesses | `CODING_STANDARDS.md`, `AGENTS.md`, `.agents/factory/profile.md`, and `.agents/factory/local.md` (when present) |
+  #|
+  #|## Review workflow
+  #|
+  #|```mermaid
+  #|flowchart LR
+  #|  Context["1. Read design principles & diff"] --> Classify["2. Classify path tier & intent"]
+  #|  Classify --> Weigh["3. Weigh performance vs. design"]
+  #|  Weigh --> Verify["4. Inspect or replay evidence"]
+  #|  Verify --> Score["5. Grade 5 dimensions (0-100, A-F)"]
+  #|  Score --> Report["6. Emit graded review report"]
+  #|```
+  #|
+  #|1. **Read authoritative design principles and full context first.**
+  #|   - Read `CODING_STANDARDS.md` (when present), `AGENTS.md`, `.agents/factory/profile.md`, `.agents/factory/local.md` (when present), and any local module `AGENTS.md` or OpenSpec `proposal.md`/`design.md` for the touched components.
+  #|   - When this skill and a repository's documented design standards disagree, the repository's documented standards win. Never impose external architectural dogma over the module's own principles.
+  #|   - Read the full changed files—not only diff hunks—before reporting a finding. If no explicit target is given, review `git diff origin/main...HEAD` and uncommitted changes.
+  #|2. **Classify performance context and intent.**
+  #|   - Determine whether touched paths are **Hot**, **Warm**, or **Cold** (see [../performance-auditor/references/bottleneck-taxonomy.md](../performance-auditor/references/bottleneck-taxonomy.md)).
+  #|   - Distinguish between:
+  #|     - a **functional/feature change** that may unintentionally introduce a bottleneck or scaling trap, and
+  #|     - an **explicit performance optimization** whose complexity and design impact must be weighed against measured benefit.
+  #|3. **Weigh performance needs against design principles.**
+  #|   - Apply [references/tradeoff-evaluation.md](references/tradeoff-evaluation.md) across four axes: hot-path criticality & measured magnitude, blast radius on design principles, availability of principle-preserving alternatives, and reversibility/verification.
+  #|   - Understand how performance and strong design principles can coexist—for example, how encapsulated local mutability inside a pure function can eliminate hot-loop allocation churn while preserving external immutability and domain invariants, or how an algorithmic index can improve both speed and clarity. Treat concrete patterns as illustrative tools, never untouchable touchstones; judge each case on its actual context and evidence.
+  #|   - Flag premature micro-optimizations on cold paths that hurt clarity without measured need, **and** flag "pure-looking" changes that silently introduce `O(N^2)` hot loops, N+1 I/O, or unbounded resource growth.
+  #|4. **Verify measurement rigor and coverage.**
+  #|   - Check whether performance claims are **Measured** (reproducible command, realistic input scale, release/optimized build, before/after delta), **Static-Verified** (`path:line` complexity/I/O trace), or **Unassessed** (speculative or missing secondary runtime targets).
+  #|   - Where cheap and read-only, replay the author's benchmark or inspect generated outputs/bundle sizes rather than trusting prose claims. Never edit repository files to run a check.
+  #|5. **Score by degrees (`0`–`100`, `A`–`F`), not binary yes/no.**
+  #|   - Score all applicable dimensions using the shared rubric in [../performance-auditor/references/scoring-rubric.md](../performance-auditor/references/scoring-rubric.md): `algorithmic-scaling`, `memory-resources`, `io-concurrency`, `evidence-rigor`, and `design-alignment`.
+  #|   - Exclude genuinely non-applicable dimensions from the composite mean (and report `Unscored` if zero dimensions apply).
+  #|   - Pair the **Performance Health** sub-summary against **Design Alignment** using the Performance-vs-Design Balance Matrix in [references/tradeoff-evaluation.md](references/tradeoff-evaluation.md), report the lowest dimension alongside the composite score, and keep any unresolved `P0` blocking disposition distinct from the numeric letter grade.
+  #|6. **Report with disciplined review boundaries.**
+  #|   - Follow [Number of reviews](../adversarial-review/SKILL.md#number-of-reviews) and [Finding closure](../adversarial-review/SKILL.md#finding-closure): run one performance review of the recorded scope (re-verify corrections against closure conditions rather than repeating full review rounds unless the owner asks).
+  #|   - Emit the structured Performance Review Report defined in [../performance-auditor/references/scoring-rubric.md](../performance-auditor/references/scoring-rubric.md). Mark every finding as **confirmed** or **question**, give concrete principle-preserving alternatives, and do not praise or repeat mechanical linter checks.
+  #|
+
+///|
+let embedded_13 : String =
+  #|# Performance-vs-Design Tradeoff Evaluation
+  #|
+  #|A great performance reviewer understands **both** real runtime constraints and the design principles that keep a module, component, or project maintainable, safe, and coherent over time.
+  #|
+  #|## Core philosophy: principled pragmatism
+  #|
+  #|Performance and clean design are usually allies: parsing once at the boundary into domain types removes repeated runtime checks in the core, indexing eliminates `O(N^2)` scans while clarifying intent, and avoiding redundant conversions simplifies data flow.
+  #|
+  #|When performance pressure and design principles *do* pull in opposite directions, avoid both extremes:
+  #|
+  #|- **Avoid blind optimization:** Never sacrifice invariants, boundary immutability, purity, or readability for unmeasured or cold-path micro-gains.
+  #|- **Avoid dogmatic purity:** Never reject a well-encapsulated, measured optimization simply because its internal implementation uses a lower-level technique, nor accept a clean-looking `O(N^2)` hot loop or N+1 I/O trap that degrades product health.
+  #|
+  #|Instead, evaluate tradeoffs **by degrees** across four axes.
+  #|
+  #|---
+  #|
+  #|## Four tradeoff evaluation axes
+  #|
+  #|| Axis | Questions to evaluate | Higher design-alignment score (`A`–`B`) | Lower design-alignment score (`D`–`F`) |
+  #|| --- | --- | --- | --- |
+  #|| **1. Hot-path criticality & measured magnitude** | Is the path Hot, Warm, or Cold? Is the gain measured on realistic workloads or speculative? | Proven hot/scaling path with clear measured speedup or prevented regression | Cold path micro-tweak or complex code justified only by intuition |
+  #|| **2. Blast radius on design principles** | Does the technique stay inside a private function or module boundary, or leak into public APIs and callers? | Strictly internal; public signatures, domain types, purity, and invariants remain unchanged | Leaks mutable collections, bypasses smart constructors, injects I/O/globals into pure cores, or forces callers to manage cache/lifecycle invariants |
+  #|| **3. Principle-preserving alternatives** | Could a cleaner algorithm, data structure, batching boundary, or encapsulated pattern achieve comparable results with lower cost? | Author chose the simplest tier that meets the budget (or documented why simpler tiers fell short) | Reaches straight for invasive hacks when a clean index, single-pass fold, or boundary batch would solve the problem |
+  #|| **4. Reversibility & verification** | Are invariants still enforced by types, unit tests, or property-based laws? Can the optimization be swapped out cleanly? | Isolated behind a small boundary with equivalence/law tests and a brief comment explaining the invariant | Entangled across modules with undocumented assumptions and no behavioral equivalence tests |
+  #|
+  #|---
+  #|
+  #|## Illustrative principle-preserving patterns (examples, not dogma)
+  #|
+  #|The patterns below illustrate how real performance needs can be met while honoring module design principles. Treat them as concrete **examples to reason from—never as untouchable touchstones**. Always weigh every choice against the specific module's documented principles (`CODING_STANDARDS.md`, local `AGENTS.md`, `design.md`) and measured evidence.
+  #|
+  #|1. **Encapsulated local mutability preserving external immutability:**
+  #|   - *When it shines:* Eliminating quadratic array/string rebuilds or hot-loop allocation churn inside a pure function (for example, using a local mutable builder, loop index, or pre-sized buffer inside the function body, then returning an immutable or read-only value with zero escaping mutable aliases).
+  #|   - *Degree check:* Earns high `design-alignment` (`A`) when the signature stays pure, invariants hold, and callers cannot observe or mutate internal state; drops sharply (`D`–`F`) if mutable containers or public mutable fields leak across module boundaries.
+  #|2. **Algorithmic and structural uplift first:**
+  #|   - *When it shines:* Replacing nested linear scans (`O(N^2)`) with a hash index, set lookup, or sorted merge (`O(N)` / `O(N log N)`), or replacing full-workspace recomputation with digest-keyed incremental updates.
+  #|   - *Degree check:* Usually lifts *both* `algorithmic-scaling` and `design-alignment` simultaneously.
+  #|3. **Parse once at the boundary, trust types in the core:**
+  #|   - *When it shines:* Eliminating repeated string validation, trimming, path parsing, or defensive regex checks inside hot loops by parsing once into validated domain types at the entry boundary.
+  #|   - *Degree check:* Directly unites Domain Modeling Made Functional with lower hot-path overhead.
+  #|4. **Boundary batching and streaming in the imperative shell:**
+  #|   - *When it shines:* Coalescing file reads, database queries, or RPCs at the shell boundary, stat-checking before reading unchanged files, or streaming large inputs while keeping core transforms pure and easily testable.
+  #|   - *Degree check:* Preserves Functional Core / Imperative Shell while eliminating N+1 I/O amplification.
+  #|5. **Zero-copy immutable views and explicit bounded caches:**
+  #|   - *When it shines:* Passing read-only slices/views instead of repeatedly copying subarrays or substrings, or passing an explicit bounded cache value with deterministic invalidation rather than hidden global mutable state.
+  #|   - *Degree check:* Earns `A`–`B` when bounds and invalidation rules are explicit; drops to `C`–`F` if hidden global singletons or unbounded maps introduce memory leaks or nondeterminism.
+  #|6. **Tightly isolated escape hatches (rare, high-evidence):**
+  #|   - *When it shines:* Low-level data layouts, unsafe operations, or target-specific fast paths when higher tiers genuinely cannot meet a critical latency, memory, or throughput budget.
+  #|   - *Degree check:* Can still earn `B` (or `A` in compute kernels) **only** when backed by strong reproducible measurements, isolated behind a clean pure boundary, paired with property/differential tests proving equivalence to the reference behavior, and documented with why simpler approaches were insufficient.
+  #|
+  #|---
+  #|
+  #|## Performance-vs-Design Balance Matrix
+  #|
+  #|In every performance review report, summarize **Performance Health** (mean of applicable dimensions among `algorithmic-scaling`, `memory-resources`, `io-concurrency`, and `evidence-rigor`) alongside **Design Alignment** (`design-alignment` score and grade), using the shared rubric in [../../performance-auditor/references/scoring-rubric.md](../../performance-auditor/references/scoring-rubric.md):
+  #|
+  #|| Performance Health | Design Alignment | Graded interpretation | Recommended action |
+  #|| --- | --- | --- | --- |
+  #|| **A–B** (`>= 80`) | **A–B** (`>= 80`) | **Balanced & strong** | Ready to ship (or ship with optional minor polish). |
+  #|| **A–B** (`>= 80`) | **C** (`[70, 80)`) | **Fast, design friction** | Tighten encapsulation, document invariants, or add equivalence/law tests before scaling the pattern. |
+  #|| **A–B** (`>= 80`) | **D–F** (`< 70`) | **Principle regression** | Do not trade core module integrity lightly; refactor to a principle-preserving pattern unless an isolated, explicitly justified exception is approved. |
+  #|| **C** (`[70, 80)`) | **A–B** (`>= 80`) | **Clean, moderate perf/evidence gap** | Gather missing measurements or apply a low-cost Tier 1–2 improvement before merging hot-path work. |
+  #|| **C** (`[70, 80)`) | **C** (`[70, 80)`) | **Mixed on both axes** | Clarify workload evidence and simplify the implementation before landing. |
+  #|| **C** (`[70, 80)`) | **D–F** (`< 70`) | **Moderate perf, principle regression** | Refactor to preserve module principles and close the remaining measurement or tuning gaps before shipping. |
+  #|| **D–F** (`< 70`) | **A–B** (`>= 80`) | **Clean design, serious bottleneck** | Keep the clean boundary and hand off to `performance-auditor` for measured tuning (Tier 1–4). |
+  #|| **D–F** (`< 70`) | **C** (`[70, 80)`) | **Serious bottleneck, design friction** | Hand off to `performance-auditor` to fix the bottleneck while tightening encapsulation and boundaries. |
+  #|| **D–F** (`< 70`) | **D–F** (`< 70`) | **Critical mismatch** | Block and redesign: neither performance nor architectural health is served. |
+  #|
+  #|---
+  #|
+  #|## Reviewer anti-dogma checklist
+  #|
+  #|Before finalizing grades and findings, verify each question:
+  #|
+  #|1. Did I check the module's **actual** documented design principles and runtime targets rather than applying generic rules?
+  #|2. Is the flagged code actually on a hot or scaling path, or am I nitpicking a cold path where clarity should win?
+  #|3. If an optimization uses an imperative or low-level technique internally, does it preserve external purity, immutability, and domain invariants—or does it leak?
+  #|4. Are performance claims backed by reproducible measurements on realistic workloads, or am I grading unverified assumptions honestly under `evidence-rigor`?
+  #|5. For every finding, did I propose the **smallest principle-preserving alternative** (and a clear closure condition), rather than merely rejecting the author's change?
+  #|
+
+///|
+let embedded_14 : String =
   #|---
   #|name: test-director
   #|description: Directs testing strategy, verification mode selection, and test execution discipline. Enforces Strict mode by default, permits opt-in Focused (selected capability set) or Rapid Prototyping (fast inner loop) modes only on explicit user signal, and routes invariants, mode playbooks, and contract/proof guidance to on-demand reference files alongside `.agents/factory/profile.md` and optional `.agents/factory/local.md`.
@@ -1172,7 +1716,7 @@ let embedded_8 : String =
   #|
 
 ///|
-let embedded_9 : String =
+let embedded_15 : String =
   #|# Compiler contracts and formal proofs
   #|
   #|Use this reference for the assessment required by `CODING_STANDARDS.md` (when present) and `.agents/factory/profile.md`, or when a change touches declared interface contracts, proof obligations, or their dependencies. Record the property, the chosen check, and why it adds value. A sentence is enough. Do not add declarations or proofs that only repeat an existing check.
@@ -1208,7 +1752,7 @@ let embedded_9 : String =
   #|
 
 ///|
-let embedded_10 : String =
+let embedded_16 : String =
   #|# Focused Mode (Opt-In Selected Capability Set)
   #|
   #|`Focused` mode is the intermediate verification mode between `Rapid Prototyping` and `Strict`. Use it when you are implementing, refactoring, or hardening a **selected capability set** and want full unit, boundary, law, and in-process acceptance rigor for that capability set **without** running full cross-system integration or end-to-end (E2E) test suites.
@@ -1282,7 +1826,7 @@ let embedded_10 : String =
   #|
 
 ///|
-let embedded_11 : String =
+let embedded_17 : String =
   #|# Non-Negotiable Testing Invariants
   #|
   #|These rules apply in **every** verification mode (`Strict`, `Focused`, `Rapid Prototyping`, and any future mode). Never relax them for speed or convenience. Resolve concrete commands through `.agents/factory/profile.md` and optional `.agents/factory/local.md`.
@@ -1369,7 +1913,7 @@ let embedded_11 : String =
   #|
 
 ///|
-let embedded_12 : String =
+let embedded_18 : String =
   #|# Rapid Prototyping Mode (Opt-In Fast Inner Loop)
   #|
   #|`Rapid Prototyping` mode minimizes feedback time while you explore an idea, validate a design hypothesis, or iterate on one vertical slice.
@@ -1437,7 +1981,7 @@ let embedded_12 : String =
   #|
 
 ///|
-let embedded_13 : String =
+let embedded_19 : String =
   #|# Strict Mode (Default)
   #|
   #|`Strict` mode is the default verification standard. Use it for all production changes, pre-push verification, pull requests, CI parity, and releases.
@@ -1499,7 +2043,7 @@ let embedded_13 : String =
   #|
 
 ///|
-let embedded_14 : String =
+let embedded_20 : String =
   #|# Software factory
   #|
   #|This repository adopts the Mission Control software factory. Copy this template to `SOFTWARE_FACTORY.md` at the repository root and customize it for your project; `mission-control-tools factory install` manages `.agents/factory/SOFTWARE_FACTORY.template.md` and leaves your `SOFTWARE_FACTORY.md` unlocked.
@@ -1525,8 +2069,8 @@ let embedded_14 : String =
   #|| Explore the problem | `openspec-explore` |
   #|| Write the proposal, design, specs, and tasks | `openspec-propose` |
   #|| Try to prove the proposal wrong | `adversarial-review` |
-  #|| Build and test | `openspec-apply-change`, `test-director` |
-  #|| Compare the diff with the standards | `code-review` |
+  #|| Build, tune, and test | `openspec-apply-change`, `test-director`, `performance-auditor` |
+  #|| Compare the diff with the standards and review performance tradeoffs | `code-review`, `performance-reviewer` |
   #|| Land the change on the target branch | Pull request and CI gate |
   #|| Move requirements into main specs | `openspec-archive-change` |
   #|| Keep work converging on delivery | `delivery-manager` |
@@ -1612,12 +2156,22 @@ pub fn embedded_files() -> Array[(String, String)] {
     ("skills/delivery-manager/references/signals.md", embedded_5),
     ("skills/domain-language/SKILL.md", embedded_6),
     ("skills/mission-control/SKILL.md", embedded_7),
-    ("skills/test-director/SKILL.md", embedded_8),
-    ("skills/test-director/references/contracts-and-proofs.md", embedded_9),
-    ("skills/test-director/references/focused-mode.md", embedded_10),
-    ("skills/test-director/references/non-negotiables.md", embedded_11),
-    ("skills/test-director/references/rapid-prototyping-mode.md", embedded_12),
-    ("skills/test-director/references/strict-mode.md", embedded_13),
-    ("templates/SOFTWARE_FACTORY.template.md", embedded_14),
+    ("skills/performance-auditor/SKILL.md", embedded_8),
+    ("skills/performance-auditor/references/bottleneck-taxonomy.md", embedded_9),
+    (
+      "skills/performance-auditor/references/profiling-and-tuning.md", embedded_10,
+    ),
+    ("skills/performance-auditor/references/scoring-rubric.md", embedded_11),
+    ("skills/performance-reviewer/SKILL.md", embedded_12),
+    (
+      "skills/performance-reviewer/references/tradeoff-evaluation.md", embedded_13,
+    ),
+    ("skills/test-director/SKILL.md", embedded_14),
+    ("skills/test-director/references/contracts-and-proofs.md", embedded_15),
+    ("skills/test-director/references/focused-mode.md", embedded_16),
+    ("skills/test-director/references/non-negotiables.md", embedded_17),
+    ("skills/test-director/references/rapid-prototyping-mode.md", embedded_18),
+    ("skills/test-director/references/strict-mode.md", embedded_19),
+    ("templates/SOFTWARE_FACTORY.template.md", embedded_20),
   ]
 }

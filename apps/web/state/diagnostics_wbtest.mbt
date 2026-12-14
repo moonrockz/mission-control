@@ -523,7 +523,8 @@ test "Diagnostics Activity Monitor tab fetches running instances and supports st
   view.send(DiagnosticsTabChosen(ActivityMonitor))
   assert_eq(view.model.diagnostics.tab, ActivityMonitor)
   assert_true(view.model.diagnostics.activity_loading)
-  assert_eq(view.waiting(), ["app:list_activity"])
+  assert_eq(view.waiting(), ["app:list_activity", "app:list_process_activity"])
+  ignore(view.take("list_process_activity"))
 
   let cur = @app.InstanceName("default") catch { _ => abort("bad inst") }
   let peer = @app.InstanceName("preview-old") catch { _ => abort("bad inst") }

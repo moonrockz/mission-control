@@ -37,8 +37,7 @@ priv struct ServerRuntime {
   worker_starter : Starter?
   /// Optional starter for the native `mission-control mcp` child adapter (CFG-1).
   mcp_starter : Starter?
-  /// Number of worker slots when `worker_starter` is provided.
-  worker_pool_size : @core.PoolSize
+  worker_policy : @core.AnalysisPoolPolicy
   now : () -> @app.UnixMillis
   /// Writes a line of the log.
   log : async (String) -> Unit noraise
@@ -101,6 +100,9 @@ let reply_limit : Duration = Duration(100)
 /// `extensions` has the permit `extensions.project` and the extension host of the program
 /// that starts the server. The options are a value, and a host is not, so it is not in
 /// them. Without it, the server has the permit `deny` and no host.
+///
+/// Supply `worker_pool_size` for fixed modulo routing. Otherwise the server
+/// uses `worker_policy`. Without a starter, analysis remains in-process.
 pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
@@ -111,7 +113,8 @@ pub async fn[X] serve(
   extensions~ : ServerExtensions = ServerExtensions(),
   worker_starter? : Starter,
   mcp_starter? : Starter,
-  worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
+  worker_pool_size? : @core.PoolSize,
+  worker_policy~ : @core.AnalysisPoolPolicy = @core.AnalysisPoolPolicy::default(),
 ) -> Unit raise ServeError {
   if @env.get_env_var("MISSION_CONTROL_BACKGROUND") == Some("1") {
     @signal.set_global_cancellation_signals([SIGTERM])
@@ -127,7 +130,7 @@ pub async fn[X] serve(
     extensions,
     worker_starter,
     mcp_starter,
-    worker_pool_size,
+    worker_policy: analysis_pool_policy(worker_policy, worker_pool_size),
     now: system_time,
     log: write_log,
     lock_limit: Duration(1000),
@@ -249,7 +252,7 @@ async fn serve_instance(
           machine.drain_limit,
           trigger_sources~,
           worker_starter=machine.worker_starter,
-          worker_pool_size=machine.worker_pool_size,
+          worker_policy=machine.worker_policy,
         )
       })
     })
@@ -630,7 +633,7 @@ async fn run_until_stop(
   drain_limit : Duration,
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   worker_starter~ : Starter? = None,
-  worker_pool_size~ : @core.PoolSize = @core.PoolSize::default(),
+  worker_policy~ : @core.AnalysisPoolPolicy = @core.AnalysisPoolPolicy::default(),
 ) -> Unit {
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
@@ -659,7 +662,7 @@ async fn run_until_stop(
           group,
           starter,
           app_version=site.app.version.to_string(),
-          pool_size=worker_pool_size,
+          policy=worker_policy,
           now=site.app.now,
           log=site.log,
         )

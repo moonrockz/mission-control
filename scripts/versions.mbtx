@@ -1106,7 +1106,8 @@ async test "set-tools to a new version keeps the tools tests green" {
     dir in [
       "pkgs/numerics", "pkgs/contracts", "pkgs/factory", "apps/openspec-ext", "apps/tools",
       "openspec/schemas/moonrockz-design", ".agents/skills/adversarial-review", ".agents/skills/code-review",
-      ".agents/skills/delivery-manager", ".agents/skills/domain-language", ".agents/skills/test-director",
+      ".agents/skills/delivery-manager", ".agents/skills/domain-language", ".agents/skills/performance-auditor",
+      ".agents/skills/performance-reviewer", ".agents/skills/test-director",
     ] {
     copy_tree("\{repo}/\{dir}", "\{copy}/\{dir}")
   }

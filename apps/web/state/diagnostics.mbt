@@ -565,6 +565,14 @@ pub extend InstanceActionState with Eq::{equal, not_equal}
 pub extend InstanceActionState with @debug.Debug::{to_repr}
 
 ///|
+/// The pane to keep visible when Activity is too narrow for both lists.
+#derive(Eq, Debug)
+pub(all) enum ActivityPane {
+  Servers
+  Processes
+}
+
+///|
 /// Complete pure state for the in-app Diagnostics Monitor drawer.
 #derive(Eq, Debug)
 pub struct DiagnosticsState {
@@ -583,6 +591,9 @@ pub struct DiagnosticsState {
   last_timestamp : @app.UnixMillis
   server_entries : ReadOnlyArray[@app.DiagnosticEntry]
   client_log : ClientDiagnosticLog
+  activity_pane : ActivityPane
+  processes : ProcessWatch
+  process_epoch : Int32
   activity : @app.ActivityMonitorSnapshot?
   activity_loading : Bool
   activity_error : String?
@@ -613,6 +624,9 @@ pub fn DiagnosticsState::initial() -> DiagnosticsState {
     last_timestamp: @app.UnixMillis::zero(),
     server_entries: [],
     client_log: ClientDiagnosticLog(),
+    activity_pane: Servers,
+    processes: Off,
+    process_epoch: 0,
     activity: None,
     activity_loading: false,
     activity_error: None,

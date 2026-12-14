@@ -128,6 +128,8 @@ pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, Wor
 
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
+pub let list_process_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ProcessActivity]
+
 pub let list_products : @proton_contract.Command[WorkspaceRef, WorkspaceProducts]
 
 pub let list_profiles : @proton_contract.Command[@proton_contract.EmptyRequest, Profiles]
@@ -841,6 +843,14 @@ pub impl Show for ActionItemId
 pub impl @json.FromJson for ActionItemId
 pub impl @json.ToJson for ActionItemId
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ActiveWork {
+  operation : DiagnosticName
+  workspace : DiagnosticName
+  priority : WorkPriority
+  elapsed : DiagnosticDuration
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ActivityMonitorSnapshot {
   current_instance : InstanceName
@@ -978,6 +988,13 @@ pub fn Addition::to_json(Self) -> @json.Json
 pub fn Addition::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Addition
 pub impl @json.ToJson for Addition
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AdmissionActivity {
+  blocked : UInt32
+  refused : UInt64
+  expired : UInt64
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AdoptIntentReply {
@@ -2088,6 +2105,14 @@ pub fn ChildLifecyclePolicy::to_json(Self) -> @json.Json
 pub fn ChildLifecyclePolicy::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChildLifecyclePolicy
 pub impl @json.ToJson for ChildLifecyclePolicy
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ChildProcess {
+  pid : UInt32
+  uptime : DiagnosticDuration
+  rss_bytes : UInt64?
+  cpu_tenths : UInt32?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ChildTargetSnapshot {
@@ -4059,6 +4084,29 @@ pub fn PolicyStatus::wire_name(Self) -> String
 pub impl @json.FromJson for PolicyStatus
 pub impl @json.ToJson for PolicyStatus
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PoolActivity {
+  mode : PoolMode
+  minimum : UInt32
+  maximum : UInt32
+  members : UInt32
+  revision : Int64?
+  live : UInt32
+  ready : UInt32
+  busy : UInt32
+  retiring : UInt32
+  queued : UInt32
+  admission : AdmissionActivity?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PoolMode {
+  Fixed
+  Elastic
+}
+pub impl @json.FromJson for PoolMode
+pub impl @json.ToJson for PoolMode
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Position {
   Unversioned
@@ -4128,6 +4176,63 @@ pub fn ProblemMessage::utf8_bytes(Self) -> Int32
 pub impl Show for ProblemMessage
 pub impl @json.FromJson for ProblemMessage
 pub impl @json.ToJson for ProblemMessage
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProcessActivity {
+  pool : PoolActivity?
+  rows : ReadOnlyArray[ProcessRow]
+  omitted : UInt32
+}
+pub impl @json.FromJson for ProcessActivity
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcessRole {
+  AnalysisWorker
+  ClaudeCode
+  Codex
+}
+pub impl @json.FromJson for ProcessRole
+pub impl @json.ToJson for ProcessRole
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ProcessRow {
+  role : ProcessRole
+  target : ProcessTarget
+  slot : UInt32?
+  state : ProcessState
+  child : ChildProcess?
+  restarts : UInt32
+  work : ActiveWork?
+  since_activity : DiagnosticDuration?
+  countdown : DiagnosticDuration?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcessState {
+  Idle
+  Starting
+  Ready
+  Busy
+  Backoff
+  Escalated
+  IdleRetiring
+  ShuttingDown
+  Stopped
+  Running
+  Unknown
+}
+pub impl @json.FromJson for ProcessState
+pub impl @json.ToJson for ProcessState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcessTarget {
+  Native
+  Wasm
+  External
+  Unknown
+}
+pub impl @json.FromJson for ProcessTarget
+pub impl @json.ToJson for ProcessTarget
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductDestinationExpectation {
@@ -9818,6 +9923,14 @@ pub impl @json.FromJson for WorkItemSourceLink
 pub impl @json.ToJson for WorkItemSourceLink
 
 #derive(Eq, @debug.Debug)
+pub(all) enum WorkPriority {
+  Interactive
+  Batch
+}
+pub impl @json.FromJson for WorkPriority
+pub impl @json.ToJson for WorkPriority
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WorkSourceKind {
   GitHub
   JiraFixture
@@ -10041,6 +10154,7 @@ pub impl @json.ToJson for WorkspaceDictionary
 #derive(Compare, Eq, Hash, @debug.Debug)
 type WorkspaceId
 pub fn WorkspaceId::WorkspaceId(String) -> Self raise WorkspaceIdError
+pub fn WorkspaceId::activity_reference(Self) -> DiagnosticName
 pub fn WorkspaceId::compare(Self, Self) -> Int32
 pub fn WorkspaceId::equal(Self, Self) -> Bool
 pub fn WorkspaceId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError

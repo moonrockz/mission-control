@@ -137,7 +137,7 @@ priv struct App {
   /// execute out-of-process through `PooledWorkerExecutor`.
   worker_pool : Ref[WorkerPool?]
   /// Per-workspace mutation generation and pending `force_rehash` flag.
-  workspace_generations : Map[@app.WorkspaceId, (@core.WorkerGeneration, Bool)]
+  workspace_generations : Map[@app.WorkspaceId, @core.WorkspaceRefresh]
   /// Per-workspace read/write authorization policy for intent sync commands.
   workspace_access_policy : Ref[@core.WorkspaceAccessPolicy]
   /// Optional white-box hook invoked under lock after staging and before pre-publish verification.
@@ -302,11 +302,19 @@ fn App::bump_workspace_generation(
   self : App,
   workspace : @app.WorkspaceId,
 ) -> Unit {
-  let next_gen = match self.workspace_generations.get(workspace) {
-    Some((gen, _)) => gen.next()
-    None => @core.WorkerGeneration::zero().next()
-  }
-  self.workspace_generations[workspace] = (next_gen, true)
+  self.workspace_generations[workspace] = self
+    .workspace_refresh(workspace)
+    .edited()
+}
+
+///|
+fn App::workspace_refresh(
+  self : App,
+  workspace : @app.WorkspaceId,
+) -> @core.WorkspaceRefresh {
+  self.workspace_generations
+  .get(workspace)
+  .unwrap_or(@core.WorkspaceRefresh::initial())
 }
 
 ///|
@@ -314,27 +322,21 @@ fn App::peek_workspace_generation(
   self : App,
   workspace : @app.WorkspaceId,
 ) -> (@core.WorkerGeneration, Bool) {
-  self.workspace_generations
-  .get(workspace)
-  .unwrap_or((@core.WorkerGeneration::zero(), false))
+  let current = self.workspace_refresh(workspace)
+  (current.generation, current.pending)
 }
 
 ///|
-/// Reads the current workspace mutation generation and consumes any pending
-/// `force_rehash` flag for the next worker call.
+/// The in-process executor has no admission or handoff step.
 fn App::take_workspace_generation(
   self : App,
   workspace : @app.WorkspaceId,
 ) -> (@core.WorkerGeneration, Bool) {
-  match self.workspace_generations.get(workspace) {
-    Some((gen, force)) => {
-      if force {
-        self.workspace_generations[workspace] = (gen, false)
-      }
-      (gen, force)
-    }
-    None => (@core.WorkerGeneration::zero(), false)
+  let current = self.workspace_refresh(workspace)
+  if current.pending {
+    self.workspace_generations[workspace] = current.acknowledge(current)
   }
+  (current.generation, current.pending)
 }
 
 ///|
@@ -567,6 +569,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.delete_workspace, App::delete_workspace),
   on(@app.list_diagnostics, (app, _) => app.list_diagnostics()),
   on(@app.list_activity, (app, _) => app.list_activity()),
+  on(@app.list_process_activity, (app, _) => app.process_activity()),
   on(@app.stop_instance, (app, req) => app.stop_instance(req)),
   on(@app.instance_launch_link, (app, req) => app.instance_launch_link(req)),
   on(@app.get_ui_config, App::get_ui_config),

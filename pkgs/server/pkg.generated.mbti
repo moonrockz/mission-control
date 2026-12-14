@@ -17,6 +17,7 @@ import {
   "moonrockz/mission-control-server/trigger_execution",
   "moonrockz/mission-control-server/trigger_plan",
   "moonrockz/mission-control-server/trigger_sources",
+  "moonrockz/moon-lander-actors/workers",
   "moonrockz/moon-lander-core/authorization",
   "moonrockz/okf",
   "moonrockz/resource/extension",
@@ -83,7 +84,7 @@ pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTra
 
 pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @core.PoolSize) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @core.AnalysisPoolPolicy) -> Unit raise ServeError
 
 pub fn trigger_file_write(@app.LiveRunSummary, @trigger_sources.Root, String, String) -> @trigger_execution.Write raise @trigger_execution.ExecutionError
 
@@ -203,6 +204,10 @@ pub(all) suberror WorkerPoolError {
   TimedOut(String)
   WorkerFailed(String)
   Cancelled
+  Overloaded
+  AdmissionTimedOut
+  QueuedTimedOut
+  PreparationTimedOut
 }
 pub fn WorkerPoolError::equal(Self, Self) -> Bool
 pub fn WorkerPoolError::message(Self) -> String
@@ -597,9 +602,10 @@ pub fn VerifiedAssistScratch::verified_store_dir(Self) -> @core.FolderPath
 pub struct WorkerPool {
   // private fields
 }
-pub fn[X] WorkerPool::WorkerPool(@async.TaskGroup[X], &WorkerDriver, app_version~ : String, pool_size? : @core.PoolSize, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
-pub async fn WorkerPool::call(Self, @core.CallPriority, @core.WorkerCallRequest) -> @core.WorkerReply raise WorkerPoolError
-pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @core.PoolSize, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
+pub fn[X] WorkerPool::WorkerPool(@async.TaskGroup[X], &WorkerDriver, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
+pub fn WorkerPool::activity(Self) -> @app.ProcessActivity
+pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallRequest, deadline? : @workers.Deadline) -> @core.WorkerReply raise WorkerPoolError
+pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 
 // Type aliases

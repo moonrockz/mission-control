@@ -182,6 +182,7 @@ priv struct ProcessWorkerSession {
   frame_limit : @core.FrameByteLimit
   log : async (String) -> Unit noraise
   exited : Ref[Bool]
+  reaped : () -> Unit
   mut exit_logged : Bool
 }
 
@@ -220,12 +221,13 @@ impl WorkerSession for ProcessWorkerSession with fn kill(self) {
 
 ///|
 impl WorkerSession for ProcessWorkerSession with fn wait_exit(self) {
-  let code = self.process.wait() catch { _ => -1 }
+  let code = self.process.wait() catch { _ => return -1 }
   self.exited.val = true
   self.transport.close_input()
   self.transport.close_output()
   if !self.exit_logged {
     self.exit_logged = true
+    (self.reaped)()
     (self.log)("worker_exited pid=\{self.process.pid}")
   }
   code
@@ -237,6 +239,7 @@ impl WorkerSession for ProcessWorkerSession with fn wait_exit(self) {
 priv struct ProcessWorkerDriver[X] {
   group : @async.TaskGroup[X]
   starter : Starter
+  tracker : PoolTracker
   spec : @core.WorkerSpec
   codec : &@core.WorkerCodec
   log : async (String) -> Unit noraise
@@ -247,12 +250,13 @@ priv struct ProcessWorkerDriver[X] {
 fn[X] ProcessWorkerDriver::ProcessWorkerDriver(
   group : @async.TaskGroup[X],
   starter : Starter,
+  tracker : PoolTracker,
   spec~ : @core.WorkerSpec = @core.WorkerSpec::default(),
   codec~ : &@core.WorkerCodec = @core.JsonWorkerCodec() as &@core.WorkerCodec,
   log~ : async (String) -> Unit noraise = write_log,
   extra_env~ : Map[String, String] = Map([]),
 ) -> ProcessWorkerDriver[X] {
-  { group, starter, spec, codec, log, extra_env, }
+  { group, starter, tracker, spec, codec, log, extra_env, }
 }
 
 ///|
@@ -341,6 +345,22 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
       raise SpawnFailed(reason_of(error))
     }
   }
+  // Logging can suspend after spawn but before the pool receives a
+  // session. The driver still owns the process and pipes at that point.
+  let activity = self.tracker.slots[slot]
+  let generation = activity.generation
+  let reaped = activity.spawned(generation, proc.pid)
+  let mut handed_off = false
+  defer (if !handed_off {
+    stdin_writer.close()
+    stdout_reader.close()
+    stderr_reader.close()
+    proc.cancel()
+    defer reaped()
+    @async.protect_from_cancel(() => ignore(proc.wait())) catch {
+      _ => ()
+    }
+  })
   (self.log)("worker_started pid=\{proc.pid} slot=\{slot}")
   let log_fn = self.log
   self.group.spawn_bg(no_wait=true, () => {
@@ -355,8 +375,10 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
     frame_limit: self.spec.frame_byte_limit(),
     log: self.log,
     exited,
+    reaped,
     exit_logged: false,
   }
+  handed_off = true
   session as &WorkerSession
 }
 

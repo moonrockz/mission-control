@@ -1008,6 +1008,7 @@ pub fn validate_jsonl_line(line : String) -> Unit raise StreamFrameError {
 /// bounded 1 MiB stdout line framing, bounded 16 KiB stderr capture, and
 /// cross-platform process-tree cancellation. Invokes `on_line` immediately as
 /// each complete JSONL line arrives, before process exit.
+/// The optional PID observer returns a cleanup to run once at exit or unwind.
 pub async fn run_streaming_cli(
   exe : AbsoluteExecutable,
   args : ReadOnlyArray[String],
@@ -1019,6 +1020,7 @@ pub async fn run_streaming_cli(
   max_line_bytes~ : Int32 = max_stdout_line_bytes,
   stdin_text~ : String? = None,
   cancel_signal? : async () -> Unit,
+  on_spawn? : (Int32) -> () -> Unit,
 ) -> StreamingCliResult {
   let (stdin_in, stdin_w) = @process.write_to_process() catch {
     _ =>
@@ -1069,6 +1071,8 @@ pub async fn run_streaming_cli(
     exited=Some(exited),
     exited_cond=Some(exited_cond),
   )
+  let mut cleanup : (() -> Unit)? = None
+  defer (if cleanup is Some(finish) { finish() })
   let run_res : Result[Unit, Error] = try {
     @async.with_task_group(async fn(group) {
       let proc = @process.spawn(
@@ -1084,6 +1088,7 @@ pub async fn run_streaming_cli(
         no_console_window=true,
         cancel_handler=handler,
       )
+      cleanup = on_spawn.map(observe => observe(proc.pid))
       // Close parent's write ends so EOF is observed promptly when child exits.
       stdout_w.close()
       stderr_w.close()
@@ -1186,6 +1191,10 @@ pub async fn run_streaming_cli(
         }
       })
       let code = proc.wait()
+      if cleanup is Some(finish) {
+        cleanup = None
+        finish()
+      }
       exited.val = true
       exited_cond.broadcast()
       exit_code_ref.val = code

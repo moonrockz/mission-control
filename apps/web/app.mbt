@@ -23,6 +23,8 @@ fn effect_command(
   let read_epoch = model.read_epoch
   let run_epoch = model.run_epoch
   match effect {
+    ScheduleProcessRefresh(epoch) =>
+      @cmd.delay(emit(ProcessRefresh(epoch)), 2500)
     Call(call) =>
       @cmd.custom_cmd(scheduler => {
         @connection.start_server_call(call, connection, msg => {

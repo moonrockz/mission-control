@@ -517,6 +517,13 @@ pub let list_activity : @proton_contract.Command[
 ] = @proton_contract.command("list_activity")
 
 ///|
+/// Reads supervised processes on this server without probing peers.
+pub let list_process_activity : @proton_contract.Command[
+  @proton_contract.EmptyRequest,
+  ProcessActivity,
+] = @proton_contract.command("list_process_activity")
+
+///|
 /// Gracefully stops a running Mission Control server instance by name.
 pub let stop_instance : @proton_contract.Command[
   StopInstanceRequest,
@@ -689,6 +696,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   delete_workspace.name(),
   list_diagnostics.name(),
   list_activity.name(),
+  list_process_activity.name(),
   stop_instance.name(),
   instance_launch_link.name(),
   get_ui_config.name(),
