@@ -338,6 +338,7 @@ fn coverage_table() -> Array[Entry] {
   )
   // test-rego-wasm
   add_setup(ci, "test-rego-wasm")
+  add(ci, "test-rego-wasm", "Cache Rego Java SDK JARs", Setup)
   add(
     ci,
     "test-rego-wasm",
