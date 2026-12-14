@@ -92,7 +92,7 @@ fn setup_status(report : @app.SetupReport) -> String {
   if report.links().is_empty() {
     lines.push("No product linked yet.")
   }
-  lines.push("Config DB · People & structure")
+  lines.push("People · Directory")
   for record in report.data.records {
     lines.push(record.summary())
   }
@@ -416,9 +416,11 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
   (self.host.write)(Stdout(setup_status(self.report)))
   let roles = [
     "engineer", "engineering-lead", "architect", "product-owner", "engineering-director",
+    "product-director", "team-lead",
   ]
   let labels = [
-    "Engineer", "Engineering lead", "Architect", "Product owner", "Engineering director",
+    "Engineer", "Engineering Lead", "Architect", "Product owner", "Director of Engineering",
+    "Director of Product", "Team Lead",
   ]
   let mut first = true
   for ;; {
@@ -443,7 +445,7 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
       Some(0) => {
         (self.host.write)(
           Stdout(
-            "Today preview · Engineers see assignments first. Engineering leads see stuck runs, architects see components, product owners see linked work and engineering directors see work off plan.",
+            "Today preview · Engineers see assignments first. Engineering leads see stuck runs, architects see components, product owners see linked work and directors of engineering see work off plan. Directors of product see portfolio priorities. Team leads see blockers and assignments.",
           ),
         )
         match

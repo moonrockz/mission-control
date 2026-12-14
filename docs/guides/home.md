@@ -23,7 +23,7 @@ entry to revisit it. On a small screen, use **Setup step**.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
-![The Home setup checklist beside the five personas and the live preview of Today for an Engineer](/assets/screenshots/guided-setup.png)
+![The Home setup checklist beside the seven personas and the live preview of Today for an Engineer](/assets/screenshots/guided-setup.png)
 
 | Step | What it makes available | Where it stays |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ entry to revisit it. On a small screen, use **Setup step**.
 | Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
 | Repository | Browse documents in Knowledge and changes in Intent | The project list on this computer |
 | Product catalog | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
-| People & teams | See who owns a product or belongs to a team | Config DB in this instance |
+| People & teams | [Find owners and team members](people.md) | Config DB in this instance |
 
 A **perspective** groups information and actions for a kind of work. Home
 helps you choose what to do next. Knowledge helps you understand project
@@ -115,14 +115,16 @@ the same.
 | Persona | Header question | Action items ordering |
 | --- | --- | --- |
 | **Product owner** | Are we building the right things? | Capability- and product-linked work first, then other assignments, pull requests, off-plan runs and stuck runs |
-| **Engineering director** | Where are the delivery risks and policy gaps? | Off-plan and stuck runs first, then connected work and pull requests |
+| **Director of Engineering** | Where are the delivery risks and policy gaps? | Off-plan and stuck runs first, then connected work and pull requests |
+| **Director of Product** | Which product priorities are at risk? | Product-linked work, off-plan runs, stuck runs, other assignments and pull requests |
 | **Architect** | Are our implementations consistent with our architecture? | Component- and document-linked work first, then other assignments, off-plan runs, pull requests and stuck runs |
-| **Engineering lead** | What is blocked or waiting on review right now? | Stuck runs, then off-plan runs, assignments and pull requests |
+| **Engineering Lead** | What is blocked or waiting on review right now? | Stuck runs, then off-plan runs, assignments and pull requests |
+| **Team Lead** | Where does the team need help or coordination? | Stuck runs, assignments, off-plan runs and pull requests |
 | **Engineer** | What should I work on, and what can I reuse? | Assignments or pull requests first, then stuck and off-plan runs |
 
 When the links are available, the main button opens a capability for
-engineers, a product for product owners and a component for architects.
-Directors can inspect a capability with policy details. Leads go to the
+engineers, a product for product owners and directors of product, and a component for architects.
+Directors of engineering can inspect a capability with policy details. Leads go to the
 source first. The other links stay in the panel. An item without a
 destination shows only its details.
 

@@ -225,7 +225,9 @@ fn directory_list(
 fn relationships(data : @app.SetupData, p : @app.Party) -> @html.Html {
   let rows = [setup_line(Layers, p.kind.label(), p.label())]
   for edge in data.records {
-    if edge.touches(p) && edge.relation is Some(_) {
+    if (edge.touches(p) && edge.relation is Some(_)) ||
+      (edge.relation is Some(Holds(position)) && position.group == p) ||
+      edge.relation == Some(PartOf(p)) {
       rows.push(@html.p(edge.summary()))
     }
   }
@@ -287,6 +289,13 @@ fn profile_fields(
       ]),
     )
     fields.push(@html.div(class="sample", identities))
+    for link in r.data.records {
+      if link.party == a.person && link.relation is Some(Holds(position)) {
+        fields.push(
+          setup_line(Target, position.role.label(), position.group.label()),
+        )
+      }
+    }
     fields.push(@html.h3("Direct responsibilities"))
     if !r.data.records
       .iter()
@@ -403,6 +412,7 @@ fn profile_fields(
 
 ///|
 fn directory_fields(
+  standalone~ : Bool = false,
   step : @state.SetupStep,
   d : @state.SetupDraft,
   r : @app.SetupReport,
@@ -445,6 +455,9 @@ fn directory_fields(
     Inspect | Saved => {
       fields.push(relationships(data, p))
       fields.push(setup_button("Edit relationships", send(Phase(Configure))))
+      if standalone {
+        return fields
+      }
       if step is People {
         fields.push(setup_button("People and teams", send(Go(People))))
         fields.push(setup_button("Review setup", send(Go(ReviewSetup))))
@@ -475,7 +488,7 @@ fn directory_fields(
       }
       for
         category in [
-          "Membership", "Direct product ownership", "Group structure",
+          "Membership", "Direct product ownership", "Group structure", "Organizational roles",
         ] {
         let rows : Array[@html.Html] = []
         for l in options {
@@ -490,6 +503,16 @@ fn directory_fields(
                 },
               )
             Some(Owns(product)) => ("Direct product ownership", product.label())
+            Some(Holds(position)) =>
+              (
+                "Organizational roles",
+                position.role.label() +
+                " · " +
+                position.group.label() +
+                " (" +
+                position.group.kind.label() +
+                ")",
+              )
             Some(PartOf(group)) =>
               ("Group structure", "Part of " + group.label())
             None => continue

@@ -1877,3 +1877,24 @@ div.CodeMirror-dragcursors { visibility:visible; }
   .mc-setup aside p { margin-left:auto }
   .mc-setup .mc-setup-choice small { line-height:1.3 }
 }
+
+/* People shares the setup editor and the shell sidebar. */
+.mc-people .mc-setup { max-width:64rem }
+.mc-people .mc-people-list { padding:0 }
+.mc-people-list .head { align-items:center; gap:1rem }
+.mc-people-list .head details[open] { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center }
+.mc-people .mc-people-list h2 { font-size:1rem; margin:1.5rem 0 .5rem }
+.mc-people .mc-people-empty { margin-top:1rem }
+.mc-people-rows { margin-top:1rem }
+.mc-people .mc-setup button.mc-people-row { display:grid; width:100%; text-align:left; grid-template-columns:2rem minmax(8rem,1fr) minmax(0,2fr) 1rem; gap:1rem; padding:.875rem .5rem; border-bottom:1px solid var(--line) }
+.mc-people .mc-people-row:hover { background:var(--tint); text-decoration:none }
+.mc-people-row .muted { font-size:.8125rem; font-weight:400 }
+.mc-people-row small { display:block; font-weight:400 }
+.mc-people-row .mc-setup-avatar { width:2rem; height:2rem; font-size:.8rem }
+.mc-people .mc-people-editor { max-width:42rem; margin:auto; border:1px solid var(--line); background:var(--paper); border-radius:var(--r) }
+.mc-people-editor h1 { padding-top:.75rem }
+.mc-people-editor .link { margin:.75rem 0 }
+@container (max-width:34rem) {
+  .mc-people .mc-setup button.mc-people-row { grid-template-columns:2rem 1fr 1rem; gap:.35rem .75rem }
+  .mc-people-row .muted { grid-column:2; grid-row:2 }
+}

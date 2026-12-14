@@ -32,9 +32,39 @@ pub fn SetupStep::key(self : SetupStep) -> String {
 }
 
 ///|
+/// The sections of the shared People directory.
+#derive(Eq, Debug)
+pub(all) enum PeopleSection {
+  Directory
+  Teams
+  Organization
+  Roles
+  Responsibilities
+}
+
+///|
+/// Sections in sidebar order.
+pub fn PeopleSection::all() -> ReadOnlyArray[PeopleSection] {
+  [Directory, Teams, Organization, Roles, Responsibilities]
+}
+
+///|
+/// The heading and navigation label of this section.
+pub fn PeopleSection::label(self : PeopleSection) -> String {
+  match self {
+    Directory => "Directory"
+    Teams => "Teams"
+    Organization => "Organization"
+    Roles => "Roles"
+    Responsibilities => "Responsibilities"
+  }
+}
+
+///|
 /// A change to the draft stays local until Save.
 #derive(Eq, Debug)
 pub(all) enum SetupEvent {
+  Browse(PeopleSection)
   Resume
   Begin(SetupStep)
   Account(SetupStep)
@@ -221,6 +251,7 @@ pub(all) enum SetupDestination {
 /// The setup session and the last confirmed server state.
 #derive(Eq, Debug)
 pub struct Setup {
+  people : PeopleSection
   account_view : Bool
   studio : @app.CatalogSource?
   screen : SetupStep?
@@ -236,6 +267,7 @@ pub struct Setup {
 fn Setup::initial() -> Setup {
   {
     screen: None,
+    people: Directory,
     account_view: false,
     studio: None,
     epoch: 0,
@@ -373,11 +405,33 @@ fn Model::setup_event(
   event : SetupEvent,
 ) -> (Model, Array[Effect]) {
   let s = self.setup
+  // All sections share one directory read. Keep its pending state or retry
+  // message when the user changes sections before the data arrives.
+  if event is Browse(people) && s.report is None {
+    return (
+      { ..self, setup: { ..s, people, }, },
+      [Focus(LiveItemTrigger(main_title_id))],
+    )
+  }
   if s.pending &&
     !(event is Loaded(_, _, _) || event is Begin(_) || event is Account(_)) {
     return (self, [])
   }
   match event {
+    Browse(people) => {
+      let next = {
+        ..self,
+        setup: {
+          ..s,
+          people,
+          screen: None,
+          draft: Setup::initial().draft,
+          account_view: false,
+          problem: None,
+        },
+      }
+      (next, [Focus(LiveItemTrigger(main_title_id))])
+    }
     Studio(source) => {
       if self.products_authoring.draft is Some(_) {
         return (

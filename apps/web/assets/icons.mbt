@@ -137,6 +137,8 @@ pub(all) enum Icon {
   ArrowUp
   /// Two steps joined by a line, for the strip item `Process`.
   Workflow
+  /// Two people for the shared directory.
+  Users
   /// An octagon with a cross, for a problem of the severity `Error`.
   OctagonX
   /// A circle with the letter i, for a problem of the severity `Info`.
@@ -219,6 +221,7 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     OpenAI,
     ArrowUp,
     Workflow,
+    Users,
     OctagonX,
     Info,
     Archive,
@@ -293,6 +296,7 @@ pub fn Icon::svg_source(self : Icon) -> String {
     OpenAI => svg.icons.openai_svg
     ArrowUp => svg.icons.arrow_up_svg
     Workflow => svg.icons.workflow_svg
+    Users => svg.icons.users_svg
     OctagonX => svg.icons.octagon_x_svg
     Info => svg.icons.info_svg
     Archive => svg.icons.archive_svg

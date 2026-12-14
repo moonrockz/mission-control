@@ -310,6 +310,11 @@ fn Model::sync_runs(
     let (m2, work_fx) = m1.ask_home_work(m1.project_ids(), force=refresh_all)
     let (m3, rev_fx) = m2.ask_home_reviews(m2.project_ids(), force=refresh_all)
     (m3, [..run_fx, ..work_fx, ..rev_fx])
+  } else if model.strip is People && model.setup.people is Responsibilities {
+    model.ask_home_reviews(
+      model.project_ids(),
+      force=!(before.strip is People && before.setup.people is Responsibilities),
+    )
   } else {
     (model, [])
   }

@@ -598,6 +598,11 @@ pub fn app(
         mac~,
         perspective_toggle=perspective_toggle(model, emit),
         perspective_view=project => perspective_view(project, model, emit, host),
+        people_view=if model.strip is People {
+          @home.people_view(model, emit)
+        } else {
+          @html.nothing
+        },
         home_view=if model.strip is Home {
           @home.home_view(model, emit)
         } else {

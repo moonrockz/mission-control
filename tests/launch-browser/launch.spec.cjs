@@ -901,7 +901,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   const strip = page.getByRole("navigation", { name: "Main" });
   for (const [name, key] of [
     ["Home", "1"], ["Config DB", "2"], ["Intent", "3"], ["Delivery", "4"],
-    ["Knowledge", "5"], ["Agents", "6"], ["Process", "7"],
+    ["Knowledge", "5"], ["Agents", "6"], ["Process", "7"], ["People", "8"],
   ]) {
     await expect(stripItem(page, name)).toHaveAttribute("aria-keyshortcuts", key);
   }
@@ -4474,7 +4474,7 @@ async function switchToArchitect(page) {
   await account.press("Enter");
   const picker = page.getByRole("combobox", { name: "Default persona" });
   await expect(picker).toBeVisible();
-  await expect(picker.locator("option")).toHaveText(["Product owner", "Engineering director", "Architect", "Engineering lead", "Engineer"]);
+  await expect(picker.locator("option")).toHaveText(["Product owner", "Director of Engineering", "Director of Product", "Architect", "Engineering Lead", "Team Lead", "Engineer"]);
   await page.keyboard.press("Tab");
   await expect(picker).toBeFocused();
   await page.keyboard.press("a");
@@ -5658,7 +5658,7 @@ test("guided setup resumes across Home and the terminal and reviews checkout wri
   const personas = setup.getByRole("group", { name: "Default persona" });
   const options = personas.getByRole("button");
   const positions = () => options.evaluateAll(nodes => nodes.map(node => [node.offsetLeft, node.offsetTop]));
-  await expect(options).toHaveCount(5);
+  await expect(options).toHaveCount(7);
   await expect(personas.getByRole("button", { pressed: true })).toHaveText("Engineer");
   const before = await positions();
   await personas.getByRole("button", { name: "Architect", exact: true }).press("Space");
@@ -5843,7 +5843,7 @@ test("guided setup shares memberships in both directions and keeps same-name col
   await open(page, machine.link());
   const setup = page.locator(".mc-setup");
   const act = name => setup.getByRole("button", { name, exact: typeof name === "string" }).click();
-  const toggle = name => setup.locator(".mc-setup-toggle").filter({ hasText: name });
+  const toggle = name => setup.getByRole("button", { name, exact: true });
   const create = async (team, name, identifier) => {
     await act(team ? /Create a team/ : /Add a person/);
     await setup.getByLabel("Name", { exact: true }).fill(name);
@@ -5909,4 +5909,81 @@ test("guided setup opens the saved source in Studio", async ({ page, machine }) 
   await page.locator("#mc-studio-save").click();
   await expect.poll(() => fs.readFileSync(path.join(repo, "kb/product.md"), "utf8")).toContain("Revised Observatory");
   expect(machine.git(other, "status", "--porcelain")).toBe("");
+});
+
+test("leadership personas carry between terminal setup and Today", async ({ page, machine }) => {
+  machine.runWithInput("6\n\n", "setup");
+  expect(machine.run("setup", "--status")).toContain("product-director");
+  await open(page, machine.link("platform"), "#/home");
+  await title(page, "Which product priorities are at risk?");
+  await page.locator("#mc-account-item").click();
+  const picker = page.getByRole("combobox", { name: "Default persona" });
+  await expect(picker).toHaveValue("product-director");
+  await picker.selectOption("team-lead");
+  await picker.press("Escape");
+  await title(page, "Where does the team need help or coordination?");
+  await expect.poll(() => machine.run("setup", "--status")).toContain("team-lead");
+});
+
+test("People manages scoped leadership before a project exists", async ({ page, machine }) => {
+  await open(page, machine.link());
+  await stripItem(page, "People").click();
+  const people = page.locator(".mc-people");
+  const section = name => page.getByRole("button", { name, exact: true }).click();
+  const click = name => people.getByRole("button", { name, exact: typeof name === "string" }).click();
+  const create = async (action, name) => {
+    await click(action);
+    await people.getByLabel("Name", { exact: true }).fill(name);
+    await click("Choose relationships");
+  };
+  const save = async () => {
+    await click("Review changes");
+    await click("Save changes");
+    await expect(people).toContainText("Saved in Config DB");
+    await click("Done");
+  };
+  await title(page, "Directory");
+  await section("Teams");
+  await create("Create a team", "Platform");
+  await save();
+  await section("Directory");
+  await create("Add a person", "Sarah Chen");
+  await click("Team Lead · Platform (Team)");
+  await click("Engineering Lead · Platform (Team)");
+  expect(machine.run("setup", "--status")).not.toContain("Sarah Chen");
+  await save();
+  await section("Roles");
+  await expect(people.locator(".mc-people-row")).toHaveCount(2);
+  await section("Teams");
+  await expect(people).toContainText("Team Lead · Sarah Chen");
+  await section("Responsibilities");
+  await expect(people).toContainText("No product owners yet");
+  await section("Organization");
+  await expect(people).toContainText("Create a group");
+  await stripItem(page, "Home").click();
+  await page.keyboard.press("8");
+  await expect(stripItem(page, "People")).toHaveAttribute("aria-current", "page");
+  await section("Directory");
+  await click(/Sarah Chen/);
+  await click("Edit relationships");
+  await click("Team Lead · Platform (Team)");
+  await save();
+  const status = machine.run("setup", "--status");
+  expect(status).toContain("Sarah Chen holds Engineering Lead in Platform");
+  expect(status).not.toContain("Sarah Chen holds Team Lead");
+  expect(status).not.toContain("Sarah Chen belongs to");
+  await stripItem(page, "Config DB").click();
+  await page.getByRole("button", { name: "Open People", exact: true }).click();
+  await expect(people).toContainText("Sarah Chen");
+  await stripItem(page, "Home").click();
+  await openPalette(page);
+  await palette(page).fill("Go to People");
+  await page.keyboard.press("Enter");
+  await expect(people).toContainText("Sarah Chen");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await people.getByLabel("Search the directory").fill("8");
+  await expect(people).toContainText("No matches");
+  await people.getByLabel("Search the directory").fill("Platform");
+  await expect(people).toContainText("Sarah Chen");
+  expect(await people.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });

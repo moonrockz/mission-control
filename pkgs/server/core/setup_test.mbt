@@ -67,6 +67,21 @@ test "ownership follows the source document across a product rename" {
   }
   let renamed = { ..p, name: "After", }
   let refreshed = @core.refresh_catalog(owned, [renamed])
+  let person : @app.Party = {
+    kind: Individual,
+    name: "Morgan",
+    identifier: None,
+  }
+  let position : @app.PartyLink = {
+    party: person,
+    relation: Some(Holds({ role: DirectorOfProduct, group: team, })),
+  }
+  let applied = @core.apply_setup(
+    refreshed,
+    Directory(owned.review_directory(person, [position])),
+  )
+  assert_true(applied.records.contains(position))
+  assert_eq(applied.records[0], refreshed.records[0])
   assert_eq(refreshed.records[0].summary(), "Research owns " + renamed.label())
   assert_eq(@core.apply_setup(refreshed, Product(link)), refreshed)
   let other = {
@@ -255,4 +270,73 @@ test "team edits preserve other memberships, group links and independent owners"
     is None,
   )
   assert_eq(@core.parse_setup(saved), saved)
+}
+
+///|
+test "leadership requires a reviewed Individual and an existing group" {
+  let team : @app.Party = { kind: Team, name: "Research", identifier: None, }
+  let person : @app.Party = {
+    kind: Individual,
+    name: "Sam",
+    identifier: Some("west"),
+  }
+  let with_team = @core.apply_setup(
+    @app.SetupData::empty(),
+    Record({ party: team, relation: None, }),
+  )
+  let prior = @core.apply_setup(with_team, Persona("engineering-director"))
+  let lead : @app.PartyLink = {
+    party: person,
+    relation: Some(Holds({ role: TeamLead, group: team, })),
+  }
+  let tech = {
+    ..lead,
+    relation: Some(Holds({ role: EngineeringLead, group: team, })),
+  }
+  let edit = prior.review_directory(person, [lead, tech])
+  let saved = @core.apply_setup(prior, Directory(edit))
+  let removed = @core.apply_setup(
+    saved,
+    Directory(saved.review_directory(person, [lead])),
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(removed.records.contains(tech), label="technical role retained")
+    .to_be_true()
+    s
+    .expect(removed.records.contains(lead), label="coordination role removed")
+    .to_equal(false)
+    s
+    .expect(removed.records.length(), label="no implied membership")
+    .to_equal(2)
+    s.expect(removed.persona, label="no persona switch").to_equal(prior.persona)
+    s.expect(removed.account, label="no account").to_equal(None)
+  })
+  let missing = { ..team, identifier: Some("elsewhere"), }
+  for
+    action in [
+      @app.SetupAction::Record(lead),
+      Directory(edit),
+      Directory(saved.review_directory(team, [{ ..lead, party: team, }])),
+      Directory(
+        saved.review_directory(person, [
+          { ..lead, relation: Some(Holds({ role: TeamLead, group: person, })), },
+        ]),
+      ),
+      Directory(
+        saved.review_directory(person, [
+          {
+            ..lead,
+            relation: Some(Holds({ role: TeamLead, group: missing, })),
+          },
+        ]),
+      ),
+    ] {
+    let result = Ok(@core.apply_setup(saved, action)) catch { err => Err(err) }
+    @expect.expect(result is Err(_)).to_be_true()
+  }
+  let dangling = { ..saved, records: [lead], }
+  @expect.expect(
+    (Some(@core.parse_setup(dangling)) catch { _ => None }) is None,
+  ).to_be_true()
 }

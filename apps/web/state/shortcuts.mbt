@@ -13,7 +13,7 @@ pub(all) enum Shortcut {
   GoBack
   /// Alt+Right moves forward in shell navigation history.
   GoForward
-  /// Plain `1` to `7` selects the strip item at that position when no dialog or
+  /// Plain `1` to `8` selects the strip item at that position when no dialog or
   /// text field has focus (decision 0024).
   SelectStrip(StripItem)
   /// Plain `Escape` dismisses overlays, Settings, or the floating gate inspector.

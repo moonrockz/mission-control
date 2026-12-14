@@ -52,7 +52,9 @@ on the same instance. Both clients show your saved choices.
 - Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
   and confirm your own Individual. Use **My teams** to change memberships.
 - Choose **People & teams** to add directory records. Toggle relationships
-  by number, review the changes and confirm the save.
+  by number, review the changes and confirm the save. For an Individual,
+  choose a title and group to [record a leadership role](people.md#assign-a-role).
+  Selecting a persona separately changes the order of work on Today.
 - In **Product catalog**, search for an existing product or create one.
   Check the repository and component before you confirm. Creation shows
   the files it will write. Press Enter at confirmation to leave them unchanged.

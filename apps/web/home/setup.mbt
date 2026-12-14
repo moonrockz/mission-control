@@ -36,9 +36,8 @@ fn step_info(
       )
     People =>
       (
-        "People & teams", "Home · Find owners", "Config DB › People & structure",
-        "Connect people and teams", "Add a record on its own or choose how it relates to your work.",
-        "Save record",
+        "People & teams", "Home · Find owners", "People › Directory", "Connect people and teams",
+        "Add a record on its own or choose how it relates to your work.", "Save record",
       )
     ReviewSetup =>
       (
@@ -168,6 +167,8 @@ fn setup_form(
         Architect,
         ProductOwner,
         EngineeringDirector,
+        ProductDirector,
+        TeamLead,
       ]
       fields.push(
         @html.div(
@@ -191,6 +192,9 @@ fn setup_form(
           "See stuck runs first, then assignments and pull requests."
         Architect => "See components and linked decisions first."
         ProductOwner => "See work linked to products and capabilities first."
+        ProductDirector =>
+          "See product-linked work, then off-plan and stuck runs."
+        TeamLead => "See stuck runs, then assignments that need coordination."
         EngineeringDirector => "See work that is off plan or stuck first."
       }
       fields.push(
@@ -580,9 +584,7 @@ pub fn config_records(
   if catalog {
     body.push(@html.h2("Config DB"))
     body.push(
-      @html.p(
-        "Product catalog · People & structure · Shared across projects in this instance",
-      ),
+      @html.p("Product catalog · Shared across projects in this instance"),
     )
   } else if first {
     body.push(@html.h2("Welcome to Mission Control"))
@@ -671,8 +673,8 @@ pub fn config_records(
       @rui.button(
         size=Sm,
         variant=Outline,
-        on_click=emit(SetupChanged(Begin(People))),
-        "People & structure",
+        on_click=emit(ActionChosen(SelectStripItem(People))),
+        "Open People",
       ),
     )
   }

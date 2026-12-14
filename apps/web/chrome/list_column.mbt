@@ -13,6 +13,7 @@ priv enum ListColumn {
   /// The declared products, suites, and standalone components of the open project.
   ProductsList(@app.Project)
   Sessions
+  PeopleList
 }
 
 ///|
@@ -33,6 +34,7 @@ fn ListColumn::of_model(model : Model) -> ListColumn {
         None => Projects
       }
     Process => Projects
+    People => PeopleList
     Agents =>
       if model.active_workspace_ref() is Some(_) {
         Sessions
@@ -49,6 +51,7 @@ fn ListColumn::sheet_label(self : ListColumn) -> String {
     Projects => "Projects"
     Runs(_) => "Runs"
     ProductsList(_) => "Product catalog"
+    PeopleList => "People"
     Sessions => "Sessions"
   }
 }
@@ -60,6 +63,7 @@ fn ListColumn::sheet_trigger_label(self : ListColumn) -> String {
     Projects => "Show the project list"
     Runs(_) => "Show the run list"
     ProductsList(_) => "Show the products list"
+    PeopleList => "Show People sections"
     Sessions => "Show sessions"
   }
 }
@@ -71,6 +75,7 @@ fn ListColumn::sheet_close_label(self : ListColumn) -> String {
     Projects => "Close the project list"
     Runs(_) => "Close the run list"
     ProductsList(_) => "Close the products list"
+    PeopleList => "Close People sections"
     Sessions => "Close sessions"
   }
 }
@@ -87,6 +92,43 @@ fn list_column_content(
   sessions~ : ((Msg) -> @cmd.Cmd) -> @html.Html = _ => @html.nothing,
 ) -> @html.Html {
   match ListColumn::of_model(model) {
+    PeopleList =>
+      @rui.sidebar_group([
+        @rui.sidebar_group_label("People"),
+        @rui.sidebar_group_content(
+          @rui.sidebar_menu(
+            @state.PeopleSection::all()
+            .iter()
+            .map(section => {
+              let active = section == model.setup.people
+              let attrs = @html.Attrs::build()
+              if active {
+                attrs.aria_current("page") |> ignore
+              }
+              @rui.sidebar_menu_item(
+                @rui.sidebar_menu_button(
+                  is_active=active,
+                  attrs~,
+                  on_click=leave(SetupChanged(Browse(section))),
+                  [
+                    @assets.decorative_icon(
+                      match section {
+                        Directory => Users
+                        Teams => Layers
+                        Organization => Branch
+                        Roles => Target
+                        Responsibilities => Check
+                      },
+                    ),
+                    @html.span(section.label()),
+                  ],
+                ),
+              )
+            })
+            .collect(),
+          ),
+        ),
+      ])
     Sessions =>
       if sheet == (model.window is Small) {
         sessions(leave)

@@ -13,6 +13,21 @@ role:developer a skos:Concept, delivery:Role ;
     skos:inScheme role:scheme ;
     skos:prefLabel "Developer"@en .
 
+role:director-of-engineering a skos:Concept, delivery:Role ;
+    skos:definition "Coordinates engineering investment, delivery risk and policy across teams."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Director of Engineering"@en .
+
+role:director-of-product a skos:Concept, delivery:Role ;
+    skos:definition "Sets product portfolio priorities and aligns investment with strategy."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Director of Product"@en .
+
+role:engineering-lead a skos:Concept, delivery:Role ;
+    skos:definition "Oversees technical readiness, implementation quality and technical blockers."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Engineering Lead"@en .
+
 role:product-owner a skos:Concept, delivery:Role ;
     skos:definition "The role responsible for product direction, scope priority, and readiness decisions."@en ;
     skos:inScheme role:scheme ;
@@ -36,3 +51,8 @@ role:security-reviewer a skos:Concept, delivery:Role ;
     skos:definition "The role responsible for reviewing security boundaries, threats, and sign-off rules."@en ;
     skos:inScheme role:scheme ;
     skos:prefLabel "Security reviewer"@en .
+
+role:team-lead a skos:Concept, delivery:Role ;
+    skos:definition "Coordinates team workload, dependencies and delivery commitments."@en ;
+    skos:inScheme role:scheme ;
+    skos:prefLabel "Team Lead"@en .

@@ -159,6 +159,14 @@ let _embed_trash_svg : String =
   #|
 
 ///|
+let _embed_users_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <circle cx="9" cy="7" r="4"/>
+  #|  <path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.5a4 4 0 0 1 0 7M18 14.5a5 5 0 0 1 4 5V21"/>
+  #|</svg>
+  #|
+
+///|
 let _embed_branch_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9" />
@@ -511,6 +519,7 @@ pub struct IconsFixture {
   pause_svg : String
   power_svg : String
   trash_svg : String
+  users_svg : String
   branch_svg : String
   commit_svg : String
   folder_svg : String
@@ -583,6 +592,7 @@ pub let svg : SvgFixture = {
     pause_svg: _embed_pause_svg,
     power_svg: _embed_power_svg,
     trash_svg: _embed_trash_svg,
+    users_svg: _embed_users_svg,
     branch_svg: _embed_branch_svg,
     commit_svg: _embed_commit_svg,
     folder_svg: _embed_folder_svg,

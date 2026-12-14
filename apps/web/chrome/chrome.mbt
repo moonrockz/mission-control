@@ -95,6 +95,7 @@ pub fn screen(
   mac~ : Bool,
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
+  people_view~ : @html.Html = @html.nothing,
   home_view~ : @html.Html = @html.nothing,
   agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html = @html.nothing,
@@ -190,6 +191,7 @@ pub fn screen(
                     mac~,
                     perspective_toggle~,
                     perspective_view~,
+                    people_view~,
                     home_view~,
                     products_view~,
                     agents_view~,
@@ -1080,6 +1082,7 @@ fn main_area(
   mac~ : Bool,
   perspective_toggle~ : @html.Html,
   perspective_view~ : (@app.Project) -> PerspectiveView,
+  people_view~ : @html.Html = @html.nothing,
   home_view~ : @html.Html,
   agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html,
@@ -1130,6 +1133,7 @@ fn main_area(
       emit,
       perspective_toggle~,
       perspective_view=view,
+      people_view~,
       home_view~,
       products_view~,
       agents_view~,
@@ -1171,6 +1175,7 @@ fn main_content(
   perspective_view~ : PerspectiveView = PerspectiveView::of_canvas(
     @html.nothing,
   ),
+  people_view~ : @html.Html = @html.nothing,
   home_view~ : @html.Html = @html.nothing,
   agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html = @html.nothing,
@@ -1181,6 +1186,7 @@ fn main_content(
     !(model.main_surface is ConfigEditorSurface(_)) {
     match model.strip {
       Home => return home_view
+      People => return people_view
       Process => return automation_view(model, emit)
       Agents => return agents_view
       Products =>

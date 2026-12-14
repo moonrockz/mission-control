@@ -88,6 +88,47 @@ async test "setup reads version one unchanged and upgrades only on edit" {
       assert_eq(reopened.products[0].component, Some("Reader"))
       assert_eq(reopened.records[0].summary(), "Research owns Legacy")
       assert_false(app.guided_setup(request).first_use)
+      let person : @app.Party = {
+        kind: Individual,
+        name: "Sam",
+        identifier: None,
+      }
+      let lead : @app.PartyLink = {
+        party: person,
+        relation: Some(
+          Holds({
+            role: DirectorOfEngineering,
+            group: reopened.records[0].party,
+          }),
+        ),
+      }
+      ignore(
+        app.guided_setup({
+          ..request,
+          action: Directory(reopened.review_directory(person, [lead])),
+        }),
+      )
+      for key in ["team-lead", "product-director"] {
+        ignore(app.guided_setup({ ..request, action: Persona(key), }))
+        let restored = read_setup(path)
+        assert_eq(restored.persona, Some(key))
+        assert_true(restored.records.contains(lead))
+      }
+      // Remove the new values before going back to a previous client.
+      ignore(
+        app.guided_setup({
+          ..request,
+          action: Directory(read_setup(path).review_directory(person, [lead])),
+        }),
+      )
+      ignore(app.guided_setup({ ..request, action: Persona("architect"), }))
+      let rolled_back = read_setup(path)
+      assert_eq(rolled_back.persona, reopened.persona)
+      assert_eq(rolled_back.records.length(), 2)
+      assert_true(rolled_back.records.contains(reopened.records[0]))
+      assert_true(
+        rolled_back.records.contains({ party: person, relation: None, }),
+      )
     },
   )
 }
