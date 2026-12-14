@@ -320,6 +320,22 @@ pub fn view(
   let dialects = profile.dialects()
   let requirement_docs = of_type(bundle, RequirementConcept)
   let scenario_docs = of_type(bundle, ScenarioConcept)
+  let requirements_by_cap : Map[CapabilityPath, Array[@okf.Document]] = Map([])
+  for r in requirement_docs {
+    guard capability_of(r) is Some(cap) else { continue }
+    match requirements_by_cap.get(cap) {
+      Some(list) => list.push(r)
+      None => requirements_by_cap[cap] = [r]
+    }
+  }
+  let scenarios_by_cap : Map[CapabilityPath, Array[@okf.Document]] = Map([])
+  for s in scenario_docs {
+    guard capability_of(s) is Some(cap) else { continue }
+    match scenarios_by_cap.get(cap) {
+      Some(list) => list.push(s)
+      None => scenarios_by_cap[cap] = [s]
+    }
+  }
   let specs = []
   for doc in of_type(bundle, Specification) {
     guard capability_of(doc) is Some(cap) else { continue }
@@ -331,8 +347,7 @@ pub fn view(
       dialects=dialects[:],
     )
     let requirements = model.requirements.iter().collect()
-    for r in requirement_docs {
-      guard capability_of(r) == Some(cap) else { continue }
+    for r in requirements_by_cap.get(cap).unwrap_or([]) {
       guard requirement_of(r, "requirement") is Some(name) else { continue }
       // The requirement line is the line of its `requirement` key.
       guard r.metadata().line_of("requirement") is Some(line) else { continue }
@@ -346,8 +361,7 @@ pub fn view(
       )
       requirements.push(req)
     }
-    for s in scenario_docs {
-      guard capability_of(s) == Some(cap) else { continue }
+    for s in scenarios_by_cap.get(cap).unwrap_or([]) {
       guard requirement_of(s, "requirement") is Some(req_name) else { continue }
       let meta = s.metadata()
       let name = meta.text("scenario").unwrap_or(s.display_title())
@@ -372,6 +386,26 @@ pub fn view(
     specs.push({ ..model, requirements: frozen(requirements), })
   }
   specs.sort_by((a, b) => a.capability.compare(b.capability))
+  let design_by_change : Map[ChangeName, @okf.Document] = Map([])
+  for d in of_type(bundle, Design) {
+    if change_of(d) is Some(name) && !design_by_change.contains(name) {
+      design_by_change[name] = d
+    }
+  }
+  let tasks_by_change : Map[ChangeName, @okf.Document] = Map([])
+  for d in of_type(bundle, TaskList) {
+    if change_of(d) is Some(name) && !tasks_by_change.contains(name) {
+      tasks_by_change[name] = d
+    }
+  }
+  let deltas_by_change : Map[ChangeName, Array[@okf.Document]] = Map([])
+  for d in of_type(bundle, SpecDelta) {
+    guard change_of(d) is Some(name) else { continue }
+    match deltas_by_change.get(name) {
+      Some(list) => list.push(d)
+      None => deltas_by_change[name] = [d]
+    }
+  }
   let changes = []
   for doc in of_type(bundle, ChangeProposal) {
     guard change_of(doc) is Some(name) else { continue }
@@ -380,12 +414,8 @@ pub fn view(
       .text("state")
       .bind(ChangeState::parse)
       .unwrap_or(Active)
-    let same = (d : @okf.Document) => change_of(d) == Some(name)
-    let design = of_type(bundle, Design)
-      .iter()
-      .find_first(same)
-      .map(d => d.body())
-    let task_groups = match of_type(bundle, TaskList).iter().find_first(same) {
+    let design = design_by_change.get(name).map(d => d.body())
+    let task_groups = match tasks_by_change.get(name) {
       Some(d) => {
         let (tv, ttext) = standalone_view_and_text(d, dialects[:])
         task_groups_of_view(tv, ttext)
@@ -393,8 +423,7 @@ pub fn view(
       None => []
     }
     let deltas = []
-    for d in of_type(bundle, SpecDelta) {
-      guard same(d) else { continue }
+    for d in deltas_by_change.get(name).unwrap_or([]) {
       guard capability_of(d) is Some(cap) else { continue }
       let (dv, dtext) = standalone_view_and_text(d, dialects[:])
       deltas.push(
