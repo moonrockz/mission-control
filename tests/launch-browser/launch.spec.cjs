@@ -5264,7 +5264,7 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
 
   await switchToArchitect(page);
-  await expect(main.getByText("Perspective: Architect")).toBeVisible();
+  await expect(main.getByText("Persona: Architect")).toBeVisible();
   await expect(adrRow).toHaveAttribute("aria-pressed", "true");
   const adrRowId = await adrRow.getAttribute("id");
   await expect(main.locator('[data-open-review-comparison="req-adr-08"]')).toBeVisible();
