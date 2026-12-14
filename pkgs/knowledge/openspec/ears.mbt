@@ -154,7 +154,7 @@ fn check_not_ears(
     guard capability_of(doc) is Some(_) else { continue }
     guard requirement_of(doc, "requirement") is Some(name) else { continue }
     guard doc.metadata().line_of("requirement") is Some(line) else { continue }
-    let (view, text) = view_and_text_of(ctx, bundle, doc, dialects)
+    let (view, text) = models.view_and_text_of(ctx, bundle, doc)
     let r = native_requirement_of_view(view, text, name~, line~, dialects~)
     report(bundle, doc, r)
   }

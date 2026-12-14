@@ -288,3 +288,31 @@ test "parse_rdf routes formats" {
     .to_equal(true)
   })
 }
+
+///|
+test "Dataset::with_quad, merge and filter preserve canonical order and deduplication" {
+  let q1 = graph_test_quad(DefaultGraph, "a")
+  let q2 = graph_test_quad(DefaultGraph, "b")
+  let q3 = graph_test_quad(DefaultGraph, "c")
+  let q4 = graph_test_quad(NamedGraph(Iri("urn:g")), "a")
+  let d_empty = Dataset::empty()
+  let d13 = Dataset([q3, q1])
+  let d24 = Dataset([q4, q2])
+  let all = d13.merge(d24)
+  let keep_all = all.filter(_ => true)
+  let drop_all = all.filter(_ => false)
+  let only_default = all.filter(q => q.graph() is DefaultGraph)
+  let with_dup = all.with_quad(q2)
+  @expect.expect_all(s => {
+    s.expect(d_empty.with_quad(q2)).to_equal(Dataset([q2]))
+    s.expect(d13.with_quad(q2)).to_equal(Dataset([q1, q2, q3]))
+    s.expect(physical_equal(with_dup, all)).to_equal(true)
+    s.expect(d_empty.merge(d13)).to_equal(d13)
+    s.expect(d13.merge(d_empty)).to_equal(d13)
+    s.expect(all).to_equal(Dataset([q4, q2, q3, q1]))
+    s.expect(all.quads().iter().collect()).to_equal([q1, q2, q3, q4])
+    s.expect(physical_equal(keep_all, all)).to_equal(true)
+    s.expect(drop_all).to_equal(d_empty)
+    s.expect(only_default).to_equal(Dataset([q1, q2, q3]))
+  })
+}

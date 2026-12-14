@@ -39,7 +39,7 @@ fn model_of(
   models : SpecModels,
 ) -> SpecModel? {
   capability_of(doc).map(cap => {
-    let (view, text) = view_and_text_of(ctx, bundle, doc, models.dialects())
+    let (view, text) = models.view_and_text_of(ctx, bundle, doc)
     models.of_view(view, text, capability=cap)
   })
 }
@@ -78,20 +78,6 @@ fn standalone_view_and_text(
     }
   }).view()
   (view, text)
-}
-
-///|
-fn view_and_text_of(
-  ctx : @knowledge.ValidationContext,
-  bundle : @okf.Bundle,
-  doc : @okf.Document,
-  dialects : ArrayView[&@ears.Dialect],
-) -> (@view.ResourceView, @text.DocumentText) {
-  let text = @text.document_text(doc.text())
-  match ctx.view_of(bundle, doc) {
-    Some(view) => (view, text)
-    None => standalone_view_and_text(doc, dialects)
-  }
 }
 
 ///|
@@ -164,7 +150,7 @@ fn check_no_scenario(
   let out = []
   for pair in spec_docs(ctx) {
     guard capability_of(pair.1) is Some(cap) else { continue }
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, models.dialects())
+    let (view, text) = models.view_and_text_of(ctx, pair.0, pair.1)
     for item in requirement_parts_of(view, text, capability=cap, models) {
       let (r, part_key) = item
       if r.scenarios.is_empty() {
@@ -191,7 +177,7 @@ fn check_no_shall(
   let out = []
   for pair in spec_docs(ctx) {
     guard capability_of(pair.1) is Some(cap) else { continue }
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, models.dialects())
+    let (view, text) = models.view_and_text_of(ctx, pair.0, pair.1)
     for item in requirement_parts_of(view, text, capability=cap, models) {
       let (r, part_key) = item
       if !r.text.contains("SHALL") && !r.text.contains("MUST") {
@@ -259,11 +245,11 @@ fn scenario_heading_violation(
 ///|
 fn check_scenario_headings(
   ctx : @knowledge.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@knowledge.Issue] {
   let out = []
   for pair in spec_docs(ctx) {
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    let (view, text) = models.view_and_text_of(ctx, pair.0, pair.1)
     for part in view.trusted_by(BuiltIn).outline().all_parts() {
       if scenario_heading_violation(part, text) {
         out.push(
@@ -555,7 +541,7 @@ pub fn openspec_checks(
       weight="12",
     ).with_scored_parts(req_parts),
     rule("openspec-scenario-heading", ctx => {
-      check_scenario_headings(ctx, dialects)
+      check_scenario_headings(ctx, models)
     }),
     rule("openspec-modified-unknown", ctx => check_modified_unknown(ctx, models)),
     rule("openspec-delta-unknown-capability", ctx => {
@@ -672,11 +658,11 @@ fn check_document_too_short(
 ///|
 fn check_document_no_summary(
   ctx : @knowledge.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in active_openspec_docs(ctx) {
-    let (view, _) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    let (view, _) = models.view_and_text_of(ctx, pair.0, pair.1)
     if !has_prose_paragraph_in_parts(view.trusted_by(BuiltIn).outline().parts()) {
       out.push(
         @knowledge.Issue::at(
@@ -710,7 +696,7 @@ fn check_spec_no_requirements(
   let out : Array[@knowledge.Issue] = []
   for pair in active_openspec_docs(ctx) {
     guard type_of(pair.1) is Some(SpecDelta) else { continue }
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, models.dialects())
+    let (view, text) = models.view_and_text_of(ctx, pair.0, pair.1)
     let model = models.of_view(view, text, capability?=capability_of(pair.1))
     if is_empty_spec_delta(model) {
       out.push(
@@ -728,12 +714,12 @@ fn check_spec_no_requirements(
 ///|
 fn check_tasks_no_items(
   ctx : @knowledge.ValidationContext,
-  dialects : ArrayView[&@ears.Dialect],
+  models : SpecModels,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in active_openspec_docs(ctx) {
     guard type_of(pair.1) is Some(TaskList) else { continue }
-    let (view, text) = view_and_text_of(ctx, pair.0, pair.1, dialects)
+    let (view, text) = models.view_and_text_of(ctx, pair.0, pair.1)
     let groups = task_groups_of_view(view, text)
     if groups.iter().all(g => g.tasks.iter().all(t => t.text.is_empty())) {
       out.push(
@@ -766,7 +752,7 @@ pub fn openspec_quality(
     ).with_scored_parts(select_active_openspec_doc),
     rule(
       "openspec-document-no-summary",
-      ctx => check_document_no_summary(ctx, dialects),
+      ctx => check_document_no_summary(ctx, models),
       severity=Warning,
       weight="8",
     ).with_scored_parts(select_active_openspec_doc),
@@ -778,7 +764,7 @@ pub fn openspec_quality(
     ).with_scored_parts(select_active_spec_delta),
     rule(
       "openspec-tasks-no-items",
-      ctx => check_tasks_no_items(ctx, dialects),
+      ctx => check_tasks_no_items(ctx, models),
       severity=Warning,
       weight="20",
     ).with_scored_parts(select_active_tasks),
