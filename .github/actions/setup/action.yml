@@ -93,6 +93,12 @@ runs:
         chmod +x "$moonbit_dir"/bin/* || true
         echo "$moonbit_dir/bin" >> "$GITHUB_PATH"
         echo "MOON_HOME=$moonbit_dir" >> "$GITHUB_ENV"
+        # On Linux runners, clang compiles the large monolithic MoonBit release C
+        # unit materially faster than gcc while remaining ABI-compatible with host
+        # libraries. Cross-build and zig tasks still override MOON_CC explicitly.
+        if [ "${RUNNER_OS:-}" = "Linux" ] && [ -z "${MOON_CC:-}" ] && command -v clang >/dev/null 2>&1; then
+          echo "MOON_CC=clang" >> "$GITHUB_ENV"
+        fi
 
     - name: Report versions and update the registry
       shell: bash

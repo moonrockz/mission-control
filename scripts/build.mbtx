@@ -1,6 +1,7 @@
 ----
 import {
   "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
   "moonbitlang/core/env",
@@ -11,7 +12,10 @@ import {
 /// Build every workspace member for one or more targets.
 ///
 /// Usage: `mise run build [-- <target>... [--release]]`, or `moonx scripts/build.mbtx <target>...`.
-/// With no target, it builds wasm, wasm-gc, js and native. The native target is always a release build.
+/// With no target, it builds wasm, wasm-gc, js and native. For native, library and application
+/// packages (`pkgs/`, `apps/`) are built in release mode while unpublished test packages under
+/// `tests/` are built in debug mode (avoiding a second 11-minute optimizing C compile of the
+/// test-only `tests/launch-program` stub while still checking every native package).
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -87,48 +91,240 @@ fn parse_backends(args : ArrayView[String]) -> Result[Array[Backend], String] {
 // End of the backends.
 
 ///|
-/// The CLI and launch program generate large C units. Compile them one at
-/// a time on GitHub runners to limit peak memory during release builds.
-fn moon_build_args(
-  target : Backend,
-  release~ : Bool,
-  github_actions~ : Bool,
-) -> Array[String] {
-  let args = ["build", "--target", target.name()]
-  if release || target == Native {
-    args.push("--release")
+/// Parse active workspace member directories from `moon.work`, without leading `./`.
+fn parse_workspace_members(work : String) -> Array[String] {
+  let found = []
+  for line in work.split("\n") {
+    let entry = line.trim_start(chars=" \t\r").to_owned()
+    guard entry.has_prefix("\"") else { continue }
+    let rest = entry[1:]
+    guard rest.find("\"") is Some(end) else { continue }
+    let path = rest[:end].to_owned()
+    let path = if path.has_prefix("./") { path[2:].to_owned() } else { path }
+    if path == "." || path.is_empty() {
+      continue
+    }
+    found.push(path)
   }
-  if target == Native && github_actions {
-    args.append(["-j", "1"])
+  found
+}
+
+///|
+/// True when a `moon.pkg` file supports the `native` backend.
+fn package_supports_native(pkg_text : String) -> Bool {
+  for line in pkg_text.split("\n") {
+    let trimmed = line.trim(chars=" \t\r").to_owned()
+    guard trimmed.has_prefix("supported_targets") else { continue }
+    guard trimmed.find("\"") is Some(first_quote) else { continue }
+    let after = trimmed[first_quote + 1:]
+    guard after.find("\"") is Some(end_quote) else { continue }
+    let spec = after[:end_quote].to_owned()
+    return target_spec_supports_native(spec)
+  }
+  true
+}
+
+///|
+/// Evaluate a `supported_targets` expression for the `native` backend.
+fn target_spec_supports_native(spec : String) -> Bool {
+  let trimmed = spec.trim().to_owned()
+  if trimmed.is_empty() || trimmed == "all" {
+    return true
+  }
+  if trimmed.has_prefix("all-") || trimmed.has_prefix("not-") {
+    for part in trimmed.split("-") {
+      if part.to_owned() == "native" {
+        return false
+      }
+    }
+    return true
+  }
+  for part in trimmed.split("+") {
+    let token = part.trim().to_owned()
+    if token == "native" || token == "all" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// True when a workspace package path belongs to unpublished tests.
+fn is_test_package(path : String) -> Bool {
+  path == "tests" || path.has_prefix("tests/")
+}
+
+///|
+/// Partition native-capable package paths into product packages (release) and
+/// test packages (debug).
+fn partition_native_packages(
+  packages : Array[String],
+) -> (Array[String], Array[String]) {
+  let product = []
+  let tests = []
+  for pkg in packages {
+    if is_test_package(pkg) {
+      tests.push(pkg)
+    } else {
+      product.push(pkg)
+    }
+  }
+  (product, tests)
+}
+
+///|
+/// Walk a workspace member directory to collect all native-capable package paths.
+async fn collect_native_packages_in(
+  dir : String,
+  is_member_root~ : Bool,
+  out : Array[String],
+) -> Unit {
+  if !is_member_root &&
+    (@fs.exists("\{dir}/moon.mod") || @fs.exists("\{dir}/moon.work")) {
+    return
+  }
+  let pkg_file = "\{dir}/moon.pkg"
+  if @fs.exists(pkg_file) {
+    let text = @fs.read_file(pkg_file).text()
+    if package_supports_native(text) {
+      out.push(dir)
+    }
+  }
+  for name in @fs.readdir(dir, sort=true) {
+    if name.has_prefix(".") ||
+      name == "_build" ||
+      name == "node_modules" ||
+      name == "w3c" {
+      continue
+    }
+    let child = "\{dir}/\{name}"
+    if (@fs.kind(child, follow_symlink=false) catch { _ => continue })
+      is Directory {
+      collect_native_packages_in(child, is_member_root=false, out)
+    }
+  }
+}
+
+///|
+/// Discover all native-capable packages across `moon.work` members.
+async fn discover_native_packages() -> (Array[String], Array[String]) {
+  let work = @fs.read_file("moon.work").text()
+  let members = parse_workspace_members(work)
+  let found = []
+  for member_dir in members {
+    collect_native_packages_in(member_dir, is_member_root=true, found)
+  }
+  partition_native_packages(found)
+}
+
+///|
+/// Construct `moon build` arguments for a non-native target.
+fn portable_build_args(target : Backend, release~ : Bool) -> Array[String] {
+  let args = ["build", "--target", target.name()]
+  if release {
+    args.push("--release")
   }
   args
 }
 
 ///|
-test "only native builds on GitHub Actions limit compiler concurrency" {
-  for release in [true, false] {
-    assert_eq(moon_build_args(Native, release~, github_actions=true), [
-      "build", "--target", "native", "--release", "-j", "1",
-    ])
-    assert_eq(moon_build_args(Native, release~, github_actions=false), [
-      "build", "--target", "native", "--release",
-    ])
+/// Construct `moon build` arguments for a set of native packages.
+///
+/// Only `apps/cli/native` generates a large release C unit among non-test
+/// packages, so product release builds can use full compiler concurrency
+/// without risking peak-memory OOM from concurrent large release units.
+fn native_build_args(
+  packages : Array[String],
+  release~ : Bool,
+) -> Array[String] {
+  let args = ["build", "--target", "native"]
+  if release {
+    args.push("--release")
   }
+  args.append(packages)
+  args
+}
+
+///|
+async fn run_moon_build(args : Array[String], label : String) -> Unit {
+  let code = @process.run(
+    "moon",
+    args,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    println("❌ Build failed for \{label}")
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+test "portable_build_args toggles --release without throttling concurrency" {
   for target in [Wasm, WasmGc, Js] {
-    assert_eq(moon_build_args(target, release=true, github_actions=true), [
+    assert_eq(portable_build_args(target, release=true), [
       "build", "--target", target.name(), "--release",
     ])
-    assert_eq(moon_build_args(target, release=false, github_actions=true), [
+    assert_eq(portable_build_args(target, release=false), [
       "build", "--target", target.name(),
     ])
   }
 }
 
 ///|
+test "native_build_args builds product packages in release and tests in debug without -j 1" {
+  assert_eq(native_build_args(["apps/cli/native", "apps/tools"], release=true), [
+    "build", "--target", "native", "--release", "apps/cli/native", "apps/tools",
+  ])
+  assert_eq(native_build_args(["tests/launch-program"], release=false), [
+    "build", "--target", "native", "tests/launch-program",
+  ])
+}
+
+///|
+test "parse_workspace_members strips leading ./ and ignores root and comments" {
+  let work =
+    #|members = [
+    #|  ".",
+    #|  "./pkgs/contracts",
+    #|  # "./apps/desktop-host",
+    #|  "apps/cli",
+    #|  "./tests",
+    #|]
+  assert_eq(parse_workspace_members(work), [
+    "pkgs/contracts", "apps/cli", "tests",
+  ])
+}
+
+///|
+test "package_supports_native handles default, additive, and exclusion target specs" {
+  assert_true(package_supports_native("import {}"))
+  assert_true(package_supports_native("supported_targets = \"native\""))
+  assert_true(package_supports_native("supported_targets = \"native+wasm\""))
+  assert_true(package_supports_native("supported_targets = \"js+native\""))
+  assert_true(
+    package_supports_native("supported_targets = \"wasm+wasm-gc+js+native\""),
+  )
+  assert_true(package_supports_native("supported_targets = \"all-js\""))
+  assert_false(package_supports_native("supported_targets = \"js\""))
+  assert_false(package_supports_native("supported_targets = \"wasm\""))
+  assert_false(package_supports_native("supported_targets = \"wasm-gc\""))
+  assert_false(package_supports_native("supported_targets = \"all-native\""))
+}
+
+///|
+test "partition_native_packages separates tests from product packages" {
+  let (product, tests) = partition_native_packages([
+    "pkgs/server", "apps/cli/native", "tests", "tests/launch-program", "tests/dry-provider",
+  ])
+  assert_eq(product, ["pkgs/server", "apps/cli/native"])
+  assert_eq(tests, ["tests", "tests/launch-program", "tests/dry-provider"])
+}
+
+///|
 async fn main {
   let args = @env.args()[1:]
   let release = args.contains("--release")
-  let github_actions = @env.get_env_var("GITHUB_ACTIONS") == Some("true")
   let names = args.filter(fn(arg) { arg != "--release" })
   let targets = match parse_backends(names) {
     Ok(targets) => targets
@@ -139,17 +335,32 @@ async fn main {
     }
   }
   for target in targets {
-    println("🔨 Building for \{target.name()}...")
-    let moon_args = moon_build_args(target, release~, github_actions~)
-    let code = @process.run(
-      "moon",
-      moon_args,
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
-    if code != 0 {
-      println("❌ Build failed for \{target.name()}")
-      ExitCode::Failure.exit()
+    match target {
+      Native => {
+        let (product_pkgs, test_pkgs) = discover_native_packages()
+        if !product_pkgs.is_empty() {
+          println(
+            "🔨 Building \{product_pkgs.length()} native product packages (release)...",
+          )
+          run_moon_build(
+            native_build_args(product_pkgs, release=true),
+            "native (release)",
+          )
+        }
+        if !test_pkgs.is_empty() {
+          println(
+            "🔨 Building \{test_pkgs.length()} native test packages (debug)...",
+          )
+          run_moon_build(
+            native_build_args(test_pkgs, release=false),
+            "native (tests debug)",
+          )
+        }
+      }
+      _ => {
+        println("🔨 Building for \{target.name()}...")
+        run_moon_build(portable_build_args(target, release~), target.name())
+      }
     }
   }
   println("✅ All builds complete")
