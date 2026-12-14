@@ -33,6 +33,18 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Persona" ;
   #|  rdfs:comment "The role whose priorities order information and suggest actions within a perspective. A persona grants no permissions." .
   #|
+  #|mc:Account a rdfs:Class ;
+  #|  rdfs:label "Account" ;
+  #|  rdfs:comment "The personal view of the current instance that connects your Individual, verified identities, teams and default persona." .
+  #|
+  #|mc:VerifiedExternalIdentity a rdfs:Class ;
+  #|  rdfs:label "Verified external identity" ;
+  #|  rdfs:comment "A provider and stable user identifier that the provider verified at link time. A display name alone gives no proof." .
+  #|
+  #|mc:DefaultPersona a rdfs:Class ;
+  #|  rdfs:label "Default persona" ;
+  #|  rdfs:comment "The saved persona that sets priorities on Today when you return. It grants no permissions." .
+  #|
   #|mc:ConfigDB a rdfs:Class ;
   #|  rdfs:label "Config DB" ;
   #|  rdfs:comment "The configuration database of reusable records and explicit relationships across projects in an instance." .

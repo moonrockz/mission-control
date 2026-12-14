@@ -346,3 +346,41 @@ async test "RealMachine reads only the requested raw prefix and distinguishes ex
     })
   })
 }
+
+///|
+test "the GitHub identity query is fixed and cannot select another user" {
+  assert_eq(
+    tool_refusal(tool_call("gh", github_user_args.iter().to_array())),
+    None,
+  )
+  for
+    args in [
+      ["api", "user"],
+      ["api", "users/sam"],
+      [..github_user_args, "--include"],
+    ] {
+    assert_true(tool_refusal(tool_call("gh", args)) is Some(_))
+  }
+}
+
+///|
+async test "a GitHub environment override refuses verification before running a tool" {
+  for
+    key in [
+      "GH_TOKEN", "github_token", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
+      "GH_DEBUG",
+    ] {
+    assert_true(github_override(key))
+  }
+  assert_false(github_override("GH_CONFIG_DIR"))
+  @async.with_task_group(async fn(reads) {
+    let machine : &Machine = RealMachine::RealMachine(
+      reads,
+      tool_env=Map([("GH_TOKEN", "synthetic")]),
+    )
+    assert_eq(
+      machine.run(tool_call("gh", github_user_args.iter().to_array())),
+      @core.ToolAnswer::Failed("Use a personal GitHub CLI login."),
+    )
+  })
+}

@@ -11,7 +11,7 @@ async fn read_setup(path : String) -> @app.SetupData raise Refusal {
         "Cannot read setup.json. Restore the instance file before saving setup.",
       )
   }
-  guard data.version == 1 else {
+  guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
   @core.parse_setup(data) catch {
@@ -29,6 +29,10 @@ async fn App::guided_setup(
 ) -> @app.SetupReport raise Refusal {
   let path = self.folder.file("setup.json")
   let prior = read_setup(path)
+  let verified = match request.action {
+    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) => Some(self.verify_github())
+    _ => None
+  }
   let added = match request.action {
     Register(path) =>
       Some(self.add_project({ path, title: None, caption: None, }))
@@ -51,6 +55,7 @@ async fn App::guided_setup(
     ignore(self.entry_of(pid))
   }
   let catalog : Array[@app.SetupProduct] = []
+  let overviews : Array[@app.ProductOverview] = []
   let mut notice = None
   let mut selected = None
   let found : Array[String] = []
@@ -97,6 +102,16 @@ async fn App::guided_setup(
         Available(report) =>
           for item in report.products {
             if item.kind is Product {
+              overviews.push({
+                source: {
+                  target,
+                  bundle: item.bundle_label,
+                  document: item.document_path,
+                },
+                description: item.description,
+                owner: item.owner,
+                components: item.components.map(c => c.title),
+              })
               catalog.push({
                 name: item.title,
                 source: Some({
@@ -111,7 +126,39 @@ async fn App::guided_setup(
       }
     }
   }
-  if request.action is Product(link) {
+  let mut creation = None
+  let action = match request.action {
+    PreviewCreation({ draft, component, })
+    | CreateReviewed({ draft, component, .. }) => {
+      guard project is Some(p) &&
+        selected is Some(ws) &&
+        request.workspace == Some(ws.id) &&
+        request.project == Some(p.id) else {
+        raise Refusal("Choose a checkout before creating a product.")
+      }
+      let target : @app.WorkspaceRef = { project: p.id, workspace: ws.id, }
+      match request.action {
+        CreateReviewed(review) => {
+          let link = self.create_reviewed_product(target, review)
+          catalog.push(link.product)
+          @app.SetupAction::Product(link)
+        }
+        _ => {
+          creation = Some(self.review_product(target, draft, component))
+          @app.SetupAction::Status
+        }
+      }
+    }
+    Record({ relation: Some(MemberOf(team) | PartOf(team)), .. }) if !prior.has_party(
+        team,
+      ) => raise Refusal("Create the group first.")
+    _ => request.action
+  }
+  if action is Product(link) {
+    if link.product.source is None &&
+      !prior.products.iter().any(l => l.product == link.product) {
+      raise Refusal("Create the product in Studio first.")
+    }
     guard link.project == project.map(p => p.id) else {
       raise Refusal("The repository changed. Reopen setup.")
     }
@@ -125,7 +172,13 @@ async fn App::guided_setup(
   defer self.config_write_lock.release()
   let before = read_setup(path)
   let current = @core.refresh_catalog(before, catalog)
-  let updated = @core.apply_setup(current, request.action) catch {
+  let updated = try {
+    match (action, verified) {
+      (LinkNew(_) | ConfirmExisting(_), Some(identity)) =>
+        @core.link_personal_identity(current, action, identity)
+      _ => @core.apply_setup(current, action)
+    }
+  } catch {
     err => raise Refusal(err.message())
   }
   let data = match added {
@@ -137,6 +190,7 @@ async fn App::guided_setup(
       }
     None => updated
   }
+  let data = if data != current { { ..data, version: 2, } } else { data }
   if data != current {
     write_private(path, ToJson::to_json(data).stringify()) catch {
       err => raise Refusal("Cannot save setup.json. " + reason_of(err))
@@ -144,10 +198,184 @@ async fn App::guided_setup(
   }
   {
     data,
+    verified,
+    creation,
+    first_use: self.fresh_instance &&
+    projects.is_empty() &&
+    !(@fs.exists(path) catch { _ => true }),
     discovery: found.join(" · "),
     workspace: selected,
     project,
+    overviews: ReadOnlyArray::from_array(overviews),
     catalog: ReadOnlyArray::from_array(catalog),
     notice,
+  }
+}
+
+///|
+async fn App::verify_github(self : App) -> @app.GitHubIdentity raise Refusal {
+  if self.host_env.env_vars.iter().any(pair => github_override(pair.0)) {
+    raise Refusal(
+      "Use a personal GitHub CLI login. Restart without automation credentials or debug output.",
+    )
+  }
+  let cwd = @core.FolderPath(self.folder.path(), self.host_env.platform) catch {
+    _ => raise Refusal("Cannot open the instance folder.")
+  }
+  let call = @core.ToolCall(
+    program=@core.ToolName::gh(),
+    args=github_user_args,
+    cwd~,
+  )
+  guard self.machine.run(call) is Exited(code=0, stdout~, ..) else {
+    raise Refusal(
+      "Could not verify GitHub. Sign in with gh on this computer and restart the server without automation credentials.",
+    )
+  }
+  @core.github_user(stdout) catch {
+    _ => raise Refusal("Could not verify the active GitHub user.")
+  }
+}
+
+///|
+/// Render the product, its optional first component and any new bundle index.
+fn setup_creation(
+  target : @app.WorkspaceRef,
+  draft : @app.CreateProductDraft,
+  component : String?,
+  preview : @app.ProductDraftPreview,
+) -> @app.ReviewedCreation raise Refusal {
+  guard draft.kind is Product &&
+    draft.charter is None &&
+    draft.requirements.is_empty() &&
+    draft.suite is None &&
+    draft.member_products.is_empty() &&
+    draft.parent_product is None else {
+    raise Refusal("Open Studio for linked documents or suites.")
+  }
+  let index_text = match preview {
+    Unavailable(reason) => raise Refusal(reason)
+    Available(target_bundle~, additional_files~, ..) =>
+      if additional_files.is_empty() {
+        None
+      } else {
+        let title = if target_bundle == "." {
+          draft.title
+        } else {
+          match target_bundle.rev_find("/") {
+            Some(at) => target_bundle[at + 1:].to_owned()
+            None => target_bundle
+          }
+        }
+        Some(
+          @product.new_bundle_index_text(title) catch {
+            _ => raise Refusal("Choose a bundle name.")
+          },
+        )
+      }
+  }
+  let document = if component is Some(raw) &&
+    preview is Available(target_bundle~, target_path~, ..) {
+    let (name, path) = @core.setup_component(raw) catch {
+      err => raise Refusal(err.message())
+    }
+    let child = {
+      ..@app.setup_product_draft(name, None, target_bundle, path, None),
+      kind: Component,
+      bootstrap_bundle: false,
+      parent_product: Some({
+        title: draft.title,
+        bundle_label: target_bundle,
+        document_path: target_path,
+      }),
+    }
+    let spec = match @core.create_draft_to_spec(target_bundle, path, child) {
+      Ok(value) => value
+      Err(message) => raise Refusal(message)
+    }
+    let markdown = @product.new_product_document_text(spec) catch {
+      _ => raise Refusal("Review the component name and placement.")
+    }
+    Some(@app.ComponentDocument::{ path, markdown, })
+  } else {
+    None
+  }
+  { target, draft, preview, index_text, component, document, }
+}
+
+///|
+async fn App::review_product(
+  self : App,
+  target : @app.WorkspaceRef,
+  draft : @app.CreateProductDraft,
+  component : String?,
+) -> @app.ReviewedCreation raise Refusal {
+  setup_creation(
+    target,
+    draft,
+    component,
+    self.preview_product_draft({
+      workspace: target,
+      mode: Create(draft),
+      precondition: None,
+    }),
+  )
+}
+
+///|
+async fn App::create_reviewed_product(
+  self : App,
+  target : @app.WorkspaceRef,
+  review : @app.ReviewedCreation,
+) -> @app.ProductLink raise Refusal {
+  let draft = review.draft
+  guard review.target == target else {
+    raise Refusal("The checkout changed. Review the product again.")
+  }
+  let expected = setup_creation(target, draft, review.component, review.preview)
+  guard expected == review else {
+    raise Refusal("Review the generated files again.")
+  }
+  let pending : @app.ProductLink = {
+    product: { name: draft.title, source: None, },
+    project: Some(target.project),
+    component: review.component,
+  }
+  ignore(@core.apply_setup(@app.SetupData::empty(), Product(pending))) catch {
+    err => raise Refusal(err.message())
+  }
+  match
+    self.save_reviewed_resource(
+      { workspace: target, mode: Create(draft), },
+      Some(review),
+    ) {
+    Applied(
+      selected_bundle=Some(bundle),
+      selected_path=Some(document),
+      report~,
+      ..
+    ) => {
+      guard report.products
+        .iter()
+        .find_first(p => {
+          p.kind is Product &&
+          p.bundle_label == bundle &&
+          p.document_path == document
+        })
+        is Some(product) else {
+        raise Refusal(
+          "The files were saved. Refresh the catalog and link the product.",
+        )
+      }
+      {
+        ..pending,
+        product: {
+          name: product.title,
+          source: Some({ target, bundle, document, }),
+        },
+      }
+    }
+    Refused(message~, ..) => raise Refusal(message)
+    _ => raise Refusal("Refresh the catalog before continuing.")
   }
 }

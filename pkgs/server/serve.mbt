@@ -298,6 +298,8 @@ async fn open_server(
   // The record of the last server is not correct now.
   remove_made(folder.record())
   let projects = read_projects(folder)
+  let fresh_instance = projects.entries().is_empty() &&
+    !(@fs.exists(folder.projects()) catch { _ => true })
   let secret = new_secret()
   let views = Views()
   let stop = StopRequest()
@@ -458,6 +460,7 @@ async fn open_server(
     folder,
     options.version,
     projects,
+    fresh_instance~,
     states=machine.states,
     machine=machine.machine,
     backends=machine.backends,

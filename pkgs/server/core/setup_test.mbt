@@ -121,3 +121,138 @@ test "setup accepts only single-line names within the inclusive limit" {
     assert_eq(linked is Ok(_), size == 1 || size == 80)
   }
 }
+
+///|
+test "an existing directory entry requires separate confirmation even when names collide" {
+  let p : @app.Party = { kind: Individual, name: "Sam", identifier: None, }
+  let existing = @core.apply_setup(
+    @app.SetupData::empty(),
+    Record({ party: p, relation: None, }),
+  )
+  let raw =
+    #|{"id":"123","login":"sam"}
+  let id = @core.github_user(raw)
+  let link : @app.IdentityLink = { person: p, identity: id, }
+  let other : @app.GitHubIdentity = { id: "456", login: "other", }
+  assert_true(
+    (Some(@core.link_personal_identity(existing, LinkNew(link), id)) catch {
+      _ => None
+    })
+    is None,
+  )
+  assert_true(
+    (Some(@core.link_personal_identity(existing, ConfirmExisting(link), other)) catch {
+      _ => None
+    })
+    is None,
+  )
+  let renamed = { ..id, login: "renamed", }
+  assert_eq(
+    @core.link_personal_identity(existing, ConfirmExisting(link), renamed).account.unwrap().identities,
+    [renamed],
+  )
+  assert_true(
+    (Some(
+      @core.link_personal_identity(existing, ConfirmExisting(link), {
+        ..other,
+        login: id.login,
+      }),
+    ) catch {
+      _ => None
+    })
+    is None,
+  )
+  let first = @core.link_personal_identity(existing, ConfirmExisting(link), id)
+  let both = @core.link_personal_identity(
+    first,
+    ConfirmExisting({ ..link, identity: other, }),
+    other,
+  )
+  assert_eq(both.account.unwrap().identities, [id, other])
+  let removed = @core.apply_setup(
+    @core.apply_setup(both, Unlink(id)),
+    Unlink(other),
+  )
+  assert_eq(removed.records, existing.records)
+  assert_eq(removed.account.unwrap().identities, [])
+  assert_eq(
+    @core.link_personal_identity(removed, ConfirmExisting(link), id),
+    first,
+  )
+  assert_true(
+    (Some(
+      @core.link_personal_identity(
+        removed,
+        LinkNew({ ..link, person: { ..p, identifier: Some("B"), }, }),
+        id,
+      ),
+    ) catch {
+      _ => None
+    })
+    is None,
+  )
+  assert_eq(@core.parse_setup(both), both)
+}
+
+///|
+test "only a public user ID and a valid login can form a verified subject" {
+  for size in [0, 1, 19, 20, 21] {
+    let id = "1".repeat(size)
+    let text = ToJson::to_json(@app.GitHubIdentity::{ id, login: "example", }).stringify()
+    assert_eq(
+      (Some(@core.github_user(text)) catch { _ => None }) is Some(_),
+      size > 0 && size <= 20,
+    )
+  }
+  for
+    text in [
+      "", "{}", "{\"id\":\"0\",\"login\":\"user\"}", "{\"id\":\"123\",\"login\":\"bad user\"}",
+      "{\"id\":\"-1\",\"login\":\"user\"}",
+    ] {
+    assert_true((Some(@core.github_user(text)) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "team edits preserve other memberships, group links and independent owners" {
+  let a : @app.Party = {
+    kind: Individual,
+    name: "Alex",
+    identifier: Some("1"),
+  }
+  let b = { ..a, identifier: Some("2"), }
+  let tech : @app.Party = { kind: Team, name: "Tech", identifier: None, }
+  let ops = { ..tech, name: "Ops", }
+  let group = { ..tech, kind: Company, name: "Company", }
+  let product : @app.SetupProduct = { name: "Existing", source: None, }
+  let mut data = @core.apply_setup(
+    @app.SetupData::empty(),
+    Product({ product, project: None, component: None, }),
+  )
+  for party in [a, b, tech, ops, group] {
+    data = @core.apply_setup(data, Record({ party, relation: None, }))
+  }
+  let at : @app.PartyLink = { party: a, relation: Some(MemberOf(tech)), }
+  let bt = { ..at, party: b, }
+  let ao = { ..at, relation: Some(MemberOf(ops)), }
+  let own = { ..at, relation: Some(Owns(product)), }
+  let parent : @app.PartyLink = {
+    party: tech,
+    relation: Some(@app.PartyRelation::PartOf(group)),
+  }
+  let joined = @core.apply_setup(
+    data,
+    Directory(data.review_directory(a, [at, ao, own])),
+  )
+  let edit = joined.review_directory(tech, [at, bt, parent])
+  let saved = @core.apply_setup(joined, Directory(edit))
+  assert_false(saved.records.contains(at))
+  for link in [bt, ao, own, parent] {
+    assert_true(saved.records.contains(link))
+  }
+  assert_true(
+    (Some(@core.apply_setup(saved, Directory(edit))) catch { _ => None })
+    is None,
+  )
+  assert_eq(@core.parse_setup(saved), saved)
+}

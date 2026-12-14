@@ -75,6 +75,8 @@ priv struct App {
   random : (Int32) -> Bytes?
   /// The limits of the search for moved documents.
   search_limits : SearchLimits
+  /// No project registry existed at startup.
+  fresh_instance : Bool
   /// The list that is in the file. Only `App::save` changes it.
   mut projects : @core.ProjectList
   /// The states of the folders. Each folder in `projects` has a known state when
@@ -159,6 +161,7 @@ fn App::App(
   folder : @core.InstanceFolder,
   version : @contracts.Version,
   projects : @core.ProjectList,
+  fresh_instance~ : Bool = false,
   states~ : FolderStates,
   machine~ : &Machine,
   backends~ : @core.Backends = default_backends(),
@@ -221,6 +224,7 @@ fn App::App(
     folder,
     version,
     publish,
+    fresh_instance,
     publish_diagnostic,
     has_view,
     view_count,

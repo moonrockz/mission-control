@@ -90,6 +90,21 @@ pub fn refresh_catalog(
 /// become the starting point for a write, even if it is syntactically valid.
 pub fn parse_setup(data : @app.SetupData) -> @app.SetupData raise SetupError {
   let empty = @app.SetupData::empty()
+  if data.account is Some(account) {
+    guard data.version == 2 &&
+      account.person.kind is Individual &&
+      data.records.iter().any(r => r.party == account.person) else {
+      raise InvalidSetup("Invalid personal entry.")
+    }
+    let ids : Set[String] = Set([])
+    for identity in account.identities {
+      ignore(GitHubSubject(identity))
+      guard !ids.contains(identity.id) else {
+        raise InvalidSetup("Duplicate GitHub identity.")
+      }
+      ids.insert(identity.id)
+    }
+  }
   if data.persona is Some(key) {
     ignore(apply_setup(empty, Persona(key)))
   }
@@ -115,13 +130,36 @@ pub fn parse_setup(data : @app.SetupData) -> @app.SetupData raise SetupError {
 }
 
 ///|
+/// Use the same parsed component name for the document and the link.
+pub fn setup_component(raw : String) -> (String, String) raise SetupError {
+  let title = setup_name(raw)
+  (title, "/components/" + slug_of(title, "component") + ".md")
+}
+
+///|
 /// Apply one operation to the latest state. The caller checks repository identity.
 pub fn apply_setup(
   data : @app.SetupData,
   action : @app.SetupAction,
 ) -> @app.SetupData raise SetupError {
   match action {
-    Status | Register(_) => data
+    Status | Register(_) | VerifyGitHub | PreviewCreation(_) => data
+    LinkNew(_) | ConfirmExisting(_) | CreateReviewed(_) =>
+      raise InvalidSetup("Review this operation first.")
+    Unlink(identity) => {
+      guard data.account is Some(account) &&
+        account.identities.contains(identity) else {
+        raise InvalidSetup("Refresh Account before removing this identity.")
+      }
+      {
+        ..data,
+        account: Some({
+          ..account,
+          identities: account.identities.filter(i => i.id != identity.id),
+        }),
+      }
+    }
+    Directory(edit) => apply_directory(data, edit)
     Persona(key) => {
       guard key
         is ("engineer"
@@ -139,7 +177,14 @@ pub fn apply_setup(
     }
     Skip(skip) => {
       guard skip.step
-        is ("persona" | "repository" | "product" | "people" | "later") else {
+        is ("profile"
+        | "teams"
+        | "persona"
+        | "repository"
+        | "product"
+        | "people"
+        | "later"
+        | "finished") else {
         raise InvalidSetup("Choose a setup step.")
       }
       { ..data, skipped: add_once(data.skipped, skip), }
@@ -207,5 +252,137 @@ pub fn apply_setup(
         skipped: data.skipped.filter(s => s.step != "people"),
       }
     }
+  }
+}
+
+///|
+/// A positive canonical GitHub subject with a parsed public login.
+priv struct GitHubSubject {
+  id : String
+  login : GitHubLogin
+}
+
+///|
+fn GitHubSubject::GitHubSubject(
+  identity : @app.GitHubIdentity,
+) -> GitHubSubject raise SetupError {
+  let id = identity.id
+  guard !id.is_empty() &&
+    id.length() <= 20 &&
+    !id.has_prefix("0") &&
+    id.iter().all(c => c is ('0'..<='9')) else {
+    raise InvalidSetup("Invalid GitHub user ID.")
+  }
+  let login = GitHubLogin(identity.login) catch {
+    _ => raise InvalidSetup("Invalid GitHub login.")
+  }
+  { id, login, }
+}
+
+///|
+/// Parse the public result of the fixed user query. Never echo a provider reply.
+pub fn github_user(text : String) -> @app.GitHubIdentity raise SetupError {
+  let wire : @app.GitHubIdentity = @json.from_json(@json.parse(text)) catch {
+    _ => raise InvalidSetup("GitHub did not return a user.")
+  }
+  let subject = GitHubSubject(wire)
+  { id: subject.id, login: subject.login.to_string(), }
+}
+
+///|
+/// The server supplies a fresh provider reply independently of the request.
+pub fn link_personal_identity(
+  data : @app.SetupData,
+  action : @app.SetupAction,
+  verified : @app.GitHubIdentity,
+) -> @app.SetupData raise SetupError {
+  let link = match action {
+    LinkNew(l) | ConfirmExisting(l) => l
+    _ => raise InvalidSetup("Choose a personal entry.")
+  }
+  ignore(GitHubSubject(verified))
+  guard verified.id == link.identity.id else {
+    raise InvalidSetup("The active GitHub account changed. Verify again.")
+  }
+  let person = party_of(link.person)
+  guard person.kind is Individual else {
+    raise InvalidSetup("Select your own Individual.")
+  }
+  let exists = data.records.iter().any(r => r.party == person)
+  guard (action is ConfirmExisting(_)) == exists else {
+    raise InvalidSetup(
+      "The directory changed. Review the existing Individual or add a distinct identifier.",
+    )
+  }
+  let identities = match data.account {
+    Some(a) => {
+      guard a.person == person else {
+        raise InvalidSetup("Link only to your own Individual.")
+      }
+      a.identities.filter(i => i.id != verified.id)
+    }
+    None => []
+  }
+  let updated = apply_setup(data, Record({ party: person, relation: None, }))
+  {
+    ..updated,
+    account: Some({
+      person,
+      identities: ReadOnlyArray::from_array([..identities, verified]),
+    }),
+    skipped: updated.skipped.filter(s => s.step != "profile"),
+  }
+}
+
+///|
+fn apply_directory(
+  data : @app.SetupData,
+  edit : @app.DirectoryEdit,
+) -> @app.SetupData raise SetupError {
+  guard data.records == edit.before else {
+    raise InvalidSetup(
+      "The directory changed. Reopen it and review your changes.",
+    )
+  }
+  let party = party_of(edit.party)
+  let mut next = apply_setup(data, Record({ party, relation: None, }))
+  for link in edit.remove {
+    guard next.records.contains(link) &&
+      link.relation is Some(_) &&
+      link.touches(party) else {
+      raise InvalidSetup("Review the relationship to remove.")
+    }
+    next = { ..next, records: next.records.filter(r => r != link), }
+    next = apply_setup(next, Record({ party: link.party, relation: None, }))
+  }
+  for link in edit.add {
+    guard link.touches(party) && next.has_party(link.party) else {
+      raise InvalidSetup("Select an existing record.")
+    }
+    match link.relation {
+      Some(MemberOf(team)) => {
+        guard link.party.kind is Individual &&
+          next.has_party(team) &&
+          team.kind is Team else {
+          raise InvalidSetup("Create the team before adding members.")
+        }
+        ()
+      }
+      Some(PartOf(group)) => {
+        guard next.has_party(group) else {
+          raise InvalidSetup("Create the group first.")
+        }
+        ()
+      }
+      Some(Owns(_)) => ()
+      None => raise InvalidSetup("Choose a relationship.")
+    }
+    next = apply_setup(next, Record(link))
+  }
+  {
+    ..next,
+    skipped: next.skipped.filter(s => {
+      !(s.step == "teams" && next.account.map(a => a.person) == Some(party))
+    }),
   }
 }

@@ -71,6 +71,8 @@ field or a dialog has the focus.
 **Stop Mission Control** just above Account. Account shows
 the initials of your GitHub login when `gh` has one, your Git name or your
 user name. Choosing a profile changes only the initials and profile details.
+Choose **My profile and identities** to [link your own GitHub identity](home.md#connect-your-own-account)
+or **My teams** to manage memberships.
 The [Default persona](home.md#switch-today-personas) picker is in the same menu.
 
 **Delivery** has a switch between **Build** and **Review** in the top bar. The Left
@@ -229,7 +231,7 @@ your user can read them.
 | File | Content |
 | --- | --- |
 | `projects.toml` | the project list |
-| `setup.json` | Your default persona, skipped steps, and the Config DB records and links you save for this instance. The CLI and Home use the same file. Keep it private. |
+| `setup.json` | Your Individual, linked GitHub IDs and logins, default persona, skipped steps, and the Config DB records and links you save for this instance. The CLI and Home use the same file. Keep it private. |
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |

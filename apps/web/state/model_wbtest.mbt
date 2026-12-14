@@ -88,9 +88,13 @@ fn TestApp::record_call(
             Status,
             Ok({
               data: @app.SetupData::empty(),
+              first_use: false,
+              verified: None,
+              creation: None,
               workspace: None,
               project: None,
               discovery: "",
+              overviews: [],
               catalog: [],
               notice: None,
             }),

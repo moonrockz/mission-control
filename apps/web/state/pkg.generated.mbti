@@ -4457,18 +4457,27 @@ pub fn SettingsTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Setup {
+  account_view : Bool
+  studio : @app.CatalogSource?
   screen : SetupStep?
   draft : SetupDraft
   report : @app.SetupReport?
   epoch : Int32
   pending : Bool
-  destination : SetupStep?
+  destination : SetupDestination
   problem : String?
 }
 pub fn Setup::next_step(Self) -> SetupStep
 pub fn Setup::persona(Self) -> HomePersona?
 pub fn Setup::saved(Self, SetupStep) -> String?
 pub fn Setup::skipped(Self, SetupStep) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupDestination {
+  NextIncomplete
+  AtStep(SetupStep)
+  Outside
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SetupDraft {
@@ -4480,12 +4489,18 @@ pub(all) struct SetupDraft {
   kind : @app.PartyKind
   name : String
   identifier : String
-  relationship : String
-  related : String
-  group : @app.PartyKind
-  owner_product : @app.SetupProduct?
+  phase : SetupPhase
+  search : String
+  bundle : String
+  document : String
+  description : String
+  version : String
+  selected : @app.Party?
+  toggled : ReadOnlyArray[@app.PartyLink]
+  component_mode : Bool
 }
-pub fn SetupDraft::record(Self, ArrayView[@app.SetupProduct]) -> @app.PartyLink
+pub fn SetupDraft::directory(Self, @app.SetupData) -> @app.DirectoryEdit
+pub fn SetupDraft::person(Self) -> @app.Party
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupEdit {
@@ -4494,19 +4509,28 @@ pub(all) enum SetupEdit {
   Product(String)
   Existing(@app.SetupProduct?)
   Component(String)
-  Party(@app.Party?)
-  Kind(@app.PartyKind)
   Name(String)
   Identifier(String)
-  Relationship(String)
-  Related(String)
-  Group(@app.PartyKind)
-  OwnerProduct(@app.SetupProduct)
+  Search(String)
+  Bundle(String)
+  Document(String)
+  Description(String)
+  Version(String)
+  ComponentMode(Bool)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupEvent {
+  Resume
   Begin(SetupStep)
+  Account(SetupStep)
+  Studio(@app.CatalogSource)
+  Phase(SetupPhase)
+  ViewRecord(@app.Party)
+  Choose(@app.Party)
+  PickProduct(@app.SetupProduct?, SetupPhase)
+  New(@app.PartyKind)
+  Toggle(@app.PartyLink)
   Go(SetupStep)
   Edit(SetupEdit)
   Submit(SetupStep, SetupStep?)
@@ -4516,8 +4540,22 @@ pub(all) enum SetupEvent {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SetupPhase {
+  Start
+  Find
+  Create
+  Inspect
+  Configure
+  Confirm
+  Disconnect(@app.GitHubIdentity)
+  Saved
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SetupStep {
+  Profile
   Role
+  Teams
   Repository
   Catalog
   People

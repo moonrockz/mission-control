@@ -6,6 +6,16 @@ fn step_info(
   step : SetupStep,
 ) -> (String, String, String, String, String, String) {
   match step {
+    Profile =>
+      (
+        "My profile", "Link my identity", "Account", "My profile", "Connect your own GitHub identity to an Individual in Config DB.",
+        "Verify with GitHub",
+      )
+    Teams =>
+      (
+        "My teams", "Choose memberships", "Account", "My teams", "Choose the teams to list on your Individual. Membership grants no permissions.",
+        "Review my teams",
+      )
     Role =>
       (
         "Default persona", "Home · Personalize Today", "Personal settings", "How do you usually work?",
@@ -137,22 +147,13 @@ fn[T : Eq] setup_choice(
 }
 
 ///|
-fn setup_text(text : String) -> String? {
-  let text = text.trim().to_owned()
-  if text.is_empty() {
-    None
-  } else {
-    Some(text)
-  }
-}
-
-///|
 fn product_label(p : @app.SetupProduct) -> String {
   p.label()
 }
 
 ///|
 fn setup_form(
+  model : Model,
   step : SetupStep,
   d : SetupDraft,
   r : @app.SetupReport,
@@ -221,194 +222,9 @@ fn setup_form(
       )
       fields
     }
-    Catalog => {
-      let choices = r.choices()
-      if !choices.is_empty() {
-        fields.push(
-          setup_choice(
-            "Product catalog",
-            [false, true],
-            d.existing is Some(_),
-            found => {
-              if found {
-                "Link an existing product"
-              } else {
-                "Create a product"
-              }
-            },
-            found => {
-              send(Edit(Existing(if found { choices.get(0) } else { None })))
-            },
-          ),
-        )
-      }
-      let product : @app.SetupProduct = match d.existing {
-        Some(p) => {
-          fields.push(
-            setup_choice("Existing product", choices, p, product_label, v => {
-              send(Edit(Existing(Some(v))))
-            }),
-          )
-          p
-        }
-        None => {
-          fields.push(
-            setup_field("Product name", d.product, product => {
-              send(Edit(Product(product)))
-            }),
-          )
-          { name: d.product, source: None, }
-        }
-      }
-      fields.push(
-        setup_field(
-          "Component (optional)",
-          d.component,
-          component => send(Edit(Component(component))),
-          optional=true,
-        ),
-      )
-      let component = setup_text(d.component)
-      let name = setup_text(product.name).unwrap_or("New product")
-      let lines = [
-        setup_line(
-          Package,
-          name,
-          component.map(c => "includes " + c).unwrap_or(""),
-        ),
-      ]
-      if r.project is Some(p) {
-        lines.push(
-          setup_line(Branch, p.name, "provides " + component.unwrap_or(name)),
-        )
-      }
-      fields.push(@html.div(class="sample", lines))
-      fields
-    }
-    People => {
-      let parties : Array[@app.Party?] = [None]
-      for link in r.data.records {
-        if !parties.contains(Some(link.party)) {
-          parties.push(Some(link.party))
-        }
-      }
-      let products = r.data.linked_products()
-      let link = d.record(products)
-      let party = link.party
-      let relation = link.relation
-      if parties.length() > 1 {
-        fields.push(
-          setup_choice(
-            "Record",
-            parties,
-            if parties.contains(Some(party)) {
-              Some(party)
-            } else {
-              None
-            },
-            p => {
-              p
-              .map(v => v.kind.label() + " · " + v.label())
-              .unwrap_or("Add a record")
-            },
-            p => send(Edit(Party(p))),
-          ),
-        )
-      }
-      fields.push(
-        setup_choice(
-          "Record type",
-          @app.PartyKind::all().iter().to_array(),
-          d.kind,
-          k => k.label(),
-          kind => send(Edit(Kind(kind))),
-        ),
-      )
-      fields.push(setup_field("Name", d.name, name => send(Edit(Name(name)))))
-      if d.kind is Individual {
-        fields.push(
-          setup_field(
-            "Identifier for same-name people (optional)",
-            d.identifier,
-            identifier => send(Edit(Identifier(identifier))),
-            optional=true,
-          ),
-        )
-      }
-      let relations = ["No relationship", "Member of a team", "Part of a group"]
-      if !products.is_empty() {
-        relations.push("Owns this product")
-      }
-      fields.push(
-        setup_choice(
-          "Relationship (optional)",
-          relations,
-          d.relationship,
-          v => v,
-          relationship => send(Edit(Relationship(relationship))),
-        ),
-      )
-      match d.relationship {
-        "Owns this product" if !products.is_empty() => {
-          let selected = d.owner_product.unwrap_or(
-            products[products.length() - 1],
-          )
-          fields.push(
-            setup_choice("Product", products, selected, product_label, p => {
-              send(Edit(OwnerProduct(p)))
-            }),
-          )
-          ()
-        }
-        "Member of a team" | "Part of a group" => {
-          let team = d.relationship == "Member of a team"
-          if !team {
-            fields.push(
-              setup_choice(
-                "Group type",
-                @app.PartyKind::all()
-                .iter()
-                .filter(k => k != Individual)
-                .to_array(),
-                d.group,
-                k => k.label(),
-                group => send(Edit(Group(group))),
-              ),
-            )
-          }
-          fields.push(
-            setup_field(
-              if team {
-                "Team name"
-              } else {
-                "Group name"
-              },
-              d.related,
-              related => send(Edit(Related(related))),
-            ),
-          )
-        }
-        _ => ()
-      }
-      fields.push(
-        @html.div(class="sample", [
-          setup_line(
-            Layers,
-            if party.name == "" {
-              party.kind.label()
-            } else {
-              ""
-            },
-            if relation is None {
-              party.label() + " will be added to Config DB"
-            } else {
-              link.summary()
-            },
-          ),
-        ]),
-      )
-      fields
-    }
+    Catalog => product_fields(d, r, send)
+    People | Teams => directory_fields(step, d, r, send)
+    Profile => profile_fields(model, d, r, send)
     ReviewSetup => fields
   }
 }
@@ -423,19 +239,70 @@ fn setup_checklist(
   let send = event => emit(SetupChanged(event))
   let r : @app.SetupReport = s.report.unwrap_or({
     data: @app.SetupData::empty(),
+    first_use: false,
+    verified: None,
+    creation: None,
     discovery: "",
     workspace: None,
     project: None,
+    overviews: [],
     catalog: [],
     notice: None,
   })
   let project = r.project.map(p => p.id)
-  let steps = SetupStep::steps()
+  let steps : ReadOnlyArray[SetupStep] = if s.account_view {
+    [Profile, Teams, Role, People]
+  } else {
+    SetupStep::steps()
+  }
   let count = steps.iter().filter(v => s.saved(v) is Some(_)).count()
   let nav = [
-    @html.h3("Setup checklist"),
-    @html.p("\{count} of 4 saved · Resume anytime"),
+    @html.h3(if s.account_view { "Account" } else { "Setup checklist" }),
+    if s.account_view {
+      @html.p("Personal settings")
+    } else {
+      @html.p("\{count} of 6 saved · Resume anytime")
+    },
   ]
+  if !s.account_view {
+    nav.push(
+      @html.div(
+        class="mc-setup-progress",
+        steps
+        .iter()
+        .filter(v => v != ReviewSetup)
+        .map(v => {
+          @html.span(
+            class=if s.saved(v) is Some(_) {
+              "complete"
+            } else if v == step {
+              "current"
+            } else {
+              ""
+            },
+            "",
+          )
+        })
+        .to_array(),
+      ),
+    )
+  }
+  nav.push(
+    @html.div(
+      class="mc-setup-compact",
+      setup_choice(
+        if s.account_view {
+          "Account section"
+        } else {
+          "Setup step"
+        },
+        steps.iter().to_array(),
+        step,
+        v => step_info(v).0,
+        v => send(Go(v)),
+      ),
+    ),
+  )
   let mut index = 0
   for i, v in steps {
     if v == step {
@@ -472,23 +339,44 @@ fn setup_checklist(
       ),
     )
   }
+  if s.account_view {
+    nav.push(setup_button("Setup checklist", send(Resume)))
+  }
   let next = steps.get(index + 1)
-  let fields = setup_form(step, s.draft, r, send)
-  let (_, _, scope, title, desc, button) = step_info(step)
+  let fields = setup_form(model, step, s.draft, r, send)
+  let (_, _, scope, heading, hint, label) = step_info(step)
+  let d = s.draft
+  let (title, desc, button) = setup_caption(step, d, r, heading, hint, label)
+  let back = if step is Profile &&
+    d.phase is Confirm &&
+    r.data.account is Some(_) {
+    Some(@state.SetupPhase::Start)
+  } else {
+    setup_back(step, d)
+  }
+  let welcome = step is Profile &&
+    d.phase is Start &&
+    r.data.account is None &&
+    !s.account_view
   let standalone = step is Catalog && r.project is None
   let actions : Array[@html.Html] = []
-  if index > 0 {
+  if back is Some(_) || (index > 0 && !s.account_view) {
     actions.push(
       @html.button(
         class="back",
         type_="button",
         disabled=s.pending,
-        on_click=send(Go(steps[index - 1])),
+        on_click=send(
+          match back {
+            Some(phase) => Phase(phase)
+            None => Go(steps[index - 1])
+          },
+        ),
         [@assets.decorative_icon(ChevronLeft, size=Sm), @html.text("Back")],
       ),
     )
   }
-  if step != ReviewSetup {
+  if step != ReviewSetup && !s.account_view && !(d.phase is Saved) {
     actions.push(
       @html.button(
         type_="button",
@@ -496,7 +384,10 @@ fn setup_checklist(
         on_click=send(
           Save(
             Skip({
-              project: if step is Role || step is Repository {
+              project: if step is Role ||
+                step is Repository ||
+                step is Teams ||
+                step is Profile {
                 None
               } else {
                 project
@@ -510,24 +401,19 @@ fn setup_checklist(
       ),
     )
   }
-  actions.push(
-    @rui.button(type_="submit", class="primary", disabled=s.pending, [
-      @html.text(button),
-      @assets.decorative_icon(ChevronRight, size=Sm),
-    ]),
-  )
+  if button != "" &&
+    !(step is Profile && d.phase is Start && r.data.account is None) {
+    actions.push(
+      @rui.button(type_="submit", class="primary", disabled=s.pending, [
+        @html.text(button),
+        @assets.decorative_icon(ChevronRight, size=Sm),
+      ]),
+    )
+  }
   let intro = match r.project {
-    None =>
-      @html.div(class="intro", [
-        @html.h1("Welcome to Mission Control"),
-        @html.p("Start with what you know. Skip any step and resume from Home."),
-      ])
+    None => @html.nothing
     Some(p) =>
-      @html.div(class="intro", [
-        @html.div(class="crumb", [
-          @assets.decorative_icon(Branch, size=Sm),
-          @html.text(r.workspace.map(ws => ws.path).unwrap_or(p.path)),
-        ]),
+      @html.div(class="intro mc-project-intro", [
         @html.h1("Welcome to " + p.name),
         @html.p(r.discovery),
         @html.p(
@@ -542,47 +428,94 @@ fn setup_checklist(
   @html.div(class="mc-today mc-setup-scroll", [
     @html.div(class="mc-setup", [
       @html.div(class="head", [
-        @html.span(class="crumb", "Home › Setup"),
+        @html.span(
+          class="crumb",
+          if s.account_view {
+            "Account"
+          } else {
+            "Home › Setup"
+          },
+        ),
         @html.button(
           class="link",
           type_="button",
           disabled=s.pending,
           on_click=send(
-            if s.problem is Some(_) {
+            if s.account_view || (s.problem is Some(_) && s.report is None) {
               Close
             } else {
               Save(Skip({ project, step: "later", }), None)
             },
           ),
-          "Finish later",
+          if s.account_view {
+            "Close Account"
+          } else {
+            "Finish later"
+          },
         ),
       ]),
-      intro,
+      if s.account_view {
+        @html.div(class="intro", @html.h1("Account"))
+      } else {
+        intro
+      },
       @html.div(class="split", [
         @html.aside(nav),
         @html.form(
-          class="section",
-          on_submit=send(
-            if step is ReviewSetup {
-              Close
-            } else {
-              Submit(step, next)
-            },
-          ),
+          class=if step is Profile &&
+            d.phase is Start &&
+            r.data.account is Some(_) {
+            "section mc-profile-section"
+          } else {
+            "section"
+          },
+          on_submit=if button == "" || s.pending {
+            @cmd.none
+          } else {
+            send(Submit(step, next))
+          },
           [
-            @html.div(class="crumb", scope),
+            if step is Catalog && r.project is Some(p) {
+              setup_line(Branch, "Repository", p.name + " · " + r.discovery)
+            } else if step is People && r.links().get(0) is Some(link) {
+              setup_line(Package, "Product", link.product.name)
+            } else if step is Profile &&
+              d.phase is Start &&
+              r.data.account is Some(a) {
+              @html.div(class="mc-setup-person", [
+                @html.span(
+                  class="mc-setup-avatar",
+                  @state.profile_initials(a.person.name),
+                ),
+                @html.div([
+                  @html.strong(a.person.label()),
+                  @html.p(
+                    s
+                    .persona()
+                    .map(p => p.label() + " persona")
+                    .unwrap_or("Choose a default persona"),
+                  ),
+                ]),
+              ])
+            } else {
+              @html.div(class="crumb", scope)
+            },
             @html.h2(
               id="mc-setup-heading",
               attrs=@html.Attrs::build().tabindex(-1),
-              if standalone {
+              if welcome {
+                "Welcome to Mission Control"
+              } else if standalone {
                 "Set up a product"
               } else {
                 title
               },
             ),
             @html.p(
-              if standalone {
-                "Start with a product and link its repository later."
+              if welcome {
+                "Connect your GitHub identity to your own directory record. You can skip any step and return from Home."
+              } else if standalone {
+                "Choose a checkout to create or link a Studio product."
               } else {
                 desc
               },
@@ -593,7 +526,7 @@ fn setup_checklist(
             } else {
               @html.nothing
             },
-            if step is Catalog || step is People {
+            if step is People {
               @html.p(
                 class="note",
                 "Shared across projects in this instance. No repository files change.",
@@ -640,7 +573,8 @@ pub fn config_records(
 ) -> @html.Html {
   let s = model.setup
   let body : Array[@html.Html] = []
-  let first = s.saved(Role) is None &&
+  let first = s.report.map(r => r.first_use).unwrap_or(true) &&
+    s.saved(Role) is None &&
     !s.skipped(Role) &&
     !s.skipped(ReviewSetup)
   if catalog {
@@ -696,6 +630,11 @@ pub fn config_records(
               product_label(link.product),
               link.component.unwrap_or(""),
             ),
+            if link.product.source is Some(source) {
+              setup_button("Open in Studio", emit(SetupChanged(Studio(source))))
+            } else {
+              @html.nothing
+            },
             if location is Some(p) {
               @rui.button(
                 variant=Outline,
@@ -717,9 +656,7 @@ pub fn config_records(
       disabled=s.pending,
       size=Sm,
       variant=Outline,
-      on_click=emit(
-        SetupChanged(Begin(if catalog { Catalog } else { s.next_step() })),
-      ),
+      on_click=emit(SetupChanged(if catalog { Begin(Catalog) } else { Resume })),
       if catalog {
         "Set up a product"
       } else if first {

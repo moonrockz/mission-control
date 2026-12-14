@@ -242,7 +242,7 @@ test "the account item is the last item of the strip, below Settings" {
 }
 
 ///|
-test "scenario Menu: the menu lists the profiles with their sources and says that accounts are not ready" {
+test "scenario Menu: the menu lists the profiles with their sources and distinguishes display profiles from identity verification" {
   let html = strip_html(apply_msgs(account_model(), [AccountMenuChanged(true)]))
   assert_true(account_trigger(html).contains("aria-expanded=\"true\""))
   guard html.find("id=\"mc-account-menu\"") is Some(menu_at) else {
@@ -257,7 +257,9 @@ test "scenario Menu: the menu lists the profiles with their sources and says tha
     assert_true(menu.contains(part))
   }
   assert_true(
-    menu.contains("Accounts are not ready. A profile only changes this item."),
+    menu.contains(
+      "Display profiles change the initials here. Verify your identity in Account.",
+    ),
   )
   assert_true(html.contains("aria-describedby=\"mc-account-note\""))
   // The active profile has the mark.

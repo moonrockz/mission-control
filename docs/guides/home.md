@@ -14,18 +14,24 @@ when you return to **Delivery**.
 
 ## Set up from Home
 
-Select **Open setup checklist** on Today. You can start without a repository.
+When you first open Home in a new instance, setup opens automatically.
+A link to a project still takes you there. If you already use Mission Control,
+open the checklist from **Today**. You can start without a repository.
 Choose **Skip for now** to move past a question or **Finish later** to return
 to Today. **Resume setup** keeps your saved choices. Select any checklist
-entry to revisit it.
+entry to revisit it. On a small screen, use **Setup step**.
+
+![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
 ![The Home setup checklist beside the five personas and the live preview of Today for an Engineer](/assets/screenshots/guided-setup.png)
 
 | Step | What it makes available | Where it stays |
 | --- | --- | --- |
+| My profile | [Connect your GitHub login](#connect-your-own-account) to your Individual | Account in this instance |
+| My teams | Review the teams you belong to | Config DB in this instance |
 | Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
 | Repository | Browse documents in Knowledge and changes in Intent | The project list on this computer |
-| Product catalog | Link a repository to a product and optionally name a component | Config DB in this instance |
+| Product catalog | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
 | People & teams | See who owns a product or belongs to a team | Config DB in this instance |
 
 A **perspective** groups information and actions for a kind of work. Home
@@ -36,6 +42,36 @@ personas without changing permissions.
 You can also [resume in a terminal](project-commands.md#resume-setup).
 To see assignments on Today, [connect a personal work source](#connect-personal-work-sources)
 when you are ready.
+
+## Connect your own Account
+
+Your **Account** shows your own directory record, linked identities, teams
+and default persona for this personal instance. An **Individual** is a person
+in Config DB. Adding a colleague creates only that directory record.
+
+1. Open **Account** at the bottom of the strip. Choose **My profile and identities**.
+2. Select **Verify with GitHub**. Mission Control asks the GitHub CLI on the
+   server computer which user is signed in to github.com. Check the login.
+   To change it, run `gh auth switch` on that computer and verify again.
+3. Choose **Create my directory record** or select your own Individual.
+   Check the identifier and memberships, especially if names match.
+4. Review the link and choose **This is me · Link identity**. GitHub verifies
+   the login. You confirm the directory match yourself.
+
+![Account showing an Individual, GitHub verification status, direct responsibilities and My teams](/assets/screenshots/account.png)
+
+Use **Link another GitHub identity** for another login you control.
+**Disconnect** removes one link and keeps your Individual and relationships.
+The verification status records the check when you linked the login.
+A Git or Local display profile only changes what the strip shows.
+
+Select **My teams** to review changes to your memberships. A team can own
+a product without making you its direct owner. Membership, ownership,
+identity links and persona choices grant no permissions.
+
+If verification fails, sign in with `gh auth login` on the server computer.
+Use a personal instance without automation tokens or GitHub debug output.
+You can skip this step and come back later.
 
 ## Choose what to work on
 

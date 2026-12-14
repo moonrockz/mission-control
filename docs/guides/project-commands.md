@@ -22,7 +22,16 @@ mission-control setup --status
 
 The first command offers a persona and a numbered checklist. Enter a number
 to add a repository, link a product, add a team or review your choices.
-Press Enter at the checklist to leave. You can run the command again later.
+Press Enter at the checklist to finish later. Resume here or in [Home](home.md#set-up-from-home)
+on the same instance. Both clients show your saved choices.
+
+- Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
+  and confirm your own Individual. Use **My teams** to change memberships.
+- Choose **People & teams** to add directory records. Toggle relationships
+  by number, review the changes and confirm the save.
+- In **Product catalog**, search for an existing product or create one.
+  Check the repository and component before you confirm. Creation shows
+  the files it will write. Press Enter at confirmation to leave them unchanged.
 
 The second command registers the current folder on this computer. Use
 `--status` to inspect saved choices without registering a folder. To check
