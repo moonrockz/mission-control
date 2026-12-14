@@ -130,6 +130,13 @@ async fn TriggerExecution::locked(
       raise CorruptJournal
     }
     let event = @execution.decode(value)
+    if event is Promotion(Authorized(b)) &&
+      (
+        b.decision.project != project ||
+        trial_digest(@execution.promotion_payload(b.decision, b.runs)) != b.id
+      ) {
+      raise CorruptJournal
+    }
     if event is Trial(Approve(id, selection, _)) &&
       (
         selection.terms.project != project ||

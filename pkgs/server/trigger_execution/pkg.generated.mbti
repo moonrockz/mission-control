@@ -13,6 +13,8 @@ pub fn decode(@json.Json) -> Event raise ExecutionError
 
 pub fn encode(Event) -> @json.Json
 
+pub fn promotion_payload(PromotionDecision, ReadOnlyArray[RunImpact]) -> @json.Json
+
 pub fn replay(ArrayView[Event]) -> Ledger raise ExecutionError
 
 pub fn verdict(@json.Json) -> Verdict raise ExecutionError
@@ -99,7 +101,7 @@ pub(all) struct CloseIssue {
   receipt : Reference
 }
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) enum Conditions {
   Match
   Cleared
@@ -140,8 +142,22 @@ pub(all) enum Decision {
   Obsolete
 }
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Delegation {
+  issuer : @improvements.Reference
+  subject : @improvements.Reference
+  kind : @improvements.Reference
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Eligibility {
+  Eligible
+  Skip(TransitionReason)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Event {
+  Promotion(PromotionEvent)
   Trial(TrialEvent)
   Recorded(@app.UnixMillis, Event)
   Bound(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
@@ -211,11 +227,14 @@ pub fn Ledger::attempt(Self, Reference) -> Attempt?
 pub fn Ledger::audit_steps(Self) -> ReadOnlyArray[AuditStep]
 pub fn Ledger::awaiting_reservation(Self, @app.LiveRunId, Reference) -> ReadOnlyArray[Reference]
 pub fn Ledger::awaiting_writer(Self, Request) -> Bool
+pub fn Ledger::batch(Self, @app.RevisionId) -> PromotionBatch?
 pub fn Ledger::bind(Self, @app.LiveRunId, Reference, Int64, StartSnapshot) -> Event? raise ExecutionError
 pub fn Ledger::consent(Self, Reference) -> ConsentRecord?
 pub fn Ledger::consent_history(Self) -> ReadOnlyArray[ConsentRecord]
 pub fn Ledger::current(Self, @app.LiveRunId) -> Snapshot?
+pub fn Ledger::definition(Self, @app.LiveRunId) -> PromotionSource?
 pub fn Ledger::effect(Self, Reference) -> CloseIssue?
+pub fn Ledger::eligibility(Self, PromotionBatch, RunImpact, @app.UnixMillis) -> Eligibility
 pub fn Ledger::evidence(Self) -> ReadOnlyArray[Evidence]
 pub fn Ledger::expiry(Self, @app.UnixMillis) -> Event?
 pub fn Ledger::grant(Self, @app.RevisionId) -> Grant?
@@ -228,11 +247,13 @@ pub fn Ledger::next(Self) -> Request?
 pub fn Ledger::participant(Self, TrialTag) -> (Participation, @app.UnixMillis)?
 pub fn Ledger::participation(Self, @app.LiveRunId) -> TrialTag?
 pub fn Ledger::paused(Self, Scope) -> Bool
+pub fn Ledger::proof(Self, @app.RevisionId) -> MergeReceipt?
 pub fn Ledger::receipt(Self, @app.RevisionId) -> Receipt?
 pub fn Ledger::relevant(Self, Request) -> Bool
 pub fn Ledger::remedy(Self, Reference) -> Remedy?
 pub fn Ledger::save_intent(Self, @app.RevisionId) -> (SaveIntent, Bool)?
 pub fn Ledger::snapshots(Self) -> ReadOnlyArray[Snapshot]
+pub fn Ledger::transition(Self, @app.RevisionId, @app.LiveRunId) -> Transition?
 pub fn Ledger::trial(Self, @app.RevisionId) -> TrialState?
 pub fn Ledger::trial_for(Self, Reference) -> TrialTag?
 pub fn Ledger::trials(Self) -> ReadOnlyArray[TrialState]
@@ -243,6 +264,14 @@ pub(all) enum Life {
   Active
   Completed
   Cancelled
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct MergeReceipt {
+  request : @app.RevisionId
+  reviewer : @improvements.Author
+  reviewed : @app.RevisionId
+  merged : @app.RevisionId
 }
 
 #derive(Eq, @debug.Debug)
@@ -307,6 +336,48 @@ pub(all) enum Policy {
 pub(all) struct Preview {
   before : Snapshot
   after : ReadOnlyArray[Rule]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PromotionBatch {
+  id : @app.RevisionId
+  decision : PromotionDecision
+  runs : ReadOnlyArray[RunImpact]
+  approved : @app.UnixMillis
+}
+pub fn PromotionBatch::promotion(Self) -> @app.RevisionId
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PromotionDecision {
+  project : @app.ProjectId
+  plan : @app.LiveRunId
+  plan_version : Int64
+  trial : @app.RevisionId
+  comparison : @app.RevisionId
+  source : PromotionSource
+  actor : @improvements.Author
+  mode : TransitionMode
+  head : @app.RevisionId
+  previewed : @app.UnixMillis
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PromotionEvent {
+  Authorized(PromotionBatch)
+  Verified(MergeReceipt)
+  Evaluated(Transition, Rule?)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PromotionSource {
+  location : SourceLocation
+  workflow : @app.WireWorkflowName
+  structure : @app.WorkflowDigest
+  base : @app.RevisionId
+  inputs : @app.RevisionId
+  proposed : @app.RevisionId
+  original : @app.WorkflowDigest
+  replacement : @app.WorkflowDigest
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -396,6 +467,19 @@ pub struct Rule {
 pub fn Rule::Rule(id~ : Reference, revision~ : Reference, source~ : Reference, action~ : Action, cooldown_ms~ : Int64, policy~ : Policy, canonical? : String) -> Self raise ExecutionError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RunImpact {
+  run : @app.LiveRunId
+  version : Int64
+  generation : Int64
+  stage : @app.WireStageId
+  structure : @app.WorkflowDigest
+  rule : @improvements.Reference
+  revision : @app.WorkflowDigest?
+  selected : Bool
+  eligibility : Eligibility
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SaveIntent {
   key : @app.RevisionId
   payload : @app.RevisionId
@@ -428,6 +512,14 @@ pub fn Snapshot::adopted_at(Self, Reference) -> @app.UnixMillis?
 pub fn Snapshot::baseline(Self, Reference) -> Int64?
 pub fn Snapshot::origin(Self, Reference) -> Origin?
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SourceLocation {
+  repository : @improvements.Reference
+  branch : @app.LineName
+  layer : TrialLayer
+  path : @improvements.Reference
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum StartSnapshot {
   Legacy
@@ -445,8 +537,9 @@ pub(all) enum Status {
   Uncertain
   Closed(Outcome)
 }
+pub fn Status::review_value(Self) -> @json.Json
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) enum Suppression {
   Condition(Conditions)
   Inactive
@@ -458,12 +551,58 @@ pub(all) enum Suppression {
   Prohibited
 }
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Transition {
+  batch : @app.RevisionId
+  run : @app.LiveRunId
+  actor : @improvements.Author
+  grants : TransitionGrants?
+  head : @app.RevisionId
+  version : Int64
+  generation : Int64
+  at : @app.UnixMillis
+  result : TransitionResult
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TransitionGrants {
+  project : Delegation?
+  plan : Delegation?
+  source : Delegation?
+  run : Delegation?
+  rule : Delegation?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum TransitionMode {
+  Automatic
+  Selective(@app.RevisionId)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum TransitionReason {
+  Excluded
+  Inactive
+  Incompatible
+  Stale
+  Unauthorized
+  Superseded
+  RolledBack
+  ConflictingTrial
+  AlreadyCurrent
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum TransitionResult {
+  Applied
+  Skipped(TransitionReason)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum TrialEvent {
   Approve(@app.RevisionId, TrialSelection, @app.UnixMillis)
   Activate(@app.RevisionId, @app.UnixMillis)
   Stop(@app.RevisionId, TrialStop, @app.UnixMillis)
-  Promote(TrialTag, Rule, @app.UnixMillis)
   Decide(CloseIssue, @improvements.Author, Bool)
   RemedyResult(Reference, RemedyStatus)
 }

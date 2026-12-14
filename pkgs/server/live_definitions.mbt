@@ -137,13 +137,18 @@ fn DefinitionArchive::legacy(self : DefinitionArchive) -> DefinitionArchive {
 }
 
 ///|
+fn DefinitionArchive::payload(self : DefinitionArchive) -> Json {
+  let value = ToJson::to_json(self)
+  let hash = @runs.sha256_hex(@utf8.encode(value.stringify()))
+  { "v1": value, "sha256": hash }
+}
+
+///|
 async fn LiveRunService::retain(
   self : LiveRunService,
   archive : DefinitionArchive,
 ) -> Unit raise Refusal {
-  let value = ToJson::to_json(archive)
-  let hash = @runs.sha256_hex(@utf8.encode(value.stringify()))
-  let archive_json : Json = { "v1": value, "sha256": hash }
+  let archive_json = archive.payload()
   let stored = self.store.val.definition(
     archive.project,
     archive.run,
@@ -177,6 +182,17 @@ fn verified_archive(
   name : @app.WireWorkflowName,
   digest : @app.WorkflowDigest,
 ) -> @workflows.EffectiveWorkflow raise Refusal {
+  read_archive(payload, project, run, name, digest).resolve()
+}
+
+///|
+fn read_archive(
+  payload : Json,
+  project : @app.ProjectId,
+  run : @app.LiveRunId,
+  name : @app.WireWorkflowName,
+  digest : @app.WorkflowDigest,
+) -> DefinitionArchive raise Refusal {
   guard payload is { "v1": value, "sha256": String(hash), .. } &&
     @runs.sha256_hex(@utf8.encode(value.stringify())) == hash else {
     raise missing_definition()
@@ -190,7 +206,7 @@ fn verified_archive(
     archive.name == name else {
     raise missing_definition()
   }
-  archive.resolve()
+  archive
 }
 
 ///|

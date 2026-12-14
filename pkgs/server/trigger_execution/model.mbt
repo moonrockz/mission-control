@@ -124,7 +124,7 @@ pub(all) struct Observation {
 ///|
 /// A source selects subscriptions and projects the conjunction of the pinned tests.
 /// Unknown facts must not become a match.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson)
 pub(all) enum Conditions {
   Match
   Cleared
@@ -214,7 +214,7 @@ pub(all) enum Outcome {
 
 ///|
 /// Suppressions remain visible with their original evidence.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson)
 pub(all) enum Suppression {
   Condition(Conditions)
   Inactive

@@ -1,5 +1,6 @@
 ///|
 /// One period of check requests per active hour. No completed check means no rate.
+#derive(Eq)
 pub struct TrialSample {
   since : @app.UnixMillis
   until : @app.UnixMillis
@@ -27,6 +28,7 @@ fn trial_sample(
 
 ///|
 /// A participant keeps its own closing boundary when it finishes early.
+#derive(Eq)
 pub struct TrialComparison {
   run : @app.LiveRunId
   participation : @execution.Participation?
@@ -36,6 +38,7 @@ pub struct TrialComparison {
 
 ///|
 /// An issue without a decision is a request for human attention.
+#derive(Eq)
 pub struct TrialResult {
   attempt : @execution.Reference
   participant : @app.LiveRunId
@@ -46,6 +49,7 @@ pub struct TrialResult {
 }
 
 ///|
+#derive(Eq)
 pub struct TrialReport {
   trial : @execution.TrialState
   comparisons : ReadOnlyArray[TrialComparison]
@@ -78,6 +82,17 @@ pub async fn WorkflowTrials::report(
   caller : &@host_auth.AccessProvider,
   id : @app.RevisionId,
 ) -> TrialReport {
+  self.report_at(project, caller, id, self.now())
+}
+
+///|
+async fn WorkflowTrials::report_at(
+  self : WorkflowTrials,
+  project : @app.ProjectId,
+  caller : &@host_auth.AccessProvider,
+  id : @app.RevisionId,
+  now : @app.UnixMillis,
+) -> TrialReport {
   let before = self.owner(project, caller, Read)
   guard self.execution.transact(project, _ => None).view.trial(id)
     is Some(saved) else {
@@ -99,7 +114,6 @@ pub async fn WorkflowTrials::report(
     raise Denied
   }
   let history = view.history()
-  let now = self.now()
   let comparisons = t.selection.pins.map(pin => {
     let run = pin.participant.run
     access.read_samples(view, pin)
@@ -143,6 +157,16 @@ pub async fn WorkflowTrials::report(
       observed,
     }
   })
+  { trial: t, comparisons, results: access.trial_results(view, id), }
+}
+
+///|
+fn ImprovementAccess::trial_results(
+  access : ImprovementAccess,
+  view : @execution.Ledger,
+  id : @app.RevisionId,
+) -> ReadOnlyArray[TrialResult] raise {
+  let history = view.history()
   let results = []
   for a in history {
     let key = a.request.id
@@ -158,5 +182,5 @@ pub async fn WorkflowTrials::report(
       remedy: view.remedy(key),
     })
   }
-  { trial: t, comparisons, results: ReadOnlyArray::from_array(results), }
+  ReadOnlyArray::from_array(results)
 }

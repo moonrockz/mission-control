@@ -66,6 +66,8 @@ pub let profiles_cache_millis : Int64
 
 pub fn project_trigger(@workflows.TriggerIdentity, @workflows.Trigger) -> @trigger_execution.Rule raise @trigger_execution.ExecutionError
 
+pub async fn promotion_files(@core.FolderPath) -> @core.WorkflowFiles noraise
+
 pub let pull_request_cache_millis : Int64
 
 pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
@@ -132,6 +134,17 @@ pub(all) suberror MachineTimeoutError {
 pub fn MachineTimeoutError::equal(Self, Self) -> Bool
 pub fn MachineTimeoutError::not_equal(Self, Self) -> Bool
 pub fn MachineTimeoutError::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug)
+pub(all) suberror PromotionError {
+  ProtectedSource
+  ChangedPreview
+  PendingReview
+  MissingProof
+  DifferentMerge
+  NotSynchronized
+  UnknownDecision
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror Refusal {
@@ -291,6 +304,8 @@ pub(all) enum ImprovementOperation {
   Draft
   Trial
   Compensate
+  Promote
+  Adopt
 }
 pub fn ImprovementOperation::name(Self) -> String
 
@@ -327,6 +342,7 @@ pub(all) enum ImprovementTarget {
   Supporting(@moonrockz/mission-control-contracts/improvements.Reference)
   Plan(@moonrockz/mission-control-contracts/improvements.Subject)
   CloseIssue(@trigger_execution.CloseIssue)
+  WorkflowSource(@trigger_execution.SourceLocation)
 }
 
 pub struct ImprovementView {
@@ -386,6 +402,48 @@ pub(all) enum PlanStart {
   Child(@app.LiveRunId, Int64)
 }
 
+pub(all) struct PromotionHead {
+  repository : @moonrockz/mission-control-contracts/improvements.Reference
+  branch : @app.LineName
+  commit : @app.RevisionId
+  files : @core.WorkflowFiles
+  review : RepositoryReview
+}
+
+pub struct PromotionPatch {
+  source : @trigger_execution.PromotionSource
+  removed : String
+  inserted : String
+  content : String
+}
+
+pub struct PromotionPreview {
+  id : @app.RevisionId
+  decision : @trigger_execution.PromotionDecision
+  runs : ReadOnlyArray[@trigger_execution.RunImpact]
+  comparison : TrialReport?
+  patch : PromotionPatch?
+}
+
+pub struct PromotionReport {
+  decision : @trigger_execution.PromotionDecision
+  runs : ReadOnlyArray[@trigger_execution.RunImpact]
+  receipt : @trigger_execution.MergeReceipt?
+  outcomes : ReadOnlyArray[@trigger_execution.Transition]
+  pending : Bool
+}
+
+pub(all) struct PromotionReview {
+  request : @app.RevisionId
+  location : @trigger_execution.SourceLocation
+  base : @app.RevisionId
+  reviewer : @authorization.Principal
+  reviewed : @app.RevisionId
+  reviewed_files : @core.WorkflowFiles
+  merged : @app.RevisionId
+  merged_files : @core.WorkflowFiles
+}
+
 pub struct RealMachine {
   // private fields
 }
@@ -396,6 +454,12 @@ pub async fn RealMachine::read_file(Self, @core.FolderPath, @core.ReadLimit) -> 
 pub async fn RealMachine::real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 pub async fn RealMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
 pub impl Machine for RealMachine
+
+pub(all) enum RepositoryReview {
+  Open
+  Unavailable
+  Merged(PromotionReview)
+}
 
 pub struct RunningServer {
   // private fields
@@ -453,6 +517,7 @@ pub fn ToolHttpReply::equal(Self, Self) -> Bool
 pub fn ToolHttpReply::not_equal(Self, Self) -> Bool
 pub fn ToolHttpReply::to_repr(Self) -> @debug.Repr
 
+#derive(Eq)
 pub struct TrialComparison {
   run : @app.LiveRunId
   participation : @trigger_execution.Participation?
@@ -465,6 +530,7 @@ pub struct TrialPreview {
   selection : @trigger_execution.TrialSelection
 }
 
+#derive(Eq)
 pub struct TrialReport {
   trial : @trigger_execution.TrialState
   comparisons : ReadOnlyArray[TrialComparison]
@@ -479,6 +545,7 @@ pub(all) struct TrialRequest {
   replaces : @app.RevisionId?
 }
 
+#derive(Eq)
 pub struct TrialResult {
   attempt : @trigger_execution.Reference
   participant : @app.LiveRunId
@@ -488,6 +555,7 @@ pub struct TrialResult {
   remedy : @trigger_execution.Remedy?
 }
 
+#derive(Eq)
 pub struct TrialSample {
   since : @app.UnixMillis
   until : @app.UnixMillis
@@ -663,6 +731,18 @@ pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallReque
 pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 
+pub struct WorkflowPromotions {
+  // private fields
+}
+pub fn WorkflowPromotions::WorkflowPromotions(WorkflowTrials, &PromotionRepository, @core.FolderPath) -> Self
+pub async fn WorkflowPromotions::approve(Self, @app.ProjectId, &@authorization.AccessProvider, PromotionPreview) -> Unit
+pub async fn WorkflowPromotions::prepare(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> Unit
+pub async fn WorkflowPromotions::preview(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> PromotionPreview
+pub async fn WorkflowPromotions::preview_adoption(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId, ReadOnlyArray[@app.LiveRunId]) -> PromotionPreview
+pub async fn WorkflowPromotions::reconcile(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId, limit? : Int32) -> PromotionReport
+pub async fn WorkflowPromotions::report(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> PromotionReport
+pub async fn WorkflowPromotions::select(Self, @app.ProjectId, &@authorization.AccessProvider, PromotionPreview) -> Unit
+
 pub struct WorkflowTrials {
   // private fields
 }
@@ -695,6 +775,12 @@ pub(open) trait Machine {
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   async fn read_prefix(Self, @core.FolderPath, @core.ReadLimit) -> @core.EvidencePrefix noraise = _
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+}
+
+pub(open) trait PromotionRepository {
+  async fn with_head(Self, @app.ProjectId, @app.RevisionId?, async (PromotionHead) -> Unit) -> Unit
+  fn writable(Self, @app.ProjectId, @trigger_execution.SourceLocation) -> Bool
+  async fn prepare(Self, @app.ProjectId, @app.RevisionId, PromotionPatch) -> Unit
 }
 
 pub(open) trait TrialIssues {

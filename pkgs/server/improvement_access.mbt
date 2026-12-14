@@ -11,6 +11,8 @@ pub(all) enum ImprovementOperation {
   Draft
   Trial
   Compensate
+  Promote
+  Adopt
 }
 
 ///|
@@ -26,6 +28,8 @@ pub fn ImprovementOperation::name(self : ImprovementOperation) -> String {
     Draft => "improvement.draft"
     Trial => "improvement.trial"
     Compensate => "improvement.compensate"
+    Promote => "improvement.promote"
+    Adopt => "improvement.adopt"
   }
 }
 
@@ -38,6 +42,7 @@ pub(all) enum ImprovementTarget {
   Supporting(@evidence.Reference)
   Plan(@evidence.Subject)
   CloseIssue(@execution.CloseIssue)
+  WorkflowSource(@execution.SourceLocation)
 }
 
 ///|
@@ -50,6 +55,8 @@ pub fn improvement_resource(
 ) -> @host_auth.Resource raise @host_auth.NameError {
   let (kind, identity) = match target {
     Project => return @trigger_auth.resource(tenant, project, Project)
+    WorkflowSource(location) =>
+      ("improvement-workflow-source", ToJson::to_json((project, location)))
     Plan(target) => ("improvement-plan", ToJson::to_json((project, target)))
     CloseIssue(e) =>
       (
@@ -111,6 +118,15 @@ fn ImprovementAccess::allows(
   op : ImprovementOperation,
   target : ImprovementTarget,
 ) -> Bool {
+  self.decision(op, target) is Some(d) && d.allowed()
+}
+
+///|
+fn ImprovementAccess::decision(
+  self : ImprovementAccess,
+  op : ImprovementOperation,
+  target : ImprovementTarget,
+) -> @host_auth.Decision? {
   let policy = self.policy
   try {
     let resource = improvement_resource(policy.tenant, policy.project, target)
@@ -118,11 +134,11 @@ fn ImprovementAccess::allows(
       @host_auth.Entitlement::parse(op.name()),
       resource,
     )
-    policy.authority
-    .decide(Verified(self.actor), request, now=self.seconds)
-    .allowed()
+    Some(
+      policy.authority.decide(Verified(self.actor), request, now=self.seconds),
+    )
   } catch {
-    _ => false
+    _ => None
   }
 }
 

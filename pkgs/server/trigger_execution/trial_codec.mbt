@@ -46,15 +46,6 @@ fn TrialEvent::json(self : TrialEvent) -> Json {
           ToJson::to_json(at),
         ],
       }
-    Promote(tag, rule, at) =>
-      {
-        "Promote": [
-          ToJson::to_json(tag.trial),
-          ToJson::to_json(tag.participant),
-          encode_rule(rule),
-          ToJson::to_json(at),
-        ],
-      }
     Decide(e, owner, allow) =>
       {
         "Decide": [
@@ -82,12 +73,6 @@ fn decode_trial(value : Json) -> TrialEvent raise ExecutionError {
       )
     { "Activate": [id, at], .. } => Activate(read(id), read(at))
     { "Stop": [id, reason, at], .. } => Stop(read(id), read(reason), read(at))
-    { "Promote": [id, run, rule, at], .. } =>
-      Promote(
-        { trial: read(id), participant: read(run), },
-        decode_rule(rule),
-        read(at),
-      )
     { "Decide": [id, repo, issue, receipt, owner, allow], .. } =>
       Decide(
         {

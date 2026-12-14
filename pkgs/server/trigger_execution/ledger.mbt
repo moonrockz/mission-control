@@ -3,6 +3,7 @@
 /// the preceding events only. A change to these semantics needs a new schema.
 #derive(Debug, Eq)
 pub(all) enum Event {
+  Promotion(PromotionEvent)
   Trial(TrialEvent)
   Recorded(@app.UnixMillis, Event)
   Bound(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
@@ -46,6 +47,10 @@ pub(all) enum Decision {
 ///|
 /// Indexes are private and rebuilt by replay. No caller can mutate a prior view.
 pub struct Ledger {
+  priv batches : Map[@app.RevisionId, PromotionBatch]
+  priv proofs : Map[@app.RevisionId, MergeReceipt]
+  priv transitions : Map[(@app.RevisionId, @app.LiveRunId), Transition]
+  priv definitions : Map[@app.LiveRunId, PromotionSource]
   priv trials : Map[@app.RevisionId, TrialState]
   priv active : Map[@app.LiveRunId, TrialTag]
   priv members : Map[
@@ -383,6 +388,7 @@ fn Ledger::apply(
       self.boundary = None
     }
     Trial(change) => self.apply_trial(change, sequence)
+    Promotion(change) => self.apply_promotion(change, sequence)
     Bound(run, workflow, version, rules)
     | BoundLive(run, workflow, version, rules) => {
       guard self.bind(run, workflow, version, Confirmed(rules)) is Some(_) else {
@@ -543,6 +549,10 @@ fn Ledger::apply(
 /// Rebuild all indexes from the ordered project stream. Reject invalid transitions.
 pub fn replay(events : ArrayView[Event]) -> Ledger raise ExecutionError {
   let view : Ledger = {
+    batches: Map([]),
+    proofs: Map([]),
+    transitions: Map([]),
+    definitions: Map([]),
     trials: Map([]),
     active: Map([]),
     members: Map([]),

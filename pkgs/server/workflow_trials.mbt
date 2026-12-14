@@ -204,16 +204,23 @@ async fn WorkflowTrials::pin(
     self.runs.load_run_cached(project, run) is Some(saved) else {
     raise Ineligible(run)
   }
-  let workflow = self.runs.pinned(
-    project,
+  let definition = self.execution.transact(project, _ => None).view.definition(
     run,
-    saved.state,
-    @core.WorkflowFiles::none(),
-    summary.workflow,
   )
+  let workflow = match definition {
+    Some(source) => self.runs.promoted_definition(project, run, source)
+    None =>
+      self.runs.pinned(
+        project,
+        run,
+        saved.state,
+        @core.WorkflowFiles::none(),
+        summary.workflow,
+      )
+  }
   guard workflow.triggers.iter().find_first(t => t.rule.id == change.id)
     is Some(original) &&
-    bound.rules.contains(original.rule) &&
+    (definition is Some(_) || bound.rules.contains(original.rule)) &&
     original.rule.allows_trial(change) else {
     raise Ineligible(run)
   }

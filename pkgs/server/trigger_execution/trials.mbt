@@ -165,7 +165,6 @@ pub(all) enum TrialEvent {
   Approve(@app.RevisionId, TrialSelection, @app.UnixMillis)
   Activate(@app.RevisionId, @app.UnixMillis)
   Stop(@app.RevisionId, TrialStop, @app.UnixMillis)
-  Promote(TrialTag, Rule, @app.UnixMillis)
   Decide(CloseIssue, @evidence.Author, Bool)
   RemedyResult(Reference, RemedyStatus)
 }
@@ -449,16 +448,6 @@ fn Ledger::apply_trial(
       }
     }
     Stop(id, reason, at) => self.stop(id, reason, at, sequence)
-    Promote(tag, rule, at) => {
-      guard self.trial(tag.trial) is Some(t) &&
-        t.activated is Some(start) &&
-        at >= start &&
-        at < t.selection.terms.window.end else {
-        raise InvalidTransition
-      }
-      self.boundary = Some(at)
-      self.restore(tag, Promoted, Some(rule), sequence)
-    }
     Decide(effect, owner, allow) => {
       let id = effect.attempt
       guard self.effect(id) == Some(effect) && !self.remedies.contains(id) else {

@@ -58,6 +58,8 @@ participant in both periods.
 
 For example, two requests in half an active hour give four per hour.
 Review suppressions and late results separately before drawing a conclusion.
+If the trial worked, [review the change for promotion](workflow-promotion.md).
+The trial deadline still applies during review.
 
 ## Stop and recover
 

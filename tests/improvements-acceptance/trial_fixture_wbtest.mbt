@@ -122,6 +122,10 @@ fn TrialCase::grant(
   self : TrialCase,
   effects~ : ReadOnlyArray[@execution.CloseIssue] = [],
   sources~ : Bool = true,
+  location? : @execution.SourceLocation,
+  others~ : ReadOnlyArray[@app.LiveRunId] = [],
+  revoke? : @app.LiveRunId,
+  delegated~ : Bool = false,
 ) -> Unit raise {
   let f = self.f
   let targets : Array[@server.ImprovementTarget] = [
@@ -132,6 +136,13 @@ fn TrialCase::grant(
   for e in effects {
     targets.push(CloseIssue(e))
   }
+  if location is Some(source) {
+    targets.push(WorkflowSource(source))
+  }
+  for run in others {
+    targets.push(Plan(Run(run)))
+    targets.push(Source(RunLog, Run(run)))
+  }
   let third = @app.LiveRunId("third")
   targets.push(Source(RunLog, Run(third)))
   if sources {
@@ -141,13 +152,20 @@ fn TrialCase::grant(
         @workflows.WorkflowName("trial-flow"),
         change(name).id,
       )
-      for run in [f.run, @app.LiveRunId("second"), third] {
+      for run in [f.run, @app.LiveRunId("second"), third, ..others] {
         targets.push(Source(Automation(ref_(identity.to_string())), Run(run)))
       }
     }
   }
   f.current = Some(
-    policy(f.project, f.run, extra=ReadOnlyArray::from_array(targets)),
+    policy(
+      f.project,
+      f.run,
+      delegated~,
+      extra=ReadOnlyArray::from_array(
+        targets.filter(t => !(t is Plan(Run(run)) && Some(run) == revoke)),
+      ),
+    ),
   )
 }
 
@@ -202,7 +220,11 @@ fn change(name : String, cooldown~ : String = "5s") -> @workflows.Trigger raise 
 }
 
 ///|
-async fn Fixture::trial_case(self : Fixture, name : String) -> TrialCase {
+async fn Fixture::trial_case(
+  self : Fixture,
+  name : String,
+  mixed~ : Bool = false,
+) -> TrialCase {
   let owner = self.policy.owner_access
   let store = @server.InMemoryLiveRunStore(now=() => self.now)
   let runs = @server.LiveRunService(store~, now=() => self.now, publish=(_, _) => {
@@ -245,6 +267,18 @@ async fn Fixture::trial_case(self : Fixture, name : String) -> TrialCase {
   )
   let second = @app.LiveRunId("second")
   for run in [self.run, second, @app.LiveRunId("third")] {
+    if mixed {
+      let text = if run == self.run {
+        pack().replace(old="cooldown: 1s", new="cooldown: 2s")
+      } else {
+        pack()
+      }
+      @fs.write_file(
+        dir.child("trial-flow.yaml").to_string(),
+        text,
+        create_mode=CreateOrTruncate,
+      )
+    }
     ignore(
       runs.start_live_run(
         {

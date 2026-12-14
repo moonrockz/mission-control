@@ -273,6 +273,7 @@ fn decode_write(j : Json) -> Write raise ExecutionError {
 pub fn encode(event : Event) -> Json {
   match event {
     Trial(change) => { "Trial": change.json() }
+    Promotion(change) => { "Promotion": change.json() }
     Recorded(at, change) => { "Recorded": [at.to_json(), encode(change)] }
     Assessed(record) => { "Assessed": encode_evidence(record) }
     Saving(intent) => { "Saving": ToJson::to_json(intent) }
@@ -367,6 +368,7 @@ pub fn decode(j : Json) -> Event raise ExecutionError {
   }
   let event : Event = match tag {
     ("Trial", value) => Trial(decode_trial(value))
+    ("Promotion", value) => Promotion(decode_promotion(value))
     ("Recorded", [at, change]) => Recorded(read(at), decode(change))
     ("Bound", [run, w, v, rules]) =>
       Bound(read(run), reference(w), read(v), decode_list(rules, decode_rule))

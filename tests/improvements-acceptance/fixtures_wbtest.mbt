@@ -45,6 +45,7 @@ fn policy(
   run : @app.LiveRunId,
   hide_ci~ : Bool = false,
   extra~ : ReadOnlyArray[@server.ImprovementTarget] = [],
+  delegated~ : Bool = false,
 ) -> @server.TriggerAuthority raise {
   let issuer = @auth.Issuer::parse("local")
   let audience = @auth.Audience::parse("host")
@@ -105,9 +106,30 @@ fn policy(
       Draft,
       Trial,
       Compensate,
+      Promote,
+      Adopt,
     ] {
     let entitlement = @auth.Entitlement::parse(op.name())
     keys.push(entitlement)
+    if delegated && op == Adopt {
+      for index, target in [@server.ImprovementTarget::Project, ..targets] {
+        let grantor = if target is Source(Automation(_), _) {
+          Some(worker)
+        } else {
+          None
+        }
+        grants.push(
+          @auth.Grant::new(
+            @auth.GrantId::parse("adopt-" + index.to_string()),
+            actor=owner,
+            entitlement~,
+            resource=@server.improvement_resource(tenant, project, target),
+            grantor?,
+          ),
+        )
+      }
+      continue
+    }
     if op is (Read | Propose | Review) {
       grants.push(
         @auth.Grant::new(

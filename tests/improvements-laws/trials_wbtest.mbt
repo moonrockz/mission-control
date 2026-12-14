@@ -25,8 +25,12 @@ test "trial replay isolates participants, keeps unaffected cursors and fences re
       let b = @app.LiveRunId("b")
       let c = @app.LiveRunId("c")
       let flow = @execution.Reference("flow")
-      let old = trial_rule("check", "base", 0L)
-      let next = trial_rule("check", "trial", seed.to_int64() + 1L)
+      let old = trial_rule("check", "sha256:" + "3".repeat(64), 0L)
+      let next = trial_rule(
+        "check",
+        "sha256:" + "4".repeat(64),
+        seed.to_int64() + 1L,
+      )
       let sibling = trial_rule("second", "same", 0L)
       let pins : ReadOnlyArray[@execution.Rule] = [old, sibling]
       let events : Array[@execution.Event] = [
@@ -113,9 +117,97 @@ test "trial replay isolates participants, keeps unaffected cursors and fences re
       if order == 2U {
         events.push(Lost(request.id))
       }
+      let approved = @app.RevisionId("5".repeat(64))
+      let source : @execution.PromotionSource = {
+        location: {
+          repository: @evidence.Reference("repo"),
+          branch: @app.LineName("main"),
+          layer: Workspace,
+          path: @evidence.Reference("trial.yaml"),
+        },
+        workflow: @app.WireWorkflowName("flow"),
+        structure: selection.pins[0].participant.workflow,
+        base: id,
+        inputs: id,
+        proposed: approved,
+        original: @app.WorkflowDigest(old.revision.text),
+        replacement: @app.WorkflowDigest(next.revision.text),
+      }
+      let batch : @execution.PromotionBatch = {
+        id: approved,
+        approved: now,
+        decision: {
+          project,
+          plan: selection.terms.plan,
+          plan_version: 2L,
+          trial: id,
+          comparison: id,
+          source,
+          actor: owner,
+          mode: Automatic,
+          head: id,
+          previewed: now,
+        },
+        runs: selection.pins.map(pin => {
+          let run = pin.participant.run
+          guard active.current(run) is Some(s) else { fail("missing pin") }
+          @execution.RunImpact::{
+            run,
+            version: s.version,
+            generation: s.generation,
+            stage: @app.WireStageId("build"),
+            structure: source.structure,
+            rule: @evidence.Reference(next.id.text),
+            revision: Some(source.replacement),
+            selected: true,
+            eligibility: Eligible,
+          }
+        }),
+      }
+      events.push(Promotion(Authorized(batch)))
+      events.push(
+        Promotion(
+          Verified({
+            request: approved,
+            reviewer: owner,
+            reviewed: approved,
+            merged: approved,
+          }),
+        ),
+      )
       let promoted = seed % 2U == 0U
+      let decision : @execution.Transition = {
+        batch: approved,
+        run: a,
+        actor: owner,
+        grants: Some({
+          project: None,
+          plan: None,
+          source: None,
+          run: None,
+          rule: None,
+        }),
+        head: approved,
+        version: 3L,
+        generation: batch.runs[0].generation,
+        at: now,
+        result: Applied,
+      }
+      let applied = @execution.Event::Promotion(Evaluated(decision, Some(next)))
       if promoted {
-        events.push(Trial(Promote({ trial: id, participant: a, }, next, now)))
+        events.push(applied)
+        @expect.expect(@execution.replay(events[:]).transition(approved, a)).to_equal(
+          Some(decision),
+        )
+        let duplicate = [..events, applied]
+        let refused = try {
+          ignore(@execution.replay(duplicate[:]))
+          false
+        } catch {
+          @execution.ExecutionError::InvalidTransition => true
+          err => raise err
+        }
+        @expect.expect(refused).to_equal(true)
       } else {
         events.push(Recorded(now, Advanced(a, 4L, Completed)))
       }
@@ -138,6 +230,9 @@ test "trial replay isolates participants, keeps unaffected cursors and fences re
       })
       @expect.expect(saved).to_equal(events)
       let result = @execution.replay(saved[:])
+      @expect.expect(result.eligibility(batch, batch.runs[1], end)).to_equal(
+        Skip(RolledBack),
+      )
       guard result.current(a) is Some(left) &&
         result.current(b) is Some(restored) &&
         initial.current(b) is Some(original) &&
