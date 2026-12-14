@@ -799,6 +799,7 @@ fn live_kb_landing_view(
   @html.div(
     class="mc-kb-landing",
     @html.div(class="mc-kb-landing-inner", [
+      intrinsic_guide(),
       @html.div(
         style=[
           "display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap",
@@ -962,8 +963,19 @@ fn live_kb_landing_view(
 }
 
 ///|
-/// Live Knowledge Base workbench backed by `list_workspace_knowledge`,
-/// dispatching between the bundle/entry landing page and the three-pane reader.
+/// The intrinsic article is available even without a workspace bundle.
+fn intrinsic_guide() -> @html.Html {
+  @html.details(
+    class="mc-surface-card",
+    style=["padding:1rem;line-height:1.5"],
+    [
+      @html.summary("Mission Control · Perspective and persona"),
+      @html.p(@app.perspective_guide),
+    ],
+  )
+}
+
+///|
 fn live_kb_ready_workbench(
   model : Model,
   kb : @app.WorkspaceKnowledge,
@@ -1005,6 +1017,7 @@ fn live_kb_ready_workbench(
               ),
             ],
           ),
+          intrinsic_guide(),
           if mount_alerts.is_empty() {
             @html.div(
               class="mc-surface-card",

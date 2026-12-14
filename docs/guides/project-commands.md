@@ -9,6 +9,26 @@ Run these commands from a terminal with [Mission Control installed](getting-star
 The CLI and the [web UI](web-ui.md) share a project list. Use the same
 [instance and base folder](web-ui.md#separate-copies) in both.
 
+## Resume setup
+
+Use the same instance in the terminal and [Home](home.md#set-up-from-home).
+Each saved answer is available when you reopen the checklist.
+
+```shell
+mission-control setup
+mission-control setup .
+mission-control setup --status
+```
+
+The first command offers a persona and a numbered checklist. Enter a number
+to add a repository, link a product, add a team or review your choices.
+Press Enter at the checklist to leave. You can run the command again later.
+
+The second command registers the current folder on this computer. Use
+`--status` to inspect saved choices without registering a folder. To check
+one registered project, run `mission-control setup . --status` in its folder.
+If you use a separate instance, add `--instance NAME` to each command.
+
 ## Use projects from a terminal
 
 ```shell
@@ -155,7 +175,7 @@ is not a Git repository, the command writes the reason and exits with 1.
 
 The `mission-control product` command family shares the same server operations,
 lossless OKF patcher, Archive semantics, and Recycle bin safety checks as the
-**Products** web view. Without a project argument, each subcommand targets the
+**Product catalog** in **Config DB**. Without a project argument, each subcommand targets the
 project that contains the current folder (or accepts an ID, path, or name).
 
 ```shell

@@ -50,6 +50,21 @@ pub fn start_server_call(
         info => send(@state.InfoRead(info)),
         failed,
       )
+    GuidedSetup(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.guided_setup,
+        request,
+        report => {
+          send(@state.SetupChanged(Loaded(epoch, request.action, Ok(report))))
+        },
+        error => {
+          send(
+            @state.SetupChanged(
+              Loaded(epoch, request.action, Err(failure_text(error))),
+            ),
+          )
+        },
+      )
     ReadProjects =>
       client.invoke_with_callbacks(
         @app.list_projects,

@@ -1934,8 +1934,14 @@ async test "list_workspace_dictionary loads bundle graphs from real folders" {
       assert_eq(inner_term.kind, Property)
       let team = dict.concepts
         .iter()
-        .find_first(c => c.pref_label == "Team")
+        .find_first(c => c.iri == "https://example.org/t/Team")
         .unwrap()
+      assert_eq(team.pref_label, "Team")
+      assert_true(
+        dict.concepts
+        .iter()
+        .any(c => c.iri == "urn:mc:vocab#Team" && c.kind == Class),
+      )
       assert_eq(team.kind, Concept)
       assert_eq(team.access, ReadWrite)
     })

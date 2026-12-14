@@ -234,7 +234,15 @@ async fn Host::ready_record(
     instance: server.instance,
     version: server.version,
     address: server.port.address(),
-    link: self.launcher.link(server, Browser, project),
+    link: self.launcher.link(
+      server,
+      Browser,
+      if folder is None {
+        None
+      } else {
+        project
+      },
+    ),
     project,
   }
 }

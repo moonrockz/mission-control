@@ -682,6 +682,7 @@ pub struct Model {
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
   products_selection : ProductsSelection
   /// Active Today role perspective on Home (default `Engineer`).
+  setup : Setup
   home_persona : HomePersona
   /// Active Home sub-view (`Today` or `MyReviews`).
   home_view : HomeView
@@ -951,6 +952,7 @@ pub fn Model::Model(
     products: [],
     products_mode: Catalog,
     products_selection: LandscapeGraph,
+    setup: Setup::initial(),
     home_persona: Engineer,
     home_view: Today,
     work_loads: [],
@@ -1851,6 +1853,7 @@ pub fn hash_of_project(project : @app.ProjectId?) -> String {
 ///|
 /// What happens to a view.
 pub(all) enum Msg {
+  SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
   DiscoverActivity(@app.ProjectId)
@@ -2674,6 +2677,7 @@ pub(all) enum Msg {
 /// A call of the server.
 #derive(Eq, Debug)
 pub(all) enum ServerCall {
+  GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
   ReadProjects
   ReadProfiles
@@ -4142,7 +4146,8 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         }
         { ..with_strip, history: self.history.push(with_strip.nav_target()), }
       }
-      ({ ..moved, today_selection: selection, }, [])
+      let moved = { ..moved, today_selection: selection, }
+      moved.request_setup(Persona(home_persona.key()), None)
     }
     SetHomeView(home_view) => {
       let moved = if self.strip is Home {
@@ -5635,6 +5640,25 @@ pub fn step(
     ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..review_effects,
     ..rule_plan_effects,
   ]
+  let (next, extra) = if (
+      msg is ConnectionChanged(Connected) ||
+      next.open_id() != model.open_id() ||
+      (
+        next.active_workspace_id() != model.active_workspace_id() &&
+        !(msg is WorkspacesListed(_, _)) &&
+        !(msg is WorkspacesChanged(_))
+      ) ||
+      (next.strip is Home && !(model.strip is Home))
+    ) &&
+    next.connection is Connected &&
+    !(msg is SetupChanged(_)) &&
+    !(msg is ActionChosen(SetHomePersona(_))) {
+    let next = { ..next, setup: { ..next.setup, screen: None, report: None, }, }
+    next.request_setup(Status, None)
+  } else {
+    (next, [])
+  }
+  let effects = [..effects, ..extra]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
@@ -5689,6 +5713,7 @@ fn step_alone(
   now~ : @app.UnixMillis? = None,
 ) -> (Model, Array[Effect]) {
   match msg {
+    SetupChanged(event) => model.setup_event(event)
     ScopedReply(_, _) | ActivityReply(_, _) => (model, [])
     DiscoverActivity(id) =>
       ({ ..model, discovery: Some(id), selected_run: None, }, [])

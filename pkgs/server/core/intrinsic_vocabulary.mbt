@@ -25,6 +25,46 @@ pub let intrinsic_vocabulary_turtle : String =
   #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
   #|@prefix dcterms: <http://purl.org/dc/terms/> .
   #|
+  #|mc:Perspective a rdfs:Class ;
+  #|  rdfs:label "Perspective" ;
+  #|  rdfs:comment "A part of Mission Control that groups the information and actions needed for a particular kind of work." .
+  #|
+  #|mc:Persona a rdfs:Class ;
+  #|  rdfs:label "Persona" ;
+  #|  rdfs:comment "The role whose priorities order information and suggest actions within a perspective. A persona grants no permissions." .
+  #|
+  #|mc:ConfigDB a rdfs:Class ;
+  #|  rdfs:label "Config DB" ;
+  #|  rdfs:comment "The configuration database of reusable records and explicit relationships across projects in an instance." .
+  #|
+  #|mc:Company a rdfs:Class ;
+  #|  rdfs:label "Company" ;
+  #|  rdfs:comment "A business that can own products or contain groups." .
+  #|
+  #|mc:Organization a rdfs:Class ;
+  #|  rdfs:label "Organization" ;
+  #|  rdfs:comment "A group of people working toward a common purpose." .
+  #|
+  #|mc:Foundation a rdfs:Class ;
+  #|  rdfs:label "Foundation" ;
+  #|  rdfs:comment "An independent body that supports projects or communities." .
+  #|
+  #|mc:LineOfBusiness a rdfs:Class ;
+  #|  rdfs:label "Line of Business (LOB)" ;
+  #|  rdfs:comment "A business area responsible for a related set of products or services." .
+  #|
+  #|mc:Department a rdfs:Class ;
+  #|  rdfs:label "Department" ;
+  #|  rdfs:comment "A group responsible for an area of work." .
+  #|
+  #|mc:Team a rdfs:Class ;
+  #|  rdfs:label "Team" ;
+  #|  rdfs:comment "A group of people working together on shared goals." .
+  #|
+  #|mc:Individual a rdfs:Class ;
+  #|  rdfs:label "Individual" ;
+  #|  rdfs:comment "One person who can belong to a team or own a product." .
+  #|
   #|mc:Resource a rdfs:Class ;
   #|  rdfs:label "Resource" ;
   #|  rdfs:comment "A documented resource managed inside a Mission Control workspace." .

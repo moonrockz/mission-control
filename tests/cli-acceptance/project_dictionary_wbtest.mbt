@@ -315,7 +315,7 @@ async test "the project data dictionary has no defect" {
   let names : Array[String] = files.keys().collect()
   names.sort_by((a, b) => a.lexical_compare(b))
   @expect.expect(names).to_equal([
-    "artifact-kinds.ttl", "delivery-model.ttl", "dry.ttl", "frameworks/bmad.ttl",
+    "artifact-kinds.ttl", "configuration.ttl", "delivery-model.ttl", "dry.ttl", "frameworks/bmad.ttl",
     "frameworks/lid.ttl", "frameworks/openspec.ttl", "frameworks/spec-kit.ttl", "local.ttl",
     "roles.ttl", "software-factory.ttl",
   ])
@@ -357,6 +357,10 @@ async test "the command shows the terms of all dictionary files with no problem"
   let lines = output_lines(shown)
   for
     label in [
+      "Perspective  concept  current  <https://mission-control.local/dict/perspective>",
+      "Persona  concept  current  <https://mission-control.local/dict/persona>",
+      "Config DB  concept  current  <https://mission-control.local/dict/config-db>",
+      "Line of Business (LOB)  concept  current  <https://mission-control.local/dict/line-of-business>",
       "Stage  class  current  <https://mission-control.local/ns/delivery#Stage>",
       "produced by  property  current  <https://mission-control.local/ns/delivery#producedBy>",
       "Requirements specification  concept  current  <https://mission-control.local/ns/artifact-kind#requirements-specification>",

@@ -143,13 +143,13 @@ fn account_item(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-/// Keep the Home perspective independent of profile availability and identity.
+/// Keep the Default persona independent of profile availability and identity.
 fn perspective_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let personas = @state.HomePersona::all()
   @html.label(class="mc-account-perspective", [
-    @html.text("Home perspective"),
+    @html.text("Default persona"),
     @html.select(
-      attrs=@html.Attrs::build().aria_label("Home perspective"),
+      attrs=@html.Attrs::build().aria_label("Default persona"),
       on_change=@cmd.Emit(key => {
         match personas.iter().find_first(p => p.key() == key) {
           Some(persona) => emit(ActionChosen(SetHomePersona(persona)))

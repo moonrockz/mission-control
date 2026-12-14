@@ -87,6 +87,7 @@ pub(all) enum Command {
   Serve
   Mcp
   Doctor
+  Setup
   Dry
 }
 pub fn Command::Command(String) -> Self raise CommandError
