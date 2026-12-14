@@ -63,7 +63,7 @@ async fn ImprovementService::locked(
     }
     guard !records.is_empty() else { raise CorruptEvidence }
     for record in records {
-      prior.push(@improvements.Observation(record))
+      prior.push(@improvements.Observation::from_journal(record))
     }
   }
   let before = ReadOnlyArray::from_array(prior)

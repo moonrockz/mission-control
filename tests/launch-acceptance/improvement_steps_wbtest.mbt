@@ -173,6 +173,7 @@ fn improvement_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
         )
         let history = place.improve("history --lookup cancel")
         assert_true(history.rows[0].title.contains("confirmed"))
+        place.offline_expiry(owner, plan)
         let fresh = place.improve(request)
         let retrial = fresh.preview.unwrap().to_string()
         assert_true(retrial != id)

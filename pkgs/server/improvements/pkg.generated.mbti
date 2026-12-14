@@ -41,6 +41,7 @@ pub struct Observation {
   record : @moonrockz/mission-control-contracts/improvements.Record
 }
 pub fn Observation::Observation(@moonrockz/mission-control-contracts/improvements.Record) -> Self raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+pub fn Observation::from_journal(@moonrockz/mission-control-contracts/improvements.Record) -> Self raise @moonrockz/mission-control-contracts/improvements.EvidenceError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum Origin {

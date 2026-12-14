@@ -153,6 +153,11 @@ fn ImprovementAccess::permits(
     self.allows(op, Source(r.key.source, r.key.subject)) else {
     return false
   }
+  if r.trial is Some(tag) &&
+    r.key.subject != Run(tag.participant) &&
+    !self.allows(op, Source(RunLog, Run(tag.participant))) {
+    return false
+  }
   if r.fact is Reported(f) {
     for link in f.supporting {
       if !self.allows(Read, Supporting(link)) {

@@ -56,6 +56,11 @@ async test "the workbench requires a fresh trial preview and reports per-run out
       2,
     )
     @expect.expect(history.rows[0].title).to_equal("approve-trial confirmed")
+    @expect.expect(
+      history.rows
+      .iter()
+      .any(r => r.kind == Plan && r.state == Some("trial-evaluation")),
+    ).to_equal(true)
     let preview = f.command(svc, "preview", PreviewPromotion, [("trial", trial)])
     @expect.expect(
       preview.rows
@@ -115,6 +120,32 @@ async test "the workbench requires a fresh trial preview and reports per-run out
     ).to_equal(true)
     let latest = f.command(restarted, "other-client", Overview, [])
     @expect.expect(latest.rows).to_equal(adopted.rows)
+    @expect.expect(
+      latest.rows
+      .iter()
+      .any(r => {
+        r.kind == Plan &&
+        r.state == Some("promotion-decision") &&
+        r.next is None
+      }),
+    ).to_equal(true)
+    c.trials().recover(f.project)
+    c.trials().recover(f.project)
+    let history = @server.LiveRunStore::read_stream_from(
+      c.store,
+      f.project,
+      c.request.plan,
+      1L,
+    )
+    let stages = []
+    for item in history {
+      if item.event is StageAdvanced(to_stage~, ..) {
+        stages.push(to_stage.to_string())
+      }
+    }
+    @expect.expect(stages).to_equal([
+      "trial-decision", "trial-evaluation", "promotion-decision",
+    ])
   })
 }
 

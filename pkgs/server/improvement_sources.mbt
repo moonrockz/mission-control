@@ -211,7 +211,29 @@ async fn TriggerRuntime::collect_improvements(
       self.collected[(project, run)] = current
     }
   }
-  let history = self.service.transact(project, _ => None)
+  service.collect_attempts(
+    project,
+    self.service,
+    identify=self.access.host.check_attempt,
+  )
+  if interrupted is Some(err) {
+    raise err
+  }
+}
+
+///|
+/// Catch up from the trusted execution journal, retaining causal attribution.
+pub async fn ImprovementService::collect_attempts(
+  service : ImprovementService,
+  project : @app.ProjectId,
+  execution : TriggerExecution,
+  identify~ : (@app.ProjectId, @execution.Reference) -> @evidence.Attempt? = (
+    _,
+    _,
+  ) => None,
+) -> Unit {
+  guard service.access(project).allows(Collect, Project) else { raise Denied }
+  let history = execution.transact(project, _ => None)
   let attempts = history.view.history()
   if !attempts.is_empty() {
     service.transact(project, prior => {
@@ -242,18 +264,17 @@ async fn TriggerRuntime::collect_improvements(
             project,
             attempt,
             at,
-            self.access.host.check_attempt,
+            identify,
             history.view.trial_for(req.id),
           )
           is Some(r) {
-          fresh.push(@improvements.Observation(r))
+          if access.permits(Collect, r) {
+            fresh.push(@improvements.Observation::from_journal(r))
+          }
         }
       }
       ReadOnlyArray::from_array(fresh)
     })
-  }
-  if interrupted is Some(err) {
-    raise err
   }
 }
 

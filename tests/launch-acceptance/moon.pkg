@@ -22,6 +22,7 @@ import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/mission-control-knowledge/packs",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/cond_var",
   "moonbitlang/async/fs",
   "moonbitlang/async/process",

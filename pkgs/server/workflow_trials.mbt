@@ -294,15 +294,28 @@ async fn WorkflowTrials::select_locked(
   before.trial_scope(request.plan, request.runs, Trial)
   let plan = self.improvements.plan(self.runs, project, caller, request.plan)
   let (summary, _) = self.runs.trigger_run(project, plan.run)
-  guard summary.stage.to_string() == "trial-decision" &&
+  guard (
+      summary.stage.to_string() == "trial-decision" ||
+      summary.stage.to_string() == "trial-evaluation"
+    ) &&
     summary.status == Active &&
     !request.runs.is_empty() else {
     raise StaleSelection
   }
+  let version = match command {
+    Activate(t) => {
+      let saved = t.selection.terms.version
+      guard self.runs.plan_unchanged(summary, saved) else {
+        raise StaleSelection
+      }
+      saved
+    }
+    _ => summary.version
+  }
   let terms : @execution.TrialTerms = {
     project,
     plan: plan.run,
-    version: summary.version,
+    version,
     content: trial_digest(
       ToJson::to_json(
         (
@@ -450,6 +463,9 @@ async fn WorkflowTrials::select_locked(
     }),
   )
   guard result is Some(preview) else { raise StaleSelection }
+  if command is Approve(_) {
+    self.runs.record_plan_decision(project, plan.run, version, promotion=false)
+  }
   preview
 }
 
@@ -567,6 +583,8 @@ pub async fn WorkflowTrials::recover(
   }
   let prior = self.execution.transact(project, _ => None)
   for t in prior.view.trials() {
+    let terms = t.selection.terms
+    self.recover_plan(project, terms.plan, terms.version, promotion=false)
     if t.stopped is Some(_) ||
       t.activated is Some(_) ||
       self.now() < t.selection.terms.window.start {
@@ -583,6 +601,12 @@ pub async fn WorkflowTrials::recover(
           }),
         )
       err => raise err
+    }
+  }
+  for batch in prior.view.promotion_batches() {
+    let d = batch.decision
+    if d.mode == Automatic {
+      self.recover_plan(project, d.plan, d.plan_version, promotion=true)
     }
   }
 }

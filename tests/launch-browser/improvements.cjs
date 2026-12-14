@@ -32,6 +32,10 @@ async function check() {
       await expect(rows).toContainText("alpha · Applied");
       await expect(rows).toContainText("beta · Applied");
       await expect(rows).toContainText("Trial · cancelled");
+      await expect(rows).toContainText("Trial · expired");
+      await expect(rows).toContainText("Suppressed");
+      await expect(rows).toContainText("Completed · late");
+      await expect(rows).toContainText("promotion-decision");
       await press("Preview selective adoption…");
       await field("runs").fill("gamma");
       await press("Preview selective adoption");

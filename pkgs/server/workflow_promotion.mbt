@@ -186,9 +186,11 @@ async fn WorkflowPromotions::inspect_locked(
   let exec = self.trials.execution
   let runs = self.trials.runs
   let (plan, _) = runs.trigger_run(project, d.plan)
-  guard plan.version == d.plan_version &&
-    plan.status == Active &&
-    plan.stage.to_string() == "trial-decision" else {
+  guard runs.plan_unchanged(plan, d.plan_version) &&
+    (
+      plan.stage.to_string() == "trial-evaluation" ||
+      plan.stage.to_string() == "promotion-decision"
+    ) else {
     raise ChangedPreview
   }
   guard exec.transact(project, _ => None).view.trial(d.trial) is Some(t) else {
@@ -339,6 +341,9 @@ async fn WorkflowPromotions::inspect_locked(
       None
     }),
   )
+  if approval is Some(_) && d.mode == Automatic {
+    runs.record_plan_decision(project, d.plan, d.plan_version, promotion=true)
+  }
   impacts
 }
 

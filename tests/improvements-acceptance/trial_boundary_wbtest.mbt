@@ -155,6 +155,32 @@ async test "completion of the origin fences a derived request on another run" {
     @expect.expect(svc.dispatch(f.project, ids[0])).to_equal(None)
     @expect.expect(c.opens).to_equal(0)
     @expect.expect(c.report(p).results[1].status).to_equal(Closed(Obsolete))
+    // This journal also contains the original check. Neither its evidence
+    // nor a later unrelated check may be lost to a cross-run attribution.
+    f.service().collect_attempts(f.project, svc)
+    let first = f.review().observations
+    let derived = first
+      .iter()
+      .find_first(o => o.record.key.occurrence.text == ids[0].text)
+      .unwrap().record
+    @expect.expect(derived.key.subject).to_equal(Run(other.participant.run))
+    @expect.expect(derived.trial.unwrap().participant).to_equal(f.run)
+    @expect.expect(
+      first.iter().any(o => o.record.key.occurrence.text == id.text),
+    ).to_equal(true)
+    let refused = try {
+      f.service().collect(f.project, [derived])
+      false
+    } catch {
+      @evidence.EvidenceError::InvalidObservation => true
+      err => raise err
+    }
+    @expect.expect(refused).to_equal(true)
+    f.service().collect(f.project, [f.check("independent")])
+    f.service().collect_attempts(f.project, c.execution())
+    let replay = f.review().observations
+    @expect.expect(replay.length()).to_equal(first.length() + 1)
+    @expect.expect(replay.iter().any(o => o.record == derived)).to_equal(true)
   })
 }
 

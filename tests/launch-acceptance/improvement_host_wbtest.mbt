@@ -1,5 +1,9 @@
 ///|
 priv struct WorkbenchOwner {
+  entered : @aqueue.Queue[Unit]
+  release : @aqueue.Queue[Unit]
+  mut opened : Int32
+  mut closed : Int32
   access : @auth.Access
   mut policy : @server.TriggerAuthority?
   mut head : @server.PromotionHead?
@@ -22,8 +26,8 @@ impl @server.TriggerProviders for WorkbenchOwner with fn sessions(_, _, _) {
 }
 
 ///|
-impl @server.TriggerProviders for WorkbenchOwner with fn repository(_, _, _) {
-  None
+impl @server.TriggerProviders for WorkbenchOwner with fn repository(self, _, _) {
+  Some(self)
 }
 
 ///|
@@ -57,6 +61,10 @@ fn owner_actor() -> @auth.Principal raise {
 fn WorkbenchOwner::WorkbenchOwner() -> WorkbenchOwner raise {
   let profile = owner_profile()
   {
+    entered: @aqueue.Queue(kind=Unbounded),
+    release: @aqueue.Queue(kind=Unbounded),
+    opened: 0,
+    closed: 0,
     access: profile.from_verified(
       actor=owner_actor(),
       audience=profile.audience,
@@ -76,6 +84,7 @@ fn WorkbenchOwner::grant(
   self : WorkbenchOwner,
   p : @app.ProjectId,
   plan? : String,
+  effect? : @execution.CloseIssue,
 ) -> Unit raise {
   let actor = owner_actor()
   let profile = owner_profile()
@@ -98,11 +107,20 @@ fn WorkbenchOwner::grant(
     @workflows.WorkflowName("check-flow"),
     @workflows.Trigger::parse(replacement()).id,
   )
+  let issue = @workflows.TriggerIdentity(
+    @rdf.Iri(p.to_string()),
+    @workflows.WorkflowName("check-flow"),
+    @workflows.Trigger::parse(issue_rule()).id,
+  )
+  if effect is Some(e) {
+    targets.push(CloseIssue(e))
+  }
   for name in ["alpha", "beta", "gamma", "future"] {
     let run = @app.LiveRunId(name)
     targets.push(Plan(Run(run)))
     targets.push(Source(RunLog, Run(run)))
     targets.push(Source(Automation(review_ref(identity.to_string())), Run(run)))
+    targets.push(Source(Automation(review_ref(issue.to_string())), Run(run)))
   }
   if plan is Some(id) {
     targets.push(Plan(Run(@app.LiveRunId(id))))
@@ -168,6 +186,7 @@ fn WorkbenchOwner::host(self : WorkbenchOwner) -> @server.TriggerHost {
     first=_ => false,
     facts=(_, _) => None,
     workbench=@server.ImprovementPorts(
+      issues=self,
       repository=self,
       suggest=observations => {
         claim: review_ref("Group repeated checks"),
@@ -190,10 +209,10 @@ fn replacement() -> String {
 }
 
 ///|
-async fn Place::start_improvements(
+async fn Place::serve_improvements(
   self : Place,
   owner : WorkbenchOwner,
-) -> @app.ProjectId {
+) -> Unit {
   let options : @server.ServeOptions = {
     folder: self.instance(default_instance),
     port: Free,
@@ -206,10 +225,19 @@ async fn Place::start_improvements(
     })
   })
   wait_until("the improvement server starts", () => ready.val)
+}
+
+///|
+async fn Place::start_improvements(
+  self : Place,
+  owner : WorkbenchOwner,
+) -> @app.ProjectId {
+  self.serve_improvements(owner)
   self.make_folder("/code/checks")
   let dir = self.path("/code/checks/.mission-control/workflows")
   @fs.mkdir(dir, recursive=true, allow_exist=true)
   let original = replacement().replace_all(old="5m", new="1m")
+  let original_issue = issue_rule().replace_all(old="5m", new="1m")
   let source =
     $|workflow: check-flow
     $|title: Checks
@@ -224,6 +252,7 @@ async fn Place::start_improvements(
     $|    to: deliver
     $|triggers:
     $|  - \{original}
+    $|  - \{original_issue}
   @fs.write_file(
     self.path("/code/checks/.mission-control/workflows/check.yaml"),
     source,

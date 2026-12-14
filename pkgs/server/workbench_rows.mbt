@@ -510,6 +510,7 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
       state=if s.status == Active { s.stage.to_string() } else { "inactive" },
       version=s.version.to_string(),
       next?=if s.status != Active ||
+        s.stage.to_string() == "promotion-decision" ||
         journal
         .trials()
         .iter()

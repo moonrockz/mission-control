@@ -20,6 +20,19 @@ pub fn run(subject : @evidence.Subject) -> @app.LiveRunId? {
 pub fn Observation::Observation(
   record : @evidence.Record,
 ) -> Observation raise @evidence.EvidenceError {
+  if record.trial is Some(tag) &&
+    run(record.key.subject) != Some(tag.participant) {
+    raise InvalidObservation
+  }
+  Observation::from_journal(record)
+}
+
+///|
+/// A committed automation attempt may execute on another run while
+/// retaining the causal trial participant. Provider input uses Observation.
+pub fn Observation::from_journal(
+  record : @evidence.Record,
+) -> Observation raise @evidence.EvidenceError {
   let key = record.key
   match (key.source, record.fact) {
     (RunLog, Recorded(_) | Blocked) if key.subject is Step(_) => ()
@@ -39,7 +52,11 @@ pub fn Observation::Observation(
     _ => raise InvalidObservation
   }
   if record.trial is Some(t) {
-    guard run(key.subject) == Some(t.participant) &&
+    let inherited = key.source is Automation(_) &&
+      key.subject is Run(_) &&
+      t.action == key.occurrence &&
+      t.phase.text == "trial"
+    guard (run(key.subject) == Some(t.participant) || inherited) &&
       !(key.source is (Person(_) | RunLog)) else {
       raise InvalidObservation
     }

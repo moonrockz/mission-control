@@ -77,7 +77,10 @@ fn WorkbenchReceipt::matches(
     "accept" => row.kind == Learning && row.state == Some("Accepted")
     "dismiss" => row.kind == Learning && row.state == Some("Dismissed")
     "draft" | "assist-draft" => row.kind == Plan
-    "submit" => row.kind == Plan && row.state == Some("trial-decision")
+    "submit" =>
+      row.kind == Plan &&
+      row.state
+      is Some("trial-decision" | "trial-evaluation" | "promotion-decision")
     "approve-trial" => row.kind == Trial
     "cancel-trial" => row.kind == Trial && row.state == Some("cancelled")
     "approve-promotion" | "adopt" => row.kind == Promotion
