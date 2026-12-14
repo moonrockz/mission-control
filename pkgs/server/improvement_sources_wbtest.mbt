@@ -8,16 +8,25 @@ async test "authorized runtime projects committed starts and closed checks once 
     checks.configure(project, run, improvements=true)
     let host = checks.host(ws)
     let runtime = TriggerRuntime(c.app, host)
-    let state = @core.FolderPath(c.app.folder.path(), test_platform())
-    let observer = TriggerObserver(
-      runtime.ports(),
-      c.app.live_runs.store.val,
-      state,
-      c.app.machine,
-      roots=() => [ws],
-    )
     ignore(c.call(@app.start_live_run, host_start(project, run)))
-    observer.poll((c.app.now)())
+    // Deliver the committed start through the authorized ports. This test
+    // checks evidence replay independently of the poller's scan deadlines.
+    let ports = runtime.ports()
+    guard (ports.bindings)() is [binding] && (ports.recheck)(binding) else {
+      fail("expected one authorized start subscription")
+    }
+    let sub = binding.subscription
+    let checkpoint = @trigger_sources.Checkpoint(sub)
+    guard checkpoint.next_sequence() is Some(next) else {
+      fail("expected a run stream")
+    }
+    let records = c.app.live_runs.store.val.read_stream_from(project, run, next)
+    let sample = checkpoint.advance(sub, Records(records), (c.app.now)())
+    guard sample.pending() is Some(batch) &&
+      batch.observation.event is Started &&
+      (ports.accept)(batch) else {
+      fail("the committed start was not admitted")
+    }
     runtime.pump()
     runtime.collect_improvements(project)
     let external : @evidence.Attempt = {
