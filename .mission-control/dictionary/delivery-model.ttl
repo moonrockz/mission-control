@@ -48,6 +48,14 @@ local:subscription a skos:Concept ;
     skos:definition "The link between one source and the trigger revisions that observe it for a run, including when observation begins."@en ;
     skos:prefLabel "Subscription"@en .
 
+local:trial-participant a skos:Concept ;
+    skos:definition "A run the human owner selected for a workflow trial, with its original configuration and its approved temporary change."@en ;
+    skos:prefLabel "Trial participant"@en .
+
+local:trial-rollback a skos:Concept ;
+    skos:definition "The end of temporary behavior for the remaining trial participants. It restores the original configuration and stops queued trial actions while preserving completed work and external effects."@en ;
+    skos:prefLabel "Trial rollback"@en .
+
 local:trigger a skos:Concept ;
     skos:definition "A rule in a workflow that requests an action for a run when an observation meets its conditions."@en ;
     skos:prefLabel "Trigger"@en .

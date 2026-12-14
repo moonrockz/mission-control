@@ -121,6 +121,8 @@ async fn DraftCommit::commit(
           current.request == self.request &&
           current.generation == self.generation &&
           current.status is Started &&
+          ledger.within_window(self.request.id, (self.journal.locks.now)()) &&
+          !ledger.paused(self.request.scope()) &&
           ledger.relevant(self.request) else {
           raise Denied
         }

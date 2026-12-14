@@ -1,4 +1,8 @@
 import {
+  "moonrockz/rdf",
+  "moonbitlang/async/aqueue",
+  "moonrockz/mission-control-knowledge/workflows",
+  "moonrockz/mission-control-server/trigger_execution" @execution,
   "moonbitlang/async/fs",
   "moonbitlang/async",
   "moonrockz/expect",

@@ -9,6 +9,8 @@ pub(all) enum ImprovementOperation {
   Review
   Assist
   Draft
+  Trial
+  Compensate
 }
 
 ///|
@@ -22,6 +24,8 @@ pub fn ImprovementOperation::name(self : ImprovementOperation) -> String {
     Review => "improvement.review"
     Assist => "improvement.assist"
     Draft => "improvement.draft"
+    Trial => "improvement.trial"
+    Compensate => "improvement.compensate"
   }
 }
 
@@ -33,6 +37,7 @@ pub(all) enum ImprovementTarget {
   Source(@evidence.Source, @evidence.Subject)
   Supporting(@evidence.Reference)
   Plan(@evidence.Subject)
+  CloseIssue(@execution.CloseIssue)
 }
 
 ///|
@@ -46,6 +51,19 @@ pub fn improvement_resource(
   let (kind, identity) = match target {
     Project => return @trigger_auth.resource(tenant, project, Project)
     Plan(target) => ("improvement-plan", ToJson::to_json((project, target)))
+    CloseIssue(e) =>
+      (
+        "improvement-close-issue",
+        ToJson::to_json(
+          (
+            project,
+            e.attempt.text,
+            e.repository.text,
+            e.issue.text,
+            e.receipt.text,
+          ),
+        ),
+      )
     Source(source, subject) =>
       ("improvement-source", ToJson::to_json((project, source, subject)))
     Supporting(ref_) =>

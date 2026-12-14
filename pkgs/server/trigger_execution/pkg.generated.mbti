@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/improvements",
 }
 
 // Values
@@ -91,6 +92,14 @@ pub(all) enum Cause {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CloseIssue {
+  attempt : Reference
+  repository : Reference
+  issue : Reference
+  receipt : Reference
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Conditions {
   Match
   Cleared
@@ -133,6 +142,8 @@ pub(all) enum Decision {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Event {
+  Trial(TrialEvent)
+  Recorded(@app.UnixMillis, Event)
   Bound(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
   BoundLive(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
   Advanced(@app.LiveRunId, Int64, Life)
@@ -204,18 +215,28 @@ pub fn Ledger::bind(Self, @app.LiveRunId, Reference, Int64, StartSnapshot) -> Ev
 pub fn Ledger::consent(Self, Reference) -> ConsentRecord?
 pub fn Ledger::consent_history(Self) -> ReadOnlyArray[ConsentRecord]
 pub fn Ledger::current(Self, @app.LiveRunId) -> Snapshot?
+pub fn Ledger::effect(Self, Reference) -> CloseIssue?
 pub fn Ledger::evidence(Self) -> ReadOnlyArray[Evidence]
+pub fn Ledger::expiry(Self, @app.UnixMillis) -> Event?
 pub fn Ledger::grant(Self, @app.RevisionId) -> Grant?
 pub fn Ledger::grant_history(Self) -> ReadOnlyArray[GrantChange]
 pub fn Ledger::handoff(Self, Observation, ReadOnlyArray[Recipient]) -> Event? raise ExecutionError
 pub fn Ledger::history(Self) -> ReadOnlyArray[Attempt]
+pub fn Ledger::late(Self, Reference) -> Bool
 pub fn Ledger::lookup(Self, Recipient, Reference) -> Reference?
 pub fn Ledger::next(Self) -> Request?
+pub fn Ledger::participant(Self, TrialTag) -> (Participation, @app.UnixMillis)?
+pub fn Ledger::participation(Self, @app.LiveRunId) -> TrialTag?
 pub fn Ledger::paused(Self, Scope) -> Bool
 pub fn Ledger::receipt(Self, @app.RevisionId) -> Receipt?
 pub fn Ledger::relevant(Self, Request) -> Bool
+pub fn Ledger::remedy(Self, Reference) -> Remedy?
 pub fn Ledger::save_intent(Self, @app.RevisionId) -> (SaveIntent, Bool)?
 pub fn Ledger::snapshots(Self) -> ReadOnlyArray[Snapshot]
+pub fn Ledger::trial(Self, @app.RevisionId) -> TrialState?
+pub fn Ledger::trial_for(Self, Reference) -> TrialTag?
+pub fn Ledger::trials(Self) -> ReadOnlyArray[TrialState]
+pub fn Ledger::within_window(Self, Reference, @app.UnixMillis) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Life {
@@ -252,6 +273,26 @@ pub(all) enum Outcome {
   Forbidden
   Obsolete
   InvalidResponse
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Participant {
+  run : @app.LiveRunId
+  version : Int64
+  generation : Int64
+  workflow : @app.WorkflowDigest
+  layer : TrialLayer
+  source : String
+  since : @app.UnixMillis
+  active_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Participation {
+  Active
+  Restored
+  Finished
+  Promoted
 }
 
 #derive(Eq, @debug.Debug)
@@ -294,6 +335,23 @@ pub struct Reference {
   text : String
 }
 pub fn Reference::Reference(String) -> Self raise ExecutionError
+
+#derive(Eq, @debug.Debug)
+pub struct Remedy {
+  effect : CloseIssue
+  owner : @improvements.Author
+  status : RemedyStatus
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum RemedyStatus {
+  Approved
+  Declined
+  Sending
+  Revoked
+  Unknown
+  Closed(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Request {
@@ -399,6 +457,84 @@ pub(all) enum Suppression {
   Suspended
   Prohibited
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TrialEvent {
+  Approve(@app.RevisionId, TrialSelection, @app.UnixMillis)
+  Activate(@app.RevisionId, @app.UnixMillis)
+  Stop(@app.RevisionId, TrialStop, @app.UnixMillis)
+  Promote(TrialTag, Rule, @app.UnixMillis)
+  Decide(CloseIssue, @improvements.Author, Bool)
+  RemedyResult(Reference, RemedyStatus)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum TrialLayer {
+  Preset
+  PolicyRoot
+  Workspace
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrialPin {
+  participant : Participant
+  original : Rule
+  temporary : Rule
+  requests : ReadOnlyArray[Reference]
+  completed : ReadOnlyArray[Reference]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrialSelection {
+  terms : TrialTerms
+  pins : ReadOnlyArray[TrialPin]
+}
+pub fn TrialSelection::json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub struct TrialState {
+  id : @app.RevisionId
+  selection : TrialSelection
+  approved : @app.UnixMillis
+  activated : @app.UnixMillis?
+  stopped : (TrialStop, @app.UnixMillis)?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum TrialStop {
+  Expired
+  Cancelled(@improvements.Author)
+  Invalidated
+  Replaced(@app.RevisionId)
+  Finished
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrialTag {
+  trial : @app.RevisionId
+  participant : @app.LiveRunId
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TrialTerms {
+  project : @app.ProjectId
+  plan : @app.LiveRunId
+  version : Int64
+  content : @app.RevisionId
+  owner : @improvements.Author
+  window : TrialWindow
+  sampled : @app.UnixMillis
+  replaces : @app.RevisionId?
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct TrialWindow {
+  start : @app.UnixMillis
+  duration_ms : Int64
+  end : @app.UnixMillis
+}
+pub fn TrialWindow::TrialWindow(start~ : @app.UnixMillis, end~ : @app.UnixMillis, duration_ms~ : Int64) -> Self raise ExecutionError
+pub impl @json.FromJson for TrialWindow
 
 #derive(Eq, @debug.Debug)
 pub enum Verdict {

@@ -3,6 +3,8 @@
 /// the preceding events only. A change to these semantics needs a new schema.
 #derive(Debug, Eq)
 pub(all) enum Event {
+  Trial(TrialEvent)
+  Recorded(@app.UnixMillis, Event)
   Bound(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
   BoundLive(@app.LiveRunId, Reference, Int64, ReadOnlyArray[Rule])
   Advanced(@app.LiveRunId, Int64, Life)
@@ -44,6 +46,17 @@ pub(all) enum Decision {
 ///|
 /// Indexes are private and rebuilt by replay. No caller can mutate a prior view.
 pub struct Ledger {
+  priv trials : Map[@app.RevisionId, TrialState]
+  priv active : Map[@app.LiveRunId, TrialTag]
+  priv members : Map[
+    (@app.RevisionId, @app.LiveRunId),
+    (Participation, @app.UnixMillis),
+  ]
+  priv mut boundary : @app.UnixMillis?
+  priv tags : Map[Reference, TrialTag]
+  priv remedies : Map[Reference, Remedy]
+  priv conflicts : Set[Reference]
+  priv late : Set[Reference]
   priv answers : Map[Reference, @app.TriggerAnswer]
   priv saves : Map[@app.RevisionId, (SaveIntent, Bool)]
   priv receipts : Map[@app.RevisionId, Receipt]
@@ -159,7 +172,7 @@ pub fn Ledger::adoption(
   permitted : Bool,
 ) -> Adoption raise ExecutionError {
   distinct(candidate)
-  if !permitted {
+  if !permitted || self.participation(preview.before.run) is Some(_) {
     return Refused
   }
   if self.current(preview.before.run) != Some(preview.before) ||
@@ -232,6 +245,7 @@ pub fn Request::scope(self : Request) -> Scope {
 ///|
 /// Recheck the pinned definition and the lifecycle before starting work.
 pub fn Ledger::relevant(self : Ledger, req : Request) -> Bool {
+  guard self.trial_current(req.id) else { return false }
   guard self.current(req.run) is Some(set) else { return false }
   set.origin(req.rule.id) is Some(origin) &&
   origin.generation == req.binding_generation &&
@@ -265,6 +279,7 @@ fn Ledger::evaluate(
   at : @app.UnixMillis,
   chain : ReadOnlyArray[Scope]?,
 ) -> Status raise ExecutionError {
+  guard self.trial_current(req.id) else { return Suppressed(Replaced) }
   guard self.current(req.run) is Some(set) &&
     set.origin(req.rule.id) is Some(origin) &&
     origin.generation == req.binding_generation &&
@@ -305,7 +320,9 @@ fn Ledger::evaluate(
         unknown += 1
       }
     }
-    if prior.request.run != req.run || prior.status is Suppressed(_) {
+    if prior.request.run != req.run ||
+      prior.status is Suppressed(_) ||
+      self.tags.get(prior.request.id) != self.tags.get(req.id) {
       continue
     }
     let last = prior.request.observation.observed.to_int64()
@@ -357,6 +374,15 @@ fn Ledger::apply(
   sequence : Int64,
 ) -> Unit raise ExecutionError {
   match event {
+    Recorded(at, change) => {
+      guard change is Advanced(_, _, Completed | Cancelled) else {
+        raise InvalidTransition
+      }
+      self.boundary = Some(at)
+      self.apply(change, sequence)
+      self.boundary = None
+    }
+    Trial(change) => self.apply_trial(change, sequence)
     Bound(run, workflow, version, rules)
     | BoundLive(run, workflow, version, rules) => {
       guard self.bind(run, workflow, version, Confirmed(rules)) is Some(_) else {
@@ -381,45 +407,18 @@ fn Ledger::apply(
         set.life == Active else {
         raise InvalidVersion
       }
-      self.invalidate({ ..set, version, life, })
+      if life != Active && self.participation(run) is Some(tag) {
+        self.restore(tag, Finished, None, sequence)
+      }
+      guard self.current(run) is Some(current) else { raise InvalidTransition }
+      self.invalidate({ ..current, version, life, })
     }
     Changed(run, Adopted, rules, _, at) => {
+      guard self.participation(run) is None else { raise InvalidTransition }
       guard self.current(run) is Some(set) && set.life == Active else {
         raise InvalidTransition
       }
-      distinct(rules)
-      let baselines = rules.map(r => {
-        if set.lookup(r.id, r.revision) == Some(r) &&
-          set.baseline(r.id) is Some(base) {
-          (r.id, base, set.adopted_at(r.id))
-        } else {
-          guard set.version < 9223372036854775807L else { raise InvalidVersion }
-          (r.id, set.version + 1L, Some(at))
-        }
-      })
-      let introduced = rules
-        .iter()
-        .filter(r => set.lookup(r.id, r.revision) != Some(r))
-        .collect()
-      let origin : Origin = {
-        generation: sequence,
-        rules: ReadOnlyArray::from_array(introduced),
-      }
-      let origins = rules.map(r => {
-        if set.lookup(r.id, r.revision) == Some(r) &&
-          set.origin(r.id) is Some(prior) {
-          prior
-        } else {
-          origin
-        }
-      })
-      self.invalidate({
-        ..set,
-        rules,
-        generation: sequence,
-        baselines,
-        origins,
-      })
+      self.replace(set, rules, at, sequence)
     }
     Changed(_, _, _, _, _) => ()
     Controlled(scope, pause, _) => self.stops[scope] = pause
@@ -432,6 +431,7 @@ fn Ledger::apply(
           raise InvalidRecipient
         }
         let id = Reference("trigger-\{sequence}-\{index}")
+        self.tag_request(id, r.run, rule, obs)
         self.keys[(r.run, r.rule, r.revision, obs.occurrence)] = id
         guard set.origin(rule.id) is Some(origin) else {
           raise InvalidRecipient
@@ -499,13 +499,16 @@ fn Ledger::apply(
     }
     Finished(id, outcome, writes) => {
       let prev = self.require_attempt(id)
+      if self.tags.contains(id) && !self.trial_current(id) {
+        self.late.insert(id)
+      }
       guard prev.status is (Started | Uncertain) &&
         prev.request.accepts(outcome) else {
         raise InvalidTransition
       }
       self.attempts[id] = { ..prev, status: Closed(outcome), writes, }
       if !writes.is_empty() {
-        self.attribute_writes(writes)
+        self.attribute_writes(id, writes)
       }
     }
     RetrySafe(id, _) => {
@@ -540,6 +543,14 @@ fn Ledger::apply(
 /// Rebuild all indexes from the ordered project stream. Reject invalid transitions.
 pub fn replay(events : ArrayView[Event]) -> Ledger raise ExecutionError {
   let view : Ledger = {
+    trials: Map([]),
+    active: Map([]),
+    members: Map([]),
+    boundary: None,
+    tags: Map([]),
+    remedies: Map([]),
+    conflicts: Set([]),
+    late: Set([]),
     answers: Map([]),
     saves: Map([]),
     receipts: Map([]),
@@ -566,7 +577,14 @@ pub fn Ledger::awaiting_writer(self : Ledger, request : Request) -> Bool {
   request.observation.cause is Write(_, _) &&
   self.attempts
   .values()
-  .any(a => a.status is Started && a.request.id != request.id)
+  .any(a => {
+    (
+      a.status is Started ||
+      (a.status is Uncertain && self.tags.contains(a.request.id))
+    ) &&
+    a.request.rule.action is (RunCheck(_) | EnlistAgent(_)) &&
+    a.request.id != request.id
+  })
 }
 
 ///|
@@ -574,8 +592,15 @@ pub fn Ledger::awaiting_writer(self : Ledger, request : Request) -> Bool {
 /// of queued work at that point, before any subsequent start decision.
 fn Ledger::attribute_writes(
   self : Ledger,
+  parent : Reference,
   writes : ReadOnlyArray[Write],
 ) -> Unit {
+  for id, req in self.work {
+    if req.observation.cause is Write(artifact, fingerprint) &&
+      writes.contains({ artifact, fingerprint, }) {
+      self.inherit_tag(id, parent)
+    }
+  }
   for id, attempt in self.attempts {
     guard attempt.status is (Reserved | Pending) &&
       attempt.request.observation.cause is Write(artifact, fingerprint) &&
@@ -583,7 +608,10 @@ fn Ledger::attribute_writes(
       self.ancestors(attempt.request.observation.cause) is Some(chain) else {
       continue
     }
-    let status = if chain.contains(attempt.request.scope()) {
+    self.inherit_tag(id, parent)
+    let status = if !self.trial_current(id) {
+      Suppressed(Replaced)
+    } else if chain.contains(attempt.request.scope()) {
       Suppressed(Loop)
     } else if chain.length() >= 8 {
       Suppressed(DepthLimit)
@@ -625,4 +653,46 @@ fn Ledger::apply_decision(
       prev.generation
     },
   }
+}
+
+///|
+fn Ledger::replace(
+  self : Ledger,
+  set : Snapshot,
+  rules : ReadOnlyArray[Rule],
+  at : @app.UnixMillis,
+  sequence : Int64,
+  restart? : Reference,
+) -> Unit raise ExecutionError {
+  distinct(rules)
+  let baselines = rules.map(r => {
+    if Some(r.id) != restart &&
+      set.lookup(r.id, r.revision) == Some(r) &&
+      set.baseline(r.id) is Some(base) {
+      (r.id, base, set.adopted_at(r.id))
+    } else {
+      guard set.version < 9223372036854775807L else { raise InvalidVersion }
+      (r.id, set.version + 1L, Some(at))
+    }
+  })
+  let introduced = rules
+    .iter()
+    .filter(r => {
+      Some(r.id) == restart || set.lookup(r.id, r.revision) != Some(r)
+    })
+    .collect()
+  let origin : Origin = {
+    generation: sequence,
+    rules: ReadOnlyArray::from_array(introduced),
+  }
+  let origins = rules.map(r => {
+    if Some(r.id) != restart &&
+      set.lookup(r.id, r.revision) == Some(r) &&
+      set.origin(r.id) is Some(prior) {
+      prior
+    } else {
+      origin
+    }
+  })
+  self.invalidate({ ..set, rules, generation: sequence, baselines, origins, })
 }

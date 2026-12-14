@@ -272,6 +272,8 @@ fn decode_write(j : Json) -> Write raise ExecutionError {
 /// Encode a private execution event for the versioned store.
 pub fn encode(event : Event) -> Json {
   match event {
+    Trial(change) => { "Trial": change.json() }
+    Recorded(at, change) => { "Recorded": [at.to_json(), encode(change)] }
     Assessed(record) => { "Assessed": encode_evidence(record) }
     Saving(intent) => { "Saving": ToJson::to_json(intent) }
     Saved(key) => { "Saved": key.to_json() }
@@ -364,6 +366,8 @@ pub fn decode(j : Json) -> Event raise ExecutionError {
     raise MalformedRecord
   }
   let event : Event = match tag {
+    ("Trial", value) => Trial(decode_trial(value))
+    ("Recorded", [at, change]) => Recorded(read(at), decode(change))
     ("Bound", [run, w, v, rules]) =>
       Bound(read(run), reference(w), read(v), decode_list(rules, decode_rule))
     ("BoundLive", [run, w, v, rules]) =>

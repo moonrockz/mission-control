@@ -115,7 +115,12 @@ async fn TriggerExecution::locked(
   let log = store.event_store()
   let events : Array[@execution.Event] = []
   let result_times = Map([])
+  let mut latest = @app.UnixMillis::zero()
   for stored in log.read_stream(sid) {
+    let recorded = @app.UnixMillis(stored.recorded_at().epoch_millis())
+    if recorded > latest {
+      latest = recorded
+    }
     let version = stored.schema_version().to_int()
     if version != 1 {
       raise UnsupportedJournal(version)
@@ -125,6 +130,13 @@ async fn TriggerExecution::locked(
       raise CorruptJournal
     }
     let event = @execution.decode(value)
+    if event is Trial(Approve(id, selection, _)) &&
+      (
+        selection.terms.project != project ||
+        trial_digest(selection.json()) != id
+      ) {
+      raise CorruptJournal
+    }
     match event {
       Finished(id, _, _) | Decided(id, _) =>
         result_times[id] = @app.UnixMillis(stored.recorded_at().epoch_millis())
@@ -132,26 +144,52 @@ async fn TriggerExecution::locked(
     }
     events.push(event)
   }
-  let prior = @execution.replay(events[:])
-  let event = decide(prior)
-  guard event is Some(change) else {
-    return { view: prior, event, result_times, }
+  let mut prior = @execution.replay(events[:])
+  while true {
+    let now = (self.locks.now)()
+    let expiry = if now < latest &&
+      prior.trials().iter().find_first(t => t.stopped is None) is Some(t) {
+      Some(@execution.Event::Trial(Stop(t.id, Invalidated, latest)))
+    } else {
+      prior.expiry(now)
+    }
+    let event = match expiry {
+      Some(_) => expiry
+      None => decide(prior)
+    }
+    guard event is Some(change) else {
+      return { view: prior, event, result_times, }
+    }
+    let pending = match change {
+      Trial(Stop(id, reason, at)) =>
+        self.before_stop(project, prior, id, reason, at)
+      _ => None
+    }
+    let expected : @eventing.ExpectedVersion = if events.is_empty() {
+      NoStream
+    } else {
+      Exact(@eventing.StreamVersion(events.length().to_int64()))
+    }
+    let record : @execution.Event = match pending.unwrap_or(change) {
+      Advanced(run, _, Completed | Cancelled) if prior.participation(run)
+        is Some(_) => Recorded((self.locks.now)(), change)
+      other => other
+    }
+    events.push(record)
+    let view = @execution.replay(events[:])
+    let proposed = @eventing.ProposedEvent(
+      event_id=@eventing.EventId("trigger-\{events.length()}"),
+      event_type=@eventing.EventType("TriggerExecution"),
+      schema_version=@eventing.SchemaVersion::first(),
+      payload=Json(@execution.encode(record)),
+    )
+    ignore(log.append(sid, expected, [proposed]))
+    if expiry is None && pending is None {
+      return { view, event, result_times, }
+    }
+    prior = view
   }
-  let expected : @eventing.ExpectedVersion = if events.is_empty() {
-    NoStream
-  } else {
-    Exact(@eventing.StreamVersion(events.length().to_int64()))
-  }
-  events.push(change)
-  let view = @execution.replay(events[:])
-  let proposed = @eventing.ProposedEvent(
-    event_id=@eventing.EventId("trigger-\{events.length()}"),
-    event_type=@eventing.EventType("TriggerExecution"),
-    schema_version=@eventing.SchemaVersion::first(),
-    payload=Json(@execution.encode(change)),
-  )
-  ignore(log.append(sid, expected, [proposed]))
-  { view, event, result_times, }
+  raise CorruptJournal
 }
 
 ///|
@@ -160,10 +198,17 @@ async fn TriggerExecution::transact(
   self : TriggerExecution,
   project : @app.ProjectId,
   decide : (@execution.Ledger) -> @execution.Event? raise,
+  entered? : async (Transaction) -> Unit,
 ) -> Transaction {
   let out : Ref[Result[Transaction, Error]?] = Ref(None)
   LiveRunStore::with_project_lock(self.locks, project, () => {
-    let result : Result[Transaction, Error] = Ok(self.locked(project, decide)) catch {
+    let result : Result[Transaction, Error] = try {
+      let tx = self.locked(project, decide)
+      if entered is Some(start) {
+        start(tx)
+      }
+      Ok(tx)
+    } catch {
       err => Err(err)
     }
     out.val = Some(result)
@@ -198,6 +243,7 @@ pub async fn TriggerExecution::advance(
   run : @app.LiveRunId,
   version : Int64,
   life : @execution.Life,
+  terminal_at? : @app.UnixMillis,
 ) -> Unit {
   ignore(
     self.transact(project, view => {
@@ -205,6 +251,10 @@ pub async fn TriggerExecution::advance(
         set.version == version &&
         set.life == life {
         None
+      } else if life != Active &&
+        view.participation(run) is Some(_) &&
+        terminal_at is Some(at) {
+        Some(Recorded(at, Advanced(run, version, life)))
       } else {
         Some(Advanced(run, version, life))
       }

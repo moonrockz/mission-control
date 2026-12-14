@@ -44,6 +44,7 @@ fn policy(
   project : @app.ProjectId,
   run : @app.LiveRunId,
   hide_ci~ : Bool = false,
+  extra~ : ReadOnlyArray[@server.ImprovementTarget] = [],
 ) -> @server.TriggerAuthority raise {
   let issuer = @auth.Issuer::parse("local")
   let audience = @auth.Audience::parse("host")
@@ -67,6 +68,7 @@ fn policy(
   let root = @server.improvement_resource(tenant, project, Project)
   let resources = [(root, None)]
   let targets : Array[@server.ImprovementTarget] = [
+    ..extra,
     Plan(Run(run)),
     Plan(Product(@app.RunProductRef("editor"))),
     Plan(Work(@app.WorkItemRef("task-1"))),
@@ -101,6 +103,8 @@ fn policy(
       Review,
       Assist,
       Draft,
+      Trial,
+      Compensate,
     ] {
     let entitlement = @auth.Entitlement::parse(op.name())
     keys.push(entitlement)

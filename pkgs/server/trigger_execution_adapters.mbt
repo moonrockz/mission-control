@@ -106,10 +106,19 @@ pub(all) enum TriggerEvidence {
 /// Async calls must cooperate with cancellation. After 30 seconds the worker
 /// stops waiting and requires reconciliation before any retry.
 pub(open) trait TriggerProviders {
+  // A true result promises the next adapter invocation can hand off
+  // immediately, before its first suspension. Wait for capacity here.
+  // Preparation must have no effects. Existing adapters fail closed.
+  async fn prepare_trial(Self, @app.ProjectId, @execution.Request) -> Bool = _
   fn check(Self, @app.ProjectId, @execution.Reference) -> &TriggerCheck?
   fn sessions(Self, @app.ProjectId, @execution.Reference) -> &TriggerSessions?
   fn repository(Self, @app.ProjectId, @execution.Reference) -> &TriggerIssues?
   async fn reconcile(Self, @app.ProjectId, @execution.Attempt) -> TriggerEvidence
+}
+
+///|
+impl TriggerProviders with fn prepare_trial(_, _, _) {
+  false
 }
 
 ///|
@@ -210,6 +219,109 @@ fn record_host_decision(
 }
 
 ///|
+fn TriggerExecution::start_event(
+  self : TriggerExecution,
+  project : @app.ProjectId,
+  id : @execution.Reference,
+  view : @execution.Ledger,
+  pinned : PinnedRun?,
+) -> @execution.Event? raise {
+  guard view.attempt(id) is Some(a) &&
+    a.status is (Reserved | Pending) &&
+    !view.awaiting_writer(a.request) &&
+    !view.paused(a.request.scope()) else {
+    return None
+  }
+  if !view.relevant(a.request) || !view.within_window(id, (self.locks.now)()) {
+    return Some(Decided(id, Obsolete))
+  }
+  let conditions = match (self.hosted, pinned) {
+    (Some(host), Some(run)) =>
+      host.current_conditions(project, a.request, run.summary)
+    (Some(_), None) => @execution.Conditions::Unknown
+    (None, _) => self.decision.conditions(project, a.request)
+  }
+  match conditions {
+    Cleared => return Some(Decided(id, Obsolete))
+    Unknown => return None
+    Match => ()
+  }
+  if self.access is Some(access) {
+    let now = (self.locks.now)()
+    guard access.worker(project, a.request, now) is Some(host) &&
+      host.context.project == project &&
+      host.context.now == now else {
+      return record_host_decision(
+        view,
+        Some(@trigger_auth.unavailable(a.request, view.consent(id), now)),
+      )
+    }
+    let event = host.event(a.request, view.consent(id), ledger=view) catch {
+      @trigger_auth.Refusal::UnavailableAuthority =>
+        Some(@trigger_auth.unavailable(a.request, view.consent(id), now))
+      _ => Some(Decided(id, Deny(@execution.Reference("authority/stale"))))
+    }
+    return record_host_decision(view, event)
+  }
+  if view.consent(id) is Some(_) {
+    return None
+  }
+  let decision = self.decision.decide(project, Start(a))
+  if decision == Unavailable {
+    return None
+  }
+  Some(Decided(id, decision))
+}
+
+///|
+fn permits_start(event : @execution.Event?) -> Bool {
+  event
+  is Some(
+    Decided(_, Allow(_))
+    | ConsentChanged({ state: Consumed, .. })
+    | Assessed({ outcome: Automatic | Notify | Preauthorized(_), .. }),
+  )
+}
+
+///|
+/// The task signals entry synchronously before handing off to the adapter.
+/// The project writer is released at the first suspension, never held for a result.
+async fn TriggerExecution::send_action(
+  self : TriggerExecution,
+  project : @app.ProjectId,
+  started : @execution.Attempt,
+  prior : @execution.Ledger,
+  pinned : PinnedRun?,
+  signal : @aqueue.Queue[Unit]?,
+) -> @execution.Event {
+  let id = started.request.id
+  let mut signalled = false
+  defer (if !signalled && signal is Some(q) {
+    ignore(q.try_put(()) catch { _ => false })
+  })
+  try
+    @async.with_timeout(self.provider_timeout_ms, () => {
+      if signal is Some(q) {
+        guard permits_start(self.start_event(project, id, prior, pinned)) &&
+          prior.within_window(id, (self.locks.now)()) else {
+          return (
+            @execution.Outcome::Obsolete,
+            ([] : ReadOnlyArray[@execution.Write]),
+          )
+        }
+        ignore(q.try_put(()))
+        signalled = true
+      }
+      self.invoke(project, started.request, Some(prior), started.generation)
+    })
+  catch {
+    _ => Lost(id)
+  } noraise {
+    (result, writes) => Finished(id, result, writes)
+  }
+}
+
+///|
 /// Start only on a fresh allow. Returning None means no work started.
 /// An unavailable decision leaves queued work intact for a later recheck.
 pub async fn TriggerExecution::dispatch(
@@ -219,79 +331,79 @@ pub async fn TriggerExecution::dispatch(
 ) -> @execution.Attempt? {
   let snapshot = self.transact(project, _ => None)
   guard snapshot.view.attempt(id) is Some(queued) else { return None }
-  let authorization : Ref[@execution.Ledger?] = Ref(None)
-  let tx = self.live_transaction(project, queued.request.run, (view, pinned) => {
-    guard view.attempt(id) is Some(a) &&
-      a.status is (Reserved | Pending) &&
-      !view.awaiting_writer(a.request) &&
-      !view.paused(a.request.scope()) else {
+  let tag = snapshot.view.trial_for(id)
+  if tag is Some(_) &&
+    queued.status is (Reserved | Pending) &&
+    !(queued.request.rule.action is (CreateActionItem(_) | DraftImprovement(_))) {
+    guard self.providers is Some(providers) else { return None }
+    let mut permitted = false
+    let allowed = self.live_transaction(
+      project,
+      queued.request.run,
+      (view, pinned) => {
+        let event = self.start_event(project, id, view, pinned)
+        permitted = permits_start(event)
+        if permitted {
+          None
+        } else {
+          event
+        }
+      },
+      origin=tag.map(t => t.participant),
+    )
+    guard permitted &&
+      allowed.event is None &&
+      allowed.view.attempt(id) == Some(queued) &&
+      allowed.view.relevant(queued.request) &&
+      !allowed.view.paused(queued.request.scope()) &&
+      !allowed.view.awaiting_writer(queued.request) else {
       return None
     }
-    if !view.relevant(a.request) {
-      return Some(Decided(id, Obsolete))
+    let ready = @async.with_timeout(self.provider_timeout_ms, () => {
+      providers.prepare_trial(project, queued.request)
+    }) catch {
+      _ => false
     }
-    let conditions = match (self.hosted, pinned) {
-      (Some(host), Some(run)) =>
-        host.current_conditions(project, a.request, run.summary)
-      (Some(_), None) => @execution.Conditions::Unknown
-      (None, _) => self.decision.conditions(project, a.request)
-    }
-    match conditions {
-      Cleared => return Some(Decided(id, Obsolete))
-      Unknown => return None
-      Match => ()
-    }
-    if self.access is Some(access) {
-      let now = (self.locks.now)()
-      guard access.worker(project, a.request, now) is Some(host) &&
-        host.context.project == project &&
-        host.context.now == now else {
-        return record_host_decision(
-          view,
-          Some(@trigger_auth.unavailable(a.request, view.consent(id), now)),
-        )
-      }
-      if a.request.rule.action is DraftImprovement(_) {
-        authorization.val = Some(view)
-      }
-      let event = host.event(a.request, view.consent(id), ledger=view) catch {
-        @trigger_auth.Refusal::UnavailableAuthority =>
-          Some(@trigger_auth.unavailable(a.request, view.consent(id), now))
-        _ => Some(Decided(id, Deny(@execution.Reference("authority/stale"))))
-      }
-      return record_host_decision(view, event)
-    }
-    if view.consent(id) is Some(_) {
-      return None
-    }
-    let decision = self.decision.decide(project, Start(a))
-    if decision == Unavailable {
-      return None
-    }
-    Some(Decided(id, decision))
+    guard ready else { return None }
+  }
+  let mut prior = snapshot.view
+  let mut binding = None
+  let mut sent = None
+  let tx = @async.with_task_group(group => {
+    self.live_transaction(
+      project,
+      queued.request.run,
+      (view, pinned) => {
+        guard view.trial_for(id) == tag else { return None }
+        prior = view
+        binding = pinned
+        self.start_event(project, id, view, pinned)
+      },
+      origin=tag.map(t => t.participant),
+      entered=committed => {
+        guard permits_start(committed.event) &&
+          committed.view.trial_for(id) is Some(_) &&
+          committed.view.attempt(id) is Some(started) else {
+          return
+        }
+        let signal : @aqueue.Queue[Unit] = @aqueue.Queue(kind=Unbounded)
+        group.spawn_bg(() => {
+          sent = Some(
+            self.send_action(project, started, prior, binding, Some(signal)),
+          )
+        })
+        signal.get()
+      },
+    )
   })
-  guard tx.event
-    is Some(
-      Decided(_, Allow(_))
-      | ConsentChanged({ state: Consumed, .. })
-      | Assessed({ outcome: Automatic | Notify | Preauthorized(_), .. }),
-    ) &&
-    tx.view.attempt(id) is Some(started) else {
+  guard permits_start(tx.event) && tx.view.attempt(id) is Some(started) else {
     return None
   }
-  let event : @execution.Event = try
-    @async.with_timeout(self.provider_timeout_ms, () => {
-      self.invoke(
-        project,
-        started.request,
-        authorization.val,
-        started.generation,
-      )
-    })
-  catch {
-    _ => Lost(id)
-  } noraise {
-    (result, writes) => Finished(id, result, writes)
+  let event = match sent {
+    Some(result) => result
+    None if tx.view.trial_for(id) is None =>
+      self.send_action(project, started, prior, binding, None)
+    None => @execution.Event::Lost(id)
   }
   let done = self.transact(project, view => {
     guard view.attempt(id) is Some(a) &&

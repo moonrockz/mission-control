@@ -1,0 +1,219 @@
+///|
+async test "a deferred provider must recheck after cancellation, expiry or clock regression" {
+  for order in 0..<3 {
+    isolated(f => {
+      let c = f.trial_case("issue")
+      let p = c.start()
+      f.now = @app.UnixMillis(8000L)
+      let id = c.queue(p, 0, "deferred")
+      c.deferred = true
+      @async.with_timeout(10000, () => {
+        @async.with_task_group(group => {
+          let task = group.spawn(() => c.execution().dispatch(f.project, id))
+          c.entered.get()
+          match order {
+            0 => c.trials().cancel(f.project, f.policy.owner_access, p.id)
+            1 => f.now = c.request.window.end
+            _ => f.now = @app.UnixMillis(7999L)
+          }
+          c.release.put(())
+          @expect.expect(task.wait()).to_equal(None)
+        })
+      })
+      @expect.expect(c.opens).to_equal(0)
+      @expect.expect(c.report(p).results[0].status).to_equal(Closed(Obsolete))
+    })
+  }
+}
+
+///|
+async test "a late sibling check cannot turn missing coverage into a measured improvement" {
+  isolated(f => {
+    let c = f.trial_case("issue")
+    let check = c
+      .trials()
+      .preview(f.project, f.policy.owner_access, {
+        ..c.request,
+        change: change("check"),
+      })
+    let p = c.start()
+    c.pause = true
+    let id = c.queue(check, 0, "sibling", original=true)
+    @async.with_timeout(10000, () => {
+      @async.with_task_group(group => {
+        let task = group.spawn(() => c.execution().dispatch(f.project, id))
+        c.entered.get()
+        f.now = @app.UnixMillis(5000L)
+        c.trials().cancel(f.project, f.policy.owner_access, p.id)
+        f.now = @app.UnixMillis(6000L)
+        c.release.put(())
+        ignore(task.wait())
+      })
+    })
+    guard c.report(p).comparisons[0].observed is Some(sample) else {
+      fail("missing period")
+    }
+    @expect.expect(sample.requests).to_equal([id])
+    @expect.expect(sample.completed.length()).to_equal(0)
+    @expect.expect(sample.per_hour).to_equal(None)
+  })
+}
+
+///|
+async test "replacement starts only on fresh approval and restores the excluded participant" {
+  isolated(f => {
+    let c = f.trial_case("check")
+    let p = c.start()
+    let req : @server.TrialRequest = {
+      ..c.request,
+      runs: [f.run],
+      replaces: Some(p.id),
+      change: change("check", cooldown="10s"),
+    }
+    let replacement = c.trials().preview(f.project, f.policy.owner_access, req)
+    c.reject(p, req)
+    @expect.expect(c.report(p).trial.stopped).to_equal(None)
+    c.trials().approve(f.project, f.policy.owner_access, req, replacement)
+    @expect.expect(c.report(p).trial.stopped).to_equal(
+      Some((Replaced(replacement.id), f.now)),
+    )
+    @expect.expect(c.report(replacement).trial.activated).to_equal(Some(f.now))
+    let b = p.selection.pins[1]
+    guard c.execution().current(f.project, b.participant.run) is Some(set) else {
+      fail("missing participant")
+    }
+    @expect.expect(set.rules.contains(b.original)).to_equal(true)
+  })
+}
+
+///|
+async test "completion of the origin fences a derived request on another run" {
+  isolated(f => {
+    let c = f.trial_case("check")
+    let issue = c
+      .trials()
+      .preview(f.project, f.policy.owner_access, {
+        ..c.request,
+        change: change("issue"),
+      })
+    let p = c.start()
+    let id = c.queue(p, 0, "check")
+    ignore(c.execution().dispatch(f.project, id))
+    let other = issue.selection.pins[1]
+    let rule = other.original
+    let svc = c.execution()
+    let ids = svc.handoff(
+      f.project,
+      {
+        occurrence: key("derived"),
+        observed: f.now,
+        event: Active,
+        inputs: [],
+        cause: FromAttempt(id),
+      },
+      [
+        {
+          run: other.participant.run,
+          rule: rule.id,
+          revision: rule.revision,
+          source: rule.source,
+          conditions: Match,
+        },
+      ],
+    )
+    guard svc.reserve_next(f.project) is Some(a) && a.status == Reserved else {
+      fail("missing derived issue")
+    }
+    c.advance(f.run, CompleteRun)
+    @expect.expect(svc.dispatch(f.project, ids[0])).to_equal(None)
+    @expect.expect(c.opens).to_equal(0)
+    @expect.expect(c.report(p).results[1].status).to_equal(Closed(Obsolete))
+  })
+}
+
+///|
+async test "a restored stream ignores unsynchronized stages and retains post-deadline events" {
+  for offline in [false, true] {
+    isolated(f => {
+      let c = f.trial_case("check")
+      let p = c.start()
+      f.now = @app.UnixMillis(4000L)
+      c.advance(
+        f.run,
+        AdvanceStage(
+          stage=@app.WireStageId("deliver"),
+          step=None,
+          gate_satisfied=None,
+        ),
+      )
+      if offline {
+        f.now = c.request.window.end
+      } else {
+        c.trials().cancel(f.project, f.policy.owner_access, p.id)
+      }
+      c.advance(
+        f.run,
+        AdvanceStage(
+          stage=@app.WireStageId("review"),
+          step=None,
+          gate_satisfied=None,
+        ),
+      )
+      let svc = c.execution()
+      let live = svc.sync_live_run(f.project, f.run)
+      let rule = p.selection.pins[0].original
+      guard live.plan().subscriptions
+        .iter()
+        .find_first(s => s.recipients.iter().any(r => r.rule == rule.id.text))
+        is Some(sub) else {
+        fail("missing restored subscription")
+      }
+      let checkpoint = @sources.Checkpoint(sub)
+      @expect.expect(checkpoint.next_sequence()).to_equal(Some(3L))
+      let records = @server.LiveRunStore::read_stream_from(
+        c.store,
+        f.project,
+        f.run,
+        3L,
+      )
+      let advanced = checkpoint.advance(sub, Records(records), f.now)
+      guard advanced.pending() is Some(batch) else {
+        fail("next stage was not delivered")
+      }
+      @expect.expect(batch.observation.occurrence).to_equal("stream/3")
+      @expect.expect(svc.accept_trigger(batch).length()).to_equal(1)
+      @expect.expect(advanced.ack(batch).pending()).to_equal(None)
+    })
+  }
+}
+
+///|
+async test "a completed participant keeps the committed end even if the next read follows rollback" {
+  for offline in [false, true] {
+    isolated(f => {
+      let c = f.trial_case("check")
+      let p = c.start()
+      let finished = @app.UnixMillis(4000L)
+      f.now = finished
+      c.advance(f.run, CompleteRun)
+      f.now = if offline {
+        c.request.window.end
+      } else {
+        @app.UnixMillis(5000L)
+      }
+      if !offline {
+        c.trials().cancel(f.project, f.policy.owner_access, p.id)
+      }
+      let report = c.report(p)
+      @expect.expect(report.comparisons[0].participation).to_equal(
+        Some(Finished),
+      )
+      @expect.expect(report.comparisons[0].observed.map(o => o.until)).to_equal(
+        Some(finished),
+      )
+      @expect.expect(report.comparisons[1].participation).to_equal(
+        Some(Restored),
+      )
+    })
+  }
+}

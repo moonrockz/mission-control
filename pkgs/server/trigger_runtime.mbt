@@ -152,10 +152,36 @@ fn TriggerRuntime::worktree(
 }
 
 ///|
+async fn TriggerRuntime::recover_trials(
+  self : TriggerRuntime,
+  project : @app.ProjectId,
+) -> Bool noraise {
+  try {
+    WorkflowTrials(self.improvements, self.service).recover(project)
+    true
+  } catch {
+    _ => {
+      if !self.failures.contains(project) {
+        self.failures.insert(project)
+        self.app.record_diagnostic(
+          source=ServerLifecycle,
+          severity=Warn,
+          name="trial_recovery_interrupted",
+          summary="Trial recovery stopped for a project. Check its private trigger journal.",
+          ok=false,
+        )
+      }
+      false
+    }
+  }
+}
+
+///|
 impl TriggerObservationHost for TriggerRuntime with fn watches(self) {
   let result = []
   let watched = Map([])
   for entry in self.app.projects.entries() {
+    guard self.recover_trials(entry.id) else { continue }
     guard (self.access.host.authority)(entry.id) is Some(policy) &&
       policy.project == entry.id &&
       self.app.live_runs.list_project_summaries(entry.id) is Known(summaries) else {

@@ -639,6 +639,11 @@ async fn run_until_stop(
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
     site.app.capture_legacy_pins()
+    if site.triggers is Some(runtime) {
+      for entry in site.app.projects.entries() {
+        ignore(runtime.recover_trials(entry.id))
+      }
+    }
     let observer = group.spawn(no_wait=true, () => {
       site.app.observe_triggers(trigger_sources, runtime?=site.triggers)
     })

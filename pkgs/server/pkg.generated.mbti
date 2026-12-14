@@ -179,6 +179,14 @@ pub fn StartError::not_equal(Self, Self) -> Bool
 pub fn StartError::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
+pub(all) suberror TrialError {
+  InvalidWindow
+  StaleSelection
+  Ineligible(@app.LiveRunId)
+  Conflict(@app.LiveRunId)
+}
+
+#derive(@debug.Debug)
 pub(all) suberror TriggerExecutionError {
   UnsupportedJournal(Int32)
   CorruptJournal
@@ -281,6 +289,8 @@ pub(all) enum ImprovementOperation {
   Review
   Assist
   Draft
+  Trial
+  Compensate
 }
 pub fn ImprovementOperation::name(Self) -> String
 
@@ -316,6 +326,7 @@ pub(all) enum ImprovementTarget {
   Source(@moonrockz/mission-control-contracts/improvements.Source, @moonrockz/mission-control-contracts/improvements.Subject)
   Supporting(@moonrockz/mission-control-contracts/improvements.Reference)
   Plan(@moonrockz/mission-control-contracts/improvements.Subject)
+  CloseIssue(@trigger_execution.CloseIssue)
 }
 
 pub struct ImprovementView {
@@ -442,6 +453,50 @@ pub fn ToolHttpReply::equal(Self, Self) -> Bool
 pub fn ToolHttpReply::not_equal(Self, Self) -> Bool
 pub fn ToolHttpReply::to_repr(Self) -> @debug.Repr
 
+pub struct TrialComparison {
+  run : @app.LiveRunId
+  participation : @trigger_execution.Participation?
+  baseline : TrialSample
+  observed : TrialSample?
+}
+
+pub struct TrialPreview {
+  id : @app.RevisionId
+  selection : @trigger_execution.TrialSelection
+}
+
+pub struct TrialReport {
+  trial : @trigger_execution.TrialState
+  comparisons : ReadOnlyArray[TrialComparison]
+  results : ReadOnlyArray[TrialResult]
+}
+
+pub(all) struct TrialRequest {
+  plan : @app.LiveRunId
+  runs : ReadOnlyArray[@app.LiveRunId]
+  change : @workflows.Trigger
+  window : @trigger_execution.TrialWindow
+  replaces : @app.RevisionId?
+}
+
+pub struct TrialResult {
+  attempt : @trigger_execution.Reference
+  participant : @app.LiveRunId
+  status : @trigger_execution.Status
+  late : Bool
+  effect : @trigger_execution.CloseIssue?
+  remedy : @trigger_execution.Remedy?
+}
+
+pub struct TrialSample {
+  since : @app.UnixMillis
+  until : @app.UnixMillis
+  requests : ReadOnlyArray[@trigger_execution.Reference]
+  completed : ReadOnlyArray[@trigger_execution.Reference]
+  active_ms : Int64
+  per_hour : Double?
+}
+
 pub(all) struct TriggerActionBinding {
   limits : @trigger_authorization.Limits
   inputs : @app.RevisionId
@@ -497,7 +552,7 @@ pub struct TriggerExecution {
 pub fn TriggerExecution::TriggerExecution(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis, decision? : &TriggerDecisionPort, proposals? : &TriggerProposals, document? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> @app.TriggerDocument?, access? : &TriggerAccess, providers? : &TriggerProviders, live_runs? : LiveRunService) -> Self
 pub async fn TriggerExecution::accept_trigger(Self, @trigger_sources.Handoff, health? : @app.RunHealth, checks? : @trigger_sources.Checks, artifacts? : ReadOnlyArray[(@workflows.ArtifactKind, @workflows.ContractStatus)]) -> ReadOnlyArray[@trigger_execution.Reference]
 pub async fn TriggerExecution::adopt(Self, @app.ProjectId, ReadOnlyArray[@trigger_execution.Preview], (@trigger_execution.Snapshot) -> ReadOnlyArray[@trigger_execution.Rule]) -> ReadOnlyArray[@trigger_execution.Adoption]
-pub async fn TriggerExecution::advance(Self, @app.ProjectId, @app.LiveRunId, Int64, @trigger_execution.Life) -> Unit
+pub async fn TriggerExecution::advance(Self, @app.ProjectId, @app.LiveRunId, Int64, @trigger_execution.Life, terminal_at? : @app.UnixMillis) -> Unit
 pub async fn TriggerExecution::answer_trigger(Self, @app.ProjectId, @trigger_execution.Reference, @app.RevisionId, @trigger_authorization.Answer) -> Unit
 pub async fn TriggerExecution::approval_history(Self, @app.ProjectId, @trigger_execution.Reference) -> ReadOnlyArray[@trigger_execution.ConsentRecord]
 pub async fn TriggerExecution::authorization_history(Self, @app.ProjectId, @trigger_execution.Reference) -> ReadOnlyArray[@trigger_execution.Evidence]
@@ -608,6 +663,18 @@ pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallReque
 pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 
+pub struct WorkflowTrials {
+  // private fields
+}
+pub fn WorkflowTrials::WorkflowTrials(ImprovementService, TriggerExecution) -> Self raise ImprovementError
+pub async fn WorkflowTrials::approve(Self, @app.ProjectId, &@authorization.AccessProvider, TrialRequest, TrialPreview) -> Unit
+pub async fn WorkflowTrials::cancel(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> Unit
+pub async fn WorkflowTrials::decide_closure(Self, @app.ProjectId, &@authorization.AccessProvider, @trigger_execution.CloseIssue, approve~ : Bool) -> Unit
+pub async fn WorkflowTrials::dispatch_closure(Self, @app.ProjectId, @trigger_execution.Reference, &TrialIssues) -> @trigger_execution.Remedy
+pub async fn WorkflowTrials::preview(Self, @app.ProjectId, &@authorization.AccessProvider, TrialRequest) -> TrialPreview
+pub async fn WorkflowTrials::recover(Self, @app.ProjectId) -> Unit
+pub async fn WorkflowTrials::report(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> TrialReport
+
 // Type aliases
 
 // Traits
@@ -628,6 +695,12 @@ pub(open) trait Machine {
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   async fn read_prefix(Self, @core.FolderPath, @core.ReadLimit) -> @core.EvidencePrefix noraise = _
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+}
+
+pub(open) trait TrialIssues {
+  async fn prepare_closure(Self, @app.ProjectId, @trigger_execution.CloseIssue) -> Bool
+  async fn close_issue(Self, @app.ProjectId, @trigger_execution.CloseIssue) -> @trigger_execution.Reference
+  async fn lookup_closure(Self, @app.ProjectId, @trigger_execution.CloseIssue) -> @trigger_execution.Reference?
 }
 
 pub(open) trait TriggerAccess {
@@ -669,6 +742,7 @@ pub(open) trait TriggerProposals {
 }
 
 pub(open) trait TriggerProviders {
+  async fn prepare_trial(Self, @app.ProjectId, @trigger_execution.Request) -> Bool = _
   fn check(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerCheck?
   fn sessions(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerSessions?
   fn repository(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerIssues?

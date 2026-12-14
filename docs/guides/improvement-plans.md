@@ -59,7 +59,8 @@ both. The agent must return the same revision IDs.
 A stale parent stops the request. Refresh it or explicitly choose an
 independent start. Retry an interrupted submission with the same request
 ID and inputs. Use `plan` with the returned run ID to see the proposed
-change, measure, origin and accepted revisions.
+change, measure, origin and accepted revisions. When the owner is ready,
+[preview a workflow trial](workflow-trials.md).
 
 ## Configure a trigger
 

@@ -628,6 +628,7 @@ pub struct Trigger {
   policy : TriggerPolicy
   cooldown : TriggerDuration?
 }
+pub fn Trigger::allows_trial(Self, Self) -> Bool
 pub fn Trigger::canonical(Self) -> String
 pub fn Trigger::parse(String) -> Self raise WorkflowPackError
 pub fn Trigger::revision(Self) -> TriggerRevision

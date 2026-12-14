@@ -125,6 +125,7 @@ fn improvement_result(
   attempt : @execution.Attempt,
   at : @app.UnixMillis,
   identify : (@app.ProjectId, @execution.Reference) -> @evidence.Attempt?,
+  tag : @execution.TrialTag?,
 ) -> @evidence.Record? raise {
   guard attempt.status is Closed(result) else { return None }
   let request = attempt.request
@@ -169,7 +170,16 @@ fn improvement_result(
     at,
     evidence: link,
     fact,
-    trial: None,
+    trial: match tag {
+      None => None
+      Some(tag) =>
+        Some({
+          trial: @evidence.Reference(tag.trial.to_string()),
+          participant: tag.participant,
+          phase: @evidence.Reference("trial"),
+          action: occurrence,
+        })
+    },
   })
 }
 
@@ -233,6 +243,7 @@ async fn TriggerRuntime::collect_improvements(
             attempt,
             at,
             self.access.host.check_attempt,
+            history.view.trial_for(req.id),
           )
           is Some(r) {
           fresh.push(@improvements.Observation(r))
