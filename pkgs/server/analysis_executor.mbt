@@ -1463,7 +1463,13 @@ async fn PooledWorkerExecutor::dispatch_raw(
     force_rehash,
     payload,
   }
-  let reply = self.pool.submit(priority, call_req, deadline, Some(self.app)) catch {
+  let reply = self.pool.submit(
+    priority,
+    call_req,
+    deadline,
+    Some(self.app),
+    retry=idempotent_analysis_retry(),
+  ) catch {
     err => raise Refusal(err.message())
   }
   match reply {

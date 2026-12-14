@@ -1,6 +1,7 @@
 import {
   "moonrockz/mission-control-knowledge" @knowledge,
   "moonrockz/moon-lander-actors/workers",
+  "moonrockz/moon-lander-core" @lander_core,
   "moonbitlang/core/cmp",
   "moonrockz/ears",
   "moonrockz/eventing",
@@ -63,7 +64,6 @@ import {
 }
 
 import {
-  "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/expect",
   "moonbitlang/async/websocket",
 } for "wbtest"
