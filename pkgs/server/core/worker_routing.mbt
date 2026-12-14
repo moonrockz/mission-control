@@ -15,13 +15,9 @@ pub(all) enum SearchLimitField {
 /// with an invalid input.
 #derive(Eq, Debug)
 pub(all) suberror WorkerConfigError {
-  InvalidRestartCount(Int32)
-  InvalidPoolSize(Int32)
   InvalidFrameByteLimit(Int32)
-  EmptyBackoffSchedule
   InvalidWorkerGeneration(Int64)
   InvalidProtocolVersion(Int32)
-  InvalidCallId(Int64)
   InvalidSearchLimit(field~ : SearchLimitField, value~ : Int32)
   InvalidMaxBundleFiles(Int32)
 }
@@ -51,83 +47,24 @@ pub fn MaxBundleFiles::to_int(self : MaxBundleFiles) -> Int32 {
 }
 
 ///|
-/// Maximum worker pool size allowed by configuration.
-pub let max_pool_size : Int32 = 64
-
-///|
-/// Validated worker pool size (`1..=64`, default `1`).
-#derive(Eq, Hash, Compare, Debug)
-pub struct PoolSize {
-  priv value : Int32
-}
-
-///|
-/// Constructs a validated `PoolSize` in `1..=64`.
-pub fn PoolSize::PoolSize(value : Int32) -> PoolSize raise WorkerConfigError {
-  if value < 1 || value > max_pool_size {
-    raise InvalidPoolSize(value)
-  }
-  { value, }
-}
-
-///|
-/// Default pool size of one worker.
-pub fn PoolSize::default() -> PoolSize {
-  { value: 1, }
-}
-
-///|
-/// Returns the numeric pool size.
-pub fn PoolSize::to_int(self : PoolSize) -> Int32 {
-  self.value
-}
-
-///|
-/// Positive monotonic identifier for one worker call (`>= 1`).
-#derive(Eq, Hash, Compare, Debug)
-pub struct CallId {
-  priv value : Int64
-}
-
-///|
-/// Constructs a validated `CallId` (`>= 1`).
-pub fn CallId::CallId(value : Int64) -> CallId raise WorkerConfigError {
-  if value < 1L {
-    raise InvalidCallId(value)
-  }
-  { value, }
-}
-
-///|
-/// First valid call identifier (`1`).
-pub fn CallId::first() -> CallId {
-  { value: 1L, }
-}
-
-///|
-/// Returns the next call identifier in sequence.
-pub fn CallId::next(self : CallId) -> CallId {
-  { value: self.value + 1L, }
-}
-
-///|
-/// Returns the numeric call identifier.
-pub fn CallId::to_int64(self : CallId) -> Int64 {
-  self.value
-}
-
-///|
-/// Dispatch priority tier for queued worker calls (SUP-2, P2-4).
-#derive(Eq, Debug)
-pub(all) enum CallPriority {
-  /// Interactive UI reads (`read_resource_view`, `read_scorecard(Document)`,
-  /// `list_products`, `preview_product_draft`) dequeue ahead of queued batch
-  /// calls.
-  Interactive
-  /// Workspace-wide analysis calls (`intent`, `dictionary`, `sdlc`,
-  /// workspace/item scorecards, `list_workspace_problems`, `read_rule_plan`,
-  /// `knowledge`).
-  Batch
+/// Shared scheduling types used by the analysis protocol.
+pub using @workers {
+  type PoolSize,
+  type Slot,
+  type Membership,
+  type CallId,
+  type CallPriority,
+  type QueuedCall,
+  type PriorityCallQueue,
+  type RestartCount,
+  type RestartPolicy,
+  type RestartBudget,
+  type WorkerSupervisor,
+  type SupervisorState,
+  type SupervisorAction,
+  type SupervisorEvent,
+  type WorkerTime,
+  max_pool_size,
 }
 
 ///|
@@ -218,146 +155,13 @@ pub fn slot_for_workspace(
   workspace_id : @app.WorkspaceId,
   pool_size : PoolSize,
 ) -> Int32 {
-  let n = pool_size.to_int()
-  if n <= 1 {
-    0
-  } else {
-    (fnv1a_64_string(Show::to_string(workspace_id)) % n.to_uint64()).to_int()
-  }
+  pool_size.slot(workspace_hash(workspace_id)).to_int()
 }
 
 ///|
-/// One queued worker call with its dispatch priority.
-#derive(Eq, Debug)
-pub(all) struct QueuedCall {
-  call_id : CallId
-  priority : CallPriority
-}
-
-///|
-/// Immutable two-tier priority queue: `Interactive` calls dequeue FIFO ahead
-/// of `Batch` calls, which dequeue FIFO among themselves (SUP-2, P2-4).
-#derive(Eq, Debug)
-pub struct PriorityCallQueue {
-  priv interactive : ReadOnlyArray[CallId]
-  priv batch : ReadOnlyArray[CallId]
-}
-
-///|
-/// Creates an empty `PriorityCallQueue`.
-pub fn PriorityCallQueue::empty() -> PriorityCallQueue {
-  { interactive: [], batch: [], }
-}
-
-///|
-/// True when no calls are waiting in either tier.
-pub fn PriorityCallQueue::is_empty(self : PriorityCallQueue) -> Bool {
-  self.interactive.is_empty() && self.batch.is_empty()
-}
-
-///|
-/// Total number of queued calls across both tiers.
-pub fn PriorityCallQueue::length(self : PriorityCallQueue) -> Int32 {
-  self.interactive.length() + self.batch.length()
-}
-
-///|
-/// Returns a new queue with `call_id` appended to its priority tier.
-pub fn PriorityCallQueue::enqueue(
-  self : PriorityCallQueue,
-  call_id : CallId,
-  priority : CallPriority,
-) -> PriorityCallQueue {
-  match priority {
-    Interactive => {
-      let next = self.interactive.iter().collect()
-      next.push(call_id)
-      { ..self, interactive: ReadOnlyArray::from_array(next), }
-    }
-    Batch => {
-      let next = self.batch.iter().collect()
-      next.push(call_id)
-      { ..self, batch: ReadOnlyArray::from_array(next), }
-    }
-  }
-}
-
-///|
-/// Dequeues the highest-priority waiting call, returning `(Some(call), rest)`
-/// or `(None, self)` when empty.
-pub fn PriorityCallQueue::dequeue(
-  self : PriorityCallQueue,
-) -> (QueuedCall?, PriorityCallQueue) {
-  if !self.interactive.is_empty() {
-    let head = self.interactive[0]
-    let tail = self.interactive[1:].iter().collect()
-    (
-      Some({ call_id: head, priority: Interactive, }),
-      { ..self, interactive: ReadOnlyArray::from_array(tail), },
-    )
-  } else if !self.batch.is_empty() {
-    let head = self.batch[0]
-    let tail = self.batch[1:].iter().collect()
-    (
-      Some({ call_id: head, priority: Batch, }),
-      { ..self, batch: ReadOnlyArray::from_array(tail), },
-    )
-  } else {
-    (None, self)
-  }
-}
-
-///|
-/// Removes a queued call by identifier from either tier (queue-only cancel).
-/// Returns `(true, updated_queue)` when removed, or `(false, self)` when absent.
-pub fn PriorityCallQueue::remove(
-  self : PriorityCallQueue,
-  call_id : CallId,
-) -> (Bool, PriorityCallQueue) {
-  let mut found = false
-  let next_interactive : Array[CallId] = []
-  for id in self.interactive {
-    if id == call_id {
-      found = true
-    } else {
-      next_interactive.push(id)
-    }
-  }
-  let next_batch : Array[CallId] = []
-  for id in self.batch {
-    if id == call_id {
-      found = true
-    } else {
-      next_batch.push(id)
-    }
-  }
-  if found {
-    (
-      true,
-      {
-        interactive: ReadOnlyArray::from_array(next_interactive),
-        batch: ReadOnlyArray::from_array(next_batch),
-      },
-    )
-  } else {
-    (false, self)
-  }
-}
-
-///|
-/// Drains all queued calls in dispatch order (`Interactive` then `Batch`) and
-/// returns them with an empty queue.
-pub fn PriorityCallQueue::drain_all(
-  self : PriorityCallQueue,
-) -> (ReadOnlyArray[QueuedCall], PriorityCallQueue) {
-  let out : Array[QueuedCall] = []
-  for id in self.interactive {
-    out.push({ call_id: id, priority: Interactive, })
-  }
-  for id in self.batch {
-    out.push({ call_id: id, priority: Batch, })
-  }
-  (ReadOnlyArray::from_array(out), PriorityCallQueue::empty())
+/// Use the same byte representation in the pool and in routing diagnostics.
+pub fn workspace_hash(workspace_id : @app.WorkspaceId) -> UInt64 {
+  fnv1a_64_string(Show::to_string(workspace_id))
 }
 
 ///|
@@ -385,36 +189,6 @@ pub extend WorkerConfigError with Eq::{not_equal, equal}
 pub extend WorkerConfigError with @debug.Debug::{to_repr}
 
 ///|
-pub extend PoolSize with Eq::{not_equal, equal}
-
-///|
-pub extend PoolSize with Compare::{compare}
-
-///|
-pub extend PoolSize with Hash::{hash, hash_combine}
-
-///|
-pub extend PoolSize with @debug.Debug::{to_repr}
-
-///|
-pub extend CallId with Eq::{not_equal, equal}
-
-///|
-pub extend CallId with Compare::{compare}
-
-///|
-pub extend CallId with Hash::{hash, hash_combine}
-
-///|
-pub extend CallId with @debug.Debug::{to_repr}
-
-///|
-pub extend CallPriority with Eq::{not_equal, equal}
-
-///|
-pub extend CallPriority with @debug.Debug::{to_repr}
-
-///|
 pub extend WorkerOp with Eq::{not_equal, equal}
 
 ///|
@@ -422,15 +196,3 @@ pub extend WorkerOp with Hash::{hash, hash_combine}
 
 ///|
 pub extend WorkerOp with @debug.Debug::{to_repr}
-
-///|
-pub extend QueuedCall with Eq::{not_equal, equal}
-
-///|
-pub extend QueuedCall with @debug.Debug::{to_repr}
-
-///|
-pub extend PriorityCallQueue with Eq::{not_equal, equal}
-
-///|
-pub extend PriorityCallQueue with @debug.Debug::{to_repr}

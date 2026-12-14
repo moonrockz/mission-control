@@ -69,7 +69,7 @@ async fn with_place(
           extensions: ServerExtensions(),
           worker_starter: None,
           mcp_starter: None,
-          worker_pool_size: @core.PoolSize::default(),
+          worker_policy: @core.AnalysisPoolPolicy::default(),
           now: () => {
             @app.UnixMillis::UnixMillis(clock.val) catch {
               _ => abort("not a time")

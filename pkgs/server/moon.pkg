@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/moon-lander-actors/workers",
   "moonbitlang/core/cmp",
   "moonrockz/ears",
   "moonrockz/eventing",

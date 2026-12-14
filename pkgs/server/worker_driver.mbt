@@ -341,6 +341,18 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
       raise SpawnFailed(reason_of(error))
     }
   }
+  // Logging can suspend after spawn but before the pool receives a
+  // session. The driver still owns the process and pipes at that point.
+  let mut handed_off = false
+  defer (if !handed_off {
+    stdin_writer.close()
+    stdout_reader.close()
+    stderr_reader.close()
+    proc.cancel()
+    @async.protect_from_cancel(() => ignore(proc.wait())) catch {
+      _ => ()
+    }
+  })
   (self.log)("worker_started pid=\{proc.pid} slot=\{slot}")
   let log_fn = self.log
   self.group.spawn_bg(no_wait=true, () => {
@@ -357,6 +369,7 @@ impl[X] WorkerDriver for ProcessWorkerDriver[X] with fn spawn(self, slot~) {
     exited,
     exit_logged: false,
   }
+  handed_off = true
   session as &WorkerSession
 }
 

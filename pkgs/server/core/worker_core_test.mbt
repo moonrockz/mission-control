@@ -207,116 +207,138 @@ test "WorkerSupervisor handles full lifecycle, crash backoff, Escalated recovery
     restart_budget=budget,
     idle_timeout=try! @lander_core.TimeLimit::seconds(5),
   )
-  let s0 = @core.WorkerSupervisor(spec~)
+  let s0 = @core.WorkerSupervisor(spec=spec.policy())
   assert_eq(s0.state(), Idle)
 
   // Lazy start on first call
   let (s1, a1) = s0.step(
-    CallArrived(call_id=cid(1L), priority=Batch, now=ts(1000L)),
+    CallArrived(call_id=cid(1L), priority=Batch, now=@core.WorkerTime(1000L)),
   )
   assert_eq(s1.state(), Starting)
   assert_eq(a1, [SpawnWorker])
 
   // Queue interactive ahead of batch while Starting
   let (s2, a2) = s1.step(
-    CallArrived(call_id=cid(2L), priority=Interactive, now=ts(1010L)),
+    CallArrived(
+      call_id=cid(2L),
+      priority=Interactive,
+      now=@core.WorkerTime(1010L),
+    ),
   )
   assert_eq(s2.state(), Starting)
   assert_eq(a2, [])
 
   // HandshakeOk dispatches Interactive (2) ahead of Batch (1)
-  let (s3, a3) = s2.step(HandshakeOk(now=ts(1050L)))
-  assert_eq(s3.state(), Busy(active_call=cid(2L), started_at=ts(1050L)))
+  let (s3, a3) = s2.step(HandshakeOk(now=@core.WorkerTime(1050L)))
+  assert_eq(
+    s3.state(),
+    Busy(active_call=cid(2L), started_at=@core.WorkerTime(1050L)),
+  )
   assert_eq(a3, [DispatchCall(call_id=cid(2L))])
 
   // Finish call 2 -> dispatches call 1
-  let (s4, a4) = s3.step(CallFinished(call_id=cid(2L), now=ts(1100L)))
-  assert_eq(s4.state(), Busy(active_call=cid(1L), started_at=ts(1100L)))
+  let (s4, a4) = s3.step(
+    CallFinished(call_id=cid(2L), now=@core.WorkerTime(1100L)),
+  )
+  assert_eq(
+    s4.state(),
+    Busy(active_call=cid(1L), started_at=@core.WorkerTime(1100L)),
+  )
   assert_eq(a4, [DispatchCall(call_id=cid(1L))])
 
   // Crash #1 -> Backoff until 1200 + FailCall(1)
   let (s5, a5) = s4.step(
-    WorkerCrashedOrTimedOut(reason="boom 1", timed_out=false, now=ts(1200L)),
+    WorkerCrashedOrTimedOut(
+      reason="boom 1",
+      timed_out=false,
+      now=@core.WorkerTime(1200L),
+    ),
   )
-  assert_eq(s5.state(), Backoff(until=ts(1300L)))
+  assert_eq(s5.state(), Backoff(until=@core.WorkerTime(1300L)))
   assert_eq(a5, [FailCall(call_id=cid(1L), reason="boom 1")])
 
   // Call during backoff before 1300 schedules retry
   let (s6, a6) = s5.step(
-    CallArrived(call_id=cid(3L), priority=Batch, now=ts(1250L)),
+    CallArrived(call_id=cid(3L), priority=Batch, now=@core.WorkerTime(1250L)),
   )
-  assert_eq(s6.state(), Backoff(until=ts(1300L)))
-  assert_eq(a6, [ScheduleBackoffRetry(until=ts(1300L))])
+  assert_eq(s6.state(), Backoff(until=@core.WorkerTime(1300L)))
+  assert_eq(a6, [ScheduleBackoffRetry(until=@core.WorkerTime(1300L))])
 
   // Early backoff wake before `until` with queued call re-arms backoff timer
-  let (s6_early, a6_early) = s6.step(BackoffElapsed(now=ts(1299L)))
-  assert_eq(s6_early.state(), Backoff(until=ts(1300L)))
-  assert_eq(a6_early, [ScheduleBackoffRetry(until=ts(1300L))])
+  let (s6_early, a6_early) = s6.step(
+    BackoffElapsed(now=@core.WorkerTime(1299L)),
+  )
+  assert_eq(s6_early.state(), Backoff(until=@core.WorkerTime(1300L)))
+  assert_eq(a6_early, [ScheduleBackoffRetry(until=@core.WorkerTime(1300L))])
 
   // Backoff elapsed spawns replacement
-  let (s7, a7) = s6.step(BackoffElapsed(now=ts(1300L)))
+  let (s7, a7) = s6.step(BackoffElapsed(now=@core.WorkerTime(1300L)))
   assert_eq(s7.state(), Starting)
   assert_eq(a7, [SpawnWorker])
 
   // Handshake fails (#2 within 10s window) -> Escalated
   let (s8, a8) = s7.step(
-    SpawnOrHandshakeFailed(reason="bad handshake", now=ts(1350L)),
+    SpawnOrHandshakeFailed(reason="bad handshake", now=@core.WorkerTime(1350L)),
   )
   assert_eq(s8.state(), Escalated)
   assert_eq(a8, [FailRestartBudgetExhausted(call_id=cid(3L))])
 
   // Backward wall-clock jump (t=900 < 1200) must NOT wipe recent crashes
   let (s8_back, a8_back) = s8.step(
-    CallArrived(call_id=cid(40L), priority=Batch, now=ts(900L)),
+    CallArrived(call_id=cid(40L), priority=Batch, now=@core.WorkerTime(900L)),
   )
   assert_eq(s8_back.state(), Escalated)
   assert_eq(a8_back, [FailRestartBudgetExhausted(call_id=cid(40L))])
 
   // While within window (t=5000 < 1200+10000), calls are refused with budget error
   let (s9, a9) = s8.step(
-    CallArrived(call_id=cid(4L), priority=Batch, now=ts(5000L)),
+    CallArrived(call_id=cid(4L), priority=Batch, now=@core.WorkerTime(5000L)),
   )
   assert_eq(s9.state(), Escalated)
   assert_eq(a9, [FailRestartBudgetExhausted(call_id=cid(4L))])
 
   // Once sliding window elapses (t=12000 >= 1200+10000), first crash prunes and recovery starts!
   let (s10, a10) = s9.step(
-    CallArrived(call_id=cid(5L), priority=Batch, now=ts(12000L)),
+    CallArrived(call_id=cid(5L), priority=Batch, now=@core.WorkerTime(12000L)),
   )
   assert_eq(s10.state(), Starting)
   assert_eq(a10, [SpawnWorker])
 
   // HandshakeOk -> Busy -> CallFinished -> Ready
-  let (s11, _) = s10.step(HandshakeOk(now=ts(12050L)))
-  let (s12, _) = s11.step(CallFinished(call_id=cid(5L), now=ts(12100L)))
-  assert_eq(s12.state(), Ready(idle_since=ts(12100L)))
+  let (s11, _) = s10.step(HandshakeOk(now=@core.WorkerTime(12050L)))
+  let (s12, _) = s11.step(
+    CallFinished(call_id=cid(5L), now=@core.WorkerTime(12100L)),
+  )
+  assert_eq(s12.state(), Ready(idle_since=@core.WorkerTime(12100L)))
 
   // Early IdleExpired wake re-arms idle check at idle_since + idle_timeout
-  let (s12_early, a12_early) = s12.step(IdleExpired(now=ts(17099L)))
-  assert_eq(s12_early.state(), Ready(idle_since=ts(12100L)))
-  assert_eq(a12_early, [ScheduleIdleCheck(until=ts(17100L))])
-
-  // Ready unexpected exit returns to Idle and records exit
-  let (s13, a13) = s12.step(
-    WorkerExitedUnexpectedly(reason="eof", now=ts(12200L)),
+  let (s12_early, a12_early) = s12.step(
+    IdleExpired(now=@core.WorkerTime(17099L)),
   )
-  assert_eq(s13.state(), Idle)
+  assert_eq(s12_early.state(), Ready(idle_since=@core.WorkerTime(12100L)))
+  assert_eq(a12_early, [ScheduleIdleCheck(until=@core.WorkerTime(17100L))])
+
+  // Ready unexpected exit applies backoff under the restart budget and records exit
+  let (s13, a13) = s12.step(
+    WorkerExitedUnexpectedly(reason="eof", now=@core.WorkerTime(12200L)),
+  )
+  assert_eq(s13.state(), Backoff(until=@core.WorkerTime(12300L)))
   assert_eq(a13, [RecordUnexpectedExit(reason="eof")])
 
   // Idle retirement -> IdleRetiring -> Idle on ChildExitedOrKilled
-  let (r1, _) = s12.step(IdleExpired(now=ts(17100L)))
+  let (r1, _) = s12.step(IdleExpired(now=@core.WorkerTime(17100L)))
   assert_eq(r1.state(), IdleRetiring)
-  let (r2, _) = r1.step(ChildExitedOrKilled(now=ts(17200L)))
+  let (r2, _) = r1.step(ChildExitedOrKilled(now=@core.WorkerTime(17200L)))
   assert_eq(r2.state(), Idle)
 
   // Server stop while Busy closes input, fails queued calls, and finishes in Stopped
   let (b1, _) = s11.step(
-    CallArrived(call_id=cid(6L), priority=Batch, now=ts(12060L)),
+    CallArrived(call_id=cid(6L), priority=Batch, now=@core.WorkerTime(12060L)),
   )
-  let (b2, ba2) = b1.step(StopRequested(now=ts(12070L)))
+  let (b2, ba2) = b1.step(StopRequested(now=@core.WorkerTime(12070L)))
   assert_eq(b2.state(), ShuttingDown(active_call=Some(cid(5L))))
   assert_eq(ba2, [FailStopping(call_id=cid(6L)), CloseWorkerInput])
-  let (b3, ba3) = b2.step(ChildExitedOrKilled(now=ts(12090L)))
+  let (b3, ba3) = b2.step(ChildExitedOrKilled(now=@core.WorkerTime(12090L)))
   assert_eq(b3.state(), Stopped)
   assert_eq(ba3, [
     FailCall(call_id=cid(5L), reason="Worker stopped before call completed"),
