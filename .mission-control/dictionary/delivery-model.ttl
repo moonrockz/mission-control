@@ -8,9 +8,25 @@ local:action-item a skos:Concept ;
     skos:definition "A request for a person or an agent to act on pending work, with a reference to that work and a resolution status."@en ;
     skos:prefLabel "Action item"@en .
 
+local:compensating-action a skos:Concept ;
+    skos:definition "An operation with separate human authorization to undo one external effect of a workflow trial."@en ;
+    skos:prefLabel "Compensating action"@en .
+
 local:handoff a skos:Concept ;
     skos:definition "An observation and the full set of matching trigger revisions that the source retains until the server records them together."@en ;
     skos:prefLabel "Handoff"@en .
+
+local:improvement-observation a skos:Concept ;
+    skos:definition "A record of a fact or feedback about a project, product, work item or run, with a source, time and reference to evidence."@en ;
+    skos:prefLabel "Improvement observation"@en .
+
+local:improvement-plan a skos:Concept ;
+    skos:definition "A workflow run that uses accepted learnings to propose and evaluate a change to a workflow."@en ;
+    skos:prefLabel "Improvement plan"@en .
+
+local:learning a skos:Concept ;
+    skos:definition "A claim supported by improvement observations that requires human acceptance before use in an improvement plan."@en ;
+    skos:prefLabel "Learning"@en .
 
 local:observation a skos:Concept ;
     skos:definition "A record of an event or change detected for a run, with the time and an identifier for that occurrence."@en ;
@@ -19,6 +35,10 @@ local:observation a skos:Concept ;
 local:pre-authorization a skos:Concept ;
     skos:definition "A revocable grant from the owner that permits a specified actor to perform a bounded action without a separate approval for each occurrence."@en ;
     skos:prefLabel "Pre-authorization"@en .
+
+local:selective-adoption a skos:Concept ;
+    skos:definition "A decision by an authorized person to apply a promoted workflow revision to selected existing runs after an impact preview."@en ;
+    skos:prefLabel "Selective adoption"@en .
 
 local:subscription a skos:Concept ;
     skos:definition "The link between one source and the trigger revisions that observe it for a run, including when observation begins."@en ;
@@ -31,6 +51,14 @@ local:trigger a skos:Concept ;
 local:verdict a skos:Concept ;
     skos:definition "A recommendation from the delivery manager to continue, cut the scope or ask the owner one question, with the reason for that choice."@en ;
     skos:prefLabel "Verdict"@en .
+
+local:workflow-promotion a skos:Concept ;
+    skos:definition "A separately approved change that makes a trial result permanent through review and merge into the workflow source."@en ;
+    skos:prefLabel "Workflow promotion"@en .
+
+local:workflow-trial a skos:Concept ;
+    skos:definition "A temporary change to a workflow that a human owner approves for selected runs and a limited time."@en ;
+    skos:prefLabel "Workflow trial"@en .
 
 delivery:Artifact a rdfs:Class ;
     rdfs:comment "A thing with an identity, a producer and a status that a check can read. Examples: a file, a pull request, a check result, a review verdict, an approval."@en ;
