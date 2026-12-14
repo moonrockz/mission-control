@@ -26,15 +26,29 @@ OpenSpec tree and turns on the built-in `openspec` profile automatically (no
 `--use openspec` needed). Run `mission-control kb help` or
 `mission-control help kb` to list the `kb` subcommands.
 
-Every rule reads the whole bundle and its link graph. The targets only choose
-which findings the command reports. So a check of one file still reports a
-broken link in another file that points to it, when you add `--related`.
-
-`--related` does not follow the links of `index.md` and `log.md`, because they
-link to most of a bundle. It adds them to the set.
+Every rule reads the whole bundle and its link graph. The targets select
+which findings the command reports. With `--related`, a check of one file
+also reports broken links to it from other files. The command includes
+`index.md` and `log.md` without following their links to most of the bundle.
 
 The command exits with 0 when the check passes, 1 when it fails (any error, or
 any warning with `--strict`) or cannot run, and 2 for a usage error.
+
+## Fix a missing index entry
+
+If you see `concept-not-indexed`, check how the index links to the concept.
+A link in a paragraph can stay there. The index also needs a list item that
+starts with the link.
+
+Copy the bullet from the warning into the named `index.md`. For example, the
+root index of a bundle could contain this entry.
+
+```markdown
+* [Moonbase](products/moonbase/product.md) - Plan a mission.
+```
+
+Keep the description in sync with the concept's `description` field. Run
+`mission-control kb validate` again to check the change.
 
 ## Add your own rules
 

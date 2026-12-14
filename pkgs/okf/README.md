@@ -104,6 +104,11 @@ forms, and whether index links count as backlinks.
 
 ## Edit
 
+To format one index entry, call `@okf.index_entry_markdown(title, index,
+concept, bundle.options().link_base, description)`. Pass the `BundlePath` of
+each file. For example, a link from `/metrics/index.md` to
+`/metrics/sales (US).md` uses `sales%20%28US%29.md` with the default link base.
+
 Edits in `moonrockz/okf/edit` are pure: they take a text and return the new
 text and whether it changed. They keep line endings, comments, key order and
 quoting. Plans group edits until a caller applies them to a document set or a

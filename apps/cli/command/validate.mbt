@@ -834,6 +834,7 @@ fn finding_text(
     ConfigSubject => "configuration"
   }
   let hint = match f.hint {
+    Some(h) if h.contains("\n") => "\n\{h}"
     Some(h) => " (\{h})"
     None => ""
   }

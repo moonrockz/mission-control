@@ -19,6 +19,8 @@ pub fn find_region(String, String) -> Region?
 
 pub fn generate_index(Bundle, dir? : StoreDir, describe? : (StoreDir) -> String?) -> String
 
+pub fn index_entry_markdown(String, BundlePath, BundlePath, LinkBase, String?) -> String
+
 pub fn is_markdown_name(String) -> Bool
 
 pub fn kind_of(BundlePath) -> DocKind

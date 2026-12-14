@@ -46,6 +46,30 @@ Feature: kb validate
     And the summary has 0 errors and 1 warnings for 3 documents, and "passes"
     And the exit code is 0
 
+  Scenario: A paragraph link needs a list entry in the index
+    Given the file "kb/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      ---
+      See [Moonbase](products/moonbase/product.md).
+      """
+    And the file "kb/products/moonbase/product.md":
+      """
+      ---
+      type: Product
+      title: Moonbase
+      description: Plan a mission.
+      ---
+      """
+    When I run "mission-control kb validate kb --format text"
+    Then standard output mentions "concept-not-indexed"
+    And standard output mentions "/index.md"
+    And standard output mentions "a list item that starts with a link"
+    And standard output mentions "* [Moonbase](products/moonbase/product.md) - Plan a mission."
+    And standard output does not mention "Plan a mission.)"
+    And the exit code is 0
+
   Scenario: No target is the working directory
     When I run "mission-control kb validate --format jsonl"
     Then the summary has 0 errors and 1 warnings for 3 documents, and "passes"
