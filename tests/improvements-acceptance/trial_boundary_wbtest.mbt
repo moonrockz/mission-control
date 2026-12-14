@@ -114,6 +114,30 @@ async test "replacement starts only on fresh approval and restores the excluded 
 }
 
 ///|
+async test "a tagged step uses the step source grant without requiring a separate run log grant" {
+  isolated(f => {
+    let run = @app.LiveRunId("step-only")
+    let subject = step(run)
+    let r = f.check("ci-step")
+    f.current = Some(
+      policy(f.project, f.run, extra=[Source(r.key.source, subject)]),
+    )
+    let fact = {
+      ..r,
+      key: { ..r.key, subject, },
+      trial: Some({
+        trial: ref_("trial-id"),
+        participant: run,
+        phase: ref_("trial"),
+        action: r.key.occurrence,
+      }),
+    }
+    f.service().collect(f.project, [fact])
+    @expect.expect(f.review().observations.map(o => o.record)).to_equal([fact])
+  })
+}
+
+///|
 async test "completion of the origin fences a derived request on another run" {
   isolated(f => {
     let c = f.trial_case("check")

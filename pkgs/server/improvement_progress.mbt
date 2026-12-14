@@ -108,7 +108,12 @@ async fn WorkflowTrials::recover_plan(
   version : Int64,
   promotion~ : Bool,
 ) -> Unit {
-  let (s, _) = self.runs.trigger_run(project, plan)
+  // A historical plan may be unavailable or may have changed after the
+  // approval. Its missing projection must not block other plans. Activation
+  // independently verifies the exact selection and invalidates stale work.
+  let (s, _) = self.runs.trigger_run(project, plan) catch {
+    Refusal(_) => return
+  }
   if s.status != Active ||
     s.stage.to_string() == "promotion-decision" ||
     (!promotion && s.stage.to_string() == "trial-evaluation") {
@@ -117,6 +122,7 @@ async fn WorkflowTrials::recover_plan(
   let mut failure : Error? = None
   self.runs.store.val.with_project_lock(project, () => {
     self.runs.record_plan_decision(project, plan, version, promotion~) catch {
+      TrialError::StaleSelection => ()
       err => failure = Some(err)
     }
   })

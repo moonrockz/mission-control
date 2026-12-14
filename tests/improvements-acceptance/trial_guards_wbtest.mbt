@@ -95,6 +95,82 @@ async test "approval binds the plan, complete selection, window, original rules 
 }
 
 ///|
+async test "recovery fences an unprojected decision across a policy change without blocking the project" {
+  isolated(f => {
+    let c = f.trial_case("check")
+    let p = c.preview()
+    // Restore a snapshot taken just before approval. The execution journal
+    // survives, but the live projection did not reach this copy.
+    let store = @server.InMemoryLiveRunStore(now=() => f.now)
+    for id in @server.LiveRunStore::list_project_runs(c.store, f.project) {
+      let events = @server.LiveRunStore::read_stream_from(
+        c.store,
+        f.project,
+        id,
+        1L,
+      )
+      guard events[0].event is RunStarted(workflow_digest~, ..) else {
+        fail("missing start")
+      }
+      let definition = @server.LiveRunStore::definition(
+        c.store,
+        f.project,
+        id,
+        workflow_digest,
+        None,
+      )
+      ignore(
+        @server.LiveRunStore::definition(
+          store,
+          f.project,
+          id,
+          workflow_digest,
+          definition,
+        ),
+      )
+      ignore(
+        @server.LiveRunStore::append(
+          store,
+          f.project,
+          id,
+          NoStream,
+          events.map(e => e.event),
+        ),
+      )
+    }
+    c.approve(p)
+    let replay = {
+      ..c,
+      store,
+      runs: @server.LiveRunService(store~, now=() => f.now, publish=(_, _) => ()),
+    }
+    replay.advance(
+      c.request.plan,
+      NarrowPolicy(policy={
+        default_model: None,
+        allow: [],
+        exclude: [@app.WireModelMatcher(id="*-preview*")],
+        different_family_from: [],
+        different_model_from: [],
+        rego_source: None,
+      }),
+    ) catch {
+      @server.Refusal(reason) => fail(reason)
+      err => raise err
+    }
+    f.now = c.request.window.start
+    replay.trials().recover(f.project)
+    @expect.expect(replay.report(p).trial.stopped).to_equal(
+      Some((Invalidated, f.now)),
+    )
+    replay.trials().recover(f.project)
+    let fresh = replay.preview()
+    replay.approve(fresh)
+    @expect.expect(replay.report(fresh).trial.activated).to_equal(Some(f.now))
+  })
+}
+
+///|
 async test "revocation and stale participants invalidate the whole pending selection" {
   for revoked in [true, false] {
     isolated(f => {

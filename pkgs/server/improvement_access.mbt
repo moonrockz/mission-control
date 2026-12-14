@@ -154,7 +154,7 @@ fn ImprovementAccess::permits(
     return false
   }
   if r.trial is Some(tag) &&
-    r.key.subject != Run(tag.participant) &&
+    @improvements.run(r.key.subject) != Some(tag.participant) &&
     !self.allows(op, Source(RunLog, Run(tag.participant))) {
     return false
   }
