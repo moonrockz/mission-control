@@ -250,7 +250,9 @@ async test "each script with a prebuilt native CLI source keeps the same copy" {
       continue
     }
     let source = @fs.read_file(file).text()
-    guard source.contains("MISSION_CONTROL_PREBUILT_NATIVE_CLI") else {
+    guard source.contains("let prebuilt_cli_env") ||
+      source.contains("enum NativeCliSource") ||
+      source.contains(end) else {
       continue
     }
     assert_eq(shared_block(source, start, end), first, msg=file)
