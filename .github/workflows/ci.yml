@@ -79,8 +79,7 @@ jobs:
         if: steps.scope.outputs.preparation == 'true'
         run: moon test pkgs/contracts apps/cli/shell --target wasm --deny-warn --filter 'version *'
 
-  # The cold release build compiles the CLI and launch program one at a time
-  # to limit peak memory. Allow time for both compilations on a fresh runner.
+  # Build all native libraries and apps in release mode (parallel) and test packages in debug mode.
   build:
     name: Build (native)
     runs-on: ubuntu-latest
