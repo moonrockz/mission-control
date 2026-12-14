@@ -2,7 +2,7 @@
 // - Per-project `work_epoch` with 5 concurrent projects and out-of-order replies
 // - Cross-project / multi-workspace deduplication of equal `(source_kind, external_id)`
 // - Single fallback rule (configured work vs unconfigured open PRs) + outage/read-only notices
-// - Five Today personas preserving focused work & actor permissions
+// - Seven Today personas preserving focused work & actor permissions
 // - Focused work -> Products (`Capabilities` / `Catalog`) -> `< Back · <ID> in focus`
 // - Direct PRD/ADR document opening in Knowledge with zero delivery runs
 
@@ -296,6 +296,39 @@ test "single fallback rule, outages, persona switching with preserved focus, and
   assert_eq(facts1.work_outages.length(), 1)
   assert_eq(facts1.work_read_only_notices.length(), 1)
 
+  let work = facts1.action_items
+    .iter()
+    .find_first(a => a is ConnectedWork(_))
+    .unwrap()
+  let off_plan = facts1.action_items
+    .iter()
+    .find_first(a => a is ReplanRun(_, _))
+    .unwrap()
+  assert_true(
+    action_item_persona_rank(TeamLead, work) <
+    action_item_persona_rank(TeamLead, off_plan),
+  )
+  assert_true(
+    action_item_persona_rank(EngineeringLead, work) >
+    action_item_persona_rank(EngineeringLead, off_plan),
+  )
+  guard work is ConnectedWork(hw) else { fail("expected assignment") }
+  let linked = ActionItem::ConnectedWork({
+    ..hw,
+    item: { ..hw.item, product_path: Some("/products/a.md"), },
+  })
+  let other = ActionItem::ConnectedWork({
+    ..hw,
+    item: { ..hw.item, product_path: None, },
+  })
+  assert_true(
+    action_item_persona_rank(ProductDirector, linked) <
+    action_item_persona_rank(ProductDirector, off_plan),
+  )
+  assert_true(
+    action_item_persona_rank(ProductDirector, other) >
+    action_item_persona_rank(ProductDirector, off_plan),
+  )
   // 3. Focus DEMO-42 and switch across personas: focus & permissions stay invariant!
   view.send(TodayActionChosen(Work(JiraFixture, "DEMO-42")))
   let actors_before = view.model.today().work_actors

@@ -18,6 +18,8 @@ pub let parked_folder_id : String
 
 pub let parked_rows_id : String
 
+pub fn people_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
 pub fn today_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 // Errors

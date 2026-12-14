@@ -909,6 +909,10 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         Home => ["strip", "today"]
         Intent => ["strip", "plan"]
         Delivery => ["strip", "runs"]
+        People =>
+          [
+            "strip", "directory", "teams", "organization", "roles", "responsibilities",
+          ]
         Products | Knowledge | Agents | Process => ["strip"]
       }
     SetPerspective(Plan) =>

@@ -8,7 +8,7 @@
 pub(all) enum StripItem {
   /// The Today view and the persona views.
   Home
-  /// The products. The view is not ready.
+  /// The Config DB product catalog.
   Products
   /// The `Plan` perspective of the open project.
   Intent
@@ -20,6 +20,8 @@ pub(all) enum StripItem {
   Agents
   /// Workflow automation and the visual rule editor.
   Process
+  /// The shared directory and scoped responsibilities.
+  People
 }
 
 ///|
@@ -31,7 +33,7 @@ pub extend StripItem with @debug.Debug::{to_repr}
 ///|
 /// The items in their order from the top. The key of an item is its position.
 pub fn StripItem::all() -> ReadOnlyArray[StripItem] {
-  [Home, Products, Intent, Delivery, Knowledge, Agents, Process]
+  [Home, Products, Intent, Delivery, Knowledge, Agents, Process, People]
 }
 
 ///|
@@ -45,11 +47,12 @@ pub fn StripItem::label(self : StripItem) -> String {
     Knowledge => "Knowledge"
     Agents => "Agents"
     Process => "Process"
+    People => "People"
   }
 }
 
 ///|
-/// The key that selects the item: its position from the top, `1` to `7`.
+/// The key that selects the item: its position from the top, `1` to `8`.
 pub fn StripItem::key(self : StripItem) -> String {
   match self {
     Home => "1"
@@ -59,6 +62,7 @@ pub fn StripItem::key(self : StripItem) -> String {
     Knowledge => "5"
     Agents => "6"
     Process => "7"
+    People => "8"
   }
 }
 
@@ -79,6 +83,7 @@ pub fn StripItem::button_id(self : StripItem) -> String {
     Knowledge => "mc-strip-knowledge"
     Agents => "mc-strip-agents"
     Process => "mc-strip-process"
+    People => "mc-strip-people"
   }
 }
 
@@ -99,7 +104,7 @@ pub fn StripItem::perspective(
     Intent => Some(Plan)
     Delivery => Some(delivery.perspective())
     Knowledge => Some(Perspective::Knowledge)
-    Home | Products | Agents | Process => None
+    Home | Products | Agents | Process | People => None
   }
 }
 
@@ -153,6 +158,6 @@ pub fn DeliveryView::of_perspective(perspective : Perspective) -> DeliveryView? 
 pub fn StripItem::switch_tabs(self : StripItem) -> ReadOnlyArray[Perspective] {
   match self {
     Delivery => [Build, Review]
-    Home | Products | Intent | Knowledge | Agents | Process => []
+    Home | Products | Intent | Knowledge | Agents | Process | People => []
   }
 }

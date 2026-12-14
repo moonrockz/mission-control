@@ -133,6 +133,33 @@ fn home_reviews_view() -> (TestView, @app.Workspace) raise {
 }
 
 ///|
+test "People refreshes reviews on entry to Responsibilities and shares the Home scope" {
+  let (view, ws) = home_reviews_view()
+  let request = sample_review_request(
+    id="rev-1",
+    artifact_id="ADR-08",
+    artifact_title="Route reviews and approvals",
+    raci_role=Accountable,
+    revision="v4",
+  )
+  let report = sample_reviews_report(ws.id, requests=[request])
+  view.send(ReviewsListed(id(1), 1, report))
+  let directory = { ..view.model, strip: People, setup: Setup::initial(), }
+  let (roles, _) = step(directory, SetupChanged(Browse(Roles)))
+  assert_eq(roles.reviews_epoch(id(1)), 1)
+  let (people, effects) = step(roles, SetupChanged(Browse(Responsibilities)))
+  assert_eq(people.reviews_epoch(id(1)), 2)
+  assert_true(effects.iter().any(e => e is Call(ReadWorkspaceReviews(_, 2))))
+  assert_eq(people.home_reviews().requests, view.model.home_reviews().requests)
+  let (updated, _) = step(
+    people,
+    ReviewsListed(id(1), 2, sample_reviews_report(ws.id, requests=[])),
+  )
+  assert_true(updated.home_reviews().requests.is_empty())
+  assert_false(updated.home_reviews().waiting)
+}
+
+///|
 test "per-project reviews_epochs discards stale replies and ReviewsFailed does not retry immediately" {
   let (view, ws) = home_reviews_view()
   assert_eq(view.model.reviews_epoch(id(1)), 1)

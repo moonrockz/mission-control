@@ -656,7 +656,7 @@ test "Today shows the active perspective, connected work, focused card, outages,
   model = @state.step(model, ActionChosen(SetHomePersona(Architect))).0
   let html = render(model)
   assert_true(html.contains("Architect"))
-  assert_false(html.contains("Engineering director"))
+  assert_false(html.contains("Director of Engineering"))
   assert_true(html.contains("aria-pressed=\"true\""))
   assert_true(
     html.contains("Are our implementations consistent with our architecture?"),

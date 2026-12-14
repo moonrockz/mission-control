@@ -33,6 +33,30 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Persona" ;
   #|  rdfs:comment "The role whose priorities order information and suggest actions within a perspective. A persona grants no permissions." .
   #|
+  #|mc:DirectorOfEngineering a rdfs:Class ;
+  #|  rdfs:label "Director of Engineering" ;
+  #|  rdfs:comment "Coordinates engineering investment, delivery risk and policy across teams." ;
+  #|  rdfs:subClassOf mc:OrganizationalRole .
+  #|
+  #|mc:DirectorOfProduct a rdfs:Class ;
+  #|  rdfs:label "Director of Product" ;
+  #|  rdfs:comment "Sets product portfolio priorities and aligns investment with strategy." ;
+  #|  rdfs:subClassOf mc:OrganizationalRole .
+  #|
+  #|mc:TeamLead a rdfs:Class ;
+  #|  rdfs:label "Team Lead" ;
+  #|  rdfs:comment "Coordinates team workload, dependencies and delivery commitments." ;
+  #|  rdfs:subClassOf mc:OrganizationalRole .
+  #|
+  #|mc:EngineeringLead a rdfs:Class ;
+  #|  rdfs:label "Engineering Lead" ;
+  #|  rdfs:comment "Oversees technical readiness, implementation quality and technical blockers." ;
+  #|  rdfs:subClassOf mc:OrganizationalRole .
+  #|
+  #|mc:OrganizationalRole a rdfs:Class ;
+  #|  rdfs:label "Organizational role" ;
+  #|  rdfs:comment "A position that an Individual holds in a team or other group. Recording a position grants no permissions." .
+  #|
   #|mc:Account a rdfs:Class ;
   #|  rdfs:label "Account" ;
   #|  rdfs:comment "The personal view of the current instance that connects your Individual, verified identities, teams and default persona." .

@@ -12,6 +12,7 @@ fn strip_icon(item : StripItem) -> @assets.Icon {
     Knowledge => BookOpen
     Agents => Bot
     Process => Workflow
+    People => Users
   }
 }
 

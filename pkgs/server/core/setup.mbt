@@ -117,6 +117,10 @@ pub fn parse_setup(data : @app.SetupData) -> @app.SetupData raise SetupError {
     }
   }
   for link in data.records {
+    if link.relation is Some(Holds(position)) {
+      check_leadership(data, link.party, position)
+      continue
+    }
     let base = { ..empty, products: data.products, }
     let parsed = apply_setup(base, Record(link))
     guard parsed.records.contains(link) &&
@@ -177,6 +181,8 @@ pub fn apply_setup(
         | "engineering-lead"
         | "architect"
         | "product-owner"
+        | "product-director"
+        | "team-lead"
         | "engineering-director") else {
         raise InvalidSetup("Choose a listed persona.")
       }
@@ -225,6 +231,8 @@ pub fn apply_setup(
       let mut records = data.records
       let relation = match link.relation {
         None => None
+        Some(Holds(_)) =>
+          raise InvalidSetup("Review leadership changes in the directory.")
         Some(Owns(product)) => {
           guard data.products
             .iter()
@@ -347,11 +355,55 @@ pub fn link_personal_identity(
 }
 
 ///|
+fn check_leadership(
+  data : @app.SetupData,
+  person : @app.Party,
+  position : @app.Leadership,
+) -> Unit raise SetupError {
+  guard person.kind is Individual &&
+    party_of(person) == person &&
+    !(position.group.kind is Individual) &&
+    data.has_party(position.group) else {
+    raise InvalidSetup(
+      "Choose an Individual and an existing group for the role.",
+    )
+  }
+}
+
+///|
+/// A catalog refresh can change a title while the ownership link stays the same.
+fn same_link(a : @app.PartyLink, b : @app.PartyLink) -> Bool {
+  if a.party != b.party {
+    return false
+  }
+  match (a.relation, b.relation) {
+    (Some(Owns(x)), Some(Owns(y))) => x.same_product(y)
+    _ => a.relation == b.relation
+  }
+}
+
+///|
+fn same_directory(
+  a : ReadOnlyArray[@app.PartyLink],
+  b : ReadOnlyArray[@app.PartyLink],
+) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i, link in a {
+    if !same_link(link, b[i]) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn apply_directory(
   data : @app.SetupData,
   edit : @app.DirectoryEdit,
 ) -> @app.SetupData raise SetupError {
-  guard data.records == edit.before else {
+  guard same_directory(data.records, edit.before) else {
     raise InvalidSetup(
       "The directory changed. Reopen it and review your changes.",
     )
@@ -359,12 +411,12 @@ fn apply_directory(
   let party = party_of(edit.party)
   let mut next = apply_setup(data, Record({ party, relation: None, }))
   for link in edit.remove {
-    guard next.records.contains(link) &&
+    guard next.records.iter().any(r => same_link(r, link)) &&
       link.relation is Some(_) &&
       link.touches(party) else {
       raise InvalidSetup("Review the relationship to remove.")
     }
-    next = { ..next, records: next.records.filter(r => r != link), }
+    next = { ..next, records: next.records.filter(r => !same_link(r, link)), }
     next = apply_setup(next, Record({ party: link.party, relation: None, }))
   }
   for link in edit.add {
@@ -372,6 +424,14 @@ fn apply_directory(
       raise InvalidSetup("Select an existing record.")
     }
     match link.relation {
+      Some(Holds(position)) => {
+        check_leadership(next, link.party, position)
+        let records = next.records.filter(r => {
+          r.party != link.party || r.relation is Some(_)
+        })
+        next = { ..next, records: add_once(records, link), }
+        continue
+      }
       Some(MemberOf(team)) => {
         guard link.party.kind is Individual &&
           next.has_party(team) &&

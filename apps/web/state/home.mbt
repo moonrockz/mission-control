@@ -57,6 +57,8 @@ pub fn HomeView::is_ready(self : HomeView) -> Bool {
 #derive(Eq, Debug)
 pub(all) enum HomePersona {
   ProductOwner
+  ProductDirector
+  TeamLead
   EngineeringDirector
   Architect
   EngineeringLead
@@ -70,9 +72,17 @@ pub extend HomePersona with Eq::{equal, not_equal}
 pub extend HomePersona with @debug.Debug::{to_repr}
 
 ///|
-/// All five selectable Today perspectives in display order.
+/// All selectable Today personas in display order.
 pub fn HomePersona::all() -> ReadOnlyArray[HomePersona] {
-  [ProductOwner, EngineeringDirector, Architect, EngineeringLead, Engineer]
+  [
+    ProductOwner,
+    EngineeringDirector,
+    ProductDirector,
+    Architect,
+    EngineeringLead,
+    TeamLead,
+    Engineer,
+  ]
 }
 
 ///|
@@ -80,6 +90,8 @@ pub fn HomePersona::all() -> ReadOnlyArray[HomePersona] {
 pub fn HomePersona::key(self : HomePersona) -> String {
   match self {
     ProductOwner => "product-owner"
+    ProductDirector => "product-director"
+    TeamLead => "team-lead"
     EngineeringDirector => "engineering-director"
     Architect => "architect"
     EngineeringLead => "engineering-lead"
@@ -92,9 +104,11 @@ pub fn HomePersona::key(self : HomePersona) -> String {
 pub fn HomePersona::label(self : HomePersona) -> String {
   match self {
     ProductOwner => "Product owner"
-    EngineeringDirector => "Engineering director"
+    ProductDirector => @app.LeadershipRole::DirectorOfProduct.label()
+    TeamLead => @app.LeadershipRole::TeamLead.label()
+    EngineeringDirector => @app.LeadershipRole::DirectorOfEngineering.label()
     Architect => "Architect"
-    EngineeringLead => "Engineering lead"
+    EngineeringLead => @app.LeadershipRole::EngineeringLead.label()
     Engineer => "Engineer"
   }
 }
@@ -104,6 +118,8 @@ pub fn HomePersona::label(self : HomePersona) -> String {
 pub fn HomePersona::question(self : HomePersona) -> String {
   match self {
     ProductOwner => "Are we building the right things?"
+    ProductDirector => "Which product priorities are at risk?"
+    TeamLead => "Where does the team need help or coordination?"
     EngineeringDirector => "Where are the delivery risks and policy gaps?"
     Architect => "Are our implementations consistent with our architecture?"
     EngineeringLead => "What is blocked or waiting on review right now?"
@@ -119,6 +135,9 @@ pub fn HomePersona::emphasis(self : HomePersona) -> String {
     EngineeringDirector =>
       "Off-plan runs, assurance gaps, and cross-product dependencies"
     Architect => "Shared components, architecture connections, and ADRs"
+    ProductDirector =>
+      "Product priorities, delivery risks and portfolio commitments"
+    TeamLead => "Blocked work, assignments and team dependencies"
     EngineeringLead => "Stuck changes, off-plan runs, and pending reviews"
     Engineer => "Assigned work items, source paths, and reusable components"
   }
@@ -814,6 +833,23 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ArchiveRun(_, _) => 4
         TriggerDecision(_, _, _) => 5
       }
+    ProductDirector =>
+      match item {
+        ConnectedWork(hw) if hw.item.product_path is Some(_) => 0
+        ReplanRun(_, _) => 1
+        ArchiveRun(_, _) => 2
+        ConnectedWork(_) => 3
+        ReviewPullRequest(_, _) => 4
+        TriggerDecision(_, _, _) => 5
+      }
+    TeamLead =>
+      match item {
+        ArchiveRun(_, _) => 0
+        ConnectedWork(_) => 1
+        ReplanRun(_, _) => 2
+        ReviewPullRequest(_, _) => 3
+        TriggerDecision(_, _, _) => 4
+      }
     EngineeringDirector =>
       match item {
         ReplanRun(_, _) => 0
@@ -1302,7 +1338,13 @@ fn Model::ask_home_reviews(
   force~ : Bool = false,
   supersede~ : Bool = false,
 ) -> (Model, Array[Effect]) {
-  guard self.connection is Connected && self.home_visible() else { (self, []) }
+  guard self.connection is Connected &&
+    (
+      self.home_visible() ||
+      (self.strip is People && self.setup.people is Responsibilities)
+    ) else {
+    (self, [])
+  }
   let mut next = self
   let effects : Array[Effect] = []
   for pid in ids {

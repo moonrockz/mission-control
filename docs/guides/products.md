@@ -34,20 +34,10 @@ product**. Older local records remain available without a Studio document.
 
 ### Add people and teams
 
-Open **People & structure** in Config DB or **People & teams** in setup.
-Search first. Open an existing record to inspect or edit its relationships.
-
-![People and teams with separate actions to add a person, create a team and search the directory](/assets/screenshots/people-and-teams.png)
-
-1. Choose **Add a person** or **Create a team**. Give people who share a
-   name distinct identifiers. Adding a colleague creates no sign-in or invitation.
-2. Choose **Choose relationships**. Select several teams for an Individual
-   or select members from a Team. Select a relationship again to remove it.
-   Leave all options clear to create a standalone record.
-3. Choose **Direct product ownership** separately. Use **Other groups**
-   for a Company, Organization, Foundation, Line of Business or Department.
-4. Select **Review changes**, check the additions and removals, then
-   **Save changes**. The directory is shared across projects in this instance.
+Choose **Open People** or press `8` to [find people and teams](people.md).
+Open a record, choose **Edit relationships** and select a linked product
+under **Direct product ownership**. Review and save the changes.
+**People → Responsibilities** lists the owners across projects.
 
 ## Browse capabilities and policy
 

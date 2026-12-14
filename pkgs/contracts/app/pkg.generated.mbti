@@ -3292,6 +3292,24 @@ pub fn LaunchInstanceLinkResult::to_json(Self) -> @json.Json
 pub fn LaunchInstanceLinkResult::to_repr(Self) -> @debug.Repr
 pub impl @debug.Debug for LaunchInstanceLinkResult
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Leadership {
+  role : LeadershipRole
+  group : Party
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LeadershipRole {
+  DirectorOfEngineering
+  DirectorOfProduct
+  TeamLead
+  EngineeringLead
+}
+pub fn LeadershipRole::all() -> ReadOnlyArray[Self]
+pub fn LeadershipRole::label(Self) -> String
+pub impl @json.FromJson for LeadershipRole
+pub impl @json.ToJson for LeadershipRole
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type LineName
 pub fn LineName::LineName(String) -> Self raise LineNameError
@@ -4040,6 +4058,7 @@ pub(all) enum PartyRelation {
   Owns(SetupProduct)
   MemberOf(Party)
   PartOf(Party)
+  Holds(Leadership)
 }
 pub impl @json.FromJson for PartyRelation
 pub impl @json.ToJson for PartyRelation

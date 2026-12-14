@@ -62,12 +62,13 @@ field or a dialog has the focus.
 | Key | Area | What you can do |
 | --- | --- | --- |
 | `1` | **Home** | Switch between **Today** and **My reviews**. The badge counts pending requests in your scope. |
-| `2` | **Config DB** | Browse the Product catalog, capabilities, people and teams. |
+| `2` | **Config DB** | Browse the Product catalog and capabilities. |
 | `3` | **Intent** | Select a project and open its **Plan** board. |
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
 | `6` | **Agents** | Find a session in the current workspace or start a conversation. |
 | `7` | **Process** | Open [Automation](automation.md) to edit workflow triggers and review their history. |
+| `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
 **Settings** and **Account** are at the bottom of the strip. Home also has
 **Stop Mission Control** just above Account. Account shows

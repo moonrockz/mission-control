@@ -503,7 +503,7 @@ async test "the delivery model has the sixteen properties with their domains and
 }
 
 ///|
-async test "the scheme of the roles has the six roles, each with two types" {
+async test "the scheme of the roles has the ten roles, each with two types" {
   let files = project_dictionary_files()
   let triples = project_triples(files.get("roles.ttl").unwrap_or(""))
   @expect.expect(subjects_of_type(triples, skos_ns + "ConceptScheme")).to_equal([
@@ -515,9 +515,25 @@ async test "the scheme of the roles has the six roles, each with two types" {
   @expect.expect(sorted_distinct(labels)).to_equal(
     sorted_distinct([
       "Product owner", "Architect", "Developer", "Reviewer", "Release manager", "Security reviewer",
+      "Director of Engineering", "Director of Product", "Team Lead", "Engineering Lead",
     ]),
   )
-  @expect.expect(labels.length()).to_equal(6)
+  @expect.expect(labels.length()).to_equal(10)
+  for
+    (title, id) in [
+      ("Director of Engineering", "director-of-engineering"),
+      ("Director of Product", "director-of-product"),
+      ("Team Lead", "team-lead"),
+      ("Engineering Lead", "engineering-lead"),
+    ] {
+    @expect.expect(concepts.get(title), label=title).to_equal(
+      Some(role_ns + id),
+    )
+    @expect.expect(
+      @core.intrinsic_vocabulary_turtle.contains("rdfs:label \"" + title + "\""),
+      label=title,
+    ).to_be_true()
+  }
   for label, concept in concepts {
     @expect.expect(concept.has_prefix(role_ns), label~).to_equal(true)
     @expect.expect(has_type(triples, concept, delivery_ns + "Role"), label~).to_equal(
