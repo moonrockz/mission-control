@@ -127,6 +127,8 @@ priv struct App {
   agents : AgentService
   /// Durable event-sourced live workflow run service (design LRUN-1..5).
   live_runs : LiveRunService
+  /// Private event-sourced workflow ledger service (`add-workflow-ledger`).
+  workflow_ledger : WorkflowLedgerService
   trigger_session : &TriggerSession?
   /// Snapshot of registered project roots kept in sync for live-run store
   /// real-path Git containment checks.
@@ -222,6 +224,11 @@ fn App::App(
     workspace_roots=() => initial_roots.val,
     now~,
   )
+  let workflow_ledger_store : &WorkflowLedgerStore = JsonlWorkflowLedgerStore(
+    ledger_dir=folder.workflow_ledger_dir(),
+    workspace_roots=() => initial_roots.val,
+    now~,
+  )
   {
     folder,
     version,
@@ -268,6 +275,7 @@ fn App::App(
     extensions,
     agents: AgentService::new(folder, host_env, now, publish, random),
     live_runs: LiveRunService(store=live_run_store, now~, publish~, random~),
+    workflow_ledger: WorkflowLedgerService(store=workflow_ledger_store, now~),
     trigger_session,
     registered_roots: initial_roots,
     in_process_cache: AnalysisCache(now~),
@@ -593,6 +601,19 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_workspace_reviews, App::list_workspace_reviews),
   on(@app.submit_review_response, App::submit_review_response),
   on(@app.read_workspace_decision, App::read_workspace_decision),
+  on(@app.record_ledger_discovery, (app, req) => {
+    app.record_ledger_discovery(req)
+  }),
+  on(@app.record_ledger_revision, (app, req) => app.record_ledger_revision(req)),
+  on(@app.defer_ledger_discovery, (app, req) => app.defer_ledger_discovery(req)),
+  on(@app.withdraw_ledger_discovery, (app, req) => {
+    app.withdraw_ledger_discovery(req)
+  }),
+  on(@app.record_ledger_handoff, (app, req) => app.record_ledger_handoff(req)),
+  on(@app.show_ledger_discovery, (app, req) => app.show_ledger_discovery(req)),
+  on(@app.list_ledger_discoveries, (app, req) => {
+    app.list_ledger_discoveries(req)
+  }),
 ]
 
 ///|

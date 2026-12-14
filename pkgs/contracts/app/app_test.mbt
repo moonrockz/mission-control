@@ -708,6 +708,9 @@ test "names of the commands and events" {
     "list_agent_actions", "list_agent_sessions", "read_agent_session", "start_agent_session",
     "send_agent_turn", "cancel_agent_session", "apply_agent_proposal", "stop_app",
     "list_workspace_work", "list_workspace_reviews", "submit_review_response", "read_workspace_decision",
+    "record_ledger_discovery", "record_ledger_revision", "defer_ledger_discovery",
+    "withdraw_ledger_discovery", "record_ledger_handoff", "show_ledger_discovery",
+    "list_ledger_discoveries",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

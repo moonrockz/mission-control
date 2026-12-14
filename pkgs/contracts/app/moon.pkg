@@ -8,3 +8,7 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/string",
 }
+
+import {
+  "moonrockz/expect",
+} for "test"

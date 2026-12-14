@@ -2367,6 +2367,69 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // 84. record_ledger_discovery
+  internal_spec(
+    record_ledger_discovery.name(),
+    "Record a product discovery in the private workflow ledger.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 85. record_ledger_revision
+  internal_spec(
+    record_ledger_revision.name(),
+    "Record an intent revision linked to its preceding revision in the private workflow ledger.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 86. defer_ledger_discovery
+  internal_spec(
+    defer_ledger_discovery.name(),
+    "Record deferral of a workflow ledger discovery with rationale.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 87. withdraw_ledger_discovery
+  internal_spec(
+    withdraw_ledger_discovery.name(),
+    "Record withdrawal of a workflow ledger discovery with rationale.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 88. record_ledger_handoff
+  internal_spec(
+    record_ledger_handoff.name(),
+    "Record a verified Ready intent handoff bound to exact source and workflow digests.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 89. show_ledger_discovery
+  internal_spec(
+    show_ledger_discovery.name(),
+    "Read one workflow ledger discovery, its revisions, handoffs, decisions, and source freshness.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "read"],
+  ),
+  // 90. list_ledger_discoveries
+  internal_spec(
+    list_ledger_discoveries.name(),
+    "List workflow ledger discoveries for a project with source freshness.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "read"],
+  ),
 ]
 
 ///|

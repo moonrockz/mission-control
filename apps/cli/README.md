@@ -37,6 +37,22 @@ verifies one or more recorded `decision.replay` JSONL lines and exits `1` on
 means replay verified (not that `allow` is `true`); read `allow` in CI gates.
 See [Evaluate and replay delivery decisions](../../docs/guides/capabilities-and-policy.md#evaluate-and-replay-delivery-decisions).
 
+## Trace discoveries and Ready intent handoffs
+
+```shell
+mission-control ledger discover offline-search --title "Offline Search" --producer researcher:maya --source notes/offline-search.md --rationale "Field engineers lose signal underground"
+mission-control ledger revise offline-search --source kb/search/offline-search.md --producer pm:alex --rationale "Ready for delivery"
+mission-control ledger handoff offline-search --revision 1 --producer pm:alex --rationale "Offer revision 1 for delivery"
+mission-control ledger show offline-search --format jsonl
+mission-control ledger list --format jsonl
+```
+
+`ledger` records private outside-Git discoveries, revisions, deferrals,
+withdrawals, and verified Ready intent handoffs without requiring a branch or
+live run, and queries them in text or versioned `workflow.ledger_discovery`
+JSONL with source freshness and no implicit publication. See
+[Trace an idea in the workflow ledger](../../docs/guides/workflow-ledger.md).
+
 ## Open Mission Control
 
 ```shell

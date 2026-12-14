@@ -9,9 +9,23 @@ local:decision-replay a skos:Concept ;
     skos:definition "Deterministic re-evaluation of recorded canonical decision inputs and policy digests to verify that delivery verdicts and checks have not drifted."@en ;
     skos:prefLabel "Decision replay"@en .
 
+local:discovery a skos:Concept ;
+    skos:definition "A product idea recorded with a stable identity, producer, time, source reference, and rationale before any branch, change, or live run exists; it may be refined into product intent, deferred, or withdrawn."@en ;
+    skos:prefLabel "Discovery"@en .
+
+local:effort a skos:Concept ;
+    skos:definition "A planning group with a stable identity that collects work items, campaigns, intent revisions, and artifacts across repositories without altering the live run execution hierarchy; optional labels such as epic, sprint, spree, or feature push classify an effort without implying new gates or schedules."@en ;
+    skos:prefLabel "Effort"@en ;
+    skos:scopeNote "Distinct from Work item (delivery:WorkItem), Campaign (factory:campaign), and Live run (delivery:LiveRun); an existing campaign retains its own identity when linked to an effort."@en .
+
 local:finding-exception a skos:Concept ;
     skos:definition "An independently approved, scope-bound and optionally time-bounded exception recorded in the verification ledger that temporarily waives a finding while preserving full invalidation history."@en ;
     skos:prefLabel "Finding exception"@en .
+
+local:intent-handoff a skos:Concept ;
+    skos:definition "A workflow ledger decision offering a Ready intent revision for delivery, bound to the exact source digest, effective workflow digest, and required gate evidence, without replacing the intent document or authorizing a live run."@en ;
+    skos:prefLabel "Intent handoff"@en ;
+    skos:scopeNote "Distinct from trigger Handoff (local:handoff in delivery-model.ttl), which pairs a run observation with matching trigger revisions."@en .
 
 local:participation-rule a skos:Concept ;
     skos:definition "The rule (Designated, AnyMember, AllMembers, Quorum, or RoleCombination) determining which eligible distinct actors and principals satisfy a review request."@en ;
@@ -37,3 +51,7 @@ local:tool-registry a skos:Concept ;
 local:work-source a skos:Concept ;
     skos:definition "A configured upstream tracker adapter such as GitHub CLI or a workspace-confined Jira fixture that supplies personal work items to Today."@en ;
     skos:prefLabel "Work source"@en .
+
+local:workflow-ledger a skos:Concept ;
+    skos:definition "An append-only event-sourced ledger of discovery, intent revisions, intent handoffs, typed relationships, delivery observations, and publication state that never authorizes workflow transitions or alters live runs."@en ;
+    skos:prefLabel "Workflow ledger"@en .

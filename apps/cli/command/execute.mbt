@@ -199,6 +199,34 @@ pub async fn execute_with_provider(
       intent_reconcile(host, r) catch {
         e => usage_failure(command, e)
       }
+    LedgerDiscover(r) =>
+      ledger_discover(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerRevise(r) =>
+      ledger_revise(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerDefer(r) =>
+      ledger_disposition(host, r, withdraw=false) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerWithdraw(r) =>
+      ledger_disposition(host, r, withdraw=true) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerHandoff(r) =>
+      ledger_handoff(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerShow(r) =>
+      ledger_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerList(project, r) =>
+      ledger_list(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

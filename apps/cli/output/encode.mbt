@@ -860,6 +860,45 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["reviews_summary"] = d.evidence.reviews_summary.to_json()
     }
+    WorkflowLedgerDiscovery(d) => {
+      fields["project"] = d.project.to_json()
+      fields["discovery_id"] = d.discovery_id.to_json()
+      fields["title"] = d.title.to_json()
+      fields["lifecycle"] = d.lifecycle.to_json()
+      put_some(
+        fields,
+        "current_revision",
+        d.current_revision.map(r => r.to_json()),
+      )
+      put_some(
+        fields,
+        "latest_handoff_revision",
+        d.latest_handoff_revision.map(r => r.to_json()),
+      )
+      fields["revision_count"] = int_json(d.revision_count.to_int())
+      fields["handoff_count"] = int_json(d.handoff_count.to_int())
+      fields["freshness"] = d.freshness.to_json()
+      fields["created_at"] = Json::string(time_text(d.created_at))
+      fields["updated_at"] = Json::string(time_text(d.updated_at))
+      put_some(fields, "producer", d.producer.map(p => p.to_json()))
+      put_some(fields, "source_ref", d.source_ref.map(s => s.to_json()))
+      put_some(fields, "rationale", d.rationale.map(r => r.to_json()))
+      if !d.revisions.is_empty() {
+        fields["revisions"] = Json::array(
+          d.revisions.iter().map(r => r.to_json()).collect(),
+        )
+      }
+      if !d.handoffs.is_empty() {
+        fields["handoffs"] = Json::array(
+          d.handoffs.iter().map(h => h.to_json()).collect(),
+        )
+      }
+      if !d.decisions.is_empty() {
+        fields["decisions"] = Json::array(
+          d.decisions.iter().map(e => e.to_json()).collect(),
+        )
+      }
+    }
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

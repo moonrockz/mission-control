@@ -1872,6 +1872,93 @@ fn decode_record(
       }
       DecisionReplay({ item_slug, verification, evidence, })
     }
+    WorkflowLedgerDiscoveryType => {
+      let project = f.project_id("project", f.text("project"))
+      let discovery_id : @app.WireDiscoveryId = match
+        f.fields.get("discovery_id") {
+        Some(j) => f.decoded("discovery_id", j, "a discovery id")
+        None => raise f.fail("discovery_id", "is missing")
+      }
+      let title : @app.WireDiscoveryTitle = match f.fields.get("title") {
+        Some(j) => f.decoded("title", j, "a discovery title")
+        None => raise f.fail("title", "is missing")
+      }
+      let lifecycle : @app.WireDiscoveryLifecycle = match
+        f.fields.get("lifecycle") {
+        Some(j) => f.decoded("lifecycle", j, "a discovery lifecycle")
+        None => raise f.fail("lifecycle", "is missing")
+      }
+      let current_revision : @app.WireRevisionNumber? = f.decoded_opt(
+        "current_revision", "a revision number",
+      )
+      let latest_handoff_revision : @app.WireRevisionNumber? = f.decoded_opt(
+        "latest_handoff_revision", "a revision number",
+      )
+      let revision_count = f.count("revision_count")
+      let handoff_count = f.count("handoff_count")
+      let freshness : @app.WireLedgerFreshness = match
+        f.fields.get("freshness") {
+        Some(j) => f.decoded("freshness", j, "ledger source freshness")
+        None => raise f.fail("freshness", "is missing")
+      }
+      let created_at = f.time_of("created_at", f.text("created_at"))
+      let updated_at = f.time_of("updated_at", f.text("updated_at"))
+      let producer : @app.WireProducerRef? = f.decoded_opt(
+        "producer", "a producer reference",
+      )
+      let source_ref : @app.WireSourceRef? = f.decoded_opt(
+        "source_ref", "a source reference",
+      )
+      let rationale : @app.WireRationale? = f.decoded_opt(
+        "rationale", "a rationale",
+      )
+      let revisions : ReadOnlyArray[@app.WireLedgerRevision] = match
+        f.fields.get("revisions") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("revisions", j, "a ledger revision")),
+          )
+        _ => raise f.fail("revisions", "must be an array")
+      }
+      let handoffs : ReadOnlyArray[@app.WireIntentHandoff] = match
+        f.fields.get("handoffs") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("handoffs", j, "an intent handoff")),
+          )
+        _ => raise f.fail("handoffs", "must be an array")
+      }
+      let decisions : ReadOnlyArray[@app.WireLedgerDecision] = match
+        f.fields.get("decisions") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("decisions", j, "a ledger decision")),
+          )
+        _ => raise f.fail("decisions", "must be an array")
+      }
+      WorkflowLedgerDiscovery({
+        project,
+        discovery_id,
+        title,
+        lifecycle,
+        current_revision,
+        latest_handoff_revision,
+        revision_count,
+        handoff_count,
+        freshness,
+        created_at,
+        updated_at,
+        producer,
+        source_ref,
+        rationale,
+        revisions,
+        handoffs,
+        decisions,
+      })
+    }
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {
