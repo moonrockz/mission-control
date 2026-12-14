@@ -91,20 +91,77 @@ fn parse_backends(args : ArrayView[String]) -> Result[Array[Backend], String] {
 // End of the backends.
 
 ///|
-/// Parse active workspace member directories from `moon.work`, without leading `./`.
-fn parse_workspace_members(work : String) -> Array[String] {
+/// A validated relative path inside this repository using `/` separators.
+#derive(Eq, Debug)
+struct RepoPath {
+  text : String
+}
+
+///|
+/// Raised when a text is not a valid relative repository path.
+#derive(Eq, Debug)
+suberror RepoPathError {
+  /// The text is empty, has `\` or `:`, starts or ends with `/`, or has an
+  /// empty segment, `.`, or `..`.
+  NotInRepository(String)
+}
+
+///|
+/// Parse a relative repository path, rejecting traversal and host-specific syntax.
+fn RepoPath::RepoPath(text : String) -> RepoPath raise RepoPathError {
+  let names_are_valid = text
+    .split("/")
+    .all(name => !(name is ("" | "." | "..")))
+  guard names_are_valid && !text.contains("\\") && !text.contains(":") else {
+    raise NotInRepository(text)
+  }
+  { text, }
+}
+
+///|
+/// Convert a validated `RepoPath` to its string form at a filesystem or process boundary.
+fn RepoPath::as_str(self : RepoPath) -> String {
+  self.text
+}
+
+///|
+/// Append a single child entry name to a `RepoPath`, enforcing path invariants.
+fn RepoPath::child(
+  self : RepoPath,
+  name : String,
+) -> RepoPath raise RepoPathError {
+  guard !(name is ("" | "." | "..")) &&
+    !name.contains("/") &&
+    !name.contains("\\") &&
+    !name.contains(":") else {
+    raise NotInRepository("\{self.text}/\{name}")
+  }
+  { text: "\{self.text}/\{name}", }
+}
+
+///|
+/// True when this package path belongs to unpublished tests.
+fn RepoPath::is_test_package(self : RepoPath) -> Bool {
+  self.text == "tests" || self.text.has_prefix("tests/")
+}
+
+///|
+/// Parse active workspace member directories from `moon.work` into validated `RepoPath` values.
+fn parse_workspace_members(
+  work : String,
+) -> Array[RepoPath] raise RepoPathError {
   let found = []
   for line in work.split("\n") {
     let entry = line.trim_start(chars=" \t\r").to_owned()
     guard entry.has_prefix("\"") else { continue }
     let rest = entry[1:]
     guard rest.find("\"") is Some(end) else { continue }
-    let path = rest[:end].to_owned()
-    let path = if path.has_prefix("./") { path[2:].to_owned() } else { path }
-    if path == "." || path.is_empty() {
+    let raw = rest[:end].to_owned()
+    let trimmed = if raw.has_prefix("./") { raw[2:].to_owned() } else { raw }
+    if trimmed == "." || trimmed.is_empty() {
       continue
     }
-    found.push(path)
+    found.push(RepoPath(trimmed))
   }
   found
 }
@@ -149,21 +206,15 @@ fn target_spec_supports_native(spec : String) -> Bool {
 }
 
 ///|
-/// True when a workspace package path belongs to unpublished tests.
-fn is_test_package(path : String) -> Bool {
-  path == "tests" || path.has_prefix("tests/")
-}
-
-///|
 /// Partition native-capable package paths into product packages (release) and
 /// test packages (debug).
 fn partition_native_packages(
-  packages : Array[String],
-) -> (Array[String], Array[String]) {
+  packages : Array[RepoPath],
+) -> (Array[RepoPath], Array[RepoPath]) {
   let product = []
   let tests = []
   for pkg in packages {
-    if is_test_package(pkg) {
+    if pkg.is_test_package() {
       tests.push(pkg)
     } else {
       product.push(pkg)
@@ -173,46 +224,67 @@ fn partition_native_packages(
 }
 
 ///|
+/// Resolve a repository path against an optional filesystem root directory.
+fn fs_path(root : String?, path : RepoPath) -> String {
+  match root {
+    Some(base) => "\{base}/\{path.as_str()}"
+    None => path.as_str()
+  }
+}
+
+///|
 /// Walk a workspace member directory to collect all native-capable package paths.
 async fn collect_native_packages_in(
-  dir : String,
+  dir : RepoPath,
   is_member_root~ : Bool,
-  out : Array[String],
+  out : Array[RepoPath],
+  root? : String,
 ) -> Unit {
   if !is_member_root &&
-    (@fs.exists("\{dir}/moon.mod") || @fs.exists("\{dir}/moon.work")) {
+    (
+      @fs.exists(fs_path(root, dir.child("moon.mod"))) ||
+      @fs.exists(fs_path(root, dir.child("moon.work")))
+    ) {
     return
   }
-  let pkg_file = "\{dir}/moon.pkg"
+  let pkg_file = fs_path(root, dir.child("moon.pkg"))
   if @fs.exists(pkg_file) {
     let text = @fs.read_file(pkg_file).text()
     if package_supports_native(text) {
       out.push(dir)
     }
   }
-  for name in @fs.readdir(dir, sort=true) {
+  for name in @fs.readdir(fs_path(root, dir), sort=true) {
     if name.has_prefix(".") ||
       name == "_build" ||
       name == "node_modules" ||
       name == "w3c" {
       continue
     }
-    let child = "\{dir}/\{name}"
-    if (@fs.kind(child, follow_symlink=false) catch { _ => continue })
+    let child = dir.child(name)
+    if (@fs.kind(fs_path(root, child), follow_symlink=false) catch {
+        _ => continue
+      })
       is Directory {
-      collect_native_packages_in(child, is_member_root=false, out)
+      collect_native_packages_in(child, is_member_root=false, out, root?)
     }
   }
 }
 
 ///|
 /// Discover all native-capable packages across `moon.work` members.
-async fn discover_native_packages() -> (Array[String], Array[String]) {
-  let work = @fs.read_file("moon.work").text()
+async fn discover_native_packages(
+  root? : String,
+) -> (Array[RepoPath], Array[RepoPath]) {
+  let work_path = match root {
+    Some(base) => "\{base}/moon.work"
+    None => "moon.work"
+  }
+  let work = @fs.read_file(work_path).text()
   let members = parse_workspace_members(work)
   let found = []
   for member_dir in members {
-    collect_native_packages_in(member_dir, is_member_root=true, found)
+    collect_native_packages_in(member_dir, is_member_root=true, found, root?)
   }
   partition_native_packages(found)
 }
@@ -234,14 +306,16 @@ fn portable_build_args(target : Backend, release~ : Bool) -> Array[String] {
 /// packages, so product release builds can use full compiler concurrency
 /// without risking peak-memory OOM from concurrent large release units.
 fn native_build_args(
-  packages : Array[String],
+  packages : Array[RepoPath],
   release~ : Bool,
 ) -> Array[String] {
   let args = ["build", "--target", "native"]
   if release {
     args.push("--release")
   }
-  args.append(packages)
+  for pkg in packages {
+    args.push(pkg.as_str())
+  }
   args
 }
 
@@ -260,6 +334,32 @@ async fn run_moon_build(args : Array[String], label : String) -> Unit {
 }
 
 ///|
+test "RepoPath validates repository-relative paths and child segments" {
+  assert_eq(RepoPath("pkgs/server").as_str(), "pkgs/server")
+  assert_eq(RepoPath("apps/cli/native").as_str(), "apps/cli/native")
+  assert_eq(RepoPath("apps/cli").child("native").as_str(), "apps/cli/native")
+  for
+    bad in [
+      "", ".", "..", "/etc/passwd", "pkgs/", "pkgs//server", "pkgs/../etc", "pkgs\\server",
+      "C:pkgs/server",
+    ] {
+    let result : Result[RepoPath, RepoPathError] = try Ok(RepoPath(bad)) catch {
+      err => Err(err)
+    }
+    assert_eq(result, Err(NotInRepository(bad)))
+  }
+  let base = RepoPath("pkgs")
+  for bad_child in ["", ".", "..", "a/b", "a\\b", "c:d"] {
+    let result : Result[RepoPath, RepoPathError] = try
+      Ok(base.child(bad_child))
+    catch {
+      err => Err(err)
+    }
+    assert_true(result is Err(NotInRepository(_)))
+  }
+}
+
+///|
 test "portable_build_args toggles --release without throttling concurrency" {
   for target in [Wasm, WasmGc, Js] {
     assert_eq(portable_build_args(target, release=true), [
@@ -273,16 +373,23 @@ test "portable_build_args toggles --release without throttling concurrency" {
 
 ///|
 test "native_build_args builds product packages in release and tests in debug without -j 1" {
-  assert_eq(native_build_args(["apps/cli/native", "apps/tools"], release=true), [
-    "build", "--target", "native", "--release", "apps/cli/native", "apps/tools",
-  ])
-  assert_eq(native_build_args(["tests/launch-program"], release=false), [
-    "build", "--target", "native", "tests/launch-program",
-  ])
+  assert_eq(
+    native_build_args(
+      [RepoPath("apps/cli/native"), RepoPath("apps/tools")],
+      release=true,
+    ),
+    [
+      "build", "--target", "native", "--release", "apps/cli/native", "apps/tools",
+    ],
+  )
+  assert_eq(
+    native_build_args([RepoPath("tests/launch-program")], release=false),
+    ["build", "--target", "native", "tests/launch-program"],
+  )
 }
 
 ///|
-test "parse_workspace_members strips leading ./ and ignores root and comments" {
+test "parse_workspace_members parses RepoPaths and rejects traversal entries" {
   let work =
     #|members = [
     #|  ".",
@@ -292,8 +399,20 @@ test "parse_workspace_members strips leading ./ and ignores root and comments" {
     #|  "./tests",
     #|]
   assert_eq(parse_workspace_members(work), [
-    "pkgs/contracts", "apps/cli", "tests",
+    RepoPath("pkgs/contracts"),
+    RepoPath("apps/cli"),
+    RepoPath("tests"),
   ])
+  let bad_work =
+    #|members = [
+    #|  "../outside",
+    #|]
+  let bad_result : Result[Array[RepoPath], RepoPathError] = try
+    Ok(parse_workspace_members(bad_work))
+  catch {
+    err => Err(err)
+  }
+  assert_eq(bad_result, Err(NotInRepository("../outside")))
 }
 
 ///|
@@ -315,10 +434,80 @@ test "package_supports_native handles default, additive, and exclusion target sp
 ///|
 test "partition_native_packages separates tests from product packages" {
   let (product, tests) = partition_native_packages([
-    "pkgs/server", "apps/cli/native", "tests", "tests/launch-program", "tests/dry-provider",
+    RepoPath("pkgs/server"),
+    RepoPath("apps/cli/native"),
+    RepoPath("tests"),
+    RepoPath("tests/launch-program"),
+    RepoPath("tests/dry-provider"),
   ])
-  assert_eq(product, ["pkgs/server", "apps/cli/native"])
-  assert_eq(tests, ["tests", "tests/launch-program", "tests/dry-provider"])
+  assert_eq(product, [RepoPath("pkgs/server"), RepoPath("apps/cli/native")])
+  assert_eq(tests, [
+    RepoPath("tests"),
+    RepoPath("tests/launch-program"),
+    RepoPath("tests/dry-provider"),
+  ])
+}
+
+///|
+async test "discover_native_packages traverses members, filters targets, and skips nested modules" {
+  let root = @fs.tmpdir(prefix="mc-build-discover-")
+  defer (@async.protect_from_cancel(async fn() {
+    @fs.rmdir(root, recursive=true, allow_missing=true) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  @fs.write_file(
+    "\{root}/moon.work",
+    "members = [\n  \"./pkgs/core\",\n  \"./apps/cli\",\n  \"./tests\",\n]\n",
+    create_mode=CreateOrTruncate,
+  )
+  for
+    dir in [
+      "pkgs/core", "pkgs/core/nested_mod", "apps/cli", "apps/cli/native", "tests/launch-program",
+      "tests/wasm-only",
+    ] {
+    @fs.mkdir("\{root}/\{dir}", recursive=true, allow_exist=true)
+  }
+  @fs.write_file(
+    "\{root}/pkgs/core/moon.pkg",
+    "import {}\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/pkgs/core/nested_mod/moon.mod",
+    "name = \"nested\"\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/pkgs/core/nested_mod/moon.pkg",
+    "import {}\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/apps/cli/moon.pkg",
+    "supported_targets = \"wasm\"\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/apps/cli/native/moon.pkg",
+    "supported_targets = \"native\"\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/tests/launch-program/moon.pkg",
+    "supported_targets = \"native+wasm\"\n",
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{root}/tests/wasm-only/moon.pkg",
+    "supported_targets = \"wasm\"\n",
+    create_mode=CreateOrTruncate,
+  )
+  let (product, tests) = discover_native_packages(root~)
+  assert_eq(product, [RepoPath("pkgs/core"), RepoPath("apps/cli/native")])
+  assert_eq(tests, [RepoPath("tests/launch-program")])
 }
 
 ///|
@@ -337,7 +526,13 @@ async fn main {
   for target in targets {
     match target {
       Native => {
-        let (product_pkgs, test_pkgs) = discover_native_packages()
+        let (product_pkgs, test_pkgs) = discover_native_packages() catch {
+          err => {
+            eprintln("❌ Failed to discover native packages: \{err}")
+            ExitCode::Failure.exit()
+            return
+          }
+        }
         if !product_pkgs.is_empty() {
           println(
             "🔨 Building \{product_pkgs.length()} native product packages (release)...",
