@@ -61,6 +61,10 @@ test "ownership follows the source document across a product rename" {
     linked,
     Record({ party: team, relation: Some(Owns(p)), }),
   )
+  for title in [" ", "two\nlines", "control\u007f"] {
+    let unusable = { ..p, name: title, }
+    assert_eq(@core.refresh_catalog(owned, [unusable]), owned)
+  }
   let renamed = { ..p, name: "After", }
   let refreshed = @core.refresh_catalog(owned, [renamed])
   assert_eq(refreshed.records[0].summary(), "Research owns " + renamed.label())
@@ -105,5 +109,15 @@ test "setup accepts only single-line names within the inclusive limit" {
       err => Err(err)
     }
     assert_eq(saved is Ok(_), size == 1 || size == 80)
+    let product : @app.SetupProduct = { name, source: None, }
+    let linked = Ok(
+      @core.apply_setup(
+        @app.SetupData::empty(),
+        Product({ product, component: None, project: None, }),
+      ),
+    ) catch {
+      err => Err(err)
+    }
+    assert_eq(linked is Ok(_), size == 1 || size == 80)
   }
 }

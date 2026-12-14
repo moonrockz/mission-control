@@ -25,6 +25,22 @@ fn setup_name(raw : String) -> String raise SetupError {
 }
 
 ///|
+// Only names entered in setup have the 80-character limit. Keep the full
+// title of a linked document, including when reading a saved link.
+fn setup_product(
+  product : @app.SetupProduct,
+) -> @app.SetupProduct raise SetupError {
+  if product.source is None {
+    return { ..product, name: setup_name(product.name), }
+  }
+  guard !product.name.trim().is_empty() &&
+    !product.name.iter().any(c => c < ' ' || c == '\u007f') else {
+    raise InvalidSetup("Choose a catalog product with a title on one line.")
+  }
+  product
+}
+
+///|
 fn party_of(raw : @app.Party) -> @app.Party raise SetupError {
   let identifier = match raw.identifier {
     Some(text) => Some(setup_name(text))
@@ -49,7 +65,13 @@ pub fn refresh_catalog(
   catalog : ArrayView[@app.SetupProduct],
 ) -> @app.SetupData {
   fn latest(p : @app.SetupProduct) -> @app.SetupProduct {
-    catalog.iter().find_first(c => c.same_product(p)).unwrap_or(p)
+    guard catalog.iter().find_first(c => c.same_product(p)) is Some(found) else {
+      return p
+    }
+    // Keep the last readable title if an edit makes the new one unusable.
+    setup_product(found) catch {
+      InvalidSetup(_) => p
+    }
   }
   {
     ..data,
@@ -123,12 +145,12 @@ pub fn apply_setup(
       { ..data, skipped: add_once(data.skipped, skip), }
     }
     Product(link) => {
-      let name = setup_name(link.product.name)
+      let selected = setup_product(link.product)
       let product = data.products
         .iter()
-        .find_first(l => l.product.same_product(link.product))
+        .find_first(l => l.product.same_product(selected))
         .map(l => l.product)
-        .unwrap_or({ ..link.product, name, })
+        .unwrap_or(selected)
       let component = match link.component {
         None => None
         Some(text) => Some(setup_name(text))
