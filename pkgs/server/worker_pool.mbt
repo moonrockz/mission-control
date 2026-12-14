@@ -71,7 +71,8 @@ fn AnalysisSubmission::prepare(
 fn analysis_session(
   session : &WorkerSession,
   app_version : String,
-  slot : @workers.Slot,
+  activity : ActivitySlot,
+  reaped : () -> Unit,
   queue_wait : (@core.CallPriority, Int64) -> Unit,
 ) -> @workers.Session[AnalysisSubmission, AnalysisCompletion] {
   @workers.Session(
@@ -79,11 +80,22 @@ fn analysis_session(
       run_hello_handshake(session, app_version) catch {
         err => return Err(err.message())
       }
+      if activity.phase is Starting {
+        activity.mark(Ready)
+      }
       Ok(())
     },
     invoke=(call_id, submission) => {
+      activity.answered = false
+      activity.mark(
+        Busy(
+          submission.request.op,
+          submission.request.workspace_id,
+          submission.priority,
+        ),
+      )
       queue_wait(submission.priority, @async.now() - submission.submitted_at)
-      let (request, refresh) = submission.prepare(slot)
+      let (request, refresh) = submission.prepare(activity.id)
       session.send_request(Call(id=call_id, request~)) catch {
         err => return Err(err.message())
       }
@@ -91,7 +103,10 @@ fn analysis_session(
         err => return Err(err.message())
       }
       match response {
-        Reply(id~, reply~) if id == call_id => Ok({ reply, refresh, })
+        Reply(id~, reply~) if id == call_id => {
+          activity.answered = true
+          Ok({ reply, refresh, })
+        }
         Reply(id~, ..) =>
           Err(
             "worker replied with mismatched call id \{id.to_int64()} (expected \{call_id.to_int64()})",
@@ -99,15 +114,25 @@ fn analysis_session(
         HelloAck(..) => Err("worker replied with unexpected HelloAck for call")
       }
     },
-    close=() => session.close_input(),
+    close=() => {
+      if activity.phase is Ready {
+        activity.mark(Retiring)
+      }
+      session.close_input()
+    },
     kill=() => session.kill(),
-    wait_exit=() => session.wait_exit(),
+    wait_exit=() => {
+      let code = session.wait_exit()
+      reaped()
+      code
+    },
   )
 }
 
 ///|
 /// The workspace-affine pool of analysis processes.
 pub struct WorkerPool {
+  priv tracker : PoolTracker
   priv pool : @workers.ManagedPool[AnalysisSubmission, AnalysisCompletion]
   priv spec : @core.WorkerSpec
   priv policy : @core.AnalysisPoolPolicy
@@ -141,6 +166,25 @@ pub fn[X] WorkerPool::WorkerPool(
   log~ : async (String) -> Unit noraise = write_log,
 ) -> WorkerPool {
   let policy = analysis_pool_policy(policy, pool_size)
+  let tracker = PoolTracker(policy, spec, now, Unknown)
+  start_analysis_pool(
+    group, driver, policy, tracker, app_version, measure, queue_wait, log,
+  )
+}
+
+///|
+fn[X] start_analysis_pool(
+  group : @async.TaskGroup[X],
+  driver : &WorkerDriver,
+  policy : @core.AnalysisPoolPolicy,
+  tracker : PoolTracker,
+  app_version : String,
+  measure : ((@workers.PoolMetrics) -> Unit)?,
+  queue_wait : ((@core.CallPriority, Int64) -> Unit)?,
+  log : async (String) -> Unit noraise,
+) -> WorkerPool {
+  let spec = tracker.spec
+  let now = tracker.now
   let record_wait = (priority : @core.CallPriority, elapsed : Int64) => {
     if queue_wait is Some(record) {
       record(priority, elapsed)
@@ -162,6 +206,7 @@ pub fn[X] WorkerPool::WorkerPool(
       (left, right) => left.request.workspace_id == right.request.workspace_id,
     ),
     measure=metrics => {
+      tracker.observe(metrics.reason)
       if measure is Some(record) {
         record(metrics)
       }
@@ -178,18 +223,24 @@ pub fn[X] WorkerPool::WorkerPool(
     observe=event => {
       match event {
         Dispatched(_, _) => ()
-        UnexpectedExit(slot, reason) =>
+        UnexpectedExit(slot, reason) => {
+          tracker.slots[slot.to_int()].failed(spec)
           log("worker_unexpected_exit slot=\{slot.to_int()} reason=\{reason}")
+        }
       }
     },
     driver=slot => {
+      let activity = tracker.slots[slot.to_int()]
+      let generation = activity.begin()
       let session = driver.spawn(slot=slot.to_int()) catch {
         err => return Err(reason_of(err))
       }
-      Ok(analysis_session(session, app_version, slot, record_wait))
+      // ProcessWorkerDriver registers before its first suspending log.
+      let reaped = activity.spawned(generation, session.pid())
+      Ok(analysis_session(session, app_version, activity, reaped, record_wait))
     },
   )
-  { pool, policy, spec, }
+  { pool, policy, spec, tracker, }
 }
 
 ///|
@@ -211,19 +262,19 @@ pub fn[X] WorkerPool::from_starter(
   if measure_journeys {
     extra_env["MISSION_CONTROL_BENCH_JOURNEYS"] = "1"
   }
-  let driver = ProcessWorkerDriver(group, starter, spec~, log~, extra_env~)
+  let policy = analysis_pool_policy(policy, pool_size)
+  let tracker = PoolTracker(policy, spec, now, analysis_target())
+  let driver = ProcessWorkerDriver(
+      group,
+      starter,
+      tracker,
+      spec~,
+      log~,
+      extra_env~,
+    )
     as &WorkerDriver
-  WorkerPool(
-    group,
-    driver,
-    app_version~,
-    pool_size?,
-    policy~,
-    measure?,
-    queue_wait?,
-    spec~,
-    now~,
-    log~,
+  start_analysis_pool(
+    group, driver, policy, tracker, app_version, measure, queue_wait, log,
   )
 }
 

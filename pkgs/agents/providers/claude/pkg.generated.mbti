@@ -18,7 +18,7 @@ pub struct ClaudeCliProvider {
 }
 pub fn ClaudeCliProvider::ClaudeCliProvider(availability~ : @common.ProviderAvailability, config~ : ClaudeProviderConfig, env_vars~ : Map[String, String], platform~ : @common.HostPlatform) -> Self raise @common.ProviderLaunchError
 pub fn ClaudeCliProvider::executable(Self) -> @common.AbsoluteExecutable
-pub async fn ClaudeCliProvider::run_turn_with_cancel(Self, @core.TurnRequest, (@core.AgentStreamItem) -> Unit, cancel_signal? : async () -> Unit) -> @core.TurnOutcome
+pub async fn ClaudeCliProvider::run_turn_with_cancel(Self, @core.TurnRequest, (@core.AgentStreamItem) -> Unit, cancel_signal? : async () -> Unit, on_spawn? : (Int32) -> () -> Unit) -> @core.TurnOutcome
 pub fn ClaudeCliProvider::version(Self) -> String
 pub impl @core.AgentProvider for ClaudeCliProvider
 

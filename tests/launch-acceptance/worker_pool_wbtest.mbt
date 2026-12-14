@@ -160,9 +160,30 @@ async test "analysis launch rejects saturation, bounds interactive waiting and s
       place.group.spawn(() => trial.submit(if i == 1 { other } else { hot }))
     })
     trial.until(() => trial.submitted.val == capacity && !trial.pids.is_empty())
+    let starting = trial.pool.activity()
+    @expect.expect(
+      starting.rows is [{ state: Starting, child: Some(child), .. }] &&
+      child.pid == trial.pids[0].reinterpret_as_uint(),
+    ).to_equal(true)
     let batch = trial.submit(hot)
     let interactive = trial.submit(hot, priority=Interactive)
+    let saturated = trial.pool.activity()
+    @expect.expect(
+      saturated.pool
+      is Some(
+        {
+          mode: Elastic,
+          maximum: 1U,
+          queued: 64U,
+          admission: Some({ refused: 1UL, expired: 1UL, .. }),
+          ..
+        },
+      ),
+    ).to_equal(true)
     trial.pool.shutdown()
+    @expect.expect(
+      trial.pool.activity().rows is [{ child: None, state: Stopped, .. }],
+    ).to_equal(true)
     for call in pending {
       @expect.expect(call.wait() is Failed(Stopping)).to_equal(true)
     }
@@ -222,6 +243,13 @@ async test "analysis launch reaps both children when shutdown interrupts growth"
     trial.until(() => !trial.pids.is_empty())
     let second = place.group.spawn(() => trial.submit(other))
     trial.until(() => trial.pids.length() == 2)
+    let joining = trial.pool.activity()
+    @expect.expect(joining.pool is Some({ members: 1U, live: 2U, .. })).to_equal(
+      true,
+    )
+    @expect.expect(
+      joining.rows is [{ state: Starting, .. }, { state: Starting, .. }],
+    ).to_equal(true)
     trial.pool.shutdown()
     let a = first.wait()
     let b = second.wait()

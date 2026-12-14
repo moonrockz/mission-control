@@ -1474,6 +1474,7 @@ pub struct AnalysisPoolPolicy {
   interactive_wait : @moon-lander-core.TimeLimit
 }
 pub fn AnalysisPoolPolicy::AnalysisPoolPolicy(maximum? : @workers.PoolSize, host_budget? : @workers.PoolSize, threshold? : @moon-lander-core.TimeLimit, cooldown? : @moon-lander-core.TimeLimit, idle? : @moon-lander-core.TimeLimit, limits? : @workers.QueueLimits, interactive_wait? : @moon-lander-core.TimeLimit) -> Self
+pub fn AnalysisPoolPolicy::activity(Self, @workers.PoolMetrics, ReadOnlyArray[@app.ProcessRow], superseded~ : UInt32, refused~ : UInt64, expired~ : UInt64) -> @app.PoolActivity
 pub fn AnalysisPoolPolicy::default() -> Self
 pub fn AnalysisPoolPolicy::with_fixed_size(Self, @workers.PoolSize) -> Self
 
@@ -2934,6 +2935,12 @@ pub fn Observation::equal(Self, Self) -> Bool
 pub fn Observation::not_equal(Self, Self) -> Bool
 pub fn Observation::to_repr(Self) -> @debug.Repr
 
+pub struct ObservedFailures {
+  // private fields
+}
+pub fn ObservedFailures::ObservedFailures() -> Self
+pub fn ObservedFailures::record(Self, WorkerSpec, @app.UnixMillis) -> Self
+
 pub(all) struct OkfScanStrategy {
 }
 pub fn OkfScanStrategy::OkfScanStrategy() -> Self
@@ -3648,6 +3655,18 @@ pub(all) enum SiteDecision {
 pub fn SiteDecision::equal(Self, Self) -> Bool
 pub fn SiteDecision::not_equal(Self, Self) -> Bool
 pub fn SiteDecision::to_repr(Self) -> @debug.Repr
+
+pub(all) enum SlotObservation {
+  Idle
+  Starting
+  Ready
+  Busy(WorkerOp, @app.WorkspaceId, @workers.CallPriority)
+  Recovery
+  Retiring
+  ShuttingDown
+  Stopped
+}
+pub fn SlotObservation::row(Self, slot~ : @workers.Slot, target~ : @app.ProcessTarget, child~ : @app.ChildProcess?, restarts~ : UInt32, spec~ : WorkerSpec, failures~ : ObservedFailures, now~ : @app.UnixMillis, changed~ : @app.UnixMillis?) -> @app.ProcessRow
 
 type SourceAdapters
 pub fn SourceAdapters::SourceAdapters(ArrayView[&SourceAdapter]) -> Self raise DuplicateAdapter

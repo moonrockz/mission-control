@@ -2131,6 +2131,14 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "activity",
     ["activity", "admin"],
   ),
+  internal_spec(
+    list_process_activity.name(),
+    "Read supervised processes on this server.",
+    AdminOrControl,
+    InstanceScoped,
+    "activity",
+    ["activity", "admin"],
+  ),
   // 41. stop_instance
   internal_spec(
     stop_instance.name(),

@@ -507,6 +507,7 @@ pub struct WorkerPool {
   // private fields
 }
 pub fn[X] WorkerPool::WorkerPool(@async.TaskGroup[X], &WorkerDriver, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
+pub fn WorkerPool::activity(Self) -> @app.ProcessActivity
 pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallRequest, deadline? : @workers.Deadline) -> @core.WorkerReply raise WorkerPoolError
 pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub async fn WorkerPool::shutdown(Self) -> Unit noraise

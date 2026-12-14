@@ -211,6 +211,7 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
   request : @core.TurnRequest,
   sink : (@core.AgentStreamItem) -> Unit,
   cancel_signal? : async () -> Unit,
+  on_spawn? : (Int32) -> () -> Unit,
 ) -> @core.TurnOutcome {
   let base_args = @claude_dialect.build_args(request) catch {
     err =>
@@ -256,6 +257,7 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
     grace_ms=self.config.grace_ms,
     stdin_text~,
     cancel_signal?,
+    on_spawn?,
   )
   match res {
     Exited(exit_code~, stderr_summary~) =>

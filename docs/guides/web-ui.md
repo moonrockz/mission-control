@@ -48,6 +48,7 @@ You can [add a project](#add-a-project) whenever you are ready.
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |
 | Investigate a rule or a validation problem | [Workspace checks](workspace-checks.md) |
+| Find out why a workspace read is waiting | [Inspect running processes](#inspect-running-processes) |
 | Start or resume an agent conversation | [Agent sessions](agent-sessions.md) |
 | Manage projects, runs and products from a shell | [Project commands](project-commands.md) |
 
@@ -170,6 +171,48 @@ comments, and Knowledge for its selected collection. A blank count can mean
 the view has yet to load. Returning to a recent checkout can show the previous
 board while Mission Control checks for edits. Return to the browser tab or
 reload the page to pick up changes from another editor.
+
+## Inspect running processes
+
+Open **Diagnostics** in the status bar and select **Activity**. Scroll the
+servers and clients on the left or the processes on the right. The other
+list stays in place.
+
+![Activity shows the current server and two browser clients on the left and a ready analysis worker on the right](/assets/screenshots/diagnostics-activity.png)
+
+In a narrow panel, select **Processes** to check the worker queue. Select
+**Servers & clients** to return to the server list. Both buttons stay above
+the list as you scroll.
+
+![Narrow Activity panel with Processes selected above the queue counts and the worker in slot 0](/assets/screenshots/diagnostics-activity-narrow.png)
+
+Under **Processes on this server**, look at the queue and the analysis
+worker in each slot. A slot can stay in the pool after its child process exits.
+An **Elastic** pool can add a slot for another workspace. **Active** counts
+slots in the pool and **live** counts worker processes. The revision changes
+when a slot joins or leaves.
+
+**Queued** counts calls waiting for a worker. **Blocked** counts callers
+waiting for room in the queue. **Refused** and **expired** count calls the
+pool turned away or that ran out of time since the pool started.
+
+| What you see | What it means |
+| --- | --- |
+| **Idle** with no PID | The next read can start a child. |
+| **Ready** | The child has finished starting and has no active call. An elastic spare can retire before the idle timeout. |
+| **Busy** | Check the operation, elapsed time and priority. Two reads with the same workspace code refer to the same workspace. |
+| **Backoff** | The supervisor waits before another start attempt. The retry time is an estimate. |
+| **Restart limit reached** | Check the server log for repeated failures before you retry. |
+
+The list also shows Claude Code and Codex processes while they run hosted
+turns. If analysis runs in the server process, there is no separate worker PID.
+A workspace code hides the folder name. To check memory or CPU use, look up
+the process ID (PID) in your system monitor.
+
+Activity samples processes about every 2.5 seconds while the tab is visible.
+Short calls can finish between samples. Select **Events** to find completed
+calls, or **Refresh** to retry an unavailable sample and update the list of
+servers and clients.
 
 ## See and stop the server
 

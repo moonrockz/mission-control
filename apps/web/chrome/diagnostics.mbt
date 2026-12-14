@@ -143,9 +143,9 @@ fn activity_monitor_panel(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       @html.div(class="mc-activity-notice ok", notice)
     (None, None, _) => @html.nothing
   }
-  match diag.activity {
+  let instances = match diag.activity {
     None =>
-      @html.div(class="mc-activity-body", [
+      @html.div(class="mc-activity-servers", [
         status_banner,
         @html.div(
           class="mc-diag-empty",
@@ -388,7 +388,7 @@ fn activity_monitor_panel(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           ])
         })
         .to_array()
-      @html.div(class="mc-activity-body", [
+      @html.div(class="mc-activity-servers", [
         status_banner,
         @html.div(class="mc-activity-summary", [
           @html.span(
@@ -459,6 +459,45 @@ fn activity_monitor_panel(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       ])
     }
   }
+  let choice = (pane : @state.ActivityPane, id : String, label : String) => {
+    @html.button(
+      type_="button",
+      class="mc-diag-tab-btn",
+      attrs=@html.Attrs::build()
+        .aria_pressed((diag.activity_pane == pane).to_string())
+        .aria_controls(id),
+      on_click=emit(ActivityPaneChosen(pane)),
+      label,
+    )
+  }
+  @html.div(class="mc-activity-body", [
+    @html.div(
+      class="mc-activity-switch",
+      attrs=@html.Attrs::build().role("group").aria_label("Activity view"),
+      [
+        choice(Servers, "mc-activity-servers", "Servers & clients"),
+        choice(Processes, "mc-activity-processes", "Processes"),
+      ],
+    ),
+    @html.div(
+      class="mc-activity-panes",
+      attrs=@html.Attrs::build().data_set(
+        "pane",
+        match diag.activity_pane {
+          Servers => "servers"
+          Processes => "processes"
+        },
+      ),
+      [
+        @html.section(
+          id="mc-activity-servers",
+          attrs=@html.Attrs::build().aria_label("Servers & clients").tabindex(0),
+          [instances],
+        ),
+        process_panel(diag.processes),
+      ],
+    ),
+  ])
 }
 
 ///|
@@ -731,7 +770,7 @@ fn diagnostics_drawer(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let refresh_title = match diag.tab {
     Problems => "Check the workspace again"
     EventStream => "Refresh server diagnostics snapshot"
-    ActivityMonitor => "Refresh running servers and connected clients"
+    ActivityMonitor => "Refresh processes, servers and clients"
   }
   let refresh_enabled = if is_problems {
     Action::RefreshProblems.enabled(model)

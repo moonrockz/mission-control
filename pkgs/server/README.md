@@ -47,6 +47,15 @@ async fn main {
   because an address can have a secret.
 - With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
   the program.
+- An authenticated view can call `list_process_activity` to read the local
+  analysis pool and up to 64 hosted CLI processes. This internal command
+  reads the supervisor without joining the analysis queue or probing peers.
+  The optional `on_spawn` callback of each CLI provider receives the PID and
+  returns a cleanup function. The runner calls it once on exit or unwind.
+  A missing pool means in-process analysis. The pool reports membership,
+  queue depth and blocked callers at sample time. Session events supply
+  active work and estimated recovery timing. The server omits unavailable
+  resource measurements.
 - Pass `worker_starter` to `serve` to run workspace analysis in supervised child
   processes. The server starts the first process on demand. A second process
   can start when two workspaces wait for the same slot for 100 ms and

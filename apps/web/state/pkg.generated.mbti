@@ -717,6 +717,12 @@ pub fn ActionItem::not_equal(Self, Self) -> Bool
 pub fn ActionItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ActivityPane {
+  Servers
+  Processes
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AddState {
   Typing
   Refused(String)
@@ -1517,6 +1523,9 @@ pub struct DiagnosticsState {
   last_timestamp : @app.UnixMillis
   server_entries : ReadOnlyArray[@app.DiagnosticEntry]
   client_log : ClientDiagnosticLog
+  activity_pane : ActivityPane
+  processes : ProcessWatch
+  process_epoch : Int32
   activity : @app.ActivityMonitorSnapshot?
   activity_loading : Bool
   activity_error : String?
@@ -1769,6 +1778,7 @@ pub fn EditableRulePackOption::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Effect {
   Call(ServerCall)
+  ScheduleProcessRefresh(Int32)
   ChooseFolder
   ShowDialog(DialogElement)
   HideDialog(DialogElement)
@@ -3015,6 +3025,9 @@ pub(all) enum Msg {
   ProblemActivated(ProblemKey)
   ProblemRuleOpened(RuleName, @app.WireFindingSubject)
   ActivityLoaded(@app.ActivityMonitorSnapshot)
+  ActivityPaneChosen(ActivityPane)
+  ProcessesRead(Int32, @app.ProcessActivity?)
+  ProcessRefresh(Int32)
   ActivityFailed(String)
   ActivityRefreshRequested
   StopInstancePrompted(@app.InstanceName)
@@ -3557,6 +3570,16 @@ pub fn ProblemsTreeStep::equal(Self, Self) -> Bool
 pub fn ProblemsTreeStep::msg(Self) -> Msg
 pub fn ProblemsTreeStep::not_equal(Self, Self) -> Bool
 pub fn ProblemsTreeStep::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcessWatch {
+  Off
+  Draining
+  Cooling
+  Reading(@app.ProcessActivity?)
+  Sample(@app.ProcessActivity)
+  Unavailable
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductChildrenAction {
@@ -4540,6 +4563,7 @@ pub(all) enum ServerCall {
   Remove(@app.ProjectId)
   ReadDiagnostics
   ReadActivity
+  ReadProcesses(Int32)
   StopInstance(@app.InstanceName)
   LaunchInstanceLink(@app.InstanceName)
   ReadChoices(Int64, @app.ReadWorkspaceChoices)

@@ -329,6 +329,7 @@ async test "WorkerPool lazy start, crash recovery, and oversized reply without r
     )
     // Lazy start: zero workers before first call
     assert_eq(driver.spawn_count.val, 0)
+    assert_true(pool.activity().rows is [{ state: Idle, child: None, .. }])
     // First call crashes worker #1
     let r1 = Ok(
       pool.call(Batch, pool_test_request("ws-1", ListWorkspaceIntent)),
@@ -343,6 +344,10 @@ async test "WorkerPool lazy start, crash recovery, and oversized reply without r
     assert_true(r2 is Ok(_))
     assert_eq(driver.spawn_count.val, 2)
 
+    assert_true(
+      pool.activity().rows
+      is [{ state: Ready, restarts: 1U, child: Some({ pid: 1002U, .. }), .. }],
+    )
     // Oversized reply returns Error envelope WITHOUT recycling the worker
     driver.behavior.val = OversizedReplyError
     let r3 = pool.call(Batch, pool_test_request("ws-1", EvaluateWorkspaceSdlc))
@@ -399,6 +404,29 @@ async test "WorkerPool Interactive priority preempts queued Batch board calls" {
         )
       })
       submitted.get()
+      with_case(c => {
+        c.app.worker_pool.val = Some(pool)
+        let before = c.app.diagnostics.next_id()
+        let result = @async.with_timeout(2000, () => {
+          c.app.call(@app.list_process_activity.name(), {})
+        })
+        let snapshot : @app.ProcessActivity = @json.from_json(result)
+        guard snapshot.rows is [row] else { fail("expected one analysis slot") }
+        @expect.expect_all(s => {
+          s.expect(c.app.diagnostics.next_id() == before).to_equal(true)
+          s
+          .expect(snapshot.pool is Some({ busy: 1U, queued: 3U, .. }))
+          .to_equal(true)
+          s.expect(row.state is Busy).to_equal(true)
+          s.expect(row.work is Some({ priority: Batch, .. })).to_equal(true)
+          s
+          .expect(row.work.map(w => w.operation.as_str()))
+          .to_equal(Some("list_workspace_intent"))
+          s
+          .expect(ToJson::to_json(row).stringify().contains("ws-1"))
+          .to_equal(false)
+        })
+      })
       // Release Call 1 so the supervisor drains Interactive before Batch FIFO
       released.val = true
       release_cond.broadcast()
@@ -489,6 +517,8 @@ async test "WorkerPool Escalated recovers automatically once sliding window elap
       e => Err(e)
     }
     assert_true(r2 is Err(WorkerFailed(_)))
+    assert_true(pool.activity().rows is [{ state: Escalated, .. }])
+    assert_eq(pool.activity().rows[0].countdown.map(d => d.to_int()), Some(480))
     // Within 500ms window -> RestartBudgetExhausted
     clock.val += 100L
     let r3 = Ok(
@@ -773,6 +803,24 @@ async test "elastic growth runs an independent workspace, isolates the owner, an
     assert_true(reply is Ok(_))
     let growth = blocked.until(m => m.reason is Grew(_))
     assert_eq(growth.slots, 2)
+    let active = pool.activity()
+    assert_true(
+      active.pool
+      is Some({ mode: Elastic, members: 2U, live: 2U, busy: 1U, ready: 1U, .. }),
+    )
+    assert_true(
+      active.rows
+      is [
+        { slot: Some(0U), state: Busy, .. },
+        { slot: Some(1U), state: Ready, .. },
+      ],
+    )
+    assert_eq(
+      active.rows[0].work.map(w => w.workspace),
+      Some(
+        pool_test_request(blocked.held, ListWorkspaceIntent).workspace_id.activity_reference(),
+      ),
+    )
     let queued = Ok(
       pool.call(
         Interactive,
@@ -792,6 +840,10 @@ async test "elastic growth runs an independent workspace, isolates the owner, an
     (blocked.release)()
     let retired = blocked.until(m => m.reason is Removed(_))
     assert_eq(retired.slots, 1)
+    assert_true(
+      pool.activity().pool is Some({ members: 1U, revision: Some(rev), .. }) &&
+      rev == retired.revision,
+    )
     assert_true(retired.revision > growth.revision)
     assert_eq(blocked.driver.spawn_count.val, 2)
   })
@@ -927,6 +979,37 @@ async test "bounded admission protects refresh through refusal, cancellation and
         assert_eq(
           waiting,
           Err(Refusal(WorkerPoolError::AdmissionTimedOut.message())),
+        )
+        assert_true(
+          pool.activity().pool
+          is Some(
+            {
+              mode: Fixed,
+              queued: 1U,
+              admission: Some({ refused: 1UL, expired: 1UL, blocked: 0U, }),
+              ..
+            },
+          ),
+        )
+        // Submit directly so workspace preparation cannot yield before
+        // admission. Waiting producers change without a measurement event.
+        let submitted : @aqueue.Queue[Unit] = @aqueue.Queue(kind=Unbounded)
+        let probe = group.spawn(() => {
+          submitted.put(())
+          Ok(
+            pool.call(
+              Interactive,
+              pool_test_request(blocked.held, ReadScorecard),
+            ),
+          ) catch {
+            err => Err(err)
+          }
+        })
+        submitted.get()
+        let pressure = pool.activity().pool
+        assert_eq(probe.wait(), Err(WorkerPoolError::AdmissionTimedOut))
+        assert_true(
+          pressure is Some({ admission: Some({ blocked: 1U, .. }), .. }),
         )
         assert_true(app.workspace_refresh(target.workspace).pending)
         pending.cancel()

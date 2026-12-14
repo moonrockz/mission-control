@@ -466,6 +466,13 @@ pub fn start_server_call(
         snapshot => send(@state.DiagnosticsLoaded(snapshot)),
         error => send(@state.DiagnosticsFailed(failure_text(error))),
       )
+    ReadProcesses(epoch) =>
+      client.invoke_with_callbacks(
+        @app.list_process_activity,
+        @proton_contract.EmptyRequest::{ },
+        sample => send(@state.ProcessesRead(epoch, Some(sample))),
+        _ => send(@state.ProcessesRead(epoch, None)),
+      )
     ReadActivity =>
       client.invoke_with_callbacks(
         @app.list_activity,

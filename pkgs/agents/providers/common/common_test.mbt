@@ -265,6 +265,7 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
   let ready_cond = @cond_var.Cond()
   let ready = Ref(false)
   let env : Map[String, String] = { "PATH": "/usr/bin:/bin" }
+  let lifecycle : Array[Int32] = []
   let result = @common.run_streaming_cli(
     exe,
     [script_path],
@@ -272,6 +273,10 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
     env~,
     platform~,
     grace_ms=250,
+    on_spawn=pid => {
+      lifecycle.push(pid)
+      () => lifecycle.push(-pid)
+    },
     on_line=_ => {
       ready.val = true
       ready_cond.broadcast()
@@ -291,6 +296,10 @@ async test "cancellation kills surviving POSIX helper even when parent exits pro
   }
   assert_true(ready.val, msg="parent script never became ready: \{diag}")
   assert_true(result is Cancelled(..))
+  guard lifecycle is [started, stopped] else {
+    fail("expected spawn and cleanup")
+  }
+  @expect.expect(started > 0 && stopped == -started).to_be_true()
   // Give the init process time to collect the SIGKILLed helper, then assert it is gone!
   let helper = @testkit.ProcessId::read(helper_pid_file)
   let alive = !helper.ends_within()
