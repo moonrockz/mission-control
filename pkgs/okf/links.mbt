@@ -21,13 +21,13 @@ pub enum LinkOrigin {
   Body(line~ : Int32)
   /// A link from an OKF frontmatter path field (OKF v0.3, section 6.4).
   PathField(field~ : FieldKey, line~ : Int32?)
-  /// A link that a profile adds.
-  FromProfile
+  /// A link that a caller supplies.
+  Supplied
 }
 
 ///|
 /// One link. Its kind always follows from its destination, so only this
-/// package and `Link::Link` make links. `Link::Link` makes profile links.
+/// package and `Link::Link` make links. `Link::Link` makes caller-supplied links.
 #derive(Eq, Debug)
 pub struct Link {
   text : String
@@ -42,7 +42,7 @@ pub fn Link::line_number(self : Link) -> Int32? {
   match self.origin {
     Body(line~) => Some(line)
     PathField(line~, ..) => line
-    FromProfile => None
+    Supplied => None
   }
 }
 
@@ -89,12 +89,12 @@ pub fn classify_destination(dest : String) -> LinkKind {
 }
 
 ///|
-/// A link that a profile adds.
+/// A link that a caller supplies.
 pub fn Link::Link(text : String, destination : String) -> Link {
   {
     text,
     destination,
-    origin: FromProfile,
+    origin: Supplied,
     kind: classify_destination(destination),
   }
 }
@@ -476,7 +476,7 @@ pub(all) struct FieldPathResolution {
 }
 
 ///|
-fn target_exists_in_bundle(
+pub fn target_exists_in_bundle(
   bundle : Bundle,
   path : StorePath,
   resolver : &LinkResolver?,

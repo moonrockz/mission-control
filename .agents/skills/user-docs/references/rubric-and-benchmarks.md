@@ -18,7 +18,7 @@ Our rubric distills the observable traits that drive positive reader sentiment i
 
 ## Scoring model and grade bands
 
-Both `rules/user-docs.yaml` (through Mission Control's `pkgs/okf/scoring` engine) and `checks/drafts/user-docs-quality/check.mbtx` use the exact same scoring formula from `openspec/specs/okf/scoring/spec.md`:
+Both `rules/user-docs.yaml` (through Mission Control's `pkgs/knowledge/scoring` engine) and `checks/drafts/user-docs-quality/check.mbtx` use the exact same scoring formula from `openspec/specs/okf/scoring/spec.md`:
 
 - **Document score:** `max(0, 100 - sum of weights of findings on the document)`
 - **Container (directory or bundle) score:** arithmetic mean of scored documents, rounded half-away-from-zero to two decimal places

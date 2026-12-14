@@ -30,7 +30,7 @@ fn MergeCase::pick(self : MergeCase, i : Int32, n : Int32) -> Int32 {
 let severity_texts : Array[String] = ["error", "warn", "info"]
 
 ///|
-fn severity_of_index(i : Int32) -> @okf.Severity {
+fn severity_of_index(i : Int32) -> @knowledge.Severity {
   match i {
     0 => Error
     1 => Warning
@@ -39,7 +39,7 @@ fn severity_of_index(i : Int32) -> @okf.Severity {
 }
 
 ///|
-fn severity_rank(s : @okf.Severity) -> Int32 {
+fn severity_rank(s : @knowledge.Severity) -> Int32 {
   match s {
     Error => 0
     Warning => 1
@@ -48,15 +48,15 @@ fn severity_rank(s : @okf.Severity) -> Int32 {
 }
 
 ///|
-fn rule_name_of(i : Int32) -> @okf.RuleName {
-  @okf.RuleName("rule-\{i}") catch {
+fn rule_name_of(i : Int32) -> @knowledge.RuleName {
+  @knowledge.RuleName("rule-\{i}") catch {
     _ => panic()
   }
 }
 
 ///|
 /// The root severity of rule `i`.
-fn MergeCase::root_severity(self : MergeCase, i : Int32) -> @okf.Severity {
+fn MergeCase::root_severity(self : MergeCase, i : Int32) -> @knowledge.Severity {
   severity_of_index(self.pick(i, 3))
 }
 
@@ -161,12 +161,12 @@ test "law: a merge is deterministic" {
   @expect.for_all(
     (input : MergeCase) => {
       let a = @packs.RulePlan::merge(
-        [@okf.advisory()],
+        [@knowledge.advisory()],
         input.root(true),
         input.layers(),
       )
       let b = @packs.RulePlan::merge(
-        [@okf.advisory()],
+        [@knowledge.advisory()],
         input.root(true),
         input.layers(),
       )
@@ -249,12 +249,12 @@ test "law: a merge with Rego sources is deterministic" {
   @expect.for_all(
     (input : MergeCase) => {
       let a = @packs.RulePlan::merge(
-        [@okf.advisory()],
+        [@knowledge.advisory()],
         input.rego_root(true),
         input.layers(),
       )
       let b = @packs.RulePlan::merge(
-        [@okf.advisory()],
+        [@knowledge.advisory()],
         input.rego_root(true),
         input.layers(),
       )
@@ -303,8 +303,8 @@ test "law: an empty layer changes nothing for Rego sources" {
 let weight_texts : Array[String] = ["0", "0.5", "4", "8", "12", "25"]
 
 ///|
-fn weight_of_index(i : Int32) -> @okf.Points {
-  @okf.Points(weight_texts[i % weight_texts.length()]) catch {
+fn weight_of_index(i : Int32) -> @knowledge.Points {
+  @knowledge.Points(weight_texts[i % weight_texts.length()]) catch {
     _ => panic()
   }
 }
@@ -313,8 +313,8 @@ fn weight_of_index(i : Int32) -> @okf.Points {
 fn MergeCase::weighted_root(
   self : MergeCase,
   overridable : Bool,
-) -> (@packs.PolicyLayer, Array[@okf.Points]) {
-  let root_weights : Array[@okf.Points] = []
+) -> (@packs.PolicyLayer, Array[@knowledge.Points]) {
+  let root_weights : Array[@knowledge.Points] = []
   let rules = Array::makei(4, i => {
     let w = weight_of_index(self.pick(i + 50, weight_texts.length()))
     root_weights.push(w)

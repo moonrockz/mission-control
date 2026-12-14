@@ -9,6 +9,7 @@ members = [
   "./pkgs/intent",
   "./pkgs/factory",
   "./pkgs/okf",
+  "./pkgs/knowledge",
   "./pkgs/rdf",
   "./pkgs/rego",
   "./pkgs/resource",

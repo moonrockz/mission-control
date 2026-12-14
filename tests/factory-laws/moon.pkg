@@ -5,7 +5,7 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",
   "moonrockz/numerics",
-  "moonrockz/okf/reviews",
+  "moonrockz/mission-control-knowledge/reviews",
   "moonrockz/eventing",
   "moonrockz/expect",
   "moonbitlang/core/debug",

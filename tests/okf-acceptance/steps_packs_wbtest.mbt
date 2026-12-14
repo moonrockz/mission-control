@@ -64,14 +64,21 @@ fn configure_rule_packs(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     let root = @okf.StoreDir(root)
     let profiles = world.profiles + world.packs.map(p => p.profile())
     let knowledge = @okf.Knowledge(
-      [@okf.load_bundle(world.set(), root~, options=world.options, profiles~)],
+      [
+        @knowledge.load_bundle(
+          world.set(),
+          root~,
+          options=world.options,
+          profiles~,
+        ),
+      ],
       options=world.options,
     )
     world.knowledge = Some(knowledge)
     world.report = Some(
-      @okf.validate(
+      @knowledge.validate(
         knowledge,
-        [@okf.okf_v03_conformance(), @okf.advisory()],
+        [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
         world.clock,
         profiles~,
       ),

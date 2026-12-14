@@ -409,7 +409,7 @@ fn ClassifierLawCase::plan(
   place~ : ClassifierPlace = Extension,
   reversed~ : Bool = false,
   scope? : String,
-  base~ : Array[@okf.RuleSet] = [],
+  base~ : Array[@knowledge.RuleSet] = [],
 ) -> @packs.RulePlan raise {
   let policy = @packs.PolicyLayer(sources=[
     PackSource(
@@ -487,7 +487,7 @@ fn cl_replace_lone_surrogates(text : String) -> String {
 fn cl_validate(
   plan : @packs.RulePlan,
   knowledge : @okf.Knowledge,
-) -> ReadOnlyArray[@okf.Finding] {
+) -> ReadOnlyArray[@knowledge.Finding] {
   plan
   .validate_with_selections(
     knowledge,
@@ -499,9 +499,9 @@ fn cl_validate(
 
 ///|
 /// A rule that reads the view of each document, the last document first.
-fn cl_reads_last_first() -> @okf.RuleSet raise {
-  @okf.RuleSet("team", [
-    @okf.Rule::Rule(@okf.RuleName("reads-last-first"), Warning, ctx => {
+fn cl_reads_last_first() -> @knowledge.RuleSet raise {
+  @knowledge.RuleSet("team", [
+    @knowledge.Rule::Rule(@knowledge.RuleName("reads-last-first"), Warning, ctx => {
       for pair in ctx.knowledge.documents().rev() {
         ctx.view_of(pair.0, pair.1) |> ignore
       }
@@ -686,7 +686,7 @@ test "law: the findings for the documents of a scope are equal with the scope an
       let names = input.bundle_names()
       let scope = names[input.pick(60, names.length())]
       let label = @okf.BundleLabel(scope)
-      let in_scope = (findings : ReadOnlyArray[@okf.Finding]) => {
+      let in_scope = (findings : ReadOnlyArray[@knowledge.Finding]) => {
         findings
         .iter()
         .filter(finding => {

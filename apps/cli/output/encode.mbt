@@ -13,7 +13,7 @@ fn container_json(container : @app.BundleContainer) -> Json {
 }
 
 ///|
-fn severity_json(s : @okf.Severity) -> Json {
+fn severity_json(s : @knowledge.Severity) -> Json {
   Json::string(s.to_string())
 }
 

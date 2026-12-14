@@ -6,8 +6,8 @@ fn law_origin(path : String) -> @packs.PackOrigin {
 }
 
 ///|
-fn law_rule_name(name : String) -> @okf.RuleName {
-  @okf.RuleName(name) catch {
+fn law_rule_name(name : String) -> @knowledge.RuleName {
+  @knowledge.RuleName(name) catch {
     _ => abort("valid rule name")
   }
 }
@@ -93,7 +93,7 @@ test "law: without extra full-resource facts, pack selectors match the exact sam
             @packs.Layer::command_line(sources=[PackSource(load)]),
           ])
       }
-      let report = @okf.validate(
+      let report = @knowledge.validate(
         knowledge,
         plan.rule_sets(),
         @okf.FixedClock(@okf.Instant::of_millis(0L)),
@@ -193,21 +193,21 @@ test "law: a rule without trust-lower-facts gives identical targets, pass/fail o
           @packs.Layer::command_line(sources=[PackSource(lower_load)]),
         ],
       )
-      let rep_without = @okf.validate(
+      let rep_without = @knowledge.validate(
         knowledge,
         plan_without.rule_sets(),
         @okf.FixedClock(@okf.Instant::of_millis(0L)),
         config=plan_without.config(),
         profiles=plan_without.profiles(),
       )
-      let rep_with = @okf.validate(
+      let rep_with = @knowledge.validate(
         knowledge,
         plan_with.rule_sets(),
         @okf.FixedClock(@okf.Instant::of_millis(0L)),
         config=plan_with.config(),
         profiles=plan_with.profiles(),
       )
-      let shape = (rep : @okf.Report) => {
+      let shape = (rep : @knowledge.Report) => {
         rep
         .of_rule(law_rule_name("requirement-needs-scenario"))
         .map(f => (f.severity, f.subject, f.line, f.part))

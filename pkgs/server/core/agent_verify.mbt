@@ -297,7 +297,7 @@ fn build_scoring_bundle_from_files(
   }
   let plain = @okf.load_bundle(set, root~, label~)
   let bundle = if bundle_uses_openspec_profile(snap.root_rel, plain) {
-    @okf.load_bundle(set, root~, label~, profiles=[
+    @knowledge.load_bundle(set, root~, label~, profiles=[
       @openspec.OpenSpecProfile(lexicon?),
     ])
   } else {

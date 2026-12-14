@@ -24,10 +24,10 @@ The landing source uses the `mission-control-route://api-index` compatibility
 marker, which `runtime` rewrites to the active tree's `/api/` path and verifies
 against the generated `api/index.html`.
 
-`pkgs/okf` is published as a package guide (`/docs/packages/okf/`), and is
+`pkgs/knowledge` is published as a package guide (`/docs/packages/knowledge/`), and is
 temporarily omitted from `api` in `site/site.json`: Telescope's
 `host/paths.mbt` skips any output directory whose basename is `openspec`, which
-hides `api/moonrockz/okf/openspec/` from `@host.check`. Re-add `"pkgs/okf"` to
+hides `api/moonrockz/mission-control-knowledge/openspec/` from `@host.check`. Re-add `"pkgs/knowledge"` to
 `api` once Telescope scopes its `openspec` exclusion to source roots.
 
 ## Build and preview

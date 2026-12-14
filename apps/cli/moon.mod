@@ -19,6 +19,7 @@ import {
   "moonrockz/mission-control-server@0.17.0",
   "moonrockz/mission-control-desktop@0.17.0",
   "moonrockz/okf@0.17.0",
+  "moonrockz/mission-control-knowledge@0.17.0",
   "moonrockz/rego@0.17.0",
   "moonrockz/resource@0.17.0",
   "moonrockz/resource-extism@0.17.0",

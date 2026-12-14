@@ -133,7 +133,7 @@ fn metadata_facts_for_text(
       doc = doc.with_derived(fields)
     }
   }
-  @okf.metadata_facts(doc)
+  @knowledge.metadata_facts(doc)
 }
 
 ///|

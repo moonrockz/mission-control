@@ -1,0 +1,30 @@
+import {
+  "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/okf",
+  "moonrockz/okf/edit",
+  "moonrockz/mission-control-knowledge/markdown",
+  "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/ears",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/expect",
+  "moonrockz/okf",
+  "moonrockz/mission-control-knowledge/markdown",
+  "moonrockz/mission-control-knowledge/openspec",
+  "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/scoring",
+  "moonrockz/ears",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+} for "test"
+
+import {
+  "moonrockz/expect",
+} for "wbtest"

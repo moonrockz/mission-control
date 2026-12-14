@@ -13,7 +13,7 @@ The automated and human review checklist that enforces these rules lives in [.ag
   - `scripts/` (`.mbtx` task scripts)
   - `checks/` (standalone factory-check entrypoints; keep their parsing and decisions pure)
   - `apps/` (`apps/cli`, `apps/web`, `apps/desktop-host`, `apps/tools` entrypoints; keep pure sub-packages such as `apps/cli/command`, `apps/cli/request`, `apps/cli/output`, and `apps/desktop` free of I/O)
-  - OKF store packages (`pkgs/okf/fs`, `fs/node`, `fs/browser`, `idb`, and later stores)
+  - OKF store packages (`pkgs/knowledge/fs`, `fs/node`, `fs/browser`, `idb`, and later stores)
   - `pkgs/server` (excluding its pure `pkgs/server/core`, `pkgs/server/runs` and `pkgs/server/backends/*` packages)
   - `tests/`
 - Imperative algorithms and local mutation are allowed inside function implementations for performance. Keep mutation encapsulated, prevent mutable aliases from escaping, and preserve the observable behavior and invariants of the functional API.

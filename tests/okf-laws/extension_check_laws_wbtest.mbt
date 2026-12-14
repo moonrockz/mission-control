@@ -174,11 +174,11 @@ fn CheckLawCase::root_pack(
 /// none.
 fn CheckLawCase::severities(
   self : CheckLawCase,
-) -> Array[(@okf.RuleName, @okf.Severity)] raise {
+) -> Array[(@knowledge.RuleName, @knowledge.Severity)] raise {
   match self.pick(45, 3) {
     0 => []
-    1 => [(@okf.RuleName(ck_rule), Error)]
-    _ => [(@okf.RuleName(ck_rule), Info)]
+    1 => [(@knowledge.RuleName(ck_rule), Error)]
+    _ => [(@knowledge.RuleName(ck_rule), Info)]
   }
 }
 
@@ -423,8 +423,8 @@ fn ck_words(message : String) -> (String, String, String, String)? {
 ///|
 /// The findings of the rules with an extension check.
 fn ck_check_findings(
-  findings : ReadOnlyArray[@okf.Finding],
-) -> Array[@okf.Finding] {
+  findings : ReadOnlyArray[@knowledge.Finding],
+) -> Array[@knowledge.Finding] {
   findings
   .iter()
   .filter(finding => ck_is_check_rule(finding.rule.to_string()))
@@ -667,7 +667,7 @@ test "law: the findings of an extension check for the documents of a scope are e
       let names = case.bundle_names()
       let scope = names[case.pick(60, names.length())]
       let label = @okf.BundleLabel(scope)
-      let in_scope = (findings : ReadOnlyArray[@okf.Finding]) => {
+      let in_scope = (findings : ReadOnlyArray[@knowledge.Finding]) => {
         findings
         .iter()
         .filter(finding => {
@@ -843,7 +843,7 @@ test "law: the points of a finding of an extension check are the lower of its po
             }
             weight
           } else {
-            let points = @okf.Points(given)
+            let points = @knowledge.Points(given)
             if points < weight {
               lowered.val += 1
               points

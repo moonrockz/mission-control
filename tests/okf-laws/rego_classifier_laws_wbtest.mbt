@@ -11,8 +11,8 @@ fn rcl_origin(path : String) -> @packs.PackOrigin {
 }
 
 ///|
-fn rcl_rule(name : String) -> @okf.RuleName {
-  @okf.RuleName(name) catch {
+fn rcl_rule(name : String) -> @knowledge.RuleName {
+  @knowledge.RuleName(name) catch {
     _ => abort("valid rule name")
   }
 }
@@ -226,7 +226,7 @@ test "law: Rego classifier gives equal facts for equal input and is isolated fro
   let lex = @ears.Lexicon(systems=[@ears.Phrase("Store")])
   let prof_plain = @openspec.OpenSpecProfile()
   let prof_lex = @openspec.OpenSpecProfile(lexicon=lex)
-  let kb_plain = @okf.discover(
+  let kb_plain = @knowledge.discover(
     @okf.DocumentSet::of_texts([
       ("openspec/index.md", "---\nokf_version: \"0.3\"\n---\n"),
       ("openspec/config.yaml", "schema: spec-driven\n"),
@@ -234,7 +234,7 @@ test "law: Rego classifier gives equal facts for equal input and is isolated fro
     ]),
     profiles=[prof_plain],
   )
-  let kb_lex = @okf.discover(
+  let kb_lex = @knowledge.discover(
     @okf.DocumentSet::of_texts([
       ("openspec/index.md", "---\nokf_version: \"0.3\"\n---\n"),
       ("openspec/config.yaml", "schema: spec-driven\n"),

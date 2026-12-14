@@ -1,4 +1,5 @@
 import {
+  "moonrockz/mission-control-knowledge" @knowledge,
   "moonbitlang/core/json",
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/quickcheck/shrink",
@@ -13,8 +14,7 @@ import {
   "moonrockz/mission-control-web/theme",
   "moonrockz/mission-control-web/ui",
   "moonrockz/numerics",
-  "moonrockz/okf",
-  "moonrockz/okf/scoring",
+  "moonrockz/mission-control-knowledge/scoring",
   "moonrockz/resource",
   "moonrockz/resource/text",
   "moonrockz/resource/view",

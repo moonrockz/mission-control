@@ -9,7 +9,7 @@ fn load_user_docs_plan() -> @packs.RulePlan raise {
     fail("rules/user-docs.yaml failed to parse")
   }
   @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     @packs.PolicyLayer(sources=[PackSource(load)]),
     [],
   )
@@ -27,7 +27,7 @@ fn score_text(outcome : @scoring.Outcome) -> (String, @scoring.Grade)? {
 fn score_bundle_docs(
   plan : @packs.RulePlan,
   kb : @okf.Knowledge,
-) -> (@okf.Report, Map[String, @scoring.Scorecard], @scoring.Scorecard) raise {
+) -> (@knowledge.Report, Map[String, @scoring.Scorecard], @scoring.Scorecard) raise {
   let clock = @okf.FixedClock(@okf.Instant::of_millis(0L))
   let validated = plan.validate_with_selections(kb, clock)
   let report = validated.report()

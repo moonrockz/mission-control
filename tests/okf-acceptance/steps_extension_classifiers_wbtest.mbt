@@ -270,7 +270,7 @@ priv struct ClassifierWorld {
   mut fact_base : Int32?
   /// The facts of the caller, which each view has before its first classifier.
   caller : Array[(@view.Fact, @view.FactOrigin)]
-  rules : Array[@okf.Rule]
+  rules : Array[@knowledge.Rule]
   /// What the rule of a scenario read, in the order of its reads.
   reads : Array[String]
   /// Each request of each call port, in the order of the calls.
@@ -289,7 +289,7 @@ priv struct ClassifierWorld {
   mut last_made : (String, String)?
   /// Each view of the last validation.
   validated : Array[(String, @view.ResourceView)]
-  mut report : @okf.Report?
+  mut report : @knowledge.Report?
 }
 
 ///|
@@ -402,10 +402,10 @@ fn ClassifierWorld::the_plan(self : ClassifierWorld) -> @packs.RulePlan raise {
     Some(base) => @packs.RegoClassifierLimits(max_fact_objects_base=base)
     None => @packs.RegoClassifierLimits::default()
   }
-  let base : Array[@okf.RuleSet] = if self.rules.is_empty() {
+  let base : Array[@knowledge.RuleSet] = if self.rules.is_empty() {
     []
   } else {
-    [@okf.RuleSet("team", self.rules)]
+    [@knowledge.RuleSet("team", self.rules)]
   }
   let policy = @packs.PolicyLayer(sources=root)
   let caller = ReadOnlyArray::from_array(self.caller)
@@ -566,11 +566,11 @@ fn cw_fact(text : String) -> (@view.Target, @view.FactKey, String) raise {
 fn ClassifierWorld::findings_of(
   self : ClassifierWorld,
   rule : String,
-) -> Array[@okf.Finding] raise {
+) -> Array[@knowledge.Finding] raise {
   guard self.report is Some(report) else {
     fail("this step needs a validation report")
   }
-  report.of_rule(@okf.RuleName(rule))
+  report.of_rule(@knowledge.RuleName(rule))
 }
 
 ///|
@@ -769,22 +769,26 @@ impl @moonspec.World for ClassifierWorld with fn configure(self, setup) {
     (first : String, second : String, bundle : String) => {
       let reads = self.reads
       self.rules.push(
-        @okf.Rule::Rule(@okf.RuleName("reads-last-first"), Warning, ctx => {
-          for found in ctx.knowledge.bundles() {
-            guard found.label().to_string() == bundle else { continue }
-            for path in [first, second] {
-              let bundle_path = @okf.BundlePath("/" + path) catch {
-                _ => continue
-              }
-              guard found.document(bundle_path) is Some(doc) else { continue }
-              if ctx.view_of(found, doc) is Some(view) {
-                let fixes = view.parts_with(type_="Fix").length()
-                reads.push("\{path} \{fixes}")
+        @knowledge.Rule::Rule(
+          @knowledge.RuleName("reads-last-first"),
+          Warning,
+          ctx => {
+            for found in ctx.knowledge.bundles() {
+              guard found.label().to_string() == bundle else { continue }
+              for path in [first, second] {
+                let bundle_path = @okf.BundlePath("/" + path) catch {
+                  _ => continue
+                }
+                guard found.document(bundle_path) is Some(doc) else { continue }
+                if ctx.view_of(found, doc) is Some(view) {
+                  let fixes = view.parts_with(type_="Fix").length()
+                  reads.push("\{path} \{fixes}")
+                }
               }
             }
-          }
-          []
-        }),
+            []
+          },
+        ),
       )
     },
   )
@@ -1105,7 +1109,7 @@ impl @moonspec.World for ClassifierWorld with fn configure(self, setup) {
   setup.then4(
     "the report has {int} findings of the rule {string} for {string} in the bundle {string}",
     (count : Int32, rule : String, path : String, bundle : String) => {
-      let subject : @okf.FindingSubject = InBundle(
+      let subject : @knowledge.FindingSubject = InBundle(
         cw_label(bundle),
         @okf.BundlePath("/" + path),
       )

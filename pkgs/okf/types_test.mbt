@@ -78,19 +78,6 @@ test "field keys are plain keys" {
 }
 
 ///|
-test "rule names are lower-case kebab case" {
-  for text in ["a", "concept-missing-type", "rule-2"] {
-    assert_eq(@okf.RuleName(text).to_string(), text)
-  }
-  for text in ["", "-a", "a-", "a--b", "A", "a_b", "a b"] {
-    assert_eq(
-      outcome(() => @okf.RuleName(text) |> ignore),
-      @debug.to_string(@okf.ValueError::InvalidRuleName(text)),
-    )
-  }
-}
-
-///|
 test "search limits run from 1 to the maximum" {
   assert_eq(@okf.SearchLimit::default().to_int(), 20)
   assert_eq(@okf.SearchLimit(1).to_int(), 1)
@@ -295,14 +282,6 @@ test "a concept type named Subdirectories stays apart from subdirectories" {
     @okf.generate_index(b),
     "# Subdirectories\n\n* [A](a.md)\n\n# Subdirectories\n\n* [sub](sub/index.md)\n",
   )
-}
-
-///|
-test "a validation config keeps its own copy of the lists" {
-  let disabled = [@okf.RuleName("concept-missing-type")]
-  let config = @okf.ValidationConfig(disabled~)
-  disabled.push(@okf.RuleName("orphan-concept"))
-  assert_eq(config.disabled().length(), 1)
 }
 
 ///|

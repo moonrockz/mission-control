@@ -54,8 +54,8 @@ fn parse_format(value : String) -> OutputFormat raise UsageError {
 fn parse_rule_name(
   option : String,
   text : String,
-) -> @okf.RuleName raise UsageError {
-  @okf.RuleName::RuleName(text) catch {
+) -> @knowledge.RuleName raise UsageError {
+  @knowledge.RuleName::RuleName(text) catch {
     _ => raise InvalidValue(option, text, "a rule name is kebab case")
   }
 }
@@ -64,7 +64,7 @@ fn parse_rule_name(
 fn parse_severity(
   option : String,
   text : String,
-) -> @okf.Severity raise UsageError {
+) -> @knowledge.Severity raise UsageError {
   match text {
     "error" => Error
     "warn" => Warning
@@ -117,7 +117,7 @@ fn parse_direction(text : String) -> @okf.LinkDirection raise UsageError {
 fn parse_validate(
   args : ArrayView[String],
   positional_rule~ : Bool = false,
-) -> (@okf.RuleName?, ValidateRequest) raise UsageError {
+) -> (@knowledge.RuleName?, ValidateRequest) raise UsageError {
   let r : Reader = { args, i: 0, }
   let paths = []
   let select = []

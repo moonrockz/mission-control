@@ -117,8 +117,8 @@ fn parse_use_ref(text : String) -> RuleSourceRef raise UsageError {
 #derive(Eq, Debug)
 pub(all) struct RuleOptions {
   uses : ReadOnlyArray[RuleSourceRef]
-  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
-  skips : ReadOnlyArray[@okf.RuleName]
+  severities : ReadOnlyArray[(@knowledge.RuleName, @knowledge.Severity)]
+  skips : ReadOnlyArray[@knowledge.RuleName]
 }
 
 ///|
@@ -275,7 +275,7 @@ pub(all) enum Request {
   Validate(ValidateRequest)
   /// `kb rules list`: the rules for the targets and options of `kb validate`.
   RulesList(ValidateRequest)
-  RulesShow(@okf.RuleName, ValidateRequest)
+  RulesShow(@knowledge.RuleName, ValidateRequest)
   /// `kb rules check` and `kb rules test`: pack paths, or none for the active
   /// packs.
   RulesCheck(ReadOnlyArray[String], OutputFormat)

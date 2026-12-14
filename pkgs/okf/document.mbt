@@ -170,7 +170,7 @@ pub fn Document::metadata_error(self : Document) -> MetadataError? {
 }
 
 ///|
-/// The metadata that profiles derived for a document without frontmatter.
+/// The metadata that the caller derived for a document without frontmatter.
 pub fn Document::derived_metadata(self : Document) -> Metadata? {
   self.derived
 }

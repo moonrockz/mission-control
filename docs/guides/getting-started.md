@@ -71,7 +71,8 @@ moon add moonrockz/mission-control-server
 
 | Module | Purpose | Guide |
 | --- | --- | --- |
-| `moonrockz/okf` | Read, query, validate and edit OKF v0.3 and v0.2 bundles | [OKF guide](../../pkgs/okf/README.md) |
+| `moonrockz/okf` | Read, query and edit OKF v0.3 and v0.2 bundles | [OKF guide](../../pkgs/okf/README.md) |
+| `moonrockz/mission-control-knowledge` | Apply profiles, validate, score and store documents | [Knowledge guide](../../pkgs/knowledge/README.md) |
 | `moonrockz/ears` | Parse EARS requirements and extract specifications | [EARS guide](../../pkgs/ears/README.md) |
 | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors and folds | [MDC guide](../../pkgs/mdc/README.md) |
 | `moonrockz/rego` | Compile and evaluate Rego v1 policies without I/O | [Rego guide](../../pkgs/rego/README.mbt.md) |

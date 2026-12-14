@@ -75,8 +75,10 @@ pub fn outcome_to_wire(outcome : @scoring.Outcome) -> @app.WireScoreOutcome {
 }
 
 ///|
-/// Explicit mapper from domain `@okf.Severity` to wire `WireFindingSeverity`.
-pub fn severity_to_wire(severity : @okf.Severity) -> @app.WireFindingSeverity {
+/// Explicit mapper from domain `@knowledge.Severity` to wire `WireFindingSeverity`.
+pub fn severity_to_wire(
+  severity : @knowledge.Severity,
+) -> @app.WireFindingSeverity {
   match severity {
     Error => Error
     Warning => Warning
@@ -545,8 +547,8 @@ fn score_with_hook(
   plan : @packs.RulePlan,
   view : @view.ResourceView,
   text : @text.DocumentText,
-  findings : ArrayView[@okf.Finding],
-  selections : ArrayView[@okf.RuleSelection],
+  findings : ArrayView[@knowledge.Finding],
+  selections : ArrayView[@knowledge.RuleSelection],
   target_path : String,
   inject_error : ((String) -> @scoring.ScoringError?)?,
 ) -> @scoring.Scorecard raise @scoring.ScoringError {
@@ -1219,7 +1221,7 @@ pub fn evaluate_sdlc_pure(
     if (Some(@okf.DocumentSet::of_texts(openspec_files[:])) catch { _ => None })
       is Some(set) {
       if (Some(
-          @okf.load_bundle(
+          @knowledge.load_bundle(
             set,
             root=@okf.StoreDir("openspec"),
             label=@okf.BundleLabel("openspec") catch {

@@ -108,7 +108,7 @@ fn rp_load_bundle(
     @okf.StoreDir(root_rel)
   }
   match openspec {
-    Some(os) => @okf.load_bundle(set, root~, label~, profiles=[os])
+    Some(os) => @knowledge.load_bundle(set, root~, label~, profiles=[os])
     None => @okf.load_bundle(set, root~, label~)
   }
 }
@@ -285,7 +285,7 @@ test "Bundles of a rule plan reply: code-point order and bundle without settings
     dictionary=dict,
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -302,7 +302,7 @@ test "Bundles of a rule plan reply: code-point order and bundle without settings
   ])
   let (design_own, _) = @packs.KbSettings::of_bundle(b_design)
   let design_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [
       @packs.Layer::bundle(
@@ -401,7 +401,7 @@ test "Plans of a policy and Policies of a workspace: OKF v0.2 vs v0.3, bundle op
     ordered_root_sources=[PackSource(custom_load)],
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -423,17 +423,17 @@ test "Plans of a policy and Policies of a workspace: OKF v0.2 vs v0.3, bundle op
   )
   let (new_own, _) = @packs.KbSettings::of_bundle(b_new)
   let old_plan = @packs.RulePlan::merge(
-    [@okf.okf_v02_conformance(), @okf.advisory()],
+    [@knowledge.okf_v02_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
   let older_plan = @packs.RulePlan::merge(
-    [@okf.okf_v02_conformance(), @okf.advisory()],
+    [@knowledge.okf_v02_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
   let new_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [@packs.Layer::bundle(b_new.label())],
   )
@@ -612,7 +612,7 @@ test "Policies of the design.md example: change count, score notes, counted fact
     ordered_root_sources=[PackSource(dec_load), RegoSource(rev_load)],
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -623,7 +623,7 @@ test "Policies of the design.md example: change count, score notes, counted fact
   ])
   let (design_own, _) = @packs.KbSettings::of_bundle(b_design)
   let design_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [
       @packs.Layer::bundle(
@@ -913,7 +913,7 @@ test "Summary of a policy file, TooLarge, pack tests, and Rego tests compared wi
     dictionary=dict,
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -1105,7 +1105,7 @@ test "Work limits: Rego test step limit mid-suite, omitted tests with 51 finding
     dictionary=dict,
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -1296,7 +1296,7 @@ test "Task 4.2 Findings: 120 findings capped to 50 sorted, bundle weight overrid
     ordered_root_sources=[PackSource(dec_load), RegoSource(slow_load)],
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -1321,7 +1321,7 @@ test "Task 4.2 Findings: 120 findings capped to 50 sorted, bundle weight overrid
   )
   let (design_own, _) = @packs.KbSettings::of_bundle(b_design)
   let design_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [
       @packs.Layer::bundle(
@@ -1344,12 +1344,12 @@ test "Task 4.2 Findings: 120 findings capped to 50 sorted, bundle weight overrid
     ("new/bad.md", "---\n: invalid: [yaml\n---\n# Bad\n"),
   ])
   let old_plan = @packs.RulePlan::merge(
-    [@okf.okf_v02_conformance(), @okf.advisory()],
+    [@knowledge.okf_v02_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
   let new_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -1606,7 +1606,7 @@ test "Task 4.2 Findings of merge rules: rego-classifier-failed weight refused, 0
     ],
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -1763,7 +1763,7 @@ test "workspace_bundle_source_id raises TreePathError on >256 chars and build_wo
 
   let missing_sid = @core.workspace_bundle_source_id(ws_id, "missing")
   let empty_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance()],
+    [@knowledge.okf_v03_conformance()],
     @packs.PolicyLayer(),
     [],
   )
@@ -1818,7 +1818,7 @@ test "SRV-6 max_rego_test_steps caps YAML pack rego rule checks and records Limi
   )
   let policy_layer = @packs.PolicyLayer(sources=[PackSource(pack_load)])
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance()],
+    [@knowledge.okf_v03_conformance()],
     policy_layer,
     [],
   )
@@ -1943,7 +1943,7 @@ test "SRV-6 stripping tests on a 0-finding plan does not falsely list Findings i
   )
   let policy_layer = @packs.PolicyLayer(sources=[RegoSource(rego_load)])
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance()],
+    [@knowledge.okf_v03_conformance()],
     policy_layer,
     [],
   )
@@ -2012,7 +2012,7 @@ test "PolicyRoot non-document deduplication preserves bundle's own failing pack 
   let bundle_load = @packs.PackLoad::read(rp_origin("rules/bad.yaml"), bad_yaml)
   let policy_layer = @packs.PolicyLayer(sources=[PackSource(root_load)])
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance()],
+    [@knowledge.okf_v03_conformance()],
     policy_layer,
     [],
   )
@@ -2023,7 +2023,7 @@ test "PolicyRoot non-document deduplication preserves bundle's own failing pack 
     PackSource(bundle_load),
   ])
   let design_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance()],
+    [@knowledge.okf_v03_conformance()],
     policy_layer,
     [design_layer],
   )
@@ -2141,7 +2141,7 @@ test "Findings now of a rule: points of a finding of an extension check" {
   let extensions = @packs.ExtensionSource(() => {
     @extension.ExtensionSet(_ => Some(Loaded(port)))
   })
-  let rule_sets = [@okf.okf_v03_conformance(), @okf.advisory()]
+  let rule_sets = [@knowledge.okf_v03_conformance(), @knowledge.advisory()]
   let root_plan = @packs.RulePlan::merge(rule_sets, policy, [], extensions~)
   let note = "---\ntype: Release Note\ntitle: Release\ndescription: A release\n---\n## Fixes\n\nPAY-1042 No crash on start.\n\nFaster start of the app.\n\nFaster export.\n"
   let b_notes = rp_load_bundle("notes", [
@@ -2221,7 +2221,7 @@ test "Findings now of a rule: points of a finding of an extension check" {
     .collect()
   // A finding has the points of its check, or the weight of its rule in its bundle when
   // the check gives no points or more points. These are its points in a scorecard (the
-  // tests "Scoring rules" of `moonrockz/okf/scoring`). Two findings that differ only in
+  // tests "Scoring rules" of `moonrockz/mission-control-knowledge/scoring`). Two findings that differ only in
   // their points are in the order of their points.
   assert_eq(found, [
     ("design/releases/1.5.md", 8, "a", "1"),
@@ -2412,7 +2412,7 @@ fn rtc_reply(
     PackSource(@packs.PackLoad::read(rp_origin(input.0), input.1))
   })
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance()],
+    [@knowledge.okf_v03_conformance()],
     @packs.PolicyLayer(sources~),
     [],
   )
@@ -2871,7 +2871,7 @@ test "an invalid later scope preserves the earlier selectors and origin" {
     assert_eq(setting.origin, Some("mission-control.yaml"))
   }
   let plan = @packs.RulePlan::merge(
-    [@okf.advisory()],
+    [@knowledge.advisory()],
     @packs.PolicyLayer(scopes=settings.scopes),
     [],
   )
@@ -2882,10 +2882,10 @@ test "an invalid later scope preserves the earlier selectors and origin" {
 
 ///|
 test "value-equal scope decisions across layers mark only the winning entry Effective" {
-  let rule_name = @okf.RuleName("link-broken")
+  let rule_name = @knowledge.RuleName("link-broken")
   let sel = @packs.TargetSelector("tree:kb")
   let root_plan = @packs.RulePlan::merge(
-    [@okf.advisory()],
+    [@knowledge.advisory()],
     @packs.PolicyLayer(
       scopes=[{ field: Targets(rule_name), selectors: [sel], origin: None, }],
       overridable=[rule_name],

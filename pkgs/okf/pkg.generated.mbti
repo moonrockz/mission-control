@@ -3,31 +3,15 @@ package "moonrockz/okf"
 
 import {
   "moonbitlang/core/debug",
-  "moonrockz/ears",
   "moonrockz/mdc",
-  "moonrockz/numerics",
-  "moonrockz/resource/text",
-  "moonrockz/resource/view",
 }
 
 // Values
-pub fn advisory() -> RuleSet
-
 pub fn classify_destination(String) -> LinkKind
-
-pub fn classify_ears_range(@text.DocumentText, @view.PartKey, @text.TextRange, ArrayView[&@ears.Dialect], outline? : @view.Outline) -> ReadOnlyArray[@view.Fact]
 
 pub fn detect_line_ending(String) -> LineEnding
 
-pub fn discover(DocumentSet, under? : StoreDir, options? : Options, profiles? : ArrayView[&Profile]) -> Knowledge
-
-pub fn document_view(Document, subject~ : @view.Subject, registry~ : @view.ProviderRegistry, caller_facts? : ArrayView[(@view.Fact, @view.FactOrigin)], classifiers? : ArrayView[(&@view.Classifier, @view.FactOrigin)]) -> DocumentViewOutcome raise @view.ViewError
-
-pub fn ears_pattern_name(@ears.Pattern) -> String
-
-pub fn ears_problem_name(@ears.ParseError) -> String
-
-pub fn effective_options(ArrayView[&Profile], caller? : Options) -> Options
+pub fn discover(DocumentSet, under? : StoreDir, options? : Options, as_asset? : (BundlePath) -> Bool, derive_metadata? : (Document) -> Fields?) -> Knowledge
 
 pub fn encode_utf8(String) -> Bytes
 
@@ -43,15 +27,11 @@ pub fn lexical_compare(String, String) -> Int32
 
 pub fn link_escapes(Bundle, Document, Link, options? : Options) -> Bool
 
-pub fn load_bundle(DocumentSet, root? : StoreDir, label? : BundleLabel, options? : Options, profiles? : ArrayView[&Profile]) -> Bundle
+pub fn load_bundle(DocumentSet, root? : StoreDir, label? : BundleLabel, options? : Options, as_asset? : (BundlePath) -> Bool, derive_metadata? : (Document) -> Fields?) -> Bundle
 
 pub fn marker_comment(String) -> String
 
 pub let max_search_limit : Int32
-
-pub fn metadata_facts(Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
-
-pub fn metadata_facts_of(Metadata, origin~ : @view.FactOrigin) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
 
 pub fn normalize_description(String) -> String
 
@@ -63,17 +43,11 @@ pub let okf_bundle_keys : ReadOnlyArray[String]
 
 pub let okf_concept_keys : ReadOnlyArray[String]
 
-pub fn okf_v02_conformance() -> RuleSet
-
-pub fn okf_v03_conformance() -> RuleSet
+pub fn okf_path_fields(Document) -> Array[(FieldKey, String, Int32?, Bool)]
 
 pub fn parse_index_entry(String, line_number? : Int32) -> IndexEntry?
 
 pub fn percent_decode(String) -> String
-
-pub fn profile_conflicts(ArrayView[&Profile]) -> Array[ProfileConflict]
-
-pub fn registers_of(ArrayView[&Profile]) -> Array[Register]
 
 pub fn resolve_field_path(Bundle, Document, String, options? : Options) -> Resolution
 
@@ -91,11 +65,13 @@ pub fn split_header(String) -> Header
 
 pub fn split_lines(String) -> Array[Line]
 
+pub let superseded_by_key : FieldKey
+
+pub fn target_exists_in_bundle(Bundle, StorePath, &LinkResolver?) -> Bool
+
 pub fn tokenize(String) -> Array[String]
 
-pub fn typed_references(Knowledge, Bundle, Document, profiles? : ArrayView[&Profile], resolver? : &LinkResolver) -> Array[TypedReference]
-
-pub fn validate(Knowledge, ArrayView[RuleSet], &Clock, config? : ValidationConfig, resolver? : &LinkResolver, profiles? : ArrayView[&Profile]) -> Report
+pub fn typed_references(Knowledge, Bundle, Document, registers? : ArrayView[Register], fields? : ArrayView[ReferenceField], resolver? : &LinkResolver) -> Array[TypedReference]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -145,20 +121,10 @@ pub fn PathError::not_equal(Self, Self) -> Bool
 pub fn PathError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) suberror PointsError {
-  InvalidPoints(text~ : String, rule~ : PointsRule)
-}
-pub fn PointsError::equal(Self, Self) -> Bool
-pub fn PointsError::not_equal(Self, Self) -> Bool
-pub fn PointsError::to_repr(Self) -> @debug.Repr
-pub impl Show for PointsError
-
-#derive(Eq, @debug.Debug)
 pub(all) suberror ValueError {
   InvalidLabel(String)
   BlankConceptType(String)
   InvalidFieldKey(String)
-  InvalidRuleName(String)
   InvalidSearchLimit(Int32)
   InvalidDate(String)
   InvalidInstant(String)
@@ -255,7 +221,7 @@ pub fn Bundle::store_path_of(Self, BundlePath) -> StorePath
 pub fn Bundle::title(Self) -> String?
 pub fn Bundle::to_repr(Self) -> @debug.Repr
 pub fn Bundle::unindexed_concepts(Self) -> Array[Document]
-pub fn Bundle::update(Self, DocumentSet, profiles? : ArrayView[&Profile], on_parse? : (StorePath) -> Unit) -> Self
+pub fn Bundle::update(Self, DocumentSet, as_asset? : (BundlePath) -> Bool, derive_metadata? : (Document) -> Fields?, on_parse? : (StorePath) -> Unit) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
 type BundleLabel
@@ -311,17 +277,6 @@ pub(all) struct Citation {
 pub fn Citation::equal(Self, Self) -> Bool
 pub fn Citation::not_equal(Self, Self) -> Bool
 pub fn Citation::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ClassifierHostLimits {
-  per_classifier_steps : Int32
-  total_view_steps : Int64
-  max_fact_objects_base : Int32
-  max_code_points_base : Int32
-}
-pub fn ClassifierHostLimits::equal(Self, Self) -> Bool
-pub fn ClassifierHostLimits::not_equal(Self, Self) -> Bool
-pub fn ClassifierHostLimits::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CodeBlock {
@@ -490,29 +445,12 @@ pub(all) struct DocumentSetResolver {
 pub fn DocumentSetResolver::exists(Self, StorePath) -> Bool
 pub impl LinkResolver for DocumentSetResolver
 
-#derive(Eq, @debug.Debug)
-pub struct DocumentViewOutcome {
-  // private fields
-}
-pub fn DocumentViewOutcome::DocumentViewOutcome(view~ : @view.ResourceView, problem? : String?) -> Self
-pub fn DocumentViewOutcome::equal(Self, Self) -> Bool
-pub fn DocumentViewOutcome::not_equal(Self, Self) -> Bool
-pub fn DocumentViewOutcome::problem(Self) -> String?
-pub fn DocumentViewOutcome::to_repr(Self) -> @debug.Repr
-pub fn DocumentViewOutcome::view(Self) -> @view.ResourceView
-
 pub(all) struct Drift {
   index : Document
   entry : IndexEntry
   concept : Document
   expected : String
 }
-
-pub struct EarsClassifier {
-  // private fields
-}
-pub fn EarsClassifier::EarsClassifier(name? : String, ArrayView[&@ears.Dialect], (@view.ClassifierInput) -> Array[(@view.PartKey, @text.TextRange)]) -> Self
-pub impl @view.Classifier for EarsClassifier
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Edge {
@@ -634,36 +572,6 @@ pub fn Filter::not_equal(Self, Self) -> Bool
 pub fn Filter::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct Finding {
-  severity : Severity
-  rule : RuleName
-  subject : FindingSubject
-  line : Int32?
-  part : @view.PartKey?
-  message : String
-  hint : String?
-  points : Points?
-}
-pub fn Finding::Finding(severity~ : Severity, rule~ : RuleName, subject~ : FindingSubject, line? : Int32, part? : @view.PartKey, message~ : String, hint? : String, points? : Points) -> Self
-pub fn Finding::equal(Self, Self) -> Bool
-pub fn Finding::not_equal(Self, Self) -> Bool
-pub fn Finding::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum FindingSubject {
-  InBundle(BundleLabel, BundlePath)
-  Stray(StorePath)
-  ProfileSubject(String)
-  ConfigSubject
-  PackSubject(String)
-}
-pub fn FindingSubject::bundle(Self) -> BundleLabel?
-pub fn FindingSubject::equal(Self, Self) -> Bool
-pub fn FindingSubject::not_equal(Self, Self) -> Bool
-pub fn FindingSubject::path_text(Self) -> String?
-pub fn FindingSubject::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) struct FixedClock {
   instant : Instant
 }
@@ -701,7 +609,7 @@ type Graph
 pub fn Graph::backlinks(Self, DocKey) -> Array[Edge]
 pub fn Graph::broken(Self) -> Array[Edge]
 pub fn Graph::broken_links_to(Self, StorePath) -> Array[DocKey]
-pub fn Graph::build(Knowledge, resolver? : &LinkResolver, profiles? : ArrayView[&Profile]) -> Self
+pub fn Graph::build(Knowledge, resolver? : &LinkResolver, relations? : (Bundle, Document) -> Array[Link]) -> Self
 pub fn Graph::edges(Self) -> ReadOnlyArray[Edge]
 pub fn Graph::linked_from(Self, DocKey) -> Array[DocKey]
 pub fn Graph::orphans(Self, Knowledge, count_index_links? : Bool) -> Array[DocKey]
@@ -834,25 +742,6 @@ pub fn Instant::parse_date(String) -> Self?
 pub fn Instant::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct Issue {
-  subject : FindingSubject
-  line : Int32?
-  part : @view.PartKey?
-  message : String
-  hint : String?
-  severity : Severity?
-  points : Points?
-}
-pub fn Issue::at(Bundle, Document, String, line? : Int32, part? : @view.PartKey, hint? : String, points? : Points) -> Self
-pub fn Issue::config(String, hint? : String) -> Self
-pub fn Issue::equal(Self, Self) -> Bool
-pub fn Issue::in_bundle(DocKey, String, line? : Int32, part? : @view.PartKey, hint? : String, points? : Points) -> Self
-pub fn Issue::not_equal(Self, Self) -> Bool
-pub fn Issue::pack(String, String, line? : Int32, hint? : String, severity? : Severity) -> Self
-pub fn Issue::stray(StorePath, String, hint? : String) -> Self
-pub fn Issue::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) struct KeyDefinition {
   key : FieldKey
   values : ReadOnlyArray[String]
@@ -956,7 +845,7 @@ pub fn LinkKind::to_repr(Self) -> @debug.Repr
 pub enum LinkOrigin {
   Body(line~ : Int32)
   PathField(field~ : FieldKey, line~ : Int32?)
-  FromProfile
+  Supplied
 }
 pub fn LinkOrigin::equal(Self, Self) -> Bool
 pub fn LinkOrigin::not_equal(Self, Self) -> Bool
@@ -1145,68 +1034,10 @@ pub fn Parameter::equal(Self, Self) -> Bool
 pub fn Parameter::not_equal(Self, Self) -> Bool
 pub fn Parameter::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-type PartKeys
-pub fn PartKeys::PartKeys(@view.PartKey, rest? : ArrayView[@view.PartKey]) -> Self
-pub fn PartKeys::contains(Self, @view.PartKey) -> Bool
-pub fn PartKeys::equal(Self, Self) -> Bool
-pub fn PartKeys::first(Self) -> @view.PartKey
-pub fn PartKeys::length(Self) -> Int32
-pub fn PartKeys::not_equal(Self, Self) -> Bool
-pub fn PartKeys::rest(Self) -> ReadOnlyArray[@view.PartKey]
-pub fn PartKeys::to_array(Self) -> Array[@view.PartKey]
-pub fn PartKeys::to_repr(Self) -> @debug.Repr
-
 type PathListResolver
 pub fn PathListResolver::PathListResolver(ArrayView[StorePath]) -> Self
 pub fn PathListResolver::exists(Self, StorePath) -> Bool
 pub impl LinkResolver for PathListResolver
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-type Points
-pub fn Points::Points(String) -> Self raise PointsError
-pub fn Points::compare(Self, Self) -> Int32
-pub fn Points::equal(Self, Self) -> Bool
-pub fn Points::from_double(Double) -> Self raise PointsError
-pub fn Points::hash(Self) -> Int32
-pub fn Points::hash_combine(Self, Hasher) -> Unit
-pub fn Points::is_positive(Self) -> Bool
-pub fn Points::is_zero(Self) -> Bool
-pub fn Points::not_equal(Self, Self) -> Bool
-pub fn Points::op_ge(Self, Self) -> Bool
-pub fn Points::op_gt(Self, Self) -> Bool
-pub fn Points::op_le(Self, Self) -> Bool
-pub fn Points::op_lt(Self, Self) -> Bool
-pub fn Points::to_decimal(Self) -> @numerics.Decimal
-pub fn Points::to_repr(Self) -> @debug.Repr
-pub fn Points::to_string(Self) -> String
-pub fn Points::zero() -> Self
-pub impl Show for Points
-
-#derive(Eq, @debug.Debug)
-pub(all) enum PointsRule {
-  Empty
-  SignNotAllowed
-  ExponentNotAllowed
-  LeadingOrTrailingDot
-  TooManyDecimalPlaces
-  ExceedsMaximum
-  TooManyDigits
-  InvalidSyntax
-}
-pub fn PointsRule::equal(Self, Self) -> Bool
-pub fn PointsRule::not_equal(Self, Self) -> Bool
-pub fn PointsRule::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ProfileConflict {
-  KeyConflict(key~ : FieldKey, first~ : String, second~ : String)
-  RegisterConflict(concept_type~ : ConceptType, first~ : String, second~ : String)
-  ProfileInvalid(profile~ : String, error~ : ValueError)
-}
-pub fn ProfileConflict::equal(Self, Self) -> Bool
-pub fn ProfileConflict::not_equal(Self, Self) -> Bool
-pub fn ProfileConflict::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RawEntry {
@@ -1342,14 +1173,6 @@ pub fn RelatedDepth::op_lt(Self, Self) -> Bool
 pub fn RelatedDepth::steps(Self) -> Int32
 pub fn RelatedDepth::to_repr(Self) -> @debug.Repr
 
-type Report
-pub fn Report::count(Self, Severity) -> Int32
-pub fn Report::fails(Self, strict? : Bool) -> Bool
-pub fn Report::findings(Self) -> ReadOnlyArray[Finding]
-pub fn Report::merge(ArrayView[Self]) -> Self
-pub fn Report::of_rule(Self, RuleName) -> Array[Finding]
-pub fn Report::restrict(Self, ArrayView[DocKey]) -> Self
-
 #derive(Eq, @debug.Debug)
 pub(all) enum Resolution {
   ExternalUri(String)
@@ -1360,53 +1183,6 @@ pub(all) enum Resolution {
 pub fn Resolution::equal(Self, Self) -> Bool
 pub fn Resolution::not_equal(Self, Self) -> Bool
 pub fn Resolution::to_repr(Self) -> @debug.Repr
-
-type Rule
-pub fn Rule::Rule(RuleName, Severity, (ValidationContext) -> Array[Issue]) -> Self
-pub fn Rule::has_scored_parts(Self) -> Bool
-pub fn Rule::map_context(Self, (ValidationContext) -> ValidationContext) -> Self
-pub fn Rule::name(Self) -> RuleName
-pub fn Rule::restricted(Self, (Bundle, Document) -> Bool, (StorePath) -> Bool) -> Self
-pub fn Rule::run(Self, ValidationContext) -> Array[Issue]
-pub fn Rule::scored_parts(Self, @view.ResourceView, @text.DocumentText) -> Selection
-pub fn Rule::severity(Self) -> Severity
-pub fn Rule::weight(Self) -> Points
-pub fn Rule::with_scored_parts(Self, (@view.ResourceView, @text.DocumentText) -> Selection) -> Self
-pub fn Rule::with_severity(Self, Severity) -> Self
-pub fn Rule::with_weight(Self, Points) -> Self
-
-#derive(Eq, Hash, @debug.Debug)
-type RuleName
-pub fn RuleName::RuleName(String) -> Self raise ValueError
-pub fn RuleName::compare(Self, Self) -> Int32
-pub fn RuleName::equal(Self, Self) -> Bool
-pub fn RuleName::hash(Self) -> Int32
-pub fn RuleName::hash_combine(Self, Hasher) -> Unit
-pub fn RuleName::not_equal(Self, Self) -> Bool
-pub fn RuleName::op_ge(Self, Self) -> Bool
-pub fn RuleName::op_gt(Self, Self) -> Bool
-pub fn RuleName::op_le(Self, Self) -> Bool
-pub fn RuleName::op_lt(Self, Self) -> Bool
-pub fn RuleName::output(Self, &Logger) -> Unit
-pub fn RuleName::to_repr(Self) -> @debug.Repr
-pub fn RuleName::to_string(Self) -> String
-pub impl Compare for RuleName
-pub impl Show for RuleName
-
-#derive(Eq, @debug.Debug)
-pub struct RuleSelection {
-  rule : RuleName
-  selection : Selection
-}
-pub fn RuleSelection::RuleSelection(rule~ : RuleName, selection~ : Selection) -> Self
-pub fn RuleSelection::equal(Self, Self) -> Bool
-pub fn RuleSelection::not_equal(Self, Self) -> Bool
-pub fn RuleSelection::to_repr(Self) -> @debug.Repr
-
-type RuleSet
-pub fn RuleSet::RuleSet(String, ArrayView[Rule]) -> Self
-pub fn RuleSet::name(Self) -> String
-pub fn RuleSet::rules(Self) -> ReadOnlyArray[Rule]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScanField {
@@ -1471,34 +1247,6 @@ pub struct SectionContent {
 pub fn SectionContent::equal(Self, Self) -> Bool
 pub fn SectionContent::not_equal(Self, Self) -> Bool
 pub fn SectionContent::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Selection {
-  NotSelected
-  Resource
-  Parts(PartKeys)
-}
-pub fn Selection::equal(Self, Self) -> Bool
-pub fn Selection::not_equal(Self, Self) -> Bool
-pub fn Selection::to_repr(Self) -> @debug.Repr
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub(all) enum Severity {
-  Error
-  Warning
-  Info
-}
-pub fn Severity::compare(Self, Self) -> Int32
-pub fn Severity::equal(Self, Self) -> Bool
-pub fn Severity::hash(Self) -> Int32
-pub fn Severity::hash_combine(Self, Hasher) -> Unit
-pub fn Severity::not_equal(Self, Self) -> Bool
-pub fn Severity::op_ge(Self, Self) -> Bool
-pub fn Severity::op_gt(Self, Self) -> Bool
-pub fn Severity::op_le(Self, Self) -> Bool
-pub fn Severity::op_lt(Self, Self) -> Bool
-pub fn Severity::to_repr(Self) -> @debug.Repr
-pub fn Severity::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Source {
@@ -1680,25 +1428,6 @@ pub fn UsageWindow::equal(Self, Self) -> Bool
 pub fn UsageWindow::not_equal(Self, Self) -> Bool
 pub fn UsageWindow::to_repr(Self) -> @debug.Repr
 
-type ValidationConfig
-pub fn ValidationConfig::ValidationConfig(overrides? : ArrayView[(RuleName, Severity)], disabled? : ArrayView[RuleName]) -> Self
-pub fn ValidationConfig::disabled(Self) -> ReadOnlyArray[RuleName]
-pub fn ValidationConfig::overrides(Self) -> ReadOnlyArray[(RuleName, Severity)]
-
-pub struct ValidationContext {
-  knowledge : Knowledge
-  graph : Graph
-  now : Instant
-  options : Options
-  vocabulary : Vocabulary
-  profiles : ReadOnlyArray[&Profile]
-  // private fields
-}
-pub fn ValidationContext::selected(Self, Bundle, Document) -> Bool
-pub fn ValidationContext::view_of(Self, Bundle, Document) -> @view.ResourceView?
-pub fn ValidationContext::with_views(Self, (Bundle, Document) -> @view.ResourceView) -> Self
-pub fn ValidationContext::with_vocabulary(Self, Vocabulary) -> Self
-
 #derive(Eq, @debug.Debug)
 pub(all) enum Value {
   Scalar(String)
@@ -1724,11 +1453,6 @@ pub fn Verification::equal(Self, Self) -> Bool
 pub fn Verification::not_equal(Self, Self) -> Bool
 pub fn Verification::to_repr(Self) -> @debug.Repr
 
-type Vocabulary
-pub fn Vocabulary::knows(Self, String) -> Bool
-pub fn Vocabulary::knows_bundle_key(Self, String) -> Bool
-pub fn Vocabulary::of_profiles(ArrayView[&Profile]) -> Self
-
 // Type aliases
 
 // Traits
@@ -1738,21 +1462,4 @@ pub(open) trait Clock {
 
 pub(open) trait LinkResolver {
   fn exists(Self, StorePath) -> Bool
-}
-
-pub(open) trait Profile {
-  fn name(Self) -> String
-  fn vocabulary(Self) -> Array[KeyDefinition] raise ValueError = _
-  fn bundle_keys(Self) -> Array[KeyDefinition] raise ValueError = _
-  fn treats_as_asset(Self, BundlePath) -> Bool = _
-  fn derive_metadata(Self, Document) -> Fields? = _
-  fn registers(Self) -> Array[Register] raise ValueError = _
-  fn reference_fields(Self) -> Array[ReferenceField] raise ValueError = _
-  fn templates(Self) -> Array[Template] raise ValueError = _
-  fn rule_sets(Self) -> Array[RuleSet] raise ValueError = _
-  fn options(Self) -> Options? = _
-  fn relations(Self, Bundle, Document) -> Array[Link] = _
-  fn severities(Self) -> Array[(RuleName, Severity)] raise ValueError = _
-  fn classifiers(Self) -> Array[&@view.Classifier] = _
-  fn classifiers_with_limits(Self, ClassifierHostLimits) -> Array[&@view.Classifier] = _
 }

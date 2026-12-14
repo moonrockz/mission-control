@@ -4,7 +4,7 @@ package "moonrockz/mission-control-server/trigger_edit"
 import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",
-  "moonrockz/okf/workflows",
+  "moonrockz/mission-control-knowledge/workflows",
 }
 
 // Values

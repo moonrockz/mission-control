@@ -153,7 +153,7 @@ fn Fields::texts(self : Fields, key : String) -> Array[String] raise LineError {
 fn Fields::severity(
   self : Fields,
   key : String,
-) -> @okf.Severity raise LineError {
+) -> @knowledge.Severity raise LineError {
   match self.text(key) {
     "error" => Error
     "warn" => Warning
@@ -167,8 +167,8 @@ fn Fields::rule_name_of(
   self : Fields,
   key : String,
   text : String,
-) -> @okf.RuleName raise LineError {
-  @okf.RuleName::RuleName(text) catch {
+) -> @knowledge.RuleName raise LineError {
+  @knowledge.RuleName::RuleName(text) catch {
     _ => raise self.fail(key, "`\{text}` is not a rule name")
   }
 }
@@ -177,7 +177,7 @@ fn Fields::rule_name_of(
 fn Fields::rule_name(
   self : Fields,
   key : String,
-) -> @okf.RuleName raise LineError {
+) -> @knowledge.RuleName raise LineError {
   self.rule_name_of(key, self.text(key))
 }
 

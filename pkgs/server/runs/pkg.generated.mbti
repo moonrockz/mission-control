@@ -7,7 +7,7 @@ import {
   "moonrockz/eventing",
   "moonrockz/mission-control-agents/model_policy",
   "moonrockz/mission-control-contracts/app",
-  "moonrockz/okf/workflows",
+  "moonrockz/mission-control-knowledge/workflows",
 }
 
 // Values

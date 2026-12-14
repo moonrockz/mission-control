@@ -203,7 +203,7 @@ async test "bench server phases" {
       let knowledge = @okf.Knowledge([kb_bundle])
       let rules = [okf_conformance_of(kb_bundle)]
       let t_validate = @async.now()
-      ignore(@okf.validate(knowledge, rules[:], clock))
+      ignore(@knowledge.validate(knowledge, rules[:], clock))
       let validate_ms = @async.now() - t_validate
 
       // 4. Hub-side @json.parse cost near FrameByteLimit (P3-5)

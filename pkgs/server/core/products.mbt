@@ -3,7 +3,7 @@
 //
 // Reuses the bounded bundle loader of `pkgs/server/core/knowledge.mbt`
 // (symlink confinement, file limits, container-scoped store roots) and the
-// shared resolution helpers of `moonrockz/okf/product`.
+// shared resolution helpers of `moonrockz/mission-control-knowledge/product`.
 
 ///|
 /// True when `key` is a built-in OKF concept/bundle key or a core
@@ -12,7 +12,7 @@ fn is_standard_product_key(key : String) -> Bool {
   if @okf.okf_concept_keys.contains(key) || @okf.okf_bundle_keys.contains(key) {
     return true
   }
-  let profile : &@okf.Profile = @product.ProductProfile()
+  let profile : &@knowledge.Profile = @product.ProductProfile()
   let vocab = profile.vocabulary() catch { _ => [] }
   for entry in vocab {
     if entry.key.to_string() == key {
@@ -241,7 +241,7 @@ fn connections_of(
 
 ///|
 fn product_finding_severity_of(
-  severity : @okf.Severity,
+  severity : @knowledge.Severity,
 ) -> @app.ProductFindingSeverity {
   match severity {
     Error => Error
@@ -283,8 +283,10 @@ pub fn project_products_from_knowledge(
   knowledge : @okf.Knowledge,
   stable_label_of : (@okf.BundleLabel) -> String,
   access_of : (@okf.BundleLabel) -> @app.SourceAccess,
-  disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
-  severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
+  disabled_rules~ : ReadOnlyArray[@knowledge.RuleName] = [],
+  severity_overrides~ : ReadOnlyArray[
+    (@knowledge.RuleName, @knowledge.Severity),
+  ] = [],
   problems~ : ReadOnlyArray[String] = [],
   fingerprint_of~ : (@okf.BundleLabel, @okf.BundlePath) -> String? = (_, _) => {
     None
@@ -299,13 +301,13 @@ pub fn project_products_from_knowledge(
 ) -> @app.WorkspaceProducts {
   // 1. Validate with `ProductProfile` rules and apply workspace PolicyLayer
   //    disabled rules and severity overrides.
-  let profile : &@okf.Profile = @product.ProductProfile()
-  let val_cfg = @okf.ValidationConfig::ValidationConfig(
+  let profile : &@knowledge.Profile = @product.ProductProfile()
+  let val_cfg = @knowledge.ValidationConfig::ValidationConfig(
     overrides=severity_overrides[:],
     disabled=disabled_rules[:],
   )
   let clock = @okf.FixedClock::FixedClock(@okf.Instant::of_millis(0L))
-  let report = @okf.validate(knowledge, [], clock, config=val_cfg, profiles=[
+  let report = @knowledge.validate(knowledge, [], clock, config=val_cfg, profiles=[
     profile,
   ])
   let wire_findings : Array[@app.ProductFinding] = []
@@ -1230,8 +1232,8 @@ pub(all) struct LoadedWorkspaceProducts {
   file_paths : Map[(@okf.BundleLabel, String), FolderPath]
   text_fingerprints : Map[(@okf.BundleLabel, String), String]
   writable_bundles : ReadOnlyArray[String]
-  disabled_rules : ReadOnlyArray[@okf.RuleName]
-  severity_overrides : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  disabled_rules : ReadOnlyArray[@knowledge.RuleName]
+  severity_overrides : ReadOnlyArray[(@knowledge.RuleName, @knowledge.Severity)]
   policy_config : WorkspacePolicyConfig
   problems : ReadOnlyArray[String]
 }
@@ -1242,8 +1244,10 @@ pub(all) struct LoadedWorkspaceProducts {
 pub fn load_workspace_product_bundles(
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
-  disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
-  severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
+  disabled_rules~ : ReadOnlyArray[@knowledge.RuleName] = [],
+  severity_overrides~ : ReadOnlyArray[
+    (@knowledge.RuleName, @knowledge.Severity),
+  ] = [],
 ) -> Inquiry[LoadedWorkspaceProducts] {
   RealPath(workspace_root, root_ans => {
     let problems : Array[String] = []
@@ -1283,8 +1287,10 @@ pub fn load_workspace_product_bundles(
             .filter(pair => committed_project_config_files.contains(pair.0))
             .collect()
           let policy_config = parse_workspace_policy_config(layered_files[:])
-          let merged_disabled : Array[@okf.RuleName] = []
-          let merged_severities : Array[(@okf.RuleName, @okf.Severity)] = []
+          let merged_disabled : Array[@knowledge.RuleName] = []
+          let merged_severities : Array[
+            (@knowledge.RuleName, @knowledge.Severity),
+          ] = []
           match parse_committed_project_kb_settings(committed_only[:]) {
             Loaded(settings~, ..) => {
               for r in settings.disabled {
@@ -1368,8 +1374,10 @@ pub fn load_workspace_product_bundles(
 pub fn load_local_writable_product_bundles(
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
-  disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
-  severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
+  disabled_rules~ : ReadOnlyArray[@knowledge.RuleName] = [],
+  severity_overrides~ : ReadOnlyArray[
+    (@knowledge.RuleName, @knowledge.Severity),
+  ] = [],
 ) -> Inquiry[LoadedWorkspaceProducts] {
   load_workspace_product_bundles(
     workspace_root,
@@ -1429,8 +1437,10 @@ pub fn inspect_workspace_products(
   workspace_id : @app.WorkspaceId,
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
-  disabled_rules~ : ReadOnlyArray[@okf.RuleName] = [],
-  severity_overrides~ : ReadOnlyArray[(@okf.RuleName, @okf.Severity)] = [],
+  disabled_rules~ : ReadOnlyArray[@knowledge.RuleName] = [],
+  severity_overrides~ : ReadOnlyArray[
+    (@knowledge.RuleName, @knowledge.Severity),
+  ] = [],
 ) -> Inquiry[@app.WorkspaceProducts] {
   load_workspace_product_bundles(
     workspace_root,

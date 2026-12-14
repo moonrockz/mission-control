@@ -4,7 +4,7 @@
 // This package does not import `moonrockz/okf`. So the name of a workflow, the
 // identifier of a stage, the score floor and an IRI have their own checks
 // here. A law in `tests/server-laws` compares these checks with the checks of
-// `moonrockz/okf/workflows` and of `moonrockz/rdf`. Each union uses the union
+// `moonrockz/mission-control-knowledge/workflows` and of `moonrockz/rdf`. Each union uses the union
 // encoding of the coding standards: `{"Variant":payload}` for a case with a
 // payload and `"Variant"` for a case without one.
 

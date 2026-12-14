@@ -39,7 +39,7 @@ fn make_spec_view(
     subject~,
     text~,
     outline~,
-    metadata_facts=@okf.metadata_facts(doc)[:],
+    metadata_facts=@knowledge.metadata_facts(doc)[:],
     classifiers=classifiers[:],
   )
   (text, view)
@@ -567,7 +567,7 @@ test "recorded view fixtures: TEST-1 intended differences and hand-authored nati
       "reqs/fallback.md", "---\ntype: Scenario\ncapability: app/demo\nrequirement: Save\n---\n- **WHEN** fallback\n- **THEN** works\n",
     ),
   ]
-  let native_bundle = @okf.load_bundle(
+  let native_bundle = @knowledge.load_bundle(
     @okf.DocumentSet::of_texts(native_files),
     profiles=[profile],
   )

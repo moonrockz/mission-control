@@ -1,4 +1,4 @@
-// Property-based laws of the workflow packs (`moonrockz/okf/workflows`): the
+// Property-based laws of the workflow packs (`moonrockz/mission-control-knowledge/workflows`): the
 // bypass of a stage that is off (PACK-3), the merge of the layers (LAYER-1),
 // the name rights of the layers (LAYER-2), and the agreement of the statuses
 // of a contract with the RDF dataset of the facts (MODEL-6).

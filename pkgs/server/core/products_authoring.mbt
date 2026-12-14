@@ -1551,13 +1551,13 @@ pub fn preview_product_draft_against_loaded(
     target_okf_label = Some(syn_label)
   }
   let knowledge = @okf.Knowledge(overlay_bundles)
-  let profile : &@okf.Profile = @product.ProductProfile()
-  let val_cfg = @okf.ValidationConfig::ValidationConfig(
+  let profile : &@knowledge.Profile = @product.ProductProfile()
+  let val_cfg = @knowledge.ValidationConfig::ValidationConfig(
     overrides=loaded.severity_overrides[:],
     disabled=loaded.disabled_rules[:],
   )
   let clock = @okf.FixedClock::FixedClock(@okf.Instant::of_millis(0L))
-  let report = @okf.validate(knowledge, [], clock, config=val_cfg, profiles=[
+  let report = @knowledge.validate(knowledge, [], clock, config=val_cfg, profiles=[
     profile,
   ])
   let relevant_paths : Map[String, Unit] = Map([(target_doc_path, ())])

@@ -783,12 +783,12 @@ async fn AnalysisCache::load_or_refresh_workspace(
           let updated = match
             (Some(@okf.DocumentSet::of_texts(texts[:])) catch { _ => None }) {
             Some(set) => {
-              let profiles : Array[&@okf.Profile] = if snap.uses_openspec_profile {
-                [openspec as &@okf.Profile]
+              let profiles : Array[&@knowledge.Profile] = if snap.uses_openspec_profile {
+                [openspec as &@knowledge.Profile]
               } else {
                 []
               }
-              snap.bundle.update(set, profiles=profiles[:], on_parse=_ => {
+              @knowledge.update_bundle(snap.bundle, set, profiles=profiles[:], on_parse=_ => {
                 self.stats.docs_reparsed += 1
               })
             }
@@ -918,12 +918,12 @@ async fn AnalysisCache::load_or_refresh_workspace(
     let aligned_bundle = match
       (Some(@okf.DocumentSet::of_texts(texts[:])) catch { _ => None }) {
       Some(set) => {
-        let profiles : Array[&@okf.Profile] = if uses_openspec_profile {
-          [openspec as &@okf.Profile]
+        let profiles : Array[&@knowledge.Profile] = if uses_openspec_profile {
+          [openspec as &@knowledge.Profile]
         } else {
           []
         }
-        b_in.bundle.update(set, profiles=profiles[:])
+        @knowledge.update_bundle(b_in.bundle, set, profiles=profiles[:])
       }
       None => b_in.bundle
     }

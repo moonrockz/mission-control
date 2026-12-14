@@ -671,7 +671,7 @@ pub fn ScanLimit::outside_bundles(
 /// The findings of one validation of the evaluation: of the policy root, or
 /// of one bundle.
 pub struct ValidationFindings {
-  findings : ReadOnlyArray[@okf.Finding]
+  findings : ReadOnlyArray[@knowledge.Finding]
   /// The bundle of the validation, or `None` for the policy root.
   bundle : @okf.Bundle?
   plan : @packs.RulePlan
@@ -683,7 +683,7 @@ pub struct ValidationFindings {
 ///|
 /// The findings of the validation of the policy root.
 pub fn ValidationFindings::of_policy_root(
-  findings : ReadOnlyArray[@okf.Finding],
+  findings : ReadOnlyArray[@knowledge.Finding],
   plan~ : @packs.RulePlan,
   config_file~ : String,
 ) -> ValidationFindings {
@@ -693,7 +693,7 @@ pub fn ValidationFindings::of_policy_root(
 ///|
 /// The findings of the validation of one bundle.
 pub fn ValidationFindings::of_bundle(
-  findings : ReadOnlyArray[@okf.Finding],
+  findings : ReadOnlyArray[@knowledge.Finding],
   bundle~ : @okf.Bundle,
   plan~ : @packs.RulePlan,
   index_file~ : String,
@@ -853,7 +853,7 @@ fn problem_of_check(
 /// The rule that `pkgs/okf/validation.mbt:671` emits when a setting names a
 /// rule that no rule set defines. Kept coupled to `validation.mbt`'s message
 /// format (`\`<rule>\``) until OKF exposes a structured unknown-rule field.
-let unknown_rule_of_settings : @okf.RuleName = @okf.RuleName::RuleName(
+let unknown_rule_of_settings : @knowledge.RuleName = @knowledge.RuleName::RuleName(
   "validation-config-unknown-rule",
 ) catch {
   _ => abort("validation-config-unknown-rule is a valid RuleName")
@@ -865,7 +865,7 @@ let unknown_rule_of_settings : @okf.RuleName = @okf.RuleName::RuleName(
 /// name as the problem `UnknownRule`, with the setting and its file, and
 /// gives the name to the validation, which reports it again with this rule.
 fn repeats_unknown_rule_problem(
-  finding : @okf.Finding,
+  finding : @knowledge.Finding,
   plan : @packs.RulePlan,
 ) -> Bool {
   guard finding.rule == unknown_rule_of_settings else { return false }

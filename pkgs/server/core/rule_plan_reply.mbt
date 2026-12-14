@@ -394,8 +394,10 @@ pub fn code_point_compare(a : String, b : String) -> Int32 {
 }
 
 ///|
-/// Explicit mapper from `@okf.Severity` to `@app.WireRuleSeverity`.
-pub fn rule_severity_to_wire(sev : @okf.Severity) -> @app.WireRuleSeverity {
+/// Explicit mapper from `@knowledge.Severity` to `@app.WireRuleSeverity`.
+pub fn rule_severity_to_wire(
+  sev : @knowledge.Severity,
+) -> @app.WireRuleSeverity {
   match sev {
     Error => Error
     Warning => Warning
@@ -1219,7 +1221,7 @@ fn plan_has_source(plan : @packs.RulePlan, source_name : String) -> Bool {
 }
 
 ///|
-fn profile_declared_rule_count(profile : &@okf.Profile) -> Int32 {
+fn profile_declared_rule_count(profile : &@knowledge.Profile) -> Int32 {
   let sets = profile.rule_sets() catch { _ => [] }
   let mut count = 0
   for s in sets {
@@ -1364,7 +1366,7 @@ fn compare_wire_finding(
 ///|
 fn config_subject_path_of(
   plan : @packs.RulePlan,
-  finding : @okf.Finding,
+  finding : @knowledge.Finding,
   fallback_config_file : String,
 ) -> String {
   let issues = plan.issues()
@@ -1383,7 +1385,7 @@ fn config_subject_path_of(
 
 ///|
 fn finding_subject_to_wire(
-  finding : @okf.Finding,
+  finding : @knowledge.Finding,
   bundle : @okf.Bundle?,
   plan : @packs.RulePlan,
   fallback_config_file : String,
@@ -1405,7 +1407,7 @@ fn finding_subject_to_wire(
 }
 
 ///|
-fn is_non_document_subject(subject : @okf.FindingSubject) -> Bool {
+fn is_non_document_subject(subject : @knowledge.FindingSubject) -> Bool {
   match subject {
     PackSubject(_) | ConfigSubject | ProfileSubject(_) => true
     InBundle(_, _) | Stray(_) => false
@@ -1413,7 +1415,7 @@ fn is_non_document_subject(subject : @okf.FindingSubject) -> Bool {
 }
 
 ///|
-fn non_doc_dedup_key(f : @okf.Finding) -> String {
+fn non_doc_dedup_key(f : @knowledge.Finding) -> String {
   let subj = match f.subject {
     PackSubject(p) => "pack:\{p}"
     ConfigSubject => "config"
@@ -1431,7 +1433,7 @@ fn non_doc_dedup_key(f : @okf.Finding) -> String {
 ///|
 fn lookup_planned_rule_in(
   plan : @packs.RulePlan,
-  name : @okf.RuleName,
+  name : @knowledge.RuleName,
 ) -> @packs.PlannedRule? {
   if @packs.is_merge_rule(name) {
     return plan.merge_rules().iter().find_first(r => r.name == name)
@@ -1949,7 +1951,7 @@ fn assemble_root_policies(
     "root:set:okf-v0.3",
     "okf-v0.3",
     BuiltInRuleSet,
-    @okf.okf_v03_conformance().rules().length(),
+    @knowledge.okf_v03_conformance().rules().length(),
     plan_has_source(ctx.env.root_plan, "okf-v0.3"),
     ctx.bundle_plans_having("okf-v0.3"),
   )
@@ -1958,7 +1960,7 @@ fn assemble_root_policies(
     "root:set:okf-v0.2",
     "okf-v0.2",
     BuiltInRuleSet,
-    @okf.okf_v02_conformance().rules().length(),
+    @knowledge.okf_v02_conformance().rules().length(),
     plan_has_source(ctx.env.root_plan, "okf-v0.2"),
     ctx.bundle_plans_having("okf-v0.2"),
   )
@@ -1977,7 +1979,7 @@ fn assemble_root_policies(
     "root:set:advisory",
     "advisory",
     BuiltInRuleSet,
-    @okf.advisory().rules().length(),
+    @knowledge.advisory().rules().length(),
     adv_in_root,
     ReadOnlyArray::from_array(adv_in_bundles_arr),
   )
@@ -2248,7 +2250,7 @@ fn record_scope_finding(
   bundle_opt : @okf.Bundle?,
   evaluated_in : @app.WireRuleScope,
   fallback_cfg : String,
-  f : @okf.Finding,
+  f : @knowledge.Finding,
 ) -> Unit {
   guard lookup_planned_rule_in(eval_plan, f.rule) is Some(planned) else {
     return

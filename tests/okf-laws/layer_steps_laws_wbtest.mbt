@@ -35,23 +35,26 @@ let step_target_pool : Array[String] = [
 ]
 
 ///|
-fn step_rule_name(text : String) -> @okf.RuleName {
-  @okf.RuleName(text) catch {
+fn step_rule_name(text : String) -> @knowledge.RuleName {
+  @knowledge.RuleName(text) catch {
     _ => panic()
   }
 }
 
 ///|
-fn StepMergeCase::pick_rule(self : StepMergeCase, i : Int32) -> @okf.RuleName {
+fn StepMergeCase::pick_rule(
+  self : StepMergeCase,
+  i : Int32,
+) -> @knowledge.RuleName {
   step_rule_name(step_target_pool[self.pick(i, step_target_pool.length())])
 }
 
 ///|
 fn StepMergeCase::build_inputs(
   self : StepMergeCase,
-) -> (Array[@okf.RuleSet], @packs.PolicyLayer, Array[@packs.Layer]) {
-  let builtin : Array[@okf.RuleSet] = if self.pick(0, 2) == 0 {
-    [@okf.advisory()]
+) -> (Array[@knowledge.RuleSet], @packs.PolicyLayer, Array[@packs.Layer]) {
+  let builtin : Array[@knowledge.RuleSet] = if self.pick(0, 2) == 0 {
+    [@knowledge.advisory()]
   } else {
     []
   }
@@ -209,13 +212,13 @@ test "law: steps agree with effective severity, weight, turn-off, flags, and ref
       let plan = @packs.RulePlan::merge(builtin[:], root, layers[:])
       @expect.expect_all(s => {
         for r in all_plan_rules(plan) {
-          let mut last_sev : (@okf.Severity, @packs.LayerOrigin)? = None
-          let mut last_weight : (@okf.Points, @packs.LayerOrigin)? = None
+          let mut last_sev : (@knowledge.Severity, @packs.LayerOrigin)? = None
+          let mut last_weight : (@knowledge.Points, @packs.LayerOrigin)? = None
           let applied_turn_off : Array[@packs.LayerOrigin] = []
           let mut applied_ovr = false
           let mut applied_tlf = false
-          let mut applied_replaces : @okf.RuleName? = None
-          let mut applied_replaced_by : @okf.RuleName? = None
+          let mut applied_replaces : @knowledge.RuleName? = None
+          let mut applied_replaced_by : @knowledge.RuleName? = None
           for step in r.steps() {
             for sc in step.changes {
               if sc.result is Applied {
@@ -263,7 +266,7 @@ test "law: steps agree with effective severity, weight, turn-off, flags, and ref
                 r.defined_in is PolicyRoot {
                 r.default_weight
               } else {
-                @okf.Points::zero()
+                @knowledge.Points::zero()
               }
               s
               .expect(r.weight, label="\{r.name} unoverridden weight")
@@ -385,7 +388,7 @@ test "law: target-side replacement steps exist only when the plan has a distinct
       let (builtin, root, layers) = input.build_inputs()
       let plan = @packs.RulePlan::merge(builtin[:], root, layers[:])
       let all = all_plan_rules(plan)
-      let find_in_all = (n : @okf.RuleName) => {
+      let find_in_all = (n : @knowledge.RuleName) => {
         all.iter().find_first(r => r.name == n)
       }
       @expect.expect_all(s => {
@@ -490,7 +493,7 @@ test "law: a rule of the merge itself always has effective weight zero" {
         for mr in plan.merge_rules() {
           s
           .expect(mr.weight, label="\{mr.name} effective weight is zero")
-          .to_equal(@okf.Points::zero())
+          .to_equal(@knowledge.Points::zero())
           s
           .expect(mr.weight_layer, label="\{mr.name} weight_layer is None")
           .to_equal(None)

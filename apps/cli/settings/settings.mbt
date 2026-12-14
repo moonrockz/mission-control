@@ -1,5 +1,5 @@
 // Delegates `kb` settings decoding and types to the shared implementation in
-// `moonrockz/okf/packs` (SRV-1), while keeping `moon-lander-config` integration
+// `moonrockz/mission-control-knowledge/packs` (SRV-1), while keeping `moon-lander-config` integration
 // and `Raw` helpers for `app_settings.mbt`.
 
 ///|

@@ -29,9 +29,9 @@ fn planned_rule_facts(
   rules : ReadOnlyArray[@packs.PlannedRule],
 ) -> Array[
   (
-    @okf.RuleName,
-    @okf.Severity,
-    @okf.Points,
+    @knowledge.RuleName,
+    @knowledge.Severity,
+    @knowledge.Points,
     Bool,
     ReadOnlyArray[@packs.LayerStep],
   ),
@@ -67,7 +67,7 @@ fn extension_law_knowledge() -> @okf.Knowledge {
 fn extension_law_results(
   plan : @packs.RulePlan,
   knowledge : @okf.Knowledge,
-) -> (ReadOnlyArray[@okf.Finding], Array[@scoring.Scorecard]) raise {
+) -> (ReadOnlyArray[@knowledge.Finding], Array[@scoring.Scorecard]) raise {
   let validation = plan.validate_with_selections(
     knowledge,
     @okf.FixedClock(@okf.Instant::of_millis(0L)),
