@@ -26,8 +26,18 @@ fn read_tree(dir : String, prefix : String) -> @okf.DocumentSet raise {
 }
 
 ///|
+let cached_repository_tree : Ref[@okf.DocumentSet?] = { val: None, }
+
+///|
 fn repository_tree() -> @okf.DocumentSet raise {
-  read_tree("../openspec", "openspec")
+  match cached_repository_tree.val {
+    Some(tree) => tree
+    None => {
+      let tree = read_tree("../openspec", "openspec")
+      cached_repository_tree.val = Some(tree)
+      tree
+    }
+  }
 }
 
 ///|

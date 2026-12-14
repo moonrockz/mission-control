@@ -314,14 +314,9 @@ fn filter_dataset_trusted(
   dataset : @rdf.Dataset,
   origin : FactOrigin,
 ) -> @rdf.Dataset {
-  let kept : Array[@rdf.Quad] = []
-  for q in dataset.quads() {
-    if decode_origin(q.graph()) is Some(quad_origin) &&
-      origin.trusts(quad_origin) {
-      kept.push(q)
-    }
-  }
-  @rdf.Dataset(kept)
+  dataset.filter(q => {
+    decode_origin(q.graph()) is Some(quad_origin) && origin.trusts(quad_origin)
+  })
 }
 
 ///|
@@ -332,8 +327,14 @@ pub fn Classification::trusted_by(
   self : Classification,
   origin : FactOrigin,
 ) -> Classification {
+  let statements = filter_dataset_trusted(self.statements, origin)
+  // `asserted` is a subset of `statements`, so keeping every statement means
+  // every asserted statement is kept as well, and cached `groups` stay valid.
+  if statements.length() == self.statements.length() {
+    return self
+  }
   self.with_datasets(
-    statements=filter_dataset_trusted(self.statements, origin),
+    statements~,
     asserted=filter_dataset_trusted(self.asserted, origin),
   )
 }
@@ -343,13 +344,7 @@ fn filter_dataset_without_key(
   dataset : @rdf.Dataset,
   predicate : @rdf.Iri,
 ) -> @rdf.Dataset {
-  let kept : Array[@rdf.Quad] = []
-  for q in dataset.quads() {
-    if q.predicate() != predicate {
-      kept.push(q)
-    }
-  }
-  @rdf.Dataset(kept)
+  dataset.filter(q => q.predicate() != predicate)
 }
 
 ///|
@@ -360,8 +355,12 @@ pub fn Classification::without_key(
   key : FactKey,
 ) -> Classification {
   let pred = key.predicate_iri()
+  let statements = filter_dataset_without_key(self.statements, pred)
+  if statements.length() == self.statements.length() {
+    return self
+  }
   self.with_datasets(
-    statements=filter_dataset_without_key(self.statements, pred),
+    statements~,
     asserted=filter_dataset_without_key(self.asserted, pred),
   )
 }

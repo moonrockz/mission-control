@@ -65,26 +65,103 @@ pub fn Dataset::from_triples(
 ///|
 /// Returns a new dataset containing `quad`.
 pub fn Dataset::with_quad(self : Dataset, quad : Quad) -> Dataset {
-  let next : Array[Quad] = []
-  for q in self.quads {
-    next.push(q)
+  let len = self.quads.length()
+  let mut lo = 0
+  let mut hi = len
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    let cmp = self.quads[mid].compare(quad)
+    if cmp < 0 {
+      lo = mid + 1
+    } else if cmp > 0 {
+      hi = mid
+    } else {
+      return self
+    }
+  }
+  let next : Array[Quad] = Array(capacity=len + 1)
+  for i in 0..<lo {
+    next.push(self.quads[i])
   }
   next.push(quad)
-  Dataset(next)
+  for i in lo..<len {
+    next.push(self.quads[i])
+  }
+  { quads: ReadOnlyArray::from_array(next), }
 }
 
 ///|
 /// Merges two datasets with set-union semantics (commutative, associative,
 /// idempotent).
 pub fn Dataset::merge(self : Dataset, other : Dataset) -> Dataset {
-  let combined : Array[Quad] = []
-  for q in self.quads {
-    combined.push(q)
+  let left = self.quads
+  let right = other.quads
+  let left_len = left.length()
+  let right_len = right.length()
+  if left_len == 0 {
+    return other
   }
-  for q in other.quads {
-    combined.push(q)
+  if right_len == 0 {
+    return self
   }
-  Dataset(combined)
+  // Both datasets are already deduplicated and sorted in canonical order, so a
+  // linear two-pointer merge preserves the invariant without re-sorting.
+  let merged : Array[Quad] = Array(capacity=left_len + right_len)
+  let mut i = 0
+  let mut j = 0
+  while i < left_len && j < right_len {
+    let a = left[i]
+    let b = right[j]
+    let cmp = a.compare(b)
+    if cmp < 0 {
+      merged.push(a)
+      i += 1
+    } else if cmp > 0 {
+      merged.push(b)
+      j += 1
+    } else {
+      merged.push(a)
+      i += 1
+      j += 1
+    }
+  }
+  while i < left_len {
+    merged.push(left[i])
+    i += 1
+  }
+  while j < right_len {
+    merged.push(right[j])
+    j += 1
+  }
+  { quads: ReadOnlyArray::from_array(merged), }
+}
+
+///|
+/// Returns a dataset with only the quads that satisfy `pred`, keeping canonical
+/// order without re-sorting. Returns `self` unchanged when every quad matches.
+pub fn Dataset::filter(self : Dataset, pred : (Quad) -> Bool) -> Dataset {
+  let len = self.quads.length()
+  let mut first_drop = -1
+  for i in 0..<len {
+    if !pred(self.quads[i]) {
+      first_drop = i
+      break
+    }
+  }
+  if first_drop < 0 {
+    return self
+  }
+  let kept : Array[Quad] = Array(capacity=len - 1)
+  for i in 0..<first_drop {
+    kept.push(self.quads[i])
+  }
+  for i in (first_drop + 1)..<len {
+    let q = self.quads[i]
+    if pred(q) {
+      kept.push(q)
+    }
+  }
+  { quads: ReadOnlyArray::from_array(kept), }
 }
 
 ///|
