@@ -6,6 +6,8 @@ priv struct Programs {
   /// The program that the command uses as a browser. It writes the address that it gets.
   /// A copy of it is a desktop app without a window.
   browser : String
+  /// Small native fixture binary for DRY source-provider scenarios.
+  dry_provider : String
 }
 
 ///|
@@ -21,13 +23,20 @@ fn Programs::of_env() -> Programs raise {
     }
   }
   let command = path("MISSION_CONTROL_TEST_CLI")
+  let browser = path("MISSION_CONTROL_TEST_BROWSER")
+  let dry_provider = match
+    @env.get_env_var("MISSION_CONTROL_TEST_DRY_PROVIDER") {
+    Some(p) if !p.is_empty() => p
+    _ => browser
+  }
   {
     command: if command.has_suffix(".wasm") {
       ["moonrun", command, "--"]
     } else {
       [command]
     },
-    browser: path("MISSION_CONTROL_TEST_BROWSER"),
+    browser,
+    dry_provider,
   }
 }
 

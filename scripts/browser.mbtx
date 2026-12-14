@@ -198,11 +198,11 @@ async fn main {
   }
   // The launch harness starts a private server with a verified test session.
   // Each engine gets a fresh project and a separate owner question.
-  run_or_exit("moon", [
-    "build", "tests/launch-program", "--target", "native", "--release",
-  ])
+  // `tests/launch-program` is a test-only stub; debug mode avoids a multi-minute
+  // optimizing C compile of the embedded web bundle for a mock browser helper.
+  run_or_exit("moon", ["build", "tests/launch-program", "--target", "native"])
   env["MISSION_CONTROL_TEST_BROWSER"] = @fs.realpath(
-    "_build/native/release/build/moonrockz/mission-control-tests/launch-program/launch-program.exe",
+    "_build/native/debug/build/moonrockz/mission-control-tests/launch-program/launch-program.exe",
   )
   for engine in ["chromium", "webkit", "firefox"] {
     println("🧪 Checking the budget question in \{engine}...")
