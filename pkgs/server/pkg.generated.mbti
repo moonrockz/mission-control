@@ -48,6 +48,8 @@ pub async fn find_all(@core.BaseFolder) -> Array[FoundServer] raise FindError
 
 pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
 
+pub fn idempotent_analysis_retry() -> @workers.RetryPolicy
+
 pub async fn load_agents_config_from_disk(@core.FolderPath?, @core.HostEnv) -> @core.AgentsConfigResult noraise
 
 pub fn machine_platform() -> @core.Platform
@@ -508,7 +510,7 @@ pub struct WorkerPool {
 }
 pub fn[X] WorkerPool::WorkerPool(@async.TaskGroup[X], &WorkerDriver, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub fn WorkerPool::activity(Self) -> @app.ProcessActivity
-pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallRequest, deadline? : @workers.Deadline) -> @core.WorkerReply raise WorkerPoolError
+pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallRequest, deadline? : @workers.Deadline, retry? : @workers.RetryPolicy) -> @core.WorkerReply raise WorkerPoolError
 pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 
