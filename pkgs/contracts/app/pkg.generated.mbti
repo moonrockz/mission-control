@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub let account_guide : String
+
 pub let add_comment : @proton_contract.Command[AddComment, WorkspaceComments]
 
 pub let add_dictionary_concept : @proton_contract.Command[AddDictionaryConcept, WorkspaceDictionary]
@@ -265,6 +267,8 @@ pub let send_agent_turn : @proton_contract.Command[SendAgentTurnRequest, SendAge
 pub let server_commands : ReadOnlyArray[String]
 
 pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
+
+pub fn setup_product_draft(String, String?, String, String, String?) -> CreateProductDraft
 
 pub let show_live_run : @proton_contract.Command[ShowLiveRunRequest, LiveRunDetail]
 
@@ -2134,6 +2138,12 @@ pub fn CommentTarget::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CommentTarget
 pub impl @json.ToJson for CommentTarget
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ComponentDocument {
+  path : String
+  markdown : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ConfigFileEntry {
   scope : ConfigFileScope
@@ -2708,6 +2718,15 @@ pub fn DictionaryTermKind::wire_name(Self) -> String
 pub impl @json.FromJson for DictionaryTermKind
 pub impl @json.ToJson for DictionaryTermKind
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct DirectoryEdit {
+  before : ReadOnlyArray[PartyLink]
+  party : Party
+  add : ReadOnlyArray[PartyLink]
+  remove : ReadOnlyArray[PartyLink]
+}
+pub impl @json.FromJson for DirectoryEdit
+
 #derive(Eq, @debug.Debug)
 pub(all) enum DiscoveryLimit {
   Folders(Int32)
@@ -2949,6 +2968,12 @@ pub fn GitHubAdapter::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for GitHubAdapter
 pub impl @json.ToJson for GitHubAdapter
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct GitHubIdentity {
+  id : String
+  login : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct HostedBridgeCall {
   tool : String
@@ -2991,6 +3016,12 @@ pub fn HostedBridgeKind::to_repr(Self) -> @debug.Repr
 pub fn HostedBridgeKind::wire_name(Self) -> String
 pub impl @json.FromJson for HostedBridgeKind
 pub impl @json.ToJson for HostedBridgeKind
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IdentityLink {
+  person : Party
+  identity : GitHubIdentity
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum InTreeLocation {
@@ -3899,6 +3930,7 @@ pub(all) struct PartyLink {
   relation : PartyRelation?
 }
 pub fn PartyLink::summary(Self) -> String
+pub fn PartyLink::touches(Self, Party) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PartyRelation {
@@ -3908,6 +3940,13 @@ pub(all) enum PartyRelation {
 }
 pub impl @json.FromJson for PartyRelation
 pub impl @json.ToJson for PartyRelation
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PersonalAccount {
+  person : Party
+  identities : ReadOnlyArray[GitHubIdentity]
+}
+pub impl @json.FromJson for PersonalAccount
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PlanIntentReconcileRequest {
@@ -4482,6 +4521,15 @@ pub fn ProductMutationReply::to_json(Self) -> @json.Json
 pub fn ProductMutationReply::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProductMutationReply
 pub impl @json.ToJson for ProductMutationReply
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProductOverview {
+  source : CatalogSource
+  description : String
+  owner : String?
+  components : ReadOnlyArray[String]
+}
+pub impl @json.FromJson for ProductOverview
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ProductPreviewPrecondition {
@@ -5448,6 +5496,16 @@ pub fn ReviewResponseKindDto::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ReviewResponseKindDto
 pub impl @json.ToJson for ReviewResponseKindDto
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReviewedCreation {
+  target : WorkspaceRef
+  draft : CreateProductDraft
+  preview : ProductDraftPreview
+  index_text : String?
+  component : String?
+  document : ComponentDocument?
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type RevisionId
 pub fn RevisionId::RevisionId(String) -> Self raise RevisionIdError
@@ -5825,6 +5883,13 @@ pub fn SetThreadState::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupAction {
   Status
+  VerifyGitHub
+  LinkNew(IdentityLink)
+  ConfirmExisting(IdentityLink)
+  Unlink(GitHubIdentity)
+  Directory(DirectoryEdit)
+  PreviewCreation(SetupCreation)
+  CreateReviewed(ReviewedCreation)
   Persona(String)
   Register(String)
   Skip(SetupSkip)
@@ -5834,9 +5899,16 @@ pub(all) enum SetupAction {
 pub impl @json.FromJson for SetupAction
 pub impl @json.ToJson for SetupAction
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SetupCreation {
+  draft : CreateProductDraft
+  component : String?
+}
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct SetupData {
   version : Int32
+  account : PersonalAccount?
   persona : String?
   current : ProjectId?
   skipped : ReadOnlyArray[SetupSkip]
@@ -5844,7 +5916,11 @@ pub(all) struct SetupData {
   records : ReadOnlyArray[PartyLink]
 }
 pub fn SetupData::empty() -> Self
+pub fn SetupData::has_party(Self, Party) -> Bool
 pub fn SetupData::linked_products(Self) -> Array[SetupProduct]
+pub fn SetupData::parties(Self) -> Array[Party]
+pub fn SetupData::relationships(Self, Party, memberships_only? : Bool) -> Array[PartyLink]
+pub fn SetupData::review_directory(Self, Party, ReadOnlyArray[PartyLink]) -> DirectoryEdit
 pub impl @json.FromJson for SetupData
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -5857,15 +5933,20 @@ pub fn SetupProduct::same_product(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct SetupReport {
+  first_use : Bool
+  verified : GitHubIdentity?
+  creation : ReviewedCreation?
   discovery : String
   workspace : Workspace?
   data : SetupData
   project : Project?
+  overviews : ReadOnlyArray[ProductOverview]
   catalog : ReadOnlyArray[SetupProduct]
   notice : String?
 }
 pub fn SetupReport::choices(Self) -> Array[SetupProduct]
 pub fn SetupReport::links(Self) -> ReadOnlyArray[ProductLink]
+pub fn SetupReport::overview(Self, SetupProduct) -> ProductOverview?
 pub impl @json.FromJson for SetupReport
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

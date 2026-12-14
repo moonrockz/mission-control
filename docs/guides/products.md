@@ -14,21 +14,40 @@ provides. If no workspace is open, choose a project first.
 ## Connect products and people
 
 **Config DB** is the configuration database for the projects in this instance.
-Choose **Set up a product** to link an existing workspace product or make
-a product for this instance. Add a component if the repository supplies
-only part of the product. Repeat for each additional product or component.
+Choose **Set up a product** and check the repository name.
 
-Choose **People & structure** to add or reuse a Company, Organization,
-Foundation, Line of Business (LOB), Department, Team or Individual.
+![The product step showing the current repository and the choices to create or link a product](/assets/screenshots/setup-product.png)
 
-- Leave **No relationship** selected to save a record on its own.
-- Choose **Member of a team** or **Part of a group** to connect two records.
-- Choose **Owns this product** and select a saved product to record ownership.
-- Give people with the same name different identifiers to keep their memberships separate.
+- **Link an existing product** opens the catalog. Search by name and open
+  a result to check its source and owners. Choose **Select product**, then
+  choose the whole product or name the component this repository provides.
+  Review the link. **Link product** changes only the local instance.
+- **Create a product** starts a Studio document. Check the bundle and path
+  under **Studio placement**. Choose **Review product** to see the exact
+  files, including the index for a new bundle and a component document if
+  you chose a component. Use **Edit** to revise them.
+  Only **Create product and link** writes those files to the checkout.
 
-Review the links in **Your setup**. Config DB shares these records across
-projects in your local instance. Setup leaves the checkout unchanged.
-Use the catalog studio to publish product documents with your workspace.
+Choose **Open in Studio** to keep editing the saved document. If the files
+were saved but the link failed, find the document under **Link an existing
+product**. Older local records remain available without a Studio document.
+
+### Add people and teams
+
+Open **People & structure** in Config DB or **People & teams** in setup.
+Search first. Open an existing record to inspect or edit its relationships.
+
+![People and teams with separate actions to add a person, create a team and search the directory](/assets/screenshots/people-and-teams.png)
+
+1. Choose **Add a person** or **Create a team**. Give people who share a
+   name distinct identifiers. Adding a colleague creates no sign-in or invitation.
+2. Choose **Choose relationships**. Select several teams for an Individual
+   or select members from a Team. Select a relationship again to remove it.
+   Leave all options clear to create a standalone record.
+3. Choose **Direct product ownership** separately. Use **Other groups**
+   for a Company, Organization, Foundation, Line of Business or Department.
+4. Select **Review changes**, check the additions and removals, then
+   **Save changes**. The directory is shared across projects in this instance.
 
 ## Browse capabilities and policy
 

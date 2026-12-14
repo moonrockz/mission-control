@@ -90,9 +90,15 @@ let tool_prompts_off : ReadOnlyArray[(String, String)] = [
 ]
 
 ///|
+/// The only API operation permitted for a personal identity check.
+let github_user_args : ReadOnlyArray[String] = [
+  "api", "--hostname", "github.com", "user", "--jq", "{id: (.id | tostring), login: .login}",
+]
+
+///|
 /// The reason that `RealMachine::run` refuses a call, or `None` when it runs
 /// the call. A tool must be in `allowed_tools`. `gh` runs only as `gh pr list`
-/// or `gh auth status`, and `gh auth status` never with the option that prints
+/// or the fixed authenticated user query or `gh auth status`, and `gh auth status` never with the option that prints
 /// the token (`--show-token`, `-t`, or `t` in a group of short options), so a
 /// call cannot write to GitHub or read a token (design RUN-3, ACC-1).
 fn tool_refusal(call : @core.ToolCall) -> String? {
@@ -100,6 +106,9 @@ fn tool_refusal(call : @core.ToolCall) -> String? {
   guard allowed_tools.contains(call.program) else { return outside }
   guard call.program == @core.ToolName::gh() else { return None }
   let args = call.args
+  if args == github_user_args && call.stdin.is_empty() && call.output is Text {
+    return None
+  }
   match (args.get(0), args.get(1)) {
     (Some("pr"), Some("list")) => None
     (Some("auth"), Some("status")) =>
@@ -296,12 +305,28 @@ async fn[T] run_detached(
 }
 
 ///|
+/// Only names from the startup snapshot and tool overrides are needed.
+fn github_override(key : String) -> Bool {
+  key.to_upper()
+  is ("GH_TOKEN"
+  | "GITHUB_TOKEN"
+  | "GH_ENTERPRISE_TOKEN"
+  | "GITHUB_ENTERPRISE_TOKEN"
+  | "GH_DEBUG")
+}
+
+///|
 /// Runs an allowed tool with optional standard input (or an empty standard
 /// input when `call.stdin` is empty), no console window on Windows, and the
 /// prompts of the tools turned off, so a tool cannot wait for input.
 pub impl Machine for RealMachine with fn run(self, call) {
   if tool_refusal(call) is Some(reason) {
     return Failed(reason)
+  }
+  if call.program == @core.ToolName::gh() && call.args == github_user_args {
+    if self.tool_env.keys().any(github_override) {
+      return Failed("Use a personal GitHub CLI login.")
+    }
   }
   if measure_journeys && call.program == @core.ToolName::git() {
     if call.args.contains("--show-toplevel") &&

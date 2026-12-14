@@ -1,8 +1,10 @@
 ///|
-/// The five screens in the Home checklist.
+/// The optional screens in the Home checklist.
 #derive(Eq, Debug)
 pub(all) enum SetupStep {
+  Profile
   Role
+  Teams
   Repository
   Catalog
   People
@@ -12,13 +14,15 @@ pub(all) enum SetupStep {
 ///|
 /// Explicit destinations keep the back and skip buttons in checklist order.
 pub fn SetupStep::steps() -> ReadOnlyArray[SetupStep] {
-  [Role, Repository, Catalog, People, ReviewSetup]
+  [Profile, Role, Teams, Repository, Catalog, People, ReviewSetup]
 }
 
 ///|
 /// The step key used by both clients.
 pub fn SetupStep::key(self : SetupStep) -> String {
   match self {
+    Profile => "profile"
+    Teams => "teams"
     Role => "persona"
     Repository => "repository"
     Catalog => "product"
@@ -31,13 +35,36 @@ pub fn SetupStep::key(self : SetupStep) -> String {
 /// A change to the draft stays local until Save.
 #derive(Eq, Debug)
 pub(all) enum SetupEvent {
+  Resume
   Begin(SetupStep)
+  Account(SetupStep)
+  Studio(@app.CatalogSource)
+  Phase(SetupPhase)
+  ViewRecord(@app.Party)
+  Choose(@app.Party)
+  PickProduct(@app.SetupProduct?, SetupPhase)
+  New(@app.PartyKind)
+  Toggle(@app.PartyLink)
   Go(SetupStep)
   Edit(SetupEdit)
   Submit(SetupStep, SetupStep?)
   Save(@app.SetupAction, SetupStep?)
   Loaded(Int32, @app.SetupAction, Result[@app.SetupReport, String])
   Close
+}
+
+///|
+/// The active part of a setup step.
+#derive(Eq, Debug)
+pub(all) enum SetupPhase {
+  Start
+  Find
+  Create
+  Inspect
+  Configure
+  Confirm
+  Disconnect(@app.GitHubIdentity)
+  Saved
 }
 
 ///|
@@ -52,10 +79,15 @@ pub(all) struct SetupDraft {
   kind : @app.PartyKind
   name : String
   identifier : String
-  relationship : String
-  related : String
-  group : @app.PartyKind
-  owner_product : @app.SetupProduct?
+  phase : SetupPhase
+  search : String
+  bundle : String
+  document : String
+  description : String
+  version : String
+  selected : @app.Party?
+  toggled : ReadOnlyArray[@app.PartyLink]
+  component_mode : Bool
 }
 
 ///|
@@ -67,14 +99,14 @@ pub(all) enum SetupEdit {
   Product(String)
   Existing(@app.SetupProduct?)
   Component(String)
-  Party(@app.Party?)
-  Kind(@app.PartyKind)
   Name(String)
   Identifier(String)
-  Relationship(String)
-  Related(String)
-  Group(@app.PartyKind)
-  OwnerProduct(@app.SetupProduct)
+  Search(String)
+  Bundle(String)
+  Document(String)
+  Description(String)
+  Version(String)
+  ComponentMode(Bool)
 }
 
 ///|
@@ -85,21 +117,14 @@ fn SetupDraft::edit(self : SetupDraft, change : SetupEdit) -> SetupDraft {
     Product(product) => { ..self, product, }
     Existing(existing) => { ..self, existing, }
     Component(component) => { ..self, component, }
-    Party(None) => { ..self, name: "", identifier: "", }
-    Party(Some(p)) =>
-      {
-        ..self,
-        kind: p.kind,
-        name: p.name,
-        identifier: p.identifier.unwrap_or(""),
-      }
-    Kind(kind) => { ..self, kind, identifier: "", }
-    Name(name) => { ..self, name, }
-    Identifier(identifier) => { ..self, identifier, }
-    Relationship(relationship) => { ..self, relationship, }
-    Related(related) => { ..self, related, }
-    Group(group) => { ..self, group, }
-    OwnerProduct(p) => { ..self, owner_product: Some(p), }
+    Name(name) => { ..self, name, toggled: [], }
+    Identifier(identifier) => { ..self, identifier, toggled: [], }
+    Search(search) => { ..self, search, }
+    Bundle(bundle) => { ..self, bundle, }
+    Document(document) => { ..self, document, }
+    Description(description) => { ..self, description, }
+    Version(version) => { ..self, version, }
+    ComponentMode(component_mode) => { ..self, component_mode, }
   }
 }
 
@@ -114,26 +139,22 @@ fn optional_setup_text(raw : String) -> String? {
 }
 
 ///|
-/// Use the same explicit choice for the preview and the submitted relationship.
-pub fn SetupDraft::record(
-  self : SetupDraft,
-  products : ArrayView[@app.SetupProduct],
-) -> @app.PartyLink {
-  let party : @app.Party = {
+/// The exact entry under review.
+pub fn SetupDraft::person(self : SetupDraft) -> @app.Party {
+  self.selected.unwrap_or({
     kind: self.kind,
-    name: self.name,
+    name: self.name.trim().to_owned(),
     identifier: optional_setup_text(self.identifier),
-  }
-  let relation : @app.PartyRelation? = match self.relationship {
-    "Owns this product" if !products.is_empty() =>
-      Some(Owns(self.owner_product.unwrap_or(products[products.length() - 1])))
-    "Member of a team" =>
-      Some(MemberOf({ kind: Team, name: self.related, identifier: None, }))
-    "Part of a group" =>
-      Some(PartOf({ kind: self.group, name: self.related, identifier: None, }))
-    _ => None
-  }
-  { party, relation, }
+  })
+}
+
+///|
+/// Explicit review uses the same projection as the terminal.
+pub fn SetupDraft::directory(
+  self : SetupDraft,
+  data : @app.SetupData,
+) -> @app.DirectoryEdit {
+  data.review_directory(self.person(), self.toggled)
 }
 
 ///|
@@ -145,27 +166,69 @@ fn SetupDraft::submission(
   match step {
     Role => Persona(self.role.key())
     Repository => Register(self.path)
-    Catalog =>
-      Product({
-        product: self.existing.unwrap_or({ name: self.product, source: None, }),
-        component: optional_setup_text(self.component),
-        project: report.project.map(p => p.id),
-      })
-    People => Record(self.record(report.data.linked_products()))
-    ReviewSetup => Status
+    Catalog => {
+      let component = if self.component_mode {
+        Some(self.component)
+      } else {
+        None
+      }
+      if self.existing is Some(product) {
+        Product({ product, component, project: report.project.map(p => p.id), })
+      } else if self.phase is Confirm && report.creation is Some(review) {
+        CreateReviewed(review)
+      } else {
+        PreviewCreation({
+          component,
+          draft: @app.setup_product_draft(
+            self.product.trim().to_owned(),
+            optional_setup_text(self.description),
+            self.bundle,
+            self.document,
+            optional_setup_text(self.version),
+          ),
+        })
+      }
+    }
+    People | Teams => Directory(self.directory(report.data))
+    Profile =>
+      match (self.phase, report.verified) {
+        (Disconnect(identity), _) => Unlink(identity)
+        (Confirm, Some(identity)) => {
+          let link : @app.IdentityLink = { person: self.person(), identity, }
+          if self.selected is Some(_) {
+            ConfirmExisting(link)
+          } else {
+            LinkNew(link)
+          }
+        }
+        _ => VerifyGitHub
+      }
+    ReviewSetup =>
+      Skip({ project: report.project.map(p => p.id), step: "finished", })
   }
+}
+
+///|
+/// Resolve resume from a fresh report. Explicit navigation keeps its destination.
+#derive(Eq, Debug)
+pub(all) enum SetupDestination {
+  NextIncomplete
+  AtStep(SetupStep)
+  Outside
 }
 
 ///|
 /// The setup session and the last confirmed server state.
 #derive(Eq, Debug)
 pub struct Setup {
+  account_view : Bool
+  studio : @app.CatalogSource?
   screen : SetupStep?
   draft : SetupDraft
   report : @app.SetupReport?
   epoch : Int32
   pending : Bool
-  destination : SetupStep?
+  destination : SetupDestination
   problem : String?
 }
 
@@ -173,9 +236,11 @@ pub struct Setup {
 fn Setup::initial() -> Setup {
   {
     screen: None,
+    account_view: false,
+    studio: None,
     epoch: 0,
     pending: false,
-    destination: None,
+    destination: Outside,
     problem: None,
     report: None,
     draft: {
@@ -187,10 +252,15 @@ fn Setup::initial() -> Setup {
       kind: Team,
       name: "",
       identifier: "",
-      relationship: "No relationship",
-      related: "",
-      group: Organization,
-      owner_product: None,
+      phase: Start,
+      search: "",
+      bundle: "kb",
+      document: "/product.md",
+      description: "",
+      version: "",
+      selected: None,
+      toggled: [],
+      component_mode: false,
     },
   }
 }
@@ -207,6 +277,19 @@ pub fn Setup::persona(self : Setup) -> HomePersona? {
 pub fn Setup::saved(self : Setup, screen : SetupStep) -> String? {
   guard self.report is Some(r) else { return None }
   match screen {
+    Profile => r.data.account.map(a => a.person.label())
+    Teams =>
+      r.data.account.bind(a => {
+        let count = r.data.records
+          .iter()
+          .filter(l => l.party == a.person && l.relation is Some(MemberOf(_)))
+          .count()
+        if count == 0 {
+          None
+        } else {
+          Some("\{count} teams")
+        }
+      })
     Role => self.persona().map(p => p.label())
     Repository => r.project.map(p => p.name)
     Catalog => r.links().get(0).map(l => l.product.name)
@@ -222,10 +305,18 @@ pub fn Setup::skipped(self : Setup, screen : SetupStep) -> Bool {
   r.data.skipped
   .iter()
   .any(s => {
-    s.step == screen.key() &&
+    (s.step == screen.key() || (screen is ReviewSetup && s.step == "finished")) &&
     (
       s.project == r.project.map(p => p.id) ||
-      (s.project is None && (screen is Role || screen is Repository))
+      (
+        s.project is None &&
+        (
+          screen is Role ||
+          screen is Repository ||
+          screen is Profile ||
+          screen is Teams
+        )
+      )
     )
   })
 }
@@ -234,6 +325,9 @@ pub fn Setup::skipped(self : Setup, screen : SetupStep) -> Bool {
 /// Start with the first relevant incomplete step.
 pub fn Setup::next_step(self : Setup) -> SetupStep {
   for step in SetupStep::steps() {
+    if step is Teams && self.saved(Profile) is None {
+      continue
+    }
     if self.saved(step) is None && !self.skipped(step) {
       return step
     }
@@ -252,7 +346,10 @@ fn Model::request_setup(
     ..self.setup,
     epoch,
     pending: true,
-    destination,
+    destination: match destination {
+      Some(step) => AtStep(step)
+      None => Outside
+    },
     problem: None,
   }
   let project = self.open_id()
@@ -276,8 +373,59 @@ fn Model::setup_event(
   event : SetupEvent,
 ) -> (Model, Array[Effect]) {
   let s = self.setup
+  if s.pending &&
+    !(event is Loaded(_, _, _) || event is Begin(_) || event is Account(_)) {
+    return (self, [])
+  }
   match event {
-    Begin(screen) => {
+    Studio(source) => {
+      if self.products_authoring.draft is Some(_) {
+        return (
+          {
+            ..self,
+            setup: {
+              ..s,
+              problem: Some("Save or close your open Studio draft first."),
+            },
+          },
+          [],
+        )
+      }
+      let target = source.target
+      guard self.find(target.project) is Some(_) else {
+        return (
+          {
+            ..self,
+            setup: { ..s, problem: Some("The source project is unavailable."), },
+          },
+          [],
+        )
+      }
+      let base = {
+        ..self,
+        strip: Products,
+        products_mode: Catalog,
+        setup: { ..s, screen: None, studio: Some(source), },
+        pending_today_nav: None,
+      }
+      let (moved, fx) = base
+        .with_products_load(target.workspace, Idle)
+        .show_workspace(target.project, target.workspace, record=true)
+      let (loaded, ws) = moved.ensure_workspaces(target.project)
+      let (ready, products) = loaded.ensure_products(
+        target.project,
+        target.workspace,
+      )
+      let next = {
+        ..ready,
+        products_selection: SelectedProduct(source.bundle, source.document),
+      }
+      (
+        { ..next, history: self.history.push(next.nav_target()), },
+        [..fx, ..ws, ..products],
+      )
+    }
+    Resume | Begin(_) | Account(_) => {
       let (home, effects) = self.do_action(SelectStripItem(Home))
       let draft = {
         ..Setup::initial().draft,
@@ -287,28 +435,163 @@ fn Model::setup_event(
       let opened = {
         ..home,
         home_view: Today,
-        setup: { ..s, screen: None, draft, },
+        account_menu_open: false,
+        setup: {
+          ..s,
+          studio: None,
+          account_view: event is Account(_),
+          screen: None,
+          draft,
+        },
       }
-      let (next, calls) = opened.request_setup(Status, Some(screen))
+      let (next, calls) = opened.request_setup(Status, None)
+      let destination : SetupDestination = match event {
+        Begin(screen) | Account(screen) => AtStep(screen)
+        _ => NextIncomplete
+      }
+      let next = { ..next, setup: { ..next.setup, destination, }, }
       (next, [..effects, ..calls])
     }
     Go(screen) =>
-      (
-        { ..self, setup: { ..s, screen: Some(screen), problem: None, }, },
-        [Focus(LiveItemTrigger("mc-setup-heading"))],
+      self.setup_page(screen, {
+        ..Setup::initial().draft,
+        role: self.home_persona,
+        path: s.draft.path,
+      })
+    Phase(phase) =>
+      self.setup_page(s.screen.unwrap_or(Profile), { ..s.draft, phase, })
+    New(kind) =>
+      self.setup_page(s.screen.unwrap_or(People), {
+        ..s.draft,
+        phase: Create,
+        kind,
+        name: "",
+        identifier: "",
+        selected: None,
+        toggled: [],
+      })
+    PickProduct(existing, phase) =>
+      self.setup_page(Catalog, { ..s.draft, existing, phase, })
+    ViewRecord(p) | Choose(p) =>
+      self.setup_page(
+        if event is ViewRecord(_) {
+          People
+        } else {
+          s.screen.unwrap_or(People)
+        },
+        {
+          ..s.draft,
+          phase: Inspect,
+          kind: p.kind,
+          selected: Some(p),
+          toggled: [],
+        },
       )
+    Toggle(link) => {
+      let old = s.draft.toggled
+      let toggled = if old.contains(link) {
+        old.filter(l => l != link)
+      } else {
+        ReadOnlyArray::from_array([..old, link])
+      }
+      ({ ..self, setup: { ..s, draft: { ..s.draft, toggled, }, }, }, [])
+    }
     Edit(change) =>
       ({ ..self, setup: { ..s, draft: s.draft.edit(change), }, }, [])
     Submit(step, destination) => {
       guard !s.pending && s.screen == Some(step) && s.report is Some(report) else {
         return (self, [])
       }
-      self.request_setup(s.draft.submission(step, report), destination)
+      let d = s.draft
+      if step is Repository && self.products_authoring.draft is Some(_) {
+        return (
+          {
+            ..self,
+            setup: {
+              ..s,
+              problem: Some(
+                "Save or close your open Studio draft before changing repositories.",
+              ),
+            },
+          },
+          [],
+        )
+      }
+      if step is People && d.phase is Create {
+        if report.data.has_party(d.person()) {
+          return (
+            {
+              ..self,
+              setup: {
+                ..s,
+                problem: Some(
+                  "Choose the existing record or enter a distinct identifier.",
+                ),
+              },
+            },
+            [],
+          )
+        }
+        return self.setup_page(step, { ..d, phase: Configure, })
+      }
+      if !(d.phase is Confirm || d.phase is Disconnect(_)) &&
+        (
+          (step is Catalog && d.existing is Some(_)) ||
+          step is People ||
+          step is Teams ||
+          (
+            step is Profile &&
+            (d.phase is Create || d.phase is Inspect) &&
+            report.verified is Some(_)
+          )
+        ) {
+        if (step is People || step is Profile) &&
+          d.selected is None &&
+          report.data.has_party(d.person()) {
+          return (
+            {
+              ..self,
+              setup: {
+                ..s,
+                problem: Some(
+                  "This record exists. Choose it in the directory or enter a different identifier.",
+                ),
+              },
+            },
+            [],
+          )
+        }
+        return self.setup_page(step, { ..d, phase: Confirm, })
+      }
+      let action = d.submission(step, report)
+      self.request_setup(
+        action,
+        match action {
+          VerifyGitHub
+          | Unlink(_)
+          | PreviewCreation(_)
+          | Product(_)
+          | CreateReviewed(_)
+          | Directory(_) => Some(step)
+          _ if s.account_view => Some(Profile)
+          _ => destination
+        },
+      )
     }
     Close =>
       (
-        { ..self, setup: { ..s, screen: None, destination: None, }, },
-        [Focus(LiveItemTrigger("mc-open-setup"))],
+        { ..self, setup: { ..s, screen: None, destination: Outside, }, },
+        [
+          Focus(
+            LiveItemTrigger(
+              if s.account_view {
+                account_item_id
+              } else {
+                "mc-open-setup"
+              },
+            ),
+          ),
+        ],
       )
     Save(action, destination) => self.request_setup(action, destination)
     Loaded(epoch, action, result) => {
@@ -324,7 +607,11 @@ fn Model::setup_event(
             setup: {
               ..s,
               screen: if action is Status {
-                s.destination
+                match s.destination {
+                  Outside => None
+                  AtStep(page) => Some(page)
+                  NextIncomplete => Some(Profile)
+                }
               } else {
                 s.screen
               },
@@ -335,11 +622,27 @@ fn Model::setup_event(
           [],
         )
       }
+      let auto = report.first_use &&
+        s.epoch == 1 &&
+        self.strip is Home &&
+        self.home_view is Today &&
+        self.open_id() is None &&
+        s.destination is Outside &&
+        action is Status
       let setup = {
         ..s,
         pending: false,
         report: Some(report),
-        screen: s.destination,
+        screen: if auto {
+          Some(Profile)
+        } else {
+          match s.destination {
+            Outside => None
+            AtStep(page) => Some(page)
+            NextIncomplete =>
+              Some(Setup::next_step({ ..s, report: Some(report), }))
+          }
+        },
         problem: None,
       }
       let home_persona = setup.persona().unwrap_or(self.home_persona)
@@ -360,16 +663,39 @@ fn Model::setup_event(
         path: report.workspace
         .map(ws => ws.path)
         .unwrap_or(report.project.map(p => p.path).unwrap_or("")),
-        owner_product: if action is Product(link) {
-          Some(link.product)
-        } else {
-          base.owner_product
+        phase: match action {
+          PreviewCreation(_) => Confirm
+          Product(_) | CreateReviewed(_) | Directory(_) => Saved
+          VerifyGitHub =>
+            if report.data.account is Some(_) {
+              Confirm
+            } else {
+              Find
+            }
+          _ => Start
         },
+        selected: match action {
+          VerifyGitHub => report.data.account.map(a => a.person)
+          Directory(edit) => Some(edit.party)
+          _ if setup.screen is Some(Teams) =>
+            report.data.account.map(a => a.person)
+          _ => None
+        },
+        toggled: [],
       }
       let screen = match (action, setup.screen) {
+        (Persona(_) | Skip({ step: "persona", .. }), Some(Teams)) if report.data.account
+          is None =>
+          if report.project is Some(_) {
+            Some(SetupStep::Catalog)
+          } else {
+            Some(Repository)
+          }
+        (Skip({ step: "teams", .. }), Some(Repository)) if report.project
+          is Some(_) => Some(SetupStep::Catalog)
         (Persona(_) | Skip({ step: "persona", .. }), Some(Repository)) if report.project
           is Some(_) => Some(setup.next_step())
-        (Register(_), Some(Catalog)) if !report.links().is_empty() =>
+        (Register(_), Some(SetupStep::Catalog)) if !report.links().is_empty() =>
           Some(setup.next_step())
         _ => setup.screen
       }
@@ -398,13 +724,18 @@ fn Model::setup_event(
             ..next.nav_target(),
             route: place,
           })
-          next = { ..next, open_place: place, history, }
+          next = {
+            ..next.reset_workspace_config_state(),
+            open_place: place,
+            history,
+            products_authoring: next.products_authoring.reset_for_workspace_switch(),
+          }
           let (updated, calls) = next.ensure_workspaces(p.id)
           next = updated
           effects.append(calls)
         }
       }
-      if s.destination is Some(_) {
+      if screen is Some(_) {
         effects.push(Focus(LiveItemTrigger("mc-setup-heading")))
       } else if s.screen is Some(_) {
         effects.push(Focus(LiveItemTrigger("mc-open-setup")))
@@ -412,4 +743,61 @@ fn Model::setup_event(
       (next, effects)
     }
   }
+}
+
+///|
+/// The two replies can arrive in either order. Never start authoring with
+/// a fallback workspace or after the user left the source.
+fn Model::resume_setup_studio(self : Model) -> (Model, Array[Effect]) {
+  guard self.setup.studio is Some(source) else { return (self, []) }
+  let cleared = { ..self, setup: { ..self.setup, studio: None, }, }
+  guard self.strip is Products &&
+    self.open_id() == Some(source.target.project) &&
+    self.active_workspace_id() == Some(source.target.workspace) &&
+    self.products_authoring.draft is None else {
+    return (cleared, [])
+  }
+  if self.open_workspaces() is Some(Failed(_)) ||
+    self.active_products_load() is Failed(_) {
+    return (cleared, [])
+  }
+  guard self.active_workspace_ref() == Some(source.target) &&
+    self.active_products_load() is Ready(_) else {
+    return (self, [])
+  }
+  step_products_msg(
+    cleared,
+    StartEditProduct(
+      bundle_label=source.bundle,
+      document_path=source.document,
+      focus_charter=false,
+    ),
+  )
+}
+
+///|
+fn Model::setup_page(
+  self : Model,
+  screen : SetupStep,
+  draft : SetupDraft,
+) -> (Model, Array[Effect]) {
+  let selected = if screen is Teams {
+    self.setup.report.bind(r => r.data.account.map(a => a.person))
+  } else {
+    draft.selected
+  }
+  (
+    {
+      ..self,
+      setup: {
+        ..self.setup,
+        account_view: self.setup.account_view &&
+        !(screen is Repository || screen is ReviewSetup || screen is Catalog),
+        screen: Some(screen),
+        problem: None,
+        draft: { ..draft, selected, },
+      },
+    },
+    [Focus(LiveItemTrigger("mc-setup-heading"))],
+  )
 }

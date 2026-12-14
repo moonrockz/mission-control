@@ -344,6 +344,8 @@ pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
 
 pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
 
+pub fn github_user(String) -> @app.GitHubIdentity raise SetupError
+
 pub fn gitignore_ignores_trash(String) -> Bool
 
 pub fn grade_to_wire(@scoring.Grade) -> @app.WireGrade
@@ -439,6 +441,8 @@ pub fn layer_step_to_wire(@packs.LayerStep) -> @app.WireLayerStep
 pub let legacy_folder_limit : Int32
 
 pub fn lines_to_append(String, ArrayView[String]) -> Array[String]
+
+pub fn link_personal_identity(@app.SetupData, @app.SetupAction, @app.GitHubIdentity) -> @app.SetupData raise SetupError
 
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
 
@@ -725,6 +729,8 @@ pub fn serialize_workflow_toml(preset~ : String, min_scorecard~ : Int32, require
 pub fn server_policy_file_error_reason(@packs.PolicyFileError) -> String
 
 pub fn set_cookie(CookieName, Secret) -> String
+
+pub fn setup_component(String) -> (String, String) raise SetupError
 
 pub fn severity_to_wire(@okf.Severity) -> @app.WireFindingSeverity
 

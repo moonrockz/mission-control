@@ -971,6 +971,8 @@ fn intrinsic_guide() -> @html.Html {
     [
       @html.summary("Mission Control · Perspective and persona"),
       @html.p(@app.perspective_guide),
+      @html.h3("Account and Individual"),
+      @html.p(@app.account_guide),
     ],
   )
 }
