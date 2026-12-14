@@ -87,9 +87,48 @@ fn parse_backends(args : ArrayView[String]) -> Result[Array[Backend], String] {
 // End of the backends.
 
 ///|
+/// The CLI and launch program generate large C units. Compile them one at
+/// a time on GitHub runners to limit peak memory during release builds.
+fn moon_build_args(
+  target : Backend,
+  release~ : Bool,
+  github_actions~ : Bool,
+) -> Array[String] {
+  let args = ["build", "--target", target.name()]
+  if release || target == Native {
+    args.push("--release")
+  }
+  if target == Native && github_actions {
+    args.append(["-j", "1"])
+  }
+  args
+}
+
+///|
+test "only native builds on GitHub Actions limit compiler concurrency" {
+  for release in [true, false] {
+    assert_eq(moon_build_args(Native, release~, github_actions=true), [
+      "build", "--target", "native", "--release", "-j", "1",
+    ])
+    assert_eq(moon_build_args(Native, release~, github_actions=false), [
+      "build", "--target", "native", "--release",
+    ])
+  }
+  for target in [Wasm, WasmGc, Js] {
+    assert_eq(moon_build_args(target, release=true, github_actions=true), [
+      "build", "--target", target.name(), "--release",
+    ])
+    assert_eq(moon_build_args(target, release=false, github_actions=true), [
+      "build", "--target", target.name(),
+    ])
+  }
+}
+
+///|
 async fn main {
   let args = @env.args()[1:]
   let release = args.contains("--release")
+  let github_actions = @env.get_env_var("GITHUB_ACTIONS") == Some("true")
   let names = args.filter(fn(arg) { arg != "--release" })
   let targets = match parse_backends(names) {
     Ok(targets) => targets
@@ -101,10 +140,7 @@ async fn main {
   }
   for target in targets {
     println("🔨 Building for \{target.name()}...")
-    let moon_args = ["build", "--target", target.name()]
-    if release || target == Native {
-      moon_args.push("--release")
-    }
+    let moon_args = moon_build_args(target, release~, github_actions~)
     let code = @process.run(
       "moon",
       moon_args,

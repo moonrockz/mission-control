@@ -341,8 +341,20 @@ async test "host routes committed starts through the real server and isolates co
         run: Some(run),
         query: History(None),
       }
+      // Provider entry precedes the commit. Observe the journal while the
+      // check is in flight so there is exactly one control read per caller.
+      let journal = TriggerExecution(
+        dir=@core.FolderPath(options.folder.path(), test_platform()).child(
+          "trigger-execution",
+        ),
+        workspace_roots=() => [ws],
+        now=place.machine.now,
+      )
       let result = @async.with_timeout(15000, () => {
         while checks.calls.is_empty() {
+          @async.sleep(50)
+        }
+        while journal.history(project) is [{ status: Started, .. }] {
           @async.sleep(50)
         }
         server.call(@app.read_triggers, query)
