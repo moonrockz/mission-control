@@ -684,6 +684,10 @@ let embedded_4 : String =
   #|- The check sees only committed work, and not the situation ledger or GitHub.
   #|  A pull request that waits for a merge is not in its report; read the plan
   #|  for it.
+  #|- When recurring CI retries, flakes, or runner starvation threaten campaign
+  #|  convergence, consult the repository's CI reliability metrics (failure
+  #|  classifications, retry costs, and per-job failure counts; check
+  #|  `.agents/factory/local.md` for local commands) alongside the plan.
   #|- The budgets are estimates until a trial gives evidence. Run
   #|  `mission-control-tools factory help` for command options, and check
   #|  `.agents/factory/local.md` for any repository-specific trial notes.
@@ -1712,7 +1716,8 @@ let embedded_14 : String =
   #|   - In `Focused` mode, follow `.agents/skills/test-director/references/focused-mode.md`.
   #|   - In `Rapid Prototyping` mode, follow `.agents/skills/test-director/references/rapid-prototyping-mode.md`.
   #|5. **Report scope and deferred checks honestly.** Whenever you run narrowed checks in `Focused` or `Rapid Prototyping` mode, state the active mode, the selected capability set or slice, the exact commands you ran, and every check deferred until graduation.
-  #|6. **Graduate before shipping.** Complete the mode's Graduation Checklist (`focused-mode.md` or `rapid-prototyping-mode.md`) and pass the full `Strict` gates before pushing to a pull request, merging, or ticking tasks in `openspec/changes/<name>/tasks.md`. In a campaign flow, the integration branch graduates as section 6 of `non-negotiables.md` specifies.
+  #|6. **Triage recurring CI failures from measured facts.** When CI jobs fail intermittently or require retries, consult the repository's CI failure and retry metrics (check `.agents/factory/local.md` for local commands) to identify repeat offenders and schedule root-cause stabilization rather than blind retries.
+  #|7. **Graduate before shipping.** Complete the mode's Graduation Checklist (`focused-mode.md` or `rapid-prototyping-mode.md`) and pass the full `Strict` gates before pushing to a pull request, merging, or ticking tasks in `openspec/changes/<name>/tasks.md`. In a campaign flow, the integration branch graduates as section 6 of `non-negotiables.md` specifies.
   #|
 
 ///|
