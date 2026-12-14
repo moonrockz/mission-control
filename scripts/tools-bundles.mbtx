@@ -15,7 +15,7 @@ import {
 /// source file, or verify that the committed generated files are up to date.
 ///
 /// A bundle is a folder: `openspec/schemas/moonrockz-design/` for the `moonrockz-design` schema,
-/// and `apps/tools/factory_bundle/files/` for the factory bundle. The script runs the pinned
+/// and `apps/openspec-ext/factory_bundle/files/` for the factory bundle. The script runs the pinned
 /// `moonbit-community/embed@0.1.7` package on each file of the folder, sorted by path, and skips
 /// each name that starts with `.`. The generated file has one string for each file and the
 /// function `embedded_files`, which gives each path with `/` and its text. The package writes the
@@ -164,7 +164,7 @@ fn bundle_targets() -> Array[BundleTarget] raise RepoPathError {
       ),
     },
     {
-      source: RepoPath("apps/tools/factory_bundle/files"),
+      source: RepoPath("apps/openspec-ext/factory_bundle/files"),
       extra_mounts: [
         (
           RepoPath(".agents/skills/adversarial-review"),
@@ -186,7 +186,7 @@ fn bundle_targets() -> Array[BundleTarget] raise RepoPathError {
         ),
         (RepoPath(".agents/skills/test-director"), "skills/test-director"),
       ],
-      output: RepoPath("apps/tools/factory_bundle/content.generated.mbt"),
+      output: RepoPath("apps/openspec-ext/factory_bundle/content.generated.mbt"),
     },
   ]
 }
@@ -468,7 +468,7 @@ test "the generated source lists each file with its path" {
 test "each bundle has a source, expected extra mounts, and an output in the repository" {
   let targets = bundle_targets()
   @expect.expect(targets.map(target => target.source.text)).to_equal([
-    "openspec/schemas/moonrockz-design", "apps/tools/factory_bundle/files",
+    "openspec/schemas/moonrockz-design", "apps/openspec-ext/factory_bundle/files",
   ])
   @expect.expect(targets[0].extra_mounts.length()).to_equal(0)
   @expect.expect(

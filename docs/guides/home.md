@@ -31,6 +31,7 @@ entry to revisit it. On a small screen, use **Setup step**.
 | My teams | Review the teams you belong to | Config DB in this instance |
 | Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
 | Repository | Browse documents in Knowledge and changes in Intent | The project list on this computer |
+| Skills & factory | Install shared factory skills, agent wrappers, a language profile, an optional OpenSpec schema and `.gitattributes` LF rules | Managed files and lock files in the checkout after review |
 | Product catalog | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
 | People & teams | See who owns a product or belongs to a team | Config DB in this instance |
 

@@ -135,6 +135,7 @@ fn dictionary_host(
     stderr_is_terminal: false,
     extension_host: None,
     workspace_files: files,
+    repo_setup: @command.NoopRepoSetupHost::{ },
   }
 }
 

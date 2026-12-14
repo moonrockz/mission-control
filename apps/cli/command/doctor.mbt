@@ -18,6 +18,146 @@ fn format_doctor_check_line(check : @output.DoctorCheckRecord) -> String {
 }
 
 ///|
+fn repo_bundle_check(
+  id : String,
+  label : String,
+  state : RepoBundleCheckState,
+  uninitialized_summary~ : String,
+) -> @output.DoctorCheckRecord {
+  match state {
+    NotInstalled =>
+      {
+        id,
+        category: "setup",
+        status: Pass,
+        summary: uninitialized_summary,
+        remediation: None,
+      }
+    Healthy(detail) =>
+      {
+        id,
+        category: "setup",
+        status: Pass,
+        summary: "\{label} is healthy (\{detail}).",
+        remediation: None,
+      }
+    Outdated(detail) =>
+      {
+        id,
+        category: "setup",
+        status: Warn,
+        summary: "\{label} snapshot is intact but outdated (\{detail}).",
+        remediation: Some(
+          "Run `mission-control doctor --fix` to update managed files to this binary's bundle.",
+        ),
+      }
+    MissingProfile(msg) =>
+      {
+        id,
+        category: "setup",
+        status: Warn,
+        summary: msg,
+        remediation: Some(
+          "Run `mission-control setup` or `mission-control-tools factory install --profile <profile>`.",
+        ),
+      }
+    InterruptedInstall(msg) =>
+      {
+        id,
+        category: "setup",
+        status: Fail,
+        summary: msg,
+        remediation: Some(
+          "Re-run `mission-control setup` or remove the leftover staging file.",
+        ),
+      }
+    CorruptLock(msg) =>
+      {
+        id,
+        category: "setup",
+        status: Fail,
+        summary: msg,
+        remediation: Some(
+          "Restore the lock file from version control or re-run `mission-control setup`.",
+        ),
+      }
+    Broken(problems) => {
+      let joined = problems.iter().join("; ")
+      {
+        id,
+        category: "setup",
+        status: Fail,
+        summary: "\{label} has broken setup: \{joined}",
+        remediation: Some(
+          "Run `mission-control doctor --fix` (add `--force` to overwrite locally edited managed files).",
+        ),
+      }
+    }
+    SymlinkBlocked(msg) =>
+      {
+        id,
+        category: "setup",
+        status: Fail,
+        summary: msg,
+        remediation: Some(
+          "Replace the symlinked path with a regular file or directory.",
+        ),
+      }
+  }
+}
+
+///|
+fn repo_gitattributes_check(
+  state : RepoGitattributesState,
+  has_crlf_drift : Bool,
+) -> @output.DoctorCheckRecord {
+  match state {
+    NotRequired =>
+      {
+        id: "setup.gitattributes",
+        category: "setup",
+        status: Pass,
+        summary: "No managed bundle LF rules required in .gitattributes.",
+        remediation: None,
+      }
+    Healthy =>
+      {
+        id: "setup.gitattributes",
+        category: "setup",
+        status: Pass,
+        summary: ".gitattributes covers LF line endings for all installed managed paths.",
+        remediation: None,
+      }
+    MissingRules(lines) => {
+      let joined = lines.iter().join("; ")
+      {
+        id: "setup.gitattributes",
+        category: "setup",
+        status: if has_crlf_drift {
+          Fail
+        } else {
+          Warn
+        },
+        summary: ".gitattributes is missing LF rules for managed paths: \{joined}",
+        remediation: Some(
+          "Run `mission-control doctor --fix` to append the missing LF rules to .gitattributes.",
+        ),
+      }
+    }
+    SymlinkBlocked(msg) =>
+      {
+        id: "setup.gitattributes",
+        category: "setup",
+        status: Fail,
+        summary: msg,
+        remediation: Some(
+          "Replace symlinked .gitattributes with a regular file.",
+        ),
+      }
+  }
+}
+
+///|
 /// `doctor`: inspects host environment, configuration layers, workspace mount
 /// policy, and workspace readiness without mutating external host state.
 async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
@@ -269,27 +409,111 @@ async fn doctor_run(host : Host, request : @request.DoctorRequest) -> Outcome {
     })
   }
 
-  // 6. Repair mode reporting when `--fix` is requested.
-  if request.fix {
-    let has_failures = checks.iter().any(c => c.status is Fail)
-    if has_failures {
-      checks.push({
-        id: "auto-fix",
-        category: "repair",
-        status: Warn,
-        summary: "No automatic repair is available for the reported configuration errors; manual edits are required.",
-        remediation: Some(
-          "Fix the failing configuration files reported above and re-run `mission-control doctor`.",
-        ),
-      })
-    } else {
-      checks.push({
-        id: "auto-fix",
-        category: "repair",
-        status: Pass,
-        summary: "No automatic repairs were needed; all diagnostic checks are healthy.",
-        remediation: None,
-      })
+  // 6. Managed repository setup checks (skills/factory, OpenSpec, .gitattributes)
+  //    and optional `--fix [--force]` repair.
+  let has_host_failures = checks.iter().any(c => c.status is Fail)
+  let (repo_snapshot, repair_outcome) : (
+    RepoSetupSnapshot,
+    RepoSetupRepairOutcome?,
+  ) = if host.working_dir.trim().is_empty() {
+    (RepoSetupSnapshot::uninitialized(), None)
+  } else {
+    match request.mode {
+      Check => (host.repo_setup.inspect_repo(host.working_dir), None)
+      FixSafe => {
+        let outcome = host.repo_setup.repair_repo(host.working_dir, Safe)
+        (outcome.after, Some(outcome))
+      }
+      FixForce => {
+        let outcome = host.repo_setup.repair_repo(host.working_dir, Force)
+        (outcome.after, Some(outcome))
+      }
+    }
+  }
+
+  checks.push(
+    repo_bundle_check(
+      "setup.factory",
+      "Factory bundle",
+      repo_snapshot.factory,
+      uninitialized_summary="No managed factory bundle lock found (run `mission-control setup` to add skills and software factory tooling).",
+    ),
+  )
+  checks.push(
+    repo_bundle_check(
+      "setup.openspec",
+      "OpenSpec schema",
+      repo_snapshot.openspec,
+      uninitialized_summary="No managed OpenSpec schema lock found.",
+    ),
+  )
+  checks.push(
+    repo_gitattributes_check(
+      repo_snapshot.gitattributes,
+      repo_snapshot.has_crlf_drift,
+    ),
+  )
+
+  // 7. Repair mode reporting when `--fix` is requested.
+  if !(request.mode is Check) {
+    match repair_outcome {
+      Some(outcome) if !outcome.refusals.is_empty() => {
+        let joined = outcome.refusals.iter().join("; ")
+        let rem = if !outcome.local_edit_paths.is_empty() {
+          "Move locally edited managed files aside or re-run `mission-control doctor --fix --force`."
+        } else {
+          "Restore corrupt locks from version control or re-run `mission-control setup`."
+        }
+        checks.push({
+          id: "auto-fix",
+          category: "repair",
+          status: Fail,
+          summary: "Automatic repair could not complete: \{joined}",
+          remediation: Some(rem),
+        })
+      }
+      Some(outcome) if !outcome.repaired_actions.is_empty() => {
+        let joined = outcome.repaired_actions.iter().join("; ")
+        if has_host_failures {
+          checks.push({
+            id: "auto-fix",
+            category: "repair",
+            status: Warn,
+            summary: "Applied setup repairs (\{joined}), but host configuration errors require manual edits.",
+            remediation: Some(
+              "Fix the failing configuration files reported above and re-run `mission-control doctor`.",
+            ),
+          })
+        } else {
+          checks.push({
+            id: "auto-fix",
+            category: "repair",
+            status: Pass,
+            summary: "Applied automatic setup repairs: \{joined}.",
+            remediation: None,
+          })
+        }
+      }
+      _ =>
+        if has_host_failures {
+          checks.push({
+            id: "auto-fix",
+            category: "repair",
+            status: Warn,
+            summary: "No automatic repair is available for the reported configuration errors; manual edits are required.",
+            remediation: Some(
+              "Fix the failing configuration files reported above and re-run `mission-control doctor`.",
+            ),
+          })
+        } else {
+          checks.push({
+            id: "auto-fix",
+            category: "repair",
+            status: Pass,
+            summary: "No automatic repairs were needed; all diagnostic checks are healthy.",
+            remediation: None,
+          })
+        }
     }
   }
 

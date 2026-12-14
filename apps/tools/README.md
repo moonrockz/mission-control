@@ -906,7 +906,7 @@ moon test apps/tools apps/tools/commands apps/tools/factory_bundle apps/openspec
 The version is in `apps/tools/moon.mod`. It is not the workspace version. `mise run validate:versions`
 checks both families. `moonx scripts/versions.mbtx set-tools X.Y.Z` changes the tools family only: the
 module, the version text in `version.mbt` and its test, the release line and link tags of
-`apps/tools/factory_bundle/files/skills/mission-control/SKILL.md`, and the locks in
+`apps/openspec-ext/factory_bundle/files/skills/mission-control/SKILL.md`, and the locks in
 `tests/openspec-ext-fixtures/` and `tests/bundle-fixtures/`.
 
 To release:

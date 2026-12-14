@@ -1,0 +1,10 @@
+import {
+  "moonrockz/openspec-ext" @extension,
+  "moonrockz/openspec-ext/bundle",
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonbit-community/yaml",
+  "moonrockz/mission-control-contracts" @contracts,
+} for "wbtest"

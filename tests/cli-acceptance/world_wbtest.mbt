@@ -718,6 +718,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     stderr_is_terminal: false,
     extension_host: Some(extension_host),
     workspace_files: @command.MemoryFiles::new(),
+    repo_setup: @command.NoopRepoSetupHost::{ },
   }
   (host, counting, extension_host)
 }

@@ -11,6 +11,8 @@ test "setup submits all edits even if the next render has not run" {
     notice: None,
     overviews: [],
     catalog: [],
+    repo_setup: None,
+    factory_preview: None,
     discovery: "",
   }
   let catalog = draft
@@ -64,6 +66,8 @@ test "deferring setup without a repository keeps guidance for a later checkout" 
     workspace: None,
     overviews: [],
     catalog: [],
+    repo_setup: None,
+    factory_preview: None,
     notice: None,
     discovery: "",
   }
@@ -156,4 +160,149 @@ test "Studio waits for the source workspace when the catalog arrives first" {
   assert_eq(view.model.active_workspace_ref(), Some(source.target))
   assert_true(view.model.products_authoring.draft is Some(_))
   assert_eq(view.model.setup.studio, None)
+}
+
+///|
+test "factory setup draft toggles agents in canonical order and binds apply to reviewed preview" {
+  let ws = test_ws(1, "/code/demo", "main")
+  let target : @app.WorkspaceRef = { project: id(1), workspace: ws.id, }
+  let draft = Setup::initial().draft
+    .edit(ToggleAgent(Cursor))
+    .edit(FactoryProfile(Scala3SbtKyo))
+    .edit(OpenSpecSchema(Some(MoonrockzDesign)))
+    .edit(RunOpenSpecInit(true))
+  assert_eq(draft.factory_agents, [Claude, Codex, Cursor])
+  let report : @app.SetupReport = {
+    data: @app.SetupData::empty(),
+    first_use: false,
+    verified: None,
+    creation: None,
+    project: None,
+    workspace: None,
+    notice: None,
+    overviews: [],
+    catalog: [],
+    repo_setup: None,
+    factory_preview: None,
+    discovery: "",
+  }
+  guard draft.submission(Factory, report) is PreviewFactorySetup(sel) else {
+    fail("expected PreviewFactorySetup before Confirm phase")
+  }
+  assert_eq(sel.agents, [Claude, Codex, Cursor])
+  assert_eq(sel.profile, Scala3SbtKyo)
+  assert_eq(sel.openspec_schema, Some(MoonrockzDesign))
+  assert_true(sel.run_openspec_init)
+
+  let previewed_report = {
+    ..report,
+    factory_preview: Some({
+      target,
+      selection: sel,
+      changes: [{ path: ".config/factory.lock.json", kind: AddFile, }],
+      refusals: [],
+      notes: [],
+      digest: "deadbeef",
+    }),
+  }
+  let confirm_draft = { ..draft, phase: Confirm, }
+  guard confirm_draft.submission(Factory, previewed_report)
+    is ApplyFactorySetup(apply) else {
+    fail("expected ApplyFactorySetup in Confirm phase")
+  }
+  assert_eq(apply.target, target)
+  assert_eq(apply.preview_digest, "deadbeef")
+
+  // Clearing OpenSpec schema resets run_openspec_init.
+  let cleared = draft.edit(OpenSpecSchema(None))
+  assert_false(cleared.run_openspec_init)
+}
+
+///|
+test "Go(Factory) preserves repo-seeded selections and Persona advances to Factory when repo is open" {
+  let proj = project(1, "/tmp/scala-app")
+  let workspace = test_ws(1, "/tmp/scala-app", "main")
+  let repo_setup : @app.RepoFactoryStatus = {
+    factory: Healthy("moonrockz/mission-control 0.17.0"),
+    agents: [Cursor],
+    profile: Some(Scala3SbtKyo),
+    openspec: Healthy("moonrockz/mission-control 0.17.0"),
+    openspec_schema: Some(HtmlDesign),
+    gitattributes: Healthy("LF rules configured"),
+  }
+  let report : @app.SetupReport = {
+    data: @app.SetupData::empty(),
+    first_use: false,
+    verified: None,
+    creation: None,
+    project: Some(proj),
+    workspace: Some(workspace),
+    notice: Some("Skipped OpenSpec core skill generation."),
+    overviews: [],
+    catalog: [],
+    repo_setup: Some(repo_setup),
+    factory_preview: None,
+    discovery: "Git repository",
+  }
+  let view = connected_view()
+  view.send(SetupChanged(Resume))
+  let seq = view.model.setup.epoch
+  view.send(SetupChanged(Loaded(seq, @app.SetupAction::Status, Ok(report))))
+  view.send(SetupChanged(Go(Factory)))
+  assert_eq(view.model.setup.draft.factory_agents, [Cursor])
+  assert_eq(view.model.setup.draft.factory_profile, Scala3SbtKyo)
+  assert_eq(view.model.setup.draft.openspec_schema, Some(HtmlDesign))
+
+  // When a project is open and Factory is not installed/skipped, saving Persona advances to Factory.
+  let uninit_report = {
+    ..report,
+    repo_setup: Some({
+      factory: NotInstalled,
+      agents: [],
+      profile: None,
+      openspec: NotInstalled,
+      openspec_schema: None,
+      gitattributes: NotInstalled,
+    }),
+  }
+  let view2 = connected_view()
+  view2.send(SetupChanged(Resume))
+  let seq1 = view2.model.setup.epoch
+  view2.send(
+    SetupChanged(Loaded(seq1, @app.SetupAction::Status, Ok(uninit_report))),
+  )
+  view2.send(
+    SetupChanged(Save(@app.SetupAction::Persona("architect"), Some(Teams))),
+  )
+  let seq2 = view2.model.setup.epoch
+  view2.send(
+    SetupChanged(
+      Loaded(seq2, @app.SetupAction::Persona("architect"), Ok(uninit_report)),
+    ),
+  )
+  assert_eq(view2.model.setup.screen, Some(Factory))
+
+  // Wire union codecs encode exact constructor names.
+  assert_eq(
+    ToJson::to_json(@app.FactoryAgentId::Claude),
+    Json::string("Claude"),
+  )
+  assert_eq(
+    ToJson::to_json(@app.FactoryProfileId::Scala3SbtKyo),
+    Json::string("Scala3SbtKyo"),
+  )
+  assert_eq(
+    ToJson::to_json(@app.OpenSpecSchemaId::MoonrockzDesign),
+    Json::string("MoonrockzDesign"),
+  )
+  let agent_rt : @app.FactoryAgentId = @json.from_json(Json::string("Cursor"))
+  let prof_rt : @app.FactoryProfileId = @json.from_json(
+    Json::string("Scala3SbtKyo"),
+  )
+  let schema_rt : @app.OpenSpecSchemaId = @json.from_json(
+    Json::string("HtmlDesign"),
+  )
+  assert_eq(agent_rt, Cursor)
+  assert_eq(prof_rt, Scala3SbtKyo)
+  assert_eq(schema_rt, HtmlDesign)
 }

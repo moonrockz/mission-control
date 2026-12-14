@@ -91,6 +91,22 @@ fn setup_caption(
       )
     (Teams, _) if r.data.account is None =>
       ("My teams", "Connect your profile to manage your memberships.", "")
+    (Factory, _) if r.project is None || r.workspace is None =>
+      (title, hint, "")
+    (Factory, Confirm) if r.factory_preview is Some(p) && p.refusals.is_empty() =>
+      (
+        "Review repository files", "Check every file before writing to this checkout.",
+        "Apply to repository",
+      )
+    (Factory, Confirm) =>
+      (
+        "Cannot apply yet", "Resolve the reported refusals before installing.", "",
+      )
+    (Factory, Saved) =>
+      (
+        "Skills & factory installed", "Managed skills, locks, and LF rules are active in this checkout.",
+        "",
+      )
     (Catalog, _) if r.project is None => (title, hint, "")
     (Catalog, Start) => (title, hint, "")
     (Catalog, Find) =>
@@ -787,6 +803,231 @@ fn product_fields(
       )
     }
     Disconnect(_) => ()
+  }
+  fields
+}
+
+///|
+fn factory_bundle_status_text(state : @app.RepoFactoryBundleState) -> String {
+  match state {
+    NotInstalled => "Not installed"
+    Healthy(summary) => "Healthy · " + summary
+    Outdated(summary) => "Outdated · " + summary
+    NeedsAttention(problems) =>
+      "Needs attention · " + problems.iter().join("; ")
+  }
+}
+
+///|
+fn factory_fields(
+  d : @state.SetupDraft,
+  r : @app.SetupReport,
+  send : (@state.SetupEvent) -> @cmd.Cmd,
+) -> Array[@html.Html] {
+  guard r.project is Some(_) && r.workspace is Some(_) else {
+    return [setup_button("Choose a repository", send(Go(Repository)))]
+  }
+  let fields : Array[@html.Html] = []
+  match d.phase {
+    Saved => {
+      if r.repo_setup is Some(rs) {
+        fields.push(
+          setup_line(
+            Check,
+            "Factory bundle",
+            factory_bundle_status_text(rs.factory),
+          ),
+        )
+        if !rs.agents.is_empty() {
+          fields.push(
+            setup_line(
+              Layers,
+              "Agents & profile",
+              rs.agents.iter().map(a => a.label()).join(", ") +
+              rs.profile.map(p => " · " + p.label()).unwrap_or(""),
+            ),
+          )
+        }
+        if !(rs.openspec is NotInstalled) {
+          fields.push(
+            setup_line(
+              FileText,
+              "OpenSpec schema",
+              rs.openspec_schema.map(s => s.label() + " · ").unwrap_or("") +
+              factory_bundle_status_text(rs.openspec),
+            ),
+          )
+        }
+        if !(rs.gitattributes is NotInstalled) {
+          fields.push(
+            setup_line(
+              Check,
+              ".gitattributes",
+              factory_bundle_status_text(rs.gitattributes),
+            ),
+          )
+        }
+      }
+      fields.push(
+        setup_button("Continue to Product catalog", send(Go(Catalog))),
+      )
+      fields.push(setup_button("Adjust selection", send(Phase(Start))))
+    }
+    Confirm => {
+      match r.factory_preview {
+        None =>
+          fields.push(
+            @html.p(
+              "Preview is unavailable. Return to choose agents and profile.",
+            ),
+          )
+        Some(preview) =>
+          if !preview.refusals.is_empty() {
+            fields.push(@html.h3("Refusals"))
+            for refusal in preview.refusals {
+              fields.push(
+                @html.p(attrs=@html.Attrs::build().role("alert"), refusal),
+              )
+            }
+          } else {
+            fields.push(
+              @html.h3("Planned file changes (\{preview.changes.length()})"),
+            )
+            if preview.changes.is_empty() {
+              fields.push(
+                @html.p(
+                  "All managed files and .gitattributes rules are already up to date.",
+                ),
+              )
+            } else {
+              let rows : Array[@html.Html] = []
+              for change in preview.changes {
+                let tag = match change.kind {
+                  AddFile => "Create"
+                  ReplaceFile => "Update"
+                  RemoveFile => "Delete"
+                }
+                rows.push(
+                  @html.li([@html.strong(tag + " "), @html.code(change.path)]),
+                )
+              }
+              fields.push(@html.ul(rows))
+            }
+            for note in preview.notes {
+              fields.push(@html.p(note))
+            }
+          }
+      }
+      fields.push(setup_button("Edit selection", send(Phase(Start))))
+    }
+    _ => {
+      if r.repo_setup is Some(rs) && !(rs.factory is NotInstalled) {
+        fields.push(
+          setup_line(
+            Layers,
+            "Current repository status",
+            factory_bundle_status_text(rs.factory),
+          ),
+        )
+        if !(rs.gitattributes is NotInstalled) {
+          fields.push(
+            setup_line(
+              FileText,
+              ".gitattributes",
+              factory_bundle_status_text(rs.gitattributes),
+            ),
+          )
+        }
+      }
+      fields.push(@html.h3("Agent tools"))
+      let agent_buttons : Array[@html.Html] = []
+      for agent in @app.FactoryAgentId::all() {
+        let checked = d.factory_agents.contains(agent)
+        agent_buttons.push(
+          @html.button(
+            type_="button",
+            class="mc-setup-toggle",
+            attrs=@html.Attrs::build().aria_pressed(checked.to_string()),
+            on_click=send(Edit(ToggleAgent(agent))),
+            [
+              if checked {
+                @assets.decorative_icon(Check, size=Sm)
+              } else {
+                @assets.decorative_icon(Plus, size=Sm)
+              },
+              @html.text(agent.label()),
+            ],
+          ),
+        )
+      }
+      fields.push(
+        @html.div(
+          attrs=@html.Attrs::build().role("group").aria_label("Agent tools"),
+          agent_buttons,
+        ),
+      )
+      fields.push(
+        setup_choice(
+          "Language profile",
+          @app.FactoryProfileId::all().iter().to_array(),
+          d.factory_profile,
+          p => p.label(),
+          p => send(Edit(FactoryProfile(p))),
+        ),
+      )
+      let schema_options : Array[@app.OpenSpecSchemaId?] = [
+        None,
+        Some(MoonrockzDesign),
+        Some(HtmlDesign),
+      ]
+      fields.push(
+        setup_choice(
+          "OpenSpec schema (optional)",
+          schema_options,
+          d.openspec_schema,
+          s => s.map(v => v.label()).unwrap_or("None (skip OpenSpec schema)"),
+          s => send(Edit(OpenSpecSchema(s))),
+        ),
+      )
+      fields.push(
+        @html.button(
+          type_="button",
+          class="mc-setup-toggle",
+          attrs=@html.Attrs::build().aria_pressed(
+            d.update_gitattributes.to_string(),
+          ),
+          on_click=send(Edit(UpdateGitattributes(!d.update_gitattributes))),
+          [
+            if d.update_gitattributes {
+              @assets.decorative_icon(Check, size=Sm)
+            } else {
+              @assets.decorative_icon(Plus, size=Sm)
+            },
+            @html.text("Add LF line-ending rules to .gitattributes"),
+          ],
+        ),
+      )
+      if d.openspec_schema is Some(_) {
+        fields.push(
+          @html.button(
+            type_="button",
+            class="mc-setup-toggle",
+            attrs=@html.Attrs::build().aria_pressed(
+              d.run_openspec_init.to_string(),
+            ),
+            on_click=send(Edit(RunOpenSpecInit(!d.run_openspec_init))),
+            [
+              if d.run_openspec_init {
+                @assets.decorative_icon(Check, size=Sm)
+              } else {
+                @assets.decorative_icon(Plus, size=Sm)
+              },
+              @html.text("Run openspec init when OpenSpec CLI is available"),
+            ],
+          ),
+        )
+      }
+    }
   }
   fields
 }

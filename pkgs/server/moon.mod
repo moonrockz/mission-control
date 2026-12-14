@@ -26,6 +26,7 @@ import {
   "moonrockz/resource@0.17.0",
   "moonrockz/mission-control-agents@0.17.0",
   "moonrockz/mission-control-contracts@0.17.0",
+  "moonrockz/openspec-ext@0.17.0",
   "moonrockz/eventing@0.2.0",
   "moonrockz/eventing-jsonl@0.2.0",
   "moonrockz/expect@0.7.0",

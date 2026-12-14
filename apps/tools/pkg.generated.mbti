@@ -6,10 +6,10 @@ import {
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-factory",
   "moonrockz/mission-control-tools/converge",
-  "moonrockz/mission-control-tools/factory_bundle",
   "moonrockz/mission-control-tools/port",
   "moonrockz/openspec-ext",
   "moonrockz/openspec-ext/bundle",
+  "moonrockz/openspec-ext/factory_bundle",
   "moonrockz/openspec-ext/host",
 }
 
