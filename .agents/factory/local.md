@@ -4,11 +4,12 @@ Repository-specific commands, workspace test suites, multi-suite gates, and revi
 
 ## Source-run CLI equivalents and local role overrides
 
-When this file maps a command role or rule differently from `.agents/factory/profile.md`, this file wins. Mission Control builds `mission-control` (`apps/cli`) and `mission-control-tools` (`apps/tools`) from source rather than pinning released binaries, and overrides `wave-gate` with the local CI proxy:
+When this file maps a command role or rule differently from `.agents/factory/profile.md`, this file wins. Mission Control builds `mission-control` (`apps/cli`) and `mission-control-tools` (`apps/tools`) from source rather than pinning released binaries, and maps the landing and wave checks below:
 
 | Portable CLI command or role (in core skills / profile) | Mission Control local command |
 | --- | --- |
-| `wave-gate` role | `mise run ci:local -- --level wave` (`lint`, `validate`, and `test`) |
+| `wave-gate` role | Lint and validation from the push hook plus affected behavior on the integration branch. The wave proxy is optional. |
+| Landing | `mise run verify:landing` before pushing for merge, `mise run verify:ready -- <PR>` for a draft. Follow [the evidence rules](../../SOFTWARE_FACTORY.md#verification-for-the-intended-outcome). |
 | `mission-control-tools factory converge --base <base>` | `mise run factory -- converge --base <base>` |
 | `mission-control dictionary <command>` | `moon run -q apps/cli -- dictionary <command>` |
 
@@ -95,12 +96,12 @@ Helper packages (not standalone test suites): `tests/launch-program` (`native+wa
 - **Cross-browser E2E and store conformance (`mise run test:browser`):** Required whenever `apps/web/`, server web UI endpoints or bundle, OKF browser storage, or Rego browser policy modules change. Runs `tests/okf-browser`, `tests/launch-browser`, and `tests/rego-wasm-sdk/browser` across headless Chromium, WebKit, and Firefox (`mise run test:browser -- --install` installs pinned browsers on a fresh machine).
 - **Rego WASM SDK and OPA oracle (`mise run test:rego-wasm`):** Required whenever Rego compilation, VM evaluation, WASM engine/bundler output, or policy modules change. Included in `mise run check`. Use `mise run rego:oracle` (pinned OPA `v1.23.0`) when adding or auditing Rego v1 syntax, negative syntax fixtures, or compliance corpus cases.
 - **Guest kits (`mise run test:extension-kits`):** Required whenever `kits/`, the extension contract or readers, the extension host, or `scripts/extension-kits.mbtx` change. Included in `mise run check`; `mise run extension:kits` only builds the modules.
-- **Tutorials (`mise run test:tutorials`):** Required whenever `docs/tutorials/`, `tests/tutorials-support`, `tests/tutorials-acceptance`, `scripts/test-tutorials.mbtx`, a kit of `kits/`, or the output of a command that a tutorial runs change. Runs each chain of tutorials in a new empty folder and compares the output with the tutorial (see [Tutorials](../../docs/WRITING_FOR_THE_SITE.md#tutorials)). Included in `mise run check`.
+- **Tutorials (`mise run test:tutorials`):** Required whenever `docs/tutorials/`, `tests/tutorials-support`, `tests/tutorials-acceptance`, `scripts/test-tutorials.mbtx`, a kit of `kits/`, or the output of a command that a tutorial runs change. For verified release preparation that changes only the two kit tag references in tutorials, the writer comparison and site checks cover those references. Other tutorial changes require the suite. It runs each chain of tutorials in a new empty folder and compares the output with the tutorial (see [Tutorials](../../docs/WRITING_FOR_THE_SITE.md#tutorials)). Included in `mise run check`.
 - **Task scripts (`mise run test:scripts`):** Required whenever `scripts/*.mbtx` or `scripts/features/*.feature` change (tests scripts on `wasm` and verifies shared `ExitCode` and helper blocks).
 - **Docs site (`mise run test:site`):** Required whenever `apps/site/` or docs site generation changes.
 - **OpenSpec validation (`mise run validate:openspec`):** Included in `mise run validate`; runs `openspec validate --all --strict` and `moon test tests/okf-openspec-acceptance --deny-warn --target js`.
 - **Factory checks (`checks/`):** Baseline validation (`mise run validate:factory`, included in `mise run validate`) checks formatting, tests, and repository behavior of `checks/baseline/*`. Trial a draft explicitly with `mise run checks -- draft <id>`. See [Factory check lifecycle](../../SOFTWARE_FACTORY.md#factory-check-lifecycle); a draft trial does not replace the `Strict` gate.
-- **Local cross-platform checks (section 6 of `CODING_STANDARDS.md`):** CI runs `mise run test`, `mise run validate`, `mise run test:scripts`, `mise run test:browser`, and `mise run test:rego-wasm` only on Linux. Whenever a change touches the shell, a script, a generator, or a test harness, run those checks locally on your system before pushing and record which systems ran them (in the campaign issue and pull request description).
+- **Local cross-platform checks (section 6 of `CODING_STANDARDS.md`):** CI runs `mise run test`, `mise run validate`, `mise run test:scripts`, `mise run test:browser`, and `mise run test:rego-wasm` only on Linux. Whenever a change touches the shell, a script, a generator, or a test harness, run the affected checks locally before pushing. Record which systems ran them and which selected CI jobs cover the rest. For scripts, run changed suites and shared helper tests locally. The `test-scripts` job covers the full collection.
 
 ### Fast inner-loop commands (`Rapid Prototyping`)
 
@@ -161,7 +162,7 @@ mise run ci:local -- --level wave   # --level wave|check|full; --fail-fast; --re
 
 Git hooks (`lefthook.yml`, install once with `mise run hooks:install`):
 - **`pre-commit`:** `moon fmt --check` and `moon check --deny-warn`
-- **`pre-push`:** `mise run lint` and `mise run validate` (run `mise run ci:local -- --level wave` explicitly for the full wave gate)
+- **`pre-push`:** `mise run lint` and `mise run validate` (use the hook for this evidence)
 
 ## Security and harness isolation (Mission Control)
 

@@ -61,4 +61,4 @@ Complete every applicable item before pushing to a pull request, merging, or tic
 - [ ] Expand prototype tests to cover both sides of every smart-constructor limit.
 - [ ] Add or update property-based laws (valid-by-construction generators, validity-preserving shrinkers, explicit seeds, case counts, size limits) and acceptance scenarios where required.
 - [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
-- [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.
+- [ ] State explicitly in your report that verification has graduated to `Strict` mode and name pending selected CI jobs required before merge.

@@ -1781,6 +1781,9 @@ async fn refresh() -> Unit {
     missing_footers=breaking_commits_without_footer(),
   )
   for args in refresh_commands(branch, body, highlights~) {
+    if args is ["pr", "ready", ..] {
+      run_or_fail("moonx", ["scripts/ci-scope.mbtx", "--ready", branch])
+    }
     run_or_fail("gh", args)
   }
   if highlights {

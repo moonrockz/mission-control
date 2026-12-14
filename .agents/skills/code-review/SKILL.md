@@ -35,9 +35,7 @@ here, not in a wrapper.
    an adversarial review. That review is a different one, by a different agent.
    Do not do it here.
 
-Use the compiler and validators for mechanical questions. Run the `type-check`,
-`unit-tests`, and `validate` commands mapped in `.agents/factory/profile.md`
-(and `openspec validate --all --strict` when OpenSpec files changed). Do not run
+Use the compiler and validators for mechanical questions. Check the evidence for `type-check`, affected `unit-tests` and `validate` (including OpenSpec when changed). Reuse only proven passes under the Strict evidence rules. Flag changed dependencies, missing coverage and isolated retries presented as a passing job. Check that remaining work has a selected CI job and that the landing decision uses the fetched target and pushed draft head. Do not run
 commands that write to the repository, push, or change the tracker.
 
 ## Checklist

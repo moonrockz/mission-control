@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-web"
 
-version = "0.16.0"
+version = "0.17.0"
 
 description = "Mission Control web UI, written with Rabbita"
 
@@ -18,10 +18,10 @@ keywords = [ "mission-control", "rabbita", "web", "ui" ]
 
 import {
   "moonbitlang/x@0.5.8",
-  "moonrockz/mdc@0.16.0",
-  "moonrockz/mission-control-contracts@0.16.0",
-  "moonrockz/numerics@0.16.0",
-  "moonrockz/resource@0.16.0",
+  "moonrockz/mdc@0.17.0",
+  "moonrockz/mission-control-contracts@0.17.0",
+  "moonrockz/numerics@0.17.0",
+  "moonrockz/resource@0.17.0",
   "moonbit-community/casefold@0.1.7",
   "moonbit-community/rabbita@0.18.0",
   "moonbit-community/rui@0.5.3",

@@ -50,9 +50,9 @@ The campaign flow with landing waves delivers a group of changes through one int
 
 - The yes of the user to the question at the start of a campaign is the explicit signal for `Focused` or `Rapid Prototyping` mode on the working branches of that campaign. In `Focused` mode, the capability set of a working branch is the capabilities of its change.
 - A merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`. The working branch can merge with the checks of its mode, when its change is complete and reviewed, and you reported each deferred check.
-- The integration branch graduates to `Strict` mode before its pull request opens, and again before each later push to that pull request. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+- The integration branch graduates to `Strict` mode before its pull request opens, and again before each later push to that pull request. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. Only checks assigned to named selected CI jobs may remain pending until merge.
 - Tick an OpenSpec task complete only after the integration branch that has its code passes `Strict`.
-- A push of a working branch to a remote still runs the repository's pre-push hook (the `wave-gate` command in `.agents/factory/profile.md`). The exception does not change the hook.
+- A push of a working branch to a remote still runs the repository's pre-push hook. The exception does not change the hook.
 - Without a yes to this flow, this exception does not apply.
 
 ### CI-optimized campaign flow exception
@@ -60,8 +60,8 @@ The campaign flow with landing waves delivers a group of changes through one int
 The CI-optimized campaign flow of `SOFTWARE_FACTORY.md` integrates a group of changes on one integration branch in squash waves, without pull requests, and delivers them in one final pull request. A squash wave is one squash commit on the integration branch.
 
 - The yes of the user to this flow at the start of a campaign is the explicit signal for `Focused` mode on the working branches of that campaign. The capability set of a working branch is the capabilities of its change.
-- A squash wave is not the merge that needs `Strict`. Its gate is the `wave-gate` command in `.agents/factory/profile.md` on the integration branch with the wave, on the platform that runs the work. A run on a different platform is optional, unless the user asks for strict checks on each system. Record the platform and the commit of each run: the gate report goes into the body of the squash commit and the comment on the issue of the campaign.
-- The integration branch graduates to `Strict` mode before the final pull request opens, and again before each later push to that pull request, for example a squash wave that corrects a failed CI job. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+- A squash wave is not the merge that needs `Strict`. Apply the `wave-gate` role with the local override when present on the integration branch with the wave, on the platform that runs the work. A run on a different platform is optional, unless the user asks for strict checks on each system. Record the platform and the commit of each run: the gate report goes into the body of the squash commit and the comment on the issue of the campaign.
+- The integration branch graduates to `Strict` mode before the final pull request opens, and again before each later push to that pull request, for example a squash wave that corrects a failed CI job. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. Only checks assigned to named selected CI jobs may remain pending until merge.
 - The archive wave comes after the `Strict` gate and changes only `openspec/`. It needs no second `Strict` run, but it passes OpenSpec validation (`validate` role / `openspec validate --all --strict`).
 - Tick an OpenSpec task complete only after the integration branch passes `Strict`. The ticks go into the first push of the final pull request, and no squash wave before it has a tick.
 - A push of a working branch to a remote still runs the repository's pre-push hook. The exception does not change the hook.

@@ -14,14 +14,16 @@ import {
 ----
 
 ///|
-/// Find out what a CI run must test (CI only). The action `.github/actions/scope` runs this script.
+/// Select CI coverage after validation or compare a local candidate with its fetched target.
+/// The action `.github/actions/scope` supplies VALIDATED_TREE only after the generators pass.
 ///
-/// The script writes six values to GITHUB_OUTPUT:
+/// The script writes the change, cache eligibility, site and preparation requirements and slice selections to GITHUB_OUTPUT:
 ///
 /// - `changes`: `requirements` when the run changes only requirement files, and `code` for each other run. It is
 ///   also `code` when the script cannot find what changed, because then the run must test everything selected.
-/// - `code`: a SHA-256 of the paths, the modes and the content of all code files of the commit. Two runs with the
-///   same value test the same code.
+/// - `code`: a SHA-256 of program inputs, with the base entry substituted for proven guide prose.
+/// - `site`: the same tree including the exact guide content. Each key excludes requirements.
+/// - `cacheable`, `preparation` and `site-required` govern reuse and checks outside the slices.
 /// - `linux-selected`, `windows-selected`, `macos-selected`, `binaries-selected`: `true` or `false` for each slice.
 ///
 /// Default pull requests, pushes to `main`, and merge groups select only `linux`. Pull request labels (`ci:windows`,
@@ -55,7 +57,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: moonx scripts/ci-scope.mbtx"
+let usage : String = "Usage: moonx scripts/ci-scope.mbtx [--landing [target] | --ready PR | --draft]"
 
 ///|
 /// `git` or `gh` did not do what the script needs.
@@ -360,7 +362,10 @@ struct CodeId {
 ///|
 /// Reads the output of `git ls-tree -r -z`. Each entry has the mode, the type and the object name of a file, then
 /// a tab and its path. The order of the entries is the order of the paths, so it needs no sort.
-fn CodeId::of_tree(tree : String) -> CodeId raise ScopeError {
+fn CodeId::of_tree(
+  tree : String,
+  originals~ : Map[String, String],
+) -> CodeId raise ScopeError {
   let hash = @crypto.SHA256::new()
   for entry in tree.split("\u{0}") {
     guard entry != "" else { continue }
@@ -368,6 +373,7 @@ fn CodeId::of_tree(tree : String) -> CodeId raise ScopeError {
       raise GitError("`git ls-tree` gave an entry without a path: \{entry}")
     }
     guard FileKind::of(path) is Code else { continue }
+    let entry = originals.get(path.to_owned()).unwrap_or(entry.to_owned())
     hash.update(@utf8.encode("\{entry}\u{0}"))
   }
   let text = StringBuilder()
@@ -388,11 +394,16 @@ fn bool_text(value : Bool) -> String {
 
 ///|
 /// Lines for $GITHUB_OUTPUT.
-fn outputs(changes : Changes, code : CodeId, slices : SliceSelection) -> String {
+fn outputs(
+  changes : Changes,
+  code : CodeId,
+  slices : SliceSelection,
+  coverage~ : Coverage = Ordinary,
+) -> String {
   let lines = [
     "changes=\{changes.name()}",
     "code=\{code.text}",
-    "linux-selected=\{bool_text(slices.includes(changes, Linux))}",
+    "linux-selected=\{bool_text(coverage == Ordinary && slices.includes(changes, Linux))}",
     "windows-selected=\{bool_text(slices.includes(changes, Windows))}",
     "macos-selected=\{bool_text(slices.includes(changes, MacOS))}",
     "binaries-selected=\{bool_text(slices.includes(changes, Binaries))}",
@@ -440,41 +451,188 @@ async fn has_commit(dir : String, revision : String) -> Bool {
 }
 
 ///|
-/// What the commit `HEAD` of the repository `dir` changes.
-async fn changes_since(dir : String, base : Base) -> Changes {
-  let revision = match base {
-    MergeParent =>
-      // A commit without a second parent is not the merge commit of a pull request.
-      if has_commit(dir, "HEAD^2") {
-        "HEAD^1"
-      } else {
-        return Code("HEAD is not a merge commit with its parents")
-      }
-    Commit(commit) =>
-      if has_commit(dir, commit.text) {
-        commit.text
-      } else {
-        return Code("the repository does not have the commit \{commit.text}")
-      }
-    Missing(reason) => return Code(reason)
+/// Inspect only independent prose. Keep front matter, code, indented
+/// examples and inline commands out of the shortcut.
+fn guide_structure(text : String) -> Array[String]? {
+  guard text.has_prefix("---\n") &&
+    text.split_once("\n---\n") is Some((header, body)) &&
+    !text.contains("\u{0}") else {
+    return None
   }
-  // Without the detection of renames, a file that moves out of the code counts as a deleted code file.
+  let retained = [header.to_owned()]
+  for line in body.split("\n") {
+    if line.contains("```") || line.contains("~~~") {
+      return None
+    }
+    if line.has_prefix("    ") ||
+      line.contains("\t") ||
+      line.contains("<") ||
+      line.contains("`") ||
+      line.has_prefix("#") ||
+      line.has_prefix("---") {
+      retained.push(line.to_owned())
+    }
+  }
+  Some(retained)
+}
+
+///|
+fn prose_edit(before : String, after : String) -> Bool {
+  guard guide_structure(before) is Some(original) else { return false }
+  guide_structure(after) == Some(original)
+}
+
+///|
+let guides : Array[String] = [
+  "docs/guides/product-layout.md", "docs/guides/release-process.md",
+]
+
+///|
+#derive(Eq, Debug)
+enum Coverage {
+  Ordinary
+  Guides
+  Preparation
+}
+
+///|
+struct Comparison {
+  changes : Changes
+  coverage : Coverage
+  // Substitute the base entry only for a verified prose edit. A mode change,
+  // move or new example still changes the program key.
+  originals : Map[String, String]
+  cacheable : Bool
+}
+
+///|
+fn ordinary(changes : Changes, cacheable~ : Bool = false) -> Comparison {
+  { changes, coverage: Ordinary, originals: {}, cacheable, }
+}
+
+///|
+fn trusted(event : String, payload : Json, repo : String) -> Bool {
+  match (event, payload) {
+    ("push", { "ref": String("refs/heads/main"), .. }) => true
+    (
+      "pull_request",
+      {
+        "pull_request": {
+          "head": { "repo": { "full_name": String(name), .. }, .. },
+          ..
+        },
+        ..
+      },
+    ) => repo != "" && repo == name
+    _ => false
+  }
+}
+
+///|
+async fn original_guide(dir : String, base : String, path : String) -> String? {
+  let original = git(dir, ["ls-tree", "-z", base, "--", path])
+  guard original.has_prefix("100644 blob ") &&
+    git(dir, ["ls-tree", "-z", "HEAD", "--", path]).has_prefix("100644 blob ") &&
+    prose_edit(
+      git(dir, ["show", "\{base}:\{path}"]),
+      git(dir, ["show", "HEAD:\{path}"]),
+    ) else {
+    return None
+  }
+  Some(original.strip_suffix("\u{0}").unwrap().to_owned())
+}
+
+///|
+async fn writer_matches(dir : String, base : String) -> Bool {
+  let before = git(dir, ["rev-parse", base]).trim().to_owned()
+  let head = git(dir, ["rev-parse", "HEAD"]).trim().to_owned()
+  let (status, out, _) = @process.collect_output(
+    "moonx",
+    ["scripts/versions.mbtx", "compare-preparation", before, head],
+    cwd=dir,
+  )
+  status == 0 && out.text().trim() == "matched"
+}
+
+///|
+async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison {
+  let revision = match base {
+    MergeParent => {
+      guard has_commit(dir, "HEAD^2") && has_commit(dir, "HEAD^1") else {
+        return ordinary(Code("HEAD is not a merge commit with its parents"))
+      }
+      "HEAD^1"
+    }
+    Commit(commit) => {
+      guard has_commit(dir, commit.text) else {
+        return ordinary(
+          Code("the repository does not have the commit \{commit.text}"),
+        )
+      }
+      commit.text
+    }
+    Missing(reason) => return ordinary(Code(reason))
+  }
   let names = git(dir, [
     "diff", "--name-only", "--no-renames", "--no-relative", "-z", revision, "HEAD",
   ])
-  Changes::of_paths(
-    names
+  let paths = names
     .split("\u{0}")
     .filter(name => name != "")
     .map(name => name.to_owned())
-    .to_array(),
+    .to_array()
+  let changes = Changes::of_paths(paths)
+  guard eligible && !paths.is_empty() && changes is Code(_) else {
+    return ordinary(changes)
+  }
+  let originals : Map[String, String] = Map([])
+  for path in guides {
+    if paths.contains(path) &&
+      original_guide(dir, revision, path) is Some(entry) {
+      originals[path] = entry
+    }
+  }
+  let coverage = if paths
+    .iter()
+    .all(path => originals.contains(path) || FileKind::of(path) is Requirement) {
+    Guides
+  } else if paths.contains("moon.mod") &&
+    paths.contains("CHANGELOG.md") &&
+    !paths.contains("scripts/versions.mbtx") &&
+    writer_matches(dir, revision) {
+    Preparation
+  } else {
+    Ordinary
+  }
+  { changes, coverage, originals, cacheable: true, }
+}
+
+///|
+async fn code_of(dir : String, originals~ : Map[String, String] = {}) -> CodeId {
+  CodeId::of_tree(
+    git(dir, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"]),
+    originals~,
   )
 }
 
 ///|
-/// The name of the code of the commit `HEAD` of the repository `dir`.
-async fn code_of(dir : String) -> CodeId {
-  CodeId::of_tree(git(dir, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"]))
+fn decisions(
+  comparison : Comparison,
+  code : CodeId,
+  slices : SliceSelection,
+) -> String {
+  let extra_site = !comparison.originals.is_empty() ||
+    comparison.coverage == Preparation
+  let standard = outputs(
+    comparison.changes,
+    code,
+    slices,
+    coverage=comparison.coverage,
+  )
+  standard +
+  "site-required=\{bool_text(extra_site)}\n" +
+  "preparation=\{bool_text(comparison.coverage == Preparation)}\n" +
+  "cacheable=\{bool_text(comparison.cacheable)}\n"
 }
 
 ///|
@@ -485,10 +643,113 @@ fn has_github_token() -> Bool {
 }
 
 ///|
+/// Fetch the named branch. An old tracking ref is never evidence of freshness.
+async fn fetched(dir : String, branch : String) -> CommitId {
+  let branch_ref = "refs/heads/\{branch}"
+  ignore(git(dir, ["check-ref-format", branch_ref]))
+  ignore(git(dir, ["fetch", "--quiet", "--no-tags", "origin", branch_ref]))
+  CommitId(git(dir, ["rev-parse", "FETCH_HEAD^{commit}"]).trim().to_owned())
+}
+
+///|
+#derive(Eq, Debug)
+enum Intent {
+  Draft
+  Landing(String)
+  Ready(String, String, CommitId, CommitId)
+}
+
+///|
+async fn verify_landing(dir : String, intent : Intent) -> String {
+  let target = match intent {
+    Draft => return "Draft only. No readiness claim."
+    Landing(base) | Ready(base, _, _, _) => base
+  }
+  let candidate = CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned())
+  if intent is Ready(_, branch, reviewed, _) {
+    guard candidate == reviewed && fetched(dir, branch) == candidate else {
+      raise GitError(
+        "The pushed PR head differs from HEAD. Review and push the updated candidate before marking it ready.",
+      )
+    }
+  }
+  let base = fetched(dir, target)
+  if intent is Ready(_, _, _, expected) && base != expected {
+    raise GitError(
+      "The fetched target differs from the PR base. Check origin and refresh the PR before retrying.",
+    )
+  }
+  let (status, _, _) = @process.collect_output(
+    "git",
+    ["merge-base", "--is-ancestor", base.text, candidate.text],
+    cwd=dir,
+  )
+  guard status == 0 else {
+    raise GitError(
+      "Cannot prove HEAD contains origin/\{target} at \{base.text}. Integrate it and recheck affected inputs before landing.",
+    )
+  }
+  guard git(dir, ["status", "--porcelain"]).is_empty() &&
+    git(dir, ["rev-parse", "HEAD"]).trim() == candidate.text[:] else {
+    raise GitError(
+      "Commit the reviewed changes and retry with a clean candidate.",
+    )
+  }
+  "Candidate \{candidate.text} contains origin/\{target} at \{base.text}."
+}
+
+///|
+async fn ready_intent(pr : String) -> Intent {
+  let (code, out, _) = @process.collect_output("gh", [
+    "pr", "view", pr, "--json", "isCrossRepository,baseRefName,baseRefOid,headRefName,headRefOid,state",
+  ])
+  guard code == 0 &&
+    @json.parse(out.text())
+    is {
+      "isCrossRepository": false,
+      "state": "OPEN",
+      "baseRefName": String(base),
+      "baseRefOid": String(tip),
+      "headRefName": String(branch),
+      "headRefOid": String(oid),
+      ..
+    } else {
+    raise GitHubError(
+      "Cannot confirm the open PR head and target on origin. Leave it in draft.",
+    )
+  }
+  Ready(base, branch, CommitId(oid), CommitId(tip))
+}
+
+///|
 async fn main {
-  guard @env.args().length() <= 1 else {
-    eprintln(usage)
-    ExitCode::Usage.exit()
+  if @env.args().length() > 1 {
+    try {
+      let intent = match @env.args()[1:] {
+        ["--draft"] => Draft
+        ["--landing"] => Landing("main")
+        ["--landing", target] => Landing(target)
+        ["--ready", pr] => ready_intent(pr)
+        _ => {
+          eprintln(usage)
+          ExitCode::Usage.exit()
+          return
+        }
+      }
+      println(verify_landing(".", intent))
+    } catch {
+      error => {
+        let reason = match error {
+          ScopeError::GitError(msg) | ScopeError::GitHubError(msg) => msg
+          CommitError::CommitError(_) =>
+            "Cannot verify the commit ID. Refresh the branch and retry."
+          _ =>
+            "Cannot read the PR or Git state. Check access to origin and retry."
+        }
+        eprintln("Landing withheld. \{reason}")
+        ExitCode::Failure.exit()
+      }
+    }
     return
   }
   guard (
@@ -502,7 +763,15 @@ async fn main {
   }
   let text = try {
     let payload = @json.parse(@fs.read_file(path).text())
-    let changes = changes_since(".", Base::of_event(event, payload))
+    let eligible = trusted(
+        event,
+        payload,
+        @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(""),
+      ) &&
+      @env.get_env_var("VALIDATED_TREE") ==
+      Some(git(".", ["rev-parse", "HEAD"]).trim().to_owned())
+    let comparison = compare_tree(".", Base::of_event(event, payload), eligible)
+    let changes = comparison.changes
     let labels = if event == "pull_request" {
       match
         (
@@ -520,13 +789,24 @@ async fn main {
     let dispatch_slices = @env.get_env_var("CI_SLICES").unwrap_or("")
     let slices = select_slices(event, labels, dispatch_slices)
     println(
-      match changes {
-        Requirements => "Only requirement files changed."
-        Code(reason) =>
+      match (changes, comparison.coverage) {
+        (Requirements, _) => "Only requirement files changed."
+        (_, Guides) =>
+          "Independent prose. Check the site and requested platforms."
+        (_, Preparation) =>
+          "Verified version edits. Check version reports, site and requested platforms."
+        (Code(reason), Ordinary) =>
           "The run has code to test (\{slices.describe()}): \{reason}."
       },
     )
-    outputs(changes, code_of("."), slices)
+    let tree = git(".", ["ls-tree", "-r", "-z", "--full-tree", "HEAD"])
+    let code = CodeId::of_tree(tree, originals=comparison.originals)
+    let site = if comparison.originals.is_empty() {
+      code
+    } else {
+      CodeId::of_tree(tree, originals={})
+    }
+    decisions(comparison, code, slices) + "site=\{site.text}\n"
   } catch {
     error => {
       let msg = match error {
@@ -774,7 +1054,7 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
         }
       }
       @expect.expect(eval_idx == 0).to_equal(true)
-      @expect.expect(save_slices.length()).to_equal(4)
+      @expect.expect(save_slices.length()).to_equal(5)
       @expect.expect(fail_idx > last_save_idx).to_equal(true)
     },
   )
@@ -1085,6 +1365,180 @@ async fn on_branch(
 ) -> Unit {
   ignore(git(dir, ["switch", "--quiet", branch]))
   run()
+}
+
+///|
+async fn changes_since(dir : String, base : Base) -> Changes {
+  compare_tree(dir, base, false).changes
+}
+
+///|
+async test "guide prose keeps the program digest and requires the site even for a mixed PR" {
+  with_repository(async fn(dir) {
+    let guide = guides[0]
+    let header = "---\ntitle: Modules\n---\n"
+    commit(dir, guide, header + "One.\n")
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let original = code_of(dir)
+    commit(dir, guide, header + "Two.\n")
+    let first = compare_tree(dir, base, true)
+    let labels = SliceSelection::from_labels(["ci:windows"])
+    let out = decisions(first, original, labels)
+    assert_true(out.contains("linux-selected=false"))
+    assert_true(out.contains("site-required=true"))
+    assert_true(out.contains("windows-selected=true"))
+    assert_eq(code_of(dir, originals=first.originals).text, original.text)
+    assert_false(compare_tree(dir, base, false).cacheable)
+    @expect.expect(compare_tree(dir, base, false).coverage).to_equal(Ordinary)
+    commit(dir, "apps/main.mbt", "two")
+    let mixed = compare_tree(dir, base, true)
+    let mixed_site = code_of(dir)
+    let tested = code_of(dir, originals=mixed.originals)
+    assert_true(tested != original)
+    assert_true(
+      decisions(mixed, tested, labels).contains("linux-selected=true"),
+    )
+    commit(dir, guide, header + "Three.\n")
+    let correction = compare_tree(dir, base, true)
+    assert_eq(code_of(dir, originals=correction.originals).text, tested.text)
+    assert_true(code_of(dir) != mixed_site)
+    commit(dir, guide, header + "One.\n")
+    let reverted = compare_tree(dir, base, true)
+    let site = code_of(dir)
+    assert_true(reverted.originals.is_empty())
+    assert_true(site != mixed_site)
+    assert_eq(site.text, tested.text)
+    commit(dir, "openspec/changes/a/tasks.md", "- [x] 1.1 Do it")
+    assert_eq(code_of(dir).text, site.text)
+    commit(dir, guide, header + "~~~\ncommand\n~~~\n")
+    let example = compare_tree(dir, base, true)
+    assert_true(example.originals.is_empty())
+    assert_true(code_of(dir, originals=example.originals) != tested)
+    let prior = code_of(dir)
+    commit(dir, ".github/workflows/ci.yml", "jobs: {}")
+    let policy = code_of(dir)
+    assert_true(policy != prior)
+    commit(dir, "pkgs/contracts/contract.mbt", "dependency")
+    let dependency = code_of(dir)
+    assert_true(dependency != policy)
+    commit(dir, "pkgs/server/ui/bundle.mbt", "generated")
+    assert_true(code_of(dir) != dependency)
+  })
+}
+
+///|
+test "preparation selects reporting and site checks without a complete program pass" {
+  let scope = { ..ordinary(Code("version edits")), coverage: Preparation, }
+  let result = decisions(
+    scope,
+    { text: "digest", },
+    SliceSelection::from_labels(["ci:full"]),
+  )
+  for
+    expected in [
+      "linux-selected=false", "preparation=true", "site-required=true", "windows-selected=true",
+      "macos-selected=true", "binaries-selected=true",
+    ] {
+    assert_true(result.contains(expected))
+  }
+}
+
+///|
+test "missing and fork comparisons cannot borrow a pass" {
+  assert_false(trusted("pull_request", {}, "a/b"))
+  assert_false(
+    trusted(
+      "pull_request",
+      { "pull_request": { "head": { "repo": { "full_name": "fork/b" } } } },
+      "a/b",
+    ),
+  )
+  assert_true(
+    trusted(
+      "pull_request",
+      { "pull_request": { "head": { "repo": { "full_name": "a/b" } } } },
+      "a/b",
+    ),
+  )
+  assert_false(trusted("merge_group", {}, "a/b"))
+  assert_false(ordinary(Code("unknown")).cacheable)
+  assert_false(prose_edit("---\na\n---\nOne", "---\nb\n---\nTwo"))
+  assert_false(prose_edit("---\na\n---\nOne", "---\na\n---\n    executable"))
+  assert_false(guides.contains("docs/guides/workflow-packs.md"))
+}
+
+///|
+async test "a guide addition, move or mode change needs ordinary coverage" {
+  with_repository(async fn(dir) {
+    let start = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let guide = guides[0]
+    commit(dir, guide, "---\ntitle: Guide\n---\nText\n")
+    @expect.expect(compare_tree(dir, start, true).coverage).to_equal(Ordinary)
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    ignore(git(dir, ["update-index", "--chmod=+x", guide]))
+    ignore(git(dir, ["commit", "--quiet", "-m", "mode"]))
+    @expect.expect(compare_tree(dir, base, true).coverage).to_equal(Ordinary)
+    ignore(git(dir, ["mv", guide, guides[1]]))
+    ignore(git(dir, ["commit", "--quiet", "-m", "move"]))
+    @expect.expect(compare_tree(dir, base, true).coverage).to_equal(Ordinary)
+  })
+}
+
+///|
+async fn accepts(dir : String, intent : Intent) -> Bool {
+  ignore(verify_landing(dir, intent)) catch {
+    _ => return false
+  }
+  true
+}
+
+///|
+async test "landing batches target moves and readiness verifies the remote draft" {
+  with_repository(async fn(dir) {
+    @expect.expect(accepts(dir, Draft)).to_equal(true)
+    @expect.expect(accepts(dir, Landing("main"))).to_equal(false)
+    ignore(git(dir, ["remote", "add", "origin", "."]))
+    on_branch(dir, "work", () => commit(dir, "apps/topic.mbt", "topic"))
+    @expect.expect(accepts(dir, Landing("main"))).to_equal(true)
+    ignore(git(dir, ["branch", "draft"]))
+    let pushed = fetched(dir, "draft")
+    @expect.expect(
+      accepts(dir, Ready("main", "draft", pushed, fetched(dir, "main"))),
+    ).to_equal(true)
+    on_branch(dir, "main", () => {
+      commit(dir, "apps/main.mbt", "two")
+      commit(dir, "apps/main.mbt", "three")
+    })
+    on_branch(dir, "work", () => {
+      @expect.expect(accepts(dir, Landing("main"))).to_equal(false)
+      ignore(git(dir, ["merge", "--no-edit", "main"]))
+      @expect.expect(accepts(dir, Landing("main"))).to_equal(true)
+      @expect.expect(fetched(dir, "draft")).to_equal(pushed)
+      @expect.expect(
+        accepts(dir, Ready("main", "draft", pushed, fetched(dir, "main"))),
+      ).to_equal(false)
+      let head = fetched(dir, "work")
+      @expect.expect(
+        accepts(dir, Ready("main", "draft", head, fetched(dir, "main"))),
+      ).to_equal(false)
+      assert_false(accepts(dir, Ready("main", "work", head, pushed)))
+      assert_true(
+        accepts(dir, Ready("main", "work", head, fetched(dir, "main"))),
+      )
+      ignore(git(dir, ["merge-base", "--is-ancestor", pushed.text, "HEAD"]))
+    })
+    on_branch(dir, "main", () => commit(dir, "apps/main.mbt", "four"))
+    on_branch(dir, "work", () => {
+      @expect.expect(accepts(dir, Landing("main"))).to_equal(false)
+      @expect.expect(accepts(dir, Landing("missing"))).to_equal(false)
+    })
+  })
 }
 
 ///|

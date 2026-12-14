@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-server"
 
-version = "0.16.0"
+version = "0.17.0"
 
 description = "The Mission Control server: instance folders, ports, folder paths and project rules"
 
@@ -15,16 +15,16 @@ readme = "README.md"
 import {
   "caijiewei295/tzif-engine@0.1.0",
   "walkzzz/chrono_tz-mbt@0.1.9",
-  "moonrockz/ears@0.16.0",
-  "moonrockz/intent@0.16.0",
-  "moonrockz/mdc@0.16.0",
-  "moonrockz/numerics@0.16.0",
-  "moonrockz/okf@0.16.0",
-  "moonrockz/rdf@0.16.0",
-  "moonrockz/rego@0.16.0",
-  "moonrockz/resource@0.16.0",
-  "moonrockz/mission-control-agents@0.16.0",
-  "moonrockz/mission-control-contracts@0.16.0",
+  "moonrockz/ears@0.17.0",
+  "moonrockz/intent@0.17.0",
+  "moonrockz/mdc@0.17.0",
+  "moonrockz/numerics@0.17.0",
+  "moonrockz/okf@0.17.0",
+  "moonrockz/rdf@0.17.0",
+  "moonrockz/rego@0.17.0",
+  "moonrockz/resource@0.17.0",
+  "moonrockz/mission-control-agents@0.17.0",
+  "moonrockz/mission-control-contracts@0.17.0",
   "moonrockz/eventing@0.2.0",
   "moonrockz/eventing-jsonl@0.2.0",
   "moonrockz/expect@0.7.0",

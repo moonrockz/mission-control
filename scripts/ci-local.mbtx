@@ -247,13 +247,21 @@ fn coverage_table() -> Array[Entry] {
   let ci = "ci.yml"
   // lint
   add_setup(ci, "lint")
-  add(ci, "lint", "Find out which slices must run", Setup)
   add(ci, "lint", "Lint", Check([Step("lint")]))
   add(
     ci,
     "lint",
     "Validate the packages and the requirements",
     Check([Step("validate")]),
+  )
+  add(ci, "lint", "Find out which slices must run", Setup)
+  add(
+    ci,
+    "lint",
+    "Check the two application version reports",
+    NotRun(
+      "The full level already runs both version tests in `mise run test -- wasm`. CI runs them separately during release preparation.",
+    ),
   )
   // build
   add_setup(ci, "build")
