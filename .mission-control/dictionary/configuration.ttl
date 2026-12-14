@@ -22,9 +22,8 @@ local:individual a skos:Concept ;
     skos:prefLabel "Individual"@en .
 
 local:line-of-business a skos:Concept ;
-    skos:altLabel "LOB"@en ;
     skos:definition "A business area responsible for a related set of products or services."@en ;
-    skos:prefLabel "Line of Business"@en .
+    skos:prefLabel "Line of Business (LOB)"@en .
 
 local:organization a skos:Concept ;
     skos:definition "A group of people working toward a common purpose."@en ;
