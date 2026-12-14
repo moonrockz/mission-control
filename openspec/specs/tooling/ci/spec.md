@@ -218,7 +218,7 @@ The baseline factory validation (`mise run validate:factory`) SHALL run `ci-runn
 - **THEN** `mise run validate:factory` fails and names both jobs that can run concurrently
 
 ### Requirement: Knowledge commands in the smoke tests on Windows
-WHEN the smoke tests run on Windows, the CI workflow SHALL run the launch scenarios of the `kb` commands with the real command in the native and the wasm forms, and the tests of the file system stores of `moonrockz/okf` on the native target.
+WHEN the smoke tests run on Windows, the CI workflow SHALL run the launch scenarios of the `kb` commands with the real command in the native and the wasm forms, and the tests of the file system stores of `moonrockz/mission-control-knowledge` on the native target.
 
 #### Scenario: Launch scenario of kb validate on Windows
 - **WHEN** a pull request breaks the read of a drive path by `mission-control kb validate`
