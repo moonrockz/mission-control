@@ -20,6 +20,7 @@ import {
   "moonrockz/mdc@0.17.0",
   "moonrockz/numerics@0.17.0",
   "moonrockz/okf@0.17.0",
+  "moonrockz/mission-control-knowledge@0.17.0",
   "moonrockz/rdf@0.17.0",
   "moonrockz/rego@0.17.0",
   "moonrockz/resource@0.17.0",

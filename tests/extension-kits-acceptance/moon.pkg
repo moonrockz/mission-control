@@ -8,8 +8,8 @@ import {
   // The modules of the guests of the extension host tests, in Base64.
   "moonrockz/mission-control-tests/resource-extism-acceptance" @guests,
   "moonrockz/moonspec",
-  "moonrockz/okf/markdown",
-  "moonrockz/okf/packs",
+  "moonrockz/mission-control-knowledge/markdown",
+  "moonrockz/mission-control-knowledge/packs",
   "moonrockz/resource-extism" @host,
   "moonrockz/resource/extension",
   "moonrockz/resource/text",

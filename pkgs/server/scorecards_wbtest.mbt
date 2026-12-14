@@ -1051,7 +1051,7 @@ async test "Task 5.4: shared Rego classifier fact and member-of containment fact
         ordered_root_sources=loaded.ordered_root_sources[:],
       )
       let kb_plan = @packs.RulePlan::merge(
-        [okf_conformance_of(os_b.bundle), @okf.advisory()],
+        [okf_conformance_of(os_b.bundle), @knowledge.advisory()],
         kb_policy,
         [],
         caller_facts=(_b, d) => {

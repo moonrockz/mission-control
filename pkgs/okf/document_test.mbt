@@ -406,18 +406,4 @@ test "non-scalar stale_after values are malformed and fail closed" {
     assert_true(m.freshness(now) is Malformed(_), msg=malformed)
     assert_true(m.is_stale(now), msg=malformed)
   }
-  let set = @okf.DocumentSet::of_texts([
-    (
-      "metrics/bad.md", "---\ntype: Metric\ntitle: Bad\ndescription: Bad.\nstale_after: [soon]\n---\n",
-    ),
-  ])
-  let k = @okf.Knowledge([@okf.load_bundle(set)])
-  let report = @okf.validate(
-    k,
-    [@okf.okf_v03_conformance(), @okf.advisory()],
-    @okf.FixedClock(now),
-  )
-  assert_true(
-    report.findings().any(f => f.rule.to_string() == "stale-after-malformed"),
-  )
 }

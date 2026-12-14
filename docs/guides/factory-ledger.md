@@ -171,7 +171,7 @@ independently approved exception bound to a check name and input digest:
 mission-control-tools factory record-exception add-widget \
   --exception-id ex-1 \
   --finding-id F1 \
-  --scope "pkgs/okf/reviews" \
+  --scope "pkgs/knowledge/reviews" \
   --rationale "Deferred to follow-up wave" \
   --evidence "issue#184#comment-1" \
   --authorized-by alice \

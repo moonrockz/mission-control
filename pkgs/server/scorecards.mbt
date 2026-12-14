@@ -746,10 +746,10 @@ async fn read_bundle_markdown_files(
 }
 
 ///|
-fn okf_conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
+fn okf_conformance_of(bundle : @okf.Bundle) -> @knowledge.RuleSet {
   match bundle.okf_version() {
-    Some(V03) => @okf.okf_v03_conformance()
-    _ => @okf.okf_v02_conformance()
+    Some(V03) => @knowledge.okf_v03_conformance()
+    _ => @knowledge.okf_v02_conformance()
   }
 }
 
@@ -832,7 +832,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
   // call port has no finding `extension-stopped`, and a check calls an extension that the
   // host stopped for its classifier, which the command does not do.
   let mut root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
     limits=self.limits,
@@ -851,7 +851,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     }
     let b_uses = self.bundle_uses.get(b.root_rel).unwrap_or(self.root_uses)
     let mut b_plan = @packs.RulePlan::merge(
-      [okf_conformance_of(b.bundle), @okf.advisory()],
+      [okf_conformance_of(b.bundle), @knowledge.advisory()],
       policy,
       layers[:],
       limits=self.limits,
@@ -1091,7 +1091,7 @@ async fn load_workspace_rule_plans(
     }
     let own_openspec = own.uses.iter().any(u => u is Builtin(OpenSpec))
     let loaded_bundle = if own_openspec {
-      @okf.load_bundle(set, root=store_dir, label~, profiles=[openspec])
+      @knowledge.load_bundle(set, root=store_dir, label~, profiles=[openspec])
     } else {
       plain
     }
@@ -1205,7 +1205,7 @@ async fn load_workspace_rule_plans(
   )
   let merge_root = (source : @packs.ExtensionSource) => {
     @packs.RulePlan::merge(
-      [@okf.okf_v03_conformance(), @okf.advisory()],
+      [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
       policy,
       [],
       limits~,
@@ -1251,7 +1251,7 @@ async fn load_workspace_rule_plans(
         _ => abort("openspec is a valid BundleLabel")
       }
       if (Some(
-          @okf.load_bundle(set, root=@okf.StoreDir("openspec"), label~, profiles=[
+          @knowledge.load_bundle(set, root=@okf.StoreDir("openspec"), label~, profiles=[
             openspec,
           ]),
         ) catch {
@@ -1259,7 +1259,7 @@ async fn load_workspace_rule_plans(
         })
         is Some(os_bundle) {
         let mut os_plan = @packs.RulePlan::merge(
-          [okf_conformance_of(os_bundle), @okf.advisory()],
+          [okf_conformance_of(os_bundle), @knowledge.advisory()],
           policy,
           [],
           limits~,
@@ -1427,7 +1427,7 @@ async fn load_workspace_rule_plans(
     }
     let merge_bundle = (source : @packs.ExtensionSource) => {
       @packs.RulePlan::merge(
-        [okf_conformance_of(meta.bundle), @okf.advisory()],
+        [okf_conformance_of(meta.bundle), @knowledge.advisory()],
         policy,
         layers[:],
         limits~,

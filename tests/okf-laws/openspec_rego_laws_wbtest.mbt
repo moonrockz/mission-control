@@ -109,7 +109,7 @@ test "law: openspec-renames projection equals fold with one pending FROM line" {
         subject~,
         text~,
         outline~,
-        metadata_facts=@okf.metadata_facts(doc)[:],
+        metadata_facts=@knowledge.metadata_facts(doc)[:],
         classifiers=clss[:],
       )
       let model = @openspec.SpecModel::of_view(view, text, capability=cap)
@@ -232,7 +232,7 @@ test "law: openspec-tasks projection equals TASK-1 reference model" {
         subject~,
         text~,
         outline~,
-        metadata_facts=@okf.metadata_facts(doc)[:],
+        metadata_facts=@knowledge.metadata_facts(doc)[:],
         classifiers=clss[:],
       )
       let got = @openspec.task_groups_of_view(view, text)
@@ -291,7 +291,7 @@ test "Task 3.4 LIMIT-1: 5001 x 200-char tasks (1,035,207 bytes) and shortest tas
     subject~,
     text~,
     outline~,
-    metadata_facts=@okf.metadata_facts(doc)[:],
+    metadata_facts=@knowledge.metadata_facts(doc)[:],
     classifiers=clss[:],
   )
   let groups = @openspec.task_groups_of_view(view, text)
@@ -329,7 +329,7 @@ test "Task 3.4 LIMIT-1: 5001 x 200-char tasks (1,035,207 bytes) and shortest tas
     subject~,
     text=st_text,
     outline=@markdown.MarkdownProvider().outline(st_text),
-    metadata_facts=@okf.metadata_facts(st_doc)[:],
+    metadata_facts=@knowledge.metadata_facts(st_doc)[:],
     classifiers=tight_clss[:],
   )
   let short_ren_raw = "## RENAMED Requirements\n- FROM: a\n- TO: b\n"
@@ -351,7 +351,7 @@ test "Task 3.4 LIMIT-1: 5001 x 200-char tasks (1,035,207 bytes) and shortest tas
     ),
     text=sr_text,
     outline=@markdown.MarkdownProvider().outline(sr_text),
-    metadata_facts=@okf.metadata_facts(sr_doc)[:],
+    metadata_facts=@knowledge.metadata_facts(sr_doc)[:],
     classifiers=tight_clss[:],
   )
   @expect.expect_all(s => {

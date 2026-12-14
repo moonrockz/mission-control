@@ -8,6 +8,7 @@ members = [
   "../../pkgs/mdc",
   "../../pkgs/numerics",
   "../../pkgs/okf",
+  "../../pkgs/knowledge",
   "../../pkgs/rdf",
   "../../pkgs/rego",
   "../../pkgs/resource",

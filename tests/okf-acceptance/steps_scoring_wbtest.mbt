@@ -42,8 +42,8 @@ fn configure_scoring(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       [],
       @packs.PolicyLayer(sources=[team_pack], weights=[
         (
-          @okf.RuleName("requirement-scenario-limit"),
-          @okf.Points(world.scoring.raised_weight),
+          @knowledge.RuleName("requirement-scenario-limit"),
+          @knowledge.Points(world.scoring.raised_weight),
         ),
       ]),
       [],
@@ -111,8 +111,8 @@ fn configure_scoring(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       [],
       @packs.PolicyLayer(sources=[team_pack], weights=[
         (
-          @okf.RuleName("requirement-scenario-limit"),
-          @okf.Points(world.scoring.raised_weight),
+          @knowledge.RuleName("requirement-scenario-limit"),
+          @knowledge.Points(world.scoring.raised_weight),
         ),
       ]),
       [],
@@ -277,11 +277,11 @@ fn configure_scoring(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       ]),
     )
     let plan = @packs.RulePlan::merge(
-      [@okf.okf_v03_conformance(), @okf.advisory()],
+      [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
       @packs.PolicyLayer(weights=[
         (
-          @okf.RuleName("frontmatter-unknown-key"),
-          @okf.Points(world.scoring.vocab_weight),
+          @knowledge.RuleName("frontmatter-unknown-key"),
+          @knowledge.Points(world.scoring.vocab_weight),
         ),
       ]),
       [

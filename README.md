@@ -17,7 +17,8 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 
 | Path | Module | Purpose |
 |------|--------|---------|
-| `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles: model, links, indexes, queries, validation, edits, stores and profiles |
+| `pkgs/okf` | `moonrockz/okf` | Open Knowledge Format (OKF v0.3, with v0.2 compatibility) bundles, links, indexes, queries and edits |
+| `pkgs/knowledge` | `moonrockz/mission-control-knowledge` | Profiles, resource views, validation, scoring, workflows and stores |
 | `pkgs/ears` | `moonrockz/ears` | Typed EARS requirements, plain-text parsing and Markdown/MDC extraction |
 | `pkgs/mdc` | `moonrockz/mdc` | Markdown with YAML frontmatter, cursors, visitors, folds and reduction |
 | `pkgs/numerics` | `moonrockz/numerics` | Pure four-target exact arbitrary-precision decimal arithmetic with no dependency outside the MoonBit core library |
@@ -166,6 +167,7 @@ mission-control/
 ├── pkgs/mdc/                  # Markdown with frontmatter (moonrockz/mdc)
 ├── pkgs/ears/                 # EARS specifications (moonrockz/ears)
 ├── pkgs/okf/                  # Open Knowledge Format (moonrockz/okf)
+├── pkgs/knowledge/            # Knowledge integrations (moonrockz/mission-control-knowledge)
 ├── pkgs/numerics/             # Exact decimal arithmetic (moonrockz/numerics)
 ├── pkgs/rego/                 # Rego v1 policy engine (moonrockz/rego)
 ├── tests/                     # acceptance suites and domain laws, unpublished

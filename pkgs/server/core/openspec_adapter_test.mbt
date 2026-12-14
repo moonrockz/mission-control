@@ -893,7 +893,7 @@ test "Task 5.1: counting classifier runs once per document in a project-and-scor
     (proposal_path, proposal_md),
     (delta_path, delta_md),
   ])
-  let os_bundle = @okf.load_bundle(
+  let os_bundle = @knowledge.load_bundle(
     set,
     root=@okf.StoreDir("openspec"),
     label=@okf.BundleLabel("openspec"),

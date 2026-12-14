@@ -384,7 +384,7 @@ fn law_plan() -> @packs.RulePlan {
     dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
   )
   @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -449,7 +449,7 @@ fn seed_text(code : UInt32, text : String) -> String {
 }
 
 ///|
-fn seed_okf_severity(code : UInt32) -> @okf.Severity {
+fn seed_okf_severity(code : UInt32) -> @knowledge.Severity {
   match (code % 3U).reinterpret_as_int() {
     0 => Error
     1 => Warning
@@ -462,10 +462,10 @@ fn seed_okf_severity(code : UInt32) -> @okf.Severity {
 fn seed_document_finding(
   bundle : @okf.Bundle,
   seed : ProblemSeed,
-) -> @okf.Finding {
+) -> @knowledge.Finding {
   let path = @okf.BundlePath(seed_document(seed.subject)) catch { _ => panic() }
-  let rule = @okf.RuleName(seed_rule(seed.source)) catch { _ => panic() }
-  @okf.Finding(
+  let rule = @knowledge.RuleName(seed_rule(seed.source)) catch { _ => panic() }
+  @knowledge.Finding(
     severity=seed_okf_severity(seed.severity),
     rule~,
     subject=InBundle(bundle.label(), path),
@@ -521,8 +521,8 @@ fn expected_document_problem(seed : ProblemSeed) -> @app.WireProblem {
 /// What the checks of a workspace reported, as lists that a law can fill and
 /// give to `problems_of` in two orders.
 priv struct LawReports {
-  root_findings : Array[@okf.Finding]
-  bundle_findings : Array[@okf.Finding]
+  root_findings : Array[@knowledge.Finding]
+  bundle_findings : Array[@knowledge.Finding]
   plan_problems : Array[@core.RulePlanProblemInput]
   configuration : Array[@core.ConfigurationProblem]
   scan_limits : Array[@core.ScanLimit]
@@ -565,7 +565,7 @@ fn LawReports::add_other(self : LawReports, seed : ProblemSeed) -> Unit {
     0 => {
       // The validation of the policy root and of each bundle report a rule
       // pack that is not valid.
-      let finding = @okf.Finding(
+      let finding = @knowledge.Finding(
         severity=Error,
         rule=@packs.rule_pack_invalid(),
         subject=PackSubject(

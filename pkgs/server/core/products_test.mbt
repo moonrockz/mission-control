@@ -95,7 +95,7 @@ test "Task 4.1: ProductProfile is opt-in via kb.use and leaves non-opted-in work
     dictionary=dict,
   )
   let plan_without = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     without_product,
     [],
   )
@@ -118,7 +118,7 @@ test "Task 4.1: ProductProfile is opt-in via kb.use and leaves non-opted-in work
     dictionary=dict,
   )
   let plan_with = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     with_product,
     [],
   )

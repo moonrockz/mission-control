@@ -12,6 +12,7 @@
     "mdc",
     "ears",
     "okf",
+    "knowledge",
     "rego",
     "server"
   ],
@@ -19,6 +20,7 @@
     "pkgs/contracts",
     "pkgs/mdc",
     "pkgs/ears",
+    "pkgs/okf",
     "apps/openspec-ext"
   ],
   "nav": [

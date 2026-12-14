@@ -208,7 +208,7 @@ test "the rule plan reply has a problem for each used extension that is unavaila
   let reason = @core.extension_no_permit_reason(Some("mission-control.toml"))
   let plan_of = (source : @packs.ExtensionSource) => {
     @packs.RulePlan::merge(
-      [@okf.okf_v03_conformance(), @okf.advisory()],
+      [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
       policy,
       [],
       extensions=source,
@@ -240,7 +240,7 @@ test "the rule plan reply has a problem for each used extension that is unavaila
   assert_eq(
     problems_of(
       @packs.RulePlan::merge(
-        [@okf.okf_v03_conformance(), @okf.advisory()],
+        [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
         policy,
         [],
       ),

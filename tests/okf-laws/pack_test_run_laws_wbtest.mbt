@@ -192,7 +192,7 @@ test "law: a test case of a pack that names no extension gives the outcome of th
       })
       let profile_outcome = test_case.compare(
         pack,
-        @okf.validate(knowledge, [], clock, profiles=[pack.profile()]).findings()[:],
+        @knowledge.validate(knowledge, [], clock, profiles=[pack.profile()]).findings()[:],
       )
       let run = test_case.run(pack, knowledge, clock, extensions=source)
       @expect.expect_all(s => {

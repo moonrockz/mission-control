@@ -119,7 +119,7 @@ test "law: EARS classifier role ranges match role text after stripping marks and
       let src = c.render()
       let doc = @text.document_text(src)
       let range = @text.TextRange(start=0, end=doc.length())
-      let facts = @okf.classify_ears_range(doc, part, range, dialects[:])
+      let facts = @knowledge.classify_ears_range(doc, part, range, dialects[:])
       // Parse the same cleaned text with @ears.parse_block to get ground-truth requirements.
       let cleaned_lines = src
         .split("\n")

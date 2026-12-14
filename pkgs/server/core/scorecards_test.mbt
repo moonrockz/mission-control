@@ -500,7 +500,7 @@ test "evaluate_workspace_scorecards returns InvalidContainer on blank item id in
     dictionary=dict_prof,
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -552,13 +552,17 @@ test "parse_committed_project_kb_settings preserves per-file provenance across T
     dictionary=dict_prof,
   )
   let plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
-  let link_broken = plan.rule(@okf.RuleName("link-broken")).unwrap()
-  let missing_title = plan.rule(@okf.RuleName("concept-missing-title")).unwrap()
-  let unknown_key = plan.rule(@okf.RuleName("frontmatter-unknown-key")).unwrap()
+  let link_broken = plan.rule(@knowledge.RuleName("link-broken")).unwrap()
+  let missing_title = plan
+    .rule(@knowledge.RuleName("concept-missing-title"))
+    .unwrap()
+  let unknown_key = plan
+    .rule(@knowledge.RuleName("frontmatter-unknown-key"))
+    .unwrap()
   assert_true(
     link_broken.steps()[0].changes
     .iter()

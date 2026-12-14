@@ -1,11 +1,11 @@
-// Property-based laws for `moonrockz/okf/product` (`ProductProfile`) and
+// Property-based laws for `moonrockz/mission-control-knowledge/product` (`ProductProfile`) and
 // `BuiltinProfile::Product` across all four targets (Task 2.2).
 
 ///|
 fn profile_knowledge(files : Array[(String, String)]) -> @okf.Knowledge raise {
   let set = @okf.DocumentSet::of_texts(files)
-  let profile : &@okf.Profile = @product.ProductProfile()
-  @okf.discover(set, profiles=[profile])
+  let profile : &@knowledge.Profile = @product.ProductProfile()
+  @knowledge.discover(set, profiles=[profile])
 }
 
 ///|
@@ -162,10 +162,10 @@ test "law: suite cycle detection terminates and validation produces no duplicate
       }
       let k = profile_knowledge(files)
       let cycles = @product.detect_suite_cycles(k)
-      let profile : &@okf.Profile = @product.ProductProfile()
-      let report = @okf.validate(
+      let profile : &@knowledge.Profile = @product.ProductProfile()
+      let report = @knowledge.validate(
         k,
-        [@okf.okf_v03_conformance()],
+        [@knowledge.okf_v03_conformance()],
         @okf.FixedClock::at("2026-12-09"),
         profiles=[profile],
       )

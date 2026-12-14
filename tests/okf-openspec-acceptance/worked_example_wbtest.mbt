@@ -17,11 +17,11 @@ test "worked example matches STR-2 outline, SRV-1 fingerprint, FACT-1 facts, and
       content: Text(worked_example_text),
     },
   ])
-  let bundle = @okf.load_bundle(doc_set, root=@okf.StoreDir("openspec"), profiles=[
+  let bundle = @knowledge.load_bundle(doc_set, root=@okf.StoreDir("openspec"), profiles=[
     profile,
   ])
   let doc = bundle.documents()[0]
-  let meta = @okf.metadata_facts(doc)
+  let meta = @knowledge.metadata_facts(doc)
   let outline = @markdown.MarkdownProvider().outline(text)
   let subject = @view.Subject::Unbound(
     at=@resource.Location::InWorkspace(@resource.WorkspacePath(path)),
@@ -66,7 +66,7 @@ test "worked example matches STR-2 outline, SRV-1 fingerprint, FACT-1 facts, and
   let dialects : Array[&@ears.Dialect] = [@ears.openspec_dialect()]
   let prob_part = @view.PartKey("0")
   let bad1_text = @text.document_text("Score floors are good.")
-  let bad1_facts = @okf.classify_ears_range(
+  let bad1_facts = @knowledge.classify_ears_range(
     bad1_text,
     prob_part,
     @text.TextRange(start=0, end=bad1_text.length()),
@@ -78,7 +78,7 @@ test "worked example matches STR-2 outline, SRV-1 fingerprint, FACT-1 facts, and
     .map(f => f.value())
     .collect()
   let bad2_text = @text.document_text("The gate is ready.")
-  let bad2_facts = @okf.classify_ears_range(
+  let bad2_facts = @knowledge.classify_ears_range(
     bad2_text,
     prob_part,
     @text.TextRange(start=0, end=bad2_text.length()),

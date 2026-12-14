@@ -58,7 +58,8 @@ pub fn discover(
   set : DocumentSet,
   under~ : StoreDir = StoreDir::root(),
   options~ : Options = Options::default(),
-  profiles~ : ArrayView[&Profile] = [],
+  as_asset~ : (BundlePath) -> Bool = _ => false,
+  derive_metadata~ : (Document) -> Fields? = _ => None,
 ) -> Knowledge {
   let roots : Array[StoreDir] = []
   let under_len = under.segments().length()
@@ -109,7 +110,8 @@ pub fn discover(
       root~,
       label=BundleLabel::of_parts(group, name),
       options~,
-      profiles~,
+      as_asset~,
+      derive_metadata~,
     )
   })
   let strays = []

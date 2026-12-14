@@ -1,0 +1,20 @@
+import {
+  "moonrockz/okf",
+  "moonrockz/ears",
+  "moonrockz/numerics",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/ears",
+  "moonrockz/expect",
+  "moonrockz/okf",
+  "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/mission-control-knowledge/markdown",
+  "moonrockz/resource",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+  "moonbitlang/core/debug",
+} for "test"

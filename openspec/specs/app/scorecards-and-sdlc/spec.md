@@ -1,7 +1,7 @@
 # app/scorecards-and-sdlc Specification
 
 ## Purpose
-Score workspace resources, live intent items, and workspaces from rule-plan validation findings and resource view facts via `moonrockz/okf/scoring`, evaluate SDLC transition gates via `moonrockz/rego`, persist workspace workflow settings, and display live scorecards, rubrics, and gates in the web UI.
+Score workspace resources, live intent items, and workspaces from rule-plan validation findings and resource view facts via `moonrockz/mission-control-knowledge/scoring`, evaluate SDLC transition gates via `moonrockz/rego`, persist workspace workflow settings, and display live scorecards, rubrics, and gates in the web UI.
 
 ## Requirements
 

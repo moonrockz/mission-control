@@ -1,0 +1,12 @@
+import {
+  "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/okf",
+  "moonrockz/okf/edit",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/okf",
+  "moonrockz/mission-control-knowledge/product",
+} for "test"

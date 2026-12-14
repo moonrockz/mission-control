@@ -6,12 +6,12 @@ import {
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-desktop",
+  "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/provider",
   "moonrockz/mission-control-server/core",
   "moonrockz/moon-lander-config",
   "moonrockz/moon-lander-logging",
   "moonrockz/okf",
-  "moonrockz/okf/packs",
-  "moonrockz/okf/provider",
 }
 
 // Values

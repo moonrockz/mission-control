@@ -1,7 +1,7 @@
 import {
   "moonrockz/mission-control-server/core",
   "moonrockz/okf",
-  "moonrockz/okf/provider",
+  "moonrockz/mission-control-knowledge/provider",
   "moonbitlang/core/debug",
 }
 

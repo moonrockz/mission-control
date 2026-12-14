@@ -1,0 +1,19 @@
+import {
+  "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/okf",
+  "moonrockz/rdf",
+  "moonrockz/resource/view",
+  "moonbit-community/yaml",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/crypto",
+}
+
+import {
+  "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/expect",
+  "moonrockz/okf",
+  "moonrockz/mission-control-knowledge/workflows",
+  "moonrockz/rdf",
+  "moonrockz/resource/view",
+  "moonbit-community/yaml",
+} for "test"

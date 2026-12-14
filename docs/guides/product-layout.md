@@ -156,14 +156,18 @@ verification ledger, built on `moonrockz/eventing`.
 
 ### `pkgs/okf` (`moonrockz/okf`)
 
-Reads, queries, validates and edits OKF v0.3 bundles (with v0.2 compatibility)
+Reads, queries and edits OKF v0.3 bundles (with v0.2 compatibility)
 on top of `moonrockz/mdc`.
 
-- The core is pure and synchronous; storage, index and search providers are
-  async traits in `moonrockz/okf/provider`, with in-memory, file system (`fs`,
+### `pkgs/knowledge` (`moonrockz/mission-control-knowledge`)
+
+Profiles, rules, resource views, scoring and workflow packs use OKF values.
+
+- Storage, index and search providers are
+  async traits in `moonrockz/mission-control-knowledge/provider`, with in-memory, file system (`fs`,
   native and wasm), Node.js (`fs/node`), browser (`fs/browser`) and IndexedDB
   (`idb`) stores.
-- Producer conventions go in profiles; `moonrockz/okf/openspec` is the shipped
+- Producer conventions go in profiles; `moonrockz/mission-control-knowledge/openspec` is the shipped
   OpenSpec profile.
 - The morphir profile exists only in `tests/okf-acceptance`.
 

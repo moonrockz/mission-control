@@ -1,4 +1,5 @@
 import {
+  "moonrockz/mission-control-knowledge" @knowledge,
   "moonrockz/resource/analysis",
   "moonbitlang/core/encoding/utf8",
   "moonrockz/mission-control-contracts" @contracts,
@@ -8,7 +9,7 @@ import {
   "moonrockz/mission-control-cli/settings",
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/moon-lander-logging" @logging,
-  "moonrockz/okf/memory",
+  "moonrockz/mission-control-knowledge/memory",
   "moonbitlang/async",
   "moonrockz/moon-lander-config" @config,
   "moonbitlang/core/debug",

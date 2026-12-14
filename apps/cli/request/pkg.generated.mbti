@@ -5,9 +5,10 @@ import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-knowledge",
+  "moonrockz/mission-control-knowledge/packs",
   "moonrockz/mission-control-server/core",
   "moonrockz/okf",
-  "moonrockz/okf/packs",
   "moonrockz/resource/extension",
 }
 
@@ -581,7 +582,7 @@ pub(all) enum Request {
   CommandHelp(@mission-control-contracts.Command)
   Validate(ValidateRequest)
   RulesList(ValidateRequest)
-  RulesShow(@okf.RuleName, ValidateRequest)
+  RulesShow(@mission-control-knowledge.RuleName, ValidateRequest)
   RulesCheck(ReadOnlyArray[String], OutputFormat)
   RulesTest(ReadOnlyArray[String], OutputFormat)
   ProfilesList(OutputFormat)
@@ -664,8 +665,8 @@ pub fn Request::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) struct RuleOptions {
   uses : ReadOnlyArray[@packs.RuleSourceRef]
-  severities : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
-  skips : ReadOnlyArray[@okf.RuleName]
+  severities : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]
+  skips : ReadOnlyArray[@mission-control-knowledge.RuleName]
 }
 pub fn RuleOptions::equal(Self, Self) -> Bool
 pub fn RuleOptions::not_equal(Self, Self) -> Bool

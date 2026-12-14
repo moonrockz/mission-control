@@ -1,5 +1,5 @@
 // Property-based QuickCheck laws for the pure policy inheritance and
-// applicability engine in `moonrockz/okf/product` (design POL-1).
+// applicability engine in `moonrockz/mission-control-knowledge/product` (design POL-1).
 //
 // Proves:
 // 1. Order invariance (commutativity & associativity of rule combination).
@@ -550,8 +550,8 @@ test "Law: resolve_component_product assigns at most one active owner per compon
         ),
       ]
       let set = @okf.DocumentSet::of_texts(files)
-      let profile : &@okf.Profile = @product.ProductProfile()
-      let knowledge = @okf.discover(set, profiles=[profile])
+      let profile : &@knowledge.Profile = @product.ProductProfile()
+      let knowledge = @knowledge.discover(set, profiles=[profile])
       let bundle = knowledge.bundles()[0]
       let shared_doc = bundle
         .document(@okf.BundlePath("/shared/comp.md"))

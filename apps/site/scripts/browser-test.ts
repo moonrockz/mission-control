@@ -315,7 +315,7 @@ try {
   await plainPage.goto(site);
   check((await plainPage.locator('#landing-title').count()) === 1, 'without JavaScript the landing content shows');
   check((await plainPage.locator('.mc-art img').count()) === 1, 'without JavaScript the mascot shows');
-  check((await plainPage.locator('.mc-card').count()) === 11, 'without JavaScript the cards show');
+  check((await plainPage.locator('.mc-card').count()) === 12, 'without JavaScript the cards show');
   check(
     (await plainPage.locator('.mc-install pre code').innerText()) === installation,
     'without JavaScript installation text shows',

@@ -68,7 +68,7 @@ async fn rules_list(host : Host, request : @request.ValidateRequest) -> Outcome 
 /// `kb rules show RULE`: one rule and what the layers did to it.
 async fn rules_show(
   host : Host,
-  name : @okf.RuleName,
+  name : @knowledge.RuleName,
   request : @request.ValidateRequest,
 ) -> Outcome {
   let out = Writer::new(request.format)
@@ -677,10 +677,11 @@ async fn rules_test(
 }
 
 ///|
-fn profile_of(profile : @request.BuiltinProfile) -> &@okf.Profile {
+fn profile_of(profile : @request.BuiltinProfile) -> &@knowledge.Profile {
   match profile {
-    OpenSpec => @openspec.OpenSpecProfile::OpenSpecProfile() as &@okf.Profile
-    Product => @product.ProductProfile::ProductProfile() as &@okf.Profile
+    OpenSpec =>
+      @openspec.OpenSpecProfile::OpenSpecProfile() as &@knowledge.Profile
+    Product => @product.ProductProfile::ProductProfile() as &@knowledge.Profile
   }
 }
 

@@ -1,5 +1,5 @@
 import {
-  "moonrockz/okf/workflows",
+  "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/mission-control-contracts/app",
   "moonbitlang/core/encoding/utf8",
 }

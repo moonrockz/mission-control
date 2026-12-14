@@ -1,0 +1,328 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-knowledge"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/ears",
+  "moonrockz/numerics",
+  "moonrockz/okf",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub fn advisory() -> RuleSet
+
+pub fn build_graph(@okf.Knowledge, resolver? : &@okf.LinkResolver, profiles~ : ArrayView[&Profile]) -> @okf.Graph
+
+pub fn classify_ears_range(@text.DocumentText, @view.PartKey, @text.TextRange, ArrayView[&@ears.Dialect], outline? : @view.Outline) -> ReadOnlyArray[@view.Fact]
+
+pub fn discover(@okf.DocumentSet, under? : @okf.StoreDir, options? : @okf.Options, profiles? : ArrayView[&Profile]) -> @okf.Knowledge
+
+pub fn document_view(@okf.Document, subject~ : @view.Subject, registry~ : @view.ProviderRegistry, caller_facts? : ArrayView[(@view.Fact, @view.FactOrigin)], classifiers? : ArrayView[(&@view.Classifier, @view.FactOrigin)]) -> DocumentViewOutcome raise @view.ViewError
+
+pub fn ears_pattern_name(@ears.Pattern) -> String
+
+pub fn ears_problem_name(@ears.ParseError) -> String
+
+pub fn effective_options(ArrayView[&Profile], caller? : @okf.Options) -> @okf.Options
+
+pub fn load_bundle(@okf.DocumentSet, root? : @okf.StoreDir, label? : @okf.BundleLabel, options? : @okf.Options, profiles? : ArrayView[&Profile]) -> @okf.Bundle
+
+pub fn metadata_facts(@okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
+
+pub fn metadata_facts_of(@okf.Metadata, origin~ : @view.FactOrigin) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)]
+
+pub fn okf_v02_conformance() -> RuleSet
+
+pub fn okf_v03_conformance() -> RuleSet
+
+pub fn profile_conflicts(ArrayView[&Profile]) -> Array[ProfileConflict]
+
+pub fn registers_of(ArrayView[&Profile]) -> Array[@okf.Register]
+
+pub fn typed_references(@okf.Knowledge, @okf.Bundle, @okf.Document, profiles~ : ArrayView[&Profile], resolver? : &@okf.LinkResolver) -> Array[@okf.TypedReference]
+
+pub fn update_bundle(@okf.Bundle, @okf.DocumentSet, profiles~ : ArrayView[&Profile], on_parse? : (@okf.StorePath) -> Unit) -> @okf.Bundle
+
+pub fn validate(@okf.Knowledge, ArrayView[RuleSet], &@okf.Clock, config? : ValidationConfig, resolver? : &@okf.LinkResolver, profiles? : ArrayView[&Profile]) -> Report
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PointsError {
+  InvalidPoints(text~ : String, rule~ : PointsRule)
+}
+pub fn PointsError::equal(Self, Self) -> Bool
+pub fn PointsError::not_equal(Self, Self) -> Bool
+pub fn PointsError::to_repr(Self) -> @debug.Repr
+pub impl Show for PointsError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RuleDefinitionError {
+  InvalidRuleName(String)
+  InvalidRuleValue(@okf.ValueError)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ClassifierHostLimits {
+  per_classifier_steps : Int32
+  total_view_steps : Int64
+  max_fact_objects_base : Int32
+  max_code_points_base : Int32
+}
+pub fn ClassifierHostLimits::equal(Self, Self) -> Bool
+pub fn ClassifierHostLimits::not_equal(Self, Self) -> Bool
+pub fn ClassifierHostLimits::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct DocumentViewOutcome {
+  // private fields
+}
+pub fn DocumentViewOutcome::DocumentViewOutcome(view~ : @view.ResourceView, problem? : String?) -> Self
+pub fn DocumentViewOutcome::equal(Self, Self) -> Bool
+pub fn DocumentViewOutcome::not_equal(Self, Self) -> Bool
+pub fn DocumentViewOutcome::problem(Self) -> String?
+pub fn DocumentViewOutcome::to_repr(Self) -> @debug.Repr
+pub fn DocumentViewOutcome::view(Self) -> @view.ResourceView
+
+pub struct EarsClassifier {
+  // private fields
+}
+pub fn EarsClassifier::EarsClassifier(name? : String, ArrayView[&@ears.Dialect], (@view.ClassifierInput) -> Array[(@view.PartKey, @text.TextRange)]) -> Self
+pub impl @view.Classifier for EarsClassifier
+
+#derive(Eq, @debug.Debug)
+pub struct Finding {
+  severity : Severity
+  rule : RuleName
+  subject : FindingSubject
+  line : Int32?
+  part : @view.PartKey?
+  message : String
+  hint : String?
+  points : Points?
+}
+pub fn Finding::Finding(severity~ : Severity, rule~ : RuleName, subject~ : FindingSubject, line? : Int32, part? : @view.PartKey, message~ : String, hint? : String, points? : Points) -> Self
+pub fn Finding::equal(Self, Self) -> Bool
+pub fn Finding::not_equal(Self, Self) -> Bool
+pub fn Finding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FindingSubject {
+  InBundle(@okf.BundleLabel, @okf.BundlePath)
+  Stray(@okf.StorePath)
+  ProfileSubject(String)
+  ConfigSubject
+  PackSubject(String)
+}
+pub fn FindingSubject::bundle(Self) -> @okf.BundleLabel?
+pub fn FindingSubject::equal(Self, Self) -> Bool
+pub fn FindingSubject::not_equal(Self, Self) -> Bool
+pub fn FindingSubject::path_text(Self) -> String?
+pub fn FindingSubject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Issue {
+  subject : FindingSubject
+  line : Int32?
+  part : @view.PartKey?
+  message : String
+  hint : String?
+  severity : Severity?
+  points : Points?
+}
+pub fn Issue::at(@okf.Bundle, @okf.Document, String, line? : Int32, part? : @view.PartKey, hint? : String, points? : Points) -> Self
+pub fn Issue::config(String, hint? : String) -> Self
+pub fn Issue::equal(Self, Self) -> Bool
+pub fn Issue::in_bundle(@okf.DocKey, String, line? : Int32, part? : @view.PartKey, hint? : String, points? : Points) -> Self
+pub fn Issue::not_equal(Self, Self) -> Bool
+pub fn Issue::pack(String, String, line? : Int32, hint? : String, severity? : Severity) -> Self
+pub fn Issue::stray(@okf.StorePath, String, hint? : String) -> Self
+pub fn Issue::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type PartKeys
+pub fn PartKeys::PartKeys(@view.PartKey, rest? : ArrayView[@view.PartKey]) -> Self
+pub fn PartKeys::contains(Self, @view.PartKey) -> Bool
+pub fn PartKeys::equal(Self, Self) -> Bool
+pub fn PartKeys::first(Self) -> @view.PartKey
+pub fn PartKeys::length(Self) -> Int32
+pub fn PartKeys::not_equal(Self, Self) -> Bool
+pub fn PartKeys::rest(Self) -> ReadOnlyArray[@view.PartKey]
+pub fn PartKeys::to_array(Self) -> Array[@view.PartKey]
+pub fn PartKeys::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type Points
+pub fn Points::Points(String) -> Self raise PointsError
+pub fn Points::compare(Self, Self) -> Int32
+pub fn Points::equal(Self, Self) -> Bool
+pub fn Points::from_double(Double) -> Self raise PointsError
+pub fn Points::hash(Self) -> Int32
+pub fn Points::hash_combine(Self, Hasher) -> Unit
+pub fn Points::is_positive(Self) -> Bool
+pub fn Points::is_zero(Self) -> Bool
+pub fn Points::not_equal(Self, Self) -> Bool
+pub fn Points::op_ge(Self, Self) -> Bool
+pub fn Points::op_gt(Self, Self) -> Bool
+pub fn Points::op_le(Self, Self) -> Bool
+pub fn Points::op_lt(Self, Self) -> Bool
+pub fn Points::to_decimal(Self) -> @numerics.Decimal
+pub fn Points::to_repr(Self) -> @debug.Repr
+pub fn Points::to_string(Self) -> String
+pub fn Points::zero() -> Self
+pub impl Show for Points
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PointsRule {
+  Empty
+  SignNotAllowed
+  ExponentNotAllowed
+  LeadingOrTrailingDot
+  TooManyDecimalPlaces
+  ExceedsMaximum
+  TooManyDigits
+  InvalidSyntax
+}
+pub fn PointsRule::equal(Self, Self) -> Bool
+pub fn PointsRule::not_equal(Self, Self) -> Bool
+pub fn PointsRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProfileConflict {
+  KeyConflict(key~ : @okf.FieldKey, first~ : String, second~ : String)
+  RegisterConflict(concept_type~ : @okf.ConceptType, first~ : String, second~ : String)
+  ProfileInvalid(profile~ : String, error~ : @okf.ValueError)
+  InvalidProfileRule(profile~ : String, error~ : RuleDefinitionError)
+}
+pub fn ProfileConflict::equal(Self, Self) -> Bool
+pub fn ProfileConflict::not_equal(Self, Self) -> Bool
+pub fn ProfileConflict::to_repr(Self) -> @debug.Repr
+
+type Report
+pub fn Report::count(Self, Severity) -> Int32
+pub fn Report::fails(Self, strict? : Bool) -> Bool
+pub fn Report::findings(Self) -> ReadOnlyArray[Finding]
+pub fn Report::merge(ArrayView[Self]) -> Self
+pub fn Report::of_rule(Self, RuleName) -> Array[Finding]
+pub fn Report::restrict(Self, ArrayView[@okf.DocKey]) -> Self
+
+type Rule
+pub fn Rule::Rule(RuleName, Severity, (ValidationContext) -> Array[Issue]) -> Self
+pub fn Rule::has_scored_parts(Self) -> Bool
+pub fn Rule::map_context(Self, (ValidationContext) -> ValidationContext) -> Self
+pub fn Rule::name(Self) -> RuleName
+pub fn Rule::restricted(Self, (@okf.Bundle, @okf.Document) -> Bool, (@okf.StorePath) -> Bool) -> Self
+pub fn Rule::run(Self, ValidationContext) -> Array[Issue]
+pub fn Rule::scored_parts(Self, @view.ResourceView, @text.DocumentText) -> Selection
+pub fn Rule::severity(Self) -> Severity
+pub fn Rule::weight(Self) -> Points
+pub fn Rule::with_scored_parts(Self, (@view.ResourceView, @text.DocumentText) -> Selection) -> Self
+pub fn Rule::with_severity(Self, Severity) -> Self
+pub fn Rule::with_weight(Self, Points) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+type RuleName
+pub fn RuleName::RuleName(String) -> Self raise RuleDefinitionError
+pub fn RuleName::compare(Self, Self) -> Int32
+pub fn RuleName::equal(Self, Self) -> Bool
+pub fn RuleName::hash(Self) -> Int32
+pub fn RuleName::hash_combine(Self, Hasher) -> Unit
+pub fn RuleName::not_equal(Self, Self) -> Bool
+pub fn RuleName::op_ge(Self, Self) -> Bool
+pub fn RuleName::op_gt(Self, Self) -> Bool
+pub fn RuleName::op_le(Self, Self) -> Bool
+pub fn RuleName::op_lt(Self, Self) -> Bool
+pub fn RuleName::output(Self, &Logger) -> Unit
+pub fn RuleName::to_repr(Self) -> @debug.Repr
+pub fn RuleName::to_string(Self) -> String
+pub impl Compare for RuleName
+pub impl Show for RuleName
+
+#derive(Eq, @debug.Debug)
+pub struct RuleSelection {
+  rule : RuleName
+  selection : Selection
+}
+pub fn RuleSelection::RuleSelection(rule~ : RuleName, selection~ : Selection) -> Self
+pub fn RuleSelection::equal(Self, Self) -> Bool
+pub fn RuleSelection::not_equal(Self, Self) -> Bool
+pub fn RuleSelection::to_repr(Self) -> @debug.Repr
+
+type RuleSet
+pub fn RuleSet::RuleSet(String, ArrayView[Rule]) -> Self
+pub fn RuleSet::name(Self) -> String
+pub fn RuleSet::rules(Self) -> ReadOnlyArray[Rule]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Selection {
+  NotSelected
+  Resource
+  Parts(PartKeys)
+}
+pub fn Selection::equal(Self, Self) -> Bool
+pub fn Selection::not_equal(Self, Self) -> Bool
+pub fn Selection::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Severity {
+  Error
+  Warning
+  Info
+}
+pub fn Severity::compare(Self, Self) -> Int32
+pub fn Severity::equal(Self, Self) -> Bool
+pub fn Severity::hash(Self) -> Int32
+pub fn Severity::hash_combine(Self, Hasher) -> Unit
+pub fn Severity::not_equal(Self, Self) -> Bool
+pub fn Severity::op_ge(Self, Self) -> Bool
+pub fn Severity::op_gt(Self, Self) -> Bool
+pub fn Severity::op_le(Self, Self) -> Bool
+pub fn Severity::op_lt(Self, Self) -> Bool
+pub fn Severity::to_repr(Self) -> @debug.Repr
+pub fn Severity::to_string(Self) -> String
+
+type ValidationConfig
+pub fn ValidationConfig::ValidationConfig(overrides? : ArrayView[(RuleName, Severity)], disabled? : ArrayView[RuleName]) -> Self
+pub fn ValidationConfig::disabled(Self) -> ReadOnlyArray[RuleName]
+pub fn ValidationConfig::overrides(Self) -> ReadOnlyArray[(RuleName, Severity)]
+
+pub struct ValidationContext {
+  knowledge : @okf.Knowledge
+  graph : @okf.Graph
+  now : @okf.Instant
+  options : @okf.Options
+  vocabulary : Vocabulary
+  profiles : ReadOnlyArray[&Profile]
+  // private fields
+}
+pub fn ValidationContext::selected(Self, @okf.Bundle, @okf.Document) -> Bool
+pub fn ValidationContext::view_of(Self, @okf.Bundle, @okf.Document) -> @view.ResourceView?
+pub fn ValidationContext::with_views(Self, (@okf.Bundle, @okf.Document) -> @view.ResourceView) -> Self
+pub fn ValidationContext::with_vocabulary(Self, Vocabulary) -> Self
+
+type Vocabulary
+pub fn Vocabulary::knows(Self, String) -> Bool
+pub fn Vocabulary::knows_bundle_key(Self, String) -> Bool
+pub fn Vocabulary::of_profiles(ArrayView[&Profile]) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait Profile {
+  fn name(Self) -> String
+  fn vocabulary(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError = _
+  fn bundle_keys(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError = _
+  fn treats_as_asset(Self, @okf.BundlePath) -> Bool = _
+  fn derive_metadata(Self, @okf.Document) -> @okf.Fields? = _
+  fn registers(Self) -> Array[@okf.Register] raise @okf.ValueError = _
+  fn reference_fields(Self) -> Array[@okf.ReferenceField] raise @okf.ValueError = _
+  fn templates(Self) -> Array[@okf.Template] raise @okf.ValueError = _
+  fn rule_sets(Self) -> Array[RuleSet] raise RuleDefinitionError = _
+  fn options(Self) -> @okf.Options? = _
+  fn relations(Self, @okf.Bundle, @okf.Document) -> Array[@okf.Link] = _
+  fn severities(Self) -> Array[(RuleName, Severity)] raise RuleDefinitionError = _
+  fn classifiers(Self) -> Array[&@view.Classifier] = _
+  fn classifiers_with_limits(Self, ClassifierHostLimits) -> Array[&@view.Classifier] = _
+}

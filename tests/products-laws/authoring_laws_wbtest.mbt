@@ -227,7 +227,7 @@ test "law: archive then restore returns exact original bytes for documents witho
 
 ///|
 test "law: contract reserved custom-attribute key list matches OKF and ProductProfile exactly" {
-  let profile : &@okf.Profile = @product.ProductProfile()
+  let profile : &@knowledge.Profile = @product.ProductProfile()
   let vocab = profile.vocabulary()
   let keys : Array[String] = [
     "aliases", "repositories", "repository", "component", "x-tier", "x-custom-1",

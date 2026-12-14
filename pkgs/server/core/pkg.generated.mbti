@@ -8,17 +8,18 @@ import {
   "moonrockz/intent",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-knowledge",
+  "moonrockz/mission-control-knowledge/openspec",
+  "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/product",
+  "moonrockz/mission-control-knowledge/reviews",
+  "moonrockz/mission-control-knowledge/scoring",
+  "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/mission-control-server/runs",
   "moonrockz/moon-lander-config",
   "moonrockz/moon-lander-core",
   "moonrockz/numerics",
   "moonrockz/okf",
-  "moonrockz/okf/openspec",
-  "moonrockz/okf/packs",
-  "moonrockz/okf/product",
-  "moonrockz/okf/reviews",
-  "moonrockz/okf/scoring",
-  "moonrockz/okf/workflows",
   "moonrockz/rdf",
   "moonrockz/rego/value",
   "moonrockz/resource",
@@ -382,7 +383,7 @@ pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[
 
 pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
 
-pub fn inspect_workspace_products(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[@app.WorkspaceProducts]
+pub fn inspect_workspace_products(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[@app.WorkspaceProducts]
 
 pub fn inspect_workspace_work(@app.WorkspaceId, FolderPath, sources? : ReadOnlyArray[&WorkSource]) -> Inquiry[@app.WorkspaceWorkReport]
 
@@ -414,7 +415,7 @@ pub fn is_physical_path_within_root(FolderPath, FolderPath) -> Bool
 
 pub fn is_skipped_folder(String) -> Bool
 
-pub fn is_term_audit_rule(@okf.RuleName) -> Bool
+pub fn is_term_audit_rule(@mission-control-knowledge.RuleName) -> Bool
 
 pub fn is_tool_effect_permitted(ToolCallerSurface, @app.ToolSpec, Bool) -> Bool
 
@@ -456,7 +457,7 @@ pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 
 pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
-pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
+pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
 
@@ -466,7 +467,7 @@ pub fn load_workspace_dry_snapshot(FolderPath) -> Inquiry[(WorkspaceDryConfig, S
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
 
-pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
+pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_workspace_reviews_inputs(FolderPath) -> Inquiry[WorkspaceReviewsInputs]
 
@@ -644,7 +645,7 @@ pub fn project_id_of(Anchor) -> @app.ProjectId
 
 pub fn project_loaded_workspace_products(@app.WorkspaceId, LoadedWorkspaceProducts, raw_fingerprints? : Map[(@okf.BundleLabel, String), String], trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], extra_problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
 
-pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@okf.RuleName], severity_overrides? : ReadOnlyArray[(@okf.RuleName, @okf.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig) -> @app.WorkspaceProducts
+pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig) -> @app.WorkspaceProducts
 
 pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 
@@ -714,7 +715,7 @@ pub fn rule_layer_to_wire(@packs.LayerOrigin) -> @app.WireRuleLayer
 
 pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
 
-pub fn rule_severity_to_wire(@okf.Severity) -> @app.WireRuleSeverity
+pub fn rule_severity_to_wire(@mission-control-knowledge.Severity) -> @app.WireRuleSeverity
 
 pub fn same_relative_path(AuthoringRelPath, AuthoringRelPath, Platform) -> Bool
 
@@ -732,7 +733,7 @@ pub fn set_cookie(CookieName, Secret) -> String
 
 pub fn setup_component(String) -> (String, String) raise SetupError
 
-pub fn severity_to_wire(@okf.Severity) -> @app.WireFindingSeverity
+pub fn severity_to_wire(@mission-control-knowledge.Severity) -> @app.WireFindingSeverity
 
 pub fn should_include_openspec_classifiers(String, bundle? : @okf.Bundle) -> Bool
 
@@ -1955,12 +1956,12 @@ pub fn DictionaryProfile::options(Self) -> @okf.Options?
 pub fn DictionaryProfile::reference_fields(Self) -> Array[@okf.ReferenceField] raise @okf.ValueError
 pub fn DictionaryProfile::registers(Self) -> Array[@okf.Register] raise @okf.ValueError
 pub fn DictionaryProfile::relations(Self, @okf.Bundle, @okf.Document) -> Array[@okf.Link]
-pub fn DictionaryProfile::rule_sets(Self) -> Array[@okf.RuleSet] raise @okf.ValueError
-pub fn DictionaryProfile::severities(Self) -> Array[(@okf.RuleName, @okf.Severity)] raise @okf.ValueError
+pub fn DictionaryProfile::rule_sets(Self) -> Array[@mission-control-knowledge.RuleSet] raise @mission-control-knowledge.RuleDefinitionError
+pub fn DictionaryProfile::severities(Self) -> Array[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)] raise @mission-control-knowledge.RuleDefinitionError
 pub fn DictionaryProfile::templates(Self) -> Array[@okf.Template] raise @okf.ValueError
 pub fn DictionaryProfile::treats_as_asset(Self, @okf.BundlePath) -> Bool
 pub fn DictionaryProfile::vocabulary(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
-pub impl @okf.Profile for DictionaryProfile
+pub impl @mission-control-knowledge.Profile for DictionaryProfile
 
 pub struct DictionarySourceAdapter {
 }
@@ -2756,8 +2757,8 @@ pub(all) struct LoadedWorkspaceProducts {
   file_paths : Map[(@okf.BundleLabel, String), FolderPath]
   text_fingerprints : Map[(@okf.BundleLabel, String), String]
   writable_bundles : ReadOnlyArray[String]
-  disabled_rules : ReadOnlyArray[@okf.RuleName]
-  severity_overrides : ReadOnlyArray[(@okf.RuleName, @okf.Severity)]
+  disabled_rules : ReadOnlyArray[@mission-control-knowledge.RuleName]
+  severity_overrides : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]
   policy_config : WorkspacePolicyConfig
   problems : ReadOnlyArray[String]
 }
@@ -4105,13 +4106,13 @@ pub fn ValidatedFolder::path(Self) -> FolderPath
 pub fn ValidatedFolder::to_repr(Self) -> @debug.Repr
 
 pub struct ValidationFindings {
-  findings : ReadOnlyArray[@okf.Finding]
+  findings : ReadOnlyArray[@mission-control-knowledge.Finding]
   bundle : @okf.Bundle?
   plan : @packs.RulePlan
   config_file : String
 }
-pub fn ValidationFindings::of_bundle(ReadOnlyArray[@okf.Finding], bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, index_file~ : String) -> Self
-pub fn ValidationFindings::of_policy_root(ReadOnlyArray[@okf.Finding], plan~ : @packs.RulePlan, config_file~ : String) -> Self
+pub fn ValidationFindings::of_bundle(ReadOnlyArray[@mission-control-knowledge.Finding], bundle~ : @okf.Bundle, plan~ : @packs.RulePlan, index_file~ : String) -> Self
+pub fn ValidationFindings::of_policy_root(ReadOnlyArray[@mission-control-knowledge.Finding], plan~ : @packs.RulePlan, config_file~ : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VerifiedCandidateOverlay {

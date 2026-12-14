@@ -59,45 +59,45 @@ let synonym_normalization_rule : String = "dictionary-synonym-normalization"
 ///|
 /// True when the rule is one of the two rules of the `dictionary` profile.
 /// Each finding of these rules is one finding of the Prose Term Audit.
-pub fn is_term_audit_rule(rule : @okf.RuleName) -> Bool {
+pub fn is_term_audit_rule(rule : @knowledge.RuleName) -> Bool {
   let name = rule.to_string()
   name == deprecated_synonym_rule || name == synonym_normalization_rule
 }
 
 ///|
-fn dict_rule_name(name : String) -> @okf.RuleName {
-  @okf.RuleName(name) catch {
+fn dict_rule_name(name : String) -> @knowledge.RuleName {
+  @knowledge.RuleName(name) catch {
     _ => abort("invalid dictionary rule name: \{name}")
   }
 }
 
 ///|
-fn dict_points(text : String) -> @okf.Points {
-  @okf.Points(text) catch {
+fn dict_points(text : String) -> @knowledge.Points {
+  @knowledge.Points(text) catch {
     _ => abort("invalid dictionary default weight: \{text}")
   }
 }
 
 ///|
 fn issue_for_audit_finding(
-  ctx : @okf.ValidationContext,
+  ctx : @knowledge.ValidationContext,
   finding : @app.WireTermAuditFinding,
-) -> @okf.Issue? {
+) -> @knowledge.Issue? {
   let message = "Prose uses '\{finding.term}'; prefer '\{finding.suggested_label}'."
   for pair in ctx.knowledge.documents() {
     let (bundle, doc) = pair
     if doc.store_path().to_string() == finding.document_path {
-      return Some(@okf.Issue::at(bundle, doc, message))
+      return Some(@knowledge.Issue::at(bundle, doc, message))
     }
   }
   match (Some(@okf.StorePath(finding.document_path)) catch { _ => None }) {
-    Some(sp) => Some(@okf.Issue::stray(sp, message))
+    Some(sp) => Some(@knowledge.Issue::stray(sp, message))
     None => None
   }
 }
 
 ///|
-fn dictionary_rule_set(profile : DictionaryProfile) -> @okf.RuleSet {
+fn dictionary_rule_set(profile : DictionaryProfile) -> @knowledge.RuleSet {
   let audited_set : Map[String, Bool] = Map([])
   for p in profile.audited_paths {
     audited_set[p] = true
@@ -107,17 +107,17 @@ fn dictionary_rule_set(profile : DictionaryProfile) -> @okf.RuleSet {
       InWorkspace(wp) => wp.to_text()
     }
     if audited_set.contains(path_str) {
-      @okf.Selection::Resource
+      @knowledge.Selection::Resource
     } else {
-      @okf.Selection::NotSelected
+      @knowledge.Selection::NotSelected
     }
   }
   let findings = profile.findings
-  let deprecated_rule = @okf.Rule(
+  let deprecated_rule = @knowledge.Rule(
       dict_rule_name(deprecated_synonym_rule),
       Warning,
       ctx => {
-        let out : Array[@okf.Issue] = []
+        let out : Array[@knowledge.Issue] = []
         for f in findings {
           if f.kind == "deprecated_synonym" {
             if issue_for_audit_finding(ctx, f) is Some(issue) {
@@ -130,11 +130,11 @@ fn dictionary_rule_set(profile : DictionaryProfile) -> @okf.RuleSet {
     )
     .with_weight(dict_points("15"))
     .with_scored_parts(select_audited)
-  let normalization_rule = @okf.Rule(
+  let normalization_rule = @knowledge.Rule(
       dict_rule_name(synonym_normalization_rule),
       Warning,
       ctx => {
-        let out : Array[@okf.Issue] = []
+        let out : Array[@knowledge.Issue] = []
         for f in findings {
           if f.kind != "deprecated_synonym" {
             if issue_for_audit_finding(ctx, f) is Some(issue) {
@@ -147,21 +147,21 @@ fn dictionary_rule_set(profile : DictionaryProfile) -> @okf.RuleSet {
     )
     .with_weight(dict_points("8"))
     .with_scored_parts(select_audited)
-  @okf.RuleSet("dictionary", [deprecated_rule, normalization_rule])
+  @knowledge.RuleSet("dictionary", [deprecated_rule, normalization_rule])
 }
 
 ///|
-pub impl @okf.Profile for DictionaryProfile with fn name(_) {
+pub impl @knowledge.Profile for DictionaryProfile with fn name(_) {
   "dictionary"
 }
 
 ///|
-pub impl @okf.Profile for DictionaryProfile with fn rule_sets(self) {
+pub impl @knowledge.Profile for DictionaryProfile with fn rule_sets(self) {
   [dictionary_rule_set(self)]
 }
 
 ///|
-pub extend DictionaryProfile with @okf.Profile::{
+pub extend DictionaryProfile with @knowledge.Profile::{
   name,
   treats_as_asset,
   options,

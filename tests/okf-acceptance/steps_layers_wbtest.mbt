@@ -2,8 +2,8 @@
 /// The parts of one layer that a scenario gives.
 struct LayerDraft {
   sources : Array[@packs.RuleSource]
-  severities : Array[(@okf.RuleName, @okf.Severity)]
-  disabled : Array[@okf.RuleName]
+  severities : Array[(@knowledge.RuleName, @knowledge.Severity)]
+  disabled : Array[@knowledge.RuleName]
 }
 
 ///|
@@ -15,8 +15,8 @@ fn LayerDraft::empty() -> LayerDraft {
 /// The layers of a scenario, and the plan after the merge.
 struct LayerDrafts {
   root : LayerDraft
-  overridable : Array[@okf.RuleName]
-  trust_lower_facts : Array[@okf.RuleName]
+  overridable : Array[@knowledge.RuleName]
+  trust_lower_facts : Array[@knowledge.RuleName]
   bundle : LayerDraft
   command_line : LayerDraft
   mut limits : @packs.RegoClassifierLimits
@@ -47,7 +47,7 @@ fn LayerDrafts::layer(self : LayerDrafts, name : String) -> LayerDraft raise {
 }
 
 ///|
-fn severity_named(text : String) -> @okf.Severity raise {
+fn severity_named(text : String) -> @knowledge.Severity raise {
   match text {
     "error" => Error
     "warn" => Warning
@@ -62,7 +62,7 @@ fn LayerDrafts::merge(
   label : @okf.BundleLabel,
 ) -> @packs.RulePlan {
   @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     @packs.PolicyLayer(
       sources=self.root.sources,
       severities=self.root.severities,
@@ -123,19 +123,19 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     severity : String,
   ) => {
     world.layers.layer(layer).severities.push(
-      (@okf.RuleName(rule), severity_named(severity)),
+      (@knowledge.RuleName(rule), severity_named(severity)),
     )
   })
   setup.given2("the {string} layer turns off {string}", (
     layer : String,
     rule : String,
-  ) => world.layers.layer(layer).disabled.push(@okf.RuleName(rule)))
+  ) => world.layers.layer(layer).disabled.push(@knowledge.RuleName(rule)))
   setup.given1("the configuration marks {string} as overridable", (
     rule : String,
-  ) => world.layers.overridable.push(@okf.RuleName(rule)))
+  ) => world.layers.overridable.push(@knowledge.RuleName(rule)))
   setup.given1("the configuration trusts lower facts for {string}", (
     rule : String,
-  ) => world.layers.trust_lower_facts.push(@okf.RuleName(rule)))
+  ) => world.layers.trust_lower_facts.push(@knowledge.RuleName(rule)))
   setup.given1("the host limit for one Rego classifier is {int} steps", (
     steps : Int32,
   ) => {
@@ -170,7 +170,7 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   ) => {
     let knowledge = @okf.Knowledge(
       [
-        @okf.load_bundle(
+        @knowledge.load_bundle(
           world.set(),
           root=@okf.StoreDir(root),
           options=world.options,
@@ -183,7 +183,7 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     world.layers.plan = Some(plan)
     world.knowledge = Some(knowledge)
     world.report = Some(
-      @okf.validate(
+      @knowledge.validate(
         knowledge,
         plan.rule_sets(),
         world.clock,
@@ -196,20 +196,20 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     rule : String,
     severity : String,
   ) => {
-    let planned = world.plan().rule(@okf.RuleName(rule))
+    let planned = world.plan().rule(@knowledge.RuleName(rule))
     @expect.expect(planned.map(r => r.severity.to_string())).to_equal(
       Some(severity),
     )
   })
   setup.then1("the rule {string} does not run", (rule : String) => {
-    let planned = world.plan().rule(@okf.RuleName(rule))
+    let planned = world.plan().rule(@knowledge.RuleName(rule))
     @expect.expect(planned.map(r => r.active())).to_equal(Some(false))
-    @expect.expect(world.validated().of_rule(@okf.RuleName(rule)).length()).to_equal(
-      0,
-    )
+    @expect.expect(
+      world.validated().of_rule(@knowledge.RuleName(rule)).length(),
+    ).to_equal(0)
   })
   setup.then1("the rule {string} runs", (rule : String) => {
-    let planned = world.plan().rule(@okf.RuleName(rule))
+    let planned = world.plan().rule(@knowledge.RuleName(rule))
     @expect.expect(planned.map(r => r.active())).to_equal(Some(true))
   })
   setup.then2("the rule {string} reports {string}", (
@@ -218,20 +218,20 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   ) => {
     let messages = world
       .validated()
-      .of_rule(@okf.RuleName(rule))
+      .of_rule(@knowledge.RuleName(rule))
       .map(f => f.message)
     @expect.expect(messages).to_equal([message])
   })
   setup.then1("the rule {string} reports no finding", (rule : String) => {
-    @expect.expect(world.validated().of_rule(@okf.RuleName(rule)).length()).to_equal(
-      0,
-    )
+    @expect.expect(
+      world.validated().of_rule(@knowledge.RuleName(rule)).length(),
+    ).to_equal(0)
   })
   setup.then2("the rule {string} reports a finding not mentioning {string}", (
     rule : String,
     fragment : String,
   ) => {
-    let findings = world.validated().of_rule(@okf.RuleName(rule))
+    let findings = world.validated().of_rule(@knowledge.RuleName(rule))
     @expect.expect(findings.length() > 0).to_equal(true)
     let matched = findings.any(f => f.message.contains(fragment))
     @expect.expect(matched).to_equal(false)
@@ -242,7 +242,7 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   ) => {
     let matched = world
       .validated()
-      .of_rule(@okf.RuleName(rule))
+      .of_rule(@knowledge.RuleName(rule))
       .any(f => f.message.contains(fragment))
     @expect.expect(matched).to_equal(true)
   })
@@ -252,7 +252,7 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       let want_sev = severity_named(severity)
       let matched = world
         .validated()
-        .of_rule(@okf.RuleName(rule))
+        .of_rule(@knowledge.RuleName(rule))
         .any(f => f.severity == want_sev && f.message.contains(fragment))
       @expect.expect(matched).to_equal(true)
     },
@@ -261,7 +261,7 @@ fn configure_rule_layers(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     rule : String,
     old : String,
   ) => {
-    let planned = world.plan().rule(@okf.RuleName(rule))
+    let planned = world.plan().rule(@knowledge.RuleName(rule))
     @expect.expect(planned.bind(r => r.replaces).map(n => n.to_string())).to_equal(
       Some(old),
     )

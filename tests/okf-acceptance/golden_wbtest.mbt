@@ -78,7 +78,7 @@ fn golden_findings(
 
 ///|
 /// The path of a finding subject in the form that `morphir kb check` prints.
-fn morphir_path(subject : @okf.FindingSubject) -> String {
+fn morphir_path(subject : @knowledge.FindingSubject) -> String {
   match subject {
     InBundle(label, path) =>
       "kb/bundles/" + label.to_string() + path.to_string()
@@ -91,7 +91,7 @@ fn morphir_path(subject : @okf.FindingSubject) -> String {
 
 ///|
 fn as_morphir_rows(
-  report : @okf.Report,
+  report : @knowledge.Report,
   checks : Array[String],
 ) -> Array[(String, String, String, Int32)] {
   let out = []
@@ -115,12 +115,12 @@ fn as_morphir_rows(
 test "broken links and drift match morphir kb check" {
   let knowledge = morphir_knowledge()
   let checks = ["link-broken", "index-description-drift"]
-  let report = @okf.validate(
+  let report = @knowledge.validate(
     knowledge,
-    [@okf.okf_v02_conformance(), @okf.advisory()],
+    [@knowledge.okf_v02_conformance(), @knowledge.advisory()],
     @okf.FixedClock::at("2026-10-23T00:00:00Z"),
-    config=@okf.ValidationConfig(overrides=[
-      (@okf.RuleName("link-broken"), Error),
+    config=@knowledge.ValidationConfig(overrides=[
+      (@knowledge.RuleName("link-broken"), Error),
     ]),
   )
   assert_eq(as_morphir_rows(report, checks), golden_findings(checks))
@@ -152,7 +152,11 @@ test "the OKF v0.3 sample bundles match upstream validate and scan golden snapsh
     guard val_golden is { "errors": Number(expected_errors, ..), .. } else {
       fail("bad validate golden for \{name}")
     }
-    let report = @okf.validate(knowledge, [@okf.okf_v03_conformance()], clock)
+    let report = @knowledge.validate(
+      knowledge,
+      [@knowledge.okf_v03_conformance()],
+      clock,
+    )
     assert_eq(report.count(Error), expected_errors.to_int(), msg=name)
 
     // 2. Compare bundle metadata, concepts, trust tiers, status, freshness, and

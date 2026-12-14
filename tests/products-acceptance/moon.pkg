@@ -18,7 +18,7 @@ import {
   "moonrockz/mission-control-desktop" @desktop,
   "moonrockz/moon-lander-logging" @logging,
   "moonrockz/okf",
-  "moonrockz/okf/memory",
+  "moonrockz/mission-control-knowledge/memory",
   "moonrockz/moonspec/async" @moonspec,
 } for "wbtest"
 

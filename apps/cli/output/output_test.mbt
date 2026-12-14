@@ -18,7 +18,7 @@ fn refusal(text : String) -> @output.LineError? {
 fn sample_finding() -> @output.Record {
   Finding({
     severity: Error,
-    rule: @okf.RuleName::RuleName("decision-needs-owner") catch {
+    rule: @knowledge.RuleName::RuleName("decision-needs-owner") catch {
       _ => panic()
     },
     subject: Document(
@@ -625,7 +625,7 @@ test "line errors" {
 ///|
 test "test records pass only without missing and unexpected findings" {
   let expected : @output.ExpectedFinding = {
-    rule: @okf.RuleName::RuleName("decision-needs-owner") catch {
+    rule: @knowledge.RuleName::RuleName("decision-needs-owner") catch {
       _ => panic()
     },
     path: @okf.BundlePath::BundlePath("/d.md") catch {

@@ -434,9 +434,9 @@ status that it expects for kinds of the contract.
 | `not-tracked` | Kinds that no source states in the test. Each other kind of the contract is tracked. |
 | `expect` | `requires` and `produces`: each maps a kind to `present`, `stale`, `missing` or `not-tracked`. |
 
-The library `moonrockz/okf/workflows` runs the tests: `Definition::run_tests`
+The library `moonrockz/mission-control-knowledge/workflows` runs the tests: `Definition::run_tests`
 for a definition, and `run_tests` for an effective workflow. Its
-[README](../../pkgs/okf/workflows/README.mbt.md) has an example.
+[README](../../pkgs/knowledge/workflows/README.mbt.md) has an example.
 
 The repository workflow packs under `.mission-control/workflows/`
 (`standard-flow.yaml`, `ci-optimized-campaign-flow.yaml`,

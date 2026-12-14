@@ -1,5 +1,5 @@
 // The workflow of a workspace: the files that give it, the merge of the layers
-// with `moonrockz/okf/workflows`, the artifact facts of the packet of a live
+// with `moonrockz/mission-control-knowledge/workflows`, the artifact facts of the packet of a live
 // intent item, and the wire forms (SRV-1 through SRV-5). Performs no I/O.
 
 ///|

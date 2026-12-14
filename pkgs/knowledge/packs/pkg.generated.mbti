@@ -1,0 +1,1226 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-knowledge/packs"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-knowledge",
+  "moonrockz/okf",
+  "moonrockz/rego/compile",
+  "moonrockz/rego/value",
+  "moonrockz/rego/vm",
+  "moonrockz/resource/extension",
+  "moonrockz/resource/text",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub let admission_max_extension_checks : Int32
+
+pub let admission_max_extension_classifiers : Int32
+
+pub let admission_max_rego_classifiers : Int32
+
+pub let admission_max_source_bytes : Int64
+
+pub let admission_max_sources : Int32
+
+pub fn build_rego_classifier_input(@view.ClassifierInput) -> @value.Value
+
+pub let builtin_profiles : ReadOnlyArray[BuiltinProfile]
+
+pub let builtin_rule_sets : ReadOnlyArray[BuiltinRuleSet]
+
+pub let bundle_key : String
+
+pub fn bundle_pack_path(@okf.Bundle, String) -> @okf.StorePath raise @okf.PathError
+
+pub fn check_export() -> @extension.ExportName
+
+pub fn check_policy_file(display_path~ : String, real_path~ : String, required_root? : String?, kind~ : PolicyFileKind, size~ : Int64, limit? : Int64, style? : PolicyPathStyle?) -> Result[Unit, PolicyFileError]
+
+pub let check_reply_max_findings : Int32
+
+pub fn check_request(@mission-control-knowledge.RuleName, @view.ClassifierInput, targets? : ArrayView[@view.PartKey]) -> Bytes
+
+pub let check_text_max_code_points : Int32
+
+pub fn classifier_problem_key() -> @view.FactKey
+
+pub fn classifier_problems_of_view(@view.ResourceView) -> ReadOnlyArray[(String, @view.FactOrigin)]
+
+pub fn classify_export() -> @extension.ExportName
+
+pub fn classify_request(@mission-control-knowledge.RuleName, @view.ClassifierInput) -> Bytes
+
+pub fn count_rego_policy_classifiers(String) -> Int32
+
+pub fn count_yaml_pack_rego_classifiers(String) -> Int32
+
+pub fn decode_rego_classifier_output(@value.Value, @view.Outline, @text.DocumentText, RegoClassifierLimits) -> ReadOnlyArray[@view.Fact] raise RegoClassifierDecodeError
+
+pub fn describe_stop(@extension.StopReason) -> String
+
+pub fn extension_setting_key(@extension.ExtensionName, String) -> String
+
+pub fn extension_setting_keys(@extension.ExtensionName) -> ReadOnlyArray[String]
+
+pub fn extension_uses_of(ArrayView[RuleSource], LayerOrigin) -> Array[ExtensionUse]
+
+pub fn is_merge_rule(@mission-control-knowledge.RuleName) -> Bool
+
+pub fn load_plan_rule_sources(PlanSourceCandidates) -> PlanLoadResult[RuleSource]
+
+pub fn[T] load_plan_sources(PlanSourceCandidates, (CandidateSource, LayerOrigin, String) -> Result[(T, ClassifierCount), String]) -> PlanLoadResult[T]
+
+pub let max_policy_file_bytes : Int64
+
+pub let pack_test_max_faults : Int32
+
+pub fn policy_path_contained_in(String, String, style? : PolicyPathStyle?) -> Bool
+
+pub fn read_check_reply(BytesView, @view.Outline, @text.DocumentText, targets? : ArrayView[@view.PartKey]) -> ReadOnlyArray[CheckFinding] raise CheckReplyError
+
+pub fn read_classify_reply(BytesView, @view.Outline, @text.DocumentText, RegoClassifierLimits) -> ReadOnlyArray[@view.Fact] raise ClassifyReplyError
+
+pub fn rego_input_of_context(@mission-control-knowledge.ValidationContext, bundle_scope? : @okf.BundleLabel) -> @value.Value
+
+pub fn rule_disabled() -> @mission-control-knowledge.RuleName
+
+pub fn rule_extension_stopped() -> @mission-control-knowledge.RuleName
+
+pub fn rule_extension_unavailable() -> @mission-control-knowledge.RuleName
+
+pub fn rule_override_refused() -> @mission-control-knowledge.RuleName
+
+pub fn rule_pack_invalid() -> @mission-control-knowledge.RuleName
+
+pub fn rule_rego_classifier_failed() -> @mission-control-knowledge.RuleName
+
+pub fn selector_filter(String, String) -> @okf.Filter?
+
+pub fn structure_plan(ArrayView[ExtensionDeclaration]) -> @extension.StructurePlan
+
+pub fn without_classifier_problems(&@view.Classifier) -> &@view.Classifier
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CheckFindingProblem {
+  NotObject
+  UnknownKey(@extension.GuestMessage)
+  NoMessage
+  NoPart
+  WrongType(CheckFindingKey)
+  EmptyText(CheckFindingKey)
+  TextTooLong(CheckFindingKey, limit~ : Int32)
+  ControlCharacter(CheckFindingKey)
+  InvalidPartKey(@extension.GuestMessage)
+  UnknownPart(@view.PartKey)
+  NotTarget(@view.PartKey)
+  InvalidLine
+  LineOutsideDocument(line~ : Int32, lines~ : Int32)
+  LineOutsidePart(line~ : Int32, part~ : @view.PartKey, first~ : Int32, last~ : Int32)
+  LineOfSchemePart(@view.PartKey)
+  InvalidPoints(@extension.GuestMessage)
+}
+pub fn CheckFindingProblem::equal(Self, Self) -> Bool
+pub fn CheckFindingProblem::message(Self) -> String
+pub fn CheckFindingProblem::not_equal(Self, Self) -> Bool
+pub fn CheckFindingProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror CheckReplyError {
+  Document(@extension.ReplyError)
+  NotObject
+  UnknownKey(@extension.GuestMessage)
+  NoFindings
+  FindingsNotList
+  TooManyFindings(count~ : Int32, limit~ : Int32)
+  Finding(index~ : Int32, problem~ : CheckFindingProblem)
+}
+pub fn CheckReplyError::equal(Self, Self) -> Bool
+pub fn CheckReplyError::message(Self) -> String
+pub fn CheckReplyError::not_equal(Self, Self) -> Bool
+pub fn CheckReplyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClassifierCountError {
+  NegativeClassifierCount(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClassifyReplyError {
+  Document(@extension.ReplyError)
+  NotObject
+  UnknownKey(@extension.GuestMessage)
+  NoFacts
+  FactsNotList
+  InvalidNumber
+  Facts(RegoClassifierDecodeError)
+}
+pub fn ClassifyReplyError::equal(Self, Self) -> Bool
+pub fn ClassifyReplyError::message(Self) -> String
+pub fn ClassifyReplyError::not_equal(Self, Self) -> Bool
+pub fn ClassifyReplyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ExtensionFileError {
+  EmptyExtensionFile
+}
+pub fn ExtensionFileError::equal(Self, Self) -> Bool
+pub fn ExtensionFileError::not_equal(Self, Self) -> Bool
+pub fn ExtensionFileError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PackError {
+  PackError(line~ : Int32, problem~ : PackProblem)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PackStepBudgetError {
+  NegativeSteps(value~ : Int64)
+}
+pub fn PackStepBudgetError::equal(Self, Self) -> Bool
+pub fn PackStepBudgetError::not_equal(Self, Self) -> Bool
+pub fn PackStepBudgetError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProfileNameError {
+  BlankProfileName(String)
+  MultilineProfileName(String)
+}
+pub fn ProfileNameError::equal(Self, Self) -> Bool
+pub fn ProfileNameError::not_equal(Self, Self) -> Bool
+pub fn ProfileNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RegoClassifierDecodeError {
+  NotCollection(actual_type~ : String)
+  TooManyFactObjects(limit~ : Int64)
+  TooManyCodePoints(limit~ : Int64)
+  EntryNotObject(index~ : Int32, actual_type~ : String)
+  NonStringFieldKey(index~ : Int32, actual_type~ : String)
+  UnknownField(index~ : Int32, key~ : String)
+  MissingField(index~ : Int32, key~ : String)
+  InvalidFieldType(index~ : Int32, key~ : String, expected~ : String, actual_type~ : String)
+  InvalidPartKey(index~ : Int32, value~ : String)
+  UnknownPart(index~ : Int32, part~ : String)
+  InvalidFactKey(index~ : Int32, value~ : String)
+  EmptyValue(index~ : Int32)
+  IncompleteRange(index~ : Int32, present~ : String, missing~ : String)
+  InvalidRangeBound(index~ : Int32, key~ : String)
+  InvalidRange(index~ : Int32, start~ : Int32, end~ : Int32)
+  PartHasNoTextRange(index~ : Int32, part~ : String)
+  RangeOutsidePart(index~ : Int32, part~ : String, start~ : Int32, end~ : Int32)
+}
+pub fn RegoClassifierDecodeError::equal(Self, Self) -> Bool
+pub fn RegoClassifierDecodeError::message(Self) -> String
+pub fn RegoClassifierDecodeError::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierDecodeError::to_repr(Self) -> @debug.Repr
+pub impl Show for RegoClassifierDecodeError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RegoClassifierLimitsError {
+  NonPositiveLimit(field~ : RegoClassifierLimitField, value~ : Int64)
+}
+pub fn RegoClassifierLimitsError::equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitsError::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitsError::to_repr(Self) -> @debug.Repr
+pub impl Show for RegoClassifierLimitsError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RuleSourceRefError {
+  EmptyRuleSourceRef
+}
+pub fn RuleSourceRefError::equal(Self, Self) -> Bool
+pub fn RuleSourceRefError::not_equal(Self, Self) -> Bool
+pub fn RuleSourceRefError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SourceByteSizeError {
+  NegativeByteSize(Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TargetSelectorError {
+  MissingPrefix(String)
+  UnknownPrefix(String)
+  InvalidPath(String)
+  DisallowedWildcard(String)
+  UnknownKind(String)
+}
+pub fn TargetSelectorError::equal(Self, Self) -> Bool
+pub fn TargetSelectorError::message(Self) -> String
+pub fn TargetSelectorError::not_equal(Self, Self) -> Bool
+pub fn TargetSelectorError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub enum AdmissionRefusal {
+  TooManySources(limit~ : Int32)
+  SourceTooLarge(size~ : SourceByteSize, limit_bytes~ : Int64)
+  TooManyRegoClassifiers(count~ : Int32, limit~ : Int32)
+  TooManyExtensionClassifiers(count~ : Int32, limit~ : Int32)
+  TooManyExtensionChecks(count~ : Int32, limit~ : Int32)
+  ReadFailed(String)
+  ParseOrCompileFailed(String)
+  PackOrRegoError(PackError)
+}
+pub fn AdmissionRefusal::message(Self, PackOrigin) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct AdmittedSource[T] {
+  origin : PackOrigin
+  layer : LayerOrigin
+  kind : CandidateSourceKind
+  compiled : T
+  classifier_count : ClassifierCount
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BuiltinProfile {
+  OpenSpec
+  Product
+}
+pub fn BuiltinProfile::equal(Self, Self) -> Bool
+pub fn BuiltinProfile::name(Self) -> String
+pub fn BuiltinProfile::not_equal(Self, Self) -> Bool
+pub fn BuiltinProfile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BuiltinRuleSet {
+  OpenSpecQuality
+}
+pub fn BuiltinRuleSet::equal(Self, Self) -> Bool
+pub fn BuiltinRuleSet::name(Self) -> String
+pub fn BuiltinRuleSet::not_equal(Self, Self) -> Bool
+pub fn BuiltinRuleSet::to_repr(Self) -> @debug.Repr
+
+type CandidateSource
+pub fn CandidateSource::CandidateSource(origin~ : PackOrigin, kind~ : CandidateSourceKind, size~ : SourceByteSize, read_text~ : () -> Result[String, String]) -> Self
+pub fn CandidateSource::kind(Self) -> CandidateSourceKind
+pub fn CandidateSource::origin(Self) -> PackOrigin
+pub fn CandidateSource::size(Self) -> SourceByteSize
+pub impl @debug.Debug for CandidateSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CandidateSourceKind {
+  YamlPack
+  StandaloneRego
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeResult {
+  Applied
+  Refused(RefusalReason)
+  NotApplied(NotAppliedReason)
+}
+pub fn ChangeResult::equal(Self, Self) -> Bool
+pub fn ChangeResult::not_equal(Self, Self) -> Bool
+pub fn ChangeResult::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeSource {
+  Setting(file~ : String, key~ : String)
+  CommandLineOption(option~ : String)
+  RuleDefinition(source~ : String)
+  Default(source~ : String)
+}
+pub fn ChangeSource::equal(Self, Self) -> Bool
+pub fn ChangeSource::not_equal(Self, Self) -> Bool
+pub fn ChangeSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum Check {
+  Require(ReadOnlyArray[@okf.FieldKey])
+  OneOf(@okf.FieldKey, ReadOnlyArray[String])
+  Links(to~ : Selector, min~ : Int32, max~ : Int32?)
+  Unique(@okf.FieldKey)
+  Section(String)
+  Parts(of~ : ReadOnlyArray[(@view.FactKey, String)], min~ : Int32, max~ : Int32?)
+  Rego(RegoCheck)
+  Extension(@extension.ExtensionName)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CheckFinding {
+  message : String
+  part : @view.PartKey?
+  line : Int32?
+  hint : String?
+  points : @mission-control-knowledge.Points?
+}
+pub fn CheckFinding::equal(Self, Self) -> Bool
+pub fn CheckFinding::not_equal(Self, Self) -> Bool
+pub fn CheckFinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckFindingKey {
+  Message
+  Hint
+  Part
+  Line
+  Points
+}
+pub fn CheckFindingKey::equal(Self, Self) -> Bool
+pub fn CheckFindingKey::name(Self) -> String
+pub fn CheckFindingKey::not_equal(Self, Self) -> Bool
+pub fn CheckFindingKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum ClassifierBody {
+  Pattern(PatternClassifierBody)
+  Rego(CompiledRegoClassifier)
+  Extension(ExtensionClassifierBody)
+}
+pub fn ClassifierBody::equal(Self, Self) -> Bool
+pub fn ClassifierBody::not_equal(Self, Self) -> Bool
+pub fn ClassifierBody::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type ClassifierCount
+pub fn ClassifierCount::ClassifierCount(Int32) -> Self raise ClassifierCountError
+pub fn ClassifierCount::count(Self) -> Int32
+pub fn ClassifierCount::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ClassifierRule {
+  // private fields
+}
+pub fn ClassifierRule::body(Self) -> ClassifierBody
+pub fn ClassifierRule::compiled_rego(Self) -> CompiledRegoClassifier?
+pub fn ClassifierRule::equal(Self, Self) -> Bool
+pub fn ClassifierRule::extension_name(Self) -> @extension.ExtensionName?
+pub fn ClassifierRule::in_selector(Self) -> Selector?
+pub fn ClassifierRule::is_rego(Self) -> Bool
+pub fn ClassifierRule::line(Self) -> Int32
+pub fn ClassifierRule::name(Self) -> @mission-control-knowledge.RuleName
+pub fn ClassifierRule::not_equal(Self, Self) -> Bool
+pub fn ClassifierRule::pattern_body(Self) -> PatternClassifierBody?
+pub fn ClassifierRule::to_classifier(Self, bundle? : @okf.Bundle, doc? : @okf.Document, view_budget? : ViewStepBudget) -> &@view.Classifier
+pub fn ClassifierRule::to_repr(Self) -> @debug.Repr
+
+pub struct CompiledRegoClassifier {
+  // private fields
+}
+pub fn CompiledRegoClassifier::compile(name~ : @mission-control-knowledge.RuleName, source~ : RegoClassifierSource, module_source~ : String, target_rule? : String, own_budget? : @vm.StepBudget, line? : Int32) -> Self raise PackError
+pub fn CompiledRegoClassifier::equal(Self, Self) -> Bool
+pub fn CompiledRegoClassifier::for_view(Self, view_budget? : ViewStepBudget, matches_document? : (@view.ClassifierInput) -> Bool) -> RegoClassifier
+pub fn CompiledRegoClassifier::from_compiled(name~ : @mission-control-knowledge.RuleName, source~ : RegoClassifierSource, policy~ : @compile.CompiledPolicy, rule_path~ : ArrayView[String], own_budget? : @vm.StepBudget, line? : Int32) -> Self raise PackError
+pub fn CompiledRegoClassifier::is_built_in(Self) -> Bool
+pub fn CompiledRegoClassifier::name(Self) -> @mission-control-knowledge.RuleName
+pub fn CompiledRegoClassifier::not_equal(Self, Self) -> Bool
+pub fn CompiledRegoClassifier::own_budget(Self) -> @vm.StepBudget
+pub fn CompiledRegoClassifier::policy(Self) -> @compile.CompiledPolicy
+pub fn CompiledRegoClassifier::rule_path(Self) -> ReadOnlyArray[String]
+pub fn CompiledRegoClassifier::source(Self) -> RegoClassifierSource
+pub fn CompiledRegoClassifier::source_label(Self) -> String
+pub fn CompiledRegoClassifier::target_rule(Self) -> String
+pub fn CompiledRegoClassifier::to_repr(Self) -> @debug.Repr
+pub impl Eq for CompiledRegoClassifier
+pub impl @debug.Debug for CompiledRegoClassifier
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CountedFacts {
+  TrustedBy(LayerOrigin)
+  EachFact
+  ClassifierProblems
+  MergeDecisions
+}
+pub fn CountedFacts::equal(Self, Self) -> Bool
+pub fn CountedFacts::not_equal(Self, Self) -> Bool
+pub fn CountedFacts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpectedFinding {
+  rule : @mission-control-knowledge.RuleName
+  path : @okf.BundlePath
+  line : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtensionAvailability {
+  Available
+  NotAvailable(@extension.UnavailableReason)
+  NotDeclared
+}
+pub fn ExtensionAvailability::describe(Self) -> String
+pub fn ExtensionAvailability::equal(Self, Self) -> Bool
+pub fn ExtensionAvailability::not_equal(Self, Self) -> Bool
+pub fn ExtensionAvailability::to_repr(Self) -> @debug.Repr
+
+pub(all) enum ExtensionCallOutcome {
+  OutOfScope
+  NoPort
+  Stopped
+  Replied(Bytes)
+  Failed(@extension.ExtensionCallError)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionClassifierBody {
+  // private fields
+}
+pub fn ExtensionClassifierBody::equal(Self, Self) -> Bool
+pub fn ExtensionClassifierBody::extension(Self) -> @extension.ExtensionName
+pub fn ExtensionClassifierBody::not_equal(Self, Self) -> Bool
+pub fn ExtensionClassifierBody::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionDeclaration {
+  name : @extension.ExtensionName
+  file : ExtensionFile
+  digest : @extension.Sha256Digest?
+  limits : @extension.HostLimits
+  structure : @extension.StructureDeclaration?
+}
+pub fn ExtensionDeclaration::ExtensionDeclaration(@extension.ExtensionName, ExtensionFile, digest? : @extension.Sha256Digest, limits? : @extension.HostLimits, structure? : @extension.StructureDeclaration) -> Self
+pub fn ExtensionDeclaration::equal(Self, Self) -> Bool
+pub fn ExtensionDeclaration::not_equal(Self, Self) -> Bool
+pub fn ExtensionDeclaration::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionFault {
+  cause : ExtensionFaultCause
+  message : String
+}
+pub fn ExtensionFault::equal(Self, Self) -> Bool
+pub fn ExtensionFault::not_equal(Self, Self) -> Bool
+pub fn ExtensionFault::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtensionFaultCause {
+  Unavailable
+  Stopped
+  CheckFailed
+  ClassifierFailed
+  PackRefused
+}
+pub fn ExtensionFaultCause::equal(Self, Self) -> Bool
+pub fn ExtensionFaultCause::not_equal(Self, Self) -> Bool
+pub fn ExtensionFaultCause::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionFile {
+  // private fields
+}
+pub fn ExtensionFile::ExtensionFile(String) -> Self raise ExtensionFileError
+pub fn ExtensionFile::as_str(Self) -> String
+pub fn ExtensionFile::equal(Self, Self) -> Bool
+pub fn ExtensionFile::is_absolute(Self) -> Bool
+pub fn ExtensionFile::not_equal(Self, Self) -> Bool
+pub fn ExtensionFile::to_repr(Self) -> @debug.Repr
+pub impl Show for ExtensionFile
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtensionProblem {
+  NotUsable(@extension.ExtensionName, ExtensionAvailability)
+  PortStopped(@extension.ExtensionName, LayerOrigin, @extension.StopReason)
+}
+pub fn ExtensionProblem::equal(Self, Self) -> Bool
+pub fn ExtensionProblem::extension(Self) -> @extension.ExtensionName
+pub fn ExtensionProblem::message(Self) -> String
+pub fn ExtensionProblem::not_equal(Self, Self) -> Bool
+pub fn ExtensionProblem::reason(Self) -> String
+pub fn ExtensionProblem::to_repr(Self) -> @debug.Repr
+
+pub struct ExtensionSource {
+  // private fields
+}
+pub fn ExtensionSource::ExtensionSource(() -> @extension.ExtensionSet) -> Self
+pub fn ExtensionSource::none() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ExtensionUse {
+  name : @extension.ExtensionName
+  layer : LayerOrigin
+}
+pub fn ExtensionUse::ExtensionUse(@extension.ExtensionName, LayerOrigin) -> Self
+pub fn ExtensionUse::equal(Self, Self) -> Bool
+pub fn ExtensionUse::not_equal(Self, Self) -> Bool
+pub fn ExtensionUse::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KbSettings {
+  uses : ReadOnlyArray[RuleSourceRef]
+  severities : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]
+  scopes : ReadOnlyArray[ScopeSetting]
+  weights : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Points)]
+  disabled : ReadOnlyArray[@mission-control-knowledge.RuleName]
+  overridable : ReadOnlyArray[@mission-control-knowledge.RuleName]
+  trust_lower_facts : ReadOnlyArray[@mission-control-knowledge.RuleName]
+  extensions : ReadOnlyArray[ExtensionDeclaration]
+  origins : ReadOnlyArray[(String, SettingOrigin)]
+}
+pub fn KbSettings::empty() -> Self
+pub fn KbSettings::equal(Self, Self) -> Bool
+pub fn KbSettings::from_command_line(uses? : ArrayView[RuleSourceRef], severities? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], weights? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Points)], disabled? : ArrayView[@mission-control-knowledge.RuleName]) -> Self
+pub fn KbSettings::is_empty(Self) -> Bool
+pub fn KbSettings::not_equal(Self, Self) -> Bool
+pub fn KbSettings::of_bundle(@okf.Bundle) -> (Self, Array[SettingProblem])
+pub fn KbSettings::of_json(@json.Json, scope? : SettingsScope, prefix? : String, origin? : (String) -> String?, structure_place? : (String) -> StructurePlace) -> (Self, Array[SettingProblem])
+pub fn KbSettings::origin_of(Self, String) -> SettingOrigin?
+pub fn KbSettings::structure_problems(Self, prefix? : String, origin? : (String) -> String?) -> Array[SettingProblem]
+pub fn KbSettings::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KindPattern {
+  Section
+  Heading
+  Paragraph
+  List
+  ListItem
+  Table
+  CodeBlock
+  Quote
+  Custom(String)
+}
+pub fn KindPattern::equal(Self, Self) -> Bool
+pub fn KindPattern::not_equal(Self, Self) -> Bool
+pub fn KindPattern::to_repr(Self) -> @debug.Repr
+
+type Layer
+pub fn Layer::bundle(@okf.BundleLabel, sources? : ArrayView[RuleSource], severities? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], scopes? : ArrayView[ScopeSetting], weights? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Points)], disabled? : ArrayView[@mission-control-knowledge.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
+pub fn Layer::command_line(sources? : ArrayView[RuleSource], severities? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], scopes? : ArrayView[ScopeSetting], weights? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Points)], disabled? : ArrayView[@mission-control-knowledge.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
+pub fn Layer::origin(Self) -> LayerOrigin
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LayerOrigin {
+  PolicyRoot
+  BundleLayer(@okf.BundleLabel)
+  CommandLine
+}
+pub fn LayerOrigin::describe(Self) -> String
+pub fn LayerOrigin::equal(Self, Self) -> Bool
+pub fn LayerOrigin::fact_origin(Self) -> @view.FactOrigin
+pub fn LayerOrigin::not_equal(Self, Self) -> Bool
+pub fn LayerOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LayerStep {
+  layer : LayerOrigin
+  changes : ReadOnlyArray[StepChange]
+}
+pub fn LayerStep::LayerStep(layer~ : LayerOrigin, changes? : ArrayView[StepChange]) -> Self
+pub fn LayerStep::equal(Self, Self) -> Bool
+pub fn LayerStep::not_equal(Self, Self) -> Bool
+pub fn LayerStep::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LoadedCandidate[T] {
+  Admitted(AdmittedSource[T])
+  Refused(RefusedSource)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MergeProblem {
+  DuplicateDefinition(rule~ : @mission-control-knowledge.RuleName, source~ : String, layer~ : LayerOrigin)
+  UnknownRule(rule~ : @mission-control-knowledge.RuleName, source~ : ChangeSource, layer~ : LayerOrigin)
+}
+pub fn MergeProblem::equal(Self, Self) -> Bool
+pub fn MergeProblem::not_equal(Self, Self) -> Bool
+pub fn MergeProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NotAppliedReason {
+  TargetAbsent
+  TargetIsSelf
+  TargetLater
+  TargetNotActive
+  RuleNotActive
+}
+pub fn NotAppliedReason::equal(Self, Self) -> Bool
+pub fn NotAppliedReason::not_equal(Self, Self) -> Bool
+pub fn NotAppliedReason::to_repr(Self) -> @debug.Repr
+
+pub(all) enum PackLoad {
+  Loaded(RulePack)
+  Invalid(PackOrigin, PackError)
+}
+pub fn PackLoad::profile(Self) -> &@mission-control-knowledge.Profile
+pub fn PackLoad::read(PackOrigin, String) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+type PackOrigin
+pub fn PackOrigin::PackOrigin(String) -> Self raise @okf.ValueError
+pub fn PackOrigin::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PackProblem {
+  InvalidYaml(String)
+  Empty
+  WrongShape(String, String)
+  UnknownKey(String)
+  MissingKey(String)
+  BlankText(String)
+  InvalidRuleName(String)
+  DuplicateRule(String)
+  InvalidSeverity(String)
+  InvalidFieldKey(String)
+  InvalidSelectorValue(String, String)
+  NoCheck(String)
+  SeveralChecks(String, Array[String])
+  IncompleteOneOf(String)
+  InvalidCount(String, String)
+  InvalidRange(String)
+  InvalidBundlePath(String)
+  InvalidRego(String, String)
+  InvalidTemplate(String, String)
+  UnknownCapture(String, String)
+  UnsupportedPartCheck(String, String)
+  InvalidRuleKey(String, String, String)
+  InvalidFactKey(String)
+  Unreadable(String)
+  AdmissionRefused(String)
+}
+pub fn PackProblem::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type PackRule
+pub fn PackRule::check(Self) -> Check
+pub fn PackRule::description(Self) -> String?
+pub fn PackRule::extension_name(Self) -> @extension.ExtensionName?
+pub fn PackRule::in_bundle(Self, @okf.BundleLabel) -> Self
+pub fn PackRule::line(Self) -> Int32
+pub fn PackRule::name(Self) -> @mission-control-knowledge.RuleName
+pub fn PackRule::overridable(Self) -> Bool
+pub fn PackRule::replaces(Self) -> @mission-control-knowledge.RuleName?
+pub fn PackRule::selector(Self) -> Selector
+pub fn PackRule::severity(Self) -> @mission-control-knowledge.Severity
+pub fn PackRule::to_rule(Self) -> @mission-control-knowledge.Rule
+pub fn PackRule::trust_lower_facts(Self) -> Bool
+pub fn PackRule::weight(Self) -> @mission-control-knowledge.Points
+
+pub struct PackStepBudget {
+  // private fields
+}
+pub fn PackStepBudget::PackStepBudget(Int64) -> Self raise PackStepBudgetError
+pub fn PackStepBudget::limit_reached(Self) -> Bool
+pub fn PackStepBudget::remaining(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+type PackTest
+pub fn PackTest::compare(Self, RulePack, ArrayView[@mission-control-knowledge.Finding]) -> TestOutcome
+pub fn PackTest::expect(Self) -> ReadOnlyArray[ExpectedFinding]
+pub fn PackTest::extension_loads(Self, RulePack) -> Int32
+pub fn PackTest::fixture(Self) -> String
+pub fn PackTest::line(Self) -> Int32
+pub fn PackTest::run(Self, RulePack, @okf.Knowledge, &@okf.Clock, extensions? : ExtensionSource, limits? : RegoClassifierLimits, step_budget? : PackStepBudget) -> PackTestRun
+
+#derive(Eq, @debug.Debug)
+pub struct PackTestRun {
+  outcome : TestOutcome
+  faults : ReadOnlyArray[ExtensionFault]
+  more_faults : Int32
+  loads : Int32
+}
+pub fn PackTestRun::equal(Self, Self) -> Bool
+pub fn PackTestRun::fault_messages(Self) -> Array[String]
+pub fn PackTestRun::not_equal(Self, Self) -> Bool
+pub fn PackTestRun::passed(Self) -> Bool
+pub fn PackTestRun::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PartPattern {
+  // private fields
+}
+pub fn PartPattern::equal(Self, Self) -> Bool
+pub fn PartPattern::inside(Self) -> ReadOnlyArray[(@view.FactKey, String)]
+pub fn PartPattern::kind(Self) -> KindPattern?
+pub fn PartPattern::level(Self) -> Int32?
+pub fn PartPattern::not_equal(Self, Self) -> Bool
+pub fn PartPattern::text(Self) -> Template?
+pub fn PartPattern::title(Self) -> Template?
+pub fn PartPattern::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PatternClassifierBody {
+  // private fields
+}
+pub fn PatternClassifierBody::assertions(Self) -> ReadOnlyArray[(@view.FactKey, Template)]
+pub fn PatternClassifierBody::equal(Self, Self) -> Bool
+pub fn PatternClassifierBody::ignore_case(Self) -> Bool
+pub fn PatternClassifierBody::not_equal(Self, Self) -> Bool
+pub fn PatternClassifierBody::pattern(Self) -> PartPattern
+pub fn PatternClassifierBody::to_repr(Self) -> @debug.Repr
+pub fn PatternClassifierBody::where_clauses(Self) -> ReadOnlyArray[(String, ReadOnlyArray[String])]
+
+#derive(Eq, @debug.Debug)
+pub struct PlanLoadResult[T] {
+  admitted : ReadOnlyArray[AdmittedSource[T]]
+  refused : ReadOnlyArray[RefusedSource]
+  failed_root_sources : ReadOnlyArray[RefusedSource]
+  entries : ReadOnlyArray[LoadedCandidate[T]]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PlanProblem {
+  file : String
+  reason : String
+}
+pub fn PlanProblem::PlanProblem(file~ : String, reason~ : String) -> Self
+pub fn PlanProblem::equal(Self, Self) -> Bool
+pub fn PlanProblem::not_equal(Self, Self) -> Bool
+pub fn PlanProblem::of_extension(ExtensionProblem) -> Self
+pub fn PlanProblem::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug)
+pub struct PlanSourceCandidates {
+  // private fields
+}
+pub fn PlanSourceCandidates::PlanSourceCandidates(root? : ReadOnlyArray[CandidateSource], bundles? : ReadOnlyArray[(@okf.BundleLabel, ReadOnlyArray[CandidateSource])], command_line? : ReadOnlyArray[CandidateSource]) -> Self
+pub fn PlanSourceCandidates::bundles(Self) -> ReadOnlyArray[(@okf.BundleLabel, ReadOnlyArray[CandidateSource])]
+pub fn PlanSourceCandidates::command_line(Self) -> ReadOnlyArray[CandidateSource]
+pub fn PlanSourceCandidates::root(Self) -> ReadOnlyArray[CandidateSource]
+
+type PlanValidation
+pub fn PlanValidation::report(Self) -> @mission-control-knowledge.Report
+pub fn PlanValidation::selections_for(Self, @okf.DocKey) -> ReadOnlyArray[@mission-control-knowledge.RuleSelection]
+pub fn PlanValidation::selections_for_stray(Self, @okf.StorePath) -> ReadOnlyArray[@mission-control-knowledge.RuleSelection]
+
+pub struct PlannedExtension {
+  name : @extension.ExtensionName
+  layer : LayerOrigin
+  // private fields
+}
+pub fn PlannedExtension::availability(Self) -> ExtensionAvailability
+pub fn PlannedExtension::stop_reason(Self) -> @extension.StopReason?
+
+#derive(@debug.Debug)
+pub struct PlannedRule {
+  name : @mission-control-knowledge.RuleName
+  description : String?
+  default_severity : @mission-control-knowledge.Severity
+  severity : @mission-control-knowledge.Severity
+  severity_layer : LayerOrigin?
+  default_weight : @mission-control-knowledge.Points
+  weight : @mission-control-knowledge.Points
+  weight_layer : LayerOrigin?
+  source : String
+  defined_in : LayerOrigin
+  overridable : Bool
+  trusts_lower_facts : Bool
+  replaces : @mission-control-knowledge.RuleName?
+  replaced_by : @mission-control-knowledge.RuleName?
+  disabled_by : LayerOrigin?
+  scope_history : ReadOnlyArray[ScopeDecision]
+  // private fields
+}
+pub fn PlannedRule::active(Self) -> Bool
+pub fn PlannedRule::check_text(Self) -> String
+pub fn PlannedRule::counted(Self) -> CountedFacts
+pub fn PlannedRule::counted_facts(Self, @view.ResourceView) -> @view.ResourceView
+pub fn PlannedRule::effective_scope(Self) -> ReadOnlyArray[ScopeSetting]
+pub fn PlannedRule::includes(Self, String, String?, TargetKind) -> Bool
+pub fn PlannedRule::is_scoring(Self) -> Bool
+pub fn PlannedRule::selector_text(Self) -> String?
+pub fn PlannedRule::steps(Self) -> ReadOnlyArray[LayerStep]
+pub fn PlannedRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyFileError {
+  OutsideRoot(path~ : String, root~ : String)
+  NotRegularFile(path~ : String, kind~ : PolicyFileKind)
+  TooLarge(path~ : String, size~ : Int64, limit~ : Int64)
+}
+pub fn PolicyFileError::equal(Self, Self) -> Bool
+pub fn PolicyFileError::message(Self) -> String
+pub fn PolicyFileError::not_equal(Self, Self) -> Bool
+pub fn PolicyFileError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyFileKind {
+  Regular
+  Directory
+  SymLink
+  Other
+}
+pub fn PolicyFileKind::equal(Self, Self) -> Bool
+pub fn PolicyFileKind::not_equal(Self, Self) -> Bool
+pub fn PolicyFileKind::to_repr(Self) -> @debug.Repr
+
+type PolicyLayer
+pub fn PolicyLayer::PolicyLayer(sources? : ArrayView[RuleSource], severities? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], scopes? : ArrayView[ScopeSetting], weights? : ArrayView[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Points)], disabled? : ArrayView[@mission-control-knowledge.RuleName], overridable? : ArrayView[@mission-control-knowledge.RuleName], trust_lower_facts? : ArrayView[@mission-control-knowledge.RuleName], provenance? : ArrayView[(String, SettingOrigin)]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyPathStyle {
+  Posix
+  Windows
+}
+pub fn PolicyPathStyle::equal(Self, Self) -> Bool
+pub fn PolicyPathStyle::not_equal(Self, Self) -> Bool
+pub fn PolicyPathStyle::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RefusalReason {
+  NotOverridable
+  RuleOfTheMerge
+  NoWeightAtRoot
+  MergeRuleTakesNoPoints
+}
+pub fn RefusalReason::equal(Self, Self) -> Bool
+pub fn RefusalReason::not_equal(Self, Self) -> Bool
+pub fn RefusalReason::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RefusedSource {
+  origin : PackOrigin
+  layer : LayerOrigin
+  kind : CandidateSourceKind
+  refusal : AdmissionRefusal
+}
+pub fn RefusedSource::message(Self) -> String
+pub fn RefusedSource::to_issue(Self) -> @mission-control-knowledge.Issue
+pub fn RefusedSource::to_rule_source(Self) -> RuleSource
+
+type RegoCheck
+pub fn RegoCheck::budget(Self) -> @vm.StepBudget
+pub fn RegoCheck::rule_name(Self) -> String
+pub fn RegoCheck::source(Self) -> String
+pub impl Eq for RegoCheck
+pub impl @debug.Debug for RegoCheck
+
+pub struct RegoClassifier {
+  // private fields
+}
+pub fn RegoClassifier::RegoClassifier(CompiledRegoClassifier, view_budget? : ViewStepBudget, matches_document? : (@view.ClassifierInput) -> Bool) -> Self
+pub fn RegoClassifier::classify(Self, @view.ClassifierInput) -> ReadOnlyArray[@view.Fact]
+pub fn RegoClassifier::compiled(Self) -> CompiledRegoClassifier
+pub fn RegoClassifier::from_source(name~ : @mission-control-knowledge.RuleName, source~ : RegoClassifierSource, module_source~ : String, target_rule? : String, own_budget? : @vm.StepBudget, view_budget? : ViewStepBudget, matches_document? : (@view.ClassifierInput) -> Bool) -> Self raise PackError
+pub fn RegoClassifier::is_built_in(Self) -> Bool
+pub fn RegoClassifier::limits(Self) -> RegoClassifierLimits
+pub fn RegoClassifier::name(Self) -> String
+pub fn RegoClassifier::own_budget(Self) -> @vm.StepBudget
+pub fn RegoClassifier::source(Self) -> RegoClassifierSource
+pub fn RegoClassifier::source_label(Self) -> String
+pub fn RegoClassifier::view_budget(Self) -> ViewStepBudget
+pub impl @view.Classifier for RegoClassifier
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RegoClassifierLimitField {
+  PerClassifierSteps
+  TotalViewSteps
+  MaxFactObjectsBase
+  MaxCodePointsBase
+}
+pub fn RegoClassifierLimitField::equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitField::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierLimitField::to_repr(Self) -> @debug.Repr
+pub impl Show for RegoClassifierLimitField
+
+#derive(Eq, @debug.Debug)
+pub struct RegoClassifierLimits {
+  // private fields
+}
+pub fn RegoClassifierLimits::RegoClassifierLimits(per_classifier_steps? : Int32, total_view_steps? : Int64, max_fact_objects_base? : Int32, max_code_points_base? : Int32) -> Self raise RegoClassifierLimitsError
+pub fn RegoClassifierLimits::code_point_limit(Self, Int32) -> Int64
+pub fn RegoClassifierLimits::default() -> Self
+pub fn RegoClassifierLimits::equal(Self, Self) -> Bool
+pub fn RegoClassifierLimits::fact_object_limit(Self, Int32) -> Int64
+pub fn RegoClassifierLimits::max_code_points_base(Self) -> Int32
+pub fn RegoClassifierLimits::max_fact_objects_base(Self) -> Int32
+pub fn RegoClassifierLimits::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierLimits::per_classifier_steps(Self) -> Int32
+pub fn RegoClassifierLimits::to_repr(Self) -> @debug.Repr
+pub fn RegoClassifierLimits::total_view_steps(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub enum RegoClassifierSource {
+  RuleFile(PackOrigin)
+  BuiltInProfile(String)
+}
+pub fn RegoClassifierSource::built_in_profile(String) -> Self raise ProfileNameError
+pub fn RegoClassifierSource::equal(Self, Self) -> Bool
+pub fn RegoClassifierSource::is_built_in(Self) -> Bool
+pub fn RegoClassifierSource::label(Self) -> String
+pub fn RegoClassifierSource::not_equal(Self, Self) -> Bool
+pub fn RegoClassifierSource::rule_file(PackOrigin) -> Self
+pub fn RegoClassifierSource::to_repr(Self) -> @debug.Repr
+
+type RegoExportedClassifier
+pub fn RegoExportedClassifier::budget(Self) -> @vm.StepBudget
+pub fn RegoExportedClassifier::compiled(Self) -> CompiledRegoClassifier
+pub fn RegoExportedClassifier::description(Self) -> String?
+pub fn RegoExportedClassifier::line(Self) -> Int32
+pub fn RegoExportedClassifier::name(Self) -> @mission-control-knowledge.RuleName
+pub fn RegoExportedClassifier::rego_path(Self) -> ReadOnlyArray[String]
+pub impl Eq for RegoExportedClassifier
+pub impl @debug.Debug for RegoExportedClassifier
+
+#derive(Eq, @debug.Debug)
+type RegoExportedRule
+pub fn RegoExportedRule::budget(Self) -> @vm.StepBudget
+pub fn RegoExportedRule::description(Self) -> String?
+pub fn RegoExportedRule::line(Self) -> Int32
+pub fn RegoExportedRule::name(Self) -> @mission-control-knowledge.RuleName
+pub fn RegoExportedRule::overridable(Self) -> Bool
+pub fn RegoExportedRule::replaces(Self) -> @mission-control-knowledge.RuleName?
+pub fn RegoExportedRule::severity(Self) -> @mission-control-knowledge.Severity
+
+type RegoPolicy
+pub fn RegoPolicy::RegoPolicy(PackOrigin, String) -> Self raise PackError
+pub fn RegoPolicy::classifiers(Self) -> ReadOnlyArray[RegoExportedClassifier]
+pub fn RegoPolicy::compiled(Self) -> @compile.CompiledPolicy
+pub fn RegoPolicy::compiled_classifiers(Self) -> ReadOnlyArray[CompiledRegoClassifier]
+pub fn RegoPolicy::origin(Self) -> PackOrigin
+pub fn RegoPolicy::package_name(Self) -> String
+pub fn RegoPolicy::profile(Self) -> &@mission-control-knowledge.Profile
+pub fn RegoPolicy::rule_to_okf(Self, RegoExportedRule, bundle_scope? : @okf.BundleLabel) -> @mission-control-knowledge.Rule
+pub fn RegoPolicy::rules(Self) -> ReadOnlyArray[RegoExportedRule]
+pub fn RegoPolicy::source(Self) -> String
+pub fn RegoPolicy::vocabulary(Self) -> ReadOnlyArray[@okf.KeyDefinition]
+pub impl Eq for RegoPolicy
+pub impl @debug.Debug for RegoPolicy
+
+pub(all) enum RegoPolicyLoad {
+  Loaded(RegoPolicy)
+  Invalid(PackOrigin, PackError)
+}
+pub fn RegoPolicyLoad::profile(Self) -> &@mission-control-knowledge.Profile
+pub fn RegoPolicyLoad::read(PackOrigin, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuleChange {
+  SetSeverity(@mission-control-knowledge.Severity)
+  SetWeight(@mission-control-knowledge.Points)
+  TurnOff
+  MarkOverridable
+  PermitLowerFacts
+  ReplacedBy(@mission-control-knowledge.RuleName)
+  Replaces(@mission-control-knowledge.RuleName)
+}
+pub fn RuleChange::equal(Self, Self) -> Bool
+pub fn RuleChange::not_equal(Self, Self) -> Bool
+pub fn RuleChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type RulePack
+pub fn RulePack::RulePack(PackOrigin, String, classifier_source? : RegoClassifierSource) -> Self raise PackError
+pub fn RulePack::classifiers(Self) -> ReadOnlyArray[ClassifierRule]
+pub fn RulePack::description(Self) -> String?
+pub fn RulePack::extension_check_count(Self) -> Int32
+pub fn RulePack::extension_classifier_count(Self) -> Int32
+pub fn RulePack::extension_names(Self) -> ReadOnlyArray[@extension.ExtensionName]
+pub fn RulePack::has_rego(Self) -> Bool
+pub fn RulePack::name(Self) -> String
+pub fn RulePack::origin(Self) -> PackOrigin
+pub fn RulePack::profile(Self) -> &@mission-control-knowledge.Profile
+pub fn RulePack::profile_with_step_budget(Self, PackStepBudget) -> &@mission-control-knowledge.Profile
+pub fn RulePack::rego_classifier_count(Self) -> Int32
+pub fn RulePack::rules(Self) -> ReadOnlyArray[PackRule]
+pub fn RulePack::source_bytes(Self) -> Int64
+pub fn RulePack::tests(Self) -> ReadOnlyArray[PackTest]
+pub fn RulePack::vocabulary(Self) -> ReadOnlyArray[@okf.KeyDefinition]
+
+type RulePlan
+pub fn RulePlan::call_extension(Self, @extension.ExtensionName, LayerOrigin, @okf.BundleLabel, @extension.ExportName, BytesView) -> ExtensionCallOutcome
+pub fn RulePlan::classifiers_for(Self, bundle? : @okf.Bundle, doc? : @okf.Document, limits? : RegoClassifierLimits, exclude_profiles? : ArrayView[String]) -> Array[(&@view.Classifier, @view.FactOrigin)]
+pub fn RulePlan::config(Self) -> @mission-control-knowledge.ValidationConfig
+pub fn RulePlan::extension_uses(Self) -> Array[ExtensionUse]
+pub fn RulePlan::extensions(Self) -> ReadOnlyArray[PlannedExtension]
+pub fn RulePlan::failed_root_sources(Self) -> ReadOnlyArray[PlanProblem]
+pub fn RulePlan::in_scope(Self, @okf.BundleLabel) -> Bool
+pub fn RulePlan::includes_stray(Self, String) -> Bool
+pub fn RulePlan::issue_file(Self, Int32) -> String?
+pub fn RulePlan::issue_files(Self) -> ReadOnlyArray[String?]
+pub fn RulePlan::issues(Self) -> ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Issue)]
+pub fn RulePlan::limits(Self) -> RegoClassifierLimits
+pub fn RulePlan::may_contain_strays(Self, String) -> Bool
+pub fn RulePlan::merge(ArrayView[@mission-control-knowledge.RuleSet], PolicyLayer, ArrayView[Layer], registry? : @view.ProviderRegistry, caller_facts? : (@okf.Bundle, @okf.Document) -> ReadOnlyArray[(@view.Fact, @view.FactOrigin)], limits? : RegoClassifierLimits, extensions? : ExtensionSource, extension_uses? : ArrayView[ExtensionUse], scope? : ArrayView[@okf.BundleLabel], selection_root? : @okf.StoreDir) -> Self
+pub fn RulePlan::merge_rules(Self) -> ReadOnlyArray[PlannedRule]
+pub fn RulePlan::plan_problems(Self) -> ReadOnlyArray[PlanProblem]
+pub fn RulePlan::problems(Self) -> ReadOnlyArray[MergeProblem]
+pub fn RulePlan::profiles(Self) -> Array[&@mission-control-knowledge.Profile]
+pub fn RulePlan::rule(Self, @mission-control-knowledge.RuleName) -> PlannedRule?
+pub fn RulePlan::rule_sets(Self) -> Array[@mission-control-knowledge.RuleSet]
+pub fn RulePlan::rules(Self) -> ReadOnlyArray[PlannedRule]
+pub fn RulePlan::scope(Self) -> ReadOnlyArray[@okf.BundleLabel]?
+pub fn RulePlan::scoring_rules(Self) -> ReadOnlyArray[PlannedRule]
+pub fn RulePlan::selections_for_document(Self, @okf.Bundle, @okf.Document, @view.ResourceView, @text.DocumentText) -> ReadOnlyArray[@mission-control-knowledge.RuleSelection]
+pub fn RulePlan::selections_for_stray(Self, @view.ResourceView, @text.DocumentText, stray_path? : @okf.StorePath) -> ReadOnlyArray[@mission-control-knowledge.RuleSelection]
+pub fn RulePlan::stopped_extensions(Self) -> ReadOnlyArray[ExtensionProblem]
+pub fn RulePlan::unusable_extensions(Self) -> ReadOnlyArray[ExtensionProblem]
+pub fn RulePlan::validate_with_selections(Self, @okf.Knowledge, &@okf.Clock, resolver? : &@okf.LinkResolver, views? : (@okf.Bundle, @okf.Document) -> @view.ResourceView, strays? : ArrayView[(@okf.StorePath, @view.ResourceView, @text.DocumentText)]) -> PlanValidation
+pub fn RulePlan::view_of(Self, @okf.Bundle, @okf.Document, limits? : RegoClassifierLimits) -> @mission-control-knowledge.DocumentViewOutcome
+pub fn RulePlan::with_configuration_problem(Self, String, String) -> Self
+pub fn RulePlan::with_stops_of(Self, Self) -> Self
+
+pub(all) enum RuleSource {
+  ProfileSource(&@mission-control-knowledge.Profile)
+  PackSource(PackLoad)
+  RegoSource(RegoPolicyLoad)
+}
+pub fn RuleSource::extension_names(Self) -> ReadOnlyArray[@extension.ExtensionName]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RuleSourceRef {
+  Builtin(BuiltinProfile)
+  BuiltinRuleSet(BuiltinRuleSet)
+  PackPath(String)
+}
+pub fn RuleSourceRef::equal(Self, Self) -> Bool
+pub fn RuleSourceRef::not_equal(Self, Self) -> Bool
+pub fn RuleSourceRef::parse(String) -> Self raise RuleSourceRefError
+pub fn RuleSourceRef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopeDecision {
+  setting : ScopeSetting
+  layer : LayerOrigin
+  outcome : ScopeOutcome
+}
+pub fn ScopeDecision::equal(Self, Self) -> Bool
+pub fn ScopeDecision::not_equal(Self, Self) -> Bool
+pub fn ScopeDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScopeField {
+  Targets(@mission-control-knowledge.RuleName)
+  Exclude(@mission-control-knowledge.RuleName)
+  Shared
+}
+pub fn ScopeField::equal(Self, Self) -> Bool
+pub fn ScopeField::not_equal(Self, Self) -> Bool
+pub fn ScopeField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScopeOutcome {
+  Applied
+  Refused
+}
+pub fn ScopeOutcome::equal(Self, Self) -> Bool
+pub fn ScopeOutcome::not_equal(Self, Self) -> Bool
+pub fn ScopeOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopeSetting {
+  field : ScopeField
+  selectors : ReadOnlyArray[TargetSelector]
+  origin : String?
+}
+pub fn ScopeSetting::equal(Self, Self) -> Bool
+pub fn ScopeSetting::not_equal(Self, Self) -> Bool
+pub fn ScopeSetting::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type Selector
+pub fn Selector::filters(Self) -> ReadOnlyArray[@okf.Filter]
+pub fn Selector::matches(Self, @okf.Bundle, @okf.Document) -> Bool
+pub fn Selector::matches_with_view(Self, @okf.Bundle, @okf.Document, @view.ResourceView) -> Bool
+pub fn Selector::part(Self) -> ReadOnlyArray[(@view.FactKey, String)]?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingOrigin {
+  Setting(file~ : String, key~ : String)
+  CommandLineOption(option~ : String)
+}
+pub fn SettingOrigin::equal(Self, Self) -> Bool
+pub fn SettingOrigin::not_equal(Self, Self) -> Bool
+pub fn SettingOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SettingProblem {
+  key : String
+  origin : String?
+  message : String
+}
+pub fn SettingProblem::equal(Self, Self) -> Bool
+pub fn SettingProblem::not_equal(Self, Self) -> Bool
+pub fn SettingProblem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingsScope {
+  ConfigScope
+  BundleScope
+}
+pub fn SettingsScope::equal(Self, Self) -> Bool
+pub fn SettingsScope::not_equal(Self, Self) -> Bool
+pub fn SettingsScope::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+type SourceByteSize
+pub fn SourceByteSize::SourceByteSize(Int64) -> Self raise SourceByteSizeError
+pub fn SourceByteSize::bytes(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub struct StepChange {
+  change : RuleChange
+  source : ChangeSource
+  result : ChangeResult
+}
+pub fn StepChange::StepChange(change~ : RuleChange, source~ : ChangeSource, result~ : ChangeResult) -> Self
+pub fn StepChange::equal(Self, Self) -> Bool
+pub fn StepChange::not_equal(Self, Self) -> Bool
+pub fn StepChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructurePlace {
+  InProjectFile
+  NotInProjectFile(String?)
+  FileNotInProjectFile(String?)
+}
+pub fn StructurePlace::equal(Self, Self) -> Bool
+pub fn StructurePlace::not_equal(Self, Self) -> Bool
+pub fn StructurePlace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TargetKind {
+  RootIndex
+  SubIndex
+  Log
+  Concept
+  NonConcept
+  Stray
+}
+pub fn TargetKind::equal(Self, Self) -> Bool
+pub fn TargetKind::not_equal(Self, Self) -> Bool
+pub fn TargetKind::of_doc_kind(@okf.DocKind) -> Self
+pub fn TargetKind::parse(String) -> Self?
+pub fn TargetKind::text(Self) -> String
+pub fn TargetKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum TargetSelector {
+  Bundle(String)
+  Kind(TargetKind)
+  Tree(String)
+  Path(String)
+}
+pub fn TargetSelector::TargetSelector(String) -> Self raise TargetSelectorError
+pub fn TargetSelector::equal(Self, Self) -> Bool
+pub fn TargetSelector::matches(Self, String, String?, TargetKind) -> Bool
+pub fn TargetSelector::not_equal(Self, Self) -> Bool
+pub fn TargetSelector::parse(String) -> Self?
+pub fn TargetSelector::text(Self) -> String
+pub fn TargetSelector::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Template {
+  // private fields
+}
+pub fn Template::captures(Self) -> ReadOnlyArray[String]
+pub fn Template::equal(Self, Self) -> Bool
+pub fn Template::match_text(Self, String, ignore_case? : Bool) -> Map[String, String]?
+pub fn Template::not_equal(Self, Self) -> Bool
+pub fn Template::raw(Self) -> String
+pub fn Template::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestOutcome {
+  missing : ReadOnlyArray[ExpectedFinding]
+  unexpected : ReadOnlyArray[ExpectedFinding]
+}
+pub fn TestOutcome::passed(Self) -> Bool
+
+pub struct ViewStepBudget {
+  // private fields
+}
+pub fn ViewStepBudget::ViewStepBudget(RegoClassifierLimits) -> Self
+pub fn ViewStepBudget::limits(Self) -> RegoClassifierLimits
+pub fn ViewStepBudget::remaining(Self) -> Int64
+pub fn ViewStepBudget::total(Self) -> Int64
+pub fn ViewStepBudget::used(Self) -> Int64
+
+// Type aliases
+
+// Traits

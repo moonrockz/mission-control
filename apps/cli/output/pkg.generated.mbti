@@ -6,6 +6,7 @@ import {
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-knowledge",
   "moonrockz/mission-control-server/core",
   "moonrockz/okf",
 }
@@ -259,7 +260,7 @@ pub fn ErrorRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ExpectedFinding {
-  rule : @okf.RuleName
+  rule : @mission-control-knowledge.RuleName
   path : @okf.BundlePath
   line : Int32?
 }
@@ -269,8 +270,8 @@ pub fn ExpectedFinding::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct FindingRecord {
-  severity : @okf.Severity
-  rule : @okf.RuleName
+  severity : @mission-control-knowledge.Severity
+  rule : @mission-control-knowledge.RuleName
   subject : Subject
   line : Int32?
   message : String
@@ -487,7 +488,7 @@ pub(all) struct ProfileRecord {
   name : String
   description : String
   keys : ReadOnlyArray[String]
-  rules : ReadOnlyArray[@okf.RuleName]
+  rules : ReadOnlyArray[@mission-control-knowledge.RuleName]
 }
 pub fn ProfileRecord::equal(Self, Self) -> Bool
 pub fn ProfileRecord::not_equal(Self, Self) -> Bool
@@ -659,13 +660,13 @@ pub impl Show for RecordVersion
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RuleRecord {
-  name : @okf.RuleName
-  severity : @okf.Severity
-  default_severity : @okf.Severity
+  name : @mission-control-knowledge.RuleName
+  severity : @mission-control-knowledge.Severity
+  default_severity : @mission-control-knowledge.Severity
   source : String
   layer : String
   overridable : Bool
-  replaces : @okf.RuleName?
+  replaces : @mission-control-knowledge.RuleName?
   description : String?
 }
 pub fn RuleRecord::equal(Self, Self) -> Bool

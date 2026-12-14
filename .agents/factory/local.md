@@ -131,7 +131,7 @@ mise exec -- playwright test -c tests/launch-browser/playwright.config.cjs --pro
 
 | Selected capability set | Packages and suites to run in `Focused` mode | Deferred until `Strict` |
 | --- | --- | --- |
-| OKF & EARS libraries | `pkgs/okf/*`, `pkgs/ears`, `tests/okf-laws`, `tests/ears-laws` (4 targets), `tests/okf-acceptance`, `tests/ears-acceptance` (`js` + `native`) | `test:browser` (`okf-browser`), `test:launch`, `test:rego-wasm`, unrelated packages |
+| OKF & EARS libraries | `pkgs/okf/*`, `pkgs/knowledge/*`, `pkgs/ears`, `tests/okf-laws`, `tests/ears-laws` (4 targets), `tests/okf-acceptance`, `tests/ears-acceptance` (`js` + `native`) | `test:browser` (`okf-browser`), `test:launch`, `test:rego-wasm`, unrelated packages |
 | Rego core language & evaluator | `pkgs/rego/*`, `tests/rego-laws` (4 targets), `tests/rego-acceptance` (`js` + `native`) | `test:rego-wasm` (Node + Java SDK), `test:browser` (`rego-wasm-sdk/browser`), `test:launch` |
 | Workspace & server core | `pkgs/contracts/app` (plus any other touched `pkgs/contracts/*`), `pkgs/server/core`, `pkgs/server/backends/*`, `tests/workspace-laws`, `tests/launch-laws` (4 targets), `tests/workspace-acceptance` | `test:launch` (real CLI processes), `test:browser`, `test:rego-wasm` |
 | Web UI state, theme, assets, and views | `apps/web`, `apps/web/theme`, `apps/web/assets`, `apps/web/ui`, `apps/web/diagrams`, `apps/web/state`, `apps/web/chrome`, `apps/web/plan`, `apps/web/build`, `apps/web/review`, `apps/web/knowledge`, `apps/web/settings` (`moon check --target js`), `apps/web/theme apps/web/assets apps/web/state tests/web-laws` (`js`), `mise run validate:web-assets` | `mise run test:browser` (Playwright E2E), `test:launch`, `mise run check` |
@@ -181,7 +181,7 @@ Git hooks (`lefthook.yml`, install once with `mise run hooks:install`):
 
 Check these repository-specific items in addition to `.agents/skills/code-review/SKILL.md` and `.agents/factory/profile.md`:
 
-- **I/O boundary packages:** Keep I/O strictly inside `scripts/`, standalone `checks/` entrypoints, `apps/` entrypoints (`apps/cli`, `apps/web`, `apps/desktop-host`, `apps/tools`), OKF store packages (`pkgs/okf/fs`, `fs/node`, `fs/browser`, `idb`), `pkgs/server` (excluding pure `pkgs/server/core`, `pkgs/server/runs`, and `pkgs/server/backends/*`), and `tests/`.
+- **I/O boundary packages:** Keep I/O strictly inside `scripts/`, standalone `checks/` entrypoints, `apps/` entrypoints (`apps/cli`, `apps/web`, `apps/desktop-host`, `apps/tools`), OKF store packages (`pkgs/knowledge/fs`, `fs/node`, `fs/browser`, `idb`), `pkgs/server` (excluding pure `pkgs/server/core`, `pkgs/server/runs`, and `pkgs/server/backends/*`), and `tests/`.
 - **Platform mapping singleton:** Do not add a new copy of the shell function that converts machine platform into `@core.Platform` (use `machine_platform()` in `pkgs/server` for server-importing packages).
 - **Task script shared blocks:** Verify shared `ExitCode` and helper blocks in `scripts/*.mbtx` with `mise run test:scripts` (`scripts/test-scripts.mbtx`).
 - **Scarce-runner workflow regressions:** Flag any workflow change violating `checks/baseline/ci-runner-budget/`, any OS-agnostic test added to `.github/actions/smoke-tests/action.yml`, or any PR touching OS-specific code without local cross-platform evidence or the minimal `ci:*` PR label.
