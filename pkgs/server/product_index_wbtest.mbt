@@ -1,4 +1,69 @@
 ///|
+async test "pooled Studio preview returns only the public draft and checks the Assist destination" {
+  with_product_test_app((_, _) => (), (app, ws, dir, group) => {
+    let draft = @app.setup_product_draft(
+      "Checkout",
+      Some("Deterministic checkout service."),
+      "kb/checkout",
+      "/product.md",
+      None,
+    )
+    let binding = app.capture_workspace_binding_stamp(
+      ws,
+      app.resolve_workspace_root(ws),
+    )
+    let request : @app.PreviewProductDraftRequest = {
+      workspace: ws,
+      mode: Create(draft),
+      precondition: Some({
+        binding,
+        destination: CreateDestination(
+          bundle_dir=draft.bundle_dir,
+          document_path=draft.document_path,
+          bootstrap_bundle=draft.bootstrap_bundle,
+          bundle_exists=false,
+          document_exists=false,
+        ),
+      }),
+    }
+    let expected = app.preview_product_draft(request)
+    guard expected is Available(..) else { fail(@debug.to_string(expected)) }
+    let driver = InMemoryPipeWorkerDriver::{
+      group,
+      app_version: app.version.to_string(),
+      frame_limit: @core.FrameByteLimit::default(),
+      next_pid: Ref(9502),
+    }
+    let pool = WorkerPool(
+      group,
+      driver as &WorkerDriver,
+      app_version=app.version.to_string(),
+    )
+    app.worker_pool.val = Some(pool)
+    defer @async.protect_from_cancel(() => pool.shutdown())
+    let command = @app.preview_product_draft.name()
+    let raw = app.call(command, request.to_json())
+    let spawned = driver.next_pid.val > 9502
+    let reply : @app.ProductDraftPreview = @json.from_json(raw)
+    let wrote_index = @fs.exists("\{dir}/kb/checkout/index.md")
+    let changed = {
+      ..request,
+      mode: Create({ ..draft, bundle_dir: "kb/other", }),
+    }
+    let refused : @app.ProductDraftPreview = @json.from_json(
+      app.call(command, changed.to_json()),
+    )
+    @expect.expect_all(s => {
+      s.expect(spawned).to_equal(true)
+      s.expect(raw).to_equal(expected.to_json())
+      s.expect(reply).to_equal(expected)
+      s.expect(wrote_index).to_equal(false)
+      s.expect(refused is Unavailable(_)).to_equal(true)
+    })
+  })
+}
+
+///|
 async test "Moonbase passes strict product validation immediately after creation" {
   with_product_test_app((_, _) => (), (app, ws, dir, _) => {
     let draft = {
