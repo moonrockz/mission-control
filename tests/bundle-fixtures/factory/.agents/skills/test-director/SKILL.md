@@ -15,7 +15,7 @@ The factory uses three testing modes:
 
 | Mode | Activation | Scope | Full integration & E2E |
 | --- | --- | --- | --- |
-| **`Strict`** | **Default** (always active unless user opts out) | Whole workspace, all required targets, laws, acceptance, lint, validate | Required: run the repository's `full-check` command plus any conditional checks and local cross-platform checks named in `.agents/factory/profile.md` and `.agents/factory/local.md` |
+| **`Strict`** | **Default** (always active unless user opts out) | Review the whole candidate and verify affected behavior, targets, laws, acceptance and conditional checks | Account for each required check locally or in a named selected CI job. Use `full-check` for an explicit request or uncertain scope. Preserve the hooks. |
 | **`Focused`** | **Opt-in** on explicit user signal + capability set | Full unit, boundary, multi-target law, and in-process acceptance rigor for the selected capability set | Deferred until graduation |
 | **`Rapid Prototyping`** | **Opt-in** on explicit user signal | Fast inner loop on one thin vertical slice, single target, filtered tests | Deferred until graduation |
 

@@ -16,8 +16,8 @@ Language and toolchain rules for MoonBit repositories using `mise` and `moon`. C
 | `property-laws` | `for target in wasm wasm-gc js native; do mise exec -- moon test tests/<area>-laws --target "$target"; done` | Runs QuickCheck law packages across all supported targets. |
 | `acceptance-tests` | `mise exec -- moon test tests/<area>-acceptance --target <js\|native\|wasm>` | Runs in-process Gherkin (`moonrockz/moonspec`) acceptance suites. |
 | `build` | `mise run build` | Builds workspace packages (`mise exec -- moon build <pkg> --target <target>` for one package). |
-| `full-check` | `mise run check` | Single full local CI parity gate (`lint`, `validate`, `test`, extra repository suites, and `build`). |
-| `wave-gate` | `mise run lint && mise run validate && mise run test` | Squash-wave and pre-push gate (override in `.agents/factory/local.md` when the repository defines a single wave task). |
+| `full-check` | `mise run check` | Full local verification for an explicit request or uncertain scope (`lint`, `validate`, `test`, extra repository suites, and `build`). |
+| `wave-gate` | `mise run lint && mise run validate && mise run test` | Default wave checks when the repository has no local mapping. Preserve the configured push hook. |
 | `clean-build` | `mise exec -- moon clean && mise run build` | Removes `_build` artifacts and rebuilds cleanly. |
 | `contracts-and-proofs` | `mise exec -- moon check <pkg> --target <target> --deny-warn --warn-list '+68'` and `mise exec -- moon prove <pkg>` | Checks `declare` interfaces (warning 68 `declaration_unimplemented`) and discharges `proof_enabled` obligations. |
 

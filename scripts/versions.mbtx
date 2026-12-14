@@ -53,7 +53,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z | minor | check-tools [X.Y.Z] | set-tools X.Y.Z"
+let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z | minor | compare-preparation BASE HEAD | check-tools [X.Y.Z] | set-tools X.Y.Z"
 
 ///|
 /// The module of the desktop app. It has its own `moon.work`, because a member with Proton
@@ -690,25 +690,155 @@ async fn set_tools(version : Version, root~ : String = ".") -> Unit {
 }
 
 ///|
+/// The release writer and comparison use exactly the same substitutions.
+fn application_edit(
+  path : String,
+  text : String,
+  siblings : Array[String],
+  version : String,
+) -> String? {
+  if path == tools_mod {
+    Some(set_sibling_imports(text, siblings, version))
+  } else if path.has_suffix("moon.mod") {
+    set_mod_version(text, version).map(t => {
+      set_sibling_imports(t, siblings, version)
+    })
+  } else {
+    Some(set_source_version(path, text, version))
+  }
+}
+
+///|
+fn successor(old : Version, next : Version) -> Bool {
+  next == { ..old, patch: old.patch + 1, } ||
+  next == { ..old, minor: old.minor + 1, patch: 0, } ||
+  next == { major: old.major + 1, minor: 0, patch: 0, }
+}
+
+///|
+fn release_section(before : String, after : String, version : Version) -> Bool {
+  let marker = "<!-- git-cliff: end of header -->\n\n"
+  guard before.split_once(marker) is Some((header, history)) &&
+    history.has_prefix("## [") &&
+    after.strip_prefix("\{header}\{marker}## [\{version}] - ") is Some(rest) &&
+    rest.strip_suffix(history) is Some(section) &&
+    section.split_once("\n") is Some((date, notes)) else {
+    return false
+  }
+  guard date.split("-").collect() is [year, month, day] &&
+    year.length() == 4 &&
+    month.length() == 2 &&
+    day.length() == 2 &&
+    [year, month, day]
+    .iter()
+    .all(part => part.iter().all(c => c is ('0'..<='9'))) &&
+    month >= "01" &&
+    month <= "12" &&
+    day >= "01" &&
+    day <= "31" else {
+    return false
+  }
+  !notes.trim().is_empty() &&
+  !notes.split("\n").any(line => line.trim().has_prefix("## [")) &&
+  notes.has_suffix("\n")
+}
+
+///|
+suberror ComparisonError {
+  Unavailable
+}
+
+///|
+async fn committed(args : Array[String]) -> String {
+  let (code, out, _) = @process.collect_output("git", args)
+  guard code == 0 else { raise Unavailable }
+  out.text()
+}
+
+///|
+/// A generated file is eligible only after the required validators rebuilt it
+/// from these same inputs. All other entries must match the writer byte for byte.
+fn preparation_paths(diff : String, expected : Array[String]) -> Bool {
+  let fields = diff.split("\u{0}").to_array()
+  guard fields.length() % 2 == 1 && fields.last() == Some("") else {
+    return false
+  }
+  let paths = []
+  for i = 0; i + 1 < fields.length(); i = i + 2 {
+    guard fields[i].has_prefix(":100644 100644 ") && fields[i].has_suffix(" M") else {
+      return false
+    }
+    let path = fields[i + 1].to_owned()
+    guard expected.contains(path) ||
+      path == "CHANGELOG.md" ||
+      path == "pkgs/server/ui/bundle.mbt" ||
+      path == "tests/resource-extism-acceptance/guests.generated.mbt" else {
+      return false
+    }
+    paths.push(path)
+  }
+  paths.contains("moon.mod") &&
+  paths.contains("CHANGELOG.md") &&
+  expected.iter().all(path => paths.contains(path))
+}
+
+///|
+/// Compare immutable Git blobs in memory. Never write into the candidate.
+async fn preparation(base : String, head : String) -> Bool {
+  for oid in [base, head] {
+    guard oid.length() == 40 &&
+      oid.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
+      return false
+    }
+  }
+  let diff = committed(["diff", "--no-renames", "--raw", "-z", base, head])
+  guard root_version(committed(["show", "\{base}:moon.mod"])) is Ok(old) &&
+    root_version(committed(["show", "\{head}:moon.mod"])) is Ok(next) &&
+    successor(old, next) &&
+    release_section(
+      committed(["show", "\{base}:CHANGELOG.md"]),
+      committed(["show", "\{head}:CHANGELOG.md"]),
+      next,
+    ) else {
+    return false
+  }
+  let files = []
+  let paths = module_dirs(committed(["show", "\{base}:moon.work"])).map(
+    mod_path,
+  )
+  for entry in version_files {
+    paths.push(entry.0)
+  }
+  for path in paths {
+    files.push((path, committed(["show", "\{base}:\{path}"])))
+  }
+  let siblings = sibling_names(files, [tools_mod])
+  let expected = []
+  for file in files {
+    let (path, text) = file
+    guard application_edit(path, text, siblings, "\{next}") is Some(written) else {
+      return false
+    }
+    if written != text {
+      expected.push(path)
+      guard committed(["show", "\{head}:\{path}"]) == written else {
+        return false
+      }
+    }
+  }
+  preparation_paths(diff, expected)
+}
+
+///|
 async fn set(version : Version) -> Unit {
   let version = "\{version}"
   let files = workspace_files()
   let siblings = sibling_names(files, [tools_mod])
   for file in files {
     let (path, text) = file
-    let updated = if path == tools_mod {
-      // The tools CLI keeps its own version; only its imports of workspace modules change.
-      set_sibling_imports(text, siblings, version)
-    } else if path.has_suffix("moon.mod") {
-      match set_mod_version(text, version) {
-        Some(t) => set_sibling_imports(t, siblings, version)
-        None => {
-          fail_with("\{path} has no version line.")
-          text
-        }
-      }
-    } else {
-      set_source_version(path, text, version)
+    guard application_edit(path, text, siblings, version) is Some(updated) else {
+      fail_with("\{path} has no version line.")
+      return
     }
     if updated != text {
       @fs.write_file(path, updated)
@@ -734,6 +864,12 @@ async fn main {
       match Version::parse(v) {
         Some(version) => check(Some(version))
         None => fail_with("\{v} is not a version of the form X.Y.Z.")
+      }
+    ["compare-preparation", base, head] =>
+      if preparation(base, head) {
+        println("matched")
+      } else {
+        println("ordinary")
       }
     ["set", v] =>
       match Version::parse(v) {
@@ -882,6 +1018,52 @@ impl @moonspec.World for VersionsWorld with fn configure(self, setup) {
 }
 
 ///|
+test "preparation accepts a single successor and preserves all earlier notes" {
+  let old : Version = { major: 0, minor: 15, patch: 0, }
+  let next : Version = { major: 0, minor: 16, patch: 0, }
+  let header = "<!-- git-cliff: end of header -->\n\n"
+  let before = "\{header}## [0.15.0] - 2026-12-11\n"
+  let after = "\{header}## [0.16.0] - 2026-12-12\n\nHighlights\n\n## [0.15.0] - 2026-12-11\n"
+  assert_true(successor(old, next))
+  assert_false(successor(next, old))
+  assert_false(successor(old, { ..next, patch: 1, }))
+  assert_true(release_section(before, after, next))
+  assert_false(release_section(before, after, old))
+  for
+    bad in [
+      "----------\nHighlights", "2026-12-12\n## [9.9.9] - 2026-12-01\nOther",
+    ] {
+    assert_false(
+      release_section(
+        before,
+        "\{header}## [0.16.0] - \{bad}\n\n## [0.15.0] - 2026-12-11\n",
+        next,
+      ),
+    )
+  }
+  assert_false(release_section(before, after + "changed history", next))
+}
+
+///|
+test "preparation requires all and only regular writer outputs" {
+  let file = ":100644 100644 abc def M\u{0}"
+  let diff = "\{file}moon.mod\u{0}\{file}CHANGELOG.md\u{0}"
+  assert_true(preparation_paths(diff, ["moon.mod"]))
+  assert_false(preparation_paths(diff, ["moon.mod", "apps/cli/moon.mod"]))
+  assert_false(
+    preparation_paths(diff + ":100644 100755 abc def M\u{0}moon.mod\u{0}", [
+      "moon.mod",
+    ]),
+  )
+  for
+    path in [
+      "scripts/versions.mbtx", "apps/cli/main.mbt", "apps/tools/version.mbt",
+    ] {
+    assert_false(preparation_paths(diff + file + path + "\u{0}", ["moon.mod"]))
+  }
+}
+
+///|
 async test "versions feature" {
   let own_source = @fs.read_file("versions.mbtx").text()
   let release_source = @fs.read_file("release.mbtx").text()
@@ -974,9 +1156,8 @@ async test "set-tools to a new version keeps the tools tests green" {
   let (code, out, err) = @process.collect_output(
     "moon",
     [
-      "test", "apps/tools", "apps/tools/commands", "apps/tools/factory_bundle",
-      "apps/tools/converge", "apps/tools/converge/git", "--target",
-      "wasm",
+      "test", "apps/tools", "apps/tools/commands", "apps/tools/factory_bundle", "apps/tools/converge",
+      "apps/tools/converge/git", "--target", "wasm",
     ],
     cwd=copy,
   )
@@ -992,7 +1173,9 @@ async test "set-tools to a new version keeps the tools tests green" {
 async fn tested_packages(repo : String, root : String) -> Array[String] {
   let found = []
   let names = @fs.readdir("\{repo}/\{root}", sort=true)
-  if names.iter().any(name => name.has_suffix("_test.mbt") || name.has_suffix("_wbtest.mbt")) {
+  if names
+    .iter()
+    .any(name => name.has_suffix("_test.mbt") || name.has_suffix("_wbtest.mbt")) {
     found.push(root)
   }
   for name in names {
@@ -1024,7 +1207,10 @@ async test "the release workflow tests each package of the tools CLI that has te
     }
     if open {
       steps[steps.length() - 1].push_iter(
-        text.split(" ").map(word => word.to_owned()).filter(word => word != "\\"),
+        text
+        .split(" ")
+        .map(word => word.to_owned())
+        .filter(word => word != "\\"),
       )
       open = text.has_suffix("\\")
     }
@@ -1033,7 +1219,9 @@ async test "the release workflow tests each package of the tools CLI that has te
   let packages = [
     ..tested_packages(repo, "apps/openspec-ext"),
     ..tested_packages(repo, "apps/tools"),
-    "tests/openspec-ext-acceptance", "tests/tools-bundle-acceptance", "tests/tools-bundle-laws",
+    "tests/openspec-ext-acceptance",
+    "tests/tools-bundle-acceptance",
+    "tests/tools-bundle-laws",
   ]
   for words in steps {
     let missing = packages.filter(name => !words.contains(name))

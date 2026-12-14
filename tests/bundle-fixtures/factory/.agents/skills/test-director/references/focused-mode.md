@@ -64,7 +64,7 @@ Unlike `Rapid Prototyping`, `Focused` mode does **not** cut corners on domain ri
 
 ## Graduation checklist (`Focused` -> `Strict`)
 
-Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` focuses on full integration, E2E, and workspace-wide parity before pushing to a pull request, merging, or ticking an OpenSpec task complete. In a campaign flow, the integration branch completes this checklist, and a merge or squash wave of a working branch is governed by section 6 of `non-negotiables.md`.
+Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` accounts for integration and E2E evidence across the combined candidate before pushing to a pull request, merging, or ticking an OpenSpec task complete. In a campaign flow, the integration branch completes this checklist, and a merge or squash wave of a working branch is governed by section 6 of `non-negotiables.md`.
 
 - [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
-- [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.
+- [ ] State explicitly in your report that verification has graduated to `Strict` mode and name pending selected CI jobs required before merge.

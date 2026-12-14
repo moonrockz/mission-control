@@ -53,6 +53,11 @@ stages:
       - kind: test
   - id: verify
     label: Verify
+    steps:
+      - id: select-checks
+        label: Identify affected checks and remaining CI jobs
+      - id: review-evidence
+        label: Review results, retries and evidence for this candidate
     requires:
       - kind: code
       - kind: test
@@ -60,6 +65,11 @@ stages:
       - kind: review-verdict
   - id: land-wave
     label: Land wave
+    steps:
+      - id: compare-target
+        label: Verify the candidate contains the fetched target before pushing
+      - id: confirm-merge
+        label: Confirm the PR, reviews and passing ci-ok for this candidate
     requires:
       - kind: review-verdict
     produces:
