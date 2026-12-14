@@ -79,6 +79,21 @@ runs:
         PROTON_CEF_SETUP_BOOTSTRAP: '1'
       run: moon check --deny-warn --target native
 
+    # Build the native release CLI once and share it across the Scala consumer trial,
+    # tutorials, and native launch scenarios so Windows does not recompile the release
+    # binary three times across mise/non-mise step boundaries.
+    - name: Build the native release command once
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        moon build apps/cli/native --target native --release
+        mkdir -p _build/smoke-cli
+        built="_build/native/release/build/moonrockz/mission-control-cli/native/native.exe"
+        cp "$built" _build/smoke-cli/mission-control-cli.exe
+        chmod +x _build/smoke-cli/mission-control-cli.exe
+        echo "MISSION_CONTROL_PREBUILT_NATIVE_CLI=_build/smoke-cli/mission-control-cli.exe" >> "$GITHUB_ENV"
+
     # 2. Extension guest kits (`kits/`), ~2-3 min.
     - name: Test the guest kits and their example modules
       if: ${{ !cancelled() }}

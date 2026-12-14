@@ -53,6 +53,35 @@ let programs : String = "_build/tutorials"
 let built : String = "_build/native/release/build/moonrockz/mission-control-cli/native/native.exe"
 
 ///|
+/// Environment variable naming a prebuilt native release CLI binary to reuse
+/// instead of rebuilding `apps/cli/native --target native --release`.
+let prebuilt_cli_env : String = "MISSION_CONTROL_PREBUILT_NATIVE_CLI"
+
+///|
+/// Where this script obtains the native `mission-control` CLI binary.
+#derive(Eq, Debug)
+enum NativeCliSource {
+  BuildRelease
+  Prebuilt(String)
+}
+
+///|
+/// Parse the optional prebuilt native CLI path from an environment value.
+fn NativeCliSource::parse(value : String?) -> NativeCliSource {
+  match value {
+    Some(raw) => {
+      let trimmed = raw.trim().to_owned()
+      if trimmed.is_empty() {
+        BuildRelease
+      } else {
+        Prebuilt(trimmed)
+      }
+    }
+    None => BuildRelease
+  }
+}
+
+///|
 async fn run_or_exit(
   args : Array[String],
   env~ : Map[String, String] = {},
@@ -77,15 +106,30 @@ async fn main {
     ExitCode::Usage.exit()
     return
   }
-  // The native form has the engine of the extensions, so it is an entry package of its own.
-  println("🔨 Building apps/cli/native for native...")
-  run_or_exit(["build", "apps/cli/native", "--target", "native", "--release"])
+  let source_path = match
+    NativeCliSource::parse(@env.get_env_var(prebuilt_cli_env)) {
+    Prebuilt(path) => {
+      guard @fs.exists(path) else {
+        eprintln("❌ \{prebuilt_cli_env} points to a missing file: \{path}")
+        ExitCode::Failure.exit()
+        return
+      }
+      println("♻️  Reusing prebuilt native CLI: \{path}")
+      path
+    }
+    BuildRelease => {
+      // The native form has the engine of the extensions, so it is an entry package of its own.
+      println("🔨 Building apps/cli/native for native...")
+      run_or_exit(["build", "apps/cli/native", "--target", "native", "--release"])
+      built
+    }
+  }
   // A copy, so that a later build cannot replace the file while the suite runs it.
   @fs.mkdir(programs, recursive=true, allow_exist=true)
   let copy = "\{programs}/mission-control.exe"
   @fs.write_file(
     copy,
-    @fs.read_file(built).binary(),
+    @fs.read_file(source_path).binary(),
     create_mode=CreateOrTruncate,
     permission=0o755,
   )
@@ -95,4 +139,15 @@ async fn main {
     "MISSION_CONTROL_TEST_REPO": @fs.realpath("."),
   })
   println("✅ The tutorials passed")
+}
+
+///|
+test "NativeCliSource::parse selects build on absent or blank values and prebuilt otherwise" {
+  assert_eq(NativeCliSource::parse(None), BuildRelease)
+  assert_eq(NativeCliSource::parse(Some("")), BuildRelease)
+  assert_eq(NativeCliSource::parse(Some("   ")), BuildRelease)
+  assert_eq(
+    NativeCliSource::parse(Some("_build/smoke-cli/mission-control-cli.exe")),
+    Prebuilt("_build/smoke-cli/mission-control-cli.exe"),
+  )
 }
