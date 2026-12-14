@@ -116,7 +116,7 @@ async fn DraftCommit::commit(
   LiveRunStore::with_project_lock(self.journal.locks, project, () => {
     result.val = Some(
       try {
-        let ledger = self.journal.locked(project, _ => None).view
+        let ledger = self.journal.locked(project, (_, _) => None).view
         guard ledger.attempt(self.request.id) is Some(current) &&
           current.request == self.request &&
           current.generation == self.generation &&

@@ -171,6 +171,8 @@ fn check_samples(
   history : ReadOnlyArray[@execution.Attempt],
   run : @app.LiveRunId,
   periods : ReadOnlyArray[ActivePeriod],
+  until : @app.UnixMillis,
+  result_time : (@execution.Reference) -> @app.UnixMillis?,
 ) -> (ReadOnlyArray[@execution.Reference], ReadOnlyArray[@execution.Reference]) {
   let requests = []
   let completed = []
@@ -180,7 +182,9 @@ fn check_samples(
       !(a.status is Suppressed(_)) &&
       periods.iter().any(p => a.admitted >= p.start && a.admitted < p.end) {
       requests.push(a.request.id)
-      if a.status is Closed(Check(_, _)) {
+      if a.status is Closed(Check(_, _)) &&
+        result_time(a.request.id) is Some(done) &&
+        done < until {
         completed.push(a.request.id)
       }
     }
@@ -365,7 +369,7 @@ async fn WorkflowTrials::select_locked(
     }
   }
   ignore(
-    self.execution.transact(project, view => {
+    self.execution.transact_with_results(project, (view, result_time) => {
       let access = self.owner(project, caller, Trial)
       access.trial_scope(request.plan, request.runs, Trial)
       guard access.author() == terms.owner &&
@@ -428,7 +432,8 @@ async fn WorkflowTrials::select_locked(
             }
             (old.requests, old.completed)
           }
-          None => check_samples(view.history(), p.run, periods)
+          None =>
+            check_samples(view.history(), p.run, periods, sampled, result_time)
         }
         let reviewed = { ..pin, requests, completed, }
         access.read_samples(view, reviewed)

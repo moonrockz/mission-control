@@ -131,7 +131,13 @@ async fn WorkflowTrials::report_at(
       (Some((life, at)), Some(start)) => {
         let until = if life == Active { now } else { at }
         let periods = active_periods(streams[run], start, until)
-        let (requests, completed) = check_samples(history, run, periods)
+        let (requests, completed) = check_samples(
+          history,
+          run,
+          periods,
+          until,
+          key => journal.result_times.get(key),
+        )
         for key in requests {
           guard view.attempt(key) is Some(a) else { raise Denied }
           access.read_automation(run, a.request.rule.id)
@@ -142,11 +148,7 @@ async fn WorkflowTrials::report_at(
             until,
             active_duration(periods),
             requests,
-            completed.filter(key => {
-              !view.late(key) &&
-              journal.result_times.get(key) is Some(done) &&
-              done < until
-            }),
+            completed.filter(key => !view.late(key)),
           ),
         )
       }

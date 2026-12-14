@@ -1,4 +1,133 @@
 ///|
+/// Hold the first participant read after the preview has fixed its cutoff.
+priv struct PreviewStore {
+  inner : &@server.LiveRunStore
+  participant : @app.LiveRunId
+  reading : @aqueue.Queue[Unit]
+  release : @aqueue.Queue[Unit]
+  mut paused : Bool
+}
+
+///|
+impl @server.LiveRunStore for PreviewStore with fn read_stream_from(
+  self,
+  project,
+  run,
+  start,
+) {
+  if run == self.participant && !self.paused {
+    self.paused = true
+    try {
+      self.reading.put(())
+      self.release.get()
+    } catch {
+      err =>
+        raise @server.LiveRunStoreError::IoError(
+          operation="preview",
+          reason=err.to_string(),
+        )
+    }
+  }
+  self.inner.read_stream_from(project, run, start)
+}
+
+///|
+impl @server.LiveRunStore for PreviewStore with fn definition(
+  self,
+  project,
+  run,
+  digest,
+  value,
+) {
+  self.inner.definition(project, run, digest, value)
+}
+
+///|
+impl @server.LiveRunStore for PreviewStore with fn with_project_lock(
+  self,
+  project,
+  body,
+) {
+  self.inner.with_project_lock(project, body)
+}
+
+///|
+impl @server.LiveRunStore for PreviewStore with fn append(
+  self,
+  project,
+  run,
+  version,
+  events,
+) {
+  self.inner.append(project, run, version, events)
+}
+
+///|
+impl @server.LiveRunStore for PreviewStore with fn stream_version(
+  self,
+  project,
+  run,
+) {
+  self.inner.stream_version(project, run)
+}
+
+///|
+impl @server.LiveRunStore for PreviewStore with fn list_project_runs(
+  self,
+  project,
+) {
+  self.inner.list_project_runs(project)
+}
+
+///|
+impl @server.LiveRunStore for PreviewStore with fn close(self) {
+  self.inner.close()
+}
+
+///|
+async test "checks that finish at or after the preview cutoff leave baseline coverage missing" {
+  for done in [2500L, 2501L] {
+    isolated(f => {
+      let c = f.trial_case("check")
+      let id = c.queue(c.preview(), 0, "baseline", original=true)
+      let store : PreviewStore = {
+        inner: c.store,
+        participant: f.run,
+        reading: @aqueue.Queue(kind=Unbounded),
+        release: @aqueue.Queue(kind=Unbounded),
+        paused: false,
+      }
+      c.pause = true
+      let preview = @async.with_timeout(10000, () => {
+        @async.with_task_group(group => {
+          let check = group.spawn(() => c.execution().dispatch(f.project, id))
+          c.entered.get()
+          f.now = @app.UnixMillis(2500L)
+          c.runs.set_store(store)
+          let pending = group.spawn(() => c.preview())
+          store.reading.get()
+          f.now = @app.UnixMillis(done)
+          c.release.put(())
+          guard check.wait() is Some(a) && a.status is Closed(Check(_, _)) else {
+            fail("check did not finish during preview")
+          }
+          store.release.put(())
+          pending.wait()
+        })
+      })
+      c.approve(preview)
+      let sample = c.report(preview).comparisons[0].baseline
+      @expect.expect_all(s => {
+        s.expect(sample.until).to_equal(@app.UnixMillis(2500L))
+        s.expect(sample.requests).to_equal([id])
+        s.expect(sample.completed.length()).to_equal(0)
+        s.expect(sample.per_hour).to_equal(None)
+      })
+    })
+  }
+}
+
+///|
 async test "a deferred provider must recheck after cancellation, expiry or clock regression" {
   for order in 0..<3 {
     isolated(f => {

@@ -109,7 +109,7 @@ priv struct Transaction {
 async fn TriggerExecution::locked(
   self : TriggerExecution,
   project : @app.ProjectId,
-  decide : (@execution.Ledger) -> @execution.Event? raise,
+  decide : (@execution.Ledger, (@execution.Reference) -> @app.UnixMillis?) -> @execution.Event? raise,
 ) -> Transaction {
   let store = self.locks.open_private_journal(project)
   defer @async.protect_from_cancel(() => store.close())
@@ -164,7 +164,7 @@ async fn TriggerExecution::locked(
     }
     let event = match expiry {
       Some(_) => expiry
-      None => decide(prior)
+      None => decide(prior, id => result_times.get(id))
     }
     guard event is Some(change) else {
       return { view: prior, event, result_times, }
@@ -207,6 +207,17 @@ async fn TriggerExecution::transact(
   self : TriggerExecution,
   project : @app.ProjectId,
   decide : (@execution.Ledger) -> @execution.Event? raise,
+  entered? : async (Transaction) -> Unit,
+) -> Transaction {
+  self.transact_with_results(project, (view, _) => decide(view), entered?)
+}
+
+///|
+/// Read completion times from the same locked journal as the attempts.
+async fn TriggerExecution::transact_with_results(
+  self : TriggerExecution,
+  project : @app.ProjectId,
+  decide : (@execution.Ledger, (@execution.Reference) -> @app.UnixMillis?) -> @execution.Event? raise,
   entered? : async (Transaction) -> Unit,
 ) -> Transaction {
   let out : Ref[Result[Transaction, Error]?] = Ref(None)
