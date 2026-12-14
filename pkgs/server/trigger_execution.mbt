@@ -18,6 +18,7 @@ pub struct TriggerExecution {
   priv access : &TriggerAccess?
   priv decision : &TriggerDecisionPort
   priv providers : &TriggerProviders?
+  priv provider_timeout_ms : Int32
   priv hosted : HostAccess?
   priv live_runs : LiveRunService?
 }
@@ -48,6 +49,7 @@ pub fn TriggerExecution::TriggerExecution(
     proposals,
     access,
     providers,
+    provider_timeout_ms: 30_000,
     live_runs,
   }
 }

@@ -17,7 +17,9 @@ pub struct Subscription {
   project : @app.ProjectId
   run : @app.LiveRunId
   source : Source
+  // Only active rules may authorize observation or receive a handoff.
   recipients : ReadOnlyArray[Recipient]
+  priv pinned : ReadOnlyArray[Recipient]
   key : String
   bound_at : @app.UnixMillis
   priv select : (Recipient, Event) -> Bool
@@ -33,6 +35,7 @@ pub fn Subscription::Subscription(
   recipients : ReadOnlyArray[Recipient],
   bound_at : @app.UnixMillis,
   generation~ : Int64 = 1L,
+  active~ : (Recipient) -> Bool = _ => true,
   select~ : (Recipient, Event) -> Bool = (_, _) => true,
 ) -> Subscription raise SourceError {
   guard !recipients.is_empty() else { raise MissingIdentity }
@@ -63,12 +66,15 @@ pub fn Subscription::Subscription(
     ToJson::to_json((generation, identity)).stringify()
   }
   let key = @runs.sha256_hex(@utf8.encode(scoped))
+  let current = sorted.filter(active)
+  guard !current.is_empty() else { raise MissingIdentity }
   {
     generation,
     project,
     run,
     source,
-    recipients: ReadOnlyArray::from_array(sorted),
+    recipients: ReadOnlyArray::from_array(current),
+    pinned: ReadOnlyArray::from_array(sorted),
     bound_at,
     select,
     key,
@@ -102,7 +108,25 @@ priv enum Cursor {
 #derive(Eq, Debug)
 priv struct DeliveryRecord {
   observation : Observation
-  recipients : Array[Recipient]
+  pinned : Array[Recipient]
+  recipients : ReadOnlyArray[Recipient]
+}
+
+///|
+/// Keep the original selection on disk so every restart can verify the
+/// complete row, even across successive adoptions. Deliver only to survivors.
+fn Subscription::delivery(
+  self : Subscription,
+  observation : Observation,
+) -> DeliveryRecord {
+  let pinned = self.pinned
+    .iter()
+    .filter(r => (self.select)(r, observation.event))
+    .collect()
+  let recipients = ReadOnlyArray::from_iter(
+    pinned.iter().filter(r => self.recipients.contains(r)),
+  )
+  { observation, pinned, recipients, }
 }
 
 ///|
@@ -153,13 +177,10 @@ pub fn Checkpoint::next_sequence(self : Checkpoint) -> Int64? {
 }
 
 ///|
-/// The first unacknowledged occurrence, with its complete recipient list.
+/// The first unacknowledged occurrence, with every still-active recipient.
 pub fn Checkpoint::pending(self : Checkpoint) -> Handoff? {
   guard self.queue.get(0) is Some(record) else { return None }
-  Some({
-    observation: record.observation,
-    recipients: ReadOnlyArray::from_array(record.recipients),
-  })
+  Some({ observation: record.observation, recipients: record.recipients, })
 }
 
 ///|
@@ -223,22 +244,16 @@ pub fn Checkpoint::advance(
     occurrence : String,
     fingerprint : String?,
   ) -> Unit {
-    let recipients = sub.recipients
-      .iter()
-      .filter(r => (sub.select)(r, event))
-      .collect()
-    if !recipients.is_empty() {
-      queue.push({
-        observation: {
-          project: sub.project,
-          run: sub.run,
-          occurrence,
-          at_ms: at,
-          event,
-          fingerprint,
-        },
-        recipients,
-      })
+    let delivery = sub.delivery({
+      project: sub.project,
+      run: sub.run,
+      occurrence,
+      at_ms: at,
+      event,
+      fingerprint,
+    })
+    if !delivery.recipients.is_empty() {
+      queue.push(delivery)
     }
   }
   fn transition(event : Event, fingerprint : String?) -> Unit {

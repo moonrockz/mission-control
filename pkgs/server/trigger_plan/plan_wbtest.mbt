@@ -60,6 +60,44 @@ test "one file sample reaches both rules for a modification and skips adds" {
   @expect.expect(handoff.observation.event).to_equal(
     FileChanged(External("reports"), Modified("a.md")),
   )
+  let surviving = Plan(sub.project, sub.run, None, [
+      { ..a, active: false, },
+      b,
+      c,
+    ]).subscriptions[0]
+  @expect.expect(surviving.key).to_equal(sub.key)
+  @expect.expect(surviving.recipients).to_equal([b.recipient, c.recipient])
+  let saved = after.encode()
+  let replay = @sources.Checkpoint::restore(surviving, saved)
+  guard replay.pending() is Some(remaining) else {
+    fail("lost active recipient")
+  }
+  @expect.expect(remaining.recipients).to_equal([b.recipient])
+  @expect.expect(remaining.observation).to_equal(handoff.observation)
+  @expect.expect(replay.encode()).to_equal(saved)
+  // Losing authority over a rule must not relax integrity checks on disk.
+  try
+    @sources.Checkpoint::restore(
+      surviving,
+      saved.replace(old=a.recipient.revision, new="corrupt"),
+    )
+  catch {
+    @sources.SourceError::InvalidCheckpoint => ()
+    err => raise err
+  } noraise {
+    _ => fail("accepted a corrupt retired revision")
+  }
+  let adds = Plan(sub.project, sub.run, None, [
+      { ..a, active: false, },
+      { ..b, active: false, },
+      c,
+    ]).subscriptions[0]
+  @expect.expect(@sources.Checkpoint::restore(adds, replay.encode()).pending()).to_equal(
+    None,
+  )
+  @expect.expect(
+    initial.advance(adds, Complete(changed), @app.UnixMillis(2000L)).pending(),
+  ).to_equal(None)
 }
 
 ///|

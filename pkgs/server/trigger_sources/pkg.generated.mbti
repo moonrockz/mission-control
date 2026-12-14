@@ -202,7 +202,7 @@ pub struct Subscription {
   bound_at : @app.UnixMillis
   // private fields
 }
-pub fn Subscription::Subscription(@app.ProjectId, @app.LiveRunId, Source, ReadOnlyArray[Recipient], @app.UnixMillis, generation? : Int64, select? : (Recipient, Event) -> Bool) -> Self raise SourceError
+pub fn Subscription::Subscription(@app.ProjectId, @app.LiveRunId, Source, ReadOnlyArray[Recipient], @app.UnixMillis, generation? : Int64, active? : (Recipient) -> Bool, select? : (Recipient, Event) -> Bool) -> Self raise SourceError
 pub fn Subscription::bound_evidence(Self, Evidence) -> Evidence
 
 #derive(Eq, @debug.Debug)

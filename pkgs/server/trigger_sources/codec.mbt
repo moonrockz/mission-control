@@ -253,7 +253,7 @@ pub fn Checkpoint::encode(self : Checkpoint) -> String {
       at_ms: r.observation.at_ms,
       event: event_key(r.observation.event),
       fingerprint: r.observation.fingerprint,
-      recipients: r.recipients.map(t => (t.rule, t.revision)),
+      recipients: r.pinned.map(t => (t.rule, t.revision)),
     }),
   }
   wire(saved).stringify()
@@ -282,17 +282,6 @@ pub fn Checkpoint::restore(
   let queue = []
   for row in saved.queue {
     let event = read_event(sub.source, row)
-    let expected = sub.recipients
-      .iter()
-      .filter(r => (sub.select)(r, event))
-      .collect()
-    guard !row.occurrence.is_empty() &&
-      row.at_ms >= 0 &&
-      !expected.is_empty() &&
-      row.event == event_key(event) &&
-      row.recipients == expected.map(t => (t.rule, t.revision)) else {
-      raise InvalidCheckpoint
-    }
     let observation : Observation = {
       project: sub.project,
       run: sub.run,
@@ -301,7 +290,17 @@ pub fn Checkpoint::restore(
       event,
       fingerprint: row.fingerprint,
     }
-    queue.push(DeliveryRecord::{ observation, recipients: expected, })
+    let delivery = sub.delivery(observation)
+    guard !row.occurrence.is_empty() &&
+      row.at_ms >= 0 &&
+      !delivery.pinned.is_empty() &&
+      row.event == event_key(event) &&
+      row.recipients == delivery.pinned.map(t => (t.rule, t.revision)) else {
+      raise InvalidCheckpoint
+    }
+    if !delivery.recipients.is_empty() {
+      queue.push(delivery)
+    }
   }
   {
     version: saved.version,

@@ -103,6 +103,8 @@ pub(all) enum TriggerEvidence {
 ///|
 /// Look up trusted check IDs, configured repository IDs, and the session service.
 /// Implementations must scope provider idempotency keys to project and request.
+/// Async calls must cooperate with cancellation. After 30 seconds the worker
+/// stops waiting and requires reconciliation before any retry.
 pub(open) trait TriggerProviders {
   fn check(Self, @app.ProjectId, @execution.Reference) -> &TriggerCheck?
   fn sessions(Self, @app.ProjectId, @execution.Reference) -> &TriggerSessions?
@@ -254,7 +256,9 @@ pub async fn TriggerExecution::dispatch(
     return None
   }
   let event : @execution.Event = try
-    self.invoke(project, started.request)
+    @async.with_timeout(self.provider_timeout_ms, () => {
+      self.invoke(project, started.request)
+    })
   catch {
     _ => Lost(id)
   } noraise {
@@ -299,7 +303,12 @@ pub async fn TriggerExecution::recover(
   }
   let evidence = match a.request.rule.action {
     CreateActionItem(_) => TriggerEvidence::Verified(Item(id), [])
-    _ => providers.reconcile(project, a) catch { _ => Unknown }
+    _ =>
+      @async.with_timeout(self.provider_timeout_ms, () => {
+        providers.reconcile(project, a)
+      }) catch {
+        _ => Unknown
+      }
   }
   let result = self.transact(project, view => {
     guard view.attempt(id) == Some(a) &&

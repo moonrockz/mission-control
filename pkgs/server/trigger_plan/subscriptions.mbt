@@ -205,6 +205,9 @@ pub fn Plan::Plan(
       members.map(m => m.recipient),
       group.since,
       generation=members[0].generation,
+      active=recipient => {
+        members.iter().any(m => m.active && m.recipient == recipient)
+      },
       select=(recipient, event) => {
         members.iter().any(m => m.matches(recipient, event))
       },

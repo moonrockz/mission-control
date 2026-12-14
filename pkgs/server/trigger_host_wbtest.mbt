@@ -11,6 +11,8 @@ impl @host_auth.AccessProvider for TestEvidence with fn verify(self, _, _) {
 ///|
 priv struct ControlledChecks {
   calls : Array[@execution.Reference]
+  mut stall_first : Bool
+  reconciled : Array[@execution.Reference]
   peers : Array[TriggerPeer]
   mut packet : (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?
   mut policy : TriggerAuthority?
@@ -38,13 +40,20 @@ impl TriggerProviders for ControlledChecks with fn repository(_, _, _) {
 }
 
 ///|
-impl TriggerProviders for ControlledChecks with fn reconcile(_, _, _) {
+impl TriggerProviders for ControlledChecks with fn reconcile(self, _, attempt) {
+  self.reconciled.push(attempt.request.id)
+  if self.stall_first {
+    @async.sleep(60_000)
+  }
   Unknown
 }
 
 ///|
 impl TriggerCheck for ControlledChecks with fn run(self, _, request) {
   self.calls.push(request.id)
+  if self.stall_first && self.calls.length() == 1 {
+    @async.sleep(60_000)
+  }
   { passed: true, result: request.id, writes: [], }
 }
 
@@ -52,6 +61,8 @@ impl TriggerCheck for ControlledChecks with fn run(self, _, request) {
 fn ControlledChecks::ControlledChecks() -> ControlledChecks {
   {
     calls: [],
+    stall_first: false,
+    reconciled: [],
     peers: [],
     packet: None,
     policy: None,
@@ -65,6 +76,8 @@ fn ControlledChecks::configure(
   self : ControlledChecks,
   project : @app.ProjectId,
   run : @app.LiveRunId,
+  sibling~ : Bool = false,
+  audit_worker~ : Bool = false,
 ) -> Unit raise {
   let tenant = @host_auth.Tenant::parse("tenant")
   let issuer = @host_auth.Issuer::parse("test-host")
@@ -87,19 +100,36 @@ fn ControlledChecks::configure(
       ),
     }
   }
-  let identity = @workflows.TriggerIdentity(
-    @rdf.Iri(project.to_string()),
-    @workflows.WorkflowName("host-flow"),
-    @workflows.Trigger::parse(
-      "{id: start, on: {event: run.started}, action: {kind: run_check, check: lint}, policy: automatic}",
-    ).id,
-  )
+  let identity = fn(name : String) raise {
+    @workflows.TriggerIdentity(
+      @rdf.Iri(project.to_string()),
+      @workflows.WorkflowName("host-flow"),
+      @workflows.Trigger::parse(
+        "{id: \{name}, on: {event: run.started}, action: {kind: run_check, check: lint}, policy: automatic}",
+      ).id,
+    )
+  }
   let root = @trigger_auth.resource(tenant, project, Project)
   let resources = [(root, None)]
+  let other = identity("sibling")
+  resources.push(
+    (
+      @trigger_auth.resource(
+        tenant,
+        project,
+        Trigger(@execution.Reference(other.to_string())),
+      ),
+      if sibling {
+        Some(root)
+      } else {
+        None
+      },
+    ),
+  )
   for
     target in [
       @trigger_auth.Target::Run(run),
-      Trigger(@execution.Reference(identity.to_string())),
+      Trigger(@execution.Reference(identity("start").to_string())),
       Folder(@execution.Reference("worktree")),
       Folder(@execution.Reference("external/reports")),
       Check(@execution.Reference("lint")),
@@ -124,6 +154,17 @@ fn ControlledChecks::configure(
     let entitlement = @host_auth.Entitlement::parse(operation.name())
     keys.push(entitlement)
     let agent = operation is (Observe | RunCheck)
+    if audit_worker && operation is ReadAudit {
+      grants.push(
+        @host_auth.Grant::new(
+          @host_auth.GrantId::parse("worker-audit"),
+          actor=worker,
+          entitlement~,
+          resource=root,
+          extent=Subtree,
+        ),
+      )
+    }
     grants.push(
       @host_auth.Grant::new(
         @host_auth.GrantId::parse(operation.name()),
@@ -214,6 +255,7 @@ fn ControlledChecks::host(
 async fn install_host_workflow(
   folder : String,
   event~ : String = "event: run.started",
+  sibling~ : Bool = false,
 ) -> @core.FolderPath {
   let ws = @core.FolderPath(below(folder, "repo"), test_platform())
   let dir = ws.child(".mission-control").child("workflows")
@@ -231,14 +273,21 @@ async fn install_host_workflow(
     #|  - from: propose
     #|    to: deliver
     #|triggers:
+  let rule =
     #|  - id: start
     #|    on: {event: run.started}
     #|    conditions: [{stage: propose}]
     #|    action: {kind: run_check, check: lint}
     #|    policy: automatic
+  let first = rule.replace(old="event: run.started", new=event)
+  let rules = if sibling {
+    first + "\n" + first.replace(old="id: start", new="id: sibling")
+  } else {
+    first
+  }
   @fs.write_file(
     dir.child("host-flow.yaml").to_string(),
-    yaml.replace(old="event: run.started", new=event),
+    yaml + "\n" + rules,
     create_mode=CreateOrTruncate,
   )
   ws
@@ -730,6 +779,142 @@ async test "the host consumes one reviewed approval after restart only for uncha
       }
     })
   }
+}
+
+///|
+async test "shared file checkpoint survives removal and revocation of a queued sibling" {
+  with_case(c => {
+    let ws = install_host_workflow(
+      c.folder,
+      event="event: filesystem.changed, root: worktree, patterns: ['**/*.md'], changes: [added]",
+      sibling=true,
+    )
+    let project = c.add(ws.to_string()).project.id
+    let run = @app.LiveRunId("shared")
+    let checks = ControlledChecks()
+    checks.configure(project, run, sibling=true)
+    let host = checks.host(ws)
+    let clock = Ref(@app.UnixMillis(10000L))
+    let app = { ..c.app, now: () => clock.val, }
+    let state = @core.FolderPath(app.folder.path(), test_platform())
+    let runtime = TriggerRuntime(app, host)
+    let held = []
+    let observer = TriggerObserver(
+      {
+        ..runtime.ports(),
+        accept: batch => {
+          held.push(batch)
+          false
+        },
+      },
+      app.live_runs.store.val,
+      state,
+      app.machine,
+      roots=() => [ws],
+    )
+    ignore(c.call(@app.start_live_run, host_start(project, run)))
+    observer.poll(clock.val)
+    @fs.write_file(
+      ws.child("pending.md").to_string(),
+      "pending",
+      create_mode=CreateOrTruncate,
+    )
+    clock.val = @app.UnixMillis(12000L)
+    observer.poll(clock.val)
+    @expect.expect(held.map(b => b.recipients.length())).to_equal([2])
+    let event = held[0]
+    let live = runtime.service.sync_live_run(project, run)
+    let before = live.snapshot
+    guard live.targets.iter().find_first(t => t.rule.id.to_string() == "start")
+      is Some(kept) else {
+      fail("missing original rule")
+    }
+    let after = before.rules.filter(r => r.id.text == kept.recipient.rule)
+    let approved = {
+      ..runtime.service,
+      decision: AdoptForTest::{
+        run,
+        evidence: @execution.Reference("approved"),
+      },
+    }
+    @expect.expect(approved.adopt(project, [{ before, after, }], _ => after)).to_equal([
+        Adopted,
+      ],
+    )
+    checks.configure(project, run)
+    let resumed = TriggerRuntime(app, host)
+    let retry = TriggerObserver(
+      resumed.ports(),
+      app.live_runs.store.val,
+      state,
+      app.machine,
+      roots=() => [ws],
+    )
+    retry.poll(clock.val)
+    resumed.pump()
+    let attempts = resumed.service.history(project)
+    guard attempts is [attempt] else {
+      fail("expected one surviving recipient")
+    }
+    @expect.expect(attempt.request.rule.id).to_equal(after[0].id)
+    @expect.expect(attempt.request.observation.occurrence.text).to_equal(
+      event.observation.occurrence,
+    )
+    @expect.expect(checks.calls).to_equal([attempt.request.id])
+    @expect.expect(resumed.latest.length()).to_equal(1)
+    @fs.write_file(
+      ws.child("next.md").to_string(),
+      "next",
+      create_mode=CreateOrTruncate,
+    )
+    clock.val = @app.UnixMillis(14000L)
+    retry.poll(clock.val)
+    resumed.pump()
+    @expect.expect(checks.calls.length()).to_equal(2)
+    @expect.expect(resumed.latest.length()).to_equal(1)
+  })
+}
+
+///|
+async test "shared pump bounds dispatch and reconciliation without repeating a timed out effect" {
+  with_case(c => {
+    let ws = install_host_workflow(c.folder, sibling=true)
+    let project = c.add(ws.to_string()).project.id
+    let run = @app.LiveRunId("slow")
+    let checks = ControlledChecks()
+    checks.configure(project, run, sibling=true, audit_worker=true)
+    checks.stall_first = true
+    let base = TriggerRuntime(c.app, checks.host(ws))
+    let runtime = {
+      ..base,
+      service: { ..base.service, provider_timeout_ms: 20, },
+    }
+    let observer = TriggerObserver(
+      runtime.ports(),
+      c.app.live_runs.store.val,
+      @core.FolderPath(c.app.folder.path(), test_platform()),
+      c.app.machine,
+      roots=() => [ws],
+    )
+    ignore(c.call(@app.start_live_run, host_start(project, run)))
+    observer.poll((c.app.now)())
+    @async.with_timeout(15000, () => {
+      runtime.pump()
+      @expect.expect(checks.calls.length()).to_equal(2)
+      runtime.pump()
+    })
+    @expect.expect(checks.calls.length()).to_equal(2)
+    @expect.expect(checks.reconciled).to_equal([checks.calls[0]])
+    let history = runtime.service.history(project)
+    @expect.expect(history.length()).to_equal(2)
+    for a in history {
+      if a.request.id == checks.calls[0] {
+        @expect.expect(a.status).to_equal(Uncertain)
+      } else {
+        @expect.expect(a.status is Closed(Check(true, _))).to_equal(true)
+      }
+    }
+  })
 }
 
 ///|
