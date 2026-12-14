@@ -117,6 +117,36 @@ as the value of `rubric` in the snapshot. Installation alone leaves the
 command defaults unchanged. In a project with an existing lock, compose
 the selection before an explicit update.
 
+## Inspect DRY in Delivery Review
+
+Point `mission-control.toml` at a workspace-confined snapshot file (at most 2 MiB,
+using the same UTF-8 JSON format as `mission-control dry` input; its resolved path
+must stay inside the workspace) to inspect source reuse and live Rego delivery
+decisions inside the web UI:
+
+```toml
+[dry]
+snapshot = "fixtures/dry-snapshot.json"
+```
+
+Create `fixtures/dry-snapshot.json` from the template in
+[Compare your sources](#compare-your-sources) (or copy a sample such as
+`checks/drafts/dry/fixtures/scala3-copy.json`), then open
+**Delivery -> Review -> Decision & DRY** (or use **Find reusable code**,
+**Compare source**, or **Explain the score** on a focused work card in **Today**,
+which opens the matching change when its slug matches the work item, or the last
+selected change otherwise).
+
+| Sub-tab | What you see |
+| --- | --- |
+| **Finding** | Advisory change score, match and reuse confidence meters, candidate vs target code locations, and the first blocking mandatory reason (open **Scoring rules** to see all blocking checks). |
+| **Compare source** | Side-by-side line-numbered excerpts sliced from the snapshot by Unicode code points. |
+| **Scoring rules** | Real analyzer contribution factors, honest dimension scores (such as `90 / 100` when assessed, or `Incomplete` / `Not assessed` without invented points), and live Rego **Decision replay** digests and checks. |
+
+DRY findings stay **report-only (advisory)** and never block delivery on their
+own. When `[dry]` is omitted, **Decision & DRY** shows no DRY score while
+keeping mandatory Rego checks and review approval gates visible.
+
 ## Next steps
 
 - [Supply a collection provider](extensions.md#analyze-source-across-files) for compiler evidence.

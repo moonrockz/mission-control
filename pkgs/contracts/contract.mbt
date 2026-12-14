@@ -20,6 +20,7 @@ pub(all) enum Command {
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Tool(ToolCommand)
+  Decision(DecisionCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Issues a short-lived access code to reconnect a browser view.
@@ -224,6 +225,15 @@ pub(all) enum ToolCommand {
 }
 
 ///|
+/// A verb of the `decision` noun, which evaluates and replays deterministic
+/// Rego delivery decisions.
+#derive(Eq, Debug)
+pub(all) enum DecisionCommand {
+  Evaluate
+  Replay
+}
+
+///|
 /// What the `desktop` command does with the desktop app.
 #derive(Eq, Debug)
 pub(all) enum DesktopCommand {
@@ -254,6 +264,7 @@ pub(all) enum Noun {
   Dictionary
   Agent
   Tool
+  Decision
 }
 
 ///|
@@ -347,6 +358,8 @@ pub let commands : ReadOnlyArray[Command] = [
   Tool(List),
   Tool(Describe),
   Tool(Call),
+  Decision(Evaluate),
+  Decision(Replay),
   Web,
   Token,
   Desktop(Open),
@@ -379,6 +392,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Dictionary,
   Agent,
   Tool,
+  Decision,
 ]
 
 ///|
@@ -587,6 +601,13 @@ pub fn Command::parse(
         Some("list") => (Tool(List), args[2:])
         Some("describe") => (Tool(Describe), args[2:])
         Some("call") => (Tool(Call), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("decision") =>
+      match verb(1) {
+        None => raise MissingVerb(Decision)
+        Some("evaluate") => (Decision(Evaluate), args[2:])
+        Some("replay") => (Decision(Replay), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -834,6 +855,14 @@ pub fn Command::path(self : Command) -> Array[String] {
           Call => "call"
         },
       ]
+    Decision(verb) =>
+      [
+        "decision",
+        match verb {
+          Evaluate => "evaluate"
+          Replay => "replay"
+        },
+      ]
     Web => ["web"]
     Token => ["token"]
     Desktop(Open) => ["desktop"]
@@ -886,6 +915,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
     Tool(_) => Some(Tool)
+    Decision(_) => Some(Decision)
   }
 }
 
@@ -1001,6 +1031,10 @@ pub fn Command::description(self : Command) -> String {
     Tool(Describe) =>
       "Show the JSON Schema or TypeScript declaration of one tool"
     Tool(Call) => "Invoke one exposed Mission Control tool"
+    Decision(Evaluate) =>
+      "Evaluate the Rego delivery decision policy for a workspace or canonical input"
+    Decision(Replay) =>
+      "Replay a recorded Rego delivery decision and verify against drift"
     Web => "Open Mission Control in the browser"
     Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"
@@ -1036,6 +1070,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Dictionary => ["dictionary"]
     Agent => ["agent"]
     Tool => ["tool"]
+    Decision => ["decision"]
   }
 }
 
@@ -1067,6 +1102,7 @@ pub fn Noun::description(self : Noun) -> String {
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
     Tool => "Discover, describe, and invoke Mission Control tools"
+    Decision => "Evaluate and replay deterministic Rego delivery decisions"
   }
 }
 
@@ -1306,6 +1342,12 @@ pub extend ToolCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend ToolCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend DecisionCommand with Eq::{not_equal, equal}
+
+///|
+pub extend DecisionCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend DesktopCommand with Eq::{not_equal, equal}

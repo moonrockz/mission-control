@@ -222,6 +222,7 @@ fn plan_evaluation(
     gates: [],
     gates_passed: true,
     contract,
+    gate_facts: None,
   }
 }
 

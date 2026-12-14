@@ -2328,6 +2328,21 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "reviews",
     ["reviews", "write"],
   ),
+  // 83. read_workspace_decision
+  {
+    id: read_workspace_decision.name(),
+    description: "Read per-item and workspace Rego decision replay evidence together with optional DRY findings, snapshot source excerpts, and analyzer rubric breakdown.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "decisions",
+    tags: ["decisions", "dry", "rego", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose Rego decision replay and DRY assessment should be read.",
+    ),
+    output_schema: None,
+  },
 ]
 
 ///|

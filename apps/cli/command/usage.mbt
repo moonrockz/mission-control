@@ -651,6 +651,30 @@ fn options_of(
           format,
         ],
       )
+    Decision(Evaluate) =>
+      (
+        "(--workspace REF [--item SLUG] | --stdin [--policy PATH])",
+        [
+          (
+            "--workspace REF", "Evaluate a workspace via the running server (never reads stdin)",
+          ),
+          (
+            "--item SLUG", "Restrict workspace evaluation to one intent item slug",
+          ),
+          ("--stdin", "Evaluate canonical Rego decision input JSON from stdin"),
+          ("--policy PATH", "Custom Rego v1 policy file for --stdin evaluation"),
+          instance,
+          format,
+        ],
+      )
+    Decision(Replay) =>
+      (
+        "[--policy PATH]",
+        [
+          ("--policy PATH", "Replay against a custom Rego v1 policy file"),
+          format,
+        ],
+      )
     Doctor =>
       ("", [("--fix", "Run safe non-destructive setup repairs"), format])
     Agent(Providers) =>

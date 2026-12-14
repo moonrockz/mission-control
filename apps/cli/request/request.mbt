@@ -369,6 +369,8 @@ pub(all) enum Request {
   ToolList(ToolListRequest)
   ToolDescribe(ToolDescribeRequest)
   ToolCall(ToolCallRequest)
+  DecisionEvaluate(DecisionEvaluateRequest)
+  DecisionReplay(DecisionReplayRequest)
 }
 
 ///|
@@ -446,6 +448,8 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ToolList(r) => r.instance.format
     ToolDescribe(r) => r.instance.format
     ToolCall(r) => r.instance.format
+    DecisionEvaluate(r) => r.format
+    DecisionReplay(r) => r.format
   }
 }
 

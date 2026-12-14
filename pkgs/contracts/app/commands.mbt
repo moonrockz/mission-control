@@ -706,6 +706,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_workspace_work.name(),
   list_workspace_reviews.name(),
   submit_review_response.name(),
+  read_workspace_decision.name(),
 ]
 
 ///|

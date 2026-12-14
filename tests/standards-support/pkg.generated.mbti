@@ -22,6 +22,18 @@ pub let jar_root : String
 
 pub let local_terms : String
 
+pub let moonbit_trial_components_src : String
+
+pub fn moonbit_trial_dry_snapshot_json() -> String
+
+pub let moonbit_trial_kb_live_src : String
+
+pub let moonbit_trial_legacy_debt_src : String
+
+pub fn moonbit_trial_reviews_fixture_json() -> String
+
+pub fn moonbit_trial_unchanged_debt_only_snapshot_json() -> String
+
 pub let reviewer : String
 
 pub let vocabulary : String

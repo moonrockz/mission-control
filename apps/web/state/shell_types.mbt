@@ -288,6 +288,8 @@ pub(all) enum ReviewSurface {
   ReviewReader
   /// The comments of the workspace. It needs no open document.
   ReviewComments
+  /// Decision & DRY explanation (`Finding`, `Compare source`, `Scoring rules`).
+  ReviewDecision
 }
 
 ///|

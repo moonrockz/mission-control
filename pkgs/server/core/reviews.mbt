@@ -1492,6 +1492,7 @@ fn actor_matches_assignment(
 ///|
 fn persisted_to_domain_response(
   dir : @reviews.ParticipantDirectory,
+  req : FixtureReviewRequest,
   rec : PersistedReviewResponse,
 ) -> @reviews.ReviewResponse? {
   try {
@@ -1518,12 +1519,40 @@ fn persisted_to_domain_response(
     let stored_tier = @product.AssuranceTier::of_level(rec.evaluated_tier).unwrap_or(
       SeparateActors,
     )
+    let response_kind = domain_response_kind_of(rec.response_kind)
     let checks : Array[@reviews.ConditionCheck] = []
     for cond_name in rec.verified_conditions {
       checks.push({
         condition_name: cond_name,
         verdict: Verified(evidence_ref=rec.independence_summary),
       })
+    }
+    // Re-check authorship on persisted history lines (DEC-1 / F6) so a hand-edited
+    // JSONL line falsely marked `Verified` for the author (or author's delegate)
+    // is downgraded to `Failed` and can never satisfy participation or approvals.
+    let mut effective_status = domain_independence_status_of(
+      rec.independence_verdict,
+    )
+    let is_creditable = response_kind == Approve || response_kind == Advise
+    if is_creditable {
+      match authorship_of_request(req) {
+        VerifiedAuthor(actor=author_actor, revision=authored_rev, ..) =>
+          if artifact_revision == authored_rev &&
+            (
+              actual_actor == author_actor ||
+              represented_principal == author_actor
+            ) {
+            effective_status = Failed
+            checks.push({
+              condition_name: "separate-actors",
+              verdict: Failed(
+                reason="Persisted response matches the artifact author for revision `\{authored_rev.to_string()}`.",
+                evidence_ref=Some(rec.idempotency_key),
+              ),
+            })
+          }
+        UnknownAuthor => ()
+      }
     }
     let held_roles : Array[@reviews.OrgRoleId] = []
     for role_raw in rec.held_roles {
@@ -1532,7 +1561,7 @@ fn persisted_to_domain_response(
       }
     }
     let independence : @reviews.IndependenceEvaluation = {
-      status: domain_independence_status_of(rec.independence_verdict),
+      status: effective_status,
       required_tier: stored_tier,
       checks: ReadOnlyArray::from_array(checks),
     }
@@ -1550,7 +1579,7 @@ fn persisted_to_domain_response(
         delegation_id~,
         held_roles=ReadOnlyArray::from_array(held_roles),
       ),
-      response_kind: domain_response_kind_of(rec.response_kind),
+      response_kind,
       independence,
       agent_evidence: None,
       note: rec.note,
@@ -1565,10 +1594,11 @@ fn persisted_to_domain_response(
 fn response_matches_assignment(
   rec : PersistedReviewResponse,
   assignment_id : String,
+  allow_unbound~ : Bool = false,
 ) -> Bool {
   match rec.assignment_id {
     Some(aid) => aid == assignment_id
-    None => true
+    None => allow_unbound
   }
 }
 
@@ -1837,11 +1867,20 @@ pub fn build_workspace_reviews_report(
       required_tier: eff_tier,
       extra_conditions: eff_conds,
     }
+    let non_informed_count = resolved_all
+      .iter()
+      .filter(a => a.role != Informed)
+      .count()
+    let allow_unbound = non_informed_count == 1
     let dto_decisions : Array[@app.ReviewDecisionRecord] = []
     let domain_responses : Array[@reviews.ReviewResponse] = []
     for h in req.history {
       if h.request_id == req.id &&
-        response_matches_assignment(h, effective_assignment.rule_id) {
+        response_matches_assignment(
+          h,
+          effective_assignment.rule_id,
+          allow_unbound~,
+        ) {
         dto_decisions.push(
           persisted_to_dto_decision(
             fixture.directory,
@@ -1852,14 +1891,18 @@ pub fn build_workspace_reviews_report(
             "fixture",
           ),
         )
-        if persisted_to_domain_response(fixture.directory, h) is Some(dr) {
+        if persisted_to_domain_response(fixture.directory, req, h) is Some(dr) {
           domain_responses.push(dr)
         }
       }
     }
     for h in persisted_history {
       if h.request_id == req.id &&
-        response_matches_assignment(h, effective_assignment.rule_id) {
+        response_matches_assignment(
+          h,
+          effective_assignment.rule_id,
+          allow_unbound~,
+        ) {
         dto_decisions.push(
           persisted_to_dto_decision(
             fixture.directory,
@@ -1870,7 +1913,7 @@ pub fn build_workspace_reviews_report(
             "history-log",
           ),
         )
-        if persisted_to_domain_response(fixture.directory, h) is Some(dr) {
+        if persisted_to_domain_response(fixture.directory, req, h) is Some(dr) {
           domain_responses.push(dr)
         }
       }
@@ -2365,6 +2408,223 @@ pub fn evaluate_submit_review_response(
   )
   Persist(persisted~, reply=Accepted(record~, report=updated_report))
 }
+
+///|
+/// One actor-independent evaluated review obligation across every non-Informed
+/// RACI assignment of one request, preserving request scope metadata for
+/// per-item decision projection (DEC-1 / DEC-2).
+#derive(Eq, Debug)
+pub(all) struct EvaluatedReviewObligation {
+  request_id : String
+  rule_id : String
+  artifact_id : String
+  artifact_path : String?
+  scope_artifact_ref : String
+  role : @app.ReviewRaciRole
+  target_label : String
+  effective_tier : Int32
+  satisfied : Bool
+  blocked : Bool
+  summary : String
+}
+
+///|
+/// Pure actor-independent evaluation of every non-Informed RACI assignment for
+/// every request in `inputs`. Never consults the current viewer or
+/// `select_assignment_for_actor`. Returns `(obligations, problem_count, configured)`.
+pub fn evaluate_workspace_review_obligations(
+  inputs : WorkspaceReviewsInputs,
+  persisted_history : ReadOnlyArray[PersistedReviewResponse],
+  history_problems : ReadOnlyArray[String],
+  now_ms : Int64,
+) -> (ReadOnlyArray[EvaluatedReviewObligation], Int32, Bool) {
+  let configured = inputs.reviews_config.has_configured_sources()
+  let mut problem_count = inputs.problems.length() + history_problems.length()
+  let obligations : Array[EvaluatedReviewObligation] = []
+  guard inputs.fixture is Some(fixture) else {
+    return (ReadOnlyArray::from_array(obligations), problem_count, configured)
+  }
+  for req in fixture.requests {
+    let active_rev = @reviews.ArtifactRevision(req.revision) catch {
+      _ => {
+        problem_count += 1
+        continue
+      }
+    }
+    let resolved_all = @reviews.resolve_raci_assignments(
+      fixture.directory,
+      fixture.rules,
+      req.scope,
+      now_ms,
+    )
+    let non_informed_count = resolved_all
+      .iter()
+      .filter(a => a.role != Informed)
+      .count()
+    let allow_unbound = non_informed_count == 1
+    // Fail closed if any history record for this request cannot construct a
+    // valid domain ReviewResponse (e.g., overlong idempotency key or invalid
+    // actor/revision/policy token), so corrupt blocking records never vanish.
+    for h in req.history {
+      if h.request_id == req.id &&
+        persisted_to_domain_response(fixture.directory, req, h) is None {
+        problem_count += 1
+      }
+    }
+    for h in persisted_history {
+      if h.request_id == req.id &&
+        persisted_to_domain_response(fixture.directory, req, h) is None {
+        problem_count += 1
+      }
+    }
+    for assignment in resolved_all {
+      if assignment.role == Informed {
+        continue
+      }
+      let (eff_tier, eff_conds, _) = effective_policy_requirements(
+        req,
+        assignment,
+        inputs.policy_rules,
+        inputs.catalog_products,
+      )
+      let active_policy_ver = match effective_policy_version(req, assignment) {
+        Ok(pv) => pv
+        Err(_) => {
+          problem_count += 1
+          continue
+        }
+      }
+      let effective_assignment : @reviews.ResolvedAssignment = {
+        ..assignment,
+        policy_version: active_policy_ver,
+        required_tier: eff_tier,
+        extra_conditions: eff_conds,
+      }
+      let domain_responses : Array[@reviews.ReviewResponse] = []
+      for h in req.history {
+        if h.request_id == req.id &&
+          response_matches_assignment(
+            h,
+            effective_assignment.rule_id,
+            allow_unbound~,
+          ) {
+          if persisted_to_domain_response(fixture.directory, req, h) is Some(dr) {
+            domain_responses.push(dr)
+          }
+        }
+      }
+      for h in persisted_history {
+        if h.request_id == req.id &&
+          response_matches_assignment(
+            h,
+            effective_assignment.rule_id,
+            allow_unbound~,
+          ) {
+          if persisted_to_domain_response(fixture.directory, req, h) is Some(dr) {
+            domain_responses.push(dr)
+          }
+        }
+      }
+      let part_eval = @reviews.evaluate_participation(
+        fixture.directory,
+        effective_assignment,
+        req.scope,
+        active_rev,
+        ReadOnlyArray::from_array(domain_responses),
+      )
+      let (satisfied, blocked, summary) : (Bool, Bool, String) = match
+        part_eval.outcome {
+        Satisfied => (true, false, "Satisfied on \{req.revision}")
+        BlockedByResponse(reason~, ..) => (false, true, reason)
+        Pending(reason~, ..) => (false, false, reason)
+        NoticeOnly => (true, false, "Notice only")
+      }
+      obligations.push({
+        request_id: req.id,
+        rule_id: effective_assignment.rule_id,
+        artifact_id: req.artifact_id,
+        artifact_path: req.artifact_path,
+        scope_artifact_ref: req.scope.artifact_ref.to_string(),
+        role: dto_role_of(effective_assignment.role),
+        target_label: assignment_source_label(effective_assignment),
+        effective_tier: tier_level_of(eff_tier),
+        satisfied,
+        blocked,
+        summary,
+      })
+    }
+  }
+  (ReadOnlyArray::from_array(obligations), problem_count, configured)
+}
+
+///|
+/// Fold a slice of evaluated review obligations into a
+/// `DecisionReviewsSummaryDto` for Rego `input.reviews`.
+pub fn summarize_review_obligations(
+  configured : Bool,
+  problem_count : Int32,
+  obligations : ReadOnlyArray[EvaluatedReviewObligation],
+) -> @app.DecisionReviewsSummaryDto {
+  let required_count = obligations.length()
+  let mut satisfied_count = 0
+  let mut pending_count = 0
+  let mut blocked_count = 0
+  let mut effective_tier = 0
+  let missing : Array[String] = []
+  for ob in obligations {
+    if ob.effective_tier > effective_tier {
+      effective_tier = ob.effective_tier
+    }
+    if ob.satisfied {
+      satisfied_count += 1
+    } else if ob.blocked {
+      blocked_count += 1
+      missing.push(
+        "\{ob.request_id} (\{ob.role.label()} · \{ob.target_label}): \{ob.summary}",
+      )
+    } else {
+      pending_count += 1
+      missing.push(
+        "\{ob.request_id} (\{ob.role.label()} · \{ob.target_label}): \{ob.summary}",
+      )
+    }
+  }
+  let approvals_complete = problem_count == 0 &&
+    pending_count == 0 &&
+    blocked_count == 0
+  {
+    configured,
+    problem_count,
+    required_count,
+    satisfied_count,
+    pending_count,
+    blocked_count,
+    approvals_complete,
+    effective_tier,
+    missing_approvals: ReadOnlyArray::from_array(missing),
+  }
+}
+
+///|
+/// Actor-independent workspace-wide review gate summary for Rego decision
+/// evaluation (DEC-1).
+pub fn evaluate_workspace_review_gates(
+  inputs : WorkspaceReviewsInputs,
+  persisted_history : ReadOnlyArray[PersistedReviewResponse],
+  history_problems : ReadOnlyArray[String],
+  now_ms : Int64,
+) -> @app.DecisionReviewsSummaryDto {
+  let (obligations, problem_count, configured) = evaluate_workspace_review_obligations(
+    inputs, persisted_history, history_problems, now_ms,
+  )
+  summarize_review_obligations(configured, problem_count, obligations)
+}
+
+///|
+pub extend EvaluatedReviewObligation with Eq::{not_equal, equal}
+
+///|
+pub extend EvaluatedReviewObligation with @debug.Debug::{to_repr}
 
 ///|
 pub extend PersistedReviewResponse with Eq::{not_equal, equal}

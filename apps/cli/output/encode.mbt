@@ -834,6 +834,31 @@ pub fn Record::payload(self : Record) -> Json {
         _ => ()
       }
     DryReport(report) => fields["assessment"] = report
+    DecisionReplay(d) => {
+      put_some(fields, "item_slug", d.item_slug.map(Json::string))
+      fields["policy_id"] = Json::string(d.evidence.policy_id)
+      fields["policy_digest"] = Json::string(d.evidence.policy_digest)
+      fields["input_digest"] = Json::string(d.evidence.input_digest)
+      fields["canonical_input_json"] = Json::string(
+        d.evidence.canonical_input_json,
+      )
+      fields["allow"] = Json::boolean(d.evidence.allow)
+      fields["advisory_only_dry"] = Json::boolean(d.evidence.advisory_only_dry)
+      fields["verification"] = d.verification.to_json()
+      fields["mandatory_checks"] = Json::array(
+        d.evidence.mandatory_checks.iter().map(c => c.to_json()).collect(),
+      )
+      fields["advisory_checks"] = Json::array(
+        d.evidence.advisory_checks.iter().map(c => c.to_json()).collect(),
+      )
+      fields["blocking_reasons"] = Json::array(
+        d.evidence.blocking_reasons.iter().map(Json::string).collect(),
+      )
+      fields["advisory_reasons"] = Json::array(
+        d.evidence.advisory_reasons.iter().map(Json::string).collect(),
+      )
+      fields["reviews_summary"] = d.evidence.reviews_summary.to_json()
+    }
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

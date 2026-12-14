@@ -486,6 +486,8 @@ pub fn Request::parse(
     Tool(List) => parse_tool_list(args)
     Tool(Describe) => parse_tool_describe(args)
     Tool(Call) => parse_tool_call(args)
+    Decision(Evaluate) => parse_decision_evaluate(args)
+    Decision(Replay) => parse_decision_replay(args)
   }
 }
 

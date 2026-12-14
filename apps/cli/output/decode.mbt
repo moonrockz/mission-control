@@ -1849,6 +1849,23 @@ fn decode_record(
         }
         _ => raise f.fail("assessment", "expected a source assessment object")
       }
+    DecisionReplayType => {
+      let item_slug = f.text_opt("item_slug")
+      let verification : @app.DecisionReplayVerification = match
+        fields.get("verification") {
+        Some(v) =>
+          @json.from_json(v) catch {
+            err => raise f.fail("verification", err.to_string())
+          }
+        None => raise f.fail("verification", "is missing")
+      }
+      let evidence : @app.DecisionReplayEvidence = @json.from_json(
+        Json::object(fields),
+      ) catch {
+        err => raise f.fail("decision.replay", err.to_string())
+      }
+      DecisionReplay({ item_slug, verification, evidence, })
+    }
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

@@ -1,0 +1,193 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/decision.replay/0.1.json",
+  "title": "decision.replay record, version 0.1",
+  "description": "Deterministic Rego delivery decision evaluation and replay verification evidence.",
+  "type": "object",
+  "required": [
+    "policy_id",
+    "policy_digest",
+    "input_digest",
+    "canonical_input_json",
+    "allow",
+    "advisory_only_dry",
+    "verification",
+    "mandatory_checks",
+    "advisory_checks",
+    "blocking_reasons",
+    "advisory_reasons",
+    "reviews_summary"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "item_slug": {
+      "description": "Optional intent item slug when evaluated for a specific item.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "policy_id": {
+      "description": "Identifier of the Rego decision policy.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "policy_digest": {
+      "description": "Deterministic FNV-1a drift-detection digest of the Rego policy text.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "input_digest": {
+      "description": "Deterministic FNV-1a drift-detection digest of the canonical Rego input.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "canonical_input_json": {
+      "description": "Canonical JSON serialization of the evaluated Rego input.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "allow": {
+      "description": "Final mandatory gate verdict.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "advisory_only_dry": {
+      "description": "True when DRY findings are strictly advisory and never block allow.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "verification": {
+      "description": "Replay verification outcome: Verified, PolicyVersionMismatch, InputDigestMismatch, or VerdictDrift.",
+      "oneOf": [
+        { "const": "Verified" },
+        {
+          "type": "object",
+          "required": ["PolicyVersionMismatch"],
+          "additionalProperties": false,
+          "properties": {
+            "PolicyVersionMismatch": {
+              "type": "object",
+              "required": ["recorded", "current"],
+              "additionalProperties": false,
+              "properties": {
+                "recorded": { "type": "string" },
+                "current": { "type": "string" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["InputDigestMismatch"],
+          "additionalProperties": false,
+          "properties": {
+            "InputDigestMismatch": {
+              "type": "object",
+              "required": ["recorded", "computed"],
+              "additionalProperties": false,
+              "properties": {
+                "recorded": { "type": "string" },
+                "computed": { "type": "string" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["VerdictDrift"],
+          "additionalProperties": false,
+          "properties": {
+            "VerdictDrift": {
+              "type": "object",
+              "required": ["details"],
+              "additionalProperties": false,
+              "properties": {
+                "details": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    },
+    "mandatory_checks": {
+      "description": "Evaluated mandatory Rego checks.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "rego_rule", "passed", "mandatory", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "rego_rule": { "type": "string" },
+          "passed": { "type": "boolean" },
+          "mandatory": { "type": "boolean" },
+          "detail": { "type": "string" }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "advisory_checks": {
+      "description": "Evaluated advisory Rego checks (such as DRY signals).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "rego_rule", "passed", "mandatory", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "rego_rule": { "type": "string" },
+          "passed": { "type": "boolean" },
+          "mandatory": { "type": "boolean" },
+          "detail": { "type": "string" }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "blocking_reasons": {
+      "description": "Human-readable reasons when mandatory checks hold the decision.",
+      "type": "array",
+      "items": { "type": "string" },
+      "x-since": "0.1.0"
+    },
+    "advisory_reasons": {
+      "description": "Human-readable advisory notes that do not block allow.",
+      "type": "array",
+      "items": { "type": "string" },
+      "x-since": "0.1.0"
+    },
+    "reviews_summary": {
+      "description": "Actor-independent review assurance gate summary used in evaluation.",
+      "type": "object",
+      "required": [
+        "configured",
+        "problem_count",
+        "required_count",
+        "satisfied_count",
+        "pending_count",
+        "blocked_count",
+        "approvals_complete",
+        "effective_tier",
+        "missing_approvals"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "configured": { "type": "boolean" },
+        "problem_count": { "type": "integer", "minimum": 0 },
+        "required_count": { "type": "integer", "minimum": 0 },
+        "satisfied_count": { "type": "integer", "minimum": 0 },
+        "pending_count": { "type": "integer", "minimum": 0 },
+        "blocked_count": { "type": "integer", "minimum": 0 },
+        "approvals_complete": { "type": "boolean" },
+        "effective_tier": { "type": "integer", "minimum": 0 },
+        "missing_approvals": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

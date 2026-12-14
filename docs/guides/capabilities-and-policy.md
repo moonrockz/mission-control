@@ -293,6 +293,56 @@ diagnostic rather than silently weakening requirements.
   `idempotency_key` and payload is idempotent; submitting against an older
   revision returns a stale-revision refresh without mutating the log.
 
+## Evaluate and replay delivery decisions
+
+Mission Control evaluates six mandatory gates (**Scorecard Floor**, **Error Findings**,
+**Reading Packet Artifacts**, **Data Dictionary Hygiene**, **Task Completion**, and
+actor-independent **Review Approvals**) alongside advisory DRY signals through one
+pure Rego policy (`package mc.decisions`) shared by the server
+(`read_workspace_decision`) and the CLI (`mission-control decision`).
+
+```shell
+# Evaluate a registered workspace (or one item via --item) and save decision.replay JSONL
+mission-control decision evaluate --workspace my-service --format jsonl > decision.jsonl
+mission-control decision evaluate --workspace my-service --item billing-fee --format jsonl
+
+# Replay one or more recorded JSONL lines deterministically
+mission-control decision replay --format jsonl < decision.jsonl
+
+# Evaluate raw Rego input JSON from stdin (optionally against a custom --policy file)
+mission-control decision evaluate --stdin --policy custom.rego --format jsonl < input.json
+mission-control decision replay --policy custom.rego --format jsonl < decision.jsonl
+```
+
+Options:
+
+- `--workspace REF`: Registered project/workspace name, ID, or path (mutually exclusive with `--stdin`).
+- `--item SLUG`: Restrict `--workspace` evaluation to one intent item slug.
+- `--instance NAME`: Target a specific Mission Control server instance (`--workspace` mode).
+- `--stdin`: Read raw Rego input JSON from standard input (`evaluate` mode).
+- `--policy PATH`: Override the built-in `mc.decisions` Rego policy (`--stdin` evaluation or `replay`; a record produced with `--policy` must be replayed with the same `--policy` or replay reports `PolicyVersionMismatch`).
+- `--format text|jsonl`: Human-readable text (default) or `v: "0.1.0"` `decision.replay` JSONL records.
+
+| Verification result | Exit code | Meaning |
+| --- | --- | --- |
+| `Verified` | `0` | Policy digest, hashed `canonical_input_json` digest, and recomputed `allow`/check verdicts match every recorded line. |
+| `PolicyVersionMismatch` | `1` | The active Rego policy digest differs from the recorded `policy_digest`. |
+| `InputDigestMismatch` | `1` | Hashing the recorded `canonical_input_json` produces a different `input_digest` than recorded. |
+| `VerdictDrift` | `1` | Re-evaluating the canonical input produces a different `allow` verdict or check breakdown than recorded. |
+
+Exit `0` from `evaluate` or `replay` does **not** mean the delivery is allowed:
+both commands exit `0` for a valid `HOLD` verdict, so CI gates must read `allow`
+from the output. Exit `1` also reports unreadable or invalid input, and exit `2`
+reports a command usage error. Digests are deterministic FNV-1a drift-detection
+fingerprints rather than cryptographic tamper-proof signatures.
+
+- **Actor-independent gating:** Review approval checks evaluate every required
+  non-`Informed` assignment regardless of who queries the workspace, re-check
+  authorship on persisted history lines to reject forged self-approvals, and
+  fail closed if `[reviews]` configuration or history has load problems.
+- **Advisory DRY:** A high DRY score never overrides a missing independent
+  review approval, and a low DRY score never blocks delivery on its own.
+
 ## Next steps
 
 - [Choose work and respond to reviews](home.md) or [browse product capabilities](products.md#browse-capabilities-and-policy).

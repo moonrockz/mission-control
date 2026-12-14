@@ -779,6 +779,8 @@ pub struct Model {
   rule_plans : RulePlansState
   /// AI Agent Sessions drawer, composer, streaming transcript, and proposal state (`UI-1`, `UI-2`).
   agents : AgentsState
+  /// Delivery -> Review `Decision & DRY` state guarded by per-workspace request epochs.
+  decision : DecisionState
   /// The profiles of the account item (design ACC-2).
   profiles : ProfilesLoad
   /// The profile that the user chose. The browser keeps it.
@@ -998,6 +1000,7 @@ pub fn Model::Model(
     scorecards: ScorecardsState::initial(),
     rule_plans: RulePlansState::initial(),
     agents: AgentsState::initial(client_nonce~),
+    decision: DecisionState::initial(),
     profiles: Idle,
     chosen_profile,
     account_menu_open: false,
@@ -1454,6 +1457,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     scorecards: self.scorecards.clear_in_flight(),
     rule_plans: self.rule_plans.clear_in_flight(),
     agents: self.agents.on_transport_dropped(),
+    decision: self.decision.clear_in_flight(),
   }
 }
 
@@ -2182,6 +2186,27 @@ pub(all) enum Msg {
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
   /// User navigated from a focused Today work item to a linked PRD/ADR/charter in Knowledge.
   TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
+  /// User navigated from a focused Today work item directly to Delivery -> Review Decision & DRY.
+  TodayOpenWorkDecision(
+    @app.ProjectId,
+    @app.WorkspaceId,
+    String,
+    DecisionSubTab,
+  )
+  /// Server returned `read_workspace_decision` for one workspace and sequence number.
+  DecisionLoaded(@app.WorkspaceId, Int32, @app.WorkspaceDecisionReport)
+  /// Loading `read_workspace_decision` failed for one workspace and sequence number.
+  DecisionFailed(@app.WorkspaceId, Int32, String)
+  /// User clicked one sub-tab (`Finding`, `Compare source`, or `Scoring rules`) in Decision & DRY.
+  DecisionSubTabChosen(DecisionSubTab)
+  /// User moved across Decision & DRY sub-tabs via keyboard arrows and shifted focus.
+  DecisionSubTabMoved(DecisionSubTab)
+  /// User picked an intent item slug (or `None` for workspace rollup) in Decision & DRY.
+  DecisionItemSelected(String?)
+  /// User picked a DRY finding by ID in Decision & DRY.
+  DecisionFindingSelected(String)
+  /// User refreshed `read_workspace_decision` for the active workspace.
+  DecisionRefreshRequested
   /// User activated `< Back · <ID> in focus` to return to Today with focus restored.
   ReturnToFocusedTodayWork
   /// User opened a linked document path from Products directly into Knowledge.
@@ -2663,6 +2688,8 @@ pub(all) enum ServerCall {
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   /// Reads routed review requests and notices for a workspace, guarded by a per-project sequence.
   ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
+  /// Reads per-item Rego decision replay and optional DRY snapshot explanation, guarded by a per-workspace sequence.
+  ReadWorkspaceDecision(@app.WorkspaceRef, Int32)
   /// Submits a revision-bound, idempotent response to a routed review request,
   /// tagged with `(op_id, target)` for delayed-reply correlation.
   SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
@@ -3190,6 +3217,23 @@ fn Model::ensure_sources(
     )
     next = loaded
     effects.append(calls)
+  }
+  if review &&
+    self.review_surface is ReviewDecision &&
+    (
+      force ||
+      self.decision_load(workspace_id) is None ||
+      (revisit && self.decision_load(workspace_id) is Some(DecisionReady(_, _)))
+    ) {
+    let (loaded, calls) = next.ensure_workspace_decision(
+      project_id,
+      workspace_id,
+      force=refresh,
+    )
+    next = loaded
+    for fx in calls {
+      effects.push(fx)
+    }
   }
   let target = Some(@app.WorkspaceRef::{
     project: project_id,
@@ -5983,8 +6027,16 @@ fn step_alone(
       )
     ReviewChangeQueryTyped(query) =>
       ({ ..model, review_change_query: query, }, [])
-    ReviewSurfaceChosen(review_surface) =>
-      ({ ..model, review_surface, sidebar_hover: None, }, [])
+    ReviewSurfaceChosen(review_surface) => {
+      let next = { ..model, review_surface, sidebar_hover: None, }
+      match (review_surface, next.open_id(), next.active_workspace_id()) {
+        (ReviewDecision, Some(project_id), Some(ws_id)) => {
+          let (loaded, fx) = next.ensure_workspace_decision(project_id, ws_id)
+          (loaded, fx.iter().collect())
+        }
+        _ => (next, [])
+      }
+    }
     ReviewLandingQueryChanged(review_landing_query) =>
       ({ ..model, review_landing_query, }, [])
     ReviewLandingDomainSelected(review_landing_domain) =>
@@ -7862,6 +7914,94 @@ fn step_alone(
         }
       }
     }
+    TodayOpenWorkDecision(project_id, workspace_id, work_id, sub_tab) => {
+      let desired_item = match
+        model.decision_load(workspace_id).bind(DecisionLoad::report) {
+        Some(rep) =>
+          match
+            rep.items
+            .iter()
+            .find_first(i => i.slug == work_id || i.item_id == work_id) {
+            Some(matched) => matched.slug
+            None => work_id
+          }
+        None => work_id
+      }
+      let next_dec = { ..model.decision, sub_tab, }.with_selected_item(
+        workspace_id,
+        Some(desired_item),
+      )
+      let base = {
+        ..model,
+        open_place: WorkspaceRoute(project_id, workspace_id),
+        strip: Delivery,
+        delivery_view: DeliveryReview,
+        perspective: Review,
+        review_surface: ReviewDecision,
+        decision: next_dec,
+        today_selection: model.today().selected_action.map(a => a.key()),
+        return_to_today_work: Some(work_id),
+        settings: Closed,
+        sidebar_hover: None,
+        live_inspector: LiveInspectorClosed,
+      }
+      let base = { ..base, history: model.history.push(base.nav_target()), }
+      let (loaded, fx) = base.ensure_workspace_decision(
+        project_id, workspace_id,
+      )
+      (loaded, fx.iter().collect())
+    }
+    DecisionLoaded(ws_id, seq, report) =>
+      (model.step_decision_loaded(ws_id, seq, report), [])
+    DecisionFailed(ws_id, seq, message) =>
+      if model.connection is Connected {
+        (model.step_decision_failed(ws_id, seq, message), [])
+      } else {
+        (model, [])
+      }
+    DecisionSubTabChosen(sub_tab) =>
+      ({ ..model, decision: { ..model.decision, sub_tab, }, }, [])
+    DecisionSubTabMoved(sub_tab) =>
+      (
+        { ..model, decision: { ..model.decision, sub_tab, }, },
+        [FocusElementId(sub_tab.tab_id())],
+      )
+    DecisionItemSelected(slug) =>
+      match model.active_workspace_id() {
+        Some(ws) =>
+          (
+            { ..model, decision: model.decision.with_selected_item(ws, slug), },
+            [],
+          )
+        None => (model, [])
+      }
+    DecisionFindingSelected(finding_id) =>
+      match model.active_workspace_id() {
+        Some(ws) =>
+          (
+            {
+              ..model,
+              decision: model.decision.with_selected_finding(
+                ws,
+                Some(finding_id),
+              ),
+            },
+            [],
+          )
+        None => (model, [])
+      }
+    DecisionRefreshRequested =>
+      match (model.open_id(), model.active_workspace_id()) {
+        (Some(project_id), Some(ws_id)) => {
+          let (loaded, fx) = model.ensure_workspace_decision(
+            project_id,
+            ws_id,
+            force=true,
+          )
+          (loaded, fx.iter().collect())
+        }
+        _ => (model, [])
+      }
     ReturnToFocusedTodayWork => {
       let next = {
         ..model,

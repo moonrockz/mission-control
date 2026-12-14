@@ -540,28 +540,36 @@ pub fn parse_jira_fixture_items(
 /// Validates a workspace-relative fixture path using `@app.TreePath`: rejects
 /// empty paths, absolute paths, drive letters/colons, backslashes, and `.`/`..`
 /// traversal segments.
-fn parse_fixture_tree_path(rel : String) -> Result[@app.TreePath, String] {
+fn parse_relative_workspace_tree_path(
+  rel : String,
+  label : String,
+) -> Result[@app.TreePath, String] {
   let trimmed = rel.trim().to_owned()
   let parsed = @app.TreePath(trimmed) catch {
     InvalidTreePath(rule~, ..) =>
       return Err(
         match rule {
-          Empty => "Jira fixture path must not be empty."
+          Empty => "\{label} must not be empty."
           AbsolutePath | ColonNotAllowed =>
-            "Jira fixture path `\{rel}` must be relative to the workspace."
+            "\{label} `\{rel}` must be relative to the workspace."
           PathTraversal | DotSegment =>
-            "Jira fixture path `\{rel}` must stay inside the workspace root."
+            "\{label} `\{rel}` must stay inside the workspace root."
           BackslashNotAllowed =>
-            "Jira fixture path `\{rel}` must use forward slashes `/`."
+            "\{label} `\{rel}` must use forward slashes `/`."
           EmptySegment =>
-            "Jira fixture path `\{rel}` must not contain empty path segments."
+            "\{label} `\{rel}` must not contain empty path segments."
           ControlChar =>
-            "Jira fixture path `\{rel}` must not contain control characters."
-          TooLong => "Jira fixture path `\{rel}` is too long."
+            "\{label} `\{rel}` must not contain control characters."
+          TooLong => "\{label} `\{rel}` is too long."
         },
       )
   }
   Ok(parsed)
+}
+
+///|
+fn parse_fixture_tree_path(rel : String) -> Result[@app.TreePath, String] {
+  parse_relative_workspace_tree_path(rel, "Jira fixture path")
 }
 
 ///|
