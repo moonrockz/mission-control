@@ -51,14 +51,19 @@ stages:
   # The code review of the diff of one change, before its squash merge.
   - id: verify
     label: Verify
+    steps:
+      - id: select-checks
+        label: Identify affected checks and remaining CI jobs
+      - id: review-evidence
+        label: Review results, retries and evidence for this candidate
     requires:
       - kind: code
       - kind: test
     produces:
       - kind: review-verdict
-  # The gate of a squash wave: mise run ci:local at the level wave.
+  # Keep the platform, revision, affected checks and deferred jobs in the wave report.
   - id: wave-gate
-    label: Wave gate
+    label: Verify affected behavior on the integration branch
     requires:
       - kind: review-verdict
     produces:
@@ -83,6 +88,11 @@ stages:
   # merges after ci-ok passes.
   - id: final-pull-request
     label: Final pull request
+    steps:
+      - id: compare-target
+        label: Verify the candidate contains the fetched target before pushing
+      - id: confirm-merge
+        label: Confirm the PR, reviews and passing ci-ok for this candidate
     requires:
       - kind: requirements-specification
       - kind: check-result

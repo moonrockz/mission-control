@@ -55,9 +55,23 @@ The GitHub release also has the desktop app for three platforms.
    version), prepends the section to `CHANGELOG.md`, commits
    `chore(release): vX.Y.Z` on `release/vX.Y.Z`, pushes it and opens a draft
    pull request. `--local` stops before the push.
-2. Replace the highlights comment in `CHANGELOG.md` with a few sentences. Push,
-   then run `mise run release:refresh`.
+2. Replace the highlights comment in `CHANGELOG.md` with a few sentences.
+   Commit, run `mise run verify:landing` and push. Run `mise run release:refresh`.
+   It checks the pushed draft against your commit and the latest target before
+   marking it ready. If they differ, integrate the target, recheck the affected
+   files, repeat the landing check and push the update before refreshing.
 3. Merge the pull request. Do not bump the version in another pull request.
+
+### Which checks run during preparation?
+
+CI compares the proposed files with the changes the version writer would make
+to the base commit. It checks the release notes, sibling imports, tutorial tags,
+desktop metadata, generated guests, web bundle and version reports. Editing the
+new highlights keeps this shorter path. Changing a dependency or a tutorial
+command brings back the ordinary program checks.
+
+The site and requested platform checks still run. A preparation pass applies to
+the PR only. Publication runs its own checks on the release candidate.
 
 ## Release workflow
 

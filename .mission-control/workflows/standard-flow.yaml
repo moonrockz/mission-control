@@ -49,6 +49,11 @@ stages:
   # Compare the diff with the standards (code-review).
   - id: verify
     label: Verify
+    steps:
+      - id: select-checks
+        label: Identify affected checks and remaining CI jobs
+      - id: review-evidence
+        label: Review results, retries and evidence for this candidate
     requires:
       - kind: code
       - kind: test
@@ -57,6 +62,11 @@ stages:
   # Land the code on main: one pull request, and the check ci-ok.
   - id: land
     label: Land
+    steps:
+      - id: compare-target
+        label: Verify the candidate contains the fetched target before pushing
+      - id: confirm-merge
+        label: Confirm the PR, reviews and passing ci-ok for this candidate
     requires:
       - kind: review-verdict
     produces:
@@ -146,6 +156,17 @@ tests:
       produces:
         pull-request: present
         check-result: missing
+  - name: evidence alone cannot supply a missing pull request
+    stage: land
+    facts:
+      - kind: review-verdict
+      - kind: check-result
+    expect:
+      requires:
+        review-verdict: present
+      produces:
+        pull-request: missing
+        check-result: present
   - name: a check result of an older commit is stale at the archive
     stage: archive
     facts:

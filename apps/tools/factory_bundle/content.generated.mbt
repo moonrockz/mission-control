@@ -20,8 +20,8 @@ let embedded_0 : String =
   #|| `property-laws` | `for target in wasm wasm-gc js native; do mise exec -- moon test tests/<area>-laws --target "$target"; done` | Runs QuickCheck law packages across all supported targets. |
   #|| `acceptance-tests` | `mise exec -- moon test tests/<area>-acceptance --target <js\|native\|wasm>` | Runs in-process Gherkin (`moonrockz/moonspec`) acceptance suites. |
   #|| `build` | `mise run build` | Builds workspace packages (`mise exec -- moon build <pkg> --target <target>` for one package). |
-  #|| `full-check` | `mise run check` | Single full local CI parity gate (`lint`, `validate`, `test`, extra repository suites, and `build`). |
-  #|| `wave-gate` | `mise run lint && mise run validate && mise run test` | Squash-wave and pre-push gate (override in `.agents/factory/local.md` when the repository defines a single wave task). |
+  #|| `full-check` | `mise run check` | Full local verification for an explicit request or uncertain scope (`lint`, `validate`, `test`, extra repository suites, and `build`). |
+  #|| `wave-gate` | `mise run lint && mise run validate && mise run test` | Default wave checks when the repository has no local mapping. Preserve the configured push hook. |
   #|| `clean-build` | `mise exec -- moon clean && mise run build` | Removes `_build` artifacts and rebuilds cleanly. |
   #|| `contracts-and-proofs` | `mise exec -- moon check <pkg> --target <target> --deny-warn --warn-list '+68'` and `mise exec -- moon prove <pkg>` | Checks `declare` interfaces (warning 68 `declaration_unimplemented`) and discharges `proof_enabled` obligations. |
   #|
@@ -372,9 +372,7 @@ let embedded_3 : String =
   #|   an adversarial review. That review is a different one, by a different agent.
   #|   Do not do it here.
   #|
-  #|Use the compiler and validators for mechanical questions. Run the `type-check`,
-  #|`unit-tests`, and `validate` commands mapped in `.agents/factory/profile.md`
-  #|(and `openspec validate --all --strict` when OpenSpec files changed). Do not run
+  #|Use the compiler and validators for mechanical questions. Check the evidence for `type-check`, affected `unit-tests` and `validate` (including OpenSpec when changed). Reuse only proven passes under the Strict evidence rules. Flag changed dependencies, missing coverage and isolated retries presented as a passing job. Check that remaining work has a selected CI job and that the landing decision uses the fetched target and pushed draft head. Do not run
   #|commands that write to the repository, push, or change the tracker.
   #|
   #|## Checklist
@@ -1134,7 +1132,7 @@ let embedded_8 : String =
   #|
   #|| Mode | Activation | Scope | Full integration & E2E |
   #|| --- | --- | --- | --- |
-  #|| **`Strict`** | **Default** (always active unless user opts out) | Whole workspace, all required targets, laws, acceptance, lint, validate | Required: run the repository's `full-check` command plus any conditional checks and local cross-platform checks named in `.agents/factory/profile.md` and `.agents/factory/local.md` |
+  #|| **`Strict`** | **Default** (always active unless user opts out) | Review the whole candidate and verify affected behavior, targets, laws, acceptance and conditional checks | Account for each required check locally or in a named selected CI job. Use `full-check` for an explicit request or uncertain scope. Preserve the hooks. |
   #|| **`Focused`** | **Opt-in** on explicit user signal + capability set | Full unit, boundary, multi-target law, and in-process acceptance rigor for the selected capability set | Deferred until graduation |
   #|| **`Rapid Prototyping`** | **Opt-in** on explicit user signal | Fast inner loop on one thin vertical slice, single target, filtered tests | Deferred until graduation |
   #|
@@ -1277,10 +1275,10 @@ let embedded_10 : String =
   #|
   #|## Graduation checklist (`Focused` -> `Strict`)
   #|
-  #|Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` focuses on full integration, E2E, and workspace-wide parity before pushing to a pull request, merging, or ticking an OpenSpec task complete. In a campaign flow, the integration branch completes this checklist, and a merge or squash wave of a working branch is governed by section 6 of `non-negotiables.md`.
+  #|Because unit, boundary, law, and in-process acceptance rigor for the selected capability is already in place, graduating from `Focused` to `Strict` accounts for integration and E2E evidence across the combined candidate before pushing to a pull request, merging, or ticking an OpenSpec task complete. In a campaign flow, the integration branch completes this checklist, and a merge or squash wave of a working branch is governed by section 6 of `non-negotiables.md`.
   #|
   #|- [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
-  #|- [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.
+  #|- [ ] State explicitly in your report that verification has graduated to `Strict` mode and name pending selected CI jobs required before merge.
   #|
 
 ///|
@@ -1337,9 +1335,9 @@ let embedded_11 : String =
   #|
   #|- The yes of the user to the question at the start of a campaign is the explicit signal for `Focused` or `Rapid Prototyping` mode on the working branches of that campaign. In `Focused` mode, the capability set of a working branch is the capabilities of its change.
   #|- A merge of a working branch into the integration branch of its landing wave is not the merge that needs `Strict`. The working branch can merge with the checks of its mode, when its change is complete and reviewed, and you reported each deferred check.
-  #|- The integration branch graduates to `Strict` mode before its pull request opens, and again before each later push to that pull request. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+  #|- The integration branch graduates to `Strict` mode before its pull request opens, and again before each later push to that pull request. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. Only checks assigned to named selected CI jobs may remain pending until merge.
   #|- Tick an OpenSpec task complete only after the integration branch that has its code passes `Strict`.
-  #|- A push of a working branch to a remote still runs the repository's pre-push hook (the `wave-gate` command in `.agents/factory/profile.md`). The exception does not change the hook.
+  #|- A push of a working branch to a remote still runs the repository's pre-push hook. The exception does not change the hook.
   #|- Without a yes to this flow, this exception does not apply.
   #|
   #|### CI-optimized campaign flow exception
@@ -1347,8 +1345,8 @@ let embedded_11 : String =
   #|The CI-optimized campaign flow of `SOFTWARE_FACTORY.md` integrates a group of changes on one integration branch in squash waves, without pull requests, and delivers them in one final pull request. A squash wave is one squash commit on the integration branch.
   #|
   #|- The yes of the user to this flow at the start of a campaign is the explicit signal for `Focused` mode on the working branches of that campaign. The capability set of a working branch is the capabilities of its change.
-  #|- A squash wave is not the merge that needs `Strict`. Its gate is the `wave-gate` command in `.agents/factory/profile.md` on the integration branch with the wave, on the platform that runs the work. A run on a different platform is optional, unless the user asks for strict checks on each system. Record the platform and the commit of each run: the gate report goes into the body of the squash commit and the comment on the issue of the campaign.
-  #|- The integration branch graduates to `Strict` mode before the final pull request opens, and again before each later push to that pull request, for example a squash wave that corrects a failed CI job. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. No deferred check of a working branch stays open after that.
+  #|- A squash wave is not the merge that needs `Strict`. Apply the `wave-gate` role with the local override when present on the integration branch with the wave, on the platform that runs the work. A run on a different platform is optional, unless the user asks for strict checks on each system. Record the platform and the commit of each run: the gate report goes into the body of the squash commit and the comment on the issue of the campaign.
+  #|- The integration branch graduates to `Strict` mode before the final pull request opens, and again before each later push to that pull request, for example a squash wave that corrects a failed CI job. It passes the pre-push and pre-PR gate of `.agents/skills/test-director/references/strict-mode.md`. Only checks assigned to named selected CI jobs may remain pending until merge.
   #|- The archive wave comes after the `Strict` gate and changes only `openspec/`. It needs no second `Strict` run, but it passes OpenSpec validation (`validate` role / `openspec validate --all --strict`).
   #|- Tick an OpenSpec task complete only after the integration branch passes `Strict`. The ticks go into the first push of the final pull request, and no squash wave before it has a tick.
   #|- A push of a working branch to a remote still runs the repository's pre-push hook. The exception does not change the hook.
@@ -1435,7 +1433,7 @@ let embedded_12 : String =
   #|- [ ] Expand prototype tests to cover both sides of every smart-constructor limit.
   #|- [ ] Add or update property-based laws (valid-by-construction generators, validity-preserving shrinkers, explicit seeds, case counts, size limits) and acceptance scenarios where required.
   #|- [ ] Pass the [Strict pre-push and pre-PR gate](strict-mode.md#pre-push-and-pre-pr-gate), including its conditional checks and review of the full diff.
-  #|- [ ] State explicitly in your report that verification has graduated to `Strict` mode with no deferred checks remaining.
+  #|- [ ] State explicitly in your report that verification has graduated to `Strict` mode and name pending selected CI jobs required before merge.
   #|
 
 ///|
@@ -1488,13 +1486,13 @@ let embedded_13 : String =
   #|
   #|In the campaign flow with landing waves of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch of a landing wave, before its pull request opens and before each later push to that pull request. A merge of a working branch into the integration branch does not need this gate. See the campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
   #|
-  #|In the CI-optimized campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch before the final pull request opens and before each later push to that pull request. A squash wave does not need this gate: its gate is the `wave-gate` command in `.agents/factory/profile.md` on the platform that runs the work. Tick the tasks after this gate, in the first push of the final pull request. See the CI-optimized campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
+  #|In the CI-optimized campaign flow of `SOFTWARE_FACTORY.md`, this gate applies to the integration branch before the final pull request opens and before each later push to that pull request. A squash wave does not need this gate: apply the `wave-gate` role, including any local override on the platform that runs the work. Tick the tasks after this gate, in the first push of the final pull request. See the CI-optimized campaign flow exception in section 6 of `.agents/skills/test-director/references/non-negotiables.md`.
   #|
   #|1. **Refresh any generated assets or bundles** required by `.agents/factory/local.md` (when their inputs changed).
   #|2. **Format code** using the `format` command in `.agents/factory/profile.md`.
-  #|3. **Run the repository's single full local gate** using the `full-check` command in `.agents/factory/profile.md`.
-  #|   Do not run `lint` and `validate` separately as preliminary steps in the same uninterrupted gate. If a check fails or its relevant inputs change, correct the fault and rerun the affected checks. Record which checks passed for the resulting revision; an incomplete or failed run does not pass this gate. Existing git hooks and the repository's CI merge gate still apply.
-  #|4. **Run applicable conditional suites** from `.agents/factory/local.md` (such as cross-browser E2E, task-script tests, docs-site tests, or local cross-platform checks when touching shell, scripts, generators, or harnesses) and record the systems that ran them.
+  #|3. **Account for all required checks.** Review the combined diff. Exercise affected behavior and uncovered risks locally. List each remaining check and its selected CI job. A pending job can accompany a PR and must pass before merge. Without a matching selected job, run the check before pushing for merge. Keep all hooks and use their evidence once per push. Use the `full-check` command once for an explicit full local request or when scope is uncertain.
+  #|   Reuse only a passing result with its original revision, location, check definition, target, environment, toolchain, options, dependencies, fixtures and generated inputs proven equivalent. Rerun affected checks on a change or incomplete proof. Keep the initial failure and any isolated retry under the same limits in the report. A failed job must itself pass. Compare the candidate with the freshly fetched target immediately before a merge-ready push and verify the pushed head before draft readiness.
+  #|4. **Cover applicable conditional suites** from `.agents/factory/local.md` (such as cross-browser E2E, task-script tests, docs-site tests, or local cross-platform checks when touching shell, scripts, generators, or harnesses) and record the systems that ran them.
   #|5. **Review the diff** against `.agents/skills/code-review/SKILL.md`, `.agents/factory/profile.md`, and `.agents/factory/local.md`.
   #|6. **Apply minimal CI opt-in selectors for OS-specific changes:** When CI defaults to Linux-only and the PR touches OS-specific behavior, run local cross-platform checks and apply only the minimal matching opt-in label or selector documented in `.agents/factory/local.md` rather than skipping cross-platform checks or over-requesting scarce runners.
   #|7. **CI note:** Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, so a new push does not cancel an in-flight CI run.

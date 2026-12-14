@@ -13,6 +13,17 @@ inputs:
     default: ''
 
 outputs:
+  site-required:
+    description: Rebuild the site even if a program pass is reused.
+    value: >-
+      ${{ (steps.changes.outputs.site-required == 'true' || steps.passed-linux.outputs.cache-hit == 'true')
+      && steps.passed-site.outputs.cache-hit != 'true' && 'true' || 'false' }}
+  site-key:
+    description: Complete site inputs, including exact guide blobs.
+    value: ci-site-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.site }}
+  preparation:
+    description: Verify the application version and packaging after a writer match.
+    value: ${{ steps.changes.outputs.preparation }}
   linux-scope:
     description: '`run` when the Linux slice must run, else `skip`.'
     value: >-
@@ -35,16 +46,16 @@ outputs:
       && 'run' || 'skip' }}
   linux-key:
     description: Cache key saved after the Linux slice passes on a pull request.
-    value: ci-linux-passed-${{ steps.changes.outputs.code }}
+    value: ci-linux-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
   windows-key:
     description: Cache key saved after the Windows smoke slice passes on a pull request.
-    value: ci-windows-passed-${{ steps.changes.outputs.code }}
+    value: ci-windows-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
   macos-key:
     description: Cache key saved after the macOS smoke slice passes on a pull request.
-    value: ci-macos-passed-${{ steps.changes.outputs.code }}
+    value: ci-macos-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
   binaries-key:
     description: Cache key saved after the binaries slice passes on a pull request.
-    value: ci-binaries-passed-${{ steps.changes.outputs.code }}
+    value: ci-binaries-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
 
 runs:
   using: composite
@@ -64,11 +75,26 @@ runs:
       if: >-
         github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.cacheable == 'true'
         && steps.changes.outputs.linux-selected == 'true'
       uses: actions/cache/restore@v4
       with:
         path: passed.txt
-        key: ci-linux-passed-${{ steps.changes.outputs.code }}
+        key: ci-linux-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
+        lookup-only: true
+
+    # Reverting a prose edit can restore the same program key while changing the site.
+    - name: Look for an earlier site pass for these exact inputs
+      id: passed-site
+      if: >-
+        github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.cacheable == 'true'
+        && (steps.passed-linux.outputs.cache-hit == 'true' || steps.changes.outputs.site-required == 'true')
+      uses: actions/cache/restore@v4
+      with:
+        path: passed.txt
+        key: ci-site-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.site }}
         lookup-only: true
 
     - name: Look for an earlier Windows smoke pass for this code
@@ -76,11 +102,12 @@ runs:
       if: >-
         github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.cacheable == 'true'
         && steps.changes.outputs.windows-selected == 'true'
       uses: actions/cache/restore@v4
       with:
         path: passed.txt
-        key: ci-windows-passed-${{ steps.changes.outputs.code }}
+        key: ci-windows-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
         lookup-only: true
 
     - name: Look for an earlier macOS smoke pass for this code
@@ -88,11 +115,12 @@ runs:
       if: >-
         github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.cacheable == 'true'
         && steps.changes.outputs.macos-selected == 'true'
       uses: actions/cache/restore@v4
       with:
         path: passed.txt
-        key: ci-macos-passed-${{ steps.changes.outputs.code }}
+        key: ci-macos-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
         lookup-only: true
 
     - name: Look for an earlier binaries pass for this code
@@ -100,9 +128,10 @@ runs:
       if: >-
         github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name == github.repository
+        && steps.changes.outputs.cacheable == 'true'
         && steps.changes.outputs.binaries-selected == 'true'
       uses: actions/cache/restore@v4
       with:
         path: passed.txt
-        key: ci-binaries-passed-${{ steps.changes.outputs.code }}
+        key: ci-binaries-passed-v2-${{ github.event.number }}-${{ steps.changes.outputs.code }}
         lookup-only: true

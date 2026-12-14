@@ -35,10 +35,12 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      site-required: ${{ steps.scope.outputs.site-required }}
       linux-scope: ${{ steps.scope.outputs.linux-scope }}
       windows-scope: ${{ steps.scope.outputs.windows-scope }}
       macos-scope: ${{ steps.scope.outputs.macos-scope }}
       binaries-scope: ${{ steps.scope.outputs.binaries-scope }}
+      site-key: ${{ steps.scope.outputs.site-key }}
       linux-key: ${{ steps.scope.outputs.linux-key }}
       windows-key: ${{ steps.scope.outputs.windows-key }}
       macos-key: ${{ steps.scope.outputs.macos-key }}
@@ -56,18 +58,25 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           include-task-tools: 'true'
 
-      - name: Find out which slices must run
-        id: scope
-        uses: ./.github/actions/scope
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          slices: ${{ inputs.slices }}
-
       - name: Lint
         run: mise run lint
 
       - name: Validate the packages and the requirements
         run: mise run validate
+
+      # Validation already rebuilds and compares the embedded web bundle and guests.
+      - name: Find out which slices must run
+        id: scope
+        uses: ./.github/actions/scope
+        env:
+          VALIDATED_TREE: ${{ github.sha }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          slices: ${{ inputs.slices }}
+
+      - name: Check the two application version reports
+        if: steps.scope.outputs.preparation == 'true'
+        run: moon test pkgs/contracts apps/cli/shell --target wasm --deny-warn --filter 'version *'
 
   # The native build takes about 4 minutes, and has its own job.
   build:
@@ -302,7 +311,7 @@ jobs:
   site:
     name: Site
     needs: [lint]
-    if: needs.lint.outputs.linux-scope == 'run'
+    if: needs.lint.outputs.linux-scope == 'run' || needs.lint.outputs.site-required == 'true'
     uses: ./.github/workflows/site-build.yml
     with:
       pages: false
@@ -335,6 +344,7 @@ jobs:
         id: evaluate
         env:
           NEEDS: ${{ toJSON(needs) }}
+          SITE_REQUIRED: ${{ needs.lint.outputs.site-required }}
           LINUX_SCOPE: ${{ needs.lint.outputs.linux-scope }}
           WINDOWS_SCOPE: ${{ needs.lint.outputs.windows-scope }}
           MACOS_SCOPE: ${{ needs.lint.outputs.macos-scope }}
@@ -342,12 +352,13 @@ jobs:
         run: |
           set -euo pipefail
           failed="$(jq -r \
+            --arg site "$SITE_REQUIRED" \
             --arg linux "$LINUX_SCOPE" \
             --arg windows "$WINDOWS_SCOPE" \
             --arg macos "$MACOS_SCOPE" \
             --arg binaries "$BINARIES_SCOPE" '
             def expected($job):
-              if $job == "lint" then "success"
+              if $job == "lint" or ($job == "site" and $site == "true") then "success"
               elif ($job == "smoke-tests-windows") then (if $windows == "run" then "success" else "skip" end)
               elif ($job == "smoke-tests-macos") then (if $macos == "run" then "success" else "skip" end)
               elif ($job == "binaries" or $job == "cross-build") then
@@ -366,11 +377,12 @@ jobs:
           ' <<<"$NEEDS")"
 
           jq -r \
+            --arg site "$SITE_REQUIRED" \
             --arg linux "$LINUX_SCOPE" \
             --arg windows "$WINDOWS_SCOPE" \
             --arg macos "$MACOS_SCOPE" \
             --arg binaries "$BINARIES_SCOPE" '
-            def lint_ok: (.lint.result == "success");
+            def lint_ok: (.lint.result == "success" and ($site != "true" or .site.result == "success"));
             def linux_jobs:
               to_entries
               | map(select(.key != "lint"
@@ -378,6 +390,7 @@ jobs:
                 and .key != "smoke-tests-macos"
                 and .key != "binaries"
                 and .key != "cross-build"));
+            (lint_ok and .site.result == "success" and ($linux == "run" or $site == "true")) as $sp |
             (lint_ok and $linux == "run" and (linux_jobs | all(.value.result == "success"))) as $lp |
             (lint_ok and $windows == "run" and .["smoke-tests-windows"].result == "success") as $wp |
             (lint_ok and $macos == "run" and .["smoke-tests-macos"].result == "success") as $mp |
@@ -385,11 +398,12 @@ jobs:
               and $binaries == "run"
               and .binaries.result == "success"
               and .["cross-build"].result == "success") as $bp |
+            "site-passed=\($sp)",
             "linux-passed=\($lp)",
             "windows-passed=\($wp)",
             "macos-passed=\($mp)",
             "binaries-passed=\($bp)",
-            "any-passed=\($lp or $wp or $mp or $bp)"
+            "any-passed=\($sp or $lp or $wp or $mp or $bp)"
           ' <<<"$NEEDS" >> "$GITHUB_OUTPUT"
 
           if [ -n "$failed" ]; then
@@ -410,6 +424,17 @@ jobs:
           && github.event.pull_request.head.repo.full_name == github.repository
           && steps.evaluate.outputs.any-passed == 'true'
         run: date > passed.txt
+
+      - name: Save the site record
+        if: >-
+          !cancelled()
+          && github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && steps.evaluate.outputs.site-passed == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: passed.txt
+          key: ${{ needs.lint.outputs.site-key }}
 
       - name: Save the Linux slice record
         if: >-

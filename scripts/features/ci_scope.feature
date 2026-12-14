@@ -118,11 +118,13 @@ Feature: Scope of a CI run
     Then each job of "ci.yml" has the condition "needs.lint.outputs.linux-scope == 'run'", except:
       | job                 |
       | lint                |
+      | site                |
       | binaries            |
       | cross-build         |
       | smoke-tests-windows |
       | smoke-tests-macos   |
       | ci-ok               |
+    And the job "site" of "ci.yml" has the condition "needs.lint.outputs.linux-scope == 'run' || needs.lint.outputs.site-required == 'true'"
     And the job "binaries" of "ci.yml" has the condition "needs.lint.outputs.binaries-scope == 'run'"
     And the job "cross-build" of "ci.yml" has the condition "needs.lint.outputs.binaries-scope == 'run'"
     And the job "smoke-tests-windows" of "ci.yml" has the condition "needs.lint.outputs.windows-scope == 'run'"

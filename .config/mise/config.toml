@@ -162,6 +162,14 @@ run = "moonx scripts/checks.mbtx"
 description = "Verify the workspace package structure against moon.work"
 run = "moonx scripts/validate-packages.mbtx"
 
+[tasks."verify:landing"]
+description = "Verify the candidate against the fetched PR target before pushing for merge"
+run = "moonx scripts/ci-scope.mbtx --landing"
+
+[tasks."verify:ready"]
+description = "Verify the pushed draft head and target before marking PR ready"
+run = "moonx scripts/ci-scope.mbtx --ready"
+
 [tasks."validate:versions"]
 description = "Verify that every module and version string has the version of the root moon.mod"
 run = "moonx scripts/versions.mbtx check"
