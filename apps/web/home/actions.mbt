@@ -234,10 +234,10 @@ fn preferred_resource(
 ) -> @state.WorkResource? {
   let kind : @state.WorkResourceKind = match persona {
     Engineer => Capability
-    ProductOwner => Product
+    ProductOwner | ProductDirector => Product
     Architect => Component
     EngineeringDirector if hw.item.policy is Some(_) => Capability
-    EngineeringDirector | EngineeringLead => return None
+    EngineeringDirector | EngineeringLead | TeamLead => return None
   }
   hw.resources.iter().find_first(r => r.kind == kind)
 }
@@ -519,6 +519,9 @@ fn focused_panel(
             Architect => "Check the component boundaries and related decisions."
             EngineeringDirector =>
               "Check the policy and delivery risks before proceeding."
+            ProductDirector =>
+              "Check which portfolio commitments depend on this work."
+            TeamLead => "Check dependencies and agree who can help."
             EngineeringLead => "Check who can unblock the next step."
             Engineer => "Check for an existing implementation before building."
           },

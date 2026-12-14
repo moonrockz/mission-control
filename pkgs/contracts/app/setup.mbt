@@ -1,6 +1,6 @@
 ///|
 /// The built-in Knowledge article, also available before opening a project.
-pub let perspective_guide : String = "A perspective is a part of Mission Control that groups the information and actions needed for a particular kind of work. Home helps you choose what to do next. Knowledge helps you find and understand project documents. A persona is the role whose priorities order information and suggest actions within a perspective. An Engineer and a Product owner can use the same Home perspective and see different priorities. A persona grants no permissions."
+pub let perspective_guide : String = "A perspective is a part of Mission Control that groups the information and actions needed for a particular kind of work. Home helps you choose what to do next. People shows who belongs to a team and who owns a product. An organizational role records a position in a group. A workflow role describes participation in a stage or step. A RACI assignment states a responsibility for a decision. Knowledge helps you find and understand project documents. A persona is the role whose priorities order information and suggest actions within a perspective. An Engineer and a Product owner can use the same Home perspective and see different priorities. A persona grants no permissions."
 
 ///|
 /// Account and directory vocabulary for the built-in Knowledge article.
@@ -150,12 +150,68 @@ pub fn Party::label(self : Party) -> String {
 }
 
 ///|
+/// Leadership positions that can be recorded independently of a persona.
+#derive(Eq, Debug)
+pub(all) enum LeadershipRole {
+  DirectorOfEngineering
+  DirectorOfProduct
+  TeamLead
+  EngineeringLead
+}
+
+///|
+/// The four positions available for each group.
+pub fn LeadershipRole::all() -> ReadOnlyArray[LeadershipRole] {
+  [DirectorOfEngineering, DirectorOfProduct, TeamLead, EngineeringLead]
+}
+
+///|
+/// The title shown in the directory and in setup.
+pub fn LeadershipRole::label(self : LeadershipRole) -> String {
+  match self {
+    DirectorOfEngineering => "Director of Engineering"
+    DirectorOfProduct => "Director of Product"
+    TeamLead => "Team Lead"
+    EngineeringLead => "Engineering Lead"
+  }
+}
+
+///|
+fn LeadershipRole::key(self : LeadershipRole) -> String {
+  match self {
+    DirectorOfEngineering => "DirectorOfEngineering"
+    DirectorOfProduct => "DirectorOfProduct"
+    TeamLead => "TeamLead"
+    EngineeringLead => "EngineeringLead"
+  }
+}
+
+///|
+pub impl ToJson for LeadershipRole with fn to_json(self) {
+  Json::string(self.key())
+}
+
+///|
+pub impl @json.FromJson for LeadershipRole with fn from_json(json, path) {
+  case_of_name(json, path, LeadershipRole::all()[:], LeadershipRole::key)
+}
+
+///|
+/// The scope is a full directory reference, including its optional identifier.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct Leadership {
+  role : LeadershipRole
+  group : Party
+}
+
+///|
 /// An explicit relationship. Ownership is always opt-in.
 #derive(Eq, Debug)
 pub(all) enum PartyRelation {
   Owns(SetupProduct)
   MemberOf(Party)
   PartOf(Party)
+  Holds(Leadership)
 }
 
 ///|
@@ -421,6 +477,14 @@ pub fn PartyLink::summary(self : PartyLink) -> String {
     None => " · " + self.party.kind.label()
     Some(Owns(product)) => " owns " + product.label()
     Some(MemberOf(team)) => " belongs to " + team.label()
+    Some(Holds(position)) =>
+      " holds " +
+      position.role.label() +
+      " in " +
+      position.group.label() +
+      " (" +
+      position.group.kind.label() +
+      ")"
     Some(PartOf(group)) => " is part of " + group.label()
   })
 }
@@ -436,6 +500,7 @@ pub impl ToJson for PartyRelation with fn to_json(self) {
   match self {
     Owns(value) => union_variant("Owns", ToJson::to_json(value))
     MemberOf(value) => union_variant("MemberOf", ToJson::to_json(value))
+    Holds(value) => union_variant("Holds", ToJson::to_json(value))
     PartOf(value) => union_variant("PartOf", ToJson::to_json(value))
   }
 }
@@ -446,6 +511,7 @@ pub impl @json.FromJson for PartyRelation with fn from_json(json, path) {
   match key {
     "Owns" => Owns(@json.from_json(value, path~))
     "MemberOf" => MemberOf(@json.from_json(value, path~))
+    "Holds" => Holds(@json.from_json(value, path~))
     "PartOf" => PartOf(@json.from_json(value, path~))
     _ => raise path.error("Unknown PartyRelation")
   }
@@ -570,7 +636,8 @@ pub fn SetupData::relationships(
   memberships_only~ : Bool = false,
 ) -> Array[PartyLink] {
   let options : Array[PartyLink] = []
-  for other in self.parties() {
+  let parties = self.parties()
+  for other in parties {
     if other == party {
       continue
     }
@@ -585,6 +652,15 @@ pub fn SetupData::relationships(
   if !memberships_only {
     for product in self.linked_products() {
       options.push({ party, relation: Some(Owns(product)), })
+    }
+    // Append new choices to preserve existing menu numbers in the terminal.
+    if party.kind is Individual {
+      for group in parties {
+        guard !(group.kind is Individual) else { continue }
+        for role in LeadershipRole::all() {
+          options.push({ party, relation: Some(Holds({ role, group, })), })
+        }
+      }
     }
   }
   options

@@ -2071,6 +2071,8 @@ pub fn HomeParkedRun::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum HomePersona {
   ProductOwner
+  ProductDirector
+  TeamLead
   EngineeringDirector
   Architect
   EngineeringLead
@@ -3390,6 +3392,17 @@ pub fn PendingTodayNav::not_equal(Self, Self) -> Bool
 pub fn PendingTodayNav::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PeopleSection {
+  Directory
+  Teams
+  Organization
+  Roles
+  Responsibilities
+}
+pub fn PeopleSection::all() -> ReadOnlyArray[Self]
+pub fn PeopleSection::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Perspective {
   Plan
   Build
@@ -4640,6 +4653,7 @@ pub fn SettingsTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Setup {
+  people : PeopleSection
   account_view : Bool
   studio : @app.CatalogSource?
   screen : SetupStep?
@@ -4715,6 +4729,7 @@ pub(all) enum SetupEdit {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupEvent {
+  Browse(PeopleSection)
   Resume
   Begin(SetupStep)
   Account(SetupStep)
@@ -4960,6 +4975,7 @@ pub(all) enum StripItem {
   Knowledge
   Agents
   Process
+  People
 }
 pub fn StripItem::all() -> ReadOnlyArray[Self]
 pub fn StripItem::button_id(Self) -> String

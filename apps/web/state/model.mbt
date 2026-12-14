@@ -1040,7 +1040,7 @@ pub fn Model::active_workspace_id(self : Model) -> @app.WorkspaceId? {
 pub fn Model::route(self : Model) -> Route {
   match self.strip {
     Home => HomeRoute
-    Products | Intent | Delivery | Knowledge | Agents | Process =>
+    Products | Intent | Delivery | Knowledge | Agents | Process | People =>
       self.open_place
   }
 }
@@ -1051,7 +1051,8 @@ pub fn Model::route(self : Model) -> Route {
 fn Model::strip_for_place(self : Model) -> StripItem {
   match self.strip {
     Home => StripItem::of_perspective(self.perspective)
-    Products | Intent | Delivery | Knowledge | Agents | Process => self.strip
+    Products | Intent | Delivery | Knowledge | Agents | Process | People =>
+      self.strip
   }
 }
 
@@ -5667,12 +5668,24 @@ pub fn step(
         !(msg is WorkspacesListed(_, _)) &&
         !(msg is WorkspacesChanged(_))
       ) ||
-      (next.strip is Home && !(model.strip is Home))
+      (next.strip is Home && !(model.strip is Home)) ||
+      (next.strip is People && !(model.strip is People))
     ) &&
     next.connection is Connected &&
     !(msg is SetupChanged(_)) &&
     !(msg is ActionChosen(SetHomePersona(_))) {
-    let next = { ..next, setup: { ..next.setup, screen: None, report: None, }, }
+    let setup = if next.strip is People {
+      {
+        ..next.setup,
+        screen: None,
+        report: None,
+        account_view: false,
+        draft: Setup::initial().draft,
+      }
+    } else {
+      { ..next.setup, screen: None, report: None, }
+    }
+    let next = { ..next, setup, }
     next.request_setup(Status, None)
   } else {
     (next, [])
