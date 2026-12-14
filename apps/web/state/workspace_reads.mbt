@@ -89,6 +89,23 @@ fn Model::sync_workspace_reads(
         ..self.problems,
         loads: self.problems.loads.filter(pair => valid(pair.0)),
       },
+      decision: {
+        let base_decision = if reconnect || refocus {
+          self.decision.clear_in_flight()
+        } else {
+          self.decision
+        }
+        {
+          ..base_decision,
+          loads: base_decision.loads.filter(pair => valid(pair.0)),
+          selected_items: base_decision.selected_items.filter(pair => {
+            valid(pair.0)
+          }),
+          selected_findings: base_decision.selected_findings.filter(pair => {
+            valid(pair.0)
+          }),
+        }
+      },
     }
   }
   if self.page_visibility is PageHidden {

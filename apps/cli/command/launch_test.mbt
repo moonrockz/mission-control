@@ -23,6 +23,7 @@ priv struct FakeLauncher {
   agent_sessions : Array[@app.AgentSessionSummaryDto]
   agent_stream_events : Array[@app.AgentSessionEvent]
   agent_apply_reply : @app.ApplyAgentProposalReply
+  decision_report : @app.WorkspaceDecisionReport?
 }
 
 ///|
@@ -319,6 +320,11 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
       }
       reply.to_json()
     }
+    ("read_workspace_decision", _) =>
+      match self.decision_report {
+        Some(rep) => rep.to_json()
+        None => raise Refused("no decision report stubbed")
+      }
     _ => raise Refused("unknown call")
   }
 }
@@ -612,6 +618,7 @@ fn launcher(
     target_path="openspec/specs/auth/spec.md",
     applied_fingerprint="fnv1a:1234:42",
   ),
+  decision_report? : @app.WorkspaceDecisionReport,
 ) -> FakeLauncher {
   {
     calls: [],
@@ -633,6 +640,7 @@ fn launcher(
     agent_sessions,
     agent_stream_events,
     agent_apply_reply,
+    decision_report,
   }
 }
 

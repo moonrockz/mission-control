@@ -182,7 +182,7 @@ async test "each script with the removal of a folder tree keeps the same copy" {
     }
   }
   let expected = [
-    "ci-scope.mbtx", "rdf-tests-sync.mbtx", "smoke-tools.mbtx",
+    "ci-scope.mbtx", "rdf-tests-sync.mbtx", "smoke-tools.mbtx", "test-scala-consumer.mbtx",
   ]
   expected.sort()
   copies.sort()

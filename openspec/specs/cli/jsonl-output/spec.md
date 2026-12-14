@@ -54,7 +54,7 @@ WHEN a reader that supports version S of a record type reads version R of that t
 - **THEN** the reader refuses the record with an unsupported version error that names the record type and the version
 
 ### Requirement: Record types
-The command SHALL write these record types: `finding`, `summary`, `rule`, `profile`, `test`, `setting`, `web.ready`, `desktop.started`, `server.status`, `server.stopped`, `desktop.installed`, `project`, `project.removed`, the `dictionary.*` types, the `tool.*` types (`tool.summary`, `tool.description`, `tool.result`), `dry.report`, and `error` for a failure of the command.
+The command SHALL write these record types: `finding`, `summary`, `rule`, `profile`, `test`, `setting`, `web.ready`, `desktop.started`, `server.status`, `server.stopped`, `desktop.installed`, `project`, `project.removed`, the `dictionary.*` types, the `tool.*` types (`tool.summary`, `tool.description`, `tool.result`), `dry.report`, `decision.replay`, and `error` for a failure of the command.
 
 #### Scenario: Summary is last
 - **WHEN** `kb validate` completes in JSONL mode
@@ -75,6 +75,10 @@ The command SHALL write these record types: `finding`, `summary`, `rule`, `profi
 #### Scenario: Invalid assessment
 - **WHEN** a reader receives a `dry.report` with an empty assessment, an unknown assessment format or a score outside the range
 - **THEN** it rejects the record
+
+#### Scenario: Decision replay record
+- **WHEN** `mission-control decision evaluate --format jsonl` or `mission-control decision replay --format jsonl` completes
+- **THEN** standard output emits a `v: "0.1.0"` `decision.replay` record matching the `decision.replay/0.1` JSON Schema with `policy_digest`, `input_digest`, `allow`, `verification`, mandatory checks, advisory checks, and canonical input
 
 ### Requirement: Document fields
 Each record that names a document of a knowledge bundle SHALL have the fields `bundle` and `path`, with the bundle label and the bundle path of the document. A record that names a file that is not a document of a knowledge bundle SHALL give the path of the file in the field `file`, and SHALL NOT have the fields `bundle` and `path`.

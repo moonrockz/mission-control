@@ -1026,6 +1026,26 @@ pub fn evaluate_workspace_scorecards(
       subject_iri~,
       observed=contract_time,
     )
+    let (scored_flag, item_score_dec) : (Bool, @numerics.Decimal?) = match
+      item_card.outcome {
+      Scored(score, _) => (true, Some(score.to_decimal()))
+      Unscored => (false, None)
+    }
+    let gate_facts : @app.WireRegoGateFacts = {
+      scored: scored_flag,
+      score: item_score_dec,
+      lowest_member_score: item_card.lowest.map(l => l.score.to_decimal()),
+      member_count: item_card.scored_count,
+      error_findings: item_card.error_findings,
+      rule_problems: item_card.rule_problems.length(),
+      min_scorecard: workflow.score_floor(),
+      stage: item.stage,
+      artifact_count: item.packet.documents.length(),
+      tasks_completed: item.task_progress.completed,
+      tasks_total: item.task_progress.total,
+      audit_findings: item_audit_count,
+      require_security_gate: workflow.security_gate(),
+    }
     evals.push({
       item_id: item.id,
       slug: item.slug,
@@ -1046,6 +1066,7 @@ pub fn evaluate_workspace_scorecards(
         time=contract_time,
         label=kind_label,
       ),
+      gate_facts: Some(gate_facts),
     })
   }
 

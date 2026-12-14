@@ -5,6 +5,10 @@ local:assurance-tier a skos:Concept ;
     skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
     skos:prefLabel "Assurance tier"@en .
 
+local:decision-replay a skos:Concept ;
+    skos:definition "Deterministic re-evaluation of recorded canonical decision inputs and policy digests to verify that delivery verdicts and checks have not drifted."@en ;
+    skos:prefLabel "Decision replay"@en .
+
 local:finding-exception a skos:Concept ;
     skos:definition "An independently approved, scope-bound and optionally time-bounded exception recorded in the verification ledger that temporarily waives a finding while preserving full invalidation history."@en ;
     skos:prefLabel "Finding exception"@en .

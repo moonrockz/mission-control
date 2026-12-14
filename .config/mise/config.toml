@@ -445,9 +445,17 @@ tools = { "github:extism/js-pdk" = "1.7.0", scala-cli = "1.19.0", "npm:typescrip
 run = "moonx scripts/extension-kits.mbtx build"
 
 [tasks."test:extension-kits"]
-description = "Test the guest kits, build their example extension and run each module through the host"
+description = "Test the guest kits, build their example extension, run each module through the host, and run the Scala 3 consumer trial"
 tools = { "github:extism/js-pdk" = "1.7.0", scala-cli = "1.19.0", "npm:typescript" = "5.9.3", "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" }, java = "microsoft-25.0.5.1" }
-run = "moonx scripts/extension-kits.mbtx test"
+run = [
+  "moonx scripts/extension-kits.mbtx test",
+  "moonx scripts/test-scala-consumer.mbtx",
+]
+
+[tasks."test:scala-consumer"]
+description = "Run the clean Scala 3 consumer end-to-end trial (standards install, offline repeat, dictionary, DRY, Rego replay, rollback)"
+tools = { scala-cli = "1.19.0", java = "microsoft-25.0.5.1" }
+run = "moonx scripts/test-scala-consumer.mbtx"
 
 [tasks."test:tutorials"]
 description = "Run the tutorials of docs/tutorials/ with the real mission-control command, on this system"

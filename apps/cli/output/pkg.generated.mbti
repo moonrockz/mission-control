@@ -78,6 +78,16 @@ pub fn Count::to_int(Self) -> Int32
 pub fn Count::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DecisionReplayRecord {
+  item_slug : String?
+  verification : @app.DecisionReplayVerification
+  evidence : @app.DecisionReplayEvidence
+}
+pub fn DecisionReplayRecord::equal(Self, Self) -> Bool
+pub fn DecisionReplayRecord::not_equal(Self, Self) -> Bool
+pub fn DecisionReplayRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DeliveryLiveRunRecord {
   project : @app.ProjectId
   summary : @app.LiveRunSummary
@@ -556,6 +566,7 @@ pub(all) enum Record {
   ToolDescription(@app.ToolDescription)
   ToolResult(ToolResultRecord)
   DryReport(@json.Json)
+  DecisionReplay(DecisionReplayRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -612,6 +623,7 @@ pub(all) enum RecordType {
   ToolDescriptionType
   ToolResultType
   DryReportType
+  DecisionReplayType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

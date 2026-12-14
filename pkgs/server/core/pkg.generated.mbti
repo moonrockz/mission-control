@@ -42,6 +42,8 @@ pub fn artifact_kind_of_document_type(String) -> @workflows.ArtifactKind?
 
 pub fn assemble_run_facts(@app.RevisionId, BranchBatch, ArrayView[FinalFact]) -> Array[RunFact]
 
+pub fn assess_dry_snapshot_text(String) -> Result[@app.DryDecisionSummary, String]
+
 pub fn assist_form_static_answer_schema() -> @json.Json
 
 pub let assist_form_static_system_context : String
@@ -69,6 +71,8 @@ pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[
 pub fn build_hosted_bridge_schema(ReadOnlyArray[@app.ToolSpec], round~ : Int32) -> @json.Json
 
 pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
+
+pub fn build_workspace_decision_report(@app.WorkspaceId, @app.WorkspaceSdlc, @app.WorkspaceIntent, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Bool, @app.DryDecisionSummary?, ReadOnlyArray[String], Int64) -> @app.WorkspaceDecisionReport
 
 pub fn build_workspace_reviews_report(@app.WorkspaceId, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Int64) -> @app.WorkspaceReviewsReport
 
@@ -152,6 +156,8 @@ pub let custom_file_preset : String
 
 pub let dcterms_ns : String
 
+pub fn decision_digest(String) -> String
+
 pub fn decode_attached_assist_form_answer(structured_output~ : @json.Json?, final_text~ : String, text_only_provider? : Bool) -> Result[@app.ProductFormCandidateAnswer, String]
 
 pub fn decode_frame_header(BytesView, FrameByteLimit) -> Int32 raise WorkerFrameError
@@ -165,6 +171,12 @@ pub fn decode_strict_assist_form_bridge_turn(structured_output~ : @json.Json?, a
 pub let default_authoring_context_budget_bytes : Int32
 
 pub fn default_bundle_strategies() -> BundleDiscoveryStrategies
+
+pub fn default_decision_policy_digest() -> String
+
+pub let default_decision_policy_id : String
+
+pub fn default_decision_policy_text() -> String
 
 pub let default_form_assist_packet_budget_bytes : Int32
 
@@ -230,6 +242,8 @@ pub fn discover_bundles(@app.WorkspaceId, ReadOnlyArray[BundleScope], BundleDisc
 
 pub fn drift_state_to_wire(@intent.DriftState) -> @app.WireDriftState
 
+pub fn dry_decision_facts_of(@app.DryDecisionSummary?) -> DryDecisionFacts
+
 pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @app.AgentMutationPolicyDto?, @app.AgentMutationPolicyDto?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 
 pub fn encode_frame(Bytes, FrameByteLimit) -> Bytes raise WorkerFrameError
@@ -244,6 +258,8 @@ pub fn ensure_gitignore_ignores_trash(String) -> String
 
 pub fn evaluate_baseline_policy(WorkspacePolicyConfig) -> @app.PolicyApplicabilitySummary
 
+pub fn evaluate_decision_replay(@value.Value, policy_source? : String, policy_id? : String) -> Result[@app.DecisionReplayEvidence, String]
+
 pub fn evaluate_ready_exit_gate(WorkspaceWorkflow, work_item~ : @rdf.Iri, facts~ : ArrayView[@workflows.ArtifactFact], time~ : @okf.Instant) -> ReadyGateCheck
 
 pub fn evaluate_ready_exit_gate_for_bundle(WorkspaceWorkflow, @okf.Bundle?, String, @intent.ProductUrn, @intent.IntentKey, ArrayView[@app.WireIntentItem], observed~ : @okf.Instant) -> ReadyGateCheck
@@ -253,6 +269,10 @@ pub fn evaluate_sdlc_pure(@app.WorkspaceId, @app.WorkspaceIntent, @app.Workspace
 pub fn evaluate_start_request_replay(existing_action_id~ : String, existing_digest~ : String?, incoming_action_id~ : String, incoming_digest~ : String?) -> StartReplayDecision
 
 pub fn evaluate_submit_review_response(@app.WorkspaceId, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], @app.SubmitReviewResponse, Int64) -> SubmitReviewEval
+
+pub fn evaluate_workspace_review_gates(WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Int64) -> @app.DecisionReviewsSummaryDto
+
+pub fn evaluate_workspace_review_obligations(WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Int64) -> (ReadOnlyArray[EvaluatedReviewObligation], Int32, Bool)
 
 pub fn evaluate_workspace_scorecards(workspace~ : @app.WorkspaceId, intent~ : @app.WorkspaceIntent, dict~ : @app.WorkspaceDictionary, workflow~ : WorkspaceWorkflow, root_plan~ : @packs.RulePlan, bundles~ : ArrayView[ScoringBundleInput], stray_docs? : ArrayView[(String, String)], lexicon? : @ears.Lexicon, subjects? : Map[String, @view.Subject], precomputed_views? : Map[String, (@text.DocumentText, @view.ResourceView)], limits? : @packs.RegoClassifierLimits, root_extra_problems? : ArrayView[String], initial_notes? : Array[String], clock? : &@okf.Clock, inject_error? : (String) -> @scoring.ScoringError?, problem_sources? : ProblemSources) -> WorkspaceScorecards raise @scoring.ScoringError
 
@@ -275,6 +295,8 @@ pub fn extract_gate_definition(String) -> @app.WireRuleDefinitionReply
 pub fn extract_rego_rule_definition(path~ : String, raw_text~ : String, rule_name~ : String) -> @app.WireRuleDefinitionReply
 
 pub fn extract_single_file_proposal(@json.Json?, String, platform? : Platform, max_bytes? : Int32, max_depth? : Int32) -> ExtractedSingleFileProposal raise ProposalParseError
+
+pub fn extract_snapshot_snippet(@text.DocumentText, Int32, Int32, max_lines? : Int32) -> (Int32, Int32, ReadOnlyArray[@app.DrySnippetLine], String?)
 
 pub fn extract_superpowers_tasks(Array[String]) -> Array[@intent.TaskItem]
 
@@ -372,6 +394,8 @@ pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm]
 
 pub let intrinsic_vocabulary_turtle : String
 
+pub fn is_actionable_dry_finding(@app.DryFindingDetail) -> Bool
+
 pub fn is_design_input(String) -> Bool
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
@@ -431,6 +455,8 @@ pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, d
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
 
 pub fn load_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[LoadedDictionary]
+
+pub fn load_workspace_dry_snapshot(FolderPath) -> Inquiry[(WorkspaceDryConfig, String?, ReadOnlyArray[String])]
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
 
@@ -506,6 +532,8 @@ pub fn not_applied_reason_to_wire(@packs.NotAppliedReason) -> @app.WireNotApplie
 
 pub fn notes_log_lines(String) -> Array[String]
 
+pub fn obligation_matches_item(EvaluatedReviewObligation, @app.WireIntentItem) -> Bool
+
 pub let okf_scan_depth_limit : Int32
 
 pub let okf_scan_folder_limit : Int32
@@ -565,6 +593,8 @@ pub fn parse_reviews_fixture(String) -> Result[ParsedReviewsFixture, String]
 pub fn parse_reviews_history_jsonl(String) -> (ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String])
 
 pub fn parse_workflow_settings(String, origin? : String) -> (WorkflowSettings, Array[String])
+
+pub fn parse_workspace_dry_config(ArrayView[(String, String)]) -> WorkspaceDryConfig
 
 pub fn parse_workspace_policy_config(ArrayView[(String, String)]) -> WorkspacePolicyConfig
 
@@ -627,6 +657,8 @@ pub fn recover_rule_scopes(@packs.KbSettings, ArrayView[@packs.SettingProblem], 
 pub fn refusal_reason_to_wire(@packs.RefusalReason) -> @app.WireRefusalReason
 
 pub fn registered_checkout(FolderPath, FolderPath) -> Inquiry[Checkout]
+
+pub fn rego_decision_input_of(@app.WireRegoGateFacts, @app.DecisionReviewsSummaryDto, DryDecisionFacts) -> @value.Value
 
 pub fn rego_gate_input_of(@app.WireIntentItem, @scoring.Scorecard, WorkspaceWorkflow, Int32) -> @value.Value
 
@@ -710,6 +742,8 @@ pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app
 
 pub fn step_change_to_wire(@packs.StepChange) -> @app.WireStepChange
 
+pub fn summarize_review_obligations(Bool, Int32, ReadOnlyArray[EvaluatedReviewObligation]) -> @app.DecisionReviewsSummaryDto
+
 pub fn sync_adapter_for(@intent.AdapterId, platform? : Platform, superpowers_options? : SuperpowersAdapterOptions) -> &@intent.IntentSyncAdapter raise @intent.IntentSyncError
 
 pub fn sync_conflict_to_wire(@intent.SyncConflict) -> @app.WireSyncConflict
@@ -747,6 +781,8 @@ pub fn validate_workspace_workflows(@app.WorkspaceId, WorkflowFiles) -> @app.Wor
 pub fn verify_and_overlay_form_suggestions(ComputedFormEligibility, @app.ProductFormCandidateAnswer, allowed_source_ids~ : ReadOnlyArray[String], writable_bundles~ : ReadOnlyArray[String], document_exists_at? : (String, String) -> Bool) -> VerifiedCandidateOverlay raise FormSuggestionError
 
 pub fn verify_data_dictionary_overlay(target_rel_path~ : String, proposed_content~ : String, intent~ : @app.WorkspaceIntent, platform? : Platform) -> AuthoringVerificationOutcome
+
+pub fn verify_decision_replay(@app.DecisionReplayEvidence, current_policy? : String) -> @app.DecisionReplayVerification
 
 pub fn verify_document_overlay(workspace~ : @app.WorkspaceId, target_rel_path~ : String, proposed_content~ : String, root_plan~ : @packs.RulePlan, after_root_plan? : @packs.RulePlan?, bundles~ : ArrayView[OverlayBundleSnapshot], before_stray_text? : String?, after_bundle_plans? : Map[String, @packs.RulePlan], intent? : @app.WorkspaceIntent, dict? : @app.WorkspaceDictionary, workflow? : WorkspaceWorkflow, lexicon? : @ears.Lexicon, platform? : Platform, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
@@ -2122,6 +2158,24 @@ pub fn DomainWorkspaceSources::to_repr(Self) -> @debug.Repr
 pub fn DomainWorkspaceSources::to_wire(Self) -> @app.WorkspaceSources
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DryDecisionFacts {
+  present : Bool
+  change_score : Int32?
+  score_complete : Bool
+  coverage : String
+  finding_count : Int32
+  actionable_finding_count : Int32
+  max_match_confidence : Int32
+  max_reuse_confidence : Int32
+  missing_count : Int32
+  advisory_only : Bool
+}
+pub fn DryDecisionFacts::absent() -> Self
+pub fn DryDecisionFacts::equal(Self, Self) -> Bool
+pub fn DryDecisionFacts::not_equal(Self, Self) -> Bool
+pub fn DryDecisionFacts::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct EffectiveProductFormValues {
   kind : @app.ProductResourceKind
   title : String
@@ -2169,6 +2223,24 @@ pub(all) enum EvaluatedMount {
 pub fn EvaluatedMount::equal(Self, Self) -> Bool
 pub fn EvaluatedMount::not_equal(Self, Self) -> Bool
 pub fn EvaluatedMount::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvaluatedReviewObligation {
+  request_id : String
+  rule_id : String
+  artifact_id : String
+  artifact_path : String?
+  scope_artifact_ref : String
+  role : @app.ReviewRaciRole
+  target_label : String
+  effective_tier : Int32
+  satisfied : Bool
+  blocked : Bool
+  summary : String
+}
+pub fn EvaluatedReviewObligation::equal(Self, Self) -> Bool
+pub fn EvaluatedReviewObligation::not_equal(Self, Self) -> Bool
+pub fn EvaluatedReviewObligation::to_repr(Self) -> @debug.Repr
 
 pub(all) enum EvidencePrefix {
   Prefix(Bytes, truncated~ : Bool)
@@ -4354,6 +4426,17 @@ pub fn WorkspaceCacheKey::hash(Self) -> Int32
 pub fn WorkspaceCacheKey::hash_combine(Self, Hasher) -> Unit
 pub fn WorkspaceCacheKey::not_equal(Self, Self) -> Bool
 pub fn WorkspaceCacheKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceDryConfig {
+  snapshot : String?
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceDryConfig::defaults() -> Self
+pub fn WorkspaceDryConfig::equal(Self, Self) -> Bool
+pub fn WorkspaceDryConfig::has_configured_sources(Self) -> Bool
+pub fn WorkspaceDryConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceDryConfig::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkspacePermission {

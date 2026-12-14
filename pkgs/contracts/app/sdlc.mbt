@@ -318,6 +318,71 @@ pub(all) struct WireGateCheck {
 }
 
 ///|
+/// Wire DTO for the exact structured Rego gate input facts evaluated by
+/// `mc.gates` inside `AnalysisExecutor` for one live intent item (DEC-2).
+#derive(Eq, Debug)
+pub(all) struct WireRegoGateFacts {
+  scored : Bool
+  score : @numerics.Decimal?
+  lowest_member_score : @numerics.Decimal?
+  member_count : Int32
+  error_findings : Int32
+  rule_problems : Int32
+  min_scorecard : Int32
+  stage : String
+  artifact_count : Int32
+  tasks_completed : Int32
+  tasks_total : Int32
+  audit_findings : Int32
+  require_security_gate : Bool
+}
+
+///|
+pub impl ToJson for WireRegoGateFacts with fn to_json(self) {
+  let obj : Map[String, Json] = Map([
+    ("scored", Json::boolean(self.scored)),
+    ("member_count", @json.to_json(self.member_count)),
+    ("error_findings", @json.to_json(self.error_findings)),
+    ("rule_problems", @json.to_json(self.rule_problems)),
+    ("min_scorecard", @json.to_json(self.min_scorecard)),
+    ("stage", Json::string(self.stage)),
+    ("artifact_count", @json.to_json(self.artifact_count)),
+    ("tasks_completed", @json.to_json(self.tasks_completed)),
+    ("tasks_total", @json.to_json(self.tasks_total)),
+    ("audit_findings", @json.to_json(self.audit_findings)),
+    ("require_security_gate", Json::boolean(self.require_security_gate)),
+  ])
+  if self.score is Some(sc) {
+    obj["score"] = sc.to_json()
+  }
+  if self.lowest_member_score is Some(low) {
+    obj["lowest_member_score"] = low.to_json()
+  }
+  Json::object(obj)
+}
+
+///|
+pub impl @json.FromJson for WireRegoGateFacts with fn from_json(json, path) {
+  {
+    scored: required_field(json, path, "scored"),
+    score: optional_score_decimal(json, path, "score"),
+    lowest_member_score: optional_score_decimal(
+      json, path, "lowest_member_score",
+    ),
+    member_count: required_field(json, path, "member_count"),
+    error_findings: required_field(json, path, "error_findings"),
+    rule_problems: required_field(json, path, "rule_problems"),
+    min_scorecard: required_field(json, path, "min_scorecard"),
+    stage: required_field(json, path, "stage"),
+    artifact_count: required_field(json, path, "artifact_count"),
+    tasks_completed: required_field(json, path, "tasks_completed"),
+    tasks_total: required_field(json, path, "tasks_total"),
+    audit_findings: required_field(json, path, "audit_findings"),
+    require_security_gate: required_field(json, path, "require_security_gate"),
+  }
+}
+
+///|
 /// Wire DTO for the full scorecard summary and Rego gate evaluation of one
 /// intent item.
 #derive(Eq, Debug)
@@ -337,6 +402,8 @@ pub(all) struct WireItemEvaluation {
   documents : ReadOnlyArray[WireDocumentScorecard]
   /// The contract of the stage of the item in the effective workflow.
   contract : WireItemContract
+  /// Exact structured `mc.gates` Rego input facts emitted by `AnalysisExecutor`.
+  gate_facts : WireRegoGateFacts?
 }
 
 ///|
@@ -364,6 +431,9 @@ pub impl ToJson for WireItemEvaluation with fn to_json(self) {
   if self.next_stage is Some(ns) {
     obj["next_stage"] = Json::string(ns)
   }
+  if self.gate_facts is Some(gf) {
+    obj["gate_facts"] = gf.to_json()
+  }
   Json::object(obj)
 }
 
@@ -373,6 +443,7 @@ pub impl @json.FromJson for WireItemEvaluation with fn from_json(json, path) {
   let documents : Array[WireDocumentScorecard] = required_field(
     json, path, "documents",
   )
+  let gate_facts : WireRegoGateFacts? = optional_field(json, path, "gate_facts")
   {
     item_id: required_field(json, path, "item_id"),
     slug: required_field(json, path, "slug"),
@@ -390,6 +461,7 @@ pub impl @json.FromJson for WireItemEvaluation with fn from_json(json, path) {
     gates: ReadOnlyArray::from_array(gates),
     documents: ReadOnlyArray::from_array(documents),
     contract: required_field(json, path, "contract"),
+    gate_facts,
   }
 }
 
@@ -898,6 +970,12 @@ pub extend WireGateCheck with ToJson::{to_json}
 pub extend WireGateCheck with @json.FromJson::{from_json}
 
 ///|
+pub extend WireRegoGateFacts with Eq::{not_equal, equal}
+
+///|
+pub extend WireRegoGateFacts with @debug.Debug::{to_repr}
+
+///|
 pub extend WireItemEvaluation with Eq::{not_equal, equal}
 
 ///|
@@ -1073,6 +1151,12 @@ pub extend ScorecardReply with @debug.Debug::{to_repr}
 
 ///|
 pub extend ScorecardReply with ToJson::{to_json}
+
+///|
+pub extend WireRegoGateFacts with ToJson::{to_json}
+
+///|
+pub extend WireRegoGateFacts with @json.FromJson::{from_json}
 
 ///|
 pub extend ScorecardReply with @json.FromJson::{from_json}

@@ -179,8 +179,8 @@ test "the help lists each noun and each command without a noun" {
   }
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "product", "workflow", "intent",
-    "dictionary", "agent", "tool", "web", "token", "desktop", "status", "stop", "serve",
-    "mcp", "doctor", "dry", "help", "version",
+    "dictionary", "agent", "tool", "decision", "web", "token", "desktop", "status",
+    "stop", "serve", "mcp", "doctor", "dry", "help", "version",
   ])
 }
 
@@ -337,6 +337,7 @@ test "nouns list their commands in help order" {
     Noun::Dictionary,
     Noun::Agent,
     Noun::Tool,
+    Noun::Decision,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
@@ -667,4 +668,30 @@ test "mcp is a single command with canonical Proton ID" {
   assert_eq(command, Mcp)
   assert_eq(rest.iter().collect(), ["--progressive", "--read-only"])
   assert_eq(refusal("mcp extra"), Some(UnknownCommand("mcp extra")))
+}
+
+///|
+test "decision is a noun with evaluate and replay verbs" {
+  let verbs : Array[Command] = [Decision(Evaluate), Decision(Replay)]
+  assert_eq(Noun::Decision.commands(), verbs)
+  assert_eq(verbs.map(command => command.path_text()), [
+    "decision evaluate", "decision replay",
+  ])
+  for verb in verbs {
+    assert_eq(verb.noun(), Some(Decision))
+  }
+  inspect(
+    Command::Command("decision evaluate").proton_id(),
+    content="mission-control.decision.evaluate",
+  )
+  inspect(
+    Command::Command("decision replay").proton_id(),
+    content="mission-control.decision.replay",
+  )
+  inspect(Noun::Decision.path_text(), content="decision")
+  let (command, rest) = Command::parse(["decision", "evaluate", "--stdin"])
+  assert_eq(command, Decision(Evaluate))
+  assert_eq(rest.iter().collect(), ["--stdin"])
+  assert_eq(refusal("decision"), Some(MissingVerb(Decision)))
+  assert_eq(refusal("decision nope"), Some(UnknownCommand("decision nope")))
 }

@@ -78,6 +78,7 @@ pub(all) enum Command {
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Tool(ToolCommand)
+  Decision(DecisionCommand)
   Web
   Token
   Desktop(DesktopCommand)
@@ -107,6 +108,15 @@ pub(all) enum ConfigCommand {
 pub fn ConfigCommand::equal(Self, Self) -> Bool
 pub fn ConfigCommand::not_equal(Self, Self) -> Bool
 pub fn ConfigCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecisionCommand {
+  Evaluate
+  Replay
+}
+pub fn DecisionCommand::equal(Self, Self) -> Bool
+pub fn DecisionCommand::not_equal(Self, Self) -> Bool
+pub fn DecisionCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DesktopCommand {
@@ -177,6 +187,7 @@ pub(all) enum Noun {
   Dictionary
   Agent
   Tool
+  Decision
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String

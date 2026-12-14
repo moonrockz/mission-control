@@ -320,6 +320,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
         gates: [],
         gates_passed: true,
         contract: StageNotInWorkflow,
+        gate_facts: None,
       },
       {
         item_id: "urn:mc:intent:audit-2",
@@ -336,6 +337,7 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
         gates: [],
         gates_passed: true,
         contract: StageNotInWorkflow,
+        gate_facts: None,
       },
     ],
     policy_notes: [],

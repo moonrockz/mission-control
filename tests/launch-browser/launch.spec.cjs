@@ -4991,7 +4991,7 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await stripItem(page, "Home").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("button", { name: "Show the project list" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Find/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Find…" })).toBeVisible();
   await title(page, "Are our implementations consistent with our architecture?");
   await other.press("Enter");
   await expect(detail).toBeFocused();
@@ -5369,3 +5369,189 @@ test("discarding a page closes its hub without starting a new session check", as
   await page.reload();
   await connected(page);
 });
+
+test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring rules, keyboard roving focus, Today shortcuts with Back, high-score hold, and fits 390px", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[work]",
+    'jira_fixture = "fixtures/work.json"',
+    'actor = "ada"',
+    "",
+    "[reviews]",
+    'reviews_fixture = "fixtures/reviews.json"',
+    'actor = "ada"',
+    "",
+    "[dry]",
+    'snapshot = "fixtures/dry-snapshot.json"',
+    "",
+  ].join("\n"));
+  writeRel("openspec/changes/billing-fee/proposal.md", "# Billing fee alignment\n\n## Why\n\nKeep fee formatting consistent.\n\n## What Changes\n\n- Reuse shared fee helper.\n");
+  writeRel("openspec/changes/billing-fee/design.md", "# Design\n\nReuse `compute_fee` from `northwind/shared`.\n\n## Decisions\n\n- Keep DRY advisory-only.\n");
+  writeRel("fixtures/work.json", JSON.stringify([
+    {
+      id: "NW-42",
+      title: "Align billing fee calculation",
+      status: "in_progress",
+      assignee: "ada",
+      summary: "Check reusable fee helper before final approval.",
+    },
+  ], null, 2));
+  writeRel("fixtures/reviews.json", JSON.stringify({
+    workflow_owner: "owner-lead",
+    directory: {
+      actors: [
+        { id: "sam", display_name: "Sam Rivera", kind: "human", active: true },
+        { id: "ada", display_name: "Ada Lovelace", kind: "human", active: true },
+        { id: "owner-lead", display_name: "Owner Lead", kind: "human", active: true },
+      ],
+      roles: [{ role: "component-architect", actor: "ada" }],
+      delegations: [],
+    },
+    rules: [
+      {
+        id: "rule-arch",
+        policy_version: "v1",
+        role: "Accountable",
+        target: { kind: "role", id: "component-architect" },
+        participation: "any_member",
+        required_tier: 2,
+      },
+    ],
+    requests: [
+      {
+        id: "req-fee-1",
+        artifact_id: "billing-fee",
+        artifact_title: "Billing fee alignment",
+        artifact_kind: "Proposal",
+        artifact_path: "openspec/changes/billing-fee/proposal.md",
+        revision: "v1",
+        author: "sam",
+        authored_revision: "v1",
+        required_tier: 2,
+        activity: "review",
+        history: [],
+      },
+    ],
+  }, null, 2));
+  const sharedSrc = "/// Shared fee helper\npub fn compute_fee(a : Int, b : Int) -> Int {\n  let s = a + b\n  let m = s * 2\n  m + 1\n}\n";
+  const copySrc = "/// Copied fee helper\nfn compute_bill_fee(a : Int, b : Int) -> Int {\n  let s = a + b\n  let m = s * 2\n  m + 1\n}\n";
+  writeRel("fixtures/dry-snapshot.json", JSON.stringify({
+    format: 1,
+    files: [
+      {
+        side: "base",
+        repo: "northwind",
+        revision: "base",
+        id: "urn:mc:res:01jf2m00000000000000000301",
+        path: "src/shared.mbt",
+        language: "moonbit",
+        package_name: "northwind/shared",
+        targets: ["native", "js"],
+        text: sharedSrc,
+      },
+      {
+        side: "candidate",
+        repo: "northwind",
+        revision: "proposed",
+        id: "urn:mc:res:01jf2m00000000000000000301",
+        path: "src/shared.mbt",
+        language: "moonbit",
+        package_name: "northwind/shared",
+        targets: ["native", "js"],
+        text: sharedSrc,
+      },
+      {
+        side: "candidate",
+        repo: "northwind",
+        revision: "proposed",
+        id: "urn:mc:res:01jf2m00000000000000000302",
+        path: "src/billing.mbt",
+        language: "moonbit",
+        package_name: "northwind/billing",
+        targets: ["native", "js"],
+        dependencies: { "northwind/shared": "allow:declared in moon.pkg" },
+        text: copySrc,
+      },
+    ],
+  }, null, 2));
+
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed Decision and DRY fixture");
+  machine.run("project", "add", repo);
+  const link = machine.run("web", "--no-open");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, link, "#/home");
+  const main = page.getByRole("main");
+
+  // 1. Focus NW-42 on Today and jump straight into Delivery -> Review Finding via shortcut.
+  const workBtn = main.getByRole("button", { name: /NW-42/ });
+  await expect(workBtn).toBeVisible();
+  await workBtn.click();
+  await main.getByRole("button", { name: "Find reusable code", exact: true }).click();
+
+  // 2. Verify Finding shows high advisory DRY score (90/100) alongside mandatory Hold for pending approval.
+  await expect(main.locator('[data-decision-tab="finding"]')).toHaveAttribute("aria-selected", "true");
+  await expect(main.locator('[data-decision-summary="true"]')).toContainText("90");
+  await expect(main.locator('[data-decision-summary="true"]')).toContainText("Hold");
+  await expect(main).toContainText("compute_bill_fee");
+  await expect(main).toContainText("compute_fee");
+  await expect(main).toContainText("NW-42 in focus");
+
+  // 3. Keyboard roving focus moves from Finding -> Compare source -> Scoring rules.
+  const findingTab = main.locator('[data-decision-tab="finding"]');
+  await findingTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(main.locator('[data-decision-tab="compare"]')).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-compare");
+  await expect(main.locator('[data-compare-side="candidate"]')).toContainText("src/billing.mbt");
+  await expect(main.locator('[data-compare-side="target"]')).toContainText("src/shared.mbt");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(main.locator('[data-decision-tab="rules"]')).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-rules");
+  await expect(main.locator('[data-rubric-scorecard="true"]')).toBeVisible();
+  await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
+  await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("fnv1a64:");
+
+  // 4. Verify 390px mobile layout has zero horizontal overflow across all three tabs.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const key of ["finding", "compare", "rules"]) {
+    await main.locator(`[data-decision-tab="${key}"]`).click();
+    await expect(main.locator(`[data-decision-tab="${key}"]`)).toHaveAttribute("aria-selected", "true");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(2);
+  }
+
+  // 5. Return via `< Back · NW-42 in focus` to Today.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await main.getByRole("button", { name: /Back.*NW-42/ }).click();
+  await expect(main.getByRole("button", { name: "Compare source", exact: true })).toBeVisible();
+});
+
+test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigured while preserving Rego replay", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind-nodry");
+  machine.run("project", "add", repo);
+  const link = machine.run("web", "--no-open");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await open(page, link, "#/home");
+
+  // Open the project in Delivery -> Review -> Decision & DRY entry (available with zero OpenSpec changes).
+  await page.getByRole("button", { name: "Delivery", exact: true }).click();
+  await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  const entry = page.getByRole("main").locator('[data-review-entry="decision-dry"]');
+  await expect(entry).toBeVisible();
+  await entry.click();
+
+  const main = page.getByRole("main");
+  await expect(main.locator('[data-dry-unconfigured="true"]')).toBeVisible();
+  await main.locator('[data-decision-tab="rules"]').click();
+  await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
+  await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("Allow");
+});
+

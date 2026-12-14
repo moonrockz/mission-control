@@ -1310,6 +1310,45 @@ pub fn ConnectionState::not_equal(Self, Self) -> Bool
 pub fn ConnectionState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DecisionLoad {
+  DecisionWaiting(Int32, @app.WorkspaceDecisionReport?)
+  DecisionReady(Int32, @app.WorkspaceDecisionReport)
+  DecisionFailed(Int32, String, @app.WorkspaceDecisionReport?)
+}
+pub fn DecisionLoad::equal(Self, Self) -> Bool
+pub fn DecisionLoad::is_waiting(Self) -> Bool
+pub fn DecisionLoad::not_equal(Self, Self) -> Bool
+pub fn DecisionLoad::report(Self) -> @app.WorkspaceDecisionReport?
+pub fn DecisionLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecisionState {
+  loads : ReadOnlyArray[(@app.WorkspaceId, DecisionLoad)]
+  epochs : ReadOnlyArray[(@app.WorkspaceId, Int32)]
+  sub_tab : DecisionSubTab
+  selected_items : ReadOnlyArray[(@app.WorkspaceId, String)]
+  selected_findings : ReadOnlyArray[(@app.WorkspaceId, String)]
+}
+pub fn DecisionState::equal(Self, Self) -> Bool
+pub fn DecisionState::initial() -> Self
+pub fn DecisionState::not_equal(Self, Self) -> Bool
+pub fn DecisionState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecisionSubTab {
+  Finding
+  CompareSource
+  ScoringRules
+}
+pub fn DecisionSubTab::all() -> ReadOnlyArray[Self]
+pub fn DecisionSubTab::equal(Self, Self) -> Bool
+pub fn DecisionSubTab::key(Self) -> String
+pub fn DecisionSubTab::label(Self) -> String
+pub fn DecisionSubTab::not_equal(Self, Self) -> Bool
+pub fn DecisionSubTab::tab_id(Self) -> String
+pub fn DecisionSubTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DeliveryView {
   DeliveryBuild
   DeliveryReview
@@ -2443,6 +2482,7 @@ pub struct Model {
   scorecards : ScorecardsState
   rule_plans : RulePlansState
   agents : AgentsState
+  decision : DecisionState
   profiles : ProfilesLoad
   chosen_profile : @app.ProfileId?
   account_menu_open : Bool
@@ -2462,6 +2502,10 @@ pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, orig
 pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
+pub fn Model::active_decision_finding(Self, @app.DryDecisionSummary) -> @app.DryFindingDetail?
+pub fn Model::active_decision_item(Self, @app.WorkspaceDecisionReport) -> @app.ItemDecisionReplay?
+pub fn Model::active_decision_load(Self) -> DecisionLoad?
+pub fn Model::active_decision_report(Self) -> @app.WorkspaceDecisionReport?
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
 pub fn Model::active_intent_load(Self) -> IntentLoad
 pub fn Model::active_knowledge_load(Self) -> KnowledgeLoad
@@ -2496,6 +2540,8 @@ pub fn Model::config_editor_can_edit(Self, @app.ConfigFileScope) -> Bool
 pub fn Model::config_editor_is_dirty(Self, @app.ConfigFileScope) -> Bool
 pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
 pub fn Model::config_file_entry(Self, @app.ConfigFileScope) -> @app.ConfigFileEntry?
+pub fn Model::decision_epoch(Self, @app.WorkspaceId) -> Int32
+pub fn Model::decision_load(Self, @app.WorkspaceId) -> DecisionLoad?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::document_destinations(Self) -> DocumentDestinations
@@ -2563,6 +2609,8 @@ pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
 pub fn Model::selected_archived_resource(Self) -> @app.ArchivedProductResource?
 pub fn Model::selected_capability(Self) -> @app.DeclaredCapability?
+pub fn Model::selected_decision_finding_id(Self) -> String?
+pub fn Model::selected_decision_item_slug(Self) -> String?
 pub fn Model::selected_inspector_panel(Self, ReadOnlyArray[@ui.DockPanel]) -> @ui.DockPanel?
 pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.WireIntentItem?
 pub fn Model::selected_product(Self) -> @app.DeclaredProduct?
@@ -2767,6 +2815,14 @@ pub(all) enum Msg {
   TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
+  TodayOpenWorkDecision(@app.ProjectId, @app.WorkspaceId, String, DecisionSubTab)
+  DecisionLoaded(@app.WorkspaceId, Int32, @app.WorkspaceDecisionReport)
+  DecisionFailed(@app.WorkspaceId, Int32, String)
+  DecisionSubTabChosen(DecisionSubTab)
+  DecisionSubTabMoved(DecisionSubTab)
+  DecisionItemSelected(String?)
+  DecisionFindingSelected(String)
+  DecisionRefreshRequested
   ReturnToFocusedTodayWork
   ProductsOpenLinkedDocument(String?, String)
   HomeSubTabMoved(HomeView)
@@ -3938,6 +3994,7 @@ pub(all) enum ReviewSurface {
   ReviewLanding
   ReviewReader
   ReviewComments
+  ReviewDecision
 }
 pub fn ReviewSurface::equal(Self, Self) -> Bool
 pub fn ReviewSurface::not_equal(Self, Self) -> Bool
@@ -4309,6 +4366,7 @@ pub(all) enum ServerCall {
   ReadWorkspaceProducts(@app.WorkspaceRef)
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
+  ReadWorkspaceDecision(@app.WorkspaceRef, Int32)
   SubmitReviewResponse(Int32, ReviewRef, @app.SubmitReviewResponse)
   PreviewProductDraft(Int32, @app.PreviewProductDraftRequest)
   PreviewProductAssistSubset(Int32, @app.PreviewProductDraftRequest)

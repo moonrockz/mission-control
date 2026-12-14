@@ -318,11 +318,16 @@ fn perspective_view(
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
   let canvas_only = @ui.PerspectiveView::of_canvas
-  // The `Comments` surface of Review needs only the comments of the workspace.
+  // The `Comments` and `Decision & DRY` surfaces of Review need no OpenSpec packet.
   if model.perspective is Review &&
     model.review_surface is ReviewComments &&
     active_ws is Some(_) {
     return @review.live_comments_surface(model, emit)
+  }
+  if model.perspective is Review &&
+    model.review_surface is ReviewDecision &&
+    active_ws is Some(_) {
+    return @review.live_decision_surface(model, emit)
   }
   match model.perspective {
     Knowledge => @knowledge.view(model, ws, emit, diagram_host~)

@@ -33,7 +33,7 @@ mission-control tool list --tag preview --format jsonl
 Options:
 
 - `--tag TAG`: Filter tools by tag.
-- `--namespace NAME`: Filter tools by namespace (`products`, `dictionary`, `documents`, `scorecard`, `rules`, `problems`, `sdlc`, `sources`, `intent`, `knowledge`, `comments`, `workspaces`, `projects`, `runs`, `profiles`, `agents`, `server`).
+- `--namespace NAME`: Filter tools by namespace (`products`, `dictionary`, `documents`, `scorecard`, `rules`, `problems`, `sdlc`, `sources`, `intent`, `knowledge`, `comments`, `workspaces`, `projects`, `runs`, `profiles`, `agents`, `reviews`, `work`, `workflows`, `decisions`, `server`).
 - `--allow-writes`: Include `WorkspaceMutation` tools in the listing.
 - `--instance NAME`: Target a specific Mission Control server instance.
 - `--format text|jsonl`: Output as a text table (default) or `v: "0.1.0"` `tool.summary` JSONL records.
@@ -86,13 +86,13 @@ Options:
 
 ## Three-Axis Classification and Exposure Model
 
-All 82 server contract commands are registered in the canonical **Tool registry** in the exact order of `server_commands`, classified along three orthogonal axes:
+All 83 server contract commands are registered in the canonical **Tool registry** in the exact order of `server_commands`, classified along three orthogonal axes:
 
 - **Effect:** `ReadOnly`, `WorkspaceMutation`, `DestructiveMutation`, or `AdminOrControl`.
 - **Scope:** `WorkspaceScoped`, `ProjectScoped`, or `InstanceScoped`.
 - **Exposure:**
   - `HostedAndExternal` (26 tools): 21 `ReadOnly` workspace inspection/preview tools (including `read_rule_plan` and `read_rule_definition`) and 5 `WorkspaceMutation` authoring tools (`add_dictionary_concept`, `save_product_resource`, `archive_product_resource`, `restore_product_resource`, `bin_product_resource`).
-  - `ExternalOnly` (23 tools): 13 `ReadOnly` server/project/run/work/review/agent inspection tools (including `list_workspace_work` and `list_workspace_reviews`) and 10 `WorkspaceMutation` tools (`adopt_intent`, `materialize_intent`, `apply_intent_reconcile`, `save_workspace_workflow`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`, `create_workspace`, `rename_workspace`).
+  - `ExternalOnly` (24 tools): 14 `ReadOnly` server/project/run/work/review/decision/agent inspection tools (including `list_workspace_work`, `list_workspace_reviews`, and `read_workspace_decision`) and 10 `WorkspaceMutation` tools (`adopt_intent`, `materialize_intent`, `apply_intent_reconcile`, `save_workspace_workflow`, `add_comment`, `set_thread_state`, `attach_resource`, `convert_notes_log`, `create_workspace`, `rename_workspace`).
   - `InternalRpcOnly` (33 commands): Administrative, UI-chrome, workspace-binding, trusted-writer review submission (`submit_review_response`), destructive (`purge_product_trash`, `reset_workspace`, `delete_workspace`), and agent-control commands (`start_agent_session`, `send_agent_turn`, `cancel_agent_session`, `apply_agent_proposal`, `save_config_file`, `stop_app`). Never callable through `/api/tools/*` or `mission-control tool`.
 
 ## Older Running Servers

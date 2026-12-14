@@ -151,6 +151,33 @@ pub fn ClipboardOption::not_equal(Self, Self) -> Bool
 pub fn ClipboardOption::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DecisionEvaluateRequest {
+  source : DecisionEvaluateSource
+  format : OutputFormat
+}
+pub fn DecisionEvaluateRequest::equal(Self, Self) -> Bool
+pub fn DecisionEvaluateRequest::not_equal(Self, Self) -> Bool
+pub fn DecisionEvaluateRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecisionEvaluateSource {
+  WorkspaceSource(workspace_ref~ : String, item~ : String?, instance~ : @app.InstanceName?)
+  StdinInput(policy~ : String?)
+}
+pub fn DecisionEvaluateSource::equal(Self, Self) -> Bool
+pub fn DecisionEvaluateSource::not_equal(Self, Self) -> Bool
+pub fn DecisionEvaluateSource::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecisionReplayRequest {
+  policy : String?
+  format : OutputFormat
+}
+pub fn DecisionReplayRequest::equal(Self, Self) -> Bool
+pub fn DecisionReplayRequest::not_equal(Self, Self) -> Bool
+pub fn DecisionReplayRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DesktopInstallRequest {
   instance : @app.InstanceName?
   version : @mission-control-contracts.Version?
@@ -605,6 +632,8 @@ pub(all) enum Request {
   ToolList(ToolListRequest)
   ToolDescribe(ToolDescribeRequest)
   ToolCall(ToolCallRequest)
+  DecisionEvaluate(DecisionEvaluateRequest)
+  DecisionReplay(DecisionReplayRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat

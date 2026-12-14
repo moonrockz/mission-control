@@ -300,6 +300,11 @@ pub async fn execute_with_provider(
         e => usage_failure(command, e)
       }
     ToolCall(r) => tool_call(host, r) catch { e => usage_failure(command, e) }
+    DecisionEvaluate(r) =>
+      decision_evaluate(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    DecisionReplay(r) => decision_replay(host, r)
   }
 }
 

@@ -304,6 +304,44 @@ fn work_details(
     )
   }
   children.push(primary)
+  children.push(
+    @html.div(class="mc-today-focus-actions", [
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(
+          TodayOpenWorkDecision(hw.project.id, hw.workspace, item.id, Finding),
+        ),
+        "Find reusable code",
+      ),
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(
+          TodayOpenWorkDecision(
+            hw.project.id,
+            hw.workspace,
+            item.id,
+            CompareSource,
+          ),
+        ),
+        "Compare source",
+      ),
+      @rui.button(
+        variant=Outline,
+        size=Sm,
+        on_click=emit(
+          TodayOpenWorkDecision(
+            hw.project.id,
+            hw.workspace,
+            item.id,
+            ScoringRules,
+          ),
+        ),
+        "Explain the score",
+      ),
+    ]),
+  )
   @html.fragment(children)
 }
 
