@@ -33,7 +33,8 @@ pub fn SetupStep::key(self : SetupStep) -> String {
 pub(all) enum SetupEvent {
   Begin(SetupStep)
   Go(SetupStep)
-  Edit(SetupDraft)
+  Edit(SetupEdit)
+  Submit(SetupStep, SetupStep?)
   Save(@app.SetupAction, SetupStep?)
   Loaded(Int32, @app.SetupAction, Result[@app.SetupReport, String])
   Close
@@ -55,6 +56,104 @@ pub(all) struct SetupDraft {
   related : String
   group : @app.PartyKind
   owner_product : @app.SetupProduct?
+}
+
+///|
+/// Changes carry only the edited field. Two events can arrive before the next render.
+#derive(Eq, Debug)
+pub(all) enum SetupEdit {
+  Role(HomePersona)
+  Path(String)
+  Product(String)
+  Existing(@app.SetupProduct?)
+  Component(String)
+  Party(@app.Party?)
+  Kind(@app.PartyKind)
+  Name(String)
+  Identifier(String)
+  Relationship(String)
+  Related(String)
+  Group(@app.PartyKind)
+  OwnerProduct(@app.SetupProduct)
+}
+
+///|
+fn SetupDraft::edit(self : SetupDraft, change : SetupEdit) -> SetupDraft {
+  match change {
+    Role(role) => { ..self, role, }
+    Path(path) => { ..self, path, }
+    Product(product) => { ..self, product, }
+    Existing(existing) => { ..self, existing, }
+    Component(component) => { ..self, component, }
+    Party(None) => { ..self, name: "", identifier: "", }
+    Party(Some(p)) =>
+      {
+        ..self,
+        kind: p.kind,
+        name: p.name,
+        identifier: p.identifier.unwrap_or(""),
+      }
+    Kind(kind) => { ..self, kind, identifier: "", }
+    Name(name) => { ..self, name, }
+    Identifier(identifier) => { ..self, identifier, }
+    Relationship(relationship) => { ..self, relationship, }
+    Related(related) => { ..self, related, }
+    Group(group) => { ..self, group, }
+    OwnerProduct(p) => { ..self, owner_product: Some(p), }
+  }
+}
+
+///|
+fn optional_setup_text(raw : String) -> String? {
+  let text = raw.trim().to_owned()
+  if text.is_empty() {
+    None
+  } else {
+    Some(text)
+  }
+}
+
+///|
+/// Use the same explicit choice for the preview and the submitted relationship.
+pub fn SetupDraft::record(
+  self : SetupDraft,
+  products : ArrayView[@app.SetupProduct],
+) -> @app.PartyLink {
+  let party : @app.Party = {
+    kind: self.kind,
+    name: self.name,
+    identifier: optional_setup_text(self.identifier),
+  }
+  let relation : @app.PartyRelation? = match self.relationship {
+    "Owns this product" if !products.is_empty() =>
+      Some(Owns(self.owner_product.unwrap_or(products[products.length() - 1])))
+    "Member of a team" =>
+      Some(MemberOf({ kind: Team, name: self.related, identifier: None, }))
+    "Part of a group" =>
+      Some(PartOf({ kind: self.group, name: self.related, identifier: None, }))
+    _ => None
+  }
+  { party, relation, }
+}
+
+///|
+fn SetupDraft::submission(
+  self : SetupDraft,
+  step : SetupStep,
+  report : @app.SetupReport,
+) -> @app.SetupAction {
+  match step {
+    Role => Persona(self.role.key())
+    Repository => Register(self.path)
+    Catalog =>
+      Product({
+        product: self.existing.unwrap_or({ name: self.product, source: None, }),
+        component: optional_setup_text(self.component),
+        project: report.project.map(p => p.id),
+      })
+    People => Record(self.record(report.data.linked_products()))
+    ReviewSetup => Status
+  }
 }
 
 ///|
@@ -198,7 +297,14 @@ fn Model::setup_event(
         { ..self, setup: { ..s, screen: Some(screen), problem: None, }, },
         [Focus(LiveItemTrigger("mc-setup-heading"))],
       )
-    Edit(draft) => ({ ..self, setup: { ..s, draft, }, }, [])
+    Edit(change) =>
+      ({ ..self, setup: { ..s, draft: s.draft.edit(change), }, }, [])
+    Submit(step, destination) => {
+      guard !s.pending && s.screen == Some(step) && s.report is Some(report) else {
+        return (self, [])
+      }
+      self.request_setup(s.draft.submission(step, report), destination)
+    }
     Close =>
       (
         { ..self, setup: { ..s, screen: None, destination: None, }, },

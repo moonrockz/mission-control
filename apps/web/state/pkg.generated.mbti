@@ -4485,12 +4485,31 @@ pub(all) struct SetupDraft {
   group : @app.PartyKind
   owner_product : @app.SetupProduct?
 }
+pub fn SetupDraft::record(Self, ArrayView[@app.SetupProduct]) -> @app.PartyLink
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupEdit {
+  Role(HomePersona)
+  Path(String)
+  Product(String)
+  Existing(@app.SetupProduct?)
+  Component(String)
+  Party(@app.Party?)
+  Kind(@app.PartyKind)
+  Name(String)
+  Identifier(String)
+  Relationship(String)
+  Related(String)
+  Group(@app.PartyKind)
+  OwnerProduct(@app.SetupProduct)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupEvent {
   Begin(SetupStep)
   Go(SetupStep)
-  Edit(SetupDraft)
+  Edit(SetupEdit)
+  Submit(SetupStep, SetupStep?)
   Save(@app.SetupAction, SetupStep?)
   Loaded(Int32, @app.SetupAction, Result[@app.SetupReport, String])
   Close

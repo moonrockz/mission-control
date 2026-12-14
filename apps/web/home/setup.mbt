@@ -157,9 +157,8 @@ fn setup_form(
   d : SetupDraft,
   r : @app.SetupReport,
   send : (SetupEvent) -> @cmd.Cmd,
-) -> (Array[@html.Html], @app.SetupAction) {
+) -> Array[@html.Html] {
   let fields : Array[@html.Html] = []
-  let project = r.project.map(p => p.id)
   match step {
     Role => {
       let roles : Array[@state.HomePersona] = [
@@ -178,7 +177,7 @@ fn setup_form(
             @html.button(
               type_="button",
               attrs=@html.Attrs::build().aria_pressed(active.to_string()),
-              on_click=send(Edit({ ..d, role, })),
+              on_click=send(Edit(Role(role))),
               [
                 if active {
                   @assets.decorative_icon(Check, size=Sm)
@@ -211,14 +210,14 @@ fn setup_form(
           ],
         ),
       )
-      (fields, Persona(d.role.key()))
+      fields
     }
     Repository => {
       fields.push(
         setup_field(
           "Local folder",
           d.path,
-          path => send(Edit({ ..d, path, })),
+          path => send(Edit(Path(path))),
           path=true,
         ),
       )
@@ -227,7 +226,7 @@ fn setup_form(
           "Registration stays on this computer. No checkout files change.",
         ),
       )
-      (fields, Register(d.path))
+      fields
     }
     Catalog => {
       let choices = r.choices()
@@ -245,16 +244,7 @@ fn setup_form(
               }
             },
             found => {
-              send(
-                Edit({
-                  ..d,
-                  existing: if found {
-                    choices.get(0)
-                  } else {
-                    None
-                  },
-                }),
-              )
+              send(Edit(Existing(if found { choices.get(0) } else { None })))
             },
           ),
         )
@@ -263,7 +253,7 @@ fn setup_form(
         Some(p) => {
           fields.push(
             setup_choice("Existing product", choices, p, product_label, v => {
-              send(Edit({ ..d, existing: Some(v), }))
+              send(Edit(Existing(Some(v))))
             }),
           )
           p
@@ -271,7 +261,7 @@ fn setup_form(
         None => {
           fields.push(
             setup_field("Product name", d.product, product => {
-              send(Edit({ ..d, product, }))
+              send(Edit(Product(product)))
             }),
           )
           { name: d.product, source: None, }
@@ -281,7 +271,7 @@ fn setup_form(
         setup_field(
           "Component (optional)",
           d.component,
-          component => send(Edit({ ..d, component, })),
+          component => send(Edit(Component(component))),
           optional=true,
         ),
       )
@@ -300,7 +290,7 @@ fn setup_form(
         )
       }
       fields.push(@html.div(class="sample", lines))
-      (fields, Product({ product, component, project, }))
+      fields
     }
     People => {
       let parties : Array[@app.Party?] = [None]
@@ -309,11 +299,10 @@ fn setup_form(
           parties.push(Some(link.party))
         }
       }
-      let party : @app.Party = {
-        kind: d.kind,
-        name: d.name,
-        identifier: setup_text(d.identifier),
-      }
+      let products = r.data.linked_products()
+      let link = d.record(products)
+      let party = link.party
+      let relation = link.relation
       if parties.length() > 1 {
         fields.push(
           setup_choice(
@@ -329,20 +318,7 @@ fn setup_form(
               .map(v => v.kind.label() + " · " + v.label())
               .unwrap_or("Add a record")
             },
-            p => {
-              match p {
-                Some(v) =>
-                  send(
-                    Edit({
-                      ..d,
-                      kind: v.kind,
-                      name: v.name,
-                      identifier: v.identifier.unwrap_or(""),
-                    }),
-                  )
-                None => send(Edit({ ..d, name: "", identifier: "", }))
-              }
-            },
+            p => send(Edit(Party(p))),
           ),
         )
       }
@@ -352,23 +328,20 @@ fn setup_form(
           @app.PartyKind::all().iter().to_array(),
           d.kind,
           k => k.label(),
-          kind => send(Edit({ ..d, kind, identifier: "", })),
+          kind => send(Edit(Kind(kind))),
         ),
       )
-      fields.push(
-        setup_field("Name", d.name, name => send(Edit({ ..d, name, }))),
-      )
+      fields.push(setup_field("Name", d.name, name => send(Edit(Name(name)))))
       if d.kind is Individual {
         fields.push(
           setup_field(
             "Identifier for same-name people (optional)",
             d.identifier,
-            identifier => send(Edit({ ..d, identifier, })),
+            identifier => send(Edit(Identifier(identifier))),
             optional=true,
           ),
         )
       }
-      let products = r.data.linked_products()
       let relations = ["No relationship", "Member of a team", "Part of a group"]
       if !products.is_empty() {
         relations.push("Owns this product")
@@ -379,20 +352,20 @@ fn setup_form(
           relations,
           d.relationship,
           v => v,
-          relationship => send(Edit({ ..d, relationship, })),
+          relationship => send(Edit(Relationship(relationship))),
         ),
       )
-      let relation : @app.PartyRelation? = match d.relationship {
+      match d.relationship {
         "Owns this product" if !products.is_empty() => {
           let selected = d.owner_product.unwrap_or(
             products[products.length() - 1],
           )
           fields.push(
             setup_choice("Product", products, selected, product_label, p => {
-              send(Edit({ ..d, owner_product: Some(p), }))
+              send(Edit(OwnerProduct(p)))
             }),
           )
-          Some(Owns(selected))
+          ()
         }
         "Member of a team" | "Part of a group" => {
           let team = d.relationship == "Member of a team"
@@ -406,7 +379,7 @@ fn setup_form(
                 .to_array(),
                 d.group,
                 k => k.label(),
-                group => send(Edit({ ..d, group, })),
+                group => send(Edit(Group(group))),
               ),
             )
           }
@@ -418,27 +391,12 @@ fn setup_form(
                 "Group name"
               },
               d.related,
-              related => send(Edit({ ..d, related, })),
+              related => send(Edit(Related(related))),
             ),
           )
-          let target : @app.Party = {
-            kind: if team {
-              Team
-            } else {
-              d.group
-            },
-            name: d.related,
-            identifier: None,
-          }
-          if team {
-            Some(MemberOf(target))
-          } else {
-            Some(PartOf(target))
-          }
         }
-        _ => None
+        _ => ()
       }
-      let link : @app.PartyLink = { party, relation, }
       fields.push(
         @html.div(class="sample", [
           setup_line(
@@ -456,9 +414,9 @@ fn setup_form(
           ),
         ]),
       )
-      (fields, Record(link))
+      fields
     }
-    ReviewSetup => (fields, Status)
+    ReviewSetup => fields
   }
 }
 
@@ -522,7 +480,7 @@ fn setup_checklist(
     )
   }
   let next = steps.get(index + 1)
-  let (fields, action) = setup_form(step, s.draft, r, send)
+  let fields = setup_form(step, s.draft, r, send)
   let (_, _, scope, title, desc, button) = step_info(step)
   let standalone = step is Catalog && r.project is None
   let actions : Array[@html.Html] = []
@@ -615,7 +573,7 @@ fn setup_checklist(
             if step is ReviewSetup {
               Close
             } else {
-              Save(action, next)
+              Submit(step, next)
             },
           ),
           [
