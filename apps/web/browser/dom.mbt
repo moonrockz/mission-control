@@ -217,12 +217,14 @@ pub extern "js" fn pick_brand_image_file(on_data : (String) -> Unit) -> Unit =
 
 ///|
 /// Redeems an access code or token against `POST /session/redeem`, storing the
-/// returned view key and reloading the current tab on success.
+/// returned view key, calling `on_before_reload` synchronously to tear down
+/// active connections, and reloading the current tab on success.
 pub extern "js" fn redeem_token_js(
   token : String,
+  on_before_reload : () -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit =
-  #| (token, onError) => {
+  #| (token, onBeforeReload, onError) => {
   #|   if (typeof fetch !== "function") return;
   #|   fetch("/session/redeem", {
   #|     method: "POST",
@@ -234,6 +236,7 @@ pub extern "js" fn redeem_token_js(
   #|       try { data = await res.json(); } catch {}
   #|       if (res.ok && data && typeof data.key === "string" && data.key.length > 0) {
   #|         try { localStorage.setItem("mission-control-view-key", data.key); } catch {}
+  #|         try { onBeforeReload(); } catch {}
   #|         location.reload();
   #|         return;
   #|       }
@@ -248,14 +251,54 @@ pub extern "js" fn redeem_token_js(
   #| }
 
 ///|
-/// Navigates the tab to a validated local loopback Mission Control launch URL.
-extern "js" fn navigate_to_url_js(url : String) -> Unit =
+/// Current browser location URL, or `""` when running without `location`.
+extern "js" fn current_href_js() -> String =
+  #| () => (typeof location !== "undefined" && typeof location.href === "string") ? location.href : ""
+
+///|
+/// Returns `true` when navigating from `current_url` to `target_url` triggers a
+/// document load (different origin, pathname, or query string), and `false` for
+/// same-document fragment-only navigation (`#hash`) where the active connection
+/// must stay alive.
+extern "js" fn is_document_navigation_js(
+  current_url : String,
+  target_url : String,
+) -> Bool =
+  #| (currentUrl, targetUrl) => {
+  #|   try {
+  #|     const cur = new URL(currentUrl);
+  #|     const next = new URL(targetUrl, cur.href);
+  #|     return cur.origin !== next.origin || cur.pathname !== next.pathname || cur.search !== next.search;
+  #|   } catch {
+  #|     return true;
+  #|   }
+  #| }
+
+///|
+/// Assigns `location` to a validated local loopback Mission Control launch URL.
+extern "js" fn assign_location_js(url : String) -> Unit =
   #| (url) => { if (typeof location !== "undefined") location.assign(url); }
 
 ///|
-/// Command that navigates the tab to a validated `@state.LocalLaunchUrl`.
-pub fn navigate_to_local_url_cmd(url : @state.LocalLaunchUrl) -> @cmd.Cmd {
-  @cmd.custom_cmd(_ => navigate_to_url_js(url.as_str()))
+/// Navigates the tab to `url`, invoking `on_before_navigate` synchronously only
+/// when navigation leaves the current document (preserving active connections
+/// on fragment-only `#hash` changes).
+fn navigate_to_url(url : String, on_before_navigate : () -> Unit) -> Unit {
+  let current = current_href_js()
+  if current == "" || is_document_navigation_js(current, url) {
+    on_before_navigate()
+  }
+  assign_location_js(url)
+}
+
+///|
+/// Command that disposes the active connection (when navigating to a new
+/// document) and navigates the tab to a validated `@state.LocalLaunchUrl`.
+pub fn navigate_to_local_url_cmd(
+  url : @state.LocalLaunchUrl,
+  on_before_navigate~ : () -> Unit = () => (),
+) -> @cmd.Cmd {
+  @cmd.custom_cmd(_ => navigate_to_url(url.as_str(), on_before_navigate))
 }
 
 ///|

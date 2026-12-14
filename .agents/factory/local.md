@@ -17,6 +17,7 @@ Additional local notes for `domain-language` and `delivery-manager`:
 
 - **Project data dictionary files:** `.mission-control/dictionary/` holds `delivery-model.ttl`, `artifact-kinds.ttl`, `software-factory.ttl`, and `local.ttl`. `dictionary add` creates a SKOS concept; a class or property in `delivery-model.ttl` needs a domain and range edited by hand, and a new kind in `artifact-kinds.ttl` also needs `delivery:ArtifactKind` added in the file after `dictionary add`. Run `moon run -q apps/cli -- dictionary format` after any hand edit. `mise run test` verifies dictionary loading, canonical formatting, and label rules.
 - **Delivery convergence trial:** See `apps/tools/README.md` for `factory converge` definitions and `checks/drafts/delivery-convergence/README.md` for the trial check.
+- **CI failure and retry metrics:** Run `mise run factory:metrics` (`--days <n>`, `--json`) to inspect `run_failures`, `retry_cost`, and `failed_jobs` (documented in `SOFTWARE_FACTORY.md#metrics`) when `delivery-manager` or `test-director` triages recurring CI retries, flakes, or runner starvation.
 
 ## Important `moon test` behavior in this workspace
 

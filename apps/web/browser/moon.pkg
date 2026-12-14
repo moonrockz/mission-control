@@ -20,6 +20,12 @@ import {
   "moonrockz/mission-control-contracts/app",
 } for "test"
 
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/js_async",
+  "moonrockz/expect",
+} for "wbtest"
+
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.
 
 supported_targets = "js"

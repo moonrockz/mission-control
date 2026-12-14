@@ -281,6 +281,14 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           include-task-tools: 'true'
 
+      # Cache the 16 pinned Maven Central JARs verified by tests/rego-wasm-sdk/jars.sha256.
+      # Bump the key prefix (`v1`) to invalidate a persistently damaged immutable cache entry.
+      - name: Cache Rego Java SDK JARs
+        uses: actions/cache@v4
+        with:
+          path: _build/rego-wasm/jars
+          key: rego-java-jars-v1-${{ hashFiles('tests/rego-wasm-sdk/jars.sha256') }}
+
       - name: Run the policy modules in the OPA SDKs
         run: mise run test:rego-wasm
 

@@ -37,4 +37,5 @@ import {
   "moonrockz/diagrams-mermaid@0.6.0",
   "moonrockz/diagrams-plantuml@0.6.0",
   "moonrockz/diagrams-bpmn@0.6.0",
+  "moonrockz/expect@0.7.0",
 }

@@ -208,6 +208,8 @@ async fn main {
       make_modules(engine_path)
       println("📦 Making the reference modules with opa build...")
       run_or_fail("node", ["\{suite_dir}/build-opa.mjs"])
+      println("🧪 Testing the Java JAR downloader...")
+      run_or_fail("node", ["--test", "\{suite_dir}/fetch-jars.test.mjs"])
       for suite in suites {
         match suite {
           Node => run_node()
