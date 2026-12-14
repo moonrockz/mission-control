@@ -541,7 +541,9 @@ fn parse_decision_replay_obj(jsonl_raw : String) -> Json raise {
 
 ///|
 /// Environment variable naming a prebuilt native release CLI binary to reuse
-/// instead of rebuilding `apps/cli/native --target native --release`.
+/// instead of rebuilding `apps/cli/native --target native --release`. Each
+/// script that runs tests against the native release CLI keeps this copy, and
+/// `scripts/test-scripts.mbtx` checks that the copies are equal.
 let prebuilt_cli_env : String = "MISSION_CONTROL_PREBUILT_NATIVE_CLI"
 
 ///|
@@ -567,6 +569,7 @@ fn NativeCliSource::parse(value : String?) -> NativeCliSource {
     None => BuildRelease
   }
 }
+// End of the prebuilt native CLI source.
 
 ///|
 async fn copy_binary_to_out(source_path : String, copy_name : String) -> String {
