@@ -176,6 +176,14 @@ fn bundle_targets() -> Array[BundleTarget] raise RepoPathError {
           "skills/delivery-manager",
         ),
         (RepoPath(".agents/skills/domain-language"), "skills/domain-language"),
+        (
+          RepoPath(".agents/skills/performance-auditor"),
+          "skills/performance-auditor",
+        ),
+        (
+          RepoPath(".agents/skills/performance-reviewer"),
+          "skills/performance-reviewer",
+        ),
         (RepoPath(".agents/skills/test-director"), "skills/test-director"),
       ],
       output: RepoPath("apps/tools/factory_bundle/content.generated.mbt"),
@@ -470,6 +478,8 @@ test "each bundle has a source, expected extra mounts, and an output in the repo
     (".agents/skills/code-review", "skills/code-review"),
     (".agents/skills/delivery-manager", "skills/delivery-manager"),
     (".agents/skills/domain-language", "skills/domain-language"),
+    (".agents/skills/performance-auditor", "skills/performance-auditor"),
+    (".agents/skills/performance-reviewer", "skills/performance-reviewer"),
     (".agents/skills/test-director", "skills/test-director"),
   ])
 }

@@ -23,8 +23,8 @@ This repository adopts the Mission Control software factory. Copy this template 
 | Explore the problem | `openspec-explore` |
 | Write the proposal, design, specs, and tasks | `openspec-propose` |
 | Try to prove the proposal wrong | `adversarial-review` |
-| Build and test | `openspec-apply-change`, `test-director` |
-| Compare the diff with the standards | `code-review` |
+| Build, tune, and test | `openspec-apply-change`, `test-director`, `performance-auditor` |
+| Compare the diff with the standards and review performance tradeoffs | `code-review`, `performance-reviewer` |
 | Land the change on the target branch | Pull request and CI gate |
 | Move requirements into main specs | `openspec-archive-change` |
 | Keep work converging on delivery | `delivery-manager` |

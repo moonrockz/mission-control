@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Split the shared software-factory skills (`test-director`, `code-review`, `adversarial-review`, `delivery-manager`, and `domain-language`) into language-neutral core skills and selectable language profiles, so that a consumer repository in any language installs and checks the same factory skills without rewriting them by hand.
+Split the shared software-factory skills (`test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, and `performance-reviewer`) into language-neutral core skills and selectable language profiles, so that a consumer repository in any language installs and checks the same factory skills without rewriting them by hand.
 
-Each core skill stays under `.agents/skills/<skill>/` and names commands only by role (for example, format check, type check, unit tests, full check). A language profile installed at `.agents/factory/profile.md` maps each role to commands and states the language targets, suite layout, file kinds, and review checklist. A repository can add optional local overrides and workspace catalogs in `.agents/factory/local.md`, which `factory install` does not manage. Example: `moonrockz/eventing-scala` runs `mission-control-tools factory install --agents claude,codex --profile scala3-sbt-kyo`, receives the six skills, the Claude Code wrappers, `.agents/factory/profile.md` (`scala3-sbt-kyo`), and `.agents/factory/SOFTWARE_FACTORY.template.md`, and keeps its own module list in `.agents/factory/local.md`.
+Each core skill stays under `.agents/skills/<skill>/` and names commands only by role (for example, format check, type check, unit tests, full check). A language profile installed at `.agents/factory/profile.md` maps each role to commands and states the language targets, suite layout, file kinds, and review checklist. A repository can add optional local overrides and workspace catalogs in `.agents/factory/local.md`, which `factory install` does not manage. Example: `moonrockz/eventing-scala` runs `mission-control-tools factory install --agents claude,codex --profile scala3-sbt-kyo`, receives the eight skills, the Claude Code wrappers, `.agents/factory/profile.md` (`scala3-sbt-kyo`), and `.agents/factory/SOFTWARE_FACTORY.template.md`, and keeps its own module list in `.agents/factory/local.md`.
 
 ## Requirements
 

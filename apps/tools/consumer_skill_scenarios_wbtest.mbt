@@ -8,7 +8,7 @@ let consumer_skill_path = ".agents/skills/mission-control/SKILL.md"
 ///|
 let consumer_skills : ReadOnlyArray[String] = [
   "adversarial-review", "code-review", "delivery-manager", "domain-language", "mission-control",
-  "test-director",
+  "performance-auditor", "performance-reviewer", "test-director",
 ]
 
 ///|
@@ -44,6 +44,26 @@ async test "consumer-skill: Install with all agent tools" {
   }
   assert_true(
     files.contains(".agents/skills/delivery-manager/references/signals.md"),
+  )
+  assert_true(
+    files.contains(
+      ".agents/skills/performance-auditor/references/bottleneck-taxonomy.md",
+    ),
+  )
+  assert_true(
+    files.contains(
+      ".agents/skills/performance-auditor/references/profiling-and-tuning.md",
+    ),
+  )
+  assert_true(
+    files.contains(
+      ".agents/skills/performance-auditor/references/scoring-rubric.md",
+    ),
+  )
+  assert_true(
+    files.contains(
+      ".agents/skills/performance-reviewer/references/tradeoff-evaluation.md",
+    ),
   )
   assert_true(
     files.contains(".agents/skills/test-director/references/strict-mode.md"),

@@ -974,7 +974,8 @@ priv enum EmbeddedKind {
 
 ///|
 let shared_core_skills : ReadOnlyArray[String] = [
-  "adversarial-review", "code-review", "delivery-manager", "domain-language", "test-director",
+  "adversarial-review", "code-review", "delivery-manager", "domain-language", "performance-auditor",
+  "performance-reviewer", "test-director",
 ]
 
 ///|
@@ -1604,7 +1605,7 @@ test "mission-control factory flow section links to SOFTWARE_FACTORY.md and copi
 }
 
 ///|
-test "all six factory skills have matching canonical and wrapper frontmatter across all six wrapper agents" {
+test "all eight factory skills have matching canonical and wrapper frontmatter across all six wrapper agents" {
   let bundle = factory_bundle(selection(Agent::all(), Scala3SbtKyo))
   let all_skills = ["mission-control", ..shared_core_skills]
   for skill in all_skills {
