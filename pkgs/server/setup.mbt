@@ -238,12 +238,13 @@ async fn App::verify_github(self : App) -> @app.GitHubIdentity raise Refusal {
 }
 
 ///|
-/// Render the product, its optional first component and any new bundle index.
+/// Review the product, its optional first component and the planned index.
 fn setup_creation(
   target : @app.WorkspaceRef,
   draft : @app.CreateProductDraft,
   component : String?,
   preview : @app.ProductDraftPreview,
+  index_text : String?,
 ) -> @app.ReviewedCreation raise Refusal {
   guard draft.kind is Product &&
     draft.charter is None &&
@@ -253,26 +254,8 @@ fn setup_creation(
     draft.parent_product is None else {
     raise Refusal("Open Studio for linked documents or suites.")
   }
-  let index_text = match preview {
-    Unavailable(reason) => raise Refusal(reason)
-    Available(target_bundle~, additional_files~, ..) =>
-      if additional_files.is_empty() {
-        None
-      } else {
-        let title = if target_bundle == "." {
-          draft.title
-        } else {
-          match target_bundle.rev_find("/") {
-            Some(at) => target_bundle[at + 1:].to_owned()
-            None => target_bundle
-          }
-        }
-        Some(
-          @product.new_bundle_index_text(title) catch {
-            _ => raise Refusal("Choose a bundle name.")
-          },
-        )
-      }
+  if preview is Unavailable(reason) {
+    raise Refusal(reason)
   }
   let document = if component is Some(raw) &&
     preview is Available(target_bundle~, target_path~, ..) {
@@ -310,16 +293,14 @@ async fn App::review_product(
   draft : @app.CreateProductDraft,
   component : String?,
 ) -> @app.ReviewedCreation raise Refusal {
-  setup_creation(
-    target,
-    draft,
-    component,
-    self.preview_product_draft({
+  let (preview, index_text) = self
+    .analysis_executor()
+    .preview_product_draft({
       workspace: target,
       mode: Create(draft),
       precondition: None,
-    }),
-  )
+    })
+  setup_creation(target, draft, component, preview, index_text)
 }
 
 ///|
@@ -332,7 +313,13 @@ async fn App::create_reviewed_product(
   guard review.target == target else {
     raise Refusal("The checkout changed. Review the product again.")
   }
-  let expected = setup_creation(target, draft, review.component, review.preview)
+  let expected = setup_creation(
+    target,
+    draft,
+    review.component,
+    review.preview,
+    review.index_text,
+  )
   guard expected == review else {
     raise Refusal("Review the generated files again.")
   }

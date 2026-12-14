@@ -204,6 +204,17 @@ WHERE a person starts the Release workflow by hand with `skip_macos_smoke` or `s
 - **WHEN** the release plan runs for a `push` event with `SKIP_MACOS_SMOKE=true`
 - **THEN** the release script refuses the override with a typed error
 
+### Requirement: Browser checks on the application release candidate
+WHEN the plan selects an application release or dry run, the Release workflow SHALL require `test-browser` to run Chromium, WebKit and Firefox on that candidate before `release-ok` can succeed.
+
+#### Scenario: Preparation did not run browsers
+- **WHEN** a version preparation PR omitted browser checks or a developer deferred WebKit
+- **THEN** Release runs the full suite independently of PR coverage
+
+#### Scenario: Unexpected browser skip
+- **WHEN** the browser job fails, is cancelled or skips on a planned release, even with a platform smoke override
+- **THEN** the gate blocks publication
+
 ### Requirement: Release verification gate
 The Release workflow SHALL gate `publish` and `release` through `release-ok` (`if: always()`), which re-verifies `admin` permission for `GITHUB_TRIGGERING_ACTOR` on active smoke overrides, allows `skipped` only for overridden jobs, and fails on any failure, cancellation, or unexpected skip. The `publish` and `release` jobs SHALL use explicit `!cancelled()` and `needs.<job>.result == 'success'` checks so intentional skips do not block publication.
 

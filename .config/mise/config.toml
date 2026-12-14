@@ -162,6 +162,10 @@ run = "moonx scripts/checks.mbtx"
 description = "Verify the workspace package structure against moon.work"
 run = "moonx scripts/validate-packages.mbtx"
 
+[tasks."verify:browser"]
+description = "Explain browser coverage for the working tree against origin/main or a target ref"
+run = "moonx scripts/ci-scope.mbtx --browser"
+
 [tasks."verify:landing"]
 description = "Verify the candidate against the fetched PR target before pushing for merge"
 run = "moonx scripts/ci-scope.mbtx --landing"
@@ -262,7 +266,7 @@ description = "Run the launch scenarios with the real mission-control command (a
 run = "moonx scripts/test-launch.mbtx"
 
 [tasks."test:browser"]
-description = "Run the OKF browser store checks, the UI checks and the Rego policy modules in headless Chromium, WebKit and Firefox with Playwright (args: --install)"
+description = "Check browser storage, UI and policies (args: --install or local --defer-webkit)"
 tools = { "github:WebAssembly/binaryen" = { version = "126", version_prefix = "version_" } }
 run = "moonx scripts/browser.mbtx"
 

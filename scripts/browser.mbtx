@@ -11,7 +11,7 @@ import {
 ///|
 /// Run the browser checks in headless Chromium, WebKit and Firefox with Playwright.
 ///
-/// Usage: `mise run test:browser [-- --install]`. It runs three suites:
+/// Usage: `mise run test:browser [-- --install | --defer-webkit]`. It runs three suites:
 ///
 /// - The browser store checks. It builds `tests/okf-browser` for js, copies the page to
 ///   `_build/okf-browser/site`, and runs `tests/okf-browser/opfs.spec.cjs`.
@@ -22,7 +22,8 @@ import {
 ///   runs them with the npm SDK. The mise task installs Binaryen for the engine module.
 ///
 /// `--install` first installs the three browsers and their system libraries with the
-/// Playwright CLI that mise pins.
+/// Playwright CLI that mise pins. On a host without compatible libraries, set
+/// MISSION_CONTROL_BROWSER_IMAGE to a local build of .config/ci-local/Dockerfile.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -47,7 +48,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: mise run test:browser [-- --install]"
+let usage : String = "Usage: mise run test:browser [-- --install | --defer-webkit (local only)]"
 
 ///|
 let site : String = "_build/okf-browser/site"
@@ -128,15 +129,124 @@ async fn run_or_exit(
 }
 
 ///|
-async fn main {
-  let install = match @env.args()[1:] {
+/// The container sees the same local mise settings. The internal argument
+/// stops it from starting another container.
+#derive(Eq, Debug)
+enum BrowserRun {
+  Host(install~ : Bool)
+  Docker(String, install~ : Bool)
+  InContainer(install~ : Bool)
+  DeferWebKit
+}
+
+///|
+fn browser_run(
+  args : ArrayView[String],
+  image : String?,
+  ci~ : Bool = false,
+) -> BrowserRun? {
+  let install = match args {
+    ["--defer-webkit"] if !ci => return Some(DeferWebKit)
+    ["--in-container"] => return Some(InContainer(install=false))
+    ["--in-container", "--install"] => return Some(InContainer(install=true))
     [] => false
     ["--install"] => true
-    _ => {
-      eprintln(usage)
-      ExitCode::Usage.exit()
-      return
+    _ => return None
+  }
+  match image {
+    None | Some("") => Some(Host(install~))
+    Some(name) => Some(Docker(name, install~))
+  }
+}
+
+///|
+/// Docker parses --mount as CSV. Quote the entire source field.
+fn checkout_mount(root : String) -> String {
+  let escaped = root.replace_all(old="\"", new="\"\"")
+  "type=bind,\"source=\{escaped}\",target=/work,readonly"
+}
+
+///|
+/// Run the current working tree, including edits. Only the output folders
+/// need write access. Docker needs each mount point before it mounts the
+/// read-only parent. The image runs as the unprivileged CI user.
+async fn run_in_docker(image : String, install~ : Bool) -> Unit {
+  let args = [
+    "run",
+    "--rm",
+    "--init",
+    "--pull=never",
+    "--workdir",
+    "/work",
+    "--mount",
+    checkout_mount(@fs.realpath(".")),
+    "--env",
+    "MISE_TRUSTED_CONFIG_PATHS=/work",
+  ]
+  for
+    folder in [
+      "_build", "scripts/_build", ".mooncakes", "tests/rego-wasm-sdk/node_modules",
+    ] {
+    @fs.mkdir(folder, recursive=true, allow_exist=true)
+    args.append(["--tmpfs", "/work/\{folder}:exec,mode=1777"])
+  }
+  args.append([
+    "--entrypoint", "mise", "--", image, "run", "test:browser", "--", "--in-container",
+  ])
+  if install {
+    args.push("--install")
+  }
+  run_or_exit("docker", args)
+}
+
+///|
+fn BrowserRun::engines(self : BrowserRun) -> Array[String] {
+  match self {
+    DeferWebKit => ["chromium", "firefox"]
+    _ => ["chromium", "webkit", "firefox"]
+  }
+}
+
+///|
+fn BrowserRun::suite_args(self : BrowserRun, suite : String) -> Array[String] {
+  let args = ["test", "-c", "\{suite}/playwright.config.cjs"]
+  for engine in self.engines() {
+    args.push("--project=\{engine}")
+  }
+  args
+}
+
+///|
+async fn main {
+  guard browser_run(
+      @env.args()[1:],
+      @env.get_env_var("MISSION_CONTROL_BROWSER_IMAGE"),
+      ci=@env.get_env_var("CI") is Some(_) ||
+        @env.get_env_var("GITHUB_ACTIONS") is Some(_),
+    )
+    is Some(job) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  let install_args = match job {
+    DeferWebKit => {
+      println(
+        "Partial local run. WebKit is pending in test-browser. Using the host and debug CLI.",
+      )
+      []
     }
+    Docker(image, install~) => return run_in_docker(image, install~)
+    InContainer(install~) => {
+      // The image has the system libraries. Its registry can predate this checkout.
+      run_or_exit("moon", ["update"])
+      if install {
+        ["install"]
+      } else {
+        []
+      }
+    }
+    Host(install~) => if install { ["install", "--with-deps"] } else { [] }
   }
   println("🔨 Building the browser page...")
   run_or_exit("moon", ["build", "tests/okf-browser", "--target", "js"])
@@ -152,9 +262,14 @@ async fn main {
     create_mode=CreateOrTruncate,
   )
   println("🔨 Building the mission-control command...")
-  run_or_exit("moon", [
-    "build", "apps/cli/native", "--target", "native", "--release",
-  ])
+  let build = ["build", "apps/cli/native", "--target", "native"]
+  let command = if job is DeferWebKit {
+    "_build/native/debug/build/moonrockz/mission-control-cli/native/native.exe"
+  } else {
+    build.push("--release")
+    cli
+  }
+  run_or_exit("moon", build)
   println("🔨 Making the policy modules...")
   run_or_exit("moonx", ["scripts/rego-wasm.mbtx", "modules"])
   // `require("@playwright/test")` resolves through NODE_PATH to the package that mise installs.
@@ -174,15 +289,11 @@ async fn main {
   let env : Map[String, String] = {
     "NODE_PATH": node_modules,
     "OKF_BROWSER_DIR": @fs.realpath(site),
-    "MISSION_CONTROL_TEST_CLI": @fs.realpath(cli),
+    "MISSION_CONTROL_TEST_CLI": @fs.realpath(command),
   }
-  if install {
+  if !install_args.is_empty() {
     println("📦 Installing Chromium, WebKit and Firefox...")
-    run_or_exit(
-      "playwright",
-      ["install", "--with-deps", "chromium", "webkit", "firefox"],
-      env~,
-    )
+    run_or_exit("playwright", install_args + job.engines(), env~)
   }
   // A failure of one suite does not hide the result of the other one.
   let failed = []
@@ -191,26 +302,29 @@ async fn main {
       "tests/okf-browser", "tests/launch-browser", "tests/rego-wasm-sdk/browser",
     ] {
     println("🧪 Running \{suite}...")
-    if run("playwright", ["test", "-c", "\{suite}/playwright.config.cjs"], env~) !=
-      0 {
+    if run("playwright", job.suite_args(suite), env~) != 0 {
       failed.push(suite)
     }
   }
   // The launch harness starts a private server with a verified test session.
   // Each engine gets a fresh project and a separate owner question.
-  run_or_exit("moon", [
-    "build", "tests/launch-program", "--target", "native", "--release",
-  ])
+  // `tests/launch-program` is a test-only stub; debug mode avoids a multi-minute
+  // optimizing C compile of the embedded web bundle for a mock browser helper.
+  run_or_exit("moon", ["build", "tests/launch-program", "--target", "native"])
   env["MISSION_CONTROL_TEST_BROWSER"] = @fs.realpath(
-    "_build/native/release/build/moonrockz/mission-control-tests/launch-program/launch-program.exe",
+    "_build/native/debug/build/moonrockz/mission-control-tests/launch-program/launch-program.exe",
   )
-  for engine in ["chromium", "webkit", "firefox"] {
+  for engine in job.engines() {
     println("🧪 Checking the budget question in \{engine}...")
     env["MISSION_CONTROL_TEST_TRIGGER_BROWSER"] = engine
-    if run("moon", [
-        "test", "tests/launch-acceptance", "--target", "native", "-f",
-        "trigger budget launch scenario",
-      ], env~) != 0 {
+    if run(
+        "moon",
+        [
+          "test", "tests/launch-acceptance", "--target", "native", "-f", "trigger budget launch scenario",
+        ],
+        env~,
+      ) !=
+      0 {
       failed.push("trigger budget in \{engine}")
     }
     println("🧪 Checking the improvement workbench in \{engine}...")
@@ -225,7 +339,64 @@ async fn main {
     println("❌ \{failed.join(" and ")} failed")
     ExitCode::Failure.exit()
   }
-  println("✅ The browser checks passed")
+  if job is DeferWebKit {
+    println(
+      "Chromium and Firefox passed locally. WebKit and release CLI coverage remain pending in test-browser.",
+    )
+  } else {
+    println("✅ The browser checks passed")
+  }
+}
+
+///|
+test "a checkout with a comma or quote stays one read-only mount source" {
+  assert_eq(
+    checkout_mount("/tmp/a,b\"c"),
+    "type=bind,\"source=/tmp/a,b\"\"c\",target=/work,readonly",
+  )
+}
+
+///|
+test "deferral is explicit and local and selects the same engines for every suite" {
+  let image = Some("local-ci")
+  assert_eq(browser_run(["--defer-webkit"], image), Some(DeferWebKit))
+  assert_eq(browser_run(["--defer-webkit"], None, ci=true), None)
+  assert_eq(browser_run(["--defer-webkit"], image, ci=true), None)
+  assert_eq(browser_run(["--in-container", "--defer-webkit"], image), None)
+  assert_eq(browser_run(["--install", "--defer-webkit"], None), None)
+  assert_eq(BrowserRun::DeferWebKit.suite_args("ui"), [
+    "test", "-c", "ui/playwright.config.cjs", "--project=chromium", "--project=firefox",
+  ])
+  for
+    run in [
+      BrowserRun::Host(install=true),
+      InContainer(install=false),
+      Docker("ci", install=false),
+    ] {
+    assert_eq(run.engines(), ["chromium", "webkit", "firefox"])
+    assert_true(run.suite_args("ui").contains("--project=webkit"))
+  }
+}
+
+///|
+test "the local browser image is opt-in and runs the task only once" {
+  let image = Some("local-ci")
+  assert_eq(browser_run([], None), Some(Host(install=false)))
+  assert_eq(browser_run(["--install"], None), Some(Host(install=true)))
+  assert_eq(browser_run([], image), Some(Docker("local-ci", install=false)))
+  assert_eq(
+    browser_run(["--install"], image),
+    Some(Docker("local-ci", install=true)),
+  )
+  assert_eq(
+    browser_run(["--in-container"], image),
+    Some(InContainer(install=false)),
+  )
+  assert_eq(
+    browser_run(["--in-container", "--install"], image),
+    Some(InContainer(install=true)),
+  )
+  assert_eq(browser_run(["--unknown"], image), None)
 }
 
 ///|

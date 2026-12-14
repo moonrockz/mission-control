@@ -9,7 +9,31 @@ Run these commands from a terminal with [Mission Control installed](getting-star
 The CLI and the [web UI](web-ui.md) share a project list. Use the same
 [instance and base folder](web-ui.md#separate-copies) in both.
 
+## Register a checkout without guided setup
+
+If `mission-control setup --help` reports an unknown command, run these
+commands from the root of a checkout that already contains a product.
+
+```shell
+mission-control project add . --instance example
+mission-control product list . --instance example
+```
+
+Use the same instance name in both commands. The first registers the folder
+on your computer. The second lists the products in that folder. For example,
+in a Moonbase checkout, look for `Moonbase` in the `kb` bundle. You can use
+that product without creating another one. If you started with a clean
+checkout, `git status --short` should still print nothing.
+
+To see the same project list in the browser, run
+`mission-control web . --instance example`. When you finish, run
+`mission-control stop --instance example`.
+
 ## Resume setup
+
+Guided setup starts with 0.17.0. Run `mission-control setup --help` in your
+checkout to check the active CLI. For 0.16.0, use the
+[registration commands](#register-a-checkout-without-guided-setup).
 
 Use the same instance in the terminal and [Home](home.md#set-up-from-home).
 Each saved answer is available when you reopen the checklist.
@@ -186,6 +210,11 @@ The `mission-control product` command family shares the same server operations,
 lossless OKF patcher, Archive semantics, and Recycle bin safety checks as the
 **Product catalog** in **Config DB**. Without a project argument, each subcommand targets the
 project that contains the current folder (or accepts an ID, path, or name).
+
+When you create a product, Mission Control checks the indexes in the OKF
+bundle. If no entry points to the product, it adds a list item to the root
+`index.md` with the product title and any description you supply. It keeps
+existing entries and prose unchanged.
 
 ```shell
 mission-control product list

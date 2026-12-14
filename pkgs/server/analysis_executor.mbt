@@ -15,7 +15,10 @@ priv trait AnalysisExecutor {
   async fn read_rule_plan(Self, @app.ReadRulePlan) -> @app.WireRulePlanReply raise Refusal
   async fn list_workspace_knowledge(Self, @app.WorkspaceRef) -> @app.WorkspaceKnowledge raise Refusal
   async fn list_products(Self, @app.WorkspaceRef) -> @app.WorkspaceProducts raise Refusal
-  async fn preview_product_draft(Self, @app.PreviewProductDraftRequest) -> @app.ProductDraftPreview raise Refusal
+  async fn preview_product_draft(Self, @app.PreviewProductDraftRequest) -> (
+    @app.ProductDraftPreview,
+    String?,
+  ) raise Refusal
   async fn list_workspace_problems(Self, @app.WorkspaceRef) -> @app.WorkspaceProblems raise Refusal
 }
 
@@ -242,32 +245,39 @@ async fn read_raw_file_bytes_capped(
   path : @core.FolderPath,
   max_bytes : Int64,
 ) -> Bytes? noraise {
-  try {
-    let kind = @fs.kind(path.to_string(), follow_symlink=false)
-    guard kind is Regular else { return None }
-    let file = @fs.open(path.to_string(), mode=ReadOnly)
-    defer file.close()
-    if file.size() > max_bytes {
-      return None
-    }
-    let buf = Buffer()
-    let mut total : Int64 = 0L
-    while true {
-      match file.read_some(max_len=16384) {
-        None => break
-        Some(chunk) => {
-          total += chunk.length().to_int64()
-          if total > max_bytes {
-            return None
-          }
-          buf.write_bytesview(chunk[:])
-        }
-      }
-    }
-    Some(buf.to_bytes())
-  } catch {
+  read_regular_file_bytes_capped(path, max_bytes) catch {
     _ => None
   }
+}
+
+///|
+/// Preserve I/O errors for callers that retry sharing violations.
+async fn read_regular_file_bytes_capped(
+  path : @core.FolderPath,
+  max_bytes : Int64,
+) -> Bytes? {
+  let kind = @fs.kind(path.to_string(), follow_symlink=false)
+  guard kind is Regular else { return None }
+  let file = @fs.open(path.to_string(), mode=ReadOnly)
+  defer file.close()
+  if file.size() > max_bytes {
+    return None
+  }
+  let buf = Buffer()
+  let mut total : Int64 = 0L
+  while true {
+    match file.read_some(max_len=16384) {
+      None => break
+      Some(chunk) => {
+        total += chunk.length().to_int64()
+        if total > max_bytes {
+          return None
+        }
+        buf.write_bytesview(chunk[:])
+      }
+    }
+  }
+  Some(buf.to_bytes())
 }
 
 ///|
@@ -526,7 +536,7 @@ async fn exec_preview_product_draft(
   workspace : @app.WorkspaceId,
   ws_root : @core.FolderPath,
   request : @app.PreviewProductDraftRequest,
-) -> @app.ProductDraftPreview noraise {
+) -> (@app.ProductDraftPreview, String?) noraise {
   let cfg = answer(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
@@ -543,7 +553,7 @@ async fn exec_preview_product_draft(
     force_rehash=rt.force_rehash || request.precondition is Some(_),
     machine=rt.machine,
   )
-  @core.preview_product_draft_against_loaded(loaded, request.mode)
+  @core.preview_product_draft_with_index(loaded, request.mode)
 }
 
 ///|
@@ -1725,7 +1735,7 @@ async fn dispatch_worker_call(
           ws_root,
           request,
         )
-        Ok(res.to_json())
+        Ok(ToJson::to_json(res))
       }
       ListWorkspaceProblems => {
         let target : @app.WorkspaceRef = @json.from_json(req.payload)

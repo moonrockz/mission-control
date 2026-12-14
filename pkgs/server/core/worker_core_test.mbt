@@ -86,7 +86,7 @@ test "smart constructors validate boundaries on each side" {
     (Ok(@core.ProtocolVersion(0)) catch { e => Err(e) })
     is Err(InvalidProtocolVersion(0)),
   )
-  assert_eq(@core.ProtocolVersion::current().to_int(), 1)
+  assert_eq(@core.ProtocolVersion::current().to_int(), 2)
   // CallId: >= 1
   assert_true(
     (Ok(@core.CallId(0L)) catch { e => Err(e) }) is Err(InvalidCallId(0L)),
@@ -406,14 +406,14 @@ test "JSON codec uses single-key constructor wrappers and round-trips frames" {
     is Err(FrameTooLarge(byte_length=1025, ..)),
   )
 
-  // Handshake mismatch rejected
+  // A version 1 worker only sends the preview object, without the index.
   assert_true(
     (Ok(
       @core.verify_hello_ack(
         @core.ProtocolVersion::current(),
         "0.12.0",
         HelloAck(
-          protocol_version=try! @core.ProtocolVersion(2),
+          protocol_version=try! @core.ProtocolVersion(1),
           app_version="0.12.0",
         ),
       ),

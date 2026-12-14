@@ -1,0 +1,16 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+// Native DRY source-provider fixture for `tests/launch-acceptance`. Kept separate
+// from `tests/launch-program` so it does not link `pkgs/server` (and its embedded
+// web bundle), staying small (~2 MiB) and fast to build and hash under the 64 MiB
+// native provider size limit.
+
+supported_targets = "native"

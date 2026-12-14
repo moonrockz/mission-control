@@ -540,6 +540,51 @@ fn parse_decision_replay_obj(jsonl_raw : String) -> Json raise {
 }
 
 ///|
+/// Environment variable naming a prebuilt native release CLI binary to reuse
+/// instead of rebuilding `apps/cli/native --target native --release`. Each
+/// script that runs tests against the native release CLI keeps this copy, and
+/// `scripts/test-scripts.mbtx` checks that the copies are equal.
+let prebuilt_cli_env : String = "MISSION_CONTROL_PREBUILT_NATIVE_CLI"
+
+///|
+/// Where this script obtains the native `mission-control` CLI binary.
+#derive(Eq, Debug)
+enum NativeCliSource {
+  BuildRelease
+  Prebuilt(String)
+}
+
+///|
+/// Parse the optional prebuilt native CLI path from an environment value.
+fn NativeCliSource::parse(value : String?) -> NativeCliSource {
+  match value {
+    Some(raw) => {
+      let trimmed = raw.trim().to_owned()
+      if trimmed.is_empty() {
+        BuildRelease
+      } else {
+        Prebuilt(trimmed)
+      }
+    }
+    None => BuildRelease
+  }
+}
+// End of the prebuilt native CLI source.
+
+///|
+async fn copy_binary_to_out(source_path : String, copy_name : String) -> String {
+  @fs.mkdir(out_dir, recursive=true, allow_exist=true)
+  let dest = "\{out_dir}/\{copy_name}.exe"
+  @fs.write_file(
+    dest,
+    @fs.read_file(source_path).binary(),
+    permission=0o755,
+    create_mode=CreateOrTruncate,
+  )
+  @fs.realpath(dest)
+}
+
+///|
 async fn build_native_binary(
   package_dir : String,
   built : String,
@@ -559,17 +604,27 @@ async fn build_native_binary(
     .rev_split_once("/")
     .map(parts => parts.1.to_owned())
     .unwrap_or(built)
-  @fs.mkdir(out_dir, recursive=true, allow_exist=true)
-  let dest = "\{out_dir}/\{copy_name}.exe"
-  @fs.write_file(
-    dest,
-    @fs.read_file(
-      "_build/native/release/build/moonrockz/\{built}/\{file_name}.exe",
-    ).binary(),
-    permission=0o755,
-    create_mode=CreateOrTruncate,
+  copy_binary_to_out(
+    "_build/native/release/build/moonrockz/\{built}/\{file_name}.exe",
+    copy_name,
   )
-  @fs.realpath(dest)
+}
+
+///|
+async fn resolve_native_cli() -> String {
+  match NativeCliSource::parse(@env.get_env_var(prebuilt_cli_env)) {
+    Prebuilt(path) => {
+      guard @fs.exists(path) else {
+        fail("\{prebuilt_cli_env} points to a missing file: \{path}")
+      }
+      println("♻️  Reusing prebuilt native CLI: \{path}")
+      copy_binary_to_out(path, "mission-control-cli")
+    }
+    BuildRelease =>
+      build_native_binary(
+        "apps/cli/native", "mission-control-cli/native", "mission-control-cli",
+      )
+  }
 }
 
 ///|
@@ -648,9 +703,7 @@ fn first_jsonl_line(raw : String) -> String raise {
 
 ///|
 async fn run_trial() -> Unit {
-  let cli = build_native_binary(
-    "apps/cli/native", "mission-control-cli/native", "mission-control-cli",
-  )
+  let cli = resolve_native_cli()
   let tools = build_native_binary(
     "apps/tools", "mission-control-tools", "mission-control-tools",
   )
@@ -1062,6 +1115,17 @@ async fn main {
 test "parse_args accepts no extra arguments and rejects unknown ones" {
   assert_true(parse_args([]))
   assert_false(parse_args(["--unknown"]))
+}
+
+///|
+test "NativeCliSource::parse selects build on absent or blank values and prebuilt otherwise" {
+  assert_eq(NativeCliSource::parse(None), BuildRelease)
+  assert_eq(NativeCliSource::parse(Some("")), BuildRelease)
+  assert_eq(NativeCliSource::parse(Some("   ")), BuildRelease)
+  assert_eq(
+    NativeCliSource::parse(Some(" _build/smoke-cli/mission-control-cli.exe ")),
+    Prebuilt("_build/smoke-cli/mission-control-cli.exe"),
+  )
 }
 
 ///|

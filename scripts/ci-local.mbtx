@@ -226,6 +226,9 @@ let moon_test_reason : String = "A plain `moon test` of a package, not a mise ta
 let desktop_reason : String = "apps/desktop-host has its own moon.work, and no mise task checks its C files with clang or runs its `moon check`."
 
 ///|
+let smoke_cli_reason : String = "CI builds `apps/cli/native` once and shares `MISSION_CONTROL_PREBUILT_NATIVE_CLI` across `test:extension-kits`, `test:tutorials`, and `test:launch`; locally each task builds the release CLI when the variable is unset."
+
+///|
 let pages_reason : String = "The step runs only with `pages: true`, and ci.yml calls site-build.yml with `pages: false`."
 
 ///|
@@ -361,6 +364,12 @@ fn coverage_table() -> Array[Entry] {
     smoke_job,
     "Check the types of the desktop app",
     NotRun(desktop_reason),
+  )
+  add(
+    smoke,
+    smoke_job,
+    "Build the native release command once",
+    NotRun(smoke_cli_reason),
   )
   add(
     smoke,

@@ -1311,24 +1311,48 @@ pub fn preview_product_draft_against_loaded(
   loaded : LoadedWorkspaceProducts,
   mode : @app.ProductSaveMode,
 ) -> @app.ProductDraftPreview {
+  preview_product_draft_with_index(loaded, mode).0
+}
+
+///|
+priv enum ProductPreviewInput {
+  Create(@app.CreateProductDraft, ProductCreationPlan)
+  Update(@app.UpdateProductPatch)
+}
+
+///|
+/// Returns the exact index text used by preview for the setup checklist.
+pub fn preview_product_draft_with_index(
+  loaded : LoadedWorkspaceProducts,
+  mode : @app.ProductSaveMode,
+) -> (@app.ProductDraftPreview, String?) {
+  match mode {
+    Create(draft) =>
+      match plan_product_creation(loaded, draft) {
+        Ok(plan) =>
+          (
+            preview_product_overlay(loaded, Create(draft, plan)),
+            plan.index.review_text(),
+          )
+        Err((_, message)) => (Unavailable(message), None)
+      }
+    Update(patch) => (preview_product_overlay(loaded, Update(patch)), None)
+  }
+}
+
+///|
+fn preview_product_overlay(
+  loaded : LoadedWorkspaceProducts,
+  mode : ProductPreviewInput,
+) -> @app.ProductDraftPreview {
   let extra_files : Array[(String, String)] = [] // (doc_path_in_bundle, content)
   let additional_paths : Array[String] = []
   let (target_bundle, target_doc_path, target_bundle_idx_opt, generated_markdown
   ) = match mode {
-    Create(draft) => {
-      let (tb, td, idx_opt, needs_index) = match
-        resolve_create_bundle_target(loaded, draft) {
-        ExistingOkfBundle(bundle_label~, document_path~, existing_bundle_idx~) =>
-          (bundle_label, document_path, Some(existing_bundle_idx), false)
-        ExistingFolderBundle(
-          bundle_label~,
-          document_path~,
-          existing_bundle_idx~,
-        ) => (bundle_label, document_path, Some(existing_bundle_idx), false)
-        BootstrapNewBundle(bundle_label~, document_path~) =>
-          (bundle_label, document_path, None, true)
-        Refused(message~, ..) => return Unavailable(message)
-      }
+    Create(draft, plan) => {
+      let tb = plan.bundle_label
+      let td = plan.document_path.to_string()
+      let idx_opt = plan.existing_bundle_idx
       let spec = match create_draft_to_spec(tb, td, draft) {
         Ok(s) => s
         Err(msg) => return Unavailable(msg)
@@ -1336,23 +1360,13 @@ pub fn preview_product_draft_against_loaded(
       let md = @product.new_product_document_text(spec) catch {
         err => return Unavailable(format_product_authoring_error(err))
       }
-      if needs_index {
-        let index_title = if tb == "." {
-          draft.title
-        } else {
-          match tb.rev_find("/") {
-            Some(at) => tb[at + 1:].to_owned()
-            None => tb
-          }
+      match plan.index {
+        NewIndex(path, text)
+        | ExistingIndex(path, replacement=Some(text), ..) => {
+          extra_files.push(("/index.md", text))
+          additional_paths.push(path.as_str())
         }
-        let idx_text = @product.new_bundle_index_text(index_title) catch {
-          err => return Unavailable(format_product_authoring_error(err))
-        }
-        extra_files.push(("/index.md", idx_text))
-        match bundle_index_rel_path(tb) {
-          Ok(p) => additional_paths.push(p.as_str())
-          Err(_) => ()
-        }
+        LegacyFolder | ExistingIndex(_, replacement=None, ..) => ()
       }
       if draft.charter is Some(Linked(path~, create_if_missing=true)) {
         match resolve_bundle_file_ref(tb, td, path) {

@@ -366,6 +366,7 @@ async fn write_existing_product_file_atomic(
   ws_root : @core.FolderPath,
   clean_rel : @core.AuthoringRelPath,
   content : Bytes,
+  expected? : Bytes,
 ) -> Result[Unit, (@app.ProductMutationRefusalCode, String)] noraise {
   let target_abs = match verify_product_target_confined(ws_root, clean_rel) {
     Ok((abs, _)) => abs
@@ -394,7 +395,15 @@ async fn write_existing_product_file_atomic(
     }
     return Err((InvalidPath, msg))
   }
-  replace_file(staged_path, target_abs) catch {
+  retry_in_use(() => {
+    if expected is Some(before) &&
+      matching_product_target(ws_root, clean_rel, before) != Some(target_abs) {
+      raise Refusal(
+        "File '\{clean_rel.as_str()}' changed. Review the files again.",
+      )
+    }
+    @fs.rename(staged_path, target_abs, replace=true)
+  }) catch {
     err => {
       remove_made(staged_path) catch {
         _ => ()
@@ -627,7 +636,7 @@ async fn plan_suite_member_list_sync(
   member_bundle : String,
   member_doc_path : String,
   add~ : Bool,
-) -> Result[(@core.AuthoringRelPath, Bytes)?, @app.ProductMutationReply] noraise {
+) -> Result[ProductFileEdit?, @app.ProductMutationReply] noraise {
   // Only sync local writable suites.
   guard require_local_writable_bundle(loaded, suite_bundle) is Ok(entry) else {
     return Ok(None)
@@ -705,7 +714,13 @@ async fn plan_suite_member_list_sync(
     }
   }
   if edited.changed {
-    Ok(Some((suite_rel, @utf8.encode(edited.text))))
+    Ok(
+      Some({
+        path: suite_rel,
+        original: @utf8.encode(text),
+        replacement: @utf8.encode(edited.text),
+      }),
+    )
   } else {
     Ok(None)
   }
@@ -722,7 +737,7 @@ async fn plan_member_suite_link_sync(
   suite_bundle : String,
   suite_doc_path : String,
   attach~ : Bool,
-) -> Result[(@core.AuthoringRelPath, Bytes)?, @app.ProductMutationReply] noraise {
+) -> Result[ProductFileEdit?, @app.ProductMutationReply] noraise {
   guard require_local_writable_bundle(loaded, member_bundle) is Ok(entry) else {
     return Ok(None)
   }
@@ -787,7 +802,13 @@ async fn plan_member_suite_link_sync(
     }
   }
   if edited.changed {
-    Ok(Some((member_rel, @utf8.encode(edited.text))))
+    Ok(
+      Some({
+        path: member_rel,
+        original: @utf8.encode(text),
+        replacement: @utf8.encode(edited.text),
+      }),
+    )
   } else {
     Ok(None)
   }
@@ -895,83 +916,21 @@ async fn App::save_reviewed_resource(
     )
     match request.mode {
       Create(draft) => {
-        let (target_bundle, target_doc_path, needs_index) = match
-          @core.resolve_create_bundle_target(loaded, draft) {
-          ExistingOkfBundle(bundle_label~, document_path~, ..) =>
-            (bundle_label, document_path, false)
-          ExistingFolderBundle(bundle_label~, document_path~, ..) =>
-            (bundle_label, document_path, false)
-          BootstrapNewBundle(bundle_label~, document_path~) =>
-            (bundle_label, document_path, true)
-          Refused(code~, message~) => return Refused(code~, message~)
+        let plan = match @core.plan_product_creation(loaded, draft) {
+          Ok(value) => value
+          Err((code, message)) => return Refused(code~, message~)
         }
+        let target_bundle = plan.target_bundle()
+        let target_doc_path = plan.document_path.to_string()
         let new_files : Array[(@core.AuthoringRelPath, Bytes)] = []
-        if needs_index {
+        if plan.index is NewIndex(path, text) {
           if !@core.bundle_dir_is_discoverable(target_bundle, cfg.plan) {
             return Refused(
               code=BundleDiscoveryDisabled,
               message="Cannot bootstrap OKF bundle at '\{target_bundle}': workspace discovery configuration will not discover it.",
             )
           }
-          let idx_rel = match @core.bundle_index_rel_path(target_bundle) {
-            Ok(r) => r
-            Err(msg) => return Refused(code=InvalidPath, message=msg)
-          }
-          let (idx_abs, _) = match
-            verify_product_target_confined(ws_root, idx_rel) {
-            Ok(v) => v
-            Err(err) =>
-              return Refused(
-                code=err.to_refusal_code(non_escape=InvalidPath),
-                message=err.message(),
-              )
-          }
-          if (@fs.exists(idx_abs) catch { _ => false }) {
-            // Parse frontmatter with the exact `OkfScanStrategy` helper so
-            // body prose or code blocks mentioning `okf_version:` never spoof
-            // an OKF bundle root.
-            let idx_fp = @core.FolderPath(idx_abs, platform) catch {
-              _ =>
-                return Refused(
-                  code=InvalidPath,
-                  message="Invalid path for '\{idx_rel.as_str()}'.",
-                )
-            }
-            let has_okf_ver = match
-              read_raw_file_bytes_capped(
-                idx_fp,
-                @core.max_product_authoring_file_bytes.to_int64(),
-              ) {
-              Some(b) =>
-                match @core.decode_lossless_utf8(b) {
-                  Some(txt) => @core.index_okf_version(txt) is Some(_)
-                  None => false
-                }
-              None => false
-            }
-            if !has_okf_ver {
-              return Refused(
-                code=BundleIndexMissingVersion,
-                message="Existing '\{idx_rel.as_str()}' does not declare okf_version; refusing to overwrite it during bundle bootstrap.",
-              )
-            }
-          } else {
-            let idx_title = if target_bundle == "." {
-              draft.title
-            } else {
-              match target_bundle.rev_find("/") {
-                Some(at) => target_bundle[at + 1:].to_owned()
-                None => target_bundle
-              }
-            }
-            let idx_text = @product.new_bundle_index_text(idx_title) catch {
-              err => {
-                let (code, message) = authoring_error_to_refusal(err)
-                return Refused(code~, message~)
-              }
-            }
-            new_files.push((idx_rel, @utf8.encode(idx_text)))
-          }
+          new_files.push((path, @utf8.encode(text)))
         }
         let primary_rel = match
           @core.join_bundle_and_doc_rel(target_bundle, target_doc_path) {
@@ -1047,16 +1006,9 @@ async fn App::save_reviewed_resource(
             request.mode,
           )
           guard expected.preview == actual &&
-            actual is Available(markdown~, additional_files~, ..) &&
-            markdown == primary_text &&
-            new_files.length() == additional_files.length() + 1 &&
-            (match expected.index_text {
-              None => new_files.length() == 1
-              Some(index) =>
-                new_files.length() == 2 &&
-                new_files[0].1 == @utf8.encode(index) &&
-                additional_files.get(0) == Some(new_files[0].0.as_str())
-            }) else {
+            expected.index_text == plan.index.review_text() &&
+            actual is Available(markdown~, ..) &&
+            markdown == primary_text else {
             return Refused(
               code=InvalidPath,
               message="The files changed. Review them again.",
@@ -1099,6 +1051,20 @@ async fn App::save_reviewed_resource(
           }
           root_real_opt = Some(rr)
           if (@fs.exists(target_abs) catch { _ => false }) {
+            if plan.index is NewIndex(path, _) && path == rel {
+              let existing = read_confined_utf8_with_fingerprint(
+                ws_root,
+                path,
+                None,
+              )
+              if !(existing is Ok((text, _, _, _)) &&
+                @core.index_okf_version(text) is Some(_)) {
+                return Refused(
+                  code=BundleIndexMissingVersion,
+                  message="Existing '\{path.as_str()}' does not declare okf_version. Cannot create a bundle here.",
+                )
+              }
+            }
             return Refused(
               code=AlreadyExists,
               message="File '\{rel.as_str()}' already exists.",
@@ -1106,7 +1072,7 @@ async fn App::save_reviewed_resource(
           }
         }
         // Pre-flight suite member sync edits before writing anything.
-        let sync_updates : Array[(@core.AuthoringRelPath, Bytes)] = []
+        let sync_updates : Array[ProductFileEdit] = []
         if draft.kind is Product && draft.suite is Some(sref) {
           match
             plan_suite_member_list_sync(
@@ -1124,6 +1090,7 @@ async fn App::save_reviewed_resource(
           }
         }
         if draft.kind is Suite {
+          let planned : Map[String, Bool] = Map([])
           for mref in draft.member_products {
             match
               plan_member_suite_link_sync(
@@ -1135,7 +1102,11 @@ async fn App::save_reviewed_resource(
                 target_doc_path,
                 attach=true,
               ) {
-              Ok(Some(edit)) => sync_updates.push(edit)
+              Ok(Some(edit)) =>
+                if !planned.contains(edit.path.as_str()) {
+                  planned[edit.path.as_str()] = true
+                  sync_updates.push(edit)
+                }
               Ok(None) => ()
               Err(reply) => return reply
             }
@@ -1149,36 +1120,21 @@ async fn App::save_reviewed_resource(
               message="Could not resolve workspace root.",
             )
         }
-        let written : Array[String] = []
-        for pair in new_files {
-          let (rel, bytes) = pair
-          match
-            write_new_product_file_exclusive(ws_root, rel, root_real, bytes) {
-            Ok(_) => written.push(rel.as_str())
-            Err((code, message)) => {
-              if !written.is_empty() {
-                self.invalidate_workspace_product_caches(
-                  request.workspace.workspace,
-                  ws_root,
-                )
-              }
-              return Refused(code~, message~)
-            }
-          }
-        }
-        for pair in sync_updates {
-          let (rel, bytes) = pair
-          match write_existing_product_file_atomic(ws_root, rel, bytes) {
-            Ok(_) => written.push(rel.as_str())
-            Err((code, message)) => {
-              if !written.is_empty() {
-                self.invalidate_workspace_product_caches(
-                  request.workspace.workspace,
-                  ws_root,
-                )
-              }
-              return Refused(code~, message~)
-            }
+        let written = match
+          apply_product_creation(
+            ws_root,
+            root_real,
+            new_files,
+            sync_updates,
+            plan.index,
+          ) {
+          Ok(paths) => paths
+          Err((code, message)) => {
+            self.invalidate_workspace_product_caches(
+              request.workspace.workspace,
+              ws_root,
+            )
+            return Refused(code~, message~)
           }
         }
         self.finish_product_mutation(
@@ -1325,7 +1281,7 @@ async fn App::save_reviewed_resource(
           }
         }
         // Plan suite member sync updates.
-        let sync_updates : Array[(@core.AuthoringRelPath, Bytes)] = []
+        let sync_updates : Array[ProductFileEdit] = []
         let prev_prod_opt = live_report.products
           .iter()
           .find_first(p => {
@@ -1490,10 +1446,14 @@ async fn App::save_reviewed_resource(
             }
           }
         }
-        for pair in sync_updates {
-          let (rel, bytes) = pair
-          match write_existing_product_file_atomic(ws_root, rel, bytes) {
-            Ok(_) => written.push(rel.as_str())
+        for edit in sync_updates {
+          match
+            write_existing_product_file_atomic(
+              ws_root,
+              edit.path,
+              edit.replacement,
+            ) {
+            Ok(_) => written.push(edit.path.as_str())
             Err((code, message)) => {
               if !written.is_empty() {
                 self.invalidate_workspace_product_caches(

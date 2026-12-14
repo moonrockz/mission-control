@@ -1,5 +1,6 @@
 import {
   "moonrockz/okf",
+  "moonrockz/okf/edit",
   "moonrockz/ears",
   "moonrockz/numerics",
   "moonrockz/resource/text",

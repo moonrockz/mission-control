@@ -99,6 +99,17 @@ During development update early for a conflict, relevant dependency or required 
 
 **CI scope.** Lint and validation always run. On a same-repository PR or push to main, independent prose in the product layout and release process guides requires the site checks. A verified application preparation also requires version reports. Both paths keep requested platform coverage. A mixed PR needs normal program coverage unless a complete slice already passed for the same program inputs on that PR. Site work remains required for changed prose. A lightweight result never creates a complete Linux pass. Forks with code, missing comparisons, manual runs and merge groups run the usual selected jobs. Linux smoke tests remain part of the ordinary program slice.
 
+#### Browser checks
+
+At **Verify**, run `mise run verify:browser` against the intended base (default `origin/main`, or `-- <target-ref>`). Review the whole change, including work from other agents. Pass the result, host constraints and remaining job to the next agent. Recheck after integrating changes or changing the target.
+
+- **Independent change.** Skip the product browser suites when every changed path is known to be independent. Examples include a guide edit, a standalone tools command or a factory law. Keep lint, validation, applicable unit tests and site checks.
+- **Browser input or uncertain scope.** Run affected checks locally. Include transitive inputs such as contracts, the server and CLI used by the harness, OKF storage, Rego, generated assets, tool pins and fixtures. Unknown paths require coverage. If the code establishes a dependency that the selector misses, run the checks and correct the selector.
+- **Incompatible local WebKit.** On Arch the pinned browser can require Ubuntu libraries. For ordinary development with `test-browser` selected, prefer `mise run test:browser -- --defer-webkit` on the host. It runs Chromium and Firefox with the debug CLI. Report WebKit and the release CLI as pending until that job passes on the candidate. A failing browser assertion needs investigation. Deferral applies to an unavailable runtime.
+- **Full local coverage.** Use `mise run test:browser` on a compatible host or the [optional Ubuntu image](tests/README.md#webkit-cannot-load-a-shared-library-on-linux) for WebKit-specific work, an explicit full run, or when no selected CI job will supply the missing evidence. The container rebuilds in temporary storage and can take tens of minutes.
+
+CI decides independently from the validated merge diff or push to main. Only an explicit independent result can omit `test-browser` from an ordinary Linux run. `ci:full` keeps it selected for ordinary code. A skipped browser job earns no complete Linux cache record. Forks with code, missing comparisons, manual runs and merge groups retain full selected coverage. Before publishing the application, Release and release dry runs require all three engines on the exact candidate, independent of PR scope, cached passes or platform overrides.
+
 ### Standard flow
 
 One change has one branch and one pull request. This is the default. Use it for a single change, for a fix, and for work that is not a part of a campaign.

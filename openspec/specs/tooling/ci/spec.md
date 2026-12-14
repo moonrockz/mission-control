@@ -1,7 +1,7 @@
 # tooling/ci Specification
 
 ## Purpose
-Give each change the checks that can find a fault in it, so that a change of only the requirements gets a result in minutes and a change of the code always gets the full tests before a merge. A merge needs only results that the change can control, and a release needs the results of each system.
+Give each change the checks that can find a fault in it, so that a change of only the requirements gets a result in minutes and a change of the code gets all applicable tests before a merge. A merge needs only results that the change can control, and a release needs the results of each system.
 
 The requirement files are `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml`. Each other file of the repository is a code file, also a guide or a workflow.
 
@@ -71,6 +71,21 @@ The CI workflow SHALL validate all OpenSpec changes and specs in strict mode in 
 - **WHEN** a pull request changes only requirement files, and one requirement sentence is not in EARS form
 - **THEN** the lint job fails, and `ci-ok` fails
 
+### Requirement: Browser selection for a Linux code run
+WHEN an ordinary Linux code run has a validated comparison for a same-repository pull request or push to main, the workflow SHALL omit `test-browser` only if every path is known to be independent of the browser suites and the pull request does not request `ci:full`. The workflow SHALL keep every other selected check and withhold a complete Linux pass when browser checks were omitted.
+
+#### Scenario: Independent tools code
+- **WHEN** the comparison contains only standalone tools CLI source and guide prose
+- **THEN** the selected Linux jobs run without the product browser suites and no full Linux record is written
+
+#### Scenario: Mixed change
+- **WHEN** the same comparison includes a server contract, browser fixture, tool pin or unknown path
+- **THEN** the browser job is required and an unexpected skip fails the gate
+
+#### Scenario: Move out of the UI
+- **WHEN** a file moves from the UI into an independent directory
+- **THEN** the original path keeps the browser checks selected
+
 ### Requirement: Only a complete result counts
 The CI workflow SHALL record a code pull request slice (`ci-linux`, `ci-windows`, `ci-macos`, or `ci-binaries`) as passed only when every job of that slice succeeded for the current code hash, and SHALL save the cache records from `ci-ok` only for the slices that ran and passed in that run.
 
@@ -91,7 +106,7 @@ The CI workflow SHALL record a code pull request slice (`ci-linux`, `ci-windows`
 - **THEN** the cancelled run saves no passed record for any slice
 
 ### Requirement: Result of ci-ok
-The check `ci-ok` SHALL pass only when every job of every slice whose scope output is `run` has result `success` and every other job has result `success` or `skipped`, and SHALL fail when any job failed, was cancelled, or was skipped despite its slice scope being `run`.
+The check `ci-ok` SHALL require success for each selected job, including `test-browser` unless the Linux slice is skipped or browser coverage is explicitly independent. The check SHALL reject any failure, cancellation or unexpected skip.
 
 #### Scenario: Unlabeled pull request
 - **WHEN** an unlabeled code pull request passes all Linux jobs and skips `smoke-tests-windows`, `smoke-tests-macos`, `binaries`, and `cross-build`

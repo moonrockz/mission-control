@@ -1175,16 +1175,22 @@ fn check_unknown_keys(ctx : ValidationContext) -> Array[Issue] {
 fn check_not_indexed(ctx : ValidationContext) -> Array[Issue] {
   let out = []
   for bundle in ctx.knowledge.bundles() {
-    if bundle.indexes().is_empty() {
-      continue
-    }
+    guard bundle.indexes() is [first, ..] else { continue }
     for doc in bundle.unindexed_concepts() {
+      let index = @edit.target_index(bundle, doc.path()).unwrap_or(first.path())
+      let entry = @okf.index_entry_markdown(
+        doc.display_title(),
+        index,
+        doc.path(),
+        bundle.options().link_base,
+        doc.metadata().description(),
+      )
       out.push(
         Issue::at(
           bundle,
           doc,
-          "no index of the bundle links to this concept",
-          hint="Add an entry to the nearest `index.md`.",
+          "This concept has no index entry. An entry is a list item that starts with a link.",
+          hint="Add this line to `\{index}`.\n\{entry}",
         ),
       )
     }
