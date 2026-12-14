@@ -29,9 +29,7 @@ fn page_connection(origin : String, key : String) -> @connection.Connection {
   let key = @connection.ViewKey(key) catch {
     _ => return @connection.Connection::without_key()
   }
-  @connection.Connection::to_hub("\{origin}/hub", key, () => {
-    @connection.check_session("\{origin}/session", key)
-  })
+  @connection.Connection::to_origin(origin, key)
 }
 
 ///|

@@ -478,13 +478,17 @@ An agent that works without a user needs facts to select a flow. The facts come 
 | `run_time` | Seconds from queue to end for completed single-attempt non-cancelled runs in three groups: `full`, `light`, and `light_with_macos` |
 | `job_wait` | Seconds from when a job was ready to when a runner started it, for `all` and for each runner system (`linux`, `windows`, `macos`, `other`) |
 | `jobs_without_machine` | Lower-bound wait in seconds for cancelled jobs that waited with runner number 0 and no steps, for each runner system |
-| `jobs` | Counts of all read jobs: `total`, `skipped`, `carried_over` (result of an earlier attempt), `waiting`, and `not_measured` |
+| `jobs` | Counts of latest-attempt read jobs: `total`, `skipped`, `carried_over` (result of an earlier attempt), `waiting`, and `not_measured` |
 | `runs_per_pull_request` | Number of `pull_request` runs for each pull request that had at least one run in the window (`count`, `median`, `p90`, `max`) |
 | `runs_without_pull_request` | Number of `pull_request` runs that could not be matched to a single pull request |
 | `open_pull_requests` | Open pull requests at the time of the read: `total` and `draft` |
+| `run_failures` | Failure and recovery counts across runs in the window: `passed_first_attempt`, `retry_recovered` (multi-attempt runs with a prior failure or starvation that later passed), `rerun_without_failure` (multi-attempt passes with no prior failure, such as coverage expansion), `failed_terminal`, and `runner_starved_runs` (independent overlapping count including cancelled runs) |
+| `retry_cost` | Elapsed seconds from initial run creation (`created_at`) to latest attempt start (`run_started_at`) for multi-attempt runs that had a prior failure or runner starvation (`count`, `median`, `p90`, `max`; `count=0` when empty) |
+| `failed_jobs` | Per-job failure and starvation breakdown mapped to canonical privacy-safe CI job labels (`other` for unknown names), ordered by `total_failures` descending then job name ascending (`retry_recovered`, `terminal_failures`, `unresolved_failures`, `runner_starved`), excluding aggregate `ci-ok` when a concrete job failed in the same attempt |
 
 - For light runs that passed, `run_time.light_with_macos` holds the runs in which at least one job started on a macOS runner, and `run_time.light` holds the other light runs. A skipped macOS job does not move a run into `light_with_macos`: for example, run `47599030270` passed in 56 seconds with a skipped macOS job, so it is in `run_time.light`.
 - A pull request without a run in the window is not in `runs_per_pull_request` and does not add a 0 value.
+- Review `run_failures`, `retry_cost`, and `failed_jobs` at campaign start and retrospectives: `delivery-manager` uses rising `retry_recovered`, `retry_cost`, or `runner_starved_runs` to surface systemic CI drag during convergence checks, and `test-director` uses recurring `failed_jobs` entries to schedule root-cause stabilization rather than blind retries.
 - This file has no thresholds at this time. The first results of the script give the baseline, and the thresholds come after that.
 - While this file has no thresholds, an agent without a user uses the standard flow. The exception is a campaign for which the owner already selected a campaign flow. Then the agent uses that flow. The agent runs `mise run factory:metrics` and records the report in the issue of the campaign.
 - When a campaign shows that a rule in this file is incorrect or missing, change the rule in the release pull request or the final pull request of that campaign. When a new measurement is necessary, add it to the script.

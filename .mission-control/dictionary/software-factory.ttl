@@ -79,6 +79,21 @@ factory:port-manifest a skos:Concept ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Port manifest"@en .
 
+factory:retry-cost a skos:Concept ;
+    skos:definition "The elapsed seconds from initial workflow run creation to the start of the latest attempt on a multi-attempt run whose earlier attempt had a job failure or runner starvation."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Retry cost"@en .
+
+factory:retry-recovery a skos:Concept ;
+    skos:definition "A multi-attempt workflow run or failed job that succeeds on a later attempt after an earlier attempt failed or starved for a runner."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Retry recovery"@en .
+
+factory:runner-starvation a skos:Concept ;
+    skos:definition "A cancelled workflow job with no assigned runner and zero executed steps that completed at or after its creation time without starting on a machine."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Runner starvation"@en .
+
 factory:scheme a skos:ConceptScheme ;
     rdfs:comment "The terms of the delivery flows of this repository."@en ;
     rdfs:label "Software factory"@en .

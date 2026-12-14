@@ -500,6 +500,26 @@ Feature: Software factory metrics
         ]
       }
       """
+    And attempt 1 of run 47402576247 started at "2026-12-06T18:53:52Z"
+    And a jobs page JSON for run 47402576247 attempt 1:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 1001,
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-06T18:53:52Z",
+            "started_at": "2026-12-06T18:53:54Z",
+            "completed_at": "2026-12-06T18:55:00Z",
+            "runner_id": 11,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Lint"}]
+          }
+        ]
+      }
+      """
     And a jobs page JSON for run 47402576247:
       """json
       {
@@ -1909,3 +1929,1445 @@ Feature: Software factory metrics
     Then the exit code is 1
     And standard output is empty
     And standard error contains "HTTP 502"
+
+  # --- Failure classification and retry cost (observe-ci-failures-and-retries) ---
+
+  Scenario: Retry-recovered multi-attempt run excludes ci-ok and preserves latest-attempt job total
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 49350527336,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T17:40:02Z",
+            "run_started_at": "2026-12-14T18:11:23Z",
+            "updated_at": "2026-12-14T18:38:59Z",
+            "head_branch": "campaign/moonbase-setup/integration",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": [{ "number": 224 }]
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 49350527336 started at "2026-12-14T17:40:02Z"
+    And a jobs page JSON for run 49350527336 attempt 1:
+      """json
+      {
+        "total_count": 15,
+        "jobs": [
+          {
+            "id": 151871751301,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:40:05Z",
+            "started_at": "2026-12-14T17:40:10Z",
+            "completed_at": "2026-12-14T17:41:55Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751302,
+            "name": "Build (native)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:46:00Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751303,
+            "name": "Build (portable)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:45:00Z",
+            "runner_id": 3,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751304,
+            "name": "Test (native)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:50:00Z",
+            "runner_id": 4,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751305,
+            "name": "Test (portable)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:51:00Z",
+            "runner_id": 5,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751306,
+            "name": "Test task scripts",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:47:00Z",
+            "runner_id": 6,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751307,
+            "name": "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:58:00Z",
+            "runner_id": 7,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751308,
+            "name": "Site / Build site",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:44:00Z",
+            "runner_id": 8,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751309,
+            "name": "Binaries / Build native linux",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T17:42:00Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151871751310,
+            "name": "Cross-build release outputs",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T17:42:00Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151871751311,
+            "name": "Smoke tests (Windows)",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T17:42:00Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151871751312,
+            "name": "Smoke tests (macOS)",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T17:42:00Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151871751345,
+            "name": "Test Rego policy modules",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:04Z",
+            "completed_at": "2026-12-14T17:42:47Z",
+            "runner_id": 11,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751421,
+            "name": "Test browser (chromium, webkit, firefox)",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T17:42:00Z",
+            "started_at": "2026-12-14T17:42:04Z",
+            "completed_at": "2026-12-14T18:07:37Z",
+            "runner_id": 12,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151891954053,
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:09:10Z",
+            "started_at": "2026-12-14T18:09:12Z",
+            "completed_at": "2026-12-14T18:09:18Z",
+            "runner_id": 13,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 49350527336 attempt 2:
+      """json
+      {
+        "total_count": 15,
+        "jobs": [
+          {
+            "id": 151871751301,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:40:10Z",
+            "completed_at": "2026-12-14T17:41:55Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751302,
+            "name": "Build (native)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:46:00Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751303,
+            "name": "Build (portable)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:45:00Z",
+            "runner_id": 3,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751304,
+            "name": "Test (native)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:50:00Z",
+            "runner_id": 4,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751305,
+            "name": "Test (portable)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:51:00Z",
+            "runner_id": 5,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751306,
+            "name": "Test task scripts",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:47:00Z",
+            "runner_id": 6,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751307,
+            "name": "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:58:00Z",
+            "runner_id": 7,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751308,
+            "name": "Site / Build site",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T17:42:05Z",
+            "completed_at": "2026-12-14T17:44:00Z",
+            "runner_id": 8,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151871751309,
+            "name": "Binaries / Build native linux",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T18:11:25Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151871751310,
+            "name": "Cross-build release outputs",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T18:11:25Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151871751311,
+            "name": "Smoke tests (Windows)",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T18:11:25Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151871751312,
+            "name": "Smoke tests (macOS)",
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T18:11:25Z",
+            "runner_id": null,
+            "labels": [],
+            "steps": []
+          },
+          {
+            "id": 151899000001,
+            "name": "Test Rego policy modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T18:11:30Z",
+            "completed_at": "2026-12-14T18:13:00Z",
+            "runner_id": 21,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151899000002,
+            "name": "Test browser (chromium, webkit, firefox)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:11:25Z",
+            "started_at": "2026-12-14T18:11:30Z",
+            "completed_at": "2026-12-14T18:38:00Z",
+            "runner_id": 22,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 151899000003,
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:38:50Z",
+            "started_at": "2026-12-14T18:38:52Z",
+            "completed_at": "2026-12-14T18:38:59Z",
+            "runner_id": 23,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the count "runs.rerun" is 1
+    And the count "jobs.total" is 15
+    And the count "jobs.carried_over" is 8
+    And the count "jobs.skipped" is 4
+    And the count "jobs.waiting" is 0
+    And the count "jobs.not_measured" is 0
+    And the group "job_wait.all" has count 3, median 5, p90 5 and max 5
+    And the count "run_failures.passed_first_attempt" is 0
+    And the count "run_failures.retry_recovered" is 1
+    And the count "run_failures.rerun_without_failure" is 0
+    And the count "run_failures.failed_terminal" is 0
+    And the count "run_failures.runner_starved_runs" is 0
+    And the group "retry_cost" has count 1, median 1881, p90 1881 and max 1881
+    And the failed job "Test Rego policy modules" has total 1, retry_recovered 1, terminal 0, unresolved 0 and starved 0
+    And the failed job "Test browser (chromium, webkit, firefox)" has total 1, retry_recovered 1, terminal 0, unresolved 0 and starved 0
+    And the failed job "ci-ok" is not reported
+
+  Scenario: Coverage-expansion rerun without prior failure is not counted as recovery or retry cost
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 50001,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T17:00:00Z",
+            "run_started_at": "2026-12-14T17:30:00Z",
+            "updated_at": "2026-12-14T17:40:00Z",
+            "head_branch": "feat/expand",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": [{ "number": 300 }]
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 50001 started at "2026-12-14T17:00:00Z"
+    And a jobs page JSON for run 50001 attempt 1:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 500011,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:00:02Z",
+            "started_at": "2026-12-14T17:00:05Z",
+            "completed_at": "2026-12-14T17:01:00Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 50001 attempt 2:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 500012,
+            "name": "Smoke tests (macOS) / Smoke tests (macos-latest)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:30:02Z",
+            "started_at": "2026-12-14T17:30:10Z",
+            "completed_at": "2026-12-14T17:39:00Z",
+            "runner_id": 2,
+            "labels": ["macos-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the count "run_failures.rerun_without_failure" is 1
+    And the count "run_failures.retry_recovered" is 0
+    And the count "failed_jobs.count" is 0
+    And the group "retry_cost" is empty
+    And the JSON report group "retry_cost" has only the field count
+
+  Scenario: Mixed recovery and repeated runner starvation across two attempts
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 48369779354,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T15:00:00Z",
+            "run_started_at": "2026-12-14T15:25:00Z",
+            "updated_at": "2026-12-14T15:40:00Z",
+            "head_branch": "feat/mixed",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": [{ "number": 210 }]
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 48369779354 started at "2026-12-14T15:00:00Z"
+    And a jobs page JSON for run 48369779354 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 148539889603,
+            "name": "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T15:01:00Z",
+            "started_at": "2026-12-14T15:01:05Z",
+            "completed_at": "2026-12-14T15:10:00Z",
+            "runner_id": 10,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 148539889604,
+            "name": "Smoke tests (macOS) / Smoke tests (macos-latest)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T15:01:00Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T15:16:00Z",
+            "runner_id": 0,
+            "labels": ["macos-latest"],
+            "steps": []
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 48369779354 attempt 2:
+      """json
+      {
+        "total_count": 3,
+        "jobs": [
+          {
+            "id": 148558390167,
+            "name": "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T15:25:05Z",
+            "started_at": "2026-12-14T15:25:10Z",
+            "completed_at": "2026-12-14T15:35:00Z",
+            "runner_id": 11,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 148558390168,
+            "name": "Smoke tests (macOS) / Smoke tests (macos-latest)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T15:25:05Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T15:40:00Z",
+            "runner_id": 0,
+            "labels": ["macos-latest"],
+            "steps": []
+          },
+          {
+            "id": 148558390169,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T15:25:05Z",
+            "started_at": "2026-12-14T15:00:05Z",
+            "completed_at": "2026-12-14T15:01:00Z",
+            "runner_id": 12,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data
+    Then the exit code is 0
+    And the count "run_failures.failed_terminal" is 1
+    And the count "run_failures.runner_starved_runs" is 1
+    And the count "jobs.carried_over" is 1
+    And the failed job "Smoke tests (macOS)" has total 2, retry_recovered 0, terminal 0, unresolved 0 and starved 2
+    And the failed job "Smoke tests (Linux)" has total 1, retry_recovered 1, terminal 0, unresolved 0 and starved 0
+    And the failed job "Lint and validate" is not reported
+    And the failed jobs order is "Smoke tests (macOS) | Smoke tests (Linux)"
+
+  Scenario: Prior failure followed by cancelled retry is recorded as unresolved
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 49121702234,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T14:00:00Z",
+            "run_started_at": "2026-12-14T14:20:00Z",
+            "updated_at": "2026-12-14T14:25:00Z",
+            "head_branch": "feat/cancel",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": [{ "number": 215 }]
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 49121702234 started at "2026-12-14T14:00:00Z"
+    And a jobs page JSON for run 49121702234 attempt 1:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 151105303777,
+            "name": "Test browser (chromium, webkit, firefox)",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T14:01:00Z",
+            "started_at": "2026-12-14T14:01:05Z",
+            "completed_at": "2026-12-14T14:18:00Z",
+            "runner_id": 15,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 49121702234 attempt 2:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 151115561278,
+            "name": "Test browser (chromium, webkit, firefox)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T14:20:05Z",
+            "started_at": "2026-12-14T14:20:10Z",
+            "completed_at": "2026-12-14T14:25:00Z",
+            "runner_id": 16,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data
+    Then the exit code is 0
+    And the count "runs.cancelled" is 1
+    And the count "run_failures.failed_terminal" is 0
+    And the failed job "Test browser (chromium, webkit, firefox)" has total 1, retry_recovered 0, terminal 0, unresolved 1 and starved 0
+
+  Scenario: Prior-attempt runner starvation uses attempt 1 start time and cancelled run counts starvation
+    Given the script starts at "2026-12-14T22:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 2,
+        "workflow_runs": [
+          {
+            "id": 47402576247,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T18:54:00Z",
+            "run_started_at": "2026-12-14T21:27:01Z",
+            "updated_at": "2026-12-14T21:40:00Z",
+            "head_branch": "feat/starve",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": [{ "number": 201 }]
+          },
+          {
+            "id": 47402576248,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "run_attempt": 1,
+            "created_at": "2026-12-14T19:00:00Z",
+            "run_started_at": "2026-12-14T19:00:00Z",
+            "updated_at": "2026-12-14T19:06:00Z",
+            "head_branch": "feat/cancel-starve",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": [{ "number": 202 }]
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 47402576247 started at "2026-12-14T18:54:00Z"
+    And a jobs page JSON for run 47402576247 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 740001,
+            "name": "Smoke tests (macOS)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T18:54:20Z",
+            "started_at": "2026-12-14T18:54:29Z",
+            "completed_at": "2026-12-14T19:10:00Z",
+            "runner_id": 0,
+            "labels": ["macos-latest"],
+            "steps": []
+          },
+          {
+            "id": 740002,
+            "name": "Smoke tests (macOS)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T18:54:20Z",
+            "started_at": "2026-12-14T18:54:29Z",
+            "completed_at": "2026-12-14T19:10:05Z",
+            "runner_id": 0,
+            "labels": ["macos-latest"],
+            "steps": []
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 47402576247 attempt 2:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 740003,
+            "name": "Smoke tests (macOS)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T21:27:05Z",
+            "started_at": "2026-12-14T21:28:00Z",
+            "completed_at": "2026-12-14T21:39:00Z",
+            "runner_id": 44,
+            "labels": ["macos-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 47402576248 attempt 1:
+      """json
+      {
+        "total_count": 3,
+        "jobs": [
+          {
+            "id": 740010,
+            "name": "Smoke tests (Windows)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T19:00:00Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T19:05:46Z",
+            "runner_id": 0,
+            "labels": ["windows-latest"],
+            "steps": []
+          },
+          {
+            "id": 740011,
+            "name": "Smoke tests (Windows)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T19:00:10Z",
+            "started_at": null,
+            "completed_at": null,
+            "runner_id": 0,
+            "labels": ["windows-latest"],
+            "steps": []
+          },
+          {
+            "id": 740012,
+            "name": "Smoke tests (Windows)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T19:00:10Z",
+            "started_at": null,
+            "completed_at": "2026-12-14T19:00:05Z",
+            "runner_id": 0,
+            "labels": ["windows-latest"],
+            "steps": []
+          }
+        ]
+      }
+      """
+    When the script measures the data
+    Then the exit code is 0
+    And the count "run_failures.runner_starved_runs" is 2
+    And the count "run_failures.retry_recovered" is 1
+    And the failed job "Smoke tests (macOS)" has total 2, retry_recovered 0, terminal 0, unresolved 0 and starved 2
+    And the failed job "Smoke tests (Windows)" has total 1, retry_recovered 0, terminal 0, unresolved 0 and starved 1
+
+  Scenario: Sensitive raw job names are redacted to canonical other and failed jobs are deterministically ordered
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 2,
+        "workflow_runs": [
+          {
+            "id": 60001,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1,
+            "created_at": "2026-12-14T18:00:00Z",
+            "run_started_at": "2026-12-14T18:00:00Z",
+            "updated_at": "2026-12-14T18:05:00Z",
+            "head_branch": "alice-secret-branch-name",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          },
+          {
+            "id": 60002,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1,
+            "created_at": "2026-12-14T18:10:00Z",
+            "run_started_at": "2026-12-14T18:10:00Z",
+            "updated_at": "2026-12-14T18:15:00Z",
+            "head_branch": "feat/tie",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 60001 attempt 1:
+      """json
+      {
+        "total_count": 3,
+        "jobs": [
+          {
+            "id": 600011,
+            "name": "Test alice-secret-branch-name Secret PR title",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:02Z",
+            "completed_at": "2026-12-14T18:02:00Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 600012,
+            "name": "Site",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:02Z",
+            "completed_at": "2026-12-14T18:02:00Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 600013,
+            "name": "Build (native)",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:02Z",
+            "completed_at": "2026-12-14T18:02:00Z",
+            "runner_id": 3,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 60002 attempt 1:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 600021,
+            "name": "Site",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:10:01Z",
+            "started_at": "2026-12-14T18:10:02Z",
+            "completed_at": "2026-12-14T18:12:00Z",
+            "runner_id": 4,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And neither the text report nor the JSON report contains "alice-secret-branch-name"
+    And neither the text report nor the JSON report contains "Secret PR title"
+    And the failed job "Site" has total 2, retry_recovered 0, terminal 2, unresolved 0 and starved 0
+    And the failed job "Build (native)" has total 1, retry_recovered 0, terminal 1, unresolved 0 and starved 0
+    And the failed job "other" has total 1, retry_recovered 0, terminal 1, unresolved 0 and starved 0
+    And the failed jobs order is "Site | Build (native) | other"
+
+  Scenario: Incomplete prior-attempt job list fails cleanly with exit code 1
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70001,
+            "event": "push",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T18:00:00Z",
+            "run_started_at": "2026-12-14T18:10:00Z",
+            "updated_at": "2026-12-14T18:15:00Z",
+            "head_branch": "main",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70001 started at "2026-12-14T18:00:00Z"
+    And a jobs page JSON for run 70001 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700011,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:02Z",
+            "completed_at": "2026-12-14T18:01:00Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70001 attempt 2:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 700012,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:10:01Z",
+            "started_at": "2026-12-14T18:10:02Z",
+            "completed_at": "2026-12-14T18:11:00Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data
+    Then the exit code is 1
+    And standard output is empty
+    And standard error contains "jobs"
+
+  Scenario: Aggregate gate ci-ok is excluded when a carried-over non-gate failure caused it to fail
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70002,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T18:00:00Z",
+            "run_started_at": "2026-12-14T18:10:00Z",
+            "updated_at": "2026-12-14T18:15:00Z",
+            "head_branch": "feat/carried",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70002 started at "2026-12-14T18:00:00Z"
+    And a jobs page JSON for run 70002 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700021,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:02Z",
+            "completed_at": "2026-12-14T18:02:00Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 700022,
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:02:01Z",
+            "started_at": "2026-12-14T18:02:02Z",
+            "completed_at": "2026-12-14T18:02:05Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Gate"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70002 attempt 2:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700021,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:02Z",
+            "completed_at": "2026-12-14T18:02:00Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 700023,
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:10:01Z",
+            "started_at": "2026-12-14T18:10:02Z",
+            "completed_at": "2026-12-14T18:10:05Z",
+            "runner_id": 3,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Gate"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the count "run_failures.failed_terminal" is 1
+    And the failed job "Lint and validate" has total 1, retry_recovered 0, terminal 1, unresolved 0 and starved 0
+    And the failed jobs order is "Lint and validate"
+
+  Scenario: Cancelled upstream job suppresses aggregate gate ci-ok while standalone ci-ok failure is preserved
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 2,
+        "workflow_runs": [
+          {
+            "id": 70003,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "run_attempt": 1,
+            "created_at": "2026-12-14T18:00:00Z",
+            "run_started_at": "2026-12-14T18:00:00Z",
+            "updated_at": "2026-12-14T18:05:00Z",
+            "head_branch": "feat/cancelled-gate",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          },
+          {
+            "id": 70007,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T18:00:00Z",
+            "run_started_at": "2026-12-14T18:10:00Z",
+            "updated_at": "2026-12-14T18:15:00Z",
+            "head_branch": "feat/standalone-gate",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70003 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700031,
+            "name": "Test browser (chromium, webkit, firefox)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:05Z",
+            "completed_at": "2026-12-14T18:02:00Z",
+            "runner_id": 10,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          },
+          {
+            "id": 700032,
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:02:01Z",
+            "started_at": "2026-12-14T18:02:02Z",
+            "completed_at": "2026-12-14T18:02:05Z",
+            "runner_id": 11,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Gate"}]
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70007 started at "2026-12-14T18:00:00Z"
+    And a jobs page JSON for run 70007 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700071,
+            "name": "Build (native)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:00:01Z",
+            "started_at": "2026-12-14T18:00:05Z",
+            "completed_at": "2026-12-14T18:02:00Z",
+            "runner_id": 12,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Build"}]
+          },
+          {
+            "id": 700072,
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T18:02:01Z",
+            "started_at": "2026-12-14T18:02:02Z",
+            "completed_at": "2026-12-14T18:02:05Z",
+            "runner_id": 13,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Gate"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70007 attempt 2:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700073,
+            "name": "Build (native)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:10:01Z",
+            "started_at": "2026-12-14T18:10:05Z",
+            "completed_at": "2026-12-14T18:12:00Z",
+            "runner_id": 14,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Build"}]
+          },
+          {
+            "id": 700074,
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:12:01Z",
+            "started_at": "2026-12-14T18:12:02Z",
+            "completed_at": "2026-12-14T18:12:05Z",
+            "runner_id": 15,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Gate"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the count "runs.cancelled" is 1
+    And the count "run_failures.retry_recovered" is 1
+    And the count "run_failures.rerun_without_failure" is 0
+    And the group "retry_cost" has count 1, median 600, p90 600 and max 600
+    And the failed job "ci-ok" has total 1, retry_recovered 1, terminal 0, unresolved 0 and starved 0
+
+  Scenario: Three-attempt run uses intermediate attempt start time and does not duplicate carried failures
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70004,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 3,
+            "created_at": "2026-12-14T16:00:00Z",
+            "run_started_at": "2026-12-14T17:30:00Z",
+            "updated_at": "2026-12-14T17:45:00Z",
+            "head_branch": "feat/three",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70004 started at "2026-12-14T16:00:00Z"
+    And attempt 2 of run 70004 started at "2026-12-14T16:45:00Z"
+    And a jobs page JSON for run 70004 attempt 1:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 700041,
+            "name": "Test (native)",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:05Z",
+            "started_at": "2026-12-14T16:00:10Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Test"}]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70004 attempt 2:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700041,
+            "name": "Test (native)",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:45:01Z",
+            "started_at": "2026-12-14T16:00:10Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 1,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Test"}]
+          },
+          {
+            "id": 700042,
+            "name": "Smoke tests (macOS) / Smoke tests (macos-latest)",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "created_at": "2026-12-14T16:45:05Z",
+            "started_at": "2026-12-14T16:45:10Z",
+            "completed_at": "2026-12-14T16:55:00Z",
+            "runner_id": 0,
+            "labels": ["macos-latest"],
+            "steps": []
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70004 attempt 3:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700043,
+            "name": "Test (native)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:30:05Z",
+            "started_at": "2026-12-14T17:30:10Z",
+            "completed_at": "2026-12-14T17:38:00Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Test"}]
+          },
+          {
+            "id": 700044,
+            "name": "Smoke tests (macOS) / Smoke tests (macos-latest)",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:30:05Z",
+            "started_at": "2026-12-14T17:31:00Z",
+            "completed_at": "2026-12-14T17:44:00Z",
+            "runner_id": 3,
+            "labels": ["macos-latest"],
+            "steps": [{"name": "Smoke"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the count "run_failures.retry_recovered" is 1
+    And the count "run_failures.runner_starved_runs" is 1
+    And the group "retry_cost" has count 1, median 5400, p90 5400 and max 5400
+    And the failed job "Test (native)" has total 1, retry_recovered 1, terminal 0, unresolved 0 and starved 0
+    And the failed job "Smoke tests (macOS)" has total 1, retry_recovered 0, terminal 0, unresolved 0 and starved 1
+
+  Scenario: Failed prior-attempt metadata read fails cleanly with exit code 1
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70005,
+            "event": "push",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T18:00:00Z",
+            "run_started_at": "2026-12-14T18:10:00Z",
+            "updated_at": "2026-12-14T18:15:00Z",
+            "head_branch": "main",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And reading attempt 1 metadata for run 70005 fails with "HTTP 502: Bad Gateway"
+    And a jobs page JSON for run 70005 attempt 2:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 700051,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:10:01Z",
+            "started_at": "2026-12-14T18:10:02Z",
+            "completed_at": "2026-12-14T18:11:00Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data
+    Then the exit code is 1
+    And standard output is empty
+    And standard error contains "502"
+
+  Scenario: Failed prior-attempt jobs read fails cleanly with exit code 1
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70006,
+            "event": "push",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T18:00:00Z",
+            "run_started_at": "2026-12-14T18:10:00Z",
+            "updated_at": "2026-12-14T18:15:00Z",
+            "head_branch": "main",
+            "head_repository": { "full_name": "moonrockz/mission-control" },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70006 started at "2026-12-14T18:00:00Z"
+    And reading jobs for run 70006 attempt 1 fails with "HTTP 503: Service Unavailable"
+    And a jobs page JSON for run 70006 attempt 2:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 700061,
+            "name": "Lint and validate",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T18:10:01Z",
+            "started_at": "2026-12-14T18:10:02Z",
+            "completed_at": "2026-12-14T18:11:00Z",
+            "runner_id": 2,
+            "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Run"}]
+          }
+        ]
+      }
+      """
+    When the script measures the data
+    Then the exit code is 1
+    And standard output is empty
+    And standard error contains "503"

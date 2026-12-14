@@ -635,6 +635,8 @@ fn WorkStatus::parse(
 #derive(Eq, Debug)
 enum RunConclusion {
   Success
+  Failure
+  TimedOut
   Cancelled
   Other(String)
 }
@@ -643,6 +645,10 @@ enum RunConclusion {
 fn RunConclusion::from_string(text : String) -> RunConclusion {
   if text == "success" {
     Success
+  } else if text == "failure" {
+    Failure
+  } else if text == "timed_out" {
+    TimedOut
   } else if text == "cancelled" {
     Cancelled
   } else {
@@ -654,6 +660,9 @@ fn RunConclusion::from_string(text : String) -> RunConclusion {
 /// Conclusion of a workflow job.
 #derive(Eq, Debug)
 enum JobConclusion {
+  Success
+  Failure
+  TimedOut
   Skipped
   Cancelled
   Other(String)
@@ -661,12 +670,104 @@ enum JobConclusion {
 
 ///|
 fn JobConclusion::from_string(text : String) -> JobConclusion {
-  if text == "skipped" {
+  if text == "success" {
+    Success
+  } else if text == "failure" {
+    Failure
+  } else if text == "timed_out" {
+    TimedOut
+  } else if text == "skipped" {
     Skipped
   } else if text == "cancelled" {
     Cancelled
   } else {
     Other(text)
+  }
+}
+
+///|
+/// Closed allowlist of canonical CI job labels from `.github/workflows/ci.yml`.
+/// Raw GitHub job names are mapped into this closed enum at parse time so no
+/// author, branch, or pull request title can leak into any report.
+#derive(Eq, Compare, Hash, Debug)
+enum CanonicalJobLabel {
+  LintAndValidate
+  BuildNative
+  BuildPortable
+  TestNative
+  TestPortable
+  Binaries
+  CrossBuild
+  TestScripts
+  TestBrowser
+  TestRegoWasm
+  SmokeTestsLinux
+  SmokeTestsWindows
+  SmokeTestsMacOS
+  Site
+  CiOk
+  Other
+}
+
+///|
+fn CanonicalJobLabel::label(self : CanonicalJobLabel) -> String {
+  match self {
+    LintAndValidate => "Lint and validate"
+    BuildNative => "Build (native)"
+    BuildPortable => "Build (portable)"
+    TestNative => "Test (native)"
+    TestPortable => "Test (portable)"
+    Binaries => "Binaries"
+    CrossBuild => "Cross-build release outputs"
+    TestScripts => "Test task scripts"
+    TestBrowser => "Test browser (chromium, webkit, firefox)"
+    TestRegoWasm => "Test Rego policy modules"
+    SmokeTestsLinux => "Smoke tests (Linux)"
+    SmokeTestsWindows => "Smoke tests (Windows)"
+    SmokeTestsMacOS => "Smoke tests (macOS)"
+    Site => "Site"
+    CiOk => "ci-ok"
+    Other => "other"
+  }
+}
+
+///|
+/// Maps a raw GitHub job name to a canonical allowlisted label. Direct jobs
+/// require an exact name match; reusable-workflow caller jobs (`Binaries`,
+/// `Smoke tests (Linux|Windows|macOS)`, and `Site`) also match
+/// `<caller> / <callee>`. Any unknown name is redacted to `Other`.
+fn CanonicalJobLabel::from_raw_name(name : String?) -> CanonicalJobLabel {
+  guard name is Some(raw) else { return Other }
+  let trimmed = raw.trim().to_owned()
+  match trimmed {
+    "Lint and validate" => LintAndValidate
+    "Build (native)" => BuildNative
+    "Build (portable)" => BuildPortable
+    "Test (native)" => TestNative
+    "Test (portable)" => TestPortable
+    "Binaries" => Binaries
+    "Cross-build release outputs" => CrossBuild
+    "Test task scripts" => TestScripts
+    "Test browser (chromium, webkit, firefox)" => TestBrowser
+    "Test Rego policy modules" => TestRegoWasm
+    "Smoke tests (Linux)" => SmokeTestsLinux
+    "Smoke tests (Windows)" => SmokeTestsWindows
+    "Smoke tests (macOS)" => SmokeTestsMacOS
+    "Site" => Site
+    "ci-ok" => CiOk
+    _ =>
+      match trimmed.find(" / ") {
+        Some(idx) =>
+          match trimmed[:idx].trim().to_owned() {
+            "Binaries" => Binaries
+            "Smoke tests (Linux)" => SmokeTestsLinux
+            "Smoke tests (Windows)" => SmokeTestsWindows
+            "Smoke tests (macOS)" => SmokeTestsMacOS
+            "Site" => Site
+            _ => Other
+          }
+        None => Other
+      }
   }
 }
 
@@ -728,6 +829,7 @@ struct RunsPage {
 #derive(Eq, Debug)
 struct WorkflowJob {
   id : JobId
+  job_label : CanonicalJobLabel
   status : WorkStatus
   conclusion : JobConclusion?
   created_at : UtcInstant
@@ -1155,6 +1257,17 @@ fn parse_jobs_page(text : String) -> JobsPage raise ParseError {
     }
     let ctx = "job"
     let id = JobId(require_int64(obj, ctx, "id"))
+    let raw_name = match obj.get("name") {
+      None | Some(Null) => None
+      Some(String(text)) => Some(text)
+      Some(_) =>
+        raise InvalidField(
+          context=ctx,
+          field="name",
+          reason="expected string or null",
+        )
+    }
+    let job_label = CanonicalJobLabel::from_raw_name(raw_name)
     let status = WorkStatus::parse(require_string(obj, ctx, "status"), ctx)
     let conclusion = require_nullable_string(obj, ctx, "conclusion").map(
       JobConclusion::from_string,
@@ -1188,6 +1301,7 @@ fn parse_jobs_page(text : String) -> JobsPage raise ParseError {
     }
     jobs.push({
       id,
+      job_label,
       status,
       conclusion,
       created_at,
@@ -1199,6 +1313,13 @@ fn parse_jobs_page(text : String) -> JobsPage raise ParseError {
     })
   }
   { total_count, jobs: ReadOnlyArray::from_array(jobs), }
+}
+
+///|
+/// Parses `run_started_at` from a single workflow run attempt JSON object.
+fn parse_attempt_started_at(text : String) -> UtcInstant raise ParseError {
+  let root = parse_json_object(text, "workflow run attempt")
+  require_instant(root, "workflow run attempt", "run_started_at")
 }
 
 ///|
@@ -1821,11 +1942,69 @@ struct OpenPullRequestCounts {
 }
 
 ///|
-/// A workflow run paired with its complete list of jobs.
+/// One earlier attempt of a multi-attempt workflow run with its own start time and jobs.
+#derive(Eq, Debug)
+struct AttemptRecord {
+  attempt : AttemptNumber
+  started_at : UtcInstant
+  jobs : ReadOnlyArray[WorkflowJob]
+}
+
+///|
+/// A planned read of one prior attempt for a multi-attempt workflow run.
+#derive(Eq, Debug)
+struct PriorAttemptRequest {
+  run_id : RunId
+  attempt : AttemptNumber
+}
+
+///|
+/// Pure planner returning all prior attempt reads (`1 .. run_attempt - 1`) required
+/// for a set of runs. Single-attempt runs emit zero requests.
+fn plan_prior_attempt_requests(
+  runs : ArrayView[WorkflowRun],
+) -> ReadOnlyArray[PriorAttemptRequest] {
+  let out : Array[PriorAttemptRequest] = []
+  for run in runs {
+    if run.run_attempt.value > 1 {
+      for a in 1..<run.run_attempt.value {
+        out.push({ run_id: run.id, attempt: { value: a, }, })
+      }
+    }
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Run-level failure and recovery classification across runs in the window.
+#derive(Eq, Debug)
+struct RunFailures {
+  passed_first_attempt : Int32
+  retry_recovered : Int32
+  rerun_without_failure : Int32
+  failed_terminal : Int32
+  runner_starved_runs : Int32
+}
+
+///|
+/// Per-job failure and starvation breakdown under a canonical privacy-safe label.
+#derive(Eq, Debug)
+struct FailedJobEntry {
+  job : CanonicalJobLabel
+  total_failures : Int32
+  retry_recovered : Int32
+  terminal_failures : Int32
+  unresolved_failures : Int32
+  runner_starved : Int32
+}
+
+///|
+/// A workflow run paired with its latest-attempt jobs and any prior-attempt records.
 #derive(Eq, Debug)
 struct RunWithJobs {
   run : WorkflowRun
   jobs : ReadOnlyArray[WorkflowJob]
+  prior_attempts : ReadOnlyArray[AttemptRecord]
 }
 
 ///|
@@ -1843,6 +2022,9 @@ struct Report {
   runs_per_pull_request : Summary
   runs_without_pull_request : Int32
   open_pull_requests : OpenPullRequestCounts
+  run_failures : RunFailures
+  retry_cost : Summary
+  failed_jobs : ReadOnlyArray[FailedJobEntry]
 }
 
 ///|
@@ -1859,6 +2041,9 @@ enum MeasurementKey {
   RunsPerPullRequest
   RunsWithoutPullRequest
   OpenPullRequests
+  RunFailures
+  RetryCost
+  FailedJobs
 }
 
 ///|
@@ -1873,6 +2058,9 @@ fn MeasurementKey::name(self : MeasurementKey) -> String {
     RunsPerPullRequest => "runs_per_pull_request"
     RunsWithoutPullRequest => "runs_without_pull_request"
     OpenPullRequests => "open_pull_requests"
+    RunFailures => "run_failures"
+    RetryCost => "retry_cost"
+    FailedJobs => "failed_jobs"
   }
 }
 
@@ -1887,7 +2075,87 @@ let all_measurement_keys : ReadOnlyArray[MeasurementKey] = [
   RunsPerPullRequest,
   RunsWithoutPullRequest,
   OpenPullRequests,
+  RunFailures,
+  RetryCost,
+  FailedJobs,
 ]
+
+///|
+priv struct AttemptFreshOutcomes {
+  attempt : AttemptNumber
+  effective_failed : Array[CanonicalJobLabel]
+  starved : Array[CanonicalJobLabel]
+  succeeded : Map[CanonicalJobLabel, Unit]
+}
+
+///|
+priv struct JobFailureAcc {
+  mut retry_recovered : Int32
+  mut terminal_failures : Int32
+  mut unresolved_failures : Int32
+  mut runner_starved : Int32
+}
+
+///|
+fn fresh_outcomes_for_attempt(
+  attempt : AttemptNumber,
+  started_at : UtcInstant,
+  jobs : ArrayView[WorkflowJob],
+) -> AttemptFreshOutcomes {
+  let raw_failed : Array[CanonicalJobLabel] = []
+  let starved : Array[CanonicalJobLabel] = []
+  let succeeded : Map[CanonicalJobLabel, Unit] = Map([])
+  let mut has_non_gate_problem = false
+  for job in jobs {
+    let cls = classify_job(job, started_at)
+    if job.job_label != CiOk {
+      // `ci-ok` runs with `if: always()` in `.github/workflows/ci.yml` and fails
+      // whenever any selected upstream job ends `failure`, `timed_out`, or
+      // `cancelled` (fresh or carried over). Exclude `ci-ok` whenever any
+      // non-gate job had a non-success/non-skipped outcome.
+      if cls is WithoutMachine(_) ||
+        job.conclusion is Some(Failure | TimedOut | Cancelled) {
+        has_non_gate_problem = true
+      }
+    }
+    match cls {
+      CarriedOver | Skipped => continue
+      WithoutMachine(_) => starved.push(job.job_label)
+      _ =>
+        match job.conclusion {
+          Some(Failure | TimedOut) => raw_failed.push(job.job_label)
+          Some(Success) => succeeded[job.job_label] = ()
+          _ => ()
+        }
+    }
+  }
+  let effective_failed = if has_non_gate_problem {
+    raw_failed.filter(label => label != CiOk)
+  } else {
+    raw_failed
+  }
+  { attempt, effective_failed, starved, succeeded, }
+}
+
+///|
+fn job_failure_acc(
+  map : Map[CanonicalJobLabel, JobFailureAcc],
+  label : CanonicalJobLabel,
+) -> JobFailureAcc {
+  match map.get(label) {
+    Some(acc) => acc
+    None => {
+      let acc : JobFailureAcc = {
+        retry_recovered: 0,
+        terminal_failures: 0,
+        unresolved_failures: 0,
+        runner_starved: 0,
+      }
+      map[label] = acc
+      acc
+    }
+  }
+}
 
 ///|
 /// Computes the complete report from verified complete input lists (MET-2, MET-4, MET-5).
@@ -1923,6 +2191,13 @@ fn measure(
   let mut job_not_measured = 0
   let pr_run_counts : Map[PullRequestNumber, Int64] = Map([])
   let mut runs_without_pr = 0
+  let mut passed_first_attempt = 0
+  let mut run_retry_recovered = 0
+  let mut run_rerun_without_failure = 0
+  let mut run_failed_terminal = 0
+  let mut run_runner_starved = 0
+  let retry_cost_values : Array[Int64] = []
+  let failed_jobs_map : Map[CanonicalJobLabel, JobFailureAcc] = Map([])
   for entry in runs_with_jobs {
     let run = entry.run
     guard window.contains(run.created_at) else { continue }
@@ -1970,6 +2245,80 @@ fn measure(
           }
       }
     }
+    // Failure classification and retry cost across all fetched attempts of this run.
+    let all_attempts : Array[AttemptFreshOutcomes] = []
+    let sorted_prior = entry.prior_attempts.iter().to_array()
+    sorted_prior.sort_by((a, b) => Compare::compare(a.attempt, b.attempt))
+    for prior in sorted_prior {
+      all_attempts.push(
+        fresh_outcomes_for_attempt(prior.attempt, prior.started_at, prior.jobs),
+      )
+    }
+    all_attempts.push(
+      fresh_outcomes_for_attempt(
+        run.run_attempt,
+        run.run_started_at,
+        entry.jobs,
+      ),
+    )
+    let mut had_prior_problem = false
+    let mut had_any_starvation = false
+    for att in all_attempts {
+      if att.starved.length() > 0 {
+        had_any_starvation = true
+      }
+      if att.attempt.value < run.run_attempt.value &&
+        (att.effective_failed.length() > 0 || att.starved.length() > 0) {
+        had_prior_problem = true
+      }
+    }
+    for i in 0..<all_attempts.length() {
+      let att = all_attempts[i]
+      for label in att.starved {
+        let acc = job_failure_acc(failed_jobs_map, label)
+        acc.runner_starved += 1
+      }
+      for label in att.effective_failed {
+        let mut recovered_later = false
+        for j in (i + 1)..<all_attempts.length() {
+          if all_attempts[j].succeeded.contains(label) {
+            recovered_later = true
+            break
+          }
+        }
+        let acc = job_failure_acc(failed_jobs_map, label)
+        if recovered_later {
+          acc.retry_recovered += 1
+        } else if att.attempt == run.run_attempt ||
+          run.conclusion is Some(Failure | TimedOut) {
+          acc.terminal_failures += 1
+        } else {
+          acc.unresolved_failures += 1
+        }
+      }
+    }
+    if had_any_starvation {
+      run_runner_starved += 1
+    }
+    if run.status is Completed {
+      match run.conclusion {
+        Some(Success) =>
+          if run.run_attempt.value == 1 {
+            passed_first_attempt += 1
+          } else if had_prior_problem {
+            run_retry_recovered += 1
+          } else {
+            run_rerun_without_failure += 1
+          }
+        Some(Failure | TimedOut) => run_failed_terminal += 1
+        _ => ()
+      }
+    }
+    if run.run_attempt.value > 1 && had_prior_problem {
+      if run.run_started_at.elapsed_since(run.created_at) is Some(delay) {
+        retry_cost_values.push(delay.seconds)
+      }
+    }
     if run.run_attempt.value == 1 {
       if earliest_started is Some(first_start) &&
         first_start.elapsed_since(run.run_started_at) is Some(wait) {
@@ -2014,6 +2363,31 @@ fn measure(
       open_draft += 1
     }
   }
+  let failed_jobs : Array[FailedJobEntry] = []
+  for label, acc in failed_jobs_map {
+    let total = acc.retry_recovered +
+      acc.terminal_failures +
+      acc.unresolved_failures +
+      acc.runner_starved
+    if total > 0 {
+      failed_jobs.push({
+        job: label,
+        total_failures: total,
+        retry_recovered: acc.retry_recovered,
+        terminal_failures: acc.terminal_failures,
+        unresolved_failures: acc.unresolved_failures,
+        runner_starved: acc.runner_starved,
+      })
+    }
+  }
+  failed_jobs.sort_by((a, b) => {
+    let count_cmp = Compare::compare(b.total_failures, a.total_failures)
+    if count_cmp != 0 {
+      count_cmp
+    } else {
+      a.job.label().lexical_compare(b.job.label())
+    }
+  })
   {
     repository,
     window,
@@ -2053,6 +2427,15 @@ fn measure(
     runs_per_pull_request: Summary::of_values(pr_counts_array),
     runs_without_pull_request: runs_without_pr,
     open_pull_requests: { total: open_total, draft: open_draft, },
+    run_failures: {
+      passed_first_attempt,
+      retry_recovered: run_retry_recovered,
+      rerun_without_failure: run_rerun_without_failure,
+      failed_terminal: run_failed_terminal,
+      runner_starved_runs: run_runner_starved,
+    },
+    retry_cost: Summary::of_values(retry_cost_values),
+    failed_jobs: ReadOnlyArray::from_array(failed_jobs),
   }
 }
 
@@ -2105,6 +2488,45 @@ fn Report::measurement_json(self : Report, key : MeasurementKey) -> Json {
         "total": Json::number(self.open_pull_requests.total.to_double()),
         "draft": Json::number(self.open_pull_requests.draft.to_double()),
       })
+    RunFailures =>
+      Json::object({
+        "passed_first_attempt": Json::number(
+          self.run_failures.passed_first_attempt.to_double(),
+        ),
+        "retry_recovered": Json::number(
+          self.run_failures.retry_recovered.to_double(),
+        ),
+        "rerun_without_failure": Json::number(
+          self.run_failures.rerun_without_failure.to_double(),
+        ),
+        "failed_terminal": Json::number(
+          self.run_failures.failed_terminal.to_double(),
+        ),
+        "runner_starved_runs": Json::number(
+          self.run_failures.runner_starved_runs.to_double(),
+        ),
+      })
+    RetryCost => self.retry_cost.to_json()
+    FailedJobs => {
+      let items : Array[Json] = []
+      for entry in self.failed_jobs {
+        items.push(
+          Json::object({
+            "job": Json::string(entry.job.label()),
+            "total_failures": Json::number(entry.total_failures.to_double()),
+            "retry_recovered": Json::number(entry.retry_recovered.to_double()),
+            "terminal_failures": Json::number(
+              entry.terminal_failures.to_double(),
+            ),
+            "unresolved_failures": Json::number(
+              entry.unresolved_failures.to_double(),
+            ),
+            "runner_starved": Json::number(entry.runner_starved.to_double()),
+          }),
+        )
+      }
+      Json::array(items)
+    }
   }
 }
 
@@ -2169,6 +2591,25 @@ fn Report::measurement_lines(
       [
         "\{name}: total=\{self.open_pull_requests.total} draft=\{self.open_pull_requests.draft}",
       ]
+    RunFailures =>
+      [
+        "\{name}: passed_first_attempt=\{self.run_failures.passed_first_attempt} retry_recovered=\{self.run_failures.retry_recovered} rerun_without_failure=\{self.run_failures.rerun_without_failure} failed_terminal=\{self.run_failures.failed_terminal} runner_starved_runs=\{self.run_failures.runner_starved_runs}",
+      ]
+    RetryCost => ["\{name}: " + self.retry_cost.to_text("s")]
+    FailedJobs =>
+      if self.failed_jobs.length() == 0 {
+        ["\{name}: count=0"]
+      } else {
+        let out : Array[String] = [
+          "\{name}: count=\{self.failed_jobs.length()}",
+        ]
+        for entry in self.failed_jobs {
+          out.push(
+            "  \{entry.job.label()}: total=\{entry.total_failures} retry_recovered=\{entry.retry_recovered} terminal=\{entry.terminal_failures} unresolved=\{entry.unresolved_failures} starved=\{entry.runner_starved}",
+          )
+        }
+        out
+      }
   }
 }
 
@@ -2407,10 +2848,14 @@ async fn fetch_runs(
 }
 
 ///|
-/// Reads all pages of jobs for one run's last attempt.
-async fn fetch_jobs_for_run(repo : RepoName, run : WorkflowRun) -> RunWithJobs {
+/// Reads all paginated jobs for one specific attempt of a workflow run.
+async fn fetch_jobs_for_attempt(
+  repo : RepoName,
+  run_id : RunId,
+  attempt : AttemptNumber,
+) -> ReadOnlyArray[WorkflowJob] {
   let pages : Array[JobsPage] = []
-  let base = "repos/\{repo.owner}/\{repo.name}/actions/runs/\{run.id.value}/attempts/\{run.run_attempt.value}/jobs"
+  let base = "repos/\{repo.owner}/\{repo.name}/actions/runs/\{run_id.value}/attempts/\{attempt.value}/jobs"
   let first_path = "\{base}?per_page=100&page=1"
   let first_text = interpret_gh_outcome(
     run_command("gh", ["api", first_path], "gh api \{first_path}"),
@@ -2436,7 +2881,34 @@ async fn fetch_jobs_for_run(repo : RepoName, run : WorkflowRun) -> RunWithJobs {
     fetched += page.jobs.length()
     page_num += 1
   }
-  { run, jobs: complete_jobs(pages), }
+  complete_jobs(pages)
+}
+
+///|
+/// Reads one prior attempt's start time (`run_started_at`) and paginated jobs.
+async fn fetch_prior_attempt(
+  repo : RepoName,
+  request : PriorAttemptRequest,
+) -> AttemptRecord {
+  let meta_path = "repos/\{repo.owner}/\{repo.name}/actions/runs/\{request.run_id.value}/attempts/\{request.attempt.value}"
+  let meta_text = interpret_gh_outcome(
+    run_command("gh", ["api", meta_path], "gh api \{meta_path}"),
+  )
+  let started_at = parse_attempt_started_at(meta_text)
+  let jobs = fetch_jobs_for_attempt(repo, request.run_id, request.attempt)
+  { attempt: request.attempt, started_at, jobs, }
+}
+
+///|
+/// Reads all pages of jobs for one run's last attempt and any prior attempts (`run_attempt > 1`).
+async fn fetch_jobs_for_run(repo : RepoName, run : WorkflowRun) -> RunWithJobs {
+  let jobs = fetch_jobs_for_attempt(repo, run.id, run.run_attempt)
+  let prior_requests = plan_prior_attempt_requests([run])
+  let prior_attempts : Array[AttemptRecord] = []
+  for req in prior_requests {
+    prior_attempts.push(fetch_prior_attempt(repo, req))
+  }
+  { run, jobs, prior_attempts: ReadOnlyArray::from_array(prior_attempts), }
 }
 
 ///|
@@ -2628,6 +3100,10 @@ struct MetricsWorld {
   mut days : Days
   runs_pages : Array[RunsPage]
   jobs_pages_by_run : Map[Int64, Array[JobsPage]]
+  jobs_pages_by_attempt : Map[(Int64, Int32), Array[JobsPage]]
+  attempt_started_at : Map[(Int64, Int32), UtcInstant]
+  attempt_metadata_errors : Map[(Int64, Int32), String]
+  attempt_jobs_errors : Map[(Int64, Int32), String]
   open_pr_pages : Array[OpenPullRequestsPage]
   all_pr_pages : Array[PullRequestsPage]
   mut report : Report?
@@ -2645,6 +3121,10 @@ fn MetricsWorld::MetricsWorld() -> MetricsWorld {
     days: default_days,
     runs_pages: [],
     jobs_pages_by_run: Map([]),
+    jobs_pages_by_attempt: Map([]),
+    attempt_started_at: Map([]),
+    attempt_metadata_errors: Map([]),
+    attempt_jobs_errors: Map([]),
     open_pr_pages: [],
     all_pr_pages: [],
     report: None,
@@ -2690,7 +3170,12 @@ fn MetricsWorld::compute_report(self : MetricsWorld, form : ReportForm) -> Unit 
   }
   let runs_with_jobs : Array[RunWithJobs] = []
   for run in runs {
-    let jobs = match self.jobs_pages_by_run.get(run.id.value) {
+    let latest_key = (run.id.value, run.run_attempt.value)
+    let latest_pages = match self.jobs_pages_by_attempt.get(latest_key) {
+      Some(pages) => Some(pages)
+      None => self.jobs_pages_by_run.get(run.id.value)
+    }
+    let jobs = match latest_pages {
       None => ReadOnlyArray::from_array([])
       Some(pages) =>
         complete_jobs(pages) catch {
@@ -2701,7 +3186,47 @@ fn MetricsWorld::compute_report(self : MetricsWorld, form : ReportForm) -> Unit 
           }
         }
     }
-    runs_with_jobs.push({ run, jobs, })
+    let prior_attempts : Array[AttemptRecord] = []
+    for req in plan_prior_attempt_requests([run]) {
+      let key = (req.run_id.value, req.attempt.value)
+      if self.attempt_metadata_errors.get(key) is Some(msg) {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = msg
+        return
+      }
+      guard self.attempt_started_at.get(key) is Some(started_at) else {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = "missing metadata for run \{req.run_id.value} attempt \{req.attempt.value}"
+        return
+      }
+      if self.attempt_jobs_errors.get(key) is Some(msg) {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = msg
+        return
+      }
+      guard self.jobs_pages_by_attempt.get(key) is Some(pages) else {
+        self.exit_code = Some(ExitCode::Failure.code())
+        self.stderr_text = "missing jobs pages for run \{req.run_id.value} attempt \{req.attempt.value}"
+        return
+      }
+      let attempt_jobs = complete_jobs(pages) catch {
+        err => {
+          self.exit_code = Some(ExitCode::Failure.code())
+          self.stderr_text = err.message()
+          return
+        }
+      }
+      prior_attempts.push({
+        attempt: req.attempt,
+        started_at,
+        jobs: attempt_jobs,
+      })
+    }
+    runs_with_jobs.push({
+      run,
+      jobs,
+      prior_attempts: ReadOnlyArray::from_array(prior_attempts),
+    })
   }
   let open_prs = if self.open_pr_pages.length() == 0 {
     ReadOnlyArray::from_array([])
@@ -2756,6 +3281,7 @@ fn lookup_summary(report : Report, name : String) -> Summary raise {
     "jobs_without_machine.macos" => report.jobs_without_machine.macos
     "jobs_without_machine.other" => report.jobs_without_machine.other
     "runs_per_pull_request" => report.runs_per_pull_request
+    "retry_cost" => report.retry_cost
     _ => fail("unknown summary group: \{name}")
   }
 }
@@ -2776,6 +3302,15 @@ fn lookup_count(report : Report, name : String) -> Int32 raise {
     "runs_without_pull_request" => report.runs_without_pull_request
     "open_pull_requests.total" => report.open_pull_requests.total
     "open_pull_requests.draft" => report.open_pull_requests.draft
+    "run_failures.passed_first_attempt" =>
+      report.run_failures.passed_first_attempt
+    "run_failures.retry_recovered" => report.run_failures.retry_recovered
+    "run_failures.rerun_without_failure" =>
+      report.run_failures.rerun_without_failure
+    "run_failures.failed_terminal" => report.run_failures.failed_terminal
+    "run_failures.runner_starved_runs" =>
+      report.run_failures.runner_starved_runs
+    "failed_jobs.count" => report.failed_jobs.length()
     _ => fail("unknown count field: \{name}")
   }
 }
@@ -2897,6 +3432,67 @@ impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
       None => self.jobs_pages_by_run[key] = [page]
     }
   })
+  setup.given3("a jobs page JSON for run {word} attempt {int}:", fn(
+    run_id_text : String,
+    attempt : Int32,
+    doc : @moonspec.DocString,
+  ) raise {
+    guard parse_int64_text(run_id_text) is Some(run_id) else {
+      fail("invalid run id: \{run_id_text}")
+    }
+    let page = parse_jobs_page(doc.content)
+    let key = (run_id, attempt)
+    match self.jobs_pages_by_attempt.get(key) {
+      Some(pages) => pages.push(page)
+      None => self.jobs_pages_by_attempt[key] = [page]
+    }
+  })
+  setup.given3("attempt {int} of run {word} started at {string}", fn(
+    attempt : Int32,
+    run_id_text : String,
+    ts : String,
+  ) raise {
+    guard parse_int64_text(run_id_text) is Some(run_id) else {
+      fail("invalid run id: \{run_id_text}")
+    }
+    self.attempt_started_at[(run_id, attempt)] = UtcInstant(ts)
+  })
+  setup.given3(
+    "reading attempt {int} metadata for run {word} fails with {string}",
+    fn(attempt : Int32, run_id_text : String, stderr : String) raise {
+      guard parse_int64_text(run_id_text) is Some(run_id) else {
+        fail("invalid run id: \{run_id_text}")
+      }
+      let outcome = CommandOutcome::Failed(
+        command="gh api repos/moonrockz/mission-control/actions/runs/\{run_id}/attempts/\{attempt}",
+        exit_code=1,
+        stderr~,
+      )
+      try interpret_gh_outcome(outcome) catch {
+        err => self.attempt_metadata_errors[(run_id, attempt)] = err.message()
+      } noraise {
+        _ => ()
+      }
+    },
+  )
+  setup.given3(
+    "reading jobs for run {word} attempt {int} fails with {string}",
+    fn(run_id_text : String, attempt : Int32, stderr : String) raise {
+      guard parse_int64_text(run_id_text) is Some(run_id) else {
+        fail("invalid run id: \{run_id_text}")
+      }
+      let outcome = CommandOutcome::Failed(
+        command="gh api repos/moonrockz/mission-control/actions/runs/\{run_id}/attempts/\{attempt}/jobs",
+        exit_code=1,
+        stderr~,
+      )
+      try interpret_gh_outcome(outcome) catch {
+        err => self.attempt_jobs_errors[(run_id, attempt)] = err.message()
+      } noraise {
+        _ => ()
+      }
+    },
+  )
   setup.given1("an open pull requests page JSON:", fn(
     doc : @moonspec.DocString,
   ) raise {
@@ -3126,8 +3722,9 @@ impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
       for i in 0..<100 {
         page1.push({
           id: JobId(10000L + i.to_int64()),
+          job_label: Other,
           status: Completed,
-          conclusion: Some(Other("success")),
+          conclusion: Some(Success),
           created_at: start,
           started_at: Some(UtcInstant("2026-12-07T10:00:02Z")),
           completed_at: Some(UtcInstant("2026-12-07T10:01:00Z")),
@@ -3142,8 +3739,9 @@ impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
       let page2 : Array[WorkflowJob] = [
         {
           id: JobId(20001L),
+          job_label: SmokeTestsMacOS,
           status: Completed,
-          conclusion: Some(Other("success")),
+          conclusion: Some(Success),
           created_at: start,
           started_at: Some(mac_started),
           completed_at: Some(end),
@@ -3348,6 +3946,48 @@ impl @moonspec.World for MetricsWorld with fn configure(self, setup) {
       s.expect(leaf.length()).to_equal(1)
       s.expect(leaf.get("count")).to_equal(Some(Json::number(0.0)))
     })
+  })
+  setup.then6(
+    "the failed job {string} has total {int}, retry_recovered {int}, terminal {int}, unresolved {int} and starved {int}",
+    fn(
+      job_name : String,
+      total : Int32,
+      recovered : Int32,
+      terminal : Int32,
+      unresolved : Int32,
+      starved : Int32,
+    ) raise {
+      let rep = self.require_report()
+      let found = rep.failed_jobs
+        .iter()
+        .find_first(e => e.job.label() == job_name)
+      guard found is Some(entry) else {
+        fail("expected failed job `\{job_name}` in report")
+      }
+      @expect.expect_all(s => {
+        s.expect(entry.total_failures).to_equal(total)
+        s.expect(entry.retry_recovered).to_equal(recovered)
+        s.expect(entry.terminal_failures).to_equal(terminal)
+        s.expect(entry.unresolved_failures).to_equal(unresolved)
+        s.expect(entry.runner_starved).to_equal(starved)
+      })
+    },
+  )
+  setup.then1("the failed jobs order is {string}", fn(expected : String) raise {
+    let rep = self.require_report()
+    let actual = rep.failed_jobs
+      .iter()
+      .map(e => e.job.label())
+      .to_array()
+      .join(" | ")
+    @expect.expect(actual).to_equal(expected)
+  })
+  setup.then1("the failed job {string} is not reported", fn(
+    job_name : String,
+  ) raise {
+    let rep = self.require_report()
+    let present = rep.failed_jobs.iter().any(e => e.job.label() == job_name)
+    @expect.expect(present).to_equal(false)
   })
 }
 
@@ -3584,6 +4224,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
   ) -> WorkflowJob {
     {
       id: { value: id, },
+      job_label: Other,
       status,
       conclusion,
       created_at: created,
@@ -3594,6 +4235,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
       has_steps,
     }
   }
+  let no_prior : ReadOnlyArray[AttemptRecord] = ReadOnlyArray::from_array([])
   let runs_with_jobs : Array[RunWithJobs] = [
     // 1. Completed single-attempt Full run (PR 10) with 6 jobs covering every JobClass
     {
@@ -3614,7 +4256,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         make_job(
           11L,
           Completed,
-          Some(Other("success")),
+          Some(Success),
           t0,
           Some(t1),
           Some(t2),
@@ -3636,7 +4278,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         make_job(
           13L,
           Completed,
-          Some(Other("success")),
+          Some(Success),
           t0,
           Some(UtcInstant("2026-12-07T09:00:00Z")),
           Some(t0),
@@ -3678,6 +4320,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
           false,
         ),
       ]),
+      prior_attempts: no_prior,
     },
     // 2. Completed single-attempt Light run (PR event without matching PR)
     {
@@ -3698,7 +4341,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         make_job(
           21L,
           Completed,
-          Some(Other("success")),
+          Some(Success),
           t0,
           Some(t1),
           Some(t2),
@@ -3729,6 +4372,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
           false,
         ),
       ]),
+      prior_attempts: no_prior,
     },
     // 3. Completed single-attempt LightWithMacOS run (push)
     {
@@ -3749,7 +4393,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         make_job(
           31L,
           Completed,
-          Some(Other("success")),
+          Some(Success),
           t0,
           Some(t1),
           Some(t2),
@@ -3780,6 +4424,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
           false,
         ),
       ]),
+      prior_attempts: no_prior,
     },
     // 4. Completed single-attempt UnknownScope run (PR 10)
     {
@@ -3787,7 +4432,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         id: RunId(4L),
         event: PullRequest,
         status: Completed,
-        conclusion: Some(Other("failure")),
+        conclusion: Some(Failure),
         run_attempt: AttemptNumber(1),
         created_at: t0,
         run_started_at: t0,
@@ -3800,7 +4445,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         make_job(
           41L,
           Completed,
-          Some(Other("failure")),
+          Some(Failure),
           t0,
           Some(t1),
           Some(t2),
@@ -3831,6 +4476,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
           false,
         ),
       ]),
+      prior_attempts: no_prior,
     },
     // 5. Cancelled run, 6. Rerun, 7. Active run (excluded from RunKind sum)
     {
@@ -3848,6 +4494,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         pull_requests: ReadOnlyArray::from_array([]),
       },
       jobs: ReadOnlyArray::from_array([]),
+      prior_attempts: no_prior,
     },
     {
       run: {
@@ -3864,6 +4511,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         pull_requests: ReadOnlyArray::from_array([]),
       },
       jobs: ReadOnlyArray::from_array([]),
+      prior_attempts: no_prior,
     },
     {
       run: {
@@ -3880,6 +4528,7 @@ test "report sum invariants hold across all job, run, and pull request classes" 
         pull_requests: ReadOnlyArray::from_array([]),
       },
       jobs: ReadOnlyArray::from_array([]),
+      prior_attempts: no_prior,
     },
   ]
   let rep = measure(repo, window, runs_with_jobs, [], [pr1])
@@ -4208,6 +4857,9 @@ test "DOC-1 negative cases fail and name the missing or extra text" {
     #|| `jobs` | Job counts |
     #|| `runs_per_pull_request` | PR runs |
     #|| `runs_without_pull_request` | Unmatched PR runs |
+    #|| `run_failures` | Failure counts |
+    #|| `retry_cost` | Retry cost |
+    #|| `failed_jobs` | Failed jobs |
     #|
     #|## Other section
     #|
@@ -4232,6 +4884,9 @@ test "DOC-1 negative cases fail and name the missing or extra text" {
     #|| `runs_per_pull_request` | PR runs |
     #|| `runs_without_pull_request` | Unmatched PR runs |
     #|| `open_pull_requests` | Open PRs |
+    #|| `run_failures` | Failure counts |
+    #|| `retry_cost` | Retry cost |
+    #|| `failed_jobs` | Failed jobs |
     #|| `legacy_metric` | Removed from script |
   let extra_err = catch_error(() => {
     check_factory_guide_metrics(guide_extra_name, names)
@@ -4281,5 +4936,101 @@ test "DOC-1 negative cases fail and name the missing or extra text" {
       .contains("legacy_metric"),
     )
     .to_equal(true)
+  })
+}
+
+///|
+test "prior attempt request planner emits zero requests for single-attempt runs and ordered requests for reruns" {
+  let repo = RepoName("moonrockz/mission-control")
+  let t0 = UtcInstant("2026-12-14T17:00:00Z")
+  let t1 = UtcInstant("2026-12-14T17:10:00Z")
+  let single : WorkflowRun = {
+    id: RunId(101L),
+    event: PullRequest,
+    status: Completed,
+    conclusion: Some(Success),
+    run_attempt: AttemptNumber(1),
+    created_at: t0,
+    run_started_at: t0,
+    updated_at: t1,
+    head_branch: Some(main_branch),
+    head_repository: Some(repo),
+    pull_requests: ReadOnlyArray::from_array([]),
+  }
+  let three_attempts : WorkflowRun = {
+    ..single,
+    id: RunId(102L),
+    run_attempt: AttemptNumber(3),
+  }
+  let planned = plan_prior_attempt_requests([single, three_attempts])
+  @expect.expect_all(s => {
+    s.expect(plan_prior_attempt_requests([single]).length()).to_equal(0)
+    s.expect(planned.length()).to_equal(2)
+    s
+    .expect(planned[0])
+    .to_equal({ run_id: RunId(102L), attempt: AttemptNumber(1), })
+    s
+    .expect(planned[1])
+    .to_equal({ run_id: RunId(102L), attempt: AttemptNumber(2), })
+    s
+    .expect(
+      parse_attempt_started_at("{\"run_started_at\":\"2026-12-14T17:40:02Z\"}"),
+    )
+    .to_equal(UtcInstant("2026-12-14T17:40:02Z"))
+    s
+    .expect(catch_error(() => parse_attempt_started_at("{\"id\":1}")) is None)
+    .to_equal(false)
+  })
+}
+
+///|
+async test "CanonicalJobLabel allowlist covers every job in .github/workflows/ci.yml and redacts unknown names" {
+  let ci_text = @fs.read_file("../.github/workflows/ci.yml").text()
+  let parsed = @yaml.Yaml::load_from_string(ci_text)
+  guard parsed.length() > 0 && parsed[0] is Map(root) else {
+    fail("expected YAML mapping in ci.yml")
+  }
+  guard root.get("jobs") is Some(Map(jobs)) else {
+    fail("expected jobs mapping in ci.yml")
+  }
+  let missing : Array[String] = []
+  for _, job_val in jobs {
+    if job_val is Map(job_map) && job_map.get("name") is Some(String(job_name)) {
+      if CanonicalJobLabel::from_raw_name(Some(job_name)) is Other {
+        missing.push(job_name)
+      }
+    }
+  }
+  @expect.expect_all(s => {
+    s.expect(missing).to_equal([])
+    s
+    .expect(
+      CanonicalJobLabel::from_raw_name(
+        Some("Smoke tests (macOS) / Smoke tests (macos-latest)"),
+      ),
+    )
+    .to_equal(SmokeTestsMacOS)
+    s
+    .expect(
+      CanonicalJobLabel::from_raw_name(Some("Binaries / Build native linux")),
+    )
+    .to_equal(Binaries)
+    s
+    .expect(CanonicalJobLabel::from_raw_name(Some("Site / Build docs site")))
+    .to_equal(Site)
+    s
+    .expect(CanonicalJobLabel::from_raw_name(Some("ci-ok / unexpected")))
+    .to_equal(Other)
+    s
+    .expect(
+      CanonicalJobLabel::from_raw_name(Some("Build (native) / unexpected")),
+    )
+    .to_equal(Other)
+    s
+    .expect(
+      CanonicalJobLabel::from_raw_name(Some("Test alice-secret-branch-name")),
+    )
+    .to_equal(Other)
+    s.expect(CanonicalJobLabel::from_raw_name(None)).to_equal(Other)
   })
 }

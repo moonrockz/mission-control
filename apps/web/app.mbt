@@ -62,12 +62,15 @@ fn effect_command(
     FocusElementId(id) => @browser.focus_element_cmd(id)
     RedeemReconnect(RedeemOnOrigin(token)) =>
       @cmd.custom_cmd(scheduler => {
-        @browser.redeem_token_js(token, err => {
+        @browser.redeem_token_js(token, connection.dispose, err => {
           scheduler.add(emit(@state.ReconnectFailed(err)))
         })
       })
     RedeemReconnect(NavigateToLocalUrl(url)) =>
-      @browser.navigate_to_local_url_cmd(url)
+      @browser.navigate_to_local_url_cmd(
+        url,
+        on_before_navigate=connection.dispose,
+      )
     OpenLocalTab(instance, url) =>
       @browser.open_local_tab_cmd(instance, url, emit)
     Focus(SettingsTestVoiceButton) =>

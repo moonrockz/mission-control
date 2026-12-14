@@ -124,6 +124,10 @@ when a task can start, the verdict is `continue` with that task.
 - The check sees only committed work, and not the situation ledger or GitHub.
   A pull request that waits for a merge is not in its report; read the plan
   for it.
+- When recurring CI retries, flakes, or runner starvation threaten campaign
+  convergence, consult the repository's CI reliability metrics (failure
+  classifications, retry costs, and per-job failure counts; check
+  `.agents/factory/local.md` for local commands) alongside the plan.
 - The budgets are estimates until a trial gives evidence. Run
   `mission-control-tools factory help` for command options, and check
   `.agents/factory/local.md` for any repository-specific trial notes.

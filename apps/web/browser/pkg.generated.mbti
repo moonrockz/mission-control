@@ -36,7 +36,7 @@ pub fn keep_focus_cmd(String) -> @cmd.Cmd
 
 pub fn keep_focus_or_fallback_cmd(String, String, reveal? : Bool) -> @cmd.Cmd
 
-pub fn navigate_to_local_url_cmd(@reconnect.LocalLaunchUrl) -> @cmd.Cmd
+pub fn navigate_to_local_url_cmd(@reconnect.LocalLaunchUrl, on_before_navigate? : () -> Unit) -> @cmd.Cmd
 
 pub fn now_millis() -> @app.UnixMillis
 
@@ -58,7 +58,7 @@ pub fn read_source_selection(String) -> @ui.SourceSelectionPoints?
 
 pub fn read_source_selection_cmd(String, (@ui.SourceSelectionPoints?) -> @cmd.Cmd) -> @cmd.Cmd
 
-pub fn redeem_token_js(String, (String) -> Unit) -> Unit
+pub fn redeem_token_js(String, () -> Unit, (String) -> Unit) -> Unit
 
 pub fn replace_hash_cmd(String) -> @cmd.Cmd
 
