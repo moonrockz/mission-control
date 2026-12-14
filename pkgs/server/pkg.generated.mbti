@@ -319,6 +319,11 @@ pub struct ImprovementPlan {
   content : DraftContent
 }
 
+pub struct ImprovementPorts {
+  // private fields
+}
+pub fn ImprovementPorts::ImprovementPorts(repository? : &PromotionRepository, issues? : &TrialIssues, suggest? : async (ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]) -> Suggestion, draft? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> Self
+
 pub struct ImprovementService {
   // private fields
 }
@@ -350,6 +355,12 @@ pub struct ImprovementView {
   unavailable : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key]
   failed_checks : Int32
 }
+
+pub struct ImprovementWorkbench {
+  // private fields
+}
+pub fn ImprovementWorkbench::ImprovementWorkbench(WorkflowTrials, ImprovementPorts) -> Self
+pub async fn ImprovementWorkbench::call(Self, @app.ImprovementRequest, @core.FolderPath, &@authorization.AccessProvider, active? : () -> Bool) -> @app.ImprovementReport
 
 pub struct InMemoryLiveRunStore {
   // private fields
@@ -649,7 +660,7 @@ pub async fn TriggerExecution::trigger_notices(Self, @app.ProjectId) -> ReadOnly
 pub struct TriggerHost {
   // private fields
 }
-pub fn TriggerHost::TriggerHost(evidence_available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool, patterns? : (@app.ProjectId, @app.UnixMillis) -> ReadOnlyArray[@moonrockz/mission-control-server/improvements.Pattern], check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
+pub fn TriggerHost::TriggerHost(workbench? : ImprovementPorts, evidence_available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool, patterns? : (@app.ProjectId, @app.UnixMillis) -> ReadOnlyArray[@moonrockz/mission-control-server/improvements.Pattern], check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
 
 pub(all) struct TriggerModel {
   policy : @model_policy.ResolutionRequest

@@ -213,6 +213,13 @@ async fn main {
       ], env~) != 0 {
       failed.push("trigger budget in \{engine}")
     }
+    println("🧪 Checking the improvement workbench in \{engine}...")
+    if run("moon", [
+        "test", "tests/launch-acceptance", "--target", "native", "-f",
+        "improvement workbench launch scenario",
+      ], env~) != 0 {
+      failed.push("improvements in \{engine}")
+    }
   }
   if !failed.is_empty() {
     println("❌ \{failed.join(" and ")} failed")

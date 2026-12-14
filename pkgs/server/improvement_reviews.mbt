@@ -9,6 +9,10 @@ pub(all) struct Suggestion {
 /// Each decision is replayed against the exact preceding state.
 #derive(ToJson, FromJson)
 priv enum ImprovementEntry {
+  Submitted(WorkbenchReceipt)
+  Confirmed(@evidence.Reference)
+  NotAccepted(@evidence.Reference)
+  Detection(@improvements.Pattern, @evidence.Author)
   Proposed(
     @evidence.Reference,
     @evidence.Reference,
@@ -27,6 +31,10 @@ priv enum ImprovementEntry {
 
 ///|
 priv struct ReviewBook {
+  receipts : Map[@evidence.Reference, WorkbenchReceipt]
+  completed : Set[@evidence.Reference]
+  refused : Set[@evidence.Reference]
+  patterns : Array[(@improvements.Pattern, @evidence.Author)]
   claims : Array[@improvements.Learning]
   plans : Array[PlanRecord]
 }
@@ -35,6 +43,27 @@ priv struct ReviewBook {
 fn ReviewBook::apply(self : ReviewBook, entry : ImprovementEntry) -> Unit raise {
   let prior = ReadOnlyArray::from_array(self.claims)
   match entry {
+    Submitted(r) => {
+      guard !self.receipts.contains(r.key) else { raise CorruptEvidence }
+      self.receipts[r.key] = r
+    }
+    Confirmed(key) => {
+      guard self.receipts.contains(key) &&
+        !self.completed.contains(key) &&
+        !self.refused.contains(key) else {
+        raise CorruptEvidence
+      }
+      self.completed.insert(key)
+    }
+    NotAccepted(key) => {
+      guard self.receipts.contains(key) &&
+        !self.completed.contains(key) &&
+        !self.refused.contains(key) else {
+        raise CorruptEvidence
+      }
+      self.refused.insert(key)
+    }
+    Detection(pattern, owner) => self.patterns.push((pattern, owner))
     Proposed(id, claim, keys, actor, origin) => {
       guard !self.claims.iter().any(l => l.id == id) else {
         raise CorruptEvidence
@@ -117,7 +146,14 @@ async fn ImprovementService::book(
   project : @app.ProjectId,
   edit : (ReviewBook) -> ImprovementEntry? raise,
 ) -> ReviewBook {
-  let book : ReviewBook = { claims: [], plans: [], }
+  let book : ReviewBook = {
+    claims: [],
+    plans: [],
+    receipts: Map([]),
+    completed: Set([]),
+    refused: Set([]),
+    patterns: [],
+  }
   let result : Ref[Error?] = Ref(None)
   LiveRunStore::with_project_lock(self.locks, project, () => {
     self.edit_book(project, book, edit) catch {

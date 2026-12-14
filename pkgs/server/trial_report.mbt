@@ -93,7 +93,8 @@ async fn WorkflowTrials::report_at(
   id : @app.RevisionId,
   now : @app.UnixMillis,
 ) -> TrialReport {
-  let before = self.owner(project, caller, Read)
+  let before = self.improvements.access(project, caller~)
+  guard before.allows(Read, Project) else { raise Denied }
   guard self.execution.transact(project, _ => None).view.trial(id)
     is Some(saved) else {
     raise Denied
@@ -108,7 +109,8 @@ async fn WorkflowTrials::report_at(
   }
   let journal = self.execution.transact(project, _ => None)
   let view = journal.view
-  let access = self.owner(project, caller, Read)
+  let access = self.improvements.access(project, caller~)
+  guard access.allows(Read, Project) else { raise Denied }
   access.trial_scope(saved.selection.terms.plan, runs, Read)
   guard access.author() == before.author() && view.trial(id) is Some(t) else {
     raise Denied

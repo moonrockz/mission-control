@@ -247,6 +247,7 @@ pub fn Ledger::next(Self) -> Request?
 pub fn Ledger::participant(Self, TrialTag) -> (Participation, @app.UnixMillis)?
 pub fn Ledger::participation(Self, @app.LiveRunId) -> TrialTag?
 pub fn Ledger::paused(Self, Scope) -> Bool
+pub fn Ledger::promotion_batches(Self) -> ReadOnlyArray[PromotionBatch]
 pub fn Ledger::proof(Self, @app.RevisionId) -> MergeReceipt?
 pub fn Ledger::receipt(Self, @app.RevisionId) -> Receipt?
 pub fn Ledger::relevant(Self, Request) -> Bool

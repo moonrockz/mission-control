@@ -233,6 +233,33 @@ fn automation_form(form : @state.RuleForm, emit : @cmd.Emit[Msg]) -> @html.Html 
   let effect = match form.value(Action) {
     "run_check" => [input(Check, "check", "Check name", "validate")]
     "enlist_agent" => [input(Role, "role", "Agent role", "delivery-manager")]
+    "draft_improvement" =>
+      [
+        choose(PlanTarget, "plan-target", "Start a draft", [
+          ("current", "Child of this run"),
+          ("product", "Independent product"),
+          ("work", "Independent work item"),
+        ]),
+        if form.value(PlanTarget) is ("work" | "product") {
+          input(TargetRef, "plan-ref", "Target ID", "editor")
+        } else {
+          @html.nothing
+        },
+        input(
+          LearningIds,
+          "learnings",
+          "Accepted learning IDs",
+          "Separate revisions with commas",
+        ),
+        input(
+          PlanChange,
+          "plan-change",
+          "Proposed change",
+          "Raise the cooldown",
+        ),
+        input(Measure, "measure", "Measure", "Check requests per active hour"),
+        @html.p("The owner must approve a trial separately."),
+      ]
     "open_issue" =>
       [
         input(Repository, "repository", "Repository reference", "project"),
@@ -287,6 +314,7 @@ fn automation_form(form : @state.RuleForm, emit : @cmd.Emit[Msg]) -> @html.Html 
             ("enlist_agent", "Enlist an agent"),
             ("create_action_item", "Create an action item"),
             ("open_issue", "Open an issue"),
+            ("draft_improvement", "Draft an improvement plan"),
           ]),
           ..effect,
           choose(PolicyField, "policy", "Required permission", [

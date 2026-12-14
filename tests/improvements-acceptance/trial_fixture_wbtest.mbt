@@ -126,6 +126,7 @@ fn TrialCase::grant(
   others~ : ReadOnlyArray[@app.LiveRunId] = [],
   revoke? : @app.LiveRunId,
   delegated~ : Bool = false,
+  hide_ci~ : Bool = false,
 ) -> Unit raise {
   let f = self.f
   let targets : Array[@server.ImprovementTarget] = [
@@ -162,6 +163,7 @@ fn TrialCase::grant(
       f.project,
       f.run,
       delegated~,
+      hide_ci~,
       extra=ReadOnlyArray::from_array(
         targets.filter(t => !(t is Plan(Run(run)) && Some(run) == revoke)),
       ),

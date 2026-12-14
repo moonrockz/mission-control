@@ -740,6 +740,16 @@ pub async fn LiveRunService::advance_live_run(
   request : @app.AdvanceLiveRunRequest,
   project_folder : @core.FolderPath,
 ) -> @app.LiveRunDetail raise Refusal {
+  self.advance_checked(request, project_folder, () => true)
+}
+
+///|
+async fn LiveRunService::advance_checked(
+  self : LiveRunService,
+  request : @app.AdvanceLiveRunRequest,
+  project_folder : @core.FolderPath,
+  allowed : () -> Bool,
+) -> @app.LiveRunDetail raise Refusal {
   let files = read_project_workflow_files(project_folder)
   let ws_policy = match self.workspace_policy_override.val {
     Some(p) => Some(p)
@@ -895,6 +905,9 @@ pub async fn LiveRunService::advance_live_run(
           Err(rej) => raise Refusal(rej.message())
           Ok(_) => abort("unreachable")
         }
+      }
+      guard allowed() else {
+        raise Refusal("Draft access is no longer available.")
       }
       let ver = self.store.val.append(
         request.project,

@@ -193,6 +193,35 @@ async test "approved draft actions use the same two starts and reconcile a lost 
         },
       )
       @expect.expect(summary.stage.to_string()).to_equal("draft")
+      let allowed = Ref(true)
+      let live = c.app.live_runs
+      live.before_lock_hook.val = Some(_ => allowed.val = false)
+      let refused = try {
+        ignore(
+          live.advance_checked(
+            {
+              project,
+              run_id: draft,
+              expected_version: Some(summary.version),
+              action: AdvanceStage(
+                stage=@app.WireStageId("trial-decision"),
+                step=None,
+                gate_satisfied=None,
+              ),
+            },
+            ws,
+            () => allowed.val,
+          ),
+        )
+        false
+      } catch {
+        Refusal(message) => message.contains("Draft access")
+        err => raise err
+      }
+      live.before_lock_hook.val = None
+      assert_true(refused && !allowed.val)
+      let (unchanged, _) = live.trigger_run(project, draft)
+      assert_eq(unchanged.version, summary.version)
       assert_true(service.dispatch(project, req.id) is None)
       assert_eq(
         c.app.live_runs.store.val.list_project_runs(project).length(),

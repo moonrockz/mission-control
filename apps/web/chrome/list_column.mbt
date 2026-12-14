@@ -164,7 +164,29 @@ fn runs_list_column(
             .collect()
           if marked is Some(key) &&
             report.runs.iter().find_first(run => key.is_of(run)) is Some(run) &&
-            run.live is Some(_) {
+            run.live is Some(live) {
+            if model.improvements.report(project.id) is Some(history) {
+              for item in history.rows {
+                if (
+                    item.run == Some(live.run_id) ||
+                    item.parent == Some(live.run_id)
+                  ) &&
+                  item.kind is (Participant | Plan | Outcome | Trial) {
+                  rows.push(
+                    @html.li(class="mc-automation-event", [
+                      @rui.button(
+                        variant=Outline,
+                        on_click=leave(
+                          Improvements(Open(project.id, Some(item.id))),
+                        ),
+                        "Improvements · " + item.title,
+                      ),
+                      @html.span(class="mc-automation-revision", item.detail),
+                    ]),
+                  )
+                }
+              }
+            }
             if model.automation.errors
               .iter()
               .any(error => error.0 == project.id) ||

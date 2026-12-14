@@ -139,6 +139,21 @@ fn options_of(
           format,
         ],
       )
+    Improve =>
+      (
+        "OPERATION [PROJECT]",
+        [
+          ("--request ID", "Use a unique request ID for each write"),
+          ("--preview ID", "Confirm the exact impact preview"),
+          ("--target TYPE:ID", "Use run, work or product"),
+          ("--runs IDS", "Select comma-separated run IDs"),
+          ("--rule YAML", "Supply a complete replacement rule"),
+          ("--start MS", "Start in Unix milliseconds"),
+          ("--end MS", "End in Unix milliseconds"),
+          instance,
+          format,
+        ],
+      )
     Trigger(List) | Approval(List) | Action(List) =>
       (
         "[PROJECT]",
@@ -800,6 +815,34 @@ pub fn command_usage(command : @contracts.Command) -> String {
     .filter(p => p.length() > 0)
     .join(" ")
   let lines = [line, "", command.description()]
+  if command == Improve {
+    lines.push("")
+    lines.push("Operations (brackets mark optional inputs)")
+    lines.append(
+      table(
+        @app.improvement_verbs()
+        .iter()
+        .map(v => {
+          let inputs = v
+            .fields()
+            .iter()
+            .map(s => {
+              if s.has_suffix("?") {
+                "[--" + s[:s.length() - 1].to_owned() + "]"
+              } else {
+                "--" + s
+              }
+            })
+            .collect()
+          if v.writes() {
+            inputs.push("--request")
+          }
+          (v.name(), v.label() + "  " + inputs.join(" "))
+        })
+        .collect(),
+      ),
+    )
+  }
   if options.length() > 0 {
     lines.push("")
     lines.push("Options:")

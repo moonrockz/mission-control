@@ -135,6 +135,7 @@ pub fn AgentTargetSpec::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AutomationOperation {
+  Improve(@app.ImprovementVerb, String, ReadOnlyArray[@app.ImprovementField])
   Draft(@app.TriggerDraft)
   Save(@app.TriggerSave)
   Read(@app.LiveRunId?, @app.TriggerQuery)

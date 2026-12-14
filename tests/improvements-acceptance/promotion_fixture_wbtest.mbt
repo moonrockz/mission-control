@@ -4,6 +4,7 @@ priv struct ReviewRepo {
   location : @execution.SourceLocation
   mut head : @server.PromotionHead
   mut protected_source : Bool
+  mut open_after : Int32?
   mut finish_check : @execution.Reference?
   mut request : (@app.RevisionId, @server.PromotionPatch)?
 }
@@ -19,6 +20,13 @@ impl @server.PromotionRepository for ReviewRepo with fn with_head(
   if self.finish_check is Some(id) {
     self.finish_check = None
     ignore(self.c.execution().dispatch(project, id))
+  }
+  if self.open_after is Some(remaining) {
+    if remaining == 0 {
+      self.open_after = None
+      return use_head({ ..self.head, review: Open, })
+    }
+    self.open_after = Some(remaining - 1)
   }
   use_head(self.head)
 }
@@ -77,6 +85,7 @@ async fn TrialCase::repo(self : TrialCase) -> ReviewRepo {
       review: Open,
     },
     protected_source: false,
+    open_after: None,
     finish_check: None,
     request: None,
   }

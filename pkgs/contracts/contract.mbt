@@ -11,6 +11,7 @@ pub(all) enum Command {
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
   Trigger(TriggerCommand)
+  Improve
   Approval(ApprovalCommand)
   Action(ActionCommand)
   Run(RunCommand)
@@ -305,6 +306,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Reset),
   Workspace(Delete),
   Trigger(List),
+  Improve,
   Trigger(Show),
   Trigger(History),
   Trigger(Preview),
@@ -512,6 +514,7 @@ pub fn Command::parse(
         Some("audit") => (Run(Audit), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("improve") => (Improve, args[1:])
     Some("trigger") =>
       match verb(1) {
         None => raise MissingVerb(Trigger)
@@ -743,6 +746,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Delete => "delete"
         },
       ]
+    Improve => ["improve"]
     Trigger(verb) =>
       [
         "trigger",
@@ -904,6 +908,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     | Mcp
     | Dry
     | Setup
+    | Improve
     | Doctor => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
@@ -962,6 +967,7 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Trigger(List) => "List pinned triggers"
+    Improve => "Review evidence and decide workflow improvements"
     Trigger(Show) => "Show the selected trigger"
     Trigger(History) => "Show the execution history of a trigger"
     Trigger(Preview) => "Review a draft or adoption on a selected run"

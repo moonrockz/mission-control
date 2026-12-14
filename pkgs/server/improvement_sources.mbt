@@ -292,6 +292,9 @@ async fn TriggerRuntime::observe_improvements(self : TriggerRuntime) -> Unit {
             )
         }
       }
+      self.improvements.detect_saved(entry.id) catch {
+        _ => continue
+      }
       failed.remove(entry.id)
     }
     sampler.poll((self.app.now)()) catch {

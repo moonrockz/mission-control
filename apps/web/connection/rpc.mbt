@@ -146,6 +146,13 @@ pub fn start_server_call(
           send(@state.KnowledgeFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ImprovementCall(input) =>
+      client.invoke_with_callbacks(
+        @app.improvements,
+        input,
+        r => send(@state.Improvements(Returned(input, Ok(r)))),
+        e => send(@state.Improvements(Returned(input, Err(failure_text(e))))),
+      )
     AutomationCall(seq, operation) => {
       let received = (reply : @state.AutomationReply) => {
         send(@state.Automation(Reply(seq, reply)))

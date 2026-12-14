@@ -1,4 +1,11 @@
 ///|
+pub fn Ledger::promotion_batches(
+  self : Ledger,
+) -> ReadOnlyArray[PromotionBatch] {
+  ReadOnlyArray::from_iter(self.batches.values())
+}
+
+///|
 /// The branch and file are resolved by the trusted source owner.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct SourceLocation {

@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/json",
   "moonrockz/rdf",
   "moonbitlang/async/aqueue",
   "moonrockz/mission-control-knowledge/workflows",

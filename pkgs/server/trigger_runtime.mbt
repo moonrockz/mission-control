@@ -2,6 +2,7 @@
 /// One execution journal, observation cache and worker per locked instance.
 /// Requests get an immutable access adapter over the same shared storage.
 priv struct TriggerRuntime {
+  workbench : ImprovementWorkbench
   improvements : ImprovementService
   collected : Map[(@app.ProjectId, @app.LiveRunId), Int64]
   app : App
@@ -73,6 +74,10 @@ fn TriggerRuntime::TriggerRuntime(
   )
   let drafts : DraftHost = { app, improvements, access, journal: service, }
   {
+    workbench: ImprovementWorkbench(
+      WorkflowTrials(improvements, service),
+      host.workbench,
+    ),
     collected: Map([]),
     improvements,
     app,
@@ -112,7 +117,20 @@ fn TriggerRuntime::session(
 ///|
 impl TriggerSession for HostSession with fn current(self, _) {
   guard self.access.caller is Some(_) else { return None }
-  Some({ ..self.runtime.service, access: Some(self.access), })
+  Some({
+    ..self.runtime.service,
+    access: Some(self.access),
+    workbench: Some(input => {
+      guard self.access.caller is Some(caller) &&
+        (self.access.registered)(input.project) else {
+        raise Denied
+      }
+      let folder = self.runtime.app.entry_of(input.project).folder()
+      self.runtime.workbench.call(input, folder, caller, active=() => {
+        (self.access.registered)(input.project)
+      })
+    }),
+  })
 }
 
 ///|

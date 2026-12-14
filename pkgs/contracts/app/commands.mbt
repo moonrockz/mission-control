@@ -645,6 +645,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   record_run_step.name(),
   show_live_run.name(),
   list_run_audit.name(),
+  improvements.name(),
   read_triggers.name(),
   preview_trigger_edit.name(),
   save_trigger_edit.name(),

@@ -35,6 +35,7 @@ pub(all) struct TriggerActionBinding {
 /// authority, caller, binding and document lookups are synchronous snapshots.
 /// They must never perform I/O while a journal lock is held.
 pub struct TriggerHost {
+  priv workbench : ImprovementPorts
   priv evidence_available : (@app.ProjectId, @evidence.Reference) -> Bool
   priv patterns : (@app.ProjectId, @app.UnixMillis) -> ReadOnlyArray[
     @improvements.Pattern,
@@ -69,6 +70,7 @@ pub struct TriggerHost {
 /// roots and unrecognized documents give no additional access. Only attest a
 /// first subscription when no durable checkpoint has previously been created.
 pub fn TriggerHost::TriggerHost(
+  workbench~ : ImprovementPorts = ImprovementPorts(),
   evidence_available~ : (@app.ProjectId, @evidence.Reference) -> Bool = (_, _) => {
     false
   },
@@ -109,6 +111,7 @@ pub fn TriggerHost::TriggerHost(
   )? = (_, _, _) => None,
 ) -> TriggerHost {
   {
+    workbench,
     check_attempt,
     patterns,
     evidence_available,

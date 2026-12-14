@@ -71,6 +71,33 @@ async test "replacement starts only on fresh approval and restores the excluded 
       change: change("check", cooldown="10s"),
     }
     let replacement = c.trials().preview(f.project, f.policy.owner_access, req)
+    let svc = @server.ImprovementWorkbench(
+      c.trials(),
+      @server.ImprovementPorts(),
+    )
+    let report = f.command(svc, "change", PreviewTrial, [
+      ("plan", req.plan.to_string()),
+      ("runs", "first"),
+      ("rule", req.change.canonical()),
+      ("start", "3000"),
+      ("end", "23000"),
+      ("replaces", p.id.to_string()),
+    ])
+    @expect.expect(report.preview).to_equal(Some(replacement.id))
+    @expect.expect(
+      report.rows
+      .iter()
+      .any(r => {
+        r.kind == Impact && r.title.contains("second · restore previous rule")
+      }),
+    ).to_equal(true)
+    @expect.expect(
+      report.rows
+      .iter()
+      .any(r => {
+        r.kind == Impact && r.detail.contains("queued work will be suppressed")
+      }),
+    ).to_equal(true)
     c.reject(p, req)
     @expect.expect(c.report(p).trial.stopped).to_equal(None)
     c.trials().approve(f.project, f.policy.owner_access, req, replacement)

@@ -98,6 +98,12 @@ pub let guided_setup : @proton_contract.Command[SetupRequest, SetupReport]
 
 pub let idle_after_millis : Int64
 
+pub fn improvement_request(ProjectId, String, ImprovementVerb, ReadOnlyArray[ImprovementField]) -> ImprovementRequest?
+
+pub fn improvement_verbs() -> ReadOnlyArray[ImprovementVerb]
+
+pub let improvements : @proton_contract.Command[ImprovementRequest, ImprovementReport]
+
 pub let inspect_effective_workflow : @proton_contract.Command[InspectWorkflowRequest, EffectiveWorkflowReply]
 
 pub let instance_launch_link : @proton_contract.Command[LaunchInstanceLinkRequest, LaunchInstanceLinkResult]
@@ -3071,6 +3077,96 @@ pub(all) struct IdentityLink {
   person : Party
   identity : GitHubIdentity
 }
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ImprovementField {
+  name : String
+  value : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ImprovementItem {
+  kind : ImprovementKind
+  id : String
+  title : String
+  detail : String
+  run : LiveRunId?
+  next : String?
+  state : String?
+  trial : RevisionId?
+  version : String?
+  parent : LiveRunId?
+  waiting : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum ImprovementKind {
+  Evidence
+  Learning
+  Plan
+  Trial
+  Participant
+  Effect
+  Promotion
+  Outcome
+  Impact
+  Receipt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImprovementReport {
+  project : ProjectId
+  request : String
+  operation : ImprovementVerb
+  preview : RevisionId?
+  rows : ReadOnlyArray[ImprovementItem]
+}
+pub impl @json.FromJson for ImprovementReport
+pub impl @json.ToJson for ImprovementReport
+
+#derive(Eq, @debug.Debug)
+pub struct ImprovementRequest {
+  project : ProjectId
+  request : String
+  operation : ImprovementVerb
+  fields : ReadOnlyArray[ImprovementField]
+}
+pub fn ImprovementRequest::get(Self, String) -> String?
+pub impl @json.FromJson for ImprovementRequest
+pub impl @json.ToJson for ImprovementRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImprovementVerb {
+  Overview
+  Feedback
+  Detect
+  Suggest
+  Assist
+  Refine
+  Combine
+  Dismiss
+  Accept
+  Draft
+  AssistDraft
+  Submit
+  PreviewTrial
+  ApproveTrial
+  CancelTrial
+  ApproveClosure
+  DeclineClosure
+  CloseIssue
+  PreviewPromotion
+  ApprovePromotion
+  Prepare
+  Reconcile
+  PreviewAdoption
+  Adopt
+  History
+}
+pub fn ImprovementVerb::fields(Self) -> ReadOnlyArray[String]
+pub fn ImprovementVerb::label(Self) -> String
+pub fn ImprovementVerb::name(Self) -> String
+pub fn ImprovementVerb::writes(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum InTreeLocation {

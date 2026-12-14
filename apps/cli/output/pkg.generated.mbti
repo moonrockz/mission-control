@@ -547,6 +547,7 @@ pub(all) enum Record {
   DeliveryRunAudit(DeliveryRunAuditRecord)
   TriggerEdit(@app.TriggerDiff)
   TriggerEntry(@app.TriggerEntry)
+  Improvement(@app.ImprovementReport)
   TriggerReceipt(@app.TriggerReceipt)
   Product(ProductRecord)
   ProductCapability(ProductCapabilityRecord)
@@ -607,6 +608,7 @@ pub(all) enum RecordType {
   DeliveryRunAuditType
   TriggerEditType
   TriggerEntryType
+  ImprovementType
   TriggerReceiptType
   ProductType
   ProductCapabilityType

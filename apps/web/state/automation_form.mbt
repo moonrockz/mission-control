@@ -32,6 +32,11 @@ pub(all) enum RuleField {
   Role
   Repository
   Template
+  PlanTarget
+  TargetRef
+  LearningIds
+  PlanChange
+  Measure
   PolicyField
   Cooldown
 }
@@ -184,6 +189,23 @@ pub fn RuleForm::definition(self : RuleForm) -> String {
   match self.value(Action) {
     "run_check" => put(action, "check", Check)
     "enlist_agent" => put(action, "role", Role)
+    "draft_improvement" => {
+      let mode = self.value(PlanTarget)
+      let target = self.value(TargetRef)
+      action["mode"] = if mode == "work" || mode == "product" {
+        "independent"
+      } else {
+        "child"
+      }
+      action["target"] = match mode {
+        "work" => { "work": target }
+        "product" => { "product": target }
+        _ => "current"
+      }
+      action["learnings"] = self.array(LearningIds, ",")
+      put(action, "change", PlanChange)
+      put(action, "measure", Measure)
+    }
     "open_issue" => {
       put(action, "repository", Repository)
       put(action, "template", Template)
@@ -350,8 +372,20 @@ pub fn RuleForm::edit(
       ("role", Role),
       ("repository", Repository),
       ("template", Template),
+      ("learnings", LearningIds),
+      ("change", PlanChange),
+      ("measure", Measure),
     ] {
     read(action, key, field)
+  }
+  if form.value(Action) == "draft_improvement" {
+    match action.get("target") {
+      Some({ "work": String(id), .. }) =>
+        form = form.change(PlanTarget, "work").change(TargetRef, id)
+      Some({ "product": String(id), .. }) =>
+        form = form.change(PlanTarget, "product").change(TargetRef, id)
+      _ => form = form.change(PlanTarget, "current")
+    }
   }
   fn clause(json : Json, index : Int32) -> Unit {
     if json is Object(values) {

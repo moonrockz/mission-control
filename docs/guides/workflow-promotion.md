@@ -9,6 +9,7 @@ Runs A and B tried a longer cooldown. The checks still passed and the
 team saw fewer duplicate requests. You want future runs to use the new
 rule. Run C needs to finish on its original settings.
 
+For browser and CLI steps, see [the improvement workbench](improvement-workbench.md).
 This guide covers the embedded server. Start with the
 [trial report](workflow-trials.md). Check each run's active time,
 completed checks and missing evidence before you decide.

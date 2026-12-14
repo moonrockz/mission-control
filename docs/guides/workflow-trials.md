@@ -9,6 +9,7 @@ Would a longer cooldown reduce repeated checks? Try five minutes instead
 of one on runs A and B for two hours. Run C keeps its current rule.
 The workflow file stays unchanged.
 
+For browser and CLI steps, see [the improvement workbench](improvement-workbench.md).
 This guide covers the embedded server. Start with a
 [reviewed improvement plan](improvement-plans.md). Move the plan from
 Draft to Trial decision. Keep the project journals outside the workspace.

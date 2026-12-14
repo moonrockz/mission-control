@@ -452,6 +452,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_live_run, App::show_live_run),
   on(@app.list_run_audit, App::list_run_audit),
   on(@app.read_triggers, App::read_triggers),
+  on(@app.improvements, App::improvements),
   on(@app.preview_trigger_edit, App::preview_trigger_edit),
   on(@app.save_trigger_edit, App::save_trigger_edit),
   on(@app.preview_adoption, App::preview_adoption),

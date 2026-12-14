@@ -10,6 +10,10 @@ Press `1` or select **Home** in the left strip. The address ends in
 see who needs a response. Home remembers your open project and workspace
 when you return to **Delivery**.
 
+For a trial decision, look under **Your improvement work** or
+**Waiting on others**. Choose a plan to [review its evidence and
+compare the results](improvement-workbench.md).
+
 ![Today in the Engineer persona with the project scope, health summary, selected assignment and linked resources](/assets/screenshots/home-today.png)
 
 ## Set up from Home

@@ -86,6 +86,7 @@ pub(all) enum Command {
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
   Trigger(TriggerCommand)
+  Improve
   Approval(ApprovalCommand)
   Action(ActionCommand)
   Run(RunCommand)
