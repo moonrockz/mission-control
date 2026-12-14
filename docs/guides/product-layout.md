@@ -21,25 +21,28 @@ gives the workspace version as a `Version` value.
 The server process, with the functions that find, start, call and stop it.
 
 - The root package is boundary code and builds on `native` and `wasm`.
-- Its pure package `core` has no I/O and builds on four targets: it has the
-  rules for instance folders, ports, folder paths, the project list, the
-  login, and the OTP-inspired child worker supervision core (`WorkerSupervisor`,
-  `WorkerSpec`, `RestartBudget`, framed pipe codec, workspace-affinity routing,
-  and `FileStamp` racy-clean invalidation).
-- When `serve` receives a `worker_starter`, a supervised `WorkerPool` offloads
-  the nine workspace-scaling analysis RPCs (`list_workspace_intent`,
-  `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`,
-  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`,
-  `list_products`, `list_workspace_problems`) across an
-  `AnalysisExecutor` boundary with two-layer in-memory worker caching. The
-  baseline factory check `checks/baseline/analysis-boundary/` fails if a hub
-  handler calls analysis helpers directly outside the executor.
+- Its pure package `core` builds on all four targets. It defines instance
+  folders, ports, folder paths, the project list, login, workspace keys,
+  worker protocol frames and cache invalidation rules.
+- All analysis goes through `AnalysisExecutor`. The factory check
+  `checks/baseline/analysis-boundary/` enforces this boundary. For process
+  workers, the server checks each new worker's protocol version and
+  refreshes cached results when a workspace changes owners.
 - The ports are `3090` (`stable`), `3091` (`insiders`), `3092` (`nightly`) and
   `3093` (`dev`); each other instance gets a free port.
 - A build from the repository uses `stable`, which can be the server of the
   user. For a trial, set `MISSION_CONTROL_HOME` to a temporary folder, use
   `--port 0` and `--no-open`, and stop the server after it.
 - See [Web UI and projects](web-ui.md).
+
+The host selects how `serve` runs workspace analysis.
+
+| Server options | Where work runs |
+| --- | --- |
+| No `worker_starter` | In the server process, with cooperative pauses between documents. |
+| Starter with default policy | Moon-Lander starts one worker on demand. A second can serve another workspace under sustained load. |
+| Starter with a host budget of one | The pool stays within one worker even during a burst. |
+| Starter with `worker_pool_size` | The pool uses a fixed size and assigns each workspace by hash modulo size. |
 
 ### `pkgs/mdc` (`moonrockz/mdc`)
 

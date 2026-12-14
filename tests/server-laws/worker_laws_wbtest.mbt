@@ -58,9 +58,9 @@ fn event_from_code(
   code : UInt32,
   next_call_id : Int64,
   active_hint : Int64,
-  now : @app.UnixMillis,
+  now : @core.WorkerTime,
 ) -> @core.SupervisorEvent {
-  match (code % 13U).reinterpret_as_int() {
+  match (code % 14U).reinterpret_as_int() {
     0 => CallArrived(call_id=law_cid(next_call_id), priority=Batch, now~)
     1 => CallArrived(call_id=law_cid(next_call_id), priority=Interactive, now~)
     2 => CancelQueued(call_id=law_cid(active_hint))
@@ -73,6 +73,7 @@ fn event_from_code(
     9 => BackoffElapsed(now~)
     10 => IdleExpired(now~)
     11 => ChildExitedOrKilled(now~)
+    12 => FinalReply(call_id=law_cid(active_hint), now~)
     _ => StopRequested(now~)
   }
 }
@@ -95,7 +96,7 @@ test "law: WorkerSupervisor::step is total across every (state, event) pair and 
         restart_budget=budget,
         idle_timeout=try! @lander_core.TimeLimit::seconds(2),
       )
-      let mut sup = @core.WorkerSupervisor(spec~)
+      let mut sup = @core.WorkerSupervisor(spec=spec.policy())
       let mut now_ms = 1_000L
       let mut next_id = 1L
       let mut saw_stopped_escape = false
@@ -112,7 +113,12 @@ test "law: WorkerSupervisor::step is total across every (state, event) pair and 
           Busy(active_call~, ..) => active_call.to_int64()
           _ => if next_id > 1L { next_id - 1L } else { 1L }
         }
-        let ev = event_from_code(kind, next_id, active_hint, law_ts(now_ms))
+        let ev = event_from_code(
+          kind,
+          next_id,
+          active_hint,
+          @core.WorkerTime(now_ms),
+        )
         if ev is CallArrived(..) {
           next_id += 1L
         }
@@ -138,10 +144,13 @@ test "law: WorkerSupervisor::step is total across every (state, event) pair and 
         sup = next_sup
       }
       // After StopRequested + ChildExitedOrKilled, supervisor must end in Stopped
-      let (stopping, _) = sup.step(StopRequested(now=law_ts(now_ms + 10L)))
+      let (stopping, _) = sup.step(
+        StopRequested(now=@core.WorkerTime(now_ms + 10L)),
+      )
       let (stopped, _) = match stopping.state() {
         Stopped => (stopping, ([] : ReadOnlyArray[@core.SupervisorAction]))
-        _ => stopping.step(ChildExitedOrKilled(now=law_ts(now_ms + 20L)))
+        _ =>
+          stopping.step(ChildExitedOrKilled(now=@core.WorkerTime(now_ms + 20L)))
       }
       @expect.expect_all(s => {
         s
@@ -181,7 +190,7 @@ test "law: Escalated always recovers once the sliding window elapses" {
         restart_policy=Transient,
         restart_budget=budget,
       )
-      let mut sup = @core.WorkerSupervisor(spec~)
+      let mut sup = @core.WorkerSupervisor(spec=spec.policy())
       let mut t = start_ms
       // Drive exactly max_r failures within the window
       for i in 0..<max_r {
@@ -189,11 +198,11 @@ test "law: Escalated always recovers once the sliding window elapses" {
           CallArrived(
             call_id=law_cid((i + 1).to_int64()),
             priority=Batch,
-            now=law_ts(t),
+            now=@core.WorkerTime(t),
           ),
         )
         let (s2, _) = s1.step(
-          SpawnOrHandshakeFailed(reason="fail", now=law_ts(t + 1L)),
+          SpawnOrHandshakeFailed(reason="fail", now=@core.WorkerTime(t + 1L)),
         )
         sup = s2
         t += 60L
@@ -205,7 +214,7 @@ test "law: Escalated always recovers once the sliding window elapses" {
         CallArrived(
           call_id=law_cid((max_r + 10).to_int64()),
           priority=Batch,
-          now=law_ts(recover_t),
+          now=@core.WorkerTime(recover_t),
         ),
       )
       @expect.expect_all(s => {
@@ -511,4 +520,98 @@ test "list_products and preview_product_draft route at Interactive priority and 
     )
     .to_equal(@core.CallPriority::Interactive)
   })
+}
+
+///|
+test "law: workspace placement ignores member order and moves only to the joining owner" {
+  let a = try! @core.Slot::from_int(0)
+  let b = try! @core.Slot::from_int(1)
+  let c = try! @core.Slot::from_int(2)
+  let pair = try! @core.Membership([a, b])
+  let grown = try! @core.Membership([a, b, c])
+  let reordered = try! @core.Membership([c, b, a])
+  @expect.for_all(
+    (suffix : UInt32) => {
+      let root = try! @core.FolderPath("/tmp/law-λ-\{suffix}", Linux)
+      let key = @core.workspace_id_of(root)
+      let hash = @core.workspace_hash(key)
+      let before = pair.select(hash)
+      let after = grown.select(hash)
+      @expect.expect_all(s => {
+        s
+        .expect(after, label="same live membership")
+        .to_equal(reordered.select(hash))
+        s
+        .expect(after == before || after == c, label="owner after growth")
+        .to_equal(true)
+        s
+        .expect(hash, label="UTF-8 workspace key")
+        .to_equal(@core.fnv1a_64_string(key.to_string()))
+      })
+    },
+    count=300,
+    seed=3140,
+  )
+}
+
+///|
+test "law: only the successful owner of the current generation clears a refresh" {
+  let a = try! @core.Slot::from_int(0)
+  let b = try! @core.Slot::from_int(1)
+  @expect.for_all(
+    (changes : UInt32) => {
+      let mut current = @core.WorkspaceRefresh::initial().dispatch(a)
+      for _ in 0..<(changes % 32U).reinterpret_as_int() {
+        current = current.edited()
+      }
+      let edited = current.edited()
+      let moved = edited.dispatch(b)
+      let acknowledged = moved.acknowledge(moved)
+      let returned = acknowledged.dispatch(a)
+      @expect.expect_all(s => {
+        s
+        .expect(edited.acknowledge(current), label="old generation")
+        .to_equal(edited)
+        s
+        .expect(edited.dispatch(a).pending, label="no successful reply")
+        .to_equal(true)
+        s.expect(moved.acknowledge(edited), label="old owner").to_equal(moved)
+        s
+        .expect(returned.acknowledge(edited), label="same slot before handoff")
+        .to_equal(returned)
+        s.expect(acknowledged.pending, label="successful owner").to_equal(false)
+        s
+        .expect(acknowledged.dispatch(b).pending, label="warm reuse")
+        .to_equal(false)
+        s
+        .expect(returned.pending, label="handoff back to original cache")
+        .to_equal(true)
+        s
+        .expect(returned.generation, label="same generation after handoff")
+        .to_equal(edited.generation)
+      })
+    },
+    count=100,
+    seed=3141,
+  )
+}
+
+///|
+test "analysis pool policy caps the candidate at the host budget and preserves fixed routing" {
+  let one = try! @core.PoolSize(1)
+  let two = try! @core.PoolSize(2)
+  let four = try! @core.PoolSize(4)
+  let candidate = @core.AnalysisPoolPolicy()
+  assert_eq(candidate.sizing.minimum(), one)
+  assert_eq(candidate.sizing.maximum(), two)
+  assert_eq(candidate.limits.pending(), 64)
+  assert_eq(candidate.limits.waiters(), 8)
+  assert_eq(candidate.interactive_wait.to_millis(), 250)
+  assert_eq(@core.AnalysisPoolPolicy(host_budget=one).sizing.maximum(), one)
+  assert_eq(@core.AnalysisPoolPolicy(host_budget=four).sizing.maximum(), two)
+  assert_eq(@core.AnalysisPoolPolicy(maximum=four).sizing.maximum(), four)
+  let fixed = candidate.with_fixed_size(two)
+  assert_true(fixed.sizing is Fixed(_))
+  assert_eq(fixed.sizing.minimum(), two)
+  assert_eq(fixed.limits, candidate.limits)
 }

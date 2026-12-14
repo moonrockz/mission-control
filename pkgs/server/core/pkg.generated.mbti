@@ -16,6 +16,7 @@ import {
   "moonrockz/mission-control-knowledge/scoring",
   "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/mission-control-server/runs",
+  "moonrockz/moon-lander-actors/workers",
   "moonrockz/moon-lander-config",
   "moonrockz/moon-lander-core",
   "moonrockz/numerics",
@@ -627,7 +628,7 @@ pub fn prepare_tool_call(ToolCallerSurface, @app.ToolCallRequest) -> Result[Prep
 
 pub fn preview_product_draft_against_loaded(LoadedWorkspaceProducts, @app.ProductSaveMode) -> @app.ProductDraftPreview
 
-pub fn priority_for_op(WorkerOp, is_document_scorecard? : Bool) -> CallPriority
+pub fn priority_for_op(WorkerOp, is_document_scorecard? : Bool) -> @workers.CallPriority
 
 pub fn problems_of(workspace~ : @app.WorkspaceId, inputs~ : ProblemInputs) -> @app.WorkspaceProblems
 
@@ -743,7 +744,7 @@ pub fn single_file_proposal_output_schema() -> @json.Json
 
 pub fn site_decision(Port, host~ : String?, origin~ : String?) -> SiteDecision
 
-pub fn slot_for_workspace(@app.WorkspaceId, PoolSize) -> Int32
+pub fn slot_for_workspace(@app.WorkspaceId, @workers.PoolSize) -> Int32
 
 pub fn sorted_workspace_lock_keys(ArrayView[String]) -> Array[String]
 
@@ -832,6 +833,8 @@ pub let workspace_configuration_label : String
 pub let workspace_container_label : String
 
 pub fn workspace_designs(ArrayView[ScoringBundleInput]) -> DesignSelection?
+
+pub fn workspace_hash(@app.WorkspaceId) -> UInt64
 
 pub fn workspace_id_of(FolderPath) -> @app.WorkspaceId
 
@@ -1285,13 +1288,9 @@ pub fn WorkerCodecError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkerConfigError {
-  InvalidRestartCount(Int32)
-  InvalidPoolSize(Int32)
   InvalidFrameByteLimit(Int32)
-  EmptyBackoffSchedule
   InvalidWorkerGeneration(Int64)
   InvalidProtocolVersion(Int32)
-  InvalidCallId(Int64)
   InvalidSearchLimit(field~ : SearchLimitField, value~ : Int32)
   InvalidMaxBundleFiles(Int32)
 }
@@ -1468,6 +1467,15 @@ pub fn AgentsTrustedConfig::equal(Self, Self) -> Bool
 pub fn AgentsTrustedConfig::not_equal(Self, Self) -> Bool
 pub fn AgentsTrustedConfig::provider(Self, String) -> AgentProviderConfig
 pub fn AgentsTrustedConfig::to_repr(Self) -> @debug.Repr
+
+pub struct AnalysisPoolPolicy {
+  sizing : @workers.PoolSizing
+  limits : @workers.QueueLimits
+  interactive_wait : @moon-lander-core.TimeLimit
+}
+pub fn AnalysisPoolPolicy::AnalysisPoolPolicy(maximum? : @workers.PoolSize, host_budget? : @workers.PoolSize, threshold? : @moon-lander-core.TimeLimit, cooldown? : @moon-lander-core.TimeLimit, idle? : @moon-lander-core.TimeLimit, limits? : @workers.QueueLimits, interactive_wait? : @moon-lander-core.TimeLimit) -> Self
+pub fn AnalysisPoolPolicy::default() -> Self
+pub fn AnalysisPoolPolicy::with_fixed_size(Self, @workers.PoolSize) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Anchor {
@@ -1671,30 +1679,6 @@ pub(all) struct CachedFileHash {
 pub fn CachedFileHash::equal(Self, Self) -> Bool
 pub fn CachedFileHash::not_equal(Self, Self) -> Bool
 pub fn CachedFileHash::to_repr(Self) -> @debug.Repr
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub struct CallId {
-  // private fields
-}
-pub fn CallId::CallId(Int64) -> Self raise WorkerConfigError
-pub fn CallId::compare(Self, Self) -> Int32
-pub fn CallId::equal(Self, Self) -> Bool
-pub fn CallId::first() -> Self
-pub fn CallId::hash(Self) -> Int32
-pub fn CallId::hash_combine(Self, Hasher) -> Unit
-pub fn CallId::next(Self) -> Self
-pub fn CallId::not_equal(Self, Self) -> Bool
-pub fn CallId::to_int64(Self) -> Int64
-pub fn CallId::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum CallPriority {
-  Interactive
-  Batch
-}
-pub fn CallPriority::equal(Self, Self) -> Bool
-pub fn CallPriority::not_equal(Self, Self) -> Bool
-pub fn CallPriority::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CandidateFact {
@@ -3168,20 +3152,6 @@ pub fn PolicySignature::hash_combine(Self, Hasher) -> Unit
 pub fn PolicySignature::not_equal(Self, Self) -> Bool
 pub fn PolicySignature::to_repr(Self) -> @debug.Repr
 
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub struct PoolSize {
-  // private fields
-}
-pub fn PoolSize::PoolSize(Int32) -> Self raise WorkerConfigError
-pub fn PoolSize::compare(Self, Self) -> Int32
-pub fn PoolSize::default() -> Self
-pub fn PoolSize::equal(Self, Self) -> Bool
-pub fn PoolSize::hash(Self) -> Int32
-pub fn PoolSize::hash_combine(Self, Hasher) -> Unit
-pub fn PoolSize::not_equal(Self, Self) -> Bool
-pub fn PoolSize::to_int(Self) -> Int32
-pub fn PoolSize::to_repr(Self) -> @debug.Repr
-
 #derive(Eq, @debug.Debug)
 type Port
 pub fn Port::Port(Int32) -> Self raise PortError
@@ -3230,21 +3200,6 @@ pub fn PresetSetting::parse(String) -> Self
 pub fn PresetSetting::text(Self) -> String
 pub fn PresetSetting::to_repr(Self) -> @debug.Repr
 pub fn PresetSetting::workflow_name(Self) -> @workflows.WorkflowName?
-
-#derive(Eq, @debug.Debug)
-pub struct PriorityCallQueue {
-  // private fields
-}
-pub fn PriorityCallQueue::dequeue(Self) -> (QueuedCall?, Self)
-pub fn PriorityCallQueue::drain_all(Self) -> (ReadOnlyArray[QueuedCall], Self)
-pub fn PriorityCallQueue::empty() -> Self
-pub fn PriorityCallQueue::enqueue(Self, CallId, CallPriority) -> Self
-pub fn PriorityCallQueue::equal(Self, Self) -> Bool
-pub fn PriorityCallQueue::is_empty(Self) -> Bool
-pub fn PriorityCallQueue::length(Self) -> Int32
-pub fn PriorityCallQueue::not_equal(Self, Self) -> Bool
-pub fn PriorityCallQueue::remove(Self, CallId) -> (Bool, Self)
-pub fn PriorityCallQueue::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PrivatePathSafetyError {
@@ -3347,15 +3302,6 @@ pub fn ProtocolVersion::to_int(Self) -> Int32
 pub fn ProtocolVersion::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct QueuedCall {
-  call_id : CallId
-  priority : CallPriority
-}
-pub fn QueuedCall::equal(Self, Self) -> Bool
-pub fn QueuedCall::not_equal(Self, Self) -> Bool
-pub fn QueuedCall::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) struct RawWorkItem {
   id : String
   title : String
@@ -3440,43 +3386,6 @@ pub fn ResolvedFindingContext::ResolvedFindingContext(rule_id~ : String, part_la
 pub fn ResolvedFindingContext::equal(Self, Self) -> Bool
 pub fn ResolvedFindingContext::not_equal(Self, Self) -> Bool
 pub fn ResolvedFindingContext::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct RestartBudget {
-  // private fields
-}
-pub fn RestartBudget::RestartBudget(max_restarts~ : RestartCount, window~ : @moon-lander-core.TimeLimit, backoff~ : ReadOnlyArray[@moon-lander-core.TimeLimit]) -> Self raise WorkerConfigError
-pub fn RestartBudget::backoff(Self) -> ReadOnlyArray[@moon-lander-core.TimeLimit]
-pub fn RestartBudget::backoff_for(Self, RestartCount) -> @moon-lander-core.TimeLimit
-pub fn RestartBudget::default() -> Self
-pub fn RestartBudget::equal(Self, Self) -> Bool
-pub fn RestartBudget::max_restarts(Self) -> RestartCount
-pub fn RestartBudget::not_equal(Self, Self) -> Bool
-pub fn RestartBudget::to_repr(Self) -> @debug.Repr
-pub fn RestartBudget::window(Self) -> @moon-lander-core.TimeLimit
-
-#derive(Compare, Eq, Hash, @debug.Debug)
-pub struct RestartCount {
-  // private fields
-}
-pub fn RestartCount::RestartCount(Int32) -> Self raise WorkerConfigError
-pub fn RestartCount::compare(Self, Self) -> Int32
-pub fn RestartCount::equal(Self, Self) -> Bool
-pub fn RestartCount::hash(Self) -> Int32
-pub fn RestartCount::hash_combine(Self, Hasher) -> Unit
-pub fn RestartCount::not_equal(Self, Self) -> Bool
-pub fn RestartCount::to_int(Self) -> Int32
-pub fn RestartCount::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum RestartPolicy {
-  Permanent
-  Transient
-  Temporary
-}
-pub fn RestartPolicy::equal(Self, Self) -> Bool
-pub fn RestartPolicy::not_equal(Self, Self) -> Bool
-pub fn RestartPolicy::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ReviewFile {
@@ -3851,57 +3760,6 @@ pub fn SuperpowersSyncAdapter::plan_adopt(Self, @intent.AdoptInput) -> @intent.A
 pub fn SuperpowersSyncAdapter::plan_materialize(Self, @intent.MaterializeInput) -> @intent.MaterializePlan raise @intent.IntentSyncError
 pub fn SuperpowersSyncAdapter::plan_reconcile(Self, @intent.ReconcileInput) -> @intent.ReconcileDraft raise @intent.IntentSyncError
 pub impl @intent.IntentSyncAdapter for SuperpowersSyncAdapter
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SupervisorAction {
-  SpawnWorker
-  DispatchCall(call_id~ : CallId)
-  FailCall(call_id~ : CallId, reason~ : String)
-  FailRestartBudgetExhausted(call_id~ : CallId)
-  FailStopping(call_id~ : CallId)
-  CloseWorkerInput
-  KillWorker
-  RecordUnexpectedExit(reason~ : String)
-  ScheduleBackoffRetry(until~ : @app.UnixMillis)
-  ScheduleIdleCheck(until~ : @app.UnixMillis)
-}
-pub fn SupervisorAction::equal(Self, Self) -> Bool
-pub fn SupervisorAction::not_equal(Self, Self) -> Bool
-pub fn SupervisorAction::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SupervisorEvent {
-  CallArrived(call_id~ : CallId, priority~ : CallPriority, now~ : @app.UnixMillis)
-  CancelQueued(call_id~ : CallId)
-  HandshakeOk(now~ : @app.UnixMillis)
-  SpawnOrHandshakeFailed(reason~ : String, now~ : @app.UnixMillis)
-  CallFinished(call_id~ : CallId, now~ : @app.UnixMillis)
-  WorkerExitedUnexpectedly(reason~ : String, now~ : @app.UnixMillis)
-  WorkerCrashedOrTimedOut(reason~ : String, timed_out~ : Bool, now~ : @app.UnixMillis)
-  BackoffElapsed(now~ : @app.UnixMillis)
-  IdleExpired(now~ : @app.UnixMillis)
-  StopRequested(now~ : @app.UnixMillis)
-  ChildExitedOrKilled(now~ : @app.UnixMillis)
-}
-pub fn SupervisorEvent::equal(Self, Self) -> Bool
-pub fn SupervisorEvent::not_equal(Self, Self) -> Bool
-pub fn SupervisorEvent::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SupervisorState {
-  Idle
-  Starting
-  Ready(idle_since~ : @app.UnixMillis)
-  Busy(active_call~ : CallId, started_at~ : @app.UnixMillis)
-  Backoff(until~ : @app.UnixMillis)
-  Escalated
-  IdleRetiring
-  ShuttingDown(active_call~ : CallId?)
-  Stopped
-}
-pub fn SupervisorState::equal(Self, Self) -> Bool
-pub fn SupervisorState::not_equal(Self, Self) -> Bool
-pub fn SupervisorState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SyncLinkIndex {
@@ -4295,7 +4153,7 @@ pub fn WorkerReply::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkerReplyEnvelope {
   HelloAck(protocol_version~ : ProtocolVersion, app_version~ : String)
-  Reply(id~ : CallId, reply~ : WorkerReply)
+  Reply(id~ : @workers.CallId, reply~ : WorkerReply)
 }
 pub fn WorkerReplyEnvelope::equal(Self, Self) -> Bool
 pub fn WorkerReplyEnvelope::not_equal(Self, Self) -> Bool
@@ -4304,7 +4162,7 @@ pub fn WorkerReplyEnvelope::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkerRequestEnvelope {
   Hello(protocol_version~ : ProtocolVersion, app_version~ : String)
-  Call(id~ : CallId, request~ : WorkerCallRequest)
+  Call(id~ : @workers.CallId, request~ : WorkerCallRequest)
 }
 pub fn WorkerRequestEnvelope::equal(Self, Self) -> Bool
 pub fn WorkerRequestEnvelope::not_equal(Self, Self) -> Bool
@@ -4327,7 +4185,7 @@ pub fn WorkerSearchLimits::to_repr(Self) -> @debug.Repr
 pub struct WorkerSpec {
   // private fields
 }
-pub fn WorkerSpec::WorkerSpec(restart_policy? : RestartPolicy, restart_budget? : RestartBudget, call_timeout? : @moon-lander-core.TimeLimit, idle_timeout? : @moon-lander-core.TimeLimit, stop_grace? : @moon-lander-core.TimeLimit, frame_byte_limit? : FrameByteLimit, env_policy? : WorkerEnvPolicy) -> Self
+pub fn WorkerSpec::WorkerSpec(restart_policy? : @workers.RestartPolicy, restart_budget? : @workers.RestartBudget, call_timeout? : @moon-lander-core.TimeLimit, idle_timeout? : @moon-lander-core.TimeLimit, stop_grace? : @moon-lander-core.TimeLimit, frame_byte_limit? : FrameByteLimit, env_policy? : WorkerEnvPolicy) -> Self
 pub fn WorkerSpec::call_timeout(Self) -> @moon-lander-core.TimeLimit
 pub fn WorkerSpec::default() -> Self
 pub fn WorkerSpec::env_policy(Self) -> WorkerEnvPolicy
@@ -4335,24 +4193,11 @@ pub fn WorkerSpec::equal(Self, Self) -> Bool
 pub fn WorkerSpec::frame_byte_limit(Self) -> FrameByteLimit
 pub fn WorkerSpec::idle_timeout(Self) -> @moon-lander-core.TimeLimit
 pub fn WorkerSpec::not_equal(Self, Self) -> Bool
-pub fn WorkerSpec::restart_budget(Self) -> RestartBudget
-pub fn WorkerSpec::restart_policy(Self) -> RestartPolicy
+pub fn WorkerSpec::policy(Self) -> @workers.WorkerSpec
+pub fn WorkerSpec::restart_budget(Self) -> @workers.RestartBudget
+pub fn WorkerSpec::restart_policy(Self) -> @workers.RestartPolicy
 pub fn WorkerSpec::stop_grace(Self) -> @moon-lander-core.TimeLimit
 pub fn WorkerSpec::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct WorkerSupervisor {
-  // private fields
-}
-pub fn WorkerSupervisor::WorkerSupervisor(spec? : WorkerSpec) -> Self
-pub fn WorkerSupervisor::equal(Self, Self) -> Bool
-pub fn WorkerSupervisor::not_equal(Self, Self) -> Bool
-pub fn WorkerSupervisor::queue(Self) -> PriorityCallQueue
-pub fn WorkerSupervisor::restart_timestamps(Self) -> ReadOnlyArray[@app.UnixMillis]
-pub fn WorkerSupervisor::spec(Self) -> WorkerSpec
-pub fn WorkerSupervisor::state(Self) -> SupervisorState
-pub fn WorkerSupervisor::step(Self, SupervisorEvent) -> (Self, ReadOnlyArray[SupervisorAction])
-pub fn WorkerSupervisor::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkflowFiles {
@@ -4478,6 +4323,17 @@ pub fn WorkspacePolicyConfig::not_equal(Self, Self) -> Bool
 pub fn WorkspacePolicyConfig::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct WorkspaceRefresh {
+  generation : WorkerGeneration
+  pending : Bool
+  // private fields
+}
+pub fn WorkspaceRefresh::acknowledge(Self, Self) -> Self
+pub fn WorkspaceRefresh::dispatch(Self, @workers.Slot) -> Self
+pub fn WorkspaceRefresh::edited(Self) -> Self
+pub fn WorkspaceRefresh::initial() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceReviewsConfig {
   reviews_fixture : String?
   actor : String?
@@ -4552,6 +4408,35 @@ pub fn WorkspaceWorkflow::security_gate(Self) -> Bool
 pub fn WorkspaceWorkflow::to_wire(Self, label~ : (@workflows.ArtifactKind) -> String) -> @app.WireEffectiveWorkflow
 
 // Type aliases
+pub using @workers {type CallId}
+
+pub using @workers {type CallPriority}
+
+pub using @workers {type Membership}
+
+pub using @workers {type PoolSize}
+
+pub using @workers {type PriorityCallQueue}
+
+pub using @workers {type QueuedCall}
+
+pub using @workers {type RestartBudget}
+
+pub using @workers {type RestartCount}
+
+pub using @workers {type RestartPolicy}
+
+pub using @workers {type Slot}
+
+pub using @workers {type SupervisorAction}
+
+pub using @workers {type SupervisorEvent}
+
+pub using @workers {type SupervisorState}
+
+pub using @workers {type WorkerSupervisor}
+
+pub using @workers {type WorkerTime}
 
 // Traits
 pub(open) trait BundleDiscoveryStrategy {

@@ -47,18 +47,27 @@ async fn main {
   because an address can have a secret.
 - With `MISSION_CONTROL_BACKGROUND=1` in the environment, only `SIGTERM` cancels
   the program.
-- Pass optional `worker_starter?` and `worker_pool_size?` to `serve` to offload
-  the nine workspace-scaling analysis RPCs (`list_workspace_intent`,
-  `list_workspace_dictionary`, `evaluate_workspace_sdlc`, `read_scorecard`,
-  `read_resource_view`, `read_rule_plan`, `list_workspace_knowledge`,
-  `list_products`, `list_workspace_problems`) to
-  supervised child worker processes managed by `WorkerPool` and
-  `@core.WorkerSupervisor` over 4-byte length-prefixed JSON stdin/stdout pipes.
-  Without `worker_starter`, the server runs the same operations through
-  `InProcessAnalysisExecutor` with cooperative per-document yielding. Call
-  `run_analysis_worker` from a hidden worker subcommand (`__analysis-worker`).
-  `checks/baseline/analysis-boundary/` enforces that hub handlers never call
-  analysis helpers directly outside `AnalysisExecutor`.
+- Pass `worker_starter` to `serve` to run workspace analysis in supervised child
+  processes. The server starts the first process on demand. A second process
+  can start when two workspaces wait for the same slot for 100 ms and
+  rendezvous hashing can separate them. A single busy workspace stays on
+  one worker. An idle spare can retire after 60 seconds.
+- Set `worker_policy` to an `AnalysisPoolPolicy` with a smaller host budget
+  on a memory-constrained machine. Set `worker_pool_size` to select a fixed
+  size and modulo placement. An explicit size takes precedence over elastic
+  sizing. Both paths preserve queue limits and request deadlines.
+- By default, up to 64 callers can wait for dispatch. When the queue fills,
+  batch calls receive a refusal. Up to eight interactive producers can wait
+  up to 250 ms for space. The 60-second request budget includes workspace
+  resolution, startup, queueing and execution. A refusal never triggers an
+  automatic retry or a switch to in-process execution.
+- The ten analysis operations cover intent, dictionary, SDLC, scorecards,
+  resource views, rule plans, knowledge, products, draft previews and problems.
+  The hidden `__analysis-worker` command calls `run_analysis_worker` and uses
+  length-prefixed JSON over pipes. Without a starter, the server uses
+  `InProcessAnalysisExecutor` and yields between documents.
+  `checks/baseline/analysis-boundary/` checks that hub handlers go through
+  `AnalysisExecutor`.
 
 `Refusal` is the error of a command that the server does not do. Its text is for
 people, such as `/code/notes.txt is not a folder`. Show it as it is.

@@ -1437,19 +1437,17 @@ async fn PooledWorkerExecutor::dispatch_raw(
   priority : @core.CallPriority,
   payload : Json,
 ) -> Json raise Refusal {
-  let ws_root = self.app.resolve_workspace_root(workspace_ref)
-  let real_root = match self.app.machine.real_path(ws_root) {
-    Resolved(r) => r
-    Missing =>
-      raise Refusal("Workspace folder is missing: \{ws_root.to_string()}.")
-    TimedOut =>
-      raise Refusal(
-        "Timed out resolving workspace folder: \{ws_root.to_string()}.",
-      )
-    Failed(reason) =>
-      raise Refusal("Cannot access workspace folder: \{reason}.")
+  let deadline = @workers.Deadline::after(self.pool.spec.call_timeout())
+  let root = @async.with_timeout_opt(deadline.remaining_ms(), () => {
+    self.resolve_root(workspace_ref)
+  }) catch {
+    Refusal(_) as error => raise error
+    _ => raise Refusal(WorkerPoolError::Cancelled.message())
   }
-  let (generation, force_rehash) = self.app.take_workspace_generation(
+  guard root is Some(real_root) && !deadline.expired() else {
+    raise Refusal(WorkerPoolError::PreparationTimedOut.message())
+  }
+  let (generation, force_rehash) = self.app.peek_workspace_generation(
     workspace_ref.workspace,
   )
   let call_req : @core.WorkerCallRequest = {
@@ -1465,13 +1463,32 @@ async fn PooledWorkerExecutor::dispatch_raw(
     force_rehash,
     payload,
   }
-  let reply = self.pool.call(priority, call_req) catch {
+  let reply = self.pool.submit(priority, call_req, deadline, Some(self.app)) catch {
     err => raise Refusal(err.message())
   }
   match reply {
     Ok(json) => json
     Refusal(msg) => raise Refusal(msg)
     Error(msg) => raise Refusal(msg)
+  }
+}
+
+///|
+async fn PooledWorkerExecutor::resolve_root(
+  self : PooledWorkerExecutor,
+  workspace_ref : @app.WorkspaceRef,
+) -> @core.FolderPath raise Refusal {
+  let ws_root = self.app.resolve_workspace_root(workspace_ref)
+  match self.app.machine.real_path(ws_root) {
+    Resolved(r) => r
+    Missing =>
+      raise Refusal("Workspace folder is missing: \{ws_root.to_string()}.")
+    TimedOut =>
+      raise Refusal(
+        "Timed out resolving workspace folder: \{ws_root.to_string()}.",
+      )
+    Failed(reason) =>
+      raise Refusal("Cannot access workspace folder: \{reason}.")
   }
 }
 
