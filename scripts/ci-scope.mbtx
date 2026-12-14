@@ -739,7 +739,14 @@ async fn main {
       println(verify_landing(".", intent))
     } catch {
       error => {
-        eprintln("Landing withheld. \{error}")
+        let reason = match error {
+          ScopeError::GitError(msg) | ScopeError::GitHubError(msg) => msg
+          CommitError::CommitError(_) =>
+            "Cannot verify the commit ID. Refresh the branch and retry."
+          _ =>
+            "Cannot read the PR or Git state. Check access to origin and retry."
+        }
+        eprintln("Landing withheld. \{reason}")
         ExitCode::Failure.exit()
       }
     }
