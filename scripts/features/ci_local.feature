@@ -104,6 +104,7 @@ Feature: Local CI proxy
   Scenario: Steps that the full level does not run
     Then the full level does not run steps of these jobs:
       | job                         |
+      | ci.yml lint                 |
       | binaries.yml binary         |
       | ci.yml cross-build          |
       | smoke-tests.yml smoke-tests |
