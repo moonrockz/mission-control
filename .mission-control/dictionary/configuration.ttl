@@ -1,6 +1,10 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix local: <https://mission-control.local/dict/> .
 
+local:account a skos:Concept ;
+    skos:definition "The personal view of the current instance that connects your Individual, verified identities, teams and default persona."@en ;
+    skos:prefLabel "Account"@en .
+
 local:company a skos:Concept ;
     skos:definition "A business that can own products or contain groups."@en ;
     skos:prefLabel "Company"@en .
@@ -8,6 +12,10 @@ local:company a skos:Concept ;
 local:config-db a skos:Concept ;
     skos:definition "The configuration database of reusable records and explicit relationships across projects in an instance."@en ;
     skos:prefLabel "Config DB"@en .
+
+local:default-persona a skos:Concept ;
+    skos:definition "The saved persona that sets priorities on Today when you return. It grants no permissions."@en ;
+    skos:prefLabel "Default persona"@en .
 
 local:department a skos:Concept ;
     skos:definition "A group responsible for an area of work."@en ;
@@ -40,3 +48,7 @@ local:perspective a skos:Concept ;
 local:team a skos:Concept ;
     skos:definition "A group of people working together on shared goals."@en ;
     skos:prefLabel "Team"@en .
+
+local:verified-external-identity a skos:Concept ;
+    skos:definition "A provider and stable user identifier that the provider verified at link time. A display name alone gives no proof."@en ;
+    skos:prefLabel "Verified external identity"@en .

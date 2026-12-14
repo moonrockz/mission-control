@@ -69,6 +69,17 @@ fn setup_status(report : @app.SetupReport) -> String {
     report.discovery,
     "Config DB · Product catalog",
   ]
+  if report.data.account is Some(a) {
+    lines.push("Account · Individual · " + a.person.label())
+    for id in a.identities {
+      lines.push("GitHub · @" + id.login + " · Verified at link time")
+    }
+    for l in report.data.records {
+      if l.party == a.person && l.relation is Some(MemberOf(team)) {
+        lines.push("My teams · " + team.label())
+      }
+    }
+  }
   for p in report.catalog {
     lines.push("Workspace product · " + p.name)
   }
@@ -90,7 +101,7 @@ fn setup_status(report : @app.SetupReport) -> String {
   }
   for skip in report.data.skipped {
     if skip.project == report.project.map(p => p.id) || skip.project is None {
-      if skip.step != "later" {
+      if skip.step != "later" && skip.step != "finished" {
         lines.push("Skipped for now · " + skip.step)
       }
     }
@@ -119,17 +130,104 @@ async fn SetupSession::product(self : SetupSession) -> Unit raise LaunchFailure 
   let labels = products.map(p => p.label())
   let choice = self.choose(
     "Product catalog · Trace code",
-    ["Create a product", ..labels],
+    ["Create a product", ..labels, "Search products"],
   )
   guard choice is Some(index) else {
     return self.save(
       Skip({ step: "product", project: self.report.project.map(p => p.id), }),
     )
   }
-  let product : @app.SetupProduct = if index == 0 {
-    { name: self.ask("Product name"), source: None, }
+  if index == 0 {
+    guard self.report.workspace is Some(_) else {
+      raise Refused("Choose a repository first.")
+    }
+    let title = self.ask("Product name")
+    let component = setup_optional(
+      self.ask("Component name (Enter for the whole product)"),
+    )
+    let bundle = setup_optional(self.ask("Bundle directory (default kb)")).unwrap_or(
+      "kb",
+    )
+    let document = setup_optional(
+      self.ask("Document path (default /product.md)"),
+    ).unwrap_or("/product.md")
+    let description = setup_optional(self.ask("Description (optional)"))
+    let version = setup_optional(self.ask("Version (optional)"))
+    self.save(
+      PreviewCreation({
+        component,
+        draft: @app.setup_product_draft(
+          title, description, bundle, document, version,
+        ),
+      }),
+    )
+    guard self.report.creation is Some(review) &&
+      review.preview
+      is Available(
+        markdown~,
+        target_bundle~,
+        target_path~,
+        additional_files~,
+        findings~,
+      ) else {
+      raise Refused("Review the product in Studio.")
+    }
+    if review.index_text is Some(text) && additional_files.get(0) is Some(file) {
+      (self.host.write)(Stdout(file + "\n" + text))
+    }
+    (self.host.write)(Stdout(target_bundle + target_path + "\n" + markdown))
+    if review.document is Some(child) {
+      (self.host.write)(
+        Stdout(target_bundle + child.path + "\n" + child.markdown),
+      )
+    }
+    for finding in findings {
+      (self.host.write)(Stdout(finding.message))
+    }
+    let summary = self.report.project.map(p => p.name).unwrap_or("") +
+      " provides " +
+      component.unwrap_or("the whole product") +
+      " · " +
+      title
+    if self
+      .ask(summary + "\nCreate the reviewed files and link this product? [y/N]")
+      .to_lower() ==
+      "y" {
+      self.save(CreateReviewed(review))
+    }
+    return
+  }
+  let product = if index > products.length() {
+    let query = self.ask("Product name or source").to_lower()
+    let matches = products.filter(p => p.label().to_lower().contains(query))
+    if matches.is_empty() {
+      (self.host.write)(Stdout("No matching products."))
+      return
+    }
+    guard self.choose("Inspect a product", matches.map(p => p.label()))
+      is Some(i) else {
+      return
+    }
+    matches[i]
   } else {
     products[index - 1]
+  }
+  for link in self.report.data.records {
+    if link.relation is Some(Owns(p)) && p.same_product(product) {
+      (self.host.write)(Stdout(link.summary()))
+    }
+  }
+  (self.host.write)(Stdout(product.label()))
+  if self.report.overview(product) is Some(o) {
+    (self.host.write)(
+      Stdout(
+        o.description +
+        "\nOwner · " +
+        o.owner.unwrap_or("Unassigned") +
+        "\nComponents · " +
+        o.components.iter().to_array().join(", "),
+      ),
+    )
   }
   let component = setup_optional(self.ask("Component (optional)"))
   let target = self.report.project.map(p => p.name + " provides ").unwrap_or("")
@@ -150,14 +248,9 @@ async fn SetupSession::product(self : SetupSession) -> Unit raise LaunchFailure 
 
 ///|
 async fn SetupSession::party(self : SetupSession) -> Unit raise LaunchFailure {
-  let parties : Array[@app.Party] = []
-  for link in self.report.data.records {
-    if !parties.contains(link.party) {
-      parties.push(link.party)
-    }
-  }
+  let parties = self.report.data.parties()
   let choice = self.choose(
-    "People & structure · Find owners in Home",
+    "People & teams · Directory records only, no login or invitation",
     ["Add a record", ..parties.map(p => p.kind.label() + " · " + p.label())],
   )
   guard choice is Some(index) else {
@@ -184,44 +277,137 @@ async fn SetupSession::party(self : SetupSession) -> Unit raise LaunchFailure {
   } else {
     parties[index - 1]
   }
-  let products = self.report.data.linked_products()
-  let choices = [
-    "No relationship",
-    "Member of a team",
-    "Part of a group",
-    ..products.map(p => "Owns " + p.label()),
-  ]
-  let relation : @app.PartyRelation? = match
-    self.choose("Relationship (optional)", choices) {
-    None | Some(0) => None
-    Some(1) =>
-      Some(
-        MemberOf({ kind: Team, name: self.ask("Team name"), identifier: None, }),
+  if index == 0 && self.report.data.has_party(party) {
+    raise Refused(
+      "Choose the existing record or give the new record a different identifier.",
+    )
+  }
+  self.relationships(party, false)
+}
+
+///|
+async fn SetupSession::relationships(
+  self : SetupSession,
+  party : @app.Party,
+  personal : Bool,
+) -> Unit raise LaunchFailure {
+  let data = self.report.data
+  let choices = data.relationships(party, memberships_only=personal)
+  let mut toggled : ReadOnlyArray[@app.PartyLink] = []
+  for ;; {
+    let labels = choices.map(l => {
+      (if data.records.contains(l) != toggled.contains(l) {
+        "[x] "
+      } else {
+        "[ ] "
+      }) +
+      l.summary()
+    })
+    if labels.is_empty() {
+      break
+    }
+    guard self.choose(
+        "Toggle a relationship or review",
+        ["Review changes", ..labels],
       )
-    Some(2) => {
-      let groups = @app.PartyKind::all()
-        .iter()
-        .filter(k => k != Individual)
-        .to_array()
-      guard self.choose("Group type", groups.map(k => k.label())) is Some(i) else {
+      is Some(i) &&
+      i > 0 else {
+      break
+    }
+    let link = choices[i - 1]
+    toggled = if toggled.contains(link) {
+      toggled.filter(l => l != link)
+    } else {
+      ReadOnlyArray::from_array([..toggled, link])
+    }
+  }
+  let edit = data.review_directory(party, toggled)
+  let lines = [party.kind.label() + " · " + party.label()]
+  for l in edit.add {
+    lines.push("Add · " + l.summary())
+  }
+  for l in edit.remove {
+    lines.push("Remove · " + l.summary())
+  }
+  (self.host.write)(Stdout(lines.join("\n")))
+  if self.ask("Save changes in Config DB? [y/N]").to_lower() == "y" {
+    self.save(Directory(edit))
+  }
+}
+
+///|
+async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure {
+  let prior = self.report.data.account
+  let choices = ["Verify my active GitHub identity"]
+  if prior is Some(a) {
+    for identity in a.identities {
+      choices.push("Disconnect @" + identity.login)
+    }
+  }
+  guard self.choose("My profile", choices) is Some(index) else {
+    return self.save(Skip({ project: None, step: "profile", }))
+  }
+  if index > 0 && prior is Some(a) {
+    let identity = a.identities[index - 1]
+    if self
+      .ask(
+        "Disconnect @" +
+        identity.login +
+        " and keep the Individual and all relationships? [y/N]",
+      )
+      .to_lower() ==
+      "y" {
+      self.save(Unlink(identity))
+    }
+    return
+  }
+  self.save(VerifyGitHub)
+  guard self.report.verified is Some(identity) else {
+    raise Refused("GitHub verification failed.")
+  }
+  (self.host.write)(
+    Stdout("GitHub · @" + identity.login + " · " + identity.id),
+  )
+  let (person, existing) = match prior {
+    Some(a) => (a.person, true)
+    None => {
+      let people = self.report.data.parties().filter(p => p.kind is Individual)
+      guard self.choose(
+          "My own Individual",
+          ["Create my directory record", ..people.map(p => p.label())],
+        )
+        is Some(i) else {
         return
       }
-      Some(
-        PartOf({
-          kind: groups[i],
-          name: self.ask("Group name"),
-          identifier: None,
-        }),
-      )
+      if i == 0 {
+        let p : @app.Party = {
+          kind: Individual,
+          name: self.ask("Name"),
+          identifier: setup_optional(self.ask("Identifier (optional)")),
+        }
+        (p, false)
+      } else {
+        (people[i - 1], true)
+      }
     }
-    Some(i) => Some(Owns(products[i - 3]))
   }
-  let link : @app.PartyLink = { party, relation, }
+  for l in self.report.data.records {
+    if l.touches(person) {
+      (self.host.write)(Stdout(l.summary()))
+    }
+  }
   if self
-    .ask(link.summary() + "\nSave record in this instance? [y/N]")
+    .ask(
+      "Confirm this is your own Individual · " +
+      person.label() +
+      " · Link @" +
+      identity.login +
+      "? [y/N]",
+    )
     .to_lower() ==
     "y" {
-    self.save(Record(link))
+    let link : @app.IdentityLink = { person, identity, }
+    self.save(if existing { ConfirmExisting(link) } else { LinkNew(link) })
   }
 }
 
@@ -243,12 +429,23 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
     } else {
       self.choose("Setup checklist · Enter to finish later", [
         "Default persona", "Repository", "Product catalog", "People & teams", "Review setup",
+        "My profile", "My teams",
       ])
     }
     first = false
     match step {
-      None => break
-      Some(0) =>
+      None => {
+        self.save(
+          Skip({ project: self.report.project.map(p => p.id), step: "later", }),
+        )
+        break
+      }
+      Some(0) => {
+        (self.host.write)(
+          Stdout(
+            "Today preview · Engineers see assignments first. Engineering leads see stuck runs, architects see components, product owners see linked work and engineering directors see work off plan.",
+          ),
+        )
         match
           self.choose(
             "Default persona · Personalize Today without changing permissions",
@@ -257,6 +454,7 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
           Some(i) => self.save(Persona(roles[i]))
           None => self.save(Skip({ project: None, step: "persona", }))
         }
+      }
       Some(1) => {
         let path = self.ask(
           "Local folder to register on this computer (Enter to skip)",
@@ -272,7 +470,21 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
       }
       Some(2) => self.product()
       Some(3) => self.party()
-      Some(_) => break
+      Some(5) => self.account()
+      Some(6) =>
+        match self.report.data.account {
+          Some(a) => self.relationships(a.person, true)
+          None => (self.host.write)(Stdout("Set up My profile first."))
+        }
+      Some(_) => {
+        self.save(
+          Skip({
+            project: self.report.project.map(p => p.id),
+            step: "finished",
+          }),
+        )
+        break
+      }
     }
     (self.host.write)(Stdout(setup_status(self.report)))
   }

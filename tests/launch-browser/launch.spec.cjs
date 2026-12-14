@@ -606,6 +606,7 @@ test("a user opens a link, works with projects, and stops and starts the server"
   const origin = new URL(link).origin;
   await open(page, link);
   expect(hideSecrets(page.url())).toBe(`${origin}/`);
+  await page.locator(".mc-setup").getByRole("button", { name: "Finish later" }).click();
   await expect(page.getByText("Add a project to start")).toBeVisible();
 
   // Add a project by its path.
@@ -5598,12 +5599,11 @@ test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigu
 });
 
 
-test("guided setup resumes across Home and the terminal without checkout writes", async ({ page, machine }) => {
+test("guided setup resumes across Home and the terminal and reviews checkout writes", async ({ page, machine }) => {
   await open(page, machine.link());
   const setup = page.locator(".mc-setup");
-  const entry = page.getByRole("button", { name: "Open setup checklist" });
-  await expect(entry).toBeEnabled();
-  await entry.press("Enter");
+  await expect(setup.getByRole("heading", { name: "Welcome to Mission Control" })).toBeFocused();
+  await setup.getByRole("button", { name: "Skip for now" }).press("Enter");
   await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeFocused();
   const personas = setup.getByRole("group", { name: "Default persona" });
   const options = personas.getByRole("button");
@@ -5622,36 +5622,57 @@ test("guided setup resumes across Home and the terminal without checkout writes"
   await setup.getByLabel("Local folder").fill(first);
   await setup.getByRole("button", { name: "Check repository" }).click();
   await expect(setup.getByRole("heading", { name: "Welcome to first" })).toBeVisible();
+  await setup.getByRole("button", { name: /Create a product/ }).click();
   await setup.getByLabel("Product name").fill("Observatory");
-  await setup.getByLabel("Component (optional)").fill("Reader");
-  await setup.getByRole("button", { name: "Save product" }).click();
+  await setup.getByLabel("What does this repository provide?").selectOption({ label: "A component" });
+  await setup.getByLabel("Component name").fill("Reader");
+  await setup.getByRole("button", { name: "Review product" }).click();
+  await expect(setup).toContainText("kb/index.md");
+  await expect(setup).toContainText("kb/product.md");
+  expect(machine.git(first, "status", "--porcelain")).toBe("");
+  const files = await setup.locator("pre").allTextContents();
+  await setup.getByRole("button", { name: "Create product and link" }).click();
+  await expect(setup.getByRole("button", { name: "Open in Studio" })).toBeVisible();
+  expect(files).toEqual(["index.md", "product.md", "components/reader.md"].map(name => fs.readFileSync(path.join(first, "kb", name), "utf8")));
+  await setup.getByRole("button", { name: "Continue to People & teams" }).click();
+  await setup.getByRole("button", { name: /Create a team/ }).click();
   await setup.getByLabel("Name", { exact: true }).fill("Research");
-  await setup.getByLabel("Relationship (optional)").selectOption({ label: "Owns this product" });
-  await setup.getByRole("button", { name: "Save record" }).click();
+  await setup.getByRole("button", { name: "Choose relationships" }).click();
+  await setup.locator(".mc-setup-toggle").filter({ hasText: "Observatory" }).click();
+  await setup.getByRole("button", { name: "Review changes" }).click();
+  await setup.getByRole("button", { name: "Save changes" }).click();
+  await expect(setup).toContainText("Saved in Config DB");
   await expect(setup).toContainText("Research owns Observatory");
+  await setup.getByRole("button", { name: "Review setup", exact: true }).click();
   await setup.getByRole("button", { name: "Go to Home" }).click();
   await expect(page.getByRole("heading", { name: /consistent with our architecture/ })).toBeVisible();
   const status = machine.run("setup", "--status");
   expect(status).toContain("Observatory includes Reader");
   expect(status).toContain("Research owns Observatory");
   expect(status).not.toContain("Skipped for now · later");
-  expect(machine.git(first, "status", "--porcelain")).toBe("");
+  expect(machine.git(first, "status", "--porcelain")).toBe("?? kb/");
   const second = machine.folder("second");
   machine.run("setup", second);
   await page.reload();
   await connected(page);
   await page.getByRole("button", { name: "Resume setup" }).click();
   await expect(setup).toContainText("Welcome to second");
-  await setup.getByRole("combobox", { name: "Product catalog", exact: true }).selectOption({ label: "Link an existing product" });
-  await setup.getByLabel("Component (optional)").fill("Unshared draft");
-  await setup.getByRole("button", { name: "Back" }).click();
+  await setup.getByRole("button", { name: /Product catalog/ }).first().click();
+  await setup.getByRole("button", { name: /Link an existing product/ }).click();
+  await setup.getByLabel("Search the product catalog").fill("Observ");
+  await setup.getByRole("button", { name: "Select", exact: true }).click();
+  await setup.getByLabel("What does this repository provide?").selectOption({ label: "A component" });
+  await setup.getByLabel("Component name").fill("Unshared draft");
+  await setup.locator("aside").getByRole("button", { name: /Repository/ }).click();
   const third = machine.folder("third");
   await setup.getByLabel("Local folder").fill(third);
   await setup.getByRole("button", { name: "Check repository" }).click();
   await expect(setup).toContainText("Welcome to third");
-  await expect(setup.getByLabel("Component (optional)")).toHaveValue("");
-  await expect(setup.getByLabel("Product name")).toHaveValue("");
   await expect(setup.getByRole("heading", { name: "What does this repo build?" })).toBeVisible();
+  await setup.getByRole("button", { name: /Create a product/ }).click();
+  await expect(setup.getByLabel("Product name")).toHaveValue("");
+  await setup.getByLabel("What does this repository provide?").selectOption({ label: "A component" });
+  await expect(setup.getByLabel("Component name")).toHaveValue("");
   await setup.getByRole("button", { name: "Skip for now" }).click();
   await expect(setup).toContainText("Skipped for now");
   await setup.getByRole("button", { name: "Finish later" }).click();
@@ -5697,4 +5718,145 @@ test("guided setup refuses to overwrite an unreadable file", async ({ machine, p
   await setup.getByRole("button", { name: "Finish later" }).click();
   await expect(page.locator("#mc-open-setup")).toBeFocused();
   expect(fs.readFileSync(file, "utf8")).toBe(invalid);
+});
+
+test("guided setup defers once, then resumes from the terminal after restart", async ({ page, machine }) => {
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  await setup.getByRole("button", { name: "Skip for now" }).press("Enter");
+  await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeFocused();
+  await setup.getByRole("button", { name: "Finish later" }).press("Enter");
+  await expect(page.locator("#mc-open-setup")).toBeFocused();
+  await page.reload();
+  await connected(page);
+  await expect(page.locator("#mc-open-setup")).toBeEnabled();
+  await expect(setup).toHaveCount(0);
+  expect(machine.runWithInput("3\n\n", "setup")).toContain("architect");
+  await page.locator("#mc-open-setup").click();
+  await expect(setup.getByLabel("Local folder")).toBeVisible();
+  await setup.getByRole("button", { name: "Finish later" }).click();
+  await expect(page.locator("#mc-open-setup")).toBeFocused();
+  machine.run("stop");
+  expect(machine.run("setup", "--status")).toContain("architect");
+  await open(page, machine.link());
+  await expect(page.getByRole("heading", { name: /consistent with our architecture/ })).toBeVisible();
+  await page.locator("#mc-open-setup").click();
+  await expect(setup).toContainText("Architect");
+});
+
+test("guided setup verifies the active user twice and keeps the Individual on disconnect", async ({ page, machine }) => {
+  test.skip(process.platform === "win32", "The test executable uses a POSIX interpreter line.");
+  const bin = machine.folder("fixture-tools");
+  const userFile = path.join(bin, "current-user.json");
+  const changeUser = (id, login) => fs.writeFileSync(userFile, JSON.stringify({ id, login }));
+  changeUser("123", "sample");
+  fs.writeFileSync(path.join(bin, "gh"), [
+    "#!/usr/bin/env node",
+    'const args = process.argv.slice(2);',
+    'if (args[0] !== "api" || args[1] !== "--hostname" || args[2] !== "github.com" || args[3] !== "user" || args[4] !== "--jq" || args.length !== 6) process.exit(1);',
+    'process.stdout.write(require("node:fs").readFileSync(require("node:path").join(__dirname, "current-user.json")));',
+  ].join("\n"), { mode: 0o755 });
+  machine.setEnv("PATH", bin + path.delimiter + machine.env.PATH);
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  await button("Verify with GitHub").click();
+  await setup.getByRole("button", { name: /Create my directory record/ }).click();
+  await setup.getByLabel("Name", { exact: true }).fill("Sam");
+  await button("Review link").click();
+  changeUser("456", "alternate");
+  await button("This is me · Link identity").click();
+  await expect(setup.getByRole("alert")).toContainText("changed");
+  expect(fs.existsSync(path.join(machine.instance, "setup.json"))).toBe(false);
+  changeUser("123", "sample");
+  await button("This is me · Link identity").click();
+  await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeVisible();
+  await button("Finish later").click();
+  await page.locator("#mc-account-item").click();
+  await page.getByRole("button", { name: "My profile and identities" }).click();
+  await expect(setup).toContainText("@sample");
+  changeUser("456", "alternate");
+  await button("Link another GitHub identity").click();
+  await button("This is me · Link identity").click();
+  await expect(setup).toContainText("@alternate");
+  await expect(setup).toContainText("@sample");
+  await button("Disconnect").first().click();
+  await button("Disconnect identity").click();
+  await expect(setup).not.toContainText("@sample");
+  await expect(setup).toContainText("@alternate");
+  await expect(setup).toContainText("Sam");
+  expect(JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).records).toHaveLength(1);
+});
+
+test("guided setup shares memberships in both directions and keeps same-name colleagues separate", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const act = name => setup.getByRole("button", { name, exact: typeof name === "string" }).click();
+  const toggle = name => setup.locator(".mc-setup-toggle").filter({ hasText: name });
+  const create = async (team, name, identifier) => {
+    await act(team ? /Create a team/ : /Add a person/);
+    await setup.getByLabel("Name", { exact: true }).fill(name);
+    if (identifier) await setup.getByLabel(/Identifier/).fill(identifier);
+    await act("Choose relationships");
+  };
+  const save = async () => {
+    await act("Review changes");
+    await act("Save changes");
+    await expect(setup).toContainText("Saved in Config DB");
+    await act("People and teams");
+  };
+  await setup.getByLabel("Setup step").selectOption({ label: "People & teams" });
+  for (const team of ["Research", "Design"]) {
+    await create(true, team);
+    await save();
+  }
+  await create(false, "Sam", "west");
+  await save();
+  await create(false, "Sam", "east");
+  await toggle("Research").click();
+  await toggle("Design").click();
+  await act("Back");
+  await setup.getByLabel("Name", { exact: true }).fill("Samuel");
+  await act("Choose relationships");
+  await expect(toggle("Research")).toHaveAttribute("aria-pressed", "false");
+  await act("Back");
+  await setup.getByLabel("Name", { exact: true }).fill("Sam");
+  await act("Choose relationships");
+  await toggle("Research").click();
+  await toggle("Design").click();
+  expect(machine.run("setup", "--status")).not.toContain("Sam (east)");
+  await save();
+  await act(/Research.*View/);
+  await act("Edit relationships");
+  await expect(toggle("Sam (west)")).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle("Sam (east)")).toHaveAttribute("aria-pressed", "true");
+  await toggle("Sam (east)").click();
+  await save();
+  const status = machine.run("setup", "--status");
+  expect(status).toContain("Sam (east) belongs to Design");
+  expect(status).not.toContain("Sam (east) belongs to Research");
+  expect(status).not.toContain("Sam (west) belongs");
+  expect(status).not.toContain("Account · Individual");
+  expect(await setup.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("guided setup opens the saved source in Studio", async ({ page, machine }) => {
+  const repo = machine.gitRepo("studio");
+  const output = machine.runWithInput("1\n3\n1\nObservatory\n\n\n\n\n\ny\n\n", "setup", repo);
+  expect(output).toContain("kb/product.md");
+  const other = machine.gitRepo("consumer");
+  machine.runWithInput("3\n2\n\ny\n\n", "setup", other);
+  await open(page, machine.link(), "#/home");
+  await expect(page.locator(".mc-setup")).toHaveCount(0);
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  await setup.locator("aside").getByRole("button", { name: /Product catalog/ }).click();
+  await setup.getByRole("button", { name: "Open in Studio" }).click();
+  await expect(page.getByRole("tablist", { name: "Studio mode" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit Observatory" })).toBeVisible();
+  await page.locator("#mc-studio-title").fill("Revised Observatory");
+  await page.locator("#mc-studio-save").click();
+  await expect.poll(() => fs.readFileSync(path.join(repo, "kb/product.md"), "utf8")).toContain("Revised Observatory");
+  expect(machine.git(other, "status", "--porcelain")).toBe("");
 });

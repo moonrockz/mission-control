@@ -100,3 +100,15 @@ Feature: Projects
     When a user runs 'mission-control web "/code/a b&c#d%20+é" --no-open'
     Then the link opens "/code/a b&c#d%20+é"
     And the project list is "/code/a b&c#d%20+é"
+
+  Scenario: Registered checkout guidance survives a restart
+    Given the project "/code/research"
+    When a user runs "mission-control setup /code/research"
+    Then the command exits with 0
+    And standard output has "No product linked yet."
+    When a user runs "mission-control stop"
+    Then the command exits with 0
+    When a user runs "mission-control setup . --status" in "/code/research"
+    Then the command exits with 0
+    And standard output has "research"
+    And standard output has "No people or teams saved yet."

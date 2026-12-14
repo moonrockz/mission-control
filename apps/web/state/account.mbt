@@ -1,6 +1,4 @@
-// The account item of the strip (design ACC-2). Mission Control has no user
-// accounts: the item shows a profile of the person who uses this computer, and
-// the profile changes nothing else (spec `app/account`).
+// The Account strip shows a display profile. Only the personal setup flow links identities.
 
 ///|
 /// The profiles of the server, as the page knows them.
@@ -34,7 +32,7 @@ pub let account_item_id : String = "mc-account-item"
 pub let account_menu_id : String = "mc-account-menu"
 
 ///|
-/// The DOM ID of the text of the account menu that says that accounts are not ready.
+/// The DOM ID of the display profile explanation.
 pub let account_note_id : String = "mc-account-note"
 
 ///|

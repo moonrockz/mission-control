@@ -3,6 +3,10 @@
 pub let perspective_guide : String = "A perspective is a part of Mission Control that groups the information and actions needed for a particular kind of work. Home helps you choose what to do next. Knowledge helps you find and understand project documents. A persona is the role whose priorities order information and suggest actions within a perspective. An Engineer and a Product owner can use the same Home perspective and see different priorities. A persona grants no permissions."
 
 ///|
+/// Account and directory vocabulary for the built-in Knowledge article.
+pub let account_guide : String = "Account shows your personal settings for this instance. An Individual is a person in Config DB. Adding a colleague creates only that directory record. A verified external identity records the GitHub user verified at link time. You confirm your own Individual separately. Your default persona orders Today. Display profiles, membership and ownership grant no permissions."
+
+///|
 /// An instance record kind. A group can exist without a parent.
 #derive(Eq, Debug)
 pub(all) enum PartyKind {
@@ -171,10 +175,99 @@ pub(all) struct SetupSkip {
 }
 
 ///|
+/// A public GitHub subject. The server obtains this from the authenticated user endpoint.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct GitHubIdentity {
+  id : String
+  login : String
+}
+
+///|
+/// A reviewed association. An input identity is only an expectation.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct IdentityLink {
+  person : Party
+  identity : GitHubIdentity
+}
+
+///|
+/// This instance's personal directory entry survives removal of the last link.
+#derive(Eq, Debug, ToJson)
+pub(all) struct PersonalAccount {
+  person : Party
+  identities : ReadOnlyArray[GitHubIdentity]
+}
+
+///|
+pub impl @json.FromJson for PersonalAccount with fn from_json(json, path) {
+  {
+    person: required_field(json, path, "person"),
+    identities: ReadOnlyArray::from_array(
+      required_field(json, path, "identities"),
+    ),
+  }
+}
+
+///|
+/// The changes reviewed against the original directory snapshot.
+#derive(Eq, Debug, ToJson)
+pub(all) struct DirectoryEdit {
+  before : ReadOnlyArray[PartyLink]
+  party : Party
+  add : ReadOnlyArray[PartyLink]
+  remove : ReadOnlyArray[PartyLink]
+}
+
+///|
+pub impl @json.FromJson for DirectoryEdit with fn from_json(json, path) {
+  {
+    party: required_field(json, path, "party"),
+    before: ReadOnlyArray::from_array(required_field(json, path, "before")),
+    add: ReadOnlyArray::from_array(required_field(json, path, "add")),
+    remove: ReadOnlyArray::from_array(required_field(json, path, "remove")),
+  }
+}
+
+///|
+/// A Studio product with an optional first component for this checkout.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct SetupCreation {
+  draft : CreateProductDraft
+  component : String?
+}
+
+///|
+/// A second Studio document, relative to the reviewed bundle.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ComponentDocument {
+  path : String
+  markdown : String
+}
+
+///|
+/// The files returned by Studio and the link to review before creation.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ReviewedCreation {
+  target : WorkspaceRef
+  draft : CreateProductDraft
+  preview : ProductDraftPreview
+  index_text : String?
+  component : String?
+  document : ComponentDocument?
+}
+
+///|
 /// One explicit update or a read of the latest state.
 #derive(Eq, Debug)
 pub(all) enum SetupAction {
   Status
+  VerifyGitHub
+  LinkNew(IdentityLink)
+  ConfirmExisting(IdentityLink)
+  Unlink(GitHubIdentity)
+  Directory(DirectoryEdit)
+  PreviewCreation(SetupCreation)
+  CreateReviewed(ReviewedCreation)
   Persona(String)
   Register(String)
   Skip(SetupSkip)
@@ -196,6 +289,7 @@ pub(all) struct SetupRequest {
 #derive(Eq, Debug, ToJson)
 pub(all) struct SetupData {
   version : Int32
+  account : PersonalAccount?
   persona : String?
   current : ProjectId?
   skipped : ReadOnlyArray[SetupSkip]
@@ -207,7 +301,8 @@ pub(all) struct SetupData {
 /// An instance with no personal preferences or records.
 pub fn SetupData::empty() -> SetupData {
   {
-    version: 1,
+    version: 2,
+    account: None,
     persona: None,
     current: None,
     skipped: [],
@@ -217,13 +312,48 @@ pub fn SetupData::empty() -> SetupData {
 }
 
 ///|
+/// Details from a workspace document for inspection only.
+#derive(Eq, Debug, ToJson)
+pub(all) struct ProductOverview {
+  source : CatalogSource
+  description : String
+  owner : String?
+  components : ReadOnlyArray[String]
+}
+
+///|
+pub impl @json.FromJson for ProductOverview with fn from_json(json, path) {
+  {
+    source: required_field(json, path, "source"),
+    description: required_field(json, path, "description"),
+    owner: optional_field(json, path, "owner"),
+    components: ReadOnlyArray::from_array(
+      required_field(json, path, "components"),
+    ),
+  }
+}
+
+///|
+/// Look up the live Studio details without duplicating them in instance data.
+pub fn SetupReport::overview(
+  self : SetupReport,
+  product : SetupProduct,
+) -> ProductOverview? {
+  self.overviews.iter().find_first(o => Some(o.source) == product.source)
+}
+
+///|
 /// The current repository and its catalog are read from the server.
 #derive(Eq, Debug, ToJson)
 pub(all) struct SetupReport {
+  first_use : Bool
+  verified : GitHubIdentity?
+  creation : ReviewedCreation?
   discovery : String
   workspace : Workspace?
   data : SetupData
   project : Project?
+  overviews : ReadOnlyArray[ProductOverview]
   catalog : ReadOnlyArray[SetupProduct]
   notice : String?
 }
@@ -232,6 +362,7 @@ pub(all) struct SetupReport {
 pub impl @json.FromJson for SetupData with fn from_json(json, path) {
   {
     version: required_field(json, path, "version"),
+    account: optional_field(json, path, "account"),
     persona: optional_field(json, path, "persona"),
     current: optional_field(json, path, "current"),
     skipped: ReadOnlyArray::from_array(required_field(json, path, "skipped")),
@@ -243,6 +374,12 @@ pub impl @json.FromJson for SetupData with fn from_json(json, path) {
 ///|
 pub impl @json.FromJson for SetupReport with fn from_json(json, path) {
   {
+    overviews: ReadOnlyArray::from_array(
+      optional_field(json, path, "overviews").unwrap_or([]),
+    ),
+    first_use: optional_field(json, path, "first_use").unwrap_or(false),
+    verified: optional_field(json, path, "verified"),
+    creation: optional_field(json, path, "creation"),
     discovery: required_field(json, path, "discovery"),
     workspace: optional_field(json, path, "workspace"),
     data: required_field(json, path, "data"),
@@ -312,6 +449,16 @@ pub impl @json.FromJson for PartyRelation with fn from_json(json, path) {
 pub impl ToJson for SetupAction with fn to_json(self) {
   match self {
     Status => Json::string("Status")
+    VerifyGitHub => Json::string("VerifyGitHub")
+    LinkNew(value) => union_variant("LinkNew", ToJson::to_json(value))
+    ConfirmExisting(value) =>
+      union_variant("ConfirmExisting", ToJson::to_json(value))
+    Unlink(value) => union_variant("Unlink", ToJson::to_json(value))
+    Directory(value) => union_variant("Directory", ToJson::to_json(value))
+    PreviewCreation(value) =>
+      union_variant("PreviewCreation", ToJson::to_json(value))
+    CreateReviewed(value) =>
+      union_variant("CreateReviewed", ToJson::to_json(value))
     Persona(value) => union_variant("Persona", ToJson::to_json(value))
     Register(value) => union_variant("Register", ToJson::to_json(value))
     Skip(value) => union_variant("Skip", ToJson::to_json(value))
@@ -322,16 +469,126 @@ pub impl ToJson for SetupAction with fn to_json(self) {
 
 ///|
 pub impl @json.FromJson for SetupAction with fn from_json(json, path) {
+  if json is String("VerifyGitHub") {
+    return VerifyGitHub
+  }
   if json is String("Status") {
     return Status
   }
   let (key, value) = expect_union_object(json, path)
   match key {
+    "LinkNew" => LinkNew(@json.from_json(value, path~))
+    "ConfirmExisting" => ConfirmExisting(@json.from_json(value, path~))
+    "Unlink" => Unlink(@json.from_json(value, path~))
+    "Directory" => Directory(@json.from_json(value, path~))
+    "PreviewCreation" => PreviewCreation(@json.from_json(value, path~))
+    "CreateReviewed" => CreateReviewed(@json.from_json(value, path~))
     "Persona" => Persona(@json.from_json(value, path~))
     "Register" => Register(@json.from_json(value, path~))
     "Skip" => Skip(@json.from_json(value, path~))
     "Product" => Product(@json.from_json(value, path~))
     "Record" => Record(@json.from_json(value, path~))
     _ => raise path.error("Unknown SetupAction")
+  }
+}
+
+///|
+/// Parties have keys independent of their relationships.
+pub fn SetupData::has_party(self : SetupData, party : Party) -> Bool {
+  self.records.iter().any(r => r.party == party)
+}
+
+///|
+/// Enumerate each directory entry once.
+pub fn SetupData::parties(self : SetupData) -> Array[Party] {
+  let result : Array[Party] = []
+  for link in self.records {
+    if !result.contains(link.party) {
+      result.push(link.party)
+    }
+  }
+  result
+}
+
+///|
+/// Membership can be edited from either end.
+pub fn PartyLink::touches(self : PartyLink, party : Party) -> Bool {
+  self.party == party || self.relation == Some(MemberOf(party))
+}
+
+///|
+/// A Studio draft shared by the two setup clients.
+pub fn setup_product_draft(
+  title : String,
+  description : String?,
+  bundle : String,
+  document : String,
+  version : String?,
+) -> CreateProductDraft {
+  {
+    kind: Product,
+    bundle_dir: bundle,
+    document_path: document,
+    bootstrap_bundle: true,
+    title,
+    description,
+    version,
+    component_kind: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    suite: None,
+    member_products: [],
+    parent_product: None,
+    repositories: [],
+    tags: [],
+    charter: None,
+    requirements: [],
+    connections: [],
+    depends_on: [],
+    attributes: [],
+  }
+}
+
+///|
+/// Selectable edges point from the member to the team, regardless of editor.
+pub fn SetupData::relationships(
+  self : SetupData,
+  party : Party,
+  memberships_only~ : Bool = false,
+) -> Array[PartyLink] {
+  let options : Array[PartyLink] = []
+  for other in self.parties() {
+    if other == party {
+      continue
+    }
+    if party.kind is Individual && other.kind is Team {
+      options.push({ party, relation: Some(MemberOf(other)), })
+    } else if party.kind is Team && other.kind is Individual {
+      options.push({ party: other, relation: Some(MemberOf(party)), })
+    } else if !memberships_only && !(other.kind is Individual) {
+      options.push({ party, relation: Some(PartOf(other)), })
+    }
+  }
+  if !memberships_only {
+    for product in self.linked_products() {
+      options.push({ party, relation: Some(Owns(product)), })
+    }
+  }
+  options
+}
+
+///|
+/// Compute the exact changes that both clients display before saving.
+pub fn SetupData::review_directory(
+  self : SetupData,
+  party : Party,
+  toggled : ReadOnlyArray[PartyLink],
+) -> DirectoryEdit {
+  {
+    before: self.records,
+    party,
+    add: toggled.filter(l => !self.records.contains(l)),
+    remove: toggled.filter(l => self.records.contains(l)),
   }
 }

@@ -1746,7 +1746,7 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-setup .crumb svg { width:13px }
 .mc-setup .intro { padding:20px 3px 18px }
 .mc-setup p { font-size:13px;max-width:70ch }
-.mc-setup .split { display:grid;grid-template-columns:minmax(195px,34%) minmax(0,1fr);border:1px solid var(--line);border-radius:var(--r);background:var(--paper);overflow:hidden }
+.mc-setup .split { display:grid;grid-template-columns:minmax(195px,26%) minmax(0,1fr);border:1px solid var(--line);border-radius:var(--r);background:var(--paper);overflow:hidden }
 .mc-setup aside { border-right:1px solid var(--line);padding:20px 12px;background:color-mix(in srgb,var(--rui-background) 64%,var(--paper)) }
 .mc-setup aside h3 { margin:0 6px 5px }
 .mc-setup aside p { font-size:12px;margin:0 6px 14px }
@@ -1792,4 +1792,55 @@ div.CodeMirror-dragcursors { visibility:visible; }
   .mc-persona-options { column-gap:14px }
   .mc-setup .section { padding:15px }
   .mc-setup .primary { padding:8px 10px }
+}
+
+/* Account, directory and Studio review inside the setup shell. */
+.mc-setup .section h3 { margin:1.2rem 0 .45rem }
+.mc-setup .section > .link, .mc-setup-groups .link { margin:.8rem 1rem 0 0; text-decoration:underline; text-underline-offset:3px }
+.mc-setup .section details { margin-top:1rem; font-size:.875rem }
+.mc-setup .section summary { color:var(--key); font-weight:600 }
+.mc-setup .section pre { padding:.8rem; background:var(--rui-background); white-space:pre-wrap; overflow-wrap:anywhere; max-height:16rem; overflow:auto; font:12px/1.5 var(--mc-mono) }
+.mc-setup button.mc-setup-choice, .mc-setup button.mc-setup-toggle { display:flex; justify-content:flex-start; gap:.75rem; width:100%; padding:.8rem; margin-top:.65rem; border:1px solid var(--line); border-radius:var(--r); font-size:.875rem }
+.mc-setup .mc-setup-choice span { flex:1; min-width:0 }
+.mc-setup .mc-setup-choice small { display:block; margin-top:.2rem; font-weight:400; font-size:.8rem }
+.mc-setup .mc-setup-choice svg, .mc-setup .mc-setup-toggle svg { color:var(--key); flex:none }
+.mc-setup .mc-setup-toggle[aria-pressed=true], .mc-setup button.mc-setup-choice:hover, .mc-setup button.mc-setup-toggle:hover { border-color:var(--key); background:var(--tint) }
+.mc-setup .flow button.link { text-decoration:underline; text-underline-offset:3px }
+.mc-setup .flow button.link:last-child { margin-left:auto }
+.mc-account-menu button.mc-account-row { width:100%; cursor:pointer; color:var(--mc-brand-fg); background:none; border:0; font:inherit; font-weight:600 }
+@container (max-width:595px) {
+  .mc-setup aside { display:flex; flex-wrap:wrap; gap:3px }
+  .mc-setup aside :is(h3,p) { flex-basis:100% }
+  .mc-setup aside .step { display:none }
+  .mc-setup .section { padding:1rem }
+}
+.mc-setup .split { margin-top:1rem }
+.mc-setup .intro { padding:1rem .25rem 0 }
+.mc-setup .intro h1 { font-size:1.15rem }
+.mc-setup .section h2 { font-size:clamp(1.35rem,2.1vw,1.7rem) }
+.mc-setup .mc-setup-choice > svg:first-child { width:2.2rem; height:2.2rem; padding:.5rem; background:var(--tint); border-radius:var(--r) }
+.mc-setup .sample .primary { margin-top:.8rem }
+.mc-setup .mc-setup-compact { display:none }
+.mc-setup-progress { display:flex; gap:4px; margin:0 6px .9rem; flex-basis:100% }
+.mc-setup-progress span { flex:1; border-radius:3px; height:4px; background:var(--line) }
+.mc-setup-progress .complete { background:var(--key) }
+.mc-setup-progress .current { background:color-mix(in srgb,var(--key) 55%,var(--paper)) }
+@container (max-width:595px) {
+  .mc-setup .mc-setup-compact { display:block; flex-basis:100%; min-width:0 }
+  .mc-setup .mc-setup-compact label { margin:0 6px }
+  .mc-setup .mc-setup-compact select { display:block; width:100%; padding:6px; margin-top:4px; border-radius:var(--r); border:1px solid var(--line); background:var(--paper) }
+  .mc-setup-progress { margin-bottom:.35rem }
+}
+.mc-setup .mc-setup-person { display:flex; align-items:center; gap:.9rem; margin-bottom:1rem; font-size:1.5rem }
+.mc-setup-avatar { background:var(--tint); color:var(--key); font-size:1.25rem; font-weight:700; width:3.25rem; height:3.25rem; display:grid; place-items:center; border-radius:100%; flex:none }
+.mc-setup .mc-profile-section h2 { font-size:1rem }
+.mc-setup .sample h3 { margin:0 }
+.mc-setup .section > .flow:first-child { padding-top:0; margin-bottom:1rem }
+.mc-setup .actions:not(:empty) { padding-top:1rem; border-top:1px solid var(--line) }
+@container (max-width:595px) {
+  .mc-setup .mc-project-intro p { display:none }
+  .mc-setup .mc-project-intro h1 { font-size:.9rem; margin:0 }
+  .mc-setup aside h3, .mc-setup aside p { flex-basis:auto }
+  .mc-setup aside p { margin-left:auto }
+  .mc-setup .mc-setup-choice small { line-height:1.3 }
 }

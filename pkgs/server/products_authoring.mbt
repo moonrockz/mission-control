@@ -877,6 +877,15 @@ async fn App::save_product_resource(
   self : App,
   request : @app.SaveProductResourceRequest,
 ) -> @app.ProductMutationReply raise Refusal {
+  self.save_reviewed_resource(request, None)
+}
+
+///|
+async fn App::save_reviewed_resource(
+  self : App,
+  request : @app.SaveProductResourceRequest,
+  review : @app.ReviewedCreation?,
+) -> @app.ProductMutationReply raise Refusal {
   let ws_root = self.resolve_workspace_root(request.workspace)
   let platform = ws_root.platform()
   let locked = with_workspace_apply_lock(self.agents, ws_root, async fn() -> @app.ProductMutationReply raise Refusal {
@@ -1030,6 +1039,34 @@ async fn App::save_product_resource(
               }
             }
             new_files.push((req_rel, @utf8.encode(req_text)))
+          }
+        }
+        if review is Some(expected) {
+          let actual = @core.preview_product_draft_against_loaded(
+            loaded,
+            request.mode,
+          )
+          guard expected.preview == actual &&
+            actual is Available(markdown~, additional_files~, ..) &&
+            markdown == primary_text &&
+            new_files.length() == additional_files.length() + 1 &&
+            (match expected.index_text {
+              None => new_files.length() == 1
+              Some(index) =>
+                new_files.length() == 2 &&
+                new_files[0].1 == @utf8.encode(index) &&
+                additional_files.get(0) == Some(new_files[0].0.as_str())
+            }) else {
+            return Refused(
+              code=InvalidPath,
+              message="The files changed. Review them again.",
+            )
+          }
+          if expected.document is Some(child) {
+            match @core.join_bundle_and_doc_rel(target_bundle, child.path) {
+              Ok(path) => new_files.push((path, @utf8.encode(child.markdown)))
+              Err(message) => return Refused(code=InvalidPath, message~)
+            }
           }
         }
         // Pre-flight duplicate/case-collision check across all files to create.

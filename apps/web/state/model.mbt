@@ -5623,8 +5623,9 @@ pub fn step(
   } else {
     effects
   }
+  let (next, studio) = next.resume_setup_studio()
   let (next, demand) = next.sync_workspace_reads(model, msg, place_changed)
-  let effects = [..effects, ..demand]
+  let effects = [..effects, ..studio, ..demand]
   let (next, run_effects) = next.sync_runs(before=model, msg)
   let next = next.reconcile_today_selection(msg)
   let (next, review_focus) = next.reconcile_home_review(msg)

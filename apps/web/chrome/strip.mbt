@@ -173,6 +173,24 @@ fn account_menu_rows(
   emit : @cmd.Emit[Msg],
 ) -> Array[@html.Html] {
   let rows : Array[@html.Html] = [perspective_picker(model, emit)]
+  if model.account_menu_open {
+    rows.push(
+      @html.button(
+        type_="button",
+        class="mc-account-row",
+        on_click=emit(SetupChanged(Account(Profile))),
+        "My profile and identities",
+      ),
+    )
+    rows.push(
+      @html.button(
+        type_="button",
+        class="mc-account-row",
+        on_click=emit(SetupChanged(Account(Teams))),
+        "My teams",
+      ),
+    )
+  }
   match model.profiles {
     Ready(_) =>
       for profile in model.profile_list() {
@@ -209,7 +227,7 @@ fn account_menu_rows(
     @html.p(
       id=@state.account_note_id,
       class="mc-account-note",
-      "Accounts are not ready. A profile only changes this item.",
+      "Display profiles change the initials here. Verify your identity in Account.",
     ),
   )
   rows
