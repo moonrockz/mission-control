@@ -50,13 +50,13 @@ impl @extension.ExtensionPort for ScriptedPort with fn stop_reason(self) {
 /// The state of one scenario.
 priv struct PlanWorld {
   files : Array[(String, String)]
-  rules : Array[@okf.Rule]
+  rules : Array[@knowledge.Rule]
   uses : Array[@packs.ExtensionUse]
   mut answer : @extension.ExtensionState?
   mut port : ScriptedPort?
   /// The plan, for the rule that calls an extension through it.
   plan : Ref[@packs.RulePlan?]
-  mut report : @okf.Report?
+  mut report : @knowledge.Report?
   ran : Array[String]
 }
 
@@ -75,8 +75,8 @@ fn PlanWorld::PlanWorld(ran : Array[String]) -> PlanWorld {
 }
 
 ///|
-fn plan_rule_name(text : String) -> @okf.RuleName raise {
-  @okf.RuleName(text)
+fn plan_rule_name(text : String) -> @knowledge.RuleName raise {
+  @knowledge.RuleName(text)
 }
 
 ///|
@@ -108,7 +108,7 @@ fn PlanWorld::use_port(
 fn PlanWorld::findings_of(
   self : PlanWorld,
   rule : String,
-) -> Array[@okf.Finding] raise {
+) -> Array[@knowledge.Finding] raise {
   guard self.report is Some(report) else {
     fail("this step needs a validation report")
   }
@@ -133,11 +133,11 @@ impl @moonspec.World for PlanWorld with fn configure(self, setup) {
   })
   setup.given0("a rule that reports each document", () => {
     self.rules.push(
-      @okf.Rule::Rule(plan_rule_name("each-document"), Warning, ctx => {
+      @knowledge.Rule::Rule(plan_rule_name("each-document"), Warning, ctx => {
         ctx.knowledge
         .documents()
         .iter()
-        .map(pair => @okf.Issue::at(pair.0, pair.1, "a document"))
+        .map(pair => @knowledge.Issue::at(pair.0, pair.1, "a document"))
         .collect()
       }),
     )
@@ -149,7 +149,7 @@ impl @moonspec.World for PlanWorld with fn configure(self, setup) {
       let export_name = @extension.ExportName(function="check", version=1)
       let plan = self.plan
       self.rules.push(
-        @okf.Rule::Rule(plan_rule_name(rule), Warning, ctx => {
+        @knowledge.Rule::Rule(plan_rule_name(rule), Warning, ctx => {
           guard plan.val is Some(plan) else { return [] }
           let issues = []
           for pair in ctx.knowledge.documents() {
@@ -164,10 +164,12 @@ impl @moonspec.World for PlanWorld with fn configure(self, setup) {
               ) {
               Replied(_) =>
                 issues.push(
-                  @okf.Issue::at(bundle, doc, "the extension replied"),
+                  @knowledge.Issue::at(bundle, doc, "the extension replied"),
                 )
               Failed(_) =>
-                issues.push(@okf.Issue::at(bundle, doc, "the call failed"))
+                issues.push(
+                  @knowledge.Issue::at(bundle, doc, "the call failed"),
+                )
               OutOfScope | NoPort | Stopped => ()
             }
           }
@@ -227,7 +229,7 @@ impl @moonspec.World for PlanWorld with fn configure(self, setup) {
     let knowledge = @okf.discover(@okf.DocumentSet::of_texts(self.files))
     let answer = self.answer
     let plan = @packs.RulePlan::merge(
-      [@okf.RuleSet("team", self.rules)],
+      [@knowledge.RuleSet("team", self.rules)],
       @packs.PolicyLayer(),
       [],
       extensions=@packs.ExtensionSource(() => {
@@ -237,7 +239,7 @@ impl @moonspec.World for PlanWorld with fn configure(self, setup) {
     )
     self.plan.val = Some(plan)
     self.report = Some(
-      @okf.validate(
+      @knowledge.validate(
         knowledge,
         plan.rule_sets(),
         @okf.FixedClock(@okf.Instant::of_millis(0L)),

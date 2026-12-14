@@ -197,7 +197,7 @@ run = "moonx scripts/web-bundle.mbtx --check"
 [tasks."validate:openspec"]
 description = "Check the OpenSpec changes and specs, and run the tests that read them"
 # CI runs only lint and validate for a change of only requirements, so each test that reads `openspec/` is here.
-wait_for = ["validate:packages", "validate:versions", "validate:web-assets", "validate:web-bundle", "openspec:check"]
+wait_for = ["validate:packages", "validate:versions", "openspec:check"]
 env = { OPENSPEC_TELEMETRY = "0" }
 run = [
   "openspec validate --all --strict",

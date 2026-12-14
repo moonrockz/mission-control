@@ -1,4 +1,5 @@
 import {
+  "moonrockz/mission-control-knowledge" @knowledge,
   "moonbitlang/core/cmp",
   "moonbitlang/core/encoding/utf8",
   "moonrockz/moonspec",
@@ -9,10 +10,9 @@ import {
   "moonrockz/mission-control-agents/dialects/codex",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core" @server_core,
-  "moonrockz/okf",
-  "moonrockz/okf/openspec",
-  "moonrockz/okf/packs",
-  "moonrockz/okf/reviews",
+  "moonrockz/mission-control-knowledge/openspec",
+  "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/reviews",
 } for "wbtest"
 
 supported_targets = "wasm+wasm-gc+js+native"

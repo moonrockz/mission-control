@@ -254,7 +254,7 @@ fn SddWorld::classify(
     @core.ViewContext(subject=subject_of(path)),
   ).view.outline()
   let part = part_holding(outline, range)
-  let facts = @okf.classify_ears_range(text, part, range, [], outline~)
+  let facts = @knowledge.classify_ears_range(text, part, range, [], outline~)
   self.ears_facts = facts
     .iter()
     .map(f => (f.key().as_str(), f.value()))
@@ -281,16 +281,20 @@ fn SddWorld::build_links(self : SddWorld, root : String) -> Unit raise {
   let set = @okf.DocumentSet::of_texts(fixture.files[:])
   let store_root = bundle_root(root)
   let plain = @okf.load_bundle(set, root=store_root)
-  let profiles : Array[&@okf.Profile] = if @core.bundle_uses_openspec_profile(
+  let profiles : Array[&@knowledge.Profile] = if @core.bundle_uses_openspec_profile(
       root, plain,
     ) {
     [@openspec.OpenSpecProfile()]
   } else {
     []
   }
-  let bundle = @okf.load_bundle(set, root=store_root, profiles=profiles[:])
+  let bundle = @knowledge.load_bundle(
+    set,
+    root=store_root,
+    profiles=profiles[:],
+  )
   let knowledge = @okf.Knowledge([bundle])
-  let graph = @okf.Graph::build(knowledge, profiles=profiles[:])
+  let graph = @knowledge.build_graph(knowledge, profiles=profiles[:])
   self.links = Some({ bundle, graph, knowledge, })
 }
 
@@ -335,7 +339,7 @@ fn SddWorld::load_root_bundle(self : SddWorld) -> Unit raise {
   let plain = @okf.load_bundle(set, root=@okf.StoreDir::root())
   let uses_openspec = @core.bundle_uses_openspec_profile("", plain)
   let bundle = if uses_openspec {
-    @okf.load_bundle(set, root=@okf.StoreDir::root(), profiles=[
+    @knowledge.load_bundle(set, root=@okf.StoreDir::root(), profiles=[
       @openspec.OpenSpecProfile(),
     ])
   } else {

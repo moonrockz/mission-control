@@ -19,8 +19,8 @@ pub(all) enum Subject {
 /// One validation result.
 #derive(Eq, Debug)
 pub(all) struct FindingRecord {
-  severity : @okf.Severity
-  rule : @okf.RuleName
+  severity : @knowledge.Severity
+  rule : @knowledge.RuleName
   subject : Subject
   line : Int32?
   /// Free text for people.
@@ -78,16 +78,16 @@ pub(all) struct SummaryRecord {
 /// One active rule.
 #derive(Eq, Debug)
 pub(all) struct RuleRecord {
-  name : @okf.RuleName
-  severity : @okf.Severity
-  default_severity : @okf.Severity
+  name : @knowledge.RuleName
+  severity : @knowledge.Severity
+  default_severity : @knowledge.Severity
   /// Where the rule comes from, such as `advisory`, `openspec` or a pack path.
   /// Display text.
   source : String
   /// The layer that set the effective severity, such as `config`. Display text.
   layer : String
   overridable : Bool
-  replaces : @okf.RuleName?
+  replaces : @knowledge.RuleName?
   /// Free text for people.
   description : String?
 }
@@ -100,14 +100,14 @@ pub(all) struct ProfileRecord {
   /// Free text for people.
   description : String
   keys : ReadOnlyArray[String]
-  rules : ReadOnlyArray[@okf.RuleName]
+  rules : ReadOnlyArray[@knowledge.RuleName]
 }
 
 ///|
 /// A finding that a rule pack test case expects or gets.
 #derive(Eq, Debug)
 pub(all) struct ExpectedFinding {
-  rule : @okf.RuleName
+  rule : @knowledge.RuleName
   path : @okf.BundlePath
   line : Int32?
 }

@@ -3,9 +3,9 @@ package "moonrockz/mission-control-cli/paths"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/mission-control-knowledge/provider",
   "moonrockz/mission-control-server/core",
   "moonrockz/okf",
-  "moonrockz/okf/provider",
 }
 
 // Values

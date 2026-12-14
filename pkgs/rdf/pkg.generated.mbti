@@ -134,6 +134,7 @@ pub struct Dataset {
 pub fn Dataset::Dataset(Array[Quad]) -> Self
 pub fn Dataset::empty() -> Self
 pub fn Dataset::equal(Self, Self) -> Bool
+pub fn Dataset::filter(Self, (Quad) -> Bool) -> Self
 pub fn Dataset::from_triples(Array[Triple], graph? : GraphName) -> Self
 pub fn Dataset::graph_names(Self) -> ReadOnlyArray[GraphName]
 pub fn Dataset::is_empty(Self) -> Bool

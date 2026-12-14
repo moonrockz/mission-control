@@ -1,51 +1,45 @@
 ///|
-test "law: local activity preserves queue depth, child identity and typed state on the wire" {
+test "law: managed activity preserves the selected slot, child identity and typed state on the wire" {
   @expect.for_all(
     (input : (UInt32, UInt32)) => {
       let (n, age) = input
       let count = (n % 64U).reinterpret_as_int()
       let start = @app.UnixMillis::zero()
       let now = try! @app.UnixMillis(age.to_int64())
-      let mut sup = @core.WorkerSupervisor()
-      for i in 0..<(count + 1) {
-        let (next, _) = sup.step(
-          CallArrived(
-            call_id=try! @core.CallId(i.to_int64() + 1L),
-            priority=Interactive,
-            now=start,
-          ),
-        )
-        sup = next
-      }
-      let (busy, _) = sup.step(HandshakeOk(now=start))
-      let row = busy.activity(
-        slot=0U,
+      let busy = @core.SlotObservation::Busy(
+        ReadScorecard,
+        try! @app.WorkspaceId("urn:mc:ws:private-name"),
+        Interactive,
+      )
+      let row = busy.row(
+        slot=try! @core.Slot::from_int(count),
+        spec=@core.WorkerSpec::default(),
+        failures=@core.ObservedFailures(),
         target=Wasm,
         restarts=0U,
         now~,
-        last_activity=Some(start),
+        changed=Some(start),
         child=Some({
           pid: 201U,
           uptime: @app.DiagnosticDuration::of_elapsed(age.to_int64()),
           rss_bytes: None,
           cpu_tenths: None,
         }),
-        lookup=_ => {
-          Some(
-            (
-              ReadScorecard,
-              try! @app.WorkspaceId("urn:mc:ws:private-name"),
-              Interactive,
-            ),
-          )
-        },
-      )
-      let pool = @core.PoolObservation::Local(@core.PoolSize::default()).summary([
-          row,
-        ],
       )
       let snap : @app.ProcessActivity = {
-        pool: Some(pool),
+        pool: Some({
+          mode: Elastic,
+          minimum: 1U,
+          maximum: 64U,
+          members: 1U,
+          revision: Some(3L),
+          live: 1U,
+          ready: 0U,
+          busy: 1U,
+          retiring: 0U,
+          queued: n % 65U,
+          admission: Some({ blocked: 0U, refused: 0UL, expired: 0UL, }),
+        }),
         rows: [row],
         omitted: 0U,
       }
@@ -57,9 +51,10 @@ test "law: local activity preserves queue depth, child identity and typed state 
         s.expect(decoded == snap).to_equal(true)
         s.expect(wire.contains("private-name")).to_equal(false)
         s.expect(ToJson::to_json(row.state)).to_equal(Json::string("Busy"))
-        s.expect(pool.queued).to_equal(n % 64U)
-        s.expect(pool.live).to_equal(1U)
-        s.expect(pool.busy).to_equal(1U)
+        s.expect(row.slot).to_equal(Some(n % 64U))
+        s
+        .expect(row.work.map(w => w.elapsed.to_int()))
+        .to_equal(Some(age.min(2147483647U).reinterpret_as_int()))
       })
     },
     count=100,
@@ -70,49 +65,28 @@ test "law: local activity preserves queue depth, child identity and typed state 
 }
 
 ///|
-test "managed gauges can change independently of the last admission event" {
-  let sample = (blocked : UInt32) => {
-    let observation = @core.PoolObservation::Managed(
-      mode=Elastic,
-      minimum=@core.PoolSize::default(),
-      maximum=try! @core.PoolSize(2),
-      members=1U,
-      revision=18L,
-      ready=0U,
-      pending=64U,
-      admission={ blocked, refused: 4UL, expired: 2UL, },
-    )
-    let snapshot : @app.ProcessActivity = {
-      pool: Some(observation.summary([])),
-      rows: [],
-      omitted: 0U,
-    }
-    let result : @app.ProcessActivity = try! @json.from_json(
-      ToJson::to_json(snapshot),
-    )
-    result
+test "recovery countdown follows the oldest observed failure when the clock moves back" {
+  let now = @app.UnixMillis(2000L)
+  let before = @app.UnixMillis(1000L)
+  let spec = @core.WorkerSpec::default()
+  let mut failures = @core.ObservedFailures().record(spec, now)
+  for i in 1..<spec.restart_budget().max_restarts().to_int() {
+    failures = failures.record(spec, if i == 1 { before } else { now })
   }
-  let before = sample(0U)
-  let after = sample(1U)
-  @expect.expect_all(s => {
-    s
-    .expect(before.pool is Some({ admission: Some({ blocked: 0U, .. }), .. }))
-    .to_equal(true)
-    s
-    .expect(
-      after.pool
-      is Some(
-        {
-          mode: Elastic,
-          revision: Some(18L),
-          queued: 64U,
-          admission: Some({ blocked: 1U, refused: 4UL, expired: 2UL, }),
-          ..
-        },
-      ),
-    )
-    .to_equal(true)
-  })
+  let row = @core.SlotObservation::Recovery.row(
+    slot=@core.Slot::from_int(0),
+    spec~,
+    failures~,
+    now~,
+    target=Native,
+    restarts=4U,
+    child=None,
+    changed=Some(now),
+  )
+  @expect.expect(row.state is Escalated).to_equal(true)
+  @expect.expect(row.countdown.map(d => d.to_int())).to_equal(
+    Some(spec.restart_budget().window().to_millis() - 1000),
+  )
 }
 
 ///|
@@ -129,7 +103,6 @@ test "a snapshot fits 64 slots and 64 provider processes, but no more" {
       cpu_tenths: None,
     }),
     restarts: 0U,
-    queued: 0U,
     work: None,
     since_activity: None,
     countdown: None,

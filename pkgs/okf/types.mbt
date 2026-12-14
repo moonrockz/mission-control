@@ -10,9 +10,6 @@ pub(all) suberror ValueError {
   /// A frontmatter key that is not a plain key: a letter, a digit or `_`
   /// first, then letters, digits, `_`, `.` or `-`.
   InvalidFieldKey(String)
-  /// A rule name that is not lower-case kebab case: letters, digits and single
-  /// `-` between them.
-  InvalidRuleName(String)
   /// A search limit outside 1 to `max_search_limit`.
   InvalidSearchLimit(Int32)
   /// A date that is not a real calendar date in the form `YYYY-MM-DD`.
@@ -302,7 +299,7 @@ fn is_key_char(c : Char, first : Bool) -> Bool {
 }
 
 ///|
-/// A plain frontmatter key that edits can write and profiles can define: a
+/// A plain frontmatter key that edits can write and callers can define: a
 /// letter, a digit or `_` first, then letters, digits, `_`, `.` or `-`. Reading
 /// metadata takes any YAML key as text.
 #derive(Eq, Hash, Debug)
@@ -337,43 +334,6 @@ pub impl Show for FieldKey with fn output(self, logger) {
 
 ///|
 pub impl Compare for FieldKey with fn compare(self, other) {
-  lexical_compare(self.text, other.text)
-}
-
-///|
-/// The name of a validation rule, in lower-case kebab case, such as `link-broken`.
-#derive(Eq, Hash, Debug)
-struct RuleName {
-  text : String
-}
-
-///|
-pub fn RuleName::RuleName(text : String) -> RuleName raise ValueError {
-  let ok = text.length() > 0 &&
-    !text.has_prefix("-") &&
-    !text.has_suffix("-") &&
-    !text.contains("--") &&
-    text
-    .iter()
-    .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')
-  if !ok {
-    raise InvalidRuleName(text)
-  }
-  { text, }
-}
-
-///|
-pub fn RuleName::to_string(self : RuleName) -> String {
-  self.text
-}
-
-///|
-pub impl Show for RuleName with fn output(self, logger) {
-  logger.write_string(self.text)
-}
-
-///|
-pub impl Compare for RuleName with fn compare(self, other) {
   lexical_compare(self.text, other.text)
 }
 
@@ -566,21 +526,6 @@ pub extend FieldKey with Show::{output}
 
 ///|
 pub extend FieldKey with Compare::{op_lt, op_le, op_ge, compare, op_gt}
-
-///|
-pub extend RuleName with Eq::{not_equal, equal}
-
-///|
-pub extend RuleName with Hash::{hash, hash_combine}
-
-///|
-pub extend RuleName with @debug.Debug::{to_repr}
-
-///|
-pub extend RuleName with Show::{output}
-
-///|
-pub extend RuleName with Compare::{op_lt, op_le, op_ge, compare, op_gt}
 
 ///|
 pub extend SearchLimit with Eq::{not_equal, equal}

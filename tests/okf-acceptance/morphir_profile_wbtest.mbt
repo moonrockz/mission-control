@@ -87,14 +87,16 @@ fn issue_for(
   record : @okf.Record,
   message : String,
   hint? : String,
-) -> @okf.Issue {
-  @okf.Issue::in_bundle(record.key(), message, hint?)
+) -> @knowledge.Issue {
+  @knowledge.Issue::in_bundle(record.key(), message, hint?)
 }
 
 ///|
 /// The decision records of each bundle. The register parts are constants, so
 /// they always build.
-fn decision_records(ctx : @okf.ValidationContext) -> Array[Array[@okf.Record]] {
+fn decision_records(
+  ctx : @knowledge.ValidationContext,
+) -> Array[Array[@okf.Record]] {
   let register = decision_register() catch { _ => return [] }
   ctx.knowledge.bundles().iter().map(b => register.records(b)).collect()
 }
@@ -107,17 +109,21 @@ fn is_date(text : String) -> Bool {
 ///|
 fn rule(
   name : String,
-  severity : @okf.Severity,
-  check : (@okf.ValidationContext) -> Array[@okf.Issue],
-) -> @okf.Rule raise @okf.ValueError {
-  @okf.Rule(@okf.RuleName(name), severity, check)
+  severity : @knowledge.Severity,
+  check : (@knowledge.ValidationContext) -> Array[@knowledge.Issue],
+) -> @knowledge.Rule raise @knowledge.RuleDefinitionError {
+  @knowledge.Rule(@knowledge.RuleName(name), severity, check)
 }
 
 ///|
-fn decision_rules() -> @okf.RuleSet raise @okf.ValueError {
-  let register = decision_register()
-  let withdrawn = @okf.StateName("Withdrawn")
-  @okf.RuleSet("morphir-decisions", [
+fn decision_rules() -> @knowledge.RuleSet raise @knowledge.RuleDefinitionError {
+  let register = decision_register() catch {
+    e => raise @knowledge.InvalidRuleValue(e)
+  }
+  let withdrawn = @okf.StateName("Withdrawn") catch {
+    e => raise @knowledge.InvalidRuleValue(e)
+  }
+  @knowledge.RuleSet("morphir-decisions", [
     rule("decision-no-id", Error, ctx => {
       let out = []
       for records in decision_records(ctx) {
@@ -220,13 +226,15 @@ fn decision_rules() -> @okf.RuleSet raise @okf.ValueError {
 }
 
 ///|
-fn readme_rules() -> @okf.RuleSet raise @okf.ValueError {
-  @okf.RuleSet("morphir-layout", [
+fn readme_rules() -> @knowledge.RuleSet raise @knowledge.RuleDefinitionError {
+  @knowledge.RuleSet("morphir-layout", [
     rule("readme-in-bundle", Error, ctx => {
       let out = []
       for pair in ctx.knowledge.concepts() {
         if pair.1.path().name() == "README.md" {
-          out.push(@okf.Issue::at(pair.0, pair.1, "README.md inside a bundle"))
+          out.push(
+            @knowledge.Issue::at(pair.0, pair.1, "README.md inside a bundle"),
+          )
         }
       }
       out
@@ -235,46 +243,46 @@ fn readme_rules() -> @okf.RuleSet raise @okf.ValueError {
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn name(_) {
+impl @knowledge.Profile for MorphirProfile with fn name(_) {
   "morphir"
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn vocabulary(_) {
+impl @knowledge.Profile for MorphirProfile with fn vocabulary(_) {
   morphir_concept_keys.map(k => @okf.KeyDefinition(key(k)))
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn bundle_keys(_) {
+impl @knowledge.Profile for MorphirProfile with fn bundle_keys(_) {
   morphir_bundle_keys.map(k => @okf.KeyDefinition(key(k)))
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn registers(_) {
+impl @knowledge.Profile for MorphirProfile with fn registers(_) {
   [decision_register(), intent_register()]
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn reference_fields(_) {
+impl @knowledge.Profile for MorphirProfile with fn reference_fields(_) {
   [{ key: key("capability"), kind: DocumentRef, }]
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn rule_sets(_) {
+impl @knowledge.Profile for MorphirProfile with fn rule_sets(_) {
   [decision_rules(), readme_rules()]
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn severities(_) {
+impl @knowledge.Profile for MorphirProfile with fn severities(_) {
   [
-    (@okf.RuleName("link-broken"), Error),
-    (@okf.RuleName("link-escapes-bundle"), Error),
-    (@okf.RuleName("stray-markdown"), Error),
+    (@knowledge.RuleName("link-broken"), Error),
+    (@knowledge.RuleName("link-escapes-bundle"), Error),
+    (@knowledge.RuleName("stray-markdown"), Error),
   ]
 }
 
 ///|
-impl @okf.Profile for MorphirProfile with fn options(_) {
+impl @knowledge.Profile for MorphirProfile with fn options(_) {
   Some(
     @okf.Options::default().update(
       status_default=None,
@@ -285,17 +293,17 @@ impl @okf.Profile for MorphirProfile with fn options(_) {
 }
 
 ///|
-fn morphir_profiles() -> Array[&@okf.Profile] {
+fn morphir_profiles() -> Array[&@knowledge.Profile] {
   [MorphirProfile::{ }]
 }
 
 ///|
 fn morphir_profiled_knowledge() -> @okf.Knowledge raise {
   let profiles = morphir_profiles()
-  @okf.discover(
+  @knowledge.discover(
     load_fixture("okf-fixtures/morphir/kb"),
     under=@okf.StoreDir("bundles"),
-    options=@okf.effective_options(profiles),
+    options=@knowledge.effective_options(profiles),
     profiles~,
   )
 }
@@ -347,9 +355,9 @@ test "the morphir profile lists the same decision records as kb decision list" {
 test "the morphir profile reproduces kb check exactly" {
   let profiles = morphir_profiles()
   let knowledge = morphir_profiled_knowledge()
-  let report = @okf.validate(
+  let report = @knowledge.validate(
     knowledge,
-    [@okf.okf_v02_conformance(), @okf.advisory()],
+    [@knowledge.okf_v02_conformance(), @knowledge.advisory()],
     @okf.FixedClock::at("2026-10-23T00:00:00Z"),
     profiles~,
   )
@@ -373,13 +381,13 @@ test "the morphir profile reproduces kb check exactly" {
 
 ///|
 test "the morphir profile composes without conflicts" {
-  assert_eq(@okf.profile_conflicts(morphir_profiles()), [])
+  assert_eq(@knowledge.profile_conflicts(morphir_profiles()), [])
 }
 
 ///|
 fn intent_bundle() -> @okf.Bundle raise {
   let profiles = morphir_profiles()
-  @okf.load_bundle(
+  @knowledge.load_bundle(
     @okf.DocumentSet::of_texts([
       ("index.md", "---\nokf_version: \"0.2\"\nintent: true\n---\n# Intent\n"),
       (
@@ -390,7 +398,7 @@ fn intent_bundle() -> @okf.Bundle raise {
       ),
       ("caps/okf.md", "---\ntype: Capability\ntitle: OKF\n---\n"),
     ]),
-    options=@okf.effective_options(profiles),
+    options=@knowledge.effective_options(profiles),
     profiles~,
   )
 }

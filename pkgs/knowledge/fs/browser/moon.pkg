@@ -1,0 +1,15 @@
+import {
+  "moonrockz/okf",
+  "moonrockz/mission-control-knowledge/provider",
+  "moonbitlang/async/js_async",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/mission-control-knowledge/conformance",
+  "moonbitlang/async",
+} for "wbtest"
+
+// Browsers only: the store calls the File System Access API through JavaScript FFI.
+
+supported_targets = "js"

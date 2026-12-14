@@ -82,11 +82,11 @@ fn process_row(row : @app.ProcessRow) -> @html.Html {
     _ => (process_status(row.state), "")
   }
   let timing = match (row.state, row.countdown, row.since_activity) {
-    (Ready, Some(left), _) => "Retires in \{process_time(left)}"
+    (Ready, Some(left), _) => "Idle timeout in \{process_time(left)}"
     (Backoff, Some(left), _) if left.to_int() > 0 =>
-      "Retry in \{process_time(left)}"
+      "Retry in about \{process_time(left)}"
     (Escalated, Some(left), _) if left.to_int() > 0 =>
-      "Eligible in \{process_time(left)}"
+      "Eligible in about \{process_time(left)}"
     (Backoff | Escalated, Some(_), _) => "Awaiting demand"
     (_, _, Some(since)) => "Changed \{process_time(since)} ago"
     _ => ""
@@ -129,7 +129,6 @@ fn process_row(row : @app.ProcessRow) -> @html.Html {
   }
   let counts = if row.role is AnalysisWorker {
     @html.div([
-      @html.span("\{row.queued} queued"),
       @html.span(
         class="mc-process-detail",
         if row.restarts == 1U {
@@ -197,7 +196,7 @@ fn process_panel(watch : @state.ProcessWatch) -> @html.Html {
         if sample.omitted > 0U {
           @html.span(
             class="mc-process-detail",
-            "\{sample.omitted} more provider processes",
+            "\{sample.omitted} more processes",
           )
         } else {
           @html.nothing

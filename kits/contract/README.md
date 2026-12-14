@@ -131,7 +131,7 @@ The acceptance feature of the same test folder and the unit tests of the library
 
 Each fixture of `v1/classify/` has a scenario or a requirement of the capability `okf/extension-classifiers`. The test file `tests/okf-acceptance/classify_fixtures_wbtest.mbt` has the list. For each fixture, the test makes a rule plan with one classifier rule of the extension, gives the document to the plan, and compares the request that the extension gets with `request` and the result with `expected`.
 
-- `nesting-over-the-limit.json` of this folder also has 129 nested arrays. The unit tests of `moonrockz/okf/packs` run the scenario "Value that is nested too deep" with 2000000.
+- `nesting-over-the-limit.json` of this folder also has 129 nested arrays. The unit tests of `moonrockz/mission-control-knowledge/packs` run the scenario "Value that is nested too deep" with 2000000.
 - `key-two-times.json` has the key `facts` two times. The reader takes the last value, as it does for an outline.
 
 Each fixture of `v1/check/` has a scenario or a requirement of the capability `okf/extension-checks` or `okf/rule-packs`. The test file `tests/okf-acceptance/check_fixtures_wbtest.mbt` has the list. For each fixture, the test makes a rule plan with one rule that has an extension check, validates the document with the plan, and compares the request that the extension gets with `request` and the findings of the rule with `expected`.
@@ -144,7 +144,7 @@ The request of a fixture states its rule:
 
 Three fixtures need a note:
 
-- `nesting-over-the-limit.json` of this folder also has 129 nested arrays. The unit tests of `moonrockz/okf/packs` run the scenario "Reply that is nested too deep" with 2000000.
+- `nesting-over-the-limit.json` of this folder also has 129 nested arrays. The unit tests of `moonrockz/mission-control-knowledge/packs` run the scenario "Reply that is nested too deep" with 2000000.
 - `key-two-times.json` has the key `findings` two times. The reader takes the last value.
 - `two-findings-that-differ-in-the-hint.json` has the hint `b` before the hint `a` in its reply, and the expected findings have the hint `a` first.
 

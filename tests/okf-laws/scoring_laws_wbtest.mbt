@@ -51,8 +51,8 @@ fn PointsSeed::to_text(self : PointsSeed) -> String {
 }
 
 ///|
-fn PointsSeed::to_points(self : PointsSeed) -> @okf.Points {
-  @okf.Points(self.to_text()) catch {
+fn PointsSeed::to_points(self : PointsSeed) -> @knowledge.Points {
+  @knowledge.Points(self.to_text()) catch {
     _ => panic()
   }
 }
@@ -115,7 +115,7 @@ test "law: Points round-trip by number and canonical text has no exponent" {
     (seed : PointsSeed) => {
       let p = seed.to_points()
       let canonical = p.to_string()
-      let parsed = @okf.Points(canonical) catch { _ => panic() }
+      let parsed = @knowledge.Points(canonical) catch { _ => panic() }
       @expect.expect_all(s => {
         s.expect(parsed).to_equal(p)
         s
@@ -166,33 +166,33 @@ test "law: score bounds, monotonicity, scale invariance, order independence, mea
     (input : ResourceScoreCase) => {
       let n = (input.n_parts % 5U).reinterpret_as_int() + 1
       let (view, text, pks) = make_part_view("docs/a.md", n)
-      let r_name = @okf.RuleName("r-main") catch { _ => panic() }
+      let r_name = @knowledge.RuleName("r-main") catch { _ => panic() }
       let w_main = if input.weights.is_empty() {
-        @okf.Points("5") catch {
+        @knowledge.Points("5") catch {
           _ => panic()
         }
       } else {
         let p = input.weights[0].to_points()
         if p.is_zero() {
-          @okf.Points("1") catch {
+          @knowledge.Points("1") catch {
             _ => panic()
           }
         } else {
           p
         }
       }
-      let r_extra = @okf.RuleName("r-extra") catch { _ => panic() }
+      let r_extra = @knowledge.RuleName("r-extra") catch { _ => panic() }
       let w_extra = input.extra_weight.to_points()
       let rules = [
-        @okf.Rule(r_name, Warning, _ => []).with_weight(w_main),
-        @okf.Rule(r_extra, Warning, _ => []).with_weight(w_extra),
+        @knowledge.Rule(r_name, Warning, _ => []).with_weight(w_main),
+        @knowledge.Rule(r_extra, Warning, _ => []).with_weight(w_extra),
       ]
       let plan = @packs.RulePlan::merge(
-        [@okf.RuleSet("laws", rules)],
+        [@knowledge.RuleSet("laws", rules)],
         @packs.PolicyLayer(),
         [],
       )
-      let subj = @okf.FindingSubject::InBundle(
+      let subj = @knowledge.FindingSubject::InBundle(
         @okf.BundleLabel("docs") catch {
           _ => panic()
         },
@@ -200,9 +200,11 @@ test "law: score bounds, monotonicity, scale invariance, order independence, mea
           _ => panic()
         },
       )
-      let part_keys = @okf.PartKeys(pks[0], rest=pks[1:])
-      let sels = [@okf.RuleSelection(rule=r_name, selection=Parts(part_keys))]
-      let findings : Array[@okf.Finding] = []
+      let part_keys = @knowledge.PartKeys(pks[0], rest=pks[1:])
+      let sels = [
+        @knowledge.RuleSelection(rule=r_name, selection=Parts(part_keys)),
+      ]
+      let findings : Array[@knowledge.Finding] = []
       let max_f = if input.finding_targets.length() > 8 {
         8
       } else {
@@ -211,7 +213,7 @@ test "law: score bounds, monotonicity, scale invariance, order independence, mea
       for i in 0..<max_f {
         let idx = (input.finding_targets[i] % n.reinterpret_as_uint()).reinterpret_as_int()
         findings.push(
-          @okf.Finding(
+          @knowledge.Finding(
             severity=Warning,
             rule=r_name,
             subject=subj,
@@ -229,9 +231,9 @@ test "law: score bounds, monotonicity, scale invariance, order independence, mea
       let rev_pks = pks.copy()
       rev_pks.rev_in_place()
       let rev_sels = [
-        @okf.RuleSelection(
+        @knowledge.RuleSelection(
           rule=r_name,
-          selection=Parts(@okf.PartKeys(rev_pks[0], rest=rev_pks[1:])),
+          selection=Parts(@knowledge.PartKeys(rev_pks[0], rest=rev_pks[1:])),
         ),
       ]
       let card_rev = @scoring.score_resource(
@@ -246,7 +248,7 @@ test "law: score bounds, monotonicity, scale invariance, order independence, mea
       // Adding one more finding never raises the score.
       let more_findings = findings.copy()
       more_findings.push(
-        @okf.Finding(
+        @knowledge.Finding(
           severity=Warning,
           rule=r_extra,
           subject=subj,
@@ -327,21 +329,23 @@ test "law: n equal scored parts give the score of one part" {
     (seed : PointsSeed) => {
       let w = seed.to_points()
       let w_pos = if w.is_zero() {
-        @okf.Points("0.5") catch {
+        @knowledge.Points("0.5") catch {
           _ => panic()
         }
       } else {
         w
       }
-      let r = @okf.RuleName("r-eq") catch { _ => panic() }
+      let r = @knowledge.RuleName("r-eq") catch { _ => panic() }
       let plan = @packs.RulePlan::merge(
         [
-          @okf.RuleSet("eq", [@okf.Rule(r, Warning, _ => []).with_weight(w_pos)]),
+          @knowledge.RuleSet("eq", [
+            @knowledge.Rule(r, Warning, _ => []).with_weight(w_pos),
+          ]),
         ],
         @packs.PolicyLayer(),
         [],
       )
-      let subj = @okf.FindingSubject::InBundle(
+      let subj = @knowledge.FindingSubject::InBundle(
         @okf.BundleLabel("docs") catch {
           _ => panic()
         },
@@ -356,7 +360,7 @@ test "law: n equal scored parts give the score of one part" {
         v1,
         t1,
         [
-          @okf.Finding(
+          @knowledge.Finding(
             severity=Warning,
             rule=r,
             subject=subj,
@@ -364,12 +368,17 @@ test "law: n equal scored parts give the score of one part" {
             message="m",
           ),
         ],
-        [@okf.RuleSelection(rule=r, selection=Parts(@okf.PartKeys(p1[0])))],
+        [
+          @knowledge.RuleSelection(
+            rule=r,
+            selection=Parts(@knowledge.PartKeys(p1[0])),
+          ),
+        ],
       ) catch {
         _ => panic()
       }
       let f4 = p4.map(pk => {
-        @okf.Finding(
+        @knowledge.Finding(
           severity=Warning,
           rule=r,
           subject=subj,
@@ -378,9 +387,9 @@ test "law: n equal scored parts give the score of one part" {
         )
       })
       let c4 = @scoring.score_resource(plan, v4, t4, f4[:], [
-        @okf.RuleSelection(
+        @knowledge.RuleSelection(
           rule=r,
-          selection=Parts(@okf.PartKeys(p4[0], rest=p4[1:])),
+          selection=Parts(@knowledge.PartKeys(p4[0], rest=p4[1:])),
         ),
       ]) catch {
         _ => panic()
@@ -401,19 +410,19 @@ test "law: unscored member preserves container outcome and scored_count while ke
     (seed : PointsSeed) => {
       let w = seed.to_points()
       let w_pos = if w.is_zero() {
-        @okf.Points("4") catch {
+        @knowledge.Points("4") catch {
           _ => panic()
         }
       } else {
         w
       }
-      let r_scored = @okf.RuleName("r-scored") catch { _ => panic() }
-      let r_zero = @okf.RuleName("r-zero") catch { _ => panic() }
+      let r_scored = @knowledge.RuleName("r-scored") catch { _ => panic() }
+      let r_zero = @knowledge.RuleName("r-zero") catch { _ => panic() }
       let plan = @packs.RulePlan::merge(
         [
-          @okf.RuleSet("c", [
-            @okf.Rule(r_scored, Warning, _ => []).with_weight(w_pos),
-            @okf.Rule(r_zero, Error, _ => []),
+          @knowledge.RuleSet("c", [
+            @knowledge.Rule(r_scored, Warning, _ => []).with_weight(w_pos),
+            @knowledge.Rule(r_zero, Error, _ => []),
           ]),
         ],
         @packs.PolicyLayer(),
@@ -422,7 +431,7 @@ test "law: unscored member preserves container outcome and scored_count while ke
       let rubric = @scoring.Rubric::of_plan(plan)
       let (v1, t1, _) = make_part_view("docs/a.md", 1)
       let (v2, t2, _) = make_part_view("docs/b.md", 1)
-      let s1 = @okf.FindingSubject::InBundle(
+      let s1 = @knowledge.FindingSubject::InBundle(
         @okf.BundleLabel("docs") catch {
           _ => panic()
         },
@@ -430,7 +439,7 @@ test "law: unscored member preserves container outcome and scored_count while ke
           _ => panic()
         },
       )
-      let s2 = @okf.FindingSubject::InBundle(
+      let s2 = @knowledge.FindingSubject::InBundle(
         @okf.BundleLabel("docs") catch {
           _ => panic()
         },
@@ -442,8 +451,15 @@ test "law: unscored member preserves container outcome and scored_count while ke
         plan,
         v1,
         t1,
-        [@okf.Finding(severity=Warning, rule=r_scored, subject=s1, message="m")],
-        [@okf.RuleSelection(rule=r_scored, selection=Resource)],
+        [
+          @knowledge.Finding(
+            severity=Warning,
+            rule=r_scored,
+            subject=s1,
+            message="m",
+          ),
+        ],
+        [@knowledge.RuleSelection(rule=r_scored, selection=Resource)],
       ) catch {
         _ => panic()
       }
@@ -451,8 +467,15 @@ test "law: unscored member preserves container outcome and scored_count while ke
         plan,
         v2,
         t2,
-        [@okf.Finding(severity=Error, rule=r_zero, subject=s2, message="err")],
-        [@okf.RuleSelection(rule=r_scored, selection=NotSelected)],
+        [
+          @knowledge.Finding(
+            severity=Error,
+            rule=r_zero,
+            subject=s2,
+            message="err",
+          ),
+        ],
+        [@knowledge.RuleSelection(rule=r_scored, selection=NotSelected)],
       ) catch {
         _ => panic()
       }
@@ -545,7 +568,7 @@ test "law: bundle layer never raises score when no scoring rule is overridable, 
   @expect.for_all(
     (seed : PointsSeed) => {
       let w_pos = if seed.to_points().is_zero() {
-        @okf.Points("8") catch {
+        @knowledge.Points("8") catch {
           _ => panic()
         }
       } else {
@@ -611,30 +634,30 @@ test "law: bundle layer never raises score when no scoring rule is overridable, 
       )
       let clock = @okf.FixedClock(@okf.Instant::of_millis(0L))
       let root_policy = @packs.PolicyLayer(sources=[root_pack], weights=[
-        (@okf.RuleName("step-needs-list") catch { _ => panic() }, w_pos),
+        (@knowledge.RuleName("step-needs-list") catch { _ => panic() }, w_pos),
         (
-          @okf.RuleName("frontmatter-unknown-key") catch {
+          @knowledge.RuleName("frontmatter-unknown-key") catch {
             _ => panic()
           },
-          @okf.Points("8") catch {
+          @knowledge.Points("8") catch {
             _ => panic()
           },
         ),
         (
           @packs.rule_rego_classifier_failed(),
-          @okf.Points("8") catch {
+          @knowledge.Points("8") catch {
             _ => panic()
           },
         ),
       ])
       // Make frontmatter-unknown-key non-overridable by defining it via a non-overridable policy-root profile or testing pack rule + unknown-key.
       let plan_root = @packs.RulePlan::merge(
-        [@okf.okf_v03_conformance(), @okf.advisory()],
+        [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
         root_policy,
         [],
       )
       let plan_bundle = @packs.RulePlan::merge(
-        [@okf.okf_v03_conformance(), @okf.advisory()],
+        [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
         root_policy,
         [
           @packs.Layer::bundle(
@@ -644,10 +667,10 @@ test "law: bundle layer never raises score when no scoring rule is overridable, 
             sources=[bundle_pack],
             weights=[
               (
-                @okf.RuleName("step-needs-list") catch {
+                @knowledge.RuleName("step-needs-list") catch {
                   _ => panic()
                 },
-                @okf.Points("0") catch {
+                @knowledge.Points("0") catch {
                   _ => panic()
                 },
               ),
@@ -663,7 +686,7 @@ test "law: bundle layer never raises score when no scoring rule is overridable, 
       let text = @text.document_text(doc.text())
       let v_root = plan_root.validate_with_selections(kb, clock)
       let v_bundle = plan_bundle.validate_with_selections(kb, clock)
-      let extra_clf_err = @okf.Finding(
+      let extra_clf_err = @knowledge.Finding(
         severity=Error,
         rule=@packs.rule_rego_classifier_failed(),
         subject=InBundle(bundle.label(), doc.path()),
@@ -764,20 +787,24 @@ test "law: rule problems never change score, deduplicate per (rule, subject), an
   @expect.for_all(
     (seed : PointsSeed) => {
       let w_pos = if seed.to_points().is_zero() {
-        @okf.Points("5") catch {
+        @knowledge.Points("5") catch {
           _ => panic()
         }
       } else {
         seed.to_points()
       }
-      let r = @okf.RuleName("r-prob") catch { _ => panic() }
+      let r = @knowledge.RuleName("r-prob") catch { _ => panic() }
       let plan = @packs.RulePlan::merge(
-        [@okf.RuleSet("p", [@okf.Rule(r, Warning, _ => []).with_weight(w_pos)])],
+        [
+          @knowledge.RuleSet("p", [
+            @knowledge.Rule(r, Warning, _ => []).with_weight(w_pos),
+          ]),
+        ],
         @packs.PolicyLayer(),
         [],
       )
       let (view, text, _) = make_part_view("docs/p.md", 1)
-      let sels = [@okf.RuleSelection(rule=r, selection=Resource)]
+      let sels = [@knowledge.RuleSelection(rule=r, selection=Resource)]
       let base = @scoring.score_resource(plan, view, text, [], sels[:]) catch {
         _ => panic()
       }
@@ -786,13 +813,13 @@ test "law: rule problems never change score, deduplicate per (rule, subject), an
         view,
         text,
         [
-          @okf.Finding(
+          @knowledge.Finding(
             severity=Warning,
             rule=r,
             subject=PackSubject("rules/a.rego"),
             message="m2",
           ),
-          @okf.Finding(
+          @knowledge.Finding(
             severity=Error,
             rule=r,
             subject=PackSubject("rules/a.rego"),

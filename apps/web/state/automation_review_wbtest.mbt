@@ -161,3 +161,93 @@ test "grant references survive other projects' receipts until the matching revoc
   }
   assert_eq(model.automation.grants, [(automation_selection(first), a)])
 }
+
+///|
+test "late WorkspacesListed and ProjectsListed metadata updates preserve Automation selection and typed revision" {
+  let view = open_view()
+  let proj = project(1, "/code/budget")
+  view.send(ActionChosen(SelectStripItem(Process)))
+  let row = review_run()
+  guard row.detail is Definition(d) else { fail("missing definition") }
+  let loaded = {
+    ..row,
+    detail: Definition({ ..d, definition: Some("rule: budget"), }),
+  }
+  view.reply("read_triggers", ({ entries: [row], } : @app.TriggerReport))
+  view.send(Automation(Select(row)))
+  // Deliver the Show reply so the detail panel is fully loaded.
+  guard view.model.automation.pending
+    .iter()
+    .find_first(p => p.1 is Inspect({ query: Show(_), .. }))
+    is Some((show_seq, _)) else {
+    fail("missing Show request")
+  }
+  view.send(
+    Automation(
+      Reply(show_seq, Entries(({ entries: [loaded], } : @app.TriggerReport))),
+    ),
+  )
+  let saved = "sha256:" + "b".repeat(64)
+  view.send(Automation(Revision(saved)))
+  assert_eq(view.model.automation.revision, saved)
+  assert_true(view.model.active_workspace_ref() is None)
+  // Late WorkspacesListed from opening the project changes active_workspace_ref().
+  let ws = sample_workspace(1, "main", "/code/budget")
+  view.reply(
+    "list_workspaces",
+    @app.ProjectWorkspaces::Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+  )
+  assert_true(view.model.active_workspace_ref() is Some(_))
+  assert_eq(view.model.automation.selected, Some(loaded))
+  assert_eq(view.model.automation.revision, saved)
+  // Late ProjectsListed from open_project updating `opened` keeps selection and revision.
+  view.send(
+    ProjectsListed(
+      ReadOnlyArray::from_array([{ ..proj, opened: Some(minute(5L)), }]),
+    ),
+  )
+  assert_eq(view.model.automation.selected, Some(loaded))
+  assert_eq(view.model.automation.revision, saved)
+}
+
+///|
+test "switching workspace in Process invalidates file-edit previews while keeping the draft" {
+  let view = automation_workspace_view()
+  view.send(Automation(New))
+  view.send(Automation(Change(WorkflowNameField, "delivery")))
+  view.send(Automation(Change(File, "delivery.yaml")))
+  view.send(Automation(Change(Identifier, "budget-review")))
+  view.send(Automation(Compare))
+  assert_true(
+    view.model.automation.pending.iter().any(p => p.1 is ReviewFile(_)),
+  )
+  let ws1 = sample_workspace(1, "main", "/code/research")
+  let ws2 = sample_workspace(2, "feature", "/code/research-feature")
+  view.send(
+    WorkspacesListed(
+      id(1),
+      @app.ProjectWorkspaces::Populated(
+        @app.WorkspaceSet([ws1, ws2], default_id=ws2.id),
+      ),
+    ),
+  )
+  view.send(HashChanged(WorkspaceRoute(id(1), ws2.id)))
+  assert_false(
+    view.model.automation.pending.iter().any(p => p.1 is ReviewFile(_)),
+  )
+  assert_true(view.model.automation.comparison is None)
+  assert_true(view.model.automation.draft is Some(_))
+}
+
+///|
+test "removing the selected project in Process clears its selection and review inputs" {
+  let view = automation_workspace_view()
+  let row = review_run()
+  view.reply("read_triggers", ({ entries: [row], } : @app.TriggerReport))
+  view.send(Automation(Select(row)))
+  view.send(Automation(Revision("sha256:" + "c".repeat(64))))
+  view.send(ProjectsListed(ReadOnlyArray::from_array([])))
+  assert_true(view.model.automation.selected is None)
+  assert_eq(view.model.automation.revision, "")
+  assert_true(view.model.automation.rows.is_empty())
+}

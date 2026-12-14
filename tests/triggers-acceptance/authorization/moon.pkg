@@ -7,7 +7,7 @@ import {
   "moonrockz/mission-control-server/runs",
   "moonrockz/mission-control-agents/model_policy",
   "moonrockz/mission-control-server/trigger_plan" @plan,
-  "moonrockz/okf/workflows",
+  "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/moon-lander-core/authorization" @auth,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server" @server,

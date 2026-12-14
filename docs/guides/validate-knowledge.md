@@ -86,7 +86,7 @@ Write each weight as text (for example `"0.125"`) so every decimal digit stays e
 
 A bundle and the command line can add rules, raise a severity, raise the weight of a rule with a positive configuration weight, and replace a rule of the same layer (`replaces:`). They can lower a severity or a weight, turn off a rule, or replace an inherited rule only when the configuration marks it as overridable. They never give a weight to a rule whose configuration weight is zero, and never replace a policy rule of the merge. Each refused change is a `rule-override-refused` finding, so a copied bundle cannot hide or weaken a house rule.
 
-The [rule pack format](../../pkgs/okf/packs/README.mbt.md) lists every check:
+The [rule pack format](../../pkgs/knowledge/packs/README.mbt.md) lists every check:
 `require`, `field` with `one-of`, `links`, `unique`, `section`, `parts`, `rego`, and
 `extension`. The [configuration guide](../../apps/cli/settings/README.mbt.md) lists
 every file that the command reads.

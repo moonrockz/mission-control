@@ -229,7 +229,7 @@ test "verify_document_overlay computes coherent before/after overlay scores and 
     dictionary=dict_prof,
   )
   let root_plan = @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
@@ -591,8 +591,16 @@ test "diff_checkout_manifests isolates turn changes from pre-existing dirty file
 ///|
 test "verify_document_overlay worked case computes exact 92.5 -> 93.75 delta = 1.25 and prevents bundle prefix collisions" {
   let ws = authoring_test_ws()
-  let rn = (s : String) => @okf.RuleName(s) catch { _ => abort("valid rule") }
-  let pts = (s : String) => @okf.Points(s) catch { _ => abort("valid pts") }
+  let rn = (s : String) => {
+    @knowledge.RuleName(s) catch {
+      _ => abort("valid rule")
+    }
+  }
+  let pts = (s : String) => {
+    @knowledge.Points(s) catch {
+      _ => abort("valid pts")
+    }
+  }
   let dec = (s : String) => {
     @numerics.Decimal(s) catch {
       _ => abort("valid dec")
@@ -620,13 +628,13 @@ test "verify_document_overlay worked case computes exact 92.5 -> 93.75 delta = 1
       }
     }
     if keys.is_empty() {
-      @okf.Selection::NotSelected
+      @knowledge.Selection::NotSelected
     } else {
       let rest : Array[@view.PartKey] = []
       for i = 1; i < keys.length(); i = i + 1 {
         rest.push(keys[i])
       }
-      @okf.Selection::Parts(@okf.PartKeys(keys[0], rest=rest[:]))
+      @knowledge.Selection::Parts(@knowledge.PartKeys(keys[0], rest=rest[:]))
     }
   }
   let make_needle_rule = (
@@ -635,12 +643,12 @@ test "verify_document_overlay worked case computes exact 92.5 -> 93.75 delta = 1
     message : String,
     weight : String,
   ) => {
-    @okf.Rule(rn(name), Warning, ctx => {
-      let out : Array[@okf.Issue] = []
+    @knowledge.Rule(rn(name), Warning, ctx => {
+      let out : Array[@knowledge.Issue] = []
       for bundle in ctx.knowledge.bundles() {
         for doc in bundle.documents() {
           if find_line(doc, needle) is Some(line) {
-            out.push(@okf.Issue::at(bundle, doc, message, line~))
+            out.push(@knowledge.Issue::at(bundle, doc, message, line~))
           }
         }
       }
@@ -658,7 +666,9 @@ test "verify_document_overlay worked case computes exact 92.5 -> 93.75 delta = 1
   let r_part2_5 = make_needle_rule(
     "worked-part2-note", "KEEP_PART2_5", "Part 2 advisory note", "5",
   )
-  let worked_set = @okf.RuleSet("worked", [r_ears_25, r_part1_75, r_part2_5])
+  let worked_set = @knowledge.RuleSet("worked", [
+    r_ears_25, r_part1_75, r_part2_5,
+  ])
   let empty_policy = @core.build_server_policy_layer(
     @packs.KbSettings::empty(),
     openspec=@openspec.OpenSpecProfile(),

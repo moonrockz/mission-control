@@ -21,6 +21,7 @@ The published modules, in the order that the release publishes them, are:
 - `moonrockz/mdc`
 - `moonrockz/ears`
 - `moonrockz/okf`
+- `moonrockz/mission-control-knowledge`
 - `moonrockz/mission-control-server`
 - `moonrockz/mission-control-desktop`
 - `moonrockz/mission-control-cli`

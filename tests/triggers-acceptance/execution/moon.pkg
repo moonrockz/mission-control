@@ -2,7 +2,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonrockz/expect",
-  "moonrockz/okf/workflows",
+  "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/rdf",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server" @server,

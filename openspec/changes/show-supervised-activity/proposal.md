@@ -6,7 +6,7 @@ Activity shows server instances and views. When a workspace read waits, the oper
 
 - Show supervised analysis slots and hosted provider processes for the current server in Diagnostics → Activity.
 - Sample a bounded, redacted local snapshot independently of peer discovery and analysis requests.
-- Keep the fixed pool and in-process executor on main. Accept elastic pool observations without requiring an unreleased dependency.
+- Read fixed and elastic pools through Moon-Lander's managed pool API. Preserve the in-process executor.
 
 ## Capabilities
 

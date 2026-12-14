@@ -41,15 +41,15 @@ fn problems_plan(
     dictionary=@core.DictionaryProfile(findings=[], audited_paths=[]),
   )
   @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )
 }
 
 ///|
-fn problems_rule(name : String) -> @okf.RuleName {
-  @okf.RuleName(name) catch {
+fn problems_rule(name : String) -> @knowledge.RuleName {
+  @knowledge.RuleName(name) catch {
     _ => abort("the rule name of the test is valid: \{name}")
   }
 }
@@ -61,11 +61,11 @@ fn document_finding(
   bundle : @okf.Bundle,
   path : String,
   rule~ : String,
-  severity~ : @okf.Severity = Error,
+  severity~ : @knowledge.Severity = Error,
   line? : Int32,
   message~ : String,
-) -> @okf.Finding raise {
-  @okf.Finding(
+) -> @knowledge.Finding raise {
+  @knowledge.Finding(
     severity~,
     rule=problems_rule(rule),
     subject=InBundle(bundle.label(), @okf.BundlePath(path)),
@@ -76,8 +76,8 @@ fn document_finding(
 
 ///|
 /// A finding of the rule `rule-pack-invalid` for a rule pack.
-fn pack_finding(path : String) -> @okf.Finding {
-  @okf.Finding(
+fn pack_finding(path : String) -> @knowledge.Finding {
+  @knowledge.Finding(
     severity=Error,
     rule=@packs.rule_pack_invalid(),
     subject=PackSubject(path),
@@ -99,7 +99,7 @@ fn docs_bundle() -> @okf.Bundle raise {
 /// The reply for the findings of the bundle `docs` only.
 fn docs_reply(
   bundle : @okf.Bundle,
-  findings : Array[@okf.Finding],
+  findings : Array[@knowledge.Finding],
 ) -> @app.WorkspaceProblems {
   @core.problems_of(
     workspace=problems_ws(),
@@ -433,7 +433,7 @@ test "Rule findings of each document: a workspace with no document" {
 ///|
 test "Rule findings of each document: a rule with more than 50 findings" {
   let docs = docs_bundle()
-  let findings : Array[@okf.Finding] = []
+  let findings : Array[@knowledge.Finding] = []
   for line in 1..<=120 {
     findings.push(
       document_finding(
@@ -526,7 +526,7 @@ test "Length of a problem message: a reply with 1,000 long messages is smaller t
   // Each of these characters has the longest JSON form of its kind: a control
   // character has six bytes, and a quotation mark has two.
   for unit in ["x", "\u{01}", "\"", "\\"] {
-    let findings : Array[@okf.Finding] = []
+    let findings : Array[@knowledge.Finding] = []
     for line in 1..<=1000 {
       findings.push(
         document_finding(
@@ -605,8 +605,8 @@ test "Order of problems in the reply: same files, same reply" {
 ///|
 test "Limit and counts of the problem list: more problems than the limit" {
   let docs = docs_bundle()
-  let findings : Array[@okf.Finding] = []
-  let add = (count : Int32, severity : @okf.Severity) => {
+  let findings : Array[@knowledge.Finding] = []
+  let add = (count : Int32, severity : @knowledge.Severity) => {
     for _ in 0..<count {
       findings.push(
         document_finding(
@@ -644,7 +644,7 @@ fn problem_numbers_of_kept(
 ///|
 test "Limit and counts of the problem list: fewer problems than the limit" {
   let docs = docs_bundle()
-  let findings : Array[@okf.Finding] = []
+  let findings : Array[@knowledge.Finding] = []
   for line in 1..<=12 {
     findings.push(
       document_finding(

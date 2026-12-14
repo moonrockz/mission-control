@@ -184,8 +184,8 @@ fn RecordCase::text_opt(self : RecordCase, i : Int32) -> String? {
 }
 
 ///|
-fn RecordCase::rule(self : RecordCase, i : Int32) -> @okf.RuleName {
-  @okf.RuleName::RuleName(rule_names[self.pick(i, rule_names.length())]) catch {
+fn RecordCase::rule(self : RecordCase, i : Int32) -> @knowledge.RuleName {
+  @knowledge.RuleName::RuleName(rule_names[self.pick(i, rule_names.length())]) catch {
     _ => panic()
   }
 }
@@ -198,7 +198,7 @@ fn RecordCase::path(self : RecordCase, i : Int32) -> @okf.BundlePath {
 }
 
 ///|
-fn RecordCase::severity(self : RecordCase, i : Int32) -> @okf.Severity {
+fn RecordCase::severity(self : RecordCase, i : Int32) -> @knowledge.Severity {
   match self.pick(i, 3) {
     0 => Error
     1 => Warning

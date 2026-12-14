@@ -760,24 +760,28 @@ async fn load_cli_plan_sources(
 fn config_invalid(
   paths : KbPaths,
   problems : Array[@settings.SettingProblem],
-) -> @okf.RuleSet {
+) -> @knowledge.RuleSet {
   let issues = problems.map(p => {
     let place = match p.origin {
       Some(o) => "\{paths.origin(o, path => paths.form(path))}: "
       None => ""
     }
-    @okf.Issue::config(place + p.message)
+    @knowledge.Issue::config(place + p.message)
   })
-  let name = @okf.RuleName::RuleName("config-invalid") catch { _ => panic() }
-  @okf.RuleSet("config", [@okf.Rule::Rule(name, Warning, _ => issues)])
+  let name = @knowledge.RuleName::RuleName("config-invalid") catch {
+    _ => panic()
+  }
+  @knowledge.RuleSet("config", [
+    @knowledge.Rule::Rule(name, Warning, _ => issues),
+  ])
 }
 
 ///|
 /// The conformance rule set for the OKF version of a bundle.
-fn conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
+fn conformance_of(bundle : @okf.Bundle) -> @knowledge.RuleSet {
   match bundle.okf_version() {
-    Some(V03) => @okf.okf_v03_conformance()
-    _ => @okf.okf_v02_conformance()
+    Some(V03) => @knowledge.okf_v03_conformance()
+    _ => @knowledge.okf_v02_conformance()
   }
 }
 
@@ -785,7 +789,7 @@ fn conformance_of(bundle : @okf.Bundle) -> @okf.RuleSet {
 /// The subject of a finding as the output names it.
 fn subject_of(
   paths : KbPaths,
-  subject : @okf.FindingSubject,
+  subject : @knowledge.FindingSubject,
 ) -> @output.Subject {
   match subject {
     InBundle(label, path) => Document(label, path)
@@ -806,7 +810,7 @@ fn subject_of(
 fn finding_text(
   knowledge : @okf.Knowledge,
   paths : KbPaths,
-  f : @okf.Finding,
+  f : @knowledge.Finding,
 ) -> String {
   let place = match f.subject {
     InBundle(label, path) => {
@@ -944,7 +948,7 @@ async fn load_inputs(
     let root_is_openspec = openspec_keys.contains(root.canonical_key())
     bundles.push(
       if uses_openspec || own_openspec || root_is_openspec {
-        @okf.load_bundle(set, root=dir, label~, profiles=[openspec])
+        @knowledge.load_bundle(set, root=dir, label~, profiles=[openspec])
       } else {
         plain
       },
@@ -1033,7 +1037,7 @@ priv struct Prepared {
   /// The paths of the run.
   paths : KbPaths
   loaded : Loaded
-  stray_report : @okf.Report?
+  stray_report : @knowledge.Report?
   /// The bundles that share a plan, and the plan.
   groups : Array[(Array[@okf.Bundle], @packs.RulePlan)]
   problems : Array[@settings.SettingProblem]
@@ -1317,7 +1321,7 @@ async fn prepare(
     // The command keeps the findings of these bundles from this plan, so the plan calls an
     // extension only for their documents.
     @packs.RulePlan::merge(
-      [conformance_of(bundle), @okf.advisory()],
+      [conformance_of(bundle), @knowledge.advisory()],
       policy,
       if root_only {
         [command_line]
@@ -1397,9 +1401,9 @@ async fn prepare(
       .filter(r => r.name().to_string() == "stray-markdown")
       .collect()
     Some(
-      @okf.validate(
+      @knowledge.validate(
         @okf.Knowledge([], strays=selected[:]),
-        [@okf.RuleSet("advisory", rules)],
+        [@knowledge.RuleSet("advisory", rules)],
         host.clock,
         config=root.config(),
       ),
@@ -1435,7 +1439,7 @@ async fn kb_validate(
   let reports = []
   for group in groups {
     let (bundles, plan) = group
-    let report = @okf.validate(
+    let report = @knowledge.validate(
       knowledge,
       plan.rule_sets() + [config_invalid(paths, problems)],
       host.clock,
@@ -1453,7 +1457,7 @@ async fn kb_validate(
   if stray_report is Some(report) {
     reports.push(report)
   }
-  let all = @okf.Report::merge(reports)
+  let all = @knowledge.Report::merge(reports)
   // The target set: the targets, the select filters, then related documents.
   let (keys, missing) = target_keys(loaded, paths)
   let selected = keys.filter(key => {
@@ -1471,7 +1475,7 @@ async fn kb_validate(
         [] => []
         [first, ..] => first.1.profiles()
       }
-      @okf.Graph::build(knowledge, profiles~).related(
+      @knowledge.build_graph(knowledge, profiles~).related(
         selected,
         related.depth,
         related.direction,
@@ -1493,7 +1497,7 @@ async fn kb_validate(
       finding_text(knowledge, paths, f),
     )
   }
-  let count = (severity : @okf.Severity) => {
+  let count = (severity : @knowledge.Severity) => {
     @output.Count::of_length(
       report.findings().iter().filter(f => f.severity == severity).collect(),
     )

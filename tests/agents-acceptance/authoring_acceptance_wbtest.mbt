@@ -20,7 +20,7 @@ fn default_openspec_plan() -> @packs.RulePlan {
     dictionary=dict_prof,
   )
   @packs.RulePlan::merge(
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     policy,
     [],
   )

@@ -169,12 +169,14 @@ let executor_key : FieldKey = { text: "executor", }
 let attester_key : FieldKey = { text: "attester", }
 
 ///|
-let superseded_by_key : FieldKey = { text: "superseded_by", }
+pub let superseded_by_key : FieldKey = { text: "superseded_by", }
 
 ///|
 /// All OKF section 6.2 path fields on a document, as
 /// `(field_key, value, line, allows_free_text)`.
-fn okf_path_fields(doc : Document) -> Array[(FieldKey, String, Int32?, Bool)] {
+pub fn okf_path_fields(
+  doc : Document,
+) -> Array[(FieldKey, String, Int32?, Bool)] {
   let meta = doc.metadata()
   let out : Array[(FieldKey, String, Int32?, Bool)] = []
   match meta.resource() {
@@ -212,24 +214,21 @@ fn okf_path_fields(doc : Document) -> Array[(FieldKey, String, Int32?, Bool)] {
 /// The typed references of a document: all OKF section 6.2 path fields
 /// (`resource`, `sources[].resource`, `computation`, `executor.resource`,
 /// `attester.resource`, `superseded_by`), and each value of the reference
-/// fields of `profiles`. A profile whose definitions break a rule adds no
-/// references; `validate` reports it.
+/// fields supplied by the caller. An explicit field takes precedence over
+/// the built-in path interpretation.
 pub fn typed_references(
   knowledge : Knowledge,
   bundle : Bundle,
   doc : Document,
-  profiles~ : ArrayView[&Profile] = [],
+  registers~ : ArrayView[Register] = [],
+  fields~ : ArrayView[ReferenceField] = [],
   resolver? : &LinkResolver,
 ) -> Array[TypedReference] {
   let meta = doc.metadata()
-  let registers = registers_of(profiles)
   let claimed_keys : Array[FieldKey] = []
-  for profile in profiles {
-    let fields = profile.reference_fields() catch { _ => [] }
-    for field in fields {
-      if !claimed_keys.contains(field.key) {
-        claimed_keys.push(field.key)
-      }
+  for field in fields {
+    if !claimed_keys.contains(field.key) {
+      claimed_keys.push(field.key)
     }
   }
   match doc.concept_type() {
@@ -264,26 +263,23 @@ pub fn typed_references(
       ),
     })
   }
-  for profile in profiles {
-    let fields = profile.reference_fields() catch { _ => [] }
-    for field in fields {
-      let key = field.key.to_string()
-      for value in meta.texts(key) {
-        let target = match field.kind {
-          PathRef => path_target(knowledge, bundle, doc, value, resolver)
-          DocumentRef => doc_ref_target(knowledge, bundle, value)
-          RecordRef(register~) =>
-            match registers.iter().find_first(r => r.name() == register) {
-              None => Unresolved(value)
-              Some(reg) =>
-                match reg.find(reg.records(bundle), value) {
-                  Found(record) => ToRecord(register~, record=record.key())
-                  _ => Unresolved(value)
-                }
-            }
-        }
-        out.push({ key: field.key, value, line: meta.line_of(key), target, })
+  for field in fields {
+    let key = field.key.to_string()
+    for value in meta.texts(key) {
+      let target = match field.kind {
+        PathRef => path_target(knowledge, bundle, doc, value, resolver)
+        DocumentRef => doc_ref_target(knowledge, bundle, value)
+        RecordRef(register~) =>
+          match registers.iter().find_first(r => r.name() == register) {
+            None => Unresolved(value)
+            Some(reg) =>
+              match reg.find(reg.records(bundle), value) {
+                Found(record) => ToRecord(register~, record=record.key())
+                _ => Unresolved(value)
+              }
+          }
       }
+      out.push({ key: field.key, value, line: meta.line_of(key), target, })
     }
   }
   out

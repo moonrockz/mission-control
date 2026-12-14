@@ -305,13 +305,13 @@ fn configure_sync_steps(
         // 1. Validate with OKF OpenSpecProfile.
         let docs = load_folder_document_set(openspec_dir, "openspec")
         let root_dir = @okf.StoreDir("openspec")
-        let profiles : Array[&@okf.Profile] = [
+        let profiles : Array[&@knowledge.Profile] = [
           @openspec.OpenSpecProfile::of_tree(docs, root_dir),
         ]
-        let bundle = @okf.load_bundle(docs, root=root_dir, profiles~)
-        let report = @okf.validate(
+        let bundle = @knowledge.load_bundle(docs, root=root_dir, profiles~)
+        let report = @knowledge.validate(
           @okf.Knowledge([bundle]),
-          [@okf.okf_v02_conformance()],
+          [@knowledge.okf_v02_conformance()],
           @okf.FixedClock(@okf.Instant::of_millis(0L)),
           profiles~,
         )
@@ -339,9 +339,9 @@ fn configure_sync_steps(
         let docs = load_folder_document_set(full_bundle_dir, bundle_dir)
         let root_dir = @okf.StoreDir(bundle_dir)
         let bundle = @okf.load_bundle(docs, root=root_dir)
-        let report = @okf.validate(
+        let report = @knowledge.validate(
           @okf.Knowledge([bundle]),
-          [@okf.okf_v02_conformance()],
+          [@knowledge.okf_v02_conformance()],
           @okf.FixedClock(@okf.Instant::of_millis(0L)),
         )
         let unknown_key_findings = report

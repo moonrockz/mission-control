@@ -1,4 +1,5 @@
 import {
+  "moonrockz/mission-control-knowledge" @knowledge,
   "moonrockz/resource/analysis",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
@@ -7,11 +8,11 @@ import {
   "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-cli/settings",
   "moonrockz/okf",
-  "moonrockz/okf/provider",
-  "moonrockz/okf/packs",
-  "moonrockz/okf/openspec",
-  "moonrockz/okf/product",
-  "moonrockz/okf/scoring",
+  "moonrockz/mission-control-knowledge/provider",
+  "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/openspec",
+  "moonrockz/mission-control-knowledge/product",
+  "moonrockz/mission-control-knowledge/scoring",
   "moonrockz/resource/view",
   "moonrockz/resource/extension",
   "moonrockz/rego",
@@ -34,9 +35,9 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
   "moonrockz/okf",
-  "moonrockz/okf/memory",
+  "moonrockz/mission-control-knowledge/memory",
   "moonrockz/rego/value" @rego_value,
-  "moonrockz/okf/provider",
+  "moonrockz/mission-control-knowledge/provider",
   "moonrockz/resource/extension",
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-desktop" @desktop,
@@ -46,6 +47,6 @@ import {
 } for "test"
 
 import {
-  "moonrockz/okf/memory",
+  "moonrockz/mission-control-knowledge/memory",
   "moonbitlang/async",
 } for "wbtest"

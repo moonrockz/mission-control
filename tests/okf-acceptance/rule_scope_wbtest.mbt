@@ -7,14 +7,14 @@ test "a scoped custom check retains context but cannot charge excluded subjects"
       ("kb/generated/b.md", "---\ntype: Decision\n---\n"),
     ]),
   )
-  let name = @okf.RuleName("check-each")
-  let rule = @okf.Rule::Rule(name, Warning, ctx => {
+  let name = @knowledge.RuleName("check-each")
+  let rule = @knowledge.Rule::Rule(name, Warning, ctx => {
     // An aggregate rule sees the full set, even the document it references.
     let all = ctx.knowledge.documents()
     if all.length() != 3 {
       return []
     }
-    all.map(pair => @okf.Issue::at(pair.0, pair.1, "check"))
+    all.map(pair => @knowledge.Issue::at(pair.0, pair.1, "check"))
   })
   let (settings, problems) = @packs.KbSettings::of_json({
     "scope": { "check-each": { "targets": ["kind:concept"] } },
@@ -22,9 +22,9 @@ test "a scoped custom check retains context but cannot charge excluded subjects"
   })
   @expect.expect(problems).to_equal([])
   let plan = @packs.RulePlan::merge(
-    [@okf.RuleSet("checks", [rule])],
+    [@knowledge.RuleSet("checks", [rule])],
     @packs.PolicyLayer(scopes=settings.scopes, weights=[
-      (name, @okf.Points("2")),
+      (name, @knowledge.Points("2")),
     ]),
     [],
   )
@@ -70,7 +70,7 @@ test "scope prunes unrelated subtrees without losing a nested glob target" {
     },
   })
   let plan = @packs.RulePlan::merge(
-    [@okf.advisory()],
+    [@knowledge.advisory()],
     @packs.PolicyLayer(scopes=settings.scopes),
     [],
   )
@@ -86,9 +86,9 @@ test "scope prunes unrelated subtrees without losing a nested glob target" {
 
 ///|
 test "bundle layer cannot override stray-markdown scope, shared refusal emits once, and unknown/merge scopes report problems" {
-  let stray_name = @okf.RuleName("stray-markdown")
-  let merge_name = @okf.RuleName("rule-override-refused")
-  let unknown_name = @okf.RuleName("does-not-exist")
+  let stray_name = @knowledge.RuleName("stray-markdown")
+  let merge_name = @knowledge.RuleName("rule-override-refused")
+  let unknown_name = @knowledge.RuleName("does-not-exist")
   let (root_settings, root_problems) = @packs.KbSettings::of_json({
     "scope": {
       "stray-markdown": { "targets": ["tree:kb"] },
@@ -106,7 +106,7 @@ test "bundle layer cannot override stray-markdown scope, shared refusal emits on
     },
   ]
   let plan = @packs.RulePlan::merge(
-    [@okf.advisory()],
+    [@knowledge.advisory()],
     @packs.PolicyLayer(scopes=root_settings.scopes),
     [@packs.Layer::bundle(@okf.BundleLabel("kb"), scopes=bundle_scopes)],
   )
@@ -159,7 +159,7 @@ test "non-root selection_root resolves stray paths in rule_sets and selections_f
   @expect.expect(problems).to_equal([])
   let root = @okf.StoreDir("/workspace/project")
   let plan = @packs.RulePlan::merge(
-    [@okf.advisory()],
+    [@knowledge.advisory()],
     @packs.PolicyLayer(scopes=settings.scopes),
     [],
     selection_root=root,
@@ -168,7 +168,7 @@ test "non-root selection_root resolves stray paths in rule_sets and selections_f
   let excluded = @okf.StorePath("/workspace/project/kb/generated/notes.md")
   let outside = @okf.StorePath("/workspace/project/README.md")
   let kb = @okf.Knowledge([], strays=[governed, excluded, outside])
-  let report = @okf.validate(
+  let report = @knowledge.validate(
     kb,
     plan.rule_sets(),
     @okf.FixedClock(@okf.Instant::of_millis(0L)),

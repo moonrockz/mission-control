@@ -2534,7 +2534,7 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   await expect(drawer.locator(".mc-activity-row.current")).toBeVisible();
   await expect(drawer.locator(".mc-activity-addr-link").first()).toBeVisible();
   const processes = drawer.getByRole("region", { name: "Processes on this server" });
-  await expect(processes.getByText("Fixed (1)")).toBeVisible();
+  await expect(processes.getByText("Elastic (1–2), 1 active")).toBeVisible();
   const worker = processes.getByRole("listitem").filter({ hasText: "Analysis worker" });
   await expect(worker).toContainText("Slot 0");
   await expect(worker.locator(".mc-process-pid")).toHaveText(/^PID [1-9][0-9]*$/);

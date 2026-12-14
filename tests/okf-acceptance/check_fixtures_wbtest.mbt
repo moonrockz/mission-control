@@ -151,7 +151,7 @@ fn CheckFixture::parse(file : String, text : String) -> CheckFixture raise {
 ///|
 /// The fixed text of a finding: the part, the line and the points, with `-`
 /// for a value that the finding does not have, then the message and the hint.
-fn check_finding_line(finding : @okf.Finding) -> String {
+fn check_finding_line(finding : @knowledge.Finding) -> String {
   let part = match finding.part {
     Some(part) => part.as_str()
     None => "-"
@@ -238,7 +238,9 @@ fn CheckFixture::run(
   let request = @json.parse(request) catch {
     _ => fail("\{file}: the request is not a JSON document")
   }
-  let findings = report.of_rule(@okf.RuleName("release-note-fix-has-ticket"))
+  let findings = report.of_rule(
+    @knowledge.RuleName("release-note-fix-has-ticket"),
+  )
   let failures = findings.filter(finding => finding.subject is PackSubject(_))
   let result = match failures {
     [] => Findings(findings.map(check_finding_line))

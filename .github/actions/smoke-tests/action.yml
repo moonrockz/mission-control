@@ -127,15 +127,15 @@ runs:
 
     # The file system stores read the entries of each system: dot names, entries that the
     # store cannot read, and junctions of Windows.
-    - name: Test the file system stores of moonrockz/okf
+    - name: Test the file system stores of moonrockz/mission-control-knowledge
       if: ${{ !cancelled() }}
       shell: bash
-      run: moon test pkgs/okf/fs --deny-warn --target native
+      run: moon test pkgs/knowledge/fs --deny-warn --target native
 
-    - name: Test the file system stores of moonrockz/okf with the wasm build
+    - name: Test the file system stores of moonrockz/mission-control-knowledge with the wasm build
       if: ${{ !cancelled() }}
       shell: bash
-      run: moon test pkgs/okf/fs --deny-warn --target wasm
+      run: moon test pkgs/knowledge/fs --deny-warn --target wasm
 
     # Exercise real links, directory renames, file locks and canonical paths.
     - name: Test standards installation and dictionary reads on the host file system

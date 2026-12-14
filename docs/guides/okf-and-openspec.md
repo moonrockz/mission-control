@@ -11,14 +11,15 @@ portable OpenSpec extensions (`moonrockz/openspec-ext`).
 
 ## Knowledge and specification stack
 
-The pure core layers stack cleanly without hidden I/O:
+The knowledge module combines the format and requirement parsers.
 
 ```mermaid
 flowchart LR
   MDC[moonrockz/mdc] --> EARS[moonrockz/ears]
   MDC --> OKF[moonrockz/okf]
-  EARS --> OKF
-  OKF --> OpenSpecProfile[okf/openspec profile]
+  EARS --> Knowledge[moonrockz/mission-control-knowledge]
+  OKF --> Knowledge
+  Knowledge --> OpenSpecProfile[OpenSpec profile]
 ```
 
 - **MDC** parses YAML frontmatter alongside a cmark document and exposes
@@ -27,9 +28,10 @@ flowchart LR
   `WHEN <trigger>, the <system> SHALL <response>` and reports typed diagnostics
   such as [`LexiconError`](api:moonrockz/ears#LexiconError).
 - **OKF** models OKF v0.3 bundles (with v0.2 compatibility), graph links,
-  queries, validation rules and edits, keeping storage behind async provider
-  traits.
-- **OpenSpec profile** (`moonrockz/okf/openspec`) adapts an `openspec/` tree
+  queries and edits.
+- **Knowledge** supplies profiles, validation, scoring and storage. See the
+  [migration guide](../../pkgs/knowledge/README.md) for import changes.
+- **OpenSpec profile** (`moonrockz/mission-control-knowledge/openspec`) adapts an `openspec/` tree
   into an OKF bundle and checks requirement sentences against EARS rules.
   `openspec-requirement-no-shall` (default weight `12`) and
   `openspec-requirement-no-scenario` (default weight `8`) score each

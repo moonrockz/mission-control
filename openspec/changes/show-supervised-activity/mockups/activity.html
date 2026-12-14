@@ -118,7 +118,7 @@ html[data-capture] .scenes, html[data-capture] .note { display:none }
     <button aria-pressed="true" data-scene="scale">Large lists</button>
     <button aria-pressed="false" data-scene="work">Fixed pool</button>
     <button aria-pressed="false" data-scene="recovery">Recovery</button>
-    <button aria-pressed="false" data-scene="elastic">Elastic preview</button>
+    <button aria-pressed="false" data-scene="elastic">Elastic pool</button>
     <button aria-pressed="false" data-scene="local">In process</button>
   </div>
   <section aria-label="Diagnostics drawer">
@@ -181,15 +181,15 @@ const row = (role, type, state, timing, pid, age, work, counts = '', tone = 'liv
   cell('<b class="' + tone + '">' + state + '</b>', timing) +
   cell(pid ? 'PID ' + pid : 'No live PID', pid ? 'Up ' + age : '') + work + counts + '</li>';
 const agent = (name, pid, age) => row(name, 'External CLI', 'Running', '', pid, age, cell('Agent turn'));
-const slot = (id, state, timing, pid, age, work, queued, restarts, tone) =>
+const slot = (id, state, timing, pid, age, work, restarts, tone) =>
   row('Analysis worker', 'Slot ' + id + ' / Native', state, timing, pid, age, work,
-      cell(queued + ' queued', restarts + (restarts === 1 ? ' restart' : ' restarts')), tone);
+      cell('', restarts + (restarts === 1 ? ' restart' : ' restarts')), tone);
 const call = (op, tier, ref, age) => cell('<code>' + op + '</code>', tier + ' / Workspace ' + ref + ' / ' + age);
 const examples = {
   scale: 'Eight servers and 64 analysis slots. Scroll each list independently. On a phone, switch between Servers & clients and Processes.',
   work: 'Two calls are waiting for slot 0. Workspace affinity keeps them there even though slot 1 is ready.',
   recovery: 'Slot 0 is waiting to retry. Slot 1 has reached its restart limit. Both children have exited.',
-  elastic: 'Preview for PR #213. Both workers are busy, the queue is full and three producers are waiting.',
+  elastic: 'Both workers are busy, the queue is full and three producers are waiting.',
   local: 'Analysis runs inside the server. Hosted agent turns still have their own processes.'
 };
 let scene = 'scale';
@@ -204,7 +204,7 @@ function draw() {
     '</strong></div><div class="flex meta"><code>127.0.0.1:' + (43121+i) +
     ' ↗</code><span class="badge">v0.17.0</span><span class="badge">0 views</span></div></div>' + stop + '</div>').join('');
   const first = slot(0, 'Busy', next ? 'Changed 9s ago' : 'Changed 6s ago', 18421, next ? '4m 21s' : '4m 18s',
-      call('read_scorecard', 'Interactive', '7c3bdd19ed', next ? '9s' : '6s'), scene === 'elastic' ? 0 : 2, 0);
+      call('read_scorecard', 'Interactive', '7c3bdd19ed', next ? '9s' : '6s'), 0);
   const agents = agent('Codex', 18507, next ? '51s' : '48s') + agent('Claude Code', 18532, next ? '24s' : '21s');
   const idle = cell('No active call');
   let stats, workers;
@@ -212,35 +212,36 @@ function draw() {
     case 'scale':
       stats = ['Fixed (64)', '4 live', '2 ready', '2 busy', '0 retiring', '2 queued'];
       workers = first +
-        slot(1, 'Ready', next ? 'Retires in 39s' : 'Retires in 42s', 18439, next ? '6m 34s' : '6m 31s', idle, 0, 0) +
+        slot(1, 'Ready', next ? 'Idle timeout in 39s' : 'Idle timeout in 42s', 18439, next ? '6m 34s' : '6m 31s', idle, 0) +
         slot(2, 'Busy', next ? 'Changed 15s ago' : 'Changed 12s ago', 18445, next ? '3m 5s' : '3m 2s',
-          call('list_workspace_intent', 'Batch', '953ae07b21', next ? '15s' : '12s'), 0, 1) +
-        slot(3, 'Ready', next ? 'Retires in 3m 4s' : 'Retires in 3m 7s', 18479, next ? '2m 10s' : '2m 7s', idle, 0, 0);
-      for (let i = 4; i < 64; i++) workers += slot(i, 'Idle', '', null, '', idle, 0, 0, '');
+          call('list_workspace_intent', 'Batch', '953ae07b21', next ? '15s' : '12s'), 1) +
+        slot(3, 'Ready', next ? 'Idle timeout in 3m 4s' : 'Idle timeout in 3m 7s', 18479, next ? '2m 10s' : '2m 7s', idle, 0);
+      for (let i = 4; i < 64; i++) workers += slot(i, 'Idle', '', null, '', idle, 0, '');
       break;
     case 'work':
       stats = ['Fixed (2)', '2 live', '1 ready', '1 busy', '0 retiring', '2 queued'];
-      workers = first + slot(1, 'Ready', next ? 'Retires in 39s' : 'Retires in 42s', 18439, next ? '6m 34s' : '6m 31s', idle, 0, 0);
+      workers = first + slot(1, 'Ready', next ? 'Idle timeout in 39s' : 'Idle timeout in 42s', 18439, next ? '6m 34s' : '6m 31s', idle, 0);
       break;
     case 'recovery':
       stats = next ? ['Fixed (2)', '1 live', '0 ready', '1 busy', '0 retiring', '0 queued'] :
                      ['Fixed (2)', '0 live', '0 ready', '0 busy', '0 retiring', '1 queued'];
       workers = (next ? slot(0, 'Busy', 'Changed 1s ago', 18604, '1s',
-        call('read_scorecard', 'Interactive', '7c3bdd19ed', '1s'), 0, 3) :
-        slot(0, 'Backoff', 'Retry in 1s', null, '', idle, 1, 2, 'wait')) +
-        slot(1, 'Restart limit reached', next ? 'Eligible in 14s' : 'Eligible in 17s', null, '', cell('Check server logs'), 0, 4, 'fault');
+        call('read_scorecard', 'Interactive', '7c3bdd19ed', '1s'), 3) :
+        slot(0, 'Backoff', 'Retry in about 1s', null, '', idle, 2, 'wait')) +
+        slot(1, 'Restart limit reached', next ? 'Eligible in about 14s' : 'Eligible in about 17s', null, '', cell('Check server logs'), 4, 'fault');
       break;
     case 'elastic':
       stats = ['Elastic (1–2), 2 active', '2 live', '0 ready', '2 busy', '0 retiring', '64 queued',
                '3 blocked', '5 refused', '2 expired', 'Revision 7'];
       workers = first + slot(1, 'Busy', next ? 'Changed 15s ago' : 'Changed 12s ago', 18439, next ? '1m 34s' : '1m 31s',
-        call('list_workspace_intent', 'Batch', '953ae07b21', next ? '15s' : '12s'), 0, 1);
+        call('list_workspace_intent', 'Batch', '953ae07b21', next ? '15s' : '12s'), 1);
       break;
     case 'local':
       stats = ['Analysis runs in this server process.'];
       workers = '';
       break;
   }
+  if (stats[0].startsWith('Fixed')) stats.push('0 blocked', '0 refused', '0 expired', 'Revision 0');
   const summary = '<div class="summary"><b>' + stats[0] + '</b>' +
     stats.slice(1).map(label => '<span>' + label + '</span>').join('') + '</div>';
   document.querySelector('#sample').innerHTML = summary +

@@ -4202,7 +4202,6 @@ pub(all) struct ProcessRow {
   state : ProcessState
   child : ChildProcess?
   restarts : UInt32
-  queued : UInt32
   work : ActiveWork?
   since_activity : DiagnosticDuration?
   countdown : DiagnosticDuration?

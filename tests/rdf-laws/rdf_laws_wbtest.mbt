@@ -90,9 +90,30 @@ test "law: Dataset::merge is commutative and idempotent" {
       })
       let d1 = @rdf.Dataset(@rdf.concept_to_quads(c1))
       let d2 = @rdf.Dataset(@rdf.concept_to_quads(c2))
+      let combined : Array[@rdf.Quad] = []
+      for q in d1.quads() {
+        combined.push(q)
+      }
+      for q in d2.quads() {
+        combined.push(q)
+      }
+      let merged = d1.merge(d2)
+      let first_pred = d1.quads()[0].predicate()
+      let filtered = merged.filter(q => q.predicate() == first_pred)
+      let expected_filtered = @rdf.Dataset(
+        merged.quads().iter().filter(q => q.predicate() == first_pred).collect(),
+      )
+      let added = d1.with_quad(d2.quads()[0])
+      let expected_added = @rdf.Dataset(
+        d1.quads().iter().collect() + [d2.quads()[0]],
+      )
       @expect.expect_all(s => {
-        s.expect(d1.merge(d2)).to_equal(d2.merge(d1))
+        s.expect(merged).to_equal(d2.merge(d1))
+        s.expect(merged).to_equal(@rdf.Dataset(combined))
         s.expect(d1.merge(d1)).to_equal(d1)
+        s.expect(filtered).to_equal(expected_filtered)
+        s.expect(added).to_equal(expected_added)
+        s.expect(added.with_quad(d2.quads()[0])).to_equal(added)
       })
     },
     count=60U,

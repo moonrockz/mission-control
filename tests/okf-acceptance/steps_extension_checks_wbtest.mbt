@@ -255,13 +255,13 @@ priv struct CheckWorld {
   /// The rules that the configuration turns off.
   disabled : Array[String]
   /// The severity that the configuration sets for a rule.
-  severities : Array[(String, @okf.Severity)]
+  severities : Array[(String, @knowledge.Severity)]
   /// The bundle, the rule and the weight that the layer of the bundle sets.
   weights : Array[(String, String, String)]
   /// True when a provider gives each document a part in a named scheme.
   mut scheme_parts : Bool
   /// The rules in code of the scenario.
-  rules : Array[@okf.Rule]
+  rules : Array[@knowledge.Rule]
   /// Each request of each call port, in the order of the calls.
   log : Array[String]
   /// False for a request whose bytes are not valid UTF-8.
@@ -277,7 +277,7 @@ priv struct CheckWorld {
   mut plan : @packs.RulePlan?
   mut knowledge : @okf.Knowledge?
   /// The report of each validation.
-  reports : Array[@okf.Report]
+  reports : Array[@knowledge.Report]
   /// The scorecard of each document that is not an index.
   cards : Array[@scoring.Scorecard]
 }
@@ -367,7 +367,7 @@ fn CheckWorld::the_plan(self : CheckWorld) -> @packs.RulePlan raise {
   let layers : Array[@packs.Layer] = []
   // A bundle layer can lower the weight of a rule only with the permit of
   // the policy root.
-  let overridable : Array[@okf.RuleName] = []
+  let overridable : Array[@knowledge.RuleName] = []
   for bundle in layer_bundles {
     let sources : Array[@packs.RuleSource] = []
     for pack in self.layers {
@@ -375,11 +375,11 @@ fn CheckWorld::the_plan(self : CheckWorld) -> @packs.RulePlan raise {
         sources.push(cw_pack(pack.1, pack.2))
       }
     }
-    let weights : Array[(@okf.RuleName, @okf.Points)] = []
+    let weights : Array[(@knowledge.RuleName, @knowledge.Points)] = []
     for weight in self.weights {
       if weight.0 == bundle {
-        let rule = @okf.RuleName(weight.1)
-        weights.push((rule, @okf.Points(weight.2)))
+        let rule = @knowledge.RuleName(weight.1)
+        weights.push((rule, @knowledge.Points(weight.2)))
         overridable.push(rule)
       }
     }
@@ -403,13 +403,13 @@ fn CheckWorld::the_plan(self : CheckWorld) -> @packs.RulePlan raise {
       }
     })
   })
-  let disabled : Array[@okf.RuleName] = []
+  let disabled : Array[@knowledge.RuleName] = []
   for rule in self.disabled {
-    disabled.push(@okf.RuleName(rule))
+    disabled.push(@knowledge.RuleName(rule))
   }
-  let severities : Array[(@okf.RuleName, @okf.Severity)] = []
+  let severities : Array[(@knowledge.RuleName, @knowledge.Severity)] = []
   for pair in self.severities {
-    severities.push((@okf.RuleName(pair.0), pair.1))
+    severities.push((@knowledge.RuleName(pair.0), pair.1))
   }
   let policy = @packs.PolicyLayer(
     sources=root,
@@ -417,10 +417,10 @@ fn CheckWorld::the_plan(self : CheckWorld) -> @packs.RulePlan raise {
     severities~,
     overridable~,
   )
-  let base : Array[@okf.RuleSet] = if self.rules.is_empty() {
+  let base : Array[@knowledge.RuleSet] = if self.rules.is_empty() {
     []
   } else {
-    [@okf.RuleSet("team", self.rules)]
+    [@knowledge.RuleSet("team", self.rules)]
   }
   let registry : @view.ProviderRegistry? = if self.scheme_parts {
     Some(@view.ProviderRegistry::empty().with_provider(SchemePartProvider::{ }))
@@ -511,7 +511,7 @@ fn CheckWorld::full_view(
 
 ///|
 /// The report of the last validation.
-fn CheckWorld::report(self : CheckWorld) -> @okf.Report raise {
+fn CheckWorld::report(self : CheckWorld) -> @knowledge.Report raise {
   guard self.reports.last() is Some(report) else {
     fail("this step needs a validation report")
   }
@@ -522,8 +522,8 @@ fn CheckWorld::report(self : CheckWorld) -> @okf.Report raise {
 fn CheckWorld::findings_of(
   self : CheckWorld,
   rule : String,
-) -> Array[@okf.Finding] raise {
-  self.report().of_rule(@okf.RuleName(rule))
+) -> Array[@knowledge.Finding] raise {
+  self.report().of_rule(@knowledge.RuleName(rule))
 }
 
 ///|
@@ -534,7 +534,7 @@ fn CheckWorld::check_requests(self : CheckWorld) -> Array[String] {
 }
 
 ///|
-fn kw_subject(subject : @okf.FindingSubject) -> String {
+fn kw_subject(subject : @knowledge.FindingSubject) -> String {
   match subject {
     InBundle(label, path) => "\{label}:\{path}"
     PackSubject(path) => "pack \{path}"
@@ -547,7 +547,7 @@ fn kw_subject(subject : @okf.FindingSubject) -> String {
 ///|
 /// One finding as a line of text: the severity, the subject, the line, the
 /// part, the message, the hint and the points.
-fn kw_row(finding : @okf.Finding) -> String {
+fn kw_row(finding : @knowledge.Finding) -> String {
   let severity = match finding.severity {
     Error => "error"
     Warning => "warning"
@@ -566,7 +566,7 @@ fn kw_row(finding : @okf.Finding) -> String {
 }
 
 ///|
-fn kw_points(finding : @okf.Finding) -> String {
+fn kw_points(finding : @knowledge.Finding) -> String {
   match finding.points {
     Some(points) => points.to_string()
     None => "-"
@@ -623,11 +623,11 @@ fn kw_fix_parts(request : Json) -> Array[String] {
 ///|
 /// What a rule in code reports for one finding of a step: `hint=TEXT`,
 /// `points=VALUE` or `plain`.
-fn kw_draft(item : String) -> (String?, @okf.Points?) raise {
+fn kw_draft(item : String) -> (String?, @knowledge.Points?) raise {
   if item.has_prefix("hint=") {
     (Some(item[5:].to_owned()), None)
   } else if item.has_prefix("points=") {
-    (None, Some(@okf.Points(item[7:].to_owned())))
+    (None, Some(@knowledge.Points(item[7:].to_owned())))
   } else if item == "plain" {
     (None, None)
   } else {
@@ -779,13 +779,13 @@ impl @moonspec.World for CheckWorld with fn configure(self, setup) {
   setup.given3(
     "a rule {string} that reports on line {int} of each release note the findings {string}",
     (name : String, line : Int32, list : String) => {
-      let drafts : Array[(String?, @okf.Points?)] = []
+      let drafts : Array[(String?, @knowledge.Points?)] = []
       for item in cw_items(list) {
         drafts.push(kw_draft(item))
       }
       self.rules.push(
-        @okf.Rule::Rule(@okf.RuleName(name), Warning, ctx => {
-          let issues : Array[@okf.Issue] = []
+        @knowledge.Rule::Rule(@knowledge.RuleName(name), Warning, ctx => {
+          let issues : Array[@knowledge.Issue] = []
           for pair in ctx.knowledge.documents() {
             let (bundle, doc) = pair
             guard doc.path().to_string().has_prefix("/releases/") else {
@@ -793,7 +793,7 @@ impl @moonspec.World for CheckWorld with fn configure(self, setup) {
             }
             for draft in drafts {
               issues.push(
-                @okf.Issue::at(
+                @knowledge.Issue::at(
                   bundle,
                   doc,
                   "m",
@@ -1124,7 +1124,7 @@ impl @moonspec.World for CheckWorld with fn configure(self, setup) {
       s
       .expect(
         plan
-        .rule(@okf.RuleName(rule))
+        .rule(@knowledge.RuleName(rule))
         .map(planned => planned.weight.to_string()),
       )
       .to_equal(Some(weight))

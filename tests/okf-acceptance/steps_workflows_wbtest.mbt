@@ -1010,7 +1010,10 @@ fn configure_workflow_packs(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
       .workflow()
       .profile(@okf.ConceptType("Change"), @okf.FieldKey("stage"))
     @expect.expect(
-      (@okf.Profile::name(profile), @okf.Profile::registers(profile).length()),
+      (
+        @knowledge.Profile::name(profile),
+        @knowledge.Profile::registers(profile).length(),
+      ),
     ).to_equal((name, count))
   })
   setup.then3(

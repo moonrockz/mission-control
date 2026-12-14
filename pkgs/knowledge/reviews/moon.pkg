@@ -1,0 +1,7 @@
+import {
+  "moonrockz/mission-control-knowledge/product",
+}
+
+import {
+  "moonrockz/mission-control-knowledge/reviews",
+} for "test"

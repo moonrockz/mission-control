@@ -1270,3 +1270,61 @@ async test "worker dispatch reuses verified analysis and observes intervening ed
     },
   )
 }
+
+///|
+async test "a returning worker rechecks edits and matches in-process analysis after handoff" {
+  with_workspace_app(
+    "reclaim-analysis",
+    dir => seed_synthetic_workspace(dir, 2),
+    async fn(app, target, dir) {
+      let read : @app.ReadResourceView = {
+        workspace: target,
+        path: "kb/doc-0.md",
+      }
+      let request = {
+        ..pool_test_request("reclaim-analysis", ReadResourceView),
+        workspace_id: target.workspace,
+        real_root: app.resolve_workspace_root(target),
+        host_env: app.host_env,
+        payload: read.to_json(),
+      }
+      let caches = [AnalysisCache(), AnalysisCache()]
+      let on_owner = async fn(index : Int32) -> Json {
+        let submission : AnalysisSubmission = {
+          request,
+          app: Some(app),
+          priority: Interactive,
+          submitted_at: @async.now(),
+        }
+        let (actual, state) = submission.prepare(
+          try! @workers.Slot::from_int(index),
+        )
+        guard state is Some(sent) else { fail("missing refresh") }
+        if index == 1 || sent.generation.to_int64() > 0L {
+          assert_true(actual.force_rehash)
+        }
+        guard dispatch_worker_call(actual, app.machine, caches[index], None)
+          is Ok(result) else {
+          fail("worker refused the read")
+        }
+        app.workspace_generations[target.workspace] = app
+          .workspace_refresh(target.workspace)
+          .acknowledge(sent)
+        result
+      }
+      let original = on_owner(0)
+      assert_eq(original, app.read_resource_view(read).to_json())
+      @fs.write_file(
+        "\{dir}/kb/doc-0.md",
+        "---\ntype: Concept\ntitle: Changed\ndescription: Edited body\n---\n# Changed\n\nUpdated.\n",
+        create_mode=CreateOrTruncate,
+      )
+      app.bump_workspace_generation(target.workspace)
+      let edited = on_owner(1)
+      assert_true(edited != original)
+      assert_false(app.workspace_refresh(target.workspace).pending)
+      assert_eq(on_owner(0), edited)
+      assert_eq(edited, app.read_resource_view(read).to_json())
+    },
+  )
+}

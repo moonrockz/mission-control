@@ -117,11 +117,11 @@ test "okf/product authoring creates valid cross-bundle product, component, chart
     ("kb/mission-control/requirements/authoring.md", req_doc),
     ("kb/mission-control/components/cli.md", mc_cli),
   ])
-  let profile : &@okf.Profile = @product.ProductProfile()
-  let knowledge = @okf.discover(set, profiles=[profile])
-  let report = @okf.validate(
+  let profile : &@knowledge.Profile = @product.ProductProfile()
+  let knowledge = @knowledge.discover(set, profiles=[profile])
+  let report = @knowledge.validate(
     knowledge,
-    [@okf.okf_v03_conformance(), @okf.advisory()],
+    [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
     @okf.FixedClock::at("2026-12-11"),
     profiles=[profile],
   )

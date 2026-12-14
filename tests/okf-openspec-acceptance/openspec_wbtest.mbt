@@ -26,12 +26,22 @@ fn read_tree(dir : String, prefix : String) -> @okf.DocumentSet raise {
 }
 
 ///|
+let cached_repository_tree : Ref[@okf.DocumentSet?] = { val: None, }
+
+///|
 fn repository_tree() -> @okf.DocumentSet raise {
-  read_tree("../openspec", "openspec")
+  match cached_repository_tree.val {
+    Some(tree) => tree
+    None => {
+      let tree = read_tree("../openspec", "openspec")
+      cached_repository_tree.val = Some(tree)
+      tree
+    }
+  }
 }
 
 ///|
-fn profiles() -> Array[&@okf.Profile] raise {
+fn profiles() -> Array[&@knowledge.Profile] raise {
   [
     @openspec.OpenSpecProfile::of_tree(
       repository_tree(),
@@ -42,7 +52,7 @@ fn profiles() -> Array[&@okf.Profile] raise {
 
 ///|
 test "this repository's OpenSpec tree loads as a bundle" {
-  let b = @okf.load_bundle(
+  let b = @knowledge.load_bundle(
     repository_tree(),
     root=@okf.StoreDir("openspec"),
     profiles=profiles(),
@@ -69,14 +79,14 @@ test "this repository's OpenSpec tree loads as a bundle" {
 
 ///|
 test "the OpenSpec checks report nothing for this repository's tree" {
-  let b = @okf.load_bundle(
+  let b = @knowledge.load_bundle(
     repository_tree(),
     root=@okf.StoreDir("openspec"),
     profiles=profiles(),
   )
-  let report = @okf.validate(
+  let report = @knowledge.validate(
     @okf.Knowledge([b]),
-    [@okf.okf_v02_conformance()],
+    [@knowledge.okf_v02_conformance()],
     @okf.FixedClock(@okf.Instant::of_millis(0L)),
     profiles=profiles(),
   )
@@ -106,7 +116,7 @@ test "importing and exporting this repository's tree keeps every file" {
     @okf.LogDate("2026-10-23"),
   ).apply_to(@okf.DocumentSet([]))
   let native = @okf.load_bundle(imported, root=@okf.StoreDir("kb"))
-  let tree = @okf.load_bundle(
+  let tree = @knowledge.load_bundle(
     original,
     root=@okf.StoreDir("openspec"),
     profiles=profiles(),
@@ -182,10 +192,12 @@ test "custom Markdown schema templates remain assets through import and export" 
       content: Text(definition),
     },
   ])
-  let profile : &@okf.Profile = @openspec.OpenSpecProfile()
-  let bundle = @okf.load_bundle(original, root=@okf.StoreDir("openspec"), profiles=[
-    profile,
-  ])
+  let profile : &@knowledge.Profile = @openspec.OpenSpecProfile()
+  let bundle = @knowledge.load_bundle(
+    original,
+    root=@okf.StoreDir("openspec"),
+    profiles=[profile],
+  )
   assert_eq(bundle.documents().length(), 0)
   assert_eq(bundle.assets().length(), 2)
   let imported = @openspec.import_openspec(
@@ -259,7 +271,7 @@ test "a standalone or alternative HTML design survives an OpenSpec round trip" {
 ///|
 test "the HTML review proposal and design refer to one local page and the same seven captures" {
   let tree = repository_tree()
-  let bundle = @okf.load_bundle(tree, root=@okf.StoreDir("openspec"), profiles=[
+  let bundle = @knowledge.load_bundle(tree, root=@okf.StoreDir("openspec"), profiles=[
     @openspec.OpenSpecProfile(),
   ])
   let examples = bundle

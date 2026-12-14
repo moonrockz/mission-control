@@ -181,20 +181,26 @@ above the list to switch views.
 
 Under **Processes on this server**, look at the queue and the analysis
 worker in each slot. A slot can stay in the pool after its child process exits.
-Use the process ID (PID) to find a running child in your system monitor.
+An **Elastic** pool can add a slot for another workspace. **Active** counts
+slots in the pool and **live** counts worker processes. The revision changes
+when a slot joins or leaves.
+
+**Queued** counts calls waiting for a worker. **Blocked** counts callers
+waiting for room in the queue. **Refused** and **expired** count calls the
+pool turned away or that ran out of time since the pool started.
 
 | What you see | What it means |
 | --- | --- |
 | **Idle** with no PID | The next read can start a child. |
-| **Ready** | The child can take work. The countdown shows when it can retire if it stays quiet. |
+| **Ready** | The child has finished starting and has no active call. An elastic spare can retire before the idle timeout. |
 | **Busy** | Check the operation, elapsed time and priority. Two reads with the same workspace code refer to the same workspace. |
-| **Backoff** | The supervisor waits before another start attempt. |
+| **Backoff** | The supervisor waits before another start attempt. The retry time is an estimate. |
 | **Restart limit reached** | Check the server log for repeated failures before you retry. |
 
 The list also shows Claude Code and Codex processes while they run hosted
 turns. If analysis runs in the server process, there is no separate worker PID.
 A workspace code hides the folder name. To check memory or CPU use, look up
-the PID in your system monitor.
+the process ID (PID) in your system monitor.
 
 Activity samples processes about every 2.5 seconds while the tab is visible.
 Short calls can finish between samples. Select **Events** to find completed

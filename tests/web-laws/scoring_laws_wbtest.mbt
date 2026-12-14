@@ -84,10 +84,10 @@ test "law: format_shown_score is never above exact score and never in a higher g
       let shown_text = @state.format_shown_score(exact)
       let shown = try! @numerics.Decimal(shown_text)
       let exact_score = @scoring.Score::from_points(
-        try! @okf.Points(exact.to_string()),
+        try! @knowledge.Points(exact.to_string()),
       )
       let shown_score = @scoring.Score::from_points(
-        try! @okf.Points(shown_text),
+        try! @knowledge.Points(shown_text),
       )
       let exact_grade = @scoring.Grade::of_score(exact_score)
       let shown_grade = @scoring.Grade::of_score(shown_score)

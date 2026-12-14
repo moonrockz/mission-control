@@ -1,4 +1,5 @@
 import {
+  "moonrockz/mission-control-knowledge" @knowledge,
   "moonbitlang/async",
   "moonbitlang/async/aqueue",
   "moonbitlang/async/fs",
@@ -12,7 +13,7 @@ import {
   "moonrockz/mission-control-server/core",
   "moonrockz/moonspec/async" @moonspec,
   "moonrockz/okf",
-  "moonrockz/okf/openspec",
+  "moonrockz/mission-control-knowledge/openspec",
 } for "wbtest"
 
 // Uses the async server, real filesystem, OKF validator, and `openspec` CLI.

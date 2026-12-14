@@ -12,25 +12,25 @@ Inspect work without scheduling work, changing admission, controlling children o
 
 ### OBS-1. Observe ownership
 
-A read in the default one-slot pool starts slot 0. Associate a session with its PID and start time at spawn, before Hello. Remove it on reap, including failed Hello and cancellation. Protect replacement sessions from late exits. Count recovery starts separately from first starts and normal idle wakes. Use the current supervisor state, queue length and active call lookup. Project times with an injected clock and clamp negative deltas. Derive workload only from typed operation and priority and an opaque workspace reference. Keep no request history or process output. Track hosted CLI lifetimes through optional callbacks at spawn and wait. Bound the provider roster to 64 and report overflow.
+The default elastic pool starts with one slot and can grow to two. The first read starts a child on demand. Associate a session with its PID and start time at spawn, before Hello. Remove it on reap, including failed Hello and cancellation. When a replacement starts before an old child exits, count the old child as live, retiring and omitted until its first successful wait. Keep the new row free of the previous PID. Count recovery starts separately from first starts and normal idle wakes. Observe the session lifecycle and read queue depth at the pool level. Project times with an injected clock and clamp negative deltas. Derive workload only from typed operation and priority and an opaque workspace reference. Keep no request history or process output. Track hosted CLI lifetimes through optional callbacks at spawn and wait. Bound the provider roster to 64 and report overflow.
 
 ### OBS-2. Separate projection from scheduling
 
-Supply immutable slot observations and fixed or elastic sizing to a pure projection. A fixed pool has constant membership. Unavailable admission statistics, RSS and CPU stay absent. There is no portable resource sampler on these handles. On the adoption branch, feed the same projection from ManagedPool.metrics() at sample time (slots, pending, waiting, revision), the measure callback (rejection and expiry events), the session driver, and the submission at actual dispatch. Retain the active owner through handoff. Never predict rendezvous placement with fixed modulo. WorkerEvent alone only gives dispatch and unexpected exit. Leave unobserved facts unavailable. No actors dependency or second scheduler is needed here.
+Supply immutable slot observations and the effective policy to the pure projection. The server reads the pool directly on each sample. A blocked caller can enter or leave without a measurement callback. Keep queue depth at pool level because rendezvous placement can change during a handoff. Show the workspace only at actual invocation. Leave RSS and CPU absent because these process handles lack portable measurements.
 
-### OBS-3. Connect the managed pool when it lands
+### OBS-3. Map the managed pool to activity
 
-The following mapping uses the APIs in Mission Control #213 and Moon-Lander #198. Only the fixed scheduler is present on main. Preserve the snapshot command, provider registrations and roster when replacing the local slot adapter.
+Mission Control #213 adopts Moon-Lander Actors 0.22.0. The observer consumes the following boundaries without scheduling work.
 
-| Source on the adoption branch | Observation |
+| Source | Observation |
 | --- | --- |
 | `AnalysisPoolPolicy.sizing` | Use the effective fixed size or elastic minimum and capped maximum. |
-| `ManagedPool.metrics()` | Pass slots, revision, ready and pending to `PoolObservation::Managed`. Pass waiting as blocked producers. Ready counts unreserved credits. |
+| `ManagedPool.metrics()` | Read membership, revision, ready credits, pending calls and waiting producers. Ready counts unreserved credits. |
 | `measure` callback | Count `Rejected` and `DeadlineExpired` once per event. Do not sum gauges. |
-| `driver.spawn` and `analysis_session.wait_exit` | Register a successful spawn before initialization and remove its generation on reap. Live counts registered processes, including children still starting or retiring. |
+| `ProcessWorkerDriver` and `analysis_session` | Register a successful spawn before initialization and remove its generation on reap. Live counts registered processes, including children still starting or retiring. |
 | `analysis_session.invoke` | Pair the selected slot with the submitted operation, priority and workspace code until invocation ends. Never use a queued request to predict the next owner. |
 
-The current framework exposes no managed per-slot state snapshot. Report unknown states until the driver or framework supplies them. A missing session alone does not establish backoff or escalation. Never forward the free-form reason from `UnexpectedExit`.
+Moon-Lander keeps per-slot recovery private. Estimate backoff and restart limits only after a startup failure, unexpected exit or unanswered transport call. Bound the failure timestamps by the configured restart budget. The estimate never controls a retry. The idle countdown uses the worker timeout. An elastic spare can retire earlier. Never forward free-form errors or exit reasons.
 
 ### UI-1. Keep the local read separate
 
@@ -50,7 +50,7 @@ Open the [interactive mockup](mockups/activity.html). **Large lists** shows eigh
 
 Select **Fixed pool** to see why a ready worker can coexist with a queue. Workspace affinity sends both waiting reads to slot 0. The pool counts include only analysis workers. The Codex and Claude Code rows show separate hosted turns.
 
-Select **Recovery** and then **Refresh** to see slot 0 acquire a new PID while slot 1 remains at its restart limit. **Elastic preview** illustrates the planned #213 integration. **In process** shows the roster when the server handles analysis itself. Refresh advances the sample manually. The mockup never connects to a server or controls a process.
+Select **Recovery** and then **Refresh** to see slot 0 acquire a new PID while slot 1 remains at its restart limit. **Elastic pool** shows a full queue with three blocked producers. **In process** shows the roster when the server handles analysis itself. Refresh advances the sample manually. The mockup never connects to a server or controls a process.
 
 ## Risks / Trade-offs
 

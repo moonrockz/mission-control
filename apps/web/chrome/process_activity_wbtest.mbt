@@ -26,7 +26,6 @@ test "Activity separates elastic capacity from live workers and renders observed
           rss_bytes: Some(10485760UL),
           cpu_tenths: Some(123U),
         }),
-        queued: 0U,
         restarts: 1U,
         since_activity: None,
         countdown: None,

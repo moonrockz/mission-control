@@ -1,9 +1,10 @@
 import {
+  "moonrockz/mission-control-knowledge" @knowledge,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core" @server_core,
   "moonrockz/okf",
-  "moonrockz/okf/packs",
-  "moonrockz/okf/product",
+  "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/product",
   "moonrockz/expect",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",

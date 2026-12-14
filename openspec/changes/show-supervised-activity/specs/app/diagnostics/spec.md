@@ -28,10 +28,15 @@ WHEN a user views Activity, the UI SHALL show the current server's analysis mode
 - **WHEN** an interactive read runs while a batch read waits
 - **THEN** Activity shows the running operation, priority, opaque workspace reference, time in progress and one queued call
 
+#### Scenario: The pool grows under load
+
+- **WHEN** a second workspace causes a spare worker to join while the first read is running
+- **THEN** Activity shows the new membership and revision, keeps the first workspace on its executing slot and reports queued calls separately from blocked producers
+
 #### Scenario: Recovery
 
 - **WHEN** the supervisor backs off or escalates after unexpected exit
-- **THEN** Activity shows the supervisor state, the remaining delay when known and the restart count without a stale PID
+- **THEN** Activity shows the observed restart count, labels approximate recovery timing and removes a reaped PID even when the replacement has already started
 
 #### Scenario: A hosted turn ends
 

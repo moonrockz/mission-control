@@ -8,7 +8,7 @@ fn unescape(text : String) -> String {
 
 ///|
 fn graph_of(world : OkfWorld) -> @okf.Graph raise {
-  @okf.Graph::build(world.loaded(), profiles=world.profiles)
+  @knowledge.build_graph(world.loaded(), profiles=world.profiles)
 }
 
 ///|
@@ -245,15 +245,15 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   setup.given2("the rule {string} has the severity {string}", (
     rule : String,
     severity : String,
-  ) => world.overrides.push((@okf.RuleName(rule), severity_of(severity))))
+  ) => world.overrides.push((@knowledge.RuleName(rule), severity_of(severity))))
   setup.given1("the rule {string} is turned off", (rule : String) => {
-    world.disabled.push(@okf.RuleName(rule))
+    world.disabled.push(@knowledge.RuleName(rule))
   })
   setup.when1("the knowledge at {string} is validated", (root : String) => {
     let root = @okf.StoreDir(root)
     let knowledge = @okf.Knowledge(
       [
-        @okf.load_bundle(
+        @knowledge.load_bundle(
           world.set(),
           root~,
           options=world.options,
@@ -264,11 +264,11 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     )
     world.knowledge = Some(knowledge)
     world.report = Some(
-      @okf.validate(
+      @knowledge.validate(
         knowledge,
-        [@okf.okf_v02_conformance(), @okf.advisory()],
+        [@knowledge.okf_v02_conformance(), @knowledge.advisory()],
         world.clock,
-        config=@okf.ValidationConfig(
+        config=@knowledge.ValidationConfig(
           overrides=world.overrides,
           disabled=world.disabled,
         ),
@@ -282,7 +282,7 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     let root = @okf.StoreDir(root)
     let knowledge = @okf.Knowledge(
       [
-        @okf.load_bundle(
+        @knowledge.load_bundle(
           world.set(),
           root~,
           options=world.options,
@@ -293,11 +293,11 @@ fn configure_validation(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     )
     world.knowledge = Some(knowledge)
     world.report = Some(
-      @okf.validate(
+      @knowledge.validate(
         knowledge,
-        [@okf.okf_v03_conformance(), @okf.advisory()],
+        [@knowledge.okf_v03_conformance(), @knowledge.advisory()],
         world.clock,
-        config=@okf.ValidationConfig(
+        config=@knowledge.ValidationConfig(
           overrides=world.overrides,
           disabled=world.disabled,
         ),

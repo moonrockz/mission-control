@@ -4,11 +4,11 @@ struct OkfWorld {
   files : Array[@okf.FileEntry]
   mut options : @okf.Options
   mut clock : @okf.FixedClock
-  profiles : Array[&@okf.Profile]
+  profiles : Array[&@knowledge.Profile]
   mut knowledge : @okf.Knowledge?
-  mut report : @okf.Report?
-  overrides : Array[(@okf.RuleName, @okf.Severity)]
-  disabled : Array[@okf.RuleName]
+  mut report : @knowledge.Report?
+  overrides : Array[(@knowledge.RuleName, @knowledge.Severity)]
+  disabled : Array[@knowledge.RuleName]
   mut text : String
   mut changed : Bool
   mut plan : @edit.EditPlan?
@@ -96,7 +96,7 @@ fn OkfWorld::key(self : OkfWorld, reference : String) -> @okf.DocKey raise {
 }
 
 ///|
-fn OkfWorld::validated(self : OkfWorld) -> @okf.Report raise {
+fn OkfWorld::validated(self : OkfWorld) -> @knowledge.Report raise {
   match self.report {
     Some(r) => r
     None => fail("this step needs a validation report")
@@ -114,7 +114,7 @@ fn items(text : String) -> Array[String] {
 }
 
 ///|
-fn severity_of(text : String) -> @okf.Severity raise {
+fn severity_of(text : String) -> @knowledge.Severity raise {
   match text {
     "error" => Error
     "warning" | "warn" => Warning
@@ -215,7 +215,7 @@ fn configure_given(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
     world.knowledge = Some(
       @okf.Knowledge(
         [
-          @okf.load_bundle(
+          @knowledge.load_bundle(
             world.set(),
             root~,
             options=world.options,
@@ -229,7 +229,7 @@ fn configure_given(world : OkfWorld, setup : @moonspec.Setup) -> Unit {
   setup.when1("the bundles under {string} are discovered", (under : String) => {
     let under = @okf.StoreDir(under)
     world.knowledge = Some(
-      @okf.discover(
+      @knowledge.discover(
         world.set(),
         under~,
         options=world.options,

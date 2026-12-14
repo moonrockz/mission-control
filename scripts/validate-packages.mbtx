@@ -13,6 +13,7 @@ import {
 /// - Each active member has `moon.mod`, and `moon.pkg` in its root or in a sub-directory.
 /// - Each directory under `pkgs/` and `apps/` that has `moon.mod` is an active member, but not
 ///   `apps/desktop-host`.
+/// - The OKF format module and its packages depend only on format libraries and test assertions.
 /// - The `moon.work` of `apps/desktop-host` lists each workspace module that one of its members
 ///   imports. Else the build of the desktop app takes that module from mooncakes.io, and the
 ///   release build fails before the release publishes the version.
@@ -85,11 +86,9 @@ struct Module {
 }
 
 ///|
-/// Reads the name and the imports of the module in `dir` from the text of its `moon.mod`. An
-/// import is a line that starts with a quoted `name@version`.
+/// Reads the name and the imports of the module in `dir` from its `moon.mod`.
 fn Module::Module(dir : String, moon_mod : String) -> Module {
   let mut name = ""
-  let imports = []
   for line in moon_mod.split("\n") {
     let entry = line.trim(chars=" \t\r").to_owned()
     if entry.has_prefix("name = \"") {
@@ -97,11 +96,81 @@ fn Module::Module(dir : String, moon_mod : String) -> Module {
       if rest.find("\"") is Some(end) {
         name = rest[:end].to_owned()
       }
-    } else if entry.has_prefix("\"") && entry[1:].find("@") is Some(at) {
-      imports.push(entry[1:1 + at].to_owned())
     }
   }
-  { dir, name, imports, }
+  { dir, name, imports: manifest_imports(moon_mod), }
+}
+
+///|
+/// Both `moon.mod` and `moon.pkg` put quoted paths inside import blocks.
+/// Consume comments and complete strings first. Aliases, metadata and
+/// the test kind after the closing brace are not dependencies.
+fn manifest_imports(source : String) -> Array[String] {
+  let imports = []
+  let mut rest = source[:]
+  let mut importing = false
+  for ;; {
+    lexmatch rest {
+      (
+        re"//[^\r\n]*|\u{22}(?:[^\u{22}\\]|\\.)*\u{22}|import|\}" as token,
+        before=_,
+        after=next,
+      ) => {
+        rest = next
+        if token == "import" {
+          importing = true
+        } else if token == "}" {
+          importing = false
+        } else if importing && token.has_prefix("\"") {
+          let path = token[1:token.length() - 1]
+          let name = match path.split_once("@") {
+            Some((name, _)) => name
+            None => path
+          }
+          imports.push(name.to_owned())
+        }
+      }
+      _ => break
+    }
+  }
+  imports
+}
+
+///|
+/// A new external dependency needs an explicit boundary decision. In
+/// particular, host adapters can also enter through the core async API.
+fn forbidden_okf_imports(source : String) -> Array[String] {
+  manifest_imports(source).filter(name => {
+    match name {
+      "moonrockz/okf"
+      | "moonrockz/okf/edit"
+      | "moonrockz/mdc"
+      | "moonbit-community/cmark"
+      | "moonbit-community/yaml"
+      | "moonbit-community/cmark/cmark"
+      | "moonbit-community/cmark/cmark_base"
+      | "moonbitlang/core/debug"
+      | "moonbitlang/core/math" => false
+      _ => true
+    }
+  })
+}
+
+///|
+/// Check package imports even when another workspace member supplies
+/// the dependency or the current target does not activate that import.
+async fn check_okf(dir : String, error : (String) -> Unit) -> Unit {
+  for entry in @fs.readdir(dir, sort=true) {
+    let path = "\{dir}/\{entry}"
+    match entry {
+      "moon.mod" | "moon.pkg" =>
+        for name in forbidden_okf_imports(@fs.read_file(path).text()) {
+          error("\{path} imports \{name} outside the pure OKF boundary")
+        }
+      "_build" | ".mooncakes" => ()
+      _ => if @fs.kind(path) is Directory { check_okf(path, error) }
+    }
+  }
 }
 
 ///|
@@ -206,6 +275,11 @@ async fn main {
       error("\{path} has no moon.pkg in its tree")
       continue
     }
+    if path == "pkgs/okf" {
+      let before = errors
+      check_okf(path, error)
+      guard errors == before else { continue }
+    }
     println("✓ \{path}")
   }
   if active.contains(desktop_host) {
@@ -281,4 +355,45 @@ test "a workspace module that a member imports must be a member" {
   ])
   assert_eq(missing_members(workspace, [server, okf, mdc]), [])
   assert_eq(missing_members(workspace, [server]), [("pkgs/server", "pkgs/okf")])
+}
+
+///|
+test "the OKF format accepts only the format, Markdown and YAML dependencies" {
+  let allowed =
+    #|import { "moonrockz/mdc@0.17.0", "moonbit-community/cmark@0.4.17",
+    #|  "moonbit-community/yaml@0.0.10",
+    #|  // "moonrockz/resource@0.17.0",
+    #|}
+    #|description = "import { moonrockz/mission-control-knowledge }"
+  assert_eq(forbidden_okf_imports(allowed), [])
+  let packages =
+    #|import { "moonrockz/okf", "moonbit-community/cmark/cmark_base", "moonbitlang/core/debug" }
+    #|import { "moonrockz/okf/edit" } for "test"
+  assert_eq(forbidden_okf_imports(packages), [])
+}
+
+///|
+test "the OKF format reports each integration even in a compact import block" {
+  let source =
+    #|import { "moonrockz/mdc@0.17.0", "moonrockz/mission-control-knowledge@0.17.0",
+    #|  "moonrockz/resource@0.17.0", "moonbitlang/async@0.22.10" }
+  assert_eq(forbidden_okf_imports(source), [
+    "moonrockz/mission-control-knowledge", "moonrockz/resource", "moonbitlang/async",
+  ])
+}
+
+///|
+test "the OKF boundary covers target, aliased and test imports" {
+  let source =
+    #|#cfg(target="js")
+    #|import {
+    #|  "moonrockz/mission-control-knowledge/scoring" @scoring,
+    #|  "moonbitlang/core/env", "moonbitlang/core/async/fs", // "moonrockz/rdf",
+    #|}
+    #|import { "moonrockz/rego/vm", "moonrockz/mdc-extra", "moonrockz/expect" } for "wbtest"
+  assert_eq(forbidden_okf_imports(source), [
+    "moonrockz/mission-control-knowledge/scoring", "moonbitlang/core/env",
+    "moonbitlang/core/async/fs", "moonrockz/rego/vm",
+    "moonrockz/mdc-extra", "moonrockz/expect",
+  ])
 }

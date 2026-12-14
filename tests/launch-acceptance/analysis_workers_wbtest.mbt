@@ -287,7 +287,10 @@ fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
                   ),
                 )
                 @expect.expect(
-                  sample.pool is Some({ mode: Fixed, members: 1U, .. }),
+                  sample.pool
+                  is Some(
+                    { mode: Elastic, minimum: 1U, maximum: 2U, members: 1U, .. },
+                  ),
                 ).to_be_true()
               } else if turn % 3 == 0 {
                 ignore(view.ask_within(@app.app_info.name(), {}, wait_limit))

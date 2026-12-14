@@ -96,7 +96,7 @@ test "law: requirement-change facts agree with the structured content of a spec 
       ("openspec/config.yaml", "schema: spec-driven\n"),
       ("openspec/changes/gen/specs/app/demo/spec.md", markdown),
     ])
-    let bundle = @okf.load_bundle(set, root=@okf.StoreDir("openspec"), profiles=[
+    let bundle = @knowledge.load_bundle(set, root=@okf.StoreDir("openspec"), profiles=[
       profile,
     ])
     let doc = bundle

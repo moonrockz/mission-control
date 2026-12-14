@@ -43,11 +43,11 @@ struct Graph {
 
 ///|
 /// Builds the graph: each body link of each document, plus the links that
-/// profiles add. `resolver` answers for targets outside the loaded documents.
+/// the caller supplies. `resolver` answers for targets outside the loaded documents.
 pub fn Graph::build(
   knowledge : Knowledge,
   resolver? : &LinkResolver,
-  profiles~ : ArrayView[&Profile] = [],
+  relations~ : (Bundle, Document) -> Array[Link] = (_, _) => [],
 ) -> Graph {
   let edges : Array[Edge] = []
   let outbound : Map[DocKey, Array[Int32]] = Map([])
@@ -57,10 +57,8 @@ pub fn Graph::build(
     for doc in bundle.documents() {
       let from = DocKey::of(bundle, doc)
       let links = doc.links()
-      for profile in profiles {
-        for link in profile.relations(bundle, doc) {
-          links.push(link)
-        }
+      for link in relations(bundle, doc) {
+        links.push(link)
       }
       for link in links {
         let (target, _) = target_of(knowledge, bundle, doc, link, resolver)

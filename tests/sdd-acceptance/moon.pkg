@@ -1,9 +1,10 @@
 import {
+  "moonrockz/mission-control-knowledge" @knowledge,
   "moonbitlang/async",
   "moonbitlang/x/fs",
   "moonrockz/intent",
   "moonrockz/okf",
-  "moonrockz/okf/openspec",
+  "moonrockz/mission-control-knowledge/openspec",
   "moonrockz/resource",
   "moonrockz/resource/text",
   "moonrockz/resource/view",

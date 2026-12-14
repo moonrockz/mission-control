@@ -260,11 +260,7 @@ fn Model::sync_automation(
       effects,
     )
   }
-  if self.strip != before.strip ||
-    self.active_workspace_ref() != before.active_workspace_ref() ||
-    self.projects != before.projects ||
-    self.open_id() != before.open_id() ||
-    self.connection != before.connection {
+  if self.strip != before.strip || self.connection != before.connection {
     let effects = []
     let state = if self.strip is Process && self.connection is Connected {
       self.refresh_automation(effects)
@@ -272,6 +268,98 @@ fn Model::sync_automation(
       self.automation.reset_view()
     }
     return ({ ..self, automation: state, }, effects)
+  }
+  if self.strip is Process && self.connection is Connected {
+    let workspace_changed = self.active_workspace_ref() !=
+      before.active_workspace_ref() ||
+      self.open_id() != before.open_id()
+    let projects_changed = self.projects != before.projects
+    if workspace_changed || projects_changed {
+      let effects = []
+      let mut state = self.automation
+      if workspace_changed {
+        // Switching workspaces invalidates any file-edit preview for the
+        // previous workspace while keeping the inspected rule and typed inputs.
+        state = {
+          ..state,
+          comparison: None,
+          pending: state.pending.filter(p => !(p.1 is ReviewFile(_))),
+        }
+      }
+      if projects_changed {
+        let ids = self.project_ids()
+        let before_ids = before.project_ids()
+        let removed_selected = state.selected is Some(row) &&
+          !ids.contains(row.project)
+        state = {
+          ..state,
+          rows: state.rows.filter(row => ids.contains(row.project)),
+          errors: state.errors.filter(e => ids.contains(e.0)),
+          pending: state.pending.filter(p => {
+            match p.1 {
+              Inspect(req) => ids.contains(req.project)
+              Simulate(req) => ids.contains(req.selection.project)
+              ReviewAdoption(req) => ids.contains(req.project)
+              _ => true
+            }
+          }),
+          confirmation: match state.confirmation {
+            Some((row, _)) if !ids.contains(row.project) => None
+            other => other
+          },
+        }
+        if removed_selected {
+          state = {
+            ..state,
+            selected: None,
+            sample: SimulationInput::initial(),
+            simulated_event: None,
+            simulation: None,
+            impact: None,
+            answering: None,
+            answer: "",
+            expiration: "",
+            revision: "",
+            grant_id: "",
+          }
+        }
+        for project in self.projects.unwrap_or([]) {
+          let unchanged = before_ids.contains(project.id) &&
+            before.find(project.id) is Some(prev) &&
+            prev.folder == project.folder
+          if !unchanged {
+            state = {
+              ..state,
+              rows: state.rows.filter(row => row.project != project.id),
+              errors: state.errors.filter(e => e.0 != project.id),
+              pending: state.pending.filter(p => {
+                match p.1 {
+                  Inspect(req) => req.project != project.id
+                  _ => true
+                }
+              }),
+            }
+            for
+              query in [
+                @app.TriggerQuery::List,
+                History(None),
+                Approvals,
+                Actions,
+              ] {
+              state = state.issue(
+                Inspect({ project: project.id, run: None, query, }),
+                effects,
+              )
+            }
+            if state.selected is Some(previous) &&
+              previous.project == project.id {
+              state = state.inspect_rule(previous, effects)
+            }
+          }
+        }
+      }
+      return ({ ..self, automation: state, }, effects)
+    }
   }
   (self, [])
 }

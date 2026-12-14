@@ -124,12 +124,12 @@ test "law: shared exclusions dominate positive targets and empty targets match n
     (input : SelectorCase) => {
       let root = input.segments.join("/")
       let doc_path = root + "/doc.md"
-      let rule_name = @okf.RuleName("check-doc")
-      let rule = @okf.Rule::Rule(rule_name, Warning, _ => [])
+      let rule_name = @knowledge.RuleName("check-doc")
+      let rule = @knowledge.Rule::Rule(rule_name, Warning, _ => [])
       let target_sel = @packs.TargetSelector("tree:" + root)
       let excl_sel = @packs.TargetSelector("path:" + doc_path)
       let plan_dominated = @packs.RulePlan::merge(
-        [@okf.RuleSet("s", [rule])],
+        [@knowledge.RuleSet("s", [rule])],
         @packs.PolicyLayer(scopes=[
           { field: Targets(rule_name), selectors: [target_sel], origin: None, },
           { field: Shared, selectors: [excl_sel], origin: None, },
@@ -137,7 +137,7 @@ test "law: shared exclusions dominate positive targets and empty targets match n
         [],
       )
       let plan_empty = @packs.RulePlan::merge(
-        [@okf.RuleSet("s", [rule])],
+        [@knowledge.RuleSet("s", [rule])],
         @packs.PolicyLayer(scopes=[
           { field: Targets(rule_name), selectors: [], origin: None, },
         ]),

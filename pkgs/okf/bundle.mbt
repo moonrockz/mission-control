@@ -20,15 +20,16 @@ fn has_dot_segment(segments : ArrayView[String]) -> Bool {
 /// Loads the bundle whose root is the directory `root` of a document set.
 /// Each Markdown file under the root becomes a document; other files become
 /// assets. Under OKF v0.3 (`options.ignore_dotfiles`), files and directories
-/// whose names start with `.` are excluded unless a profile opts them in via
-/// `treats_as_asset`. Without `label`, the label is the name of the root
+/// whose names start with `.` are excluded unless the caller includes them via
+/// `as_asset`. Without `label`, the label is the name of the root
 /// directory, or `.` for the store root.
 pub fn load_bundle(
   set : DocumentSet,
   root~ : StoreDir = StoreDir::root(),
   label? : BundleLabel,
   options~ : Options = Options::default(),
-  profiles~ : ArrayView[&Profile] = [],
+  as_asset~ : (BundlePath) -> Bool = _ => false,
+  derive_metadata~ : (Document) -> Fields? = _ => None,
 ) -> Bundle {
   let documents : Array[Document] = []
   let assets : Array[BundlePath] = []
@@ -40,11 +41,11 @@ pub fn load_bundle(
       .exact_view(start=root.segments().length())
       .to_owned()
     let path = BundlePath::of_segments(rel)
-    let is_profile_asset = profiles.iter().any(p => p.treats_as_asset(path))
-    if options.ignore_dotfiles && has_dot_segment(rel[:]) && !is_profile_asset {
+    let extra_asset = as_asset(path)
+    if options.ignore_dotfiles && has_dot_segment(rel[:]) && !extra_asset {
       continue
     }
-    if !is_markdown_name(path.name()) || is_profile_asset {
+    if !is_markdown_name(path.name()) || extra_asset {
       assets.push(path)
       continue
     }
@@ -58,7 +59,7 @@ pub fn load_bundle(
     let doc = if doc.has_frontmatter_block() {
       doc
     } else {
-      match derive_with(profiles, doc) {
+      match derive_metadata(doc) {
         Some(fields) => doc.with_derived(fields)
         None => doc
       }
@@ -88,13 +89,14 @@ pub fn load_bundle(
 /// Updates an existing bundle from `set`, keeping the same root, label, and
 /// options. Each Markdown entry whose store path and content text match a
 /// document in `self` reuses that immutable `Document` without reparsing or
-/// re-deriving metadata. Callers must pass the same `profiles` that loaded
+/// re-deriving metadata. Callers must pass the same `as_asset` and `derive_metadata` functions that loaded
 /// `self`. When `on_parse` is given, it runs once for each newly parsed
 /// document.
 pub fn Bundle::update(
   self : Bundle,
   set : DocumentSet,
-  profiles~ : ArrayView[&Profile] = [],
+  as_asset~ : (BundlePath) -> Bool = _ => false,
+  derive_metadata~ : (Document) -> Fields? = _ => None,
   on_parse? : (StorePath) -> Unit,
 ) -> Bundle {
   let prior_by_store_path : Map[StorePath, Document] = Map([])
@@ -111,13 +113,11 @@ pub fn Bundle::update(
       .exact_view(start=self.root.segments().length())
       .to_owned()
     let path = BundlePath::of_segments(rel)
-    let is_profile_asset = profiles.iter().any(p => p.treats_as_asset(path))
-    if self.options.ignore_dotfiles &&
-      has_dot_segment(rel[:]) &&
-      !is_profile_asset {
+    let extra_asset = as_asset(path)
+    if self.options.ignore_dotfiles && has_dot_segment(rel[:]) && !extra_asset {
       continue
     }
-    if !is_markdown_name(path.name()) || is_profile_asset {
+    if !is_markdown_name(path.name()) || extra_asset {
       assets.push(path)
       continue
     }
@@ -138,7 +138,7 @@ pub fn Bundle::update(
         if parsed.has_frontmatter_block() {
           parsed
         } else {
-          match derive_with(profiles, parsed) {
+          match derive_metadata(parsed) {
             Some(fields) => parsed.with_derived(fields)
             None => parsed
           }
