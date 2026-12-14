@@ -5,6 +5,27 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
+Added the `mission-control-tools standards` command group for installing and verifying locked shared
+standards bundles across repositories and languages without running package scripts, and added
+expiring exception commands to `mission-control-tools factory`.
+
+- `standards inspect DIR` reads a standards bundle manifest (`standards.json`), reports its exact
+  `publisher/name@version`, declared exports (`Vocabulary`, `Rules`, `Rubric`, `Workflow`, `Rego`,
+  `Provider`, `Skill`, `Documentation`), and deterministic SHA-256 content digest.
+- `standards install [--selection DIR]` and `standards update --selection DIR` resolve dependency
+  graphs from local directories (selection format 1) and packaged releases (selection format 2:
+  pinned Git commits/tags, GitHub release assets, ZIP, tar.gz, npm tarballs, and Maven JARs) with
+  size, entry, path-containment, and checksum verification, offline repeat installs, and atomic
+  rollback on failed updates without executing package scripts.
+- `standards check` verifies `.mission-control/standards.lock.json` and every locked bundle
+  snapshot offline while preserving local repository vocabulary and edits.
+- `factory record-exception` and `factory invalidate-exception` record, expire, and revoke scoped
+  exceptions in the event-sourced situation ledger with `--now` evaluation and `.config/factory-owners.json`
+  authorization.
+- Updated the embedded `mission-control` consumer skill and `apps/tools/README.md` for `0.6.0`.
+
 ## [0.5.0] - 2026-12-11
 
 Added the `mission-control-tools port` command group (`port help`, `port status`, `port check`) for
