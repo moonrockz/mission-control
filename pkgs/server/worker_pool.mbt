@@ -279,20 +279,34 @@ pub fn[X] WorkerPool::from_starter(
 }
 
 ///|
+/// Opt-in retry policy for idempotent read-only analysis RPCs: retries at most
+/// once after a short backoff when a child worker crashes mid-call, while
+/// failing fast on overload, deadline expiry, cancellation, or restart-budget
+/// exhaustion.
+pub fn idempotent_analysis_retry() -> @workers.RetryPolicy {
+  let budget = try! @workers.RetryBudget(max_retries=1, backoff=[
+    try! @lander_core.TimeLimit::millis(25),
+  ])
+  Idempotent(budget, err => err is WorkerFailed(_))
+}
+
+///|
 /// Dispatches one analysis request to the worker slot mapped from
-/// `request.workspace_id` at `priority`.
+/// `request.workspace_id` at `priority`. Defaults to `NoRetry`; callers of
+/// idempotent read-only operations may opt into `RetryPolicy::Idempotent`.
 pub async fn WorkerPool::call(
   self : WorkerPool,
   priority : @core.CallPriority,
   request : @core.WorkerCallRequest,
   deadline? : @workers.Deadline,
+  retry~ : @workers.RetryPolicy = NoRetry,
 ) -> @core.WorkerReply raise WorkerPoolError {
   let budget = @workers.Deadline::after(self.spec.call_timeout())
   let end = match deadline {
     Some(caller) if caller < budget => caller
     _ => budget
   }
-  self.submit(priority, request, end, None)
+  self.submit(priority, request, end, None, retry~)
 }
 
 ///|
@@ -302,6 +316,7 @@ async fn WorkerPool::submit(
   request : @core.WorkerCallRequest,
   deadline : @workers.Deadline,
   app : App?,
+  retry~ : @workers.RetryPolicy = NoRetry,
 ) -> @core.WorkerReply raise WorkerPoolError {
   let admission : @workers.AdmissionPolicy = match priority {
     Interactive =>
@@ -314,7 +329,13 @@ async fn WorkerPool::submit(
     priority,
     submitted_at: @async.now(),
   }
-  let result = self.pool.call(priority, submission, admission~, deadline~) catch {
+  let result = self.pool.call(
+    priority,
+    submission,
+    admission~,
+    deadline~,
+    retry~,
+  ) catch {
     RestartBudgetExhausted => raise RestartBudgetExhausted
     Stopping => raise Stopping
     TimedOut(reason) => raise TimedOut(reason)

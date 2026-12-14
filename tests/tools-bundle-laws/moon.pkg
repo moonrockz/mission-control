@@ -3,6 +3,7 @@ import {
   "moonrockz/mission-control-contracts/standards",
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/bundle",
+  "moonrockz/openspec-ext/factory_bundle",
   "moonrockz/expect",
   "moonbit-community/yaml",
   "moonbitlang/core/debug",

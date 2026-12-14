@@ -28,6 +28,12 @@ fn step_info(
         "Choose a checkout to register as a workspace. We’ll look for existing setup before suggesting anything new.",
         "Check repository",
       )
+    Factory =>
+      (
+        "Skills & factory", "Repo · Skills & tooling", "On this computer", "Add Mission Control skills and factory tooling",
+        "Install the shared factory skills, selected agent wrappers, language profile, optional OpenSpec schema, and .gitattributes LF rules.",
+        "Review files",
+      )
     Catalog =>
       (
         "Product catalog", "Products · Trace code", "Config DB › Product catalog",
@@ -79,6 +85,30 @@ fn setup_review(
     lines.push(
       setup_line(Folder, p.name, "Browse the workspace in Knowledge and Intent"),
     )
+  }
+  if r.repo_setup is Some(rs) {
+    match rs.factory {
+      Healthy(summary) =>
+        lines.push(
+          setup_line(
+            Check,
+            "Skills & factory",
+            summary +
+            (if !rs.agents.is_empty() {
+              " · " + rs.agents.iter().map(a => a.id()).join(", ")
+            } else {
+              ""
+            }),
+          ),
+        )
+      Outdated(detail) =>
+        lines.push(setup_line(Warning, "Skills & factory", detail))
+      NeedsAttention(problems) =>
+        lines.push(
+          setup_line(Warning, "Skills & factory", problems.iter().join("; ")),
+        )
+      NotInstalled => ()
+    }
   }
   for l in r.links() {
     lines.push(
@@ -222,6 +252,7 @@ fn setup_form(
       )
       fields
     }
+    Factory => factory_fields(d, r, send)
     Catalog => product_fields(d, r, send)
     People | Teams => directory_fields(step, d, r, send)
     Profile => profile_fields(model, d, r, send)
@@ -247,6 +278,8 @@ fn setup_checklist(
     project: None,
     overviews: [],
     catalog: [],
+    repo_setup: None,
+    factory_preview: None,
     notice: None,
   })
   let project = r.project.map(p => p.id)
@@ -256,12 +289,13 @@ fn setup_checklist(
     SetupStep::steps()
   }
   let count = steps.iter().filter(v => s.saved(v) is Some(_)).count()
+  let total = steps.iter().filter(v => v != ReviewSetup).count()
   let nav = [
     @html.h3(if s.account_view { "Account" } else { "Setup checklist" }),
     if s.account_view {
       @html.p("Personal settings")
     } else {
-      @html.p("\{count} of 6 saved · Resume anytime")
+      @html.p("\{count} of \{total} saved · Resume anytime")
     },
   ]
   if !s.account_view {
@@ -539,7 +573,7 @@ fn setup_checklist(
             } else {
               @html.nothing
             },
-            if r.notice is Some(text) && step is Catalog {
+            if r.notice is Some(text) && (step is Catalog || step is Factory) {
               @html.p(text)
             } else {
               @html.nothing

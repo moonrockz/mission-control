@@ -53,6 +53,10 @@ on the same instance. Both clients show your saved choices.
   and confirm your own Individual. Use **My teams** to change memberships.
 - Choose **People & teams** to add directory records. Toggle relationships
   by number, review the changes and confirm the save.
+- Choose **Skills & factory** after selecting a repository to choose agents,
+  a language profile, an optional OpenSpec schema and `.gitattributes` LF
+  rules. Setup shows the exact files it will add, update or remove before
+  writing anything.
 - In **Product catalog**, search for an existing product or create one.
   Check the repository and component before you confirm. Creation shows
   the files it will write. Press Enter at confirmation to leave them unchanged.
@@ -61,6 +65,29 @@ The second command registers the current folder on this computer. Use
 `--status` to inspect saved choices without registering a folder. To check
 one registered project, run `mission-control setup . --status` in its folder.
 If you use a separate instance, add `--instance NAME` to each command.
+
+## Check and repair repository setup
+
+`mission-control doctor` checks the local environment and, when run inside a
+repository that has a factory or OpenSpec lock file, checks the managed
+factory bundle, OpenSpec schema bundle and `.gitattributes` LF rules.
+
+```shell
+mission-control doctor
+mission-control doctor --fix
+mission-control doctor --fix --force
+```
+
+- `mission-control doctor` reports missing managed files, CRLF line-ending
+  drift, local edits, outdated lock versions and missing `.gitattributes` LF
+  rules. Repositories without lock files pass cleanly.
+- `mission-control doctor --fix` restores missing managed files, normalizes
+  CRLF line endings, upgrades outdated unmodified bundles, removes unchanged
+  retired files and appends missing `.gitattributes` LF rules. It refuses to
+  overwrite locally edited managed files.
+- `mission-control doctor --fix --force` overwrites locally edited managed
+  files to match the installed bundle. Passing `--force` without `--fix` is a
+  usage error.
 
 ## Use projects from a terminal
 

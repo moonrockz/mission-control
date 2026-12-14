@@ -699,7 +699,16 @@ fn options_of(
         ],
       )
     Doctor =>
-      ("", [("--fix", "Run safe non-destructive setup repairs"), format])
+      (
+        "",
+        [
+          ("--fix", "Run safe automatic repairs for broken repository setup"),
+          (
+            "--force", "Overwrite locally edited managed files during --fix (requires --fix)",
+          ),
+          format,
+        ],
+      )
     Agent(Providers) =>
       (
         "",

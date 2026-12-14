@@ -20,7 +20,7 @@ import {
   "moonrockz/eventing@0.2.0",
   "moonrockz/moon-lander-core@0.20.0",
   "moonrockz/moon-lander-runtime@0.20.0",
-  "moonrockz/moon-lander-actors@0.20.0",
+  "moonrockz/moon-lander-actors@0.23.0",
   "moonrockz/moon-lander-mediator@0.20.0",
   "moonrockz/moon-lander-eventing@0.20.0",
   "moonrockz/expect@0.7.0",

@@ -4681,8 +4681,14 @@ pub(all) struct SetupDraft {
   selected : @app.Party?
   toggled : ReadOnlyArray[@app.PartyLink]
   component_mode : Bool
+  factory_agents : ReadOnlyArray[@app.FactoryAgentId]
+  factory_profile : @app.FactoryProfileId
+  openspec_schema : @app.OpenSpecSchemaId?
+  update_gitattributes : Bool
+  run_openspec_init : Bool
 }
 pub fn SetupDraft::directory(Self, @app.SetupData) -> @app.DirectoryEdit
+pub fn SetupDraft::factory_selection(Self) -> @app.RepoFactorySelection
 pub fn SetupDraft::person(Self) -> @app.Party
 
 #derive(Eq, @debug.Debug)
@@ -4700,6 +4706,11 @@ pub(all) enum SetupEdit {
   Description(String)
   Version(String)
   ComponentMode(Bool)
+  ToggleAgent(@app.FactoryAgentId)
+  FactoryProfile(@app.FactoryProfileId)
+  OpenSpecSchema(@app.OpenSpecSchemaId?)
+  UpdateGitattributes(Bool)
+  RunOpenSpecInit(Bool)
 }
 
 #derive(Eq, @debug.Debug)
@@ -4740,6 +4751,7 @@ pub(all) enum SetupStep {
   Role
   Teams
   Repository
+  Factory
   Catalog
   People
   ReviewSetup

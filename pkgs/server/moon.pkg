@@ -1,6 +1,7 @@
 import {
   "moonrockz/mission-control-knowledge" @knowledge,
   "moonrockz/moon-lander-actors/workers",
+  "moonrockz/moon-lander-core" @lander_core,
   "moonbitlang/core/cmp",
   "moonrockz/ears",
   "moonrockz/eventing",
@@ -15,6 +16,9 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-contracts/improvements" @evidence,
   "moonrockz/mission-control-server/improvements",
+  "moonrockz/openspec-ext" @openspec_ext,
+  "moonrockz/openspec-ext/factory_bundle",
+  "moonrockz/openspec-ext/host" @openspec_host,
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/runs",
   "moonrockz/moon-lander-core/authorization" @host_auth,
@@ -65,7 +69,6 @@ import {
 }
 
 import {
-  "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/expect",
   "moonbitlang/async/websocket",
 } for "wbtest"

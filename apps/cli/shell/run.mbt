@@ -210,6 +210,7 @@ pub async fn run(
       workspace_files: MachineWorkspaceFiles::{
         machine: @server.RealMachine::RealMachine(reads),
       },
+      repo_setup: MachineRepoSetupHost::{ },
     }
     let outcome = @command.execute_with_provider(args, host, provider=(
       permit,

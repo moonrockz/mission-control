@@ -169,6 +169,8 @@ fn TestApp::record_call(
               discovery: "",
               overviews: [],
               catalog: [],
+              repo_setup: None,
+              factory_preview: None,
               notice: None,
             }),
           ),
