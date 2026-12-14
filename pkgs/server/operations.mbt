@@ -391,9 +391,7 @@ fn[Req : @json.FromJson, Res : ToJson] on_agent(
 }
 
 ///|
-/// Connects one of the ten workspace-scaling analysis commands so that when a
-/// `WorkerPool` is active, raw worker reply `Json` passes directly to SignalR
-/// without redundant hub-side deserialization and re-serialization.
+/// Forward raw worker JSON to SignalR only when it is the public reply.
 fn[Req : @json.FromJson + ToJson, Res : ToJson] on_analysis(
   command : @proton_contract.Command[Req, Res],
   op : @core.WorkerOp,
@@ -401,6 +399,11 @@ fn[Req : @json.FromJson + ToJson, Res : ToJson] on_analysis(
   priority_of : (Req) -> @core.CallPriority,
   fallback : async (App, Req) -> Res raise Refusal,
 ) -> Operation {
+  // Studio needs the hub's Assist precondition checks and only the draft.
+  // The typed handler still uses the pool, but keeps setup's index text private.
+  if op is PreviewProductDraft {
+    return on(command, fallback)
+  }
   {
     name: command.name(),
     run: async fn(app, json) {
@@ -1288,7 +1291,7 @@ async fn App::preview_product_draft(
   request : @app.PreviewProductDraftRequest,
 ) -> @app.ProductDraftPreview raise Refusal {
   match request.precondition {
-    None => self.analysis_executor().preview_product_draft(request)
+    None => self.analysis_executor().preview_product_draft(request).0
     Some(precond) => {
       // Enforce assist precondition BEFORE analysis, bypassing stale cached
       // reads, then run analysis and recheck AFTER analysis (`CHECK-1`, task 3.6).
@@ -1312,7 +1315,7 @@ async fn App::preview_product_draft(
         Err(msg) => return Unavailable(msg)
         Ok(_) => ()
       }
-      let preview = self.analysis_executor().preview_product_draft(request)
+      let (preview, _) = self.analysis_executor().preview_product_draft(request)
       let binding_after = self.capture_workspace_binding_stamp(
         request.workspace,
         ws_root,

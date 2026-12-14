@@ -136,6 +136,37 @@ test "law: a key edit changes only the key line, and repeating it changes nothin
 }
 
 ///|
+test "law: a formatted index entry preserves the raw destination and description" {
+  @expect.for_all(
+    (input : BundleCase) => {
+      @expect.expect_all(s => {
+        for i, path in input.paths() {
+          let raw = "a:b (v1)/%20#?\{path}"
+          let description = if input.crlf { None } else { Some("Metric \{i}.") }
+          let line = @okf.index_entry_markdown(
+            "Metric ](x) \{i} [\\\{input.newline()}",
+            @okf.BundlePath::root_index(),
+            @okf.BundlePath(raw),
+            FileDirectory,
+            description,
+          )
+          s.expect(@okf.split_lines(line).length()).to_equal(1)
+          let entry = @okf.parse_index_entry(line).unwrap()
+          let link = @okf.Link(entry.text, entry.destination)
+          s.expect(link.kind).to_equal(Relative)
+          s.expect(@okf.percent_decode(link.path_part())).to_equal(raw)
+          s.expect(entry.description).to_equal(description)
+        }
+      })
+    },
+    count=200,
+    max_size=12,
+    max_shrinks=200,
+    seed=2200,
+  )
+}
+
+///|
 test "law: a generated index lists every concept of its directory" {
   @expect.for_all(
     (input : BundleCase) => {

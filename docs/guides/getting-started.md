@@ -35,6 +35,19 @@ You can also run the CLI module directly from mooncakes.io with `moonx`:
 moonx moonrockz/mission-control-cli@latest version
 ```
 
+## Open a checkout that already has a product
+
+From the checkout, run `mission-control version` and `mission-control setup --help`.
+The project can pin a different version from the one you installed globally.
+
+- **0.17.0 and later** — If the help lists setup options, run
+  `mission-control setup .`. Choose **Product catalog** and select the existing
+  product. [Resume setup](project-commands.md#resume-setup) explains how to
+  review the link.
+- **0.16.0** — The CLI reports an unknown command for `setup`.
+  [Register the checkout and list its products](project-commands.md#register-a-checkout-without-guided-setup)
+  with the project and product commands.
+
 ## Open the app
 
 Go to the folder of a project, and open it in the browser:

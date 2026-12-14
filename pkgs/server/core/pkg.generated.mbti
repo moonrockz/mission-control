@@ -616,6 +616,8 @@ pub fn plan_dictionary_edit(LoadedDictionary, DictionaryEdit) -> DictionaryWrite
 
 pub fn plan_dictionary_format(LoadedDictionary, ReadOnlyArray[DictionaryFilePath]) -> Array[DictionaryWrite] raise DictionaryEditError
 
+pub fn plan_product_creation(LoadedWorkspaceProducts, @app.CreateProductDraft) -> Result[ProductCreationPlan, (@app.ProductMutationRefusalCode, String)]
+
 pub fn planned_rule_to_wire(@packs.PlannedRule, policy_key~ : String, finding_count~ : Int32, findings~ : ReadOnlyArray[@app.WireRuleFinding]) -> @app.WirePlannedRule
 
 pub fn planned_write_kind_to_wire(@intent.PlannedWriteKind) -> @app.WirePlannedWriteKind
@@ -627,6 +629,8 @@ pub fn policy_summary_of_evaluation(@product.PolicyEvaluation) -> @app.PolicyApp
 pub fn prepare_tool_call(ToolCallerSurface, @app.ToolCallRequest) -> Result[PreparedToolCall, @app.ToolError]
 
 pub fn preview_product_draft_against_loaded(LoadedWorkspaceProducts, @app.ProductSaveMode) -> @app.ProductDraftPreview
+
+pub fn preview_product_draft_with_index(LoadedWorkspaceProducts, @app.ProductSaveMode) -> (@app.ProductDraftPreview, String?)
 
 pub fn priority_for_op(WorkerOp, is_document_scorecard? : Bool) -> @workers.CallPriority
 
@@ -3240,6 +3244,20 @@ pub struct ProblemSources {
   host_roots : ReadOnlyArray[FolderPath]
 }
 pub fn ProblemSources::ProblemSources(stray_paths? : ReadOnlyArray[String], root_config_file? : String, plan_problems? : ReadOnlyArray[RulePlanProblemInput], configuration? : ReadOnlyArray[ConfigurationProblem], scan_limits? : ReadOnlyArray[ScanLimit], host_roots? : ReadOnlyArray[FolderPath]) -> Self
+
+pub struct ProductCreationPlan {
+  document_path : @okf.BundlePath
+  index : ProductIndexPlan
+  // private fields
+}
+pub fn ProductCreationPlan::target_bundle(Self) -> String
+
+pub(all) enum ProductIndexPlan {
+  LegacyFolder
+  NewIndex(AuthoringRelPath, String)
+  ExistingIndex(AuthoringRelPath, original~ : String, replacement~ : String?)
+}
+pub fn ProductIndexPlan::review_text(Self) -> String?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectExtensionStep {

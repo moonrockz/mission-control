@@ -236,7 +236,7 @@ pub fn Document::index_model(self : Document) -> IndexModel {
 /// Normalizes a description for drift checks: lower case, single spaces, and
 /// no trailing full stop.
 pub fn normalize_description(text : String) -> String {
-  let words = text
+  let words = index_description(text)
     .to_lower()
     .split(" ")
     .flat_map(w => w.split("\t"))
