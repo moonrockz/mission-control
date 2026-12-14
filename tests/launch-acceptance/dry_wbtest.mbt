@@ -23,7 +23,7 @@ fn dry_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
         ],
       }
       let snapshot = input.stringify()
-      let program = @fs.read_file(place.programs.browser).binary()
+      let program = @fs.read_file(place.programs.dry_provider).binary()
       @fs.mkdir(place.path("/checkout"))
       @fs.write_file(
         place.path("/checkout/checkout.cfg"),
