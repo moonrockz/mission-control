@@ -278,7 +278,18 @@ fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
             let mut turn = 0
             while !done.val || ping_count.val == 0 {
               let t0 = @async.now()
-              if turn % 2 == 0 {
+              if turn % 3 == 2 {
+                let sample : @app.ProcessActivity = @json.from_json(
+                  view.ask_within(
+                    @app.list_process_activity.name(),
+                    {},
+                    wait_limit,
+                  ),
+                )
+                @expect.expect(
+                  sample.pool is Some({ mode: Fixed, members: 1U, .. }),
+                ).to_be_true()
+              } else if turn % 3 == 0 {
                 ignore(view.ask_within(@app.app_info.name(), {}, wait_limit))
               } else {
                 ignore(
@@ -420,6 +431,26 @@ fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       })
     },
   )
+  setup.then1("the view {string} sees the same worker PID in Activity", (
+    name : String,
+  ) => {
+    world.step(place => {
+      let snapshot : @app.ProcessActivity = @json.from_json(
+        place.views[name].ask(@app.list_process_activity.name(), {}),
+      )
+      guard snapshot.rows
+        is [{ slot: Some(0U), child: Some(child), state: Ready, target, .. }] else {
+        fail("expected one ready analysis worker")
+      }
+      @expect.expect_all(s => {
+        s.expect(child.pid).to_equal(place.worker_pids[0].reinterpret_as_uint())
+        s.expect(target is Wasm).to_equal(command_is_wasm())
+        s
+        .expect(snapshot.pool is Some({ live: 1U, ready: 1U, .. }))
+        .to_equal(true)
+      })
+    })
+  })
   setup.then0("no analysis worker process remains running", () => {
     world.step(place => {
       guard !place.worker_pids.is_empty() else {

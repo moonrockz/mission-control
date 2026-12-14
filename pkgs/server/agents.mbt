@@ -900,6 +900,7 @@ priv struct AgentService {
   session_locks : Map[String, @async.Mutex]
   workspace_apply_locks : Map[String, @async.Mutex]
   active_turns : Map[String, ActiveAgentTurn]
+  children : ProviderChildren
   stream_waiters : Map[String, Array[@cond_var.Cond]]
   spawner : Ref[((async () -> Unit) -> Unit)?]
   after_proposal_staged_hook : Ref[(async (String) -> Unit raise Refusal)?]
@@ -957,6 +958,7 @@ fn AgentService::new(
     session_locks: Map([]),
     workspace_apply_locks: Map([]),
     active_turns: Map([]),
+    children: ProviderChildren(),
     stream_waiters: Map([]),
     spawner: Ref(None),
     after_proposal_staged_hook: Ref(None),

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission Control · Diagnostics · Activity</title>
+<style>
+:root {
+  font-size:16px;
+  color-scheme: light dark;
+  --ink: var(--foreground, light-dark(#0c172e,#edf2ff));
+  --dim: color-mix(in srgb, var(--ink) 22%, light-dark(#5a6c8e,#a8b8d2));
+  --rule: color-mix(in srgb, var(--border, light-dark(#d6deed,#34425a)) 50%, light-dark(#c9d5eb,#495979));
+  --paper: var(--card, light-dark(#fff,#151e30));
+  --panel: light-dark(#f8faff,#10192b);
+  --bar: light-dark(#edf2fb,#19253b);
+  --brand: light-dark(#2458bc,#95baff);
+  --tint: light-dark(#dce8ff,#263f69);
+  --live: light-dark(#067048,#73dfb0);
+  --wait: light-dark(#995000,#ffc273);
+  --fault: light-dark(#b32430,#ff9ba6);
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); font:13px/1.5 var(--font-sans,system-ui,sans-serif); font-variant-numeric:tabular-nums }
+main { max-width:1180px; margin:auto }
+button { font:inherit; cursor:pointer; color:inherit; background:none; border:0; padding:6px 9px; border-radius:5px; font-weight:600 }
+button:hover { background:var(--tint) }
+button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+button[aria-pressed=true], .selected, .current { background:var(--tint); color:var(--brand) }
+svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none }
+code { font:12px/1.5 var(--font-mono,ui-monospace,monospace); overflow-wrap:anywhere }
+strong, b { font-weight:650 }
+small, .muted { display:block; color:var(--dim); font-size:12px }
+.flex, header, .tabs, .summary, .tools, .scenes { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.between { justify-content:space-between }
+.tools, .tabs, .scenes { font-size:12px; font-weight:600 }
+.scenes { gap:4px; margin-bottom:12px; color:var(--dim) }
+.scenes > span { margin-right:6px; font-weight:500 }
+header { padding:9px 16px; gap:14px; background:var(--bar); border-block:1px solid var(--rule) }
+.title svg { color:var(--brand); width:19px; height:19px }
+.tabs { gap:2px; background:var(--panel); border:1px solid var(--rule); padding:2px; border-radius:7px; color:var(--dim) }
+.tabs span { padding:3px 10px; border-radius:4px }
+.tools { margin-left:auto; gap:12px }
+.tools button { display:flex; align-items:center; gap:6px }
+.content { container-type:inline-size; background:var(--panel); border-bottom:1px solid var(--rule) }
+.panes { display:grid; grid-template-columns:clamp(17rem,31%,26rem) minmax(0,1fr); grid-template-rows:405px }
+.panes > section { overflow:auto; overscroll-behavior:contain; padding:14px; overflow-wrap:anywhere; scrollbar-color:var(--dim) transparent; scrollbar-width:thin }
+.panes > section:focus-visible { outline:2px solid var(--brand); outline-offset:-2px }
+#processes { container-type:inline-size; border-inline-start:1px solid var(--rule) }
+.switch { display:none }
+.clients { margin-top:17px }
+@container (max-width:44rem) {
+  .switch { display:flex; gap:4px; padding:4px 12px; border-bottom:1px solid var(--rule) }
+  .switch button { flex:1; min-height:32px; font-size:12px }
+  .panes { grid-template-columns:minmax(0,1fr); grid-template-rows:402px }
+  .panes[data-pane=servers] #processes, .panes[data-pane=processes] #servers { display:none }
+  #processes { border:0 }
+}
+h1 { font-size:14px; margin:0; font-weight:650 }
+.summary { gap:4px 16px; padding:6px 0 11px; color:var(--dim) }
+.summary b { color:var(--ink) }
+.roster { padding:0; list-style:none; margin:0; border-bottom:1px solid var(--rule) }
+li { display:grid; grid-template-columns:1.25fr 1.25fr 1fr 2fr .85fr; align-items:baseline; gap:7px 14px; padding:11px 0; border-top:1px solid var(--rule); overflow-wrap:anywhere }
+li small { margin-top:1px }
+.live { color:var(--live) }
+.wait { color:var(--wait) }
+.fault { color:var(--fault) }
+.totals { margin:0 0 13px; gap:7px }
+.totals span, .badge, .current { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:2px 9px; border-radius:20px }
+.totals span, .badge { background:var(--paper); border:1px solid var(--rule) }
+.kicker { color:var(--dim); font-weight:650; font-size:11px; letter-spacing:.065em; text-transform:uppercase }
+.instance { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; margin-top:7px; padding:8px 10px; border-radius:8px; background:var(--paper); border:1px solid var(--rule) }
+.instance > div { display:contents }
+.instance .meta { grid-column:1 / -1; margin:0; gap:5px }
+.meta .badge { border:0; border-radius:4px; padding:1px 5px; font-size:11px; background:var(--bar) }
+.instance:has(.current) { border-left:3px solid var(--brand) }
+.dot { width:7px; height:7px; border-radius:50%; background:var(--live) }
+.meta { margin-top:5px; font-size:12px; color:var(--dim) }
+.meta code { color:var(--brand); text-decoration:underline; text-underline-offset:3px }
+.stop { grid-area:1 / 2; font-size:12px; border:1px solid var(--rule); border-radius:6px; padding:4px 8px; font-weight:600 }
+.note { margin:10px 0 0; font-size:12px; color:var(--dim); max-width:78ch }
+@media (max-width:800px) {
+  header { gap:9px }
+  li { grid-template-columns:1.18fr 1.15fr .93fr 1.62fr .8fr; gap:8px }
+  .tools { gap:8px }
+}
+@container (max-width:42rem) {
+  li { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  li > :nth-child(4) { grid-column:span 2 }
+}
+@container (max-width:30rem) {
+  li { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px }
+  li > :nth-child(4) { grid-row:3 }
+  .summary { gap:3px 12px }
+}
+@media (max-width:670px) { .connection { display:none } }
+@media (max-width:510px) {
+  .tabs { order:3; width:100%; justify-content:space-around }
+  .tabs span { flex:1; text-align:center }
+  .tools { gap:6px }
+  .tools button { padding:6px }
+  .scenes { gap:3px }
+  .scenes > span { width:100% }
+  .scenes button { padding:7px 6px }
+  header { padding-inline:13px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sampling svg { animation:turn .45s ease-in-out }
+  @keyframes turn { to { transform:rotate(360deg) } }
+}
+html[data-capture] .scenes, html[data-capture] .note { display:none }
+</style>
+</head>
+<body>
+<main>
+  <div class="scenes" role="group" aria-label="Mockup scenarios">
+    <span>Sample data</span>
+    <button aria-pressed="true" data-scene="scale">Large lists</button>
+    <button aria-pressed="false" data-scene="work">Fixed pool</button>
+    <button aria-pressed="false" data-scene="recovery">Recovery</button>
+    <button aria-pressed="false" data-scene="elastic">Elastic preview</button>
+    <button aria-pressed="false" data-scene="local">In process</button>
+  </div>
+  <section aria-label="Diagnostics drawer">
+    <header>
+      <strong class="flex title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h5l4-10 4 20 4-10h5"/></svg>Diagnostics</strong>
+      <div class="tabs"><span>Problems</span><span>Events</span><span class="selected" aria-current="page">Activity</span></div>
+      <span class="muted connection">Connected &nbsp; 2 views</span>
+      <div class="tools">
+        <button id="refresh" title="Advance the sample by one refresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M20 15a8.5 8.5 0 0 1-14 3l-3-4"/></svg>
+          Refresh
+        </button>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </div>
+    </header>
+    <div class="content">
+      <div class="switch" role="group" aria-label="Activity view">
+        <button aria-controls="servers" aria-pressed="true">Servers &amp; clients</button>
+        <button aria-controls="processes" aria-pressed="false">Processes</button>
+      </div>
+      <div class="panes" data-pane="servers">
+      <section id="servers" tabindex="0" aria-label="Servers &amp; clients">
+      <div class="flex totals"><span id="total"></span><span>1 desktop window</span><span>1 browser client</span></div>
+      <div class="flex between"><span class="kicker" id="instances"></span><small>Discovered across local Mission Control instances</small></div>
+      <div class="flex between instance">
+        <div>
+          <div class="flex"><i class="dot"></i><strong>default</strong><span class="current">Current</span></div>
+          <div class="flex meta"><code>127.0.0.1:43120 ↗</code><span class="badge">v0.17.0</span><span class="badge">1 desktop</span><span class="badge">1 browser</span></div>
+        </div>
+        <span class="flex stop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>Stop</span>
+      </div>
+      <div id="peers"></div>
+      <div class="clients kicker">Connected clients on default (2)</div>
+      <div class="flex meta"><span class="badge">Desktop · 01</span><span class="badge">Browser · 02</span></div>
+      </section>
+      <section id="processes" tabindex="0" aria-label="Processes on this server">
+        <div class="flex between"><h1>Processes on this server</h1><small>Updates every 2.5 seconds</small></div>
+        <div id="sample"></div>
+      </section>
+      </div>
+    </div>
+  </section>
+  <p class="note" role="status" id="note"></p>
+</main>
+<script>
+if (location.hash === '#capture') document.documentElement.dataset.capture = '';
+const selector = document.querySelectorAll('[data-scene]');
+const panes = document.querySelector('.panes');
+const choices = document.querySelectorAll('.switch button');
+for (const choice of choices) choice.addEventListener('click', () => {
+  panes.dataset.pane = choice.getAttribute('aria-controls');
+  for (const item of choices) item.setAttribute('aria-pressed', String(item === choice));
+});
+const refresh = document.querySelector('#refresh');
+const cell = (label, detail = '') =>
+  '<div>' + label + (detail ? '<small>' + detail + '</small>' : '') + '</div>';
+const row = (role, type, state, timing, pid, age, work, counts = '', tone = 'live') =>
+  '<li>' + cell('<strong>' + role + '</strong>', type) +
+  cell('<b class="' + tone + '">' + state + '</b>', timing) +
+  cell(pid ? 'PID ' + pid : 'No live PID', pid ? 'Up ' + age : '') + work + counts + '</li>';
+const agent = (name, pid, age) => row(name, 'External CLI', 'Running', '', pid, age, cell('Agent turn'));
+const slot = (id, state, timing, pid, age, work, queued, restarts, tone) =>
+  row('Analysis worker', 'Slot ' + id + ' / Native', state, timing, pid, age, work,
+      cell(queued + ' queued', restarts + (restarts === 1 ? ' restart' : ' restarts')), tone);
+const call = (op, tier, ref, age) => cell('<code>' + op + '</code>', tier + ' / Workspace ' + ref + ' / ' + age);
+const examples = {
+  scale: 'Eight servers and 64 analysis slots. Scroll each list independently. On a phone, switch between Servers & clients and Processes.',
+  work: 'Two calls are waiting for slot 0. Workspace affinity keeps them there even though slot 1 is ready.',
+  recovery: 'Slot 0 is waiting to retry. Slot 1 has reached its restart limit. Both children have exited.',
+  elastic: 'Preview for PR #213. Both workers are busy, the queue is full and three producers are waiting.',
+  local: 'Analysis runs inside the server. Hosted agent turns still have their own processes.'
+};
+let scene = 'scale';
+let next = false;
+function draw() {
+  const peers = scene === 'scale' ? ['review', 'build', 'docs', 'preview', 'staging', 'qa', 'sandbox'] : [];
+  document.querySelector('#total').textContent = peers.length ? '8 running servers' : '1 running server';
+  document.querySelector('#instances').textContent = 'Server instances (' + (peers.length + 1) + ')';
+  const stop = document.querySelector('.stop').outerHTML;
+  document.querySelector('#peers').innerHTML = peers.map((name, i) =>
+    '<div class="flex between instance"><div><div class="flex"><i class="dot"></i><strong>' + name +
+    '</strong></div><div class="flex meta"><code>127.0.0.1:' + (43121+i) +
+    ' ↗</code><span class="badge">v0.17.0</span><span class="badge">0 views</span></div></div>' + stop + '</div>').join('');
+  const first = slot(0, 'Busy', next ? 'Changed 9s ago' : 'Changed 6s ago', 18421, next ? '4m 21s' : '4m 18s',
+      call('read_scorecard', 'Interactive', '7c3bdd19ed', next ? '9s' : '6s'), scene === 'elastic' ? 0 : 2, 0);
+  const agents = agent('Codex', 18507, next ? '51s' : '48s') + agent('Claude Code', 18532, next ? '24s' : '21s');
+  const idle = cell('No active call');
+  let stats, workers;
+  switch (scene) {
+    case 'scale':
+      stats = ['Fixed (64)', '4 live', '2 ready', '2 busy', '0 retiring', '2 queued'];
+      workers = first +
+        slot(1, 'Ready', next ? 'Retires in 39s' : 'Retires in 42s', 18439, next ? '6m 34s' : '6m 31s', idle, 0, 0) +
+        slot(2, 'Busy', next ? 'Changed 15s ago' : 'Changed 12s ago', 18445, next ? '3m 5s' : '3m 2s',
+          call('list_workspace_intent', 'Batch', '953ae07b21', next ? '15s' : '12s'), 0, 1) +
+        slot(3, 'Ready', next ? 'Retires in 3m 4s' : 'Retires in 3m 7s', 18479, next ? '2m 10s' : '2m 7s', idle, 0, 0);
+      for (let i = 4; i < 64; i++) workers += slot(i, 'Idle', '', null, '', idle, 0, 0, '');
+      break;
+    case 'work':
+      stats = ['Fixed (2)', '2 live', '1 ready', '1 busy', '0 retiring', '2 queued'];
+      workers = first + slot(1, 'Ready', next ? 'Retires in 39s' : 'Retires in 42s', 18439, next ? '6m 34s' : '6m 31s', idle, 0, 0);
+      break;
+    case 'recovery':
+      stats = next ? ['Fixed (2)', '1 live', '0 ready', '1 busy', '0 retiring', '0 queued'] :
+                     ['Fixed (2)', '0 live', '0 ready', '0 busy', '0 retiring', '1 queued'];
+      workers = (next ? slot(0, 'Busy', 'Changed 1s ago', 18604, '1s',
+        call('read_scorecard', 'Interactive', '7c3bdd19ed', '1s'), 0, 3) :
+        slot(0, 'Backoff', 'Retry in 1s', null, '', idle, 1, 2, 'wait')) +
+        slot(1, 'Restart limit reached', next ? 'Eligible in 14s' : 'Eligible in 17s', null, '', cell('Check server logs'), 0, 4, 'fault');
+      break;
+    case 'elastic':
+      stats = ['Elastic (1–2), 2 active', '2 live', '0 ready', '2 busy', '0 retiring', '64 queued',
+               '3 blocked', '5 refused', '2 expired', 'Revision 7'];
+      workers = first + slot(1, 'Busy', next ? 'Changed 15s ago' : 'Changed 12s ago', 18439, next ? '1m 34s' : '1m 31s',
+        call('list_workspace_intent', 'Batch', '953ae07b21', next ? '15s' : '12s'), 0, 1);
+      break;
+    case 'local':
+      stats = ['Analysis runs in this server process.'];
+      workers = '';
+      break;
+  }
+  const summary = '<div class="summary"><b>' + stats[0] + '</b>' +
+    stats.slice(1).map(label => '<span>' + label + '</span>').join('') + '</div>';
+  document.querySelector('#sample').innerHTML = summary +
+    '<ul class="roster" aria-label="Supervised processes and analysis slots">' + workers + agents + '</ul>';
+  const note = scene === 'recovery' && next ?
+    'Slot 0 restarted with PID 18604 and took the waiting call. Slot 1 is still cooling down.' : examples[scene];
+  document.querySelector('#note').textContent = note +
+    (next ? ' Refresh again to return to the first sample.' : ' Refresh to see the next sample.');
+  for (const button of selector) button.setAttribute('aria-pressed', String(button.dataset.scene === scene));
+}
+for (const button of selector) button.addEventListener('click', () => {
+  scene = button.dataset.scene;
+  for (const pane of panes.children) pane.scrollTop = 0;
+  next = false;
+  draw();
+});
+refresh.addEventListener('click', () => {
+  next = !next;
+  refresh.classList.add('sampling');
+  draw();
+});
+refresh.addEventListener('animationend', () => refresh.classList.remove('sampling'));
+draw();
+</script>
+</body>
+</html>

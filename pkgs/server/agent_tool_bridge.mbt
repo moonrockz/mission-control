@@ -119,7 +119,9 @@ async fn AgentService::run_provider_once(
           env_vars=env_map,
           platform~,
         )
-        runner.run_turn_with_cancel(request, sink, cancel_signal~)
+        runner.run_turn_with_cancel(request, sink, cancel_signal~, on_spawn=pid => {
+          self.children.register(ClaudeCode, pid, (self.now)())
+        })
       }
       (_, Some(xcfg)) => {
         let runner = @agent_codex.CodexCliProvider(
@@ -128,7 +130,9 @@ async fn AgentService::run_provider_once(
           env_vars=env_map,
           platform~,
         )
-        runner.run_turn_with_cancel(request, sink, cancel_signal~)
+        runner.run_turn_with_cancel(request, sink, cancel_signal~, on_spawn=pid => {
+          self.children.register(Codex, pid, (self.now)())
+        })
       }
       _ =>
         @agents_core.TurnOutcome(

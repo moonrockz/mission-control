@@ -567,6 +567,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.delete_workspace, App::delete_workspace),
   on(@app.list_diagnostics, (app, _) => app.list_diagnostics()),
   on(@app.list_activity, (app, _) => app.list_activity()),
+  on(@app.list_process_activity, (app, _) => app.process_activity()),
   on(@app.stop_instance, (app, req) => app.stop_instance(req)),
   on(@app.instance_launch_link, (app, req) => app.instance_launch_link(req)),
   on(@app.get_ui_config, App::get_ui_config),

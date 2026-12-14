@@ -312,6 +312,9 @@ async test "WorkerPool lazy start, crash recovery, and oversized reply without r
     )
     // Lazy start: zero workers before first call
     assert_eq(driver.spawn_count.val, 0)
+    assert_true(
+      pool.activity_rows(system_time())[0] is { state: Idle, child: None, .. },
+    )
     // First call crashes worker #1
     let r1 = Ok(
       pool.call(Batch, pool_test_request("ws-1", ListWorkspaceIntent)),
@@ -326,6 +329,13 @@ async test "WorkerPool lazy start, crash recovery, and oversized reply without r
     assert_true(r2 is Ok(_))
     assert_eq(driver.spawn_count.val, 2)
 
+    pool.slots[0].reaped(1L)
+    let row = pool.activity_rows(system_time())[0]
+    @expect.expect_all(s => {
+      s.expect(row.child is Some({ pid: 1002U, .. })).to_equal(true)
+      s.expect(row.restarts).to_equal(1U)
+      s.expect(row.state is Ready).to_equal(true)
+    })
     // Oversized reply returns Error envelope WITHOUT recycling the worker
     driver.behavior.val = OversizedReplyError
     let r3 = pool.call(Batch, pool_test_request("ws-1", EvaluateWorkspaceSdlc))
@@ -381,6 +391,30 @@ async test "WorkerPool Interactive priority preempts queued Batch board calls" {
       while pool.slots[0].pending.length() < 4 {
         @async.sleep(1)
       }
+      with_case(c => {
+        c.app.worker_pool.val = Some(pool)
+        let before = c.app.diagnostics.next_id()
+        let result = @async.with_timeout(2000, () => {
+          c.app.call(@app.list_process_activity.name(), {})
+        })
+        let snapshot : @app.ProcessActivity = @json.from_json(result)
+        guard snapshot.rows is [row] else { fail("expected one analysis slot") }
+        @expect.expect_all(s => {
+          s.expect(c.app.diagnostics.next_id() == before).to_equal(true)
+          s
+          .expect(snapshot.pool is Some({ busy: 1U, queued: 3U, .. }))
+          .to_equal(true)
+          s.expect(row.state is Busy).to_equal(true)
+          s.expect(row.queued).to_equal(3U)
+          s.expect(row.work is Some({ priority: Batch, .. })).to_equal(true)
+          s
+          .expect(row.work.map(w => w.operation.as_str()))
+          .to_equal(Some("list_workspace_intent"))
+          s
+          .expect(ToJson::to_json(row).stringify().contains("ws-1"))
+          .to_equal(false)
+        })
+      })
       // Release Call 1 so the supervisor drains Interactive before Batch FIFO
       released.val = true
       release_cond.broadcast()
@@ -471,6 +505,11 @@ async test "WorkerPool Escalated recovers automatically once sliding window elap
       e => Err(e)
     }
     assert_true(r2 is Err(WorkerFailed(_)))
+    assert_true(pool.activity_rows(now())[0].state is Escalated)
+    assert_eq(
+      pool.activity_rows(now())[0].countdown.map(d => d.to_int()),
+      Some(480),
+    )
     // Within 500ms window -> RestartBudgetExhausted
     clock.val += 100L
     let r3 = Ok(
@@ -479,8 +518,16 @@ async test "WorkerPool Escalated recovers automatically once sliding window elap
       e => Err(e)
     }
     assert_true(r3 is Err(RestartBudgetExhausted))
+    assert_eq(
+      pool.activity_rows(now())[0].countdown.map(d => d.to_int()),
+      Some(380),
+    )
     // Advance past 500ms sliding window and fix worker -> automatic recovery!
     clock.val += 600L
+    assert_eq(
+      pool.activity_rows(now())[0].countdown.map(d => d.to_int()),
+      Some(0),
+    )
     driver.behavior.val = EchoOk
     let r4 = pool.call(
       Batch,
@@ -542,7 +589,11 @@ async test "WorkerPool retires idle workers and kills hung workers after call ti
     assert_true(r1 is Ok(_))
     assert_eq(driver.spawn_count.val, 1)
     @async.sleep(120)
+    assert_true(
+      pool.activity_rows(system_time())[0] is { state: Idle, child: None, .. },
+    )
     let r2 = pool.call(Batch, pool_test_request("ws-1", ListWorkspaceIntent))
+    assert_eq(pool.activity_rows(system_time())[0].restarts, 0U)
     assert_true(r2 is Ok(_))
     assert_eq(driver.spawn_count.val, 2)
     driver.behavior.val = SlowEcho(500)

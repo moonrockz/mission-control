@@ -11,6 +11,7 @@ Feature: Analysis workers keep the hub responsive
     Then the hub stayed responsive without disconnecting
     When the view "board" reloads the warm board for "/big"
     Then the server log shows one reused worker for the default instance
+    And the view "board" sees the same worker PID in Activity
     When a user runs "mission-control stop"
     Then the command exits with 0
     And no analysis worker process remains running

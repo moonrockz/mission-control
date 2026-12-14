@@ -1,0 +1,68 @@
+///|
+test "Activity only rearms a successful visible sample and discards late replies" {
+  let view = connected_view()
+  view.send(ActionChosen(ToggleDiagnostics(true)))
+  ignore(view.take("list_diagnostics"))
+  view.send(DiagnosticsTabChosen(ActivityMonitor))
+  ignore(view.take("list_activity"))
+  let sample : @app.ProcessActivity = { pool: None, rows: [], omitted: 0U, }
+  let epoch = view.model.diagnostics.process_epoch
+  ignore(view.take_page())
+  let initial = view.model.diagnostics.client_log.entries().length()
+  view.reply("list_process_activity", sample)
+  assert_eq(view.take_page(), [ScheduleProcessRefresh(epoch)])
+  assert_true(view.model.diagnostics.activity_pane is Servers)
+  view.send(ActivityPaneChosen(Processes))
+  assert_eq(view.waiting(), [])
+  assert_eq(view.take_page(), [])
+  view.send(ProcessRefresh(epoch))
+  view.send(ProcessRefresh(epoch))
+  assert_true(view.model.diagnostics.activity_pane is Processes)
+  assert_eq(view.waiting(), ["app:list_process_activity"])
+  assert_eq(view.model.diagnostics.client_log.entries().length(), initial)
+  let stale = view.take("list_process_activity")
+  view.send(PageVisibilityChanged(PageHidden))
+  assert_true(view.model.diagnostics.processes is Draining)
+  view.send(PageVisibilityChanged(PageVisible))
+  assert_eq(view.waiting(), [])
+  (stale.success)(ToJson::to_json(sample).stringify())
+  assert_true(view.model.diagnostics.processes is Cooling)
+  view.send(PageVisibilityChanged(PageHidden))
+  view.send(PageVisibilityChanged(PageVisible))
+  assert_eq(view.waiting(), [])
+  view.send(ProcessRefresh(view.model.diagnostics.process_epoch))
+  assert_true(view.model.diagnostics.processes is Reading(None))
+  view.refuse("list_process_activity", "unknown command")
+  assert_true(view.model.diagnostics.processes is Unavailable)
+  view.send(PageVisibilityChanged(PageHidden))
+  view.send(PageVisibilityChanged(PageVisible))
+  view.send(ProcessRefresh(view.model.diagnostics.process_epoch))
+  assert_eq(view.waiting(), [])
+  view.send(DiagnosticsRefreshRequested)
+  assert_eq(view.waiting(), ["app:list_activity", "app:list_process_activity"])
+  ignore(view.take("list_activity"))
+  view.send(DiagnosticsClosed)
+  view.reply("list_process_activity", sample)
+  assert_true(view.model.diagnostics.processes is Cooling)
+  view.send(ProcessRefresh(view.model.diagnostics.process_epoch))
+  assert_true(view.model.diagnostics.processes is Off)
+  assert_eq(view.waiting(), [])
+}
+
+///|
+test "An old Activity timer cannot wake the Events tab or a new connection" {
+  let view = connected_view()
+  view.send(ActionChosen(ToggleDiagnostics(true)))
+  view.send(DiagnosticsTabChosen(ActivityMonitor))
+  let sample : @app.ProcessActivity = { pool: None, rows: [], omitted: 0U, }
+  view.reply("list_process_activity", sample)
+  let epoch = view.model.diagnostics.process_epoch
+  view.send(DiagnosticsTabChosen(EventStream))
+  view.send(ProcessRefresh(epoch))
+  assert_false(view.waiting().contains("app:list_process_activity"))
+  view.send(DiagnosticsTabChosen(ActivityMonitor))
+  let active = view.model.diagnostics.process_epoch
+  view.send(ConnectionChanged(Stopped))
+  view.send(ProcessesRead(active, Some(sample)))
+  assert_true(view.model.diagnostics.processes is Off)
+}

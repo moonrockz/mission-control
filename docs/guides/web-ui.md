@@ -48,6 +48,7 @@ You can [add a project](#add-a-project) whenever you are ready.
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |
 | Investigate a rule or a validation problem | [Workspace checks](workspace-checks.md) |
+| Find out why a workspace read is waiting | [Inspect running processes](#inspect-running-processes) |
 | Start or resume an agent conversation | [Agent sessions](agent-sessions.md) |
 | Manage projects, runs and products from a shell | [Project commands](project-commands.md) |
 
@@ -170,6 +171,35 @@ comments, and Knowledge for its selected collection. A blank count can mean
 the view has yet to load. Returning to a recent checkout can show the previous
 board while Mission Control checks for edits. Return to the browser tab or
 reload the page to pick up changes from another editor.
+
+## Inspect running processes
+
+Open **Diagnostics** in the status bar and select **Activity**. Servers and
+clients appear on the left and processes on the right. Scroll each list
+independently. In a narrow panel, select **Servers & clients** or **Processes**
+above the list to switch views.
+
+Under **Processes on this server**, look at the queue and the analysis
+worker in each slot. A slot can stay in the pool after its child process exits.
+Use the process ID (PID) to find a running child in your system monitor.
+
+| What you see | What it means |
+| --- | --- |
+| **Idle** with no PID | The next read can start a child. |
+| **Ready** | The child can take work. The countdown shows when it can retire if it stays quiet. |
+| **Busy** | Check the operation, elapsed time and priority. Two reads with the same workspace code refer to the same workspace. |
+| **Backoff** | The supervisor waits before another start attempt. |
+| **Restart limit reached** | Check the server log for repeated failures before you retry. |
+
+The list also shows Claude Code and Codex processes while they run hosted
+turns. If analysis runs in the server process, there is no separate worker PID.
+A workspace code hides the folder name. To check memory or CPU use, look up
+the PID in your system monitor.
+
+Activity samples processes about every 2.5 seconds while the tab is visible.
+Short calls can finish between samples. Select **Events** to find completed
+calls, or **Refresh** to retry an unavailable sample and update the list of
+servers and clients.
 
 ## See and stop the server
 

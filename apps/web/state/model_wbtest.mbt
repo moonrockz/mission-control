@@ -554,6 +554,17 @@ fn TestApp::record_call(
         },
         failure: msg => send(DiagnosticsFailed(msg)),
       })
+    ReadProcesses(epoch) =>
+      self.calls.push({
+        route: @app.wire_name("list_process_activity"),
+        request: "{}",
+        success: raw => {
+          decode_or_fail(raw, v => send(ProcessesRead(epoch, Some(v))), _ => {
+            send(ProcessesRead(epoch, None))
+          })
+        },
+        failure: _ => send(ProcessesRead(epoch, None)),
+      })
     ReadActivity =>
       self.calls.push({
         route: @app.wire_name("list_activity"),

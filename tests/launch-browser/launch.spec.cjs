@@ -2533,6 +2533,56 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   await drawer.locator("#mc-diag-tab-activity").click();
   await expect(drawer.locator(".mc-activity-row.current")).toBeVisible();
   await expect(drawer.locator(".mc-activity-addr-link").first()).toBeVisible();
+  const processes = drawer.getByRole("region", { name: "Processes on this server" });
+  await expect(processes.getByText("Fixed (1)")).toBeVisible();
+  const worker = processes.getByRole("listitem").filter({ hasText: "Analysis worker" });
+  await expect(worker).toContainText("Slot 0");
+  await expect(worker.locator(".mc-process-pid")).toHaveText(/^PID [1-9][0-9]*$/);
+  await expect(processes).not.toContainText("diag-demo");
+  await expect(processes).not.toContainText(issuedDigits);
+  const uptime = worker.getByText(/^Up /);
+  const firstSample = await uptime.innerText();
+  await expect(uptime).not.toHaveText(firstSample, { timeout: 10000 });
+  // Exercise layout at maximum slot count without spawning 64 real children.
+  // Keep the extra rows inside a single turn, clear of the next live sample.
+  const servers = drawer.getByRole("region", { name: "Servers & clients" });
+  const stressPane = (pane, row) => pane.evaluate((el, selector) => {
+    const original = el.querySelector(selector);
+    const siblings = Array.from({ length: 63 }, () => original.cloneNode(true));
+    const start = el.scrollTop;
+    try {
+      original.after(...siblings);
+      el.scrollTop = el.scrollHeight;
+      const bounds = el.getBoundingClientRect();
+      const last = siblings.at(-1).getBoundingClientRect();
+      const peer = [...el.parentElement.children].find(node => node !== el);
+      return {
+        scrolled: el.scrollTop > 0 && last.bottom <= bounds.bottom + 1,
+        peerScroll: peer.scrollTop,
+        overflow: el.parentElement.scrollHeight - el.parentElement.clientHeight,
+      };
+    } finally {
+      for (const sibling of siblings) sibling.remove();
+      el.scrollTop = start;
+    }
+  }, row);
+  await expect(servers).toBeInViewport();
+  await expect(processes).toBeInViewport();
+  const independent = { scrolled: true, peerScroll: 0, overflow: 0 };
+  expect(await stressPane(processes, ".mc-process-row")).toEqual(independent);
+  expect(await stressPane(servers, ".mc-activity-row")).toEqual(independent);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const switcher = drawer.getByRole("group", { name: "Activity view" });
+  await expect(servers).toBeVisible();
+  await expect(processes).toBeHidden();
+  expect(await stressPane(servers, ".mc-activity-row")).toEqual(independent);
+  await switcher.getByRole("button", { name: "Processes" }).click();
+  await expect(servers).toBeHidden();
+  await expect(worker.locator(".mc-process-pid")).toBeVisible();
+  expect(await stressPane(processes, ".mc-process-row")).toEqual(independent);
+  expect(await processes.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await switcher.getByRole("button", { name: "Servers & clients" }).click();
+  await expect(servers.locator(".mc-activity-row.current")).toBeVisible();
 });
 
 test("the Problems tab lists the problems of a workspace, and F8 and Shift+F8 go through them", async ({ page, machine }) => {

@@ -2411,6 +2411,10 @@ pub(all) enum Msg {
   ProblemRuleOpened(RuleName, @app.WireFindingSubject)
   /// The server returned an Activity Monitor snapshot of running instances and clients.
   ActivityLoaded(@app.ActivityMonitorSnapshot)
+  ActivityPaneChosen(ActivityPane)
+  /// A failed read carries no server error text.
+  ProcessesRead(Int32, @app.ProcessActivity?)
+  ProcessRefresh(Int32)
   /// Loading the Activity Monitor snapshot failed.
   ActivityFailed(String)
   /// User requested an Activity Monitor refresh.
@@ -2719,6 +2723,7 @@ pub(all) enum ServerCall {
   Remove(@app.ProjectId)
   ReadDiagnostics
   ReadActivity
+  ReadProcesses(Int32)
   StopInstance(@app.InstanceName)
   LaunchInstanceLink(@app.InstanceName)
   ReadChoices(Int64, @app.ReadWorkspaceChoices)
@@ -2838,6 +2843,7 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
 #derive(Eq, Debug)
 pub(all) enum Effect {
   Call(ServerCall)
+  ScheduleProcessRefresh(Int32)
   /// Opens the folder dialog of the system, with the desktop app and not the server.
   ChooseFolder
   ShowDialog(DialogElement)
@@ -4557,6 +4563,9 @@ fn is_diagnostics_msg(msg : Msg) -> Bool {
     | DiagnosticsTabChosen(_)
     | DiagnosticsTabKeyMoved(_)
     | ActivityLoaded(_)
+    | ActivityPaneChosen(_)
+    | ProcessesRead(_, _)
+    | ProcessRefresh(_)
     | ActivityFailed(_)
     | ActivityRefreshRequested
     | StopInstancePrompted(_)
@@ -5569,6 +5578,10 @@ pub fn step(
       }
     _ => ()
   }
+  if msg is (ProcessRefresh(_) | ProcessesRead(_, _)) {
+    let (next, effects) = model.process_message(msg)
+    return (next, ReadOnlyArray::from_array(effects))
+  }
   let (next, effects) = step_alone(model, msg, now~)
   let next = if next.main_surface is WorkspaceSource(req, _) &&
     next.active_workspace_ref() != Some(req.workspace) {
@@ -5661,6 +5674,8 @@ pub fn step(
   }
   let effects = [..effects, ..extra]
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
+  let (next, samples) = next.sync_process_watch(msg)
+  let effects = [..effects, ..samples]
   let (next, show) = next.keep_selection(before=model)
   (next, ReadOnlyArray::from_array([..effects, ..show]))
 }
@@ -5716,7 +5731,10 @@ fn step_alone(
   match msg {
     Automation(action) => model.automation_step(action)
     SetupChanged(event) => model.setup_event(event)
-    ScopedReply(_, _) | ActivityReply(_, _) => (model, [])
+    ScopedReply(_, _)
+    | ActivityReply(_, _)
+    | ProcessesRead(_, _)
+    | ProcessRefresh(_) => (model, [])
     DiscoverActivity(id) =>
       ({ ..model, discovery: Some(id), selected_run: None, }, [])
     ReturnToTracked => ({ ..model, discovery: None, selected_run: None, }, [])
@@ -8966,6 +8984,11 @@ fn step_alone(
     ProblemActivated(key) => model.activate_problem(key)
     ProblemRuleOpened(rule_name, subject) =>
       model.open_problem_rule(rule_name, subject)
+    ActivityPaneChosen(pane) =>
+      (
+        { ..model, diagnostics: { ..model.diagnostics, activity_pane: pane, }, },
+        [],
+      )
     ActivityLoaded(snapshot) =>
       (
         { ..model, diagnostics: model.diagnostics.apply_activity(snapshot), },

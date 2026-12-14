@@ -300,6 +300,7 @@ pub async fn CodexCliProvider::run_turn_with_cancel(
   request : @core.TurnRequest,
   sink : (@core.AgentStreamItem) -> Unit,
   cancel_signal? : async () -> Unit,
+  on_spawn? : (Int32) -> () -> Unit,
 ) -> @core.TurnOutcome {
   if !self.supported_mutations.contains(request.mutation_policy()) {
     return @core.TurnOutcome(
@@ -439,6 +440,7 @@ pub async fn CodexCliProvider::run_turn_with_cancel(
     grace_ms=self.config.grace_ms,
     stdin_text~,
     cancel_signal?,
+    on_spawn?,
   )
   if schema_path_opt is Some(p) {
     let _ = @fs.remove(p.as_string(), allow_missing=true) catch { _ => () }

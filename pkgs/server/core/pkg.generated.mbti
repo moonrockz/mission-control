@@ -3167,6 +3167,12 @@ pub fn PolicySignature::hash_combine(Self, Hasher) -> Unit
 pub fn PolicySignature::not_equal(Self, Self) -> Bool
 pub fn PolicySignature::to_repr(Self) -> @debug.Repr
 
+pub(all) enum PoolObservation {
+  Local(PoolSize)
+  Managed(mode~ : @app.PoolMode, minimum~ : PoolSize, maximum~ : PoolSize, members~ : UInt32, revision~ : Int64, ready~ : UInt32, pending~ : UInt32, admission~ : @app.AdmissionActivity)
+}
+pub fn PoolObservation::summary(Self, ReadOnlyArray[@app.ProcessRow]) -> @app.PoolActivity
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct PoolSize {
   // private fields
@@ -4344,6 +4350,7 @@ pub struct WorkerSupervisor {
   // private fields
 }
 pub fn WorkerSupervisor::WorkerSupervisor(spec? : WorkerSpec) -> Self
+pub fn WorkerSupervisor::activity(Self, slot~ : UInt32, target~ : @app.ProcessTarget, child~ : @app.ChildProcess?, restarts~ : UInt32, now~ : @app.UnixMillis, last_activity~ : @app.UnixMillis?, lookup~ : (CallId) -> (WorkerOp, @app.WorkspaceId, CallPriority)?) -> @app.ProcessRow
 pub fn WorkerSupervisor::equal(Self, Self) -> Bool
 pub fn WorkerSupervisor::not_equal(Self, Self) -> Bool
 pub fn WorkerSupervisor::queue(Self) -> PriorityCallQueue

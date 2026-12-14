@@ -357,6 +357,21 @@ async test "live diagnostic_recorded events stream to connected views for RPCs, 
 async test "Activity Monitor RPCs list running servers/clients, mint redacted launch links, and handle stopped peer instances" {
   with_server(async fn(_, running) {
     open_session(running).with_view(view => {
+      let request = view.start("app:list_process_activity", {})
+      // A diagnostic push before the response must fail this check.
+      guard view.next()
+        is {
+          "type": Number(3, ..),
+          "invocationId": String(found),
+          "result": result,
+          ..
+        } &&
+        found == request else {
+        fail("expected a silent process activity reply")
+      }
+      let activity : @app.ProcessActivity = @json.from_json(result)
+      assert_true(activity.pool is None)
+      assert_true(activity.rows.is_empty())
       // list_activity reports current server and connected browser client without self-recording.
       guard view.call("app:list_activity", {}) is Ok(raw_act) else {
         fail("expected list_activity reply")
@@ -400,7 +415,12 @@ async test "Activity Monitor RPCs list running servers/clients, mint redacted la
       }
       let diag_snap : @app.DiagnosticsSnapshot = @json.from_json(raw_diag)
       assert_false(
-        diag_snap.entries.iter().any(e => e.name.as_str() == "list_activity"),
+        diag_snap.entries
+        .iter()
+        .any(e => {
+          e.name.as_str() == "list_activity" ||
+          e.name.as_str() == "list_process_activity"
+        }),
       )
       assert_false(
         diag_snap.entries.iter().any(e => e.summary.contains("access_token=")),

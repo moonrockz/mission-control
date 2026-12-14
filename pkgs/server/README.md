@@ -59,6 +59,13 @@ async fn main {
   `run_analysis_worker` from a hidden worker subcommand (`__analysis-worker`).
   `checks/baseline/analysis-boundary/` enforces that hub handlers never call
   analysis helpers directly outside `AnalysisExecutor`.
+- An authenticated view can call `list_process_activity` to read the local
+  analysis pool and up to 64 hosted CLI processes. This internal command
+  reads the supervisor without joining the analysis queue or probing peers.
+  The optional `on_spawn` callback of each CLI provider receives the PID and
+  returns a cleanup function. The runner calls it once on exit or unwind.
+  A missing pool means in-process analysis. Missing resource or admission
+  measurements differ from zero.
 
 `Refusal` is the error of a command that the server does not do. Its text is for
 people, such as `/code/notes.txt is not a folder`. Show it as it is.
