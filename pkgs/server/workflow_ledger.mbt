@@ -560,10 +560,59 @@ async fn App::read_workflow_files_strict_for(
 }
 
 ///|
-/// `record_ledger_handoff`: rechecks the live product intent document exact-byte
-/// digest, Ready status, effective workflow digest, and active workflow ready
-/// exit gate before recording an immutable intent handoff for the current
-/// revision.
+/// Reads a contained workspace Markdown file and computes BOTH its `fnv1a64`
+/// `ExactByteDigest` and `sha256` digest from the exact same raw bytes.
+async fn read_contained_markdown_digests(
+  ws_root : @core.FolderPath,
+  rel_path : String,
+) -> Result[
+  (
+    @intent.DocumentPath,
+    String,
+    @intent.ExactByteDigest,
+    @workflow_ledger.LiveSourceDigests,
+  )?,
+  String,
+] noraise {
+  let (clean_rel, target_abs, _) = match
+    verify_sync_workspace_target(ws_root, rel_path) {
+    Ok(triple) => triple
+    Err(reason) => return Err(reason)
+  }
+  let exists = @fs.exists(target_abs) catch { _ => false }
+  if !exists {
+    return Ok(None)
+  }
+  let bytes = @fs.read_file(target_abs).binary() catch {
+    err =>
+      return Err("Could not read '\{clean_rel.as_str()}': \{reason_of(err)}")
+  }
+  guard @core.decode_lossless_utf8(bytes) is Some(text) else {
+    return Err("File '\{clean_rel.as_str()}' is not valid lossless UTF-8.")
+  }
+  let doc_path = @intent.DocumentPath(clean_rel.as_str()) catch {
+    _ => return Err("Invalid document path '\{clean_rel.as_str()}'.")
+  }
+  let exact_digest = @intent.ExactByteDigest::of_bytes(bytes)
+  let fnv = @workflow_ledger.SourceDigest::from_exact_byte_digest(exact_digest) catch {
+    err => return Err(err.message())
+  }
+  let sha = @workflow_ledger.SourceDigest("sha256:\{@runs.sha256_hex(bytes)}") catch {
+    err => return Err(err.message())
+  }
+  let live_digests = @workflow_ledger.LiveSourceDigests(fnv1a64=fnv, sha256=sha) catch {
+    err => return Err(err.message())
+  }
+  Ok(Some((doc_path, text, exact_digest, live_digests)))
+}
+
+///|
+/// `record_ledger_handoff`: acquires the shared canonical workspace lock and
+/// the ledger project lock, then rechecks the live product intent document
+/// exact-byte digest (matching the declared algorithm), portable intent
+/// identity, Ready status, effective workflow digest, and active workflow
+/// ready exit gate before recording an immutable intent handoff for the
+/// current revision.
 async fn App::record_ledger_handoff(
   self : App,
   request : @app.RecordLedgerHandoffRequest,
@@ -601,191 +650,277 @@ async fn App::record_ledger_handoff(
     }
     caller_evidence.push(ev)
   }
-  // Load existing state to resolve the revision's source document and verify
-  // that the requested revision exists and is current before doing workspace I/O.
-  let pre_state = self.workflow_ledger.load_state(request.project, discovery_id) catch {
-    err => return Refused(code=StorageFailure, reason=err.message())
-  }
-  if !pre_state.exists() {
-    return Refused(
-      code=DiscoveryNotFound,
-      reason=@workflow_ledger.WorkflowLedgerRejection::DiscoveryNotFound.message(),
-    )
-  }
-  if !(pre_state.lifecycle() is Active) {
-    let rej = @workflow_ledger.WorkflowLedgerRejection::DiscoveryNotActive(
-      lifecycle=pre_state.lifecycle(),
-    )
-    return Refused(
-      code=@workflow_ledger.rejection_to_wire_code(rej),
-      reason=rej.message(),
-    )
-  }
-  guard pre_state.find_revision(revision) is Some(target_rev) else {
-    let rej = @workflow_ledger.WorkflowLedgerRejection::RevisionNotFound(
-      requested=revision,
-    )
-    return Refused(code=RevisionNotFound, reason=rej.message())
-  }
-  guard pre_state.current_revision() is Some(current_rev) else {
-    let rej = @workflow_ledger.WorkflowLedgerRejection::RevisionNotFound(
-      requested=revision,
-    )
-    return Refused(code=RevisionNotFound, reason=rej.message())
-  }
-  if current_rev.revision() != revision {
-    let rej = @workflow_ledger.WorkflowLedgerRejection::StaleRevision(
-      requested=revision,
-      current=current_rev.revision(),
-    )
-    return Refused(code=StaleRevision, reason=rej.message())
-  }
   let ws = match
     self.resolve_ledger_workspace(request.project, request.workspace) {
     Ok(rw) => rw
     Err(reason) => return Refused(code=WorkspaceUnavailable, reason~)
   }
-  let (prod_path, prod_text, prod_digest) = match
-    read_contained_markdown(ws.root, target_rev.source_ref().as_str()) {
-    Ok(Some(triple)) => triple
-    Ok(None) =>
-      return Refused(
-        code=InvalidInput,
-        reason="Product intent file '\{target_rev.source_ref().as_str()}' does not exist in workspace '\{ws.name}'.",
+  // Hold the shared canonical workspace lock across source/workflow/gate reads
+  // and ledger append so concurrent agent authoring or intent sync writes
+  // cannot race with verification.
+  let locked_reply = with_canonical_workspace_locks(
+    self.agents.workspace_apply_locks,
+    self.folder.base().locks(),
+    [ws.root][:],
+    index_path=None,
+    timeout_ms=intent_sync_lock_timeout_ms,
+    async fn() -> @app.LedgerDiscoveryReply noraise {
+      let outcome : Ref[@app.LedgerDiscoveryReply] = Ref(
+        Refused(code=StorageFailure, reason="uninitialized ledger reply"),
       )
-    Err(reason) => return Refused(code=InvalidInput, reason~)
-  }
-  let current_source_digest = @workflow_ledger.SourceDigest::from_exact_byte_digest(
-    prod_digest,
-  ) catch {
-    err => return Refused(code=InvalidInput, reason=err.message())
-  }
-  let default_urn = default_product_urn_for(ws)
-  let prod_doc = @intent.parse_product_intent_document(
-    path=prod_path,
-    raw_text=prod_text,
-    default_product_urn=default_urn,
-    exact_digest=prod_digest,
-  ) catch {
-    err => return Refused(code=InvalidInput, reason=err.message())
-  }
-  let current_status = domain_status_from_intent(prod_doc.status())
-  let wf_files = match self.read_workflow_files_strict_for(ws.ws_ref) {
-    Ok(files) => files
-    Err(reason) =>
-      return Refused(
-        code=GateNotSatisfied,
-        reason="Cannot evaluate active workflow ready exit gate: \{reason}",
-      )
-  }
-  let ws_wf = @core.WorkspaceWorkflow::of_files(wf_files)
-  let workflow_name = @app.WireWorkflowName(ws_wf.effective.name.to_string()) catch {
-    err => return Refused(code=InvalidInput, reason=err.message())
-  }
-  let workflow_digest = @runs.workflow_digest(ws_wf.effective)
-  let gate_name = @workflow_ledger.GateName::ready()
-  let gate_check : @workflow_ledger.GateEvidenceStatus = if !ws_wf.file_problems.is_empty() {
-    let first_problem = ws_wf.file_problems[0].message
-    Unsatisfied(
-      gate=gate_name,
-      unmet_condition="Workflow configuration has validation problems (\{first_problem}); ready exit gate cannot be verified.",
-    )
-  } else if !ws_wf.effective.problems.is_empty() {
-    let first_eff = ws_wf.effective.problems[0].message
-    Unsatisfied(
-      gate=gate_name,
-      unmet_condition="Effective workflow has merge problems (\{first_eff}); ready exit gate cannot be verified.",
-    )
-  } else if !ws_wf.notes.is_empty() {
-    let first_note = ws_wf.notes[0]
-    Unsatisfied(
-      gate=gate_name,
-      unmet_condition="Workflow settings file could not be parsed cleanly (\{first_note}); ready exit gate cannot be verified.",
-    )
-  } else if ws_wf.unloaded_policy_file is Some(policy_file) {
-    Unsatisfied(
-      gate=gate_name,
-      unmet_condition="Workflow policy file '\{policy_file}' could not be loaded; ready exit gate cannot be verified.",
-    )
-  } else if @core.has_active_ready_exit_gate(ws_wf) {
-    let bundle_opt = load_contained_okf_bundle(ws.root, prod_path)
-    let live_items = self.inspect_live_intent_items_for_gate(ws)
-    let observed = @okf.Instant::of_millis((self.now)().to_int64())
-    match
-      @core.evaluate_ready_exit_gate_for_bundle(
-        ws_wf,
-        bundle_opt,
-        prod_path.as_str(),
-        prod_doc.product_urn(),
-        prod_doc.intent_id(),
-        live_items[:],
-        observed~,
-      ) {
-      GateUnsatisfied(reason~, ..) =>
-        Unsatisfied(gate=gate_name, unmet_condition=reason)
-      GateSatisfied => {
-        let refs : Array[@workflow_ledger.EvidenceRef] = []
-        let gate_ref = @workflow_ledger.EvidenceRef(
-          "gate:\{ws_wf.effective.name.to_string()}:refine->deliver:ready:satisfied",
-        ) catch {
-          _ => abort("generated gate evidence ref must be valid")
-        }
-        refs.push(gate_ref)
-        for ev in caller_evidence {
-          if !refs.contains(ev) {
-            refs.push(ev)
+      let lock_res : Result[Unit, WorkflowLedgerStoreError] = try {
+        self.workflow_ledger.store.val.with_project_lock(request.project, async fn() -> Unit raise WorkflowLedgerStoreError {
+          let current = self.workflow_ledger.load_state(
+            request.project,
+            discovery_id,
+          )
+          if !current.exists() {
+            outcome.val = Refused(
+              code=DiscoveryNotFound,
+              reason=@workflow_ledger.WorkflowLedgerRejection::DiscoveryNotFound.message(),
+            )
+            return
           }
-        }
-        Satisfied(gate=gate_name, evidence_refs=ReadOnlyArray::from_array(refs))
+          if !(current.lifecycle() is Active) {
+            let rej = @workflow_ledger.WorkflowLedgerRejection::DiscoveryNotActive(
+              lifecycle=current.lifecycle(),
+            )
+            outcome.val = Refused(
+              code=@workflow_ledger.rejection_to_wire_code(rej),
+              reason=rej.message(),
+            )
+            return
+          }
+          guard current.find_revision(revision) is Some(target_rev) else {
+            let rej = @workflow_ledger.WorkflowLedgerRejection::RevisionNotFound(
+              requested=revision,
+            )
+            outcome.val = Refused(code=RevisionNotFound, reason=rej.message())
+            return
+          }
+          guard current.current_revision() is Some(current_rev) else {
+            let rej = @workflow_ledger.WorkflowLedgerRejection::RevisionNotFound(
+              requested=revision,
+            )
+            outcome.val = Refused(code=RevisionNotFound, reason=rej.message())
+            return
+          }
+          if current_rev.revision() != revision {
+            let rej = @workflow_ledger.WorkflowLedgerRejection::StaleRevision(
+              requested=revision,
+              current=current_rev.revision(),
+            )
+            outcome.val = Refused(code=StaleRevision, reason=rej.message())
+            return
+          }
+          let (prod_path, prod_text, prod_digest, live_digests) = match
+            read_contained_markdown_digests(
+              ws.root,
+              target_rev.source_ref().as_str(),
+            ) {
+            Ok(Some(quad)) => quad
+            Ok(None) => {
+              outcome.val = Refused(
+                code=InvalidInput,
+                reason="Product intent file '\{target_rev.source_ref().as_str()}' does not exist in workspace '\{ws.name}'.",
+              )
+              return
+            }
+            Err(reason) => {
+              outcome.val = Refused(code=InvalidInput, reason~)
+              return
+            }
+          }
+          let default_urn = default_product_urn_for(ws)
+          let prod_doc = @intent.parse_product_intent_document(
+            path=prod_path,
+            raw_text=prod_text,
+            default_product_urn=default_urn,
+            exact_digest=prod_digest,
+          ) catch {
+            err => {
+              outcome.val = Refused(code=InvalidInput, reason=err.message())
+              return
+            }
+          }
+          let current_status = domain_status_from_intent(prod_doc.status())
+          let wf_files = match self.read_workflow_files_strict_for(ws.ws_ref) {
+            Ok(files) => files
+            Err(reason) => {
+              outcome.val = Refused(
+                code=GateNotSatisfied,
+                reason="Cannot evaluate active workflow ready exit gate: \{reason}",
+              )
+              return
+            }
+          }
+          let ws_wf = @core.WorkspaceWorkflow::of_files(wf_files)
+          let workflow_name = @app.WireWorkflowName(
+            ws_wf.effective.name.to_string(),
+          ) catch {
+            err => {
+              outcome.val = Refused(code=InvalidInput, reason=err.message())
+              return
+            }
+          }
+          let workflow_digest = @runs.workflow_digest(ws_wf.effective)
+          let gate_name = @workflow_ledger.GateName::ready()
+          let gate_check : @workflow_ledger.GateEvidenceStatus = if !ws_wf.file_problems.is_empty() {
+            let first_problem = ws_wf.file_problems[0].message
+            Unsatisfied(
+              gate=gate_name,
+              unmet_condition="Workflow configuration has validation problems (\{first_problem}); ready exit gate cannot be verified.",
+            )
+          } else if !ws_wf.effective.problems.is_empty() {
+            let first_eff = ws_wf.effective.problems[0].message
+            Unsatisfied(
+              gate=gate_name,
+              unmet_condition="Effective workflow has merge problems (\{first_eff}); ready exit gate cannot be verified.",
+            )
+          } else if !ws_wf.notes.is_empty() {
+            let first_note = ws_wf.notes[0]
+            Unsatisfied(
+              gate=gate_name,
+              unmet_condition="Workflow settings file could not be parsed cleanly (\{first_note}); ready exit gate cannot be verified.",
+            )
+          } else if ws_wf.unloaded_policy_file is Some(policy_file) {
+            Unsatisfied(
+              gate=gate_name,
+              unmet_condition="Workflow policy file '\{policy_file}' could not be loaded; ready exit gate cannot be verified.",
+            )
+          } else if @core.has_active_ready_exit_gate(ws_wf) {
+            let bundle_opt = load_contained_okf_bundle(ws.root, prod_path)
+            let live_items = self.inspect_live_intent_items_for_gate(ws)
+            let observed = @okf.Instant::of_millis((self.now)().to_int64())
+            match
+              @core.evaluate_ready_exit_gate_for_bundle(
+                ws_wf,
+                bundle_opt,
+                prod_path.as_str(),
+                prod_doc.product_urn(),
+                prod_doc.intent_id(),
+                live_items[:],
+                observed~,
+              ) {
+              GateUnsatisfied(reason~, ..) =>
+                Unsatisfied(gate=gate_name, unmet_condition=reason)
+              GateSatisfied => {
+                let refs : Array[@workflow_ledger.EvidenceRef] = []
+                let gate_ref = @workflow_ledger.EvidenceRef(
+                  "gate:\{ws_wf.effective.name.to_string()}:refine->deliver:ready:satisfied",
+                ) catch {
+                  _ => abort("generated gate evidence ref must be valid")
+                }
+                refs.push(gate_ref)
+                for ev in caller_evidence {
+                  if !refs.contains(ev) {
+                    refs.push(ev)
+                  }
+                }
+                Satisfied(
+                  gate=gate_name,
+                  evidence_refs=ReadOnlyArray::from_array(refs),
+                )
+              }
+              GateNotActive =>
+                if caller_evidence.is_empty() {
+                  Unsatisfied(
+                    gate=gate_name,
+                    unmet_condition="No active workflow ready gate or verified gate evidence is present for '\{prod_path.as_str()}'.",
+                  )
+                } else {
+                  Satisfied(
+                    gate=gate_name,
+                    evidence_refs=ReadOnlyArray::from_array(caller_evidence),
+                  )
+                }
+            }
+          } else if caller_evidence.is_empty() {
+            Unsatisfied(
+              gate=gate_name,
+              unmet_condition="Workflow '\{ws_wf.effective.name.to_string()}' has no active refine -> deliver ready exit gate and no gate evidence reference was provided.",
+            )
+          } else {
+            Satisfied(
+              gate=gate_name,
+              evidence_refs=ReadOnlyArray::from_array(caller_evidence),
+            )
+          }
+          let fact_id = self.workflow_ledger.next_fact_id("handoff")
+          let recorded_at = (self.now)()
+          let cmd : @workflow_ledger.WorkflowLedgerCommand = RecordIntentHandoff(
+            fact_id~,
+            revision~,
+            intent_uri=@intent.PortableIntentUri::build(
+              product_urn=prod_doc.product_urn(),
+              intent_id=prod_doc.intent_id(),
+              path=prod_doc.path(),
+            ),
+            expected_source_digest~,
+            live_digests~,
+            current_status~,
+            workflow=workflow_name,
+            workflow_digest~,
+            gate_check~,
+            producer~,
+            rationale~,
+            recorded_at~,
+          )
+          match @workflow_ledger.decide(current, cmd) {
+            Err(rejection) =>
+              outcome.val = Refused(
+                code=@workflow_ledger.rejection_to_wire_code(rejection),
+                reason=rejection.message(),
+              )
+            Ok(new_events) => {
+              let expected = expected_version_of(current.last_sequence())
+              let _ = self.workflow_ledger.store.val.append(
+                request.project,
+                discovery_id,
+                expected,
+                new_events,
+              )
+              let updated = self.workflow_ledger.load_state(
+                request.project,
+                discovery_id,
+              )
+              let projected = @workflow_ledger.state_to_wire_detail(
+                updated,
+                verified_at=(self.now)(),
+              ) catch {
+                err => {
+                  outcome.val = Refused(
+                    code=StorageFailure,
+                    reason=err.message(),
+                  )
+                  return
+                }
+              }
+              match projected {
+                Some(detail) => outcome.val = Ready(detail~)
+                None =>
+                  outcome.val = Refused(
+                    code=StorageFailure,
+                    reason="failed to project workflow ledger discovery after append",
+                  )
+              }
+            }
+          }
+        })
+        Ok(())
+      } catch {
+        err => Err(err)
       }
-      GateNotActive =>
-        if caller_evidence.is_empty() {
-          Unsatisfied(
-            gate=gate_name,
-            unmet_condition="No active workflow ready gate or verified gate evidence is present for '\{prod_path.as_str()}'.",
-          )
-        } else {
-          Satisfied(
-            gate=gate_name,
-            evidence_refs=ReadOnlyArray::from_array(caller_evidence),
-          )
-        }
-    }
-  } else if caller_evidence.is_empty() {
-    Unsatisfied(
-      gate=gate_name,
-      unmet_condition="Workflow '\{ws_wf.effective.name.to_string()}' has no active refine -> deliver ready exit gate and no gate evidence reference was provided.",
-    )
-  } else {
-    Satisfied(
-      gate=gate_name,
-      evidence_refs=ReadOnlyArray::from_array(caller_evidence),
-    )
+      match lock_res {
+        Ok(_) => outcome.val
+        Err(err) => Refused(code=StorageFailure, reason=err.message())
+      }
+    },
+  )
+  match locked_reply {
+    Ok(reply) => reply
+    Err(reason) => Refused(code=WorkspaceUnavailable, reason~)
   }
-  let fact_id = self.workflow_ledger.next_fact_id("handoff")
-  let recorded_at = (self.now)()
-  self.workflow_ledger.apply_command(request.project, discovery_id, _ => {
-    Ok(
-      RecordIntentHandoff(
-        fact_id~,
-        revision~,
-        intent_uri=@intent.PortableIntentUri::build(
-          product_urn=prod_doc.product_urn(),
-          intent_id=prod_doc.intent_id(),
-          path=prod_doc.path(),
-        ),
-        expected_source_digest~,
-        current_source_digest~,
-        current_status~,
-        workflow=workflow_name,
-        workflow_digest~,
-        gate_check~,
-        producer~,
-        rationale~,
-        recorded_at~,
-      ),
-    )
-  })
 }
 
 ///|

@@ -394,6 +394,14 @@ pub impl Show for SourceRef with fn output(self, logger) {
 }
 
 ///|
+/// Declared hash algorithm of a `SourceDigest`.
+#derive(Eq, Debug)
+pub(all) enum SourceDigestAlgorithm {
+  Fnv1a64
+  Sha256
+}
+
+///|
 /// Exact-byte digest (`fnv1a64:<16 lowercase hex>:<bytes>` or
 /// `sha256:<64 lowercase hex>`) of a source revision.
 #derive(Eq, Compare, Hash, Debug)
@@ -421,6 +429,16 @@ pub fn SourceDigest::from_exact_byte_digest(
 }
 
 ///|
+/// Returns the declared algorithm of this `SourceDigest`.
+pub fn SourceDigest::algorithm(self : SourceDigest) -> SourceDigestAlgorithm {
+  if self.text.has_prefix("sha256:") {
+    Sha256
+  } else {
+    Fnv1a64
+  }
+}
+
+///|
 pub fn SourceDigest::as_str(self : SourceDigest) -> String {
   self.text
 }
@@ -428,6 +446,49 @@ pub fn SourceDigest::as_str(self : SourceDigest) -> String {
 ///|
 pub impl Show for SourceDigest with fn output(self, logger) {
   logger.write_string(self.text)
+}
+
+///|
+/// Live exact-byte digests of a workspace source document computed under both
+/// supported algorithms (`fnv1a64` and `sha256`) from the same raw bytes.
+#derive(Eq, Debug)
+pub struct LiveSourceDigests {
+  priv fnv1a64 : SourceDigest
+  priv sha256 : SourceDigest
+}
+
+///|
+/// Constructs a `LiveSourceDigests` pair, enforcing that each digest matches
+/// its declared algorithm.
+pub fn LiveSourceDigests::LiveSourceDigests(
+  fnv1a64~ : SourceDigest,
+  sha256~ : SourceDigest,
+) -> LiveSourceDigests raise WorkflowLedgerError {
+  guard fnv1a64.algorithm() is Fnv1a64 else {
+    raise InvalidSourceDigest(
+      input=fnv1a64.as_str(),
+      rule="expected an fnv1a64 digest",
+    )
+  }
+  guard sha256.algorithm() is Sha256 else {
+    raise InvalidSourceDigest(
+      input=sha256.as_str(),
+      rule="expected a sha256 digest",
+    )
+  }
+  { fnv1a64, sha256, }
+}
+
+///|
+/// Returns the live digest corresponding to `algorithm`.
+pub fn LiveSourceDigests::for_algorithm(
+  self : LiveSourceDigests,
+  algorithm : SourceDigestAlgorithm,
+) -> SourceDigest {
+  match algorithm {
+    Fnv1a64 => self.fnv1a64
+    Sha256 => self.sha256
+  }
 }
 
 ///|

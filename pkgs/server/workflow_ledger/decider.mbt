@@ -139,7 +139,7 @@ pub(all) enum WorkflowLedgerCommand {
     revision~ : RevisionNumber,
     intent_uri~ : @intent.PortableIntentUri,
     expected_source_digest~ : SourceDigest?,
-    current_source_digest~ : SourceDigest,
+    live_digests~ : LiveSourceDigests,
     current_status~ : RevisionStatus,
     workflow~ : @app.WireWorkflowName,
     workflow_digest~ : @app.WorkflowDigest,
@@ -164,6 +164,11 @@ pub(all) enum WorkflowLedgerRejection {
     revision~ : RevisionNumber,
     recorded~ : SourceDigest,
     current~ : SourceDigest,
+  )
+  IntentIdentityMismatch(
+    revision~ : RevisionNumber,
+    recorded~ : @intent.PortableIntentUri,
+    current~ : @intent.PortableIntentUri,
   )
   IntentNotReady(revision~ : RevisionNumber, status~ : RevisionStatus)
   GateNotSatisfied(gate~ : GateName, unmet_condition~ : String)
@@ -195,6 +200,8 @@ pub fn WorkflowLedgerRejection::message(
       "Stale input: revision \{requested} has been replaced by revision \{current}; record a readiness handoff for revision \{current} instead."
     StaleSourceDigest(revision~, recorded~, current~) =>
       "Stale source digest for revision \{revision}: recorded '\{recorded}' does not match current source '\{current}'."
+    IntentIdentityMismatch(revision~, recorded~, current~) =>
+      "Intent identity mismatch for revision \{revision}: recorded '\{recorded.as_str()}' does not match live document '\{current.as_str()}'."
     IntentNotReady(revision~, status~) => {
       let label = match status {
         Draft => "Draft"
@@ -1120,7 +1127,7 @@ pub fn decide(
         revision~,
         intent_uri~,
         expected_source_digest~,
-        current_source_digest~,
+        live_digests~,
         current_status~,
         workflow~,
         workflow_digest~,
@@ -1147,22 +1154,37 @@ pub fn decide(
       if target_rev.handoff is Some(_) {
         return Err(HandoffAlreadyRecorded(revision~))
       }
-      if expected_source_digest is Some(expected) &&
-        expected != current_source_digest {
+      if target_rev.intent_uri is Some(recorded_uri) &&
+        recorded_uri != intent_uri {
         return Err(
-          StaleSourceDigest(
+          IntentIdentityMismatch(
             revision~,
-            recorded=expected,
-            current=current_source_digest,
+            recorded=recorded_uri,
+            current=intent_uri,
           ),
         )
       }
-      if target_rev.source_digest != current_source_digest {
+      if expected_source_digest is Some(expected) {
+        let live_for_expected = live_digests.for_algorithm(expected.algorithm())
+        if expected != live_for_expected {
+          return Err(
+            StaleSourceDigest(
+              revision~,
+              recorded=expected,
+              current=live_for_expected,
+            ),
+          )
+        }
+      }
+      let live_for_target = live_digests.for_algorithm(
+        target_rev.source_digest.algorithm(),
+      )
+      if target_rev.source_digest != live_for_target {
         return Err(
           StaleSourceDigest(
             revision~,
             recorded=target_rev.source_digest,
-            current=current_source_digest,
+            current=live_for_target,
           ),
         )
       }
@@ -1181,7 +1203,7 @@ pub fn decide(
               fact_id~,
               revision~,
               intent_uri~,
-              source_digest=current_source_digest,
+              source_digest=live_for_target,
               workflow~,
               workflow_digest~,
               gate~,

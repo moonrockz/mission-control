@@ -354,3 +354,237 @@ async test "record_ledger_handoff fails closed on nonexistent preset, wrong-type
     })
   }
 }
+
+///|
+async test "record_ledger_handoff verifies sha256 source digests and refuses conflicting recorded intent URI" {
+  with_server(async fn(place, running) {
+    let proj_dir = below(place.folder, "sha-uri-proj")
+    @fs.mkdir(below(proj_dir, "kb/search"), recursive=true, allow_exist=true)
+    let intent_text = "---\nkind: intent\nid: offline-search\nproduct: urn:mc:product:search\nstatus: ready\n---\n\n# Offline Search\n\n## Summary\n\nSearch cached records offline.\n"
+    let intent_bytes = @utf8.encode(intent_text)
+    let actual_sha = "sha256:\{@runs.sha256_hex(intent_bytes)}"
+    let wrong_sha = "sha256:" + "0".repeat(64)
+    @fs.write_file(
+      below(proj_dir, "kb/search/offline-search.md"),
+      intent_bytes,
+      create_mode=CreateOrTruncate,
+    )
+    let added = running.call(@app.add_project, {
+      path: proj_dir,
+      title: None,
+      caption: None,
+    })
+    let project_id = added.project.id
+
+    // Case 1: revision recorded with explicit matching sha256 digest succeeds on handoff
+    let disc_sha = @app.WireDiscoveryId("sha-handoff")
+    let _ = running.call(@app.record_ledger_discovery, {
+      project: project_id,
+      discovery_id: disc_sha,
+      title: @app.WireDiscoveryTitle("SHA Handoff"),
+      producer: @app.WireProducerRef("researcher:maya"),
+      source_ref: @app.WireSourceRef("notes/sha.md"),
+      rationale: @app.WireRationale("Verify SHA-256 source digest path"),
+    })
+    let _ = running.call(@app.record_ledger_revision, {
+      project: project_id,
+      workspace: None,
+      discovery_id: disc_sha,
+      source_ref: @app.WireSourceRef("kb/search/offline-search.md"),
+      source_digest: Some(@app.WireSourceDigest(actual_sha)),
+      intent_uri: None,
+      status: Some(Ready),
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Recorded with explicit SHA-256"),
+    })
+    let wrong_expected = running.call(@app.record_ledger_handoff, {
+      project: project_id,
+      workspace: None,
+      discovery_id: disc_sha,
+      revision: @app.WireRevisionNumber(1),
+      expected_source_digest: Some(@app.WireSourceDigest(wrong_sha)),
+      evidence_refs: [@app.WireEvidenceRef("gate:ready:verified")],
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Mismatched expected SHA-256"),
+    })
+    let ok_sha = running.call(@app.record_ledger_handoff, {
+      project: project_id,
+      workspace: None,
+      discovery_id: disc_sha,
+      revision: @app.WireRevisionNumber(1),
+      expected_source_digest: Some(@app.WireSourceDigest(actual_sha)),
+      evidence_refs: [@app.WireEvidenceRef("gate:ready:verified")],
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Matching SHA-256 handoff"),
+    })
+    let recorded_sha = match ok_sha {
+      Ready(detail~) =>
+        if detail.handoffs.length() == 1 {
+          Some(detail.handoffs[0].source_digest.to_string())
+        } else {
+          None
+        }
+      _ => None
+    }
+
+    // Case 2: revision recorded with conflicting --intent-uri is refused on handoff
+    let disc_uri = @app.WireDiscoveryId("uri-conflict")
+    let _ = running.call(@app.record_ledger_discovery, {
+      project: project_id,
+      discovery_id: disc_uri,
+      title: @app.WireDiscoveryTitle("URI Conflict"),
+      producer: @app.WireProducerRef("researcher:maya"),
+      source_ref: @app.WireSourceRef("notes/uri.md"),
+      rationale: @app.WireRationale("Verify recorded intent URI check"),
+    })
+    let _ = running.call(@app.record_ledger_revision, {
+      project: project_id,
+      workspace: None,
+      discovery_id: disc_uri,
+      source_ref: @app.WireSourceRef("kb/search/offline-search.md"),
+      source_digest: Some(@app.WireSourceDigest(actual_sha)),
+      intent_uri: Some(
+        @app.WirePortableIntentUri(
+          "mc-intent:urn:mc:product:other/different-intent?path=kb%2Fsearch%2Foffline-search.md",
+        ),
+      ),
+      status: Some(Ready),
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Conflicting intent URI override"),
+    })
+    let conflict_handoff = running.call(@app.record_ledger_handoff, {
+      project: project_id,
+      workspace: None,
+      discovery_id: disc_uri,
+      revision: @app.WireRevisionNumber(1),
+      expected_source_digest: None,
+      evidence_refs: [@app.WireEvidenceRef("gate:ready:verified")],
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Should fail on intent URI mismatch"),
+    })
+    let show_conflict = running.call(@app.show_ledger_discovery, {
+      project: project_id,
+      discovery_id: disc_uri,
+    })
+    let conflict_handoff_count = match show_conflict {
+      Ready(detail~) => detail.handoffs.length()
+      _ => -1
+    }
+    @expect.expect_all(s => {
+      s
+      .expect(wrong_expected is Refused(code=StaleSourceDigest, ..))
+      .to_be_true()
+      s.expect(ok_sha is Ready(..)).to_be_true()
+      s.expect(recorded_sha).to_equal(Some(actual_sha))
+      s.expect(conflict_handoff is Refused(code=InvalidInput, ..)).to_be_true()
+      s.expect(conflict_handoff_count).to_equal(0)
+    })
+  })
+}
+
+///|
+async test "record_ledger_handoff coordinates via shared canonical workspace lock with concurrent writer" {
+  with_server(async fn(place, running) {
+    let proj_dir = below(place.folder, "concurrent-writer-proj")
+    @fs.mkdir(below(proj_dir, "kb/search"), recursive=true, allow_exist=true)
+    let doc_file = below(proj_dir, "kb/search/offline-search.md")
+    @fs.write_file(
+      doc_file,
+      "---\nkind: intent\nid: offline-search\nproduct: urn:mc:product:search\nstatus: ready\n---\n\n# Offline Search\n\n## Summary\n\nOriginal ready text.\n",
+      create_mode=CreateOrTruncate,
+    )
+    let added = running.call(@app.add_project, {
+      path: proj_dir,
+      title: None,
+      caption: None,
+    })
+    let project_id = added.project.id
+    let disc_id = @app.WireDiscoveryId("concurrent-handoff")
+    let _ = running.call(@app.record_ledger_discovery, {
+      project: project_id,
+      discovery_id: disc_id,
+      title: @app.WireDiscoveryTitle("Concurrent Handoff"),
+      producer: @app.WireProducerRef("researcher:maya"),
+      source_ref: @app.WireSourceRef("notes/concurrent.md"),
+      rationale: @app.WireRationale("Verify canonical workspace lock"),
+    })
+    let _ = running.call(@app.record_ledger_revision, {
+      project: project_id,
+      workspace: None,
+      discovery_id: disc_id,
+      source_ref: @app.WireSourceRef("kb/search/offline-search.md"),
+      source_digest: None,
+      intent_uri: None,
+      status: None,
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Initial ready revision"),
+    })
+
+    // Acquire the exact same canonical workspace OS lock file that agent
+    // authoring and intent sync hold during workspace writes.
+    let ws_folder = @core.FolderPath(proj_dir, test_platform())
+    let locks_folder = place.options().folder.base().locks()
+    @fs.mkdir(
+      locks_folder.to_string(),
+      recursive=true,
+      allow_exist=true,
+      permission=private_folder_mode,
+    )
+    let lock_key = "ws-" + canonical_lock_key_of(ws_folder)
+    let lock_fp = @core.FolderPath::resolve(
+      canonical_lock_filename(lock_key),
+      locks_folder,
+    )
+    let writer_lock = @fs.open(
+      lock_fp.to_string(),
+      mode=ReadWrite,
+      create_mode=OpenOrCreate,
+      permission=private_file_mode,
+    )
+    writer_lock.lock(Exclusive)
+    let reply_ref : Ref[@app.LedgerDiscoveryReply?] = Ref(None)
+    @async.with_task_group(group => {
+      let handoff_task = group.spawn(() => {
+        reply_ref.val = Some(
+          running.call(@app.record_ledger_handoff, {
+            project: project_id,
+            workspace: None,
+            discovery_id: disc_id,
+            revision: @app.WireRevisionNumber(1),
+            expected_source_digest: None,
+            evidence_refs: [@app.WireEvidenceRef("gate:ready:verified")],
+            producer: @app.WireProducerRef("pm:alex"),
+            rationale: @app.WireRationale("Concurrent handoff attempt"),
+          }),
+        )
+      })
+      // Let the RPC enter and block on the canonical workspace lock, then
+      // mutate the document while holding the writer lock before releasing.
+      @async.sleep(150)
+      let completed_while_locked = reply_ref.val is Some(_)
+      @fs.write_file(
+        doc_file,
+        "---\nkind: intent\nid: offline-search\nproduct: urn:mc:product:search\nstatus: ready\n---\n\n# Offline Search\n\n## Summary\n\nMutated by concurrent writer.\n",
+        create_mode=CreateOrTruncate,
+      )
+      writer_lock.unlock()
+      writer_lock.close()
+      handoff_task.wait()
+      let show_reply = running.call(@app.show_ledger_discovery, {
+        project: project_id,
+        discovery_id: disc_id,
+      })
+      let handoff_count = match show_reply {
+        Ready(detail~) => detail.handoffs.length()
+        _ => -1
+      }
+      @expect.expect_all(s => {
+        s.expect(completed_while_locked).to_equal(false)
+        s
+        .expect(reply_ref.val is Some(Refused(code=StaleSourceDigest, ..)))
+        .to_be_true()
+        s.expect(handoff_count).to_equal(0)
+      })
+    })
+  })
+}

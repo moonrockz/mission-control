@@ -498,6 +498,7 @@ pub fn rejection_to_wire_code(
     RevisionNotFound(..) => RevisionNotFound
     StaleRevision(..) => StaleRevision
     StaleSourceDigest(..) => StaleSourceDigest
+    IntentIdentityMismatch(..) => InvalidInput
     IntentNotReady(..) => IntentNotReady
     GateNotSatisfied(..) => GateNotSatisfied
     MissingGateEvidence(..) => MissingGateEvidence

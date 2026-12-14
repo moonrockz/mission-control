@@ -217,6 +217,13 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
   let d2 = @workflow_ledger.SourceDigest("sha256:" + "2".repeat(64))
   let d3 = @workflow_ledger.SourceDigest("sha256:" + "3".repeat(64))
   let d4 = @workflow_ledger.SourceDigest("sha256:" + "4".repeat(64))
+  let fnv3 = @workflow_ledger.SourceDigest("fnv1a64:0123456789abcdef:30")
+  let fnv4 = @workflow_ledger.SourceDigest("fnv1a64:fedcba9876543210:40")
+  let live3 = @workflow_ledger.LiveSourceDigests(fnv1a64=fnv3, sha256=d3)
+  let live4 = @workflow_ledger.LiveSourceDigests(fnv1a64=fnv4, sha256=d4)
+  let wrong_uri = @intent.PortableIntentUri(
+    "mc-intent:urn:mc:product:other/different-intent?path=kb%2Fsearch%2Foffline-search.md",
+  )
   let wf_digest = @app.WorkflowDigest("sha256:" + "f".repeat(64))
   let wf_name = @app.WireWorkflowName("product-lifecycle")
   let t0 = @app.UnixMillis(1_765_700_000_000L)
@@ -279,7 +286,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
       revision=@workflow_ledger.RevisionNumber(3),
       intent_uri=uri,
       expected_source_digest=Some(d3),
-      current_source_digest=d3,
+      live_digests=live3,
       current_status=Ready,
       workflow=wf_name,
       workflow_digest=wf_digest,
@@ -300,7 +307,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
       revision=@workflow_ledger.RevisionNumber(3),
       intent_uri=uri,
       expected_source_digest=Some(d3),
-      current_source_digest=d4,
+      live_digests=live4,
       current_status=Ready,
       workflow=wf_name,
       workflow_digest=wf_digest,
@@ -312,13 +319,34 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
       recorded_at=t0,
     ),
   )
+  // Conflicting recorded intent identity is refused
+  let wrong_identity = @workflow_ledger.decide(
+    state,
+    RecordIntentHandoff(
+      fact_id=@workflow_ledger.FactId("fact-ho-wrong-uri"),
+      revision=@workflow_ledger.RevisionNumber(3),
+      intent_uri=wrong_uri,
+      expected_source_digest=Some(d3),
+      live_digests=live3,
+      current_status=Ready,
+      workflow=wf_name,
+      workflow_digest=wf_digest,
+      gate_check=Satisfied(gate=@workflow_ledger.GateName::ready(), evidence_refs=[
+        @workflow_ledger.EvidenceRef("gate:ready:passed"),
+      ]),
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      rationale=@workflow_ledger.Rationale("Wrong intent URI attempt"),
+      recorded_at=t0,
+    ),
+  )
   @expect.expect_all(s => {
     s.expect(failed_gate is Err(GateNotSatisfied(..))).to_be_true()
     s.expect(stale_digest is Err(StaleSourceDigest(..))).to_be_true()
+    s.expect(wrong_identity is Err(IntentIdentityMismatch(..))).to_be_true()
     s.expect(state.handoffs().length()).to_equal(0)
   })
 
-  // Valid handoff for revision 3 succeeds
+  // Valid handoff for revision 3 succeeds (verifying sha256 against live sha256)
   let ho3_events = match
     @workflow_ledger.decide(
       state,
@@ -327,7 +355,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
         revision=@workflow_ledger.RevisionNumber(3),
         intent_uri=uri,
         expected_source_digest=Some(d3),
-        current_source_digest=d3,
+        live_digests=live3,
         current_status=Ready,
         workflow=wf_name,
         workflow_digest=wf_digest,
@@ -372,7 +400,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
       revision=@workflow_ledger.RevisionNumber(3),
       intent_uri=uri,
       expected_source_digest=Some(d3),
-      current_source_digest=d3,
+      live_digests=live3,
       current_status=Ready,
       workflow=wf_name,
       workflow_digest=wf_digest,

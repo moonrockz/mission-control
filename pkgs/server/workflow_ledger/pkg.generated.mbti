@@ -155,6 +155,13 @@ pub fn LedgerDecisionRecord::revision(Self) -> RevisionNumber?
 pub fn LedgerDecisionRecord::sequence(Self) -> Int64
 pub fn LedgerDecisionRecord::source_ref(Self) -> SourceRef?
 
+#derive(Eq, @debug.Debug)
+pub struct LiveSourceDigests {
+  // private fields
+}
+pub fn LiveSourceDigests::LiveSourceDigests(fnv1a64~ : SourceDigest, sha256~ : SourceDigest) -> Self raise WorkflowLedgerError
+pub fn LiveSourceDigests::for_algorithm(Self, SourceDigestAlgorithm) -> SourceDigest
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ProducerRef {
   // private fields
@@ -228,9 +235,16 @@ pub struct SourceDigest {
   // private fields
 }
 pub fn SourceDigest::SourceDigest(String) -> Self raise WorkflowLedgerError
+pub fn SourceDigest::algorithm(Self) -> SourceDigestAlgorithm
 pub fn SourceDigest::as_str(Self) -> String
 pub fn SourceDigest::from_exact_byte_digest(@intent.ExactByteDigest) -> Self raise WorkflowLedgerError
 pub impl Show for SourceDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceDigestAlgorithm {
+  Fnv1a64
+  Sha256
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct SourceRef {
@@ -255,7 +269,7 @@ pub(all) enum WorkflowLedgerCommand {
   RecordRevision(fact_id~ : FactId, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, status~ : RevisionStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DeferDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   WithdrawDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
-  RecordIntentHandoff(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, expected_source_digest~ : SourceDigest?, current_source_digest~ : SourceDigest, current_status~ : RevisionStatus, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate_check~ : GateEvidenceStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RecordIntentHandoff(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, expected_source_digest~ : SourceDigest?, live_digests~ : LiveSourceDigests, current_status~ : RevisionStatus, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate_check~ : GateEvidenceStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
 }
 
 #derive(Eq, @debug.Debug)
@@ -275,6 +289,7 @@ pub(all) enum WorkflowLedgerRejection {
   RevisionNotFound(requested~ : RevisionNumber)
   StaleRevision(requested~ : RevisionNumber, current~ : RevisionNumber)
   StaleSourceDigest(revision~ : RevisionNumber, recorded~ : SourceDigest, current~ : SourceDigest)
+  IntentIdentityMismatch(revision~ : RevisionNumber, recorded~ : @intent.PortableIntentUri, current~ : @intent.PortableIntentUri)
   IntentNotReady(revision~ : RevisionNumber, status~ : RevisionStatus)
   GateNotSatisfied(gate~ : GateName, unmet_condition~ : String)
   MissingGateEvidence(gate~ : GateName)

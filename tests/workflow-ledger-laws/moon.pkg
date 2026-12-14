@@ -1,0 +1,10 @@
+import {
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/workflow_ledger",
+  "moonrockz/intent",
+  "moonrockz/expect",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/shrink",
+} for "wbtest"
