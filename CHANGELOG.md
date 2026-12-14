@@ -6,6 +6,71 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.17.0] - 2026-12-14
+
+Mission Control 0.17.0 completes the portable software factory standards campaign (#184), introduces guided Home and CLI setup with a shared Config DB, adds the canonical Tool Registry with opt-in MCP and read-only Products Studio form assistance, and delivers durable workflow runs and intent synchronization.
+
+Teams can now preview standalone HTML designs with revision-bound comments, install locked standards bundles from local directories, pinned Git commits/tags, GitHub releases, ZIP, tar.gz, npm tarballs, or Maven JARs without executing scripts (`tools-v0.6.0`), share governance vocabulary across MoonBit and Scala repositories, and run report-only DRY source reuse assessments (`mission-control dry`). Connected personal work sources (`[work]`), product capabilities, and risk policies flow into **My reviews** (RACI routing, revision comparison, independence verification, and expiring exceptions) and **Delivery -> Review -> Decision & DRY** (actor-independent Rego decision replay in the server and `mission-control decision evaluate` / `decision replay`, verified end to end in both MoonBit and Scala 3 consumers). DRY remains report-only (`draft`).
+
+**Home** is redesigned around focused work with persona-ranked action items, task-oriented user guides, and resumable guided setup (`mission-control setup`, `setup .`, `setup --status`) backed by a shared instance-local **Config DB** supporting organizations, teams, individuals, explicit ownership/membership links, and existing product catalogs.
+
+For automation and agent workflows, this release adds the canonical **Tool Registry** (`mission-control tool`), opt-in stdio MCP adapter (`mission-control mcp`), shell-free Hosted Non-MCP bridge, read-only **Assist form** suggestions in Products Studio with bounded provenance summaries, workspace **Sessions** with rich replies and hosted orientation, durable event-sourced workflow runs, bounded nested workflows with RDF roles, five-level model policy, product-to-framework intent synchronization, explicit checkout tracking, rule definition and scope confinement views, and faster cached product loading.
+
+This release includes a breaking MoonBit API change for callers constructing agent request, provider status, and session summary records (`#193`; older wire payloads retain their defaults). Reload open web UI pages after upgrading the server.
+
+### ⚠️ Breaking changes
+
+- *(agents)* MoonBit callers constructing agent request, provider status and session summary records must supply the added fields. Older wire payloads retain their defaults. ([#193](https://github.com/moonrockz/mission-control/pull/193))
+
+### 🚀 Features
+
+- *(agents)* Add five-level workflow model policy and bounded Rego pattern engine by @DamianReeves
+- *(workflows)* Add bounded nesting, stage steps, RDF roles, and workflow CLI by @DamianReeves
+- *(intent)* Implement product-to-framework intent synchronization by @DamianReeves
+- *(runs)* Add durable live workflow runs with event-sourced store and CLI by @DamianReeves
+- *(review)* Preview HTML designs and keep comments with the reviewed revision ([#188](https://github.com/moonrockz/mission-control/pull/188)) by @DamianReeves
+- *(tools,agents)* Add Tool Registry, CLI tool mode, opt-in MCP adapter, and Hosted Non-MCP bridge (Wave A) ([#176](https://github.com/moonrockz/mission-control/pull/176)) by @DamianReeves
+- *(standards)* Install local standards bundles and share vocabulary across projects ([#189](https://github.com/moonrockz/mission-control/pull/189)) by @DamianReeves
+- *(rules)* Add read_rule_definition, Definition tab, filter chip, and Problems rule pill ([#190](https://github.com/moonrockz/mission-control/pull/190)) by @DamianReeves
+- *(factory)* Trial evidence-based source reuse assessments for MoonBit and Scala ([#191](https://github.com/moonrockz/mission-control/pull/191)) by @DamianReeves
+- *(agents)* [**breaking**] Add workspace Sessions and compact prompt controls ([#193](https://github.com/moonrockz/mission-control/pull/193)) by @DamianReeves
+- *(workspaces)* Track selected checkouts and load workspace views on demand ([#195](https://github.com/moonrockz/mission-control/pull/195)) by @DamianReeves
+- *(standards)* Install shared bundles from pinned Git revisions and packages ([#194](https://github.com/moonrockz/mission-control/pull/194)) by @DamianReeves
+- *(agents)* Render rich replies, add keyboard submission and orient hosted sessions ([#196](https://github.com/moonrockz/mission-control/pull/196)) by @DamianReeves
+- *(rules,web)* Confine rule scopes, open findings in source, and border Home panels ([#198](https://github.com/moonrockz/mission-control/pull/198)) by @DamianReeves
+- *(products,work,web)* Connect products, policies, and personal work sources (Wave 5, #184) ([#199](https://github.com/moonrockz/mission-control/pull/199)) by @DamianReeves
+- *(reviews,agents,factory,web)* Route reviews and approvals (Wave 6) ([#200](https://github.com/moonrockz/mission-control/pull/200)) by @DamianReeves
+- *(products)* Add read-only Assist form workflow in Products Studio (Wave B) ([#197](https://github.com/moonrockz/mission-control/pull/197)) by @DamianReeves
+- *(web,docs)* Redesign Home around focused work and split the web guide by task ([#201](https://github.com/moonrockz/mission-control/pull/201)) by @DamianReeves
+- *(agents,products,web)* Align Studio Assist parity, form labels, and session provenance ([#204](https://github.com/moonrockz/mission-control/pull/204)) by @DamianReeves
+- *(decisions,web,cli,trials)* Explain and replay decisions with cross-language trials ([#203](https://github.com/moonrockz/mission-control/pull/203)) by @DamianReeves
+- Guide setup from Home and the CLI with a shared Config DB ([#205](https://github.com/moonrockz/mission-control/pull/205)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(intent)* Persist unambiguous worktree keys and escape adopted YAML titles by @DamianReeves
+- *(intent,runs)* Enforce cross-platform path safety and relative commit timestamps by @DamianReeves
+- *(web)* Normalize Windows JS exponents before bun bundling by @DamianReeves
+- *(ci)* Default zig native tests to 1 job to prevent Linux runner OOM by @DamianReeves
+- *(web)* End reconnect attempts when the browser discards a page ([#202](https://github.com/moonrockz/mission-control/pull/202)) by @DamianReeves
+
+### ⚡ Performance
+
+- *(server)* Promote list_products to interactive priority and cache source and product loads ([#187](https://github.com/moonrockz/mission-control/pull/187)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(openspec)* Define HTML design review for campaign #184 ([#186](https://github.com/moonrockz/mission-control/pull/186)) by @DamianReeves
+- *(openspec)* Add Project 3 (#117) requirements wave (4 changes) by @DamianReeves
+- *(openspec)* Archive Project 3 (#117) changes by @DamianReeves
+
+### ⚙️ Maintenance
+
+- *(hooks)* Run lint and validate in pre-push instead of full test suite ([#192](https://github.com/moonrockz/mission-control/pull/192)) by @DamianReeves
+- *(tools)* Release tools-v0.6.0 ([#207](https://github.com/moonrockz/mission-control/pull/207)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.16.0...v0.17.0
+
 ## [0.16.0] - 2026-12-12
 
 Mission Control 0.16.0 completes the Extensions campaign, brings full `kb` command support to Windows, adds in-place product authoring with Git archive and recycle-bin lifecycle management, and improves consumer workspace and agent ergonomics.
@@ -64,8 +129,6 @@ For this repository's software factory and CI, the release adds scarce-runner co
 - Consolidate scarce runners and gate non-Linux slices behind labels ([#161](https://github.com/moonrockz/mission-control/pull/161)) by @DamianReeves
 
 **Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.15.0...v0.16.0
-
-
 
 ## [0.15.0] - 2026-12-11
 
