@@ -218,6 +218,13 @@ pub fn InstanceFolder::runs_dir(self : InstanceFolder) -> FolderPath {
 }
 
 ///|
+/// `workflow-ledger/`: the private outside-Git event-sourced workflow ledger
+/// store directory (`add-workflow-ledger` PUB-1).
+pub fn InstanceFolder::workflow_ledger_dir(self : InstanceFolder) -> FolderPath {
+  self.folder.join(["workflow-ledger"])
+}
+
+///|
 pub extend BaseFolder with Eq::{not_equal, equal}
 
 ///|

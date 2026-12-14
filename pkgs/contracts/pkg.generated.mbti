@@ -92,6 +92,7 @@ pub(all) enum Command {
   Product(ProductCommand)
   Workflow(WorkflowCommand)
   Intent(IntentCommand)
+  Ledger(LedgerCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Tool(ToolCommand)
@@ -191,6 +192,20 @@ pub fn KbCommand::not_equal(Self, Self) -> Bool
 pub fn KbCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerCommand {
+  Discover
+  Revise
+  Defer
+  Withdraw
+  Handoff
+  Show
+  List
+}
+pub fn LedgerCommand::equal(Self, Self) -> Bool
+pub fn LedgerCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Noun {
   Kb
   KbRules
@@ -205,6 +220,7 @@ pub(all) enum Noun {
   Product
   Workflow
   Intent
+  Ledger
   Dictionary
   Agent
   Tool

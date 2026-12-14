@@ -223,6 +223,70 @@ pub(all) struct WorkflowEffectiveRequest {
 }
 
 ///|
+/// Parsed request for `ledger discover`.
+#derive(Eq, Debug)
+pub(all) struct LedgerDiscoverRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  title : @app.WireDiscoveryTitle
+  producer : @app.WireProducerRef
+  source_ref : @app.WireSourceRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger revise`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReviseRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  workspace : String?
+  source_ref : @app.WireSourceRef
+  source_digest : @app.WireSourceDigest?
+  intent_uri : @app.WirePortableIntentUri?
+  status : @app.WireRevisionStatus?
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger defer` or `ledger withdraw`.
+#derive(Eq, Debug)
+pub(all) struct LedgerDispositionRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger handoff`.
+#derive(Eq, Debug)
+pub(all) struct LedgerHandoffRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  workspace : String?
+  revision : @app.WireRevisionNumber
+  expected_source_digest : @app.WireSourceDigest?
+  evidence_refs : ReadOnlyArray[@app.WireEvidenceRef]
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger show`.
+#derive(Eq, Debug)
+pub(all) struct LedgerShowRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  instance : InstanceRequest
+}
+
+///|
 /// `intent status [ITEM] [--workspace WS] [--check]`.
 #derive(Eq, Debug)
 pub(all) struct IntentStatusRequest {
@@ -352,6 +416,20 @@ pub(all) enum Request {
   IntentMaterialize(IntentMaterializeRequest)
   /// `intent reconcile PRODUCT_INTENT`.
   IntentReconcile(IntentReconcileRequest)
+  /// `ledger discover DISCOVERY_ID ...`.
+  LedgerDiscover(LedgerDiscoverRequest)
+  /// `ledger revise DISCOVERY_ID ...`.
+  LedgerRevise(LedgerReviseRequest)
+  /// `ledger defer DISCOVERY_ID ...`.
+  LedgerDefer(LedgerDispositionRequest)
+  /// `ledger withdraw DISCOVERY_ID ...`.
+  LedgerWithdraw(LedgerDispositionRequest)
+  /// `ledger handoff DISCOVERY_ID ...`.
+  LedgerHandoff(LedgerHandoffRequest)
+  /// `ledger show DISCOVERY_ID [PROJECT]`.
+  LedgerShow(LedgerShowRequest)
+  /// `ledger list [PROJECT]`.
+  LedgerList(String?, InstanceRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -418,6 +496,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     | RunList(_, r)
     | WorkflowList(_, r)
     | WorkflowValidate(_, r)
+    | LedgerList(_, r)
     | Status(r)
     | Stop(r) => r.format
     RunStart(r) => r.instance.format
@@ -440,6 +519,12 @@ pub fn Request::format(self : Request) -> OutputFormat {
     IntentAdopt(r) => r.instance.format
     IntentMaterialize(r) => r.instance.format
     IntentReconcile(r) => r.instance.format
+    LedgerDiscover(r) => r.instance.format
+    LedgerRevise(r) => r.instance.format
+    LedgerDefer(r) => r.instance.format
+    LedgerWithdraw(r) => r.instance.format
+    LedgerHandoff(r) => r.instance.format
+    LedgerShow(r) => r.instance.format
     Serve(r) => r.format
     Mcp(_) => Text
     Dry(_, format) => format

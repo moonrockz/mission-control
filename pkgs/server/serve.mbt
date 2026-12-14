@@ -685,6 +685,7 @@ async fn run_until_stop(
     if failure.val is Some(error) {
       site.app.agents.shutdown(drain_limit)
       site.app.live_runs.close()
+      site.app.workflow_ledger.close()
       if worker_pool is Some(pool) {
         pool.shutdown()
       }
@@ -693,6 +694,7 @@ async fn run_until_stop(
     let end = drain_limit.after(@async.now())
     site.app.agents.shutdown(drain_limit)
     site.app.live_runs.close()
+    site.app.workflow_ledger.close()
     site.finish_calls(Duration::between(@async.now(), end))
     if worker_pool is Some(pool) {
       pool.shutdown()

@@ -13,6 +13,7 @@ import {
 }
 
 import {
+  "moonrockz/expect",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/core",

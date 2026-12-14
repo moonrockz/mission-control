@@ -1,0 +1,316 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/workflow_ledger"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/intent",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+pub fn decide(WorkflowLedgerState, WorkflowLedgerCommand) -> Result[ReadOnlyArray[WorkflowLedgerEvent], WorkflowLedgerRejection]
+
+pub fn decode_discovery_key(String) -> DiscoveryId?
+
+pub fn decode_discovery_stream_name(String) -> DiscoveryId?
+
+pub fn decode_event_json(@json.Json) -> WorkflowLedgerEvent raise LedgerCodecError
+
+pub fn discovery_stream_name(DiscoveryId) -> String
+
+pub fn encode_discovery_key(DiscoveryId) -> String
+
+pub fn encode_event_json(WorkflowLedgerEvent) -> @json.Json
+
+pub fn event_type_name(WorkflowLedgerEvent) -> String
+
+pub let max_revision_number : Int32
+
+pub fn project_store_dir_name(@app.ProjectId) -> String
+
+pub fn rejection_to_wire_code(WorkflowLedgerRejection) -> @app.WireLedgerRefusalCode
+
+pub fn state_to_wire_detail(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool) -> @app.WireLedgerDiscoveryDetail? raise @app.WorkflowLedgerWireError
+
+pub fn state_to_wire_summary(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool) -> @app.WireLedgerDiscoverySummary? raise @app.WorkflowLedgerWireError
+
+pub let workflow_ledger_event_schema_version : Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LedgerCodecError {
+  UnsupportedSchemaVersion(found~ : Int32, supported~ : Int32)
+  MalformedEnvelope(reason~ : String)
+}
+pub fn LedgerCodecError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkflowLedgerError {
+  InvalidDiscoveryId(input~ : String, rule~ : String)
+  InvalidFactId(input~ : String, rule~ : String)
+  InvalidRevisionNumber(input~ : Int32, rule~ : String)
+  InvalidProducerRef(input~ : String, rule~ : String)
+  InvalidSourceRef(input~ : String, rule~ : String)
+  InvalidSourceDigest(input~ : String, rule~ : String)
+  InvalidEvidenceRef(input~ : String, rule~ : String)
+  InvalidGateName(input~ : String, rule~ : String)
+  InvalidDiscoveryTitle(input~ : String, rule~ : String)
+  InvalidRationale(input~ : String, rule~ : String)
+  InvalidSequence(input~ : Int64, rule~ : String)
+  InvalidEventOrder(sequence~ : Int64, reason~ : String)
+}
+pub fn WorkflowLedgerError::message(Self) -> String
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct DiscoveryId {
+  // private fields
+}
+pub fn DiscoveryId::DiscoveryId(String) -> Self raise WorkflowLedgerError
+pub fn DiscoveryId::as_str(Self) -> String
+pub impl Show for DiscoveryId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiscoveryLifecycle {
+  Active
+  Deferred(rationale~ : Rationale, producer~ : ProducerRef, deferred_at~ : @app.UnixMillis)
+  Withdrawn(rationale~ : Rationale, producer~ : ProducerRef, withdrawn_at~ : @app.UnixMillis)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct DiscoveryTitle {
+  // private fields
+}
+pub fn DiscoveryTitle::DiscoveryTitle(String) -> Self raise WorkflowLedgerError
+pub fn DiscoveryTitle::as_str(Self) -> String
+pub impl Show for DiscoveryTitle
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EvidenceRef {
+  // private fields
+}
+pub fn EvidenceRef::EvidenceRef(String) -> Self raise WorkflowLedgerError
+pub fn EvidenceRef::as_str(Self) -> String
+pub impl Show for EvidenceRef
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FactId {
+  // private fields
+}
+pub fn FactId::FactId(String) -> Self raise WorkflowLedgerError
+pub fn FactId::as_str(Self) -> String
+pub impl Show for FactId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GateEvidenceStatus {
+  Satisfied(gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef])
+  Unsatisfied(gate~ : GateName, unmet_condition~ : String)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct GateName {
+  // private fields
+}
+pub fn GateName::GateName(String) -> Self raise WorkflowLedgerError
+pub fn GateName::as_str(Self) -> String
+pub fn GateName::ready() -> Self
+pub impl Show for GateName
+
+#derive(Eq, @debug.Debug)
+pub struct IntentHandoffRecord {
+  // private fields
+}
+pub fn IntentHandoffRecord::evidence_refs(Self) -> ReadOnlyArray[EvidenceRef]
+pub fn IntentHandoffRecord::fact_id(Self) -> FactId
+pub fn IntentHandoffRecord::gate(Self) -> GateName
+pub fn IntentHandoffRecord::intent_uri(Self) -> @intent.PortableIntentUri
+pub fn IntentHandoffRecord::producer(Self) -> ProducerRef
+pub fn IntentHandoffRecord::rationale(Self) -> Rationale
+pub fn IntentHandoffRecord::recorded_at(Self) -> @app.UnixMillis
+pub fn IntentHandoffRecord::revision(Self) -> RevisionNumber
+pub fn IntentHandoffRecord::source_digest(Self) -> SourceDigest
+pub fn IntentHandoffRecord::workflow(Self) -> @app.WireWorkflowName
+pub fn IntentHandoffRecord::workflow_digest(Self) -> @app.WorkflowDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerDecisionKind {
+  DiscoveryRecorded
+  RevisionRecorded
+  DiscoveryDeferred
+  DiscoveryWithdrawn
+  IntentHandoffRecorded
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LedgerDecisionRecord {
+  // private fields
+}
+pub fn LedgerDecisionRecord::fact_id(Self) -> FactId
+pub fn LedgerDecisionRecord::kind(Self) -> LedgerDecisionKind
+pub fn LedgerDecisionRecord::producer(Self) -> ProducerRef
+pub fn LedgerDecisionRecord::rationale(Self) -> Rationale
+pub fn LedgerDecisionRecord::recorded_at(Self) -> @app.UnixMillis
+pub fn LedgerDecisionRecord::revision(Self) -> RevisionNumber?
+pub fn LedgerDecisionRecord::sequence(Self) -> Int64
+pub fn LedgerDecisionRecord::source_ref(Self) -> SourceRef?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ProducerRef {
+  // private fields
+}
+pub fn ProducerRef::ProducerRef(String) -> Self raise WorkflowLedgerError
+pub fn ProducerRef::as_str(Self) -> String
+pub impl Show for ProducerRef
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct Rationale {
+  // private fields
+}
+pub fn Rationale::Rationale(String) -> Self raise WorkflowLedgerError
+pub fn Rationale::as_str(Self) -> String
+pub impl Show for Rationale
+
+#derive(Eq, @debug.Debug)
+pub struct RecordedDiscovery {
+  // private fields
+}
+pub fn RecordedDiscovery::created_at(Self) -> @app.UnixMillis
+pub fn RecordedDiscovery::current_revision(Self) -> RevisionRecord?
+pub fn RecordedDiscovery::decisions(Self) -> ReadOnlyArray[LedgerDecisionRecord]
+pub fn RecordedDiscovery::discovery_id(Self) -> DiscoveryId
+pub fn RecordedDiscovery::find_revision(Self, RevisionNumber) -> RevisionRecord?
+pub fn RecordedDiscovery::handoffs(Self) -> ReadOnlyArray[IntentHandoffRecord]
+pub fn RecordedDiscovery::last_sequence(Self) -> Int64
+pub fn RecordedDiscovery::lifecycle(Self) -> DiscoveryLifecycle
+pub fn RecordedDiscovery::producer(Self) -> ProducerRef
+pub fn RecordedDiscovery::project(Self) -> @app.ProjectId
+pub fn RecordedDiscovery::rationale(Self) -> Rationale
+pub fn RecordedDiscovery::revisions(Self) -> ReadOnlyArray[RevisionRecord]
+pub fn RecordedDiscovery::source_ref(Self) -> SourceRef
+pub fn RecordedDiscovery::title(Self) -> DiscoveryTitle
+pub fn RecordedDiscovery::updated_at(Self) -> @app.UnixMillis
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RevisionNumber {
+  // private fields
+}
+pub fn RevisionNumber::RevisionNumber(Int32) -> Self raise WorkflowLedgerError
+pub fn RevisionNumber::first() -> Self
+pub fn RevisionNumber::next(Self) -> Self raise WorkflowLedgerError
+pub fn RevisionNumber::to_int(Self) -> Int32
+pub impl Show for RevisionNumber
+
+#derive(Eq, @debug.Debug)
+pub struct RevisionRecord {
+  // private fields
+}
+pub fn RevisionRecord::fact_id(Self) -> FactId
+pub fn RevisionRecord::handoff(Self) -> IntentHandoffRecord?
+pub fn RevisionRecord::intent_uri(Self) -> @intent.PortableIntentUri?
+pub fn RevisionRecord::producer(Self) -> ProducerRef
+pub fn RevisionRecord::rationale(Self) -> Rationale
+pub fn RevisionRecord::recorded_at(Self) -> @app.UnixMillis
+pub fn RevisionRecord::revision(Self) -> RevisionNumber
+pub fn RevisionRecord::source_digest(Self) -> SourceDigest
+pub fn RevisionRecord::source_ref(Self) -> SourceRef
+pub fn RevisionRecord::status(Self) -> RevisionStatus
+pub fn RevisionRecord::supersedes(Self) -> RevisionNumber?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RevisionStatus {
+  Draft
+  Ready
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SourceDigest {
+  // private fields
+}
+pub fn SourceDigest::SourceDigest(String) -> Self raise WorkflowLedgerError
+pub fn SourceDigest::as_str(Self) -> String
+pub fn SourceDigest::from_exact_byte_digest(@intent.ExactByteDigest) -> Self raise WorkflowLedgerError
+pub impl Show for SourceDigest
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SourceRef {
+  // private fields
+}
+pub fn SourceRef::SourceRef(String) -> Self raise WorkflowLedgerError
+pub fn SourceRef::as_str(Self) -> String
+pub impl Show for SourceRef
+
+#derive(Eq, @debug.Debug)
+pub struct StoredLedgerEvent {
+  // private fields
+}
+pub fn StoredLedgerEvent::StoredLedgerEvent(sequence~ : Int64, recorded_at~ : @app.UnixMillis, event~ : WorkflowLedgerEvent) -> Self raise WorkflowLedgerError
+pub fn StoredLedgerEvent::event(Self) -> WorkflowLedgerEvent
+pub fn StoredLedgerEvent::recorded_at(Self) -> @app.UnixMillis
+pub fn StoredLedgerEvent::sequence(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowLedgerCommand {
+  RecordDiscovery(fact_id~ : FactId, project~ : @app.ProjectId, discovery_id~ : DiscoveryId, title~ : DiscoveryTitle, producer~ : ProducerRef, source_ref~ : SourceRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RecordRevision(fact_id~ : FactId, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, status~ : RevisionStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  DeferDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  WithdrawDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RecordIntentHandoff(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, expected_source_digest~ : SourceDigest?, current_source_digest~ : SourceDigest, current_status~ : RevisionStatus, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate_check~ : GateEvidenceStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowLedgerEvent {
+  DiscoveryRecorded(fact_id~ : FactId, project~ : @app.ProjectId, discovery_id~ : DiscoveryId, title~ : DiscoveryTitle, producer~ : ProducerRef, source_ref~ : SourceRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RevisionRecorded(fact_id~ : FactId, revision~ : RevisionNumber, supersedes~ : RevisionNumber?, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, status~ : RevisionStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  DiscoveryDeferred(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  DiscoveryWithdrawn(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  IntentHandoffRecorded(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowLedgerRejection {
+  DiscoveryAlreadyExists(discovery_id~ : DiscoveryId)
+  DiscoveryNotFound
+  DiscoveryNotActive(lifecycle~ : DiscoveryLifecycle)
+  RevisionNotFound(requested~ : RevisionNumber)
+  StaleRevision(requested~ : RevisionNumber, current~ : RevisionNumber)
+  StaleSourceDigest(revision~ : RevisionNumber, recorded~ : SourceDigest, current~ : SourceDigest)
+  IntentNotReady(revision~ : RevisionNumber, status~ : RevisionStatus)
+  GateNotSatisfied(gate~ : GateName, unmet_condition~ : String)
+  MissingGateEvidence(gate~ : GateName)
+  HandoffAlreadyRecorded(revision~ : RevisionNumber)
+  RevisionLimitReached(current~ : RevisionNumber)
+}
+pub fn WorkflowLedgerRejection::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowLedgerState {
+  Empty
+  Recorded(RecordedDiscovery)
+}
+pub fn WorkflowLedgerState::apply(Self, StoredLedgerEvent) -> Self
+pub fn WorkflowLedgerState::apply_checked(Self, StoredLedgerEvent) -> Self raise WorkflowLedgerError
+pub fn WorkflowLedgerState::created_at(Self) -> @app.UnixMillis?
+pub fn WorkflowLedgerState::current_revision(Self) -> RevisionRecord?
+pub fn WorkflowLedgerState::decisions(Self) -> ReadOnlyArray[LedgerDecisionRecord]
+pub fn WorkflowLedgerState::discovery_id(Self) -> DiscoveryId?
+pub fn WorkflowLedgerState::exists(Self) -> Bool
+pub fn WorkflowLedgerState::find_revision(Self, RevisionNumber) -> RevisionRecord?
+pub fn WorkflowLedgerState::fold(ArrayView[StoredLedgerEvent]) -> Self
+pub fn WorkflowLedgerState::fold_checked(ArrayView[StoredLedgerEvent]) -> Self raise WorkflowLedgerError
+pub fn WorkflowLedgerState::handoffs(Self) -> ReadOnlyArray[IntentHandoffRecord]
+pub fn WorkflowLedgerState::initial() -> Self
+pub fn WorkflowLedgerState::last_sequence(Self) -> Int64
+pub fn WorkflowLedgerState::lifecycle(Self) -> DiscoveryLifecycle
+pub fn WorkflowLedgerState::producer(Self) -> ProducerRef?
+pub fn WorkflowLedgerState::project(Self) -> @app.ProjectId?
+pub fn WorkflowLedgerState::rationale(Self) -> Rationale?
+pub fn WorkflowLedgerState::recorded(Self) -> RecordedDiscovery?
+pub fn WorkflowLedgerState::revisions(Self) -> ReadOnlyArray[RevisionRecord]
+pub fn WorkflowLedgerState::source_ref(Self) -> SourceRef?
+pub fn WorkflowLedgerState::title(Self) -> DiscoveryTitle?
+pub fn WorkflowLedgerState::updated_at(Self) -> @app.UnixMillis?
+
+// Type aliases
+
+// Traits

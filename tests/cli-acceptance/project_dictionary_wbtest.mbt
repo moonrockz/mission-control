@@ -937,3 +937,25 @@ async test "the test of the dictionary passes after a command adds a term with l
   )
   @expect.expect(project_dictionary_defects(files)).to_equal([])
 }
+
+///|
+async test "workflow ledger terms are recorded while work items, campaigns, live runs, and trigger handoffs remain distinct" {
+  let files = project_dictionary_files()
+  let machine = project_machine(files)
+  let shown = run_project_command(machine, ["dictionary", "show"])
+  @expect.expect(shown.exit.to_int(), label=stderr_text(shown)).to_equal(0)
+  let lines = output_lines(shown)
+  for
+    entry in [
+      "Work item  class  current  <https://mission-control.local/ns/delivery#WorkItem>",
+      "Campaign  concept  current  <https://mission-control.local/ns/factory#campaign>",
+      "Live run  concept  current  <https://mission-control.local/ns/delivery#LiveRun>",
+      "Handoff  concept  current  <https://mission-control.local/dict/handoff>",
+      "Workflow ledger  concept  current  <https://mission-control.local/dict/workflow-ledger>",
+      "Discovery  concept  current  <https://mission-control.local/dict/discovery>",
+      "Intent handoff  concept  current  <https://mission-control.local/dict/intent-handoff>",
+      "Effort  concept  current  <https://mission-control.local/dict/effort>",
+    ] {
+    @expect.expect(lines.contains(entry), label=entry).to_equal(true)
+  }
+}

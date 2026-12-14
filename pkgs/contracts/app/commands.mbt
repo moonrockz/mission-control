@@ -716,6 +716,13 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_workspace_reviews.name(),
   submit_review_response.name(),
   read_workspace_decision.name(),
+  record_ledger_discovery.name(),
+  record_ledger_revision.name(),
+  defer_ledger_discovery.name(),
+  withdraw_ledger_discovery.name(),
+  record_ledger_handoff.name(),
+  show_ledger_discovery.name(),
+  list_ledger_discoveries.name(),
 ]
 
 ///|

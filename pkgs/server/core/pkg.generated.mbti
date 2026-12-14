@@ -2631,6 +2631,7 @@ pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::runs_dir(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
+pub fn InstanceFolder::workflow_ledger_dir(Self) -> FolderPath
 
 pub struct JiraFixtureWorkSource {
 }

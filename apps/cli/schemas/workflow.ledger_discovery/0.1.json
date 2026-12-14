@@ -1,0 +1,207 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_discovery/0.1.json",
+  "title": "workflow.ledger_discovery record, version 0.1",
+  "description": "One workflow ledger discovery summary or detail emitted by ledger discover, revise, defer, withdraw, handoff, show, and list. The object under the key \"workflow.ledger_discovery\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "discovery_id",
+    "title",
+    "lifecycle",
+    "revision_count",
+    "handoff_count",
+    "freshness",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "discovery_id": {
+      "description": "Stable identifier of the discovery.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "title": {
+      "description": "Human-readable discovery title.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "lifecycle": {
+      "description": "Lifecycle state of the discovery: Active, Deferred, or Withdrawn.",
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "Active"
+        },
+        {
+          "type": "object",
+          "required": [
+            "Deferred"
+          ],
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "Deferred": {
+              "type": "object",
+              "required": [
+                "rationale",
+                "producer",
+                "deferred_at"
+              ],
+              "properties": {
+                "rationale": {
+                  "type": "string"
+                },
+                "producer": {
+                  "type": "string"
+                },
+                "deferred_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "Withdrawn"
+          ],
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "Withdrawn": {
+              "type": "object",
+              "required": [
+                "rationale",
+                "producer",
+                "withdrawn_at"
+              ],
+              "properties": {
+                "rationale": {
+                  "type": "string"
+                },
+                "producer": {
+                  "type": "string"
+                },
+                "withdrawn_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    },
+    "current_revision": {
+      "description": "Latest recorded revision number, when at least one revision exists.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "latest_handoff_revision": {
+      "description": "Revision number of the most recent recorded intent handoff, when present.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "revision_count": {
+      "description": "Number of recorded revisions for this discovery.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "handoff_count": {
+      "description": "Number of recorded intent handoffs for this discovery.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "freshness": {
+      "description": "Source freshness and publication visibility state for this read.",
+      "type": "object",
+      "required": [
+        "local_sequence",
+        "journal_configured",
+        "publication_state",
+        "verified_at"
+      ],
+      "properties": {
+        "local_sequence": {
+          "type": "string"
+        },
+        "journal_configured": {
+          "type": "boolean"
+        },
+        "publication_state": {
+          "type": "string",
+          "enum": [
+            "LocalOnly",
+            "Pending",
+            "Published",
+            "Conflict"
+          ]
+        },
+        "verified_at": {
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "created_at": {
+      "description": "Creation time of the discovery, in RFC 3339 and UTC.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "updated_at": {
+      "description": "Last update time of the discovery, in RFC 3339 and UTC.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "producer": {
+      "description": "Producer who recorded the initial discovery, included in detail views.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "source_ref": {
+      "description": "Source reference for the initial discovery, included in detail views.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "rationale": {
+      "description": "Approved rationale for the initial discovery, included in detail views.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "revisions": {
+      "description": "Recorded intent revisions in order, included when non-empty.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "handoffs": {
+      "description": "Recorded intent handoffs in order, included when non-empty.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "decisions": {
+      "description": "Chronological ledger decisions for this discovery, included when non-empty.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

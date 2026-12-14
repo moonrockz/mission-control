@@ -19,6 +19,7 @@ import {
   "moonrockz/openspec-ext/host" @openspec_host,
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/workflow_ledger",
   "moonrockz/moon-lander-core/authorization" @host_auth,
   "moonrockz/mission-control-server/trigger_execution" @execution,
   "moonrockz/mission-control-server/trigger_authorization" @trigger_auth,

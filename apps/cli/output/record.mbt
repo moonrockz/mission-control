@@ -1232,6 +1232,7 @@ pub(all) enum Record {
   ToolResult(ToolResultRecord)
   DryReport(Json)
   DecisionReplay(DecisionReplayRecord)
+  WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   Error(ErrorRecord)
 }
 
@@ -1258,6 +1259,104 @@ pub extend ToolResultRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ToolResultRecord with @debug.Debug::{to_repr}
+
+///|
+
+///|
+/// Structured workflow ledger discovery summary or detail emitted by
+/// `mission-control ledger discover|revise|defer|withdraw|handoff|show|list --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowLedgerDiscoveryRecord {
+  project : @app.ProjectId
+  discovery_id : @app.WireDiscoveryId
+  title : @app.WireDiscoveryTitle
+  lifecycle : @app.WireDiscoveryLifecycle
+  current_revision : @app.WireRevisionNumber?
+  latest_handoff_revision : @app.WireRevisionNumber?
+  revision_count : Count
+  handoff_count : Count
+  freshness : @app.WireLedgerFreshness
+  created_at : @app.UnixMillis
+  updated_at : @app.UnixMillis
+  producer : @app.WireProducerRef?
+  source_ref : @app.WireSourceRef?
+  rationale : @app.WireRationale?
+  revisions : ReadOnlyArray[@app.WireLedgerRevision]
+  handoffs : ReadOnlyArray[@app.WireIntentHandoff]
+  decisions : ReadOnlyArray[@app.WireLedgerDecision]
+}
+
+///|
+/// Builds a `WorkflowLedgerDiscoveryRecord` from a `WireLedgerDiscoverySummary`.
+pub fn WorkflowLedgerDiscoveryRecord::from_summary(
+  s : @app.WireLedgerDiscoverySummary,
+) -> WorkflowLedgerDiscoveryRecord {
+  {
+    project: s.project,
+    discovery_id: s.discovery_id,
+    title: s.title,
+    lifecycle: s.lifecycle,
+    current_revision: s.current_revision,
+    latest_handoff_revision: s.latest_handoff_revision,
+    revision_count: Count::Count(s.revision_count) catch {
+      _ => { value: 0, }
+    },
+    handoff_count: Count::Count(s.handoff_count) catch {
+      _ => { value: 0, }
+    },
+    freshness: s.freshness,
+    created_at: s.created_at,
+    updated_at: s.updated_at,
+    producer: None,
+    source_ref: None,
+    rationale: None,
+    revisions: [],
+    handoffs: [],
+    decisions: [],
+  }
+}
+
+///|
+/// Builds a `WorkflowLedgerDiscoveryRecord` from a `WireLedgerDiscoveryDetail`.
+pub fn WorkflowLedgerDiscoveryRecord::from_detail(
+  d : @app.WireLedgerDiscoveryDetail,
+) -> WorkflowLedgerDiscoveryRecord {
+  let current_revision : @app.WireRevisionNumber? = if d.revisions.is_empty() {
+    None
+  } else {
+    Some(d.revisions[d.revisions.length() - 1].revision)
+  }
+  let latest_handoff_revision : @app.WireRevisionNumber? = if d.handoffs.is_empty() {
+    None
+  } else {
+    Some(d.handoffs[d.handoffs.length() - 1].revision)
+  }
+  {
+    project: d.project,
+    discovery_id: d.discovery_id,
+    title: d.title,
+    lifecycle: d.lifecycle,
+    current_revision,
+    latest_handoff_revision,
+    revision_count: Count::of_length(d.revisions[:]),
+    handoff_count: Count::of_length(d.handoffs[:]),
+    freshness: d.freshness,
+    created_at: d.created_at,
+    updated_at: d.updated_at,
+    producer: Some(d.producer),
+    source_ref: Some(d.source_ref),
+    rationale: Some(d.rationale),
+    revisions: d.revisions,
+    handoffs: d.handoffs,
+    decisions: d.decisions,
+  }
+}
+
+///|
+pub extend WorkflowLedgerDiscoveryRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowLedgerDiscoveryRecord with @debug.Debug::{to_repr}
 
 ///|
 pub extend DecisionReplayRecord with Eq::{not_equal, equal}
@@ -1318,6 +1417,7 @@ pub(all) enum RecordType {
   ToolResultType
   DryReportType
   DecisionReplayType
+  WorkflowLedgerDiscoveryType
   ErrorType
 }
 
@@ -1373,6 +1473,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ToolResultType,
   DryReportType,
   DecisionReplayType,
+  WorkflowLedgerDiscoveryType,
   ErrorType,
 ]
 
@@ -1431,6 +1532,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     ToolResultType => "tool.result"
     DryReportType => "dry.report"
     DecisionReplayType => "decision.replay"
+    WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     ErrorType => "error"
   }
 }
@@ -1485,6 +1587,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ToolResultType
     | DryReportType
     | DecisionReplayType
+    | WorkflowLedgerDiscoveryType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1561,6 +1664,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     ToolResult(_) => ToolResultType
     DryReport(_) => DryReportType
     DecisionReplay(_) => DecisionReplayType
+    WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     Error(_) => ErrorType
   }
 }

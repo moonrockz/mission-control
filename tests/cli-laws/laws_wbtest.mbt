@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 50) {
+  match self.pick(0, 51) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1918,6 +1918,73 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
     46 => self.product_capability_record()
     47 => self.product_policy_baseline_record()
     48 => {
+      let project = self.project_id(30)
+      let ts = self.time(2)
+      let discovery_id = @app.WireDiscoveryId("offline-search") catch {
+        _ => panic()
+      }
+      let title = @app.WireDiscoveryTitle("Offline Search") catch {
+        _ => panic()
+      }
+      let producer = @app.WireProducerRef("researcher:maya") catch {
+        _ => panic()
+      }
+      let source_ref = @app.WireSourceRef("notes/offline-search.md") catch {
+        _ => panic()
+      }
+      let rationale = @app.WireRationale("Field engineers lose signal") catch {
+        _ => panic()
+      }
+      let lifecycle : @app.WireDiscoveryLifecycle = match self.pick(1, 3) {
+        0 => Active
+        1 => Deferred(rationale~, producer~, deferred_at=ts)
+        _ => Withdrawn(rationale~, producer~, withdrawn_at=ts)
+      }
+      let freshness : @app.WireLedgerFreshness = {
+        local_sequence: (self.pick(3, 10) + 1).to_int64(),
+        journal_configured: false,
+        publication_state: LocalOnly,
+        verified_at: ts,
+      }
+      if self.pick(4, 2) == 0 {
+        let summary : @app.WireLedgerDiscoverySummary = {
+          project,
+          discovery_id,
+          title,
+          lifecycle,
+          current_revision: None,
+          latest_handoff_revision: None,
+          revision_count: 0,
+          handoff_count: 0,
+          freshness,
+          created_at: ts,
+          updated_at: ts,
+        }
+        WorkflowLedgerDiscovery(
+          @output.WorkflowLedgerDiscoveryRecord::from_summary(summary),
+        )
+      } else {
+        let detail : @app.WireLedgerDiscoveryDetail = {
+          project,
+          discovery_id,
+          title,
+          producer,
+          source_ref,
+          rationale,
+          lifecycle,
+          revisions: [],
+          handoffs: [],
+          decisions: [],
+          freshness,
+          created_at: ts,
+          updated_at: ts,
+        }
+        WorkflowLedgerDiscovery(
+          @output.WorkflowLedgerDiscoveryRecord::from_detail(detail),
+        )
+      }
+    }
+    49 => {
       let verification : @app.DecisionReplayVerification = match
         self.pick(1, 4) {
         0 => Verified

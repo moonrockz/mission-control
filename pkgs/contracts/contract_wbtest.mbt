@@ -179,9 +179,9 @@ test "the help lists each noun and each command without a noun" {
   }
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
-    "product", "workflow", "intent", "dictionary", "agent", "tool", "decision", "web",
-    "token", "desktop", "status", "stop", "serve", "mcp", "doctor", "setup", "dry",
-    "help", "version",
+    "product", "workflow", "intent", "ledger", "dictionary", "agent", "tool", "decision",
+    "web", "token", "desktop", "status", "stop", "serve", "mcp", "doctor", "setup",
+    "dry", "help", "version",
   ])
 }
 
@@ -338,6 +338,7 @@ test "nouns list their commands in help order" {
     Noun::Product,
     Noun::Workflow,
     Noun::Intent,
+    Noun::Ledger,
     Noun::Dictionary,
     Noun::Agent,
     Noun::Tool,

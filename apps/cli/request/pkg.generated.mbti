@@ -383,6 +383,60 @@ pub fn IntentStatusRequest::not_equal(Self, Self) -> Bool
 pub fn IntentStatusRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerDiscoverRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  title : @app.WireDiscoveryTitle
+  producer : @app.WireProducerRef
+  source_ref : @app.WireSourceRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerDispositionRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerHandoffRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  workspace : String?
+  revision : @app.WireRevisionNumber
+  expected_source_digest : @app.WireSourceDigest?
+  evidence_refs : ReadOnlyArray[@app.WireEvidenceRef]
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReviseRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  workspace : String?
+  source_ref : @app.WireSourceRef
+  source_digest : @app.WireSourceDigest?
+  intent_uri : @app.WirePortableIntentUri?
+  status : @app.WireRevisionStatus?
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerShowRequest {
+  discovery_id : @app.WireDiscoveryId
+  project : String?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct McpRequest {
   instance : @app.InstanceName?
   workspace : String?
@@ -631,6 +685,13 @@ pub(all) enum Request {
   IntentAdopt(IntentAdoptRequest)
   IntentMaterialize(IntentMaterializeRequest)
   IntentReconcile(IntentReconcileRequest)
+  LedgerDiscover(LedgerDiscoverRequest)
+  LedgerRevise(LedgerReviseRequest)
+  LedgerDefer(LedgerDispositionRequest)
+  LedgerWithdraw(LedgerDispositionRequest)
+  LedgerHandoff(LedgerHandoffRequest)
+  LedgerShow(LedgerShowRequest)
+  LedgerList(String?, InstanceRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)

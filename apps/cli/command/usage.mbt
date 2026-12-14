@@ -529,6 +529,79 @@ fn options_of(
           format,
         ],
       )
+    Ledger(Discover) =>
+      (
+        "DISCOVERY_ID [PROJECT] --title TITLE --producer REF --source REF --rationale TEXT",
+        [
+          ("--title TITLE", "Human-readable discovery title"),
+          ("--producer REF", "Producer recording the discovery"),
+          ("--source REF", "Source note, document path, or URI"),
+          ("--rationale TEXT", "Approved rationale for the discovery"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Revise) =>
+      (
+        "DISCOVERY_ID [PROJECT] --source REF --producer REF --rationale TEXT",
+        [
+          ("--source REF", "Source document path or URI for this revision"),
+          (
+            "--source-digest DIGEST", "Explicit exact-byte digest (fnv1a64:<hex>:<bytes> or sha256:<hex>; optional when reading from workspace)",
+          ),
+          ("--intent-uri URI", "Portable mc-intent URI override"),
+          ("--status STATUS", "Revision status: draft or ready"),
+          ("--producer REF", "Producer recording the revision"),
+          ("--rationale TEXT", "Approved rationale for this revision"),
+          (
+            "--workspace WORKSPACE", "Workspace containing --source (defaults to default workspace)",
+          ),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Defer) | Ledger(Withdraw) =>
+      (
+        "DISCOVERY_ID [PROJECT] --producer REF --rationale TEXT",
+        [
+          ("--producer REF", "Producer recording this disposition"),
+          ("--rationale TEXT", "Approved rationale for this disposition"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Handoff) =>
+      (
+        "DISCOVERY_ID [PROJECT] --revision N --producer REF --rationale TEXT",
+        [
+          ("--revision N", "Current Ready revision number offered for delivery"),
+          (
+            "--expected-source-digest DIGEST", "Expected exact-byte digest of the source document (fnv1a64:<hex>:<bytes> or sha256:<hex>)",
+          ),
+          ("--evidence REF", "Supporting gate evidence reference (repeatable)"),
+          ("--producer REF", "Producer recording the intent handoff"),
+          ("--rationale TEXT", "Approved rationale for this handoff"),
+          (
+            "--workspace WORKSPACE", "Workspace to verify live source and workflow gate",
+          ),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Show) =>
+      (
+        "DISCOVERY_ID [PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(List) => ("[PROJECT]", [instance, format])
     Dictionary(Show) =>
       (
         "[TERM]",
