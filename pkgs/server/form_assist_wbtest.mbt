@@ -624,6 +624,52 @@ async test "AssistForm Task 3.2 (P1): zero transient or final writes to checkout
 }
 
 ///|
+/// The fixtures use plain folders. Read the real product documents without
+/// running Git discovery on every workspace and product lookup.
+fn fa_folder_runtime(machine : ServerRuntime) -> ServerRuntime {
+  {
+    ..machine,
+    backends: @core.Backends::empty(),
+    derivers: @core.MetadataDerivers::folder_only(),
+  }
+}
+
+///|
+/// A read locks and reconciles the session. Wait on the committed stream
+/// instead of repeatedly taking that lock while the provider is writing.
+async fn fa_completed_turn(
+  running : RunningServer,
+  started : @app.StartAgentSessionReply,
+) -> @app.AgentSessionDetailDto {
+  let turn_id = Some(started.turn_id)
+  let terminal = Ref(false)
+  let done = @async.with_timeout_opt(10_000, () => {
+    running.stream_agent_session(
+      started.session_id,
+      after=started.start_sequence - 1L,
+      turn_id~,
+      event => if is_terminal_wire_event(event, turn_id) { terminal.val = true },
+    )
+  })
+  guard done is Some(_) else {
+    fail("timed out waiting for form turn completion")
+  }
+  assert_true(terminal.val, msg="form stream closed without a terminal event")
+  let detail = running.call(@app.read_agent_session, {
+    session_id: started.session_id,
+    after_sequence: None,
+  })
+  assert_eq(detail.turns.length(), 1)
+  assert_eq(detail.turns[0].turn_id, started.turn_id)
+  match detail.turns[0].status {
+    Completed | Failed(_) | Cancelled | Interrupted(_) => ()
+    Active | Cancelling =>
+      fail("form turn is still active after its terminal event")
+  }
+  detail
+}
+
+///|
 /// Each scenario gets its own bounded server and workspace. A series of
 /// unrelated provider probes must not share one fixture deadline.
 async fn with_fa_channels(
@@ -809,7 +855,7 @@ async fn with_fa_channels(
       let place_ch = {
         ..place,
         machine: {
-          ..place.machine,
+          ..fa_folder_runtime(place.machine),
           machine: real_machine,
           mcp_starter: Some({
             program: "/abs/test/mission-control",
@@ -841,7 +887,7 @@ async fn with_fa_channels(
               effort: None,
               client_request_id: None,
             })
-            wait_for_agent_session_settled(running, started.session_id)
+            fa_completed_turn(running, started)
           },
           user_dir,
         )
@@ -918,7 +964,10 @@ priv struct FormAssistChecks {
 }
 
 ///|
-async fn with_fa_checks(run : async (FormAssistChecks) -> Unit) -> Unit {
+async fn with_fa_checks(
+  run : async (FormAssistChecks) -> Unit,
+  prepare~ : async (String) -> Unit = _ => (),
+) -> Unit {
   with_bridge_place(async fn(place) {
     let bin_dir = bridge_provider_folder(place.make("bin"))
     let user_dir = place.make("user-cfg")
@@ -928,19 +977,9 @@ async fn with_fa_checks(run : async (FormAssistChecks) -> Unit) -> Unit {
       @utf8.encode("# Billing Suite\n\nPayments and invoicing platform.\n"),
       create_mode=CreateOrTruncate,
     )
-    @fs.mkdir("\{ws_dir}/kb/alpha", recursive=true, allow_exist=true)
-    @fs.write_file(
-      "\{ws_dir}/kb/alpha/index.md",
-      @utf8.encode("---\ntitle: Alpha\nokf_version: \"0.3\"\n---\n# Alpha\n"),
-      create_mode=CreateOrTruncate,
-    )
-    @fs.write_file(
-      "\{ws_dir}/kb/alpha/product.md",
-      @utf8.encode(
-        "---\ntitle: Alpha Service\ntype: Product\n---\n# Alpha Service\n\n## Charter\n\nAlpha service charter.\n",
-      ),
-      create_mode=CreateOrTruncate,
-    )
+    // Only the edit scenario needs an existing product. Each conditional
+    // preview rescans the workspace before and after analysis.
+    prepare(ws_dir)
     write_trusted_mcp_mode_config(user_dir, "off")
 
     let cancel_started : @aqueue.Queue[Unit] = @aqueue.Queue(kind=Unbounded)
@@ -1036,7 +1075,7 @@ async fn with_fa_checks(run : async (FormAssistChecks) -> Unit) -> Unit {
       let place_chk = {
         ..place,
         machine: {
-          ..place.machine,
+          ..fa_folder_runtime(place.machine),
           machine: real_machine,
           host_env: {
             platform: test_platform(),
@@ -1062,7 +1101,7 @@ async fn with_fa_checks(run : async (FormAssistChecks) -> Unit) -> Unit {
 }
 
 ///|
-async test "AssistForm 3.5: missing input and blocking findings leave the workspace unchanged" {
+async test "AssistForm 3.5: missing input leaves the workspace unchanged" {
   with_fa_checks(ctx => {
     let running = ctx.running
     let ws_ref = ctx.workspace
@@ -1085,16 +1124,22 @@ async test "AssistForm 3.5: missing input and blocking findings leave the worksp
       effort: None,
       client_request_id: None,
     })
-    let d_missing = wait_for_agent_session_settled(
-      running,
-      s_missing.session_id,
-    )
+    let d_missing = fa_completed_turn(running, s_missing)
     guard d_missing.turns[0].structured_output is Some(out_m_json) else {
       fail("expected MissingInput outcome")
     }
     let out_m : @app.ProductFormAssistOutcome = @json.from_json(out_m_json)
     assert_true(out_m.status is MissingInput(..))
+    assert_eq(snapshot_tree(ctx.folder), ws_before)
+  })
+}
 
+///|
+async test "AssistForm 3.5: blocking findings leave the workspace unchanged" {
+  with_fa_checks(ctx => {
+    let running = ctx.running
+    let ws_ref = ctx.workspace
+    let ws_before = snapshot_tree(ctx.folder)
     // Task 3.5: Blocking ProductProfile error (missing charter) -> Refused(code="blocking_findings")
     let no_charter_form = fa_create_product_form(
       ws_ref,
@@ -1115,7 +1160,7 @@ async test "AssistForm 3.5: missing input and blocking findings leave the worksp
       effort: None,
       client_request_id: None,
     })
-    let d_block = wait_for_agent_session_settled(running, s_block.session_id)
+    let d_block = fa_completed_turn(running, s_block)
     guard d_block.turns[0].structured_output is Some(out_b_json) else {
       fail("expected Refused(blocking_findings) outcome")
     }
@@ -1130,66 +1175,49 @@ async test "AssistForm 3.5: missing input and blocking findings leave the worksp
 }
 
 ///|
-async test "AssistForm 3.6 and 3.7: conditional previews, single-turn enforcement and Apply refusal" {
+async fn FormAssistChecks::suggest_title(
+  self : FormAssistChecks,
+) -> (@app.StartAgentSessionReply, @app.AgentSessionDetailDto) {
+  let running = self.running
+  let ws_ref = self.workspace
+  let ws_before = snapshot_tree(self.folder)
+  let create_form = fa_create_product_form(
+    ws_ref,
+    title="Gamma",
+    bundle_dir="kb/gamma",
+    requested_fields=[Title, Description],
+  )
+  let s_ok = running.call(@app.start_agent_session, {
+    view_context: Some("Products"),
+    provider_id: Some("claude"),
+    workspace_id: ws_ref.workspace.to_string(),
+    prompt: "Suggest title and description",
+    mutation_policy: Some(ReadOnly),
+    model: None,
+    action: Some("assist-form"),
+    target: Some(ProductForm(create_form)),
+    effort: None,
+    client_request_id: None,
+  })
+  let d_ok = fa_completed_turn(running, s_ok)
+  assert_eq(d_ok.turns[0].status, Completed)
+  assert_eq(d_ok.turns[0].proposals.length(), 0)
+  assert_eq(d_ok.summary.target_label, Some("New Product"))
+  assert_true(
+    d_ok.summary.provenance
+    is Some({ context_preparation: FreshContext(..), .. }),
+  )
+  assert_eq(snapshot_tree(self.folder), ws_before)
+  (s_ok, d_ok)
+}
+
+///|
+async test "AssistForm 3.6: conditional previews reject a newly occupied destination even with a warm cache" {
   with_fa_checks(ctx => {
     let running = ctx.running
     let ws_ref = ctx.workspace
     let ws_dir = ctx.folder
-    // Task 3.7: list_agent_actions advertises `assist-form` (`Assist form`, ReadOnly, [ProductFormKind]).
-    let actions = running.call(@app.list_agent_actions, {
-      workspace_id: Some(ws_ref.workspace.to_string()),
-    })
-    assert_true(
-      actions
-      .iter()
-      .any(a => {
-        a.id == "assist-form" &&
-        a.display_name == "Assist form" &&
-        a.default_mutation_policy == ReadOnly &&
-        a.supported_targets == [ProductFormKind]
-      }),
-    )
-
-    let ws_before = snapshot_tree(ws_dir)
-    // Task 3.5 + 3.6: Create form with Title suggestion changing placement kb/gamma -> kb/beta
-    let create_form = fa_create_product_form(
-      ws_ref,
-      title="Gamma",
-      bundle_dir="kb/gamma",
-      requested_fields=[Title, Description],
-    )
-    let s_ok = running.call(@app.start_agent_session, {
-      view_context: Some("Products"),
-      provider_id: Some("claude"),
-      workspace_id: ws_ref.workspace.to_string(),
-      prompt: "Suggest title and description",
-      mutation_policy: Some(ReadOnly),
-      model: None,
-      action: Some("assist-form"),
-      target: Some(ProductForm(create_form)),
-      effort: None,
-      client_request_id: None,
-    })
-    let d_ok = wait_for_agent_session_settled(running, s_ok.session_id)
-    assert_eq(d_ok.turns[0].status, Completed)
-    assert_eq(d_ok.turns[0].proposals.length(), 0)
-    assert_eq(d_ok.summary.target_label, Some("New Product"))
-    assert_true(
-      d_ok.summary.provenance
-      is Some({ context_preparation: FreshContext(..), .. }),
-    )
-    let listed_after_create = running.call(@app.list_agent_sessions, {
-      workspace_id: Some(ws_ref.workspace.to_string()),
-    })
-    guard listed_after_create
-      .iter()
-      .find_first(s => s.session_id == s_ok.session_id)
-      is Some(listed_create_row) else {
-      fail("expected create form session in list_agent_sessions")
-    }
-    assert_eq(listed_create_row.target_label, Some("New Product"))
-    assert_eq(listed_create_row.provenance, d_ok.summary.provenance)
-    assert_eq(snapshot_tree(ws_dir), ws_before)
+    let (_, d_ok) = ctx.suggest_title()
     guard d_ok.turns[0].structured_output is Some(out_ok_json) else {
       fail("expected SuggestionsReady outcome")
     }
@@ -1280,21 +1308,56 @@ async test "AssistForm 3.6 and 3.7: conditional previews, single-turn enforcemen
       }),
     })
     assert_true(p_beta_stale is Unavailable(_))
+  })
+}
 
-    // Task 3.7: send_agent_turn refused on assist-form session (single-turn!)
-    let mut followup_refused = false
-    ignore(
-      running.call(@app.send_agent_turn, {
-        session_id: s_ok.session_id,
-        prompt: "Follow up should fail",
-        model: None,
-        effort: None,
-        client_request_id: None,
+///|
+async test "AssistForm 3.7: advertise read-only assistance, list its session and refuse follow-up and Apply" {
+  with_fa_checks(ctx => {
+    let running = ctx.running
+    let ws_ref = ctx.workspace
+    // Task 3.7: list_agent_actions advertises `assist-form` (`Assist form`, ReadOnly, [ProductFormKind]).
+    let actions = running.call(@app.list_agent_actions, {
+      workspace_id: Some(ws_ref.workspace.to_string()),
+    })
+    assert_true(
+      actions
+      .iter()
+      .any(a => {
+        a.id == "assist-form" &&
+        a.display_name == "Assist form" &&
+        a.default_mutation_policy == ReadOnly &&
+        a.supported_targets == [ProductFormKind]
       }),
-    ) catch {
-      _ => followup_refused = true
+    )
+    let (s_ok, d_ok) = ctx.suggest_title()
+    let listed_after_create = running.call(@app.list_agent_sessions, {
+      workspace_id: Some(ws_ref.workspace.to_string()),
+    })
+    guard listed_after_create
+      .iter()
+      .find_first(s => s.session_id == s_ok.session_id)
+      is Some(listed_create_row) else {
+      fail("expected create form session in list_agent_sessions")
     }
-    assert_true(followup_refused)
+    assert_eq(listed_create_row.target_label, Some("New Product"))
+    assert_eq(listed_create_row.provenance, d_ok.summary.provenance)
+    try
+      ignore(
+        running.call(@app.send_agent_turn, {
+          session_id: s_ok.session_id,
+          prompt: "Follow up should fail",
+          model: None,
+          effort: None,
+          client_request_id: None,
+        }),
+      )
+    catch {
+      Refused(reason) => assert_true(reason.contains("only one turn"))
+      other => raise other
+    } noraise {
+      _ => fail("assist-form accepted a second turn")
+    }
 
     // Task 3.7: apply_agent_proposal refused on assist-form session!
     let apply_reply = running.call(@app.apply_agent_proposal, {
@@ -1340,15 +1403,32 @@ async test "AssistForm 3.7: cancelling an active provider turn yields no proposa
         session_id: s_cancel.session_id,
       }),
     )
-    let d_cancel = wait_for_agent_session_settled(running, s_cancel.session_id)
+    let d_cancel = fa_completed_turn(running, s_cancel)
     assert_eq(d_cancel.turns[0].status, Cancelled)
     assert_eq(d_cancel.turns[0].proposals.length(), 0)
   })
 }
 
 ///|
+async fn seed_edit_product(ws_dir : String) -> Unit {
+  @fs.mkdir("\{ws_dir}/kb/alpha", recursive=true, allow_exist=true)
+  @fs.write_file(
+    "\{ws_dir}/kb/alpha/index.md",
+    @utf8.encode("---\ntitle: Alpha\nokf_version: \"0.3\"\n---\n# Alpha\n"),
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    "\{ws_dir}/kb/alpha/product.md",
+    @utf8.encode(
+      "---\ntitle: Alpha Service\ntype: Product\n---\n# Alpha Service\n\n## Charter\n\nAlpha service charter.\n",
+    ),
+    create_mode=CreateOrTruncate,
+  )
+}
+
+///|
 async test "AssistForm 3.5 and 3.6: a mid-turn edit invalidates both the suggestion and the preview" {
-  with_fa_checks(ctx => {
+  with_fa_checks(prepare=seed_edit_product, ctx => {
     let running = ctx.running
     let ws_ref = ctx.workspace
     // Task 3.5: Mid-turn external modification of edit target -> Refused(code="stale_target")!
@@ -1422,7 +1502,7 @@ async test "AssistForm 3.5 and 3.6: a mid-turn edit invalidates both the suggest
       effort: None,
       client_request_id: None,
     })
-    let d_stale = wait_for_agent_session_settled(running, s_stale.session_id)
+    let d_stale = fa_completed_turn(running, s_stale)
     assert_eq(d_stale.summary.target_label, Some("Edit Product: kb/alpha"))
     assert_true(
       d_stale.summary.provenance
