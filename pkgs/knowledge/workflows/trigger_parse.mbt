@@ -239,6 +239,66 @@ fn trigger_action(node : Node) -> TriggerAction raise WorkflowPackError {
       only_keys(fields, ["kind", "template"])
       CreateActionItem(template())
     }
+    "draft_improvement" => {
+      only_keys(fields, [
+        "kind", "mode", "target", "learnings", "change", "measure",
+      ])
+      let mode = need("mode")
+      let node = need("target")
+      let target : DraftTarget = match trigger_text(mode, "mode") {
+        "child" => {
+          guard trigger_text(node, "target") == "current" else {
+            raise trigger_error(node, "target", "", "current")
+          }
+          Current
+        }
+        "independent" => {
+          let target = mapping(node, "target")
+          only_keys(target, ["product", "work"])
+          match (get(target, "product"), get(target, "work")) {
+            (Some(n), None) => Product(trigger_ref(n, "product"))
+            (None, Some(n)) => Work(trigger_ref(n, "work"))
+            _ =>
+              raise trigger_error(
+                node, "target", "", "one product or work item",
+              )
+          }
+        }
+        other =>
+          raise trigger_error(mode, "mode", other, "child or independent")
+      }
+      let learnings = trigger_set(need("learnings"), "learnings", n => {
+        let id = trigger_text(n, "learnings")
+        guard id.length() == 64 &&
+          id
+          .to_array()
+          .iter()
+          .all(c => (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9')) else {
+          raise trigger_error(
+            n, "learnings", id, "a learning revision (64 lowercase hex digits)",
+          )
+        }
+        id
+      })
+      let content = (field : String) => {
+        let node = need(field)
+        let text = trigger_text(node, field)
+        for c in text {
+          if c < ' ' || c == '\u007f' {
+            raise trigger_error(
+              node, field, text, "a single line without control characters",
+            )
+          }
+        }
+        TriggerTemplate::{ text, }
+      }
+      DraftImprovement({
+        target,
+        learnings,
+        change: content("change"),
+        measure: content("measure"),
+      })
+    }
     "open_issue" => {
       only_keys(fields, ["kind", "repository", "template"])
       OpenIssue(trigger_ref(need("repository"), "repository"), template())

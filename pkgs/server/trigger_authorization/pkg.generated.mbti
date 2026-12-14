@@ -132,6 +132,7 @@ pub(all) enum Operation {
   EnlistAgent
   CreateActionItem
   OpenIssue
+  DraftImprovement
   WriteWorkspace
 }
 pub fn Operation::name(Self) -> String

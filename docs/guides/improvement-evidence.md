@@ -82,3 +82,5 @@ available.
    the source before you use the count.
 3. See [Recover a trigger action](trigger-execution.md) before repeating
    work that may already have finished.
+4. [Review a learning and draft a plan](improvement-plans.md) when the
+   evidence supports a change.

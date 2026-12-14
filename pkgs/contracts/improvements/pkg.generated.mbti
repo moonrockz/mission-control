@@ -25,6 +25,7 @@ pub(all) enum ActionResult {
   Agent
   Item
   Issue
+  Draft
   Failed
   Unavailable
   Forbidden

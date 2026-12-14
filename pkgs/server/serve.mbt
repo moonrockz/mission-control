@@ -635,6 +635,7 @@ async fn run_until_stop(
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
+    site.app.capture_legacy_pins()
     let observer = group.spawn(no_wait=true, () => {
       site.app.observe_triggers(trigger_sources, runtime?=site.triggers)
     })

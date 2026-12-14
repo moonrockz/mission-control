@@ -176,8 +176,14 @@ test "packs that pass: each pack of the delivery flows parses, merges with no pr
   assert_eq(lifecycle.problems.map(problem => problem.message), [])
   assert_eq(lifecycle.children.map(entry => entry.0.to_string()), [
     "standard-flow", "ci-optimized-campaign-flow", "campaign-flow-with-landing-waves",
-    "spike-flow",
+    "spike-flow", "improvement-v1",
   ])
+  guard lifecycle.stage(@workflows.StageId("improve")) is Some(improve) else {
+    fail("missing improve")
+  }
+  assert_eq(improve.nested_workflows.map(w => w.to_string()), ["improvement-v1"])
+  assert_eq(improve.requires.map(e => e.kind.pack_text()), ["release"])
+  assert_eq(improve.produces.map(e => e.kind.pack_text()), ["issue"])
   let campaign = @workflows.merge(
     workspace=@workflows.WorkspaceLayer(
       preset=@workflows.WorkflowName("ci-optimized-campaign-flow"),

@@ -5,6 +5,10 @@ pub(all) enum ImprovementOperation {
   Collect
   Contribute
   Read
+  Propose
+  Review
+  Assist
+  Draft
 }
 
 ///|
@@ -14,6 +18,10 @@ pub fn ImprovementOperation::name(self : ImprovementOperation) -> String {
     Collect => "improvement.collect"
     Contribute => "improvement.contribute"
     Read => "improvement.read"
+    Propose => "improvement.propose"
+    Review => "improvement.review"
+    Assist => "improvement.assist"
+    Draft => "improvement.draft"
   }
 }
 
@@ -24,6 +32,7 @@ pub(all) enum ImprovementTarget {
   Project
   Source(@evidence.Source, @evidence.Subject)
   Supporting(@evidence.Reference)
+  Plan(@evidence.Subject)
 }
 
 ///|
@@ -36,6 +45,7 @@ pub fn improvement_resource(
 ) -> @host_auth.Resource raise @host_auth.NameError {
   let (kind, identity) = match target {
     Project => return @trigger_auth.resource(tenant, project, Project)
+    Plan(target) => ("improvement-plan", ToJson::to_json((project, target)))
     Source(source, subject) =>
       ("improvement-source", ToJson::to_json((project, source, subject)))
     Supporting(ref_) =>

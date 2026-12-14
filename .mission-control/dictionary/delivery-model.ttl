@@ -28,6 +28,10 @@ local:learning a skos:Concept ;
     skos:definition "A claim supported by improvement observations that requires human acceptance before use in an improvement plan."@en ;
     skos:prefLabel "Learning"@en .
 
+local:learning-revision a skos:Concept ;
+    skos:definition "An immutable version of a learning with its author, origin and cited observations. A human decision applies only to this version."@en ;
+    skos:prefLabel "Learning revision"@en .
+
 local:observation a skos:Concept ;
     skos:definition "A record of an event or change detected for a run, with the time and an identifier for that occurrence."@en ;
     skos:prefLabel "Observation"@en .

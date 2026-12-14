@@ -38,6 +38,7 @@ pub(all) enum Action {
   EnlistAgent(Reference)
   CreateActionItem(String)
   OpenIssue(Reference, String)
+  DraftImprovement(Reference)
 }
 
 #derive(Eq, @debug.Debug)
@@ -245,6 +246,7 @@ pub(all) enum Outcome {
   Agent(Reference)
   Item(Reference)
   Issue(Reference, Reference)
+  Draft(@app.LiveRunId)
   Failed(Reference)
   Unavailable
   Forbidden

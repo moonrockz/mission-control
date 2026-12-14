@@ -225,6 +225,29 @@ pub fn WorkerTransportError::not_equal(Self, Self) -> Bool
 pub fn WorkerTransportError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+pub(all) struct CitedLearning {
+  learning : @moonrockz/mission-control-server/improvements.Learning
+  evidence : ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]
+}
+
+pub(all) struct DraftAnswer {
+  revisions : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference]
+  content : DraftContent
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DraftContent {
+  change : @moonrockz/mission-control-contracts/improvements.Reference
+  measure : @moonrockz/mission-control-contracts/improvements.Reference
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum DraftOrigin {
+  Manual
+  Assisted
+  Trigger(@app.LiveRunId)
+}
+
 pub struct FakeMachine {
   // private fields
 }
@@ -249,8 +272,22 @@ pub(all) enum ImprovementOperation {
   Collect
   Contribute
   Read
+  Propose
+  Review
+  Assist
+  Draft
 }
 pub fn ImprovementOperation::name(Self) -> String
+
+pub struct ImprovementPlan {
+  run : @app.LiveRunId
+  start : PlanStart
+  origin : DraftOrigin
+  actor : @moonrockz/mission-control-contracts/improvements.Author
+  request : @moonrockz/mission-control-contracts/improvements.Reference
+  revisions : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference]
+  content : DraftContent
+}
 
 pub struct ImprovementService {
   // private fields
@@ -258,15 +295,22 @@ pub struct ImprovementService {
 pub fn ImprovementService::ImprovementService(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], authority~ : (@app.ProjectId) -> TriggerAuthority?, now~ : () -> @app.UnixMillis, available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool) -> Self
 pub async fn ImprovementService::catch_up(Self, &LiveRunStore, @app.ProjectId, @app.LiveRunId) -> Unit
 pub async fn ImprovementService::collect(Self, @app.ProjectId, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Record]) -> Unit
+pub async fn ImprovementService::decide_learning(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-server/improvements.Review) -> @moonrockz/mission-control-contracts/improvements.Reference
+pub async fn ImprovementService::detect(Self, @app.ProjectId, @moonrockz/mission-control-server/improvements.Pattern) -> @moonrockz/mission-control-contracts/improvements.Reference?
+pub async fn ImprovementService::draft(Self, LiveRunService, @app.ProjectId, @core.FolderPath, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, PlanStart, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference], content? : DraftContent, agent? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> @app.LiveRunDetail
 pub async fn ImprovementService::feedback(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Subject, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Feedback) -> Unit
+pub async fn ImprovementService::learnings(Self, @app.ProjectId, &@authorization.AccessProvider) -> ReadOnlyArray[CitedLearning]
+pub async fn ImprovementService::plan(Self, LiveRunService, @app.ProjectId, &@authorization.AccessProvider, @app.LiveRunId) -> ImprovementPlan
 pub async fn ImprovementService::review(Self, @app.ProjectId, &@authorization.AccessProvider) -> ImprovementView
 pub async fn ImprovementService::sample(Self, @trigger_sources.Observation) -> Unit
+pub async fn ImprovementService::suggest(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key], claim? : @moonrockz/mission-control-contracts/improvements.Reference, agent? : async (ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]) -> Suggestion) -> @moonrockz/mission-control-contracts/improvements.Reference
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ImprovementTarget {
   Project
   Source(@moonrockz/mission-control-contracts/improvements.Source, @moonrockz/mission-control-contracts/improvements.Subject)
   Supporting(@moonrockz/mission-control-contracts/improvements.Reference)
+  Plan(@moonrockz/mission-control-contracts/improvements.Subject)
 }
 
 pub struct ImprovementView {
@@ -318,6 +362,13 @@ pub fn MachineTimeout::equal(Self, Self) -> Bool
 pub fn MachineTimeout::millis(Self) -> Int32
 pub fn MachineTimeout::not_equal(Self, Self) -> Bool
 pub fn MachineTimeout::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum PlanStart {
+  Product(@app.RunProductRef)
+  Work(@app.WorkItemRef)
+  Child(@app.LiveRunId, Int64)
+}
 
 pub struct RealMachine {
   // private fields
@@ -371,6 +422,11 @@ pub fn Starter::background_command(Self) -> (String, Array[String])
 pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
+
+pub(all) struct Suggestion {
+  claim : @moonrockz/mission-control-contracts/improvements.Reference
+  citations : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolHttpReply {
@@ -465,7 +521,7 @@ pub async fn TriggerExecution::trigger_notices(Self, @app.ProjectId) -> ReadOnly
 pub struct TriggerHost {
   // private fields
 }
-pub fn TriggerHost::TriggerHost(check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
+pub fn TriggerHost::TriggerHost(evidence_available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool, patterns? : (@app.ProjectId, @app.UnixMillis) -> ReadOnlyArray[@moonrockz/mission-control-server/improvements.Pattern], check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
 
 pub(all) struct TriggerModel {
   policy : @model_policy.ResolutionRequest
@@ -550,6 +606,7 @@ pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 
 // Traits
 pub(open) trait LiveRunStore {
+  async fn definition(Self, @app.ProjectId, @app.LiveRunId, @app.WorkflowDigest, @json.Json?) -> @json.Json? raise LiveRunStoreError
   async fn with_project_lock(Self, @app.ProjectId, async () -> Unit raise LiveRunStoreError) -> Unit raise LiveRunStoreError
   async fn append(Self, @app.ProjectId, @app.LiveRunId, @eventing.ExpectedVersion, ReadOnlyArray[@runs.LiveRunEvent]) -> Int64 raise LiveRunStoreError
   async fn stream_version(Self, @app.ProjectId, @app.LiveRunId) -> Int64? raise LiveRunStoreError

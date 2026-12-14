@@ -35,6 +35,8 @@ test "effective action policy always preserves stricter limits and destination i
         (EnlistAgent(destination), ReadOnly, 1),
         (RunCheck(destination), WorkspaceWrite, 2),
         (OpenIssue(destination, "Report"), ReadOnly, 2),
+        (DraftImprovement(id), ReadOnly, 2),
+        (DraftImprovement(id), Forbidden, 3),
         (RunCheck(destination), Forbidden, 3),
         (OpenIssue(destination, "Report"), BudgetedVerdict, 3),
       ]

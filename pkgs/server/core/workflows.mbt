@@ -157,7 +157,7 @@ pub fn parse_workflow_settings(
 
 ///|
 /// One workflow pack file, as the shell read it.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum WorkflowPackFile {
   /// The path of the file from the workspace root, and its text.
   PackText(path~ : String, text~ : String)
@@ -394,12 +394,15 @@ pub struct WorkspaceWorkflow {
 
 ///|
 /// The workflow of a workspace from its files.
-pub fn WorkspaceWorkflow::of_files(files : WorkflowFiles) -> WorkspaceWorkflow {
+pub fn WorkspaceWorkflow::of_files(
+  files : WorkflowFiles,
+  builtins~ : ReadOnlyArray[@workflows.Definition] = @workflows.builtin_definitions(),
+) -> WorkspaceWorkflow {
   let (settings, notes) = match files.settings_text {
     Some(text) => parse_workflow_settings(text)
     None => (WorkflowSettings::none(), [])
   }
-  build_workspace_workflow(settings, notes, files)
+  build_workspace_workflow(settings, notes, files, builtins~)
 }
 
 ///|
@@ -426,6 +429,7 @@ fn security_stage_id() -> @workflows.StageId? {
 
 ///|
 fn build_workspace_workflow(
+  builtins~ : ReadOnlyArray[@workflows.Definition] = @workflows.builtin_definitions(),
   settings : WorkflowSettings,
   notes : Array[String],
   files : WorkflowFiles,
@@ -496,6 +500,7 @@ fn build_workspace_workflow(
   }
   let merge_with = (changes : Array[@workflows.Setting]) => {
     @workflows.merge(
+      builtins~,
       policy~,
       workspace=@workflows.WorkspaceLayer(
         preset?=workspace_preset,
@@ -541,7 +546,7 @@ fn build_workspace_workflow(
         message: "the workflow `\{merged.name}` has no wire form, so the server uses the default workflow: \{err.message()}",
         source: None,
       })
-      @workflows.merge()
+      @workflows.merge(builtins~)
     }
   } noraise {
     _ => merged

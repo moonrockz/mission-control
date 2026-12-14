@@ -23,6 +23,7 @@ fn encode_rule(rule : Rule) -> Json {
   let action : Json = match rule.action {
     RunCheck(check) => { "RunCheck": check.json() }
     EnlistAgent(role) => { "EnlistAgent": role.json() }
+    DraftImprovement(rev) => { "DraftImprovement": rev.json() }
     OpenIssue(repo, template) =>
       { "OpenIssue": [repo.json(), ToJson::to_json(template)] }
     CreateActionItem(template) =>
@@ -63,6 +64,7 @@ fn decode_rule(j : Json) -> Rule raise ExecutionError {
   let kind : Action = match action {
     { "RunCheck": check, .. } => RunCheck(reference(check))
     { "EnlistAgent": role, .. } => EnlistAgent(reference(role))
+    { "DraftImprovement": rev, .. } => DraftImprovement(reference(rev))
     { "OpenIssue": [repo, template], .. } =>
       OpenIssue(reference(repo), read(template))
     { "CreateActionItem": template, .. } => CreateActionItem(read(template))
@@ -215,6 +217,7 @@ fn encode_outcome(outcome : Outcome) -> Json {
     }
     Agent(session) => { "Agent": session.json() }
     Item(id) => { "Item": id.json() }
+    Draft(run) => { "Draft": ToJson::to_json(run) }
     Issue(ticket, receipt) => { "Issue": [ticket.json(), receipt.json()] }
     Failed(reason) => { "Failed": reason.json() }
     Unavailable => "Unavailable"
@@ -242,6 +245,7 @@ fn decode_outcome(j : Json) -> Outcome raise ExecutionError {
     }
     { "Agent": session, .. } => Agent(reference(session))
     { "Item": id, .. } => Item(reference(id))
+    { "Draft": run, .. } => Draft(read(run))
     { "Issue": [ticket, receipt], .. } =>
       Issue(reference(ticket), reference(receipt))
     { "Failed": reason, .. } => Failed(reference(reason))

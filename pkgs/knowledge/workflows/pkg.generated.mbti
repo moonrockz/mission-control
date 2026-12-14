@@ -28,6 +28,8 @@ pub let delivery_term_names : ReadOnlyArray[String]
 
 pub fn facts_dataset(ArrayView[ArtifactFact]) -> @rdf.Dataset
 
+pub let improvement_v1_text : String
+
 pub let lid_v1_text : String
 
 pub let lightweight_rfc_v1_text : String
@@ -40,7 +42,7 @@ pub let max_total_stages : Int32
 
 pub let max_total_steps : Int32
 
-pub fn merge(policy? : PolicyLayer, workspace? : WorkspaceLayer) -> EffectiveWorkflow
+pub fn merge(builtins? : ReadOnlyArray[Definition], policy? : PolicyLayer, workspace? : WorkspaceLayer) -> EffectiveWorkflow
 
 pub let openspec_sdlc_v1_text : String
 
@@ -248,6 +250,13 @@ pub fn Definition::Definition(WorkflowName, title? : String, description? : Stri
 pub fn Definition::effective(Self, source? : StepSource) -> EffectiveWorkflow
 pub fn Definition::run_tests(Self) -> Array[TestFailure]
 pub fn Definition::stage(Self, StageId) -> DefinedStage?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum DraftTarget {
+  Current
+  Product(TriggerRef)
+  Work(TriggerRef)
+}
 
 #derive(Eq, @debug.Debug)
 pub struct EffectiveEntry {
@@ -629,6 +638,7 @@ pub(all) enum TriggerAction {
   EnlistAgent(Role)
   CreateActionItem(TriggerTemplate)
   OpenIssue(TriggerRef, TriggerTemplate)
+  DraftImprovement(TriggerDraft)
 }
 
 #derive(Compare, Eq, @debug.Debug)
@@ -665,6 +675,14 @@ pub(all) enum TriggerCondition {
 pub struct TriggerDeclaration {
   rule : Trigger
   line : Int32
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TriggerDraft {
+  target : DraftTarget
+  learnings : ReadOnlyArray[String]
+  change : TriggerTemplate
+  measure : TriggerTemplate
 }
 
 #derive(Compare, Eq, @debug.Debug)

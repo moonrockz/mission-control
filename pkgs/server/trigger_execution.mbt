@@ -2,6 +2,7 @@
 /// One private journal per project. The production constructor installs no
 /// providers and grants no authority. The directory must be outside Git.
 pub struct TriggerExecution {
+  priv drafts : DraftHost?
   priv observations : Map[
     (@app.ProjectId, @app.LiveRunId, String, String, Int64),
     SourceProgress,
@@ -42,6 +43,7 @@ pub fn TriggerExecution::TriggerExecution(
 ) -> TriggerExecution {
   {
     document,
+    drafts: None,
     observations: Map([]),
     hosted: None,
     locks: JsonlLiveRunStore(runs_dir=dir, workspace_roots~, now~),

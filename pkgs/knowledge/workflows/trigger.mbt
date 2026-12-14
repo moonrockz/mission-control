@@ -235,6 +235,7 @@ pub(all) enum TriggerAction {
   EnlistAgent(Role)
   CreateActionItem(TriggerTemplate)
   OpenIssue(TriggerRef, TriggerTemplate)
+  DraftImprovement(TriggerDraft)
 }
 
 ///|
@@ -277,4 +278,23 @@ pub struct TriggerRestriction {
   conditions : ReadOnlyArray[TriggerCondition]
   policy : TriggerPolicy?
   cooldown : TriggerDuration?
+}
+
+///|
+/// A child can name only its own run. Independent plans need a concrete target.
+#derive(Eq, Hash, Compare, Debug)
+pub(all) enum DraftTarget {
+  Current
+  Product(TriggerRef)
+  Work(TriggerRef)
+}
+
+///|
+/// Revisions and proposed content are pinned along with the action.
+#derive(Eq, Hash, Compare, Debug)
+pub struct TriggerDraft {
+  target : DraftTarget
+  learnings : ReadOnlyArray[String]
+  change : TriggerTemplate
+  measure : TriggerTemplate
 }

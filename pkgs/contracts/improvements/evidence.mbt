@@ -281,6 +281,7 @@ pub(all) enum ActionResult {
   Agent
   Item
   Issue
+  Draft
   Failed
   Unavailable
   Forbidden
@@ -295,6 +296,7 @@ pub impl ToJson for ActionResult with fn to_json(self) {
     Agent => "Agent"
     Item => "Item"
     Issue => "Issue"
+    Draft => "Draft"
     Failed => "Failed"
     Unavailable => "Unavailable"
     Forbidden => "Forbidden"
@@ -310,6 +312,7 @@ pub impl @json.FromJson for ActionResult with fn from_json(json, path) {
     String("Agent") => Agent
     String("Item") => Item
     String("Issue") => Issue
+    String("Draft") => Draft
     String("Failed") => Failed
     String("Unavailable") => Unavailable
     String("Forbidden") => Forbidden

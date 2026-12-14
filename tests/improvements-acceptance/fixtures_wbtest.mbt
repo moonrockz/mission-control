@@ -14,6 +14,7 @@ priv struct Fixture {
   project : @app.ProjectId
   run : @app.LiveRunId
   mut now : @app.UnixMillis
+  mut offline : Bool
   policy : @server.TriggerAuthority
   mut current : @server.TriggerAuthority?
 }
@@ -66,7 +67,11 @@ fn policy(
   let root = @server.improvement_resource(tenant, project, Project)
   let resources = [(root, None)]
   let targets : Array[@server.ImprovementTarget] = [
+    Plan(Run(run)),
+    Plan(Product(@app.RunProductRef("editor"))),
+    Plan(Work(@app.WorkItemRef("task-1"))),
     Source(RunLog, Run(run)),
+    Source(RunLog, Run(@app.LiveRunId("second"))),
     Source(RunLog, step(run)),
     Source(Delivery(ref_("manager")), Run(run)),
     Source(Delivery(ref_("health")), Run(run)),
@@ -87,9 +92,29 @@ fn policy(
   }
   let keys = []
   let grants = []
-  for op in [@server.ImprovementOperation::Collect, Contribute, Read] {
+  for
+    op in [
+      @server.ImprovementOperation::Collect,
+      Contribute,
+      Read,
+      Propose,
+      Review,
+      Assist,
+      Draft,
+    ] {
     let entitlement = @auth.Entitlement::parse(op.name())
     keys.push(entitlement)
+    if op is (Read | Propose | Review) {
+      grants.push(
+        @auth.Grant::new(
+          @auth.GrantId::parse("worker-" + op.name()),
+          actor=worker,
+          entitlement~,
+          resource=root,
+          extent=Subtree,
+        ),
+      )
+    }
     grants.push(
       @auth.Grant::new(
         @auth.GrantId::parse(op.name()),
@@ -125,7 +150,7 @@ fn Fixture::service(self : Fixture) -> @server.ImprovementService {
     workspace_roots=() => [],
     authority=_ => self.current,
     now=() => self.now,
-    available=(_, link) => link.text != "missing",
+    available=(_, link) => !self.offline && link.text != "missing",
   )
 }
 
@@ -149,6 +174,7 @@ async fn isolated(body : async (Fixture) -> Unit) -> Unit {
     project,
     run,
     now: @app.UnixMillis(1000L),
+    offline: false,
     policy: authority,
     current: Some(authority),
   })

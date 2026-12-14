@@ -107,6 +107,8 @@ pub fn project_trigger(
     RunCheck(check) => RunCheck(@execution.Reference(check.to_string()))
     EnlistAgent(role) => EnlistAgent(@execution.Reference(role.pack_text()))
     CreateActionItem(template) => CreateActionItem(template.to_string())
+    DraftImprovement(_) =>
+      DraftImprovement(@execution.Reference(rule.revision().to_string()))
     OpenIssue(repository, template) =>
       OpenIssue(
         @execution.Reference(repository.to_string()),

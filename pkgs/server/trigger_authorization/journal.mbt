@@ -46,6 +46,7 @@ fn Scope::binding(
   let action = match scope.rule.action {
     RunCheck(id) | EnlistAgent(id) => [id.text]
     CreateActionItem(text) => [text]
+    DraftImprovement(rev) => [rev.text]
     OpenIssue(id, body) => [id.text, body]
   }
   let cap = match scope.limits.capability {

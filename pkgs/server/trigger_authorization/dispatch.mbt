@@ -67,6 +67,7 @@ fn effect_of(
   match action {
     RunCheck(id) => (RunCheck, Check(id))
     EnlistAgent(id) => (EnlistAgent, Agent(id))
+    DraftImprovement(_) => (DraftImprovement, Run(run))
     OpenIssue(id, _) => (OpenIssue, Repository(id))
     CreateActionItem(_) => (CreateActionItem, Run(run))
   }
@@ -116,7 +117,8 @@ pub fn Scope::policy(self : Scope) -> @execution.Policy? {
     (EnlistAgent(role), BudgetedVerdict) if role.text == "delivery-manager" =>
       Automatic
     (_, BudgetedVerdict) => Prohibited
-    (OpenIssue(_, _), _) | (_, WorkspaceWrite) => Approval
+    (DraftImprovement(_), _) | (OpenIssue(_, _), _) | (_, WorkspaceWrite) =>
+      Approval
     (EnlistAgent(_), ReadOnly) => Notify
     (RunCheck(_), ReadOnly) | (CreateActionItem(_), ReadOnly) => Automatic
   }

@@ -147,6 +147,7 @@ fn improvement_result(
       let status : @evidence.ActionResult = match result {
         Agent(_) => Agent
         Item(_) => Item
+        Draft(_) => Draft
         Issue(_, _) => Issue
         Failed(_) => Failed
         Unavailable => Unavailable
@@ -265,6 +266,19 @@ async fn TriggerRuntime::observe_improvements(self : TriggerRuntime) -> Unit {
             )
           }
           continue
+        }
+      }
+      for pattern in (self.access.host.patterns)(entry.id, (self.app.now)()) {
+        ignore(self.improvements.detect(entry.id, pattern)) catch {
+          ImprovementError::Denied => continue
+          _ =>
+            self.app.record_diagnostic(
+              source=ServerLifecycle,
+              severity=Warn,
+              name="improvement_pattern_interrupted",
+              summary="Learning detection will retry.",
+              ok=false,
+            )
         }
       }
       failed.remove(entry.id)

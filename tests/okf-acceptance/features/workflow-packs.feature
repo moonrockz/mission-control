@@ -1785,7 +1785,7 @@ Feature: Workflow packs
     Then the effective workflow has the stages "intake, explore, refine, deliver, release, improve"
     And the transition from "refine" to "deliver" has the gate "ready"
     And the stage "deliver" has the nested workflows "openspec-sdlc-v1, regulated-bpmn-v1, lightweight-rfc-v1, lid-v1"
-    And the effective workflow has the resolved children "openspec-sdlc-v1, regulated-bpmn-v1, lightweight-rfc-v1, lid-v1"
+    And the effective workflow has the resolved children "openspec-sdlc-v1, regulated-bpmn-v1, lightweight-rfc-v1, lid-v1, improvement-v1"
     And the merge reports no problem
 
   Scenario: Wide 8-level acyclic diamond DAG resolves each distinct child once in bounded deterministic order
@@ -1874,7 +1874,7 @@ Feature: Workflow packs
     And the workspace selects the workflow "team-lifecycle"
     When the layers are merged
     Then the effective workflow has the name "team-lifecycle"
-    And the effective workflow has 5 resolved children
+    And the effective workflow has 6 resolved children
     And the merge reports no problem
 
   Scenario: Pinned parent with unusable child policy chain reports workflow-nested-unknown

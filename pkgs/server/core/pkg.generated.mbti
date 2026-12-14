@@ -1740,7 +1740,7 @@ pub fn CollectedFormEvidence::equal(Self, Self) -> Bool
 pub fn CollectedFormEvidence::not_equal(Self, Self) -> Bool
 pub fn CollectedFormEvidence::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum CommittedPreset {
   NotStated
   Stated(text~ : String, file~ : String)
@@ -4369,7 +4369,7 @@ pub fn WorkflowFiles::none() -> Self
 pub fn WorkflowFiles::not_equal(Self, Self) -> Bool
 pub fn WorkflowFiles::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum WorkflowPackFile {
   PackText(path~ : String, text~ : String)
   PackRefused(path~ : String, reason~ : String)
@@ -4379,7 +4379,7 @@ pub fn WorkflowPackFile::not_equal(Self, Self) -> Bool
 pub fn WorkflowPackFile::path(Self) -> String
 pub fn WorkflowPackFile::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkflowSectionProblem {
   key : String
   file : String
@@ -4401,7 +4401,7 @@ pub fn WorkflowSettings::none() -> Self
 pub fn WorkflowSettings::not_equal(Self, Self) -> Bool
 pub fn WorkflowSettings::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum WorkflowUnreadableCause {
   LoadFailed
   SchemaError
@@ -4545,7 +4545,7 @@ pub fn WorkspaceWorkflow::config_to_wire(Self) -> @app.WireWorkflowConfig
 pub fn WorkspaceWorkflow::default() -> Self
 pub fn WorkspaceWorkflow::item_contract(Self, @app.WireIntentItem, facts~ : ArrayView[PacketArtifactFact], time~ : @okf.Instant, label~ : (@workflows.ArtifactKind) -> String) -> @app.WireItemContract
 pub fn WorkspaceWorkflow::next_stage(Self, String) -> String?
-pub fn WorkspaceWorkflow::of_files(WorkflowFiles) -> Self
+pub fn WorkspaceWorkflow::of_files(WorkflowFiles, builtins? : ReadOnlyArray[@workflows.Definition]) -> Self
 pub fn WorkspaceWorkflow::of_settings(WorkflowSettings) -> Self
 pub fn WorkspaceWorkflow::score_floor(Self) -> Int32
 pub fn WorkspaceWorkflow::security_gate(Self) -> Bool

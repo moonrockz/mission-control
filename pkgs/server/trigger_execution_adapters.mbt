@@ -118,9 +118,29 @@ async fn TriggerExecution::invoke(
   self : TriggerExecution,
   project : @app.ProjectId,
   request : @execution.Request,
+  authorization : @execution.Ledger?,
+  generation : Int64,
 ) -> (@execution.Outcome, ReadOnlyArray[@execution.Write]) {
   guard self.providers is Some(providers) else { return (Unavailable, []) }
   match request.rule.action {
+    DraftImprovement(_) => {
+      guard self.drafts is Some(host) && authorization is Some(prior) else {
+        return (Unavailable, [])
+      }
+      let result = host.invoke(project, request, prior, generation) catch {
+        ImprovementError::Denied => return (Forbidden, [])
+        Refusal(_) as err => {
+          // A failure building the response can follow a successful append.
+          // Keep the attempt uncertain until recovery verifies the receipt.
+          if host.receipt(project, request) is SafeToRetry(_) {
+            return (Obsolete, [])
+          }
+          raise err
+        }
+        err => raise err
+      }
+      (Draft(result.summary.run_id), [])
+    }
     RunCheck(id) => {
       guard providers.check(project, id) is Some(check) else {
         return (Unavailable, [])
@@ -199,6 +219,7 @@ pub async fn TriggerExecution::dispatch(
 ) -> @execution.Attempt? {
   let snapshot = self.transact(project, _ => None)
   guard snapshot.view.attempt(id) is Some(queued) else { return None }
+  let authorization : Ref[@execution.Ledger?] = Ref(None)
   let tx = self.live_transaction(project, queued.request.run, (view, pinned) => {
     guard view.attempt(id) is Some(a) &&
       a.status is (Reserved | Pending) &&
@@ -230,6 +251,9 @@ pub async fn TriggerExecution::dispatch(
           Some(@trigger_auth.unavailable(a.request, view.consent(id), now)),
         )
       }
+      if a.request.rule.action is DraftImprovement(_) {
+        authorization.val = Some(view)
+      }
       let event = host.event(a.request, view.consent(id), ledger=view) catch {
         @trigger_auth.Refusal::UnavailableAuthority =>
           Some(@trigger_auth.unavailable(a.request, view.consent(id), now))
@@ -257,7 +281,12 @@ pub async fn TriggerExecution::dispatch(
   }
   let event : @execution.Event = try
     @async.with_timeout(self.provider_timeout_ms, () => {
-      self.invoke(project, started.request)
+      self.invoke(
+        project,
+        started.request,
+        authorization.val,
+        started.generation,
+      )
     })
   catch {
     _ => Lost(id)
@@ -302,6 +331,11 @@ pub async fn TriggerExecution::recover(
     return Some(a)
   }
   let evidence = match a.request.rule.action {
+    DraftImprovement(_) =>
+      match self.drafts {
+        Some(host) => host.receipt(project, a.request)
+        None => Unknown
+      }
     CreateActionItem(_) => TriggerEvidence::Verified(Item(id), [])
     _ =>
       @async.with_timeout(self.provider_timeout_ms, () => {

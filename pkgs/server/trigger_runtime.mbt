@@ -56,25 +56,28 @@ fn TriggerRuntime::TriggerRuntime(
       Some(link)
     },
   )
+  let improvements = ImprovementService(
+    available=host.evidence_available,
+    dir=@core.FolderPath(app.folder.path(), app.folder.platform()).child(
+      "improvement-evidence",
+    ),
+    workspace_roots=() => app.registered_roots.val,
+    authority=project => {
+      if (access.registered)(project) {
+        (host.authority)(project)
+      } else {
+        None
+      }
+    },
+    now=app.now,
+  )
+  let drafts : DraftHost = { app, improvements, access, journal: service, }
   {
     collected: Map([]),
-    improvements: ImprovementService(
-      dir=@core.FolderPath(app.folder.path(), app.folder.platform()).child(
-        "improvement-evidence",
-      ),
-      workspace_roots=() => app.registered_roots.val,
-      authority=project => {
-        if (access.registered)(project) {
-          (host.authority)(project)
-        } else {
-          None
-        }
-      },
-      now=app.now,
-    ),
+    improvements,
     app,
     access,
-    service: { ..service, hosted: Some(access), },
+    service: { ..service, hosted: Some(access), drafts: Some(drafts), },
     latest: Map([]),
     failures: Set([]),
     cursor: Map([]),
