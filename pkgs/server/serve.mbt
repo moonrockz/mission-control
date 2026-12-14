@@ -220,6 +220,9 @@ async fn serve_instance(
   make_private_folder(folder.path())
   let lock = take_lock(folder, machine.lock_limit)
   defer lock.close()
+  // Release ownership after record cleanup, even if another descriptor still
+  // refers to the same open file when the server returns.
+  defer lock.unlock()
   let (site, hub) = open_server(
     options,
     machine,
@@ -293,8 +296,8 @@ async fn remove_record(
 }
 
 ///|
-/// Takes the lock of an instance. The system releases it when the file closes, and
-/// also after a crash. A server that stops needs a moment, so a start waits for it. It
+/// Takes the lock of an instance. The server unlocks it on shutdown. The system
+/// also releases it after a crash. A start waits briefly for a server that stops. It
 /// does not wait for a server that answers: a second start would then become the server
 /// when the user stops the first one.
 async fn take_lock(folder : @core.InstanceFolder, limit : Duration) -> @fs.File {
