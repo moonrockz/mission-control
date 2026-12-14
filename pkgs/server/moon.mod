@@ -13,6 +13,7 @@ keywords = [ "mission-control", "server", "instance" ]
 readme = "README.md"
 
 import {
+  "caijiewei295/tzif-engine@0.1.0",
   "walkzzz/chrono_tz-mbt@0.1.9",
   "moonrockz/ears@0.16.0",
   "moonrockz/intent@0.16.0",

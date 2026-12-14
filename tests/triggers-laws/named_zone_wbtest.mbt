@@ -23,6 +23,29 @@ test "regional schedules skip missing slots and never repeat the second fold" {
 }
 
 ///|
+test "named schedules use seasonal offsets beyond the last stored transition" {
+  let calendar = @sources.Schedule(9, 0, [7], "America/Chicago")
+  for
+    (date, expected) in [
+      ("2200-01-05T00:00:00.000Z", "2200-01-05T15:00:00.000Z"),
+      ("2200-07-06T00:00:00.000Z", "2200-07-06T14:00:00.000Z"),
+    ] {
+    let since = instant(date)
+    let due = instant(expected)
+    @expect.expect(calendar.next(since)).to_equal(Some(due))
+    @expect.expect(calendar.latest(since, due).map(d => d.at_ms)).to_equal(
+      Some(due.to_int64()),
+    )
+  }
+  try @sources.Zone::named("america/chicago") catch {
+    @sources.SourceError::UnsupportedZone(_) => ()
+    err => raise err
+  } noraise {
+    _ => fail("expected exact zone name matching")
+  }
+}
+
+///|
 test "next and recovery agree across a half-hour change and a fractional zone" {
   for
     (name, hour, minute, date, expected) in [

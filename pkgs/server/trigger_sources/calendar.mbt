@@ -1,4 +1,22 @@
 ///|
+/// Count transitions at or before this instant. Index zero is the offset
+/// before the first transition, including for a constant-offset zone.
+fn stored_offset(spans : @tzcore.FixedTimespanSet, seconds : Int64) -> Int32 {
+  let entries = spans.rest_compact
+  let mut lo = 0
+  let mut hi = entries.length()
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    if entries[mid].0 <= seconds {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  spans.offset_at(lo)
+}
+
+///|
 /// Match a registry name exactly. Never consult the machine's local zone.
 /// Validate candidate instants by converting them back to wall time. This
 /// also handles non-hour shifts and future transitions in the zone rules.
@@ -6,15 +24,29 @@ pub fn Zone::named(name : String) -> Zone raise SourceError {
   if name == "UTC" {
     return Zone::utc()
   }
-  guard @tz.Tz::from_str(name) is Some(region) && region.name() == name else {
-    raise UnsupportedZone(name)
+  guard named_spans(name) is Some(spans) else { raise UnsupportedZone(name) }
+  // Resolve the footer by the requested name even for shared tables.
+  let transitions = spans.rest_compact
+  let future = if transitions.length() > 0 &&
+    @tzdata.lookup_posix_tz(name) is Some(footer) &&
+    @tzif.parse_footer(
+      @utf8.encode("\n" + footer + "\n"),
+      offset=0,
+      version=b'2',
+    )
+    is Ok(Some(rule)) {
+    Some((transitions[transitions.length() - 1].0, rule))
+  } else {
+    None
   }
   fn offset(at : Int64) -> Int64 {
-    region
-    .offset_from_utc_extrapolated(@tz.NaiveDateTime::from_timestamp(at / 1000L))
-    .offset_sec()
-    .to_int64() *
-    1000L
+    let seconds = at / 1000L
+    if future is Some((last, rule)) &&
+      seconds >= last &&
+      @posix.apply_posix_rule(rule, seconds) is Ok((value, _, _)) {
+      return value.to_int64() * 1000L
+    }
+    stored_offset(spans, seconds).to_int64() * 1000L
   }
   Zone(name, wall => {
     let candidates = []
