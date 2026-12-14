@@ -127,7 +127,7 @@ Feature: Project commands
     And standard output has "/code/docs"
     When a user runs "mission-control web /code --no-open"
     And a user runs "mission-control web --no-open" in "/link/api"
-    Then the link opens "/code/docs"
+    Then the link opens Home with "/code/docs" in context
     When a user runs "mission-control project show /link"
     Then the command exits with 0
     When a user runs "mission-control project remove /link"

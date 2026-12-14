@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn config_records(@state.Model, @cmd.Emit[@state.Msg], catalog? : Bool) -> @html.Html
+
 pub fn home_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 pub fn my_reviews_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html

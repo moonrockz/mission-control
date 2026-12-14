@@ -1176,15 +1176,22 @@ fn main_content(
   products_view~ : @html.Html = @html.nothing,
 ) -> @html.Html {
   // A strip item with a view of its own shows it, also with an open project.
-  // `Products` requires an open project; without one it falls through to the
-  // no-open-project message view ("Select a project").
+  // Products keeps Config DB available before a project is selected.
   if model.strip.perspective(model.delivery_view) is None &&
     !(model.main_surface is ConfigEditorSurface(_)) {
     match model.strip {
       Home => return home_view
       Process => return automation_view(model, emit)
       Agents => return agents_view
-      Products => if model.open_project() is Some(_) { return products_view }
+      Products =>
+        return if model.open_project() is None {
+          @html.div(class="mc-config-db", [
+            products_view,
+            @html.p("Select a project to browse its Product catalog."),
+          ])
+        } else {
+          products_view
+        }
       Intent | Delivery | Knowledge => ()
     }
   }

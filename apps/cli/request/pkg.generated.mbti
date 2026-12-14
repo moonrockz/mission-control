@@ -639,6 +639,7 @@ pub(all) enum Request {
   Serve(ServeRequest)
   Mcp(McpRequest)
   Dry(ProviderPermit?, OutputFormat)
+  Setup(String?, Bool, InstanceRequest)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)

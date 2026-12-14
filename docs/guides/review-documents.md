@@ -55,7 +55,7 @@ only work in part. The desktop app keeps scripts off.
 
 The illustration below shows an interactive design inside the document reader.
 The perspective selector in the example belongs to the design. In the live
-app, open [Account](home.md#switch-today-perspectives) to change perspective.
+app, open [Account](home.md#switch-today-personas) to change persona.
 
 ![A linked review queue example with Back to document, Source, Reset and Close above the preview](/assets/screenshots/html-review.png)
 

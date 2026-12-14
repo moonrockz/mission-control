@@ -141,6 +141,37 @@ fn TestApp::record_call(
         },
         failure: msg => send(RunsFailed(project, msg)),
       })
+    // Supply the empty instance at once. Tests of setup also exercise delayed replies.
+    GuidedSetup(epoch, { action: Status, .. }) =>
+      send(
+        SetupChanged(
+          Loaded(
+            epoch,
+            Status,
+            Ok({
+              data: @app.SetupData::empty(),
+              workspace: None,
+              project: None,
+              discovery: "",
+              catalog: [],
+              notice: None,
+            }),
+          ),
+        ),
+      )
+    GuidedSetup(epoch, req) =>
+      self.calls.push({
+        route: @app.wire_name("guided_setup"),
+        request: ToJson::to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(SetupChanged(Loaded(epoch, req.action, Ok(v)))),
+            failed,
+          )
+        },
+        failure: msg => send(SetupChanged(Loaded(epoch, req.action, Err(msg)))),
+      })
     ReadProjects =>
       self.calls.push({
         route: @app.wire_name("list_projects"),

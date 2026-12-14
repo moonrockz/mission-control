@@ -139,10 +139,7 @@ fn reviews_header(
         class="mc-today-question",
         "What changed, and what evidence supports it?",
       ),
-      @html.span(
-        class="mc-today-emphasis",
-        "Perspective: \{facts.persona.label()}",
-      ),
+      @html.span(class="mc-today-emphasis", "Persona: \{facts.persona.label()}"),
     ])
   }
   top_rows.push(

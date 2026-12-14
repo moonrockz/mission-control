@@ -964,6 +964,14 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     input_schema: empty_object_schema("No parameters required."),
     output_schema: None,
   },
+  internal_spec(
+    guided_setup.name(),
+    "Read or update personal setup and Config DB records.",
+    AdminOrControl,
+    InstanceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
   // 3. add_project
   internal_spec(
     add_project.name(),

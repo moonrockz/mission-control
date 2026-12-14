@@ -685,7 +685,7 @@ test "a field that is not optional must have a value" {
 ///|
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
-    "app_info", "list_projects", "add_project", "open_project", "remove_project",
+    "app_info", "list_projects", "guided_setup", "add_project", "open_project", "remove_project",
     "show_project", "list_workspaces", "resolve_launch_target", "read_workspace_choices",
     "bind_workspace", "bind_existing_branch", "confirm_workspaces", "forget_workspace",
     "list_tracked_runs", "list_runs", "start_live_run", "advance_live_run", "record_run_step",

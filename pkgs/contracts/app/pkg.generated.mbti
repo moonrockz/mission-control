@@ -92,6 +92,8 @@ pub let forget_workspace : @proton_contract.Command[ForgetWorkspace, WorkspaceMu
 
 pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiConfig]
 
+pub let guided_setup : @proton_contract.Command[SetupRequest, SetupReport]
+
 pub let idle_after_millis : Int64
 
 pub let inspect_effective_workflow : @proton_contract.Command[InspectWorkflowRequest, EffectiveWorkflowReply]
@@ -197,6 +199,8 @@ pub fn param_object(String, ReadOnlyArray[ParamField], additional_properties? : 
 pub fn param_string(String, format? : ParamStringFormat, enum_values? : ReadOnlyArray[String], rdf_term? : String?) -> ParamSchema
 
 pub fn param_union(String, ReadOnlyArray[UnionVariant], rdf_term? : String?) -> ParamSchema
+
+pub let perspective_guide : String
 
 pub let plan_intent_reconcile : @proton_contract.Command[PlanIntentReconcileRequest, IntentReconcileDraftReply]
 
@@ -1953,6 +1957,13 @@ pub fn CapabilityAvailability::to_json(Self) -> @json.Json
 pub fn CapabilityAvailability::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CapabilityAvailability
 pub impl @json.ToJson for CapabilityAvailability
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CatalogSource {
+  target : WorkspaceRef
+  bundle : String
+  document : String
+}
 
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
@@ -3893,6 +3904,45 @@ pub fn PartialPanelDockConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PartialPanelDockConfig
 pub impl @json.ToJson for PartialPanelDockConfig
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Party {
+  kind : PartyKind
+  name : String
+  identifier : String?
+}
+pub fn Party::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PartyKind {
+  Team
+  Individual
+  Department
+  LineOfBusiness
+  Organization
+  Company
+  Foundation
+}
+pub fn PartyKind::all() -> ReadOnlyArray[Self]
+pub fn PartyKind::label(Self) -> String
+pub impl @json.FromJson for PartyKind
+pub impl @json.ToJson for PartyKind
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PartyLink {
+  party : Party
+  relation : PartyRelation?
+}
+pub fn PartyLink::summary(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PartyRelation {
+  Owns(SetupProduct)
+  MemberOf(Party)
+  PartOf(Party)
+}
+pub impl @json.FromJson for PartyRelation
+pub impl @json.ToJson for PartyRelation
+
 #derive(Eq, @debug.Debug)
 pub(all) struct PlanIntentReconcileRequest {
   workspace : WorkspaceRef
@@ -4418,6 +4468,13 @@ pub fn ProductLifecycle::to_json(Self) -> @json.Json
 pub fn ProductLifecycle::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProductLifecycle
 pub impl @json.ToJson for ProductLifecycle
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ProductLink {
+  product : SetupProduct
+  component : String?
+  project : ProjectId?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductMutationRefusalCode {
@@ -5798,6 +5855,65 @@ pub fn SetThreadState::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn SetThreadState::not_equal(Self, Self) -> Bool
 pub fn SetThreadState::to_json(Self) -> @json.Json
 pub fn SetThreadState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupAction {
+  Status
+  Persona(String)
+  Register(String)
+  Skip(SetupSkip)
+  Product(ProductLink)
+  Record(PartyLink)
+}
+pub impl @json.FromJson for SetupAction
+pub impl @json.ToJson for SetupAction
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SetupData {
+  version : Int32
+  persona : String?
+  current : ProjectId?
+  skipped : ReadOnlyArray[SetupSkip]
+  products : ReadOnlyArray[ProductLink]
+  records : ReadOnlyArray[PartyLink]
+}
+pub fn SetupData::empty() -> Self
+pub fn SetupData::linked_products(Self) -> Array[SetupProduct]
+pub impl @json.FromJson for SetupData
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SetupProduct {
+  name : String
+  source : CatalogSource?
+}
+pub fn SetupProduct::label(Self) -> String
+pub fn SetupProduct::same_product(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SetupReport {
+  discovery : String
+  workspace : Workspace?
+  data : SetupData
+  project : Project?
+  catalog : ReadOnlyArray[SetupProduct]
+  notice : String?
+}
+pub fn SetupReport::choices(Self) -> Array[SetupProduct]
+pub fn SetupReport::links(Self) -> ReadOnlyArray[ProductLink]
+pub impl @json.FromJson for SetupReport
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SetupRequest {
+  workspace : WorkspaceId?
+  project : ProjectId?
+  action : SetupAction
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SetupSkip {
+  project : ProjectId?
+  step : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ShowLiveRunRequest {

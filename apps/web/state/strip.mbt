@@ -39,7 +39,7 @@ pub fn StripItem::all() -> ReadOnlyArray[StripItem] {
 pub fn StripItem::label(self : StripItem) -> String {
   match self {
     Home => "Home"
-    Products => "Products"
+    Products => "Config DB"
     Intent => "Intent"
     Delivery => "Delivery"
     Knowledge => "Knowledge"

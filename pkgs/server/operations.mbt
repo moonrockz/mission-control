@@ -426,6 +426,7 @@ fn[Req : @json.FromJson + ToJson, Res : ToJson] on_analysis(
 let operations : ReadOnlyArray[Operation] = [
   on(@app.app_info, (app, _) => app.info()),
   on(@app.list_projects, (app, _) => app.list_projects()),
+  on(@app.guided_setup, App::guided_setup),
   on(@app.add_project, App::add_project),
   on(@app.open_project, App::open_project),
   on(@app.remove_project, App::remove_project),

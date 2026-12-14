@@ -37,6 +37,8 @@ pub(all) enum Command {
   Mcp
   /// Checks host environment, configuration layers, mounts, and workspace readiness.
   Doctor
+  /// Resume guided setup in this instance.
+  Setup
   /// Compare approved source snapshots without changing the workspace.
   Dry
 }
@@ -370,6 +372,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Serve,
   Mcp,
   Doctor,
+  Setup,
   Dry,
   Help,
   Version,
@@ -445,6 +448,7 @@ pub fn Command::parse(
     Some("serve") => (Serve, args[1:])
     Some("mcp") => (Mcp, args[1:])
     Some("dry") => (Dry, args[1:])
+    Some("setup") => (Setup, args[1:])
     Some("doctor") => (Doctor, args[1:])
     Some("kb") =>
       match verb(1) {
@@ -873,6 +877,7 @@ pub fn Command::path(self : Command) -> Array[String] {
     Serve => ["serve"]
     Mcp => ["mcp"]
     Dry => ["dry"]
+    Setup => ["setup"]
     Doctor => ["doctor"]
   }
 }
@@ -898,6 +903,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     | Serve
     | Mcp
     | Dry
+    | Setup
     | Doctor => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
@@ -1046,6 +1052,7 @@ pub fn Command::description(self : Command) -> String {
     Mcp => "Run the opt-in stdio MCP adapter for Mission Control tools"
     Dry =>
       "Report duplication and possible reuse from a source snapshot on stdin"
+    Setup => "Resume guided setup for this instance or a repository"
     Doctor => "Diagnose environment, configuration, mounts, and workspace setup"
   }
 }

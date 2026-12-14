@@ -357,6 +357,7 @@ pub(all) enum Request {
   Serve(ServeRequest)
   Mcp(McpRequest)
   Dry(ProviderPermit?, OutputFormat)
+  Setup(String?, Bool, InstanceRequest)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)
@@ -395,6 +396,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     WorkspaceReset(r) => r.instance.format
     WorkspaceDelete(r) => r.instance.format
     ProjectRemove(_, r)
+    | Setup(_, _, r)
     | ProjectList(r)
     | ProjectShow(_, r)
     | WorkspaceAdd(_, _, r)

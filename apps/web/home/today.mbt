@@ -8,8 +8,14 @@ using @state {type Model, type Msg, type TodayFacts}
 ///|
 /// The Today view of Home in the main area.
 pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  if model.setup.screen is Some(step) {
+    return setup_checklist(model, emit, step)
+  }
   let facts = model.today()
-  let body : Array[@html.Html] = [header(model, emit)]
+  let body : Array[@html.Html] = [
+    header(model, emit),
+    config_records(model, emit),
+  ]
   match model.projects {
     None => body.push(status_line("Reading the projects…"))
     Some(projects) if projects.is_empty() =>

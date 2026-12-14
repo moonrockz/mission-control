@@ -126,6 +126,7 @@ Feature: Data Dictionary from knowledge bundles
     And the dictionary graph named "org-kb:." has access "read-write"
     And the dictionary graph named "org-kb:." has the terms "Team"
     And the term "Team" has the IRI "https://mission-control.local/files/mount/org-kb/vocab/org.jsonld#Team"
+    And the term "Team" has the IRI "urn:mc:vocab#Team"
 
   Scenario: Nested bundle files load once
     Given a workspace folder "/code/payments"

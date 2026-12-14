@@ -48,7 +48,7 @@ fn ListColumn::sheet_label(self : ListColumn) -> String {
   match self {
     Projects => "Projects"
     Runs(_) => "Runs"
-    ProductsList(_) => "Products"
+    ProductsList(_) => "Product catalog"
     Sessions => "Sessions"
   }
 }

@@ -35,17 +35,16 @@ async fn fa_snapshot_dir(root : String) -> Array[(String, Int32)] {
 async test "Tasks 3.5 & 3.6: CHECK-1 workspace overrides, additional files, conditional previews, and zero checkout/mount writes" {
   with_workspace(async fn(ws) {
     // Prepare workspace with mount, workspace rule override, and an existing product.
+    let mount_toml = ws.mount_dir.to_string().replace_all(old="\\", new="/")
     write_text(
       ws.mount_dir,
       "index.md",
       "---\ntitle: Shared Mount\nokf_version: \"0.3\"\n---\n# Shared Mount\n",
     )
-    // Escape Windows separators so the TOML parser also reads the severity override.
-    let mount_path = ws.mount_dir.to_string().replace_all(old="\\", new="\\\\")
     write_text(
       ws.root,
       "mission-control.toml",
-      "[[mounts]]\nname = \"shared\"\npath = \"\{mount_path}\"\n\n[kb.severity]\n\"version-strategy-mismatch\" = \"error\"\n",
+      "[[mounts]]\nname = \"shared\"\npath = \"\{mount_toml}\"\n\n[kb.severity]\n\"version-strategy-mismatch\" = \"error\"\n",
     )
     write_text(
       ws.root,

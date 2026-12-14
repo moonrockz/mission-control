@@ -132,6 +132,43 @@ test "importing and exporting this repository's tree keeps every file" {
 }
 
 ///|
+test "mockup handoffs stay with the HTML through import, export and archive" {
+  for name in ["setup", "archive/2026-12-13-setup"] {
+    let base = "changes/" + name + "/mockups/"
+    let handoff = "[Open](./onboarding.html)\n"
+    let html = "<!doctype html>\n<h1>Home</h1>\n"
+    let original = @okf.DocumentSet([
+      @okf.FileEntry::{
+        path: @okf.StorePath("openspec/" + base + "handoff.md"),
+        content: Text(handoff),
+      },
+      @okf.FileEntry::{
+        path: @okf.StorePath("openspec/" + base + "onboarding.html"),
+        content: Text(html),
+      },
+    ])
+    let imported = @openspec.import_openspec(
+      original,
+      @okf.StoreDir("openspec"),
+      @okf.StoreDir("kb"),
+      @okf.LogDate("2026-12-13"),
+    ).apply_to(@okf.DocumentSet([]))
+    let exported = @openspec.export_openspec(
+      imported,
+      @okf.StoreDir("kb"),
+      @okf.StoreDir("out"),
+    ).apply_to(@okf.DocumentSet([]))
+    for entry in ["handoff.md", "onboarding.html"] {
+      let file = exported.get(@okf.StorePath("out/" + base + entry))
+      assert_eq(
+        file.map(e => e.content.text()),
+        Some(if entry == "handoff.md" { handoff } else { html }),
+      )
+    }
+  }
+}
+
+///|
 test "custom Markdown schema templates remain assets through import and export" {
   let template = "---\nnot: a concept\n---\n# Template\n"
   let definition = "name: html-design\nversion: 1\n"
