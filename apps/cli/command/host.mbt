@@ -54,6 +54,8 @@ pub(all) struct Host {
   /// The files of a workspace, with the paths of the platform. The dictionary commands read
   /// and write through them.
   workspace_files : &WorkspaceFiles
+  /// Inspects and repairs managed repository setup (`mission-control doctor`).
+  repo_setup : &RepoSetupHost
 }
 
 ///|

@@ -80,7 +80,7 @@ let tools_mod : String = "apps/tools/moon.mod"
 
 ///|
 /// The skill file of the factory bundle whose release line and repository link tags carry the tools version.
-let consumer_skill_file : String = "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md"
+let consumer_skill_file : String = "apps/openspec-ext/factory_bundle/files/skills/mission-control/SKILL.md"
 
 ///|
 /// How a file outside `moon.mod` holds a version string.
@@ -1157,7 +1157,8 @@ async test "set-tools to a new version keeps the tools tests green" {
   let (code, out, err) = @process.collect_output(
     "moon",
     [
-      "test", "apps/tools", "apps/tools/commands", "apps/tools/factory_bundle", "apps/tools/converge",
+      "test", "apps/openspec-ext/factory_bundle", "apps/tools",
+      "apps/tools/commands", "apps/tools/factory_bundle", "apps/tools/converge",
       "apps/tools/converge/git", "--target", "wasm",
     ],
     cwd=copy,

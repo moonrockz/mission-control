@@ -58,6 +58,8 @@ async fn App::guided_setup(
   let overviews : Array[@app.ProductOverview] = []
   let mut notice = None
   let mut selected = None
+  let mut repo_setup : @app.RepoFactoryStatus? = None
+  let mut factory_preview : @app.RepoFactoryPreview? = None
   let found : Array[String] = []
   if project is Some(p) {
     let workspace = match self.list_workspaces(p.id) {
@@ -95,6 +97,7 @@ async fn App::guided_setup(
           }
         }
       }
+      repo_setup = self.inspect_workspace_factory(target)
       match
         (self.list_products(target) catch {
           Refusal(reason) => @app.WorkspaceProducts::Unavailable(reason)
@@ -148,6 +151,36 @@ async fn App::guided_setup(
           @app.SetupAction::Status
         }
       }
+    }
+    PreviewFactorySetup(selection) => {
+      guard project is Some(p) &&
+        selected is Some(ws) &&
+        request.workspace == Some(ws.id) &&
+        request.project == Some(p.id) else {
+        raise Refusal(
+          "Choose a checkout before setting up skills and factory tooling.",
+        )
+      }
+      let target : @app.WorkspaceRef = { project: p.id, workspace: ws.id, }
+      factory_preview = Some(self.preview_workspace_factory(target, selection))
+      @app.SetupAction::Status
+    }
+    ApplyFactorySetup(apply) => {
+      guard project is Some(p) &&
+        selected is Some(ws) &&
+        request.workspace == Some(ws.id) &&
+        request.project == Some(p.id) else {
+        raise Refusal(
+          "Choose a checkout before applying skills and factory tooling.",
+        )
+      }
+      let target : @app.WorkspaceRef = { project: p.id, workspace: ws.id, }
+      let (status, init_notice) = self.apply_workspace_factory(target, apply)
+      repo_setup = Some(status)
+      if init_notice is Some(msg) {
+        notice = Some(msg)
+      }
+      @app.SetupAction::ApplyFactorySetup(apply)
     }
     Record({ relation: Some(MemberOf(team) | PartOf(team)), .. }) if !prior.has_party(
         team,
@@ -208,6 +241,8 @@ async fn App::guided_setup(
     project,
     overviews: ReadOnlyArray::from_array(overviews),
     catalog: ReadOnlyArray::from_array(catalog),
+    repo_setup,
+    factory_preview,
     notice,
   }
 }

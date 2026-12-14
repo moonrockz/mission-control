@@ -1190,24 +1190,40 @@ fn check_core_skill_links(
 }
 
 ///|
+/// The `name` and `description` of a frontmatter block, read by a YAML parser.
+fn frontmatter_values(text : String) -> (@yaml.Yaml?, @yaml.Yaml?) raise {
+  let body = text[4:].to_owned()
+  let end = body.find("\n---\n").unwrap()
+  guard @yaml.Yaml::load_from_string(body[:end].to_owned()) is [Map(values)] else {
+    fail("the frontmatter is not one YAML mapping")
+  }
+  (values.get("name"), values.get("description"))
+}
+
+///|
 /// Check that a shared core skill `SKILL.md` has `name` and `description` in frontmatter,
 /// and that `description` does not mention `Mission Control`.
 fn check_neutral_frontmatter(path : String, content : String) -> Array[String] {
   let failures : Array[String] = []
-  let entries = frontmatter_entries(content)
-  if entries.get("name") is None {
+  let (name, desc) = frontmatter_values(content) catch {
+    _ => {
+      failures.push("\{path}: invalid frontmatter YAML")
+      return failures
+    }
+  }
+  if name is None {
     failures.push("\{path}: missing frontmatter 'name'")
   }
-  match entries.get("description") {
+  match desc {
     None => failures.push("\{path}: missing frontmatter 'description'")
-    Some(lines) => {
-      let desc = lines.join("\n").to_lower()
-      if desc.contains("mission control") {
+    Some(String(text)) =>
+      if text.to_lower().contains("mission control") {
         failures.push(
           "\{path}: shared core skill frontmatter 'description' must not mention 'Mission Control'",
         )
       }
-    }
+    Some(_) =>
+      failures.push("\{path}: frontmatter 'description' must be a string")
   }
   failures
 }

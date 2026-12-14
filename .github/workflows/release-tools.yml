@@ -101,8 +101,8 @@ jobs:
             apps/tools apps/tools/commands apps/tools/factory_bundle \
             apps/tools/converge apps/tools/converge/git \
             apps/tools/git_env apps/tools/port apps/tools/port/git \
-            apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
-            apps/openspec-ext/package_data \
+            apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/factory_bundle \
+            apps/openspec-ext/host apps/openspec-ext/package_data \
             tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
             tests/factory-converge-acceptance tests/factory-converge-laws \
             tests/port-parity-acceptance tests/port-parity-laws
@@ -110,8 +110,8 @@ jobs:
             apps/tools apps/tools/commands apps/tools/factory_bundle \
             apps/tools/converge apps/tools/converge/git \
             apps/tools/git_env apps/tools/port apps/tools/port/git \
-            apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host \
-            apps/openspec-ext/package_data \
+            apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/factory_bundle \
+            apps/openspec-ext/host apps/openspec-ext/package_data \
             tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws \
             tests/factory-converge-acceptance tests/factory-converge-laws \
             tests/port-parity-acceptance tests/port-parity-laws

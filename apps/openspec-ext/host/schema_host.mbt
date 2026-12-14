@@ -14,27 +14,38 @@ pub async fn install_schema(
   repository : @extension.RepositoryPath,
   tool : @extension.Tool,
   option : @extension.SchemaName?,
+  policy~ : @bundle.InstallPolicy = Strict,
 ) -> @extension.SchemaName {
-  install_schema_with(repository, tool, option, inspect_path)
+  install_schema_with(
+    @async.platform,
+    repository,
+    tool,
+    option,
+    inspect_path,
+    policy~,
+  )
 }
 
 ///|
 async fn install_schema_with(
+  platform : @types.Platform,
   repository : @extension.RepositoryPath,
   tool : @extension.Tool,
   option : @extension.SchemaName?,
   inspect : async (String) -> PathKind,
+  policy~ : @bundle.InstallPolicy = Strict,
 ) -> @extension.SchemaName {
   let config_path = fixed(@extension.config_path)
   let eng_tool = engine_tool(tool)
   let mut installed = @extension.SchemaName::HtmlDesign
   let _ = install_bundle_with(
-    @async.platform,
+    platform,
     repository,
     @bundle.openspec_layout(),
     eng_tool,
     reads=[config_path],
     dirs=openspec_dirs(),
+    policy~,
     choose=async fn(previous, read) {
       let mut cached_source : String? = None
       let mut read_done = false

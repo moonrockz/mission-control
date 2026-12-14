@@ -127,6 +127,7 @@ fn plain_host(files : Array[(String, String)]) -> Host {
     stderr_is_terminal: false,
     extension_host: None,
     workspace_files: MemoryFiles::new(),
+    repo_setup: NoopRepoSetupHost::{ },
   }
 }
 

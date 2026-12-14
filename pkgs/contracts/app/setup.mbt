@@ -324,6 +324,8 @@ pub(all) enum SetupAction {
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
   CreateReviewed(ReviewedCreation)
+  PreviewFactorySetup(RepoFactorySelection)
+  ApplyFactorySetup(RepoFactoryApply)
   Persona(String)
   Register(String)
   Skip(SetupSkip)
@@ -411,6 +413,8 @@ pub(all) struct SetupReport {
   project : Project?
   overviews : ReadOnlyArray[ProductOverview]
   catalog : ReadOnlyArray[SetupProduct]
+  repo_setup : RepoFactoryStatus?
+  factory_preview : RepoFactoryPreview?
   notice : String?
 }
 
@@ -441,6 +445,8 @@ pub impl @json.FromJson for SetupReport with fn from_json(json, path) {
     data: required_field(json, path, "data"),
     project: optional_field(json, path, "project"),
     catalog: ReadOnlyArray::from_array(required_field(json, path, "catalog")),
+    repo_setup: optional_field(json, path, "repo_setup"),
+    factory_preview: optional_field(json, path, "factory_preview"),
     notice: optional_field(json, path, "notice"),
   }
 }
@@ -525,6 +531,10 @@ pub impl ToJson for SetupAction with fn to_json(self) {
       union_variant("PreviewCreation", ToJson::to_json(value))
     CreateReviewed(value) =>
       union_variant("CreateReviewed", ToJson::to_json(value))
+    PreviewFactorySetup(value) =>
+      union_variant("PreviewFactorySetup", ToJson::to_json(value))
+    ApplyFactorySetup(value) =>
+      union_variant("ApplyFactorySetup", ToJson::to_json(value))
     Persona(value) => union_variant("Persona", ToJson::to_json(value))
     Register(value) => union_variant("Register", ToJson::to_json(value))
     Skip(value) => union_variant("Skip", ToJson::to_json(value))
@@ -549,6 +559,8 @@ pub impl @json.FromJson for SetupAction with fn from_json(json, path) {
     "Directory" => Directory(@json.from_json(value, path~))
     "PreviewCreation" => PreviewCreation(@json.from_json(value, path~))
     "CreateReviewed" => CreateReviewed(@json.from_json(value, path~))
+    "PreviewFactorySetup" => PreviewFactorySetup(@json.from_json(value, path~))
+    "ApplyFactorySetup" => ApplyFactorySetup(@json.from_json(value, path~))
     "Persona" => Persona(@json.from_json(value, path~))
     "Register" => Register(@json.from_json(value, path~))
     "Skip" => Skip(@json.from_json(value, path~))

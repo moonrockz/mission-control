@@ -95,6 +95,11 @@ const test = base.extend({
       if (done.status !== 0) throw new Error(transcript.at(-1));
       return done.stdout.trim();
     };
+    const runIn = (cwd, ...args) => {
+      const done = spawnSync(cli, args, { input: "", cwd, env, windowsHide: true, encoding: "utf8", timeout: 40_000 });
+      transcript.push(hideSecrets(`$ (cd ${cwd} && mission-control ${args.join(" ")})\n${done.stdout}${done.stderr}exit ${done.status}`));
+      return { status: done.status, stdout: done.stdout.trim(), stderr: done.stderr.trim() };
+    };
     const instance = path.join(root, "base", "instances", "review-42");
     const runGit = (cwd, ...args) => {
       const done = spawnSync("git", args, { cwd, env, windowsHide: true, encoding: "utf8", timeout: 20_000 });
@@ -116,6 +121,7 @@ const test = base.extend({
       setEnv: (key, value) => { env[key] = value; },
       run,
       runWithInput,
+      runIn,
       instance,
       // Runs Git in a folder. A test must not start Git in another way, because that Git reads
       // the configuration of the machine.
@@ -5672,6 +5678,8 @@ test("guided setup resumes across Home and the terminal and reviews checkout wri
   await setup.getByLabel("Local folder").fill(first);
   await setup.getByRole("button", { name: "Check repository" }).click();
   await expect(setup.getByRole("heading", { name: "Welcome to first" })).toBeVisible();
+  await expect(setup.getByRole("heading", { name: "Add Mission Control skills and factory tooling" })).toBeVisible();
+  await setup.getByRole("button", { name: "Skip for now" }).click();
   await setup.getByRole("button", { name: /Create a product/ }).click();
   await setup.getByLabel("Product name").fill("Observatory");
   await setup.getByLabel("What does this repository provide?").selectOption({ label: "A component" });
@@ -5718,6 +5726,8 @@ test("guided setup resumes across Home and the terminal and reviews checkout wri
   await setup.getByLabel("Local folder").fill(third);
   await setup.getByRole("button", { name: "Check repository" }).click();
   await expect(setup).toContainText("Welcome to third");
+  await expect(setup.getByRole("heading", { name: "Add Mission Control skills and factory tooling" })).toBeVisible();
+  await setup.getByRole("button", { name: "Skip for now" }).click();
   await expect(setup.getByRole("heading", { name: "What does this repo build?" })).toBeVisible();
   await setup.getByRole("button", { name: /Create a product/ }).click();
   await expect(setup.getByLabel("Product name")).toHaveValue("");
@@ -5729,6 +5739,65 @@ test("guided setup resumes across Home and the terminal and reviews checkout wri
   await expect(page.getByRole("button", { name: "Resume setup" })).toBeFocused();
   expect(fs.readdirSync(second)).toEqual([]);
   expect(machine.run("setup", first, "--status")).toContain("Observatory includes Reader");
+});
+
+
+test("guided setup installs skills and factory tooling and doctor --fix repairs drift", async ({ page, machine }) => {
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  await expect(setup.getByRole("heading", { name: "Welcome to Mission Control" })).toBeFocused();
+  await setup.getByRole("button", { name: "Skip for now" }).click();
+  await setup.getByRole("button", { name: "Save and continue" }).click();
+  const repo = machine.gitRepo("factory-demo");
+  await setup.getByLabel("Local folder").fill(repo);
+  await setup.getByRole("button", { name: "Check repository" }).click();
+  await expect(setup.getByRole("heading", { name: "Add Mission Control skills and factory tooling" })).toBeVisible();
+  await setup.getByRole("button", { name: "Review files" }).click();
+  await expect(setup).toContainText(".agents/skills/mission-control/SKILL.md");
+  await expect(setup).toContainText(".claude/skills/mission-control/SKILL.md");
+  await expect(setup).toContainText(".config/factory.lock.json");
+  await expect(setup).toContainText(".gitattributes");
+  expect(machine.git(repo, "status", "--porcelain")).toBe("");
+  await setup.getByRole("button", { name: "Apply to repository" }).click();
+  await expect(setup.getByRole("button", { name: "Continue to Product catalog" })).toBeVisible();
+
+  const skillPath = path.join(repo, ".agents/skills/mission-control/SKILL.md");
+  const reviewSkillPath = path.join(repo, ".agents/skills/code-review/SKILL.md");
+  const claudeWrapperPath = path.join(repo, ".claude/skills/mission-control/SKILL.md");
+  const lockPath = path.join(repo, ".config/factory.lock.json");
+  const gitattributesPath = path.join(repo, ".gitattributes");
+  expect(fs.existsSync(skillPath)).toBe(true);
+  expect(fs.existsSync(reviewSkillPath)).toBe(true);
+  expect(fs.existsSync(claudeWrapperPath)).toBe(true);
+  expect(fs.existsSync(lockPath)).toBe(true);
+  expect(fs.readFileSync(gitattributesPath, "utf8")).toContain(".agents/skills/** text eol=lf");
+
+  // Doctor passes on a healthy setup.
+  expect(machine.runIn(repo, "doctor").status).toBe(0);
+
+  // Safe repair: delete a managed file, add CRLF to another, and clear .gitattributes.
+  fs.unlinkSync(reviewSkillPath);
+  const originalSkill = fs.readFileSync(skillPath, "utf8");
+  fs.writeFileSync(skillPath, originalSkill.replaceAll("\n", "\r\n"));
+  fs.writeFileSync(gitattributesPath, "# empty\n");
+  expect(machine.runIn(repo, "doctor").status).not.toBe(0);
+  const safeFix = machine.runIn(repo, "doctor", "--fix");
+  expect(safeFix.status).toBe(0);
+  expect(fs.existsSync(reviewSkillPath)).toBe(true);
+  expect(fs.readFileSync(skillPath, "utf8")).not.toContain("\r\n");
+  expect(fs.readFileSync(gitattributesPath, "utf8")).toContain(".agents/skills/** text eol=lf");
+  expect(machine.runIn(repo, "doctor").status).toBe(0);
+
+  // Local edit: safe --fix refuses without overwriting; --fix --force restores it.
+  const originalWrapper = fs.readFileSync(claudeWrapperPath, "utf8");
+  fs.writeFileSync(claudeWrapperPath, originalWrapper + "\nlocal edit\n");
+  const refusedFix = machine.runIn(repo, "doctor", "--fix");
+  expect(refusedFix.status).not.toBe(0);
+  expect(fs.readFileSync(claudeWrapperPath, "utf8")).toContain("local edit");
+  const forcedFix = machine.runIn(repo, "doctor", "--fix", "--force");
+  expect(forcedFix.status).toBe(0);
+  expect(fs.readFileSync(claudeWrapperPath, "utf8")).toBe(originalWrapper);
+  expect(machine.runIn(repo, "doctor").status).toBe(0);
 });
 
 

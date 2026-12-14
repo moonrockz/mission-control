@@ -184,7 +184,7 @@ wait_for = ["validate:packages", "validate:versions", "openspec:check"]
 run = "moonx scripts/web-assets.mbtx --check"
 
 [tasks."tools:bundles"]
-description = "Embed the managed bundles of the tools CLI (openspec/schemas/moonrockz-design and apps/tools/factory_bundle/files) into their generated MoonBit files"
+description = "Embed the managed bundles of the tools CLI (openspec/schemas/moonrockz-design and apps/openspec-ext/factory_bundle/files) into their generated MoonBit files"
 run = "moonx scripts/tools-bundles.mbtx"
 
 [tasks."validate:tools-bundles"]

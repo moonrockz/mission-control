@@ -6,6 +6,7 @@ pub(all) enum SetupStep {
   Role
   Teams
   Repository
+  Factory
   Catalog
   People
   ReviewSetup
@@ -14,7 +15,7 @@ pub(all) enum SetupStep {
 ///|
 /// Explicit destinations keep the back and skip buttons in checklist order.
 pub fn SetupStep::steps() -> ReadOnlyArray[SetupStep] {
-  [Profile, Role, Teams, Repository, Catalog, People, ReviewSetup]
+  [Profile, Role, Teams, Repository, Factory, Catalog, People, ReviewSetup]
 }
 
 ///|
@@ -25,6 +26,7 @@ pub fn SetupStep::key(self : SetupStep) -> String {
     Teams => "teams"
     Role => "persona"
     Repository => "repository"
+    Factory => "factory"
     Catalog => "product"
     People => "people"
     ReviewSetup => "later"
@@ -118,6 +120,11 @@ pub(all) struct SetupDraft {
   selected : @app.Party?
   toggled : ReadOnlyArray[@app.PartyLink]
   component_mode : Bool
+  factory_agents : ReadOnlyArray[@app.FactoryAgentId]
+  factory_profile : @app.FactoryProfileId
+  openspec_schema : @app.OpenSpecSchemaId?
+  update_gitattributes : Bool
+  run_openspec_init : Bool
 }
 
 ///|
@@ -137,6 +144,11 @@ pub(all) enum SetupEdit {
   Description(String)
   Version(String)
   ComponentMode(Bool)
+  ToggleAgent(@app.FactoryAgentId)
+  FactoryProfile(@app.FactoryProfileId)
+  OpenSpecSchema(@app.OpenSpecSchemaId?)
+  UpdateGitattributes(Bool)
+  RunOpenSpecInit(Bool)
 }
 
 ///|
@@ -155,6 +167,47 @@ fn SetupDraft::edit(self : SetupDraft, change : SetupEdit) -> SetupDraft {
     Description(description) => { ..self, description, }
     Version(version) => { ..self, version, }
     ComponentMode(component_mode) => { ..self, component_mode, }
+    ToggleAgent(agent) => {
+      let next = if self.factory_agents.contains(agent) {
+        self.factory_agents.filter(a => a != agent)
+      } else {
+        ReadOnlyArray::from_array(
+          @app.FactoryAgentId::all()
+          .iter()
+          .filter(a => a == agent || self.factory_agents.contains(a))
+          .to_array(),
+        )
+      }
+      { ..self, factory_agents: next, }
+    }
+    FactoryProfile(factory_profile) => { ..self, factory_profile, }
+    OpenSpecSchema(openspec_schema) =>
+      {
+        ..self,
+        openspec_schema,
+        run_openspec_init: if openspec_schema is None {
+          false
+        } else {
+          self.run_openspec_init
+        },
+      }
+    UpdateGitattributes(update_gitattributes) =>
+      { ..self, update_gitattributes, }
+    RunOpenSpecInit(run_openspec_init) => { ..self, run_openspec_init, }
+  }
+}
+
+///|
+/// Build the canonical factory setup selection from the current draft.
+pub fn SetupDraft::factory_selection(
+  self : SetupDraft,
+) -> @app.RepoFactorySelection {
+  {
+    agents: self.factory_agents,
+    profile: self.factory_profile,
+    openspec_schema: self.openspec_schema,
+    update_gitattributes: self.update_gitattributes,
+    run_openspec_init: self.run_openspec_init,
   }
 }
 
@@ -196,6 +249,18 @@ fn SetupDraft::submission(
   match step {
     Role => Persona(self.role.key())
     Repository => Register(self.path)
+    Factory =>
+      if self.phase is Confirm &&
+        report.factory_preview is Some(preview) &&
+        preview.refusals.is_empty() {
+        ApplyFactorySetup({
+          target: preview.target,
+          selection: preview.selection,
+          preview_digest: preview.digest,
+        })
+      } else {
+        PreviewFactorySetup(self.factory_selection())
+      }
     Catalog => {
       let component = if self.component_mode {
         Some(self.component)
@@ -293,6 +358,11 @@ fn Setup::initial() -> Setup {
       selected: None,
       toggled: [],
       component_mode: false,
+      factory_agents: [Claude, Codex],
+      factory_profile: Moonbit,
+      openspec_schema: None,
+      update_gitattributes: true,
+      run_openspec_init: false,
     },
   }
 }
@@ -324,6 +394,13 @@ pub fn Setup::saved(self : Setup, screen : SetupStep) -> String? {
       })
     Role => self.persona().map(p => p.label())
     Repository => r.project.map(p => p.name)
+    Factory =>
+      r.repo_setup.bind(rs => {
+        match rs.factory {
+          Healthy(summary) => Some(summary)
+          _ => None
+        }
+      })
     Catalog => r.links().get(0).map(l => l.product.name)
     People => r.data.records.get(0).map(l => l.party.label())
     ReviewSetup => None
@@ -506,12 +583,41 @@ fn Model::setup_event(
       let next = { ..next, setup: { ..next.setup, destination, }, }
       (next, [..effects, ..calls])
     }
-    Go(screen) =>
+    Go(screen) => {
+      let seeded = Setup::initial().draft
+      let (factory_agents, factory_profile, openspec_schema) = match
+        s.report.bind(r => r.repo_setup) {
+        Some(rs) =>
+          (
+            if !rs.agents.is_empty() {
+              rs.agents
+            } else {
+              s.draft.factory_agents
+            },
+            rs.profile.unwrap_or(s.draft.factory_profile),
+            match rs.openspec_schema {
+              Some(schema) => Some(schema)
+              None => s.draft.openspec_schema
+            },
+          )
+        None =>
+          (
+            s.draft.factory_agents,
+            s.draft.factory_profile,
+            s.draft.openspec_schema,
+          )
+      }
       self.setup_page(screen, {
-        ..Setup::initial().draft,
+        ..seeded,
         role: self.home_persona,
         path: s.draft.path,
+        factory_agents,
+        factory_profile,
+        openspec_schema,
+        update_gitattributes: s.draft.update_gitattributes,
+        run_openspec_init: s.draft.run_openspec_init,
       })
+    }
     Phase(phase) =>
       self.setup_page(s.screen.unwrap_or(Profile), { ..s.draft, phase, })
     New(kind) =>
@@ -626,6 +732,8 @@ fn Model::setup_event(
           | PreviewCreation(_)
           | Product(_)
           | CreateReviewed(_)
+          | PreviewFactorySetup(_)
+          | ApplyFactorySetup(_)
           | Directory(_) => Some(step)
           _ if s.account_view => Some(Profile)
           _ => destination
@@ -711,15 +819,36 @@ fn Model::setup_event(
       } else {
         s.draft
       }
+      let seeded_agents = match (action, report.repo_setup) {
+        (Status | Register(_) | ApplyFactorySetup(_), Some(rs)) if !rs.agents.is_empty() =>
+          rs.agents
+        _ => base.factory_agents
+      }
+      let seeded_profile = match (action, report.repo_setup) {
+        (Status | Register(_) | ApplyFactorySetup(_), Some(rs)) if rs.profile
+          is Some(p) => p
+        _ => base.factory_profile
+      }
+      let seeded_schema = match (action, report.repo_setup) {
+        (Status | Register(_) | ApplyFactorySetup(_), Some(rs)) if rs.openspec_schema
+          is Some(s) => Some(s)
+        _ => base.openspec_schema
+      }
       let draft = {
         ..base,
         role: home_persona,
         path: report.workspace
         .map(ws => ws.path)
         .unwrap_or(report.project.map(p => p.path).unwrap_or("")),
+        factory_agents: seeded_agents,
+        factory_profile: seeded_profile,
+        openspec_schema: seeded_schema,
         phase: match action {
-          PreviewCreation(_) => Confirm
-          Product(_) | CreateReviewed(_) | Directory(_) => Saved
+          PreviewCreation(_) | PreviewFactorySetup(_) => Confirm
+          Product(_)
+          | CreateReviewed(_)
+          | ApplyFactorySetup(_)
+          | Directory(_) => Saved
           VerifyGitHub =>
             if report.data.account is Some(_) {
               Confirm
@@ -741,14 +870,30 @@ fn Model::setup_event(
         (Persona(_) | Skip({ step: "persona", .. }), Some(Teams)) if report.data.account
           is None =>
           if report.project is Some(_) {
-            Some(SetupStep::Catalog)
+            if setup.saved(Factory) is None && !setup.skipped(Factory) {
+              Some(SetupStep::Factory)
+            } else {
+              Some(SetupStep::Catalog)
+            }
           } else {
             Some(Repository)
           }
         (Skip({ step: "teams", .. }), Some(Repository)) if report.project
-          is Some(_) => Some(SetupStep::Catalog)
+          is Some(_) =>
+          if setup.saved(Factory) is None && !setup.skipped(Factory) {
+            Some(SetupStep::Factory)
+          } else {
+            Some(SetupStep::Catalog)
+          }
         (Persona(_) | Skip({ step: "persona", .. }), Some(Repository)) if report.project
           is Some(_) => Some(setup.next_step())
+        (Register(_), Some(SetupStep::Factory)) if setup.saved(Factory)
+          is Some(_) =>
+          if !report.links().is_empty() {
+            Some(setup.next_step())
+          } else {
+            Some(SetupStep::Catalog)
+          }
         (Register(_), Some(SetupStep::Catalog)) if !report.links().is_empty() =>
           Some(setup.next_step())
         _ => setup.screen
@@ -846,7 +991,10 @@ fn Model::setup_page(
       setup: {
         ..self.setup,
         account_view: self.setup.account_view &&
-        !(screen is Repository || screen is ReviewSetup || screen is Catalog),
+        !(screen is Repository ||
+        screen is Factory ||
+        screen is ReviewSetup ||
+        screen is Catalog),
         screen: Some(screen),
         problem: None,
         draft: { ..draft, selected, },

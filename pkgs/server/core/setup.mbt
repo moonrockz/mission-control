@@ -147,7 +147,18 @@ pub fn apply_setup(
   action : @app.SetupAction,
 ) -> @app.SetupData raise SetupError {
   match action {
-    Status | Register(_) | VerifyGitHub | PreviewCreation(_) => data
+    Status
+    | Register(_)
+    | VerifyGitHub
+    | PreviewCreation(_)
+    | PreviewFactorySetup(_) => data
+    ApplyFactorySetup(apply) =>
+      {
+        ..data,
+        skipped: data.skipped.filter(s => {
+          !(s.step == "factory" && s.project == Some(apply.target.project))
+        }),
+      }
     LinkNew(_) | ConfirmExisting(_) | CreateReviewed(_) =>
       raise InvalidSetup("Review this operation first.")
     Unlink(identity) => {
@@ -187,6 +198,7 @@ pub fn apply_setup(
         | "teams"
         | "persona"
         | "repository"
+        | "factory"
         | "product"
         | "people"
         | "later"
