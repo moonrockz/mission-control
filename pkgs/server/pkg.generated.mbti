@@ -47,6 +47,8 @@ pub async fn find_all(@core.BaseFolder) -> Array[FoundServer] raise FindError
 
 pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
 
+pub fn improvement_resource(@authorization.Tenant, @app.ProjectId, ImprovementTarget) -> @authorization.Resource raise @authorization.NameError
+
 pub async fn load_agents_config_from_disk(@core.FolderPath?, @core.HostEnv) -> @core.AgentsConfigResult noraise
 
 pub fn machine_platform() -> @core.Platform
@@ -99,6 +101,13 @@ pub async fn write_shared_file(@core.FolderPath, String) -> Unit raise Refusal
 #derive(Eq, @debug.Debug)
 pub(all) suberror FindError {
   NotReadable(path~ : String, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ImprovementError {
+  Denied
+  CorruptEvidence
+  UnsupportedEvidence(Int32)
 }
 
 #derive(Eq, @debug.Debug)
@@ -234,6 +243,37 @@ pub(all) enum FoundServer {
   NewerFormat(@app.InstanceName, Int32)
 }
 pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImprovementOperation {
+  Collect
+  Contribute
+  Read
+}
+pub fn ImprovementOperation::name(Self) -> String
+
+pub struct ImprovementService {
+  // private fields
+}
+pub fn ImprovementService::ImprovementService(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], authority~ : (@app.ProjectId) -> TriggerAuthority?, now~ : () -> @app.UnixMillis, available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool) -> Self
+pub async fn ImprovementService::catch_up(Self, &LiveRunStore, @app.ProjectId, @app.LiveRunId) -> Unit
+pub async fn ImprovementService::collect(Self, @app.ProjectId, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Record]) -> Unit
+pub async fn ImprovementService::feedback(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Subject, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Feedback) -> Unit
+pub async fn ImprovementService::review(Self, @app.ProjectId, &@authorization.AccessProvider) -> ImprovementView
+pub async fn ImprovementService::sample(Self, @trigger_sources.Observation) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImprovementTarget {
+  Project
+  Source(@moonrockz/mission-control-contracts/improvements.Source, @moonrockz/mission-control-contracts/improvements.Subject)
+  Supporting(@moonrockz/mission-control-contracts/improvements.Reference)
+}
+
+pub struct ImprovementView {
+  observations : ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]
+  unavailable : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key]
+  failed_checks : Int32
+}
 
 pub struct InMemoryLiveRunStore {
   // private fields
@@ -425,7 +465,7 @@ pub async fn TriggerExecution::trigger_notices(Self, @app.ProjectId) -> ReadOnly
 pub struct TriggerHost {
   // private fields
 }
-pub fn TriggerHost::TriggerHost(authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
+pub fn TriggerHost::TriggerHost(check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
 
 pub(all) struct TriggerModel {
   policy : @model_policy.ResolutionRequest

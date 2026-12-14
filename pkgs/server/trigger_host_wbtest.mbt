@@ -78,6 +78,7 @@ fn ControlledChecks::configure(
   run : @app.LiveRunId,
   sibling~ : Bool = false,
   audit_worker~ : Bool = false,
+  improvements~ : Bool = false,
 ) -> Unit raise {
   let tenant = @host_auth.Tenant::parse("tenant")
   let issuer = @host_auth.Issuer::parse("test-host")
@@ -140,6 +141,36 @@ fn ControlledChecks::configure(
   }
   let keys = []
   let grants = []
+  if improvements {
+    for
+      source in [
+        @evidence.Source::RunLog,
+        Delivery(@evidence.Reference("health")),
+        Delivery(@evidence.Reference("budget")),
+        Ci(@evidence.Reference("pull-request")),
+        Automation(@evidence.Reference(identity("start").to_string())),
+      ] {
+      resources.push(
+        (
+          improvement_resource(tenant, project, Source(source, Run(run))),
+          Some(root),
+        ),
+      )
+    }
+    for op in [ImprovementOperation::Read, Collect] {
+      let entitlement = @host_auth.Entitlement::parse(op.name())
+      keys.push(entitlement)
+      grants.push(
+        @host_auth.Grant::new(
+          @host_auth.GrantId::parse(op.name()),
+          actor=if op is Read { owner } else { worker },
+          entitlement~,
+          resource=root,
+          extent=Subtree,
+        ),
+      )
+    }
+  }
   for
     operation in [
       @trigger_auth.Operation::Inspect,

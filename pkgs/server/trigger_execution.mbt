@@ -66,16 +66,16 @@ pub(all) suberror TriggerExecutionError {
 ///|
 /// Use the live store's physical checks and project lock in a dedicated tree.
 /// A single log has no unverified per-stream paths to discover on open.
-async fn TriggerExecution::open_journal(
-  self : TriggerExecution,
+async fn JsonlLiveRunStore::open_private_journal(
+  self : JsonlLiveRunStore,
   project : @app.ProjectId,
 ) -> @jsonl_core.JsonlStore[PrivateOsFileSystem] {
-  let (_, root) = self.locks.verify_project_subtree(project)
+  let (_, root) = self.verify_project_subtree(project)
   for name in ["events.jsonl", "store.lock", "snapshots", "checkpoints"] {
     let target = verify_folder_outside_git_with(
       root.child(name),
-      (self.locks.workspace_roots_fn)(),
-      self.locks.probe.val,
+      (self.workspace_roots_fn)(),
+      self.probe.val,
     )
     if !root.contains(target) || target != root.child(name) {
       raise LiveRunStoreError::StorePathEscapesRoot(
@@ -86,7 +86,7 @@ async fn TriggerExecution::open_journal(
   }
   let config = @jsonl_core.JsonlConfig::directory(
       @jsonl_core.JsonlRootDir(root.to_string()),
-      clock=self.locks.clock(),
+      clock=self.clock(),
       layout=SingleLog,
     )
     .with_recovery_policy(RepairTornTail)
@@ -96,6 +96,7 @@ async fn TriggerExecution::open_journal(
 
 ///|
 priv struct Transaction {
+  result_times : Map[@execution.Reference, @app.UnixMillis]
   view : @execution.Ledger
   event : @execution.Event?
 }
@@ -106,11 +107,12 @@ async fn TriggerExecution::locked(
   project : @app.ProjectId,
   decide : (@execution.Ledger) -> @execution.Event? raise,
 ) -> Transaction {
-  let store = self.open_journal(project)
+  let store = self.locks.open_private_journal(project)
   defer @async.protect_from_cancel(() => store.close())
   let sid = @eventing.StreamId("trigger-execution")
   let log = store.event_store()
   let events : Array[@execution.Event] = []
+  let result_times = Map([])
   for stored in log.read_stream(sid) {
     let version = stored.schema_version().to_int()
     if version != 1 {
@@ -120,11 +122,19 @@ async fn TriggerExecution::locked(
       stored.data() is Json(value) else {
       raise CorruptJournal
     }
-    events.push(@execution.decode(value))
+    let event = @execution.decode(value)
+    match event {
+      Finished(id, _, _) | Decided(id, _) =>
+        result_times[id] = @app.UnixMillis(stored.recorded_at().epoch_millis())
+      _ => ()
+    }
+    events.push(event)
   }
   let prior = @execution.replay(events[:])
   let event = decide(prior)
-  guard event is Some(change) else { return { view: prior, event, } }
+  guard event is Some(change) else {
+    return { view: prior, event, result_times, }
+  }
   let expected : @eventing.ExpectedVersion = if events.is_empty() {
     NoStream
   } else {
@@ -139,7 +149,7 @@ async fn TriggerExecution::locked(
     payload=Json(@execution.encode(change)),
   )
   ignore(log.append(sid, expected, [proposed]))
-  { view, event, }
+  { view, event, result_times, }
 }
 
 ///|

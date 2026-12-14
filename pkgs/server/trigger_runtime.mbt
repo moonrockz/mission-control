@@ -2,6 +2,8 @@
 /// One execution journal, observation cache and worker per locked instance.
 /// Requests get an immutable access adapter over the same shared storage.
 priv struct TriggerRuntime {
+  improvements : ImprovementService
+  collected : Map[(@app.ProjectId, @app.LiveRunId), Int64]
   app : App
   access : HostAccess
   service : TriggerExecution
@@ -55,6 +57,21 @@ fn TriggerRuntime::TriggerRuntime(
     },
   )
   {
+    collected: Map([]),
+    improvements: ImprovementService(
+      dir=@core.FolderPath(app.folder.path(), app.folder.platform()).child(
+        "improvement-evidence",
+      ),
+      workspace_roots=() => app.registered_roots.val,
+      authority=project => {
+        if (access.registered)(project) {
+          (host.authority)(project)
+        } else {
+          None
+        }
+      },
+      now=app.now,
+    ),
     app,
     access,
     service: { ..service, hosted: Some(access), },

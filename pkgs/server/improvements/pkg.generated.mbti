@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/improvements"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/runs",
+}
+
+// Values
+pub fn additions(@app.ProjectId, ReadOnlyArray[Observation], ReadOnlyArray[Observation]) -> ReadOnlyArray[Observation] raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+pub fn committed(@app.ProjectId, @app.LiveRunId, @runs.StoredLiveRunEvent) -> Observation raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+pub fn failed_checks(ReadOnlyArray[Observation]) -> Int32
+
+pub fn run(@moonrockz/mission-control-contracts/improvements.Subject) -> @app.LiveRunId?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Observation {
+  record : @moonrockz/mission-control-contracts/improvements.Record
+}
+pub fn Observation::Observation(@moonrockz/mission-control-contracts/improvements.Record) -> Self raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+// Type aliases
+
+// Traits

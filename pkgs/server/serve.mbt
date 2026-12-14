@@ -640,6 +640,11 @@ async fn run_until_stop(
     })
     // A slow provider cannot interrupt the observer's elapsed-time samples.
     // A single worker also keeps recovery separate from in-flight calls.
+    let evidence_worker = group.spawn(no_wait=true, () => {
+      if site.triggers is Some(runtime) {
+        runtime.observe_improvements()
+      }
+    })
     let trigger_worker = group.spawn(no_wait=true, () => {
       guard site.triggers is Some(runtime) else { return }
       while !@async.is_being_cancelled() {
@@ -670,7 +675,12 @@ async fn run_until_stop(
     })
     site.stop.wait()
     observer.cancel()
+    evidence_worker.cancel()
     trigger_worker.cancel()
+    evidence_worker.wait() catch {
+      @async.WaitedTaskAlreadyCancelled => ()
+      err => failure.val = Some(err)
+    }
     trigger_worker.wait() catch {
       @async.WaitedTaskAlreadyCancelled => ()
       err => failure.val = Some(err)

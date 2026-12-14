@@ -12,6 +12,8 @@ import {
   "moonrockz/mission-control-agents/providers/common" @agent_common,
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/improvements" @evidence,
+  "moonrockz/mission-control-server/improvements",
   "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/runs",
   "moonrockz/moon-lander-core/authorization" @host_auth,
