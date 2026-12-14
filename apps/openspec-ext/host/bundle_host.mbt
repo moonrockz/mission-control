@@ -63,6 +63,7 @@ pub async fn install_bundle(
   tool : @bundle.Tool,
   reads~ : Array[@bundle.ManagedPath] = [],
   dirs~ : Array[@bundle.ManagedPath] = [],
+  policy~ : @bundle.InstallPolicy = Strict,
   choose~ : async (@bundle.PreviousLock, async (@bundle.ManagedPath) -> Bytes?) -> Choice,
 ) -> @bundle.BundleName {
   install_bundle_with(
@@ -72,6 +73,7 @@ pub async fn install_bundle(
     tool,
     reads~,
     dirs~,
+    policy~,
     choose~,
     inspect_path,
   )
@@ -85,6 +87,7 @@ async fn install_bundle_with(
   tool : @bundle.Tool,
   reads~ : Array[@bundle.ManagedPath],
   dirs~ : Array[@bundle.ManagedPath],
+  policy~ : @bundle.InstallPolicy = Strict,
   choose~ : async (@bundle.PreviousLock, async (@bundle.ManagedPath) -> Bytes?) -> Choice,
   inspect : async (String) -> PathKind,
   hooks~ : InstallHooks = InstallHooks::none(),
@@ -123,9 +126,13 @@ async fn install_bundle_with(
     (hooks.before_read)(path)
     current.set(path, read_guarded(platform, root, path, inspect))
   }
-  let plan = @bundle.plan_install(target~, tool~, previous~, current=path => {
-    current.get(path).unwrap_or(None)
-  }) catch {
+  let plan = @bundle.plan_install(
+    target~,
+    tool~,
+    previous~,
+    current=path => current.get(path).unwrap_or(None),
+    policy~,
+  ) catch {
     refusal => raise Refused(refusal, tool)
   }
   for path in choice.writes.map(file => file.path()) {

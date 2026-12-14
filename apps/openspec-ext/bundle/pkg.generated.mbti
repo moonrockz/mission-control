@@ -23,7 +23,7 @@ pub fn openspec_layout() -> LockLayout
 
 pub fn parse_lock(LockLayout, String) -> BundleLock raise LockError
 
-pub fn plan_install(target~ : LockTarget, tool~ : @managed.Tool, previous~ : PreviousLock, current~ : (@managed.ManagedPath) -> Bytes?) -> InstallPlan raise Refusal
+pub fn plan_install(target~ : LockTarget, tool~ : @managed.Tool, previous~ : PreviousLock, current~ : (@managed.ManagedPath) -> Bytes?, policy? : InstallPolicy) -> InstallPlan raise Refusal
 
 pub fn read_lock(LockLayout, String?) -> PreviousLock
 
@@ -117,6 +117,13 @@ pub struct InstallPlan {
 pub fn InstallPlan::deletes(Self) -> Array[@managed.ManagedPath]
 pub fn InstallPlan::lock(Self) -> String
 pub fn InstallPlan::writes(Self) -> Array[ManagedFile]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstallPolicy {
+  Strict
+  SafeRepair
+  ForceRepair
+}
 
 pub struct LockLayout {
   // private fields

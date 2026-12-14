@@ -28,6 +28,7 @@ fn host(
     stderr_is_terminal: false,
     extension_host: None,
     workspace_files: @command.MemoryFiles::new(),
+    repo_setup: @command.NoopRepoSetupHost::{ },
   }
 }
 

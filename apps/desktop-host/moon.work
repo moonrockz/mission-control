@@ -12,5 +12,6 @@ members = [
   "../../pkgs/rdf",
   "../../pkgs/rego",
   "../../pkgs/resource",
+  "../../apps/openspec-ext",
   "../../pkgs/server",
 ]

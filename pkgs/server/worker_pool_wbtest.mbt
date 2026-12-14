@@ -1160,3 +1160,62 @@ test "omitting worker_pool_size enables elastic analysis and explicit one preser
   assert_eq(fixed.limits, omitted.limits)
   assert_eq(fixed.interactive_wait, omitted.interactive_wait)
 }
+
+///|
+async test "WorkerPool opt-in idempotent_analysis_retry recovers transparently from a mid-call worker crash" {
+  let driver = FakeWorkerDriver::new(CrashOnceThenOk)
+  let budget = try! @core.RestartBudget(
+    max_restarts=try! @core.RestartCount(3),
+    window=try! @lander_core.TimeLimit::seconds(10),
+    backoff=[try! @lander_core.TimeLimit::millis(10)],
+  )
+  let spec = @core.WorkerSpec(restart_policy=Transient, restart_budget=budget)
+  @async.with_task_group(group => {
+    let pool = WorkerPool(
+      group,
+      driver as &WorkerDriver,
+      app_version="0.12.0",
+      spec~,
+    )
+    let reply = pool.call(
+      Batch,
+      pool_test_request("ws-1", ListWorkspaceIntent),
+      retry=idempotent_analysis_retry(),
+    )
+    assert_true(reply is Ok(_))
+    assert_eq(driver.spawn_count.val, 2)
+    pool.shutdown()
+  })
+}
+
+///|
+async test "WorkerPool idempotent_analysis_retry fails fast when restart budget is exhausted" {
+  let driver = FakeWorkerDriver::new(AlwaysCrash)
+  let budget = try! @core.RestartBudget(
+    max_restarts=try! @core.RestartCount(1),
+    window=try! @lander_core.TimeLimit::seconds(10),
+    backoff=[try! @lander_core.TimeLimit::millis(10)],
+  )
+  let spec = @core.WorkerSpec(restart_policy=Transient, restart_budget=budget)
+  @async.with_task_group(group => {
+    let pool = WorkerPool(
+      group,
+      driver as &WorkerDriver,
+      app_version="0.12.0",
+      spec~,
+    )
+    // First call crashes worker #1 and retries once, hitting worker #2 crash -> WorkerFailed
+    let r1 = Ok(
+      pool.call(
+        Batch,
+        pool_test_request("ws-1", ListWorkspaceIntent),
+        retry=idempotent_analysis_retry(),
+      ),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(r1 is Err(WorkerFailed(_)) || r1 is Err(RestartBudgetExhausted))
+    assert_true(driver.spawn_count.val <= 2)
+    pool.shutdown()
+  })
+}

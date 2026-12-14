@@ -137,7 +137,13 @@ async fn install_with(
     .iter()
     .find_first(file => file.path() == path.text())
   }
-  let _ = install_schema_with(repository, tool, Some(HtmlDesign), inspect) catch {
+  let _ = install_schema_with(
+    @async.platform,
+    repository,
+    tool,
+    Some(HtmlDesign),
+    inspect,
+  ) catch {
     Refused(LocalEdit(path), _) if file_at(path) is Some(file) =>
       raise LocalEdit(file)
     Refused(LineEndings(path), _) if file_at(path) is Some(file) =>

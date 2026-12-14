@@ -159,6 +159,7 @@ fn trial_cli_host(working_dir : String, stdin_text : String) -> @command.Host {
     stderr_is_terminal: false,
     extension_host: None,
     workspace_files: @command.MemoryFiles::new(),
+    repo_setup: @command.NoopRepoSetupHost::{ },
   }
 }
 

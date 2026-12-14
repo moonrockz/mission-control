@@ -369,7 +369,7 @@ Feature: One version across the workspace
     Then the mismatches are "apps/desktop-host/moon.mod: found 0.4.0, expected 0.5.0|apps/desktop-host/moon.mod: found 0.4.0, expected 0.5.0|apps/desktop-host/proton.project.json: found 0.4.0, expected 0.5.0"
 
   Scenario: An old version in the consumer skill release line and link tag is a tools mismatch
-    Given a file "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md" with the text:
+    Given a file "apps/openspec-ext/factory_bundle/files/skills/mission-control/SKILL.md" with the text:
       """
       This skill is from `mission-control-tools` 0.1.0.
 
@@ -377,10 +377,10 @@ Feature: One version across the workspace
       See [Ledger](https://github.com/moonrockz/mission-control/blob/tools-v0.1.0/docs/guides/factory-ledger.md).
       """
     When I look for tools versions other than "0.2.0"
-    Then the mismatches are "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md: found 0.1.0, expected 0.2.0|apps/tools/factory_bundle/files/skills/mission-control/SKILL.md: found 0.1.0, expected 0.2.0"
+    Then the mismatches are "apps/openspec-ext/factory_bundle/files/skills/mission-control/SKILL.md: found 0.1.0, expected 0.2.0|apps/openspec-ext/factory_bundle/files/skills/mission-control/SKILL.md: found 0.1.0, expected 0.2.0"
 
   Scenario: Set the tools version updates both the release line and link tags in the consumer skill
-    Given a file "apps/tools/factory_bundle/files/skills/mission-control/SKILL.md" with the text:
+    Given a file "apps/openspec-ext/factory_bundle/files/skills/mission-control/SKILL.md" with the text:
       """
       This skill is from `mission-control-tools` 0.2.0.
 

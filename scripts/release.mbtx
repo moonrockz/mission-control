@@ -298,10 +298,10 @@ let publish_list : Array[(String, String)] = [
   ("pkgs/ears", "moonrockz/ears"),
   ("pkgs/okf", "moonrockz/okf"),
   ("pkgs/knowledge", "moonrockz/mission-control-knowledge"),
+  ("apps/openspec-ext", "moonrockz/openspec-ext"),
   ("pkgs/server", "moonrockz/mission-control-server"),
   ("apps/desktop", "moonrockz/mission-control-desktop"),
   ("apps/cli", "moonrockz/mission-control-cli"),
-  ("apps/openspec-ext", "moonrockz/openspec-ext"),
   ("apps/web", "moonrockz/mission-control-web"),
 ]
 

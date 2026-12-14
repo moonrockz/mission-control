@@ -134,6 +134,7 @@ async test "a failed inspection that is not ENOENT stops an install and a check"
   )
   let install_message = error_text(() => {
     let _ = install_schema_with(
+      @async.platform,
       repository,
       test_tool("0.3.0"),
       Some(MoonrockzDesign),
