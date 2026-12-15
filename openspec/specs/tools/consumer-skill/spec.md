@@ -9,11 +9,11 @@ The skill is the first content of the factory bundle. `mission-control-tools fac
 ## Requirements
 
 ### Requirement: Skill in the factory bundle
-The factory bundle of `mission-control-tools` SHALL contain the eight skills `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, and `performance-reviewer`, with their canonical files under `.agents/skills/<skill>/` and a wrapper for each agent tool that has a wrapper path.
+The factory bundle of `mission-control-tools` SHALL contain the thirteen skills `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, and `continuous-improvement`, with their canonical files under `.agents/skills/<skill>/` and a wrapper for each agent tool that has a wrapper path.
 
 #### Scenario: Install with all agent tools
 - **WHEN** a user runs `mission-control-tools factory install --agents all --profile scala3-sbt-kyo` in a new Git repository
-- **THEN** `.agents/skills/<skill>/SKILL.md` and the six per-agent wrappers exist for each of the eight skills, `.agents/factory/profile.md` and `.agents/factory/SOFTWARE_FACTORY.template.md` exist, and the command exits with 0
+- **THEN** `.agents/skills/<skill>/SKILL.md` and the six per-agent wrappers exist for each of the thirteen skills, `.agents/factory/profile.md` and `.agents/factory/SOFTWARE_FACTORY.template.md` exist, and the command exits with 0
 
 #### Scenario: Install in a Scala repository with no MoonBit
 - **WHEN** a user runs `mission-control-tools factory install --agents claude,codex --profile scala3-sbt-kyo` and then `mission-control-tools factory check --bundle` on a machine with no `moon` command
@@ -49,7 +49,7 @@ The canonical `SKILL.md` SHALL state the tools version that ships it, and that v
 - **THEN** `mise run validate:versions` fails and names the skill file
 
 ### Requirement: Topics of the skill
-The `mission-control` skill SHALL list consumer commands (`mission-control-tools` including `--profile` and `port status`/`port check`, and `mission-control dictionary`), managed factory paths (eight skills, `.agents/factory/profile.md`, `SOFTWARE_FACTORY.template.md`), optional `.agents/factory/local.md`, factory ledger, and OpenSpec setup, and SHALL point to `SOFTWARE_FACTORY.md` for stages, checkpoints, and delivery flows without copying their rules.
+The `mission-control` skill SHALL list consumer commands (`mission-control-tools` including `--profile` and `port status`/`port check`, and `mission-control dictionary`), managed factory paths (thirteen skills, `.agents/factory/profile.md`, `SOFTWARE_FACTORY.template.md`), optional `.agents/factory/local.md`, factory ledger, and OpenSpec setup, and SHALL point to `SOFTWARE_FACTORY.md` for stages, checkpoints, and delivery flows without copying their rules.
 
 #### Scenario: Agent asks how to check the OpenSpec schema
 - **WHEN** an agent in a consumer repository reads the skill to check its OpenSpec files

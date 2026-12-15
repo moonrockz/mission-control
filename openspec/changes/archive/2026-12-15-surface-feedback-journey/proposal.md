@@ -8,7 +8,7 @@ People lose their place when they report friction. They need to see their next d
 
 Offer Feedback in context and through the palette. Group observations in Process and return personal checks to Today. Teach the process in intrinsic Knowledge. Exercise the five pilot outcomes.
 
-Follow the [feedback reference](mockups/improvement-loop.html) for collection, review, dispatch preview and return checks. Match the [Process reference](mockups/process-workflow.html) faithfully with native Rabbita and rui controls, semantic theme tokens, all schemes, appearances and contrast modes, keyboard operation, focus recovery and narrow layouts. Preserve spacing and hierarchy. Omit redundant labels and unnecessary copy. Use live data and actions. Exclude demonstration chrome, fixtures and empty stand-ins. The Process reference governs diagrams only. Never ship simulated results or fixed destinations.
+Match the [feedback reference](mockups/improvement-loop.html) faithfully for collection, review, dispatch preview and return checks. Match the [Process reference](mockups/process-workflow.html) faithfully for diagrams. Implement both with native Rabbita and rui controls, semantic theme tokens, all schemes, appearances and contrast modes, keyboard operation, focus recovery and narrow layouts. Preserve spacing and hierarchy. Omit redundant labels and unnecessary copy. Use live data and actions. Exclude demonstration chrome, fixtures and empty stand-ins. The Process reference governs diagrams only. Never ship simulated results or fixed destinations.
 
 ## Capabilities
 

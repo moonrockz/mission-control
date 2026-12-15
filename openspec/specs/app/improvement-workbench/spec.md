@@ -66,3 +66,21 @@ WHEN either client displays a result, the application SHALL use current server p
 
 - **WHEN** a reviewer loses access while inspecting a proposal
 - **THEN** refresh removes restricted details and a stale action cannot succeed
+
+### Requirement: Shared feedback operations
+
+The application SHALL use the same durable records and access decisions for the CLI, web and agent feedback paths.
+
+#### Scenario: An agent contributes a report
+
+- **WHEN** an agent contributes a report
+- **THEN** an authorized human can inspect it in the workbench. Agent contribution grants no human decision, trial, promotion or merge authority.
+
+### Requirement: Collect and revisit in Process
+
+The UI SHALL offer contextual capture with editable suggestions, an evidence preview and a return to the task.
+
+#### Scenario: A user opens Improvements from a linked subject or intent
+
+- **WHEN** a user opens Improvements from a linked subject or intent
+- **THEN** the user can follow linked records, filter by wave, review, preview a handoff, track delivery and inspect history. Existing trial and adoption actions remain available.

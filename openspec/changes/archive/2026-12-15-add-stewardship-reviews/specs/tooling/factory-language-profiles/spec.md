@@ -12,8 +12,8 @@ The shared factory skills `test-director`, `code-review`, `adversarial-review`, 
 - **THEN** no file contains a `moon` subcommand (`moon build`, `moon test`, `moon check`, `moon fmt`, `moon run`, `moon update`, `moon add`, `moon info`, `moon install`, `moon prove`), the word `moonx`, or `.mbtx`
 
 ### Requirement: Single-source embedding of canonical core skills
-The bundle embed script (`mise run tools:bundles`) SHALL embed `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, and `continuous-improvement` directly from `.agents/skills/<skill>/` alongside the consumer-only files in `apps/tools/factory_bundle/files/`, without a second copy.
+The bundle embed script (`mise run tools:bundles`) SHALL embed `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, and `continuous-improvement` directly from `.agents/skills/<skill>/` alongside the consumer-only files in `apps/openspec-ext/factory_bundle/files/`, without a second copy.
 
 #### Scenario: Canonical skill edit invalidates bundle freshness
 - **WHEN** a maintainer edits `.agents/skills/code-review/SKILL.md` or `.agents/skills/performance-auditor/SKILL.md` and does not run `mise run tools:bundles`
-- **THEN** `mise run validate:tools-bundles` fails and names `apps/tools/factory_bundle/content.generated.mbt`
+- **THEN** `mise run validate:tools-bundles` fails and names `apps/openspec-ext/factory_bundle/content.generated.mbt`

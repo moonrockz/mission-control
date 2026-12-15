@@ -6,7 +6,7 @@ The UI SHALL offer Workflow, Automation and Improvements in Process and open Wor
 
 #### Scenario: Inspect Review and return
 
-- **WHEN** inspect Review and return
+- **WHEN** a user opens Workflow from Plan, selects Review, switches diagrams and returns to Plan
 - **THEN** switching representations retains stage selection. Back restores project, workspace, original change, Plan view, active edits and focus. Existing problem links open the correct destination.
 
 ### Requirement: Keyboard and narrow layouts

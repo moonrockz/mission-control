@@ -8,7 +8,7 @@ A report can concern a different product from the place where a person saw the p
 
 Extend improvement evidence and revision decisions. Link subjects, intents and voluntary feedback waves. Preview and authorize handoff, track delivery evidence, and preserve every return check. Share one service across the CLI, application and agent paths.
 
-Follow the [feedback reference](mockups/improvement-loop.html) for collection, review, dispatch preview and return checks. Match the [Process reference](mockups/process-workflow.html) faithfully with native Rabbita and rui controls, semantic theme tokens, all schemes, appearances and contrast modes, keyboard operation, focus recovery and narrow layouts. Preserve spacing and hierarchy. Omit redundant labels and unnecessary copy. Use live data and actions. Exclude demonstration chrome, fixtures and empty stand-ins. The Process reference governs diagrams only. Never ship simulated results or fixed destinations.
+Match the [feedback reference](mockups/improvement-loop.html) faithfully for collection, review, dispatch preview and return checks. Match the [Process reference](mockups/process-workflow.html) faithfully for diagrams. Implement both with native Rabbita and rui controls, semantic theme tokens, all schemes, appearances and contrast modes, keyboard operation, focus recovery and narrow layouts. Preserve spacing and hierarchy. Omit redundant labels and unnecessary copy. Use live data and actions. Exclude demonstration chrome, fixtures and empty stand-ins. The Process reference governs diagrams only. Never ship simulated results or fixed destinations.
 
 ## Capabilities
 
