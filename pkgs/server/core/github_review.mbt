@@ -75,7 +75,8 @@ pub fn GitHubReview::prepare(
 ) -> GitHubReview raise SetupError {
   let (target, source) = match (action, evidence) {
     (LinkNew(link) | ConfirmExisting(link), Verified(source, identity)) => {
-      guard link.identity.id == identity.id &&
+      guard party_of(link.person) == link.person &&
+        link.identity.id == identity.id &&
         GitHubSubject(identity).id == revision.subject else {
         raise InvalidSetup("Review the verified GitHub user.")
       }
@@ -108,6 +109,14 @@ pub fn GitHubReview::prepare(
 /// Use this exact subject to read the current revision under the write lock.
 pub fn GitHubReview::subject(self : GitHubReview) -> @app.GitHubUserId {
   self.revision.subject
+}
+
+///|
+/// Return only the reviewed Individual's saved relationships.
+pub fn GitHubReview::relationships(
+  self : GitHubReview,
+) -> ReadOnlyArray[@app.PartyLink] {
+  self.relationships.filter(r => r.relation is Some(_))
 }
 
 ///|

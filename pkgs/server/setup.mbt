@@ -281,26 +281,7 @@ async fn App::guided_setup(
   }
   let data = if data != current { { ..data, version: 2, } } else { data }
   if data != current || review is Some(_) {
-    let id = match stored.account_id {
-      Some(id) => id
-      None => self.new_account_id()
-    }
-    let file : SetupFile = {
-      version: 3,
-      account_id: id.to_string(),
-      setup: data,
-      github_history: match review {
-        Some(change) =>
-          [
-            ..stored.history,
-            link_event(id, change.subject(), current, data, (self.now)()),
-          ]
-        None => stored.history.iter().to_array()
-      },
-    }
-    write_private(path, ToJson::to_json(file).stringify()) catch {
-      err => raise Refusal("Cannot save setup.json. " + reason_of(err))
-    }
+    self.save_setup(stored, data, review)
   }
   {
     data,
@@ -472,5 +453,37 @@ async fn App::create_reviewed_product(
     }
     Refused(message~, ..) => raise Refusal(message)
     _ => raise Refusal("Refresh the catalog before continuing.")
+  }
+}
+
+///|
+/// All callers hold the configuration lock from the latest read through
+/// this replacement. A link and its audit event always commit together.
+async fn App::save_setup(
+  self : App,
+  stored : StoredSetup,
+  data : @app.SetupData,
+  review : @core.GitHubReview?,
+) -> Unit raise Refusal {
+  let path = self.folder.file("setup.json")
+  let id = match stored.account_id {
+    Some(id) => id
+    None => self.new_account_id()
+  }
+  let file : SetupFile = {
+    version: 3,
+    account_id: id.to_string(),
+    setup: data,
+    github_history: match review {
+      Some(change) =>
+        [
+          ..stored.history,
+          link_event(id, change.subject(), stored.data, data, (self.now)()),
+        ]
+      None => stored.history.iter().to_array()
+    },
+  }
+  write_private(path, ToJson::to_json(file).stringify()) catch {
+    err => raise Refusal("Cannot save setup.json. " + reason_of(err))
   }
 }

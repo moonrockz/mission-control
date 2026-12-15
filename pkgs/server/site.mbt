@@ -94,6 +94,7 @@ async fn Site::finish_calls(self : Site, limit : Duration) -> Unit {
 ///|
 /// What the HTTP server does with the requests and the calls.
 fn Site::handlers(self : Site) -> Handlers {
+  let github = GitHubAttempts()
   {
     is_same_site: request => self.login.is_same_site(request),
     is_view: request => self.login.is_view(request, hub_key(request)),
@@ -111,6 +112,7 @@ fn Site::handlers(self : Site) -> Handlers {
     tool: (request, caller, body) => {
       self.handle_tool_request(request, caller, body)
     },
+    github: (request, read) => self.github_request(github, request, read),
     call: (id, name, request) => self.call(name, request, view=id),
   }
 }
