@@ -8,11 +8,11 @@ import {
 // Values
 pub let appearance_key : String
 
-pub fn build_scheme_override_css(ColorScheme, String) -> String
-
 pub fn build_theme_tokens() -> String
 
 pub let color_scheme_key : String
+
+pub let contrast_key : String
 
 pub let page_css : String
 
@@ -49,8 +49,13 @@ pub fn Appearance::to_repr(Self) -> @debug.Repr
 pub(all) enum ColorScheme {
   Moonrockz
   Minimal
-  WarmEditorial
+  Halloween
   Cobalt
+  Emerald
+  Monokai
+  GitHub
+  VSCode
+  ClaudeCode
 }
 pub fn ColorScheme::all() -> ReadOnlyArray[Self]
 pub fn ColorScheme::equal(Self, Self) -> Bool
@@ -59,6 +64,19 @@ pub fn ColorScheme::not_equal(Self, Self) -> Bool
 pub fn ColorScheme::of_stored(String) -> Self
 pub fn ColorScheme::stored(Self) -> String
 pub fn ColorScheme::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Contrast {
+  System
+  Standard
+  High
+}
+pub fn Contrast::equal(Self, Self) -> Bool
+pub fn Contrast::label(Self) -> String
+pub fn Contrast::not_equal(Self, Self) -> Bool
+pub fn Contrast::of_stored(String) -> Self
+pub fn Contrast::stored(Self) -> String
+pub fn Contrast::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Rgb {
@@ -94,7 +112,7 @@ pub fn SchemeTokens::good_fg(Self) -> Rgb
 pub fn SchemeTokens::good_surface_alpha(Self) -> Double
 pub fn SchemeTokens::min_required_contrast(Self) -> Double
 pub fn SchemeTokens::muted_foreground(Self) -> Rgb
-pub fn SchemeTokens::of(ColorScheme, dark~ : Bool) -> Self
+pub fn SchemeTokens::of(ColorScheme, dark~ : Bool, high? : Bool) -> Self
 pub fn SchemeTokens::primary(Self) -> Rgb
 pub fn SchemeTokens::primary_foreground(Self) -> Rgb
 pub fn SchemeTokens::wait(Self) -> Rgb

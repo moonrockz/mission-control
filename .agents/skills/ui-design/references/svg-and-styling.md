@@ -15,9 +15,9 @@ This reference documents reusable SVG asset rules (`apps/web/assets`) and CSS th
 
 ## 2. Theme tokens and WCAG AA contrast (`apps/web/theme`)
 
-- **Three schemes × two appearances:** `ColorScheme` (`Moonrockz`, `Minimal`, `WarmEditorial`) and `Appearance` (`System`, `Light`, `Dark`) are defined in `apps/web/theme/theme.mbt`.
-- **Single source of truth for colors:** Every color token is constructed via the validated `Rgb(r, g, b)` smart constructor (`0..=255` per channel, raising `RgbError::ChannelOutOfRange`) inside `SchemeTokens::of(scheme, dark~)`.
-- **`light-dark(...)` + explicit appearance overrides:** `build_theme_tokens()` emits `color-scheme: light dark` and `light-dark(<light>, <dark>)` CSS custom properties for `System` appearance, `build_scheme_override_css` generates `.mc-shell-root[data-scheme="..."]` token overrides with `light-dark(...)`, and `styles.mbt` switches `color-scheme` via `[data-appearance="light"]` / `[data-appearance="dark"]`.
+- **Theme preferences** use `ColorScheme::all()` and `Appearance` in `apps/web/theme/theme.mbt` and `Contrast` in `apps/web/theme/palette.mbt`. Save them independently.
+- **Semantic tokens** come from `SchemeTokens::of(scheme, dark~, high~)`. Use `Palette::of` for the underlying swatches.
+- **System settings** use CSS `light-dark()` and `prefers-contrast: more`. The `scheme_styles` function builds overrides for the shell and the swatches. Preserve explicit choices and Windows forced colors.
 - **Contrast invariant (`>= 4.5:1`):**
   - Every foreground token (`foreground`, `muted_foreground`, `primary_foreground`, `brand_fg`, `good_fg`, `wait_fg`, `bad_fg`) must achieve at least `4.5:1` contrast against its rendered background (including alpha-blended tinted surfaces via `Rgb::blend_over`).
   - Notice the separation between fill/accent tokens (`--mc-brand`, `--mc-good`, `--mc-wait`, `--rui-destructive`, used for borders, dots, and fills) and foreground text tokens (`--mc-brand-fg`, `--mc-good-fg`, `--mc-wait-fg`, `--mc-bad-fg`, used for readable text and pills). Always use `*-fg` tokens for text!
@@ -28,5 +28,5 @@ This reference documents reusable SVG asset rules (`apps/web/assets`) and CSS th
 - Edit static global CSS rules in the real stylesheet `apps/web/theme/styles/page.css` and run `mise run web:assets` to regenerate `apps/web/theme/page_css.generated.mbt` (composed with generated scheme overrides in `apps/web/theme/styles.mbt`). Never edit `page_css.generated.mbt` by hand.
 
 - Keep CSS classes prefixed with `mc-` (e.g., `mc-surface-card`, `mc-pill-good`, `mc-seg-btn`, `mc-zen-card`, `mc-review-grid`).
-- Prefer CSS custom properties (`var(--rui-border)`, `var(--rui-background)`, `var(--rui-foreground)`, `var(--rui-muted-foreground)`, `var(--mc-brand-fg)`, `var(--mc-mono)`) over hardcoded hex colors so every new surface adapts automatically to all six `(ColorScheme, Appearance)` combinations.
+- Prefer CSS custom properties (`var(--rui-border)`, `var(--rui-background)`, `var(--rui-foreground)`, `var(--rui-muted-foreground)`, `var(--mc-brand-fg)`, `var(--mc-mono)`) over hardcoded hex colors so every new surface adapts automatically to all 36 resolved combinations of scheme, appearance and contrast.
 - Never hardcode light-only or dark-only backgrounds on cards, badges, code blocks, or SVG diagram surfaces.

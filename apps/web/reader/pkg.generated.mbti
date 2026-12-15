@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-web/reader"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonrockz/mission-control-web/diagrams",
+  "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
+}
+
+// Values
+pub fn view(@state.Model, @ui.DocumentReading, Array[Entry], @cmd.Emit[@state.Msg], diagram_host? : @diagrams.DiagramHost, on_link? : (String) -> @cmd.Cmd?, image_source? : (String) -> String?) -> @html.Html
+
+// Errors
+
+// Types and methods
+pub struct Entry {
+  title : String
+  current : Bool
+  select : @cmd.Cmd
+}
+pub fn Entry::Entry(String, Bool, @cmd.Cmd) -> Self
+
+// Type aliases
+
+// Traits

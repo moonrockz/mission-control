@@ -6,6 +6,8 @@
 pub(all) enum NarrationStartTarget {
   /// Document-level Listen control: starts at the first speakable chunk.
   FromDocument
+  /// First chunk of the visible passage in Reading.
+  FromPassage(@ui.ChunkIndex)
   /// Section-level Read control: starts only if the section has speakable chunks.
   FromSection(@ui.SectionIndex)
   /// Settings -> Reading & Narration Test Voice preview.
@@ -406,6 +408,8 @@ fn Model::start_narration(
   }
   guard !script.is_empty() else { return (self, []) }
   match target {
+    FromPassage(index) =>
+      self.speak_chunk_at(script, index, owner=DocumentReader, scroll=true)
     FromDocument =>
       self.speak_chunk_at(
         script,
@@ -700,6 +704,9 @@ fn Model::resolved_reader_doc(self : Model) -> ResolvedReaderDoc? {
               guard self.review_surface is ReviewReader else { return None }
               match self.open_review_document(intent) {
                 Some(doc) => {
+                  guard !doc.path.has_suffix("/design.html") else {
+                    return None
+                  }
                   let intent_id = if self.resolves_current_specs_review(intent) {
                     None
                   } else {

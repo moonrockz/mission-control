@@ -955,6 +955,15 @@ fn kb_workbench(
     lines=doc.source_lines,
     has_frontmatter=true,
   )
+  if model.focus_mode is Reading(_) {
+    let entries = filtered
+      .iter()
+      .map(d => @reader.Entry(d.title, d.id == doc.id, emit(KbDocChosen(d.id))))
+      .to_array()
+    return PerspectiveView::of_canvas(
+      @reader.view(model, mock_kb_reading, entries, emit),
+    )
+  }
   let mock_kb_estimate = mock_kb_reading.estimate()
   let mock_kb_script = mock_kb_reading.script()
   let mock_kb_narration : @ui.SectionNarration = if !model.voice_narration.is_enabled() ||

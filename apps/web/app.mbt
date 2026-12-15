@@ -178,6 +178,10 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@theme.color_scheme_key, scheme.stored())
       })
+    StoreContrast(contrast) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@theme.contrast_key, contrast.stored())
+      })
     StoreAppearance(appearance) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@theme.appearance_key, appearance.stored())
@@ -264,6 +268,15 @@ fn update_with_sheet(
   connection : @connection.Connection,
   open_sheet : @cmd.Cmd,
 ) -> (@state.Model, @cmd.Cmd) {
+  let msg = match msg {
+    NarrationStartRequested(script, FromDocument) if model.focus_mode
+      is Reading(_) =>
+      @state.NarrationStartRequested(
+        script,
+        FromPassage(@browser.visible_passage()),
+      )
+    _ => msg
+  }
   let (next, effects) = @state.step(model, msg, now=Some(@browser.now_millis()))
   let cmds = effects
     .iter()
@@ -282,6 +295,9 @@ fn update_with_sheet(
   cmds.push(@browser.sync_diagram_pan_cmd())
   cmds.push(@browser.sync_review_files_cmd(next, emit))
   cmds.push(account_menu_sync(emit))
+  if model.focus_mode != next.focus_mode || next.focus_mode is Reading(_) {
+    cmds.push(@browser.focus_layout_cmd(model.focus_mode, next.focus_mode))
+  }
   (next, @cmd.batch(cmds))
 }
 
@@ -436,6 +452,7 @@ pub fn app(
   project_header~ : @state.ProjectHeader = HeaderExpanded,
   mac~ : Bool,
   color_scheme~ : @theme.ColorScheme = Moonrockz,
+  contrast~ : @theme.Contrast = System,
   appearance~ : @theme.Appearance = System,
   word_wrap~ : @ui.WordWrap = @ui.WordWrap::default(),
   section_reading_time~ : @ui.SectionReadingTime = @ui.SectionReadingTime::default(),
@@ -473,6 +490,7 @@ pub fn app(
           project_header~,
           window=@browser.window_size(),
           color_scheme~,
+          contrast~,
           appearance~,
           word_wrap~,
           section_reading_time~,

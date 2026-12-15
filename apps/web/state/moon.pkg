@@ -21,6 +21,7 @@ import {
   "moonbit-community/casefold",
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/expect",
 } for "wbtest"
 
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.

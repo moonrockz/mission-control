@@ -639,8 +639,13 @@ pub struct Model {
   kb_read_mode : KbReadMode
   /// Persisted color scheme.
   color_scheme : ColorScheme
+  /// Temporary layout and text choices.
+  focus_mode : FocusMode
+  reading_style : ReadingStyle
   /// Persisted light/dark/system appearance override.
   appearance : Appearance
+  /// Requested contrast, independent of light or dark mode.
+  contrast : Contrast
   /// Persisted word-wrap preference for code viewers and editors.
   word_wrap : WordWrap
   /// Persisted toggle for per-section reading time badges.
@@ -834,6 +839,7 @@ pub fn Model::Model(
   window~ : WindowSize,
   color_scheme~ : ColorScheme = Moonrockz,
   appearance~ : Appearance = System,
+  contrast~ : Contrast = System,
   word_wrap~ : WordWrap = WordWrap::default(),
   section_reading_time~ : @ui.SectionReadingTime = @ui.SectionReadingTime::default(),
   voice_narration~ : @ui.VoiceNarration = @ui.VoiceNarration::default(),
@@ -933,7 +939,10 @@ pub fn Model::Model(
     kb_doc: KbPciRunbook,
     kb_read_mode: KbStructured,
     color_scheme,
+    focus_mode: Work(Workspace),
+    reading_style: ReadingStyle::initial(),
     appearance,
+    contrast,
     word_wrap,
     section_reading_time,
     voice_narration,
@@ -1853,6 +1862,8 @@ pub fn hash_of_project(project : @app.ProjectId?) -> String {
 ///|
 /// What happens to a view.
 pub(all) enum Msg {
+  /// Enter, leave or adjust a focused layout.
+  FocusChanged(FocusAction)
   Automation(AutomationMsg)
   Improvements(WorkbenchMsg)
   SetupChanged(SetupEvent)
@@ -2139,6 +2150,8 @@ pub(all) enum Msg {
   ColorSchemeChosen(ColorScheme)
   /// Selects a light/dark/system appearance override and persists it.
   AppearanceChosen(Appearance)
+  /// Select the contrast preference.
+  ContrastChosen(Contrast)
   /// Server returned resolved `moon-lander-config` UI layout configuration.
   UiConfigLoaded(@app.WorkspaceUiConfig)
   /// Loading UI layout configuration failed.
@@ -2926,6 +2939,8 @@ pub(all) enum Effect {
   StoreColorScheme(ColorScheme)
   /// Keeps the appearance choice for the next page of the same browser.
   StoreAppearance(Appearance)
+  /// Save the requested contrast.
+  StoreContrast(Contrast)
   /// Keeps the word-wrap preference for the next page of the same browser.
   StoreWordWrap(WordWrap)
   /// Keeps the per-section reading time preference for the next page.
@@ -5376,6 +5391,14 @@ fn record_client_diagnostic(
         "Changed appearance to \{appearance.label()}",
         true,
       )
+    ContrastChosen(contrast) =>
+      rec(
+        ClientAction,
+        Info,
+        "ui.contrast",
+        "Changed contrast to \{contrast.label()}",
+        true,
+      )
     ColorSchemeChosen(scheme) =>
       rec(
         ClientAction,
@@ -5652,13 +5675,17 @@ pub fn step(
   let next = next.sync_preview_drafts(model).reconcile_open_resource_view()
   let (next, scorecard_effects) = next.reconcile_open_scorecard()
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
+  let (next, focus_effects) = match next.focus_mode {
+    Reading(_) if !next.can_read() => next.change_focus(Leave)
+    _ => (next, [])
+  }
   let (next, text_effects) = next.ensure_open_document_text()
   let (next, automation_effects) = next.sync_automation(model, msg)
   let (next, workbench_effects) = next.sync_workbench(model, msg)
   let (next, rule_plan_effects) = next.sync_rule_plan_after_step()
   let effects = [
-    ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..review_effects,
-    ..rule_plan_effects, ..automation_effects, ..workbench_effects,
+    ..effects, ..scorecard_effects, ..speech_effects, ..focus_effects, ..text_effects,
+    ..review_effects, ..rule_plan_effects, ..automation_effects, ..workbench_effects,
   ]
   let (next, extra) = if (
       msg is ConnectionChanged(Connected) ||
@@ -5747,6 +5774,7 @@ fn step_alone(
   now~ : @app.UnixMillis? = None,
 ) -> (Model, Array[Effect]) {
   match msg {
+    FocusChanged(action) => model.change_focus(action)
     Automation(action) => model.automation_step(action)
     Improvements(action) => model.workbench_step(action)
     SetupChanged(event) => model.setup_event(event)
@@ -6275,8 +6303,17 @@ fn step_alone(
       }
       (model, [Call(ReadWorkspaceIntent(request.workspace))])
     }
-    OpenReviewAttachment(destination) =>
-      ({ ..model, review_files: model.review_files.open(destination), }, [])
+    OpenReviewAttachment(destination) => {
+      let next = {
+        ..model,
+        review_files: model.review_files.open(destination),
+      }
+      if next.review_files.attachment is Some(_) {
+        next.stop_narration()
+      } else {
+        (next, [])
+      }
+    }
     CloseReviewAttachment =>
       (
         {
@@ -7480,6 +7517,8 @@ fn step_alone(
       let effects = next.persist_workflow_effect()
       (next, effects)
     }
+    ContrastChosen(contrast) =>
+      ({ ..model, contrast, }, [StoreContrast(contrast)])
     ColorSchemeChosen(color_scheme) =>
       ({ ..model, color_scheme, }, [StoreColorScheme(color_scheme)])
     AppearanceChosen(appearance) =>

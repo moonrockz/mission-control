@@ -1,7 +1,4 @@
-// Single-source color palette tokens for Moonrockz, Minimal, Warm Editorial,
-// and Cobalt across Light and Dark appearances. Decorative accent tokens stay
-// vivid while foreground text tokens (`--mc-*-fg`, `--rui-primary-foreground`)
-// meet WCAG AA (>= 4.5:1) against their surfaces.
+// Semantic colors shared by controls, documents and the Settings previews.
 
 ///|
 /// A selectable color scheme for the UI.
@@ -9,8 +6,13 @@
 pub(all) enum ColorScheme {
   Moonrockz
   Minimal
-  WarmEditorial
+  Halloween
   Cobalt
+  Emerald
+  Monokai
+  GitHub
+  VSCode
+  ClaudeCode
 }
 
 ///|
@@ -26,7 +28,17 @@ pub let color_scheme_key : String = "mission-control-color-scheme"
 ///|
 /// Returns every supported color scheme in display order.
 pub fn ColorScheme::all() -> ReadOnlyArray[ColorScheme] {
-  [Moonrockz, Minimal, WarmEditorial, Cobalt]
+  [
+    Moonrockz,
+    Minimal,
+    Halloween,
+    Cobalt,
+    Emerald,
+    Monokai,
+    GitHub,
+    VSCode,
+    ClaudeCode,
+  ]
 }
 
 ///|
@@ -35,8 +47,13 @@ pub fn ColorScheme::all() -> ReadOnlyArray[ColorScheme] {
 pub fn ColorScheme::of_stored(text : String) -> ColorScheme {
   match text {
     "minimal" => Minimal
-    "warm-editorial" => WarmEditorial
+    "halloween" => Halloween
     "cobalt" => Cobalt
+    "emerald" => Emerald
+    "monokai" => Monokai
+    "github" => GitHub
+    "vs-code" => VSCode
+    "claude-code" | "warm-editorial" => ClaudeCode
     _ => Moonrockz
   }
 }
@@ -47,8 +64,13 @@ pub fn ColorScheme::stored(self : ColorScheme) -> String {
   match self {
     Moonrockz => "moonrockz"
     Minimal => "minimal"
-    WarmEditorial => "warm-editorial"
+    Halloween => "halloween"
     Cobalt => "cobalt"
+    Emerald => "emerald"
+    Monokai => "monokai"
+    GitHub => "github"
+    VSCode => "vs-code"
+    ClaudeCode => "claude-code"
   }
 }
 
@@ -58,8 +80,13 @@ pub fn ColorScheme::label(self : ColorScheme) -> String {
   match self {
     Moonrockz => "Moonrockz"
     Minimal => "Minimal"
-    WarmEditorial => "Warm Editorial"
+    Halloween => "Halloween"
     Cobalt => "Cobalt"
+    Emerald => "Emerald"
+    Monokai => "Monokai"
+    GitHub => "GitHub"
+    VSCode => "VS Code"
+    ClaudeCode => "Claude Code"
   }
 }
 
@@ -324,255 +351,62 @@ pub struct SchemeTokens {
 
 ///|
 /// Returns the semantic color token set for `scheme` in light or dark mode.
-pub fn SchemeTokens::of(scheme : ColorScheme, dark~ : Bool) -> SchemeTokens {
-  let cobalt = if dark { rgb_lit(91, 155, 255) } else { rgb_lit(41, 98, 204) }
-  let cobalt_surface_alpha = if dark { 0.13 } else { 0.09 }
-  let good = if dark { rgb_lit(54, 211, 153) } else { rgb_lit(15, 138, 95) }
-  let good_fg = if dark { rgb_lit(90, 226, 174) } else { rgb_lit(11, 99, 60) }
-  let good_surface_alpha = if dark { 0.13 } else { 0.1 }
-  let wait = if dark { rgb_lit(246, 184, 59) } else { rgb_lit(184, 116, 0) }
-  let wait_fg = if dark { rgb_lit(248, 198, 92) } else { rgb_lit(124, 71, 0) }
-  let wait_surface_alpha = if dark { 0.13 } else { 0.1 }
-  let destructive = if dark {
-    rgb_lit(255, 107, 129)
-  } else {
-    rgb_lit(185, 28, 58)
+pub fn SchemeTokens::of(
+  scheme : ColorScheme,
+  dark~ : Bool,
+  high~ : Bool = false,
+) -> SchemeTokens {
+  let p = Palette::of(scheme, dark, high)
+  let tint = if high { 0.04 } else { 0.09 }
+  let ink = (color : Rgb) => {
+    let mut result = color
+    for _ in 0..<10 {
+      if result.contrast_ratio(p.accent) >= 5.6 &&
+        result.contrast_ratio(p.card) >= 5.6 {
+        break
+      }
+      result = p.foreground.blend_over(0.15, result)
+    }
+    result
   }
-  let bad_fg = if dark { rgb_lit(255, 133, 152) } else { rgb_lit(168, 23, 51) }
-  let destructive_surface_alpha = if dark { 0.14 } else { 0.09 }
-  match (scheme, dark) {
-    (Moonrockz, false) =>
-      {
-        background: rgb_lit(248, 250, 255),
-        foreground: rgb_lit(12, 23, 46),
-        card: rgb_lit(255, 255, 255),
-        popover: rgb_lit(255, 255, 255),
-        sidebar: rgb_lit(241, 245, 252),
-        muted: rgb_lit(238, 243, 251),
-        muted_foreground: rgb_lit(74, 92, 125),
-        accent: rgb_lit(231, 238, 249),
-        primary: rgb_lit(196, 30, 111),
-        primary_foreground: rgb_lit(255, 255, 255),
-        brand: rgb_lit(217, 59, 136),
-        brand_fg: rgb_lit(166, 20, 91),
-        brand_surface_alpha: 0.1,
-        brand_border_alpha: 0.32,
-        cobalt,
-        cobalt_surface_alpha,
-        good,
-        good_fg,
-        good_surface_alpha,
-        wait,
-        wait_fg,
-        wait_surface_alpha,
-        destructive,
-        bad_fg,
-        destructive_surface_alpha,
-        code_bg: rgb_lit(238, 243, 251),
-      }
-    (Moonrockz, true) =>
-      {
-        background: rgb_lit(8, 17, 36),
-        foreground: rgb_lit(238, 243, 255),
-        card: rgb_lit(13, 24, 48),
-        popover: rgb_lit(19, 33, 64),
-        sidebar: rgb_lit(11, 21, 43),
-        muted: rgb_lit(18, 32, 61),
-        muted_foreground: rgb_lit(147, 165, 203),
-        accent: rgb_lit(25, 42, 79),
-        primary: rgb_lit(242, 92, 162),
-        primary_foreground: rgb_lit(20, 6, 17),
-        brand: rgb_lit(242, 92, 162),
-        brand_fg: rgb_lit(255, 134, 190),
-        brand_surface_alpha: 0.14,
-        brand_border_alpha: 0.42,
-        cobalt,
-        cobalt_surface_alpha,
-        good,
-        good_fg,
-        good_surface_alpha,
-        wait,
-        wait_fg,
-        wait_surface_alpha,
-        destructive,
-        bad_fg,
-        destructive_surface_alpha,
-        code_bg: rgb_lit(5, 12, 27),
-      }
-    (Minimal, false) =>
-      {
-        background: rgb_lit(250, 250, 250),
-        foreground: rgb_lit(24, 24, 27),
-        card: rgb_lit(255, 255, 255),
-        popover: rgb_lit(255, 255, 255),
-        sidebar: rgb_lit(244, 244, 245),
-        muted: rgb_lit(244, 244, 245),
-        muted_foreground: rgb_lit(82, 82, 91),
-        accent: rgb_lit(236, 236, 239),
-        primary: rgb_lit(24, 24, 27),
-        primary_foreground: rgb_lit(255, 255, 255),
-        brand: rgb_lit(24, 24, 27),
-        brand_fg: rgb_lit(24, 24, 27),
-        brand_surface_alpha: 0.08,
-        brand_border_alpha: 0.22,
-        cobalt,
-        cobalt_surface_alpha,
-        good,
-        good_fg,
-        good_surface_alpha,
-        wait,
-        wait_fg,
-        wait_surface_alpha,
-        destructive,
-        bad_fg,
-        destructive_surface_alpha,
-        code_bg: rgb_lit(244, 244, 245),
-      }
-    (Minimal, true) =>
-      {
-        background: rgb_lit(16, 16, 18),
-        foreground: rgb_lit(244, 244, 245),
-        card: rgb_lit(22, 22, 25),
-        popover: rgb_lit(30, 30, 34),
-        sidebar: rgb_lit(20, 20, 23),
-        muted: rgb_lit(30, 30, 34),
-        muted_foreground: rgb_lit(161, 161, 170),
-        accent: rgb_lit(37, 37, 43),
-        primary: rgb_lit(228, 228, 231),
-        primary_foreground: rgb_lit(9, 9, 11),
-        brand: rgb_lit(228, 228, 231),
-        brand_fg: rgb_lit(244, 244, 245),
-        brand_surface_alpha: 0.1,
-        brand_border_alpha: 0.24,
-        cobalt,
-        cobalt_surface_alpha,
-        good,
-        good_fg,
-        good_surface_alpha,
-        wait,
-        wait_fg,
-        wait_surface_alpha,
-        destructive,
-        bad_fg,
-        destructive_surface_alpha,
-        code_bg: rgb_lit(11, 11, 13),
-      }
-    (WarmEditorial, false) =>
-      {
-        background: rgb_lit(245, 242, 234),
-        foreground: rgb_lit(34, 29, 23),
-        card: rgb_lit(250, 248, 243),
-        popover: rgb_lit(250, 248, 243),
-        sidebar: rgb_lit(239, 234, 224),
-        muted: rgb_lit(239, 234, 224),
-        muted_foreground: rgb_lit(92, 83, 72),
-        accent: rgb_lit(231, 225, 212),
-        primary: rgb_lit(168, 68, 35),
-        primary_foreground: rgb_lit(255, 255, 255),
-        brand: rgb_lit(198, 97, 63),
-        brand_fg: rgb_lit(148, 55, 24),
-        brand_surface_alpha: 0.11,
-        brand_border_alpha: 0.34,
-        cobalt,
-        cobalt_surface_alpha,
-        good,
-        good_fg,
-        good_surface_alpha,
-        wait,
-        wait_fg,
-        wait_surface_alpha,
-        destructive,
-        bad_fg,
-        destructive_surface_alpha,
-        code_bg: rgb_lit(238, 233, 223),
-      }
-    (WarmEditorial, true) =>
-      {
-        background: rgb_lit(29, 27, 24),
-        foreground: rgb_lit(244, 239, 230),
-        card: rgb_lit(36, 34, 30),
-        popover: rgb_lit(44, 41, 36),
-        sidebar: rgb_lit(26, 24, 21),
-        muted: rgb_lit(44, 41, 36),
-        muted_foreground: rgb_lit(178, 168, 152),
-        accent: rgb_lit(52, 48, 42),
-        primary: rgb_lit(217, 119, 87),
-        primary_foreground: rgb_lit(28, 14, 7),
-        brand: rgb_lit(217, 119, 87),
-        brand_fg: rgb_lit(240, 152, 122),
-        brand_surface_alpha: 0.16,
-        brand_border_alpha: 0.42,
-        cobalt,
-        cobalt_surface_alpha,
-        good,
-        good_fg,
-        good_surface_alpha,
-        wait,
-        wait_fg,
-        wait_surface_alpha,
-        destructive,
-        bad_fg,
-        destructive_surface_alpha,
-        code_bg: rgb_lit(21, 19, 17),
-      }
-    (Cobalt, false) =>
-      {
-        background: rgb_lit(252, 252, 252),
-        foreground: rgb_lit(39, 39, 42),
-        card: rgb_lit(255, 255, 255),
-        popover: rgb_lit(255, 255, 255),
-        sidebar: rgb_lit(250, 250, 250),
-        muted: rgb_lit(250, 250, 250),
-        muted_foreground: rgb_lit(109, 109, 119),
-        accent: rgb_lit(244, 244, 245),
-        primary: rgb_lit(27, 78, 216),
-        primary_foreground: rgb_lit(255, 255, 255),
-        brand: rgb_lit(27, 78, 216),
-        brand_fg: rgb_lit(24, 66, 184),
-        brand_surface_alpha: 0.09,
-        brand_border_alpha: 0.28,
-        cobalt: rgb_lit(27, 78, 216),
-        cobalt_surface_alpha: 0.09,
-        good: rgb_lit(16, 185, 129),
-        good_fg: rgb_lit(6, 112, 74),
-        good_surface_alpha: 0.1,
-        wait: rgb_lit(254, 154, 0),
-        wait_fg: rgb_lit(138, 75, 0),
-        wait_surface_alpha: 0.1,
-        destructive: rgb_lit(251, 44, 54),
-        bad_fg: rgb_lit(178, 22, 34),
-        destructive_surface_alpha: 0.09,
-        code_bg: rgb_lit(244, 244, 245),
-      }
-    (Cobalt, true) =>
-      {
-        background: rgb_lit(0, 0, 0),
-        foreground: rgb_lit(245, 245, 245),
-        card: rgb_lit(17, 17, 17),
-        popover: rgb_lit(22, 22, 24),
-        sidebar: rgb_lit(10, 10, 11),
-        muted: rgb_lit(20, 20, 20),
-        muted_foreground: rgb_lit(142, 142, 147),
-        accent: rgb_lit(26, 26, 29),
-        primary: rgb_lit(52, 107, 241),
-        primary_foreground: rgb_lit(255, 255, 255),
-        brand: rgb_lit(52, 107, 241),
-        brand_fg: rgb_lit(122, 167, 255),
-        brand_surface_alpha: 0.15,
-        brand_border_alpha: 0.38,
-        cobalt: rgb_lit(52, 107, 241),
-        cobalt_surface_alpha: 0.15,
-        good: rgb_lit(16, 185, 129),
-        good_fg: rgb_lit(74, 222, 168),
-        good_surface_alpha: 0.14,
-        wait: rgb_lit(254, 154, 0),
-        wait_fg: rgb_lit(255, 186, 73),
-        wait_surface_alpha: 0.14,
-        destructive: rgb_lit(251, 65, 74),
-        bad_fg: rgb_lit(255, 122, 129),
-        destructive_surface_alpha: 0.16,
-        code_bg: rgb_lit(10, 10, 11),
-      }
+  let good = if dark { swatch(0x36d399) } else { swatch(0x0f8a5f) }
+  let wait = if dark { swatch(0xf6b83b) } else { swatch(0xb87400) }
+  let destructive = if dark { swatch(0xff6b81) } else { swatch(0xb91c3a) }
+  {
+    background: p.background,
+    foreground: p.foreground,
+    card: p.card,
+    popover: p.card,
+    sidebar: p.card,
+    muted: p.background,
+    muted_foreground: p.muted_foreground,
+    accent: p.accent,
+    primary: p.primary,
+    primary_foreground: p.primary_foreground,
+    brand: p.primary,
+    brand_fg: ink(p.primary),
+    brand_surface_alpha: tint,
+    brand_border_alpha: if high {
+      1.0
+    } else {
+      0.35
+    },
+    cobalt: if scheme is Monokai {
+      p.cool
+    } else {
+      ink(if dark { swatch(0x73aaff) } else { swatch(0x2962cc) })
+    },
+    cobalt_surface_alpha: tint,
+    good,
+    good_fg: ink(good),
+    good_surface_alpha: tint,
+    wait,
+    wait_fg: ink(wait),
+    wait_surface_alpha: tint,
+    destructive,
+    bad_fg: ink(destructive),
+    destructive_surface_alpha: tint,
+    code_bg: p.background,
   }
 }
 
@@ -811,14 +645,31 @@ pub fn build_theme_tokens() -> String {
 }
 
 ///|
-/// Builds the CSS override block for a non-default `ColorScheme`.
-pub fn build_scheme_override_css(
-  scheme : ColorScheme,
-  border_css : String,
-) -> String {
-  let l = SchemeTokens::of(scheme, dark=false)
-  let d = SchemeTokens::of(scheme, dark=true)
-  let body = [
+// Keep decorative palette dots exact. Syntax carries meaning on the code surface.
+fn Palette::code_ink(self : Palette, color : Rgb) -> Rgb {
+  let mut ink = color
+  for _ in 0..<10 {
+    if ink.contrast_ratio(self.background) >= 4.5 {
+      return ink
+    }
+    ink = self.foreground.blend_over(0.15, ink)
+  }
+  self.foreground
+}
+
+///|
+// Resolve System in CSS so media changes never overwrite an explicit choice.
+fn scheme_colors(scheme : ColorScheme, high : Bool) -> String {
+  let l = SchemeTokens::of(scheme, dark=false, high~)
+  let d = SchemeTokens::of(scheme, dark=true, high~)
+  let a = Palette::of(scheme, false, high)
+  let b = Palette::of(scheme, true, high)
+  let border_css = if high {
+    "color-mix(in srgb,var(--rui-foreground) 58%,var(--rui-card))"
+  } else {
+    "color-mix(in srgb,var(--rui-foreground) 16%,var(--rui-card))"
+  }
+  [
     "--rui-background:\{light_dark_rgb(l.background, d.background)}",
     "--rui-foreground:\{light_dark_rgb(l.foreground, d.foreground)}",
     "--rui-card:\{light_dark_rgb(l.card, d.card)}",
@@ -852,6 +703,51 @@ pub fn build_scheme_override_css(
     "--mc-wait-surface:\{light_dark_rgba(l.wait, l.wait_surface_alpha, d.wait, d.wait_surface_alpha)}",
     "--mc-bad-fg:\{light_dark_rgb(l.bad_fg, d.bad_fg)}",
     "--mc-code-bg:\{light_dark_rgb(l.code_bg, d.code_bg)}",
+    "--mc-cool:\{light_dark_rgb(a.cool,b.cool)}",
+    "--mc-warm:\{light_dark_rgb(a.warm,b.warm)}",
+    "--mc-violet:\{light_dark_rgb(a.violet,b.violet)}",
+    "--mc-lime:\{light_dark_rgb(a.lime,b.lime)}",
+    "--mc-hot:\{light_dark_rgb(a.hot,b.hot)}",
+    "--vscode-token-keyword:\{light_dark_rgb(a.code_ink(a.keyword),b.code_ink(b.keyword))}",
+    "--vscode-token-string:\{light_dark_rgb(a.code_ink(a.gold),b.code_ink(b.gold))}",
+    "--vscode-token-number:\{light_dark_rgb(a.code_ink(a.violet),b.code_ink(b.violet))}",
+    "--vscode-token-comment:var(--rui-muted-foreground)",
+    "--vscode-token-function:\{light_dark_rgb(a.code_ink(a.lime),b.code_ink(b.lime))}",
+    "--vscode-token-variable:\{light_dark_rgb(a.code_ink(a.warm),b.code_ink(b.warm))}",
+    "--vscode-token-type:\{light_dark_rgb(a.code_ink(a.cool),b.code_ink(b.cool))}",
+    "--vscode-token-string-escape:var(--mc-brand-fg)",
+    "--vscode-token-invalid:var(--mc-bad-fg)",
+    "--vscode-token-regexp:var(--mc-brand-fg)",
+    "--vscode-token-punctuation:var(--rui-foreground)",
+    "--vscode-editor-foreground:var(--rui-foreground)",
+    "--vscode-editor-background:var(--mc-code-bg)",
+    "--vscode-editorLineNumber-foreground:var(--rui-muted-foreground)",
+    "--rui-card-foreground:var(--rui-foreground)",
+    "--rui-popover-foreground:var(--rui-foreground)",
+    "--rui-sidebar-foreground:var(--rui-foreground)",
+    "--rui-sidebar-border:var(--rui-border)",
+    "--rui-secondary-foreground:var(--rui-foreground)",
+    "--rui-accent-foreground:var(--rui-foreground)",
+    "--rui-ghost-hover-bg:var(--rui-accent)",
+    "--rui-outline-hover-bg:var(--rui-accent)",
+    "--mc-diagram-filter:\{if high { "contrast(1.25)" } else { "none" }}",
+    "--mc-focus-width:\{if high { "3px" } else { "2px" }}",
   ].join(";")
-  ".mc-shell-root[data-scheme=\"\{scheme.stored()}\"] { \{body}; }"
+}
+
+///|
+fn scheme_styles(scheme : ColorScheme) -> String {
+  let key = scheme.stored()
+  let root = ".mc-shell-root[data-scheme=\"\{key}\"]"
+  let tile = ".mc-swatch[data-palette=\"\{key}\"]"
+  let high = scheme_colors(scheme, true)
+  let rule = (mode : String) => {
+    let attr = "[data-contrast=\"\{mode}\"]"
+    "\{root}\{attr},.mc-shell-root\{attr} \{tile}{\{high}}"
+  }
+  "\{root},\{tile}{\{scheme_colors(scheme,false)}}" +
+  rule("high") +
+  "@media(prefers-contrast:more){" +
+  rule("system") +
+  "}"
 }

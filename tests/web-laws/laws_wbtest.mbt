@@ -228,7 +228,7 @@ impl @shrink.Shrink for RgbPair with fn shrink(self) {
 }
 
 ///|
-test "law: Rgb contrast is symmetric, >= 1.0, and all eight scheme/appearance tokens meet WCAG AA 4.5:1" {
+test "law: Rgb contrast is symmetric, >= 1.0, and all 36 scheme, appearance and contrast combinations meet WCAG AA 4.5:1" {
   @expect.for_all(
     (pair : RgbPair) => {
       let c1 = try! @theme.Rgb(
@@ -276,10 +276,45 @@ test "law: Rgb contrast is symmetric, >= 1.0, and all eight scheme/appearance to
   )
   for scheme in @theme.ColorScheme::all() {
     for dark in [false, true] {
-      let tokens = @theme.SchemeTokens::of(scheme, dark~)
-      @expect.expect(tokens.min_required_contrast() >= 4.5).to_be_true()
+      for high in [false, true] {
+        let tokens = @theme.SchemeTokens::of(scheme, dark~, high~)
+        @expect.expect(tokens.min_required_contrast() >= 4.5).to_be_true()
+      }
     }
   }
+}
+
+///|
+test "law: Zen returns the same panes, format and visual preferences" {
+  @expect.for_all(
+    (input : (UInt32, UInt32, Bool)) => {
+      let (color, contrast, hidden) = input
+      let schemes = @theme.ColorScheme::all()
+      let modes = [@theme.Contrast::System, Standard, High]
+      let initial = @state.Model(
+        surface=Browser,
+        instance=@app.InstanceName::of_channel(Stable),
+        primary_sidebar=if hidden { Hidden } else { Shown },
+        window=@state.Wide,
+        color_scheme=schemes[pick(color, schemes.length())],
+        contrast=modes[pick(contrast, modes.length())],
+      )
+      let (zen, _) = @state.step(initial, FocusChanged(EnterZen))
+      let (restored, _) = @state.step(zen, FocusChanged(Leave))
+      @expect.expect_all(s => {
+        s.expect(zen.focus_mode.name()).to_equal("zen")
+        s.expect(restored.focus_mode).to_equal(initial.focus_mode)
+        s.expect(restored.primary_sidebar).to_equal(initial.primary_sidebar)
+        s.expect(restored.read_mode).to_equal(initial.read_mode)
+        s.expect(restored.color_scheme).to_equal(initial.color_scheme)
+        s.expect(restored.contrast).to_equal(initial.contrast)
+      })
+    },
+    count=60,
+    max_size=10,
+    max_shrinks=20,
+    seed=2026121501UL,
+  )
 }
 
 ///|

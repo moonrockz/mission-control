@@ -11,10 +11,13 @@ Both readers let you switch between cards, a preview and the source.
 
 ## Read documents
 
-Review and the Knowledge Base show a document in three reading modes. Select the
-mode above the document:
+In Review or the Knowledge Base, choose **Reading** to
+[read a Markdown document or listen to it](web-ui.md#read-a-document-or-listen-to-it).
+When you exit Reading, you return to the document view you chose.
 
-| Mode | What it shows |
+Use the controls above the document to switch views.
+
+| View | What it shows |
 | --- | --- |
 | **Structured** (the default) | a card for each `##` section, with its diagrams and code. In Review, a specification also has a card for each requirement. |
 | **Preview** | the formatted text, as one page |

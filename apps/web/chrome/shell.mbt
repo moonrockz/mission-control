@@ -196,6 +196,18 @@ fn shell_top_bar(
       "mc-shell-bar"
     },
     [
+      @html.strong(
+        class="mc-zen-title mc-cut",
+        if model.shows_perspective() {
+          if model.perspective is Knowledge {
+            model.knowledge_view.label()
+          } else {
+            model.perspective.label()
+          }
+        } else {
+          model.strip.label()
+        },
+      ),
       @html.div(class="mc-shell-bar-left", [
         if model.strip is Home {
           brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance)))
@@ -209,7 +221,60 @@ fn shell_top_bar(
       ]),
       @html.div(class="mc-shell-bar-persp", perspectives),
       @html.div(class="mc-shell-bar-right", [
-        find_btn, agents_btn, appearance_btn, inspector_btn, secondary_btn,
+        if model.can_read() {
+          @html.button(
+            id="mc-enter-reading",
+            class="mc-layout-button",
+            attrs=@html.Attrs::build().aria_label("Reading"),
+            title="Reading",
+            on_click=emit(FocusChanged(EnterReading)),
+            [@assets.decorative_icon(BookOpen), @html.span("Reading")],
+          )
+        } else {
+          @html.nothing
+        },
+        @html.button(
+          id="mc-zen",
+          class="mc-layout-button",
+          title=if model.focus_mode is Work(Zen) { "Exit Zen" } else { "Zen" },
+          attrs=@html.Attrs::build().aria_label(
+            if model.focus_mode is Work(Zen) {
+              "Exit Zen"
+            } else {
+              "Zen"
+            },
+          ),
+          on_click=emit(
+            FocusChanged(
+              if model.focus_mode is Work(Zen) {
+                Leave
+              } else {
+                EnterZen
+              },
+            ),
+          ),
+          [
+            @assets.decorative_icon(
+              if model.focus_mode is Work(Zen) {
+                Minimize
+              } else {
+                Maximize
+              },
+            ),
+            @html.span(
+              if model.focus_mode is Work(Zen) {
+                "Exit Zen"
+              } else {
+                "Zen"
+              },
+            ),
+          ],
+        ),
+        find_btn,
+        agents_btn,
+        appearance_btn,
+        inspector_btn,
+        secondary_btn,
       ]),
     ],
   )

@@ -243,6 +243,17 @@ pub fn mockup_view(
     lines=content.source_lines,
     has_frontmatter=true,
   )
+  if model.focus_mode is Reading(_) {
+    let entries = docs
+      .iter()
+      .map(d => {
+        @reader.Entry(d.title, d.id == doc.id, emit(ReviewDocChosen(d.id)))
+      })
+      .to_array()
+    return PerspectiveView::of_canvas(
+      @reader.view(model, mockup_reading, entries, emit),
+    )
+  }
   let mockup_estimate = mockup_reading.estimate()
   let mockup_sections = mockup_estimate.sections()
   let mockup_reading_controls = review_reading_controls(
