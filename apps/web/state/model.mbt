@@ -811,6 +811,8 @@ pub struct Model {
   utc_offset : UtcOffset
   /// The folder of parked runs is open or closed. The browser keeps it.
   parked_folder : ParkedFolder
+  /// Governance state for Attestations and Feature Flags in Settings.
+  governance : GovernanceState
 }
 
 ///|
@@ -1027,6 +1029,7 @@ pub fn Model::Model(
     selected_run: None,
     utc_offset,
     parked_folder,
+    governance: GovernanceState::initial(),
   }
 }
 
@@ -1865,6 +1868,8 @@ pub(all) enum Msg {
   /// Enter, leave or adjust a focused layout.
   FocusChanged(FocusAction)
   Automation(AutomationMsg)
+  /// Governance operations for Attestations and Feature Flags in Settings.
+  Governance(GovernanceMsg)
   Improvements(WorkbenchMsg)
   SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
@@ -2697,6 +2702,7 @@ pub(all) enum Msg {
 #derive(Eq, Debug)
 pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
+  GovernanceCall(GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
@@ -4660,6 +4666,8 @@ fn settings_tab_label(tab : SettingsTab) -> String {
     Studio => "Studio"
     Adapters => "Adapters"
     Scorecards => "Scorecards"
+    Attestations => "Attestations"
+    FeatureFlags => "Feature Flags"
     Mounts => "Mounts"
     Appearance => "Appearance"
     Dictionary => "Data Dictionary"
@@ -5776,6 +5784,7 @@ fn step_alone(
   match msg {
     FocusChanged(action) => model.change_focus(action)
     Automation(action) => model.automation_step(action)
+    Governance(gmsg) => step_governance(model, gmsg)
     Improvements(action) => model.workbench_step(action)
     SetupChanged(event) => model.setup_event(event)
     ScopedReply(_, _)
@@ -7379,6 +7388,12 @@ fn step_alone(
       if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)
         (next, [FocusSettingsBack, ..src_effects])
+      } else if tab == Attestations {
+        let (next, gov_effects) = base.ensure_governance_attestations()
+        (next, [FocusSettingsBack, ..gov_effects])
+      } else if tab == FeatureFlags {
+        let (next, gov_effects) = base.ensure_governance_flags()
+        (next, [FocusSettingsBack, ..gov_effects])
       } else {
         let (next, ui_effects) = base.ensure_ui_config(
           workspace=base.active_workspace_ref(),
@@ -7397,6 +7412,10 @@ fn step_alone(
       }
       if tab == Mounts {
         base.ensure_active_sources(force=true)
+      } else if tab == Attestations {
+        base.ensure_governance_attestations()
+      } else if tab == FeatureFlags {
+        base.ensure_governance_flags()
       } else if tab == Appearance || tab == Dictionary {
         base.ensure_ui_config(workspace=base.active_workspace_ref(), force=true)
       } else {

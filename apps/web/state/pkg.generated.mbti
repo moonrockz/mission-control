@@ -60,9 +60,19 @@ pub fn apply_selected_form_suggestions_to_draft(ProductStudioDraft, ReadOnlyArra
 
 pub fn assign_dock_roles(@app.PanelDockConfig, has_navigation~ : Bool, has_inspector~ : Bool, has_project~ : Bool) -> SlotRoleAssignment
 
+pub fn attestation_confirmation_summary(AttestationAuthorDraft) -> String
+
 pub let bottom_panel_key : String
 
 pub let brand_key : String
+
+pub fn build_attest_record_request(@app.ProjectId, AttestationAuthorDraft) -> Result[@app.WireAttestRecordRequest, String]
+
+pub fn build_attest_revoke_request(@app.ProjectId, AttestationRevokeDraft) -> Result[@app.WireAttestRevokeRequest, String]
+
+pub fn build_flag_disable_request(@app.ProjectId, String, FlagEditDraft) -> Result[@app.WireFlagDisableRequest, String]
+
+pub fn build_flag_enable_request(@app.ProjectId, FlagEditDraft) -> Result[@app.WireFlagEnableRequest, String]
 
 pub fn build_subset_preview_request(@app.WorkspaceRef, ProductStudioDraft, @app.ProductFormAssistOutcome, ReadOnlyArray[@app.ProductFormSuggestion], ReadOnlyArray[@app.ProductFormFieldId], @app.ProductFormPlacementImpact?, ReadOnlyArray[String]) -> @app.PreviewProductDraftRequest
 
@@ -941,6 +951,60 @@ pub enum AttachmentMode {
   Preview
   Source
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestDraftField {
+  AttestId
+  AttestActor
+  AttestRole
+  AttestTargetKind
+  AttestCommitSha
+  AttestVersion
+  AttestArtifactDigest
+  AttestScope
+  AttestDisposition
+  AttestPolicy
+  AttestRationale
+  AttestSignKeyPath
+}
+pub fn AttestDraftField::equal(Self, Self) -> Bool
+pub fn AttestDraftField::not_equal(Self, Self) -> Bool
+pub fn AttestDraftField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestationAuthorDraft {
+  id : String
+  actor : String
+  authority_role : String
+  target_kind : String
+  commit_sha : String
+  version : String
+  artifact_digest : String
+  scope : String
+  disposition : String
+  policy_context : String
+  rationale : String
+  sign_key_path : String
+  digest_confirmed : Bool
+  error : String?
+}
+pub fn AttestationAuthorDraft::equal(Self, Self) -> Bool
+pub fn AttestationAuthorDraft::initial() -> Self
+pub fn AttestationAuthorDraft::not_equal(Self, Self) -> Bool
+pub fn AttestationAuthorDraft::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestationRevokeDraft {
+  replaces : String
+  id : String
+  actor : String
+  rationale : String
+  sign_key_path : String
+  error : String?
+}
+pub fn AttestationRevokeDraft::equal(Self, Self) -> Bool
+pub fn AttestationRevokeDraft::not_equal(Self, Self) -> Bool
+pub fn AttestationRevokeDraft::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AuditKind {
@@ -1863,6 +1927,35 @@ pub fn ExtraArtifactInput::not_equal(Self, Self) -> Bool
 pub fn ExtraArtifactInput::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FlagDraftField {
+  FlagKeyField
+  FlagChannelField
+  FlagPlatformField
+  FlagMinVersionField
+  FlagAttestationField
+  FlagKillReasonField
+}
+pub fn FlagDraftField::equal(Self, Self) -> Bool
+pub fn FlagDraftField::not_equal(Self, Self) -> Bool
+pub fn FlagDraftField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagEditDraft {
+  key : String
+  channel : String
+  platform : String
+  min_version : String
+  require_verified_release : Bool
+  attestation_id : String
+  kill_reason : String
+  error : String?
+}
+pub fn FlagEditDraft::equal(Self, Self) -> Bool
+pub fn FlagEditDraft::initial() -> Self
+pub fn FlagEditDraft::not_equal(Self, Self) -> Bool
+pub fn FlagEditDraft::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FocusAction {
   EnterZen
   EnterReading
@@ -2057,6 +2150,84 @@ pub fn GateTab::label(Self) -> String
 pub fn GateTab::move_tab(Self, String) -> Self?
 pub fn GateTab::not_equal(Self, Self) -> Bool
 pub fn GateTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GovernanceLoad[T] {
+  GovIdle
+  GovLoading
+  GovReady(T)
+  GovFailed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GovernanceMsg {
+  RefreshAttestations
+  AttestationsLoaded(Result[@app.WireAttestListReply, String])
+  SelectAttestation(String)
+  VerifyAttestation(String)
+  AttestationVerified(Result[@app.WireAttestVerifyReply, String])
+  UpdateAttestDraft(AttestDraftField, String)
+  ToggleAttestDigestConfirmed
+  SubmitAttestRecord
+  AttestRecorded(Result[@app.WireAttestRecordReply, String])
+  OpenRevokeDraft(String)
+  CancelRevokeDraft
+  UpdateRevokeDraft(RevokeDraftField, String)
+  SubmitAttestRevoke
+  AttestRevoked(Result[@app.WireAttestRecordReply, String])
+  RefreshFlags
+  FlagsLoaded(Result[@app.WireFlagListReply, String])
+  ReleaseStatusLoaded(Result[@app.WireReleaseStatusReply, String])
+  SelectFlag(String)
+  EvaluateFlag(String, @app.WireTargetPlatform)
+  FlagEvaluated(Result[@app.WireFlagEvaluateReply, String])
+  UpdateFlagDraft(FlagDraftField, String)
+  ToggleFlagRequireVerified
+  SubmitFlagEnable
+  SubmitFlagDisable(String)
+  FlagMutated(Result[@app.WireFlagShowReply, String])
+}
+pub fn GovernanceMsg::equal(Self, Self) -> Bool
+pub fn GovernanceMsg::not_equal(Self, Self) -> Bool
+pub fn GovernanceMsg::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GovernanceRpc {
+  ListAttestations(@app.WireAttestListRequest)
+  VerifyAttestation(@app.WireAttestVerifyRequest)
+  RecordAttestation(@app.WireAttestRecordRequest)
+  RevokeAttestation(@app.WireAttestRevokeRequest)
+  ListFlags(@app.WireFlagListRequest)
+  EvaluateFlag(@app.WireFlagEvaluateRequest)
+  EnableFlag(@app.WireFlagEnableRequest)
+  DisableFlag(@app.WireFlagDisableRequest)
+  ReadReleaseStatus(@app.WireReleaseStatusRequest)
+}
+pub fn GovernanceRpc::equal(Self, Self) -> Bool
+pub fn GovernanceRpc::not_equal(Self, Self) -> Bool
+pub fn GovernanceRpc::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GovernanceState {
+  attestations : GovernanceLoad[@app.WireAttestListReply]
+  selected_attestation_id : String?
+  verification : GovernanceLoad[@app.WireAttestVerifyReply]
+  attest_busy : Bool
+  attest_status : String?
+  attest_draft : AttestationAuthorDraft
+  revoke_draft : AttestationRevokeDraft?
+  flags : GovernanceLoad[@app.WireFlagListReply]
+  selected_flag_key : String?
+  flag_evaluation : GovernanceLoad[@app.WireFlagEvaluateReply]
+  flag_busy : Bool
+  flag_status : String?
+  flag_draft : FlagEditDraft
+  release_status : GovernanceLoad[@app.WireReleaseStatusReply]
+}
+pub fn GovernanceState::equal(Self, Self) -> Bool
+pub fn GovernanceState::initial() -> Self
+pub fn GovernanceState::not_equal(Self, Self) -> Bool
+pub fn GovernanceState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Grade {
@@ -2640,6 +2811,7 @@ pub struct Model {
   selected_run : RunKey?
   utc_offset : UtcOffset
   parked_folder : ParkedFolder
+  governance : GovernanceState
   // private fields
 }
 pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, contrast? : @theme.Contrast, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder, bottom_panel? : BottomPanelPrefs) -> Self
@@ -2697,6 +2869,7 @@ pub fn Model::editable_rule_pack_options(Self) -> ReadOnlyArray[EditableRulePack
 pub fn Model::equal(Self, Self) -> Bool
 pub fn Model::focused_config_line(Self) -> FocusedConfigLine?
 pub fn Model::focused_source_line(Self) -> Int32?
+pub fn Model::governance(Self) -> GovernanceState
 pub fn Model::has_matching_problem(Self) -> Bool
 pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::home_reviews(Self) -> HomeReviewsFacts
@@ -2794,6 +2967,7 @@ pub fn MonitorTab::to_repr(Self) -> @debug.Repr
 pub(all) enum Msg {
   FocusChanged(FocusAction)
   Automation(AutomationMsg)
+  Governance(GovernanceMsg)
   Improvements(WorkbenchMsg)
   SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
@@ -4206,6 +4380,17 @@ pub fn ReviewsLoad::report(Self) -> @app.WorkspaceReviewsReport?
 pub fn ReviewsLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RevokeDraftField {
+  RevokeId
+  RevokeActor
+  RevokeRationale
+  RevokeSignKeyPath
+}
+pub fn RevokeDraftField::equal(Self, Self) -> Bool
+pub fn RevokeDraftField::not_equal(Self, Self) -> Bool
+pub fn RevokeDraftField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Route {
   NoRoute
   HomeRoute
@@ -4594,6 +4779,7 @@ pub fn SentThread::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
+  GovernanceCall(GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
@@ -4686,6 +4872,8 @@ pub(all) enum SettingsTab {
   Studio
   Adapters
   Scorecards
+  Attestations
+  FeatureFlags
   Mounts
   Appearance
   Dictionary

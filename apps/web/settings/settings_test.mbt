@@ -239,3 +239,26 @@ test "Settings Data Dictionary tab renders show_intrinsic toggle and dedicated d
   assert_true(html.contains("show_intrinsic=true"))
   assert_true(html.contains("Save to User"))
 }
+
+///|
+test "settings overlay renders Attestations and Feature Flags governance tabs" {
+  let project = @app.ProjectId("urn:mc:proj:govview")
+  let emit = @cmd.Emit((_ : @state.Msg) => @cmd.none)
+  let mut model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::dev(),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  model = @state.step(model, ConnectionChanged(Connected)).0
+  model = @state.step(model, HashChanged(ProjectRoute(project))).0
+
+  let att_html = @settings.overlay(model, Attestations, emit).render_to_string()
+  assert_true(att_html.contains("Host-side SSH signing boundary"))
+  assert_true(att_html.contains("Record Attestation via Host RPC"))
+  assert_true(att_html.contains("mc-att-confirm-digest"))
+
+  let flags_html = @settings.overlay(model, FeatureFlags, emit).render_to_string()
+  assert_true(flags_html.contains("Feature Flags &amp; Kill Switch"))
+  assert_true(flags_html.contains("Enable Scoped Flag"))
+}

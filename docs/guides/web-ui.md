@@ -352,6 +352,26 @@ Remove-Item Env:MISSION_CONTROL_HOME
 
 Each command needs the same value. Without it, `stop` stops your own server.
 
+## Attestations and feature flags
+
+Open **Settings → Attestations** to inspect, verify, record, and revoke
+immutable commit- and release-bound attestations for the open project:
+
+- Select **Verify** on any row to check signature trust, revocation state, and
+  canonical digest against `origin/main:.config/mission-control-signers`.
+- To record and sign an attestation, fill in the target and rationale, check the
+  payload confirmation box, and submit. Private SSH keys never enter browser
+  memory: the browser sends only the structured request and optional host key
+  path to the local Mission Control server, which runs `ssh-keygen -Y sign` on
+  your host.
+- Select **Revoke** to append a signed `Revoked` record without rewriting prior
+  history.
+
+Open **Settings → Feature Flags** to see the binary's dynamically resolved
+effective runtime channel, evaluate flags for a platform, enable scoped rollout
+rules backed by a signed attestation, or trigger an immediate **Kill Switch**
+without rebuilding binaries.
+
 ## Next steps
 
 - [Choose a persona in Account](home.md#switch-today-personas) to put the work you care about first.
