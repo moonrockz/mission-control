@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-agents"
 
-version = "0.17.0"
+version = "0.18.0"
 
 description = "Pure four-target AI agent enlistment domain model, event-sourced actor/mediator session runtime, and CLI dialects"
 
@@ -15,8 +15,8 @@ readme = "README.md"
 import {
   "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",
-  "moonrockz/numerics@0.17.0",
-  "moonrockz/rego@0.17.0",
+  "moonrockz/numerics@0.18.0",
+  "moonrockz/rego@0.18.0",
   "moonrockz/eventing@0.6.0",
   "moonrockz/moon-lander-core@0.24.0",
   "moonrockz/moon-lander-runtime@0.24.0",
