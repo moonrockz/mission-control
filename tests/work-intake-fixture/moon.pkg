@@ -1,0 +1,9 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/aqueue",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+}
+
+supported_targets = "native"

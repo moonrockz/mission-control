@@ -130,6 +130,7 @@ test "workflow ledger wire replies round-trip JSON with constructor-wrapper unio
   )
   let ts = @app.UnixMillis(1_765_713_600_000L)
   let handoff : @app.WireIntentHandoff = {
+    workspace: None,
     fact_id: @app.WireFactId("fact-handoff-3"),
     revision: @app.WireRevisionNumber(3),
     intent_uri: uri,

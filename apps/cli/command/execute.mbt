@@ -199,6 +199,7 @@ pub async fn execute_with_provider(
       intent_reconcile(host, r) catch {
         e => usage_failure(command, e)
       }
+    Work(r) => work_command(host, r) catch { e => usage_failure(command, e) }
     LedgerDiscover(r) =>
       ledger_discover(host, r) catch {
         e => usage_failure(command, e)

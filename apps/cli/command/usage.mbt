@@ -544,6 +544,26 @@ fn options_of(
           format,
         ],
       )
+    Work(verb) => {
+      let args = match verb {
+        Inspect => "URL"
+        Track => "URL --expect ISSUE_ID"
+        List => ""
+        Show => "ITEM"
+        Promote =>
+          "ITEM --bundle PATH --slug SLUG --producer REF --rationale TEXT [--title TITLE] [--apply --plan-digest SHA]"
+        Materialize =>
+          "ITEM --revision N --slug SLUG --capability PATH --require-check CHECK"
+      }
+      (
+        args,
+        [
+          ("--workspace WORKSPACE", "Registered project workspace"),
+          instance,
+          format,
+        ],
+      )
+    }
     Ledger(Discover) =>
       (
         "DISCOVERY_ID [PROJECT] --title TITLE --producer REF --source REF --rationale TEXT",

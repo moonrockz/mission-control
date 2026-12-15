@@ -4,6 +4,7 @@ members = [
   "../../pkgs/agents",
   "../../pkgs/contracts",
   "../../pkgs/ears",
+  "../../pkgs/factory",
   "../../pkgs/intent",
   "../../pkgs/mdc",
   "../../pkgs/numerics",

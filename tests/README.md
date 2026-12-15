@@ -409,3 +409,20 @@ mise exec -- moon test tests/web-laws --target js
 mise exec -- moon test tests/intent-laws --target all
 mise exec -- moon test tests/intent-sync-acceptance --target native
 ```
+
+## GitHub issue intake
+
+The [reminder walkthrough](../docs/guides/track-github-issues.md) uses the same
+commands as the native issue intake suites. They start an isolated server with
+a recorded issue source. No GitHub login or network connection is required.
+
+- `work-intake-acceptance/` binds the R1 scenario with MoonSpec across a
+  restart, then exercises reviewed promotion and a revision-bound publication.
+- `work-intake-laws/` generates retries and checks both the returned ID and
+  the count. A negative control keeps the ID but adds an extra record.
+- `pkgs/server/intake_wbtest.mbt` covers partial promotions and access checks.
+  `pkgs/server/intake_evidence_wbtest.mbt` replays a recorded factory stream.
+
+```shell
+mise exec -- moon test tests/work-intake-acceptance tests/work-intake-laws --target native
+```

@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 66) {
+  match self.pick(0, 67) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1984,6 +1984,19 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         )
       }
     }
+    65 =>
+      WorkItem({
+        id: None,
+        issue: {
+          url: "https://github.com/example/calendar/issues/42",
+          node_id: "I_42",
+          title: "Calendar",
+          state: "open",
+        },
+        observed_at: self.time(2),
+        promotion: None,
+        delivery: None,
+      })
     49 => {
       let verification : @app.DecisionReplayVerification = match
         self.pick(1, 4) {

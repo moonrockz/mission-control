@@ -408,6 +408,8 @@ pub fn is_diagnostic_self_traffic(String) -> Bool
 
 pub fn is_forbidden_evidence_rel_path(String, Platform) -> Bool
 
+pub fn is_issue_read(ReadOnlyArray[String]) -> Bool
+
 pub fn is_legacy_project_file(String) -> Bool raise ProjectFileError
 
 pub fn is_mission_control_mcp_connected(ReadOnlyArray[(String, String)]) -> Bool
@@ -2503,6 +2505,7 @@ pub fn GhCliSource::merged_pull_requests(Self, FolderPath) -> Inquiry[Result[Rea
 pub fn GhCliSource::open_arguments() -> Array[String]
 pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
 pub impl GitHubSource for GhCliSource
+pub impl IssueSource for GhCliSource
 
 pub struct GhWorkSource {
 }
@@ -2636,6 +2639,27 @@ pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::runs_dir(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 pub fn InstanceFolder::workflow_ledger_dir(Self) -> FolderPath
+
+pub struct IssueKey {
+  // private fields
+}
+pub fn IssueKey::IssueKey(@app.WorkspaceRef, String) -> Self raise GhOutputError
+pub fn IssueKey::prefix(@app.WorkspaceRef) -> String
+pub fn IssueKey::work_item(Self) -> @app.WorkItemRef raise @app.LiveRunWireError
+
+#derive(Eq, @debug.Debug)
+pub struct IssueLocator {
+  // private fields
+}
+pub fn IssueLocator::args(Self) -> Array[String]
+pub fn IssueLocator::decode(Self, String) -> @app.IssueSnapshot raise GhOutputError
+pub fn IssueLocator::parse(String) -> Self?
+pub fn IssueLocator::url(Self) -> String
+
+pub(all) enum IssueReadFailure {
+  PullRequest
+  Unavailable(GitHubFailure)
+}
 
 pub struct JiraFixtureWorkSource {
 }
@@ -4520,6 +4544,10 @@ pub(open) trait GitHubSource {
   fn open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
   fn merged_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[MergedPullRequest], GitHubFailure]]
   fn active_login(Self, FolderPath) -> Inquiry[Result[GitHubLogin, GitHubFailure]]
+}
+
+pub(open) trait IssueSource {
+  fn issue(Self, FolderPath, IssueLocator) -> Inquiry[Result[@app.IssueSnapshot, IssueReadFailure]]
 }
 
 pub(open) trait MetadataDeriver {

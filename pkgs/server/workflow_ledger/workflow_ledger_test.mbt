@@ -282,6 +282,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
   let failed_gate = @workflow_ledger.decide(
     state,
     RecordIntentHandoff(
+      workspace=None,
       fact_id=@workflow_ledger.FactId("fact-ho-fail-gate"),
       revision=@workflow_ledger.RevisionNumber(3),
       intent_uri=uri,
@@ -303,6 +304,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
   let stale_digest = @workflow_ledger.decide(
     state,
     RecordIntentHandoff(
+      workspace=None,
       fact_id=@workflow_ledger.FactId("fact-ho-stale-digest"),
       revision=@workflow_ledger.RevisionNumber(3),
       intent_uri=uri,
@@ -323,6 +325,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
   let wrong_identity = @workflow_ledger.decide(
     state,
     RecordIntentHandoff(
+      workspace=None,
       fact_id=@workflow_ledger.FactId("fact-ho-wrong-uri"),
       revision=@workflow_ledger.RevisionNumber(3),
       intent_uri=wrong_uri,
@@ -351,6 +354,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
     @workflow_ledger.decide(
       state,
       RecordIntentHandoff(
+        workspace=None,
         fact_id=@workflow_ledger.FactId("fact-ho-3"),
         revision=@workflow_ledger.RevisionNumber(3),
         intent_uri=uri,
@@ -396,6 +400,7 @@ test "offline search revisions 1-3 handoff succeeds, refusals emit no events, an
   let stale_rev = @workflow_ledger.decide(
     state,
     RecordIntentHandoff(
+      workspace=None,
       fact_id=@workflow_ledger.FactId("fact-ho-3-late"),
       revision=@workflow_ledger.RevisionNumber(3),
       intent_uri=uri,
@@ -473,6 +478,7 @@ test "event codec round-trips all event variants and rejects unknown schema vers
       recorded_at=ts,
     ),
     IntentHandoffRecorded(
+      workspace=None,
       fact_id=@workflow_ledger.FactId("f5"),
       revision=@workflow_ledger.RevisionNumber(1),
       intent_uri=uri,

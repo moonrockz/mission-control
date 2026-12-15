@@ -384,3 +384,21 @@ async test "a GitHub environment override refuses verification before running a 
     )
   })
 }
+
+///|
+test "only the fixed single GitHub issue projection is admitted" {
+  let issue = @core.IssueLocator::parse(
+    "https://github.com/a/calendar/issues/42",
+  ).unwrap()
+  let args = issue.args()
+  let valid = tool_call("gh", args)
+  assert_eq(tool_refusal(valid), None)
+  for i in 0..<args.length() {
+    let altered = args.copy()
+    altered[i] = if i == 4 { "POST" } else { "x" }
+    assert_true(tool_refusal(tool_call("gh", altered)) is Some(_))
+  }
+  assert_true(tool_refusal(tool_call("gh", [..args, "--include"])) is Some(_))
+  assert_true(tool_refusal({ ..valid, stdin: "extra", }) is Some(_))
+  assert_true(tool_refusal({ ..valid, output: RawBytes, }) is Some(_))
+}

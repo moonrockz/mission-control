@@ -922,6 +922,7 @@ async fn App::record_ledger_handoff(
           let fact_id = self.workflow_ledger.next_fact_id("handoff")
           let recorded_at = (self.now)()
           let cmd : @workflow_ledger.WorkflowLedgerCommand = RecordIntentHandoff(
+            workspace=Some(ws.ws_ref),
             fact_id~,
             revision~,
             intent_uri=@intent.PortableIntentUri::build(

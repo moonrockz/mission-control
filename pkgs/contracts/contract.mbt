@@ -18,6 +18,7 @@ pub(all) enum Command {
   Product(ProductCommand)
   Workflow(WorkflowCommand)
   Intent(IntentCommand)
+  Work(WorkCommand)
   Ledger(LedgerCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
@@ -191,6 +192,23 @@ pub(all) enum IntentCommand {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum WorkCommand {
+  Inspect
+  Track
+  List
+  Show
+  Promote
+  Materialize
+}
+
+///|
+pub extend WorkCommand with Eq::{not_equal, equal}
+
+///|
+pub extend WorkCommand with @debug.Debug::{to_repr}
+
+///|
 /// A verb of the `ledger` noun, which records and queries workflow ledger
 /// discoveries, revisions, deferrals, withdrawals, and intent handoffs.
 #derive(Eq, Debug)
@@ -325,6 +343,7 @@ pub(all) enum Noun {
   Product
   Workflow
   Intent
+  Work
   Ledger
   LedgerPublish
   LedgerReport
@@ -410,6 +429,12 @@ pub let commands : ReadOnlyArray[Command] = [
   Intent(Adopt),
   Intent(Materialize),
   Intent(Reconcile),
+  Work(Inspect),
+  Work(Track),
+  Work(List),
+  Work(Show),
+  Work(Promote),
+  Work(Materialize),
   Ledger(Discover),
   Ledger(Revise),
   Ledger(Defer),
@@ -488,6 +513,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Product,
   Workflow,
   Intent,
+  Work,
   Ledger,
   Dictionary,
   Agent,
@@ -671,6 +697,17 @@ pub fn Command::parse(
         Some("adopt") => (Intent(Adopt), args[2:])
         Some("materialize") => (Intent(Materialize), args[2:])
         Some("reconcile") => (Intent(Reconcile), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("work") =>
+      match verb(1) {
+        None => raise MissingVerb(Work)
+        Some("inspect") => (Work(Inspect), args[2:])
+        Some("track") => (Work(Track), args[2:])
+        Some("list") => (Work(List), args[2:])
+        Some("show") => (Work(Show), args[2:])
+        Some("promote") => (Work(Promote), args[2:])
+        Some("materialize") => (Work(Materialize), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("ledger") =>
@@ -1016,6 +1053,12 @@ pub fn Command::path(self : Command) -> Array[String] {
           Restore => "restore"
         },
       ]
+    Work(Inspect) => ["work", "inspect"]
+    Work(Track) => ["work", "track"]
+    Work(List) => ["work", "list"]
+    Work(Show) => ["work", "show"]
+    Work(Promote) => ["work", "promote"]
+    Work(Materialize) => ["work", "materialize"]
     Ledger(verb) =>
       [
         "ledger",
@@ -1136,6 +1179,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Ledger(Publish(_)) => Some(LedgerPublish)
     Ledger(Report(_)) => Some(LedgerReport)
     Ledger(Archive(_)) => Some(LedgerArchive)
+    Work(_) => Some(Work)
     Ledger(_) => Some(Ledger)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
@@ -1237,6 +1281,12 @@ pub fn Command::description(self : Command) -> String {
       "Materialize a Ready product intent document into a framework repository"
     Intent(Reconcile) =>
       "Plan or apply digest-bound human-approved reconciliation for a drifted intent link"
+    Work(Inspect) => "Preview a GitHub issue without saving it"
+    Work(Track) => "Track a confirmed issue in this workspace"
+    Work(List) => "List locally tracked items"
+    Work(Show) => "Show a tracked item and its delivery evidence"
+    Work(Promote) => "Preview or apply a product Draft"
+    Work(Materialize) => "Publish the selected Ready revision to OpenSpec"
     Ledger(Discover) =>
       "Record a product discovery in the workflow ledger without requiring a branch or run"
     Ledger(Revise) =>
@@ -1350,6 +1400,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Product => ["product"]
     Workflow => ["workflow"]
     Intent => ["intent"]
+    Work => ["work"]
     Ledger => ["ledger"]
     LedgerPublish => ["ledger", "publish"]
     LedgerReport => ["ledger", "report"]
@@ -1386,6 +1437,7 @@ pub fn Noun::description(self : Noun) -> String {
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
+    Work => "Track an issue from inspection through verified delivery"
     Ledger =>
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"
     LedgerPublish =>

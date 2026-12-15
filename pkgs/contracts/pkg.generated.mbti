@@ -93,6 +93,7 @@ pub(all) enum Command {
   Product(ProductCommand)
   Workflow(WorkflowCommand)
   Intent(IntentCommand)
+  Work(WorkCommand)
   Ledger(LedgerCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
@@ -267,6 +268,7 @@ pub(all) enum Noun {
   Product
   Workflow
   Intent
+  Work
   Ledger
   LedgerPublish
   LedgerReport
@@ -392,6 +394,19 @@ pub fn Version::to_string(Self) -> String
 pub impl Show for Version
 pub impl @json.FromJson for Version
 pub impl @json.ToJson for Version
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkCommand {
+  Inspect
+  Track
+  List
+  Show
+  Promote
+  Materialize
+}
+pub fn WorkCommand::equal(Self, Self) -> Bool
+pub fn WorkCommand::not_equal(Self, Self) -> Bool
+pub fn WorkCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowCommand {

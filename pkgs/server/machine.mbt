@@ -98,7 +98,7 @@ let github_user_args : ReadOnlyArray[String] = [
 ///|
 /// The reason that `RealMachine::run` refuses a call, or `None` when it runs
 /// the call. A tool must be in `allowed_tools`. `gh` runs only as `gh pr list`
-/// or the fixed authenticated user query or `gh auth status`, and `gh auth status` never with the option that prints
+/// or a fixed issue read, the authenticated user query or `gh auth status`, and `gh auth status` never with the option that prints
 /// the token (`--show-token`, `-t`, or `t` in a group of short options), so a
 /// call cannot write to GitHub or read a token (design RUN-3, ACC-1).
 fn tool_refusal(call : @core.ToolCall) -> String? {
@@ -106,7 +106,9 @@ fn tool_refusal(call : @core.ToolCall) -> String? {
   guard allowed_tools.contains(call.program) else { return outside }
   guard call.program == @core.ToolName::gh() else { return None }
   let args = call.args
-  if args == github_user_args && call.stdin.is_empty() && call.output is Text {
+  if (args == github_user_args || @core.is_issue_read(args)) &&
+    call.stdin.is_empty() &&
+    call.output is Text {
     return None
   }
   match (args.get(0), args.get(1)) {
@@ -322,6 +324,15 @@ fn github_override(key : String) -> Bool {
 pub impl Machine for RealMachine with fn run(self, call) {
   if tool_refusal(call) is Some(reason) {
     return Failed(reason)
+  }
+  if call.program == @core.ToolName::gh() && @core.is_issue_read(call.args) {
+    let result = @async.with_timeout_opt(self.timeout.millis(), () => {
+      self.run_issue_read(call)
+    }) catch {
+      @os_error.OSError(_) as err if err.is_ENOENT() => return NotInstalled
+      _ => return Failed("Cannot read the GitHub issue response.")
+    }
+    return result.unwrap_or(TimedOut)
   }
   if call.program == @core.ToolName::gh() && call.args == github_user_args {
     if self.tool_env.keys().any(github_override) {
@@ -596,3 +607,50 @@ pub extend RealMachine with Machine::{run, look, names, read_file, real_path}
 
 ///|
 pub extend FakeMachine with Machine::{run, look, names, read_file, real_path}
+
+///|
+/// Drain both pipes concurrently. An over-limit stream cancels the child
+/// and its other reader. GitHub diagnostics never enter an intake reply.
+async fn read_issue_pipe(pipe : @process.ReadFromProcess) -> Bytes {
+  defer pipe.close()
+  let buf = Buffer()
+  let mut size = 0
+  while pipe.read_some(max_len=4096) is Some(chunk) {
+    size += chunk.length()
+    if size > 32768 {
+      fail("Issue response too large.")
+    }
+    buf.write_bytesview(chunk[:])
+  }
+  buf.to_bytes()
+}
+
+///|
+async fn RealMachine::run_issue_read(
+  self : RealMachine,
+  call : @core.ToolCall,
+) -> @core.ToolAnswer {
+  let (input, writer) = @process.write_to_process()
+  writer.close()
+  let (out, output) = @process.read_from_process()
+  let (err, errors) = @process.read_from_process()
+  @async.with_task_group(group => {
+    let process = group.spawn(() => {
+      @process.run(
+        call.program.to_string(),
+        call.args.iter().collect(),
+        extra_env=self.tool_env,
+        stdin=input,
+        stdout=output,
+        stderr=errors,
+        cwd=call.cwd.to_string(),
+        no_console_window=true,
+      )
+    })
+    let stdout = group.spawn(() => read_issue_pipe(out))
+    let stderr = group.spawn(() => read_issue_pipe(err))
+    let code = process.wait()
+    ignore(stderr.wait())
+    Exited(code~, stdout=@utf8.decode(stdout.wait()), stderr="")
+  })
+}

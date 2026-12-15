@@ -100,6 +100,7 @@ priv struct App {
   /// `workspaces_changed` even when the persisted `Entry` did not change.
   observed_workspaces : Map[@app.ProjectId, @app.ProjectWorkspaces]
   /// The port for GitHub (design GH-1). `GhCliSource` by default.
+  issue_source : &@core.IssueSource
   github : &@core.GitHubSource
   /// The pull requests of each project for 60 seconds after each read.
   pull_request_cache : PullRequestCache
@@ -172,6 +173,7 @@ fn App::App(
   source_adapters~ : @core.SourceAdapters = @core.default_source_adapters(),
   mount_providers~ : @core.MountProviders = @core.default_mount_providers(),
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
+  issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
   github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
   workflow_ledger_git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
@@ -268,6 +270,7 @@ fn App::App(
     mount_providers,
     host_env,
     observed_workspaces: Map([]),
+    issue_source,
     github,
     pull_request_cache: PullRequestCache(),
     profiles_cache: None,
@@ -674,6 +677,8 @@ let operations : ReadOnlyArray[Operation] = [
     app.show_ledger_archive_detail(req)
   }),
   on(@app.restore_ledger_detail, (app, req) => app.restore_ledger_detail(req)),
+  on(@app.query_intake, (app, req) => app.query_intake(req)),
+  on(@app.change_intake, (app, req) => app.change_intake(req)),
 ]
 
 ///|

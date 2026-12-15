@@ -2628,6 +2628,22 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "ledger",
     ["ledger", "archive", "write"],
   ),
+  internal_spec(
+    query_intake.name(),
+    "Inspect a source or read tracked work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_intake.name(),
+    "Track or promote a workspace item.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
 ]
 
 ///|

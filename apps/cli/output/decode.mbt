@@ -1872,6 +1872,11 @@ fn decode_record(
       }
       DecisionReplay({ item_slug, verification, evidence, })
     }
+    WorkItemType =>
+      match f.fields.get("item") {
+        Some(j) => WorkItem(f.decoded("item", j, "a tracked item"))
+        None => raise f.fail("item", "is missing")
+      }
     WorkflowLedgerDiscoveryType => {
       let project = f.project_id("project", f.text("project"))
       let discovery_id : @app.WireDiscoveryId = match

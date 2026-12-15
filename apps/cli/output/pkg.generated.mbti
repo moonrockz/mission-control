@@ -572,6 +572,7 @@ pub(all) enum Record {
   ToolResult(ToolResultRecord)
   DryReport(@json.Json)
   DecisionReplay(DecisionReplayRecord)
+  WorkItem(@app.IntakeView)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
@@ -649,6 +650,7 @@ pub(all) enum RecordType {
   ToolResultType
   DryReportType
   DecisionReplayType
+  WorkItemType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType
