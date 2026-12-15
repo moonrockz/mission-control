@@ -11,7 +11,6 @@ import {
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-knowledge/workflows",
-  "moonrockz/mission-control-server/core",
   "moonrockz/mission-control-server/runs",
   "moonrockz/mission-control-server/trigger_authorization",
   "moonrockz/mission-control-server/trigger_execution",
@@ -25,83 +24,91 @@ import {
 }
 
 // Values
-pub async fn[T] answer(@core.Inquiry[T], &Machine) -> T noraise
+pub async fn[T] answer(@moonrockz/mission-control-server/core.Inquiry[T], &Machine) -> T noraise
 
-pub async fn collect_form_assist_evidence(@core.FormEvidenceCollectionInput, &Machine, is_cancelled? : () -> Bool) -> Result[@core.CollectedFormEvidence, @core.FormEvidenceError] noraise
+pub async fn collect_form_assist_evidence(@moonrockz/mission-control-server/core.FormEvidenceCollectionInput, &Machine, is_cancelled? : () -> Bool) -> Result[@moonrockz/mission-control-server/core.CollectedFormEvidence, @moonrockz/mission-control-server/core.FormEvidenceError] noraise
 
-pub async fn collect_protected_roots_for_workspace(&Machine, @app.WorkspaceId, @core.FolderPath, @core.HostEnv) -> ReadOnlyArray[@core.FolderPath] noraise
+pub async fn collect_protected_roots_for_workspace(&Machine, @app.WorkspaceId, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath] noraise
 
-pub fn default_backends() -> @core.Backends
+pub fn default_backends() -> @moonrockz/mission-control-server/core.Backends
 
-pub fn default_derivers() -> @core.MetadataDerivers
+pub fn default_derivers() -> @moonrockz/mission-control-server/core.MetadataDerivers
 
-pub async fn derive_dictionary(&Machine, @core.FolderPath, @core.HostEnv) -> @app.WorkspaceDictionary noraise
+pub fn default_workflow_ledger_git_journal() -> &WorkflowLedgerGitJournal
 
-pub async fn derive_products(&Machine, @core.FolderPath, @core.HostEnv) -> @app.WorkspaceProducts noraise
+pub fn default_workflow_ledger_report_index(ledger_dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath]) -> &WorkflowLedgerReportIndex
 
-pub async fn derive_runs(&Machine, @core.FolderPath, pull_requests~ : async () -> @core.GitHubReport noraise, now~ : @app.UnixMillis, limit? : Int32, tips? : ReadOnlyArray[(@app.LineName, @app.RevisionId)]) -> @app.ProjectRuns noraise
+pub async fn derive_dictionary(&Machine, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> @app.WorkspaceDictionary noraise
 
-pub async fn existing_folder(@core.FolderPath) -> @core.FolderPath raise Refusal
+pub async fn derive_products(&Machine, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> @app.WorkspaceProducts noraise
 
-pub async fn find(@core.InstanceFolder) -> FoundServer? noraise
+pub async fn derive_runs(&Machine, @moonrockz/mission-control-server/core.FolderPath, pull_requests~ : async () -> @moonrockz/mission-control-server/core.GitHubReport noraise, now~ : @app.UnixMillis, limit? : Int32, tips? : ReadOnlyArray[(@app.LineName, @app.RevisionId)]) -> @app.ProjectRuns noraise
 
-pub async fn find_all(@core.BaseFolder) -> Array[FoundServer] raise FindError
+pub async fn existing_folder(@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.FolderPath raise Refusal
 
-pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise StartError
+pub async fn find(@moonrockz/mission-control-server/core.InstanceFolder) -> FoundServer? noraise
+
+pub async fn find_all(@moonrockz/mission-control-server/core.BaseFolder) -> Array[FoundServer] raise FindError
+
+pub async fn find_or_start(@moonrockz/mission-control-server/core.InstanceFolder, Starter) -> RunningServer raise StartError
 
 pub fn idempotent_analysis_retry() -> @workers.RetryPolicy
 
 pub fn improvement_resource(@authorization.Tenant, @app.ProjectId, ImprovementTarget) -> @authorization.Resource raise @authorization.NameError
 
-pub async fn load_agents_config_from_disk(@core.FolderPath?, @core.HostEnv) -> @core.AgentsConfigResult noraise
+pub fn journal_core_error_to_wire(@moonrockz/eventing-git/core.JournalError) -> (@app.WireLedgerRefusalCode, String)
 
-pub fn machine_platform() -> @core.Platform
+pub fn journal_error_to_wire_code(JournalAdapterError) -> @app.WireLedgerRefusalCode
 
-pub async fn make_shared_folder(@core.FolderPath) -> Unit raise Refusal
+pub async fn load_agents_config_from_disk(@moonrockz/mission-control-server/core.FolderPath?, @moonrockz/mission-control-server/core.HostEnv) -> @moonrockz/mission-control-server/core.AgentsConfigResult noraise
+
+pub fn machine_platform() -> @moonrockz/mission-control-server/core.Platform
+
+pub async fn make_shared_folder(@moonrockz/mission-control-server/core.FolderPath) -> Unit raise Refusal
 
 pub let max_tools_at_a_time : Int32
 
 pub async fn post_hosted_tool_json(@app.LoopbackServerUrl, String, String, @json.Json) -> ToolHttpReply raise ServerCallError
 
-pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> Array[@app.AgentProviderStatus] noraise
+pub async fn probe_agent_providers(@moonrockz/mission-control-server/core.AgentsConfigResult, @moonrockz/mission-control-server/core.HostEnv) -> Array[@app.AgentProviderStatus] noraise
 
 pub let profiles_cache_millis : Int64
 
 pub fn project_trigger(@workflows.TriggerIdentity, @workflows.Trigger) -> @trigger_execution.Rule raise @trigger_execution.ExecutionError
 
-pub async fn promotion_files(@core.FolderPath) -> @core.WorkflowFiles noraise
+pub async fn promotion_files(@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.WorkflowFiles noraise
 
 pub let pull_request_cache_millis : Int64
 
-pub async fn[X] real_folder(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath noraise
+pub async fn[X] real_folder(@moonrockz/mission-control-server/core.FolderPath, reads~ : @async.TaskGroup[X]) -> @moonrockz/mission-control-server/core.FolderPath noraise
 
-pub async fn[X] real_folder_strict(@core.FolderPath, reads~ : @async.TaskGroup[X]) -> @core.FolderPath? noraise
+pub async fn[X] real_folder_strict(@moonrockz/mission-control-server/core.FolderPath, reads~ : @async.TaskGroup[X]) -> @moonrockz/mission-control-server/core.FolderPath? noraise
 
-pub async fn remove_tree(@core.FolderPath) -> Unit nocancel
+pub async fn remove_tree(@moonrockz/mission-control-server/core.FolderPath) -> Unit nocancel
 
-pub async fn resolve_advisory_context_paths(@core.FolderPath, ReadOnlyArray[@app.TreePath]) -> (Array[@core.FolderPath], Array[String]) noraise
+pub async fn resolve_advisory_context_paths(@moonrockz/mission-control-server/core.FolderPath, ReadOnlyArray[@app.TreePath]) -> (Array[@moonrockz/mission-control-server/core.FolderPath], Array[String]) noraise
 
 pub async fn reverify_assist_scratch_on_machine(&Machine, VerifiedAssistScratch) -> Result[Unit, String] noraise
 
-pub async fn[X] run_analysis_worker(reads~ : @async.TaskGroup[X], app_version? : String, extension_host? : &@extension.ExtensionHost, frame_limit? : @core.FrameByteLimit) -> Unit noraise
+pub async fn[X] run_analysis_worker(reads~ : @async.TaskGroup[X], app_version? : String, extension_host? : &@extension.ExtensionHost, frame_limit? : @moonrockz/mission-control-server/core.FrameByteLimit) -> Unit noraise
 
 pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTransportError
 
-pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
+pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @moonrockz/mission-control-server/core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @core.AnalysisPoolPolicy) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy) -> Unit raise ServeError
 
 pub fn trigger_file_write(@app.LiveRunSummary, @trigger_sources.Root, String, String) -> @trigger_execution.Write raise @trigger_execution.ExecutionError
 
-pub async fn verify_assist_storage_and_scratch_on_machine(&Machine, String, @core.FolderPath, Map[String, String], ReadOnlyArray[@core.FolderPath]) -> Result[VerifiedAssistScratch, String] noraise
+pub async fn verify_assist_storage_and_scratch_on_machine(&Machine, String, @moonrockz/mission-control-server/core.FolderPath, Map[String, String], ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath]) -> Result[VerifiedAssistScratch, String] noraise
 
-pub async fn verify_private_path_on_machine(&Machine, @core.FolderPath, ReadOnlyArray[@core.FolderPath]) -> Result[@core.FolderPath, @core.PrivatePathSafetyError] noraise
+pub async fn verify_private_path_on_machine(&Machine, @moonrockz/mission-control-server/core.FolderPath, ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath]) -> Result[@moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.PrivatePathSafetyError] noraise
 
-pub fn verify_product_preview_precondition(@app.ProductPreviewPrecondition, @app.WorkspaceBindingStamp, @core.LoadedWorkspaceProducts, Map[(@okf.BundleLabel, String), String], mode? : @app.ProductSaveMode?, allow_occupied_create? : Bool) -> Result[Unit, String]
+pub fn verify_product_preview_precondition(@app.ProductPreviewPrecondition, @app.WorkspaceBindingStamp, @moonrockz/mission-control-server/core.LoadedWorkspaceProducts, Map[(@okf.BundleLabel, String), String], mode? : @app.ProductSaveMode?, allow_occupied_create? : Bool) -> Result[Unit, String]
 
-pub async fn wait_for(@core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
+pub async fn wait_for(@moonrockz/mission-control-server/core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
-pub async fn write_shared_file(@core.FolderPath, String) -> Unit raise Refusal
+pub async fn write_shared_file(@moonrockz/mission-control-server/core.FolderPath, String) -> Unit raise Refusal
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -115,6 +122,23 @@ pub(all) suberror ImprovementError {
   CorruptEvidence
   UnsupportedEvidence(Int32)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror JournalAdapterError {
+  AdapterUnsupported(target~ : String, reason~ : String)
+  JournalInvalidBranch(branch~ : String)
+  JournalInvalidAttempts(value~ : Int32)
+  JournalCommandFailed(command~ : String, code~ : Int32)
+  JournalInvalidObject(detail~ : String)
+  JournalLocalContention
+  JournalHistoryReplaced
+  JournalLimitExceeded(detail~ : String)
+  JournalIdentityConflict(key~ : String)
+  JournalChangedPrefix(stream~ : String)
+  JournalDiverged
+  JournalInvalidRecord(detail~ : String)
+}
+pub fn JournalAdapterError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror LiveRunStoreError {
@@ -167,7 +191,7 @@ pub(all) suberror ScanError {
 #derive(Eq, @debug.Debug)
 pub(all) suberror ServeError {
   AlreadyRunning
-  NotStarted(@core.StartFailure)
+  NotStarted(@moonrockz/mission-control-server/core.StartFailure)
   Ended(String)
 }
 pub fn ServeError::equal(Self, Self) -> Bool
@@ -187,7 +211,7 @@ pub fn ServerCallError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror StartError {
-  PortInUse(@core.Port)
+  PortInUse(@moonrockz/mission-control-server/core.Port)
   Failed(reason~ : String, log_tail~ : ReadOnlyArray[String], log~ : String)
 }
 pub fn StartError::equal(Self, Self) -> Bool
@@ -243,15 +267,27 @@ pub(all) suberror WorkerTransportError {
   Closed
   ReadFailed(String)
   WriteFailed(String)
-  FrameError(@core.WorkerFrameError)
-  CodecError(@core.WorkerCodecError)
-  HandshakeError(@core.WorkerHandshakeError)
+  FrameError(@moonrockz/mission-control-server/core.WorkerFrameError)
+  CodecError(@moonrockz/mission-control-server/core.WorkerCodecError)
+  HandshakeError(@moonrockz/mission-control-server/core.WorkerHandshakeError)
   SpawnFailed(String)
 }
 pub fn WorkerTransportError::equal(Self, Self) -> Bool
 pub fn WorkerTransportError::message(Self) -> String
 pub fn WorkerTransportError::not_equal(Self, Self) -> Bool
 pub fn WorkerTransportError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkflowLedgerReportIndexError {
+  ReportIndexInsideGitRepository(index_path~ : String, git_root~ : String)
+  ReportIndexPathEscapesRoot(index_path~ : String, expected_root~ : String)
+  ReportIndexAdapterUnavailable(reason~ : String)
+  ReportIndexCorrupt(reason~ : String)
+  ReportIndexVerificationFailed(reason~ : String)
+  ReportIndexInterrupted(reason~ : String)
+  ReportIndexIoError(operation~ : String, reason~ : String)
+}
+pub fn WorkflowLedgerReportIndexError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkflowLedgerStoreError {
@@ -292,13 +328,13 @@ pub(all) enum DraftOrigin {
 pub struct FakeMachine {
   // private fields
 }
-pub fn FakeMachine::FakeMachine(on_run? : (@core.ToolCall) -> @core.ToolAnswer, on_look? : (@core.FolderPath) -> @core.Looked, on_names? : (@core.FolderPath) -> @core.Listing, on_read_file? : (@core.FolderPath) -> @core.FileText, on_real_path? : (@core.FolderPath) -> @core.RealPathAnswer) -> Self
-pub fn[T] FakeMachine::answer_sync(Self, @core.Inquiry[T]) -> T
-pub async fn FakeMachine::look(Self, @core.FolderPath) -> @core.Looked noraise
-pub async fn FakeMachine::names(Self, @core.FolderPath) -> @core.Listing noraise
-pub async fn FakeMachine::read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
-pub async fn FakeMachine::real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
-pub async fn FakeMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
+pub fn FakeMachine::FakeMachine(on_run? : (@moonrockz/mission-control-server/core.ToolCall) -> @moonrockz/mission-control-server/core.ToolAnswer, on_look? : (@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Looked, on_names? : (@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Listing, on_read_file? : (@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.FileText, on_real_path? : (@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.RealPathAnswer) -> Self
+pub fn[T] FakeMachine::answer_sync(Self, @moonrockz/mission-control-server/core.Inquiry[T]) -> T
+pub async fn FakeMachine::look(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Looked noraise
+pub async fn FakeMachine::names(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Listing noraise
+pub async fn FakeMachine::read_file(Self, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.ReadLimit) -> @moonrockz/mission-control-server/core.FileText noraise
+pub async fn FakeMachine::real_path(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.RealPathAnswer noraise
+pub async fn FakeMachine::run(Self, @moonrockz/mission-control-server/core.ToolCall) -> @moonrockz/mission-control-server/core.ToolAnswer noraise
 pub impl Machine for FakeMachine
 
 pub(all) enum FoundServer {
@@ -342,13 +378,13 @@ pub fn ImprovementPorts::ImprovementPorts(repository? : &PromotionRepository, is
 pub struct ImprovementService {
   // private fields
 }
-pub fn ImprovementService::ImprovementService(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], authority~ : (@app.ProjectId) -> TriggerAuthority?, now~ : () -> @app.UnixMillis, available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool) -> Self
+pub fn ImprovementService::ImprovementService(dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath], authority~ : (@app.ProjectId) -> TriggerAuthority?, now~ : () -> @app.UnixMillis, available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool) -> Self
 pub async fn ImprovementService::catch_up(Self, &LiveRunStore, @app.ProjectId, @app.LiveRunId) -> Unit
 pub async fn ImprovementService::collect(Self, @app.ProjectId, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Record]) -> Unit
 pub async fn ImprovementService::collect_attempts(Self, @app.ProjectId, TriggerExecution, identify? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?) -> Unit
 pub async fn ImprovementService::decide_learning(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-server/improvements.Review) -> @moonrockz/mission-control-contracts/improvements.Reference
 pub async fn ImprovementService::detect(Self, @app.ProjectId, @moonrockz/mission-control-server/improvements.Pattern) -> @moonrockz/mission-control-contracts/improvements.Reference?
-pub async fn ImprovementService::draft(Self, LiveRunService, @app.ProjectId, @core.FolderPath, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, PlanStart, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference], content? : DraftContent, agent? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> @app.LiveRunDetail
+pub async fn ImprovementService::draft(Self, LiveRunService, @app.ProjectId, @moonrockz/mission-control-server/core.FolderPath, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, PlanStart, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference], content? : DraftContent, agent? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> @app.LiveRunDetail
 pub async fn ImprovementService::feedback(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Subject, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Feedback) -> Unit
 pub async fn ImprovementService::learnings(Self, @app.ProjectId, &@authorization.AccessProvider) -> ReadOnlyArray[CitedLearning]
 pub async fn ImprovementService::plan(Self, LiveRunService, @app.ProjectId, &@authorization.AccessProvider, @app.LiveRunId) -> ImprovementPlan
@@ -376,7 +412,7 @@ pub struct ImprovementWorkbench {
   // private fields
 }
 pub fn ImprovementWorkbench::ImprovementWorkbench(WorkflowTrials, ImprovementPorts) -> Self
-pub async fn ImprovementWorkbench::call(Self, @app.ImprovementRequest, @core.FolderPath, &@authorization.AccessProvider, active? : () -> Bool) -> @app.ImprovementReport
+pub async fn ImprovementWorkbench::call(Self, @app.ImprovementRequest, @moonrockz/mission-control-server/core.FolderPath, &@authorization.AccessProvider, active? : () -> Bool) -> @app.ImprovementReport
 
 pub struct InMemoryLiveRunStore {
   // private fields
@@ -391,39 +427,71 @@ pub fn InMemoryWorkflowLedgerStore::InMemoryWorkflowLedgerStore(now~ : () -> @ap
 pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore
 
 #derive(Eq, @debug.Debug)
+pub(all) struct IndexedReportsSnapshot {
+  handoffs : @app.WireHandoffReportView
+  progress : @app.WireProgressReportView
+  outcomes : @app.WireOutcomeReportView
+  history : @app.WireHistoryReportView
+  index_status : @app.WireReportIndexStatusView
+  reused_cache : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct IssuedAccessCode {
-  code : @core.AccessCode
+  code : @moonrockz/mission-control-server/core.AccessCode
   expires_in_seconds : Int32
 }
 pub fn IssuedAccessCode::equal(Self, Self) -> Bool
 pub fn IssuedAccessCode::not_equal(Self, Self) -> Bool
 pub fn IssuedAccessCode::to_repr(Self) -> @debug.Repr
 
+pub(all) enum JournalAppendReceipt {
+  Queued(@moonrockz/eventing-git/core.Batch)
+  Published(@moonrockz/eventing-git/core.Entry)
+}
+
+pub struct JournalRevisionSnapshot {
+  commit_id : String?
+  history : @moonrockz/eventing-git/core.History
+}
+
+pub(all) enum JournalSyncOutcome {
+  Confirmed
+  Deferred
+  Conflicted(ReadOnlyArray[@moonrockz/eventing-git/core.Conflict])
+}
+
+pub struct JournalSyncSnapshot {
+  revision : JournalRevisionSnapshot
+  pending : ReadOnlyArray[@moonrockz/eventing-git/core.Batch]
+  outcome : JournalSyncOutcome
+}
+
 pub struct JsonlLiveRunStore {
   // private fields
 }
-pub fn JsonlLiveRunStore::JsonlLiveRunStore(runs_dir~ : @core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
+pub fn JsonlLiveRunStore::JsonlLiveRunStore(runs_dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
 pub impl LiveRunStore for JsonlLiveRunStore
 
 pub struct JsonlWorkflowLedgerStore {
   // private fields
 }
-pub fn JsonlWorkflowLedgerStore::JsonlWorkflowLedgerStore(ledger_dir~ : @core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
+pub fn JsonlWorkflowLedgerStore::JsonlWorkflowLedgerStore(ledger_dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
 pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore
 
 pub struct LiveRunService {
   // private fields
 }
 pub fn LiveRunService::LiveRunService(store~ : &LiveRunStore, now~ : () -> @app.UnixMillis, publish~ : (String, @json.Json) -> Unit, random? : (Int32) -> Bytes?) -> Self
-pub async fn LiveRunService::advance_live_run(Self, @app.AdvanceLiveRunRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
+pub async fn LiveRunService::advance_live_run(Self, @app.AdvanceLiveRunRequest, @moonrockz/mission-control-server/core.FolderPath) -> @app.LiveRunDetail raise Refusal
 pub async fn LiveRunService::close(Self) -> Unit noraise
 pub async fn LiveRunService::list_project_summaries(Self, @app.ProjectId) -> @app.LiveRunsState noraise
 pub async fn LiveRunService::list_run_audit(Self, @app.ListRunAuditRequest) -> @app.RunAuditReport raise Refusal
-pub async fn LiveRunService::record_run_step(Self, @app.RecordRunStepRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
+pub async fn LiveRunService::record_run_step(Self, @app.RecordRunStepRequest, @moonrockz/mission-control-server/core.FolderPath) -> @app.LiveRunDetail raise Refusal
 pub fn LiveRunService::set_model_catalog(Self, @model_policy.ModelCatalog) -> Unit
 pub fn LiveRunService::set_store(Self, &LiveRunStore) -> Unit
-pub async fn LiveRunService::show_live_run(Self, @app.ShowLiveRunRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
-pub async fn LiveRunService::start_live_run(Self, @app.StartLiveRunRequest, @core.FolderPath) -> @app.LiveRunDetail raise Refusal
+pub async fn LiveRunService::show_live_run(Self, @app.ShowLiveRunRequest, @moonrockz/mission-control-server/core.FolderPath) -> @app.LiveRunDetail raise Refusal
+pub async fn LiveRunService::start_live_run(Self, @app.StartLiveRunRequest, @moonrockz/mission-control-server/core.FolderPath) -> @app.LiveRunDetail raise Refusal
 
 #derive(Eq, @debug.Debug)
 type MachineTimeout
@@ -441,11 +509,16 @@ pub(all) enum PlanStart {
   Child(@app.LiveRunId, Int64)
 }
 
+pub struct PortableWorkflowLedgerReportIndex {
+}
+pub fn PortableWorkflowLedgerReportIndex::PortableWorkflowLedgerReportIndex() -> Self
+pub impl WorkflowLedgerReportIndex for PortableWorkflowLedgerReportIndex
+
 pub(all) struct PromotionHead {
   repository : @moonrockz/mission-control-contracts/improvements.Reference
   branch : @app.LineName
   commit : @app.RevisionId
-  files : @core.WorkflowFiles
+  files : @moonrockz/mission-control-server/core.WorkflowFiles
   review : RepositoryReview
 }
 
@@ -478,20 +551,20 @@ pub(all) struct PromotionReview {
   base : @app.RevisionId
   reviewer : @authorization.Principal
   reviewed : @app.RevisionId
-  reviewed_files : @core.WorkflowFiles
+  reviewed_files : @moonrockz/mission-control-server/core.WorkflowFiles
   merged : @app.RevisionId
-  merged_files : @core.WorkflowFiles
+  merged_files : @moonrockz/mission-control-server/core.WorkflowFiles
 }
 
 pub struct RealMachine {
   // private fields
 }
 pub fn[X] RealMachine::RealMachine(@async.TaskGroup[X], timeout? : MachineTimeout, tool_env? : Map[String, String]) -> Self
-pub async fn RealMachine::look(Self, @core.FolderPath) -> @core.Looked noraise
-pub async fn RealMachine::names(Self, @core.FolderPath) -> @core.Listing noraise
-pub async fn RealMachine::read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
-pub async fn RealMachine::real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
-pub async fn RealMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
+pub async fn RealMachine::look(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Looked noraise
+pub async fn RealMachine::names(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Listing noraise
+pub async fn RealMachine::read_file(Self, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.ReadLimit) -> @moonrockz/mission-control-server/core.FileText noraise
+pub async fn RealMachine::real_path(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.RealPathAnswer noraise
+pub async fn RealMachine::run(Self, @moonrockz/mission-control-server/core.ToolCall) -> @moonrockz/mission-control-server/core.ToolAnswer noraise
 pub impl Machine for RealMachine
 
 pub(all) enum RepositoryReview {
@@ -509,7 +582,7 @@ pub async fn RunningServer::call_json(Self, String, @json.Json) -> @json.Json ra
 pub async fn RunningServer::code(Self, @app.Surface) -> IssuedAccessCode raise ServerCallError
 pub fn RunningServer::instance(Self) -> @app.InstanceName
 pub async fn RunningServer::link(Self, @app.Surface, @app.ProjectId?) -> String raise ServerCallError
-pub fn RunningServer::port(Self) -> @core.Port
+pub fn RunningServer::port(Self) -> @moonrockz/mission-control-server/core.Port
 pub async fn RunningServer::post_tool_json(Self, String, @json.Json) -> ToolHttpReply raise ServerCallError
 pub async fn RunningServer::stop(Self) -> Unit raise ServerCallError
 pub async fn RunningServer::stream_agent_session(Self, String, after~ : Int64, turn_id? : String?, async (@app.AgentSessionEvent) -> Unit noraise) -> Unit raise ServerCallError
@@ -518,8 +591,8 @@ pub async fn RunningServer::views(Self) -> Int32 raise ServerCallError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ServeOptions {
-  folder : @core.InstanceFolder
-  port : @core.PortChoice
+  folder : @moonrockz/mission-control-server/core.InstanceFolder
+  port : @moonrockz/mission-control-server/core.PortChoice
   version : @mission-control-contracts.Version
 }
 pub fn ServeOptions::equal(Self, Self) -> Bool
@@ -527,10 +600,10 @@ pub fn ServeOptions::not_equal(Self, Self) -> Bool
 pub fn ServeOptions::to_repr(Self) -> @debug.Repr
 
 pub struct ServerExtensions {
-  permit : @core.ProjectExtensions
+  permit : @moonrockz/mission-control-server/core.ProjectExtensions
   host : &@extension.ExtensionHost?
 }
-pub fn ServerExtensions::ServerExtensions(permit? : @core.ProjectExtensions, host? : &@extension.ExtensionHost) -> Self
+pub fn ServerExtensions::ServerExtensions(permit? : @moonrockz/mission-control-server/core.ProjectExtensions, host? : &@extension.ExtensionHost) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Starter {
@@ -622,7 +695,7 @@ pub(all) struct TriggerAuthority {
 
 pub(all) struct TriggerBinding {
   subscription : @trigger_sources.Subscription
-  worktree : @core.FolderPath
+  worktree : @moonrockz/mission-control-server/core.FolderPath
   fresh : Bool
 }
 
@@ -644,7 +717,7 @@ pub(all) enum TriggerCoverage {
 pub struct TriggerEditor {
   // private fields
 }
-pub fn TriggerEditor::TriggerEditor(TriggerExecution, @core.FolderPath, @core.FolderPath, after_stage? : async () -> Unit, mutexes? : Map[String, @async.Mutex]) -> Self
+pub fn TriggerEditor::TriggerEditor(TriggerExecution, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.FolderPath, after_stage? : async () -> Unit, mutexes? : Map[String, @async.Mutex]) -> Self
 pub async fn TriggerEditor::save(Self, @app.TriggerSave) -> @app.TriggerReceipt
 
 pub(all) enum TriggerEvidence {
@@ -656,7 +729,7 @@ pub(all) enum TriggerEvidence {
 pub struct TriggerExecution {
   // private fields
 }
-pub fn TriggerExecution::TriggerExecution(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis, decision? : &TriggerDecisionPort, proposals? : &TriggerProposals, document? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> @app.TriggerDocument?, access? : &TriggerAccess, providers? : &TriggerProviders, live_runs? : LiveRunService) -> Self
+pub fn TriggerExecution::TriggerExecution(dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath], now~ : () -> @app.UnixMillis, decision? : &TriggerDecisionPort, proposals? : &TriggerProposals, document? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> @app.TriggerDocument?, access? : &TriggerAccess, providers? : &TriggerProviders, live_runs? : LiveRunService) -> Self
 pub async fn TriggerExecution::accept_trigger(Self, @trigger_sources.Handoff, health? : @app.RunHealth, checks? : @trigger_sources.Checks, artifacts? : ReadOnlyArray[(@workflows.ArtifactKind, @workflows.ContractStatus)]) -> ReadOnlyArray[@trigger_execution.Reference]
 pub async fn TriggerExecution::adopt(Self, @app.ProjectId, ReadOnlyArray[@trigger_execution.Preview], (@trigger_execution.Snapshot) -> ReadOnlyArray[@trigger_execution.Rule]) -> ReadOnlyArray[@trigger_execution.Adoption]
 pub async fn TriggerExecution::advance(Self, @app.ProjectId, @app.LiveRunId, Int64, @trigger_execution.Life, terminal_at? : @app.UnixMillis) -> Unit
@@ -675,7 +748,7 @@ pub async fn TriggerExecution::handoff(Self, @app.ProjectId, @trigger_execution.
 pub async fn TriggerExecution::history(Self, @app.ProjectId) -> ReadOnlyArray[@trigger_execution.Attempt]
 pub async fn TriggerExecution::paused(Self, @app.ProjectId, @trigger_execution.Scope) -> Bool
 pub async fn TriggerExecution::preview_adoption(Self, @app.TriggerSelection) -> @app.TriggerAdoption
-pub async fn TriggerExecution::preview_trigger_edit(Self, @core.FolderPath, @app.TriggerDraft) -> @app.TriggerDiff
+pub async fn TriggerExecution::preview_trigger_edit(Self, @moonrockz/mission-control-server/core.FolderPath, @app.TriggerDraft) -> @app.TriggerDiff
 pub async fn TriggerExecution::read_triggers(Self, @app.TriggerRead) -> ReadOnlyArray[@app.TriggerEntry]
 pub async fn TriggerExecution::recover(Self, @app.ProjectId, @trigger_execution.Reference) -> @trigger_execution.Attempt?
 pub async fn TriggerExecution::reserve_next(Self, @app.ProjectId) -> @trigger_execution.Attempt?
@@ -688,7 +761,7 @@ pub async fn TriggerExecution::trigger_notices(Self, @app.ProjectId) -> ReadOnly
 pub struct TriggerHost {
   // private fields
 }
-pub fn TriggerHost::TriggerHost(workbench? : ImprovementPorts, evidence_available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool, patterns? : (@app.ProjectId, @app.UnixMillis) -> ReadOnlyArray[@moonrockz/mission-control-server/improvements.Pattern], check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
+pub fn TriggerHost::TriggerHost(workbench? : ImprovementPorts, evidence_available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool, patterns? : (@app.ProjectId, @app.UnixMillis) -> ReadOnlyArray[@moonrockz/mission-control-server/improvements.Pattern], check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @moonrockz/mission-control-server/core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @moonrockz/mission-control-server/core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
 
 pub(all) struct TriggerModel {
   policy : @model_policy.ResolutionRequest
@@ -707,7 +780,7 @@ pub struct TriggerNotice {
 pub struct TriggerObserver {
   // private fields
 }
-pub fn TriggerObserver::TriggerObserver(TriggerSourcePorts, &LiveRunStore, @core.FolderPath, &Machine, roots~ : () -> ReadOnlyArray[@core.FolderPath], github? : &@core.GitHubSource) -> Self
+pub fn TriggerObserver::TriggerObserver(TriggerSourcePorts, &LiveRunStore, @moonrockz/mission-control-server/core.FolderPath, &Machine, roots~ : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath], github? : &@moonrockz/mission-control-server/core.GitHubSource) -> Self
 pub async fn TriggerObserver::poll(Self, @app.UnixMillis) -> Unit
 
 pub(all) enum TriggerOperation {
@@ -739,7 +812,7 @@ pub(all) struct TriggerSessionResult {
 pub struct TriggerSourcePorts {
   // private fields
 }
-pub fn TriggerSourcePorts::TriggerSourcePorts(bindings? : async () -> ReadOnlyArray[TriggerBinding], accept? : async (@trigger_sources.Handoff) -> Bool, permit? : async (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, evidence? : async (TriggerBinding) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit) -> Self
+pub fn TriggerSourcePorts::TriggerSourcePorts(bindings? : async () -> ReadOnlyArray[TriggerBinding], accept? : async (@trigger_sources.Handoff) -> Bool, permit? : async (TriggerBinding, @trigger_sources.Root) -> @moonrockz/mission-control-server/core.FolderPath?, evidence? : async (TriggerBinding) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit) -> Self
 
 pub(all) enum TriggerTurn {
   New
@@ -749,38 +822,48 @@ pub(all) enum TriggerTurn {
 pub(all) struct TriggerWatch {
   project : @app.ProjectId
   run : @app.LiveRunId
-  worktree : @core.FolderPath
+  worktree : @moonrockz/mission-control-server/core.FolderPath
 }
+
+pub struct UnsupportedGitJournalAdapter {
+  // private fields
+}
+pub fn UnsupportedGitJournalAdapter::UnsupportedGitJournalAdapter(target~ : String, reason? : String) -> Self
+pub impl WorkflowLedgerGitJournal for UnsupportedGitJournalAdapter
 
 pub struct VerifiedAssistScratch {
   // private fields
 }
 pub fn VerifiedAssistScratch::safe_env(Self) -> ReadOnlyArray[(String, String)]
 pub fn VerifiedAssistScratch::safe_env_map(Self) -> Map[String, String]
-pub fn VerifiedAssistScratch::safe_scratch_dir(Self) -> @core.FolderPath
-pub fn VerifiedAssistScratch::safe_tmp_dir(Self) -> @core.FolderPath
-pub fn VerifiedAssistScratch::verified_store_dir(Self) -> @core.FolderPath
+pub fn VerifiedAssistScratch::safe_scratch_dir(Self) -> @moonrockz/mission-control-server/core.FolderPath
+pub fn VerifiedAssistScratch::safe_tmp_dir(Self) -> @moonrockz/mission-control-server/core.FolderPath
+pub fn VerifiedAssistScratch::verified_store_dir(Self) -> @moonrockz/mission-control-server/core.FolderPath
 
 pub struct WorkerPool {
   // private fields
 }
-pub fn[X] WorkerPool::WorkerPool(@async.TaskGroup[X], &WorkerDriver, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
+pub fn[X] WorkerPool::WorkerPool(@async.TaskGroup[X], &WorkerDriver, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @moonrockz/mission-control-server/core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub fn WorkerPool::activity(Self) -> @app.ProcessActivity
-pub async fn WorkerPool::call(Self, @workers.CallPriority, @core.WorkerCallRequest, deadline? : @workers.Deadline, retry? : @workers.RetryPolicy) -> @core.WorkerReply raise WorkerPoolError
-pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
+pub async fn WorkerPool::call(Self, @workers.CallPriority, @moonrockz/mission-control-server/core.WorkerCallRequest, deadline? : @workers.Deadline, retry? : @workers.RetryPolicy) -> @moonrockz/mission-control-server/core.WorkerReply raise WorkerPoolError
+pub fn[X] WorkerPool::from_starter(@async.TaskGroup[X], Starter, app_version~ : String, pool_size? : @workers.PoolSize, policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy, measure? : (@workers.PoolMetrics) -> Unit, queue_wait? : (@workers.CallPriority, Int64) -> Unit, spec? : @moonrockz/mission-control-server/core.WorkerSpec, now? : () -> @app.UnixMillis, log? : async (String) -> Unit noraise) -> Self
 pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 
 pub struct WorkflowLedgerService {
   // private fields
 }
-pub fn WorkflowLedgerService::WorkflowLedgerService(store~ : &WorkflowLedgerStore, now~ : () -> @app.UnixMillis) -> Self
+pub fn WorkflowLedgerService::WorkflowLedgerService(store~ : &WorkflowLedgerStore, now~ : () -> @app.UnixMillis, git_journal? : &WorkflowLedgerGitJournal, report_index? : &WorkflowLedgerReportIndex) -> Self
 pub async fn WorkflowLedgerService::close(Self) -> Unit noraise
+pub fn WorkflowLedgerService::git_journal(Self) -> &WorkflowLedgerGitJournal
+pub fn WorkflowLedgerService::report_index(Self) -> &WorkflowLedgerReportIndex
+pub fn WorkflowLedgerService::set_git_journal(Self, &WorkflowLedgerGitJournal) -> Unit
+pub fn WorkflowLedgerService::set_report_index(Self, &WorkflowLedgerReportIndex) -> Unit
 pub fn WorkflowLedgerService::set_store(Self, &WorkflowLedgerStore) -> Unit
 
 pub struct WorkflowPromotions {
   // private fields
 }
-pub fn WorkflowPromotions::WorkflowPromotions(WorkflowTrials, &PromotionRepository, @core.FolderPath) -> Self
+pub fn WorkflowPromotions::WorkflowPromotions(WorkflowTrials, &PromotionRepository, @moonrockz/mission-control-server/core.FolderPath) -> Self
 pub async fn WorkflowPromotions::approve(Self, @app.ProjectId, &@authorization.AccessProvider, PromotionPreview) -> Unit
 pub async fn WorkflowPromotions::prepare(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> Unit
 pub async fn WorkflowPromotions::preview(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> PromotionPreview
@@ -815,12 +898,12 @@ pub(open) trait LiveRunStore {
 }
 
 pub(open) trait Machine {
-  async fn run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
-  async fn look(Self, @core.FolderPath) -> @core.Looked noraise
-  async fn names(Self, @core.FolderPath) -> @core.Listing noraise
-  async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
-  async fn read_prefix(Self, @core.FolderPath, @core.ReadLimit) -> @core.EvidencePrefix noraise = _
-  async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+  async fn run(Self, @moonrockz/mission-control-server/core.ToolCall) -> @moonrockz/mission-control-server/core.ToolAnswer noraise
+  async fn look(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Looked noraise
+  async fn names(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.Listing noraise
+  async fn read_file(Self, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.ReadLimit) -> @moonrockz/mission-control-server/core.FileText noraise
+  async fn read_prefix(Self, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.ReadLimit) -> @moonrockz/mission-control-server/core.EvidencePrefix noraise = _
+  async fn real_path(Self, @moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.RealPathAnswer noraise
 }
 
 pub(open) trait PromotionRepository {
@@ -863,7 +946,7 @@ pub(open) trait TriggerObservationHost {
   async fn watches(Self) -> ReadOnlyArray[TriggerWatch]
   fn observer(Self, @app.ProjectId, @app.LiveRunId, @app.UnixMillis) -> @trigger_authorization.Context?
   fn fresh(Self, @trigger_sources.Subscription) -> Bool
-  async fn permit(Self, TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?
+  async fn permit(Self, TriggerBinding, @trigger_sources.Root) -> @moonrockz/mission-control-server/core.FolderPath?
   async fn facts(Self, @app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts
   async fn continuity(Self, TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence
   fn report(Self, TriggerBinding, TriggerCoverage) -> Unit
@@ -897,18 +980,33 @@ pub(open) trait WorkerDriver {
 
 pub(open) trait WorkerSession {
   fn pid(Self) -> Int32
-  async fn send_request(Self, @core.WorkerRequestEnvelope) -> Unit raise WorkerTransportError
-  async fn recv_reply(Self) -> @core.WorkerReplyEnvelope raise WorkerTransportError
+  async fn send_request(Self, @moonrockz/mission-control-server/core.WorkerRequestEnvelope) -> Unit raise WorkerTransportError
+  async fn recv_reply(Self) -> @moonrockz/mission-control-server/core.WorkerReplyEnvelope raise WorkerTransportError
   fn close_input(Self) -> Unit
   fn kill(Self) -> Unit
   async fn wait_exit(Self) -> Int32 noraise
 }
 
 pub(open) trait WorkerTransport {
-  async fn send_frame(Self, Bytes, @core.FrameByteLimit) -> Unit raise WorkerTransportError
-  async fn recv_frame(Self, @core.FrameByteLimit) -> Bytes raise WorkerTransportError
+  async fn send_frame(Self, Bytes, @moonrockz/mission-control-server/core.FrameByteLimit) -> Unit raise WorkerTransportError
+  async fn recv_frame(Self, @moonrockz/mission-control-server/core.FrameByteLimit) -> Bytes raise WorkerTransportError
   fn close_input(Self) -> Unit
   fn close_output(Self) -> Unit
+}
+
+pub(open) trait WorkflowLedgerGitJournal {
+  fn adapter_available(Self) -> Result[Unit, String]
+  async fn published(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName) -> JournalRevisionSnapshot raise JournalAdapterError
+  async fn pending(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise JournalAdapterError
+  async fn append(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName, batch~ : @moonrockz/eventing-git/core.Batch) -> JournalAppendReceipt raise JournalAdapterError
+  async fn sync(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName, attempts~ : Int32, replay~ : (@moonrockz/eventing-git/core.Batch, ReadOnlyArray[@moonrockz/eventing-git/core.Entry]) -> @moonrockz/eventing-git/core.Decision) -> JournalSyncSnapshot raise JournalAdapterError
+}
+
+pub(open) trait WorkflowLedgerReportIndex {
+  fn backend(Self) -> @app.WireReportIndexBackend
+  async fn load_or_refresh(Self, @workflow_ledger.ReportSourceBundle, verified_at~ : @app.UnixMillis) -> IndexedReportsSnapshot raise WorkflowLedgerReportIndexError
+  async fn rebuild(Self, @workflow_ledger.ReportSourceBundle, verified_at~ : @app.UnixMillis) -> @app.WireReportIndexStatusView raise WorkflowLedgerReportIndexError
+  async fn close(Self) -> Unit
 }
 
 pub(open) trait WorkflowLedgerStore {
@@ -919,5 +1017,15 @@ pub(open) trait WorkflowLedgerStore {
   async fn list_project_discoveries(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.DiscoveryId] raise WorkflowLedgerStoreError
   async fn append_links(Self, @app.ProjectId, @eventing.ExpectedVersion, ReadOnlyArray[@workflow_ledger.LedgerLinkEvent]) -> Int64 raise WorkflowLedgerStoreError
   async fn read_links_stream(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.StoredLinkEvent] raise WorkflowLedgerStoreError
+  async fn read_export_receipts(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.ExportReceiptRecord] raise WorkflowLedgerStoreError
+  async fn save_export_receipts(Self, @app.ProjectId, ReadOnlyArray[@workflow_ledger.ExportReceiptRecord]) -> Unit raise WorkflowLedgerStoreError
+  async fn append_retention(Self, @app.ProjectId, @eventing.ExpectedVersion, ReadOnlyArray[@workflow_ledger.LedgerRetentionEvent]) -> Int64 raise WorkflowLedgerStoreError
+  async fn read_retention_stream(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.StoredRetentionEvent] raise WorkflowLedgerStoreError
+  async fn save_retained_archive_snapshot(Self, @app.ProjectId, @app.WireArchiveId, Bytes) -> String raise WorkflowLedgerStoreError
+  async fn read_retained_archive_snapshot(Self, @app.ProjectId, @app.WireArchiveId) -> Bytes? raise WorkflowLedgerStoreError
+  async fn write_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId, Bytes) -> String raise WorkflowLedgerStoreError
+  async fn read_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> Bytes? raise WorkflowLedgerStoreError
+  async fn remove_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> String? raise WorkflowLedgerStoreError
+  async fn discard_uncommitted_retained_snapshot(Self, @app.ProjectId, @app.WireArchiveId) -> Unit raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }

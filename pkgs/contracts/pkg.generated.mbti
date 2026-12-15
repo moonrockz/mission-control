@@ -193,6 +193,20 @@ pub fn KbCommand::not_equal(Self, Self) -> Bool
 pub fn KbCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerArchiveCommand {
+  Complete
+  Hold
+  Preview
+  Confirm
+  Compact
+  Show
+  Restore
+}
+pub fn LedgerArchiveCommand::equal(Self, Self) -> Bool
+pub fn LedgerArchiveCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerArchiveCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LedgerCommand {
   Discover
   Revise
@@ -207,10 +221,36 @@ pub(all) enum LedgerCommand {
   Observe
   Correct
   Links
+  Publish(LedgerPublishCommand)
+  Report(LedgerReportCommand)
+  Archive(LedgerArchiveCommand)
 }
 pub fn LedgerCommand::equal(Self, Self) -> Bool
 pub fn LedgerCommand::not_equal(Self, Self) -> Bool
 pub fn LedgerCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerPublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+pub fn LedgerPublishCommand::equal(Self, Self) -> Bool
+pub fn LedgerPublishCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerPublishCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerReportCommand {
+  Handoffs
+  Progress
+  Outcomes
+  History
+  RebuildIndex
+}
+pub fn LedgerReportCommand::equal(Self, Self) -> Bool
+pub fn LedgerReportCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerReportCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Noun {
@@ -228,6 +268,9 @@ pub(all) enum Noun {
   Workflow
   Intent
   Ledger
+  LedgerPublish
+  LedgerReport
+  LedgerArchive
   Dictionary
   Agent
   Tool

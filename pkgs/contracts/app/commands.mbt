@@ -730,6 +730,22 @@ pub let server_commands : ReadOnlyArray[String] = [
   record_ledger_observation.name(),
   correct_ledger_fact.name(),
   show_ledger_links.name(),
+  preview_ledger_publication.name(),
+  confirm_ledger_publication.name(),
+  sync_ledger_publication.name(),
+  show_ledger_publication_status.name(),
+  query_ledger_handoffs_report.name(),
+  query_ledger_progress_report.name(),
+  query_ledger_outcomes_report.name(),
+  query_ledger_history_report.name(),
+  rebuild_ledger_report_index.name(),
+  record_ledger_completion.name(),
+  manage_ledger_retention_hold.name(),
+  preview_ledger_retention.name(),
+  confirm_ledger_archive.name(),
+  compact_ledger_detail.name(),
+  show_ledger_archive_detail.name(),
+  restore_ledger_detail.name(),
 ]
 
 ///|

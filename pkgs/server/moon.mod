@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-server"
 
-version = "0.17.0"
+version = "0.18.0"
 
 description = "The Mission Control server: instance folders, ports, folder paths and project rules"
 
@@ -15,20 +15,23 @@ readme = "README.md"
 import {
   "caijiewei295/tzif-engine@0.1.0",
   "walkzzz/chrono_tz-mbt@0.1.9",
-  "moonrockz/ears@0.17.0",
-  "moonrockz/intent@0.17.0",
-  "moonrockz/mdc@0.17.0",
-  "moonrockz/numerics@0.17.0",
-  "moonrockz/okf@0.17.0",
-  "moonrockz/mission-control-knowledge@0.17.0",
-  "moonrockz/rdf@0.17.0",
-  "moonrockz/rego@0.17.0",
-  "moonrockz/resource@0.17.0",
-  "moonrockz/mission-control-agents@0.17.0",
-  "moonrockz/mission-control-contracts@0.17.0",
-  "moonrockz/openspec-ext@0.17.0",
-  "moonrockz/eventing@0.2.0",
-  "moonrockz/eventing-jsonl@0.2.0",
+  "moonrockz/ears@0.18.0",
+  "moonrockz/intent@0.18.0",
+  "moonrockz/mdc@0.18.0",
+  "moonrockz/numerics@0.18.0",
+  "moonrockz/okf@0.18.0",
+  "moonrockz/mission-control-knowledge@0.18.0",
+  "moonrockz/rdf@0.18.0",
+  "moonrockz/rego@0.18.0",
+  "moonrockz/resource@0.18.0",
+  "moonrockz/mission-control-agents@0.18.0",
+  "moonrockz/mission-control-contracts@0.18.0",
+  "moonrockz/openspec-ext@0.18.0",
+  "moonrockz/eventing@0.6.0",
+  "moonrockz/eventing-jsonl@0.6.0",
+  "moonrockz/eventing-git@0.6.0",
+  "moonbitstack/moondb@0.3.3",
+  "moonbitstack/moonsqlite@0.4.3",
   "moonrockz/expect@0.7.0",
   "moonrockz/moon-lander-actors@0.24.0",
   "moonrockz/moon-lander-core@0.24.0",

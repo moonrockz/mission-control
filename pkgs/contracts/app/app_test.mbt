@@ -711,7 +711,12 @@ test "names of the commands and events" {
     "record_ledger_discovery", "record_ledger_revision", "defer_ledger_discovery",
     "withdraw_ledger_discovery", "record_ledger_handoff", "show_ledger_discovery",
     "list_ledger_discoveries", "register_ledger_effort", "add_ledger_link", "remove_ledger_link",
-    "record_ledger_observation", "correct_ledger_fact", "show_ledger_links",
+    "record_ledger_observation", "correct_ledger_fact", "show_ledger_links", "preview_ledger_publication",
+    "confirm_ledger_publication", "sync_ledger_publication", "show_ledger_publication_status",
+    "query_ledger_handoffs_report", "query_ledger_progress_report", "query_ledger_outcomes_report",
+    "query_ledger_history_report", "rebuild_ledger_report_index", "record_ledger_completion",
+    "manage_ledger_retention_hold", "preview_ledger_retention", "confirm_ledger_archive",
+    "compact_ledger_detail", "show_ledger_archive_detail", "restore_ledger_detail",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

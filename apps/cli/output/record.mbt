@@ -1235,6 +1235,20 @@ pub(all) enum Record {
   DecisionReplay(DecisionReplayRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
+  WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
+  WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
+  WorkflowLedgerReportHandoffs(@app.WireHandoffReportView)
+  WorkflowLedgerReportProgress(@app.WireProgressReportView)
+  WorkflowLedgerReportOutcomes(@app.WireOutcomeReportView)
+  WorkflowLedgerReportHistory(@app.WireHistoryReportView)
+  WorkflowLedgerReportIndex(@app.WireReportIndexStatusView)
+  WorkflowLedgerArchiveCompletion(@app.WireCompletionRecordView)
+  WorkflowLedgerArchiveHold(@app.WireRetentionHoldView)
+  WorkflowLedgerArchivePreview(@app.WireRetentionPreviewView)
+  WorkflowLedgerArchiveSummary(@app.WireArchiveSummaryRecord)
+  WorkflowLedgerArchiveCompaction(@app.WireCompactionScopeReport)
+  WorkflowLedgerArchiveDetail(@app.WireArchiveDetailView)
+  WorkflowLedgerArchiveRestoration(@app.WireDetailRestorationView)
   Error(ErrorRecord)
 }
 
@@ -1414,6 +1428,108 @@ pub extend WorkflowLedgerLinksRecord with Eq::{not_equal, equal}
 pub extend WorkflowLedgerLinksRecord with @debug.Debug::{to_repr}
 
 ///|
+/// Structured workflow ledger publication preview emitted by
+/// `mission-control ledger publish preview --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowLedgerPublicationPreviewRecord {
+  project : @app.ProjectId
+  branch : @app.WireJournalBranchName
+  workspace : @app.WorkspaceId
+  selection : @app.WirePublicationSelection
+  selection_digest : @app.WirePreviewDigest
+  batch_count : Count
+  excluded_count : Count
+  already_published_count : Count
+  already_pending_count : Count
+  batches : ReadOnlyArray[@app.WireExportBatchPreview]
+  excluded : ReadOnlyArray[@app.WireExcludedFactNotice]
+  verified_at : @app.UnixMillis
+}
+
+///|
+/// Builds a `WorkflowLedgerPublicationPreviewRecord` from a `WirePublicationPreview`.
+pub fn WorkflowLedgerPublicationPreviewRecord::from_preview(
+  p : @app.WirePublicationPreview,
+) -> WorkflowLedgerPublicationPreviewRecord {
+  {
+    project: p.project,
+    branch: p.branch,
+    workspace: p.workspace,
+    selection: p.selection,
+    selection_digest: p.selection_digest,
+    batch_count: Count::of_length(p.batches[:]),
+    excluded_count: Count::of_length(p.excluded[:]),
+    already_published_count: Count::Count(p.already_published_count) catch {
+      _ => { value: 0, }
+    },
+    already_pending_count: Count::Count(p.already_pending_count) catch {
+      _ => { value: 0, }
+    },
+    batches: p.batches,
+    excluded: p.excluded,
+    verified_at: p.verified_at,
+  }
+}
+
+///|
+pub extend WorkflowLedgerPublicationPreviewRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowLedgerPublicationPreviewRecord with @debug.Debug::{to_repr}
+
+///|
+/// Structured workflow ledger publication status emitted by
+/// `mission-control ledger publish confirm|sync|status --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowLedgerPublicationStatusRecord {
+  project : @app.ProjectId
+  journal_configured : Bool
+  branch : @app.WireJournalBranchName?
+  adapter_available : Bool
+  adapter_unavailable_reason : String?
+  publication_state : @app.WirePublicationState
+  published_commit_id : @app.WireGitCommitId?
+  published_stream_count : Count
+  published_fact_count : Count
+  pending_export_ids : ReadOnlyArray[@app.WireExportId]
+  conflicts : ReadOnlyArray[@app.WirePublicationConflict]
+  receipts : ReadOnlyArray[@app.WirePublicationReceipt]
+  verified_at : @app.UnixMillis
+}
+
+///|
+/// Builds a `WorkflowLedgerPublicationStatusRecord` from a `WirePublicationStatusView`.
+pub fn WorkflowLedgerPublicationStatusRecord::from_status(
+  s : @app.WirePublicationStatusView,
+) -> WorkflowLedgerPublicationStatusRecord {
+  {
+    project: s.project,
+    journal_configured: s.journal_configured(),
+    branch: s.branch(),
+    adapter_available: s.adapter_available(),
+    adapter_unavailable_reason: s.adapter_unavailable_reason(),
+    publication_state: s.publication_state,
+    published_commit_id: s.published_commit_id,
+    published_stream_count: Count::Count(s.published_stream_count) catch {
+      _ => { value: 0, }
+    },
+    published_fact_count: Count::Count(s.published_fact_count) catch {
+      _ => { value: 0, }
+    },
+    pending_export_ids: s.pending_export_ids,
+    conflicts: s.conflicts,
+    receipts: s.receipts,
+    verified_at: s.verified_at,
+  }
+}
+
+///|
+pub extend WorkflowLedgerPublicationStatusRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowLedgerPublicationStatusRecord with @debug.Debug::{to_repr}
+
+///|
 pub extend DecisionReplayRecord with Eq::{not_equal, equal}
 
 ///|
@@ -1475,6 +1591,20 @@ pub(all) enum RecordType {
   DecisionReplayType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
+  WorkflowLedgerPublicationPreviewType
+  WorkflowLedgerPublicationStatusType
+  WorkflowLedgerReportHandoffsType
+  WorkflowLedgerReportProgressType
+  WorkflowLedgerReportOutcomesType
+  WorkflowLedgerReportHistoryType
+  WorkflowLedgerReportIndexType
+  WorkflowLedgerArchiveCompletionType
+  WorkflowLedgerArchiveHoldType
+  WorkflowLedgerArchivePreviewType
+  WorkflowLedgerArchiveSummaryType
+  WorkflowLedgerArchiveCompactionType
+  WorkflowLedgerArchiveDetailType
+  WorkflowLedgerArchiveRestorationType
   ErrorType
 }
 
@@ -1533,6 +1663,20 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DecisionReplayType,
   WorkflowLedgerDiscoveryType,
   WorkflowLedgerLinksType,
+  WorkflowLedgerPublicationPreviewType,
+  WorkflowLedgerPublicationStatusType,
+  WorkflowLedgerReportHandoffsType,
+  WorkflowLedgerReportProgressType,
+  WorkflowLedgerReportOutcomesType,
+  WorkflowLedgerReportHistoryType,
+  WorkflowLedgerReportIndexType,
+  WorkflowLedgerArchiveCompletionType,
+  WorkflowLedgerArchiveHoldType,
+  WorkflowLedgerArchivePreviewType,
+  WorkflowLedgerArchiveSummaryType,
+  WorkflowLedgerArchiveCompactionType,
+  WorkflowLedgerArchiveDetailType,
+  WorkflowLedgerArchiveRestorationType,
   ErrorType,
 ]
 
@@ -1594,6 +1738,22 @@ pub fn RecordType::key(self : RecordType) -> String {
     DecisionReplayType => "decision.replay"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     WorkflowLedgerLinksType => "workflow.ledger_links"
+    WorkflowLedgerPublicationPreviewType =>
+      "workflow.ledger_publication_preview"
+    WorkflowLedgerPublicationStatusType => "workflow.ledger_publication_status"
+    WorkflowLedgerReportHandoffsType => "workflow.ledger_report_handoffs"
+    WorkflowLedgerReportProgressType => "workflow.ledger_report_progress"
+    WorkflowLedgerReportOutcomesType => "workflow.ledger_report_outcomes"
+    WorkflowLedgerReportHistoryType => "workflow.ledger_report_history"
+    WorkflowLedgerReportIndexType => "workflow.ledger_report_index"
+    WorkflowLedgerArchiveCompletionType => "workflow.ledger_archive_completion"
+    WorkflowLedgerArchiveHoldType => "workflow.ledger_archive_hold"
+    WorkflowLedgerArchivePreviewType => "workflow.ledger_archive_preview"
+    WorkflowLedgerArchiveSummaryType => "workflow.ledger_archive_summary"
+    WorkflowLedgerArchiveCompactionType => "workflow.ledger_archive_compaction"
+    WorkflowLedgerArchiveDetailType => "workflow.ledger_archive_detail"
+    WorkflowLedgerArchiveRestorationType =>
+      "workflow.ledger_archive_restoration"
     ErrorType => "error"
   }
 }
@@ -1651,6 +1811,20 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DecisionReplayType
     | WorkflowLedgerDiscoveryType
     | WorkflowLedgerLinksType
+    | WorkflowLedgerPublicationPreviewType
+    | WorkflowLedgerPublicationStatusType
+    | WorkflowLedgerReportHandoffsType
+    | WorkflowLedgerReportProgressType
+    | WorkflowLedgerReportOutcomesType
+    | WorkflowLedgerReportHistoryType
+    | WorkflowLedgerReportIndexType
+    | WorkflowLedgerArchiveCompletionType
+    | WorkflowLedgerArchiveHoldType
+    | WorkflowLedgerArchivePreviewType
+    | WorkflowLedgerArchiveSummaryType
+    | WorkflowLedgerArchiveCompactionType
+    | WorkflowLedgerArchiveDetailType
+    | WorkflowLedgerArchiveRestorationType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1730,6 +1904,20 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DecisionReplay(_) => DecisionReplayType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
+    WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType
+    WorkflowLedgerPublicationStatus(_) => WorkflowLedgerPublicationStatusType
+    WorkflowLedgerReportHandoffs(_) => WorkflowLedgerReportHandoffsType
+    WorkflowLedgerReportProgress(_) => WorkflowLedgerReportProgressType
+    WorkflowLedgerReportOutcomes(_) => WorkflowLedgerReportOutcomesType
+    WorkflowLedgerReportHistory(_) => WorkflowLedgerReportHistoryType
+    WorkflowLedgerReportIndex(_) => WorkflowLedgerReportIndexType
+    WorkflowLedgerArchiveCompletion(_) => WorkflowLedgerArchiveCompletionType
+    WorkflowLedgerArchiveHold(_) => WorkflowLedgerArchiveHoldType
+    WorkflowLedgerArchivePreview(_) => WorkflowLedgerArchivePreviewType
+    WorkflowLedgerArchiveSummary(_) => WorkflowLedgerArchiveSummaryType
+    WorkflowLedgerArchiveCompaction(_) => WorkflowLedgerArchiveCompactionType
+    WorkflowLedgerArchiveDetail(_) => WorkflowLedgerArchiveDetailType
+    WorkflowLedgerArchiveRestoration(_) => WorkflowLedgerArchiveRestorationType
     Error(_) => ErrorType
   }
 }

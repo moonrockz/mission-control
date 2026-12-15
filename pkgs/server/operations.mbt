@@ -174,6 +174,7 @@ fn App::App(
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
   github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
+  workflow_ledger_git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
   trigger_session? : &TriggerSession,
   publish~ : (String, Json) -> Unit,
   publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
@@ -229,6 +230,10 @@ fn App::App(
     workspace_roots=() => initial_roots.val,
     now~,
   )
+  let workflow_ledger_report_index : &WorkflowLedgerReportIndex = default_workflow_ledger_report_index(
+    ledger_dir=folder.workflow_ledger_dir(),
+    workspace_roots=() => initial_roots.val,
+  )
   {
     folder,
     version,
@@ -275,7 +280,12 @@ fn App::App(
     extensions,
     agents: AgentService::new(folder, host_env, now, publish, random),
     live_runs: LiveRunService(store=live_run_store, now~, publish~, random~),
-    workflow_ledger: WorkflowLedgerService(store=workflow_ledger_store, now~),
+    workflow_ledger: WorkflowLedgerService(
+      store=workflow_ledger_store,
+      now~,
+      git_journal=workflow_ledger_git_journal,
+      report_index=workflow_ledger_report_index,
+    ),
     trigger_session,
     registered_roots: initial_roots,
     in_process_cache: AnalysisCache(now~),
@@ -622,6 +632,48 @@ let operations : ReadOnlyArray[Operation] = [
   }),
   on(@app.correct_ledger_fact, (app, req) => app.correct_ledger_fact(req)),
   on(@app.show_ledger_links, (app, req) => app.show_ledger_links(req)),
+  on(@app.preview_ledger_publication, (app, req) => {
+    app.preview_ledger_publication(req)
+  }),
+  on(@app.confirm_ledger_publication, (app, req) => {
+    app.confirm_ledger_publication(req)
+  }),
+  on(@app.sync_ledger_publication, (app, req) => {
+    app.sync_ledger_publication(req)
+  }),
+  on(@app.show_ledger_publication_status, (app, req) => {
+    app.show_ledger_publication_status(req)
+  }),
+  on(@app.query_ledger_handoffs_report, (app, req) => {
+    app.query_ledger_handoffs_report(req)
+  }),
+  on(@app.query_ledger_progress_report, (app, req) => {
+    app.query_ledger_progress_report(req)
+  }),
+  on(@app.query_ledger_outcomes_report, (app, req) => {
+    app.query_ledger_outcomes_report(req)
+  }),
+  on(@app.query_ledger_history_report, (app, req) => {
+    app.query_ledger_history_report(req)
+  }),
+  on(@app.rebuild_ledger_report_index, (app, req) => {
+    app.rebuild_ledger_report_index(req)
+  }),
+  on(@app.record_ledger_completion, (app, req) => {
+    app.record_ledger_completion(req)
+  }),
+  on(@app.manage_ledger_retention_hold, (app, req) => {
+    app.manage_ledger_retention_hold(req)
+  }),
+  on(@app.preview_ledger_retention, (app, req) => {
+    app.preview_ledger_retention(req)
+  }),
+  on(@app.confirm_ledger_archive, (app, req) => app.confirm_ledger_archive(req)),
+  on(@app.compact_ledger_detail, (app, req) => app.compact_ledger_detail(req)),
+  on(@app.show_ledger_archive_detail, (app, req) => {
+    app.show_ledger_archive_detail(req)
+  }),
+  on(@app.restore_ledger_detail, (app, req) => app.restore_ledger_detail(req)),
 ]
 
 ///|

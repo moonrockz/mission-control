@@ -83,6 +83,47 @@ pub(open) trait WorkflowLedgerStore {
   async fn read_links_stream(Self, @app.ProjectId) -> ReadOnlyArray[
     @workflow_ledger.StoredLinkEvent,
   ] raise WorkflowLedgerStoreError
+  async fn read_export_receipts(Self, @app.ProjectId) -> ReadOnlyArray[
+    @workflow_ledger.ExportReceiptRecord,
+  ] raise WorkflowLedgerStoreError
+  async fn save_export_receipts(
+    Self,
+    @app.ProjectId,
+    ReadOnlyArray[@workflow_ledger.ExportReceiptRecord],
+  ) -> Unit raise WorkflowLedgerStoreError
+  async fn append_retention(
+    Self,
+    @app.ProjectId,
+    @eventing.ExpectedVersion,
+    ReadOnlyArray[@workflow_ledger.LedgerRetentionEvent],
+  ) -> Int64 raise WorkflowLedgerStoreError
+  async fn read_retention_stream(Self, @app.ProjectId) -> ReadOnlyArray[
+    @workflow_ledger.StoredRetentionEvent,
+  ] raise WorkflowLedgerStoreError
+  async fn save_retained_archive_snapshot(
+    Self,
+    @app.ProjectId,
+    @app.WireArchiveId,
+    Bytes,
+  ) -> String raise WorkflowLedgerStoreError
+  async fn read_retained_archive_snapshot(
+    Self,
+    @app.ProjectId,
+    @app.WireArchiveId,
+  ) -> Bytes? raise WorkflowLedgerStoreError
+  async fn write_local_attempt_detail(
+    Self,
+    @app.ProjectId,
+    @app.WireArchiveId,
+    Bytes,
+  ) -> String raise WorkflowLedgerStoreError
+  async fn read_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> Bytes? raise WorkflowLedgerStoreError
+  async fn remove_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> String? raise WorkflowLedgerStoreError
+  async fn discard_uncommitted_retained_snapshot(
+    Self,
+    @app.ProjectId,
+    @app.WireArchiveId,
+  ) -> Unit raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }
 
@@ -250,7 +291,11 @@ async fn JsonlWorkflowLedgerStore::verify_project_subtree(
       expected_root=resolved_root.to_string(),
     )
   }
-  for child_name in ["project.lock", "store.lock", "manifest.json", "streams"] {
+  for
+    child_name in [
+      "project.lock", "store.lock", "manifest.json", "streams", "publication_receipts.json",
+      "publication_receipts.json.tmp", "retained_archives", "local_detail",
+    ] {
     let child_path = proj_dir.child(child_name)
     let resolved_child = verify_folder_outside_git_with(
       child_path, ws_roots, probe,
@@ -847,6 +892,506 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_links_str
 }
 
 ///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_export_receipts(
+  self,
+  project_id,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="read_export_receipts",
+      reason="store is closed",
+    )
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let path = resolved_proj.child("publication_receipts.json").to_string()
+  let exists = (self.probe.val.path_exists)(path) catch {
+    err => raise map_containment_err(err)
+  }
+  if !exists {
+    return []
+  }
+  let text = @fs.read_file(path).text() catch {
+    err =>
+      raise LedgerIoError(
+        operation="read_export_receipts(\{path})",
+        reason=reason_of(err),
+      )
+  }
+  let parsed = @json.parse(text) catch {
+    err =>
+      raise LedgerCorruptEvent(
+        stream="publication_receipts",
+        sequence=0L,
+        reason="invalid JSON in publication_receipts.json: \{err}",
+      )
+  }
+  @workflow_ledger.decode_export_receipts_json(parsed) catch {
+    UnsupportedSchemaVersion(found~, supported~) =>
+      raise LedgerUnsupportedEventSchemaVersion(
+        stream="publication_receipts",
+        sequence=0L,
+        found~,
+        supported~,
+      )
+    MalformedEnvelope(reason~) =>
+      raise LedgerCorruptEvent(
+        stream="publication_receipts",
+        sequence=0L,
+        reason~,
+      )
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn save_export_receipts(
+  self,
+  project_id,
+  records,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="save_export_receipts",
+      reason="store is closed",
+    )
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let raw_dir = resolved_proj.to_string()
+  @fs.mkdir(
+    raw_dir,
+    recursive=true,
+    allow_exist=true,
+    permission=private_folder_mode,
+  ) catch {
+    err =>
+      raise LedgerIoError(operation="mkdir(\{raw_dir})", reason=reason_of(err))
+  }
+  let payload = @workflow_ledger.encode_export_receipts_json(records[:]).stringify()
+  let final_path = resolved_proj.child("publication_receipts.json").to_string()
+  write_private(final_path, payload) catch {
+    err =>
+      raise LedgerIoError(
+        operation="write_private(\{final_path})",
+        reason=reason_of(err),
+      )
+  }
+}
+
+///|
+fn project_retention_stream_id() -> @eventing.StreamId {
+  @eventing.StreamId(@workflow_ledger.project_retention_stream_name) catch {
+    _ => abort("project retention stream id must be valid")
+  }
+}
+
+///|
+fn retention_event_type_name(
+  ev : @workflow_ledger.LedgerRetentionEvent,
+) -> String {
+  match ev {
+    CompletionRecorded(..) => "workflow_ledger.retention.completion_recorded"
+    RetentionHoldPlaced(..) => "workflow_ledger.retention.hold_placed"
+    RetentionHoldReleased(..) => "workflow_ledger.retention.hold_released"
+    WorkArchived(..) => "workflow_ledger.retention.work_archived"
+    LocalDetailCompacted(..) =>
+      "workflow_ledger.retention.local_detail_compacted"
+    LocalDetailRestored(..) => "workflow_ledger.retention.local_detail_restored"
+  }
+}
+
+///|
+fn JsonlWorkflowLedgerStore::next_retention_event_id(
+  self : JsonlWorkflowLedgerStore,
+  seq : Int64,
+) -> @eventing.EventId {
+  self.event_counter += 1L
+  let ts = (self.now)().to_int64()
+  @eventing.EventId("wlret-\{ts}-\{seq}-\{self.event_counter}") catch {
+    _ => abort("generated retention event id must be valid")
+  }
+}
+
+///|
+fn decode_stored_retention_event(
+  stream_name : String,
+  stored : @eventing.StoredEvent[@eventing.Payload],
+) -> @workflow_ledger.StoredRetentionEvent raise WorkflowLedgerStoreError {
+  let seq = stored.stream_version().to_int64()
+  let outer_schema = stored.schema_version().to_int()
+  if outer_schema != @workflow_ledger.workflow_ledger_event_schema_version {
+    raise LedgerUnsupportedEventSchemaVersion(
+      stream=stream_name,
+      sequence=seq,
+      found=outer_schema,
+      supported=@workflow_ledger.workflow_ledger_event_schema_version,
+    )
+  }
+  let raw_json : Json = match stored.data() {
+    Json(j) => j
+    _ =>
+      raise LedgerCorruptEvent(
+        stream=stream_name,
+        sequence=seq,
+        reason="expected JSON payload in retention stream",
+      )
+  }
+  let event = @workflow_ledger.decode_retention_event(raw_json) catch {
+    UnsupportedSchemaVersion(found~, supported~) =>
+      raise LedgerUnsupportedEventSchemaVersion(
+        stream=stream_name,
+        sequence=seq,
+        found~,
+        supported~,
+      )
+    MalformedEnvelope(reason~) =>
+      raise LedgerCorruptEvent(stream=stream_name, sequence=seq, reason~)
+  }
+  @workflow_ledger.StoredRetentionEvent(
+    sequence=seq,
+    recorded_at=@workflow_ledger.retention_event_recorded_at(event),
+    event~,
+  ) catch {
+    err =>
+      raise LedgerCorruptEvent(
+        stream=stream_name,
+        sequence=seq,
+        reason=err.message(),
+      )
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append_retention(
+  self,
+  project_id,
+  expected_version,
+  events,
+) {
+  let _ = self.verify_project_subtree(project_id)
+  guard self.open_project_store(project_id, create_if_missing=true)
+    is Some(store) else {
+    raise LedgerIoError(
+      operation="append_retention",
+      reason="could not open project store",
+    )
+  }
+  let sid = project_retention_stream_id()
+  let current_ver = store.event_store().stream_version(sid) catch {
+      err =>
+        raise LedgerIoError(
+          operation="stream_version(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  let base_seq : Int64 = match current_ver {
+    Some(v) => v.to_int64()
+    None => 0L
+  }
+  let proposed : Array[@eventing.ProposedEvent] = []
+  for idx, ev in events {
+    let seq = base_seq + idx.to_int64() + 1L
+    let envelope = @workflow_ledger.encode_retention_event(ev)
+    let event_type = @eventing.EventType(retention_event_type_name(ev)) catch {
+      _ => abort("retention event type name is valid")
+    }
+    let schema_version = @eventing.SchemaVersion(
+      @workflow_ledger.workflow_ledger_event_schema_version,
+    ) catch {
+      _ => abort("schema version 1 is valid")
+    }
+    proposed.push(
+      @eventing.ProposedEvent(
+        event_id=self.next_retention_event_id(seq),
+        event_type~,
+        schema_version~,
+        payload=@eventing.Payload::Json(envelope),
+      ),
+    )
+  }
+  let res = store
+    .event_store()
+    .append(sid, expected_version, ReadOnlyArray::from_array(proposed)) catch {
+      @eventing.EventStoreError::ConcurrencyConflict(expected~, actual~, ..) =>
+        raise LedgerLinksVersionConflict(
+          expected~,
+          actual=actual.map(v => v.to_int64()),
+        )
+      err =>
+        raise LedgerIoError(
+          operation="append_retention(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  match res.next_expected_version() {
+    Some(v) => v.to_int64()
+    None => base_seq
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_retention_stream(
+  self,
+  project_id,
+) {
+  let _ = self.verify_project_subtree(project_id)
+  guard self.open_project_store(project_id, create_if_missing=false)
+    is Some(store) else {
+    return []
+  }
+  let sid = project_retention_stream_id()
+  let opts = @eventing.ReadStreamOptions::default().with_from_version(
+    Some(@eventing.StreamVersion::first()),
+  )
+  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
+      err =>
+        raise LedgerIoError(
+          operation="read_retention_stream(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  let out : Array[@workflow_ledger.StoredRetentionEvent] = []
+  let stream_name = sid.as_string()
+  for ev in raw_events {
+    out.push(decode_stored_retention_event(stream_name, ev))
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+async fn JsonlWorkflowLedgerStore::verify_archive_file_path(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+  subdir : String,
+  archive_id : @app.WireArchiveId,
+) -> (@core.FolderPath, @core.FolderPath, String) raise WorkflowLedgerStoreError {
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let ws_roots = (self.workspace_roots_fn)()
+  let probe = self.probe.val
+  let dir = resolved_proj.child(subdir)
+  let resolved_dir = verify_folder_outside_git_with(dir, ws_roots, probe) catch {
+    err => raise map_containment_err(err)
+  }
+  if !resolved_proj.contains(resolved_dir) {
+    raise LedgerStorePathEscapesRoot(
+      store_path=resolved_dir.to_string(),
+      expected_root=resolved_proj.to_string(),
+    )
+  }
+  let fname = @workflow_ledger.archive_storage_file_name(archive_id)
+  let target = resolved_dir.child(fname)
+  let resolved_target = verify_folder_outside_git_with(target, ws_roots, probe) catch {
+    err => raise map_containment_err(err)
+  }
+  if !resolved_proj.contains(resolved_target) {
+    raise LedgerStorePathEscapesRoot(
+      store_path=resolved_target.to_string(),
+      expected_root=resolved_proj.to_string(),
+    )
+  }
+  (resolved_dir, target, fname)
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn save_retained_archive_snapshot(
+  self,
+  project_id,
+  archive_id,
+  bytes,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="save_retained_archive_snapshot",
+      reason="store is closed",
+    )
+  }
+  let (dir, _, _) = self.verify_archive_file_path(
+    project_id, "retained_archives", archive_id,
+  )
+  @fs.mkdir(
+    dir.to_string(),
+    recursive=true,
+    allow_exist=true,
+    permission=private_folder_mode,
+  ) catch {
+    err =>
+      raise LedgerIoError(
+        operation="mkdir(\{dir.to_string()})",
+        reason=reason_of(err),
+      )
+  }
+  let (_, verified_target, verified_fname) = self.verify_archive_file_path(
+    project_id, "retained_archives", archive_id,
+  )
+  let final_path = verified_target.to_string()
+  let text = @utf8.decode_lossy(bytes[:])
+  write_private(final_path, text) catch {
+    err =>
+      raise LedgerIoError(
+        operation="write_private(\{final_path})",
+        reason=reason_of(err),
+      )
+  }
+  "retained_archives/\{verified_fname}"
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_retained_archive_snapshot(
+  self,
+  project_id,
+  archive_id,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="read_retained_archive_snapshot",
+      reason="store is closed",
+    )
+  }
+  let (_, target, _) = self.verify_archive_file_path(
+    project_id, "retained_archives", archive_id,
+  )
+  let path = target.to_string()
+  let exists = @fs.exists(path) catch { _ => false }
+  if !exists {
+    return None
+  }
+  let data = @fs.read_file(path).binary() catch {
+    err =>
+      raise LedgerIoError(
+        operation="read_retained_archive_snapshot(\{path})",
+        reason=reason_of(err),
+      )
+  }
+  Some(data)
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn write_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+  bytes,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="write_local_attempt_detail",
+      reason="store is closed",
+    )
+  }
+  let (dir, _, _) = self.verify_archive_file_path(
+    project_id, "local_detail", archive_id,
+  )
+  @fs.mkdir(
+    dir.to_string(),
+    recursive=true,
+    allow_exist=true,
+    permission=private_folder_mode,
+  ) catch {
+    err =>
+      raise LedgerIoError(
+        operation="mkdir(\{dir.to_string()})",
+        reason=reason_of(err),
+      )
+  }
+  let (_, verified_target, verified_fname) = self.verify_archive_file_path(
+    project_id, "local_detail", archive_id,
+  )
+  let final_path = verified_target.to_string()
+  let text = @utf8.decode_lossy(bytes[:])
+  write_private(final_path, text) catch {
+    err =>
+      raise LedgerIoError(
+        operation="write_private(\{final_path})",
+        reason=reason_of(err),
+      )
+  }
+  "local_detail/\{verified_fname}"
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="read_local_attempt_detail",
+      reason="store is closed",
+    )
+  }
+  let (_, target, _) = self.verify_archive_file_path(
+    project_id, "local_detail", archive_id,
+  )
+  let path = target.to_string()
+  let exists = @fs.exists(path) catch { _ => false }
+  if !exists {
+    return None
+  }
+  let data = @fs.read_file(path).binary() catch {
+    err =>
+      raise LedgerIoError(
+        operation="read_local_attempt_detail(\{path})",
+        reason=reason_of(err),
+      )
+  }
+  Some(data)
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn remove_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="remove_local_attempt_detail",
+      reason="store is closed",
+    )
+  }
+  let (_, target, fname) = self.verify_archive_file_path(
+    project_id, "local_detail", archive_id,
+  )
+  let path = target.to_string()
+  let exists = @fs.exists(path) catch { _ => false }
+  if !exists {
+    return None
+  }
+  @fs.remove(path) catch {
+    err =>
+      raise LedgerIoError(
+        operation="remove_local_attempt_detail(\{path})",
+        reason=reason_of(err),
+      )
+  }
+  Some("local_detail/\{fname}")
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn discard_uncommitted_retained_snapshot(
+  self,
+  project_id,
+  archive_id,
+) {
+  if self.closed {
+    return
+  }
+  let (_, target, _) = self.verify_archive_file_path(
+    project_id, "retained_archives", archive_id,
+  )
+  let path = target.to_string()
+  let exists = @fs.exists(path) catch { _ => false }
+  if exists {
+    @fs.remove(path) catch {
+      err =>
+        raise LedgerIoError(
+          operation="discard_uncommitted_retained_snapshot(\{path})",
+          reason=reason_of(err),
+        )
+    }
+  }
+}
+
+///|
 pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn close(self) {
   self.stores_mutex.acquire()
   defer self.stores_mutex.release()
@@ -871,6 +1416,16 @@ pub struct InMemoryWorkflowLedgerStore {
     @app.ProjectId,
     Array[@workflow_ledger.StoredLinkEvent],
   ]
+  priv export_receipts : Map[
+    @app.ProjectId,
+    ReadOnlyArray[@workflow_ledger.ExportReceiptRecord],
+  ]
+  priv retention_streams : Map[
+    @app.ProjectId,
+    Array[@workflow_ledger.StoredRetentionEvent],
+  ]
+  priv retained_snapshots : Map[(@app.ProjectId, @app.WireArchiveId), Bytes]
+  priv local_details : Map[(@app.ProjectId, @app.WireArchiveId), Bytes]
   priv locks : Map[@app.ProjectId, @async.Mutex]
 }
 
@@ -878,7 +1433,16 @@ pub struct InMemoryWorkflowLedgerStore {
 pub fn InMemoryWorkflowLedgerStore::InMemoryWorkflowLedgerStore(
   now~ : () -> @app.UnixMillis,
 ) -> InMemoryWorkflowLedgerStore {
-  { now, streams: Map([]), link_streams: Map([]), locks: Map([]), }
+  {
+    now,
+    streams: Map([]),
+    link_streams: Map([]),
+    export_receipts: Map([]),
+    retention_streams: Map([]),
+    retained_snapshots: Map([]),
+    local_details: Map([]),
+    locks: Map([]),
+  }
 }
 
 ///|
@@ -1042,6 +1606,146 @@ pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_links_
     Some(items) => ReadOnlyArray::from_array(items.copy())
     None => []
   }
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_export_receipts(
+  self,
+  project_id,
+) {
+  self.export_receipts.get(project_id).unwrap_or([])
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn save_export_receipts(
+  self,
+  project_id,
+  records,
+) {
+  self.export_receipts[project_id] = records
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn append_retention(
+  self,
+  project_id,
+  expected_version,
+  events,
+) {
+  let current = self.retention_streams.get(project_id).unwrap_or([])
+  let actual : Int64? = if current.is_empty() {
+    None
+  } else {
+    Some(current.length().to_int64())
+  }
+  let ok = match expected_version {
+    Any => true
+    NoStream => actual is None
+    Exact(v) => actual == Some(v.to_int64())
+    StreamExists => actual is Some(_)
+  }
+  if !ok {
+    raise LedgerLinksVersionConflict(expected=expected_version, actual~)
+  }
+  let next = current.copy()
+  let ts = (self.now)()
+  for ev in events {
+    let seq = next.length().to_int64() + 1L
+    let stored = @workflow_ledger.StoredRetentionEvent(
+      sequence=seq,
+      recorded_at=ts,
+      event=ev,
+    ) catch {
+      err =>
+        raise LedgerCorruptEvent(
+          stream=@workflow_ledger.project_retention_stream_name,
+          sequence=seq,
+          reason=err.message(),
+        )
+    }
+    next.push(stored)
+  }
+  self.retention_streams[project_id] = next
+  next.length().to_int64()
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_retention_stream(
+  self,
+  project_id,
+) {
+  match self.retention_streams.get(project_id) {
+    Some(items) => ReadOnlyArray::from_array(items.copy())
+    None => []
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn save_retained_archive_snapshot(
+  self,
+  project_id,
+  archive_id,
+  bytes,
+) {
+  self.retained_snapshots[(project_id, archive_id)] = bytes
+  let fname = @workflow_ledger.archive_storage_file_name(archive_id)
+  "retained_archives/\{fname}"
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_retained_archive_snapshot(
+  self,
+  project_id,
+  archive_id,
+) {
+  self.retained_snapshots.get((project_id, archive_id))
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn write_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+  bytes,
+) {
+  self.local_details[(project_id, archive_id)] = bytes
+  let fname = @workflow_ledger.archive_storage_file_name(archive_id)
+  "local_detail/\{fname}"
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+) {
+  self.local_details.get((project_id, archive_id))
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn remove_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+) {
+  let key = (project_id, archive_id)
+  let existed = self.local_details.contains(key)
+  self.local_details.remove(key)
+  if existed {
+    let fname = @workflow_ledger.archive_storage_file_name(archive_id)
+    Some("local_detail/\{fname}")
+  } else {
+    None
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn discard_uncommitted_retained_snapshot(
+  self,
+  project_id,
+  archive_id,
+) {
+  self.retained_snapshots.remove((project_id, archive_id))
 }
 
 ///|

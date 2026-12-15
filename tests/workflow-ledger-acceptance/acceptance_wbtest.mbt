@@ -311,6 +311,749 @@ fn configure_ledger_steps(
       })
     },
   )
+  setup.given(
+    "a registered Git project with a bare origin, seeded factory-ledger, and opt-in workflow-ledger branch",
+    _ => world.step(env => env.setup_git_project_with_origin_and_journal()),
+  )
+  setup.then2(
+    "the JSONL publication preview excludes {int} facts, leaks no {string}, and saves the confirmation digest",
+    (expected_excluded : Int32, canary : String) => {
+      world.step(env => {
+        let raw_stdout = env.stdout_lines().join("\n")
+        let recs = env.parse_jsonl_pub_preview_records()
+        guard recs.length() == 1 else {
+          fail("expected 1 publication preview record, got \{recs.length()}")
+        }
+        let rec = recs[0]
+        env.saved_preview_digest = rec.selection_digest.to_string()
+        @expect.expect_all(s => {
+          s.expect(raw_stdout.contains(canary)).to_be_false()
+          s.expect(rec.excluded_count.to_int()).to_equal(expected_excluded)
+          s.expect(rec.batch_count.to_int() >= 1).to_be_true()
+        })
+      })
+    },
+  )
+  setup.when("I confirm publication with the saved preview digest", _ => {
+    world.step(env => {
+      let dig = env.saved_preview_digest
+      env.run_cli("ledger publish confirm --digest \{dig} --format jsonl")
+    })
+  })
+  setup.then2(
+    "the JSONL publication status is {string} with at least {int} published fact",
+    (expected_state : String, min_facts : Int32) => {
+      world.step(env => {
+        let recs = env.parse_jsonl_pub_status_records()
+        guard recs.length() == 1 else {
+          fail("expected 1 publication status record, got \{recs.length()}")
+        }
+        let rec = recs[0]
+        @expect.expect_all(s => {
+          s.expect(rec.publication_state.label()).to_equal(expected_state)
+          s.expect(rec.published_fact_count.to_int() >= min_facts).to_be_true()
+          s.expect(rec.published_commit_id is Some(_)).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then1(
+    "the shared origin workflow-ledger branch contains no {string} and leaves factory-ledger, main, and issues unchanged",
+    (canary : String) => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let files = env.git_in(origin_dir, [
+          "ls-tree", "-r", "--name-only", "refs/heads/workflow-ledger",
+        ])
+        let mut leaked = false
+        for line in files.split("\n") {
+          let name = line.trim().to_owned()
+          if name.is_empty() {
+            continue
+          }
+          let blob = env.git_in(origin_dir, [
+            "show",
+            "refs/heads/workflow-ledger:\{name}",
+          ])
+          if blob.contains(canary) {
+            leaked = true
+          }
+        }
+        let main_sha = env
+          .git_in(origin_dir, ["rev-parse", "refs/heads/main"])
+          .trim()
+          .to_owned()
+        let factory_sha = env
+          .git_in(origin_dir, ["rev-parse", "refs/heads/factory-ledger"])
+          .trim()
+          .to_owned()
+        let issues_after = @fs.read_file(
+          env.project_root.child(".beads").child("issues.jsonl").to_string(),
+        ).text()
+        @expect.expect_all(s => {
+          s.expect(leaked).to_be_false()
+          s.expect(main_sha).to_equal(env.initial_main_sha)
+          s.expect(factory_sha).to_equal(env.initial_factory_sha)
+          s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
+  setup.then(
+    "read-only ledger queries leave origin refs, factory-ledger, and issues unchanged",
+    _ => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let refs_before = env.git_in(origin_dir, ["show-ref"])
+        env.run_cli("ledger show offline-search --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger list --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger links --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger publish status --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger publish preview --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        let refs_after = env.git_in(origin_dir, ["show-ref"])
+        let issues_after = @fs.read_file(
+          env.project_root.child(".beads").child("issues.jsonl").to_string(),
+        ).text()
+        @expect.expect_all(s => {
+          s.expect(refs_after).to_equal(refs_before)
+          s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
+  setup.then(
+    "a second isolated clone publishes an independent discovery while keeping its conflicting withdrawal out of origin",
+    _ => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let clone_b = env.temp_root.child("clone-b")
+        ignore(
+          env.git_in(env.temp_root, [
+            "clone",
+            "--branch",
+            "main",
+            origin_dir.to_string(),
+            clone_b.to_string(),
+          ]),
+        )
+        let home_b = env.temp_root.child("home-b")
+        let inst_b = @core.BaseFolder::of_env(env.platform, {
+          "MISSION_CONTROL_HOME": home_b.to_string(),
+        }).instance(@app.InstanceName::dev())
+        let ready_b = @aqueue.Queue(kind=Unbounded)
+        @async.with_task_group(group => {
+          let serving_b = group.spawn(no_wait=true, () => {
+            @server.serve(
+              { folder: inst_b, port: Free, version: @contracts.version(), },
+              running => ignore(ready_b.try_put(running) catch { _ => false }),
+              reads=group,
+            )
+          })
+          let server_b = ready_b.get()
+          let _ = server_b.call(@app.add_project, {
+            path: clone_b.to_string(),
+            title: Some(@app.ProjectTitle("Search Clone B")),
+            caption: None,
+          })
+          let o1 = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger discover mobile-cache --title \"Mobile Cache\" --producer researcher:sam --source notes/mobile-cache.md --rationale \"Offline discovery from clone B\"",
+          )
+          let o2 = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger discover offline-search --title \"Offline Search\" --producer pm:bob --source notes/offline-search.md --rationale \"Clone B offline copy\"",
+          )
+          let o3 = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger withdraw offline-search --producer pm:bob --rationale \"REJECTED_CLONE_B_WITHDRAWAL\"",
+          )
+          let prev_out = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger publish preview --format jsonl",
+          )
+          let mut dig_b = ""
+          for line in prev_out.lines {
+            if line is Stdout(txt) {
+              let parsed = @output.Line::parse(txt)
+              if parsed.record() is WorkflowLedgerPublicationPreview(p) {
+                dig_b = p.selection_digest.to_string()
+              }
+            }
+          }
+          let conf_out = env.run_cli_in(
+            clone_b,
+            home_b,
+            server_b,
+            "ledger publish confirm --digest \{dig_b} --format jsonl",
+          )
+          let mut status_b : @output.WorkflowLedgerPublicationStatusRecord? = None
+          for line in conf_out.lines {
+            if line is Stdout(txt) {
+              let parsed = @output.Line::parse(txt)
+              if parsed.record() is WorkflowLedgerPublicationStatus(st) {
+                status_b = Some(st)
+              }
+            }
+          }
+          server_b.stop()
+          serving_b.wait()
+          let files = env.git_in(origin_dir, [
+            "ls-tree", "-r", "--name-only", "refs/heads/workflow-ledger",
+          ])
+          let mut leaked_withdrawal = false
+          for line in files.split("\n") {
+            let name = line.trim().to_owned()
+            if name.is_empty() {
+              continue
+            }
+            let blob = env.git_in(origin_dir, [
+              "show",
+              "refs/heads/workflow-ledger:\{name}",
+            ])
+            if blob.contains("REJECTED_CLONE_B_WITHDRAWAL") {
+              leaked_withdrawal = true
+            }
+          }
+          @expect.expect_all(s => {
+            s.expect(o1.exit.to_int()).to_equal(0)
+            s.expect(o2.exit.to_int()).to_equal(0)
+            s.expect(o3.exit.to_int()).to_equal(0)
+            s.expect(prev_out.exit.to_int()).to_equal(0)
+            s.expect(conf_out.exit.to_int()).to_equal(0)
+            s
+            .expect(
+              match status_b {
+                Some(st) =>
+                  st.publication_state == Conflict &&
+                  st.conflicts.length() == 1 &&
+                  st.published_stream_count.to_int() >= 2
+                None => false
+              },
+            )
+            .to_be_true()
+            s.expect(leaked_withdrawal).to_be_false()
+          })
+        })
+      })
+    },
+  )
+  setup.then3(
+    "the JSONL handoffs report shows ready backlog revision {int} on backend {string} with coverage {string}",
+    (expected_rev : Int32, expected_backend : String, expected_cov : String) => {
+      world.step(env => {
+        let mut found : @app.WireHandoffReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportHandoffs(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_handoffs JSONL record")
+        }
+        let cov_label = match rep.freshness.coverage {
+          Complete => "Complete"
+          Incomplete(..) => "Incomplete"
+          Stale(..) => "Stale"
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(
+            rep.ready_backlog
+            .iter()
+            .any(b => b.revision.to_int() == expected_rev),
+          )
+          .to_be_true()
+          s
+          .expect(rep.freshness.index_backend.label())
+          .to_equal(expected_backend)
+          s.expect(cov_label).to_equal(expected_cov)
+        })
+      })
+    },
+  )
+  setup.then3(
+    "the JSONL progress report for {string} shows {int} distinct PR with {int} attribution paths",
+    (eff : String, expected_prs : Int32, expected_paths : Int32) => {
+      world.step(env => {
+        let mut found : @app.WireProgressReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportProgress(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_progress JSONL record")
+        }
+        let item = rep.efforts
+          .iter()
+          .find_first(e => e.effort_id.to_string() == eff)
+        guard item is Some(ep) else {
+          fail("effort \{eff} missing from progress report")
+        }
+        @expect.expect_all(s => {
+          s.expect(ep.distinct_pr_count).to_equal(expected_prs)
+          s.expect(ep.distinct_prs.length()).to_equal(expected_prs)
+          s.expect(ep.distinct_prs[0].paths.length()).to_equal(expected_paths)
+        })
+      })
+    },
+  )
+  setup.then3(
+    "the JSONL outcomes report shows release {string} with status {string}, missing evidence, and followup {string}",
+    (tag : String, expected_status : String, expected_followup : String) => {
+      world.step(env => {
+        let mut found : @app.WireOutcomeReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportOutcomes(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_outcomes JSONL record")
+        }
+        let rel = rep.releases
+          .iter()
+          .find_first(r => r.release.tag.to_string() == tag)
+        guard rel is Some(ro) else {
+          fail("release \{tag} missing from outcomes report")
+        }
+        @expect.expect_all(s => {
+          s.expect(ro.goal_status.label()).to_equal(expected_status)
+          s.expect(ro.missing_evidence.length() > 0).to_be_true()
+          s
+          .expect(
+            ro.feedback
+            .iter()
+            .any(fb => fb.followup_discovery.to_string() == expected_followup),
+          )
+          .to_be_true()
+        })
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL history report for {string} has timeline entries and backend {string}",
+    (did : String, expected_backend : String) => {
+      world.step(env => {
+        let mut found : @app.WireHistoryReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportHistory(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_history JSONL record")
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(
+            rep.discoveries.iter().any(d => d.discovery_id.to_string() == did),
+          )
+          .to_be_true()
+          s.expect(rep.timeline.length() > 0).to_be_true()
+          s
+          .expect(rep.freshness.index_backend.label())
+          .to_equal(expected_backend)
+        })
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL report index status shows rebuilt on backend {string} with coverage {string}",
+    (expected_backend : String, expected_cov : String) => {
+      world.step(env => {
+        let mut found : @app.WireReportIndexStatusView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportIndex(st) {
+            found = Some(st)
+          }
+        }
+        guard found is Some(st) else {
+          fail("expected workflow.ledger_report_index JSONL record")
+        }
+        let cov_label = match st.freshness.coverage {
+          Complete => "Complete"
+          Incomplete(..) => "Incomplete"
+          Stale(..) => "Stale"
+        }
+        @expect.expect_all(s => {
+          s.expect(st.rebuilt).to_be_true()
+          s.expect(st.index_backend.label()).to_equal(expected_backend)
+          s.expect(cov_label).to_equal(expected_cov)
+          s.expect(st.processed_fact_count > 0).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL published history report leaks no {string} and has coverage {string}",
+    (canary : String, expected_cov : String) => {
+      world.step(env => {
+        let mut found : @app.WireHistoryReportView? = None
+        let mut raw_text = ""
+        for line in env.stdout_lines() {
+          raw_text = raw_text + line
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportHistory(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected published workflow.ledger_report_history JSONL record")
+        }
+        let cov_label = match rep.freshness.coverage {
+          Complete => "Complete"
+          Incomplete(..) => "Incomplete"
+          Stale(..) => "Stale"
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(rep.freshness.scope)
+          .to_equal(@app.WireReportScope::Published)
+          s.expect(cov_label).to_equal(expected_cov)
+          s.expect(raw_text.contains(canary)).to_be_false()
+          s.expect(rep.discoveries.length() >= 1).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then(
+    "read-only ledger report queries leave origin refs, factory-ledger, and issues unchanged",
+    _ => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let before_refs = env.git_in(origin_dir, ["show-ref"])
+        env.run_cli("ledger report handoffs --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger report progress --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger report outcomes --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger report history --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        let after_refs = env.git_in(origin_dir, ["show-ref"])
+        let issues_after = @fs.read_file(
+          env.project_root.child(".beads").child("issues.jsonl").to_string(),
+        ).text()
+        @expect.expect_all(s => {
+          s.expect(after_refs).to_equal(before_refs)
+          s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
+  setup.then3(
+    "the JSONL archive preview shows policy_configured {word} and blocker {string} for {string}",
+    (want_cfg_word : String, want_blocker : String, want_sub : String) => {
+      let want_cfg = want_cfg_word == "true"
+      world.step(env => {
+        let mut found : @app.WireRetentionPreviewView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchivePreview(p) {
+            found = Some(p)
+          }
+        }
+        guard found is Some(prev) else {
+          fail("expected workflow.ledger_archive_preview JSONL record")
+        }
+        let mut cand_opt : @app.WireRetentionCandidatePreview? = None
+        for c in prev.candidates {
+          if c.subject.key() == want_sub {
+            cand_opt = Some(c)
+          }
+        }
+        guard cand_opt is Some(cand) else {
+          fail("candidate '\{want_sub}' not found in archive preview")
+        }
+        let has_blocker = match cand.eligibility {
+          Blocked(blockers~) =>
+            blockers
+            .iter()
+            .any(b => {
+              match (want_blocker, b) {
+                ("NoPolicy", NoPolicy(..)) => true
+                ("ActiveHold", ActiveHold(..)) => true
+                ("OpenChildEffort", OpenChildEffort(..)) => true
+                _ => false
+              }
+            })
+          Eligible(..) => false
+        }
+        @expect.expect_all(s => {
+          s.expect(prev.policy_configured).to_equal(want_cfg)
+          s.expect(has_blocker).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then1(
+    "the JSONL archive preview is eligible for {string} and saves the archive preview digest",
+    (want_sub : String) => {
+      world.step(env => {
+        let mut found : @app.WireRetentionPreviewView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchivePreview(p) {
+            found = Some(p)
+          }
+        }
+        guard found is Some(prev) else {
+          fail("expected workflow.ledger_archive_preview JSONL record")
+        }
+        let mut cand_opt : @app.WireRetentionCandidatePreview? = None
+        for c in prev.candidates {
+          if c.subject.key() == want_sub {
+            cand_opt = Some(c)
+          }
+        }
+        guard cand_opt is Some(cand) else {
+          fail("candidate '\{want_sub}' not found in archive preview")
+        }
+        @expect.expect(cand.eligibility is Eligible(..)).to_be_true()
+        env.saved_preview_digest = cand.preview_digest.to_string()
+      })
+    },
+  )
+  setup.then1(
+    "the JSONL archive preview is compaction-eligible for {string} and saves the archive preview digest",
+    (want_sub : String) => {
+      world.step(env => {
+        let mut found : @app.WireRetentionPreviewView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchivePreview(p) {
+            found = Some(p)
+          }
+        }
+        guard found is Some(prev) else {
+          fail("expected workflow.ledger_archive_preview JSONL record")
+        }
+        let mut cand_opt : @app.WireRetentionCandidatePreview? = None
+        for c in prev.candidates {
+          if c.subject.key() == want_sub {
+            cand_opt = Some(c)
+          }
+        }
+        guard cand_opt is Some(cand) else {
+          fail("candidate '\{want_sub}' not found in compaction preview")
+        }
+        @expect.expect(cand.compaction.is_eligible()).to_be_true()
+        env.saved_preview_digest = cand.preview_digest.to_string()
+      })
+    },
+  )
+  setup.when1(
+    "I confirm archiving effort {string} with the saved preview digest and retained snapshot",
+    (eff : String) => {
+      world.step(env => {
+        env.run_cli(
+          "ledger archive confirm --effort \{eff} --scope private --expected-digest \{env.saved_preview_digest} --retain-snapshot --format jsonl",
+        )
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL archive summary saves the archive id, digest, and first decision fact id with {int} PR and {int} run",
+    (want_prs : Int32, want_runs : Int32) => {
+      world.step(env => {
+        let mut found : @app.WireArchiveSummaryRecord? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveSummary(s) {
+            found = Some(s)
+          }
+        }
+        guard found is Some(sum) else {
+          fail("expected workflow.ledger_archive_summary JSONL record")
+        }
+        @expect.expect_all(s => {
+          s.expect(sum.distinct_pull_requests.length()).to_equal(want_prs)
+          s.expect(sum.distinct_runs.length()).to_equal(want_runs)
+          s.expect(sum.decision_fact_ids.length() >= 1).to_be_true()
+        })
+        env.saved_archive_id = sum.archive_id.to_string()
+        env.saved_summary_digest = sum.summary_digest.to_string()
+        env.saved_decision_fact_id = sum.decision_fact_ids[0].to_string()
+      })
+    },
+  )
+  setup.when("I compact the saved archive with the saved preview digest", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger archive compact \{env.saved_archive_id} --detail-class local-attempt-detail --expected-digest \{env.saved_preview_digest} --format jsonl",
+      )
+    })
+  })
+  setup.then(
+    "the JSONL archive compaction reports remote_storage_reclaimed false and trial_rebuild_verified true",
+    _ => {
+      world.step(env => {
+        let mut found : @app.WireCompactionScopeReport? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveCompaction(c) {
+            found = Some(c)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_archive_compaction JSONL record")
+        }
+        @expect.expect_all(s => {
+          s.expect(rep.remote_storage_reclaimed).to_be_false()
+          s.expect(rep.trial_rebuild_verified).to_be_true()
+          s.expect(rep.local_detail_removed.is_empty()).to_be_false()
+        })
+      })
+    },
+  )
+  setup.when("I show the saved archive with attempts", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger archive show \{env.saved_archive_id} --include-attempts --format jsonl",
+      )
+    })
+  })
+  setup.when("I show the saved archive without attempts", _ => {
+    world.step(env => {
+      env.run_cli("ledger archive show \{env.saved_archive_id} --format jsonl")
+    })
+  })
+  setup.then1(
+    "the JSONL archive detail has stage {string}, unchanged summary digest, and unavailable attempts",
+    (want_stage : String) => {
+      world.step(env => {
+        let mut found : @app.WireArchiveDetailView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveDetail(d) {
+            found = Some(d)
+          }
+        }
+        guard found is Some(det) else {
+          fail("expected workflow.ledger_archive_detail JSONL record")
+        }
+        @expect.expect_all(s => {
+          s.expect(det.summary.stage.label()).to_equal(want_stage)
+          s
+          .expect(det.summary.summary_digest.to_string())
+          .to_equal(env.saved_summary_digest)
+          s
+          .expect(det.detail_availability is DetailUnavailable(..))
+          .to_be_true()
+        })
+      })
+    },
+  )
+  setup.when("I remove the local SQLite report index for this project", _ => {
+    world.step(env => {
+      let projects_dir = @core.FolderPath(env.instance.path(), env.platform)
+        .child("workflow-ledger")
+        .child("projects")
+      if @fs.exists(projects_dir.to_string()) {
+        let dir = @fs.opendir(projects_dir.to_string())
+        defer dir.close()
+        for entry in dir.read_all() {
+          let idx = projects_dir
+            .child(entry)
+            .child("reports_index.sqlite")
+            .to_string()
+          if @fs.exists(idx) {
+            @fs.remove(idx)
+          }
+        }
+      }
+    })
+  })
+  setup.when("I restore the saved archive detail", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger archive restore \{env.saved_archive_id} --format jsonl",
+      )
+    })
+  })
+  setup.then1("the JSONL archive detail has {int} available attempt", (
+    want_count : Int32,
+  ) => {
+    world.step(env => {
+      let mut found : @app.WireArchiveDetailView? = None
+      for line in env.stdout_lines() {
+        let parsed = @output.Line::parse(line)
+        if parsed.record() is WorkflowLedgerArchiveDetail(d) {
+          found = Some(d)
+        }
+      }
+      guard found is Some(det) else {
+        fail("expected workflow.ledger_archive_detail JSONL record")
+      }
+      guard det.detail_availability is Available(attempts~) else {
+        fail("expected Available attempts")
+      }
+      @expect.expect(attempts.length()).to_equal(want_count)
+    })
+  })
+  setup.when("I record a late correction against the saved decision fact id", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger correct \{env.saved_decision_fact_id} --resolution superseded --producer auditor:lee --source audit --rationale \"Post-archive audit correction\" --format jsonl",
+      )
+    })
+  })
+  setup.then1(
+    "the JSONL archive detail has unchanged summary digest and {int} late correction",
+    (want_count : Int32) => {
+      world.step(env => {
+        let mut found : @app.WireArchiveDetailView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveDetail(d) {
+            found = Some(d)
+          }
+        }
+        guard found is Some(det) else {
+          fail("expected workflow.ledger_archive_detail JSONL record")
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(det.summary.summary_digest.to_string())
+          .to_equal(env.saved_summary_digest)
+          s.expect(det.late_corrections.length()).to_equal(want_count)
+        })
+      })
+    },
+  )
 }
 
 ///|

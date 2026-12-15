@@ -1,0 +1,103 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_publication_status/0.1.json",
+  "title": "workflow.ledger_publication_status record, version 0.1",
+  "description": "Workflow ledger publication status, published commit tip, pending export queue, local-to-export receipts, and unresolved conflicts emitted by ledger publish confirm, sync, and status. The object under the key \"workflow.ledger_publication_status\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "journal_configured",
+    "adapter_available",
+    "publication_state",
+    "published_stream_count",
+    "published_fact_count",
+    "pending_export_ids",
+    "conflicts",
+    "receipts",
+    "verified_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "journal_configured": {
+      "description": "True when [workflow_ledger] is enabled with a valid dedicated branch.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "branch": {
+      "description": "Configured dedicated orphan Git branch when journal_configured is true.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "adapter_available": {
+      "description": "True when the current host target supports the Git journal adapter.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "adapter_unavailable_reason": {
+      "description": "Reason the Git journal adapter is unavailable on this host target.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "publication_state": {
+      "description": "Aggregate publication visibility state.",
+      "type": "string",
+      "enum": [
+        "LocalOnly",
+        "Pending",
+        "Published",
+        "Conflict"
+      ],
+      "x-since": "0.1.0"
+    },
+    "published_commit_id": {
+      "description": "Verified commit object ID of the latest observed published revision.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "published_stream_count": {
+      "description": "Number of published workflow ledger streams in the verified revision.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "published_fact_count": {
+      "description": "Total number of published shareable facts across all streams.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "pending_export_ids": {
+      "description": "Export batch IDs currently queued locally and awaiting confirmation.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.1.0"
+    },
+    "conflicts": {
+      "description": "Conflicting export batches kept out of shared reports while preserved locally.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "receipts": {
+      "description": "Explicit local-to-export receipt mappings keyed by export_id.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "verified_at": {
+      "description": "Unix epoch milliseconds encoded as a decimal string when status was verified.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

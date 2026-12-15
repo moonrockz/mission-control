@@ -251,6 +251,70 @@ pub async fn execute_with_provider(
       ledger_links(host, r) catch {
         e => usage_failure(command, e)
       }
+    LedgerPublishPreview(r) =>
+      ledger_publish_preview(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishConfirm(r) =>
+      ledger_publish_confirm(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishSync(r) =>
+      ledger_publish_sync(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishStatus(r) =>
+      ledger_publish_status(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportHandoffs(r) =>
+      ledger_report_handoffs(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportProgress(r) =>
+      ledger_report_progress(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportOutcomes(r) =>
+      ledger_report_outcomes(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportHistory(r) =>
+      ledger_report_history(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportRebuildIndex(r) =>
+      ledger_report_rebuild_index(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveComplete(r) =>
+      ledger_archive_complete(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveHold(r) =>
+      ledger_archive_hold(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchivePreview(r) =>
+      ledger_archive_preview(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveConfirm(r) =>
+      ledger_archive_confirm(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveCompact(r) =>
+      ledger_archive_compact(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveShow(r) =>
+      ledger_archive_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveRestore(r) =>
+      ledger_archive_restore(host, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

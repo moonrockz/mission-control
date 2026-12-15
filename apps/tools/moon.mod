@@ -1,6 +1,6 @@
 name = "moonrockz/mission-control-tools"
 
-version = "0.6.0"
+version = "0.7.0"
 
 description = "Repository tools for Mission Control consumers, released as native binaries"
 
@@ -18,11 +18,11 @@ supported_targets = "wasm+native"
 
 import {
   "moonrockz/expect@0.7.0",
-  "moonrockz/mission-control-contracts@0.17.0",
-  "moonrockz/mission-control-factory@0.17.0",
-  "moonrockz/openspec-ext@0.17.0",
-  "moonrockz/eventing@0.2.0",
-  "moonrockz/eventing-jsonl@0.2.0",
+  "moonrockz/mission-control-contracts@0.18.0",
+  "moonrockz/mission-control-factory@0.18.0",
+  "moonrockz/openspec-ext@0.18.0",
+  "moonrockz/eventing@0.6.0",
+  "moonrockz/eventing-jsonl@0.6.0",
   "moonbitlang/async@0.22.10",
   "moonbitlang/x@0.5.8",
   "moonbit-community/yaml@0.0.10",

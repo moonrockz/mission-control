@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_report_progress/0.1.json",
+  "title": "workflow.ledger_report_progress record, version 0.1",
+  "description": "Workflow ledger effort progress report with deduplicated distinct work, run, pull request, and artifact counts plus multi-path attribution across overlapping efforts emitted by ledger report progress. The object under the key \"workflow.ledger_report_progress\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "efforts",
+    "freshness"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "filter_effort": {
+      "description": "Optional effort ID filter applied to this progress report.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "efforts": {
+      "description": "Effort progress rollups with deduplicated distinct identities, multi-path attribution, blockers, and discrepancies.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "freshness": {
+      "description": "Scope, index backend, projection schema version, coverage status, published commit tip, per-stream progress clocks, and verification timestamp.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

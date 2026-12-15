@@ -10,6 +10,14 @@
 /// `WorkflowLedgerStore` with the pure `@workflow_ledger` decider.
 pub struct WorkflowLedgerService {
   priv store : Ref[&WorkflowLedgerStore]
+  priv git_journal : Ref[&WorkflowLedgerGitJournal]
+  priv report_index : Ref[&WorkflowLedgerReportIndex]
+  priv before_compaction_commit_hook : Ref[
+    (() -> Unit raise WorkflowLedgerStoreError)?,
+  ]
+  priv tamper_compaction_trial_hook : Ref[
+    ((@workflow_ledger.MaterializedReportBundle) -> @workflow_ledger.MaterializedReportBundle)?,
+  ]
   priv now : () -> @app.UnixMillis
   priv mut fact_counter : Int64
 }
@@ -19,8 +27,19 @@ pub struct WorkflowLedgerService {
 pub fn WorkflowLedgerService::WorkflowLedgerService(
   store~ : &WorkflowLedgerStore,
   now~ : () -> @app.UnixMillis,
+  git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
+  report_index~ : &WorkflowLedgerReportIndex = PortableWorkflowLedgerReportIndex()
+    as &WorkflowLedgerReportIndex,
 ) -> WorkflowLedgerService {
-  { store: Ref(store), now, fact_counter: 0L, }
+  {
+    store: Ref(store),
+    git_journal: Ref(git_journal),
+    report_index: Ref(report_index),
+    before_compaction_commit_hook: Ref(None),
+    tamper_compaction_trial_hook: Ref(None),
+    now,
+    fact_counter: 0L,
+  }
 }
 
 ///|
@@ -33,11 +52,50 @@ pub fn WorkflowLedgerService::set_store(
 }
 
 ///|
-/// Closes the underlying `WorkflowLedgerStore`.
+/// Replaces the underlying `WorkflowLedgerGitJournal` adapter (for testing
+/// unsupported targets or simulated transport failures).
+pub fn WorkflowLedgerService::set_git_journal(
+  self : WorkflowLedgerService,
+  git_journal : &WorkflowLedgerGitJournal,
+) -> Unit {
+  self.git_journal.val = git_journal
+}
+
+///|
+/// Returns the active `WorkflowLedgerGitJournal` adapter.
+pub fn WorkflowLedgerService::git_journal(
+  self : WorkflowLedgerService,
+) -> &WorkflowLedgerGitJournal {
+  self.git_journal.val
+}
+
+///|
+/// Replaces the underlying `WorkflowLedgerReportIndex` (for testing portable
+/// fallback, mid-refresh interruption, or rebuild verification failures).
+pub fn WorkflowLedgerService::set_report_index(
+  self : WorkflowLedgerService,
+  report_index : &WorkflowLedgerReportIndex,
+) -> Unit {
+  self.report_index.val = report_index
+}
+
+///|
+/// Returns the active `WorkflowLedgerReportIndex`.
+pub fn WorkflowLedgerService::report_index(
+  self : WorkflowLedgerService,
+) -> &WorkflowLedgerReportIndex {
+  self.report_index.val
+}
+
+///|
+/// Closes the underlying `WorkflowLedgerStore` and `WorkflowLedgerReportIndex`.
 pub async fn WorkflowLedgerService::close(
   self : WorkflowLedgerService,
 ) -> Unit noraise {
   self.store.val.close() catch {
+    _ => ()
+  }
+  self.report_index.val.close() catch {
     _ => ()
   }
 }
@@ -955,9 +1013,17 @@ async fn App::show_ledger_discovery(
   let state = self.workflow_ledger.load_state(request.project, discovery_id) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(
+    request.project,
+  )
+  let publication_state = pub_snap.stream_state(
+    @workflow_ledger.published_discovery_stream_id(discovery_id),
+  )
   let projected = @workflow_ledger.state_to_wire_detail(
     state,
     verified_at=(self.now)(),
+    journal_configured=pub_snap.journal_configured,
+    publication_state~,
   ) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
@@ -982,6 +1048,7 @@ async fn App::list_ledger_discoveries(
     err => return Refused(code=StorageFailure, reason=err.message())
   }
   let now = (self.now)()
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(project)
   let summaries : Array[@app.WireLedgerDiscoverySummary] = []
   let mut max_seq : Int64 = 0L
   for id in ids {
@@ -991,9 +1058,14 @@ async fn App::list_ledger_discoveries(
     if state.last_sequence() > max_seq {
       max_seq = state.last_sequence()
     }
+    let item_pub_state = pub_snap.stream_state(
+      @workflow_ledger.published_discovery_stream_id(id),
+    )
     let summary_opt = @workflow_ledger.state_to_wire_summary(
       state,
       verified_at=now,
+      journal_configured=pub_snap.journal_configured,
+      publication_state=item_pub_state,
     ) catch {
       err => return Refused(code=StorageFailure, reason=err.message())
     }
@@ -1003,8 +1075,8 @@ async fn App::list_ledger_discoveries(
   }
   Ready(project~, discoveries=ReadOnlyArray::from_array(summaries), freshness={
     local_sequence: max_seq,
-    journal_configured: false,
-    publication_state: LocalOnly,
+    journal_configured: pub_snap.journal_configured,
+    publication_state: pub_snap.aggregate_state(),
     verified_at: now,
   })
 }
@@ -1473,10 +1545,17 @@ async fn App::show_ledger_links(
   let state = self.workflow_ledger.load_links_state(request.project) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(
+    request.project,
+  )
   let view = @workflow_ledger.link_state_to_wire_view(
     state,
     effort_filter=filter_effort,
     verified_at=(self.now)(),
+    journal_configured=pub_snap.journal_configured,
+    publication_state=pub_snap.stream_state(
+      @workflow_ledger.published_links_stream_id(),
+    ),
   ) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }

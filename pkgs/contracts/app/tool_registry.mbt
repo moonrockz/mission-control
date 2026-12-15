@@ -2484,6 +2484,150 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "ledger",
     ["ledger", "read"],
   ),
+  // 106. preview_ledger_publication
+  internal_spec(
+    preview_ledger_publication.name(),
+    "Preview shareable workflow ledger facts, exclusions, target branch, and confirmation digest without publishing.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "read"],
+  ),
+  // 107. confirm_ledger_publication
+  internal_spec(
+    confirm_ledger_publication.name(),
+    "Confirm a digest-bound workflow ledger publication selection and queue or synchronize it to the configured journal branch.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "write"],
+  ),
+  // 108. sync_ledger_publication
+  internal_spec(
+    sync_ledger_publication.name(),
+    "Synchronize queued workflow ledger publication batches with the configured journal branch.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "write"],
+  ),
+  // 109. show_ledger_publication_status
+  internal_spec(
+    show_ledger_publication_status.name(),
+    "Inspect workflow ledger publication configuration, published commit, pending queue, receipts, and conflicts without publishing.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "read"],
+  ),
+  // 110. query_ledger_handoffs_report
+  internal_spec(
+    query_ledger_handoffs_report.name(),
+    "Query the workflow ledger Ready backlog, handed-off revisions, delivery links, and unresolved decisions.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 111. query_ledger_progress_report
+  internal_spec(
+    query_ledger_progress_report.name(),
+    "Query workflow ledger effort progress with deduplicated cross-group pull request, run, and artifact counts.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 112. query_ledger_outcomes_report
+  internal_spec(
+    query_ledger_outcomes_report.name(),
+    "Query workflow ledger release and effort outcomes, missing evidence, and post-release feedback.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 113. query_ledger_history_report
+  internal_spec(
+    query_ledger_history_report.name(),
+    "Query the workflow ledger historical provenance report across discoveries, efforts, and ordered facts.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 114. rebuild_ledger_report_index
+  internal_spec(
+    rebuild_ledger_report_index.name(),
+    "Rebuild and verify the disposable local SQLite workflow ledger report index for a project scope.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "write"],
+  ),
+  // 115. record_ledger_completion
+  internal_spec(
+    record_ledger_completion.name(),
+    "Record an explicit completion disposition for a workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 116. manage_ledger_retention_hold
+  internal_spec(
+    manage_ledger_retention_hold.name(),
+    "Place or release a named retention hold on a workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 117. preview_ledger_retention
+  internal_spec(
+    preview_ledger_retention.name(),
+    "Evaluate retention eligibility, blockers, and digest-bound proposed archive summaries without mutating data.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "read"],
+  ),
+  // 118. confirm_ledger_archive
+  internal_spec(
+    confirm_ledger_archive.name(),
+    "Seal an immutable verified archive summary for an eligible workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 119. compact_ledger_detail
+  internal_spec(
+    compact_ledger_detail.name(),
+    "Verify retained sources and trial report rebuilds before compacting recoverable local detail.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 120. show_ledger_archive_detail
+  internal_spec(
+    show_ledger_archive_detail.name(),
+    "Inspect sealed workflow ledger archive summaries, late-correction overlays, and local detail availability.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "read"],
+  ),
+  // 121. restore_ledger_detail
+  internal_spec(
+    restore_ledger_detail.name(),
+    "Verify a retained source digest and restore locally compacted workflow ledger detail.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
 ]
 
 ///|

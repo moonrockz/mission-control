@@ -1,12 +1,15 @@
 import {
   "moonrockz/intent",
   "moonrockz/eventing",
+  "moonrockz/eventing/digest",
+  "moonrockz/eventing-git/core" @journal,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-actors" @actors_policy,
   "moonrockz/moon-lander-actors/runtime" @actors_rt,
   "moonrockz/moon-lander-eventing" @eventing_bridge,
   "moonrockz/moon-lander-eventing/actors" @eventing_actors,
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
 

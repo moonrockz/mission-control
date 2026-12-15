@@ -614,6 +614,10 @@ pub fn parse_workspace_reviews_config(ArrayView[(String, String)]) -> WorkspaceR
 
 pub fn parse_workspace_work_config(ArrayView[(String, String)]) -> WorkspaceWorkConfig
 
+pub fn parse_workspace_workflow_ledger_config(ArrayView[(String, String)]) -> WorkspaceWorkflowLedgerConfig
+
+pub fn parse_workspace_workflow_ledger_retention_config(ArrayView[(String, String)]) -> WorkspaceWorkflowLedgerRetentionConfig
+
 pub fn plan_dictionary_edit(LoadedDictionary, DictionaryEdit) -> DictionaryWrite raise DictionaryEditError
 
 pub fn plan_dictionary_format(LoadedDictionary, ReadOnlyArray[DictionaryFilePath]) -> Array[DictionaryWrite] raise DictionaryEditError
@@ -4474,6 +4478,35 @@ pub fn WorkspaceWorkflow::of_settings(WorkflowSettings) -> Self
 pub fn WorkspaceWorkflow::score_floor(Self) -> Int32
 pub fn WorkspaceWorkflow::security_gate(Self) -> Bool
 pub fn WorkspaceWorkflow::to_wire(Self, label~ : (@workflows.ArtifactKind) -> String) -> @app.WireEffectiveWorkflow
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceWorkflowLedgerConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceWorkflowLedgerConfig::defaults() -> Self
+pub fn WorkspaceWorkflowLedgerConfig::equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflowLedgerConfig::is_configured(Self) -> Bool
+pub fn WorkspaceWorkflowLedgerConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflowLedgerConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceWorkflowLedgerRetentionConfig {
+  configured : Bool
+  allow_archive : Bool
+  allow_local_compaction : Bool
+  allow_withdrawn_without_delivery : Bool
+  min_completed_age_ms : Int64
+  allowed_scopes : ReadOnlyArray[@app.WireReportScope]
+  allowed_detail_classes : ReadOnlyArray[@app.WireRetentionDetailClass]
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceWorkflowLedgerRetentionConfig::defaults() -> Self
+pub fn WorkspaceWorkflowLedgerRetentionConfig::equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflowLedgerRetentionConfig::is_configured(Self) -> Bool
+pub fn WorkspaceWorkflowLedgerRetentionConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflowLedgerRetentionConfig::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 pub using @workers {type CallId}

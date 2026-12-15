@@ -386,6 +386,76 @@ pub fn IntentStatusRequest::not_equal(Self, Self) -> Bool
 pub fn IntentStatusRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerArchiveCompactRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  archive_id : @app.WireArchiveId
+  detail_class : @app.WireRetentionDetailClass
+  expected_digest : @app.WirePreviewDigest
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerArchiveCompleteRequest {
+  project : String?
+  subject : @app.WireRetentionSubject
+  disposition : @app.WireDisposition
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerArchiveConfirmRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  subject : @app.WireRetentionSubject
+  expected_digest : @app.WirePreviewDigest
+  retain_snapshot : Bool
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerArchiveHoldRequest {
+  project : String?
+  action : @app.WireRetentionHoldAction
+  hold_id : @app.WireRetentionHoldId
+  subject : @app.WireRetentionSubject
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerArchivePreviewRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  detail_class : @app.WireRetentionDetailClass
+  subject : @app.WireRetentionSubject?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerArchiveRestoreRequest {
+  project : String?
+  workspace : String?
+  archive_id : @app.WireArchiveId
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerArchiveShowRequest {
+  project : String?
+  archive_id : @app.WireArchiveId?
+  subject : @app.WireRetentionSubject?
+  include_attempts : Bool
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LedgerCorrectRequest {
   corrects_fact : @app.WireFactId
   project : String?
@@ -495,6 +565,87 @@ pub(all) struct LedgerObserveRequest {
   source : @app.WireSourceAuthorityId
   source_revision : @app.WireSourceRevision
   rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishConfirmRequest {
+  project : String?
+  workspace : String?
+  branch : @app.WireJournalBranchName
+  selection : @app.WirePublicationSelection
+  expected_digest : @app.WirePreviewDigest
+  queue_only : Bool
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishPreviewRequest {
+  project : String?
+  workspace : String?
+  selection : @app.WirePublicationSelection
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishStatusRequest {
+  project : String?
+  workspace : String?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishSyncRequest {
+  project : String?
+  workspace : String?
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportHandoffsRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportHistoryRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportOutcomesRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  release : @app.WireReleaseFilter?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportProgressRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportRebuildIndexRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
   instance : InstanceRequest
 }
 
@@ -792,6 +943,22 @@ pub(all) enum Request {
   LedgerObserve(LedgerObserveRequest)
   LedgerCorrect(LedgerCorrectRequest)
   LedgerLinks(LedgerLinksRequest)
+  LedgerPublishPreview(LedgerPublishPreviewRequest)
+  LedgerPublishConfirm(LedgerPublishConfirmRequest)
+  LedgerPublishSync(LedgerPublishSyncRequest)
+  LedgerPublishStatus(LedgerPublishStatusRequest)
+  LedgerReportHandoffs(LedgerReportHandoffsRequest)
+  LedgerReportProgress(LedgerReportProgressRequest)
+  LedgerReportOutcomes(LedgerReportOutcomesRequest)
+  LedgerReportHistory(LedgerReportHistoryRequest)
+  LedgerReportRebuildIndex(LedgerReportRebuildIndexRequest)
+  LedgerArchiveComplete(LedgerArchiveCompleteRequest)
+  LedgerArchiveHold(LedgerArchiveHoldRequest)
+  LedgerArchivePreview(LedgerArchivePreviewRequest)
+  LedgerArchiveConfirm(LedgerArchiveConfirmRequest)
+  LedgerArchiveCompact(LedgerArchiveCompactRequest)
+  LedgerArchiveShow(LedgerArchiveShowRequest)
+  LedgerArchiveRestore(LedgerArchiveRestoreRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)

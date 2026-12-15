@@ -744,6 +744,236 @@ fn options_of(
           format,
         ],
       )
+    Ledger(Publish(Preview)) =>
+      (
+        "[PROJECT] [--scope all|links] [--discovery ID]... [--fact ID]...",
+        [
+          ("--scope SCOPE", "Selection scope: all (default) or links"),
+          ("--discovery ID", "Select one discovery stream (repeatable)"),
+          ("--fact ID", "Select one specific local fact ID (repeatable)"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Confirm)) =>
+      (
+        "[PROJECT] --digest SHA256 [--branch NAME] [--queue-only]",
+        [
+          (
+            "--digest SHA256", "Exact confirmation digest returned by ledger publish preview",
+          ),
+          (
+            "--branch NAME", "Configured dedicated journal branch (defaults to workflow-ledger)",
+          ),
+          (
+            "--queue-only", "Queue batches locally in the journal ref without pushing to origin",
+          ),
+          ("--attempts N", "Maximum remote sync attempts from 1 to 16"),
+          ("--scope SCOPE", "Selection scope matching preview: all or links"),
+          ("--discovery ID", "Discovery ID matching preview (repeatable)"),
+          ("--fact ID", "Fact ID matching preview (repeatable)"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Sync)) =>
+      (
+        "[PROJECT] [--attempts N]",
+        [
+          ("--attempts N", "Maximum remote sync attempts from 1 to 16"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Status)) =>
+      (
+        "[PROJECT]",
+        [
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Handoffs)) =>
+      (
+        "[PROJECT] [--scope private|published] [--discovery ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--discovery ID", "Filter handoffs and backlog to one discovery"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Progress)) =>
+      (
+        "[PROJECT] [--scope private|published] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--effort ID", "Filter progress rollup to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Outcomes)) =>
+      (
+        "[PROJECT] [--scope private|published] [--release REF] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--release REF", "Filter release outcomes by substring match"),
+          ("--effort ID", "Filter effort outcomes to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(History)) =>
+      (
+        "[PROJECT] [--scope private|published] [--discovery ID] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--discovery ID", "Filter discoveries and timeline to one discovery"),
+          ("--effort ID", "Filter efforts to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(RebuildIndex)) =>
+      (
+        "[PROJECT] [--scope private|published]",
+        [
+          (
+            "--scope SCOPE", "Index partition to rebuild: private (default) or published",
+          ),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Complete)) =>
+      (
+        "[PROJECT] (--discovery ID | --effort ID) --disposition DISP --producer REF --rationale TEXT",
+        [
+          ("--discovery ID", "Discovery to mark completed"),
+          ("--effort ID", "Effort to mark completed"),
+          (
+            "--disposition DISP", "Completion disposition: delivered, withdrawn, deferred, cancelled, or superseded",
+          ),
+          ("--producer REF", "Producer recording the completion"),
+          ("--rationale TEXT", "Reason for recording completion"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Hold)) =>
+      (
+        "place|release HOLD_ID (--discovery ID | --effort ID) --producer REF --rationale TEXT",
+        [
+          ("--action ACTION", "Hold action: place or release"),
+          ("--hold-id ID", "Stable retention hold identifier"),
+          ("--discovery ID", "Discovery subject for the hold"),
+          ("--effort ID", "Effort subject for the hold"),
+          ("--producer REF", "Producer placing or releasing the hold"),
+          ("--rationale TEXT", "Reason for placing or releasing the hold"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Preview)) =>
+      (
+        "[PROJECT] [--scope private|published] [--detail-class CLASS] [--discovery ID | --effort ID]",
+        [
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          (
+            "--detail-class CLASS", "Detail class: summary-only (default), local-attempt-detail, or local-detail-mirror",
+          ),
+          ("--discovery ID", "Preview one discovery only"),
+          ("--effort ID", "Preview one effort only"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Confirm)) =>
+      (
+        "[PROJECT] (--discovery ID | --effort ID) --expected-digest SHA256 [--retain-snapshot]",
+        [
+          ("--discovery ID", "Discovery to seal into an immutable summary"),
+          ("--effort ID", "Effort to seal into an immutable summary"),
+          (
+            "--expected-digest SHA256", "Preview digest returned by `ledger archive preview`",
+          ),
+          (
+            "--retain-snapshot", "Write a verified retained archive snapshot outside the local eviction set",
+          ),
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Compact)) =>
+      (
+        "ARCHIVE_ID --expected-digest SHA256 [--detail-class local-attempt-detail|local-detail-mirror]",
+        [
+          ("--archive-id ID", "Sealed archive ID to compact"),
+          (
+            "--expected-digest SHA256", "Preview digest returned by `ledger archive preview`",
+          ),
+          (
+            "--detail-class CLASS", "Recoverable local detail class: local-attempt-detail (default) or local-detail-mirror",
+          ),
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Show)) =>
+      (
+        "[ARCHIVE_ID] [--discovery ID | --effort ID] [--include-attempts]",
+        [
+          ("--archive-id ID", "Inspect one sealed archive by ID"),
+          ("--discovery ID", "Inspect sealed archive for one discovery"),
+          ("--effort ID", "Inspect sealed archive for one effort"),
+          (
+            "--include-attempts", "Inspect granular execution attempts (or explicit DetailUnavailable after compaction)",
+          ),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Restore)) =>
+      (
+        "ARCHIVE_ID [PROJECT]",
+        [
+          ("--archive-id ID", "Sealed archive ID whose local detail to restore"),
+          ("--workspace WS", "Target workspace for Git journal verification"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",

@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_archive_completion/0.1.json",
+  "title": "workflow.ledger_archive_completion record, version 0.1",
+  "description": "Explicit workflow ledger completion disposition emitted by ledger archive complete. The object under the key \"workflow.ledger_archive_completion\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "subject",
+    "stage",
+    "disposition",
+    "producer",
+    "rationale",
+    "completed_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "subject": {
+      "description": "Targeted discovery or effort subject.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "stage": {
+      "description": "Current retention lifecycle stage.",
+      "type": "string",
+      "enum": ["Active", "Completed", "Archived", "LocallyCompacted"],
+      "x-since": "0.1.0"
+    },
+    "disposition": {
+      "description": "Recorded completion disposition.",
+      "type": "string",
+      "enum": ["Delivered", "Withdrawn", "Deferred", "Cancelled", "Superseded"],
+      "x-since": "0.1.0"
+    },
+    "producer": {
+      "description": "Producer recording the completion.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "rationale": {
+      "description": "Rationale for recording the completion disposition.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "completed_at": {
+      "description": "Unix epoch milliseconds when completion was recorded.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

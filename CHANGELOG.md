@@ -6,21 +6,22 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
-## [0.17.0] - 2026-12-14
+## [0.18.0] - 2026-12-15
 
-Mission Control 0.17.0 completes the portable software factory standards campaign (#184), introduces guided Home and CLI setup with a shared Config DB, adds the canonical Tool Registry with opt-in MCP and read-only Products Studio form assistance, and delivers durable workflow runs and intent synchronization.
+Mission Control 0.18.0 introduces the event-sourced **Workflow Ledger** and rebuildable local history reports, completes the portable software factory standards (`#184`), workflow automation triggers, and workflow improvement loop campaigns, adds guided Home and CLI setup with a shared Config DB and people directory, and separates `moonrockz/okf` into a standalone format library alongside `moonrockz/mission-control-knowledge`.
 
-Teams can now preview standalone HTML designs with revision-bound comments, install locked standards bundles from local directories, pinned Git commits/tags, GitHub releases, ZIP, tar.gz, npm tarballs, or Maven JARs without executing scripts (`tools-v0.6.0`), share governance vocabulary across MoonBit and Scala repositories, and run report-only DRY source reuse assessments (`mission-control dry`). Connected personal work sources (`[work]`), product capabilities, and risk policies flow into **My reviews** (RACI routing, revision comparison, independence verification, and expiring exceptions) and **Delivery -> Review -> Decision & DRY** (actor-independent Rego decision replay in the server and `mission-control decision evaluate` / `decision replay`, verified end to end in both MoonBit and Scala 3 consumers). DRY remains report-only (`draft`).
+With the new **Workflow Ledger** (`mission-control ledger`), teams can trace product ideas from discovery and draft refinement through digest-bound ready handoffs without requiring a branch or live run, connect efforts, work items, live runs, pull requests, and release outcomes with project-qualified identities, publish explicitly selected shareable facts to an opt-in Git orphan branch (`workflow-ledger`) with conflict reconciliation, query handoff, progress, outcome, and historical reports from a disposable native SQLite index, and archive eligible completed work with explicit retention holds, verified summaries, trial-rebuild compaction, and restoration.
 
-**Home** is redesigned around focused work with persona-ranked action items, task-oriented user guides, and resumable guided setup (`mission-control setup`, `setup .`, `setup --status`) backed by a shared instance-local **Config DB** supporting organizations, teams, individuals, explicit ownership/membership links, and existing product catalogs.
+This release also delivers durable workflow automation triggers with owner controls and recovery, the full **Workflow Improvement Loop** (evidence capture, learnings, bounded trials with automatic rollback, and reviewed promotion across clients), supervised elastic Moon-Lander worker pools (`moon-lander-actors@0.23.0`) with idempotent retries and Diagnostics visibility, a shared **People Directory** with scoped leadership roles, and guided repository skills and software factory setup with `mission-control doctor --fix`.
 
-For automation and agent workflows, this release adds the canonical **Tool Registry** (`mission-control tool`), opt-in stdio MCP adapter (`mission-control mcp`), shell-free Hosted Non-MCP bridge, read-only **Assist form** suggestions in Products Studio with bounded provenance summaries, workspace **Sessions** with rich replies and hosted orientation, durable event-sourced workflow runs, bounded nested workflows with RDF roles, five-level model policy, product-to-framework intent synchronization, explicit checkout tracking, rule definition and scope confinement views, and faster cached product loading.
+Teams also gain standalone HTML design preview with revision-bound comments, locked standards bundle installation (`tools-v0.6.0`), report-only DRY source reuse assessments (`mission-control dry`), RACI review routing and actor-independent Rego decision replay (`mission-control decision evaluate` / `decision replay`), redesigned **Home** with resumable setup (`mission-control setup`) backed by a shared instance-local **Config DB**, the canonical **Tool Registry** (`mission-control tool`), opt-in stdio MCP adapter (`mission-control mcp`), read-only **Assist form** suggestions in Products Studio, workspace **Sessions**, durable live workflow runs, product-to-framework intent synchronization, and faster cached product loading and validation.
 
-This release includes a breaking MoonBit API change for callers constructing agent request, provider status, and session summary records (`#193`; older wire payloads retain their defaults). Reload open web UI pages after upgrading the server.
+This release includes breaking MoonBit API changes: callers constructing agent request, provider status, and session summary records must supply the added fields (`#193`; older wire payloads retain their defaults), and knowledge integrations moved from `moonrockz/okf` to the new `moonrockz/mission-control-knowledge` module (`#212`). Reload open web UI pages after upgrading the server.
 
 ### ⚠️ Breaking changes
 
 - *(agents)* MoonBit callers constructing agent request, provider status and session summary records must supply the added fields. Older wire payloads retain their defaults. ([#193](https://github.com/moonrockz/mission-control/pull/193))
+- *(okf)* Import knowledge integrations from moonrockz/mission-control-knowledge. Only the format API and edit package remain in moonrockz/okf. ([#212](https://github.com/moonrockz/mission-control/pull/212))
 
 ### 🚀 Features
 
@@ -29,8 +30,14 @@ This release includes a breaking MoonBit API change for callers constructing age
 - *(intent)* Implement product-to-framework intent synchronization by @DamianReeves
 - *(runs)* Add durable live workflow runs with event-sourced store and CLI by @DamianReeves
 - *(review)* Preview HTML designs and keep comments with the reviewed revision ([#188](https://github.com/moonrockz/mission-control/pull/188)) by @DamianReeves
+- *(workflows)* Define and resolve triggers in layered workflow packs by @DamianReeves
+- *(server)* Observe run events, files and deadlines with durable replay by @DamianReeves
+- *(server)* Bind triggers to live runs and recover durable actions by @DamianReeves
 - *(tools,agents)* Add Tool Registry, CLI tool mode, opt-in MCP adapter, and Hosted Non-MCP bridge (Wave A) ([#176](https://github.com/moonrockz/mission-control/pull/176)) by @DamianReeves
 - *(standards)* Install local standards bundles and share vocabulary across projects ([#189](https://github.com/moonrockz/mission-control/pull/189)) by @DamianReeves
+- *(triggers)* Authorize scoped actions with Moon-Lander 0.21.0 by @DamianReeves
+- *(triggers)* Connect the production host and authorized workflow commands by @DamianReeves
+- *(web)* Manage triggers and review pending actions across projects by @DamianReeves
 - *(rules)* Add read_rule_definition, Definition tab, filter chip, and Problems rule pill ([#190](https://github.com/moonrockz/mission-control/pull/190)) by @DamianReeves
 - *(factory)* Trial evidence-based source reuse assessments for MoonBit and Scala ([#191](https://github.com/moonrockz/mission-control/pull/191)) by @DamianReeves
 - *(agents)* [**breaking**] Add workspace Sessions and compact prompt controls ([#193](https://github.com/moonrockz/mission-control/pull/193)) by @DamianReeves
@@ -41,10 +48,28 @@ This release includes a breaking MoonBit API change for callers constructing age
 - *(products,work,web)* Connect products, policies, and personal work sources (Wave 5, #184) ([#199](https://github.com/moonrockz/mission-control/pull/199)) by @DamianReeves
 - *(reviews,agents,factory,web)* Route reviews and approvals (Wave 6) ([#200](https://github.com/moonrockz/mission-control/pull/200)) by @DamianReeves
 - *(products)* Add read-only Assist form workflow in Products Studio (Wave B) ([#197](https://github.com/moonrockz/mission-control/pull/197)) by @DamianReeves
-- *(web,docs)* Redesign Home around focused work and split the web guide by task ([#201](https://github.com/moonrockz/mission-control/pull/201)) by @DamianReeves
 - *(agents,products,web)* Align Studio Assist parity, form labels, and session provenance ([#204](https://github.com/moonrockz/mission-control/pull/204)) by @DamianReeves
 - *(decisions,web,cli,trials)* Explain and replay decisions with cross-language trials ([#203](https://github.com/moonrockz/mission-control/pull/203)) by @DamianReeves
 - Guide setup from Home and the CLI with a shared Config DB ([#205](https://github.com/moonrockz/mission-control/pull/205)) by @DamianReeves
+- *(factory)* Scope verification to the delivery intent ([#208](https://github.com/moonrockz/mission-control/pull/208)) by @DamianReeves
+- Guide first use and connect Account, teams and Product Studio ([#210](https://github.com/moonrockz/mission-control/pull/210)) by @DamianReeves
+- *(improvements)* Capture and review workflow evidence by @DamianReeves
+- *(improvements)* Review learnings and draft improvement plans by @DamianReeves
+- *(server)* Adopt supervised elastic Moon-Lander worker pools ([#213](https://github.com/moonrockz/mission-control/pull/213)) by @DamianReeves
+- *(diagnostics)* Show supervised worker and process activity ([#216](https://github.com/moonrockz/mission-control/pull/216)) by @DamianReeves
+- *(factory)* Add performance auditor and performance reviewer skills and agents ([#215](https://github.com/moonrockz/mission-control/pull/215)) by @DamianReeves
+- *(improvements)* Run bounded workflow trials with automatic rollback by @DamianReeves
+- *(improvements)* Promote reviewed workflow changes and adopt selected runs by @DamianReeves
+- *(improvements)* Review and promote workflow changes across clients by @DamianReeves
+- *(setup)* Add skills and software factory setup with doctor --fix ([#229](https://github.com/moonrockz/mission-control/pull/229)) by @DamianReeves
+- *(server)* Adopt moon-lander-actors@0.23.0 and idempotent worker retries ([#227](https://github.com/moonrockz/mission-control/pull/227)) by @DamianReeves
+- *(people)* Add a shared directory and scoped leadership roles ([#228](https://github.com/moonrockz/mission-control/pull/228)) by @DamianReeves
+- *(ci)* Observe CI failures, retry costs, and per-job failure counts by @DamianReeves
+- *(ledger)* Trace discoveries, revisions, and verified ready handoffs ([#234](https://github.com/moonrockz/mission-control/pull/234)) by @DamianReeves
+- *(ledger)* Connect work, execution, and release outcomes (Group 2) ([#235](https://github.com/moonrockz/mission-control/pull/235)) by @DamianReeves
+- *(ledger)* Add opt-in Git journal publication and reconciliation (Group 3) ([#237](https://github.com/moonrockz/mission-control/pull/237)) by @DamianReeves
+- *(ledger)* Build local workflow history reports and SQLite index ([#238](https://github.com/moonrockz/mission-control/pull/238)) by @DamianReeves
+- *(ledger)* Add retention previews, verified archiving, local compaction, and restoration (Group 5) ([#239](https://github.com/moonrockz/mission-control/pull/239)) by @DamianReeves
 
 ### 🐛 Bug fixes
 
@@ -52,24 +77,104 @@ This release includes a breaking MoonBit API change for callers constructing age
 - *(intent,runs)* Enforce cross-platform path safety and relative commit timestamps by @DamianReeves
 - *(web)* Normalize Windows JS exponents before bun bundling by @DamianReeves
 - *(ci)* Default zig native tests to 1 job to prevent Linux runner OOM by @DamianReeves
+- *(cli)* Initialize the isolated provider environment on Windows by @DamianReeves
 - *(web)* End reconnect attempts when the browser discards a page ([#202](https://github.com/moonrockz/mission-control/pull/202)) by @DamianReeves
+- *(triggers)* Preserve active subscriptions and bound provider waits by @DamianReeves
+- *(triggers)* Keep Windows builds within compiler limits by @DamianReeves
+- *(server)* Release the instance lock before closing its file by @DamianReeves
+- *(ci)* Await the trigger journal and serialize native builds on Actions by @DamianReeves
+- *(knowledge)* Suggest a usable Markdown list entry for unindexed pages by @DamianReeves
+- *(products)* Index new products in preview and save by @DamianReeves
+- *(server)* Keep setup index text out of Studio preview replies by @DamianReeves
+- *(improvements)* Preserve trial origins and advance approved plans by @DamianReeves
+- *(improvements)* Isolate stale decisions during recovery by @DamianReeves
+- *(improvements)* Align command registration and help with the contract by @DamianReeves
+- *(web)* Abort session checks synchronously before reload by @DamianReeves
+- *(trials)* Exclude check results at or after the baseline cutoff by @DamianReeves
 
 ### ⚡ Performance
 
 - *(server)* Promote list_products to interactive priority and cache source and product loads ([#187](https://github.com/moonrockz/mission-control/pull/187)) by @DamianReeves
+- *(validation)* Speed up RDF datasets, OpenSpec checks, and validate concurrency ([#214](https://github.com/moonrockz/mission-control/pull/214)) by @DamianReeves
+- *(ci)* Reuse native release CLI and build launch stubs in debug mode ([#223](https://github.com/moonrockz/mission-control/pull/223)) by @DamianReeves
+- *(ci)* Split native release builds from test stubs and use clang on Linux ([#230](https://github.com/moonrockz/mission-control/pull/230)) by @DamianReeves
+
+### 🚜 Refactoring
+
+- *(okf)* [**breaking**] Separate the format library from Mission Control knowledge ([#212](https://github.com/moonrockz/mission-control/pull/212)) by @DamianReeves
 
 ### 📚 Documentation
 
 - *(openspec)* Define HTML design review for campaign #184 ([#186](https://github.com/moonrockz/mission-control/pull/186)) by @DamianReeves
 - *(openspec)* Add Project 3 (#117) requirements wave (4 changes) by @DamianReeves
 - *(openspec)* Archive Project 3 (#117) changes by @DamianReeves
+- *(triggers)* Define workflow automation and owner controls by @DamianReeves
+- *(triggers)* Preserve workspace Sessions when archiving Automation by @DamianReeves
+- *(triggers)* Archive the workflow automation campaign by @DamianReeves
+- *(openspec)* Sync and archive account and guided onboarding ([#211](https://github.com/moonrockz/mission-control/pull/211)) by @DamianReeves
+- *(improvements)* Specify the workflow improvement loop by @DamianReeves
+- *(openspec)* Archive add-performance-auditor-and-reviewer ([#218](https://github.com/moonrockz/mission-control/pull/218)) by @DamianReeves
+- *(openspec)* Define the Moonbase setup fixes by @DamianReeves
+- *(cli)* Explain guided setup and opening an existing checkout on 0.16.0 by @DamianReeves
+- *(openspec)* Archive the three Moonbase setup changes by @DamianReeves
+- *(openspec)* Archive setup-repo-factory-and-doctor-fix ([#231](https://github.com/moonrockz/mission-control/pull/231)) by @DamianReeves
+- *(openspec)* Add requirements wave for CI reliability campaign by @DamianReeves
+- *(openspec)* Archive completed CI reliability campaign changes by @DamianReeves
+- *(openspec)* Archive the five workflow improvement changes by @DamianReeves
+- *(openspec)* Define GitHub identity linking for personal accounts by @DamianReeves
+- *(dictionary)* Distinguish instance accounts from principals by @DamianReeves
+- *(openspec)* Archive add-workflow-ledger and sync workflow ledger specs ([#240](https://github.com/moonrockz/mission-control/pull/240)) by @DamianReeves
+
+### 🧪 Testing
+
+- *(launch)* Isolate scenario plans between concurrent feature groups by @DamianReeves
+- *(server)* Hold a readable project list during registration cancellation by @DamianReeves
+- *(products)* Escape the Windows mount path in the Assist fixture by @DamianReeves
+- *(server)* Isolate form assistance scenarios and synchronize cancellation by @DamianReeves
+- *(server)* Await committed form turns without polling the writer by @DamianReeves
+- *(server)* Isolate independent form previews from the warm cache regression by @DamianReeves
+- *(cli)* Verify the improvement workflow in pack listings by @DamianReeves
+- *(improvements)* Isolate evidence replay from poll deadlines by @DamianReeves
+
+### 🏗️ Build and CI
+
+- Allow time for sequential native release builds by @DamianReeves
+- Scope browser checks and require all engines for releases ([#225](https://github.com/moonrockz/mission-control/pull/225)) by @DamianReeves
+- *(rego)* Cache Java SDK JARs and add bounded download retries by @DamianReeves
+- *(local)* Register Rego JAR cache step in ci-local coverage table by @DamianReeves
 
 ### ⚙️ Maintenance
 
+- Merge main into the triggers campaign by @DamianReeves
 - *(hooks)* Run lint and validate in pre-push instead of full test suite ([#192](https://github.com/moonrockz/mission-control/pull/192)) by @DamianReeves
+- Merge main into the triggers campaign by @DamianReeves
+- Merge workspace Sessions into the triggers campaign by @DamianReeves
+- Merge tracked workspaces and shared bundles into the triggers campaign by @DamianReeves
+- Merge hosted agent sessions into the triggers campaign by @DamianReeves
+- Merge connected work and reviews into the triggers campaign by @DamianReeves
+- Merge Products Studio Assist into the triggers campaign by @DamianReeves
+- Merge focused Home actions into the triggers campaign by @DamianReeves
+- Merge browser reconnect cleanup into the triggers campaign by @DamianReeves
+- Merge Studio Assist updates into the triggers campaign by @DamianReeves
+- Merge decision replay into the triggers campaign by @DamianReeves
+- *(triggers)* Integrate Home setup and Config DB from main by @DamianReeves
 - *(tools)* Release tools-v0.6.0 ([#207](https://github.com/moonrockz/mission-control/pull/207)) by @DamianReeves
+- *(triggers)* Align with main through the 0.17.0 release by @DamianReeves
+- *(triggers)* Integrate first-use setup, Account and Product Studio by @DamianReeves
+- *(triggers)* Integrate the guided onboarding archive by @DamianReeves
+- *(improvements)* Integrate validation updates from main by @DamianReeves
+- *(improvements)* Integrate worker supervision and diagnostics from main by @DamianReeves
+- *(openspec)* Archive separate-okf-core, adopt-lander-workers, and show-supervised-activity ([#217](https://github.com/moonrockz/mission-control/pull/217)) by @DamianReeves
+- *(improvements)* Integrate archived requirements from main by @DamianReeves
+- *(ci)* Merge main into the Moonbase setup campaign by @DamianReeves
+- *(improvements)* Integrate setup fixes and browser verification from main by @DamianReeves
+- *(improvements)* Integrate factory setup and worker retries from main by @DamianReeves
+- *(improvements)* Integrate Linux build changes from main by @DamianReeves
+- *(improvements)* Integrate the shared people directory from main by @DamianReeves
+- *(improvements)* Integrate connection recovery and CI reliability from main by @DamianReeves
+- *(improvements)* Integrate the workflow ledger from main by @DamianReeves
 
-**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.16.0...v0.17.0
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.16.0...v0.18.0
 
 ## [0.16.0] - 2026-12-12
 
