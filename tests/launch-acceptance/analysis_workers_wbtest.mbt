@@ -263,18 +263,22 @@ fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("a large synthetic workspace {string}", (path : String) => {
     world.step(place => create_large_synthetic_workspace(place.path(path)))
   })
-  setup.when2(
-    "the view {string} loads the board for {string} while polling the hub every 100 ms",
-    (name : String, project : String) => {
+  // Another view polls, because a small reply waits behind a large one on the same
+  // connection. The large replies are some megabytes here, so that wait and the parse of
+  // the test are longer than the time of the hub on a slow machine.
+  setup.when3(
+    "the view {string} loads the board for {string} while the view {string} polls the hub every 100 ms",
+    (name : String, project : String, other : String) => {
       world.step(place => {
-        let view = place.views[name]
-        let workspace = workspace_ref_for(view, place.path(project))
+        let loader = place.views[name]
+        let view = place.views[other]
+        let workspace = workspace_ref_for(loader, place.path(project))
         let ws_json = workspace.to_json()
         let done = Ref(false)
         let max_ping_ms = Ref(0L)
         let ping_count = Ref(0)
         @async.with_task_group(group => {
-          group.spawn_bg(() => {
+          let polls = group.spawn(() => {
             let mut turn = 0
             while !done.val || ping_count.val == 0 {
               let t0 = @async.now()
@@ -314,52 +318,25 @@ fn analysis_worker_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
               }
             }
           })
-          ignore(
-            @async.all([
-              () => {
-                ignore(
-                  view.ask_within(
-                    @app.list_workspace_intent.name(),
-                    ws_json,
-                    heavy_call_limit,
-                  ),
-                )
-              },
-              () => {
-                ignore(
-                  view.ask_within(
-                    @app.list_workspace_dictionary.name(),
-                    ws_json,
-                    heavy_call_limit,
-                  ),
-                )
-              },
-              () => {
-                ignore(
-                  view.ask_within(
-                    @app.evaluate_workspace_sdlc.name(),
-                    ws_json,
-                    heavy_call_limit,
-                  ),
-                )
-              },
-              () => {
-                ignore(
-                  view.ask_within(
-                    @app.list_workspace_knowledge.name(),
-                    ws_json,
-                    heavy_call_limit,
-                  ),
-                )
-              },
-            ]),
+          loader.load_within(
+            [
+              @app.list_workspace_intent.name(),
+              @app.list_workspace_dictionary.name(),
+              @app.evaluate_workspace_sdlc.name(),
+              @app.list_workspace_knowledge.name(),
+            ],
+            ws_json,
+            heavy_call_limit,
+            () => {
+              done.val = true
+              polls.wait()
+            },
           )
-          done.val = true
         })
         place.analysis_metrics = Some({
           max_hub_ping_ms: max_ping_ms.val,
           ping_count: ping_count.val,
-          disconnected: view.closed,
+          disconnected: loader.closed || view.closed,
         })
       })
     },
