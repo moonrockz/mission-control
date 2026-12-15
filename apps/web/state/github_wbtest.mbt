@@ -16,6 +16,13 @@ test "Account cancellation ignores pending approvals and never forwards a token 
     SetupChanged(GitHubReply(waiting.setup.epoch, Some(pending))),
   )
   assert_true(poll[0] is Call(GitHub(_, Poll)))
+  assert_true(poll[1] is Focus(LiveItemTrigger("mc-github-approval")))
+  let (_, again) = step(
+    live,
+    SetupChanged(GitHubReply(live.setup.epoch, Some(pending))),
+  )
+  assert_eq(again.length(), 1)
+  assert_true(again[0] is Call(GitHub(_, Poll)))
   let (cancelled, effects) = step(live, SetupChanged(GitHub(Cancel)))
   assert_true(effects[0] is Call(GitHub(_, Cancel)))
   let (late, ignored) = step(

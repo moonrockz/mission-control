@@ -68,10 +68,11 @@ fn Model::github_reply(
   match reply {
     Some(Pending(code, ms)) => {
       let draft = { ..base, github: Approval(code, ms), }
-      (
-        { ..self, setup: { ..s, draft, epoch: epoch + 1, }, },
-        [Call(GitHub(epoch + 1, Poll))],
-      )
+      let effects : Array[Effect] = [Call(GitHub(epoch + 1, Poll))]
+      if s.draft.github is Busy(Device) {
+        effects.push(Focus(LiveItemTrigger("mc-github-approval")))
+      }
+      ({ ..self, setup: { ..s, draft, epoch: epoch + 1, }, }, effects)
     }
     Some(Select(v)) =>
       self.setup_page(Profile, {
@@ -125,6 +126,19 @@ fn Model::submit_github(self : Model) -> (Model, Array[Effect]) {
   let draft = self.setup.draft
   match draft.github {
     Password => self.github_call(Token)
+    Selection(v) if draft.phase is Create && v.people().contains(draft.person()) =>
+      (
+        {
+          ..self,
+          setup: {
+            ..self.setup,
+            problem: Some(
+              "Choose the existing record or enter a distinct identifier.",
+            ),
+          },
+        },
+        [],
+      )
     Selection(_) if draft.phase is (Inspect | Create) =>
       self.github_call(
         Select(

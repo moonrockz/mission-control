@@ -2,6 +2,7 @@
 async fn account_answers(
   answers : Array[String],
   actions : Array[@app.GitHubIntent],
+  records~ : ReadOnlyArray[@app.PartyLink] = [],
 ) -> String {
   let identity : @app.GitHubIdentity = { id: "123", login: "sample", }
   let session : @command.GitHubSession = {
@@ -22,7 +23,7 @@ async fn account_answers(
           Select({
             identity,
             account: None,
-            records: [],
+            records,
             can_remember: !(action is Cli),
           })
         Select(person, existing~, remember~) =>
@@ -103,4 +104,22 @@ async test "CLI Account continues locally without opening a verification" {
   let actions = []
   ignore(account_answers(["6", "4", ""], actions))
   assert_true(actions.is_empty())
+}
+
+///|
+async test "CLI can choose an existing Individual after a duplicate without reauthorizing" {
+  let actions = []
+  let person : @app.Party = { kind: Individual, name: "Sam", identifier: None, }
+  let output = account_answers(
+    ["6", "2", "1", "Sam", "", "2", "", "y", ""],
+    actions,
+    records=[{ party: person, relation: None, }],
+  )
+  assert_true(output.contains("distinct identifier"))
+  assert_true(output.contains("Identity linked."))
+  assert_eq(actions, [
+    Token,
+    Select(person, existing=true, remember=false),
+    Confirm(existing=true, remember=false),
+  ])
 }

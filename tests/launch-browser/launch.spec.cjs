@@ -6124,7 +6124,9 @@ test("Account refreshes after a CLI disconnect during a browser review", async (
   expect(operations).toEqual(["start", "disconnect", "confirm"]);
   await press("Disconnect");
   await expect(setup).toContainText("123");
-  const output = machine.runWithInput("6\n7\ny\n\n", "setup");
+  const output = machine.runWithInput("6\n5\n6\n6\ny\n\n", "setup");
+  expect(output).toContain("@sample · No saved credential");
+  expect(output).not.toContain("Reuse saved credential for @sample");
   expect(output).toContain("Identity disconnected locally");
   await press("Disconnect locally");
   await expect(setup.getByRole("alert")).toContainText("changed");
@@ -6161,8 +6163,15 @@ test("Account protects token entry, cancels device approval and keeps setup loca
     if (operation === "cancel") return route.fulfill({ status: 204 });
     if (method === "pat") {
       received = token === marker;
-      return route.fulfill({ json: { state: "select", account: null, directory: [],
+      return route.fulfill({ json: { state: "select", account: null,
+        directory: [{ party: { kind: "Individual", name: "Sam" } }],
         identity: { id: "123", login: "sample" }, can_remember: true } });
+    }
+    if (operation === "select") {
+      const { person } = request.postDataJSON();
+      expect(person.identifier).toBe("sam-2");
+      return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+        remember: false, disconnect: false, link: { identity: { id: "123", login: "sample" }, person } } });
     }
     if (operation === "poll" && expires) return route.fulfill({ status: 403 });
     return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
@@ -6173,7 +6182,10 @@ test("Account protects token entry, cancels device approval and keeps setup loca
   const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
   await press("Approve on GitHub");
   await expect(setup).toContainText("DEMO-TEST");
-  await press("Cancel");
+  await expect(setup.getByRole("group", { name: /Open .*DEMO-TEST/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(setup.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect.poll(() => operations.includes("cancel")).toBe(true);
   await expect(setup).not.toContainText("DEMO-TEST");
   expires = true;
@@ -6190,6 +6202,17 @@ test("Account protects token entry, cancels device approval and keeps setup loca
   expect(received).toBe(true);
   await setup.getByRole("button", { name: /Create my directory record/ }).click();
   await expect(setup.getByLabel("Credential")).toHaveValue("0");
+  const name = setup.getByLabel("Name", { exact: true });
+  await name.fill("Sam");
+  await press("Review link");
+  await expect(setup.getByRole("alert")).toContainText("distinct identifier");
+  await expect(name).toHaveValue("Sam");
+  expect(operations).not.toContain("select");
+  await setup.getByLabel("Identifier (optional)").fill("sam-2");
+  await press("Review link");
+  await expect(setup).toContainText("sam-2");
+  expect(operations.filter(operation => operation === "select")).toHaveLength(1);
+  expect(operations.filter(operation => operation === "start")).toHaveLength(3);
   await press("Cancel");
   await press("Enter a personal access token");
   await expect(field).toHaveValue("");

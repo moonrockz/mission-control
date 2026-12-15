@@ -69,13 +69,27 @@ fn github_fields(
       ]
     Approval(code, ms) =>
       [
-        @html.p(
-          "Open https://github.com/login/device and enter this code. Only approve a request you started.",
+        @html.div(
+          id="mc-github-approval",
+          attrs=@html.Attrs::build()
+            .tabindex(-1)
+            .role("group")
+            .attribute(
+              "aria-labelledby", "mc-github-instructions mc-github-code",
+            ),
+          [
+            @html.p(
+              id="mc-github-instructions",
+              "Open https://github.com/login/device and enter this code. Only approve a request you started.",
+            ),
+            @html.div(class="sample", [
+              @html.h3(id="mc-github-code", code.display()),
+              @html.p(
+                "Waiting for approval · expires in \{(ms+999)/1000} seconds",
+              ),
+            ]),
+          ],
         ),
-        @html.div(class="sample", [
-          @html.h3(code.display()),
-          @html.p("Waiting for approval · expires in \{(ms+999)/1000} seconds"),
-        ]),
       ]
     Selection(v) => {
       fields.push(

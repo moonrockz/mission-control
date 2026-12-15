@@ -519,8 +519,6 @@ async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure 
   let actions : Array[@app.GitHubIntent] = [Device, Token, Cli, Cancel, Storage]
   if self.report.data.account is Some(a) {
     for id in a.identities {
-      choices.push("Reuse saved credential for @" + id.login)
-      actions.push(Reuse(id.id))
       choices.push("Disconnect @" + id.login)
       actions.push(Disconnect(id.id))
     }
@@ -590,15 +588,27 @@ async fn SetupSession::run_review(
         "Secure store unavailable. Use temporary verification."
       },
     )
+    let saved = []
     if self.report.data.account is Some(a) {
       for id in a.identities {
         write("@" + id.login + " · " + state.label(id.id))
+        if state.saved.contains(id.id) {
+          saved.push(id)
+        }
       }
     }
     if state.cleanup {
       write("Cleanup pending. Unlock the store and retry.")
     }
-    return None
+    guard !saved.is_empty() &&
+      self.choose(
+        "Review a saved identity",
+        saved.map(id => "Reuse saved credential for @" + id.login),
+      )
+      is Some(i) else {
+      return None
+    }
+    reply = send(Reuse(saved[i].id))
   }
   if reply is Pending(_, _) {
     write("Open https://github.com/login/device. Press Q to cancel.")
@@ -618,22 +628,30 @@ async fn SetupSession::run_review(
       Some(a) => (a.person, true)
       None => {
         let people = verified.people()
-        guard self.choose(
-            "My own Individual",
-            ["Create my directory record", ..people.map(p => p.label())],
-          )
-          is Some(i) else {
-          return None
-        }
-        if i == 0 {
-          let p : @app.Party = {
-            kind: Individual,
-            name: self.ask("Name"),
-            identifier: setup_optional(self.ask("Identifier (optional)")),
+        for ;; {
+          guard self.choose(
+              "My own Individual",
+              ["Create my directory record", ..people.map(p => p.label())],
+            )
+            is Some(i) else {
+            return None
           }
-          (p, false)
-        } else {
-          (people[i - 1], true)
+          if i == 0 {
+            let p : @app.Party = {
+              kind: Individual,
+              name: self.ask("Name"),
+              identifier: setup_optional(self.ask("Identifier (optional)")),
+            }
+            if people.contains(p) {
+              write(
+                "Choose the existing record or enter a distinct identifier.",
+              )
+              continue
+            }
+            break (p, false)
+          } else {
+            break (people[i - 1], true)
+          }
         }
       }
     }
