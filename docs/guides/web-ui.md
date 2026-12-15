@@ -87,20 +87,66 @@ opens the drawer while you work elsewhere. In Agents it focuses the session sear
 
 ### Change the colors
 
-Select the Mission Control logo to open **Appearance & Branding**. Under
-**Color Scheme**, choose **Moonrockz**, **Minimal**, **Warm Editorial** or
-**Cobalt**. Under **Appearance**, choose **Light**, **Dark** or **System**
-to follow your device. The browser remembers both choices.
+Open **Settings → Appearance & Layout** or select the Mission Control logo.
+Choose a swatch to preview the colors across the app. With a keyboard, press
+`Tab` to move between swatches and `Space` to choose one. The checkmark
+shows your selection as you move focus.
+
+![Appearance and Layout with a checkmark on Halloween, Dark appearance and Standard contrast](/assets/screenshots/appearance-layout.png)
+
+The browser remembers three choices independently.
+
+- **Color Scheme** offers Moonrockz, Minimal, Halloween, Cobalt, Emerald,
+  Monokai, GitHub, VS Code and Claude Code. If you used Warm Editorial,
+  you start with Claude Code to keep the warm colors.
+- **Appearance** follows your device with **System**. Choose **Light** or
+  **Dark** to keep the same appearance throughout the day.
+- **Contrast** starts on **System** and follows changes to your device's
+  contrast preference. Choose **Standard** for the usual colors or **High**
+  for stronger borders and focus outlines. Windows contrast themes can
+  override the app colors.
+
+### Make room with Zen
+
+Choose **Zen** in the top bar to hide the sidebars, navigation strip and
+bottom panel. On the Plan board you can still switch views and open a
+reading packet. Choose **Exit Zen** or press `Esc` to bring your panels back.
+
+![Plan board in Zen with the view switcher above the lanes and Exit Zen at the top right](/assets/screenshots/zen-board.png)
+
+### Read a document or listen to it
+
+Open a Markdown document in **Knowledge Base** or **Review** and choose **Reading**.
+You can do this from Zen, too. Reading shows the document as a read-only
+article. Your choice of **Structured**, **Preview** or **Source** stays in
+place for when you return.
+
+![Reading a proposal with Contents, Read aloud and text controls above the article and progress below the diagram](/assets/screenshots/reading-mode.png)
+
+- Open **Contents** to jump to a heading. Use **Text** to change the typeface,
+  size or line width. The bottom bar shows your progress and takes you to
+  the previous or next document in the list.
+- Choose **Read aloud** to start at the first passage in view. The highlight
+  follows the voice. The controls stay at the top as you scroll. Pause,
+  resume, skip a section or stop there. Select **1x** to change the speed.
+- Press `Esc` to close an open menu first. Press it again to leave Reading
+  and stop playback. If you started in Zen, one more `Esc` restores the workspace.
+
+Reading opens silently. Under **Settings → Reading & Narration**, you can
+turn on voice narration and choose a voice. The browser remembers your
+speed and voice preferences. If speech is unavailable, you can still read
+and navigate the document.
 
 ### Find a command
 
-Use **Find** in the Home toolbar or press Ctrl+K (Cmd+K on macOS) from any
-view. Type part of a project name or command, then press `Enter`.
+Use **Find** in the Home toolbar or press Ctrl+K (Cmd+K on macOS).
+If you're in Reading, exit it first. Type part of a project name or command,
+then press `Enter`.
 
 ![Mission Control command palette open over the Intent board showing projects and workspace commands](/assets/screenshots/command-palette.png)
 
-In a workspace, press Ctrl+B (Cmd+B on macOS) to hide or show the primary
-sidebar. Home uses the whole canvas. When you return to a workspace, the
+In the regular workspace layout, press Ctrl+B (Cmd+B on macOS) to hide
+or show the primary sidebar. Home uses the whole canvas. When you return to a workspace, the
 sidebar keeps its width and visibility.
 
 ## Add a project

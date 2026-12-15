@@ -920,6 +920,7 @@ pub fn ConceptIri::as_str(self : ConceptIri) -> String {
 ///|
 pub using @theme {
   type ColorScheme,
+  type Contrast,
   type Appearance,
   color_scheme_key,
   appearance_key,

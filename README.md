@@ -101,6 +101,37 @@ Mission Control builds on packages from these orgs:
 - **moonrockz.** `signalr` `0.15.0` connects the web UI to the server. `zig-cross` `0.4.1` cross-builds the release binaries. `moonspec` and `expect` test the task scripts.
 - **moonstack.** No package from moonstack is pinned. Add one when its release matches the MoonBit version in `.config/mise/config.toml`.
 
+### Planned Scala port
+
+The [shared Scala roadmap](https://github.com/moonrockz/moonbase/blob/main/kb/plans/scala-ports.md)
+sets full functional parity as the goal for `moonrockz/mission-control-scala`.
+This repository remains the reference for product behavior. Start with a
+pinned capability inventory, including deferred web and desktop journeys.
+Use one small repository fixture for three equally important first deliveries.
+
+| Journey | First comparison with this repository |
+| --- | --- |
+| Tooling | Validate OpenSpec, factory bundles, port status and a changed lock. Compare output, diagnostics and exit codes. |
+| CLI | Register and list a project, validate its knowledge and report a bad document. Reopen the saved state in a new process. |
+| Enterprise headless server | Start on an approved JVM without the UI, connect the CLI, exercise permitted and denied operations concurrently, then restart with state intact. |
+
+Plan for Scala 3, sbt 2, Kyo effects and tests, Scala CLI automation and
+Cucumber-Scala. Adopt Moon-Lander Scala configuration and hosting as the
+contracts become available. Exercise bounded Kyo concurrency, cancellation,
+resource cleanup and independent progress during failures and shutdown.
+
+Keep the standard JVM distribution usable without guest engines. Evaluate
+optional GraalWasm, GraalJS for JavaScript and compiled TypeScript, and
+GraalPy. Check permissions, limits, cancellation and diagnostics with the
+same fixtures. Verify Extism imports and calling conventions explicitly.
+Later, compare Endive against GraalWasm with the same guests. Track web,
+desktop and all remaining capabilities through to parity.
+
+Use the [comparison plan](tests/README.md#planned-cross-language-comparisons)
+before migrating each consumer command. Released Mission Control binaries
+can support the transition. The final enterprise exercise must run the
+tools, CLI and server without the MoonBit toolchain or MoonBit-built binaries.
+
 ## Prerequisites
 
 - [mise](https://mise.jdx.dev/). It installs every other tool: the pinned MoonBit toolchain, Node.js and yamllint.

@@ -426,3 +426,26 @@ a recorded issue source. No GitHub login or network connection is required.
 ```shell
 mise exec -- moon test tests/work-intake-acceptance tests/work-intake-laws --target native
 ```
+
+## Planned cross-language comparisons
+
+For the [Scala port](../README.md#planned-scala-port), keep product rules,
+portable fixtures and required case IDs with the contract here. Follow the
+[Moonbase conformance guidance](https://github.com/moonrockz/moonbase/blob/main/kb/standards/conformance-cases.md).
+Compare public results from independent MoonSpec and Cucumber-Scala bindings.
+Record the kit revision and digest, implementation commits, targets, executed
+IDs and per-case outcomes. A future factory audit should flag stale reports,
+missing or duplicated IDs and skipped, undefined or failed required cases.
+Report optional exclusions separately.
+
+Start with a consumer checkout. Compare `mission-control-tools port status`
+on the same repository and then in a disposable copy missing a required
+specification. Check counts on success and the path, diagnostic and exit
+status on failure before changing the consumer's task.
+
+For retries, deadlines and cancellation, share the trigger, elapsed time and
+observable outcome. Prefer Kyo virtual time in the Scala binding. Control
+clock reads and timers together and use signals to coordinate workers.
+If MoonBit cannot reproduce a timing boundary reliably, keep the required
+case and run the Scala test now. Record the MoonBit gap by ID and target.
+Leave parity open until both implementations demonstrate the result.

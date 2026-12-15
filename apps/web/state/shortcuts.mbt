@@ -125,7 +125,15 @@ pub fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
 /// Resolves a `Shortcut` into the corresponding `Msg` for the current `Model`,
 /// or `None` when the shortcut does nothing in this state.
 pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
-  let diag_maximized = self.diagnostics.open && self.diagnostics.is_maximized()
+  let diag_maximized = self.focus_mode is Work(Workspace) &&
+    self.diagnostics.open &&
+    self.diagnostics.is_maximized()
+  if self.focus_mode is Reading(_) && !(shortcut is DismissOverlay) {
+    return None
+  }
+  if self.focus_mode is Work(Zen) && shortcut is ChangePrimarySidebar {
+    return None
+  }
   match shortcut {
     OpenPalette => Some(PaletteOpened)
     ChangePrimarySidebar => {
@@ -200,6 +208,11 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(DiagnosticsClosed)
         } else if self.settings is Open(_) {
           Some(CloseSettings)
+        } else if self.focus_mode is Reading(_) &&
+          self.review_files.attachment is Some(_) {
+          Some(CloseReviewAttachment)
+        } else if !(self.focus_mode is Work(Workspace)) {
+          Some(FocusChanged(Leave))
         } else if (self.agents.open || self.strip is Agents) &&
           self.agents.agent_menu {
           Some(AgentMenuChanged(false))
