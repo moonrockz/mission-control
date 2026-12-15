@@ -153,8 +153,18 @@ async fn main {
         }
         @env.exit(3)
       }
-      // The reason comes after the failure is in the record, as on a slow machine.
-      ["late-reason"] => {
+      // Writes its failure to the record, and the reason to the log some time later.
+      ["late-reason", home, instance] => {
+        let name = @app.InstanceName::InstanceName(instance)
+        let record : @core.ServerRecord = Failed(
+          at=@app.UnixMillis::UnixMillis(@env.now().reinterpret_as_int64()),
+          failure=Other("No."),
+        )
+        @fs.write_file(
+          base_of(home).instance(name).record(),
+          record.to_text(),
+          create_mode=CreateOrTruncate,
+        )
         @async.sleep(500)
         @stdio.stderr.write("the reason\n")
         @env.exit(1)
