@@ -552,6 +552,12 @@ pub fn Request::parse(
     Tool(Call) => parse_tool_call(args)
     Decision(Evaluate) => parse_decision_evaluate(args)
     Decision(Replay) => parse_decision_replay(args)
+    Attest(_) | Release(_) | Flag(_) =>
+      raise InvalidValue(
+        "command",
+        command.path_text(),
+        "not yet enabled (Track B Waves 2-4)",
+      )
   }
 }
 

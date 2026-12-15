@@ -610,6 +610,8 @@ pub fn parse_workspace_policy_config(ArrayView[(String, String)]) -> WorkspacePo
 
 pub fn parse_workspace_reviews_config(ArrayView[(String, String)]) -> WorkspaceReviewsConfig
 
+pub fn parse_workspace_state_store_config(ArrayView[(String, String)]) -> WorkspaceStateStoreConfig
+
 pub fn parse_workspace_work_config(ArrayView[(String, String)]) -> WorkspaceWorkConfig
 
 pub fn parse_workspace_workflow_ledger_config(ArrayView[(String, String)]) -> WorkspaceWorkflowLedgerConfig
@@ -4418,6 +4420,16 @@ pub struct WorkspaceScorecards {
   doc_replies : Map[String, @app.ScorecardReply]
   problems : @app.WorkspaceProblems
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceStateStoreConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  explicit_branch : Bool
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceStateStoreConfig::defaults() -> Self
+pub fn WorkspaceStateStoreConfig::is_configured(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceWorkConfig {

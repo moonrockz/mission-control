@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 122)
+  assert_eq(@app.tool_registry.length(), 123)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -691,6 +691,13 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       InternalRpcOnly,
       "ledger",
     ),
+    (
+      "state_store_status",
+      ReadOnly,
+      WorkspaceScoped,
+      ExternalOnly,
+      "state_store",
+    ),
   ]
   assert_eq(@app.tool_registry.length(), expected.length())
   let mut exposed_count = 0
@@ -727,7 +734,7 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       }
     }
   }
-  assert_eq(exposed_count, 50)
+  assert_eq(exposed_count, 51)
   assert_eq(hosted_count, 26)
 }
 
@@ -851,4 +858,17 @@ test "AgentMcpMode and HostedBridgeEnvelope JSON codecs round-trip cleanly" {
     final_env.to_json(),
   )
   assert_eq(final_rt, final_env)
+}
+
+///|
+test "state_store_status is registered as ReadOnly ExternalOnly in tool_registry" {
+  match @app.find_tool_spec("state_store_status") {
+    Some(spec) => {
+      assert_eq(spec.effect, ReadOnly)
+      assert_eq(spec.scope, WorkspaceScoped)
+      assert_eq(spec.exposure, ExternalOnly)
+      assert_eq(spec.namespace_name, "state_store")
+    }
+    None => fail("expected state_store_status in tool_registry")
+  }
 }

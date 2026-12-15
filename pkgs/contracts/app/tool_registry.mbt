@@ -2628,6 +2628,21 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "ledger",
     ["ledger", "archive", "write"],
   ),
+  // 122. state_store_status
+  {
+    id: state_store_status.name(),
+    description: "Inspect consolidated state store configuration, disjoint namespaces, reserved governance capacity quotas, and branch conflict diagnostics without writing Git refs.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "state_store",
+    tags: ["state-store", "governance", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose consolidated state store status should be read.",
+    ),
+    output_schema: None,
+  },
 ]
 
 ///|

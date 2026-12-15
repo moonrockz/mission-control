@@ -567,7 +567,7 @@ fn concepts_by_label(
 }
 
 ///|
-async test "the scheme of the artifact kinds has the sixteen kinds, each with two types" {
+async test "the scheme of the artifact kinds has the seventeen kinds, each with two types" {
   let files = project_dictionary_files()
   let triples = project_triples(files.get("artifact-kinds.ttl").unwrap_or(""))
   @expect.expect(subjects_of_type(triples, skos_ns + "ConceptScheme")).to_equal([
@@ -580,10 +580,11 @@ async test "the scheme of the artifact kinds has the sixteen kinds, each with tw
     sorted_distinct([
       "Requirements specification", "Proposal", "Design", "Task list", "Wave plan",
       "Code", "Test", "Documentation", "Pull request", "Check result", "Review verdict",
-      "Approval", "Owner approval", "Security sign-off", "Issue", "Release",
+      "Approval", "Attestation", "Owner approval", "Security sign-off", "Issue",
+      "Release",
     ]),
   )
-  @expect.expect(labels.length()).to_equal(16)
+  @expect.expect(labels.length()).to_equal(17)
   for label, concept in concepts {
     @expect.expect(concept.has_prefix(kind_ns), label~).to_equal(true)
     @expect.expect(
@@ -593,6 +594,11 @@ async test "the scheme of the artifact kinds has the sixteen kinds, each with tw
   }
   @expect.expect(concepts.get("Requirements specification")).to_equal(
     Some(kind_ns + "requirements-specification"),
+  )
+  @expect.expect(concepts.get("Attestation")).to_equal(
+    Some(kind_ns + "attestation"),
+  )
+  @expect.expect(iris_of(triples, kind_ns + "attestation", skos_ns + "broader")).to_equal([],
   )
   @expect.expect(
     files.get("artifact-kinds.ttl").unwrap_or("").contains("Spec Delta"),

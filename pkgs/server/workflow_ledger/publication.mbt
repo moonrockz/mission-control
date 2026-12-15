@@ -13,7 +13,7 @@ pub let workflow_ledger_export_schema_version : Int32 = 1
 
 ///|
 /// Dedicated Git journal branch name (`1..128` ASCII `[A-Za-z0-9_-]`, starting
-/// with a letter, never `"factory-ledger"`).
+/// with an ASCII letter or `'_'`, never `"factory-ledger"` or a primary branch).
 #derive(Eq, Hash, Debug)
 pub struct JournalBranchName {
   priv text : String
@@ -31,9 +31,15 @@ pub fn JournalBranchName::JournalBranchName(
 }
 
 ///|
-/// Default opt-in workflow ledger branch (`"workflow-ledger"`).
+/// Legacy default opt-in workflow ledger branch (`"workflow-ledger"`).
 pub fn JournalBranchName::default_branch() -> JournalBranchName {
   { text: @app.default_workflow_ledger_branch, }
+}
+
+///|
+/// Default consolidated state store branch (`"__mission-control__"`).
+pub fn JournalBranchName::default_state_store_branch() -> JournalBranchName {
+  { text: @app.default_state_store_branch, }
 }
 
 ///|

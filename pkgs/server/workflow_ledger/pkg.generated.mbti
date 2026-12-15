@@ -492,6 +492,7 @@ pub struct JournalBranchName {
 pub fn JournalBranchName::JournalBranchName(String) -> Self raise WorkflowLedgerError
 pub fn JournalBranchName::as_str(Self) -> String
 pub fn JournalBranchName::default_branch() -> Self
+pub fn JournalBranchName::default_state_store_branch() -> Self
 pub impl Show for JournalBranchName
 
 #derive(Eq, @debug.Debug)

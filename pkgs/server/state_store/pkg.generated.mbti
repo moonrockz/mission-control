@@ -1,0 +1,131 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/state_store"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/eventing",
+}
+
+// Values
+pub fn admit_write(StateStoreUsage, StateStreamId, is_new_stream~ : Bool, projected_blob_bytes~ : Int32, delta_bytes~ : Int32) -> StateStoreUsage raise StateStoreError
+
+pub let capacity_warning_percent : Int32
+
+pub fn evaluate_capacity(StateStoreUsage) -> CapacityReport
+
+pub let eventing_git_max_blob_bytes : Int32
+
+pub let eventing_git_max_files : Int32
+
+pub let eventing_git_max_total_bytes : Int32
+
+pub let governance_reserved_bytes : Int32
+
+pub let governance_reserved_files : Int32
+
+pub let non_governance_max_bytes : Int32
+
+pub let non_governance_max_files : Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror StateStoreError {
+  InvalidStreamId(input~ : String, rule~ : String)
+  NamespaceViolation(expected~ : StateNamespace, actual~ : StateNamespace, stream~ : String)
+  NamespaceQuotaExceeded(namespace_name~ : StateNamespace, metric~ : CapacityMetric, projected~ : Int32, limit~ : Int32)
+  BranchLimitExceeded(metric~ : CapacityMetric, projected~ : Int32, limit~ : Int32)
+  InvalidUsageCount(field~ : String, value~ : Int32)
+  InvalidShardPeriod(field~ : String, value~ : Int32, rule~ : String)
+}
+pub fn StateStoreError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CapacityMetric {
+  Files
+  BlobBytes
+  TotalBytes
+}
+pub fn CapacityMetric::label(Self) -> String
+pub impl @json.FromJson for CapacityMetric
+pub impl @json.ToJson for CapacityMetric
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CapacityReport {
+  usage : StateStoreUsage
+  max_files : Int32
+  max_blob_bytes : Int32
+  max_total_bytes : Int32
+  governance_reserved_files : Int32
+  governance_reserved_bytes : Int32
+  status : CapacityStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CapacityStatus {
+  Healthy
+  Warning(warnings~ : ReadOnlyArray[CapacityWarning])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CapacityWarning {
+  metric : CapacityMetric
+  used : Int32
+  limit : Int32
+  percent : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuotaClass {
+  GovernanceReserve
+  NonGovernance
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum StateNamespace {
+  Workflow
+  Attest
+  Flags
+  Release
+  Factory
+}
+pub fn StateNamespace::label(Self) -> String
+pub fn StateNamespace::prefix(Self) -> String
+pub fn StateNamespace::quota_class(Self) -> QuotaClass
+pub fn StateNamespace::to_json(Self) -> @json.Json
+pub impl @json.FromJson for StateNamespace
+pub impl @json.ToJson for StateNamespace
+
+#derive(Eq, @debug.Debug)
+pub struct StateStoreUsage {
+  // private fields
+}
+pub fn StateStoreUsage::StateStoreUsage(governance_files~ : Int32, governance_bytes~ : Int32, non_governance_files~ : Int32, non_governance_bytes~ : Int32, largest_blob_bytes~ : Int32) -> Self raise StateStoreError
+pub fn StateStoreUsage::empty() -> Self
+pub fn StateStoreUsage::governance_bytes(Self) -> Int32
+pub fn StateStoreUsage::governance_files(Self) -> Int32
+pub fn StateStoreUsage::largest_blob_bytes(Self) -> Int32
+pub fn StateStoreUsage::non_governance_bytes(Self) -> Int32
+pub fn StateStoreUsage::non_governance_files(Self) -> Int32
+pub fn StateStoreUsage::total_bytes(Self) -> Int32
+pub fn StateStoreUsage::total_files(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct StateStreamId {
+  // private fields
+}
+pub fn StateStreamId::StateStreamId(String) -> Self raise StateStoreError
+pub fn StateStreamId::as_str(Self) -> String
+pub fn StateStreamId::attest_year(Int32) -> Self raise StateStoreError
+pub fn StateStreamId::factory_quarter(Int32, Int32) -> Self raise StateStoreError
+pub fn StateStreamId::flags_ledger() -> Self
+pub fn StateStreamId::namespace_of(Self) -> StateNamespace
+pub fn StateStreamId::release_ledger() -> Self
+pub fn StateStreamId::require_namespace(Self, StateNamespace) -> Unit raise StateStoreError
+pub fn StateStreamId::to_eventing_stream_id(Self) -> @eventing.StreamId
+pub impl Show for StateStreamId
+
+// Type aliases
+
+// Traits

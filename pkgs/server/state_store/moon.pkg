@@ -1,0 +1,13 @@
+import {
+  "moonrockz/eventing",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonrockz/expect",
+} for "test"
+
+options(
+  supported_targets: "wasm+wasm-gc+js+native",
+)

@@ -674,6 +674,7 @@ let operations : ReadOnlyArray[Operation] = [
     app.show_ledger_archive_detail(req)
   }),
   on(@app.restore_ledger_detail, (app, req) => app.restore_ledger_detail(req)),
+  on(@app.state_store_status, (app, req) => app.state_store_status(req)),
 ]
 
 ///|

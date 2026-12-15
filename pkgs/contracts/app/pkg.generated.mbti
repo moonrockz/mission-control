@@ -80,6 +80,8 @@ pub fn default_product_document_path(kind~ : ProductResourceKind, title~ : Strin
 
 pub fn default_product_placement(kind~ : ProductResourceKind, title~ : String, writable_bundles~ : ReadOnlyArray[String], explicit_bundle? : String?, parent_doc_path? : String?) -> DefaultBundlePlacement
 
+pub let default_state_store_branch : String
+
 pub let default_tool_max_depth : Int32
 
 pub let default_workflow_ledger_branch : String
@@ -361,6 +363,8 @@ pub fn slugify_product_title(String, fallback~ : String) -> String
 pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
 pub let start_live_run : @proton_contract.Command[StartLiveRunRequest, LiveRunDetail]
+
+pub let state_store_status : @proton_contract.Command[WorkspaceRef, WireStateStoreStatus]
 
 pub let stop_app : @proton_contract.Command[@proton_contract.EmptyRequest, Stopping]
 
@@ -9408,6 +9412,7 @@ pub impl @json.ToJson for WireJournalAdapterState
 type WireJournalBranchName
 pub fn WireJournalBranchName::WireJournalBranchName(String) -> Self raise WorkflowLedgerWireError
 pub fn WireJournalBranchName::default_branch() -> Self
+pub fn WireJournalBranchName::default_state_store_branch() -> Self
 pub fn WireJournalBranchName::to_json(Self) -> @json.Json
 pub fn WireJournalBranchName::to_string(Self) -> String
 pub impl Compare for WireJournalBranchName
@@ -11555,6 +11560,42 @@ pub fn WireStageTransition::to_json(Self) -> @json.Json
 pub fn WireStageTransition::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireStageTransition
 pub impl @json.ToJson for WireStageTransition
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireStateStoreCapacityLimits {
+  max_files : Int32
+  max_blob_bytes : Int32
+  max_total_bytes : Int32
+  governance_reserved_files : Int32
+  governance_reserved_bytes : Int32
+  non_governance_max_files : Int32
+  non_governance_max_bytes : Int32
+  warning_percent : Int32
+}
+pub fn WireStateStoreCapacityLimits::equal(Self, Self) -> Bool
+pub fn WireStateStoreCapacityLimits::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireStateStoreCapacityLimits::not_equal(Self, Self) -> Bool
+pub fn WireStateStoreCapacityLimits::to_json(Self) -> @json.Json
+pub fn WireStateStoreCapacityLimits::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireStateStoreCapacityLimits
+pub impl @json.ToJson for WireStateStoreCapacityLimits
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireStateStoreStatus {
+  workspace : WorkspaceRef
+  enabled : Bool
+  branch : WireJournalBranchName?
+  namespaces : ReadOnlyArray[String]
+  limits : WireStateStoreCapacityLimits
+  problems : ReadOnlyArray[String]
+}
+pub fn WireStateStoreStatus::equal(Self, Self) -> Bool
+pub fn WireStateStoreStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireStateStoreStatus::not_equal(Self, Self) -> Bool
+pub fn WireStateStoreStatus::to_json(Self) -> @json.Json
+pub fn WireStateStoreStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireStateStoreStatus
+pub impl @json.ToJson for WireStateStoreStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WireStatusDetail {
