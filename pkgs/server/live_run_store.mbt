@@ -47,6 +47,14 @@ pub fn LiveRunStoreError::message(self : LiveRunStoreError) -> String {
 /// (design LRUN-1). Alternate or remote backends implement this trait directly
 /// without modifying domain logic or `LiveRunService`.
 pub(open) trait LiveRunStore {
+  /// Read a definition or install it once while holding the project lock.
+  async fn definition(
+    Self,
+    @app.ProjectId,
+    @app.LiveRunId,
+    @app.WorkflowDigest,
+    Json?,
+  ) -> Json? raise LiveRunStoreError
   async fn with_project_lock(
     Self,
     @app.ProjectId,
@@ -659,6 +667,7 @@ pub impl LiveRunStore for JsonlLiveRunStore with fn close(self) {
 /// semantics (per-project locking, optimistic concurrency, incremental
 /// `stream_version` / `read_stream_from`, and sorted `list_project_runs`).
 pub struct InMemoryLiveRunStore {
+  priv pins : Map[(@app.ProjectId, @app.LiveRunId, @app.WorkflowDigest), Json]
   priv now : () -> @app.UnixMillis
   priv project_locks : Map[@app.ProjectId, @async.Mutex]
   priv streams : Map[
@@ -672,7 +681,13 @@ pub struct InMemoryLiveRunStore {
 pub fn InMemoryLiveRunStore::InMemoryLiveRunStore(
   now~ : () -> @app.UnixMillis,
 ) -> InMemoryLiveRunStore {
-  { now, project_locks: Map([]), streams: Map([]), closed: false, }
+  {
+    now,
+    pins: Map([]),
+    project_locks: Map([]),
+    streams: Map([]),
+    closed: false,
+  }
 }
 
 ///|

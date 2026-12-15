@@ -2,6 +2,8 @@
 /// One private journal per project. The production constructor installs no
 /// providers and grants no authority. The directory must be outside Git.
 pub struct TriggerExecution {
+  priv workbench : (async (@app.ImprovementRequest) -> @app.ImprovementReport)?
+  priv drafts : DraftHost?
   priv observations : Map[
     (@app.ProjectId, @app.LiveRunId, String, String, Int64),
     SourceProgress,
@@ -41,7 +43,9 @@ pub fn TriggerExecution::TriggerExecution(
   live_runs? : LiveRunService,
 ) -> TriggerExecution {
   {
+    workbench: None,
     document,
+    drafts: None,
     observations: Map([]),
     hosted: None,
     locks: JsonlLiveRunStore(runs_dir=dir, workspace_roots~, now~),
@@ -66,16 +70,16 @@ pub(all) suberror TriggerExecutionError {
 ///|
 /// Use the live store's physical checks and project lock in a dedicated tree.
 /// A single log has no unverified per-stream paths to discover on open.
-async fn TriggerExecution::open_journal(
-  self : TriggerExecution,
+async fn JsonlLiveRunStore::open_private_journal(
+  self : JsonlLiveRunStore,
   project : @app.ProjectId,
 ) -> @jsonl_core.JsonlStore[PrivateOsFileSystem] {
-  let (_, root) = self.locks.verify_project_subtree(project)
+  let (_, root) = self.verify_project_subtree(project)
   for name in ["events.jsonl", "store.lock", "snapshots", "checkpoints"] {
     let target = verify_folder_outside_git_with(
       root.child(name),
-      (self.locks.workspace_roots_fn)(),
-      self.locks.probe.val,
+      (self.workspace_roots_fn)(),
+      self.probe.val,
     )
     if !root.contains(target) || target != root.child(name) {
       raise LiveRunStoreError::StorePathEscapesRoot(
@@ -86,7 +90,7 @@ async fn TriggerExecution::open_journal(
   }
   let config = @jsonl_core.JsonlConfig::directory(
       @jsonl_core.JsonlRootDir(root.to_string()),
-      clock=self.locks.clock(),
+      clock=self.clock(),
       layout=SingleLog,
     )
     .with_recovery_policy(RepairTornTail)
@@ -96,6 +100,7 @@ async fn TriggerExecution::open_journal(
 
 ///|
 priv struct Transaction {
+  result_times : Map[@execution.Reference, @app.UnixMillis]
   view : @execution.Ledger
   event : @execution.Event?
 }
@@ -104,14 +109,20 @@ priv struct Transaction {
 async fn TriggerExecution::locked(
   self : TriggerExecution,
   project : @app.ProjectId,
-  decide : (@execution.Ledger) -> @execution.Event? raise,
+  decide : (@execution.Ledger, (@execution.Reference) -> @app.UnixMillis?) -> @execution.Event? raise,
 ) -> Transaction {
-  let store = self.open_journal(project)
+  let store = self.locks.open_private_journal(project)
   defer @async.protect_from_cancel(() => store.close())
   let sid = @eventing.StreamId("trigger-execution")
   let log = store.event_store()
   let events : Array[@execution.Event] = []
+  let result_times = Map([])
+  let mut latest = @app.UnixMillis::zero()
   for stored in log.read_stream(sid) {
+    let recorded = @app.UnixMillis(stored.recorded_at().epoch_millis())
+    if recorded > latest {
+      latest = recorded
+    }
     let version = stored.schema_version().to_int()
     if version != 1 {
       raise UnsupportedJournal(version)
@@ -120,26 +131,74 @@ async fn TriggerExecution::locked(
       stored.data() is Json(value) else {
       raise CorruptJournal
     }
-    events.push(@execution.decode(value))
+    let event = @execution.decode(value)
+    if event is Promotion(Authorized(b)) &&
+      (
+        b.decision.project != project ||
+        trial_digest(@execution.promotion_payload(b.decision, b.runs)) != b.id
+      ) {
+      raise CorruptJournal
+    }
+    if event is Trial(Approve(id, selection, _)) &&
+      (
+        selection.terms.project != project ||
+        trial_digest(selection.json()) != id
+      ) {
+      raise CorruptJournal
+    }
+    match event {
+      Finished(id, _, _) | Decided(id, _) =>
+        result_times[id] = @app.UnixMillis(stored.recorded_at().epoch_millis())
+      _ => ()
+    }
+    events.push(event)
   }
-  let prior = @execution.replay(events[:])
-  let event = decide(prior)
-  guard event is Some(change) else { return { view: prior, event, } }
-  let expected : @eventing.ExpectedVersion = if events.is_empty() {
-    NoStream
-  } else {
-    Exact(@eventing.StreamVersion(events.length().to_int64()))
+  let mut prior = @execution.replay(events[:])
+  while true {
+    let now = (self.locks.now)()
+    let expiry = if now < latest &&
+      prior.trials().iter().find_first(t => t.stopped is None) is Some(t) {
+      Some(@execution.Event::Trial(Stop(t.id, Invalidated, latest)))
+    } else {
+      prior.expiry(now)
+    }
+    let event = match expiry {
+      Some(_) => expiry
+      None => decide(prior, id => result_times.get(id))
+    }
+    guard event is Some(change) else {
+      return { view: prior, event, result_times, }
+    }
+    let pending = match change {
+      Trial(Stop(id, reason, at)) =>
+        self.before_stop(project, prior, id, reason, at)
+      _ => None
+    }
+    let expected : @eventing.ExpectedVersion = if events.is_empty() {
+      NoStream
+    } else {
+      Exact(@eventing.StreamVersion(events.length().to_int64()))
+    }
+    let record : @execution.Event = match pending.unwrap_or(change) {
+      Advanced(run, _, Completed | Cancelled) if prior.participation(run)
+        is Some(_) => Recorded((self.locks.now)(), change)
+      other => other
+    }
+    events.push(record)
+    let view = @execution.replay(events[:])
+    let proposed = @eventing.ProposedEvent(
+      event_id=@eventing.EventId("trigger-\{events.length()}"),
+      event_type=@eventing.EventType("TriggerExecution"),
+      schema_version=@eventing.SchemaVersion::first(),
+      payload=Json(@execution.encode(record)),
+    )
+    ignore(log.append(sid, expected, [proposed]))
+    if expiry is None && pending is None {
+      return { view, event, result_times, }
+    }
+    prior = view
   }
-  events.push(change)
-  let view = @execution.replay(events[:])
-  let proposed = @eventing.ProposedEvent(
-    event_id=@eventing.EventId("trigger-\{events.length()}"),
-    event_type=@eventing.EventType("TriggerExecution"),
-    schema_version=@eventing.SchemaVersion::first(),
-    payload=Json(@execution.encode(change)),
-  )
-  ignore(log.append(sid, expected, [proposed]))
-  { view, event, }
+  raise CorruptJournal
 }
 
 ///|
@@ -148,10 +207,28 @@ async fn TriggerExecution::transact(
   self : TriggerExecution,
   project : @app.ProjectId,
   decide : (@execution.Ledger) -> @execution.Event? raise,
+  entered? : async (Transaction) -> Unit,
+) -> Transaction {
+  self.transact_with_results(project, (view, _) => decide(view), entered?)
+}
+
+///|
+/// Read completion times from the same locked journal as the attempts.
+async fn TriggerExecution::transact_with_results(
+  self : TriggerExecution,
+  project : @app.ProjectId,
+  decide : (@execution.Ledger, (@execution.Reference) -> @app.UnixMillis?) -> @execution.Event? raise,
+  entered? : async (Transaction) -> Unit,
 ) -> Transaction {
   let out : Ref[Result[Transaction, Error]?] = Ref(None)
   LiveRunStore::with_project_lock(self.locks, project, () => {
-    let result : Result[Transaction, Error] = Ok(self.locked(project, decide)) catch {
+    let result : Result[Transaction, Error] = try {
+      let tx = self.locked(project, decide)
+      if entered is Some(start) {
+        start(tx)
+      }
+      Ok(tx)
+    } catch {
       err => Err(err)
     }
     out.val = Some(result)
@@ -186,6 +263,7 @@ pub async fn TriggerExecution::advance(
   run : @app.LiveRunId,
   version : Int64,
   life : @execution.Life,
+  terminal_at? : @app.UnixMillis,
 ) -> Unit {
   ignore(
     self.transact(project, view => {
@@ -193,6 +271,10 @@ pub async fn TriggerExecution::advance(
         set.version == version &&
         set.life == life {
         None
+      } else if life != Active &&
+        view.participation(run) is Some(_) &&
+        terminal_at is Some(at) {
+        Some(Recorded(at, Advanced(run, version, life)))
       } else {
         Some(Advanced(run, version, life))
       }

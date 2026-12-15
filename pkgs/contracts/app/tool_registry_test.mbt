@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 99)
+  assert_eq(@app.tool_registry.length(), 100)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -86,6 +86,13 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
     ("record_run_step", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
     ("show_live_run", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
     ("list_run_audit", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    (
+      "improvements",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "improvements",
+    ),
     ("read_triggers", ReadOnly, ProjectScoped, InternalRpcOnly, "triggers"),
     (
       "preview_trigger_edit",

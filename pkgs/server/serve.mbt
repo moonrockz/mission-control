@@ -638,11 +638,22 @@ async fn run_until_stop(
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
+    site.app.capture_legacy_pins()
+    if site.triggers is Some(runtime) {
+      for entry in site.app.projects.entries() {
+        ignore(runtime.recover_trials(entry.id))
+      }
+    }
     let observer = group.spawn(no_wait=true, () => {
       site.app.observe_triggers(trigger_sources, runtime?=site.triggers)
     })
     // A slow provider cannot interrupt the observer's elapsed-time samples.
     // A single worker also keeps recovery separate from in-flight calls.
+    let evidence_worker = group.spawn(no_wait=true, () => {
+      if site.triggers is Some(runtime) {
+        runtime.observe_improvements()
+      }
+    })
     let trigger_worker = group.spawn(no_wait=true, () => {
       guard site.triggers is Some(runtime) else { return }
       while !@async.is_being_cancelled() {
@@ -673,7 +684,12 @@ async fn run_until_stop(
     })
     site.stop.wait()
     observer.cancel()
+    evidence_worker.cancel()
     trigger_worker.cancel()
+    evidence_worker.wait() catch {
+      @async.WaitedTaskAlreadyCancelled => ()
+      err => failure.val = Some(err)
+    }
     trigger_worker.wait() catch {
       @async.WaitedTaskAlreadyCancelled => ()
       err => failure.val = Some(err)

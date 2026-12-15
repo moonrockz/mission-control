@@ -180,8 +180,8 @@ test "the help lists each noun and each command without a noun" {
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
     "product", "workflow", "intent", "ledger", "dictionary", "agent", "tool", "decision",
-    "web", "token", "desktop", "status", "stop", "serve", "mcp", "doctor", "setup",
-    "dry", "help", "version",
+    "improve", "web", "token", "desktop", "status", "stop", "serve", "mcp", "doctor",
+    "setup", "dry", "help", "version",
   ])
 }
 
@@ -194,8 +194,8 @@ test "the commands without a noun end the help" {
     .map(command => command.path_text())
     .collect(),
     [
-      "web", "token", "desktop", "desktop install", "desktop update", "status", "stop",
-      "serve", "mcp", "doctor", "setup", "dry", "help", "version",
+      "improve", "web", "token", "desktop", "desktop install", "desktop update",
+      "status", "stop", "serve", "mcp", "doctor", "setup", "dry", "help", "version",
     ],
   )
 }

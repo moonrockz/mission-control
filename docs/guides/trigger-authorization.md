@@ -100,3 +100,4 @@ reading packet. It includes a digest of the path and omits the source text.
 
 See [Trigger sources](trigger-sources.md) for recovery after missed scans
 and [Recover a trigger action](trigger-execution.md) for provider receipts.
+To compare attempts, [check the evidence for a workflow change](improvement-evidence.md).

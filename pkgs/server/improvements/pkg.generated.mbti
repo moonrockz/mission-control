@@ -1,0 +1,82 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/improvements"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/runs",
+}
+
+// Values
+pub fn additions(@app.ProjectId, ReadOnlyArray[Observation], ReadOnlyArray[Observation]) -> ReadOnlyArray[Observation] raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+pub fn committed(@app.ProjectId, @app.LiveRunId, @runs.StoredLiveRunEvent) -> Observation raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+pub fn decide(ReadOnlyArray[Learning], @moonrockz/mission-control-contracts/improvements.Reference, Review, @moonrockz/mission-control-contracts/improvements.Author?, @moonrockz/mission-control-contracts/improvements.Reference) -> ReadOnlyArray[Learning] raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+pub fn failed_checks(ReadOnlyArray[Observation]) -> Int32
+
+pub fn propose(ReadOnlyArray[Learning], @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Reference, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key], @moonrockz/mission-control-contracts/improvements.Author, Origin) -> Learning raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+pub fn run(@moonrockz/mission-control-contracts/improvements.Subject) -> @app.LiveRunId?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Learning {
+  id : @moonrockz/mission-control-contracts/improvements.Reference
+  claim : @moonrockz/mission-control-contracts/improvements.Reference
+  citations : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key]
+  actor : @moonrockz/mission-control-contracts/improvements.Author
+  origin : Origin
+  predecessors : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference]
+  status : ReviewStatus
+  reviewer : @moonrockz/mission-control-contracts/improvements.Author?
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Observation {
+  record : @moonrockz/mission-control-contracts/improvements.Record
+}
+pub fn Observation::Observation(@moonrockz/mission-control-contracts/improvements.Record) -> Self raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+pub fn Observation::from_journal(@moonrockz/mission-control-contracts/improvements.Record) -> Self raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Origin {
+  Person
+  Assisted
+  Pattern(@moonrockz/mission-control-contracts/improvements.Reference)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Pattern {
+  revision : @moonrockz/mission-control-contracts/improvements.Reference
+  subject : @moonrockz/mission-control-contracts/improvements.Subject
+  start : @app.UnixMillis
+  end : @app.UnixMillis
+  minimum : Int32
+  claim : @moonrockz/mission-control-contracts/improvements.Reference
+}
+pub fn Pattern::matches(Self, ReadOnlyArray[Observation]) -> ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key] raise @moonrockz/mission-control-contracts/improvements.EvidenceError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Review {
+  Accept
+  Dismiss
+  Refine(@moonrockz/mission-control-contracts/improvements.Reference)
+  Merge(@moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Reference)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewStatus {
+  Pending
+  Accepted
+  Dismissed
+  Replaced(@moonrockz/mission-control-contracts/improvements.Reference)
+}
+
+// Type aliases
+
+// Traits

@@ -1484,6 +1484,12 @@ fn decode_record(
         Some(json) => TriggerEdit(f.decoded("edit", json, "a trigger edit"))
         None => raise f.fail("edit", "is missing")
       }
+    ImprovementType =>
+      match f.fields.get("report") {
+        Some(json) =>
+          Improvement(f.decoded("report", json, "an improvement report"))
+        None => raise f.fail("report", "is missing")
+      }
     TriggerEntryType =>
       match f.fields.get("entry") {
         Some(json) => TriggerEntry(f.decoded("entry", json, "a trigger entry"))

@@ -51,6 +51,7 @@ pub(all) enum Action {
   EnlistAgent(Reference)
   CreateActionItem(String)
   OpenIssue(Reference, String)
+  DraftImprovement(Reference)
 }
 
 ///|
@@ -123,7 +124,7 @@ pub(all) struct Observation {
 ///|
 /// A source selects subscriptions and projects the conjunction of the pinned tests.
 /// Unknown facts must not become a match.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson)
 pub(all) enum Conditions {
   Match
   Cleared
@@ -203,6 +204,7 @@ pub(all) enum Outcome {
   Agent(Reference)
   Item(Reference)
   Issue(Reference, Reference)
+  Draft(@app.LiveRunId)
   Failed(Reference)
   Unavailable
   Forbidden
@@ -212,7 +214,7 @@ pub(all) enum Outcome {
 
 ///|
 /// Suppressions remain visible with their original evidence.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson)
 pub(all) enum Suppression {
   Condition(Conditions)
   Inactive
@@ -354,6 +356,7 @@ pub fn Attempt::attention(self : Attempt) -> Attention? {
 /// A recovered result must identify the same kind of work as its request.
 pub fn Request::accepts(self : Request, outcome : Outcome) -> Bool {
   match (self.rule.action, outcome) {
+    (DraftImprovement(revision), Draft(_)) => revision == self.rule.revision
     (RunCheck(_), Check(_, _)) | (OpenIssue(_, _), Issue(_, _)) => true
     (EnlistAgent(role), Role(_, _)) => role.text == "delivery-manager"
     (EnlistAgent(role), Agent(_)) => role.text != "delivery-manager"

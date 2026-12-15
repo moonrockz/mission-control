@@ -1208,6 +1208,7 @@ pub(all) enum Record {
   DeliveryRunAudit(DeliveryRunAuditRecord)
   TriggerEdit(@app.TriggerDiff)
   TriggerEntry(@app.TriggerEntry)
+  Improvement(@app.ImprovementReport)
   TriggerReceipt(@app.TriggerReceipt)
   Product(ProductRecord)
   ProductCapability(ProductCapabilityRecord)
@@ -1393,6 +1394,7 @@ pub(all) enum RecordType {
   DeliveryRunAuditType
   TriggerEditType
   TriggerEntryType
+  ImprovementType
   TriggerReceiptType
   ProductType
   ProductCapabilityType
@@ -1449,6 +1451,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DeliveryRunAuditType,
   TriggerEditType,
   TriggerEntryType,
+  ImprovementType,
   TriggerReceiptType,
   ProductType,
   ProductCapabilityType,
@@ -1508,6 +1511,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     DeliveryRunAuditType => "delivery.run_audit"
     TriggerEditType => "trigger.edit"
     TriggerEntryType => "trigger.entry"
+    ImprovementType => "improvement.report"
     TriggerReceiptType => "trigger.receipt"
     ProductType => "product"
     ProductCapabilityType => "product.capability"
@@ -1566,6 +1570,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DeliveryRunAuditType
     | TriggerEditType
     | TriggerEntryType
+    | ImprovementType
     | TriggerReceiptType
     | ProductMutationType
     | ProductTrashType
@@ -1640,6 +1645,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DeliveryRunAudit(_) => DeliveryRunAuditType
     TriggerEdit(_) => TriggerEditType
     TriggerEntry(_) => TriggerEntryType
+    Improvement(_) => ImprovementType
     TriggerReceipt(_) => TriggerReceiptType
     Product(_) => ProductType
     ProductCapability(_) => ProductCapabilityType

@@ -1170,6 +1170,14 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   },
   // These operations require a peer-bound trigger session.
   internal_spec(
+    improvements.name(),
+    "Inspect and decide improvement work with verified project access.",
+    AdminOrControl,
+    ProjectScoped,
+    "improvements",
+    ["improvements", "decide"],
+  ),
+  internal_spec(
     read_triggers.name(),
     "Read authorized trigger definitions and activity.",
     ReadOnly,

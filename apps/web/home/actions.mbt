@@ -575,7 +575,14 @@ fn action_items(
           facts.action_items.length().to_string(),
         ),
       ]),
-      if facts.action_items.is_empty() {
+      if facts.action_items.is_empty() &&
+        model.improvements.reports
+        .iter()
+        .any(report => {
+          report.rows.iter().any(row => row.next is Some(_) && !row.waiting)
+        }) {
+        @html.p(class="mc-today-muted", "No other action items.")
+      } else if facts.action_items.is_empty() {
         @html.p(class="mc-today-muted", "Nothing needs you now.")
       } else {
         @html.fragment([

@@ -512,6 +512,12 @@ For `run_check`, name a registered `check`. For `enlist_agent`, name a
 For `open_issue`, also supply a configured `repository` name. A check
 name cannot contain a shell command.
 
+Use `draft_improvement` to [draft an improvement plan](improvement-workbench.md).
+Supply the accepted revision IDs in `learnings`, the proposed `change`
+and a `measure`. Choose `mode: child` with `target: current` for the
+current run or `mode: independent` with a target such as `{work: task-1}`
+or `{product: editor}`. The owner approves any trial separately.
+
 ### Restrict an inherited trigger
 
 This workspace requires approval for the review and disables the report check.

@@ -51,6 +51,8 @@ pub async fn find_or_start(@core.InstanceFolder, Starter) -> RunningServer raise
 
 pub fn idempotent_analysis_retry() -> @workers.RetryPolicy
 
+pub fn improvement_resource(@authorization.Tenant, @app.ProjectId, ImprovementTarget) -> @authorization.Resource raise @authorization.NameError
+
 pub async fn load_agents_config_from_disk(@core.FolderPath?, @core.HostEnv) -> @core.AgentsConfigResult noraise
 
 pub fn machine_platform() -> @core.Platform
@@ -66,6 +68,8 @@ pub async fn probe_agent_providers(@core.AgentsConfigResult, @core.HostEnv) -> A
 pub let profiles_cache_millis : Int64
 
 pub fn project_trigger(@workflows.TriggerIdentity, @workflows.Trigger) -> @trigger_execution.Rule raise @trigger_execution.ExecutionError
+
+pub async fn promotion_files(@core.FolderPath) -> @core.WorkflowFiles noraise
 
 pub let pull_request_cache_millis : Int64
 
@@ -106,6 +110,13 @@ pub(all) suberror FindError {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror ImprovementError {
+  Denied
+  CorruptEvidence
+  UnsupportedEvidence(Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror LiveRunStoreError {
   StoreInsideGitRepository(store_path~ : String, git_root~ : String)
   StorePathEscapesRoot(store_path~ : String, expected_root~ : String)
@@ -126,6 +137,17 @@ pub(all) suberror MachineTimeoutError {
 pub fn MachineTimeoutError::equal(Self, Self) -> Bool
 pub fn MachineTimeoutError::not_equal(Self, Self) -> Bool
 pub fn MachineTimeoutError::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug)
+pub(all) suberror PromotionError {
+  ProtectedSource
+  ChangedPreview
+  PendingReview
+  MissingProof
+  DifferentMerge
+  NotSynchronized
+  UnknownDecision
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror Refusal {
@@ -171,6 +193,14 @@ pub(all) suberror StartError {
 pub fn StartError::equal(Self, Self) -> Bool
 pub fn StartError::not_equal(Self, Self) -> Bool
 pub fn StartError::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug)
+pub(all) suberror TrialError {
+  InvalidWindow
+  StaleSelection
+  Ineligible(@app.LiveRunId)
+  Conflict(@app.LiveRunId)
+}
 
 #derive(@debug.Debug)
 pub(all) suberror TriggerExecutionError {
@@ -235,6 +265,29 @@ pub(all) suberror WorkflowLedgerStoreError {
 pub fn WorkflowLedgerStoreError::message(Self) -> String
 
 // Types and methods
+pub(all) struct CitedLearning {
+  learning : @moonrockz/mission-control-server/improvements.Learning
+  evidence : ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]
+}
+
+pub(all) struct DraftAnswer {
+  revisions : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference]
+  content : DraftContent
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DraftContent {
+  change : @moonrockz/mission-control-contracts/improvements.Reference
+  measure : @moonrockz/mission-control-contracts/improvements.Reference
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum DraftOrigin {
+  Manual
+  Assisted
+  Trigger(@app.LiveRunId)
+}
+
 pub struct FakeMachine {
   // private fields
 }
@@ -253,6 +306,76 @@ pub(all) enum FoundServer {
   NewerFormat(@app.InstanceName, Int32)
 }
 pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImprovementOperation {
+  Collect
+  Contribute
+  Read
+  Propose
+  Review
+  Assist
+  Draft
+  Trial
+  Compensate
+  Promote
+  Adopt
+}
+pub fn ImprovementOperation::name(Self) -> String
+
+pub struct ImprovementPlan {
+  run : @app.LiveRunId
+  start : PlanStart
+  origin : DraftOrigin
+  actor : @moonrockz/mission-control-contracts/improvements.Author
+  request : @moonrockz/mission-control-contracts/improvements.Reference
+  revisions : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference]
+  content : DraftContent
+}
+
+pub struct ImprovementPorts {
+  // private fields
+}
+pub fn ImprovementPorts::ImprovementPorts(repository? : &PromotionRepository, issues? : &TrialIssues, suggest? : async (ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]) -> Suggestion, draft? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> Self
+
+pub struct ImprovementService {
+  // private fields
+}
+pub fn ImprovementService::ImprovementService(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], authority~ : (@app.ProjectId) -> TriggerAuthority?, now~ : () -> @app.UnixMillis, available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool) -> Self
+pub async fn ImprovementService::catch_up(Self, &LiveRunStore, @app.ProjectId, @app.LiveRunId) -> Unit
+pub async fn ImprovementService::collect(Self, @app.ProjectId, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Record]) -> Unit
+pub async fn ImprovementService::collect_attempts(Self, @app.ProjectId, TriggerExecution, identify? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?) -> Unit
+pub async fn ImprovementService::decide_learning(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-server/improvements.Review) -> @moonrockz/mission-control-contracts/improvements.Reference
+pub async fn ImprovementService::detect(Self, @app.ProjectId, @moonrockz/mission-control-server/improvements.Pattern) -> @moonrockz/mission-control-contracts/improvements.Reference?
+pub async fn ImprovementService::draft(Self, LiveRunService, @app.ProjectId, @core.FolderPath, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, PlanStart, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference], content? : DraftContent, agent? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> @app.LiveRunDetail
+pub async fn ImprovementService::feedback(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Subject, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Feedback) -> Unit
+pub async fn ImprovementService::learnings(Self, @app.ProjectId, &@authorization.AccessProvider) -> ReadOnlyArray[CitedLearning]
+pub async fn ImprovementService::plan(Self, LiveRunService, @app.ProjectId, &@authorization.AccessProvider, @app.LiveRunId) -> ImprovementPlan
+pub async fn ImprovementService::review(Self, @app.ProjectId, &@authorization.AccessProvider) -> ImprovementView
+pub async fn ImprovementService::sample(Self, @trigger_sources.Observation) -> Unit
+pub async fn ImprovementService::suggest(Self, @app.ProjectId, &@authorization.AccessProvider, @moonrockz/mission-control-contracts/improvements.Reference, ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key], claim? : @moonrockz/mission-control-contracts/improvements.Reference, agent? : async (ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]) -> Suggestion) -> @moonrockz/mission-control-contracts/improvements.Reference
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImprovementTarget {
+  Project
+  Source(@moonrockz/mission-control-contracts/improvements.Source, @moonrockz/mission-control-contracts/improvements.Subject)
+  Supporting(@moonrockz/mission-control-contracts/improvements.Reference)
+  Plan(@moonrockz/mission-control-contracts/improvements.Subject)
+  CloseIssue(@trigger_execution.CloseIssue)
+  WorkflowSource(@trigger_execution.SourceLocation)
+}
+
+pub struct ImprovementView {
+  observations : ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]
+  unavailable : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key]
+  failed_checks : Int32
+}
+
+pub struct ImprovementWorkbench {
+  // private fields
+}
+pub fn ImprovementWorkbench::ImprovementWorkbench(WorkflowTrials, ImprovementPorts) -> Self
+pub async fn ImprovementWorkbench::call(Self, @app.ImprovementRequest, @core.FolderPath, &@authorization.AccessProvider, active? : () -> Bool) -> @app.ImprovementReport
 
 pub struct InMemoryLiveRunStore {
   // private fields
@@ -310,6 +433,55 @@ pub fn MachineTimeout::millis(Self) -> Int32
 pub fn MachineTimeout::not_equal(Self, Self) -> Bool
 pub fn MachineTimeout::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum PlanStart {
+  Product(@app.RunProductRef)
+  Work(@app.WorkItemRef)
+  Child(@app.LiveRunId, Int64)
+}
+
+pub(all) struct PromotionHead {
+  repository : @moonrockz/mission-control-contracts/improvements.Reference
+  branch : @app.LineName
+  commit : @app.RevisionId
+  files : @core.WorkflowFiles
+  review : RepositoryReview
+}
+
+pub struct PromotionPatch {
+  source : @trigger_execution.PromotionSource
+  removed : String
+  inserted : String
+  content : String
+}
+
+pub struct PromotionPreview {
+  id : @app.RevisionId
+  decision : @trigger_execution.PromotionDecision
+  runs : ReadOnlyArray[@trigger_execution.RunImpact]
+  comparison : TrialReport?
+  patch : PromotionPatch?
+}
+
+pub struct PromotionReport {
+  decision : @trigger_execution.PromotionDecision
+  runs : ReadOnlyArray[@trigger_execution.RunImpact]
+  receipt : @trigger_execution.MergeReceipt?
+  outcomes : ReadOnlyArray[@trigger_execution.Transition]
+  pending : Bool
+}
+
+pub(all) struct PromotionReview {
+  request : @app.RevisionId
+  location : @trigger_execution.SourceLocation
+  base : @app.RevisionId
+  reviewer : @authorization.Principal
+  reviewed : @app.RevisionId
+  reviewed_files : @core.WorkflowFiles
+  merged : @app.RevisionId
+  merged_files : @core.WorkflowFiles
+}
+
 pub struct RealMachine {
   // private fields
 }
@@ -320,6 +492,12 @@ pub async fn RealMachine::read_file(Self, @core.FolderPath, @core.ReadLimit) -> 
 pub async fn RealMachine::real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
 pub async fn RealMachine::run(Self, @core.ToolCall) -> @core.ToolAnswer noraise
 pub impl Machine for RealMachine
+
+pub(all) enum RepositoryReview {
+  Open
+  Unavailable
+  Merged(PromotionReview)
+}
 
 pub struct RunningServer {
   // private fields
@@ -363,6 +541,11 @@ pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
 
+pub(all) struct Suggestion {
+  claim : @moonrockz/mission-control-contracts/improvements.Reference
+  citations : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Key]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolHttpReply {
   JsonReply(status~ : Int32, body~ : @json.Json)
@@ -371,6 +554,54 @@ pub(all) enum ToolHttpReply {
 pub fn ToolHttpReply::equal(Self, Self) -> Bool
 pub fn ToolHttpReply::not_equal(Self, Self) -> Bool
 pub fn ToolHttpReply::to_repr(Self) -> @debug.Repr
+
+#derive(Eq)
+pub struct TrialComparison {
+  run : @app.LiveRunId
+  participation : @trigger_execution.Participation?
+  baseline : TrialSample
+  observed : TrialSample?
+}
+
+pub struct TrialPreview {
+  id : @app.RevisionId
+  selection : @trigger_execution.TrialSelection
+}
+
+#derive(Eq)
+pub struct TrialReport {
+  trial : @trigger_execution.TrialState
+  comparisons : ReadOnlyArray[TrialComparison]
+  results : ReadOnlyArray[TrialResult]
+}
+
+pub(all) struct TrialRequest {
+  plan : @app.LiveRunId
+  runs : ReadOnlyArray[@app.LiveRunId]
+  change : @workflows.Trigger
+  window : @trigger_execution.TrialWindow
+  replaces : @app.RevisionId?
+}
+
+#derive(Eq)
+pub struct TrialResult {
+  attempt : @trigger_execution.Reference
+  participant : @app.LiveRunId
+  status : @trigger_execution.Status
+  late : Bool
+  effect : @trigger_execution.CloseIssue?
+  remedy : @trigger_execution.Remedy?
+}
+
+#derive(Eq)
+pub struct TrialSample {
+  since : @app.UnixMillis
+  until : @app.UnixMillis
+  requests : ReadOnlyArray[@trigger_execution.Reference]
+  completed : ReadOnlyArray[@trigger_execution.Reference]
+  active_ms : Int64
+  per_hour : Double?
+}
 
 pub(all) struct TriggerActionBinding {
   limits : @trigger_authorization.Limits
@@ -427,7 +658,7 @@ pub struct TriggerExecution {
 pub fn TriggerExecution::TriggerExecution(dir~ : @core.FolderPath, workspace_roots~ : () -> ReadOnlyArray[@core.FolderPath], now~ : () -> @app.UnixMillis, decision? : &TriggerDecisionPort, proposals? : &TriggerProposals, document? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> @app.TriggerDocument?, access? : &TriggerAccess, providers? : &TriggerProviders, live_runs? : LiveRunService) -> Self
 pub async fn TriggerExecution::accept_trigger(Self, @trigger_sources.Handoff, health? : @app.RunHealth, checks? : @trigger_sources.Checks, artifacts? : ReadOnlyArray[(@workflows.ArtifactKind, @workflows.ContractStatus)]) -> ReadOnlyArray[@trigger_execution.Reference]
 pub async fn TriggerExecution::adopt(Self, @app.ProjectId, ReadOnlyArray[@trigger_execution.Preview], (@trigger_execution.Snapshot) -> ReadOnlyArray[@trigger_execution.Rule]) -> ReadOnlyArray[@trigger_execution.Adoption]
-pub async fn TriggerExecution::advance(Self, @app.ProjectId, @app.LiveRunId, Int64, @trigger_execution.Life) -> Unit
+pub async fn TriggerExecution::advance(Self, @app.ProjectId, @app.LiveRunId, Int64, @trigger_execution.Life, terminal_at? : @app.UnixMillis) -> Unit
 pub async fn TriggerExecution::answer_trigger(Self, @app.ProjectId, @trigger_execution.Reference, @app.RevisionId, @trigger_authorization.Answer) -> Unit
 pub async fn TriggerExecution::approval_history(Self, @app.ProjectId, @trigger_execution.Reference) -> ReadOnlyArray[@trigger_execution.ConsentRecord]
 pub async fn TriggerExecution::authorization_history(Self, @app.ProjectId, @trigger_execution.Reference) -> ReadOnlyArray[@trigger_execution.Evidence]
@@ -456,7 +687,7 @@ pub async fn TriggerExecution::trigger_notices(Self, @app.ProjectId) -> ReadOnly
 pub struct TriggerHost {
   // private fields
 }
-pub fn TriggerHost::TriggerHost(authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
+pub fn TriggerHost::TriggerHost(workbench? : ImprovementPorts, evidence_available? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool, patterns? : (@app.ProjectId, @app.UnixMillis) -> ReadOnlyArray[@moonrockz/mission-control-server/improvements.Pattern], check_attempt? : (@app.ProjectId, @trigger_execution.Reference) -> @moonrockz/mission-control-contracts/improvements.Attempt?, authority~ : (@app.ProjectId) -> TriggerAuthority?, caller~ : (TriggerPeer) -> &@authorization.AccessProvider?, binding~ : (@app.ProjectId, @app.LiveRunId, @trigger_execution.Rule, @trigger_execution.Request?, @app.UnixMillis) -> TriggerActionBinding?, providers~ : &TriggerProviders, worktree~ : (@app.LiveRunSummary) -> @core.FolderPath?, first~ : (@trigger_sources.Subscription) -> Bool, facts~ : (@app.ProjectId, @app.LiveRunId) -> @trigger_plan.Facts?, proposals? : &TriggerProposals, permit? : (TriggerBinding, @trigger_sources.Root) -> @core.FolderPath?, continuity? : (TriggerBinding, @workflows.TriggerCondition) -> @trigger_sources.Evidence, report? : (TriggerBinding, TriggerCoverage) -> Unit, packet? : (@trigger_authorization.Context, @trigger_execution.Request, @trigger_execution.Reference) -> (@app.WorkspaceRef, @app.WireIntentItem, @app.WirePacketDocument)?) -> Self
 
 pub(all) struct TriggerModel {
   policy : @model_policy.ResolutionRequest
@@ -545,10 +776,35 @@ pub fn WorkflowLedgerService::WorkflowLedgerService(store~ : &WorkflowLedgerStor
 pub async fn WorkflowLedgerService::close(Self) -> Unit noraise
 pub fn WorkflowLedgerService::set_store(Self, &WorkflowLedgerStore) -> Unit
 
+pub struct WorkflowPromotions {
+  // private fields
+}
+pub fn WorkflowPromotions::WorkflowPromotions(WorkflowTrials, &PromotionRepository, @core.FolderPath) -> Self
+pub async fn WorkflowPromotions::approve(Self, @app.ProjectId, &@authorization.AccessProvider, PromotionPreview) -> Unit
+pub async fn WorkflowPromotions::prepare(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> Unit
+pub async fn WorkflowPromotions::preview(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> PromotionPreview
+pub async fn WorkflowPromotions::preview_adoption(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId, ReadOnlyArray[@app.LiveRunId]) -> PromotionPreview
+pub async fn WorkflowPromotions::reconcile(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId, limit? : Int32) -> PromotionReport
+pub async fn WorkflowPromotions::report(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> PromotionReport
+pub async fn WorkflowPromotions::select(Self, @app.ProjectId, &@authorization.AccessProvider, PromotionPreview) -> Unit
+
+pub struct WorkflowTrials {
+  // private fields
+}
+pub fn WorkflowTrials::WorkflowTrials(ImprovementService, TriggerExecution) -> Self raise ImprovementError
+pub async fn WorkflowTrials::approve(Self, @app.ProjectId, &@authorization.AccessProvider, TrialRequest, TrialPreview) -> Unit
+pub async fn WorkflowTrials::cancel(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> Unit
+pub async fn WorkflowTrials::decide_closure(Self, @app.ProjectId, &@authorization.AccessProvider, @trigger_execution.CloseIssue, approve~ : Bool) -> Unit
+pub async fn WorkflowTrials::dispatch_closure(Self, @app.ProjectId, @trigger_execution.Reference, &TrialIssues) -> @trigger_execution.Remedy
+pub async fn WorkflowTrials::preview(Self, @app.ProjectId, &@authorization.AccessProvider, TrialRequest) -> TrialPreview
+pub async fn WorkflowTrials::recover(Self, @app.ProjectId) -> Unit
+pub async fn WorkflowTrials::report(Self, @app.ProjectId, &@authorization.AccessProvider, @app.RevisionId) -> TrialReport
+
 // Type aliases
 
 // Traits
 pub(open) trait LiveRunStore {
+  async fn definition(Self, @app.ProjectId, @app.LiveRunId, @app.WorkflowDigest, @json.Json?) -> @json.Json? raise LiveRunStoreError
   async fn with_project_lock(Self, @app.ProjectId, async () -> Unit raise LiveRunStoreError) -> Unit raise LiveRunStoreError
   async fn append(Self, @app.ProjectId, @app.LiveRunId, @eventing.ExpectedVersion, ReadOnlyArray[@runs.LiveRunEvent]) -> Int64 raise LiveRunStoreError
   async fn stream_version(Self, @app.ProjectId, @app.LiveRunId) -> Int64? raise LiveRunStoreError
@@ -564,6 +820,18 @@ pub(open) trait Machine {
   async fn read_file(Self, @core.FolderPath, @core.ReadLimit) -> @core.FileText noraise
   async fn read_prefix(Self, @core.FolderPath, @core.ReadLimit) -> @core.EvidencePrefix noraise = _
   async fn real_path(Self, @core.FolderPath) -> @core.RealPathAnswer noraise
+}
+
+pub(open) trait PromotionRepository {
+  async fn with_head(Self, @app.ProjectId, @app.RevisionId?, async (PromotionHead) -> Unit) -> Unit
+  fn writable(Self, @app.ProjectId, @trigger_execution.SourceLocation) -> Bool
+  async fn prepare(Self, @app.ProjectId, @app.RevisionId, PromotionPatch) -> Unit
+}
+
+pub(open) trait TrialIssues {
+  async fn prepare_closure(Self, @app.ProjectId, @trigger_execution.CloseIssue) -> Bool
+  async fn close_issue(Self, @app.ProjectId, @trigger_execution.CloseIssue) -> @trigger_execution.Reference
+  async fn lookup_closure(Self, @app.ProjectId, @trigger_execution.CloseIssue) -> @trigger_execution.Reference?
 }
 
 pub(open) trait TriggerAccess {
@@ -605,6 +873,7 @@ pub(open) trait TriggerProposals {
 }
 
 pub(open) trait TriggerProviders {
+  async fn prepare_trial(Self, @app.ProjectId, @trigger_execution.Request) -> Bool = _
   fn check(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerCheck?
   fn sessions(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerSessions?
   fn repository(Self, @app.ProjectId, @trigger_execution.Reference) -> &TriggerIssues?

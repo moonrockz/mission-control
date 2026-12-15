@@ -1212,60 +1212,60 @@ async fn FormAssistChecks::suggest_title(
 }
 
 ///|
-async test "AssistForm 3.6: conditional previews reject a newly occupied destination even with a warm cache" {
+fn fa_beta_draft() -> @app.CreateProductDraft {
+  {
+    kind: Product,
+    bundle_dir: "kb/beta",
+    document_path: "/product.md",
+    bootstrap_bundle: true,
+    title: "Beta",
+    description: Some("Payments and invoicing platform."),
+    component_kind: None,
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    suite: None,
+    member_products: [],
+    parent_product: None,
+    repositories: [],
+    tags: [],
+    charter: None,
+    requirements: [],
+    connections: [],
+    depends_on: [],
+    attributes: [],
+  }
+}
+
+///|
+async fn FormAssistChecks::suggest_placement(
+  self : FormAssistChecks,
+) -> (@app.ProductFormAssistOutcome, @app.ProductFormPlacementImpact) {
+  let (_, d_ok) = self.suggest_title()
+  guard d_ok.turns[0].structured_output is Some(out_ok_json) else {
+    fail("expected SuggestionsReady outcome")
+  }
+  let out_ok : @app.ProductFormAssistOutcome = @json.from_json(out_ok_json)
+  guard out_ok.status is SuggestionsReady(placement_impact=Some(pi), ..) else {
+    fail(
+      "expected SuggestionsReady with placement_impact, got \{@debug.to_string(out_ok.status)}",
+    )
+  }
+  assert_true(pi.changes_destination)
+  assert_eq(pi.original_bundle_dir, "kb/gamma")
+  assert_eq(pi.proposed_bundle_dir, "kb/beta")
+
+  (out_ok, pi)
+}
+
+///|
+async test "AssistForm 3.6: a deselected title preserves the original destination" {
   with_fa_checks(ctx => {
     let running = ctx.running
     let ws_ref = ctx.workspace
-    let ws_dir = ctx.folder
-    let (_, d_ok) = ctx.suggest_title()
-    guard d_ok.turns[0].structured_output is Some(out_ok_json) else {
-      fail("expected SuggestionsReady outcome")
-    }
-    let out_ok : @app.ProductFormAssistOutcome = @json.from_json(out_ok_json)
-    guard out_ok.status is SuggestionsReady(placement_impact=Some(pi), ..) else {
-      fail(
-        "expected SuggestionsReady with placement_impact, got \{@debug.to_string(out_ok.status)}",
-      )
-    }
-    assert_true(pi.changes_destination)
-    assert_eq(pi.original_bundle_dir, "kb/gamma")
-    assert_eq(pi.proposed_bundle_dir, "kb/beta")
-
-    // Task 3.6: Conditional preview succeeds for BOTH selected-title (kb/beta)
-    // and deselected-title (kb/gamma), then fails when kb/beta becomes occupied!
-    let beta_draft : @app.CreateProductDraft = {
-      kind: Product,
-      bundle_dir: "kb/beta",
-      document_path: "/product.md",
-      bootstrap_bundle: true,
-      title: "Beta",
-      description: Some("Payments and invoicing platform."),
-      component_kind: None,
-      version: None,
-      versioning_strategy: None,
-      lifecycle: None,
-      owner: None,
-      suite: None,
-      member_products: [],
-      parent_product: None,
-      repositories: [],
-      tags: [],
-      charter: None,
-      requirements: [],
-      connections: [],
-      depends_on: [],
-      attributes: [],
-    }
-    let p_beta = running.call(@app.preview_product_draft, {
-      workspace: ws_ref,
-      mode: Create(beta_draft),
-      precondition: Some({
-        binding: out_ok.binding,
-        destination: pi.proposed_precondition,
-      }),
-    })
-    assert_true(p_beta is Available(..))
-
+    let (out_ok, pi) = ctx.suggest_placement()
+    let beta_draft = fa_beta_draft()
     let gamma_draft = { ..beta_draft, title: "Gamma", bundle_dir: "kb/gamma", }
     let p_gamma = running.call(@app.preview_product_draft, {
       workspace: ws_ref,
@@ -1276,7 +1276,15 @@ async test "AssistForm 3.6: conditional previews reject a newly occupied destina
       }),
     })
     assert_true(p_gamma is Available(..))
+  })
+}
 
+///|
+async test "AssistForm 3.6: plain preview needs no placement precondition" {
+  with_fa_checks(ctx => {
+    let running = ctx.running
+    let ws_ref = ctx.workspace
+    let beta_draft = fa_beta_draft()
     // Normal preview without precondition still works.
     let p_plain = running.call(@app.preview_product_draft, {
       workspace: ws_ref,
@@ -1284,6 +1292,26 @@ async test "AssistForm 3.6: conditional previews reject a newly occupied destina
       precondition: None,
     })
     assert_true(p_plain is Available(..))
+  })
+}
+
+///|
+async test "AssistForm 3.6: conditional previews reject a newly occupied destination even with a warm cache" {
+  with_fa_checks(ctx => {
+    let running = ctx.running
+    let ws_ref = ctx.workspace
+    let ws_dir = ctx.folder
+    let (out_ok, pi) = ctx.suggest_placement()
+    let beta_draft = fa_beta_draft()
+    let p_beta = running.call(@app.preview_product_draft, {
+      workspace: ws_ref,
+      mode: Create(beta_draft),
+      precondition: Some({
+        binding: out_ok.binding,
+        destination: pi.proposed_precondition,
+      }),
+    })
+    assert_true(p_beta is Available(..))
 
     // Now occupy kb/beta on disk -> cached preview MUST NOT satisfy the stale precondition!
     @fs.mkdir("\{ws_dir}/kb/beta", recursive=true, allow_exist=true)

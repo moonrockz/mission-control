@@ -227,9 +227,10 @@ fn Registry::build(
   policy : PolicyLayer,
   workspace : WorkspaceLayer,
   problems : Array[WorkflowProblem],
+  builtins : ReadOnlyArray[Definition],
 ) -> Registry {
   let packs : Map[WorkflowName, Registered] = Map([])
-  for definition in builtin_definitions() {
+  for definition in builtins {
     packs[definition.name] = {
       pack: Defines(definition),
       owner: BuiltInOwner,
@@ -1466,11 +1467,12 @@ fn check_root_limits(
 /// read the policy of the policy root, the selected workflow is the default
 /// workflow, and the workspace layer selects no workflow.
 pub fn merge(
+  builtins~ : ReadOnlyArray[Definition] = builtin_definitions(),
   policy~ : PolicyLayer = PolicyLayer(),
   workspace~ : WorkspaceLayer = WorkspaceLayer(),
 ) -> EffectiveWorkflow {
   let problems : Array[WorkflowProblem] = []
-  let registry = Registry::build(policy, workspace, problems)
+  let registry = Registry::build(policy, workspace, problems, builtins)
   let fallback_name = default_workflow_name()
   let fallback_chain : Array[Registered] = [
     {

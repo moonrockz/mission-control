@@ -1,0 +1,24 @@
+import {
+  "moonbitlang/core/json",
+  "moonrockz/rdf",
+  "moonbitlang/async/aqueue",
+  "moonrockz/mission-control-knowledge/workflows",
+  "moonrockz/mission-control-server/trigger_execution" @execution,
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/async",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/improvements" @evidence,
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/improvements",
+  "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/trigger_sources" @sources,
+  "moonrockz/moon-lander-core/authorization" @auth,
+  "moonrockz/moonspec/async" @moonspec,
+} for "wbtest"
+
+// The server uses the native and Wasm async file system.
+
+supported_targets = "native+wasm"

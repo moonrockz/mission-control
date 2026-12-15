@@ -64,6 +64,55 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           }
         }
         body.push(counters(facts, emit))
+        for waiting in [false, true] {
+          let items : Array[@html.Html] = []
+          for project in model.projects.unwrap_or([]) {
+            let scope = match model.discovery {
+              Some(id) => Some(id)
+              None => model.today_project
+            }
+            if scope is Some(id) && id != project.id {
+              continue
+            }
+            guard model.improvements.report(project.id) is Some(report) else {
+              continue
+            }
+            for item in report.rows {
+              guard item.waiting == waiting && item.next is Some(next) else {
+                continue
+              }
+              items.push(
+                @html.li(class="mc-automation-event", [
+                  @html.span(
+                    class="mc-automation-name",
+                    project.title.to_string() + " · " + item.title,
+                  ),
+                  @html.span(class="mc-automation-revision", item.detail),
+                  @rui.button(
+                    variant=Outline,
+                    disabled=model.home_scope_locked(),
+                    on_click=emit(Improvements(Open(project.id, Some(item.id)))),
+                    next,
+                  ),
+                ]),
+              )
+            }
+          }
+          if !items.is_empty() {
+            body.push(
+              @html.div(class="mc-automation-group", [
+                @html.h2(
+                  if waiting {
+                    "Waiting on others"
+                  } else {
+                    "Your improvement work"
+                  },
+                ),
+                @html.ul(class="mc-automation-list", items),
+              ]),
+            )
+          }
+        }
         body.push(notes(facts))
         body.push(action_items(model, facts, emit))
         body.push(pull_request_notes(facts))

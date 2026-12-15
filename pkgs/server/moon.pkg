@@ -14,6 +14,8 @@ import {
   "moonrockz/mission-control-agents/providers/common" @agent_common,
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/improvements" @evidence,
+  "moonrockz/mission-control-server/improvements",
   "moonrockz/openspec-ext" @openspec_ext,
   "moonrockz/openspec-ext/factory_bundle",
   "moonrockz/openspec-ext/host" @openspec_host,

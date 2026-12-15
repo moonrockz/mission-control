@@ -41,6 +41,17 @@ fn TestApp::record_call(
 ) -> Unit {
   let failed = msg => send(CallFailed(msg))
   match call {
+    ImprovementCall(input) =>
+      self.calls.push({
+        route: @app.wire_name("improvements"),
+        request: ToJson::to_json(input).stringify(),
+        success: raw => {
+          decode_or_fail(raw, r => send(Improvements(Returned(input, Ok(r)))), e => {
+            send(Improvements(Returned(input, Err(e))))
+          })
+        },
+        failure: e => send(Improvements(Returned(input, Err(e)))),
+      })
     AutomationCall(seq, operation) => {
       let received = (reply : AutomationReply) => {
         send(Automation(Reply(seq, reply)))

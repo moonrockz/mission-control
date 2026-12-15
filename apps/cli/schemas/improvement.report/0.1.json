@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/improvement.report/0.1.json",
+  "title": "improvement.report record, version 0.1",
+  "type": "object",
+  "required": [
+    "report"
+  ],
+  "properties": {
+    "report": {
+      "x-since": "0.1.0",
+      "type": "object",
+      "required": [
+        "schema_version",
+        "project",
+        "operation",
+        "request",
+        "preview",
+        "rows"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "project": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "preview": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "detail",
+              "waiting"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "Evidence",
+                  "Learning",
+                  "Plan",
+                  "Trial",
+                  "Participant",
+                  "Effect",
+                  "Promotion",
+                  "Outcome",
+                  "Impact",
+                  "Receipt"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "run": {
+                "type": "string"
+              },
+              "next": {
+                "type": "string"
+              },
+              "waiting": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string"
+              },
+              "trial": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "parent": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

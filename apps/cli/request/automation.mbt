@@ -9,6 +9,7 @@ pub(all) struct AutomationRequest {
 ///|
 #derive(Eq, Debug)
 pub(all) enum AutomationOperation {
+  Improve(@app.ImprovementVerb, String, ReadOnlyArray[@app.ImprovementField])
   Draft(@app.TriggerDraft)
   Save(@app.TriggerSave)
   Read(@app.LiveRunId?, @app.TriggerQuery)

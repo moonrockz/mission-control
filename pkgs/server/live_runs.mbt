@@ -79,22 +79,6 @@ fn LiveRunService::new_run_id(self : LiveRunService) -> @app.LiveRunId {
 }
 
 ///|
-/// Enforces that `eff_wf`'s computed digest matches the run's pinned
-/// `workflow_digest`, refusing with `WorkflowDigestMismatch` if the workspace
-/// workflow definition drifted after the run started.
-fn verify_pinned_workflow_digest(
-  state : @runs.LiveRunState,
-  eff_wf : @workflows.EffectiveWorkflow,
-) -> Unit raise Refusal {
-  let current_digest = @runs.workflow_digest(eff_wf)
-  if state.workflow_digest() is Some(pinned) && pinned != current_digest {
-    raise Refusal(
-      "WorkflowDigestMismatch: workflow '\{eff_wf.name.to_string()}' has drifted from pinned digest '\{pinned.to_string()}' (current: '\{current_digest.to_string()}').",
-    )
-  }
-}
-
-///|
 /// Replaces the underlying `LiveRunStore` and clears cached projections
 /// (used by tests to inject custom stores or in-memory doubles).
 pub fn LiveRunService::set_store(
@@ -270,13 +254,14 @@ async fn read_project_workflow_files(
 fn resolve_named_effective_workflow(
   files : @core.WorkflowFiles,
   workflow_name : @app.WireWorkflowName,
+  builtins~ : ReadOnlyArray[@workflows.Definition] = @workflows.builtin_definitions(),
 ) -> @workflows.EffectiveWorkflow raise Refusal {
   let wanted_str = workflow_name.to_string()
   let wanted = @workflows.WorkflowName(wanted_str) catch {
     _ => raise Refusal("Invalid workflow name '\{wanted_str}'.")
   }
   // 1. Check active workspace workflow (and its normalized children).
-  let default_ws = @core.WorkspaceWorkflow::of_files(files)
+  let default_ws = @core.WorkspaceWorkflow::of_files(files, builtins~)
   if default_ws.effective.name == wanted {
     return default_ws.effective
   }
@@ -315,6 +300,7 @@ fn resolve_named_effective_workflow(
   collect_packs(files.policy_packs, policy_packs)
   collect_packs(files.workspace_packs, workspace_packs)
   let merged = @workflows.merge(
+    builtins~,
     policy=@workflows.PolicyLayer(preset=NoPreset, packs=policy_packs[:]),
     workspace=@workflows.WorkspaceLayer(preset=wanted, packs=workspace_packs[:]),
   )
@@ -322,7 +308,7 @@ fn resolve_named_effective_workflow(
     return merged
   }
   // 3. Direct built-in fallback.
-  if @workflows.builtin_definition(wanted) is Some(def) {
+  if builtins.iter().find_first(d => d.name == wanted) is Some(def) {
     return def.effective()
   }
   raise Refusal("Unknown workflow '\{wanted_str}'.")
@@ -375,7 +361,7 @@ async fn LiveRunService::collect_lineage(
   let mut cursor : @app.LiveRunId? = Some(immediate_parent_id)
   while cursor is Some(cid) {
     if seen.contains(cid) {
-      break
+      raise Refusal("Cyclic live run parent chain.")
     }
     seen.push(cid)
     let loaded = self.load_run_cached(project_id, cid) catch {
@@ -402,8 +388,7 @@ async fn LiveRunService::collect_lineage(
     let (aid, astate) = chain_rev[idx]
     ancestor_ids.push(aid)
     if astate.workflow() is Some(wf_name) {
-      let wf = resolve_named_effective_workflow(files, wf_name)
-      verify_pinned_workflow_digest(astate, wf)
+      let wf = self.pinned(project_id, aid, astate, files, wf_name)
       ancestor_wfs.push(wf)
     }
     for l_idx, layer_policy in astate.policy_layers() {
@@ -561,12 +546,36 @@ pub async fn LiveRunService::start_live_run(
   request : @app.StartLiveRunRequest,
   project_folder : @core.FolderPath,
 ) -> @app.LiveRunDetail raise Refusal {
+  self.start_bound(request, project_folder, None)
+}
+
+///|
+fn improvement_definition(wf : @workflows.EffectiveWorkflow) -> Bool {
+  wf.definition.to_string() == "improvement-v1" &&
+  wf.applied
+  .iter()
+  .any(pack => pack.source is BuiltIn(name) && name == wf.definition)
+}
+
+///|
+priv struct DraftGuard {
+  start : PlanStart
+  allowed : () -> Bool
+  trigger : DraftCommit?
+}
+
+///|
+async fn LiveRunService::start_bound(
+  self : LiveRunService,
+  request : @app.StartLiveRunRequest,
+  project_folder : @core.FolderPath,
+  draft : DraftGuard?,
+) -> @app.LiveRunDetail raise Refusal {
   let files = read_project_workflow_files(project_folder)
   let ws_policy = match self.workspace_policy_override.val {
     Some(p) => Some(p)
     None => read_workspace_model_policy(project_folder)
   }
-  let eff_wf = resolve_named_effective_workflow(files, request.workflow)
   let parsed_policy : @model_policy.LevelPolicy? = match request.policy {
     Some(wp) =>
       Some(
@@ -591,11 +600,53 @@ pub async fn LiveRunService::start_live_run(
         Some(c) => c.state
         None => @runs.LiveRunState::initial()
       }
+      if draft is Some(check) {
+        guard (check.allowed)() else {
+          raise Refusal("Draft access is no longer available.")
+        }
+        if existing_state.to_summary() is Some(saved) {
+          guard saved.workflow == request.workflow &&
+            saved.binding == request.binding else {
+            raise Refusal("Draft run identity conflict.")
+          }
+          return (saved.version, saved.status)
+        }
+        if check.start is Child(parent, version) {
+          let loaded = self.load_run_cached(request.project, parent) catch {
+            err => raise Refusal(err.message())
+          }
+          guard loaded is Some(cached) &&
+            cached.version == version &&
+            cached.state.to_summary() is Some(summary) &&
+            summary.project == request.project &&
+            summary.status is Active &&
+            summary.stage.to_string() == "improve" else {
+            raise Refusal(
+              "Refresh the parent. It must still be active in Improve at the selected version.",
+            )
+          }
+        }
+      }
       let (parent_snap, ancestor_wfs, parent_run_layers) = self.collect_lineage(
         request.project,
         request.binding.parent_run_id(),
         files,
       )
+      if draft is Some({ start: Child(_, _), .. }) {
+        guard parent_snap is Some(parent) &&
+          (
+            parent.workflow.definition.to_string() == "product-lifecycle-v1" ||
+            parent.workflow.definition.to_string() == "product-lifecycle"
+          ) else {
+          raise Refusal("Choose an active product lifecycle parent.")
+        }
+      }
+      let eff_wf = resolve_named_effective_workflow(files, request.workflow)
+      guard improvement_definition(eff_wf) == (draft is Some(_)) else {
+        raise Refusal(
+          "Start an improvement draft with accepted learning revisions.",
+        )
+      }
       let wf_chain = ancestor_wfs.copy()
       wf_chain.push(eff_wf)
       let stage_id = @workflows.StageId(request.stage.to_string()) catch {
@@ -648,13 +699,27 @@ pub async fn LiveRunService::start_live_run(
           Ok(_) => abort("unreachable")
         }
       }
-      let ver = self.store.val.append(
-        request.project,
-        run_id,
-        @eventing.ExpectedVersion::NoStream,
-        events,
-      ) catch {
-        err => raise Refusal(err.message())
+      self.retain(
+        definition_archive(
+          request.project,
+          run_id,
+          request.workflow,
+          @runs.workflow_digest(eff_wf),
+          files,
+        ),
+      )
+      let append = async fn() -> Int64 raise Refusal {
+        if draft is Some(check) && !(check.allowed)() {
+          raise Refusal("Draft access is no longer available.")
+        }
+        self.store.val.append(request.project, run_id, NoStream, events) catch {
+          err => raise Refusal(err.message())
+        }
+      }
+      let ver = match draft {
+        Some({ trigger: Some(check), .. }) =>
+          check.commit(request.project, append)
+        _ => append()
       }
       let next_state = @runs.fold_live_run_events_from(
         existing_state,
@@ -674,6 +739,16 @@ pub async fn LiveRunService::advance_live_run(
   self : LiveRunService,
   request : @app.AdvanceLiveRunRequest,
   project_folder : @core.FolderPath,
+) -> @app.LiveRunDetail raise Refusal {
+  self.advance_checked(request, project_folder, () => true)
+}
+
+///|
+async fn LiveRunService::advance_checked(
+  self : LiveRunService,
+  request : @app.AdvanceLiveRunRequest,
+  project_folder : @core.FolderPath,
+  allowed : () -> Bool,
 ) -> @app.LiveRunDetail raise Refusal {
   let files = read_project_workflow_files(project_folder)
   let ws_policy = match self.workspace_policy_override.val {
@@ -716,8 +791,19 @@ pub async fn LiveRunService::advance_live_run(
           guard state.workflow() is Some(wf_name) else {
             raise Refusal("Live run has no bound workflow.")
           }
-          let eff_wf = resolve_named_effective_workflow(files, wf_name)
-          verify_pinned_workflow_digest(state, eff_wf)
+          let eff_wf = self.pinned(
+            request.project,
+            request.run_id,
+            state,
+            files,
+            wf_name,
+          )
+          if improvement_definition(eff_wf) &&
+            stage.to_string() != "trial-decision" {
+            raise Refusal(
+              "Trial and promotion require a separate human decision.",
+            )
+          }
           AdvanceStage(
             effective_workflow=eff_wf,
             stage~,
@@ -734,8 +820,13 @@ pub async fn LiveRunService::advance_live_run(
             state.stage() is Some(cur_stage) else {
             raise Refusal("Live run has no bound workflow or stage.")
           }
-          let eff_wf = resolve_named_effective_workflow(files, wf_name)
-          verify_pinned_workflow_digest(state, eff_wf)
+          let eff_wf = self.pinned(
+            request.project,
+            request.run_id,
+            state,
+            files,
+            wf_name,
+          )
           let parent_id = match state.binding() {
             Some(b) => b.parent_run_id()
             None => None
@@ -815,6 +906,9 @@ pub async fn LiveRunService::advance_live_run(
           Ok(_) => abort("unreachable")
         }
       }
+      guard allowed() else {
+        raise Refusal("Draft access is no longer available.")
+      }
       let ver = self.store.val.append(
         request.project,
         request.run_id,
@@ -876,8 +970,13 @@ pub async fn LiveRunService::record_run_step(
       guard state.workflow() is Some(wf_name) else {
         raise Refusal("Live run has no bound workflow.")
       }
-      let eff_wf = resolve_named_effective_workflow(files, wf_name)
-      verify_pinned_workflow_digest(state, eff_wf)
+      let eff_wf = self.pinned(
+        request.project,
+        request.run_id,
+        state,
+        files,
+        wf_name,
+      )
       let parent_id = match state.binding() {
         Some(b) => b.parent_run_id()
         None => None

@@ -678,6 +678,7 @@ pub struct Model {
   /// Per-workspace `list_products` replies for the `Products` strip view.
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   automation : AutomationState
+  improvements : Workbench
   /// Top-level browse mode in the `Products` strip view (`Catalog` or `Capabilities`).
   products_mode : ProductsMode
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
@@ -952,6 +953,7 @@ pub fn Model::Model(
     dictionary_display: @app.DictionaryDisplayConfig::default(),
     products: [],
     automation: AutomationState::initial(),
+    improvements: Workbench::initial(),
     products_mode: Catalog,
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
@@ -1852,6 +1854,7 @@ pub fn hash_of_project(project : @app.ProjectId?) -> String {
 /// What happens to a view.
 pub(all) enum Msg {
   Automation(AutomationMsg)
+  Improvements(WorkbenchMsg)
   SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
@@ -2681,6 +2684,7 @@ pub(all) enum Msg {
 #derive(Eq, Debug)
 pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
+  ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
   ReadProjects
@@ -5650,10 +5654,11 @@ pub fn step(
   let (next, speech_effects) = next.sync_narration_after_step(before=model)
   let (next, text_effects) = next.ensure_open_document_text()
   let (next, automation_effects) = next.sync_automation(model, msg)
+  let (next, workbench_effects) = next.sync_workbench(model, msg)
   let (next, rule_plan_effects) = next.sync_rule_plan_after_step()
   let effects = [
     ..effects, ..scorecard_effects, ..speech_effects, ..text_effects, ..review_effects,
-    ..rule_plan_effects, ..automation_effects,
+    ..rule_plan_effects, ..automation_effects, ..workbench_effects,
   ]
   let (next, extra) = if (
       msg is ConnectionChanged(Connected) ||
@@ -5743,6 +5748,7 @@ fn step_alone(
 ) -> (Model, Array[Effect]) {
   match msg {
     Automation(action) => model.automation_step(action)
+    Improvements(action) => model.workbench_step(action)
     SetupChanged(event) => model.setup_event(event)
     ScopedReply(_, _)
     | ActivityReply(_, _)

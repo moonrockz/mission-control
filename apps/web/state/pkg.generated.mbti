@@ -2543,6 +2543,7 @@ pub struct Model {
   dictionary_display : @app.DictionaryDisplayConfig
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   automation : AutomationState
+  improvements : Workbench
   products_mode : ProductsMode
   products_selection : ProductsSelection
   setup : Setup
@@ -2757,6 +2758,7 @@ pub fn MonitorTab::to_repr(Self) -> @debug.Repr
 
 pub(all) enum Msg {
   Automation(AutomationMsg)
+  Improvements(WorkbenchMsg)
   SetupChanged(SetupEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
@@ -4236,6 +4238,11 @@ pub(all) enum RuleField {
   Role
   Repository
   Template
+  PlanTarget
+  TargetRef
+  LearningIds
+  PlanChange
+  Measure
   PolicyField
   Cooldown
 }
@@ -4542,6 +4549,7 @@ pub fn SentThread::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
+  ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   ReadInfo
   ReadProjects
@@ -5198,6 +5206,37 @@ pub(all) enum WorkResourceKind {
 pub fn WorkResourceKind::equal(Self, Self) -> Bool
 pub fn WorkResourceKind::not_equal(Self, Self) -> Bool
 pub fn WorkResourceKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Workbench {
+  serial : Int32
+  project : @app.ProjectId?
+  selected : String?
+  reports : ReadOnlyArray[@app.ImprovementReport]
+  pending : ReadOnlyArray[@app.ImprovementRequest]
+  recovery : ReadOnlyArray[(@app.ProjectId, String)]
+  verb : @app.ImprovementVerb
+  fields : ReadOnlyArray[@app.ImprovementField]
+  notice : String?
+}
+pub fn Workbench::approval(Self) -> @app.ImprovementVerb?
+pub fn Workbench::busy(Self) -> Bool
+pub fn Workbench::initial() -> Self
+pub fn Workbench::report(Self, @app.ProjectId) -> @app.ImprovementReport?
+pub fn Workbench::value(Self, String) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkbenchMsg {
+  Open(@app.ProjectId, String?)
+  Leave
+  Fill(@app.ImprovementVerb, ReadOnlyArray[@app.ImprovementField])
+  Choose(@app.ImprovementVerb)
+  Edit(String, String)
+  Send
+  Confirm
+  Reload
+  Returned(@app.ImprovementRequest, Result[@app.ImprovementReport, String])
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowAdapter {

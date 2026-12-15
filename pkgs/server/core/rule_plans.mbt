@@ -307,7 +307,7 @@ pub fn recover_rule_scopes(
 /// One problem of the section `workflow` of the committed project
 /// configuration: the key, the committed file that gives the key, and a
 /// sentence that says what is wrong.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct WorkflowSectionProblem {
   key : String
   file : String
@@ -323,7 +323,7 @@ pub extend WorkflowSectionProblem with @debug.Debug::{to_repr}
 ///|
 /// What the key `preset` of the section `workflow` of the committed project
 /// configuration states. The key names the workflow of the policy root.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum CommittedPreset {
   /// The section does not have the key.
   NotStated
@@ -345,7 +345,7 @@ pub extend CommittedPreset with @debug.Debug::{to_repr}
 /// policy: either the file itself failed to read or parse (`LoadFailed`), or
 /// it parsed cleanly as a table/mapping but its `workflow` key had an invalid
 /// schema (`SchemaError`).
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum WorkflowUnreadableCause {
   LoadFailed
   SchemaError
