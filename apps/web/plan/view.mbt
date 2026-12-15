@@ -1584,6 +1584,14 @@ pub fn live_view(
           "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem;color:var(--rui-muted-foreground)",
         ],
         [
+          if model.feedback_return is Some(_) && selected_item is None {
+            @html.span(
+              attrs=@html.Attrs::build().role("status"),
+              "Linked intent unavailable in this workspace.",
+            )
+          } else {
+            @html.nothing
+          },
           @html.span(
             style=[
               "display:inline-flex;align-items:center;gap:0.25rem;flex-wrap:wrap",

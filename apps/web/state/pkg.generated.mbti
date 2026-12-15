@@ -118,6 +118,12 @@ pub fn draft_replaceable_locked_fields(ProductStudioDraft) -> ReadOnlyArray[@app
 
 pub fn editable_rule_pack_path(@app.WirePolicy, plan? : @app.WorkspaceRulePlan?, kb? : @app.WorkspaceKnowledge?) -> String?
 
+pub fn feedback_in_wave(ReadOnlyArray[@app.FeedbackRow], String) -> ReadOnlyArray[@app.FeedbackRow]
+
+pub fn feedback_links(@app.FeedbackRow) -> Array[String]
+
+pub fn feedback_stage(@app.FeedbackRow) -> FeedbackStage
+
 pub fn finding_problem(String, @app.WireRuleFinding) -> @app.WireProblem?
 
 pub fn finds(String, String, Array[String]) -> Bool
@@ -579,6 +585,7 @@ pub(all) enum Action {
   ResetWorkspaceAction(@app.Project, @app.Workspace)
   DeleteWorkspaceAction(@app.Project, @app.Workspace)
   AddProject
+  CaptureFeedback
   RemoveProject(@app.Project)
   SelectStripItem(StripItem)
   SetPerspective(Perspective)
@@ -670,6 +677,7 @@ pub(all) enum ActionId {
   ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   DeleteWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
+  FeedbackId
   RemoveId(@app.ProjectId)
   StripItemId(StripItem)
   PerspectiveId(Perspective)
@@ -1595,6 +1603,7 @@ pub fn DiagnosticsTab::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialog {
   NoDialog
+  FeedbackDialog(FeedbackDraft)
   AddDialog(path~ : String, state~ : AddState)
   ConfirmStop
   Palette(query~ : String, selected~ : ActionId?)
@@ -1609,6 +1618,7 @@ pub fn Dialog::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum DialogElement {
   AddElement
+  FeedbackElement
   StopElement
   PaletteElement
   ReconnectElement
@@ -1868,6 +1878,42 @@ pub fn ExtraArtifactInput::equal(Self, Self) -> Bool
 pub fn ExtraArtifactInput::label(Self) -> String
 pub fn ExtraArtifactInput::not_equal(Self, Self) -> Bool
 pub fn ExtraArtifactInput::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct FeedbackDraft {
+  project : @app.ProjectId?
+  fields : ReadOnlyArray[@app.ImprovementField]
+  pending : @app.ImprovementRequest?
+  error : String?
+}
+pub fn FeedbackDraft::value(Self, String) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct FeedbackLookup {
+  scope : @app.ProjectId
+  target : String
+  item : @app.WireIntentItem?
+  remaining : ReadOnlyArray[@app.ProjectId]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct FeedbackReturn {
+  source : @app.ProjectId
+  target : @app.ProjectId
+  outcome : String
+  key : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FeedbackStage {
+  Collect
+  ReviewOutcomes
+  Dispatch
+  Verify
+  History
+  Trials
+}
+pub fn FeedbackStage::label(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FocusAction {
@@ -2588,6 +2634,7 @@ pub struct Model {
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   automation : AutomationState
   improvements : Workbench
+  feedback_return : FeedbackReturn?
   products_mode : ProductsMode
   products_selection : ProductsSelection
   setup : Setup
@@ -5299,6 +5346,11 @@ pub fn WorkResourceKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Workbench {
+  saved : Bool
+  stage : FeedbackStage
+  related : FeedbackLookup?
+  wave : String
+  prior : ReadOnlyArray[String]
   serial : Int32
   project : @app.ProjectId?
   selected : String?
@@ -5318,7 +5370,17 @@ pub fn Workbench::value(Self, String) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkbenchMsg {
   Open(@app.ProjectId, String?)
+  Related(@app.ProjectId, String)
+  Revisit(String)
+  OpenFeedback(@app.ProjectId, String)
+  Browse(FeedbackStage, String?)
+  FilterWave(String)
+  CaptureEdit(String, String)
+  CaptureProject(@app.ProjectId)
+  DismissSaved
+  CaptureSend
   Leave
+  Start(String, @app.ImprovementVerb, ReadOnlyArray[@app.ImprovementField])
   Fill(@app.ImprovementVerb, ReadOnlyArray[@app.ImprovementField])
   Choose(@app.ImprovementVerb)
   Edit(String, String)

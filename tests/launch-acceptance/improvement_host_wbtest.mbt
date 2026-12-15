@@ -280,6 +280,21 @@ async fn Place::start_improvements(
 ) -> @app.ProjectId {
   self.serve_improvements(owner)
   self.make_folder("/code/checks")
+  for slug in ["another-change", "improve-review"] {
+    let folder = self.path("/code/checks/openspec/changes/" + slug)
+    @fs.mkdir(folder, recursive=true, allow_exist=true)
+    @fs.write_file(
+      self.path("/code/checks/openspec/changes/" + slug + "/proposal.md"),
+      "# " +
+      (if slug == "improve-review" {
+        "Keep review context"
+      } else {
+        "Another change"
+      }) +
+      "\n\n## Why\nTest selection.\n",
+      create_mode=CreateOrTruncate,
+    )
+  }
   let dir = self.path("/code/checks/.mission-control/workflows")
   @fs.mkdir(dir, recursive=true, allow_exist=true)
   let original = replacement().replace_all(old="5m", new="1m")

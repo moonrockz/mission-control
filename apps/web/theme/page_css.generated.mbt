@@ -2124,6 +2124,44 @@ let _embed_page_css : String =
   #|  .mc-workflow-zoom button:nth-child(2) { display:none; }
   #|  .mc-workflow-zoom button:last-child { border:none; border-top:1px solid var(--rui-border); }
   #|}
+  #|/* Feedback shares the workbench surface and adapts to its actual pane width. */
+  #|.mc-feedback-loop { max-width:62rem; margin-inline:auto; }
+  #|.mc-feedback-form,.mc-feedback-detail { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:1rem; min-width:0; overflow-wrap:anywhere; }
+  #|.mc-feedback-form details[open] > :not(summary) { margin-top:.75rem; }
+  #|.mc-feedback-form summary,.mc-feedback-detail summary { cursor:pointer; }
+  #|.mc-feedback-preview,.mc-feedback-loop small { font-size:.8rem; color:var(--rui-muted-foreground); }
+  #|.mc-feedback-bar,.mc-feedback-stages { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+  #|.mc-feedback-bar { min-width:0; }
+  #|.mc-feedback-quiet:not(:focus) { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  #|.mc-feedback-bar select { width:auto; max-width:min(100%,18rem); }
+  #|.mc-feedback-stages { margin-block:1.125rem; gap:.375rem; }
+  #|.mc-feedback-loop button { white-space:normal; text-align:start; overflow-wrap:anywhere; min-width:0; max-width:100%; height:auto; min-height:2.25rem; }
+  #|.mc-feedback-loop button[aria-pressed] { appearance:none; border:1px solid transparent; background:transparent; font:inherit; color:inherit; border-radius:var(--rui-radius); cursor:pointer; padding:.5rem .75rem; }
+  #|.mc-feedback-stages button { display:flex; align-items:center; justify-content:center; gap:.5rem; flex:1 1 auto; }
+  #|.mc-feedback-stages button span { font: .75rem var(--mc-mono); }
+  #|.mc-shell-root[data-contrast=high] .mc-feedback-loop button[aria-pressed=true] { text-decoration:underline; box-shadow:inset 0 0 0 2px var(--rui-primary); }
+  #|@container mc-shell-main (max-width:38rem) { .mc-feedback-stages button > svg { display:none; } .mc-feedback-stages button { font-size:.8125rem; gap:.25rem; } }
+  #|.mc-feedback-loop button[aria-pressed]:hover { background:var(--rui-muted); }
+  #|.mc-feedback-loop button[aria-pressed=true] { color:var(--rui-foreground); background:var(--rui-muted); border-color:var(--rui-primary); font-weight:600; }
+  #|.mc-feedback-split { display:grid; grid-template-columns:minmax(13rem,32%) minmax(0,1fr); gap:1.5rem; border-top:1px solid var(--rui-border); padding-block:1.25rem; }
+  #|.mc-feedback-inbox,.mc-feedback-choices { display:flex; flex-direction:column; gap:.375rem; min-width:0; max-height:55vh; overflow:auto; padding:.375rem; margin:-.375rem; }
+  #|.mc-feedback-choices { max-height:12rem; }
+  #|.mc-feedback-inbox button { display:grid; gap:.25rem; grid-template-columns:minmax(0,1fr); flex:none; }
+  #|.mc-feedback-inbox button span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  #|.mc-feedback-detail h3 { font-size:1.2rem; letter-spacing:-.012em; white-space:pre-wrap; }
+  #|.mc-feedback-detail p,.mc-feedback-note { color:var(--rui-foreground); white-space:pre-wrap; }
+  #|.mc-feedback-note { padding:.875rem 1rem; border-inline-start:3px solid var(--rui-border); background:var(--rui-muted); border-radius:var(--rui-radius); }
+  #|.mc-feedback-detail .mc-automation-actions { margin-top:.5rem; }
+  #|.mc-feedback-empty { text-align:center; padding-block:3rem; }
+  #|.mc-feedback-form :focus-visible,.mc-feedback-loop :focus-visible { outline:2px solid var(--rui-primary); outline-offset:2px; }
+  #|@container (max-width:42rem) {
+  #|  .mc-feedback-split { grid-template-columns:minmax(0,1fr); gap:1rem; }
+  #|  .mc-feedback-inbox { max-height:13rem; }
+  #|  .mc-feedback-detail { border-top:1px solid var(--rui-border); padding-top:1rem; }
+  #|}
+  #|.mc-feedback-saved { display:flex; align-items:center; justify-content:space-between; gap:.625rem; padding:.375rem 1rem; color:var(--rui-foreground); background:var(--rui-muted); font-size:.875rem; }
+  #|.mc-feedback-more { flex-basis:100%; }
+  #|.mc-feedback-more summary { color:var(--rui-muted-foreground); }
   #|
 
 ///|

@@ -46,6 +46,7 @@ You can [add a project](#add-a-project) whenever you are ready.
 | Add a repository or link a checkout | [Add a project](#add-a-project) and [choose a workspace](#choose-your-workspaces) |
 | Install Mission Control skills and factory tooling in a repository | [Set up from Home](home.md#set-up-from-home) or [resume setup in a terminal](project-commands.md#resume-setup) |
 | Explore a capability or edit a product | [Products and capabilities](products.md) |
+| Report a problem and check a delivered change | [Feedback and trials](improvement-workbench.md) |
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |
 | Investigate a rule or a validation problem | [Workspace checks](workspace-checks.md) |

@@ -270,6 +270,28 @@ fn shell_top_bar(
             ),
           ],
         ),
+        if model.feedback_return is Some(link) &&
+          Some(link.target) == model.open_id() {
+          @rui.button(
+            variant=Outline,
+            on_click=emit(Improvements(OpenFeedback(link.source, link.outcome))),
+            "Return to feedback",
+          )
+        } else {
+          @html.nothing
+        },
+        if Action::CaptureFeedback.enabled(model) {
+          @html.button(
+            id="capture-feedback",
+            class="mc-layout-button",
+            title="Add feedback",
+            attrs=@html.Attrs::build().aria_label("Add feedback"),
+            on_click=emit(ActionChosen(CaptureFeedback)),
+            [@assets.decorative_icon(MessageSquare)],
+          )
+        } else {
+          @html.nothing
+        },
         find_btn,
         agents_btn,
         appearance_btn,
@@ -1219,6 +1241,17 @@ fn live_change_inspector(
                 ],
               ),
               @html.strong(style=["font-size:0.875rem"], item.title),
+              if model.open_id() is Some(project) {
+                @rui.button(
+                  variant=Ghost,
+                  on_click=emit(
+                    Improvements(Related(project, "intent:" + item.slug)),
+                  ),
+                  "Related feedback",
+                )
+              } else {
+                @html.nothing
+              },
               @html.span(
                 style=[
                   "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",

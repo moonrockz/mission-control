@@ -306,13 +306,28 @@ fn FeedbackContext::history_rows(self : FeedbackContext) -> Unit raise {
       fields,
     )
   }
+  // Reuse only this reader's projection. Observations and claims have
+  // already passed the same access checks as wave members. Replay puts
+  // each link and handoff before any attempt or delivery that cites it.
+  let observations = Set([])
+  let claims = Set([])
+  let links = Set([])
+  let batches = Set([])
+  for row in self.call.feedback {
+    match row.kind {
+      Observation => observations.insert(row.id)
+      Claim => claims.insert(row.id)
+      _ => ()
+    }
+  }
   for record in h.events {
     let id = record.id
     match record.change {
       Assign(_) | Release(_) => ()
       Group(m) => {
-        self.group(m) catch {
-          _ => continue
+        if !m.evidence.iter().all(key => observations.contains(key.text)) ||
+          !m.learnings.iter().all(key => claims.contains(key.text)) {
+          continue
         }
         self.row(Wave, id.text, m.wave.text, "Grouped", [
           ("wave", m.wave.text),
@@ -320,11 +335,13 @@ fn FeedbackContext::history_rows(self : FeedbackContext) -> Unit raise {
           ("learnings", m.learnings.map(x => x.text).join(",")),
         ])
       }
-      Link(_) =>
+      Link(_) => {
         self.link_row(id) catch {
           ImprovementError::Denied => continue
           err => raise err
         }
+        links.insert(id)
+      }
       Prepared(_) | Unconfirmed(_) => {
         let terms = self.batch(id) catch { _ => continue }
         let state = if terms.outcomes.iter().all(o => h.builds.contains(o)) {
@@ -337,10 +354,11 @@ fn FeedbackContext::history_rows(self : FeedbackContext) -> Unit raise {
           "Unconfirmed"
         }
         self.handoff_row(id, terms, state)
+        batches.insert(id)
       }
       Delivered(batch, fact) => {
-        ignore(self.batch(batch)) catch {
-          _ => continue
+        if !batches.contains(batch) {
+          continue
         }
         let fields = [
           ("handoff", batch.text),
@@ -360,8 +378,8 @@ fn FeedbackContext::history_rows(self : FeedbackContext) -> Unit raise {
         self.row(Delivery, id.text, fact.reference().text, fact.name(), fields)
       }
       Checked(c) => {
-        ignore(self.outcome(c.outcome)) catch {
-          _ => continue
+        if !links.contains(c.outcome) {
+          continue
         }
         let fields = [
           ("outcome", c.outcome.text),

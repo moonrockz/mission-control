@@ -49,6 +49,7 @@ pub extend AddState with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum Dialog {
   NoDialog
+  FeedbackDialog(FeedbackDraft)
   /// The field for the path of a new project. `path` is the text of the user, and
   /// only the server knows its rules.
   AddDialog(path~ : String, state~ : AddState)
@@ -80,6 +81,7 @@ pub fn Dialog::add() -> Dialog {
 #derive(Eq, Debug)
 pub(all) enum DialogElement {
   AddElement
+  FeedbackElement
   StopElement
   PaletteElement
   ReconnectElement
@@ -97,6 +99,7 @@ pub extend DialogElement with @debug.Debug::{to_repr}
 pub fn DialogElement::id(self : DialogElement) -> String {
   match self {
     AddElement => "add-project-dialog"
+    FeedbackElement => "feedback-dialog"
     StopElement => "stop-dialog"
     PaletteElement => "palette"
     ReconnectElement => "reconnect-dialog"
@@ -118,6 +121,7 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
   match self {
     NoDialog => None
     AddDialog(..) => Some(AddElement)
+    FeedbackDialog(_) => Some(FeedbackElement)
     ConfirmStop => Some(StopElement)
     Palette(..) => Some(PaletteElement)
     ReconnectDialog(_) => Some(ReconnectElement)
@@ -686,6 +690,7 @@ pub struct Model {
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   automation : AutomationState
   improvements : Workbench
+  feedback_return : FeedbackReturn?
   /// Top-level browse mode in the `Products` strip view (`Catalog` or `Capabilities`).
   products_mode : ProductsMode
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
@@ -969,6 +974,7 @@ pub fn Model::Model(
     products: [],
     automation: AutomationState::initial(),
     improvements: Workbench::initial(),
+    feedback_return: None,
     products_mode: Catalog,
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
@@ -1496,9 +1502,10 @@ pub fn Model::selected_live_intent_item(
     Some(id) =>
       match intent.items.iter().find_first(item => item.id == id) {
         Some(found) => Some(found)
-        None if self.strip is Process => None
+        None if self.strip is Process || self.feedback_return is Some(_) => None
         None => intent.items.get(0)
       }
+    None if self.feedback_return is Some(link) => link.resolve(intent)
     None => intent.items.get(0)
   }
 }
@@ -4122,6 +4129,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         ),
       )
     AddProject => self.open_dialog(Dialog::add())
+    CaptureFeedback => self.open_dialog(FeedbackDialog(self.feedback_draft()))
     RemoveProject(project) => {
       let (model, effects) = self.dismiss_notice()
       (model, [Call(Remove(project.id)), ..effects])
@@ -4566,6 +4574,7 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     // These dialogs are over each control.
     AddDialog(..)
+    | FeedbackDialog(_)
     | ConfirmStop
     | ReconnectDialog(_)
     | WorkspaceLifecycleDialog(_) => (self, [])
@@ -4732,6 +4741,7 @@ fn dialog_label(dialog : Dialog) -> String {
   match dialog {
     NoDialog => "dialog"
     AddDialog(..) => "Add project"
+    FeedbackDialog(_) => "Feedback"
     ConfirmStop => "Confirm stop"
     Palette(..) => "Command palette"
     ReconnectDialog(_) => "Reconnect"

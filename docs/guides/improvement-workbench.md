@@ -7,16 +7,67 @@ status: proposed
 
 A check runs after every small edit. Would a five-minute cooldown
 reduce duplicate requests? Start with **Home → Today** or press **7**
-and choose **Improvements** in **Process**.
+and choose **Improvements** in **Process**. For a trial, open
+**Evidence and trials**.
 
 You need a server with a [verified session](trigger-authorization.md).
 The host supplies access to the project and any agent, issue tracker
 or review provider. A standalone server without that setup reports
 that access is unavailable.
 
+## Follow feedback to a delivered build
+
+1. Choose **Add feedback** in the toolbar or command palette. Describe
+   what happened. Edit **Where you noticed it** if needed. The subject
+   can be different from the screen you used. Leave **About** on
+   **General feedback** when you don’t know who owns the change.
+2. Check **Save in**, the build, environment and references before you
+   save. For a subject in another project, select **Affected project**.
+   Saving returns you to the same task. To find the observation,
+   open **Process → Improvements**. From a product or change inspector,
+   **Related feedback** takes you to a linked record.
+3. Under **Collect**, choose **Review feedback**, select the supporting
+   observations and propose the outcome you want. **Add to wave** groups
+   related work. The wave selector narrows the list without changing
+   anyone’s decision.
+
+![A reviewer compares the desired outcome with the original report](feedback-review.png)
+
+4. Under **Review**, refine or combine claims, defer a decision, dismiss
+   a claim or accept the exact revision. Use **Assign to me** to take
+   responsibility. To follow a product change, link an accepted outcome
+   to an intent. Create the intent first if needed.
+5. Under **Dispatch**, choose **Preview dispatch**. Check each intended
+   outcome, destination, attachment reference and return step. Only an
+   authorized owner can confirm. A **manual handoff** still needs you
+   to send the packet. If a receipt is missing, check the destination
+   before retrying. If the server refuses a preview, choose **Refresh**,
+   correct the draft and preview it again.
+6. Open **Record delivery** to add evidence the host can verify.
+   A thread, pull request or merge records progress. A delivered build
+   with its revision lets the responsible person check the outcome.
+   Use **Build coverage** to identify the one outcome the build covers
+   or include the whole handoff if it delivers every outcome.
+
+## Check one result at a time
+
+Open **Home → Today** and choose **Verify build**. Read the original
+observation and steps. Choose **Open intent in Plan**, try the task
+and choose **Return to feedback**. Record the environment and
+evidence for this outcome. Choose **Mark verified** if the task worked.
+Otherwise choose **Still an issue**. The failed attempt stays in
+**History** and **Recheck issue** returns you to that same outcome.
+
+If you lose a reply, open **Check earlier submissions** and look up the
+request before sending it again. If no check appears on Today, check the
+assignment under **Verify**, the delivered revision and your access.
+
+For the shared records, permissions and command examples, see
+[Check an outcome after delivery](feedback-outcomes.md).
+
 ## Find the next decision
 
-**Your improvement work** lists decisions you can take.
+**Your improvement work** lists your decisions and return checks.
 **Waiting on others** shows who can move the work forward.
 Choose a decision to see the plan, measure and accepted learning
 revisions. From a participating run, open **Improvements** in its
@@ -26,7 +77,7 @@ timeline to see its settings and deadline.
 
 ## Review the claim
 
-1. Choose **Add feedback**. Enter `work:task-1`, `product:editor`,
+1. In **Evidence and trials**, choose **Add feedback**. Enter `work:task-1`, `product:editor`,
    `run:parent` or `step:parent:deliver:verify`. Describe the repeated
    checks and add supporting references if you have them.
 2. Use **Group evidence** to write a claim, **Ask an agent** to
