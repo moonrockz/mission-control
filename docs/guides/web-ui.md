@@ -292,6 +292,11 @@ a change, such as a new default persona, Mission Control writes version 3 with
 an Account ID for this instance. Your directory, relationships and existing
 GitHub links stay in place. You can do this offline.
 
+When you link, update or disconnect a GitHub account, Mission Control saves
+the change and its history together. The history keeps the numeric GitHub ID
+after you disconnect. If someone changes the same link while you confirm it,
+reopen Account and review the current link before trying again.
+
 If a save fails, reopen Account to check the last saved settings. If the file
 is damaged or a previous release cannot read version 3, stop the instance and
 keep a copy of the file. Use a compatible release to read it. Restoring your

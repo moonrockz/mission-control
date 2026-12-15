@@ -5,39 +5,45 @@ priv struct SetupFile {
   version : Int32
   account_id : String
   setup : @app.SetupData
+  github_history : Array[GitHubLinkEvent]
 }
 
 ///|
 priv struct StoredSetup {
   account_id : @app.AccountId?
   data : @app.SetupData
+  history : ReadOnlyArray[GitHubLinkEvent]
 }
 
 ///|
 fn decode_setup(text : String) -> StoredSetup raise {
-  let json = @json.parse(text)
+  let json = @json.parse(text, reject_duplicate_keys=true)
   if json is { "version": 3, .. } {
     let stored : SetupFile = @json.from_json(json)
     guard stored.setup.version == 2 else {
       raise Refusal("Unsupported nested setup version.")
     }
+    let account = @app.AccountId(stored.account_id)
+    let data = @core.parse_setup(stored.setup)
+    check_github_history(account, data, stored.github_history)
     return {
-      account_id: Some(@app.AccountId(stored.account_id)),
-      data: @core.parse_setup(stored.setup),
+      account_id: Some(account),
+      data,
+      history: ReadOnlyArray::from_array(stored.github_history),
     }
   }
   let data : @app.SetupData = @json.from_json(json)
   guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
-  { account_id: None, data: @core.parse_setup(data), }
+  { account_id: None, data: @core.parse_setup(data), history: [], }
 }
 
 ///|
 async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
   let text = @fs.read_file(path).text() catch {
     @os_error.OSError(_) as err if err.is_ENOENT() =>
-      return { account_id: None, data: @app.SetupData::empty(), }
+      return { account_id: None, data: @app.SetupData::empty(), history: [], }
     err => raise Refusal("Cannot read setup.json. " + reason_of(err))
   }
   decode_setup(text) catch {
@@ -47,11 +53,6 @@ async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
         "Cannot read setup.json. Restore the instance file before saving setup.",
       )
   }
-}
-
-///|
-async fn read_setup(path : String) -> @app.SetupData raise Refusal {
-  read_stored_setup(path).data
 }
 
 ///|
@@ -71,11 +72,13 @@ async fn App::guided_setup(
   request : @app.SetupRequest,
 ) -> @app.SetupReport raise Refusal {
   let path = self.folder.file("setup.json")
-  let prior = read_setup(path)
+  let snapshot = read_stored_setup(path)
+  let prior = snapshot.data
   let verified = match request.action {
     VerifyGitHub | LinkNew(_) | ConfirmExisting(_) => Some(self.verify_github())
     _ => None
   }
+  let review = snapshot.github_review(request.action, verified)
   let added = match request.action {
     Register(path) =>
       Some(self.add_project({ path, title: None, caption: None, }))
@@ -249,9 +252,19 @@ async fn App::guided_setup(
   let stored = read_stored_setup(path)
   let current = @core.refresh_catalog(stored.data, catalog)
   let updated = try {
-    match (action, verified) {
-      (LinkNew(_) | ConfirmExisting(_), Some(identity)) =>
-        @core.link_personal_identity(current, action, identity)
+    match review {
+      Some(review) => {
+        let evidence : @core.GitHubLinkEvidence = match verified {
+          Some(identity) => Verified(GitHubCli, identity)
+          None => Disconnect
+        }
+        review.confirm(
+          current,
+          stored.account_id,
+          stored.revision(review.subject()),
+          evidence,
+        )
+      }
       _ => @core.apply_setup(current, action)
     }
   } catch {
@@ -267,7 +280,7 @@ async fn App::guided_setup(
     None => updated
   }
   let data = if data != current { { ..data, version: 2, } } else { data }
-  if data != current {
+  if data != current || review is Some(_) {
     let id = match stored.account_id {
       Some(id) => id
       None => self.new_account_id()
@@ -276,6 +289,14 @@ async fn App::guided_setup(
       version: 3,
       account_id: id.to_string(),
       setup: data,
+      github_history: match review {
+        Some(change) =>
+          [
+            ..stored.history,
+            link_event(id, change.subject(), current, data, (self.now)()),
+          ]
+        None => stored.history.iter().to_array()
+      },
     }
     write_private(path, ToJson::to_json(file).stringify()) catch {
       err => raise Refusal("Cannot save setup.json. " + reason_of(err))

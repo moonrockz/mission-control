@@ -2508,6 +2508,12 @@ pub fn GhWorkSource::GhWorkSource() -> Self
 pub impl WorkSource for GhWorkSource
 
 #derive(Eq, @debug.Debug)
+pub(all) enum GitHubCredentialChoice {
+  Temporary
+  Remember
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum GitHubFailure {
   NotInstalled
   NoLogin
@@ -2517,6 +2523,22 @@ pub fn GitHubFailure::equal(Self, Self) -> Bool
 pub fn GitHubFailure::not_equal(Self, Self) -> Bool
 pub fn GitHubFailure::reason(Self) -> String
 pub fn GitHubFailure::to_repr(Self) -> @debug.Repr
+
+pub(all) enum GitHubLinkEvidence {
+  Verified(GitHubLinkMethod, @app.GitHubIdentity)
+  Disconnect
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubLinkMethod {
+  Device(GitHubCredentialChoice)
+  PersonalToken(GitHubCredentialChoice)
+  GitHubCli
+}
+
+#derive(Eq, @debug.Debug)
+type GitHubLinkRevision
+pub fn GitHubLinkRevision::GitHubLinkRevision(@app.GitHubUserId, Int32) -> Self raise SetupError
 
 #derive(Eq, @debug.Debug)
 type GitHubLogin
@@ -2560,6 +2582,11 @@ pub fn GitHubReport::recent_merges(Self, now~ : @app.UnixMillis) -> ReadOnlyArra
 pub fn GitHubReport::state(Self) -> @app.PullRequestState
 pub fn GitHubReport::to_repr(Self) -> @debug.Repr
 pub fn GitHubReport::tracked(Self, ReadOnlyArray[@app.LineName]) -> Self
+
+type GitHubReview
+pub fn GitHubReview::confirm(Self, @app.SetupData, @app.AccountId?, GitHubLinkRevision, GitHubLinkEvidence) -> @app.SetupData raise SetupError
+pub fn GitHubReview::prepare(@app.SetupData, @app.AccountId?, GitHubLinkRevision, @app.SetupAction, GitHubLinkEvidence) -> Self raise SetupError
+pub fn GitHubReview::subject(Self) -> @app.GitHubUserId
 
 pub(all) struct GitProfileSource {
   folder : FolderPath

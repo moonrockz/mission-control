@@ -1,4 +1,9 @@
 ///|
+async fn read_setup(path : String) -> @app.SetupData raise Refusal {
+  read_stored_setup(path).data
+}
+
+///|
 async test "setup can read a long catalog title after a rename and a persona save" {
   with_workspace_app(
     "setup-rename",
