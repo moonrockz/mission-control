@@ -1,7 +1,6 @@
 ///|
 async fn Site::account_test_call(
   self : Site,
-  attempts : GitHubAttempts,
   body : Json,
   handle? : String,
 ) -> Reply {
@@ -15,12 +14,12 @@ async fn Site::account_test_call(
   let req = parse_raw_http_request(
     request_text(self.login.port, "POST /api/account/github", headers),
   ).unwrap()
-  self.github_request(attempts, req, () => Ok(@utf8.encode(body.stringify())))
+  self.github_request(req, () => Ok(@utf8.encode(body.stringify())))
 }
 
 ///|
-async fn Site::test_start(self : Site, attempts : GitHubAttempts) -> String {
-  let reply = self.account_test_call(attempts, { "operation": "start" })
+async fn Site::test_start(self : Site) -> String {
+  let reply = self.account_test_call({ "operation": "start" })
   guard @json.parse(@utf8.decode(reply.body)) is { "handle": String(token), .. } else {
     fail("could not start review")
   }
@@ -48,6 +47,7 @@ async test "Account rechecks the active login, honors cancellation before commit
     let app = { ..case.app, machine: machine as &Machine, }
     let site = Site::{
       app,
+      github: GitHubAttempts(),
       triggers: None,
       login: Login(
         app.folder.name(),
@@ -75,18 +75,16 @@ async test "Account rechecks the active login, honors cancellation before commit
       }),
     )
     let initial = @fs.read_file(path).text()
-    let attempts = GitHubAttempts()
+    let attempts = site.github
     let prepare = async fn() -> String {
-      let handle = site.test_start(attempts)
+      let handle = site.test_start()
       let verified = site.account_test_call(
-        attempts,
         { "operation": "verify", "method": "gh" },
         handle~,
       )
       assert_true(verified.status is Success)
       entered.get()
       let selected = site.account_test_call(
-        attempts,
         {
           "operation": "select",
           "person": ToJson::to_json(person),
@@ -102,8 +100,7 @@ async test "Account rechecks the active login, honors cancellation before commit
     let changed = prepare()
     active.val = { ..identity, id: "124", }
     assert_true(
-      site.account_test_call(attempts, confirm, handle=changed).status
-      is Refused,
+      site.account_test_call(confirm, handle=changed).status is Refused,
     )
     entered.get()
     assert_eq(@fs.read_file(path).text(), initial)
@@ -112,12 +109,11 @@ async test "Account rechecks the active login, honors cancellation before commit
     @async.with_task_group(group => {
       app.config_write_lock.acquire()
       let pending = group.spawn(() => {
-        site.account_test_call(attempts, confirm, handle=cancelled)
+        site.account_test_call(confirm, handle=cancelled)
       })
       entered.get()
-      let replay = site.account_test_call(attempts, confirm, handle=cancelled)
+      let replay = site.account_test_call(confirm, handle=cancelled)
       let cancel = site.account_test_call(
-        attempts,
         { "operation": "cancel" },
         handle=cancelled,
       )
@@ -129,29 +125,23 @@ async test "Account rechecks the active login, honors cancellation before commit
     assert_eq(@fs.read_file(path).text(), initial)
     let handle = prepare()
     assert_true(
-      site.account_test_call(attempts, { "operation": "confirm" }, handle~).status
+      site.account_test_call({ "operation": "confirm" }, handle~).status
       is Refused,
     )
     assert_eq(@fs.read_file(path).text(), initial)
-    assert_true(
-      site.account_test_call(attempts, confirm, handle~).status is Success,
-    )
-    assert_true(
-      site.account_test_call(attempts, confirm, handle~).status is Forbidden,
-    )
+    assert_true(site.account_test_call(confirm, handle~).status is Success)
+    assert_true(site.account_test_call(confirm, handle~).status is Forbidden)
     let saved = read_stored_setup(path)
     assert_eq(saved.data.account.unwrap().identities, [identity])
     assert_eq(saved.history.length(), 1)
-    let removal = site.test_start(attempts)
+    let removal = site.test_start()
     let review = site.account_test_call(
-      attempts,
       { "operation": "disconnect", "id": "123" },
       handle=removal,
     )
     assert_true(review.status is Success)
     assert_true(
-      site.account_test_call(attempts, confirm, handle=removal).status
-      is Success,
+      site.account_test_call(confirm, handle=removal).status is Success,
     )
     let after = read_stored_setup(path)
     assert_eq(after.data.account.unwrap().identities, [])

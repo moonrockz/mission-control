@@ -552,6 +552,7 @@ async fn open_server(
       bound_address.val = port.address().to_string()
       let made = Site::{
         app,
+        github: GitHubAttempts(),
         triggers,
         login: Login(
           folder.name(),
@@ -682,7 +683,16 @@ async fn run_until_stop(
       }
       site.stop.request()
     })
+    // Drop idle reviews and credentials even when the initiating tab closed.
+    let expiry = group.spawn(no_wait=true, () => {
+      while !@async.is_being_cancelled() {
+        @async.sleep(1000)
+        site.github.expire()
+      }
+    })
     site.stop.wait()
+    expiry.cancel()
+    site.github.live.clear()
     observer.cancel()
     evidence_worker.cancel()
     trigger_worker.cancel()

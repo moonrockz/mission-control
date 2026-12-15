@@ -93,17 +93,18 @@ fn StoredSetup::revision(
 }
 
 ///|
-/// Use the directory captured before the CLI call and only evidence from
+/// Use the directory captured before the provider call and only evidence from
 /// that call. The request contains an expectation, never provider evidence.
 fn StoredSetup::github_review(
   self : StoredSetup,
   action : @app.SetupAction,
   verified : @app.GitHubIdentity?,
+  source~ : @core.GitHubLinkMethod = GitHubCli,
 ) -> @core.GitHubReview? raise Refusal {
   let (identity, evidence) : (@app.GitHubIdentity, @core.GitHubLinkEvidence) = match
     (action, verified) {
     (LinkNew(_) | ConfirmExisting(_), Some(user)) =>
-      (user, Verified(GitHubCli, user))
+      (user, Verified(source, user))
     (Unlink(identity), None) => (identity, Disconnect)
     (LinkNew(_) | ConfirmExisting(_) | Unlink(_), _) =>
       raise Refusal("Verify the GitHub user again.")

@@ -37,8 +37,9 @@ fn Login::github_client(self : Login, request : Request) -> GitHubClient? {
 priv enum GitHubPhase {
   Opened
   Verifying
-  Selecting(@app.GitHubIdentity, StoredSetup)
-  Review(@core.GitHubReview, @app.IdentityLink, @app.SetupAction)
+  WaitingForDevice(@device.Grant, StoredSetup)
+  Selecting(@app.GitHubIdentity, StoredSetup, GitHubProof)
+  Review(@core.GitHubReview, @app.IdentityLink, @app.SetupAction, GitHubProof?)
   Checking
   Saving
 }
@@ -46,7 +47,8 @@ priv enum GitHubPhase {
 ///|
 priv struct GitHubAttempt {
   handle : @core.Secret
-  opened : Int64
+  mut opened : Int64
+  mut deadline : Int64
   mut phase : GitHubPhase
 }
 
@@ -54,19 +56,36 @@ priv struct GitHubAttempt {
 /// One registry for one running instance. It is never written to disk.
 priv struct GitHubAttempts {
   live : Map[GitHubClient, GitHubAttempt]
-  now : () -> Int64
+  transport : GitHubTransport
+  // Cancelled or replaced attempts may still be waiting for a provider.
+  mut in_flight : Int32
 }
+
+///|
+let github_attempt_limit = 16
 
 ///|
 fn GitHubAttempts::GitHubAttempts(
   now~ : () -> Int64 = @async.now,
+  send~ : async (GitHubWire) -> (Int32, Bytes) = send_github_wire,
 ) -> GitHubAttempts {
-  { live: Map([]), now, }
+  { live: Map([]), transport: { now, send, }, in_flight: 0, }
 }
 
 ///|
 fn GitHubAttempt::expired(self : GitHubAttempt, now : Int64) -> Bool {
-  now < self.opened || now - self.opened >= 300_000L
+  now < self.opened || now >= self.deadline
+}
+
+///|
+fn GitHubAttempts::expire(self : GitHubAttempts) -> Unit {
+  let now = (self.transport.now)()
+  for key in self.live.keys().to_array() {
+    let attempt = self.live[key]
+    if !(attempt.phase is Saving) && attempt.expired(now) {
+      self.discard(key, attempt)
+    }
+  }
 }
 
 ///|
@@ -85,20 +104,25 @@ fn GitHubAttempts::start(
   self : GitHubAttempts,
   client : GitHubClient,
 ) -> Reply raise {
-  let now = (self.now)()
-  for key in self.live.keys().to_array() {
-    let prior = self.live[key]
-    if prior.phase is Saving {
-      if key == client {
-        return Reply(Refused)
-      }
-    } else if prior.expired(now) || key == client {
-      self.live.remove(key)
-    }
+  self.expire()
+  let now = (self.transport.now)()
+  guard now >= 0L && now <= 9223372036854775807L - 900_000L else {
+    return Reply(Unavailable)
   }
-  guard self.live.length() < 16 else { return Reply(Unavailable) }
+  if self.live.get(client) is Some(prior) {
+    guard !(prior.phase is Saving) else { return Reply(Refused) }
+    self.discard(client, prior)
+  }
+  guard self.live.length() < github_attempt_limit else {
+    return Reply(Unavailable)
+  }
   let handle = new_secret()
-  self.live[client] = { handle, opened: now, phase: Opened, }
+  self.live[client] = {
+    handle,
+    opened: now,
+    deadline: now + 300_000L,
+    phase: Opened,
+  }
   Reply::json(Success, { "handle": Json::string(handle.to_text()) })
 }
 
@@ -111,7 +135,7 @@ fn GitHubAttempts::current(
   guard self.live.get(client) is Some(attempt) && attempt.handle.matches(handle) else {
     return None
   }
-  if !(attempt.phase is Saving) && attempt.expired((self.now)()) {
+  if !(attempt.phase is Saving) && attempt.expired((self.transport.now)()) {
     self.discard(client, attempt)
     return None
   }
@@ -119,18 +143,27 @@ fn GitHubAttempts::current(
 }
 
 ///|
-fn GitHubAttempt::status(self : GitHubAttempt) -> Reply {
+fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
   match self.phase {
     Opened => Reply::json(Success, { "state": "opened" })
     Verifying => Reply::json(Success, { "state": "verifying" })
-    Selecting(identity, setup) =>
+    WaitingForDevice(grant, _) => {
+      let prompt = grant.prompt()
+      Reply::json(Success, {
+        "state": "pending",
+        "verification_uri": Json::string(prompt.address.display()),
+        "user_code": Json::string(prompt.user_code.display()),
+        "remaining_ms": ToJson::to_json((self.deadline - now).to_int()),
+      })
+    }
+    Selecting(identity, setup, _) =>
       Reply::json(Success, {
         "state": "select",
         "identity": ToJson::to_json(identity),
         "directory": ToJson::to_json(setup.data.records),
         "account": ToJson::to_json(setup.data.account),
       })
-    Review(review, link, action) =>
+    Review(review, link, action, _) =>
       Reply::json(Success, {
         "state": "review",
         "link": ToJson::to_json(link),

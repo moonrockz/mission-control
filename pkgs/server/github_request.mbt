@@ -3,12 +3,16 @@
 /// body and private handle must never pass through general call diagnostics.
 async fn Site::github_request(
   self : Site,
-  attempts : GitHubAttempts,
   request : Request,
   read : async () -> Result[Bytes, Reply],
 ) -> Reply {
   guard !self.stop.requested &&
     self.login.github_client(request) is Some(client) else {
+    return Reply(Forbidden)
+  }
+  let attempts = self.github
+  let review_header = (request.header)("X-Mission-Control-Review")
+  if review_header is Some(handle) && attempts.current(client, handle) is None {
     return Reply(Forbidden)
   }
   self.calls += 1
@@ -38,27 +42,42 @@ async fn Site::github_request(
     return Reply(BadInput)
   }
   if operation == "start" {
+    guard review_header is None else { return Reply(BadInput) }
     return attempts.start(client)
   }
-  guard (request.header)("X-Mission-Control-Review") is Some(handle) &&
+  guard review_header is Some(handle) &&
     attempts.current(client, handle) is Some(attempt) else {
     return Reply(Forbidden)
   }
+  let transport = attempts.transport
+  let status = () => attempt.status((transport.now)())
   let current = () => {
     active() &&
     attempts.current(client, handle) is Some(live) &&
     physical_equal(live, attempt)
   }
   match (operation, attempt.phase) {
-    ("status", _) => attempt.status()
+    ("status", _) => status()
     ("cancel", Saving) => Reply(Refused)
     ("cancel", _) => {
       attempts.discard(client, attempt)
       Reply(NoContent)
     }
-    ("verify", Opened) | ("disconnect", Opened) => {
+    ("verify", Opened)
+    | ("disconnect", Opened)
+    | ("poll", WaitingForDevice(_, _)) => {
+      guard attempts.in_flight < github_attempt_limit else {
+        return Reply(Unavailable)
+      }
+      attempts.in_flight += 1
+      defer {
+        attempts.in_flight -= 1
+      }
+      let prior = attempt.phase
       attempt.phase = Verifying
-      let reply = self.app.open_github_review(attempt, operation, json, current) catch {
+      let reply = self.app.open_github_review(
+        attempt, prior, operation, json, transport, current,
+      ) catch {
         _ => Reply(Refused)
       }
       if !(reply.status is Success) {
@@ -66,7 +85,7 @@ async fn Site::github_request(
       }
       reply
     }
-    ("select", Selecting(identity, setup)) => {
+    ("select", Selecting(identity, setup, proof)) => {
       guard json is { "person": person, "existing": false | true, .. } else {
         return Reply(BadInput)
       }
@@ -79,22 +98,37 @@ async fn Site::github_request(
       } else {
         LinkNew(link)
       }
-      guard (setup.github_review(action, Some(identity)) catch { _ => None })
+      guard (setup.github_review(action, Some(identity), source=proof.source()) catch {
+          _ => None
+        })
         is Some(review) else {
         return Reply(Refused)
       }
-      attempt.phase = Review(review, link, action)
-      attempt.status()
+      attempt.phase = Review(review, link, action, Some(proof))
+      status()
     }
-    ("confirm", Review(review, _, action)) => {
+    ("confirm", Review(review, _, action, proof)) => {
+      // Reuse needs a separate, explicit storage decision.
+      if json is { "remember": value, .. } && !(value is False) {
+        return Reply(Unavailable)
+      }
       if action is ConfirmExisting(_) && !(json is { "this_is_me": true, .. }) {
         return Reply(Refused)
+      }
+      guard attempts.in_flight < github_attempt_limit else {
+        return Reply(Unavailable)
+      }
+      attempts.in_flight += 1
+      defer {
+        attempts.in_flight -= 1
       }
       // Claim before any further I/O. Neither a second confirm nor a new
       // target can reuse this review, including when a provider call fails.
       attempt.phase = Checking
       defer attempts.discard(client, attempt)
-      self.app.commit_github_review(attempt, review, action, current) catch {
+      self.app.commit_github_review(
+        attempt, review, action, proof, transport, current,
+      ) catch {
         _ =>
           Reply::error(
             Refused,
@@ -110,11 +144,17 @@ async fn Site::github_request(
 async fn App::open_github_review(
   self : App,
   attempt : GitHubAttempt,
+  prior : GitHubPhase,
   operation : String,
   json : Json,
+  transport : GitHubTransport,
   current : () -> Bool,
 ) -> Reply {
-  let setup = read_stored_setup(self.folder.file("setup.json"))
+  let setup = match prior {
+    WaitingForDevice(_, setup) => setup
+    Opened => read_stored_setup(self.folder.file("setup.json"))
+    _ => return Reply(BadInput)
+  }
   guard current() else { return Reply(Forbidden) }
   if operation == "disconnect" {
     guard json is { "id": String(id), .. } &&
@@ -127,15 +167,59 @@ async fn App::open_github_review(
     guard setup.github_review(action, None) is Some(review) else {
       return Reply(Refused)
     }
-    attempt.phase = Review(review, { person: owner.person, identity, }, action)
-  } else {
-    // Other providers stay unavailable until the published adapters are installed.
-    guard json is { "method": "gh", .. } else { return Reply(Unavailable) }
-    let identity = self.verify_github()
-    guard current() else { return Reply(Forbidden) }
-    attempt.phase = Selecting(identity, setup)
+    attempt.phase = Review(
+      review,
+      { person: owner.person, identity, },
+      action,
+      None,
+    )
+    return attempt.status((transport.now)())
   }
-  attempt.status()
+  let proof : GitHubProof = match prior {
+    WaitingForDevice(grant, _) => {
+      let result = transport.poll(grant, attempt.deadline)
+      guard current() else { return Reply(Forbidden) }
+      match result {
+        Waiting(next) => {
+          attempt.phase = WaitingForDevice(next, setup)
+          return attempt.status((transport.now)())
+        }
+        Approved(token) => DeviceApproval(token)
+      }
+    }
+    Opened =>
+      match json {
+        { "method": "gh", .. } => Cli
+        { "method": "pat", "token": String(token), .. } =>
+          PersonalToken(@device.Credential::parse(token))
+        { "method": "device", .. } => {
+          let grant = transport.challenge(attempt.deadline)
+          guard current() else { return Reply(Forbidden) }
+          attempt.deadline = @cmp.minimum(
+            grant.prompt().expires_at.to_millis(),
+            attempt.opened + 900_000L,
+          )
+          attempt.phase = WaitingForDevice(grant, setup)
+          return attempt.status((transport.now)())
+        }
+        _ => return Reply(Unavailable)
+      }
+    _ => return Reply(BadInput)
+  }
+  let identity = self.verified_github_identity(
+    proof,
+    transport,
+    attempt.deadline,
+  )
+  guard current() else { return Reply(Forbidden) }
+  // The verification may have used most of the grant lifetime. Give the
+  // user a fresh, bounded review window. Polls never extend that window.
+  let now = (transport.now)()
+  guard now <= 9223372036854775807L - 300_000L else { return Reply(Refused) }
+  attempt.opened = now
+  attempt.deadline = now + 300_000L
+  attempt.phase = Selecting(identity, setup, proof)
+  attempt.status(now)
 }
 
 ///|
@@ -144,11 +228,17 @@ async fn App::commit_github_review(
   attempt : GitHubAttempt,
   review : @core.GitHubReview,
   action : @app.SetupAction,
+  proof : GitHubProof?,
+  transport : GitHubTransport,
   current : () -> Bool,
 ) -> Reply {
-  let evidence : @core.GitHubLinkEvidence = match action {
-    Unlink(_) => Disconnect
-    LinkNew(_) | ConfirmExisting(_) => Verified(GitHubCli, self.verify_github())
+  let evidence : @core.GitHubLinkEvidence = match (action, proof) {
+    (Unlink(_), None) => Disconnect
+    (LinkNew(_) | ConfirmExisting(_), Some(proof)) =>
+      Verified(
+        proof.source(),
+        self.verified_github_identity(proof, transport, attempt.deadline),
+      )
     _ => return Reply(Refused)
   }
   guard current() else { return Reply(Forbidden) }

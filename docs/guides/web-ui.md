@@ -303,6 +303,21 @@ keep a copy of the file. Use a compatible release to read it. Restoring your
 backup replaces any changes made since that backup. Do not edit the version
 number by hand.
 
+### Check the GitHub app
+
+Device approval uses the public [Mission Control app](https://github.com/apps/moonrockz-mission-control)
+from `moonrockz`. Its client ID is `Iv23liDElK3P9G8dl1Ju`. You do not need
+to configure a client secret or a private key.
+
+Enter the short code at [github.com/login/device](https://github.com/login/device)
+only for a request you started. Return to the same window to check the
+GitHub login, numeric ID and Individual before you confirm the link. If you
+cancel or the code expires, start again. You can keep working offline.
+
+Disconnecting removes the link from this instance. To revoke the app's
+access on GitHub too, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)
+in your GitHub settings.
+
 ### Use another base folder
 
 `MISSION_CONTROL_HOME` is the complete path of another base folder. Use it for a
