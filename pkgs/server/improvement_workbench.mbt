@@ -2,6 +2,8 @@
 /// The embedding host supplies verified repository snapshots and optional
 /// assistance. No operation on the wire can register its own provider.
 pub struct ImprovementPorts {
+  priv feedback_provider : &FeedbackProvider?
+  priv delivery_proof : (@app.ProjectId, @evidence.Reference, DeliveryEvidence) -> Bool
   priv repository : &PromotionRepository?
   priv issues : &TrialIssues?
   priv suggest : (async (ReadOnlyArray[@improvements.Observation]) -> Suggestion)?
@@ -10,16 +12,23 @@ pub struct ImprovementPorts {
 
 ///|
 pub fn ImprovementPorts::ImprovementPorts(
+  feedback_provider? : &FeedbackProvider,
+  delivery_proof~ : (@app.ProjectId, @evidence.Reference, DeliveryEvidence) -> Bool = (
+    _,
+    _,
+    _,
+  ) => false,
   repository? : &PromotionRepository,
   issues? : &TrialIssues,
   suggest? : async (ReadOnlyArray[@improvements.Observation]) -> Suggestion,
   draft? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer,
 ) -> ImprovementPorts {
-  { repository, issues, suggest, draft, }
+  { repository, issues, suggest, draft, feedback_provider, delivery_proof, }
 }
 
 ///|
 priv enum ReviewedImpact {
+  Handoff(HandoffTerms)
   Trial(TrialRequest, TrialPreview)
   Promotion(PromotionPreview)
 }
@@ -63,6 +72,7 @@ priv struct WorkbenchCall {
   input : @app.ImprovementRequest
   folder : @core.FolderPath
   rows : Array[@app.ImprovementItem]
+  feedback : Array[@app.FeedbackRow]
   mut preview : @app.RevisionId?
 }
 
@@ -101,11 +111,12 @@ fn WorkbenchCall::values(
   self : WorkbenchCall,
   name : String,
 ) -> ReadOnlyArray[String] raise {
-  let values = self
-    .field(name)
-    .split(",")
-    .map(x => x.trim().to_owned())
-    .collect()
+  split_selection(self.field(name))
+}
+
+///|
+fn split_selection(value : String) -> ReadOnlyArray[String] raise {
+  let values = value.split(",").map(x => x.trim().to_owned()).collect()
   guard values.length() <= 100 &&
     !values.iter().any(s => s.is_empty()) &&
     Set::from_array(values).length() == values.length() else {
@@ -116,11 +127,26 @@ fn WorkbenchCall::values(
 
 ///|
 fn WorkbenchCall::target(self : WorkbenchCall) -> @evidence.Subject raise {
-  guard self.field("target").split_once(":") is Some((kind, value)) else {
+  feedback_subject(self.field("target"))
+}
+
+///|
+fn feedback_subject(target : String) -> @evidence.Subject raise {
+  if target == "general" {
+    return General
+  }
+  guard target.split_once(":") is Some((kind, value)) else {
     raise ChangedPreview
   }
   let id = value.to_owned()
   match kind.to_owned() {
+    "project" => Project(@evidence.Reference(id))
+    "component" => Component(@evidence.Reference(id))
+    "capability" => Capability(@evidence.Reference(id))
+    "journey" => Journey(@evidence.Reference(id))
+    "workflow" => Workflow(@evidence.Reference(id))
+    "practice" => Practice(@evidence.Reference(id))
+    "intent" => Intent(@evidence.Reference(id))
     "run" => Run(@app.LiveRunId(id))
     "work" => Work(@app.WorkItemRef(id))
     "product" => Product(@app.RunProductRef(id))
@@ -255,14 +281,38 @@ async fn WorkbenchCall::submit(self : WorkbenchCall) -> Unit {
     return
   }
   self.perform() catch {
-    TrialError::_
+    ImprovementError::Denied
+    | TrialError::_
     | PromotionError::PendingReview
     | WorkbenchError::ProviderUnavailable
     | PromotionError::ChangedPreview as err => {
       // Reconciliation can stop after one or more outcomes were committed.
       // Its durable rows take precedence over an interrupted provider call.
-      if !(input.operation is (Adopt | Reconcile)) {
-        ignore(svc.book(input.project, _ => Some(NotAccepted(key))))
+      if !(input.operation is (Adopt | Reconcile)) &&
+        (
+          !(err is ImprovementError::Denied) ||
+          input.operation
+          is (Accept
+          | Defer
+          | Dismiss
+          | Refine
+          | Combine
+          | AuthorizeHandoff
+          | GroupFeedback
+          | LinkIntent
+          | AssignFeedback
+          | RecordDelivery
+          | CheckOutcome)
+        ) {
+        ignore(
+          svc.book(input.project, current => {
+            if current.refused.contains(key) ||
+              current.feedback.authorizations.contains(key) {
+              return None
+            }
+            Some(NotAccepted(key))
+          }),
+        )
       }
       raise err
     }
@@ -298,17 +348,23 @@ pub async fn ImprovementWorkbench::call(
     read.revision is Some(revision) else {
     raise Denied
   }
+  // Pin every consulted project until the last asynchronous read finishes.
+  let revisions = Map([(project, revision)])
   let scoped = {
     ..source,
     authority: p => {
-      guard p == project && active() else { return None }
+      guard active() else { return None }
       let fresh = source.access(p, caller~) catch { _ => return None }
       guard fresh.actor.actor() == initial.actor.actor() &&
-        fresh.policy.owner == initial.policy.owner &&
+        (p != project || fresh.policy.owner == initial.policy.owner) &&
         fresh.decision(Read, Project) is Some(decision) &&
         decision.allowed() &&
-        decision.revision == Some(revision) else {
+        decision.revision is Some(current) &&
+        revisions.get(p).unwrap_or(current) == current else {
         return None
+      }
+      if !revisions.contains(p) {
+        revisions[p] = current
       }
       Some(fresh.policy)
     },
@@ -321,6 +377,7 @@ pub async fn ImprovementWorkbench::call(
     input,
     folder,
     rows: [],
+    feedback: [],
     preview: None,
   }
   if input.operation.writes() {
@@ -332,13 +389,16 @@ pub async fn ImprovementWorkbench::call(
   if input.operation == History {
     call.history()
   }
-  ignore(call.authorize())
+  for p in revisions.keys() {
+    guard (scoped.authority)(p) is Some(_) else { raise Denied }
+  }
   {
     project,
     request: input.request,
     operation: input.operation,
     preview: call.preview,
     rows: ReadOnlyArray::from_array(call.rows),
+    feedback: ReadOnlyArray::from_array(call.feedback),
   }
 }
 

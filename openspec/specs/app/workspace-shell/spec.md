@@ -34,14 +34,14 @@ WHILE a project is open, the UI SHALL let the user select a perspective through 
 - **THEN** the top bar shows no perspective switch
 
 ### Requirement: Plan perspective workflow views
-WHILE the `Plan` perspective is active for an open project, the UI SHALL stretch stage board lanes to fill vertical canvas height, SHALL switch between the board, state-machine, and BPMN previews without inert buttons, and SHALL restore focus to the trigger when closing the gate inspector.
+WHILE the `Plan` perspective is active for an open project, the UI SHALL stretch stage board lanes to fill vertical canvas height, SHALL open the Process workflow from the board, and SHALL restore focus to the trigger when closing the gate inspector.
 
 #### Scenario: Open and dismiss the gate inspector
 - **WHEN** a user selects a workflow card on the `Plan` board and then presses `Escape` or clicks the inspector close button
 - **THEN** the gate inspector opens on selection, closes without changing the open project, and returns focus to the triggering control
 
 #### Scenario: Switch between board and diagram previews
-- **WHEN** a user selects `State Machine` or `BPMN 2.0` in `Plan`
+- **WHEN** a user selects `State Machine` or `BPMN 2.0` in `Process`
 - **THEN** the main canvas shows the corresponding diagram preview for the active workflow preset without inert clickable buttons
 
 #### Scenario: Board lanes fill the vertical canvas
@@ -192,7 +192,7 @@ WHILE a project is open at any viewport width from 320 px to 1440 px, the UI SHA
 The UI SHALL expose programmatic selection state (`aria-pressed`, `aria-current`, `aria-expanded`, or `aria-selected`) on all workspace shell view switches, reading packet items, companion tabs, settings navigation controls, and project tree disclosures so assistive technologies identify every active control.
 
 #### Scenario: Inspect selected state on shell mode switches
-- **WHEN** a user activates `BPMN 2.0` in `Plan`, `Preview` in `Review`, or `Workflow Studio` in `Settings`
+- **WHEN** a user activates `BPMN 2.0` in `Process`, `Preview` in `Review`, or `Workflow Studio` in `Settings`
 - **THEN** the active control exposes its selected ARIA state and inactive siblings expose the unselected state
 
 ### Requirement: Live workspace mounts inspection
@@ -218,7 +218,7 @@ The UI SHALL render the bottom status bar with live connection state, instance b
 - **THEN** the status bar shows connection status, surface label, and version, and does not show a `Mockup` chip
 
 ### Requirement: Live change inspector in Plan and Build
-WHEN a user selects a live change card on the `Plan` board, a populated stage chip in `Plan` diagram views, or a live pipeline row in `Build`, the UI SHALL open a live Change & Gate Inspector sheet displaying stage, task progress, scorecard grade, Rego gate checks, and packet artifacts. WHEN the user activates Close or presses `Escape`, the UI SHALL dismiss the inspector and SHALL return focus to the triggering control.
+WHEN a user selects a live change card on the `Plan` board or a live pipeline row in `Build`, the UI SHALL open a live Change & Gate Inspector sheet displaying stage, task progress, scorecard grade, Rego gate checks, and packet artifacts. WHEN the user activates Close or presses `Escape`, the UI SHALL dismiss the inspector and SHALL return focus to the triggering control.
 
 #### Scenario: Click a live change card in Plan opens the inspector
 - **WHEN** a live workspace has active OpenSpec changes and a user clicks a change card on the `Plan` board
@@ -327,7 +327,7 @@ The server SHALL resolve per-panel dock assignments under `[ui.panels]` (`naviga
 - **THEN** the server reports a configuration diagnostic problem and falls back to the next valid layer or default `navigation` slot
 
 ### Requirement: Dedicated Plan Intents catalog view and Board links
-The UI SHALL provide an adapter-agnostic `Intents` sub-view in `Plan` (`Board`, `Intents`, `Specifications`, `State Machine`, `BPMN 2.0`) with filtering and `Cards`, `Grid`, and `Panels` (`1`, `2`, or `3` columns) layouts. WHERE the `Plan` board has active changes or main specs, the UI SHALL render clickable summary links to `Intents` and `Specifications`.
+The UI SHALL provide an adapter-agnostic `Intents` sub-view in `Plan` (`Board`, `Intents`, `Specifications`) with filtering and `Cards`, `Grid`, and `Panels` (`1`, `2`, or `3` columns) layouts. WHERE the `Plan` board has active changes or main specs, the UI SHALL render clickable summary links to `Intents` and `Specifications`.
 
 #### Scenario: Navigate from Plan Board active changes link to Intents catalog
 - **WHEN** a workspace has active changes and a user activates the active changes link in the `Plan` board summary bar
@@ -563,3 +563,21 @@ WHEN a user opens run activity in Delivery, the UI SHALL show the authorized tim
 #### Scenario: No audit access
 - **WHEN** a user can read the run but lacks audit permission
 - **THEN** the run remains visible and the UI explains that history is restricted without displaying protected details
+
+### Requirement: One workflow in Process
+
+The UI SHALL offer Workflow, Automation and Improvements in Process and open Workflow from the existing Plan workflow name.
+
+#### Scenario: Inspect Review and return
+
+- **WHEN** a user opens Workflow from Plan, selects Review, switches diagrams and returns to Plan
+- **THEN** switching representations retains stage selection. Back restores project, workspace, original change, Plan view, active edits and focus. Existing problem links open the correct destination.
+
+### Requirement: Keyboard and narrow layouts
+
+The UI SHALL provide one keyboard-operable control per stage with an accessible full label, visible focus and a readable name at narrow widths.
+
+#### Scenario: A long stage has no short name
+
+- **WHEN** a long stage has no short name
+- **THEN** labels do not overlap. Selection reveals full wording and the contract. Dismissal restores focus. Zero counters, duplicate chips, renderer branding and repeated headings are absent.

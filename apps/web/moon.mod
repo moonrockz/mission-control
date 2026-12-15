@@ -18,6 +18,7 @@ keywords = [ "mission-control", "rabbita", "web", "ui" ]
 
 import {
   "moonbitlang/x@0.5.8",
+  "moonrockz/intent@0.18.0",
   "moonrockz/mdc@0.18.0",
   "moonrockz/mission-control-contracts@0.18.0",
   "moonrockz/numerics@0.18.0",

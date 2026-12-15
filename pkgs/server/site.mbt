@@ -50,6 +50,7 @@ async fn Site::call(
   name : String,
   request : Json,
   view? : String,
+  prepared? : @core.PreparedToolCall,
 ) -> Json {
   guard !self.stop.requested || name == @app.stop_app.name() else {
     raise stops_now()
@@ -77,6 +78,10 @@ async fn Site::call(
     })
     let scoped = { ..self.app, trigger_session: Some(session), }
     return scoped.call(name, request)
+  }
+  if prepared is Some(tool) &&
+    tool.command_name == @app.contribute_feedback.name() {
+    return self.app.invoke_operation(tool.command_name, tool.wire_request)
   }
   self.app.call(name, request)
 }

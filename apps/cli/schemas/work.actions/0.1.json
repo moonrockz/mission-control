@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/work.actions/0.1.json",
+  "title": "work.actions record, version 0.1",
+  "description": "One failed GitHub Actions attempt, previewed or saved.",
+  "type": "object",
+  "required": ["item"],
+  "properties": {
+    "item": {
+      "type": "object",
+      "x-since": "0.1.0",
+      "description": "The confirmation reference is available only during inspection.",
+      "required": ["actions", "observed_at"],
+      "oneOf": [
+        {
+          "additionalProperties": true,
+          "properties": {
+            "id": { "type": "null" },
+            "actions": {
+              "additionalProperties": true,
+              "required": ["confirmation"],
+              "properties": { "confirmation": { "type": "string" } }
+            }
+          }
+        },
+        {
+          "required": ["id"],
+          "additionalProperties": true,
+          "properties": {
+            "id": { "type": "string" },
+            "actions": { "additionalProperties": true, "properties": { "confirmation": { "type": "null" } } }
+          }
+        }
+      ],
+      "properties": {
+        "id": { "type": ["string", "null"], "pattern": "^work-actions-[0-9a-f]{64}$" },
+        "observed_at": { "type": "string" },
+        "actions": {
+          "type": "object",
+          "required": ["url", "repository_id", "run_id", "attempt", "workflow_id", "name", "head_sha", "status", "conclusion"],
+          "properties": {
+            "url": { "type": "string", "maxLength": 256 },
+            "repository_id": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+            "run_id": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+            "attempt": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+            "workflow_id": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "head_sha": { "type": "string", "pattern": "^[a-fA-F0-9]{40}$" },
+            "status": { "type": "string", "const": "completed" },
+            "conclusion": { "type": "string", "const": "failure" },
+            "confirmation": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+          }
+        },
+        "promotion": { "type": ["object", "null"] },
+        "delivery": { "type": ["object", "null"] }
+      }
+    }
+  }
+}

@@ -1,21 +1,23 @@
 ///|
-fn workbench_open(
-  model : Model,
-  emit : @cmd.Emit[Msg],
-  locked : Bool,
-) -> @html.Html {
+fn workbench_open(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let project = match model.open_id() {
     Some(p) => Some(p)
     None => model.projects.unwrap_or([]).iter().next().map(p => p.id)
   }
-  let disabled = locked || project is None || !(model.connection is Connected)
-  @rui.button(
-    variant=Outline,
-    disabled~,
-    attrs=@ui.enabled_attrs(!disabled).id("improvement-open"),
+  let disabled = project is None ||
+    !(model.connection is Connected) ||
+    model.automation.writing()
+  @html.button(
+    type_="button",
+    attrs=@ui.enabled_attrs(!disabled)
+      .id("improvement-open")
+      .aria_pressed((model.process_view is Improvements).to_string()),
     on_click=match project {
-      Some(p) if !disabled => emit(Improvements(Open(p, None)))
-      _ => @cmd.none
+      _ if disabled => @cmd.none
+      _ if model.improvements.project is Some(_) =>
+        emit(ProcessViewChosen(Improvements))
+      Some(p) => emit(Improvements(Open(p, None)))
+      None => @cmd.none
     },
     "Improvements",
   )
@@ -85,7 +87,18 @@ fn workbench_form(
   let state = model.improvements
   let busy = state.busy()
   let operations = @app.improvement_verbs().filter(v => {
-    !(v is (ApproveTrial | ApprovePromotion | Adopt))
+    !(v
+    is (ApproveTrial
+    | ApprovePromotion
+    | Adopt
+    | AuthorizeHandoff
+    | PreviewHandoff
+    | GroupFeedback
+    | AssignFeedback
+    | CheckOutcome
+    | RecordDelivery
+    | LinkIntent
+    | Defer))
   })
   let content = [
     @html.div(class="mc-automation-field", [
@@ -366,7 +379,7 @@ fn workbench_view(
   let state = model.improvements
   let busy = state.busy()
   let history = []
-  if state.report(project) is Some(report) {
+  if state.stage == Trials && state.report(project) is Some(report) {
     let groups : Array[(@app.ImprovementKind, String)] = [
       (Impact, "Review impact"),
       (Receipt, "Requests and detection"),
@@ -409,21 +422,49 @@ fn workbench_view(
   @html.div(class="mc-automation", [
     @html.div(class="mc-automation-header", [
       @html.div([
-        @html.h1(
+        @html.h2(
           id="improvement-heading",
           attrs=@html.Attrs::build().tabindex(-1),
-          "Improvements",
+          if state.stage == Trials {
+            "Evidence and trials"
+          } else {
+            "Feedback"
+          },
         ),
-        @html.p("Review evidence, try a change and compare the results."),
       ]),
+      if state.stage != Trials {
+        feedback_filters(model, emit, project)
+      } else {
+        @html.nothing
+      },
       @html.div(class="mc-automation-actions", [
-        improvement_button(emit, "Back to rules", Leave, busy),
+        if state.stage == Trials {
+          improvement_button(emit, "Feedback", Browse(Collect, None), busy)
+        } else {
+          improvement_button(
+            emit,
+            "Evidence and trials",
+            Browse(Trials, None),
+            busy,
+          )
+        },
+        if state.stage == Trials {
+          improvement_button(emit, "Back to rules", Leave, busy)
+        } else {
+          @html.nothing
+        },
         improvement_button(emit, "Refresh", Reload, busy),
       ]),
     ]),
     @html.div(
       id="improvement-status",
-      class="mc-improvement-status",
+      class=if state.stage != Trials &&
+        !busy &&
+        (state.notice is None || state.notice == Some("Up to date")) {
+        "mc-feedback-quiet"
+      } else {
+        "mc-improvement-status"
+      },
       attrs=@html.Attrs::build().role("status").tabindex(-1),
       [
         @html.text(
@@ -464,9 +505,13 @@ fn workbench_view(
     } else {
       @html.nothing
     },
-    @html.div(class="mc-automation-columns", [
-      workbench_form(model, emit, project),
-      @html.div(class="mc-automation-detail", history),
-    ]),
+    if state.stage != Trials {
+      feedback_queue(model, emit, project)
+    } else {
+      @html.div(class="mc-automation-columns", [
+        workbench_form(model, emit, project),
+        @html.div(class="mc-automation-detail", history),
+      ])
+    },
   ])
 }

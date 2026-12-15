@@ -26,11 +26,21 @@ priv enum ImprovementEntry {
     @evidence.Author,
     @evidence.Reference,
   )
+  FeedbackEvent(FeedbackRecord)
   Reserved(PlanRecord)
 }
 
 ///|
 priv struct ReviewBook {
+  feedback : FeedbackHistory
+  decisions : Array[
+    (
+      @evidence.Reference,
+      @improvements.Review,
+      @evidence.Author,
+      @evidence.Reference,
+    ),
+  ]
   receipts : Map[@evidence.Reference, WorkbenchReceipt]
   completed : Set[@evidence.Reference]
   refused : Set[@evidence.Reference]
@@ -61,6 +71,22 @@ fn ReviewBook::apply(self : ReviewBook, entry : ImprovementEntry) -> Unit raise 
         !self.refused.contains(key) else {
         raise CorruptEvidence
       }
+      // Only the local preflight can refuse an already reserved feedback
+      // packet. An interrupted or attempted send must keep its reservation.
+      let h = self.feedback
+      if h.authorizations.get(key) is Some(id) {
+        guard h.batches.get(id) is Some(terms) &&
+          !h.receipts.contains(id) &&
+          h.events.iter().any(e => e.id == id && e.change is Unconfirmed(_)) else {
+          raise CorruptEvidence
+        }
+        for outcome in terms.outcomes {
+          h.handoff.remove(outcome)
+          h.withdrawn[outcome] = id
+        }
+        h.authorizations.remove(key)
+        h.batches.remove(id)
+      }
       self.refused.insert(key)
     }
     Detection(pattern, owner) => self.patterns.push((pattern, owner))
@@ -79,7 +105,9 @@ fn ReviewBook::apply(self : ReviewBook, entry : ImprovementEntry) -> Unit raise 
         ),
       )
     }
+    FeedbackEvent(record) => self.apply_feedback(record)
     Reviewed(id, action, actor, next) => {
+      self.decisions.push((id, action, actor, next))
       let changes = @improvements.decide(prior, id, action, Some(actor), next)
       for change in changes {
         for index, previous in self.claims {
@@ -147,6 +175,8 @@ async fn ImprovementService::book(
   edit : (ReviewBook) -> ImprovementEntry? raise,
 ) -> ReviewBook {
   let book : ReviewBook = {
+    feedback: FeedbackHistory(),
+    decisions: [],
     claims: [],
     plans: [],
     receipts: Map([]),
@@ -383,13 +413,21 @@ pub async fn ImprovementService::decide_learning(
         guard book.claims.iter().find_first(l => l.id == key) is Some(old) else {
           raise Denied
         }
-        ignore(view.selection(access, old.citations))
+        if book.feedback.responsible.get(key) is Some(person) &&
+          person != initial &&
+          old.status is (Pending | Deferred) {
+          raise Denied
+        }
+        let selected = view.selection(access, old.citations)
+        if action is Accept {
+          self.require_available(selected)
+        }
       }
       Some(Reviewed(id, action, initial, next))
     }),
   )
   match action {
-    Accept | Dismiss => id
+    Accept | Dismiss | Defer => id
     _ => next
   }
 }

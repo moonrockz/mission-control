@@ -46,6 +46,7 @@ fn policy(
   hide_ci~ : Bool = false,
   extra~ : ReadOnlyArray[@server.ImprovementTarget] = [],
   delegated~ : Bool = false,
+  second? : @auth.Principal,
 ) -> @server.TriggerAuthority raise {
   let issuer = @auth.Issuer::parse("local")
   let audience = @auth.Audience::parse("host")
@@ -98,6 +99,7 @@ fn policy(
   for
     op in [
       @server.ImprovementOperation::Collect,
+      Dispatch,
       Contribute,
       Read,
       Propose,
@@ -129,6 +131,17 @@ fn policy(
         )
       }
       continue
+    }
+    if second is Some(reader) && op is (Read | Review | Dispatch) {
+      grants.push(
+        @auth.Grant::new(
+          @auth.GrantId::parse("reader-" + op.name()),
+          actor=reader,
+          entitlement~,
+          resource=root,
+          extent=Subtree,
+        ),
+      )
     }
     if op is (Read | Propose | Review) {
       grants.push(

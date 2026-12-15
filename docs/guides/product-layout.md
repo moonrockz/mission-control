@@ -154,8 +154,9 @@ verification ledger, built on `moonrockz/eventing`.
 - Performs no I/O and builds on all four targets; property-based laws live in
   `tests/factory-laws/` and acceptance scenarios live in
   `tests/factory-acceptance/`.
-- Excluded from the mooncakes.io publish list while the opt-in trial runs. See
-  [Factory situation ledger](factory-ledger.md).
+- The release publishes this dependency before the server. The server and
+  tools share the local [factory ledger](factory-ledger.md) reader in
+  `pkgs/server/factory_reader/`.
 
 ### `pkgs/okf` (`moonrockz/okf`)
 

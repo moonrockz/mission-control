@@ -23,6 +23,9 @@ This repository adopts the Mission Control software factory. Copy this template 
 | Explore the problem | `openspec-explore` |
 | Write the proposal, design, specs, and tasks | `openspec-propose` |
 | Try to prove the proposal wrong | `adversarial-review` |
+| Audit a task or a journey when its risks change | `ui-ux-auditor` for interaction and accessibility, `product-auditor` for discovery and outcomes |
+| Independently check a changed experience | Fresh read-only `ui-ux-reviewer` for visible interaction changes and `product-reviewer` for changed journeys or outcomes |
+| Collect feedback and return to the delivered task | `continuous-improvement` before, during or after delivery |
 | Build, tune, and test | `openspec-apply-change`, `test-director`, `performance-auditor` |
 | Compare the diff with the standards and review performance tradeoffs | `code-review`, `performance-reviewer` |
 | Land the change on the target branch | Pull request and CI gate |

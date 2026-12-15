@@ -52,7 +52,7 @@ pub fn page_origin() -> String
 
 pub fn pick_brand_image_file((String) -> Unit) -> Unit
 
-pub fn push_hash_cmd(String) -> @cmd.Cmd
+pub fn push_hash_cmd(String, notify? : Bool) -> @cmd.Cmd
 
 pub fn read_page_icon_href() -> String?
 

@@ -77,8 +77,47 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             guard model.improvements.report(project.id) is Some(report) else {
               continue
             }
+            if !waiting {
+              for item in report.feedback {
+                guard item.action is Some(action) else { continue }
+                let next = match action {
+                  Review => "Review outcome"
+                  Check => "Verify build"
+                  FollowUp => "Recheck issue"
+                }
+                items.push(
+                  @html.li(class="mc-automation-event", [
+                    @html.span(
+                      class="mc-automation-name",
+                      project.title.to_string() + " · " + item.title,
+                    ),
+                    @html.span(
+                      class="mc-automation-revision",
+                      item.get("build").unwrap_or(item.state),
+                    ),
+                    @rui.button(
+                      variant=Outline,
+                      disabled=model.home_scope_locked(),
+                      on_click=emit(
+                        Improvements(OpenFeedback(project.id, item.id)),
+                      ),
+                      next,
+                    ),
+                  ]),
+                )
+              }
+            }
+            let claims = Set([])
+            for row in report.feedback {
+              if row.kind is Claim {
+                claims.insert(row.id)
+              }
+            }
             for item in report.rows {
               guard item.waiting == waiting && item.next is Some(next) else {
+                continue
+              }
+              if item.kind is Learning && claims.contains(item.id) {
                 continue
               }
               items.push(

@@ -361,8 +361,7 @@ pub fn AuthoringRelPath::AuthoringRelPath(
     // Strip trailing dots/spaces to catch `.git.` / `.git ` on all platforms
     // and reject any trailing dot/space segment on Windows.
     let mut end = s.length()
-    let s_chars = s.to_array()
-    while end > 0 && (s_chars[end - 1] == '.' || s_chars[end - 1] == ' ') {
+    while end > 0 && (s[end - 1] == '.' || s[end - 1] == ' ') {
       end -= 1
     }
     let stripped = s[:end].to_owned()

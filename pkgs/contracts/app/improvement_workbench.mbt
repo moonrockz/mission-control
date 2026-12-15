@@ -5,6 +5,14 @@
 pub(all) enum ImprovementVerb {
   Overview
   Feedback
+  Defer
+  AssignFeedback
+  GroupFeedback
+  LinkIntent
+  PreviewHandoff
+  AuthorizeHandoff
+  RecordDelivery
+  CheckOutcome
   Detect
   Suggest
   Assist
@@ -35,6 +43,14 @@ pub fn improvement_verbs() -> ReadOnlyArray[ImprovementVerb] {
   [
     Overview,
     Feedback,
+    Defer,
+    AssignFeedback,
+    GroupFeedback,
+    LinkIntent,
+    PreviewHandoff,
+    AuthorizeHandoff,
+    RecordDelivery,
+    CheckOutcome,
     Detect,
     Suggest,
     Assist,
@@ -64,6 +80,14 @@ pub fn improvement_verbs() -> ReadOnlyArray[ImprovementVerb] {
 ///|
 pub fn ImprovementVerb::name(self : ImprovementVerb) -> String {
   match self {
+    Defer => "defer"
+    AssignFeedback => "assign-feedback"
+    GroupFeedback => "group-feedback"
+    LinkIntent => "link-intent"
+    PreviewHandoff => "preview-handoff"
+    AuthorizeHandoff => "authorize-handoff"
+    RecordDelivery => "record-delivery"
+    CheckOutcome => "check-outcome"
     Overview => "overview"
     Feedback => "feedback"
     Detect => "detect"
@@ -95,6 +119,14 @@ pub fn ImprovementVerb::name(self : ImprovementVerb) -> String {
 ///|
 pub fn ImprovementVerb::label(self : ImprovementVerb) -> String {
   match self {
+    Defer => "Defer a learning"
+    AssignFeedback => "Take or release responsibility"
+    GroupFeedback => "Group feedback in a wave"
+    LinkIntent => "Link an accepted learning to an intent"
+    PreviewHandoff => "Preview a handoff"
+    AuthorizeHandoff => "Authorize the reviewed handoff"
+    RecordDelivery => "Record external evidence"
+    CheckOutcome => "Record a return check"
     Overview => "Review work"
     Feedback => "Add feedback"
     Detect => "Detect repeated failures"
@@ -127,8 +159,22 @@ pub fn ImprovementVerb::label(self : ImprovementVerb) -> String {
 /// Fields are ordered. A trailing question mark marks optional input.
 pub fn ImprovementVerb::fields(self : ImprovementVerb) -> ReadOnlyArray[String] {
   match self {
+    Defer => ["learning"]
+    AssignFeedback => ["item", "responsible"]
+    GroupFeedback => ["wave", "evidence?", "learnings?"]
+    LinkIntent => ["learning", "intent", "scope?"]
+    PreviewHandoff => ["outcomes", "destination", "steps", "attachments?"]
+    AuthorizeHandoff => ["preview"]
+    RecordDelivery => ["handoff", "kind", "reference", "revision?", "outcome?"]
+    CheckOutcome =>
+      [
+        "outcome", "build", "revision", "environment", "result", "evidence", "previous?",
+      ]
     Overview => []
-    Feedback => ["target", "text", "links?"]
+    Feedback =>
+      [
+        "target", "text", "links?", "context?", "scope?", "build?", "environment?",
+      ]
     Detect => ["target", "start", "end", "minimum", "claim"]
     Suggest => ["evidence", "claim"]
     Assist => ["evidence"]
@@ -158,8 +204,12 @@ pub fn ImprovementVerb::fields(self : ImprovementVerb) -> ReadOnlyArray[String] 
 ///|
 pub fn ImprovementVerb::writes(self : ImprovementVerb) -> Bool {
   match self {
-    Overview | History | PreviewTrial | PreviewPromotion | PreviewAdoption =>
-      false
+    Overview
+    | History
+    | PreviewHandoff
+    | PreviewTrial
+    | PreviewPromotion
+    | PreviewAdoption => false
     _ => true
   }
 }
@@ -295,6 +345,7 @@ pub(all) struct ImprovementReport {
   operation : ImprovementVerb
   preview : RevisionId?
   rows : ReadOnlyArray[ImprovementItem]
+  feedback : ReadOnlyArray[FeedbackRow]
 }
 
 ///|
@@ -310,6 +361,7 @@ pub impl ToJson for ImprovementReport with fn to_json(self) {
     "request": self.request,
     "preview": preview,
     "rows": ToJson::to_json(self.rows),
+    "feedback": ToJson::to_json(self.feedback),
   }
 }
 
@@ -327,12 +379,14 @@ pub impl @json.FromJson for ImprovementReport with fn from_json(json, path) {
     raise path.error("unsupported improvement report")
   }
   let rows : Array[ImprovementItem] = required_field(json, path, "rows")
+  let feedback : Array[FeedbackRow]? = optional_field(json, path, "feedback")
   {
     project: required_field(json, path, "project"),
     operation,
     request,
     preview: optional_field(json, path, "preview"),
     rows: ReadOnlyArray::from_array(rows),
+    feedback: ReadOnlyArray::from_array(feedback.unwrap_or([])),
   }
 }
 

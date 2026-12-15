@@ -42,6 +42,7 @@ pub(all) enum WorkflowLedgerEvent {
     recorded_at~ : @app.UnixMillis,
   )
   IntentHandoffRecorded(
+    workspace~ : @app.WorkspaceRef?,
     fact_id~ : FactId,
     revision~ : RevisionNumber,
     intent_uri~ : @intent.PortableIntentUri,
@@ -135,6 +136,7 @@ pub(all) enum WorkflowLedgerCommand {
     recorded_at~ : @app.UnixMillis,
   )
   RecordIntentHandoff(
+    workspace~ : @app.WorkspaceRef?,
     fact_id~ : FactId,
     revision~ : RevisionNumber,
     intent_uri~ : @intent.PortableIntentUri,
@@ -227,6 +229,7 @@ pub fn WorkflowLedgerRejection::message(
 /// Immutable projected record of one intent handoff.
 #derive(Eq, Debug)
 pub struct IntentHandoffRecord {
+  priv workspace : @app.WorkspaceRef?
   priv fact_id : FactId
   priv revision : RevisionNumber
   priv intent_uri : @intent.PortableIntentUri
@@ -238,6 +241,13 @@ pub struct IntentHandoffRecord {
   priv producer : ProducerRef
   priv rationale : Rationale
   priv recorded_at : @app.UnixMillis
+}
+
+///|
+pub fn IntentHandoffRecord::workspace(
+  self : IntentHandoffRecord,
+) -> @app.WorkspaceRef? {
+  self.workspace
 }
 
 ///|
@@ -910,6 +920,7 @@ pub fn WorkflowLedgerState::apply(
     (
       Recorded(rec),
       IntentHandoffRecorded(
+        workspace~,
         fact_id~,
         revision~,
         intent_uri~,
@@ -924,6 +935,7 @@ pub fn WorkflowLedgerState::apply(
       ),
     ) => {
       let handoff : IntentHandoffRecord = {
+        workspace,
         fact_id,
         revision,
         intent_uri,
@@ -1126,6 +1138,7 @@ pub fn decide(
     (
       Recorded(rec),
       RecordIntentHandoff(
+        workspace~,
         fact_id~,
         revision~,
         intent_uri~,
@@ -1203,6 +1216,7 @@ pub fn decide(
           }
           Ok([
             IntentHandoffRecorded(
+              workspace~,
               fact_id~,
               revision~,
               intent_uri~,

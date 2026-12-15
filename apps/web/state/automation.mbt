@@ -56,6 +56,8 @@ pub(all) enum AutomationMsg {
 ///|
 #derive(Eq, Debug)
 pub struct AutomationState {
+  /// Rules are read only once the user opens Automation.
+  priv rules_requested : Bool
   serial : Int32
   pending : ReadOnlyArray[(Int32, AutomationOperation)]
   rows : ReadOnlyArray[@app.TriggerEntry]
@@ -84,6 +86,7 @@ pub struct AutomationState {
 ///|
 fn AutomationState::initial() -> AutomationState {
   {
+    rules_requested: false,
     serial: 0,
     pending: [],
     rows: [],
@@ -159,6 +162,7 @@ fn Model::refresh_automation(
 ) -> AutomationState {
   let mut state = {
     ..self.automation.reset_view(),
+    rules_requested: true,
     suspended: self.automation.suspended,
   }
   for project in self.projects.unwrap_or([]) {
@@ -260,16 +264,23 @@ fn Model::sync_automation(
       effects,
     )
   }
-  if self.strip != before.strip || self.connection != before.connection {
+  let needs_rules = self.strip is Process &&
+    self.process_view is Automation &&
+    self.connection is Connected
+  if self.strip != before.strip ||
+    self.connection != before.connection ||
+    (needs_rules && !self.automation.rules_requested) {
     let effects = []
-    let state = if self.strip is Process && self.connection is Connected {
+    let state = if needs_rules {
       self.refresh_automation(effects)
     } else {
       self.automation.reset_view()
     }
     return ({ ..self, automation: state, }, effects)
   }
-  if self.strip is Process && self.connection is Connected {
+  if self.strip is Process &&
+    self.connection is Connected &&
+    self.automation.rules_requested {
     let workspace_changed = self.active_workspace_ref() !=
       before.active_workspace_ref() ||
       self.open_id() != before.open_id()

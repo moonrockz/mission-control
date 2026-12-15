@@ -744,6 +744,7 @@ pub(all) enum Request {
   /// `intent reconcile PRODUCT_INTENT`.
   IntentReconcile(IntentReconcileRequest)
   /// `ledger discover DISCOVERY_ID ...`.
+  Work(WorkRequest)
   LedgerDiscover(LedgerDiscoverRequest)
   /// `ledger revise DISCOVERY_ID ...`.
   LedgerRevise(LedgerReviseRequest)
@@ -890,6 +891,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     IntentAdopt(r) => r.instance.format
     IntentMaterialize(r) => r.instance.format
     IntentReconcile(r) => r.instance.format
+    Work(r) => r.instance.format
     LedgerDiscover(r) => r.instance.format
     LedgerRevise(r) => r.instance.format
     LedgerDefer(r) => r.instance.format

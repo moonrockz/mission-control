@@ -210,7 +210,7 @@ through the list.
 | A Knowledge Base document | The document in the Knowledge Base reader, in **Source** mode at the line when the problem has one |
 | A workspace, local override, user, or system configuration file | The configuration code editor on that scope, jumping to and highlighting the line when the problem has one |
 | The rule plan, or a rule policy file | The **Rules** view with the matching policy (and rule, when reported) selected |
-| The effective workflow, or a workflow pack | The **State Machine** view in **Plan** |
+| The effective workflow, or a workflow pack | **Process → Workflow → State Machine**. Use **Navigate Back** to return with the problem still selected. |
 | An in-workspace file outside any bundle (such as an unbundled `AGENTS.md`) | The file in a read-only **Source** view, scrolling to the reported line when present (UTF-8 text up to 1 MiB) |
 | A non-file subject, such as a scan limit | Nothing. The row is only text |
 

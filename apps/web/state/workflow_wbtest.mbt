@@ -147,34 +147,34 @@ test "workflow pack of the workspace: a save of a changed score floor sends the 
 }
 
 ///|
-test "stage of the Plan diagram: a stage control selects the stage, and an item clears it" {
+test "stage of the Process workflow: a stage control selects the stage, and an item clears it" {
   let (view, _) = comments_view()
-  assert_eq(view.model.plan_diagram_stage, None)
+  assert_eq(view.model.stage_inspection, FollowWork)
   let verify = try! @app.WireStageId("verify")
   view.send(PlanStageChosen(verify))
-  assert_eq(view.model.plan_diagram_stage, Some(verify))
+  assert_eq(view.model.stage_inspection, Inspect(verify))
   assert_eq(view.take_page(), [])
   view.send(
     LiveIntentOpened("urn:mc:intent:add-thing-11111111", "live-trigger-plan"),
   )
-  assert_eq(view.model.plan_diagram_stage, None)
+  assert_eq(view.model.stage_inspection, FollowWork)
   view.send(PlanStageChosen(verify))
   view.send(LiveIntentSelected("urn:mc:intent:add-thing-11111111"))
-  assert_eq(view.model.plan_diagram_stage, None)
+  assert_eq(view.model.stage_inspection, FollowWork)
 }
 
 ///|
-test "CR-2: LivePacketOpened and switching workspace/project clear plan_diagram_stage" {
+test "CR-2: LivePacketOpened and switching workspace/project clear stage_inspection" {
   let (view, _) = comments_view()
   let verify = try! @app.WireStageId("verify")
   view.send(PlanStageChosen(verify))
-  assert_eq(view.model.plan_diagram_stage, Some(verify))
+  assert_eq(view.model.stage_inspection, Inspect(verify))
   view.send(LivePacketOpened("urn:mc:intent:add-thing-11111111", 0))
-  assert_eq(view.model.plan_diagram_stage, None)
-  // Switching to another workspace (place_changed) clears plan_diagram_stage.
+  assert_eq(view.model.stage_inspection, FollowWork)
+  // Switching to another workspace (place_changed) clears stage_inspection.
   let delivery = delivery_view()
   delivery.send(PlanStageChosen(verify))
-  assert_eq(delivery.model.plan_diagram_stage, Some(verify))
+  assert_eq(delivery.model.stage_inspection, Inspect(verify))
   delivery.send(
     ActionChosen(
       OpenWorkspace(
@@ -188,5 +188,102 @@ test "CR-2: LivePacketOpened and switching workspace/project clear plan_diagram_
       ),
     ),
   )
-  assert_eq(delivery.model.plan_diagram_stage, None)
+  assert_eq(delivery.model.stage_inspection, FollowWork)
+}
+
+///|
+test "legacy diagram actions share a Process entry and load Automation on demand" {
+  let (view, _) = comments_view()
+  view.send(ActionChosen(SetPerspective(Plan)))
+  view.send(PlanViewChosen(Specs))
+  let selected = view.model.selected_live_intent
+  view.send(PlanViewChosen(StateMachine))
+  assert_eq(view.model.strip, Process)
+  assert_eq(view.model.process_view, Workflow)
+  assert_eq(view.model.workflow_diagram, StateMachine)
+  assert_true(view.model.automation.pending.is_empty())
+  view.send(PlanViewChosen(Bpmn))
+  assert_eq(view.model.workflow_diagram, Bpmn)
+  view.send(ProcessViewChosen(Automation))
+  let requests = view.model.automation.pending
+  assert_false(requests.is_empty())
+  view.send(ProcessViewChosen(Workflow))
+  view.send(ProcessViewChosen(Automation))
+  assert_eq(view.model.automation.pending, requests)
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Intent)
+  assert_eq(view.model.plan_view, Specs)
+  assert_eq(view.model.selected_live_intent, selected)
+}
+
+///|
+test "Forward restores Improvements and same-project drafts with a fresh overview" {
+  let (view, _) = comments_view()
+  let p = view.model.open_id().unwrap()
+  view.send(ActionChosen(SetPerspective(Plan)))
+  view.send(PlanViewChosen(StateMachine))
+  view.send(Improvements(Open(p, None)))
+  let req = view.model.improvements.pending[0]
+  view.send(
+    Improvements(
+      Returned(
+        req,
+        Ok({
+          project: p,
+          request: req.request,
+          operation: Overview,
+          rows: [],
+          preview: None,
+          feedback: [],
+        }),
+      ),
+    ),
+  )
+  view.send(
+    Improvements(Fill(Suggest, [{ name: "claim", value: "Keep this draft", }])),
+  )
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.strip, Intent)
+  view.send(ActionChosen(NavigateForward))
+  assert_eq(view.model.process_view, Improvements)
+  assert_eq(view.model.improvements.project, Some(p))
+  let fresh = view.model.improvements.pending[0]
+  assert_true(fresh.request != req.request)
+  view.send(
+    Improvements(
+      Returned(
+        fresh,
+        Ok({
+          project: p,
+          request: fresh.request,
+          operation: Overview,
+          rows: [],
+          preview: None,
+          feedback: [],
+        }),
+      ),
+    ),
+  )
+  assert_eq(view.model.improvements.value("claim"), "Keep this draft")
+  assert_true(view.model.improvements.approval() is None)
+  view.send(ProcessViewChosen(Workflow))
+  view.send(ActionChosen(NavigateBack))
+  view.send(ActionChosen(NavigateForward))
+  view.send(ProcessViewChosen(Improvements))
+  assert_eq(view.model.improvements.value("claim"), "Keep this draft")
+  view.send(ActionChosen(NavigateBack))
+  view.send(ProjectsListed([]))
+  view.send(ActionChosen(NavigateForward))
+  assert_true(view.model.improvements.project is None)
+  assert_eq(view.model.improvements.fields.length(), 0)
+}
+
+///|
+test "a vanished selection in Process never borrows another change's status" {
+  let (view, id) = comments_view()
+  view.send(PlanViewChosen(StateMachine))
+  let missing = { ..view.model, selected_live_intent: Some("removed"), }
+  let other = comments_intent(id)
+  assert_false(other.items.is_empty())
+  assert_true(missing.selected_live_intent_item(other) is None)
 }

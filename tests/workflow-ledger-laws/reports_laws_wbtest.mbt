@@ -86,6 +86,7 @@ test "law 4.1: portable handoff, progress, outcome, and history views verify cro
       sequence=4L,
       recorded_at=rep_law_ts(4000L),
       event=IntentHandoffRecorded(
+        workspace=None,
         fact_id=@workflow_ledger.FactId("h-3"),
         revision=@workflow_ledger.RevisionNumber(3),
         intent_uri=uri,

@@ -26,6 +26,7 @@ pub(all) struct ServeOptions {
 priv struct ServerRuntime {
   github_store : GitHubStore?
   states : FolderStates
+  work_sources : WorkSources
   machine : &Machine
   backends : @core.Backends
   derivers : @core.MetadataDerivers
@@ -111,6 +112,10 @@ pub async fn[X] serve(
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
   github_store? : GitHubStore,
+  issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
+  action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
+  discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
+  project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
@@ -125,6 +130,12 @@ pub async fn[X] serve(
   }
   let runtime : ServerRuntime = {
     github_store,
+    work_sources: WorkSources(
+      issue_source~,
+      action_source~,
+      discussion_source~,
+      project_item_source~,
+    ),
     states: FolderStates(reads),
     machine: RealMachine::RealMachine(reads) as &Machine,
     backends: default_backends(),
@@ -508,6 +519,7 @@ async fn open_server(
     fresh_instance~,
     states=machine.states,
     trigger_session?,
+    work_sources=machine.work_sources,
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,
@@ -532,7 +544,9 @@ async fn open_server(
     None => None
     Some(host) => {
       guard trigger_session is None else { raise ControlRefused }
-      Some(TriggerRuntime(app, host))
+      let runtime = TriggerRuntime(app, host)
+      app.agent_feedback.val = Some(runtime.improvements)
+      Some(runtime)
     }
   }
   app.agents.after_proposal_staged_hook.val = machine.after_proposal_staged_hook
@@ -549,7 +563,7 @@ async fn open_server(
     )
   })
   app.agents.call_tool_cb.val = Some(async fn(name, wire_req) {
-    app.call(name, wire_req)
+    app.invoke_operation(name, wire_req)
   })
   app.agents.test_provider_runner.val = machine.test_provider_runner
   app.agents.publish_run_nonce()

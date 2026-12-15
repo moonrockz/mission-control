@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "target": {
+    "project": "urn:mc:proj:calendar-54a0a3a1",
+    "workspace": "urn:mc:ws:calendar-07771607"
+  },
+  "id": "work-6989b145bba324ca3e0b7ca7caa30af032dd734f2669ccad6a8380c923068490",
+  "issue": {
+    "url": "https://github.com/example/calendar/issues/42",
+    "node_id": "I_long",
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "state": "open"
+  },
+  "observed_at": "1797307923328",
+  "promotion": {
+    "input": {
+      "item": "work-6989b145bba324ca3e0b7ca7caa30af032dd734f2669ccad6a8380c923068490",
+      "bundle": "kb/calendar",
+      "slug": "fix-reminders",
+      "title": "Missing reminder",
+      "producer": "pm:maya",
+      "rationale": "Recover missed reminders"
+    },
+    "discovery": {
+      "project": "urn:mc:proj:calendar-54a0a3a1",
+      "discovery_id": "issue-33599b596789c556c57e457c6e7f04a3",
+      "title": "Missing reminder",
+      "producer": "pm:maya",
+      "source_ref": "https://github.com/example/calendar/issues/42",
+      "rationale": "Recover missed reminders"
+    },
+    "uri": "mc-intent:urn:mc:product:calendar/fix-reminders?path=kb%2Fcalendar%2Ffix-reminders.md",
+    "observation": {
+      "url": "https://github.com/example/calendar/issues/42",
+      "node_id": "I_long",
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "state": "open"
+    },
+    "draft": "---\ntype: Product Intent\nid: fix-reminders\ntitle: \"Missing reminder\"\nstatus: Draft\n---\n\n## Purpose\n\nRecover missed reminders\n\n## Source\n\n<https://github.com/example/calendar/issues/42>\n",
+    "view": {
+      "discovery": "issue-33599b596789c556c57e457c6e7f04a3",
+      "path": "kb/calendar/fix-reminders.md",
+      "digest": "1382dbee75d3d31dccb07d007c4405ef69ce6c08cfec0054aba408c9dc966cca",
+      "complete": true
+    }
+  },
+  "delivery": {
+    "input": {
+      "item": "work-6989b145bba324ca3e0b7ca7caa30af032dd734f2669ccad6a8380c923068490",
+      "revision": 3,
+      "slug": "fix-reminders",
+      "capability": "calendar/reminders",
+      "checks": [
+        "test"
+      ]
+    },
+    "handoff": {
+      "workspace": {
+        "project": "urn:mc:proj:calendar-54a0a3a1",
+        "workspace": "urn:mc:ws:calendar-07771607"
+      },
+      "fact_id": "handoff-1797307923443-7",
+      "revision": 3,
+      "intent_uri": "mc-intent:urn:mc:product:calendar/fix-reminders?path=kb%2Fcalendar%2Ffix-reminders.md",
+      "source_digest": "fnv1a64:57faabb22cc01fe0:234",
+      "workflow": "openspec-sdlc-v1",
+      "workflow_digest": "sha256:6227c2767666ec4a18736c583d1406916c38c664dd3dc3e20a76209b11ef10ce",
+      "gate": "ready",
+      "evidence_refs": [
+        "review:calendar"
+      ],
+      "producer": "pm:maya",
+      "rationale": "Recover missed reminders",
+      "recorded_at": "1797307923443"
+    },
+    "published": true,
+    "link": {
+      "product_urn": "urn:mc:product:calendar",
+      "intent_id": "fix-reminders",
+      "product_path": "kb/calendar/fix-reminders.md",
+      "portable_uri": "mc-intent:urn:mc:product:calendar/fix-reminders?path=kb%2Fcalendar%2Ffix-reminders.md",
+      "framework": "openspec",
+      "target_workspace": "Calendar",
+      "origin_path": "openspec/changes/fix-reminders",
+      "product_fingerprint": "fnv1a64:57faabb22cc01fe0",
+      "framework_fingerprint": "fnv1a64:fa4778b144a17f70"
+    },
+    "outputs": {
+      "openspec/changes/fix-reminders/proposal.md": "800d163d7aed4621431f61feca7712a7b5a81259b04ee25dd1c744c2d1f2ce78",
+      "openspec/changes/fix-reminders/design.md": "104de7c4b14eea5202256387086dc0b4e4db6c09a53c954eda1a401efb0946ee",
+      "openspec/changes/fix-reminders/specs/calendar/reminders/spec.md": "188a8358a170ceea8003f22cbe84a9c4210dbc7c87a2ee308ff059d5feb45c2d",
+      "openspec/changes/fix-reminders/tasks.md": "c2be0a95ff929a0bdf21a28203e1a59441290701506989ac275272b5aa913f71",
+      "kb/calendar/fix-reminders.md": "c8f657223e337ae6d96a91351f78e489d744da20cbcb0837fb5201206c3ad0eb"
+    }
+  }
+}

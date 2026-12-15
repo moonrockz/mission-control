@@ -9,24 +9,32 @@ Press `3` to open **Intent** and choose a project. Start in **Plan** to see
 which stage a change has reached. For a score on a specific document, open
 the document in **Review** or **Knowledge Base** and select **Scoring**.
 
-## See the workflow and its contracts in Plan
+## Inspect a stage in Process
 
-**Plan** has five views: `Board`, `Intents`, `Specifications`, `State Machine`
-and `BPMN 2.0`. The last two draw the workflow of the workspace and show what
-each stage needs.
+You can check another stage without changing the work you selected in **Plan**.
 
-![Mission Control Plan State Machine view showing the five stages of the workflow with Propose active, one workflow problem for a refused waiver, and the State Contract panel with Proposal present and Task list missing](/assets/screenshots/plan-state-machine.png)
+1. Press `3` and select a change on the **Board**. Press `Escape` to close the inspector.
+2. Select the workflow name above the board to open **Process → Workflow**.
+   You can also select a lane name to go straight to that stage.
+3. Choose **State Machine** or **BPMN 2.0**. Select a stage to see its full
+   name, required **Inputs** and expected **Outputs**. Use the arrow keys to move between
+   stages and `Enter` or `Space` to select one.
+4. Switch diagrams to see the same stage. Use **Zoom in**, **Zoom out** or
+   **Fit diagram** to adjust the view. On a narrow screen, scroll down the stages.
+5. Close the details or press `Escape` to return focus to the stage.
+   **Navigate Back** (`Alt+Left`) returns to the same Plan view and change.
 
-| Part | What it shows |
-| --- | --- |
-| Diagram | One node for each stage of the workflow that is on, in order, with the number of changes in the stage. A workflow with more than six stages scrolls sideways. |
-| Stage controls | One button for each stage, below the diagram. A stage with a change opens its first change. A stage without a change shows its contract with no status. |
-| **State Contract** panel | The **Required Inputs** and the **Expected Outputs** of the stage of the selected change. |
-| **Workflow problems** | The number of problems of the workflow, and each problem with its message and its source. It shows only when there is a problem. |
+![Process showing Share a resource with the review stage selected and its inputs and outputs below the diagram](/assets/screenshots/process-workflow.png)
 
-Each entry of the panel has the label of its artifact kind and, when the
-workflow names one, its producer. For the selected change, an entry also has a
-status as text:
+Each enabled stage appears once. A number on a stage counts active changes.
+A stage with no changes still has a contract. Status and file paths appear
+only for the selected change in its own stage. If the workflow has problems,
+you can see the count, messages and sources above the diagram.
+
+### Read the contract
+
+Each entry names an artifact kind and its producer, if specified.
+For the selected change, look for these statuses.
 
 | Status | Meaning |
 | --- | --- |
@@ -35,17 +43,17 @@ status as text:
 | `Missing` | The change does not have the artifact. When the stage expects it from one producer, the panel names that producer. |
 | `Not tracked` | Mission Control has no source for this kind. The artifact can exist. |
 
-Below each entry, the panel names the layer and the file that set it, such as
-`Preset` and `openspec-sdlc-v1`. When a layer tried a change that it has no
-permit for, the entry shows that refused step with its file and its reason.
+The panel names the layer and source of each entry, such as `Preset` and
+`openspec-sdlc-v1`. Entries that share a source list it once. If a layer
+lacked permission to make a change, the entry shows the file and the reason.
 
 - **Workflow that does not have the stage of a change:** The panel names the
   stage and the workflow, and shows no entry. This occurs when the selected
   workflow is for a different method, such as `lid-v1` for an OpenSpec change.
-- **Reply that did not load:** The panel says that the workflow is not loaded,
-  and shows no entry.
-- **Name of the workflow:** The top bar and the project facts show the title of
-  the effective workflow and the score floor that the gates use.
+- **Workflow unavailable** — If loading fails, check the message in Process.
+  Check that the workspace is available and reconnect if necessary.
+- **Name of the workflow:** The Plan header shows the effective workflow and the
+  score floor that the gates use.
 - **Workflow of your own:** `Settings` lists three built-in workflows
   (`openspec-sdlc-v1`, `regulated-bpmn-v1`, `lightweight-rfc-v1`) plus
   `Custom Project Diagram`. When `.mission-control/workflow.toml` selects

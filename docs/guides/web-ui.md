@@ -46,6 +46,7 @@ You can [add a project](#add-a-project) whenever you are ready.
 | Add a repository or link a checkout | [Add a project](#add-a-project) and [choose a workspace](#choose-your-workspaces) |
 | Install Mission Control skills and factory tooling in a repository | [Set up from Home](home.md#set-up-from-home) or [resume setup in a terminal](project-commands.md#resume-setup) |
 | Explore a capability or edit a product | [Products and capabilities](products.md) |
+| Report a problem and check a delivered change | [Feedback and trials](improvement-workbench.md) |
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |
 | Investigate a rule or a validation problem | [Workspace checks](workspace-checks.md) |
@@ -67,7 +68,7 @@ field or a dialog has the focus.
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
 | `6` | **Agents** | Find a session in the current workspace or start a conversation. |
-| `7` | **Process** | Open [Automation](automation.md) to edit workflow triggers and review their history. |
+| `7` | **Process** | Open [Automation](automation.md) to edit triggers, or choose **Workflow** or **Improvements**. |
 | `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
 **Settings** and **Account** are at the bottom of the strip. Home also has
@@ -143,18 +144,25 @@ Use **Find** in the Home toolbar or press Ctrl+K (Cmd+K on macOS).
 If you're in Reading, exit it first. Type part of a project name or command,
 then press `Enter`.
 
-![Mission Control command palette open over the Intent board showing projects and workspace commands](/assets/screenshots/command-palette.png)
+![Mission Control command palette open over the Intent board showing the Add project command](/assets/screenshots/command-palette.png)
 
 In the regular workspace layout, press Ctrl+B (Cmd+B on macOS) to hide
 or show the primary sidebar. Home uses the whole canvas. When you return to a workspace, the
 sidebar keeps its width and visibility.
+
+## Open a workflow from Plan
+
+**Plan** has three views, **Board**, **Intents** and **Specifications**.
+Select the workflow name above them to [inspect a stage in Process](workflows-and-scoring.md#inspect-a-stage-in-process).
+Switch diagrams without changing the selected work. **Navigate Back** returns
+to the view you left.
 
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each
 open page shows a change at once.
 
-![Mission Control Intent Plan board showing added projects in the primary sidebar and an active OpenSpec change card in the Implement lane](/assets/screenshots/intent-plan.png)
+![Plan board with the project in the sidebar and the workflow name above the stage lanes](/assets/screenshots/intent-plan.png)
 
 | Where | Path that it accepts |
 | --- | --- |

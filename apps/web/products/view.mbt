@@ -1013,6 +1013,17 @@ fn product_detail_view(
                 ],
                 prod.title,
               ),
+              if model.open_id() is Some(p) {
+                @rui.button(
+                  variant=Ghost,
+                  on_click=emit(
+                    Improvements(Related(p, "product:" + prod.document_path)),
+                  ),
+                  "Related feedback",
+                )
+              } else {
+                @html.nothing
+              },
               if !prod.description.is_empty() {
                 @html.p(
                   style=[
@@ -1276,6 +1287,17 @@ fn standalone_component_detail_view(
                 ],
                 comp.title,
               ),
+              if model.open_id() is Some(p) {
+                @rui.button(
+                  variant=Ghost,
+                  on_click=emit(
+                    Improvements(Related(p, "component:" + comp.document_path)),
+                  ),
+                  "Related feedback",
+                )
+              } else {
+                @html.nothing
+              },
               if !comp.description.is_empty() {
                 @html.p(
                   style=[
