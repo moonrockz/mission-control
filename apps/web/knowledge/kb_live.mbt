@@ -1324,6 +1324,28 @@ fn live_kb_ready_workbench(
             has_frontmatter=false,
           )
       }
+      if model.focus_mode is Reading(_) {
+        let entries = filtered
+          .iter()
+          .map(d => {
+            @reader.Entry(
+              d.title,
+              d.id == doc.id,
+              emit(LiveKbDocSelected(d.id)),
+            )
+          })
+          .to_array()
+        return PerspectiveView::of_canvas(
+          @reader.view(
+            model,
+            kb_reading,
+            entries,
+            emit,
+            diagram_host~,
+            on_link~,
+          ),
+        )
+      }
       let kb_estimate = kb_reading.estimate()
       let kb_script = kb_reading.script()
       let kb_narration : @ui.SectionNarration = if !model.voice_narration.is_enabled() ||
@@ -1571,7 +1593,11 @@ fn live_kb_ready_workbench(
                     "display:flex;flex-direction:column;gap:0.35rem;min-width:0;flex:1",
                   ],
                   [
-                    kb_breadcrumb_bar(doc, active_bundle, kb, emit),
+                    if model.focus_mode is Work(Zen) {
+                      @html.nothing
+                    } else {
+                      kb_breadcrumb_bar(doc, active_bundle, kb, emit)
+                    },
                     @html.div(
                       style=[
                         "display:flex;align-items:center;gap:0.375rem;flex-wrap:wrap",
@@ -1581,7 +1607,11 @@ fn live_kb_ready_workbench(
                           style=["margin:0;font-size:1.25rem;font-weight:700"],
                           doc.title,
                         ),
-                        @html.fragment(header_badges),
+                        if model.focus_mode is Work(Zen) {
+                          @html.nothing
+                        } else {
+                          @html.fragment(header_badges)
+                        },
                       ],
                     ),
                     if !doc.summary.is_empty() {
@@ -1594,7 +1624,7 @@ fn live_kb_ready_workbench(
                     } else {
                       @html.nothing
                     },
-                    if !doc.tags.is_empty() {
+                    if !doc.tags.is_empty() && !(model.focus_mode is Work(Zen)) {
                       @html.div(
                         style=[
                           "display:flex;align-items:center;gap:0.25rem;flex-wrap:wrap;margin-top:0.125rem",

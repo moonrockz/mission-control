@@ -10,6 +10,10 @@ extern "js" fn is_typing_target(event : @dom.KeyboardEvent) -> Bool =
   #| }
 
 ///|
+extern "js" fn handles_escape(event : @dom.KeyboardEvent) -> Bool =
+  #| event => event.key === "Escape" && (event.defaultPrevented || !!document.querySelector(":popover-open,dialog[open]"))
+
+///|
 priv suberror ShortcutKeys {
   ShortcutKeys((@state.Shortcut) -> @cmd.Cmd?)
 }
@@ -31,6 +35,7 @@ pub fn on_shortcuts(
       let target = @dom.document().as_event_target()
       let listener : @dom.Listener = event => {
         if event.to_keyboard_event() is Some(event) &&
+          !handles_escape(event) &&
           @state.Shortcut::of_key(
             key=event.key(),
             code=event.code(),

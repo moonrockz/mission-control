@@ -417,6 +417,7 @@ pub fn mockup_view(
     Bpmn => plan_diagram_card(project.name, ws, is_bpmn=true, emit)
   }
   @html.div(
+    class="mc-plan-scroll",
     style=[
       "flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
     ],
@@ -1982,6 +1983,7 @@ pub fn live_view(
       live_diagram_card(project.name, ws, intent, model, is_bpmn=true, emit)
   }
   @html.div(
+    class="mc-plan-scroll",
     style=[
       "flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
     ],

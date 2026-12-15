@@ -2382,7 +2382,12 @@ fn Model::open_agent_sessions(
   }
   let already_open = self.agents.open
   let next_agents = self.agents.open_drawer(return_focus_id~)
-  let base = { ..self, agents: next_agents, sidebar_hover: None, }
+  let base = {
+    ..self,
+    focus_mode: Work(Workspace),
+    agents: next_agents,
+    sidebar_hover: None,
+  }
   let (next, catalog_effects) = base.ensure_agent_catalog(force=!already_open)
   (next, [..catalog_effects, Focus(AgentDrawerHeading)])
 }
@@ -2419,6 +2424,7 @@ fn Model::open_agent_composer(
     )
   let base = {
     ..self,
+    focus_mode: Work(Workspace),
     agents: {
       ..next_agents,
       open: self.strip != Agents,

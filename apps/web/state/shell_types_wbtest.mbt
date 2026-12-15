@@ -483,12 +483,12 @@ test "step switches perspectives, records navigation history, guards settings sh
 
   // Theme selection emits storage effects.
   view.take_page() |> ignore
-  view.send(ColorSchemeChosen(WarmEditorial))
+  view.send(ColorSchemeChosen(ClaudeCode))
   view.send(AppearanceChosen(Light))
-  assert_eq(view.model.color_scheme, WarmEditorial)
+  assert_eq(view.model.color_scheme, ClaudeCode)
   assert_eq(view.model.appearance, Light)
   assert_eq(view.take_page(), [
-    StoreColorScheme(WarmEditorial),
+    StoreColorScheme(ClaudeCode),
     StoreAppearance(Light),
   ])
 }

@@ -50,6 +50,8 @@ pub fn card_comments((String, ComposerView)?, enabled~ : Bool, (CommentAction) -
 
 pub fn card_composer(CardComments, String) -> @html.Html
 
+pub fn clean_spoken_markdown_text(String) -> String
+
 pub fn closed_header_body_line(ReadOnlyArray[String]) -> Int32
 
 pub fn code_viewer(String, lang~ : CodeLanguage, label~ : String, copy_id~ : String, word_wrap~ : WordWrap, on_toggle_wrap~ : @cmd.Cmd, on_copy? : (String, String) -> @cmd.Cmd, compact? : Bool, fill? : Bool) -> @html.Html
@@ -97,6 +99,8 @@ pub fn estimate_markdown(ReadOnlyArray[String], has_frontmatter? : Bool) -> Docu
 pub fn estimate_md_section(MdSection) -> SectionEstimate
 
 pub fn filter_speech_voices(ReadOnlyArray[SpeechVoiceInfo], browser_lang~ : LanguageTag, lang_filter~ : VoiceLangFilter, query~ : String, selected~ : VoiceChoice, limit? : Int32) -> (ReadOnlyArray[SpeechVoiceInfo], Int32)
+
+pub fn focused_prose(DocumentReading, SpeechChunk?, WordWrap, @cmd.Cmd, (String, String) -> @cmd.Cmd, @theme.Appearance, (String) -> @diagrams.DiagramZoom, (String, @diagrams.DiagramZoom) -> @cmd.Cmd, (@diagrams.DiagramOverlay) -> @cmd.Cmd, @diagrams.DiagramHost, (String) -> @cmd.Cmd?, (String) -> String?) -> @html.Html
 
 pub fn format_outcome_badge(@app.WireScoreOutcome) -> String
 

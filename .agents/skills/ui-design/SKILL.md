@@ -24,7 +24,7 @@ Read on demand before designing or editing UI code:
 
 ## Design & implementation workflow
 
-1. **Establish visual intent first.** When creating a new screen or reshaping an existing surface, read `.agents/skills/frontend-design/SKILL.md` to choose an intentional visual direction that fits Mission Control's three persisted themes (`Moonrockz`, `Minimal`, `WarmEditorial`) in both `Light` and `Dark` appearances.
+1. **Establish visual intent first.** When creating a new screen or reshaping an existing surface, read `.agents/skills/frontend-design/SKILL.md` to choose an intentional visual direction that fits Mission Control's persisted schemes in both `Light` and `Dark` appearances at `Standard` and `High` contrast.
 2. **Respect the 6-layer DAG in `apps/web/AGENTS.md`.**
    - Put tokens and styles in `apps/web/theme`.
    - Put icons and vector primitives in `apps/web/assets` (never inline raw `icon("M...")` paths in views).
@@ -35,7 +35,7 @@ Read on demand before designing or editing UI code:
 3. **Keep every user operation unified.** If a control triggers an operation that also belongs in the command palette or keyboard shortcuts, add a variant to `@state.Action`, compute availability once in `Action::enabled`, and dispatch `ActionChosen(action)`.
 4. **Verify accessibility and contrast.**
    - Every icon is either explicitly decorative (`@assets.decorative_icon`) or labeled with a validated `@assets.AccessibleLabel` (`@assets.labeled_icon`).
-   - Every foreground/background token pair satisfies WCAG AA `>= 4.5:1` across all six `(ColorScheme, Appearance)` pairs.
+   - Every foreground/background token pair satisfies WCAG AA `>= 4.5:1` across all 36 resolved combinations of scheme, appearance and contrast.
    - Every dialog, overlay, splitter, and perspective tab supports full keyboard navigation and predictable focus restoration.
 5. **Verify builds, laws, bundle, and browsers.**
    - Run `mise exec -- moon check apps/web --deny-warn --target js`.

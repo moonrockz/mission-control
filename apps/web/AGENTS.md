@@ -24,7 +24,7 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 
 | Layer | Package | Responsibility | Purity boundary |
 | --- | --- | --- | --- |
-| 0 | `apps/web/theme` | `ColorScheme`, `Appearance`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, embedded base styles | Pure — zero `extern "js"` |
+| 0 | `apps/web/theme` | `ColorScheme`, `Appearance`, `Contrast`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, embedded base styles | Pure — zero `extern "js"` |
 | 0 | `apps/web/assets` | Closed `Icon` and `IconSize` enums, `AccessibleLabel` smart constructor, embedded SVG icon and brand emblem catalog, `decorative_icon`, `labeled_icon`, `moonrockz_emblem`, `project_backend_icon`, `position_icon`, workflow SVG primitives | Pure — zero `extern "js"` |
 | 1 | `apps/web/diagrams` | Fenced Mermaid / PlantUML / BPMN rendering (sole owner of `moonrockz/diagrams*`), `ZoomPercent`, `DiagramZoom`, `DiagramOverlay`, `DiagramHost` callback record | Pure — zero `extern "js"` |
 | 1 | `apps/web/reconnect` | `ReconnectMode`, `ReconnectState`, `LocalLaunchUrl`, `ReconnectDraft`, callback-driven Reconnect dialog view | Pure — zero `extern "js"` |
@@ -32,6 +32,7 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 | 3 | `apps/web/state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds` (`moonbit-community/casefold`), shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure — zero `extern "js"`, zero DOM, zero transport |
 | 4 | `apps/web/plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure — zero `extern "js"` |
 | 4 | `apps/web/build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure — zero `extern "js"` |
+| 4 | `apps/web/reader` | Shared Reading layout, navigation, typography and voice controls | Pure — zero `extern "js"` |
 | 4 | `apps/web/review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure — zero `extern "js"` |
 | 4 | `apps/web/knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure — zero `extern "js"` |
 | 4 | `apps/web/home` | The `Today` view of Home: the four numbers, the table `Work in flight`, and the panels `Action items` and `Recent` from `@state.Model::today` | Pure — zero `extern "js"` |
@@ -55,7 +56,7 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 - **Closed SVG catalog:** Never inline raw `icon("M...")` path strings in view code. Store standalone previewable 24x24 SVG files under `apps/web/assets/svg/icons/` (and brand artwork under `apps/web/assets/svg/brand/`), run `mise run web:assets` (which uses `moonbit-community/embed@0.1.7`) to update `apps/web/assets/svg.generated.mbt`, expose new glyphs as variants on `@assets.Icon` in `apps/web/assets/icons.mbt`, and render them with `@assets.decorative_icon(...)` or `@assets.labeled_icon(icon, label)`.
 - **Static CSS assets:** Edit global page rules in `apps/web/theme/styles/page.css` and run `mise run web:assets` to update `apps/web/theme/page_css.generated.mbt` (composed into `@theme.page_styles` in `apps/web/theme/styles.mbt`). Never edit `*.generated.mbt` files by hand.
 - **Brand emblem fallback:** Default Moonrockz branding uses the server `<link rel="icon">` URL captured once at startup (`Model.default_icon_url`) and falls back to `@assets.moonrockz_emblem()` (never plain `"MC"` text).
-- **Theme contrast invariant:** All theme tokens live in `apps/web/theme`. Every foreground/background pair across `Moonrockz`, `Minimal`, `WarmEditorial`, and `Cobalt` in both `Light` and `Dark` modes must maintain WCAG AA contrast `>= 4.5:1`, verified by `SchemeTokens::min_required_contrast()` in `apps/web/theme/theme_test.mbt` and `tests/web-laws/`.
+- **Theme contrast invariant:** All theme tokens live in `apps/web/theme`. Every foreground/background pair across every scheme in `ColorScheme::all()` in `Light` and `Dark` modes with both `Standard` and `High` contrast must maintain WCAG AA contrast `>= 4.5:1`, verified by `SchemeTokens::min_required_contrast()` in `apps/web/theme/theme_test.mbt` and `tests/web-laws/`.
 
 ## Documentation and screenshot parity
 

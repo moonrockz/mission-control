@@ -383,6 +383,23 @@ test "live content refresh stops active narration when text changes and preserve
   view.send(ActionChosen(SetPerspective(Review)))
   view.send(LiveIntentSelected("urn:mc:intent:demo-11111111"))
   view.send(ReviewSurfaceChosen(ReviewReader))
+  view.send(FocusChanged(EnterZen))
+  view.send(FocusChanged(EnterReading))
+  @expect.expect(view.model.focus_mode).to_equal(Reading(Zen))
+  for _ in 0..<12 {
+    view.send(FocusChanged(Larger))
+  }
+  @expect.expect(view.model.reading_style.size).to_equal(24)
+  for _ in 0..<12 {
+    view.send(FocusChanged(Smaller))
+  }
+  @expect.expect(view.model.reading_style.size).to_equal(15)
+  view.send(FocusChanged(ResetText))
+  @expect.expect(view.model.reading_style.size).to_equal(18)
+  view.send(FocusChanged(Leave))
+  @expect.expect(view.model.focus_mode).to_equal(Work(Zen))
+  view.send(FocusChanged(Leave))
+  @expect.expect(view.model.focus_mode).to_equal(Work(Workspace))
   let reading = view.model.document_reading(
     doc_key="review-change:urn:mc:intent:demo-11111111:openspec/changes/demo/proposal.md",
     doc_title="Demo Proposal",

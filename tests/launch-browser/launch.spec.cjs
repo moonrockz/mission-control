@@ -297,9 +297,14 @@ test("Review reader shows reading time, toggles section times, narrates sections
       "## What Changes",
       "",
       "Second section prose describes the implementation.",
+      "Long line ".repeat(100),
+      ...Array.from({ length: 48 }, (_, i) => "Detail " + i),
+      "",
+      "[View example](demo.html)",
       "",
     ].join("\n"),
   );
+  fs.writeFileSync(path.join(changeDir, "demo.html"), "<h1>Example</h1>");
   await page.addInitScript(() => {
     const spoken = [];
     let canceledCount = 0;
@@ -365,6 +370,76 @@ test("Review reader shows reading time, toggles section times, narrates sections
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Demo Reading Proposal/ }).click();
   await expect(page.locator(".mc-section-time-badge")).toHaveCount(2);
+
+  // Reading is a layout over the original format, with its own focus and speech controls.
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Source").click();
+  const source = page.locator(".mc-review-canvas .mc-code-viewer-body");
+  const position = el => [el.scrollLeft, el.scrollTop, el.closest(".mc-review-canvas").scrollTop];
+  await source.evaluate(el => {
+    el.scrollTo(65, 115);
+    el.closest(".mc-review-canvas").scrollTop = 115;
+  });
+  const offset = await source.evaluate(position);
+  expect(offset[0]).toBeGreaterThan(0);
+  expect(offset[1] + offset[2]).toBeGreaterThan(0);
+  await button("Reading").click();
+  await page.keyboard.press("Escape");
+  await expect(button("Reading")).toBeFocused();
+  expect(await source.evaluate(position)).toEqual(offset);
+  await button("Zen").click();
+  await expect(page.locator(".mc-strip")).toBeHidden();
+  await expect(page.locator(".mc-dock-slot:visible")).toHaveCount(0);
+  await button("Reading").click();
+  await expect(page.locator("#mc-reading-scroll")).toBeFocused();
+  expect(await page.evaluate(() => window.readingSpeechFixture.spoken)).toEqual([]);
+  await button("Contents").press("Enter");
+  await expect(page.getByRole("dialog", { name: "Contents" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button("Contents")).toBeFocused();
+  await button("Reading preferences").click();
+  await button("Larger text").click();
+  await expect(page.locator("#mc-reading-scroll")).toHaveCSS("font-size", "19px");
+  await page.keyboard.press("Escape");
+  await button("Playback speed 1x").click();
+  await expect(button("Playback speed 1.25x")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("mission-control-speech-rate"))).toBe("1.25");
+  await page.setViewportSize({ width: 390, height: 740 });
+  await button("Read aloud").click();
+  await expect(page.locator(".mc-spoken")).toHaveText("Why");
+  await button("Pause").click();
+  await button("Resume").click();
+  await button("Next section").click();
+  await expect(page.locator(".mc-spoken")).toHaveText("What Changes");
+  await expect(button("Stop reading")).toBeInViewport();
+  await button("Stop reading").click();
+  await page.keyboard.press("Escape");
+  await expect(button("Reading")).toBeFocused();
+  await expect(button("Exit Zen")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button("Zen")).toBeFocused();
+  await page.setViewportSize({width:1100,height:700});
+  await expect(button("Source")).toHaveAttribute("aria-pressed","true");
+  await button("Structured").click();
+
+  // Opening an attachment hides the reader and must also cancel speech.
+  await button("Reading").click();
+  await button("Read aloud").click();
+  await expect(button("Pause")).toBeVisible();
+  const beforeAttachment = await page.evaluate(() => window.readingSpeechFixture.canceledCount());
+  const exampleLink = button("View example");
+  await exampleLink.scrollIntoViewIfNeeded();
+  const readerScroll = page.locator("#mc-reading-scroll");
+  const linkOffset = await readerScroll.evaluate(el => el.scrollTop);
+  expect(linkOffset).toBeGreaterThan(0);
+  await exampleLink.click();
+  await expect(page.locator("#mc-review-example")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.readingSpeechFixture.canceledCount())).toBeGreaterThan(beforeAttachment);
+  await button("Back to document").click();
+  await expect(exampleLink).toBeFocused();
+  await expect(button("Read aloud")).toBeVisible();
+  expect(await readerScroll.evaluate(el => el.scrollTop)).toBe(linkOffset);
+  await page.keyboard.press("Escape");
 
   // Listen speaks section 0 and Next section highlights section 1.
   await page.getByRole("button", { name: "Read document aloud" }).click();
@@ -571,6 +646,7 @@ test("KB outline aligns formatted and duplicate headings with distinct reading t
     ].join("\n"),
   );
   machine.run("project", "add", repo);
+  await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", { value: undefined }));
   const projId = machine.projectId("reading-align-kb");
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${projId}`);
@@ -581,6 +657,25 @@ test("KB outline aligns formatted and duplicate headings with distinct reading t
   await page.getByRole("button", { name: /Incident Runbook/ }).click();
   await page.getByRole("button", { name: "Section times" }).click();
   await expect(page.locator(".mc-outline-time-chip")).toHaveText(["2 min", "1 min", "< 1 min"]);
+  await page.getByRole("button",{name:"Reading",exact:true}).click();
+  await page.setViewportSize({width:360,height:640});
+  const article = page.locator("#mc-reading-scroll");
+  await expect(article.locator("h2 strong")).toHaveText("Runbook");
+  await expect(page.locator(".mc-narration-notice")).toContainText("not supported");
+  await page.getByRole("button", { name: "Contents" }).click();
+  await expect(page.locator(".mc-toc-section").first()).toHaveText("Runbook");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Exit reading" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(article).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => article.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await article.evaluate(el => el.scrollTop = el.scrollHeight);
+  await expect(page.getByRole("progressbar",{name:"Reading progress"})).toHaveAttribute("aria-valuenow","100");
+  await expect(page.getByRole("group",{name:"Read aloud controls"})).toBeInViewport({ratio:1});
+  expect(await article.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"Reading",exact:true})).toBeFocused();
 });
 
 // Opens the link of a server. The view then has the project of the address.
@@ -959,17 +1054,78 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await expect(page).toHaveURL(/#\/home$/);
 });
 
+test("Appearance swatches, system contrast and independent preferences", async ({ page, machine, browserName }) => {
+  await open(page, machine.link("example"), "#/home");
+  const root = page.locator(".mc-shell-root");
+  const restore = async (scheme, appearance) => {
+    await page.evaluate(([s, a]) => {
+      localStorage.setItem("mission-control-color-scheme",s);
+      localStorage.setItem("mission-control-appearance",a);
+    }, [scheme, appearance]);
+    await page.reload();
+    await connected(page);
+  };
+  await restore("cobalt", "invalid");
+  await expect(root).toHaveAttribute("data-scheme","cobalt");
+  await expect(root).toHaveAttribute("data-appearance","system");
+  await restore("invalid", "dark");
+  await expect(root).toHaveAttribute("data-scheme","moonrockz");
+  await expect(root).toHaveAttribute("data-appearance","dark");
+  await page.evaluate(() => localStorage.setItem("mission-control-contrast", "invalid"));
+  await restore("warm-editorial", "dark");
+  await expect(root).toHaveAttribute("data-scheme","claude-code");
+  expect(await page.evaluate(() => localStorage.getItem("mission-control-color-scheme"))).toBe("claude-code");
+  await expect(root).toHaveAttribute("data-contrast","system");
+  await page.getByRole("button",{name:/Customize appearance and branding/}).click();
+  const swatches = page.getByRole("group",{name:"Color scheme"});
+  await expect(swatches.getByRole("button")).toHaveCount(9);
+  const minimal = swatches.getByRole("button", { name: "Minimal" });
+  await minimal.click();
+  await expect(minimal.locator(".mc-swatch-dot")).toHaveCount(3);
+  await expect(minimal.locator(".mc-swatch-sample > :not(.mc-swatch-dot) svg")).toBeVisible();
+  const halloween = swatches.getByRole("button",{name:"Halloween"});
+  await halloween.focus();
+  await halloween.press("Space");
+  await expect(halloween).toBeFocused();
+  await expect(halloween).toHaveAttribute("aria-pressed","true");
+  await expect(halloween.locator("svg")).toBeVisible();
+  await expect(root).toHaveCSS("background-color","rgb(0, 0, 0)");
+  const contrast = page.getByRole("group",{name:"Contrast",exact:true});
+  if (browserName === "chromium") {
+    await page.emulateMedia({contrast:"more"});
+    await expect(root).toHaveCSS("--mc-focus-width","3px");
+    await contrast.getByRole("button", { name: "Standard" }).click();
+    await expect(root).toHaveCSS("--mc-focus-width", "2px");
+    await contrast.getByRole("button", { name: "System" }).click();
+    await expect(root).toHaveCSS("--mc-focus-width", "3px");
+    await page.emulateMedia({ contrast: "no-preference" });
+    await expect(root).toHaveCSS("--mc-focus-width","2px");
+    await page.emulateMedia({forcedColors:"active"});
+    await expect(halloween).toHaveCSS("border-top-width","2px");
+    await page.emulateMedia({forcedColors:"none"});
+  }
+  await contrast.getByRole("button",{name:"High"}).click();
+  await expect(root).toHaveCSS("--mc-focus-width","3px");
+  await page.setViewportSize({width:360,height:740});
+  expect(await swatches.evaluate(el => el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.reload();
+  await connected(page);
+  await expect(root).toHaveAttribute("data-scheme","halloween");
+  await expect(root).toHaveAttribute("data-appearance","dark");
+  await expect(root).toHaveAttribute("data-contrast","high");
+});
+
 test("Home keeps its toolbar, labels and Account picker usable across themes", async ({ page, machine }) => {
   await open(page, machine.link("alpha"), "#/home");
   const root = page.locator(".mc-shell-root");
   const account = page.locator("#mc-account-item");
   const rail = page.getByRole("navigation", { name: "Main" });
   const scope = page.getByRole("combobox", { name: "Home scope" });
-  for (const name of ["Moonrockz", "Minimal", "Warm Editorial", "Cobalt"]) {
+  for (const name of ["Moonrockz","Minimal","Halloween","Cobalt","Emerald","Monokai","GitHub","VS Code","Claude Code"]) {
     await page.setViewportSize({ width: 1200, height: 850 });
     await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
     const settings = page.getByRole("region", { name: "Settings" });
-    const schemes = settings.locator(".mc-seg").filter({ hasText: "Warm Editorial" });
+    const schemes = settings.getByRole("group", { name: "Color scheme" });
     await schemes.getByRole("button", { name, exact: true }).click();
     await settings.getByRole("button", { name: "Light", exact: true }).click();
     await page.keyboard.press("Escape");
@@ -1102,6 +1258,14 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await expect(page.getByText("pci-vault-bootstrap")).toHaveCount(0);
   await expect(page.getByRole("main")).toContainText("No Active Changes");
 
+  await page.locator("#mc-zen").click();
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await expect(page.locator("#mc-enter-reading")).toHaveCount(0);
+  await page.getByRole("button",{name:"State Machine",exact:true}).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"State Machine",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+
   // Plan perspective switches State Machine and BPMN 2.0 diagrams using live counts (0 items, no fake mask-card-numbers-in-logs).
   await page.getByRole("button", { name: "State Machine", exact: true }).click();
   await expect(page.getByText("Active: none")).toBeVisible();
@@ -1171,7 +1335,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   // Clicking the sidebar brand emblem opens Appearance & Branding directly.
   await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  await page.getByRole("button", { name: "Warm Editorial", exact: true }).click();
+  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await page.getByRole("button", { name: "Monogram", exact: true }).click();
   await page.getByRole("textbox", { name: "Brand monogram" }).fill("ac");
@@ -1186,7 +1350,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   // Persisted scheme, appearance, and custom branding survive reload.
   await page.reload();
   await connected(page);
-  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "warm-editorial");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "claude-code");
   await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "dark");
   await expect(page.getByRole("button", { name: /Acme Control — Customize appearance and branding/ })).toBeVisible();
   await expect(page.locator(".mc-brand-mark.monogram").first()).toHaveText("AC");
@@ -1687,6 +1851,19 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await expect(page.getByText("Live Audit Trail")).toBeVisible();
   await expect(page.getByText("1/2 tasks")).toBeVisible();
 
+  // The board can shrink in Zen, but its earlier scroll position survives.
+  await page.setViewportSize({ width: 1100, height: 420 });
+  const board = page.locator(".mc-plan-scroll");
+  const y = await board.evaluate(el => {
+    el.scrollTop = 100;
+    return el.scrollTop;
+  });
+  expect(y).toBeGreaterThan(0);
+  await page.locator("#mc-zen").click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => board.evaluate(el => el.scrollTop)).toBe(y);
+  await page.setViewportSize({ width: 1100, height: 700 });
+
   // Build renders the live OpenSpec delivery pipeline.
   await page.keyboard.press("4");
   await expect(page.getByText("Live OpenSpec delivery pipeline")).toBeVisible();
@@ -1701,6 +1878,13 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Tasks" }).click();
   await expect(page.getByText("Define audit DTO")).toBeVisible();
   await expect(page.getByText("Wire server handler")).toBeVisible();
+  await page.locator("#mc-enter-reading").click();
+  const current = page.locator(".mc-focused-prose h1");
+  const titleBefore = await current.innerText();
+  await page.getByRole("button",{name:"Previous document"}).click();
+  await expect(current).not.toHaveText(titleBefore);
+  await page.getByRole("button",{name:"Next document"}).click();
+  await expect(current).toHaveText(titleBefore);
 });
 
 test("HTML review keeps local images, static designs and keyboard return in the packet", async ({ page, machine }) => {
@@ -1730,6 +1914,12 @@ test("HTML review keeps local images, static designs and keyboard return in the 
   await title(page, "reading-room");
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Reading Room/ }).click();
+  await page.locator("#mc-enter-reading").click();
+  await expect(page.getByRole("button", { name: "Next document" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("button", { name: "Contents" }).click();
+  await expect(page.locator("#mc-reading-toc")).not.toContainText("Design");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   const origin = page.locator("#mc-review-origin");
   const trigger = origin.getByRole("button", { name: "the example" });
   await expect(origin.getByRole("img", { name: "Reader queue" })).toBeVisible();
@@ -1750,6 +1940,7 @@ test("HTML review keeps local images, static designs and keyboard return in the 
   await example.getByRole("button", { name: "Back to document" }).press("Enter");
   await expect(trigger).toBeFocused();
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Design" }).click();
+  await expect(page.locator("#mc-enter-reading")).toHaveCount(0);
   const frame = page.frameLocator("#mc-example-frame iframe");
   await expect(frame.getByRole("heading", { name: "Reader design" })).toHaveCSS("color", "rgb(31, 43, 57)");
   await expect(frame.locator("figure svg circle")).toBeVisible();
@@ -2275,6 +2466,12 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
       "",
     ].join("\n"),
   );
+  // The specification filter appears at six documents.
+  for (let i = 1; i <= 5; i++) {
+    const folder = path.join(repo, "openspec", "specs", "report-" + i);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "spec.md"), "# Report " + i + "\n\n## Purpose\n\nDescribe the report.\n");
+  }
   const chgDir = path.join(repo, "openspec", "changes", "add-settlement-flow");
   fs.mkdirSync(chgDir, { recursive: true });
   fs.writeFileSync(
@@ -2447,6 +2644,15 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await expect(reqCard).toBeVisible();
   await expect(reqCard.locator(".mc-spec-req-num")).toHaveText("R1");
   await expect(reqCard.locator(".mc-ears-modal")).toContainText("SHALL");
+
+  await page.getByLabel("Filter current specifications").fill("no matching document");
+  await page.getByRole("button",{name:"Reading",exact:true}).click();
+  await expect(page.locator(".mc-reader .mc-diagram-img").first()).toBeVisible();
+  for (const name of ["Previous document","Next document"]) {
+    await expect(page.getByRole("button",{name})).toHaveAttribute("aria-disabled","true");
+  }
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Filter current specifications").fill("");
 
   // Plan -> Specifications exposes Cards, Grid, and Panels (1/2/3) with domain glyphs.
   await showPerspective(page, "Plan");
@@ -3616,6 +3822,17 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 
+  // A saved drawer must not leave an inert page or a backdrop over Zen.
+  await page.locator("#mc-agent-drawer-toggle").click();
+  await page.locator("#mc-zen").click();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await expect(drawer).toBeHidden();
+  await page.getByRole("button", { name: "Exit Zen" }).click();
+  await expect(page.locator(".mc-agent-drawer-sheet")).toBeVisible();
+  await expect(page.locator("#mc-agent-drawer-heading")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
   // Narrow-viewport sheet renders as modal dialog, Escape closes & restores focus to toggle button.
   await page.setViewportSize({ width: 640, height: 800 });
   const toggleBtn = page.locator("#mc-agent-drawer-toggle");
@@ -3633,6 +3850,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   //    Verify Escape restores focus to the contextual button, then re-open it.
   const enlistRuleBtn = page.locator('[data-enlist-rule-pack="rules/decisions.yaml"]');
   await expect(enlistRuleBtn).toBeVisible();
+  await page.locator("#mc-zen").click();
   await enlistRuleBtn.click();
   await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape");
@@ -4781,7 +4999,7 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
   await expect(page.locator("#mc-studio-owner")).toHaveValue("temp-owner");
 
-  // 4. Sessions view shows distinct target_label values, provenance pills on list + transcript, and >= 4.5:1 contrast across all 8 theme/appearance combos.
+  // 4. Sessions view shows distinct target_label values, provenance pills on list + transcript, and >= 4.5:1 contrast across all 36 scheme, appearance and contrast combos.
   await stripItem(page, "Agents").click();
   const createCard = page.locator(".mc-agent-session-card", { hasText: "New Product" }).first();
   const editCard = page.locator(".mc-agent-session-card", { hasText: "Edit Product:" }).first();
@@ -4800,65 +5018,68 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await expect(page.locator('.mc-agent-session-bar-meta [data-provenance-model="claude-sonnet-4-6"]')).toContainText("Sonnet 4.6");
   await expect(page.locator(".mc-agent-session-bar-meta")).not.toContainText("host:fresh:");
 
-  // Measure rendered WCAG contrast >= 4.5:1 on provenance pills across all 8 themes/appearances (selected, normal, hover, transcript header).
-  for (const scheme of ["moonrockz", "minimal", "warm-editorial", "cobalt"]) {
-    for (const appearance of ["light", "dark"]) {
-      await page.evaluate(({ s, a }) => {
-        const root = document.querySelector(".mc-shell-root");
-        root.setAttribute("data-scheme", s);
-        root.setAttribute("data-appearance", a);
-      }, { s: scheme, a: appearance });
-      await editCard.hover();
-      const ratios = await page.evaluate(() => {
-        const parseRgba = (css) => {
-          const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
-          if (!m) return [0, 0, 0, 1];
-          return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
-        };
-        const composite = (fg, bg) => {
-          const a = fg[3];
-          return [
-            fg[0] * a + bg[0] * (1 - a),
-            fg[1] * a + bg[1] * (1 - a),
-            fg[2] * a + bg[2] * (1 - a),
-            1,
-          ];
-        };
-        const effectiveBg = (el) => {
-          const stack = [];
-          let cur = el;
-          while (cur && cur.nodeType === 1) {
-            stack.push(parseRgba(getComputedStyle(cur).backgroundColor));
-            cur = cur.parentElement;
-          }
-          let bg = [255, 255, 255, 1];
-          for (let i = stack.length - 1; i >= 0; i--) {
-            bg = composite(stack[i], bg);
-          }
-          return bg;
-        };
-        const lum = (rgb) => {
-          const ch = rgb.slice(0, 3).map((v) => {
-            const s = v / 255;
-            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-          });
-          return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-        };
-        const pills = Array.from(document.querySelectorAll(".mc-agent-provenance-pill"));
-        return pills.map((el) => {
-          const bg = effectiveBg(el);
-          const fg = composite(parseRgba(getComputedStyle(el).color), bg);
-          const l1 = lum(fg);
-          const l2 = lum(bg);
-          return {
-            text: el.textContent.trim(),
-            ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+  // Measure rendered WCAG contrast >= 4.5:1 on provenance pills across all 36 scheme, appearance and contrast (selected, normal, hover, transcript header).
+  for (const scheme of ["moonrockz","minimal","halloween","cobalt","emerald","monokai","github","vs-code","claude-code"]) {
+    for (const contrast of ["standard","high"]) {
+      await page.locator(".mc-shell-root").evaluate((el, value) => el.setAttribute("data-contrast", value), contrast);
+      for (const appearance of ["light", "dark"]) {
+        await page.evaluate(({ s, a }) => {
+          const root = document.querySelector(".mc-shell-root");
+          root.setAttribute("data-scheme", s);
+          root.setAttribute("data-appearance", a);
+        }, { s: scheme, a: appearance });
+        await editCard.hover();
+        const ratios = await page.evaluate(() => {
+          const parseRgba = (css) => {
+            const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
+            if (!m) return [0, 0, 0, 1];
+            return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
           };
+          const composite = (fg, bg) => {
+            const a = fg[3];
+            return [
+              fg[0] * a + bg[0] * (1 - a),
+              fg[1] * a + bg[1] * (1 - a),
+              fg[2] * a + bg[2] * (1 - a),
+              1,
+            ];
+          };
+          const effectiveBg = (el) => {
+            const stack = [];
+            let cur = el;
+            while (cur && cur.nodeType === 1) {
+              stack.push(parseRgba(getComputedStyle(cur).backgroundColor));
+              cur = cur.parentElement;
+            }
+            let bg = [255, 255, 255, 1];
+            for (let i = stack.length - 1; i >= 0; i--) {
+              bg = composite(stack[i], bg);
+            }
+            return bg;
+          };
+          const lum = (rgb) => {
+            const ch = rgb.slice(0, 3).map((v) => {
+              const s = v / 255;
+              return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+          };
+          const pills = Array.from(document.querySelectorAll(".mc-agent-provenance-pill"));
+          return pills.map((el) => {
+            const bg = effectiveBg(el);
+            const fg = composite(parseRgba(getComputedStyle(el).color), bg);
+            const l1 = lum(fg);
+            const l2 = lum(bg);
+            return {
+              text: el.textContent.trim(),
+              ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+            };
+          });
         });
-      });
-      expect(ratios.length).toBeGreaterThanOrEqual(4);
-      for (const r of ratios) {
-        expect(r.ratio, `${scheme}/${appearance} pill "${r.text}" contrast`).toBeGreaterThanOrEqual(4.5);
+        expect(ratios.length).toBeGreaterThanOrEqual(4);
+        for (const r of ratios) {
+          expect(r.ratio, `${scheme}/${appearance}/${contrast} pill "${r.text}" contrast`).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
   }

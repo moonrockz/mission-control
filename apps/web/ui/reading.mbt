@@ -1783,7 +1783,7 @@ fn collect_spoken_chars(
 /// Collapses consecutive spaces and strips inline HTML and Markdown markers
 /// (nested emphasis, `__bold__`, `~~strike~~`, links with nested parentheses)
 /// while preserving `InlineCode` tokens verbatim.
-fn clean_spoken_markdown_text(raw : String) -> String {
+pub fn clean_spoken_markdown_text(raw : String) -> String {
   let inlines = parse_md_inlines(raw)
   plain_text_of_inlines(inlines)
 }
@@ -1924,6 +1924,7 @@ pub fn estimate_markdown(
 /// One speakable text unit inside a `SpeechScript`.
 #derive(Eq, Debug)
 pub struct SpeechChunk {
+  priv block_index : Int32?
   priv section_index : SectionIndex
   priv section_title : String
   priv text : String
@@ -2189,12 +2190,13 @@ fn split_spoken_sentences(text : String) -> Array[String] {
 /// Appends bounded (`<= 240` UTF-16 code units) non-empty chunks to `out`.
 fn push_bounded_chunks(
   out : Array[SpeechChunk],
+  block_index~ : Int32? = None,
   section_index : SectionIndex,
   section_title : String,
   text : String,
 ) -> Unit {
   for piece in split_spoken_sentences(text) {
-    out.push({ section_index, section_title, text: piece, })
+    out.push({ section_index, section_title, block_index, text: piece, })
   }
 }
 
@@ -2304,9 +2306,15 @@ fn build_speech_script_from_sections(
       (sec.title_line is Some(_) || sec.index.as_int() > 0) {
       push_bounded_chunks(chunks, sec.index, section_title, section_title)
     }
-    for spanned in sec.blocks {
+    for idx, spanned in sec.blocks {
       for text in spoken_texts_of_block(spanned.block) {
-        push_bounded_chunks(chunks, sec.index, section_title, text)
+        push_bounded_chunks(
+          chunks,
+          sec.index,
+          section_title,
+          text,
+          block_index=Some(idx),
+        )
       }
     }
     let chunk_count = chunks.length() - first_chunk

@@ -277,6 +277,7 @@ fn live_current_specs_review(
     return PerspectiveView::of_canvas(@html.nothing)
   }
   let q = model.review_change_query.trim().to_owned().to_lower()
+  let reader_entries : Array[@reader.Entry] = []
   let outline_rows : Array[@html.Html] = []
   for idx = 0; idx < docs.length(); idx = idx + 1 {
     let d = docs[idx]
@@ -288,6 +289,12 @@ fn live_current_specs_review(
       continue
     }
     let active = idx == doc_idx
+    if model.focus_mode is Reading(_) {
+      reader_entries.push(
+        @reader.Entry(d.title, active, emit(LiveDocSelected(idx))),
+      )
+      continue
+    }
     let role_style = packet_role_style(d)
     let item_cls = if active {
       "mc-out-item mc-packet-item active \{role_style.css_mod}"
@@ -332,6 +339,11 @@ fn live_current_specs_review(
     lines=doc.source_lines,
     has_frontmatter=true,
   )
+  if model.focus_mode is Reading(_) {
+    return focused_review(
+      model, doc, reading, reader_entries, emit, diagram_host,
+    )
+  }
   let doc_estimate = reading.estimate()
   let reading_controls = review_reading_controls(reading, model, emit)
   let doc_narration = review_section_narration(reading, model, emit)
@@ -489,26 +501,31 @@ fn live_current_specs_review(
           "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
         ],
         [
+          @html.div(
+            class="mc-document-meta",
+            style=["display:flex;align-items:center;gap:0.375rem"],
+            [
+              @html.button(
+                type_="button",
+                class="mc-kb-crumb-btn",
+                on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
+                "Review",
+              ),
+              @html.span(
+                style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+                "/",
+              ),
+              @html.span(
+                class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
+                doc.role.label(),
+              ),
+              baseline_chip(doc.role),
+              @html.span(class="mc-pill-good", "Live OpenSpec"),
+            ],
+          ),
           @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.button(
-              type_="button",
-              class="mc-kb-crumb-btn",
-              on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
-              "Review",
-            ),
             @html.span(
-              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
-              "/",
-            ),
-            @html.span(
-              class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
-              doc.role.label(),
-            ),
-            baseline_chip(doc.role),
-            @html.span(class="mc-pill-good", "Live OpenSpec"),
-          ]),
-          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.span(
+              class="mc-document-meta",
               style=[
                 "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
               ],
@@ -792,10 +809,20 @@ pub fn live_view(
     @html.nothing
   }
 
+  let reader_entries : Array[@reader.Entry] = []
   let outline_rows : Array[@html.Html] = []
   for idx = 0; idx < docs.length(); idx = idx + 1 {
     let d = docs[idx]
     let active = idx == doc_idx
+    if model.focus_mode is Reading(_) {
+      if d.path.has_suffix("/design.html") {
+        continue
+      }
+      reader_entries.push(
+        @reader.Entry(d.title, active, emit(LiveDocSelected(idx))),
+      )
+      continue
+    }
     let (doc_label, doc_meta) = packet_doc_presentation(d, active_item.title)
     let role_style = packet_role_style(d)
     let item_cls = if active {
@@ -867,6 +894,11 @@ pub fn live_view(
     lines=doc.source_lines,
     has_frontmatter=true,
   )
+  if model.focus_mode is Reading(_) {
+    return focused_review(
+      model, doc, reading, reader_entries, emit, diagram_host,
+    )
+  }
   let doc_estimate = reading.estimate()
   let reading_controls = review_reading_controls(reading, model, emit)
   let doc_narration = review_section_narration(reading, model, emit)
@@ -1108,26 +1140,31 @@ pub fn live_view(
           "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
         ],
         [
+          @html.div(
+            class="mc-document-meta",
+            style=["display:flex;align-items:center;gap:0.375rem"],
+            [
+              @html.button(
+                type_="button",
+                class="mc-kb-crumb-btn",
+                on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
+                "Review",
+              ),
+              @html.span(
+                style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
+                "/",
+              ),
+              @html.span(
+                class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
+                doc.role.label(),
+              ),
+              baseline_chip(doc.role),
+              @html.span(class="mc-pill-good", "Live OpenSpec"),
+            ],
+          ),
           @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.button(
-              type_="button",
-              class="mc-kb-crumb-btn",
-              on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
-              "Review",
-            ),
             @html.span(
-              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
-              "/",
-            ),
-            @html.span(
-              class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
-              doc.role.label(),
-            ),
-            baseline_chip(doc.role),
-            @html.span(class="mc-pill-good", "Live OpenSpec"),
-          ]),
-          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.span(
+              class="mc-document-meta",
               style=[
                 "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
               ],
@@ -1182,4 +1219,39 @@ pub fn live_view(
     canvas,
     inspector: with_comments_panel(model, emit, inspector),
   }
+}
+
+///|
+/// Keep the invoking link mounted for the same return path as Preview.
+fn focused_review(
+  model : Model,
+  doc : @app.WirePacketDocument,
+  reading : @ui.DocumentReading,
+  reader_entries : Array[@reader.Entry],
+  emit : @cmd.Emit[Msg],
+  diagram_host : @diagrams.DiagramHost,
+) -> PerspectiveView {
+  let attached = model.review_files.attachment is Some(_)
+  PerspectiveView::of_canvas(
+    @html.div(style=["display:contents"], [
+      @html.div(
+        id="mc-review-origin",
+        style=if attached { ["display:none"] } else { ["display:contents"] },
+        @reader.view(
+          model,
+          reading,
+          reader_entries,
+          emit,
+          diagram_host~,
+          on_link=href => review_link(model, href, emit),
+          image_source=href => review_image(model, href),
+        ),
+      ),
+      if attached {
+        @html.div(class="mc-review-canvas", review_example(model, doc, emit))
+      } else {
+        @html.nothing
+      },
+    ]),
+  )
 }
