@@ -974,32 +974,16 @@ fn reseal_archive_summary_with_snapshot(
     RetainedArchiveCopy(location=loc_ref, digest=snap_digest, verified_at~),
   )
   let new_retained = ReadOnlyArray::from_array(sources_arr)
-  let new_digest = @workflow_ledger.compute_archive_summary_digest(
-    archive_id=summary.archive_id,
-    project=summary.project,
-    subject=summary.subject,
-    scope=summary.scope,
-    disposition=summary.disposition,
-    title=summary.title,
-    rationale=summary.rationale,
-    source_refs=summary.source_refs[:],
-    revision_links=summary.revision_links[:],
-    workflow_digests=summary.workflow_digests[:],
-    evidence_refs=summary.evidence_refs[:],
-    decision_fact_ids=summary.decision_fact_ids[:],
-    distinct_pull_requests=summary.distinct_pull_requests[:],
-    distinct_runs=summary.distinct_runs[:],
-    distinct_work_items=summary.distinct_work_items[:],
-    distinct_releases=summary.distinct_releases[:],
-    outcomes=summary.outcomes[:],
-    missing_evidence=summary.missing_evidence[:],
-    covered_prefixes=summary.covered_prefixes[:],
-    projection_schema_version=summary.projection_schema_version,
-    retained_sources=new_retained[:],
+  let updated : @app.WireArchiveSummaryRecord = {
+    ..summary,
+    retained_sources: new_retained,
+  }
+  let new_digest = @workflow_ledger.compute_archive_summary_digest_for_record(
+    updated,
   ) catch {
     err => return Err(err.message())
   }
-  Ok({ ..summary, retained_sources: new_retained, summary_digest: new_digest, })
+  Ok({ ..updated, summary_digest: new_digest, })
 }
 
 ///|

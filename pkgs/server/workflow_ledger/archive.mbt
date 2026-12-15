@@ -847,84 +847,126 @@ pub fn LedgerRetentionState::compacted_archive_ids(
 }
 
 ///|
+/// Structured payload input for computing a deterministic archive summary
+/// SHA-256 digest without high-arity call frames.
+pub(all) struct ArchiveSummaryDigestInput {
+  archive_id : @app.WireArchiveId
+  project : @app.ProjectId
+  subject : @app.WireRetentionSubject
+  scope : @app.WireReportScope
+  disposition : @app.WireDisposition
+  title : @app.WireDiscoveryTitle
+  rationale : @app.WireRationale
+  source_refs : ReadOnlyArray[@app.WireSourceRef]
+  revision_links : ReadOnlyArray[@app.WireDiscoveryRevisionRef]
+  workflow_digests : ReadOnlyArray[@app.WorkflowDigest]
+  evidence_refs : ReadOnlyArray[@app.WireEvidenceRef]
+  decision_fact_ids : ReadOnlyArray[@app.WireFactId]
+  distinct_pull_requests : ReadOnlyArray[@app.WirePullRequestRef]
+  distinct_runs : ReadOnlyArray[@app.WireLiveRunRef]
+  distinct_work_items : ReadOnlyArray[@app.WireWorkItemKey]
+  distinct_releases : ReadOnlyArray[@app.WireReleaseRef]
+  outcomes : ReadOnlyArray[@app.WireOutcomeAssessmentItem]
+  missing_evidence : ReadOnlyArray[String]
+  covered_prefixes : ReadOnlyArray[@app.WireStreamSourceProgress]
+  projection_schema_version : Int32
+  retained_sources : ReadOnlyArray[@app.WireRetainedSourceLocator]
+}
+
+///|
 /// Computes the deterministic SHA-256 digest of a canonical archive summary
 /// payload bound to its covered stream prefixes, projection schema version, and
 /// retained source locators.
 pub fn compute_archive_summary_digest(
-  archive_id~ : @app.WireArchiveId,
-  project~ : @app.ProjectId,
-  subject~ : @app.WireRetentionSubject,
-  scope~ : @app.WireReportScope,
-  disposition~ : @app.WireDisposition,
-  title~ : @app.WireDiscoveryTitle,
-  rationale~ : @app.WireRationale,
-  source_refs~ : ArrayView[@app.WireSourceRef],
-  revision_links~ : ArrayView[@app.WireDiscoveryRevisionRef],
-  workflow_digests~ : ArrayView[@app.WorkflowDigest],
-  evidence_refs~ : ArrayView[@app.WireEvidenceRef],
-  decision_fact_ids~ : ArrayView[@app.WireFactId],
-  distinct_pull_requests~ : ArrayView[@app.WirePullRequestRef],
-  distinct_runs~ : ArrayView[@app.WireLiveRunRef],
-  distinct_work_items~ : ArrayView[@app.WireWorkItemKey],
-  distinct_releases~ : ArrayView[@app.WireReleaseRef],
-  outcomes~ : ArrayView[@app.WireOutcomeAssessmentItem],
-  missing_evidence~ : ArrayView[String],
-  covered_prefixes~ : ArrayView[@app.WireStreamSourceProgress],
-  projection_schema_version~ : Int32,
-  retained_sources~ : ArrayView[@app.WireRetainedSourceLocator],
+  input : ArchiveSummaryDigestInput,
 ) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError {
-  let payload = Json::object({
-    "archive_schema_version": @json.to_json(
-      workflow_ledger_archive_schema_version,
-    ),
-    "archive_id": archive_id.to_json(),
-    "project": project.to_json(),
-    "subject": subject.to_json(),
-    "scope": scope.to_json(),
-    "disposition": disposition.to_json(),
-    "title": title.to_json(),
-    "rationale": rationale.to_json(),
-    "source_refs": Json::array(
-      source_refs.iter().map(x => x.to_json()).collect(),
-    ),
-    "revision_links": Json::array(
-      revision_links.iter().map(x => x.to_json()).collect(),
-    ),
-    "workflow_digests": Json::array(
-      workflow_digests.iter().map(x => x.to_json()).collect(),
-    ),
-    "evidence_refs": Json::array(
-      evidence_refs.iter().map(x => x.to_json()).collect(),
-    ),
-    "decision_fact_ids": Json::array(
-      decision_fact_ids.iter().map(x => x.to_json()).collect(),
-    ),
-    "distinct_pull_requests": Json::array(
-      distinct_pull_requests.iter().map(x => x.to_json()).collect(),
-    ),
-    "distinct_runs": Json::array(
-      distinct_runs.iter().map(x => x.to_json()).collect(),
-    ),
-    "distinct_work_items": Json::array(
-      distinct_work_items.iter().map(x => x.to_json()).collect(),
-    ),
-    "distinct_releases": Json::array(
-      distinct_releases.iter().map(x => x.to_json()).collect(),
-    ),
-    "outcomes": Json::array(outcomes.iter().map(x => x.to_json()).collect()),
-    "missing_evidence": Json::array(
-      missing_evidence.iter().map(Json::string).collect(),
-    ),
-    "covered_prefixes": Json::array(
-      covered_prefixes.iter().map(x => x.to_json()).collect(),
-    ),
-    "projection_schema_version": @json.to_json(projection_schema_version),
-    "retained_sources": Json::array(
-      retained_sources.iter().map(x => x.to_json()).collect(),
-    ),
-  })
+  let obj : Map[String, Json] = Map([], capacity=22)
+  obj["archive_schema_version"] = @json.to_json(
+    workflow_ledger_archive_schema_version,
+  )
+  obj["archive_id"] = input.archive_id.to_json()
+  obj["project"] = input.project.to_json()
+  obj["subject"] = input.subject.to_json()
+  obj["scope"] = input.scope.to_json()
+  obj["disposition"] = input.disposition.to_json()
+  obj["title"] = input.title.to_json()
+  obj["rationale"] = input.rationale.to_json()
+  obj["source_refs"] = Json::array(
+    input.source_refs.iter().map(x => x.to_json()).collect(),
+  )
+  obj["revision_links"] = Json::array(
+    input.revision_links.iter().map(x => x.to_json()).collect(),
+  )
+  obj["workflow_digests"] = Json::array(
+    input.workflow_digests.iter().map(x => x.to_json()).collect(),
+  )
+  obj["evidence_refs"] = Json::array(
+    input.evidence_refs.iter().map(x => x.to_json()).collect(),
+  )
+  obj["decision_fact_ids"] = Json::array(
+    input.decision_fact_ids.iter().map(x => x.to_json()).collect(),
+  )
+  obj["distinct_pull_requests"] = Json::array(
+    input.distinct_pull_requests.iter().map(x => x.to_json()).collect(),
+  )
+  obj["distinct_runs"] = Json::array(
+    input.distinct_runs.iter().map(x => x.to_json()).collect(),
+  )
+  obj["distinct_work_items"] = Json::array(
+    input.distinct_work_items.iter().map(x => x.to_json()).collect(),
+  )
+  obj["distinct_releases"] = Json::array(
+    input.distinct_releases.iter().map(x => x.to_json()).collect(),
+  )
+  obj["outcomes"] = Json::array(
+    input.outcomes.iter().map(x => x.to_json()).collect(),
+  )
+  obj["missing_evidence"] = Json::array(
+    input.missing_evidence.iter().map(Json::string).collect(),
+  )
+  obj["covered_prefixes"] = Json::array(
+    input.covered_prefixes.iter().map(x => x.to_json()).collect(),
+  )
+  obj["projection_schema_version"] = @json.to_json(
+    input.projection_schema_version,
+  )
+  obj["retained_sources"] = Json::array(
+    input.retained_sources.iter().map(x => x.to_json()).collect(),
+  )
+  let payload = Json::object(obj)
   let hex = @digest.sha256_hex(@utf8.encode(payload.stringify()))
   @app.WirePreviewDigest("sha256:" + hex)
+}
+
+///|
+/// Recomputes the deterministic SHA-256 digest of an existing
+/// `WireArchiveSummaryRecord` from its immutable payload fields.
+pub fn compute_archive_summary_digest_for_record(
+  summary : @app.WireArchiveSummaryRecord,
+) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError {
+  compute_archive_summary_digest({
+    archive_id: summary.archive_id,
+    project: summary.project,
+    subject: summary.subject,
+    scope: summary.scope,
+    disposition: summary.disposition,
+    title: summary.title,
+    rationale: summary.rationale,
+    source_refs: summary.source_refs,
+    revision_links: summary.revision_links,
+    workflow_digests: summary.workflow_digests,
+    evidence_refs: summary.evidence_refs,
+    decision_fact_ids: summary.decision_fact_ids,
+    distinct_pull_requests: summary.distinct_pull_requests,
+    distinct_runs: summary.distinct_runs,
+    distinct_work_items: summary.distinct_work_items,
+    distinct_releases: summary.distinct_releases,
+    outcomes: summary.outcomes,
+    missing_evidence: summary.missing_evidence,
+    covered_prefixes: summary.covered_prefixes,
+    projection_schema_version: summary.projection_schema_version,
+    retained_sources: summary.retained_sources,
+  })
 }
 
 ///|
@@ -943,29 +985,7 @@ pub fn archive_storage_file_name(archive_id : @app.WireArchiveId) -> String {
 pub fn verify_archive_summary_digest(
   summary : @app.WireArchiveSummaryRecord,
 ) -> Result[Unit, String] {
-  let computed = compute_archive_summary_digest(
-    archive_id=summary.archive_id,
-    project=summary.project,
-    subject=summary.subject,
-    scope=summary.scope,
-    disposition=summary.disposition,
-    title=summary.title,
-    rationale=summary.rationale,
-    source_refs=summary.source_refs[:],
-    revision_links=summary.revision_links[:],
-    workflow_digests=summary.workflow_digests[:],
-    evidence_refs=summary.evidence_refs[:],
-    decision_fact_ids=summary.decision_fact_ids[:],
-    distinct_pull_requests=summary.distinct_pull_requests[:],
-    distinct_runs=summary.distinct_runs[:],
-    distinct_work_items=summary.distinct_work_items[:],
-    distinct_releases=summary.distinct_releases[:],
-    outcomes=summary.outcomes[:],
-    missing_evidence=summary.missing_evidence[:],
-    covered_prefixes=summary.covered_prefixes[:],
-    projection_schema_version=summary.projection_schema_version,
-    retained_sources=summary.retained_sources[:],
-  ) catch {
+  let computed = compute_archive_summary_digest_for_record(summary) catch {
     err =>
       return Err("Failed to compute archive summary digest: \{err.message()}")
   }
@@ -1843,22 +1863,22 @@ pub fn evaluate_retention_preview(
     )
     let eligibility : @app.WireRetentionEligibility = if blockers.is_empty() {
       let disp = effective_disp.unwrap_or(Delivered)
-      let summary = build_effort_archive_summary(
-        folded~,
-        effort~,
-        prog_opt~,
-        outcome_opt=outcomes_by_eid.get(eid.as_str()),
-        outcomes_rep~,
-        disc_map~,
-        scope~,
-        disposition=disp,
-        title=wire_title,
-        rationale=wire_rationale,
-        covered_prefixes=covered[:],
-        retained_sources=retained_sources[:],
-        existing_archive=existing_arc,
-        sealed_at=evaluated_at,
-      )
+      let summary = build_effort_archive_summary({
+        folded,
+        effort,
+        prog_opt,
+        outcome_opt: outcomes_by_eid.get(eid.as_str()),
+        outcomes_rep,
+        disc_map,
+        scope,
+        disposition: disp,
+        title: wire_title,
+        rationale: wire_rationale,
+        covered_prefixes: ReadOnlyArray::from_array(covered),
+        retained_sources: ReadOnlyArray::from_array(retained_sources),
+        existing_archive: existing_arc,
+        sealed_at: evaluated_at,
+      })
       Eligible(proposed_summary=summary)
     } else {
       Blocked(blockers=ReadOnlyArray::from_array(blockers))
@@ -1954,29 +1974,36 @@ fn build_discovery_archive_summary(
     fact_ids.push(@app.WireFactId(d.fact_id().as_str()))
   }
   let archive_id = make_deterministic_archive_id(subject, covered_prefixes)
-  let summary_digest = compute_archive_summary_digest(
-    archive_id~,
-    project~,
-    subject~,
-    scope~,
-    disposition~,
-    title~,
-    rationale~,
-    source_refs=source_refs[:],
-    revision_links=rev_links[:],
-    workflow_digests=wf_digests[:],
-    evidence_refs=ev_refs[:],
-    decision_fact_ids=fact_ids[:],
-    distinct_pull_requests=[],
-    distinct_runs=[],
-    distinct_work_items=[],
-    distinct_releases=[],
-    outcomes=[],
-    missing_evidence=[],
-    covered_prefixes~,
-    projection_schema_version=workflow_ledger_report_schema_version,
-    retained_sources~,
-  )
+  let source_refs_ro = ReadOnlyArray::from_array(source_refs)
+  let rev_links_ro = ReadOnlyArray::from_array(rev_links)
+  let wf_digests_ro = ReadOnlyArray::from_array(wf_digests)
+  let ev_refs_ro = ReadOnlyArray::from_array(ev_refs)
+  let fact_ids_ro = ReadOnlyArray::from_array(fact_ids)
+  let covered_ro = ReadOnlyArray::from_array(covered_prefixes.iter().collect())
+  let retained_ro = ReadOnlyArray::from_array(retained_sources.iter().collect())
+  let summary_digest = compute_archive_summary_digest({
+    archive_id,
+    project,
+    subject,
+    scope,
+    disposition,
+    title,
+    rationale,
+    source_refs: source_refs_ro,
+    revision_links: rev_links_ro,
+    workflow_digests: wf_digests_ro,
+    evidence_refs: ev_refs_ro,
+    decision_fact_ids: fact_ids_ro,
+    distinct_pull_requests: [],
+    distinct_runs: [],
+    distinct_work_items: [],
+    distinct_releases: [],
+    outcomes: [],
+    missing_evidence: [],
+    covered_prefixes: covered_ro,
+    projection_schema_version: workflow_ledger_report_schema_version,
+    retained_sources: retained_ro,
+  })
   {
     archive_schema_version: workflow_ledger_archive_schema_version,
     archive_id,
@@ -1987,11 +2014,11 @@ fn build_discovery_archive_summary(
     disposition,
     title,
     rationale,
-    source_refs: ReadOnlyArray::from_array(source_refs),
-    revision_links: ReadOnlyArray::from_array(rev_links),
-    workflow_digests: ReadOnlyArray::from_array(wf_digests),
-    evidence_refs: ReadOnlyArray::from_array(ev_refs),
-    decision_fact_ids: ReadOnlyArray::from_array(fact_ids),
+    source_refs: source_refs_ro,
+    revision_links: rev_links_ro,
+    workflow_digests: wf_digests_ro,
+    evidence_refs: ev_refs_ro,
+    decision_fact_ids: fact_ids_ro,
     distinct_pull_requests: [],
     distinct_runs: [],
     distinct_work_items: [],
@@ -2000,38 +2027,52 @@ fn build_discovery_archive_summary(
     missing_evidence: [],
     distinct_work_count: 0,
     distinct_artifact_count: 0,
-    covered_prefixes: ReadOnlyArray::from_array(
-      covered_prefixes.iter().collect(),
-    ),
+    covered_prefixes: covered_ro,
     projection_schema_version: workflow_ledger_report_schema_version,
-    retained_sources: ReadOnlyArray::from_array(
-      retained_sources.iter().collect(),
-    ),
+    retained_sources: retained_ro,
     summary_digest,
     sealed_at,
   }
 }
 
 ///|
+priv struct EffortArchiveBuildInput {
+  folded : FoldedReportInput
+  effort : EffortRecord
+  prog_opt : @app.WireEffortProgressItem?
+  outcome_opt : @app.WireEffortOutcomeItem?
+  outcomes_rep : @app.WireOutcomeReportView
+  disc_map : Map[String, WorkflowLedgerState]
+  scope : @app.WireReportScope
+  disposition : @app.WireDisposition
+  title : @app.WireDiscoveryTitle
+  rationale : @app.WireRationale
+  covered_prefixes : ReadOnlyArray[@app.WireStreamSourceProgress]
+  retained_sources : ReadOnlyArray[@app.WireRetainedSourceLocator]
+  existing_archive : @app.WireArchiveSummaryRecord?
+  sealed_at : @app.UnixMillis
+}
+
+///|
 fn build_effort_archive_summary(
-  folded~ : FoldedReportInput,
-  effort~ : EffortRecord,
-  prog_opt~ : @app.WireEffortProgressItem?,
-  outcome_opt~ : @app.WireEffortOutcomeItem?,
-  outcomes_rep~ : @app.WireOutcomeReportView,
-  disc_map~ : Map[String, WorkflowLedgerState],
-  scope~ : @app.WireReportScope,
-  disposition~ : @app.WireDisposition,
-  title~ : @app.WireDiscoveryTitle,
-  rationale~ : @app.WireRationale,
-  covered_prefixes~ : ArrayView[@app.WireStreamSourceProgress],
-  retained_sources~ : ArrayView[@app.WireRetainedSourceLocator],
-  existing_archive~ : @app.WireArchiveSummaryRecord?,
-  sealed_at~ : @app.UnixMillis,
+  input : EffortArchiveBuildInput,
 ) -> @app.WireArchiveSummaryRecord raise @app.WorkflowLedgerWireError {
-  if existing_archive is Some(ex) {
+  if input.existing_archive is Some(ex) {
     return ex
   }
+  let folded = input.folded
+  let effort = input.effort
+  let prog_opt = input.prog_opt
+  let outcome_opt = input.outcome_opt
+  let outcomes_rep = input.outcomes_rep
+  let disc_map = input.disc_map
+  let scope = input.scope
+  let disposition = input.disposition
+  let title = input.title
+  let rationale = input.rationale
+  let covered_prefixes = input.covered_prefixes
+  let retained_sources = input.retained_sources
+  let sealed_at = input.sealed_at
   let project = folded.project
   let wire_eid = @app.WireEffortId(effort.effort_id().as_str())
   let subject : @app.WireRetentionSubject = Effort(effort_id=wire_eid)
@@ -2249,30 +2290,41 @@ fn build_effort_archive_summary(
     }
   }
 
-  let archive_id = make_deterministic_archive_id(subject, covered_prefixes)
-  let summary_digest = compute_archive_summary_digest(
-    archive_id~,
-    project~,
-    subject~,
-    scope~,
-    disposition~,
-    title~,
-    rationale~,
-    source_refs=source_refs[:],
-    revision_links=rev_links[:],
-    workflow_digests=wf_digests[:],
-    evidence_refs=ev_refs[:],
-    decision_fact_ids=fact_ids[:],
-    distinct_pull_requests=prs[:],
-    distinct_runs=runs[:],
-    distinct_work_items=work_items[:],
-    distinct_releases=releases[:],
-    outcomes=outcomes[:],
-    missing_evidence=missing_evidence[:],
-    covered_prefixes~,
-    projection_schema_version=workflow_ledger_report_schema_version,
-    retained_sources~,
-  )
+  let archive_id = make_deterministic_archive_id(subject, covered_prefixes[:])
+  let source_refs_ro = ReadOnlyArray::from_array(source_refs)
+  let rev_links_ro = ReadOnlyArray::from_array(rev_links)
+  let wf_digests_ro = ReadOnlyArray::from_array(wf_digests)
+  let ev_refs_ro = ReadOnlyArray::from_array(ev_refs)
+  let fact_ids_ro = ReadOnlyArray::from_array(fact_ids)
+  let prs_ro = ReadOnlyArray::from_array(prs)
+  let runs_ro = ReadOnlyArray::from_array(runs)
+  let work_items_ro = ReadOnlyArray::from_array(work_items)
+  let releases_ro = ReadOnlyArray::from_array(releases)
+  let outcomes_ro = ReadOnlyArray::from_array(outcomes)
+  let missing_evidence_ro = ReadOnlyArray::from_array(missing_evidence)
+  let summary_digest = compute_archive_summary_digest({
+    archive_id,
+    project,
+    subject,
+    scope,
+    disposition,
+    title,
+    rationale,
+    source_refs: source_refs_ro,
+    revision_links: rev_links_ro,
+    workflow_digests: wf_digests_ro,
+    evidence_refs: ev_refs_ro,
+    decision_fact_ids: fact_ids_ro,
+    distinct_pull_requests: prs_ro,
+    distinct_runs: runs_ro,
+    distinct_work_items: work_items_ro,
+    distinct_releases: releases_ro,
+    outcomes: outcomes_ro,
+    missing_evidence: missing_evidence_ro,
+    covered_prefixes,
+    projection_schema_version: workflow_ledger_report_schema_version,
+    retained_sources,
+  })
   {
     archive_schema_version: workflow_ledger_archive_schema_version,
     archive_id,
@@ -2283,26 +2335,22 @@ fn build_effort_archive_summary(
     disposition,
     title,
     rationale,
-    source_refs: ReadOnlyArray::from_array(source_refs),
-    revision_links: ReadOnlyArray::from_array(rev_links),
-    workflow_digests: ReadOnlyArray::from_array(wf_digests),
-    evidence_refs: ReadOnlyArray::from_array(ev_refs),
-    decision_fact_ids: ReadOnlyArray::from_array(fact_ids),
-    distinct_pull_requests: ReadOnlyArray::from_array(prs),
-    distinct_runs: ReadOnlyArray::from_array(runs),
-    distinct_work_items: ReadOnlyArray::from_array(work_items),
-    distinct_releases: ReadOnlyArray::from_array(releases),
-    outcomes: ReadOnlyArray::from_array(outcomes),
-    missing_evidence: ReadOnlyArray::from_array(missing_evidence),
-    distinct_work_count: work_items.length(),
-    distinct_artifact_count: prs.length() + releases.length(),
-    covered_prefixes: ReadOnlyArray::from_array(
-      covered_prefixes.iter().collect(),
-    ),
+    source_refs: source_refs_ro,
+    revision_links: rev_links_ro,
+    workflow_digests: wf_digests_ro,
+    evidence_refs: ev_refs_ro,
+    decision_fact_ids: fact_ids_ro,
+    distinct_pull_requests: prs_ro,
+    distinct_runs: runs_ro,
+    distinct_work_items: work_items_ro,
+    distinct_releases: releases_ro,
+    outcomes: outcomes_ro,
+    missing_evidence: missing_evidence_ro,
+    distinct_work_count: work_items_ro.length(),
+    distinct_artifact_count: prs_ro.length() + releases_ro.length(),
+    covered_prefixes,
     projection_schema_version: workflow_ledger_report_schema_version,
-    retained_sources: ReadOnlyArray::from_array(
-      retained_sources.iter().collect(),
-    ),
+    retained_sources,
     summary_digest,
     sealed_at,
   }
