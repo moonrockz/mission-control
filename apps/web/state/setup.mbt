@@ -66,6 +66,10 @@ pub fn PeopleSection::label(self : PeopleSection) -> String {
 /// A change to the draft stays local until Save.
 #derive(Eq, Debug)
 pub(all) enum SetupEvent {
+  GitHub(@app.GitHubIntent)
+  GitHubReply(Int32, @app.GitHubAnswer?)
+  ShowToken
+  Remember(Bool)
   Browse(PeopleSection)
   Resume
   Begin(SetupStep)
@@ -103,6 +107,8 @@ pub(all) enum SetupPhase {
 /// Raw input for the current form, before the server parses names.
 #derive(Eq, Debug)
 pub(all) struct SetupDraft {
+  github : GitHubPanel
+  remember : Bool
   role : HomePersona
   path : String
   product : String
@@ -285,19 +291,7 @@ fn SetupDraft::submission(
       }
     }
     People | Teams => Directory(self.directory(report.data))
-    Profile =>
-      match (self.phase, report.verified) {
-        (Disconnect(identity), _) => Unlink(identity)
-        (Confirm, Some(identity)) => {
-          let link : @app.IdentityLink = { person: self.person(), identity, }
-          if self.selected is Some(_) {
-            ConfirmExisting(link)
-          } else {
-            LinkNew(link)
-          }
-        }
-        _ => VerifyGitHub
-      }
+    Profile => Status
     ReviewSetup =>
       Skip({ project: report.project.map(p => p.id), step: "finished", })
   }
@@ -341,6 +335,8 @@ fn Setup::initial() -> Setup {
     problem: None,
     report: None,
     draft: {
+      github: Methods,
+      remember: false,
       role: Engineer,
       path: "",
       product: "",
@@ -495,6 +491,11 @@ fn Model::setup_event(
     return (self, [])
   }
   match event {
+    GitHub(intent) => self.github_call(intent)
+    GitHubReply(epoch, reply) => self.github_reply(epoch, reply)
+    ShowToken => self.setup_page(Profile, { ..s.draft, github: Password, })
+    Remember(remember) =>
+      ({ ..self, setup: { ..s, draft: { ..s.draft, remember, }, }, }, [])
     Browse(people) => {
       let next = {
         ..self,
@@ -659,6 +660,9 @@ fn Model::setup_event(
     Edit(change) =>
       ({ ..self, setup: { ..s, draft: s.draft.edit(change), }, }, [])
     Submit(step, destination) => {
+      if step is Profile {
+        return self.submit_github()
+      }
       guard !s.pending && s.screen == Some(step) && s.report is Some(report) else {
         return (self, [])
       }
@@ -694,18 +698,13 @@ fn Model::setup_event(
         }
         return self.setup_page(step, { ..d, phase: Configure, })
       }
-      if !(d.phase is Confirm || d.phase is Disconnect(_)) &&
+      if !(d.phase is Confirm) &&
         (
           (step is Catalog && d.existing is Some(_)) ||
           step is People ||
-          step is Teams ||
-          (
-            step is Profile &&
-            (d.phase is Create || d.phase is Inspect) &&
-            report.verified is Some(_)
-          )
+          step is Teams
         ) {
-        if (step is People || step is Profile) &&
+        if step is People &&
           d.selected is None &&
           report.data.has_party(d.person()) {
           return (
@@ -727,9 +726,7 @@ fn Model::setup_event(
       self.request_setup(
         action,
         match action {
-          VerifyGitHub
-          | Unlink(_)
-          | PreviewCreation(_)
+          PreviewCreation(_)
           | Product(_)
           | CreateReviewed(_)
           | PreviewFactorySetup(_)
@@ -742,7 +739,15 @@ fn Model::setup_event(
     }
     Close =>
       (
-        { ..self, setup: { ..s, screen: None, destination: Outside, }, },
+        {
+          ..self,
+          setup: {
+            ..s,
+            screen: None,
+            draft: Setup::initial().draft,
+            destination: Outside,
+          },
+        },
         [
           Focus(
             LiveItemTrigger(
@@ -805,7 +810,11 @@ fn Model::setup_event(
               Some(Setup::next_step({ ..s, report: Some(report), }))
           }
         },
-        problem: None,
+        problem: if s.draft.github is Retry {
+          Some(github_retry)
+        } else {
+          None
+        },
       }
       let home_persona = setup.persona().unwrap_or(self.home_persona)
       let base = if action is Register(_) &&
@@ -849,16 +858,9 @@ fn Model::setup_event(
           | CreateReviewed(_)
           | ApplyFactorySetup(_)
           | Directory(_) => Saved
-          VerifyGitHub =>
-            if report.data.account is Some(_) {
-              Confirm
-            } else {
-              Find
-            }
           _ => Start
         },
         selected: match action {
-          VerifyGitHub => report.data.account.map(a => a.person)
           Directory(edit) => Some(edit.party)
           _ if setup.screen is Some(Teams) =>
             report.data.account.map(a => a.person)

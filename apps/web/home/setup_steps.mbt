@@ -87,7 +87,7 @@ fn setup_caption(
     (Profile, _) if r.data.account is Some(_) =>
       (
         "My profile", "Your personal directory record and verified identities.",
-        "Link another GitHub identity",
+        "",
       )
     (Teams, _) if r.data.account is None =>
       ("My teams", "Connect your profile to manage your memberships.", "")
@@ -258,30 +258,13 @@ fn profile_fields(
   send : (@state.SetupEvent) -> @cmd.Cmd,
 ) -> Array[@html.Html] {
   let fields : Array[@html.Html] = []
-  if d.phase is Disconnect(identity) {
-    return [setup_line(Link, "GitHub", "@" + identity.login)]
+  if d.github.active() {
+    return github_fields(d, r, send)
   }
-  if r.verified is Some(id) && !(d.phase is Start) {
-    fields.push(
-      setup_line(Check, "GitHub · verified", "@" + id.login + " · " + id.id),
-    )
-    match d.phase {
-      Find => {
-        fields.push(
-          setup_option(
-            Plus,
-            "Create my directory record",
-            "Add a new Individual",
-            send(New(Individual)),
-          ),
-        )
-        fields.append(directory_list(d, r.data, true, send))
-      }
-      Create => fields.append(person_fields(d, send))
-      _ => fields.push(relationships(r.data, d.person()))
-    }
-    return fields
+  if d.github is Result(text) {
+    fields.push(@html.p(attrs=@html.Attrs::build().role("status"), text))
   }
+  fields.append(github_methods(model, send))
   if r.data.account is Some(a) {
     let identities = [@html.h3("Identities")]
     if a.identities.is_empty() {
@@ -292,7 +275,7 @@ fn profile_fields(
         @html.div(class="flow", [
           @html.b("GitHub · @" + id.login),
           @html.small("Verified at link time"),
-          setup_button("Disconnect", send(Phase(Disconnect(id)))),
+          setup_button("Disconnect", send(GitHub(Disconnect(id.id)))),
         ]),
       )
     }
@@ -368,36 +351,6 @@ fn profile_fields(
       ),
     )
   } else {
-    fields.push(
-      @html.div(class="sample", [
-        setup_line(
-          Link,
-          "GitHub",
-          model
-          .profile_list()
-          .iter()
-          .find_first(p => p.source is GitHub)
-          .map(p => {
-            "Detected by GitHub CLI · " +
-            p.display_name +
-            " · Verify before linking"
-          })
-          .unwrap_or("Verify the active GitHub CLI login on this computer."),
-        ),
-        @rui.button(
-          type_="submit",
-          class="primary",
-          disabled=model.setup.pending,
-          "Verify with GitHub",
-        ),
-        @html.details([
-          @html.summary("Use a different GitHub account"),
-          @html.p(
-            "Switch accounts with gh auth switch in a terminal. Then verify again here.",
-          ),
-        ]),
-      ]),
-    )
     fields.push(@html.h3("What gets connected?"))
     fields.push(
       setup_line(

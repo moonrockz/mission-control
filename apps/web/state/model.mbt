@@ -2699,6 +2699,7 @@ pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
   ReadProfiles
@@ -5611,6 +5612,35 @@ pub fn step(
     return (next, ReadOnlyArray::from_array(effects))
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let (next, effects) = if model.setup.draft.github.active() &&
+    (
+      !(next.strip is Home &&
+      next.home_view is Today &&
+      next.setup.screen is Some(Profile)) ||
+      msg
+      is SetupChanged(
+        Go(_)
+        | Begin(_)
+        | Account(_)
+        | Resume
+        | Close
+        | Save(_, _),
+      ) ||
+      next.is_over()
+    ) {
+    let draft = {
+      ..next.setup.draft,
+      github: Methods,
+      remember: false,
+      phase: Start,
+    }
+    (
+      { ..next, setup: { ..next.setup, draft, }, },
+      [Call(GitHub(model.setup.epoch, Cancel)), ..effects],
+    )
+  } else {
+    (next, effects)
+  }
   let next = if next.main_surface is WorkspaceSource(req, _) &&
     next.active_workspace_ref() != Some(req.workspace) {
     { ..next, main_surface: PerspectiveSurface, }

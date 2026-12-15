@@ -46,9 +46,10 @@ pub struct Connection {
   run : async ((@state.ConnectionState) -> Unit) -> Unit
   stopped : () -> Unit
   dispose : () -> Unit
+  // private fields
 }
 pub fn Connection::to_hub(String, ViewKey, async () -> SessionCheck, log? : (String) -> Unit, on_dispose? : () -> Unit) -> Self
-pub fn Connection::to_origin(String, ViewKey, log? : (String) -> Unit) -> Self
+pub fn Connection::to_origin(String, ViewKey, take_token? : () -> String, log? : (String) -> Unit) -> Self
 pub fn Connection::without_key() -> Self
 
 #derive(Eq, @debug.Debug)

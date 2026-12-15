@@ -24,6 +24,8 @@ import {
   "moonrockz/mission-control-server/runs",
   "moonrockz/mission-control-server/workflow_ledger",
   "moonrockz/moon-lander-core/authorization" @host_auth,
+  "moonrockz/moon-lander-core/device",
+  "moonrockz/moon-lander-config/credentials",
   "moonrockz/mission-control-server/trigger_execution" @execution,
   "moonrockz/mission-control-server/trigger_authorization" @trigger_auth,
   "moonrockz/mission-control-server/trigger_edit",

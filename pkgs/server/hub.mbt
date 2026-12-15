@@ -32,6 +32,8 @@ priv struct Handlers {
   authenticate_tool : (Request) -> @core.ToolCallerSurface?
   /// Handles an authenticated `/api/tools/*` JSON request with its bounded body.
   tool : async (Request, @core.ToolCallerSurface, Bytes) -> Reply
+  /// Dedicated Account requests authenticate before invoking the body reader.
+  github : async (Request, async () -> Result[Bytes, Reply]) -> Reply
   /// Does a command. The name is the name in the contract.
   call : async (String, String, Json) -> Json
 }
@@ -488,7 +490,7 @@ fn is_agent_stream_request_line(line : String) -> Bool {
 }
 
 ///|
-fn is_tool_request_line(line : String) -> Bool {
+fn is_local_api_request_line(line : String) -> Bool {
   let parts : Array[String] = []
   for part in line.split(" ") {
     parts.push(part.to_owned())
@@ -499,6 +501,7 @@ fn is_tool_request_line(line : String) -> Bool {
     Some(q) => target[:q].to_owned()
     None => target
   }
+  path == "/api/account/github" ||
   path == "/api/tools/list" ||
   path == "/api/tools/describe" ||
   path == "/api/tools/call"
@@ -1181,7 +1184,7 @@ async fn HubServer::serve_frontend_client(
       return
     }
     let is_stream = is_agent_stream_request_line(first_line)
-    let is_tool = is_tool_request_line(first_line)
+    let is_local_api = is_local_api_request_line(first_line)
     // Finish reading HTTP request headers up to `\r\n\r\n` (capped at 16 KiB).
     let mut header_end = find_subbytes(buf, b"\r\n\r\n")
     while header_end is None && buf.length() < 16_384 {
@@ -1201,7 +1204,7 @@ async fn HubServer::serve_frontend_client(
       }
     }
     guard header_end is Some(end_idx) else {
-      if is_stream || is_tool {
+      if is_stream || is_local_api {
         write_http_reply(
           client,
           Reply::error(BadInput, "Request headers exceeded limit."),
@@ -1262,7 +1265,7 @@ async fn HubServer::serve_frontend_client(
       }
       return
     }
-    if is_tool {
+    if is_local_api {
       pop_front_bytes(buf, end_idx + 4)
       guard parse_raw_http_request(header_text) is Some(req) else {
         write_http_reply(
@@ -1283,6 +1286,25 @@ async fn HubServer::serve_frontend_client(
       // Enforce same-site and authentication BEFORE reading any body bytes.
       if !(handlers.is_same_site)(req) {
         write_http_reply(client, Reply::error(Forbidden, "another site")) catch {
+          _ => ()
+        }
+        return
+      }
+      if req.path == "/api/account/github" {
+        if first_line.contains("?") ||
+          (req.header)("Transfer-Encoding") is Some(_) ||
+          (req.header)("Content-Type") != Some("application/json") {
+          write_http_reply(client, Reply(BadInput)) catch {
+            _ => ()
+          }
+          return
+        }
+        let reply = (handlers.github)(req, () => {
+          read_bounded_tool_body(client, req, buf, 16_384)
+        }) catch {
+          _ => Reply(InternalError)
+        }
+        write_http_reply(client, reply) catch {
           _ => ()
         }
         return

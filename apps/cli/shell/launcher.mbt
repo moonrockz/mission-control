@@ -442,10 +442,15 @@ impl @command.Launcher for MachineLauncher with fn serve(
   }
   let extensions = @server.ServerExtensions(permit~, host?=extension_host)
   let worker_starter = self.worker_starter()
+  let github_store = match this_build() {
+    Native(program) => Some(@server.GitHubStore::worker(program, folder))
+    Wasm(_) => None
+  }
   let mcp_starter = self.mcp_starter()
   @server.serve(
     options,
     reads=self.reads,
+    github_store?,
     trigger_host?=self.trigger_host,
     extensions~,
     worker_starter?,

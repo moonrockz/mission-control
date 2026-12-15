@@ -4,7 +4,7 @@ pub let perspective_guide : String = "A perspective is a part of Mission Control
 
 ///|
 /// Account and directory vocabulary for the built-in Knowledge article.
-pub let account_guide : String = "Account shows your personal settings for this instance. An Individual is a person in Config DB. Adding a colleague creates only that directory record. A verified external identity records the GitHub user verified at link time. You confirm your own Individual separately. Your default persona orders Today. Display profiles, membership and ownership grant no permissions."
+pub let account_guide : String = "An Account records your access to one instance. An Individual is a person in Config DB. Adding a colleague creates only that directory record. A verified external identity records the provider and the stable user ID verified at link time. You confirm your own Individual separately. A Principal is the actor whose permissions the system evaluates. Your default persona orders Today. Display profiles, membership and ownership grant no permissions."
 
 ///|
 /// An instance record kind. A group can exist without a parent.

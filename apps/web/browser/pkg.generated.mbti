@@ -106,6 +106,8 @@ pub fn sync_studio_editor(@state.Model, (@state.Msg) -> Unit) -> Unit
 
 pub fn sync_studio_editor_cmd(@state.Model, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
 
+pub fn take_github_token() -> String
+
 pub fn utc_offset() -> @state.UtcOffset
 
 pub fn visible_passage() -> @ui.ChunkIndex
