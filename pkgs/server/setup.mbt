@@ -6,6 +6,7 @@ priv struct SetupFile {
   account_id : String
   setup : @app.SetupData
   github_history : Array[GitHubLinkEvent]
+  github_store : Array[GitHubStoreFile]?
 }
 
 ///|
@@ -13,6 +14,7 @@ priv struct StoredSetup {
   account_id : @app.AccountId?
   data : @app.SetupData
   history : ReadOnlyArray[GitHubLinkEvent]
+  entries : ReadOnlyArray[GitHubEntry]
 }
 
 ///|
@@ -30,20 +32,29 @@ fn decode_setup(text : String) -> StoredSetup raise {
       account_id: Some(account),
       data,
       history: ReadOnlyArray::from_array(stored.github_history),
+      entries: parse_github_entries(
+        stored.github_store.unwrap_or([]),
+        stored.github_history,
+      ),
     }
   }
   let data : @app.SetupData = @json.from_json(json)
   guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
-  { account_id: None, data: @core.parse_setup(data), history: [], }
+  { account_id: None, data: @core.parse_setup(data), history: [], entries: [], }
 }
 
 ///|
 async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
   let text = @fs.read_file(path).text() catch {
     @os_error.OSError(_) as err if err.is_ENOENT() =>
-      return { account_id: None, data: @app.SetupData::empty(), history: [], }
+      return {
+        account_id: None,
+        data: @app.SetupData::empty(),
+        history: [],
+        entries: [],
+      }
     err => raise Refusal("Cannot read setup.json. " + reason_of(err))
   }
   decode_setup(text) catch {
@@ -281,7 +292,12 @@ async fn App::guided_setup(
   }
   let data = if data != current { { ..data, version: 2, } } else { data }
   if data != current || review is Some(_) {
-    self.save_setup(stored, data, review)
+    // Older setup clients cannot review a storage change or report cleanup.
+    if review is Some(change) &&
+      stored.entries.iter().any(e => e.subject == change.subject()) {
+      raise Refusal("Reopen Account to change this GitHub link.")
+    }
+    ignore(self.save_setup(stored, data, review))
   }
   {
     data,
@@ -464,26 +480,53 @@ async fn App::save_setup(
   stored : StoredSetup,
   data : @app.SetupData,
   review : @core.GitHubReview?,
-) -> Unit raise Refusal {
-  let path = self.folder.file("setup.json")
+  remember? : GitHubStoreMethod,
+) -> StoredSetup raise Refusal {
   let id = match stored.account_id {
     Some(id) => id
     None => self.new_account_id()
   }
+  let history = stored.history.iter().to_array()
+  let entries = stored.entries.iter().to_array()
+  if review is Some(change) {
+    let subject = change.subject()
+    history.push(link_event(id, subject, stored.data, data, (self.now)()))
+    for i, entry in entries {
+      if entry.subject == subject {
+        entries[i] = { ..entry, phase: Retired, }
+      }
+    }
+    if remember is Some(origin) {
+      entries.push(self.new_github_entry(subject, history.length(), origin))
+    }
+  }
+  let next : StoredSetup = {
+    account_id: Some(id),
+    data,
+    history: ReadOnlyArray::from_array(history),
+    entries: ReadOnlyArray::from_array(entries),
+  }
+  self.write_stored_setup(next)
+  next
+}
+
+///|
+async fn App::write_stored_setup(
+  self : App,
+  stored : StoredSetup,
+) -> Unit raise Refusal {
+  guard stored.account_id is Some(id) else {
+    raise Refusal("Missing Account ID.")
+  }
+  let path = self.folder.file("setup.json")
   let file : SetupFile = {
     version: 3,
     account_id: id.to_string(),
-    setup: data,
-    github_history: match review {
-      Some(change) =>
-        [
-          ..stored.history,
-          link_event(id, change.subject(), stored.data, data, (self.now)()),
-        ]
-      None => stored.history.iter().to_array()
-    },
+    setup: stored.data,
+    github_history: stored.history.iter().to_array(),
+    github_store: Some(stored.entries.iter().map(e => e.file()).to_array()),
   }
-  write_private(path, ToJson::to_json(file).stringify()) catch {
-    err => raise Refusal("Cannot save setup.json. " + reason_of(err))
+  (self.replace_setup)(path, ToJson::to_json(file).stringify()) catch {
+    _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
   }
 }

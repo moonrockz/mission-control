@@ -58,6 +58,28 @@ async fn Site::github_request(
   }
   match (operation, attempt.phase) {
     ("status", _) => status()
+    ("storage" | "retry_cleanup", Opened) => {
+      guard attempts.in_flight < github_attempt_limit else {
+        return Reply(Unavailable)
+      }
+      attempts.in_flight += 1
+      attempt.phase = Verifying
+      defer {
+        attempts.in_flight -= 1
+        attempt.phase = Opened
+      }
+      if operation == "retry_cleanup" {
+        ignore(self.app.cleanup_github_store())
+      }
+      let report = self.app.github_storage_report() catch {
+        _ => Reply(Unavailable)
+      }
+      if current() {
+        report
+      } else {
+        Reply(Forbidden)
+      }
+    }
     ("cancel", Saving) => Reply(Refused)
     ("cancel", _) => {
       attempts.discard(client, attempt)
@@ -85,7 +107,14 @@ async fn Site::github_request(
       }
       reply
     }
-    ("select", Selecting(identity, setup, proof)) => {
+    ("select", Selecting(identity, setup, proof, available)) => {
+      let choice : @core.GitHubCredentialChoice = match json {
+        { "remember": true, .. } if available => Remember
+        { "remember": true, .. } => return Reply(Unavailable)
+        { "remember": false, .. } => Temporary
+        { "remember": _, .. } => return Reply(BadInput)
+        _ => Temporary
+      }
       guard json is { "person": person, "existing": false | true, .. } else {
         return Reply(BadInput)
       }
@@ -98,19 +127,25 @@ async fn Site::github_request(
       } else {
         LinkNew(link)
       }
-      guard (setup.github_review(action, Some(identity), source=proof.source()) catch {
+      guard (setup.github_review(
+          action,
+          Some(identity),
+          source=proof.source(choice),
+        ) catch {
           _ => None
         })
         is Some(review) else {
         return Reply(Refused)
       }
-      attempt.phase = Review(review, link, action, Some(proof))
+      attempt.phase = Review(review, link, action, Some(proof), choice)
       status()
     }
-    ("confirm", Review(review, _, action, proof)) => {
-      // Reuse needs a separate, explicit storage decision.
-      if json is { "remember": value, .. } && !(value is False) {
-        return Reply(Unavailable)
+    ("confirm", Review(review, _, action, proof, choice)) => {
+      // Confirmation cannot silently opt into or out of a reviewed save.
+      if choice == Remember {
+        guard json is { "remember": true, .. } else { return Reply(Refused) }
+      } else if json is { "remember": value, .. } && !(value is False) {
+        return Reply(Refused)
       }
       if action is ConfirmExisting(_) && !(json is { "this_is_me": true, .. }) {
         return Reply(Refused)
@@ -127,7 +162,7 @@ async fn Site::github_request(
       attempt.phase = Checking
       defer attempts.discard(client, attempt)
       self.app.commit_github_review(
-        attempt, review, action, proof, transport, current,
+        attempt, review, action, proof, choice, transport, current,
       ) catch {
         _ =>
           Reply::error(
@@ -172,6 +207,7 @@ async fn App::open_github_review(
       { person: owner.person, identity, },
       action,
       None,
+      Temporary,
     )
     return attempt.status((transport.now)())
   }
@@ -190,6 +226,16 @@ async fn App::open_github_review(
     Opened =>
       match json {
         { "method": "gh", .. } => Cli
+        { "method": "saved", "id": String(id), .. } => {
+          guard setup.account_id is Some(account) &&
+            setup.entries
+            .iter()
+            .find_first(e => e.subject.to_string() == id && e.phase == Active)
+            is Some(entry) else {
+            return Reply(Refused)
+          }
+          Saved(account, entry)
+        }
         { "method": "pat", "token": String(token), .. } =>
           PersonalToken(@device.Credential::parse(token))
         { "method": "device", .. } => {
@@ -206,19 +252,22 @@ async fn App::open_github_review(
       }
     _ => return Reply(BadInput)
   }
-  let identity = self.verified_github_identity(
+  let (identity, token) = self.verified_github_identity(
     proof,
     transport,
     attempt.deadline,
+    current,
   )
   guard current() else { return Reply(Forbidden) }
   // The verification may have used most of the grant lifetime. Give the
   // user a fresh, bounded review window. Polls never extend that window.
+  let available = token is Some(_) && self.github_vault.available()
+  guard current() else { return Reply(Forbidden) }
   let now = (transport.now)()
   guard now <= 9223372036854775807L - 300_000L else { return Reply(Refused) }
   attempt.opened = now
   attempt.deadline = now + 300_000L
-  attempt.phase = Selecting(identity, setup, proof)
+  attempt.phase = Selecting(identity, setup, proof, available)
   attempt.status(now)
 }
 
@@ -229,23 +278,89 @@ async fn App::commit_github_review(
   review : @core.GitHubReview,
   action : @app.SetupAction,
   proof : GitHubProof?,
+  choice : @core.GitHubCredentialChoice,
   transport : GitHubTransport,
   current : () -> Bool,
 ) -> Reply {
-  let evidence : @core.GitHubLinkEvidence = match (action, proof) {
-    (Unlink(_), None) => Disconnect
-    (LinkNew(_) | ConfirmExisting(_), Some(proof)) =>
-      Verified(
-        proof.source(),
-        self.verified_github_identity(proof, transport, attempt.deadline),
+  let (evidence, token) : (@core.GitHubLinkEvidence, @device.Credential?) = match
+    (action, proof) {
+    (Unlink(_), None) => (Disconnect, None)
+    (LinkNew(_) | ConfirmExisting(_), Some(proof)) => {
+      let (identity, token) = self.verified_github_identity(
+        proof,
+        transport,
+        attempt.deadline,
+        current,
       )
+      (Verified(proof.source(choice), identity), token)
+    }
     _ => return Reply(Refused)
   }
   guard current() else { return Reply(Forbidden) }
+  let remember : GitHubStoreMethod? = match evidence {
+    Verified(Device(Remember), _) => Some(Device)
+    Verified(PersonalToken(Remember), _) => Some(Pat)
+    _ => None
+  }
+  guard self.commit_github_link(attempt, review, evidence, remember, current)
+    is Some(saved) else {
+    return Reply(Forbidden)
+  }
+  let storage = match (remember, token, saved.account_id) {
+    (Some(_), Some(value), Some(id)) => {
+      let entry = saved.entries[saved.entries.length() - 1]
+      let key = entry.key(self.folder, id)
+      if self.finish_github_save(id, entry, key, value) {
+        "saved"
+      } else {
+        "failed"
+      }
+    }
+    _ => if action is Unlink(_) { "disconnected" } else { "temporary" }
+  }
+  let result = if !saved.entries.is_empty() {
+    ignore(self.cleanup_github_store())
+    let latest = read_stored_setup(self.folder.file("setup.json")) catch {
+      _ =>
+        return Reply::json(Success, {
+          "state": "saved",
+          "storage": "unknown",
+          "cleanup_pending": true,
+        })
+    }
+    if latest.account_id != saved.account_id ||
+      latest.revision(review.subject()) != saved.revision(review.subject()) {
+      return Reply::json(Success, {
+        "state": "superseded",
+        "cleanup_pending": ToJson::to_json(self.github_cleanup_pending(latest)),
+        "account": ToJson::to_json(latest.data.account),
+      })
+    }
+    latest
+  } else {
+    saved
+  }
+  Reply::json(Success, {
+    "state": "saved",
+    "storage": Json::string(storage),
+    "cleanup_pending": ToJson::to_json(self.github_cleanup_pending(result)),
+    "account": ToJson::to_json(result.data.account),
+  })
+}
+
+///|
+async fn App::commit_github_link(
+  self : App,
+  attempt : GitHubAttempt,
+  review : @core.GitHubReview,
+  evidence : @core.GitHubLinkEvidence,
+  remember : GitHubStoreMethod?,
+  current : () -> Bool,
+) -> StoredSetup? {
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
   let stored = read_stored_setup(self.folder.file("setup.json"))
-  guard current() else { return Reply(Forbidden) }
+  guard current() else { return None }
   let data = review.confirm(
     stored.data,
     stored.account_id,
@@ -254,9 +369,15 @@ async fn App::commit_github_review(
   )
   // No suspension between the final caller check and claiming the write.
   attempt.phase = Saving
-  self.save_setup(stored, { ..data, version: 2, }, Some(review))
-  Reply::json(Success, {
-    "state": "saved",
-    "account": ToJson::to_json(data.account),
-  })
+  let saved = self.save_setup(
+    stored,
+    { ..data, version: 2, },
+    Some(review),
+    remember?,
+  )
+  if remember is Some(_) && saved.account_id is Some(id) {
+    let entry = saved.entries[saved.entries.length() - 1]
+    self.github_vault.writing[entry.key(self.folder, id)] = true
+  }
+  Some(saved)
 }

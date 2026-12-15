@@ -57,6 +57,8 @@ priv struct App {
   dictionary_locks : Map[@app.WorkspaceId, @async.Mutex]
   /// Lock serializing configuration file read-modify-write calls.
   config_write_lock : @async.Mutex
+  github_vault : GitHubVault
+  replace_setup : async (String, String) -> Unit nocancel
   /// One request at a time builds resource views, for all the workspaces of
   /// the server, because the builds share one processor thread. See
   /// `App::prebuild_request_views`.
@@ -187,6 +189,8 @@ fn App::App(
   now~ : () -> @app.UnixMillis,
   diagnostic_now~ : (() -> @app.UnixMillis)? = None,
   random~ : (Int32) -> Bytes? = @env.rand,
+  github_vault~ : GitHubVault = GitHubVault(),
+  replace_setup~ : async (String, String) -> Unit nocancel = write_private,
   search_limits~ : SearchLimits = standard_search_limits,
 ) -> App {
   let diag_clock = match diagnostic_now {
@@ -253,6 +257,8 @@ fn App::App(
     lock: @async.Mutex(),
     dictionary_locks: Map([]),
     config_write_lock: @async.Mutex(),
+    github_vault,
+    replace_setup,
     view_build_lock: @async.Mutex(),
     comments_locks: Map([]),
     reviews_locks: Map([]),

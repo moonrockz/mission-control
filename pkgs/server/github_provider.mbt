@@ -5,14 +5,18 @@ priv enum GitHubProof {
   Cli
   DeviceApproval(@device.Credential)
   PersonalToken(@device.Credential)
+  Saved(@app.AccountId, GitHubEntry)
 }
 
 ///|
-fn GitHubProof::source(self : GitHubProof) -> @core.GitHubLinkMethod {
+fn GitHubProof::source(
+  self : GitHubProof,
+  choice : @core.GitHubCredentialChoice,
+) -> @core.GitHubLinkMethod {
   match self {
     Cli => GitHubCli
-    DeviceApproval(_) => Device(Temporary)
-    PersonalToken(_) => PersonalToken(Temporary)
+    DeviceApproval(_) | Saved(_, { origin: Device, .. }) => Device(choice)
+    PersonalToken(_) | Saved(_, { origin: Pat, .. }) => PersonalToken(choice)
   }
 }
 
@@ -22,20 +26,36 @@ async fn App::verified_github_identity(
   proof : GitHubProof,
   transport : GitHubTransport,
   deadline : Int64,
-) -> @app.GitHubIdentity {
+  live : () -> Bool,
+) -> (@app.GitHubIdentity, @device.Credential?) {
   match proof {
     Cli => {
       let now = (transport.now)()
       guard now >= 0L && now < deadline else {
         raise Refusal("Verification expired.")
       }
-      @async.with_timeout(@cmp.minimum(10_000L, deadline - now).to_int(), () => {
-        self.verify_github()
-      })
+      let user = @async.with_timeout(
+        @cmp.minimum(10_000L, deadline - now).to_int(),
+        () => self.verify_github(),
+      )
+      (user, None)
     }
     DeviceApproval(token) | PersonalToken(token) => {
       let text = transport.request(AuthenticatedUser(token.expose()), deadline)
-      @core.github_rest_user(text)
+      (@core.github_rest_user(text), Some(token))
+    }
+    Saved(account, entry) => {
+      let token = self.read_github_credential(account, entry)
+      guard live() else { raise Refusal("Verification ended.") }
+      let text = transport.request(AuthenticatedUser(token.expose()), deadline)
+      let user = @core.github_rest_user(text)
+      let current = read_stored_setup(self.folder.file("setup.json"))
+      guard user.id == entry.subject.to_string() &&
+        current.account_id == Some(account) &&
+        current.entries.contains(entry) else {
+        raise Refusal("Verify the GitHub user again.")
+      }
+      (user, Some(token))
     }
   }
 }

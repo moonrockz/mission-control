@@ -38,8 +38,14 @@ priv enum GitHubPhase {
   Opened
   Verifying
   WaitingForDevice(@device.Grant, StoredSetup)
-  Selecting(@app.GitHubIdentity, StoredSetup, GitHubProof)
-  Review(@core.GitHubReview, @app.IdentityLink, @app.SetupAction, GitHubProof?)
+  Selecting(@app.GitHubIdentity, StoredSetup, GitHubProof, Bool)
+  Review(
+    @core.GitHubReview,
+    @app.IdentityLink,
+    @app.SetupAction,
+    GitHubProof?,
+    @core.GitHubCredentialChoice,
+  )
   Checking
   Saving
 }
@@ -156,16 +162,18 @@ fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
         "remaining_ms": ToJson::to_json((self.deadline - now).to_int()),
       })
     }
-    Selecting(identity, setup, _) =>
+    Selecting(identity, setup, _, available) =>
       Reply::json(Success, {
         "state": "select",
+        "can_remember": ToJson::to_json(available),
         "identity": ToJson::to_json(identity),
         "directory": ToJson::to_json(setup.data.records),
         "account": ToJson::to_json(setup.data.account),
       })
-    Review(review, link, action, _) =>
+    Review(review, link, action, _, choice) =>
       Reply::json(Success, {
         "state": "review",
+        "remember": ToJson::to_json(choice == Remember),
         "link": ToJson::to_json(link),
         "relationships": ToJson::to_json(review.relationships()),
         "existing": ToJson::to_json(action is ConfirmExisting(_)),

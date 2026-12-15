@@ -280,6 +280,7 @@ your user can read them.
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |
+| `github-store.lock` | An empty file that keeps credential saves and cleanup in order across restarts. |
 
 The desktop app of an instance is in `desktop/<name>` below the base folder, if you
 [installed one](desktop.md). The log of these installations is in `logs`.
@@ -317,6 +318,31 @@ cancel or the code expires, start again. You can keep working offline.
 Disconnecting removes the link from this instance. To revoke the app's
 access on GitHub too, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)
 in your GitHub settings.
+
+### Keep or remove a GitHub credential
+
+Verification is temporary by default. If you choose to remember a credential,
+the server uses Windows Credential Manager, macOS Keychain, Linux Secret
+Service or the managed store supplied by your host. A locked or unavailable
+store still lets you verify temporarily. Mission Control never copies a token
+into `setup.json` or imports one from the GitHub CLI.
+
+Check both results after you confirm a link.
+
+| Result | What to do |
+| --- | --- |
+| Link saved, credential save failed | Keep the link. Unlock the store and verify again to save a new credential. |
+| Saved credential missing, revoked or expired | Verify again. Mission Control checks the numeric GitHub ID before reuse. |
+| Cleanup pending | Unlock the same store and restart the instance to retry removal. Leave the private setup file in place until cleanup finishes. |
+
+Replacing a saved credential or switching to temporary use retires the
+previous one. Disconnecting also retires it. Even if deletion fails, the
+server cannot use the retired entry. After an interrupted save, the server
+removes the incomplete entry on restart. Other links remain independent.
+
+Before moving an instance or changing its store, disconnect saved credentials
+and finish cleanup in the original instance. A backup of `setup.json` alone
+cannot restore a credential.
 
 ### Use another base folder
 

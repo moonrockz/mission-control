@@ -151,6 +151,10 @@ pub async fn run(
 ) -> Unit {
   @async.with_task_group(reads => {
     let args = program_args()
+    if args == ["__github-store"] {
+      @server.run_github_store_worker()
+      @env.exit(0)
+    }
     if args == [analysis_worker_subcommand] {
       @server.run_analysis_worker(
         reads~,
