@@ -56,10 +56,13 @@ let target_folder : String = "_build/cross/linux-x64-glibc"
 let wrapper_folder : String = "_build/zig-glibc"
 
 ///|
-/// The wrapper: the compiler of zig-cross for another target. zig uses the last `-target`.
+/// The wrapper: the compiler of zig-cross for another target without DWARF
+/// debug info. zig uses the last `-target`, and `-g0 -gno-key-instructions`
+/// disables zig cc's default debug-info emission so monolithic MoonBit release
+/// builds stay well within 16 GB CI runners.
 fn wrapper(compiler : String) -> String {
   let quoted = compiler.replace_all(old="'", new="'\\''")
-  "#!/bin/sh\nexec '\{quoted}' \"$@\" -target \{glibc_target}\n"
+  "#!/bin/sh\nexec '\{quoted}' \"$@\" -target \{glibc_target} -g0 -gno-key-instructions\n"
 }
 
 ///|
@@ -99,6 +102,6 @@ async fn main {
 test "the wrapper runs the compiler for glibc" {
   assert_eq(
     wrapper("/a b/it's/cc"),
-    "#!/bin/sh\nexec '/a b/it'\\''s/cc' \"$@\" -target x86_64-linux-gnu.2.31\n",
+    "#!/bin/sh\nexec '/a b/it'\\''s/cc' \"$@\" -target x86_64-linux-gnu.2.31 -g0 -gno-key-instructions\n",
   )
 }
