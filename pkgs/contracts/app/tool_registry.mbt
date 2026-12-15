@@ -2766,7 +2766,7 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
           "version",
           param_string(
             "Optional semantic version (major.minor.patch) to query; defaults to current binary version.",
-            enum_values=["0.18.0", "0.19.0", "1.0.0"],
+            format=Semver,
           ),
         ),
       ],
@@ -2878,7 +2878,7 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
         "version",
         param_string(
           "Optional semantic version (major.minor.patch); defaults to current binary version.",
-          enum_values=["0.18.0", "0.19.0", "1.0.0"],
+          format=Semver,
         ),
       ),
       ParamField::optional(

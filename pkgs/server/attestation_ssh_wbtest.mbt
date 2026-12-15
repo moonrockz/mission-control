@@ -150,6 +150,10 @@ async test "native ssh-keygen -Y signs and verifies against origin/main signers 
       signers_content=origin_signers,
     )
     assert_true(tampered_verdict is Some(_))
+
+    // Tab-separated allowed_signers lines also parse and verify cleanly (P2-5).
+    let tab_signers = "github:Damian\tnamespaces=\"mission-control-attestation\"\t\{trusted_pub}\n"
+    assert_eq(signer.verify(att=signed, signers_content=tab_signers), None)
     ignore(platform)
   })
 }

@@ -269,6 +269,24 @@ pub fn estimate_journal_usage(
 }
 
 ///|
+fn existing_stream_bytes(
+  history : @journal.History,
+  stream : @eventing.StreamId,
+) -> Int32 {
+  let mut total : Int64 = 0L
+  for entry in history.read(stream) {
+    for ev in entry.batch.events {
+      total += ev.payload.length().to_int64()
+    }
+  }
+  if total > 2147483647L {
+    2147483647
+  } else {
+    total.to_int()
+  }
+}
+
+///|
 fn observed_attestation_stream_versions(
   history : @journal.History,
 ) -> Map[String, Int64] {
@@ -311,7 +329,7 @@ pub fn build_attestation_journal_batches(
   let stream_keys = grouped.keys().collect()
   stream_keys.sort()
   let digest_hex = preview.selection_digest.as_str()[7:23].to_owned()
-  let usage = estimate_journal_usage(history)
+  let mut usage = estimate_journal_usage(history)
   let batches : Array[@journal.Batch] = []
   for key in stream_keys {
     let atts = match grouped.get(key) {
@@ -340,14 +358,21 @@ pub fn build_attestation_journal_batches(
       events.push(@journal.Event(ev_id, payload))
     }
     let is_new_stream = history.read(stream).length() == 0
+    let existing_bytes = existing_stream_bytes(history, stream)
+    let projected_blob_i64 = existing_bytes.to_int64() + batch_bytes.to_int64()
+    let projected_blob_bytes = if projected_blob_i64 > 2147483647L {
+      2147483647
+    } else {
+      projected_blob_i64.to_int()
+    }
     let state_stream = @state_store.StateStreamId(key) catch {
       err => raise QuotaRefused(detail=err.message())
     }
-    let _ = @state_store.admit_write(
+    usage = @state_store.admit_write(
       usage,
       state_stream,
       is_new_stream~,
-      projected_blob_bytes=batch_bytes,
+      projected_blob_bytes~,
       delta_bytes=batch_bytes,
     ) catch {
       err => raise QuotaRefused(detail=err.message())

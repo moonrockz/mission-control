@@ -1246,9 +1246,13 @@ pub fn verify_attestation_authenticity(
 ///|
 /// Evaluates every attestation in an append-only log at `now_ms`.
 ///
-/// Only authentically verified `Revoked(replaces~)` records can revoke another
-/// attestation (preventing unsigned revocation DoS). Expiry is enforced
-/// strictly (`now_ms >= expires_at_ms` -> `Expired`).
+/// Enforces first-seen immutability per `AttestationId`: subsequent records
+/// reusing an already-seen ID are ignored so a forged or unsigned duplicate
+/// appended later can never overwrite an `Active` record, and an unsigned
+/// record prepended before a signed record can never borrow the later record's
+/// signature (closes P1-2). Only authentically verified `Revoked(replaces~)`
+/// records can revoke another attestation (preventing unsigned revocation DoS).
+/// Expiry is enforced strictly (`now_ms >= expires_at_ms` -> `Expired`).
 pub fn evaluate_attestation_log(
   log : ReadOnlyArray[Attestation],
   now_ms~ : Int64,
@@ -1256,9 +1260,14 @@ pub fn evaluate_attestation_log(
 ) -> Map[AttestationId, AttestationStatus] {
   let revocations : Map[AttestationId, AttestationId] = Map([])
   let auth_results : Map[AttestationId, AttestationRejectionReason?] = Map([])
+  let first_records : Array[Attestation] = []
   for att in log {
+    if auth_results.contains(att.id()) {
+      continue
+    }
     let rejection = verify_attestation_authenticity(att, verify_proof)
     auth_results[att.id()] = rejection
+    first_records.push(att)
     if rejection is None && att.body.disposition is Revoked(replaces~) {
       let expired = match att.body.expires_at_ms {
         Some(exp) => now_ms >= exp
@@ -1270,7 +1279,7 @@ pub fn evaluate_attestation_log(
     }
   }
   let out : Map[AttestationId, AttestationStatus] = Map([])
-  for att in log {
+  for att in first_records {
     let status : AttestationStatus = match auth_results.get(att.id()) {
       Some(Some(reason)) => Rejected(reason~)
       _ =>

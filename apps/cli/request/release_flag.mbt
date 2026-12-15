@@ -587,6 +587,9 @@ fn parse_flag_publish(
         let n = @string.parse_int(v) catch {
           _ => raise InvalidValue(arg, v, "expected integer between 1 and 16")
         }
+        guard n >= 1 && n <= 16 else {
+          raise InvalidValue(arg, v, "expected integer between 1 and 16")
+        }
         attempts = Some(n)
       }
       _ if arg.has_prefix("-") => raise UnknownOption(arg)

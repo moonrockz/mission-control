@@ -194,7 +194,14 @@ async fn App::load_flag_projection(
                 health = HistoryReplaced
                 warnings.push("flags/ledger history replaced non-fast-forward")
               }
-              Err(err) => warnings.push(err.message())
+              Err(JournalInvalidObject(detail~)) => {
+                health = Corrupted(detail~)
+                warnings.push("flags/ledger object corrupt: \{detail}")
+              }
+              Err(err) => {
+                health = Unavailable(reason=err.message())
+                warnings.push(err.message())
+              }
             }
           }
         }
@@ -211,7 +218,9 @@ async fn App::load_flag_projection(
     ReadOnlyArray::from_array(events),
     atts,
     now_ms~,
-    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    verify_proof=att => {
+      proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+    },
   )
   for w in flag_proj.ignored_warnings {
     warnings.push(w)
@@ -260,7 +269,7 @@ async fn App::record_flag_rule_update(
   let proofs = self.verify_attestation_proofs(project, atts)
   let now_ms = (self.now)().to_int64()
   let statuses = @state_store.evaluate_attestation_log(atts, now_ms~, verify_proof=att => {
-    proofs.get(att.id()).unwrap_or(None)
+    proofs.get(att.id()).unwrap_or(missing_proof_rejection())
   })
   if !@state_store.verify_flag_attestation(atts, statuses, dom_att_id, dom_key) {
     raise Refusal(
@@ -320,6 +329,71 @@ async fn App::flag_show(
 }
 
 ///|
+
+///|
+/// Parses `[feature_flags]` boolean overrides from `mission-control.local.toml`
+/// for `FLAG-2` local override precedence (P1-5).
+fn parse_local_feature_flag_overrides(
+  toml_text : String,
+) -> Map[@state_store.FlagKey, Bool] {
+  let out : Map[@state_store.FlagKey, Bool] = Map([])
+  let mut in_flags = false
+  for raw in toml_text.split("\n") {
+    let line = match raw.find("#") {
+      Some(idx) => raw[:idx].trim()
+      None => raw.trim()
+    }
+    if line.is_empty() {
+      continue
+    }
+    if line.has_prefix("[") && line.has_suffix("]") {
+      in_flags = line == "[feature_flags]"
+      continue
+    }
+    if !in_flags {
+      continue
+    }
+    guard line.find("=") is Some(eq) else { continue }
+    let raw_key = line[:eq].trim()
+    let key_str = if raw_key.length() >= 2 &&
+      (
+        (raw_key.has_prefix("\"") && raw_key.has_suffix("\"")) ||
+        (raw_key.has_prefix("'") && raw_key.has_suffix("'"))
+      ) {
+      raw_key[1:raw_key.length() - 1].to_owned()
+    } else {
+      raw_key.to_owned()
+    }
+    let val_str = line[eq + 1:].trim().to_lower()
+    let bool_val = match val_str {
+      "true" => true
+      "false" => false
+      _ => continue
+    }
+    let key = @state_store.FlagKey(key_str) catch { _ => continue }
+    out[key] = bool_val
+  }
+  out
+}
+
+///|
+async fn App::read_local_feature_flag_overrides(
+  self : App,
+  project : @app.ProjectId,
+) -> Map[@state_store.FlagKey, Bool] noraise {
+  match self.resolve_ledger_workspace(project, None) {
+    Err(_) => Map([])
+    Ok(ws) => {
+      let local_path = ws.root.child("mission-control.local.toml")
+      match self.machine.read_file(local_path, @core.ReadLimit::standard()) {
+        Found(text) => parse_local_feature_flag_overrides(text)
+        _ => Map([])
+      }
+    }
+  }
+}
+
+///|
 async fn App::flag_evaluate(
   self : App,
   req : @app.WireFlagEvaluateRequest,
@@ -331,6 +405,7 @@ async fn App::flag_evaluate(
   let (flag_proj, rel_proj, atts, proofs, health, warnings) = self.load_flag_projection(
     req.project,
   )
+  let local_overrides = self.read_local_feature_flag_overrides(req.project)
   let now_ms = (self.now)().to_int64()
   let version = req.version.unwrap_or(self.version)
   let platform = @state_store.domain_target_platform(req.platform)
@@ -342,9 +417,12 @@ async fn App::flag_evaluate(
     flag_projection=flag_proj,
     attestations=atts,
     store_health=health,
+    local_overrides~,
     allow_local_overrides=req.allow_local_overrides.unwrap_or(false),
     now_ms~,
-    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    verify_proof=att => {
+      proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+    },
   )
   { project: req.project, evaluation: eval.to_wire(), warnings, }
 }
@@ -388,6 +466,7 @@ async fn App::flag_disable(
 ///|
 fn compute_flags_selection_digest(
   branch : String,
+  observed_stream_version : Int64,
   events : ReadOnlyArray[@state_store.FlagLedgerEvent],
 ) -> @app.WireSha256Digest raise Refusal {
   let arr : Array[Json] = []
@@ -395,7 +474,13 @@ fn compute_flags_selection_digest(
     arr.push(@state_store.wire_flag_ledger_event(ev).to_json())
   }
   let canonical = @state_store.canonical_json_stringify(
-    Json::object({ "branch": Json::string(branch), "events": Json::array(arr) }),
+    Json::object({
+      "branch": Json::string(branch),
+      "events": Json::array(arr),
+      "observed_stream_version": Json::string(
+        observed_stream_version.to_string(),
+      ),
+    }),
   ) catch {
     err => raise Refusal(err.message())
   }
@@ -453,7 +538,18 @@ async fn App::flag_publish(
     }
   }
   let pending_ro = ReadOnlyArray::from_array(pending_evs)
-  let sel_digest = compute_flags_selection_digest(branch.as_str(), pending_ro)
+  let flags_stream = @eventing.StreamId("flags/ledger") catch {
+    err => raise Refusal(@debug.to_string(err))
+  }
+  let observed_stream_version = match snap.history.tail(flags_stream).version {
+    Some(v) => v.to_int64()
+    None => 0L
+  }
+  let sel_digest = compute_flags_selection_digest(
+    branch.as_str(),
+    observed_stream_version,
+    pending_ro,
+  )
   match req.action {
     Preview =>
       {
@@ -475,9 +571,7 @@ async fn App::flag_publish(
       if pending_ro.length() == 0 {
         raise Refusal("no eligible feature flag events to publish")
       }
-      let stream = @eventing.StreamId("flags/ledger") catch {
-        err => raise Refusal(@debug.to_string(err))
-      }
+      let stream = flags_stream
       let j_events : Array[@journal.Event] = []
       let mut total_bytes : Int32 = 0
       for idx, ev in pending_ro {
@@ -493,11 +587,19 @@ async fn App::flag_publish(
       }
       let usage = estimate_journal_usage(snap.history)
       let state_stream = @state_store.StateStreamId::flags_ledger()
+      let existing_bytes = existing_stream_bytes(snap.history, stream)
+      let projected_blob_i64 = existing_bytes.to_int64() +
+        total_bytes.to_int64()
+      let projected_blob_bytes = if projected_blob_i64 > 2147483647L {
+        2147483647
+      } else {
+        projected_blob_i64.to_int()
+      }
       let _ = @state_store.admit_write(
         usage,
         state_stream,
         is_new_stream=snap.history.read(stream).length() == 0,
-        projected_blob_bytes=total_bytes,
+        projected_blob_bytes~,
         delta_bytes=total_bytes,
       ) catch {
         err => raise Refusal(err.message())
@@ -514,8 +616,13 @@ async fn App::flag_publish(
       ) catch {
         err => raise Refusal(journal_core_error_to_wire(err).1)
       }
-      let _ = journal.append(repo_dir=ws.root, branch~, batch~) catch {
+      let receipt = journal.append(repo_dir=ws.root, branch~, batch~) catch {
         err => raise Refusal(err.message())
+      }
+      let pending_after = match receipt {
+        Queued(_) =>
+          (journal.pending(repo_dir=ws.root, branch~) catch { _ => [] }).length()
+        Published(_) => 0
       }
       {
         project: req.project,
@@ -524,7 +631,7 @@ async fn App::flag_publish(
         eligible_keys: ReadOnlyArray::from_array(keys),
         selection_digest: Some(sel_digest),
         published_count: pending_ro.length(),
-        pending_batches: 1,
+        pending_batches: pending_after,
         outcome: "Confirmed",
       }
     }
@@ -533,7 +640,22 @@ async fn App::flag_publish(
         repo_dir=ws.root,
         branch~,
         attempts=attempts.unwrap_or(4),
-        replay=(_, _) => AcceptReplay,
+        replay=(batch, remote) => {
+          let existing_ids : Map[String, Bytes] = Map([])
+          for entry in remote {
+            for ev in entry.batch.events {
+              existing_ids[ev.id.as_string()] = ev.payload
+            }
+          }
+          for ev in batch.events {
+            match existing_ids.get(ev.id.as_string()) {
+              Some(old_payload) if old_payload != ev.payload =>
+                return @journal.Decision::RejectReplay
+              _ => ()
+            }
+          }
+          @journal.Decision::AcceptReplay
+        },
       ) catch {
         err => raise Refusal(err.message())
       }

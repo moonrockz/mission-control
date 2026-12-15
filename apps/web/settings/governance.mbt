@@ -49,10 +49,50 @@ fn attestation_signature_label(sig : @app.WireAttestationSignature) -> String {
 }
 
 ///|
+fn smoke_platform_label(p : @app.WireSmokePlatform) -> String {
+  match p {
+    Macos => "macos"
+    Windows => "windows"
+    Linux => "linux"
+    DarwinX64 => "darwin-x64"
+    WindowsArm64 => "windows-arm64"
+  }
+}
+
+///|
+fn gate_kind_label(g : @app.WireGateKind) -> String {
+  match g {
+    Browser => "browser"
+    Release => "release"
+    MooncakesPublish => "mooncakes-publish"
+  }
+}
+
+///|
+fn target_platform_label(p : @app.WireTargetPlatform) -> String {
+  match p {
+    LinuxX64 => "linux-x64"
+    LinuxArm64 => "linux-arm64"
+    DarwinArm64 => "darwin-arm64"
+    DarwinX64 => "darwin-x64"
+    WindowsX64 => "windows-x64"
+    WindowsArm64 => "windows-arm64"
+  }
+}
+
+///|
+fn channel_grade_label(grade : @contracts.ChannelGrade) -> String {
+  match grade {
+    NonProduction => "NonProduction"
+    Production => "Production"
+  }
+}
+
+///|
 fn attestation_scope_label(scope : @app.WireAttestationScope) -> String {
   match scope {
-    SmokePlatform(platform~) => "smoke:\{platform.to_json().stringify()}"
-    Gate(gate~) => "gate:\{gate.to_json().stringify()}"
+    SmokePlatform(platform~) => "smoke:\{smoke_platform_label(platform)}"
+    Gate(gate~) => "gate:\{gate_kind_label(gate)}"
     ChannelPromotion(from~, to~) => "channel:\{from.name()}:\{to.name()}"
     FeatureFlag(flag_key~) => "flag:\{flag_key.to_string()}"
     Custom(namespace_name~, name~) =>
@@ -70,8 +110,7 @@ fn flag_rule_summary(rule : @app.WireFlagRule) -> String {
       let chs = channels.iter().map(c => c.name()).collect().join(", ")
       let plat = match platforms {
         None => "all platforms"
-        Some(ps) =>
-          ps.iter().map(p => p.to_json().stringify()).collect().join(", ")
+        Some(ps) => ps.iter().map(target_platform_label).collect().join(", ")
       }
       let ver = match min_version {
         None => ""
@@ -557,7 +596,7 @@ fn settings_feature_flags_tab(
   let g = model.governance()
   let channel_badge = match g.release_status {
     GovReady(rs) =>
-      "Effective runtime channel: \{rs.effective_channel.name()} (\{rs.effective_grade.to_json().stringify()}) · version \{rs.queried_version.to_string()}"
+      "Effective runtime channel: \{rs.effective_channel.name()} (\{channel_grade_label(rs.effective_grade)}) · version \{rs.queried_version.to_string()}"
     GovLoading => "Loading effective runtime channel…"
     GovFailed(err) => "Release channel status unavailable: \{err}"
     GovIdle => "Effective runtime channel: not loaded"

@@ -107,19 +107,11 @@ async fn attest_record(
   }) catch {
     failure => return command.launch_failure(failure)
   }
-  let show_view : @app.WireAttestShowReply = {
-    project: reply.project,
-    attestation: reply.attestation,
-    source: LocalOnly,
-    status: match reply.attestation.signature {
-      Unsigned =>
-        Rejected(
-          code="UnsignedAttestationRefused",
-          detail="recorded unsigned local draft",
-        )
-      _ => Active
-    },
-    signing_payload: reply.signing_payload,
+  let show_view = host.call(server, @app.attest_show, {
+    project: project.id,
+    id: reply.attestation.id,
+  }) catch {
+    failure => return command.launch_failure(failure)
   }
   command.writer.record(
     AttestationRecord(show_view),

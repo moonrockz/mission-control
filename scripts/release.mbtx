@@ -5,8 +5,11 @@ import {
   "moonbitlang/async@0.22.10/http",
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/x@0.5.5/crypto",
   "moonrockz/moonspec@0.12.0/async" @moonspec,
   "moonrockz/expect@0.7.0",
 }
@@ -619,16 +622,206 @@ enum ExpectedAttestationTarget {
 }
 
 ///|
-/// Verified signature payload extracted from an attestation record JSON.
+/// Verified signature payload extracted from a flat `WireAttestation` JSON record.
 #derive(Eq, Debug)
 enum VerifiedSignaturePayload {
-  SshPayload(key_fingerprint~ : String, signature~ : String)
+  SshPayload(key_fingerprint~ : String, armored_sig~ : String)
   CiJobPayload(
     workflow_run_id~ : Int64,
     job_id~ : Int64,
     job_name~ : String,
-    commit_sha~ : String,
+    workflow_ref~ : String,
+    expected_platform~ : String,
   )
+}
+
+///|
+/// Lowercase hex SHA-256 helper using pure `moonbitlang/x/crypto` (cross-platform,
+/// no external `sha256sum` shell-out).
+fn sha256_hex_bytes(data : Bytes) -> String {
+  let digest = @crypto.sha256(data)
+  let hex = "0123456789abcdef"
+  let sb = StringBuilder()
+  for b in digest {
+    let v = b.to_int()
+    sb.write_char(hex.code_unit_at((v >> 4) & 0x0f).to_int().unsafe_to_char())
+    sb.write_char(hex.code_unit_at(v & 0x0f).to_int().unsafe_to_char())
+  }
+  sb.to_string()
+}
+
+///|
+/// Compares two strings by UTF-16 code units (RFC 8785 §3.2.3).
+/// Note: MoonBit's default `String::compare` is shortlex (length-first), so we
+/// MUST sort keys explicitly by UTF-16 code units to match
+/// `pkgs/server/state_store/canonical_json.mbt`.
+fn jcs_compare_utf16(a : String, b : String) -> Int32 {
+  let len_a = a.length()
+  let len_b = b.length()
+  let min_len = if len_a < len_b { len_a } else { len_b }
+  for i in 0..<min_len {
+    let ca = a.code_unit_at(i)
+    let cb = b.code_unit_at(i)
+    if ca < cb {
+      return -1
+    }
+    if ca > cb {
+      return 1
+    }
+  }
+  if len_a < len_b {
+    -1
+  } else if len_a > len_b {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Pure RFC 8785 JCS subset canonical JSON serializer matching
+/// `pkgs/server/state_store/canonical_json.mbt` byte-for-byte.
+fn jcs_write(value : Json, sb : StringBuilder) -> Unit {
+  match value {
+    Null => sb.write_string("null")
+    True => sb.write_string("true")
+    False => sb.write_string("false")
+    Number(n, ..) => {
+      let i = n.to_int64()
+      if i.to_double() == n {
+        sb.write_string(i.to_string())
+      } else {
+        sb.write_string(value.stringify())
+      }
+    }
+    String(_) => sb.write_string(value.stringify())
+    Array(items) => {
+      sb.write_char('[')
+      for i, item in items {
+        if i > 0 {
+          sb.write_char(',')
+        }
+        jcs_write(item, sb)
+      }
+      sb.write_char(']')
+    }
+    Object(map) => {
+      sb.write_char('{')
+      let keys = map.keys().collect()
+      keys.sort_by(jcs_compare_utf16)
+      for i, k in keys {
+        if i > 0 {
+          sb.write_char(',')
+        }
+        sb.write_string(Json::string(k).stringify())
+        sb.write_char(':')
+        if map.get(k) is Some(v) {
+          jcs_write(v, sb)
+        }
+      }
+      sb.write_char('}')
+    }
+  }
+}
+
+///|
+fn jcs_stringify(value : Json) -> String {
+  let sb = StringBuilder()
+  jcs_write(value, sb)
+  sb.to_string()
+}
+
+///|
+/// Recomputes `sha256("mc-attest-v1\n" + jcs(body))` from a flat `WireAttestation`
+/// object (closing P1-1 signature-splicing).
+fn recompute_attestation_digest(
+  root : Map[String, Json],
+) -> String raise AttestationCheckError {
+  let required_keys = [
+    "actor", "authority_role", "disposition", "evidence_refs", "id", "issued_at_ms",
+    "policy_context", "rationale", "schema_version", "scope", "target",
+  ]
+  let body_obj : Map[String, Json] = Map([])
+  for k in required_keys {
+    match root.get(k) {
+      Some(v) => body_obj[k] = v
+      None => raise InvalidAttestationJson("missing body field `\{k}`")
+    }
+  }
+  match root.get("expires_at_ms") {
+    Some(Null) | None => ()
+    Some(v) => body_obj["expires_at_ms"] = v
+  }
+  let canonical = jcs_stringify(Json::object(body_obj))
+  "sha256:" + sha256_hex_bytes(@utf8.encode("mc-attest-v1\n" + canonical))
+}
+
+///|
+/// Decodes an `eventing-git` stream file (`{"format":1,"batches":[...]}`) into
+/// UTF-8 event payload JSON strings (closing P1-1 stream framing mismatch).
+fn decode_eventing_git_stream_payloads(stream_text : String) -> Array[String] {
+  let out : Array[String] = []
+  let parsed = @json.parse(stream_text) catch { _ => return out }
+  guard parsed is { "format": Number(fmt, ..), "batches": Array(batches), .. } &&
+    fmt.to_int() == 1 else {
+    return out
+  }
+  for batch in batches {
+    guard batch is { "events": Array(events), .. } else { continue }
+    for ev in events {
+      guard ev is Array([String(_ev_id), String(b64_payload)]) else { continue }
+      let raw = @base64.decode(b64_payload) catch { _ => continue }
+      let text = @utf8.decode(raw) catch { _ => continue }
+      out.push(text)
+    }
+  }
+  out
+}
+
+///|
+/// Split a line on ASCII spaces and tabs (supporting tab-separated `allowed_signers`).
+fn split_space_or_tab(line : String) -> Array[String] {
+  let out : Array[String] = []
+  let sb = StringBuilder()
+  for c in line {
+    if c == ' ' || c == '\t' || c == '\r' {
+      let s = sb.to_string()
+      if !s.is_empty() {
+        out.push(s)
+        sb.reset()
+      }
+    } else {
+      sb.write_char(c)
+    }
+  }
+  let tail = sb.to_string()
+  if !tail.is_empty() {
+    out.push(tail)
+  }
+  out
+}
+
+///|
+/// Normalizes `.config/mission-control-signers` by lowercasing every principal
+/// column so `ssh-keygen -Y verify` matches GitHub logins case-insensitively (P3-3).
+fn normalize_allowed_signers_text(signers_text : String) -> String {
+  let lines : Array[String] = []
+  for raw in signers_text.split("\n") {
+    let line = raw.trim().to_owned()
+    if line == "" || line.has_prefix("#") {
+      continue
+    }
+    let parts = split_space_or_tab(line)
+    if parts.length() >= 3 {
+      let lowered = parts[0].to_lower()
+      let rest : Array[String] = [lowered]
+      for i in 1..<parts.length() {
+        rest.push(parts[i])
+      }
+      lines.push(rest.join(" "))
+    }
+  }
+  lines.join("\n") + "\n"
 }
 
 ///|
@@ -686,7 +879,7 @@ fn json_int64_field(obj : Map[String, Json], key : String) -> Int64? {
 
 ///|
 /// Check whether `origin/main:.config/mission-control-signers` contains an entry
-/// for the normalized lowercase principal with namespace `mission-control-attestation`.
+/// for the normalized lowercase principal.
 fn allowed_signers_has_principal(
   signers_text : String,
   actor_lowercase : String,
@@ -700,11 +893,7 @@ fn allowed_signers_has_principal(
     if line == "" || line.has_prefix("#") {
       continue
     }
-    let parts = line
-      .split(" ")
-      .filter(p => p != "")
-      .map(p => p.to_owned())
-      .collect()
+    let parts = split_space_or_tab(line)
     if parts.length() >= 3 && parts[0].to_lower() == target {
       return true
     }
@@ -713,8 +902,12 @@ fn allowed_signers_has_principal(
 }
 
 ///|
-/// Pure metadata verification of a Mission Control attestation JSON record
-/// against expected target binding, scope, revocation set, expiry, and policy.
+/// Pure metadata + canonical-digest verification of a flat `WireAttestation`
+/// JSON record emitted by Mission Control (closes P1-1):
+/// - Recomputes `sha256("mc-attest-v1\n" + jcs(body))` and rejects any mismatch
+///   (eliminating signature-splicing).
+/// - Validates `disposition` (never `Revoked`) and `authority_role`.
+/// - Parses `SshSig.armored_sig` and `CiRunJobRef.{workflow_ref, expected_platform}`.
 /// Returns `(actor_lowercase, canonical_digest, signature_payload)`.
 fn verify_attestation_record_json(
   record_text : String,
@@ -730,30 +923,54 @@ fn verify_attestation_record_json(
   guard parsed is Object(root) else {
     raise InvalidAttestationJson("expected JSON object")
   }
-  let body = match root.get("body") {
-    Some(Object(b)) => b
-    _ => raise InvalidAttestationJson("missing body object")
-  }
-  let id = match body.get("id") {
+  let id = match root.get("id") {
     Some(String(s)) if s != "" => s
-    _ => raise InvalidAttestationJson("missing body.id")
+    _ => raise InvalidAttestationJson("missing id")
   }
   if revoked_ids.contains(id) {
     raise AttestationRevoked(id)
   }
-  let actor = match body.get("actor") {
+  let actor = match root.get("actor") {
     Some(String(s)) if s != "" => s.to_lower()
-    _ => raise InvalidAttestationJson("missing body.actor")
+    _ => raise InvalidAttestationJson("missing actor")
   }
-  let canonical_digest = match root.get("canonical_digest") {
+  // Recompute RFC 8785 JCS canonical digest from body fields and reject tampering/splicing!
+  let claimed_digest = match root.get("canonical_digest") {
     Some(String(s)) if s.has_prefix("sha256:") => s
     _ => raise InvalidAttestationJson("missing sha256 canonical_digest")
   }
+  let recomputed = recompute_attestation_digest(root)
+  if claimed_digest != recomputed {
+    raise InvalidAttestationJson(
+      "canonical_digest mismatch: claimed `\{claimed_digest}`, recomputed `\{recomputed}`",
+    )
+  }
+  // Enforce disposition (never allow a Revoked record to satisfy a gate)
+  match root.get("disposition") {
+    Some(String("Verified"))
+    | Some(String("Waived"))
+    | Some(String("Approved")) => ()
+    Some(other) =>
+      raise AttestationPolicyDenied(
+        "disposition `\{other.stringify()}` cannot satisfy a release or promotion gate",
+      )
+    None => raise InvalidAttestationJson("missing disposition")
+  }
+  // Enforce authority role
+  match root.get("authority_role") {
+    Some(String("RepoAdmin")) | Some(String("ReleaseManager")) => ()
+    Some(String("CiVerifier")) if !require_pre1_for_waiver => ()
+    Some(other) =>
+      raise AttestationPolicyDenied(
+        "authority_role `\{other.stringify()}` is not authorized for this gate",
+      )
+    None => raise InvalidAttestationJson("missing authority_role")
+  }
   // Check expiry
-  match body.get("expires_at_ms") {
+  match root.get("expires_at_ms") {
     Some(Null) | None => ()
     Some(_) =>
-      match json_int64_field(body, "expires_at_ms") {
+      match json_int64_field(root, "expires_at_ms") {
         Some(exp) =>
           if now_ms >= exp {
             raise AttestationExpired(id~, expires_at_ms=exp, now_ms~)
@@ -763,7 +980,7 @@ fn verify_attestation_record_json(
   }
   // Check policy for waivers
   if require_pre1_for_waiver {
-    match body.get("policy_context") {
+    match root.get("policy_context") {
       Some(String("Pre1_0")) => ()
       Some(other) =>
         raise AttestationPolicyDenied(
@@ -773,9 +990,9 @@ fn verify_attestation_record_json(
     }
   }
   // Check target binding
-  let target_json = match body.get("target") {
+  let target_json = match root.get("target") {
     Some(t) => t
-    None => raise InvalidAttestationJson("missing body.target")
+    None => raise InvalidAttestationJson("missing target")
   }
   match expected_target {
     CommitTarget(commit_sha~, version~) => {
@@ -830,9 +1047,9 @@ fn verify_attestation_record_json(
     }
   }
   // Check scope
-  let scope_json = match body.get("scope") {
+  let scope_json = match root.get("scope") {
     Some(s) => s
-    None => raise InvalidAttestationJson("missing body.scope")
+    None => raise InvalidAttestationJson("missing scope")
   }
   let scope_matches = match expected_scope {
     "smoke:macos" =>
@@ -852,7 +1069,7 @@ fn verify_attestation_record_json(
       actual=scope_json.stringify(),
     )
   }
-  // Extract non-Unsigned signature
+  // Extract non-Unsigned signature (`SshSig.armored_sig` / `CiRunJobRef`)
   let sig_json = match root.get("signature") {
     Some(s) => s
     None => raise InvalidAttestationJson("missing signature")
@@ -864,11 +1081,11 @@ fn verify_attestation_record_json(
         Some(String(v)) if v != "" => v
         _ => raise InvalidAttestationJson("missing SshSig.key_fingerprint")
       }
-      let armored = match s.get("signature") {
+      let armored = match s.get("armored_sig") {
         Some(String(v)) if v != "" => v
-        _ => raise InvalidAttestationJson("missing SshSig.signature")
+        _ => raise InvalidAttestationJson("missing SshSig.armored_sig")
       }
-      SshPayload(key_fingerprint=fp, signature=armored)
+      SshPayload(key_fingerprint=fp, armored_sig=armored)
     }
     { "CiRunJobRef": Object(c), .. } => {
       let run_id = match json_int64_field(c, "workflow_run_id") {
@@ -883,15 +1100,26 @@ fn verify_attestation_record_json(
         Some(String(v)) if v != "" => v
         _ => raise InvalidAttestationJson("missing CiRunJobRef.job_name")
       }
-      let sha = match c.get("commit_sha") {
+      let workflow_ref = match c.get("workflow_ref") {
         Some(String(v)) if v != "" => v
-        _ => raise InvalidAttestationJson("missing CiRunJobRef.commit_sha")
+        _ => raise InvalidAttestationJson("missing CiRunJobRef.workflow_ref")
       }
-      CiJobPayload(workflow_run_id=run_id, job_id~, job_name~, commit_sha=sha)
+      let expected_platform = match c.get("expected_platform") {
+        Some(String(v)) if v != "" => v
+        _ =>
+          raise InvalidAttestationJson("missing CiRunJobRef.expected_platform")
+      }
+      CiJobPayload(
+        workflow_run_id=run_id,
+        job_id~,
+        job_name~,
+        workflow_ref~,
+        expected_platform~,
+      )
     }
     _ => raise InvalidAttestationJson("unrecognized signature variant")
   }
-  (actor, canonical_digest, payload)
+  (actor, claimed_digest, payload)
 }
 
 ///|
@@ -2110,66 +2338,188 @@ async fn read_origin_main_signers() -> String {
 }
 
 ///|
-/// Read an attestation JSON record and revocation IDs from the state journal branch
-/// (`__mission-control__` by default) or from `ATTESTATION_RECORD_FILE` in CI.
+/// Read an attestation JSON record, candidate signed revocations, and any
+/// `CiRunJobRef` smoke records from real `eventing-git` stream files
+/// (`manifest.json` -> `s-<sha256(stream)>.json` -> base64 event payloads) on
+/// `origin/<state_branch>` (closing P1-1).
+/// Enforces first-seen immutability per attestation ID.
 async fn load_attestation_and_revocations(
   attestation_id : String,
   state_branch : String,
-) -> (String, Array[String]) {
+  repo : String,
+) -> (String, Array[String], Array[String]) {
+  let _ = output_of("git", ["fetch", "--quiet", "origin", state_branch])
+  let (m_code, m_out) = stdout_of("git", [
+    "show",
+    "origin/\{state_branch}:manifest.json",
+  ])
+  if m_code != 0 || m_out.trim() == "" {
+    fail_with(
+      "cannot read `origin/\{state_branch}:manifest.json`; publish attestations first",
+    )
+  }
+  let manifest_json = @json.parse(m_out) catch {
+    _ => {
+      fail_with("`origin/\{state_branch}:manifest.json` is not valid JSON")
+      Json::null()
+    }
+  }
+  let stream_files : Array[String] = []
+  if manifest_json is { "streams": Array(streams), .. } {
+    for item in streams {
+      if item is Array([String(stream_name), ..]) &&
+        stream_name.has_prefix("attest/") {
+        let fname = "s-" + sha256_hex_bytes(@utf8.encode(stream_name)) + ".json"
+        stream_files.push(fname)
+      }
+    }
+  }
+  let seen_ids : Map[String, Bool] = Map([])
   let mut record_text : String? = None
   let revoked_ids : Array[String] = []
-  let _ = output_of("git", ["fetch", "--quiet", "origin", state_branch])
-  let (ls_code, ls_out) = stdout_of("git", [
-    "ls-tree",
-    "-r",
-    "--name-only",
-    "origin/\{state_branch}",
-  ])
-  if ls_code == 0 {
-    for path in ls_out.split("\n") {
-      let path = path.trim().to_owned()
-      if path == "" || !path.contains("attest") {
+  let ci_smoke_records : Array[String] = []
+  for fname in stream_files {
+    let (show_code, content) = stdout_of("git", [
+      "show",
+      "origin/\{state_branch}:\{fname}",
+    ])
+    if show_code != 0 {
+      continue
+    }
+    let payloads = decode_eventing_git_stream_payloads(content)
+    for text in payloads {
+      let parsed = @json.parse(text) catch { _ => continue }
+      guard parsed is Object(obj) else { continue }
+      guard obj.get("id") is Some(String(id)) && id != "" else { continue }
+      // First-seen immutability per AttestationId (closes P1-2).
+      if seen_ids.contains(id) {
         continue
       }
-      let (show_code, content) = stdout_of("git", [
-        "show",
-        "origin/\{state_branch}:\{path}",
-      ])
-      if show_code != 0 {
-        continue
+      seen_ids[id] = true
+      if id == attestation_id {
+        record_text = Some(text)
       }
-      for line in content.split("\n") {
-        let line = line.trim().to_owned()
-        if line == "" {
-          continue
+      // Only honor SSH-signed revocations verified against origin/main + admin (closes P1-1).
+      if obj.get("disposition")
+        is Some({ "Revoked": { "replaces": String(rid), .. }, .. }) {
+        let rev_digest = recompute_attestation_digest(obj) catch {
+          _ => continue
         }
-        let parsed = @json.parse(line) catch { _ => continue }
-        match parsed {
-          { "payload": Object(p), .. } =>
-            if p is { "Revoked": { "replaces": String(rid), .. }, .. } {
+        let claimed = match obj.get("canonical_digest") {
+          Some(String(s)) => s
+          _ => continue
+        }
+        if claimed == rev_digest &&
+          obj.get("actor") is Some(String(rev_actor)) &&
+          obj.get("signature")
+          is Some({ "SshSig": { "armored_sig": String(rev_sig), .. }, .. }) {
+          if verify_ssh_signature_only(
+              rev_actor.to_lower(),
+              rev_digest,
+              rev_sig,
+            ) {
+            if check_github_admin_only(repo, rev_actor.to_lower()) {
               revoked_ids.push(rid)
-            } else if p is { "Recorded": Object(rec), .. } {
-              if rec is { "body": { "id": String(id), .. }, .. } &&
-                id == attestation_id {
-                record_text = Some(Json::object(rec).stringify())
-              }
             }
-          { "body": { "id": String(id), .. }, .. } if id == attestation_id =>
-            record_text = Some(line)
-          _ => ()
+          }
         }
+      } else if obj.get("signature") is Some({ "CiRunJobRef": Object(_), .. }) {
+        ci_smoke_records.push(text)
       }
     }
   }
   match record_text {
-    Some(text) => (text, revoked_ids)
+    Some(text) => (text, revoked_ids, ci_smoke_records)
     None => {
       fail_with(
         "attestation `\{attestation_id}` not found on `origin/\{state_branch}`",
       )
-      ("", revoked_ids)
+      ("", revoked_ids, ci_smoke_records)
     }
   }
+}
+
+///|
+/// Verify an SSH signature over `"mc-attest-v1:" + canonical_digest` using
+/// lowercased `origin/main:.config/mission-control-signers` and direct stdin
+/// redirection (NO `sh -c`, cross-platform safe, closes P1-1 & P2-5).
+async fn verify_ssh_signature_only(
+  actor_lowercase : String,
+  canonical_digest : String,
+  sshsig_armored : String,
+) -> Bool {
+  let signers = read_origin_main_signers()
+  if !allowed_signers_has_principal(signers, actor_lowercase) {
+    return false
+  }
+  let normalized_signers = normalize_allowed_signers_text(signers)
+  let tmp = @fs.tmpdir(prefix="mc-rel-verify-") catch { _ => return false }
+  let signers_path = "\{tmp}/allowed_signers"
+  let sig_path = "\{tmp}/attest.sig"
+  let msg_path = "\{tmp}/attest.msg"
+  @fs.write_file(signers_path, normalized_signers, create_mode=CreateOrTruncate) catch {
+    _ => {
+      ignore(@fs.rmdir(tmp, recursive=true) catch { _ => () })
+      return false
+    }
+  }
+  @fs.write_file(sig_path, sshsig_armored + "\n", create_mode=CreateOrTruncate) catch {
+    _ => {
+      ignore(@fs.rmdir(tmp, recursive=true) catch { _ => () })
+      return false
+    }
+  }
+  // Exact signing payload matches `Attestation::signing_payload`: `"mc-attest-v1:" + canonical_digest`.
+  @fs.write_file(
+    msg_path,
+    "mc-attest-v1:" + canonical_digest,
+    create_mode=CreateOrTruncate,
+  ) catch {
+    _ => {
+      ignore(@fs.rmdir(tmp, recursive=true) catch { _ => () })
+      return false
+    }
+  }
+  let stdin_file = @process.redirect_from_file(msg_path) catch {
+    _ => {
+      ignore(@fs.rmdir(tmp, recursive=true) catch { _ => () })
+      return false
+    }
+  }
+  let (vcode, _vout, _verr) = @process.collect_output(
+    "ssh-keygen",
+    [
+      "-Y", "verify", "-f", signers_path, "-I", actor_lowercase, "-n", "mission-control-attestation",
+      "-s", sig_path,
+    ],
+    stdin=stdin_file,
+  ) catch {
+    _ => (1, b"", b"")
+  }
+  ignore(@fs.rmdir(tmp, recursive=true) catch { _ => () })
+  vcode == 0
+}
+
+///|
+async fn check_github_admin_only(
+  repo : String,
+  actor_lowercase : String,
+) -> Bool {
+  let login = if actor_lowercase.has_prefix("github:") {
+    actor_lowercase[7:].to_owned()
+  } else {
+    actor_lowercase
+  }
+  let endpoint = "repos/\{repo}/collaborators/\{login}/permission"
+  let (pcode, pout, _perr) = @process.collect_output("gh", [
+    "api", endpoint, "--jq", ".permission",
+  ]) catch {
+    _ => return false
+  }
+  if pcode != 0 {
+    return false
+  }
+  ActorRole::parse_permission(pout.text()) is Admin
 }
 
 ///|
@@ -2181,58 +2531,23 @@ async fn verify_ssh_and_admin(
   sshsig_armored : String,
   repo : String,
 ) -> Unit {
-  let signers = read_origin_main_signers()
-  if !allowed_signers_has_principal(signers, actor_lowercase) {
+  if !verify_ssh_signature_only(
+      actor_lowercase, canonical_digest, sshsig_armored,
+    ) {
     fail_with(
-      "principal `\{actor_lowercase}` is not listed in `origin/main:.config/mission-control-signers`",
+      "SSH attestation signature verification failed for `\{actor_lowercase}` against `origin/main:.config/mission-control-signers`",
     )
   }
-  let temp = @env.get_env_var("RUNNER_TEMP").unwrap_or("/tmp")
-  let signers_path = "\{temp}/mc-allowed-signers.txt"
-  let sig_path = "\{temp}/mc-attest.sig"
-  let msg_path = "\{temp}/mc-attest.msg"
-  @fs.write_file(signers_path, signers, create_mode=CreateOrTruncate)
-  @fs.write_file(sig_path, sshsig_armored, create_mode=CreateOrTruncate)
-  @fs.write_file(msg_path, canonical_digest, create_mode=CreateOrTruncate)
-  let (vcode, vout) = output_of("sh", [
-    "-c", "ssh-keygen -Y verify -f \"$1\" -I \"$2\" -n mission-control-attestation -s \"$3\" < \"$4\"",
-    "--", signers_path, actor_lowercase, sig_path, msg_path,
-  ])
-  ignore(@fs.remove(signers_path) catch { _ => () })
-  ignore(@fs.remove(sig_path) catch { _ => () })
-  ignore(@fs.remove(msg_path) catch { _ => () })
-  if vcode != 0 {
+  if !check_github_admin_only(repo, actor_lowercase) {
     fail_with(
-      "SSH attestation signature verification failed for `\{actor_lowercase}`: \{vout.trim()}",
+      "attesting actor `\{actor_lowercase}` does not hold live GitHub `admin` permission on `\{repo}`",
     )
-  }
-  let login = if actor_lowercase.has_prefix("github:") {
-    actor_lowercase[7:].to_owned()
-  } else {
-    actor_lowercase
-  }
-  let endpoint = "repos/\{repo}/collaborators/\{login}/permission"
-  let (pcode, pout, perr) = @process.collect_output("gh", [
-    "api", endpoint, "--jq", ".permission",
-  ]) catch {
-    _ => {
-      fail_with("`gh api \{endpoint}` failed: cannot start gh")
-      return
-    }
-  }
-  if pcode != 0 {
-    fail_with("`gh api \{endpoint}` failed: \{perr.text().trim()}")
-  }
-  match ActorRole::parse_permission(pout.text()) {
-    Admin => ()
-    NonAdmin(perm) =>
-      fail_with(
-        "attesting actor `\{login}` currently holds permission `\{perm}`, not `admin`",
-      )
   }
 }
 
 ///|
+/// Read current Unix epoch milliseconds, failing closed if the clock cannot be read
+/// (closing P1-1 fail-open `0L` clock bug).
 async fn current_unix_ms() -> Int64 {
   let (code, out) = stdout_of("date", ["+%s"])
   if code == 0 {
@@ -2243,10 +2558,13 @@ async fn current_unix_ms() -> Int64 {
         n = n * 10L + (c.to_int() - '0'.to_int()).to_int64()
       }
     }
-    if n > 0L {
+    if n > 1700000000L {
       return n * 1000L
     }
   }
+  fail_with(
+    "cannot read current system Unix clock (`date +%s`) for attestation expiry verification",
+  )
   0L
 }
 
@@ -2269,8 +2587,8 @@ async fn run_verify_waiver(
     "__mission-control__",
   )
   let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
-  let (record_text, revoked_ids) = load_attestation_and_revocations(
-    attestation_id, state_branch,
+  let (record_text, revoked_ids, _) = load_attestation_and_revocations(
+    attestation_id, state_branch, repo,
   )
   let scope = "smoke:\{platform.to_lower()}"
   let now_ms = current_unix_ms()
@@ -2288,8 +2606,8 @@ async fn run_verify_waiver(
     }
   }
   match sig {
-    SshPayload(signature~, ..) =>
-      verify_ssh_and_admin(actor, digest, signature, repo)
+    SshPayload(armored_sig~, ..) =>
+      verify_ssh_and_admin(actor, digest, armored_sig, repo)
     CiJobPayload(..) =>
       fail_with("smoke waiver requires an SSH-signed owner attestation")
   }
@@ -2302,7 +2620,9 @@ async fn run_verify_waiver(
 ///|
 /// Verify a post-build `Release`-targeted SSH-signed `channel:stable` promotion
 /// attestation against GitHub Release `v<version>`'s `checksums.txt` AND every
-/// downloaded asset (closes P1-6 and P2-6). Returns the verified `commit_sha`.
+/// downloaded asset (closes P1-1, P1-4, P1-6, P2-6), plus any `CiRunJobRef`
+/// post-release verification records via GitHub Actions per-job API.
+/// Returns the verified `commit_sha`.
 async fn run_verify_promotion(
   version_str : String,
   attestation_id : String,
@@ -2324,30 +2644,31 @@ async fn run_verify_promotion(
     fail_with("cannot resolve commit SHA for tag `\{tag}`")
   }
   let commit_sha = tag_sha.trim().to_owned()
-  let temp = @env.get_env_var("RUNNER_TEMP").unwrap_or("/tmp")
-  let dl_dir = "\{temp}/mc-promote-\{version}"
-  ignore(output_of("rm", ["-rf", dl_dir]))
+  let dl_dir = @fs.tmpdir(prefix="mc-promote-\{version}-") catch {
+    err => {
+      fail_with("cannot create temp directory for promotion download: \{err}")
+      return ""
+    }
+  }
   run_or_fail("gh", ["release", "download", tag, "--dir", dl_dir])
   let checksums_path = "\{dl_dir}/checksums.txt"
   if !@fs.exists(checksums_path) {
+    ignore(@fs.rmdir(dl_dir, recursive=true) catch { _ => () })
     fail_with("GitHub Release `\{tag}` is missing checksums.txt")
   }
-  let checksums_text = @fs.read_file(checksums_path).text()
-  // Compute sha256(checksums.txt) AND verify every listed asset against checksums.txt!
-  let (cs_code, cs_out) = stdout_of("sha256sum", [checksums_path])
-  if cs_code != 0 {
-    fail_with("failed to hash checksums.txt")
+  let checksums_bytes = @fs.read_file(checksums_path).binary()
+  let checksums_text = @utf8.decode(checksums_bytes) catch {
+    _ => {
+      ignore(@fs.rmdir(dl_dir, recursive=true) catch { _ => () })
+      fail_with("checksums.txt is not valid UTF-8")
+      return ""
+    }
   }
-  let cs_hex = cs_out
-    .trim()
-    .split(" ")
-    .next()
-    .unwrap_or("")
-    .to_lower()
-    .to_owned()
-  let artifact_digest = "sha256:\{cs_hex}"
+  // Pure cross-platform SHA-256 over `checksums.txt` AND every downloaded asset!
+  let artifact_digest = "sha256:" + sha256_hex_bytes(checksums_bytes)
   let entries = parse_checksums_txt(checksums_text) catch {
     e => {
+      ignore(@fs.rmdir(dl_dir, recursive=true) catch { _ => () })
       fail_with(e.message())
       return ""
     }
@@ -2357,25 +2678,23 @@ async fn run_verify_promotion(
     let (file, _) = pair
     let fpath = "\{dl_dir}/\{file}"
     if !@fs.exists(fpath) {
+      ignore(@fs.rmdir(dl_dir, recursive=true) catch { _ => () })
       fail_with(
         "downloaded release `\{tag}` lacks `\{file}` listed in checksums.txt",
       )
     }
-    let (hc, ho) = stdout_of("sha256sum", [fpath])
-    if hc != 0 {
-      fail_with("failed to hash downloaded asset `\{file}`")
-    }
-    let h = ho.trim().split(" ").next().unwrap_or("").to_lower().to_owned()
-    actual_hashes[file] = h
+    let fbytes = @fs.read_file(fpath).binary()
+    actual_hashes[file] = sha256_hex_bytes(fbytes)
   }
+  ignore(@fs.rmdir(dl_dir, recursive=true) catch { _ => () })
   verify_checksums_manifest(checksums_text, actual_hashes) catch {
     e => {
       fail_with(e.message())
       return ""
     }
   }
-  let (record_text, revoked_ids) = load_attestation_and_revocations(
-    attestation_id, state_branch,
+  let (record_text, revoked_ids, ci_smoke_records) = load_attestation_and_revocations(
+    attestation_id, state_branch, repo,
   )
   let now_ms = current_unix_ms()
   let (actor, digest, sig) = verify_attestation_record_json(
@@ -2392,12 +2711,70 @@ async fn run_verify_promotion(
     }
   }
   match sig {
-    SshPayload(signature~, ..) =>
-      verify_ssh_and_admin(actor, digest, signature, repo)
+    SshPayload(armored_sig~, ..) =>
+      verify_ssh_and_admin(actor, digest, armored_sig, repo)
     CiJobPayload(..) =>
       fail_with(
         "channel:stable promotion requires an SSH-signed owner attestation",
       )
+  }
+  // Verify any CiRunJobRef smoke attestations recorded for this release against
+  // the GitHub Actions run + per-job API (`conclusion == "success"`, closes P1-2/P1-4).
+  for ci_rec in ci_smoke_records {
+    for plat in ["macos", "windows"] {
+      match
+        (Ok(
+          verify_attestation_record_json(
+            ci_rec,
+            revoked_ids~,
+            expected_target=ReleaseTarget(
+              version~,
+              commit_sha~,
+              artifact_digest~,
+            ),
+            expected_scope="smoke:\{plat}",
+            now_ms~,
+            require_pre1_for_waiver=false,
+          ),
+        ) catch {
+          _ => Err(())
+        }) {
+        Ok(
+          (_, _, CiJobPayload(workflow_run_id~, job_id~, expected_platform~, ..)
+          ),
+        ) => {
+          let (rc, rout) = stdout_of("gh", [
+            "api",
+            "repos/\{repo}/actions/runs/\{workflow_run_id}",
+          ])
+          let (jc, jout) = stdout_of("gh", [
+            "api",
+            "repos/\{repo}/actions/runs/\{workflow_run_id}/jobs",
+          ])
+          if rc != 0 || jc != 0 {
+            fail_with(
+              "cannot fetch GitHub Actions run/jobs for CiRunJobRef run=\{workflow_run_id} job=\{job_id}",
+            )
+          }
+          verify_ci_run_job_json(
+            rout,
+            jout,
+            expected_commit_sha=commit_sha,
+            expected_workflows=[
+              ".github/workflows/post-release-verify.yml", ".github/workflows/release.yml",
+            ],
+            expected_job_id=job_id,
+            expected_platform~,
+          ) catch {
+            e => {
+              fail_with(e.message())
+              return ""
+            }
+          }
+        }
+        _ => ()
+      }
+    }
   }
   println(
     "Verified signed promotion attestation `\{attestation_id}` by `\{actor}` for \{tag} (\{commit_sha}, \{artifact_digest})",
@@ -3756,19 +4133,99 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
   let sha = "a".repeat(40)
   let other_sha = "b".repeat(40)
   let dig = "sha256:" + "c".repeat(64)
-  let commit_waiver_json =
-    #|{
-    #|  "body": {
-    #|    "id": "att-waive-mac",
-    #|    "actor": "github:Damian",
-    #|    "target": { "Commit": { "commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "version": "0.19.0" } },
-    #|    "scope": { "SmokePlatform": { "platform": "Macos" } },
-    #|    "policy_context": "Pre1_0",
-    #|    "expires_at_ms": "2000000"
-    #|  },
-    #|  "canonical_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-    #|  "signature": { "SshSig": { "key_fingerprint": "SHA256:abc", "signature": "-----BEGIN SSH SIGNATURE-----\n..." } }
-    #|}
+  // Helper to stamp a valid recomputed mc-attest-v1 canonical_digest onto a flat WireAttestation JSON.
+  fn make_flat_att(fields : Map[String, Json]) -> String raise {
+    let computed = recompute_attestation_digest(fields)
+    fields["canonical_digest"] = Json::string(computed)
+    Json::object(fields).stringify()
+  }
+  // Golden cross-target vector matching tests/attestations-laws byte-for-byte!
+  let golden_fields : Map[String, Json] = Map([
+    ("actor", Json::string("github:damian")),
+    ("authority_role", Json::string("RepoAdmin")),
+    ("disposition", Json::string("Approved")),
+    (
+      "evidence_refs",
+      Json::array([
+        Json::string(
+          "https://github.com/moonrockz/mission-control/actions/runs/42001",
+        ),
+      ]),
+    ),
+    ("expires_at_ms", Json::string("1764806400000")),
+    ("id", Json::string("att-golden-2026-001")),
+    ("issued_at_ms", Json::string("1764720000000")),
+    ("policy_context", Json::string("Pre1_0")),
+    (
+      "rationale",
+      Json::string("Promote v0.19.0 after async macOS and Windows smoke passed"),
+    ),
+    ("schema_version", Json::number(1.0)),
+    (
+      "scope",
+      Json::object({
+        "ChannelPromotion": Json::object({
+          "from": Json::string("Preview"),
+          "to": Json::string("Stable"),
+        }),
+      }),
+    ),
+    (
+      "target",
+      Json::object({
+        "Release": Json::object({
+          "artifact_digest": Json::string(
+            "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+          ),
+          "commit_sha": Json::string("0123456789abcdef0123456789abcdef01234567"),
+          "version": Json::string("0.19.0"),
+        }),
+      }),
+    ),
+  ])
+  @expect.expect(recompute_attestation_digest(golden_fields)).to_equal(
+    "sha256:8a1eb7435e448d9d409973026e93971d3d2915f5808dfc2381cc6a3ab292bfcb",
+  )
+
+  let ssh_sig = Json::object({
+    "SshSig": Json::object({
+      "key_fingerprint": Json::string("sha256:" + "d".repeat(64)),
+      "principal": Json::string("github:damian"),
+      "namespace": Json::string("mission-control-attestation"),
+      "armored_sig": Json::string(
+        "-----BEGIN SSH SIGNATURE-----\nOK\n-----END SSH SIGNATURE-----",
+      ),
+    }),
+  })
+  let commit_fields : Map[String, Json] = Map([
+    ("schema_version", Json::number(1.0)),
+    ("id", Json::string("att-waive-mac")),
+    ("actor", Json::string("github:Damian")),
+    ("authority_role", Json::string("RepoAdmin")),
+    (
+      "target",
+      Json::object({
+        "Commit": Json::object({
+          "commit_sha": Json::string(sha),
+          "version": Json::string("0.19.0"),
+        }),
+      }),
+    ),
+    (
+      "scope",
+      Json::object({
+        "SmokePlatform": Json::object({ "platform": Json::string("Macos") }),
+      }),
+    ),
+    ("disposition", Json::string("Waived")),
+    ("policy_context", Json::string("Pre1_0")),
+    ("rationale", Json::string("macOS runner starved under pre-1.0")),
+    ("evidence_refs", Json::array([])),
+    ("issued_at_ms", Json::string("1000000")),
+    ("expires_at_ms", Json::string("2000000")),
+    ("signature", ssh_sig),
+  ])
+  let commit_waiver_json = make_flat_att(commit_fields)
   let (actor, _, _) = verify_attestation_record_json(
     commit_waiver_json,
     revoked_ids=[],
@@ -3782,6 +4239,77 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
     require_pre1_for_waiver=true,
   )
   @expect.expect(actor).to_equal("github:damian")
+
+  // Signature-splicing attack (modifying rationale while keeping old digest) MUST fail closed!
+  commit_fields["rationale"] = Json::string("Tampered rationale")
+  let spliced_json = Json::object(commit_fields).stringify()
+  let spliced_res : Result[String, String] = Ok(
+    verify_attestation_record_json(
+      spliced_json,
+      revoked_ids=[],
+      expected_target=CommitTarget(commit_sha=sha, version={
+        major: 0,
+        minor: 19,
+        patch: 0,
+      }),
+      expected_scope="smoke:macos",
+      now_ms=1000000L,
+      require_pre1_for_waiver=true,
+    ).0,
+  ) catch {
+    e => Err(e.message())
+  }
+  // Revoked disposition record cannot satisfy a gate even with matching target & scope!
+  let rev_disp_fields : Map[String, Json] = Map([
+    ("schema_version", Json::number(1.0)),
+    ("id", Json::string("att-rev-sneak")),
+    ("actor", Json::string("github:damian")),
+    ("authority_role", Json::string("RepoAdmin")),
+    (
+      "target",
+      Json::object({
+        "Commit": Json::object({
+          "commit_sha": Json::string(sha),
+          "version": Json::string("0.19.0"),
+        }),
+      }),
+    ),
+    (
+      "scope",
+      Json::object({
+        "SmokePlatform": Json::object({ "platform": Json::string("Macos") }),
+      }),
+    ),
+    (
+      "disposition",
+      Json::object({
+        "Revoked": Json::object({ "replaces": Json::string("att-old") }),
+      }),
+    ),
+    ("policy_context", Json::string("Pre1_0")),
+    ("rationale", Json::string("Revocation record")),
+    ("evidence_refs", Json::array([])),
+    ("issued_at_ms", Json::string("1000000")),
+    ("signature", ssh_sig),
+  ])
+  let rev_disp_json = make_flat_att(rev_disp_fields)
+  let rev_disp_res : Result[String, String] = Ok(
+    verify_attestation_record_json(
+      rev_disp_json,
+      revoked_ids=[],
+      expected_target=CommitTarget(commit_sha=sha, version={
+        major: 0,
+        minor: 19,
+        patch: 0,
+      }),
+      expected_scope="smoke:macos",
+      now_ms=1000000L,
+      require_pre1_for_waiver=true,
+    ).0,
+  ) catch {
+    e => Err(e.message())
+  }
+
   let wrong_sha_res : Result[String, String] = Ok(
     verify_attestation_record_json(
       commit_waiver_json,
@@ -3831,23 +4359,45 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
     e => Err(e.message())
   }
   @expect.expect_all(s => {
+    s.expect(spliced_res is Err(_)).to_equal(true)
+    s.expect(rev_disp_res is Err(_)).to_equal(true)
     s.expect(wrong_sha_res is Err(_)).to_equal(true)
     s.expect(revoked_res is Err(_)).to_equal(true)
     s.expect(expired_res is Err(_)).to_equal(true)
   })
   // Release-targeted promotion attestation
-  let promo_json =
-    #|{
-    #|  "body": {
-    #|    "id": "att-promo-019",
-    #|    "actor": "github:damian",
-    #|    "target": { "Release": { "version": "0.19.0", "commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "artifact_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" } },
-    #|    "scope": { "ChannelPromotion": { "from": "Preview", "to": "Stable" } },
-    #|    "policy_context": "Pre1_0"
-    #|  },
-    #|  "canonical_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-    #|  "signature": { "SshSig": { "key_fingerprint": "SHA256:abc", "signature": "-----BEGIN SSH SIGNATURE-----\n..." } }
-    #|}
+  let promo_fields : Map[String, Json] = Map([
+    ("schema_version", Json::number(1.0)),
+    ("id", Json::string("att-promo-019")),
+    ("actor", Json::string("github:damian")),
+    ("authority_role", Json::string("RepoAdmin")),
+    (
+      "target",
+      Json::object({
+        "Release": Json::object({
+          "version": Json::string("0.19.0"),
+          "commit_sha": Json::string(sha),
+          "artifact_digest": Json::string(dig),
+        }),
+      }),
+    ),
+    (
+      "scope",
+      Json::object({
+        "ChannelPromotion": Json::object({
+          "from": Json::string("Preview"),
+          "to": Json::string("Stable"),
+        }),
+      }),
+    ),
+    ("disposition", Json::string("Approved")),
+    ("policy_context", Json::string("Pre1_0")),
+    ("rationale", Json::string("Promote v0.19.0 to stable")),
+    ("evidence_refs", Json::array([])),
+    ("issued_at_ms", Json::string("1000000")),
+    ("signature", ssh_sig),
+  ])
+  let promo_json = make_flat_att(promo_fields)
   let (promo_actor, _, _) = verify_attestation_record_json(
     promo_json,
     revoked_ids=[],
@@ -3861,6 +4411,37 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
     require_pre1_for_waiver=false,
   )
   @expect.expect(promo_actor).to_equal("github:damian")
+  // Real eventing-git WireLog base64 stream decoding!
+  let encoded_payload = @base64.encode(@utf8.encode(promo_json))
+  let wire_log = Json::object({
+    "format": Json::number(1.0),
+    "batches": Json::array([
+      Json::object({
+        "id": Json::string("batch-1"),
+        "stream": Json::string("attest/2026"),
+        "version": Json::number(0.0),
+        "prefix": Json::string("0".repeat(64)),
+        "events": Json::array([
+          Json::array([
+            Json::string("att:att-promo-019"),
+            Json::string(encoded_payload),
+          ]),
+        ]),
+      }),
+    ]),
+  }).stringify()
+  @expect.expect(decode_eventing_git_stream_payloads(wire_log)).to_equal([
+    promo_json,
+  ])
+  // Tab-separated & mixed-case allowed_signers normalization!
+  let norm_signers = normalize_allowed_signers_text(
+    "github:Damian\tnamespaces=\"mission-control-attestation\"\tssh-ed25519\tAAAA\n",
+  )
+  @expect.expect(
+    norm_signers.has_prefix(
+      "github:damian namespaces=\"mission-control-attestation\" ssh-ed25519 AAAA",
+    ),
+  ).to_equal(true)
   // CiRunJobRef verification: accepts completed/success, rejects skipped & wrong platform!
   let run_json = "{\"head_sha\":\"\{sha}\",\"path\":\".github/workflows/post-release-verify.yml\"}"
   let jobs_json = "{\"jobs\":[{\"id\":101,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"id\":102,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"skipped\"},{\"id\":103,\"name\":\"Verify Windows (windows-x64)\",\"status\":\"completed\",\"conclusion\":\"success\"}]}"

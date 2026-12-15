@@ -402,6 +402,43 @@ async test "end-to-end CLI feature flag authorization, evaluation, kill switch, 
       e2.evaluation is Disabled(source="flags-ledger-kill-switch", ..),
     ).to_equal(true)
 
+    // 6. Local overrides in mission-control.local.toml are ignored on Stable by
+    // default, and honored only when --allow-local-flag-overrides is passed (P1-5).
+    @fs.write_file(
+      repo_dir + "/mission-control.local.toml",
+      @utf8.encode("[feature_flags]\n\"desktop.auto-update\" = true\n"),
+      create_mode=CreateOrTruncate,
+    )
+    let ev_stable_no_override = run_cli([
+      "flag", "evaluate", "desktop.auto-update", "--project", project_id, "--platform",
+      "darwin-arm64", "--version", current_ver, "--format", "jsonl",
+    ])
+    @expect.expect(
+      ev_stable_no_override.exit,
+      label=stderr_of(ev_stable_no_override),
+    ).to_equal(@command.ExitCode::success())
+    guard @output.Line::parse(stdout_of(ev_stable_no_override)[0]).record()
+      is FlagEvaluation(e3) else {
+      fail("expected flag.evaluation")
+    }
+    @expect.expect(e3.evaluation is Disabled(..)).to_equal(true)
+
+    let ev_stable_override = run_cli([
+      "flag", "evaluate", "desktop.auto-update", "--project", project_id, "--platform",
+      "darwin-arm64", "--version", current_ver, "--allow-local-flag-overrides", "--format",
+      "jsonl",
+    ])
+    @expect.expect(ev_stable_override.exit, label=stderr_of(ev_stable_override)).to_equal(
+      @command.ExitCode::success(),
+    )
+    guard @output.Line::parse(stdout_of(ev_stable_override)[0]).record()
+      is FlagEvaluation(e4) else {
+      fail("expected flag.evaluation")
+    }
+    @expect.expect(e4.evaluation is Enabled(source="local-override", ..)).to_equal(
+      true,
+    )
+
     server.stop()
     serving.wait()
   })

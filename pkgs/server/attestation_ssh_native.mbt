@@ -22,12 +22,29 @@ pub fn default_ssh_attestation_signer() -> &SshAttestationSigner {
 }
 
 ///|
-fn clean_git_env() -> Map[String, String] {
+fn clean_git_env(empty_config : String) -> Map[String, String] {
   Map([
     ("GIT_CONFIG_NOSYSTEM", "1"),
-    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_ATTR_NOSYSTEM", "1"),
+    ("GIT_CONFIG_GLOBAL", empty_config),
     ("GIT_TERMINAL_PROMPT", "0"),
   ])
+}
+
+///|
+fn isolated_git_args(
+  repo_dir : @core.FolderPath,
+  tail : Array[String],
+) -> Array[String] {
+  let args : Array[String] = ["-C", repo_dir.to_string()]
+  for setting in @core.isolated_git_settings() {
+    args.push("-c")
+    args.push("\{setting.name}=\{setting.value}")
+  }
+  for a in tail {
+    args.push(a)
+  }
+  args
 }
 
 ///|
@@ -76,15 +93,30 @@ pub impl SshAttestationSigner for NativeSshAttestationSigner with fn read_origin
   _self,
   repo_dir~ : @core.FolderPath,
 ) {
+  let tmp = make_ssh_temp_dir("mc-attest-git-")
+  defer (@async.protect_from_cancel(async fn() {
+    @fs.rmdir(tmp, recursive=true) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  let tmp_folder = @core.FolderPath(tmp, machine_platform()) catch {
+    err =>
+      raise SignersFileMissing(
+        git_ref="origin/main",
+        detail=@debug.to_string(err),
+      )
+  }
+  let empty_cfg = tmp_folder.child("empty-gitconfig").to_string()
   let (code, stdout, stderr) = @process.collect_output(
     "git",
-    [
-      "-C",
-      repo_dir.to_string(),
+    isolated_git_args(repo_dir, [
       "show",
       "origin/main:\{mission_control_signers_relpath}",
-    ],
-    extra_env=clean_git_env(),
+    ]),
+    extra_env=clean_git_env(empty_cfg),
+    no_console_window=true,
   ) catch {
     err =>
       raise SignersFileMissing(
@@ -148,7 +180,15 @@ pub impl SshAttestationSigner for NativeSshAttestationSigner with fn sign(
   }) catch {
     _ => ()
   })
-  let payload_file = tmp + "/payload"
+  let tmp_folder = @core.FolderPath(tmp, machine_platform()) catch {
+    err =>
+      raise SigningCommandFailed(
+        command="tmp-dir",
+        code=1,
+        detail=@debug.to_string(err),
+      )
+  }
+  let payload_file = tmp_folder.child("payload").to_string()
   @fs.write_file(payload_file, att.signing_payload()) catch {
     err =>
       raise SigningCommandFailed(
@@ -298,9 +338,17 @@ pub impl SshAttestationSigner for NativeSshAttestationSigner with fn verify(
   }) catch {
     _ => ()
   })
-  let signers_file = tmp + "/allowed_signers"
-  let sig_file = tmp + "/payload.sig"
-  let payload_file = tmp + "/payload"
+  let tmp_folder = @core.FolderPath(tmp, machine_platform()) catch {
+    err =>
+      raise SigningCommandFailed(
+        command="tmp-dir",
+        code=1,
+        detail=@debug.to_string(err),
+      )
+  }
+  let signers_file = tmp_folder.child("allowed_signers").to_string()
+  let sig_file = tmp_folder.child("payload.sig").to_string()
+  let payload_file = tmp_folder.child("payload").to_string()
   @fs.write_file(signers_file, normalized_signers) catch {
     err =>
       raise SigningCommandFailed(

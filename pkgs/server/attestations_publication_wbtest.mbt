@@ -53,7 +53,7 @@ async fn init_bare_and_two_clones(
   let (c1, _, e1) = @process.collect_output(
     "git",
     ["clone", bare, clone_a],
-    extra_env=clean_git_env(),
+    extra_env=clean_git_env(below(root, "empty-gitconfig")),
   )
   assert_eq(c1, 0, msg=e1.text())
   run_git(clone_a, ["config", "user.name", "Test User"])
@@ -66,7 +66,7 @@ async fn init_bare_and_two_clones(
   let (c2, _, e2) = @process.collect_output(
     "git",
     ["clone", bare, clone_b],
-    extra_env=clean_git_env(),
+    extra_env=clean_git_env(below(root, "empty-gitconfig")),
   )
   assert_eq(c2, 0, msg=e2.text())
   (@core.FolderPath(clone_a, platform), @core.FolderPath(clone_b, platform))

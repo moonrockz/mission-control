@@ -501,13 +501,28 @@ pub fn StateStoreUsage::largest_blob_bytes(self : StateStoreUsage) -> Int32 {
 }
 
 ///|
+fn clamp_i64_to_i32(v : Int64) -> Int32 {
+  if v > 2147483647L {
+    2147483647
+  } else if v < 0L {
+    0
+  } else {
+    v.to_int()
+  }
+}
+
+///|
 pub fn StateStoreUsage::total_files(self : StateStoreUsage) -> Int32 {
-  self.governance_files + self.non_governance_files
+  clamp_i64_to_i32(
+    self.governance_files.to_int64() + self.non_governance_files.to_int64(),
+  )
 }
 
 ///|
 pub fn StateStoreUsage::total_bytes(self : StateStoreUsage) -> Int32 {
-  self.governance_bytes + self.non_governance_bytes
+  clamp_i64_to_i32(
+    self.governance_bytes.to_int64() + self.non_governance_bytes.to_int64(),
+  )
 }
 
 ///|
@@ -631,31 +646,23 @@ pub fn admit_write(
     )
   }
   let file_delta = if is_new_stream { 1 } else { 0 }
-  let next_total_files_i64 = usage.total_files().to_int64() +
+  let next_total_files_i64 = usage.governance_files.to_int64() +
+    usage.non_governance_files.to_int64() +
     file_delta.to_int64()
   guard next_total_files_i64 <= eventing_git_max_files.to_int64() else {
-    let clamped = if next_total_files_i64 > 2147483647L {
-      2147483647
-    } else {
-      next_total_files_i64.to_int()
-    }
     raise BranchLimitExceeded(
       metric=Files,
-      projected=clamped,
+      projected=clamp_i64_to_i32(next_total_files_i64),
       limit=eventing_git_max_files,
     )
   }
-  let next_total_bytes_i64 = usage.total_bytes().to_int64() +
+  let next_total_bytes_i64 = usage.governance_bytes.to_int64() +
+    usage.non_governance_bytes.to_int64() +
     delta_bytes.to_int64()
   guard next_total_bytes_i64 <= eventing_git_max_total_bytes.to_int64() else {
-    let clamped = if next_total_bytes_i64 > 2147483647L {
-      2147483647
-    } else {
-      next_total_bytes_i64.to_int()
-    }
     raise BranchLimitExceeded(
       metric=TotalBytes,
-      projected=clamped,
+      projected=clamp_i64_to_i32(next_total_bytes_i64),
       limit=eventing_git_max_total_bytes,
     )
   }

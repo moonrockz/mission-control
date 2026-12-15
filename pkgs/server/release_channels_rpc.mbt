@@ -220,7 +220,9 @@ async fn App::load_release_projection(
     ReadOnlyArray::from_array(events),
     atts,
     now_ms~,
-    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    verify_proof=att => {
+      proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+    },
   )
   for w in proj.ignored_warnings {
     warnings.push(w)
@@ -305,7 +307,9 @@ async fn App::release_promote(
     to_channel=req.to_channel,
     attestation_id=att_id,
     now_ms~,
-    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    verify_proof=att => {
+      proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+    },
   )
   let current = match eligible {
     Ok(rel) => rel
@@ -339,7 +343,17 @@ async fn App::release_verify_post_release(
   }
   let version = match dom_ev {
     ChannelReleasePublished(version~, ..) => version
-    PostReleaseVerificationRecorded(version~, ..) => version
+    PostReleaseVerificationRecorded(version~, ..) => {
+      // Validate release existence BEFORE appending so refused calls never
+      // persist orphan verification events (P2-7).
+      let (before_proj, _, _, _) = self.load_release_projection(req.project)
+      guard before_proj.versions.get(version) is Some(_) else {
+        raise Refusal(
+          "release \{version.to_string()} not found in release/ledger",
+        )
+      }
+      version
+    }
     ReleasePromoted(..) =>
       raise Refusal("use release_promote to record a ReleasePromoted event")
   }

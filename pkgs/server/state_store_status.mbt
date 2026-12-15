@@ -14,6 +14,45 @@ async fn App::state_store_status(
     self.machine,
   )
   let cfg = @core.parse_workspace_state_store_config(files[:])
+  let problems : Array[String] = cfg.problems.iter().collect()
+  // Read-only local capacity inspection (`STORE-2`, P2-4): emit >= 75%
+  // advisory warnings naming current usage, limit, and epoch rollover guidance.
+  if cfg.is_configured() {
+    if cfg.branch is Some(wire_branch) {
+      let journal = self.workflow_ledger.git_journal()
+      if journal.adapter_available() is Ok(_) {
+        match
+          (Ok(@workflow_ledger.JournalBranchName(wire_branch.to_string())) catch {
+            _ => Err(())
+          }) {
+          Ok(branch) =>
+            match
+              (Ok(journal.published(repo_dir=ws_root, branch~)) catch {
+                err => Err(err)
+              }) {
+              Ok(snap) => {
+                let usage = estimate_journal_usage(snap.history)
+                let report = @state_store.evaluate_capacity(usage)
+                if report.status is Warning(warnings~) {
+                  for w in warnings {
+                    let metric_name = match w.metric {
+                      Files => "files"
+                      BlobBytes => "largest_blob_bytes"
+                      TotalBytes => "total_bytes"
+                    }
+                    problems.push(
+                      "Capacity warning (\{metric_name}): \{w.used}/\{w.limit} (\{w.percent}%); plan an owner-attested epoch rollover (for example `__mission-control_v2__`) without rewriting history.",
+                    )
+                  }
+                }
+              }
+              Err(_) => ()
+            }
+          Err(_) => ()
+        }
+      }
+    }
+  }
   {
     workspace: target,
     enabled: cfg.is_configured(),
@@ -35,6 +74,6 @@ async fn App::state_store_status(
       non_governance_max_bytes: @state_store.non_governance_max_bytes,
       warning_percent: @state_store.capacity_warning_percent,
     },
-    problems: cfg.problems,
+    problems: ReadOnlyArray::from_array(problems),
   }
 }

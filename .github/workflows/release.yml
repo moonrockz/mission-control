@@ -931,19 +931,47 @@ jobs:
           fi
           echo "All required release verification jobs passed."
 
+  verify-promotion:
+    name: Verify promotion attestation and assets
+    environment: release-production
+    runs-on: ubuntu-latest
+    needs: [plan]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.plan.outputs.promote == 'true'
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify signed promotion attestation, asset checksums, and CiRunJobRef jobs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          mise run release:verify-promotion --
+          ${{ needs.plan.outputs.version }}
+          ${{ needs.plan.outputs.attestation-id }}
+
   publish:
     name: Publish to mooncakes.io
     environment: release-production
     runs-on: ubuntu-latest
-    needs: [plan, release-ok]
+    needs: [plan, release-ok, verify-promotion]
     if: >-
-      !cancelled()
-      && needs.plan.result == 'success'
-      && needs.release-ok.result == 'success'
-      && (
-        (needs.plan.outputs.release == 'true' && needs.plan.outputs.publish-mooncakes == 'true')
-        || needs.plan.outputs.promote == 'true'
-      )
+      !cancelled() && needs.plan.result == 'success'
+      && ((needs.plan.outputs.release == 'true'
+      && needs.plan.outputs.publish-mooncakes == 'true'
+      && needs.release-ok.result == 'success')
+      || (needs.plan.outputs.promote == 'true'
+      && needs.verify-promotion.result == 'success'))
     timeout-minutes: 30
     steps:
       - name: Checkout exact release commit
@@ -973,13 +1001,11 @@ jobs:
     runs-on: ubuntu-latest
     needs: [plan, release-ok, publish, site]
     if: >-
-      !cancelled()
-      && needs.plan.result == 'success'
+      !cancelled() && needs.plan.result == 'success'
       && needs.release-ok.result == 'success'
-      && (
-        needs.publish.result == 'success'
-        || (needs.publish.result == 'skipped' && needs.plan.outputs.publish-mooncakes == 'false')
-      )
+      && (needs.publish.result == 'success'
+      || (needs.publish.result == 'skipped'
+      && needs.plan.outputs.publish-mooncakes == 'false'))
       && needs.site.result == 'success'
       && needs.plan.outputs.release == 'true'
       && needs.plan.outputs.promote != 'true'
@@ -1046,10 +1072,11 @@ jobs:
     name: Promote release to Production (stable)
     environment: release-production
     runs-on: ubuntu-latest
-    needs: [plan, publish]
+    needs: [plan, verify-promotion, publish]
     if: >-
       !cancelled()
       && needs.plan.result == 'success'
+      && needs.verify-promotion.result == 'success'
       && needs.publish.result == 'success'
       && needs.plan.outputs.promote == 'true'
     timeout-minutes: 15

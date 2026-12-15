@@ -476,6 +476,58 @@ async fn App::confirm_ledger_publication(
       let mut merged_receipts = self.workflow_ledger.store.val.read_export_receipts(
         request.project,
       )
+      // Enforce consolidated state store reserved governance quotas (STORE-2, P1-5)
+      // across every planned `wf/` batch BEFORE appending to the journal so `wf/`
+      // writes can never starve `flags/ledger` kill switches or `attest/` revocations.
+      let mut projected_usage = estimate_journal_usage(published_rev.history)
+      let seen_streams : Map[String, Int64] = Map([])
+      for planned in plan.batches() {
+        let b = planned.batch()
+        let stream_name = b.stream.as_string()
+        if stream_name.has_prefix("wf/") {
+          let state_stream = @state_store.StateStreamId(stream_name) catch {
+            err => {
+              outcome.val = Refused(code=InvalidInput, reason=err.message())
+              return
+            }
+          }
+          let mut batch_bytes_i64 : Int64 = 0L
+          for ev in b.events {
+            batch_bytes_i64 += ev.payload.length().to_int64()
+          }
+          let batch_bytes = if batch_bytes_i64 > 2147483647L {
+            2147483647
+          } else {
+            batch_bytes_i64.to_int()
+          }
+          let prev_bytes : Int64 = match seen_streams.get(stream_name) {
+            Some(v) => v
+            None =>
+              existing_stream_bytes(published_rev.history, b.stream).to_int64()
+          }
+          let is_new_stream = !seen_streams.contains(stream_name) &&
+            published_rev.history.read(b.stream).length() == 0
+          let projected_blob_i64 = prev_bytes + batch_bytes_i64
+          let projected_blob_bytes = if projected_blob_i64 > 2147483647L {
+            2147483647
+          } else {
+            projected_blob_i64.to_int()
+          }
+          projected_usage = @state_store.admit_write(
+            projected_usage,
+            state_stream,
+            is_new_stream~,
+            projected_blob_bytes~,
+            delta_bytes=batch_bytes,
+          ) catch {
+            err => {
+              outcome.val = Refused(code=InvalidInput, reason=err.message())
+              return
+            }
+          }
+          seen_streams[stream_name] = projected_blob_i64
+        }
+      }
       // Persist each batch's receipt immediately after `journal.append` succeeds
       // so a mid-loop error never orphans an already-queued batch without its
       // `export_id -> local_fact_ids` receipt mapping.

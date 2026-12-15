@@ -146,13 +146,16 @@ async fn App::load_project_attestations(
       err => raise Refusal(err.message())
     }
   let merged : Array[@state_store.Attestation] = []
+  let local_by_id : Map[@state_store.AttestationId, @state_store.Attestation] = Map([],
+  )
   let sources : Map[@state_store.AttestationId, @app.WireAttestationSource] = Map([],
   )
   let warnings : Array[String] = []
-  for att in local_atts {
-    sources[att.id()] = LocalOnly
-    merged.push(att)
-  }
+  // Load published records first when `include_published` is true so an
+  // unauthenticated local draft sharing an ID can never silently shadow a
+  // published record (P1-2); surface any digest conflict explicitly.
+  let seen_pub : Map[@state_store.AttestationId, @state_store.Sha256Digest] = Map([],
+  )
   if include_published {
     match self.resolve_ledger_workspace(project, None) {
       Ok(ws) =>
@@ -168,13 +171,10 @@ async fn App::load_project_attestations(
                   warnings.push(w)
                 }
                 for att in pub_atts {
-                  match sources.get(att.id()) {
-                    Some(LocalOnly) => sources[att.id()] = LocalAndPublished
-                    Some(_) => ()
-                    None => {
-                      sources[att.id()] = Published
-                      merged.push(att)
-                    }
+                  if !seen_pub.contains(att.id()) {
+                    seen_pub[att.id()] = att.canonical_digest()
+                    sources[att.id()] = Published
+                    merged.push(att)
                   }
                 }
               }
@@ -184,6 +184,24 @@ async fn App::load_project_attestations(
           Err(_) => ()
         }
       Err(_) => ()
+    }
+  }
+  for att in local_atts {
+    match seen_pub.get(att.id()) {
+      Some(pub_digest) =>
+        if pub_digest == att.canonical_digest() {
+          sources[att.id()] = LocalAndPublished
+        } else {
+          warnings.push(
+            "attestation '\{att.id().as_str()}' local digest (\{att.canonical_digest().as_str()}) conflicts with published digest (\{pub_digest.as_str()}); using published record",
+          )
+        }
+      None =>
+        if !local_by_id.contains(att.id()) {
+          local_by_id[att.id()] = att
+          sources[att.id()] = LocalOnly
+          merged.push(att)
+        }
     }
   }
   (
@@ -243,6 +261,15 @@ async fn App::verify_attestation_proofs(
 }
 
 ///|
+fn missing_proof_rejection() -> @state_store.AttestationRejectionReason? {
+  Some(
+    @state_store.AttestationRejectionReason::SignatureVerificationFailed(
+      detail="proof verification result missing",
+    ),
+  )
+}
+
+///|
 async fn App::attest_list(
   self : App,
   req : @app.WireAttestListRequest,
@@ -256,7 +283,7 @@ async fn App::attest_list(
   let proofs = self.verify_attestation_proofs(req.project, atts)
   let now_ms = (self.now)().to_int64()
   let statuses = @state_store.evaluate_attestation_log(atts, now_ms~, verify_proof=att => {
-    proofs.get(att.id()).unwrap_or(None)
+    proofs.get(att.id()).unwrap_or(missing_proof_rejection())
   })
   let items : Array[@app.WireAttestationListItem] = []
   for att in atts {

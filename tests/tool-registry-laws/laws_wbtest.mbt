@@ -753,6 +753,10 @@ fn gen_json_for_schema(schema : @app.ParamSchema, d : Dice) -> Json {
           SourceUrn => Json::string(make_source_id(d).to_string())
           CommentUrn => Json::string(make_comment_id(d).to_string())
           ResourceUrn => Json::string(make_resource_id(d).to_string())
+          Semver =>
+            Json::string(
+              d.pick(["0.18.0", "0.18.1", "0.19.0", "0.20.0", "1.0.0"]),
+            )
         }
       }
     Integer(min~, max~, ..) => {

@@ -143,21 +143,34 @@ pub fn validate_ssh_key_path(path : String) -> Unit raise SshAttestationError {
 }
 
 ///|
+fn split_ws_tokens(text : String) -> Array[String] {
+  let out : Array[String] = []
+  let buf = StringBuilder()
+  for c in text {
+    if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+      let s = buf.to_string()
+      if !s.is_empty() {
+        out.push(s)
+        buf.reset()
+      }
+    } else {
+      buf.write_char(c)
+    }
+  }
+  let tail = buf.to_string()
+  if !tail.is_empty() {
+    out.push(tail)
+  }
+  out
+}
+
+///|
 /// Computes a deterministic `sha256:<64 hex>` fingerprint from an OpenSSH public
 /// key line (`<keytype> <base64-blob> [comment]`), ignoring trailing comments.
 pub fn ssh_public_key_sha256_digest(
   pub_key_line : String,
 ) -> @state_store.Sha256Digest raise SshAttestationError {
-  let tokens : Array[String] = []
-  for part in pub_key_line.trim().split(" ") {
-    let t = part.trim()
-    if t.length() > 0 {
-      tokens.push(t.to_owned())
-      if tokens.length() == 2 {
-        break
-      }
-    }
-  }
+  let tokens = split_ws_tokens(pub_key_line)
   if tokens.length() < 2 {
     raise InvalidPublicKey(
       detail="expected '<keytype> <base64>' OpenSSH public key format",
@@ -172,13 +185,7 @@ pub fn ssh_public_key_sha256_digest(
 /// allowed-signers entry (after the principal column and optional comma-joined
 /// options such as `namespaces="mission-control-attestation"`).
 fn extract_signers_line_key_digest(rest : String) -> @state_store.Sha256Digest? {
-  let tokens : Array[String] = []
-  for part in rest.trim().split(" ") {
-    let t = part.trim()
-    if t.length() > 0 {
-      tokens.push(t.to_owned())
-    }
-  }
+  let tokens = split_ws_tokens(rest)
   for i in 0..<tokens.length() {
     let tok = tokens[i]
     let is_keytype = tok.has_prefix("ssh-") ||

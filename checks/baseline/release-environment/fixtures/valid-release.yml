@@ -6,6 +6,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo ok
+  verify-promotion:
+    environment: release-production
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
   publish:
     environment: release-production
     runs-on: ubuntu-latest

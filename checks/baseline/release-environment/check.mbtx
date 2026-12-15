@@ -40,7 +40,9 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 let usage : String = "Usage: moonx checks/baseline/release-environment/check.mbtx"
 
 ///|
-let protected_jobs : Array[String] = ["publish", "release", "promote"]
+let protected_jobs : Array[String] = [
+  "verify-promotion", "publish", "release", "promote",
+]
 
 ///|
 #derive(Eq, Debug)
@@ -155,6 +157,7 @@ async test "valid release fixture passes environment protection" {
 async test "missing environment and commit-sha checkout fail closed" {
   let text = @fs.read_file("fixtures/defect-missing-environment.yml").text()
   @expect.expect(check_release_workflow(text)).to_equal([
+    MissingProtectedJob("verify-promotion"),
     MissingEnvironment("publish"),
     PublishMissingCommitShaCheckout,
     MissingEnvironment("promote"),

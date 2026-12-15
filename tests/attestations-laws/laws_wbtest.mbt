@@ -243,3 +243,52 @@ test "law: expired attestations never evaluate as Active at or after expires_at_
     seed=20260303UL,
   )
 }
+
+///|
+test "law: duplicate AttestationId records before or after a signed record enforce first-seen immutability (P1-2)" {
+  let valid_body = build_golden_body()
+  let forged_body = @state_store.AttestationBody(
+    id=valid_body.id(),
+    actor=valid_body.actor(),
+    authority_role=RepoAdmin,
+    target=valid_body.target(),
+    scope=Gate(gate=Release),
+    disposition=Approved,
+    policy_context=Pre1_0,
+    rationale=@state_store.AttestationRationale("Forged body reusing ID"),
+    evidence_refs=[],
+    issued_at_ms=1764720000000L,
+    expires_at_ms=Some(1764806400000L),
+  )
+  let key_fp = @state_store.Sha256Digest("sha256:" + "d".repeat(64))
+  let sig : @state_store.AttestationSignature = SshSig(
+    key_fingerprint=key_fp,
+    principal=@state_store.NonEmptyText("github:damian"),
+    namespace_name=@state_store.NonEmptyText(@app.attestation_ssh_namespace),
+    armored_sig=@state_store.NonEmptyText(
+      "-----BEGIN SSH SIGNATURE-----\nOK\n-----END SSH SIGNATURE-----",
+    ),
+  )
+  let valid_att = @state_store.Attestation::with_signature(valid_body, sig)
+  let unsigned_dup = @state_store.Attestation::create_unsigned(forged_body)
+
+  // Case 1: Unsigned duplicate appended AFTER valid signed record cannot DoS it.
+  let after_statuses = @state_store.evaluate_attestation_log(
+    [valid_att, unsigned_dup],
+    now_ms=1764720000500L,
+    verify_proof=_ => None,
+  )
+  @expect.expect(after_statuses.get(valid_att.id())).to_equal(Some(Active))
+
+  // Case 2: Unsigned forged record BEFORE valid signed record cannot borrow the
+  // later signature or elevate forged body to Active!
+  let before_statuses = @state_store.evaluate_attestation_log(
+    [unsigned_dup, valid_att],
+    now_ms=1764720000500L,
+    verify_proof=_ => None,
+  )
+  let before_st = before_statuses.get(valid_att.id())
+  @expect.expect(before_st is Some(Rejected(reason=UnsignedAttestationRefused))).to_equal(
+    true,
+  )
+}
