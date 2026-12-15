@@ -5,6 +5,23 @@ with its highlights written releases that version when it reaches main (see `app
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+Expanded the managed factory bundle to ship the `performance-auditor` and `performance-reviewer` skills
+alongside intent-scoped verification and CI failure-observation guidance, moved the shared factory bundle
+and `.gitattributes` LF checks into `apps/openspec-ext/factory_bundle` for `mission-control setup` and
+`doctor --fix`, and aligned `apps/tools` with Mission Control `0.18.0`.
+
+- Added the `performance-auditor` and `performance-reviewer` skills (`0–100`, `A–F` graded rubric) and
+  per-agent wrappers to the managed `factory` bundle (`#215`).
+- Updated the managed `test-director` and `delivery-manager` skills with delivery-intent-scoped
+  verification (`#208`), browser verification scope (`#225`), and CI failure/retry-cost observation.
+- Extracted `apps/openspec-ext/factory_bundle` with `.gitattributes` LF-override validation so
+  `mission-control-tools factory install`/`check` and `mission-control setup`/`doctor --fix` share one
+  managed bundle and install policy (`#229`).
+- Updated the embedded `mission-control` consumer skill, fixture locks, and workspace module dependencies
+  for `0.7.0` / Mission Control `0.18.0`.
+
 ## [0.6.0] - 2026-12-13
 
 Added the `mission-control-tools standards` command group for installing and verifying locked shared
