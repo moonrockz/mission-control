@@ -153,6 +153,12 @@ async fn main {
         }
         @env.exit(3)
       }
+      // The reason comes after the failure is in the record, as on a slow machine.
+      ["late-reason"] => {
+        @async.sleep(500)
+        @stdio.stderr.write("the reason\n")
+        @env.exit(1)
+      }
       ["silent"] => {
         @stdio.stdout.write("out\n")
         @stdio.stderr.write("err\n")
