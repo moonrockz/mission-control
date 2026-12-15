@@ -25,12 +25,12 @@ Read on demand before designing or editing UI code:
 ## Design & implementation workflow
 
 1. **Establish visual intent first.** When creating a new screen or reshaping an existing surface, read `.agents/skills/frontend-design/SKILL.md` to choose an intentional visual direction that fits Mission Control's persisted schemes in both `Light` and `Dark` appearances at `Standard` and `High` contrast.
-2. **Respect the 6-layer DAG in `apps/web/AGENTS.md`.**
+2. **Follow the dependency layers in `apps/web/AGENTS.md`.**
    - Put tokens and styles in `apps/web/theme`.
    - Put icons and vector primitives in `apps/web/assets` (never inline raw `icon("M...")` paths in views).
    - Put reusable components in `apps/web/ui` and diagram views in `apps/web/diagrams`.
    - Put state, messages, declarative effects, and pure transitions in `apps/web/state` (`step(Model, Msg) -> (Model, ReadOnlyArray[Effect])`).
-   - Put screen views in `plan`, `build`, `review`, `knowledge`, `settings`, or `chrome` with zero `extern "js"`.
+   - Keep screen views free of `extern "js"`. Put shared Reading controls in `reader` below both `review` and `knowledge`. Neither perspective imports the other or the browser and connection adapters.
    - Put DOM, storage, pointer drag, clipboard, file picker, and CodeMirror adapters in `apps/web/browser`, and SignalR/Proton RPCs in `apps/web/connection`.
 3. **Keep every user operation unified.** If a control triggers an operation that also belongs in the command palette or keyboard shortcuts, add a variant to `@state.Action`, compute availability once in `Action::enabled`, and dispatch `ActionChosen(action)`.
 4. **Verify accessibility and contrast.**

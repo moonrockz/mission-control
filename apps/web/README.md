@@ -43,10 +43,13 @@ Commit `pkgs/server/ui/bundle.mbt` with the change. `mise run validate` rebuilds
 | 4 | `plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure (zero `extern "js"`) |
 | 4 | `build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure (zero `extern "js"`) |
 | 4 | `reader` | Shared Reading layout, document navigation, typography and speech controls for Review and Knowledge Base | Pure (zero `extern "js"`) |
-| 4 | `review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure (zero `extern "js"`) |
-| 4 | `knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure (zero `extern "js"`) |
 | 4 | `settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure (zero `extern "js"`) |
 | 4 | `chrome` | Top bar, workspace pill, primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure (zero `extern "js"`) |
+| 4 | `home` | Home dashboard and Today panels | Pure (zero `extern "js"`) |
+| 4 | `products` | Product and capability views | Pure (zero `extern "js"`) |
+| 4 | `agents` | Agent Sessions drawer and session views | Pure (zero `extern "js"`) |
+| 5 | `review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure (zero `extern "js"`) |
+| 5 | `knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure (zero `extern "js"`) |
 | 5 | `connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http`: `Connection`, `ViewKey`, `SessionCheck`, `retry_delay`, RPC dispatch, and server subscriptions | Imperative transport boundary |
 | 5 | `browser` | Consolidates all browser `extern "js"` adapters: startup DOM attributes, `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |
 | 6 | `.` (root) | Thin executable entrypoint (`main.mbt`, `app.mbt`) wiring `state::step`, `connection`, `browser`, `chrome`, and perspective views | Executable shell |
