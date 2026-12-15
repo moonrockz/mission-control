@@ -22,6 +22,7 @@ Keep context focused by reading these references when your task enters their are
 | Writing, refactoring, reviewing, or scoring friendly user documentation, or pairing documentation and screenshot updates with visible UI or CLI changes | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md) and [docs/WRITING_FOR_THE_SITE.md](docs/WRITING_FOR_THE_SITE.md) |
 | Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
 | Working without a user, running a campaign, or reaching a delivery checkpoint: requirements written, review corrected, before a pull request, or before an unattended turn ends | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) |
+| Auditing, grading (`0–100`, `A–F`), or fixing delivery pipeline health: release MTTR, CI queue/runner starvation, recurring flake signatures (`mise run factory:metrics`), pipeline redundancy, and timing-gate hygiene | [.agents/skills/delivery-auditor/SKILL.md](.agents/skills/delivery-auditor/SKILL.md) |
 | Adding, trialing, or promoting an executable factory check | [checks/README.md](checks/README.md) and the lifecycle in [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md#factory-check-lifecycle) |
 | Writing or changing a tutorial | [docs/WRITING_FOR_THE_SITE.md](docs/WRITING_FOR_THE_SITE.md#tutorials) |
 | Repository layout and module overview | [README.md](README.md) |
@@ -65,7 +66,7 @@ For browser coverage, follow [Browser checks](SOFTWARE_FACTORY.md#browser-checks
 
 - `ci-ok` is the only check that a merge into `main` needs. It depends on every other job of `ci.yml` and requires `success` for every selected job. An independent browser skip leaves the rest of the Linux jobs selected and cannot earn a full Linux pass. Add each new job of `ci.yml` to `needs` of `ci-ok`. `scripts/ci-scope.mbtx` tests this list.
 - Default pull requests (without `ci:*` labels), pushes to `main`, and merge groups run **Linux-only** (`0` macOS, `0` Windows, no `binaries` / `cross-build`). Use additive pull request labels to opt into non-Linux slices: `ci:windows` (`smoke-tests-windows`), `ci:macos` (`smoke-tests-macos`), `ci:binaries` (`binaries` + `cross-build`), or `ci:full` (all three). To apply a label change without pushing a new commit, toggle the `ci:*` label and click **Re-run all jobs** (`scripts/ci-scope.mbtx` fetches live PR labels via the GitHub API and reuses cached slice passes).
-- `.github/workflows/smoke-tests.yml` runs all platform checks (desktop syntax/types, extension guest kits, docs tutorials, launch scenarios, and platform tests) sequentially in **one job per OS** via `.github/actions/smoke-tests`. The Release workflow (`release.yml`) has no `pull_request` trigger; use `workflow_dispatch` with `dry_run: true` for branch dry runs. Normal releases require macOS and Windows verification (`verify-macos`, `smoke-darwin-x64`, `verify-windows`, `smoke-windows-arm64`) through `release-ok` before publishing; an administrator can bypass starved smoke checks via `workflow_dispatch` with `skip_macos_smoke` / `skip_windows_smoke` (audited guard checked against `GITHUB_TRIGGERING_ACTOR`).
+- `.github/workflows/smoke-tests.yml` runs all platform checks (desktop syntax/types, extension guest kits, docs tutorials, launch scenarios, and platform tests) sequentially in **one job per OS** via `.github/actions/smoke-tests`, invoked on PR opt-in (`ci:macos`/`ci:windows`) and on a daily schedule via `.github/workflows/nightly-smoke.yml`. The Release workflow (`release.yml`) has no `pull_request` trigger; use `workflow_dispatch` with `dry_run: true` for branch dry runs. Wave 2 of `release.yml` (`verify-macos`, `smoke-darwin-x64`, `verify-windows`, `smoke-windows-arm64`) runs fast clean-runner built-artifact verification (~90s/OS, no source checkout/rebuild) through `release-ok`, and `validate` skips redundant serial `mise run check` when `ci-ok` already passed for the exact candidate tree. On `workflow_dispatch`, an administrator can supply granular skips (`skip_macos_smoke`, `skip_windows_smoke`, and pre-1.0 `skip_linux_smoke`/`skip_validate`/`skip_browser`) with a mandatory single-line `attestation_reason` (audited against `GITHUB_TRIGGERING_ACTOR`), or supply `reuse_run_id` to reuse verified `dist` and `site-asset` artifacts from an earlier `release.yml` run on the same commit.
 - Eligible edits to independent guide prose or exact application release preparation keep site and affected version checks. They cannot earn a full Linux pass. A requirements-only run runs lint and validate (`openspec/changes/`, `openspec/specs/`, `openspec/ears.yaml`). For same-repo pull requests with code, `.github/actions/scope` checks per-slice cache records (`ci-linux`, `ci-windows`, `ci-macos`, `ci-binaries`) saved by `ci-ok`, so toggling a `ci:*` label and clicking **Re-run all jobs** (or pushing a task tick) skips slices that already passed for that code. A pull request from a fork with code always runs its selected slices in full.
 - `checks/baseline/ci-runner-budget/` runs in `mise run validate` (`validate:factory`) and blocks release `pull_request` triggers, ungated scarce-runner jobs in `ci.yml`, multi-job `smoke-tests.yml`, and concurrent `macos-latest` jobs in any workflow DAG.
 - After a revert on `main`, update each open branch that has the reverted commits before you merge it. Its old result can be from a light run.
@@ -173,6 +174,22 @@ The delivery manager keeps a change or a campaign converging on delivered files.
 | Grok Build | `delivery-manager` skill | `.grok/skills/delivery-manager/SKILL.md` |
 | OpenCode | `.opencode/agents/delivery-manager.md` | `.opencode/skills/delivery-manager/SKILL.md` |
 | Muse | `delivery-manager` skill | `.agents/skills/delivery-manager/SKILL.md` |
+
+## Delivery auditor agent
+
+For auditing, measuring, grading (`0–100`, `A–F`), and remediating delivery pipeline health—release MTTR, CI queue and scarce-runner starvation, recurring flake signatures via `mise run factory:metrics`, pipeline redundancy, and wall-clock timing-gate hygiene in tests—read [.agents/skills/delivery-auditor/SKILL.md](.agents/skills/delivery-auditor/SKILL.md). `.agents/skills/delivery-auditor/SKILL.md` is the single source of truth for both audit-only and audit-and-fix modes. Every agent wrapper and per-tool skill only points to it; change rules only under `.agents/skills/delivery-auditor/`.
+
+| Agent | Delivery auditor agent | Delivery auditor skill |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/delivery-auditor.md` | `.claude/skills/delivery-auditor/SKILL.md` |
+| Codex | `.codex/agents/delivery-auditor.toml` | `.agents/skills/delivery-auditor/SKILL.md` |
+| Cursor | `.cursor/agents/delivery-auditor.md` | `.cursor/skills/delivery-auditor/SKILL.md` |
+| GitHub Copilot | `.github/agents/delivery-auditor.agent.md` | `.github/skills/delivery-auditor/SKILL.md` |
+| Antigravity | `delivery-auditor` skill | `.agents/skills/delivery-auditor/SKILL.md` |
+| Gemini CLI | `delivery-auditor` skill | `.gemini/skills/delivery-auditor/SKILL.md` |
+| Grok Build | `delivery-auditor` skill | `.grok/skills/delivery-auditor/SKILL.md` |
+| OpenCode | `.opencode/agents/delivery-auditor.md` | `.opencode/skills/delivery-auditor/SKILL.md` |
+| Muse | `delivery-auditor` skill | `.agents/skills/delivery-auditor/SKILL.md` |
 
 ## UI design agent
 

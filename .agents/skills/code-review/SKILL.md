@@ -112,6 +112,12 @@ domain type rules in `.agents/factory/profile.md`.
   or reaching into private internals instead of public APIs.
 - Filtered or project-scoped test runs with zero executed tests treated as
   passing evidence.
+- **No wall-clock pass/fail timing assertions in functional/acceptance/smoke CI
+  tests:** Flag tight wall-clock latency upper bounds (such as `elapsed < ...`,
+  `max_*_ms <= ...`, or `@async.now() - start < <30s`) in functional,
+  acceptance, or smoke tests; require deterministic structural assertions,
+  informational telemetry printing, or generous deadlock guards (`>= 30s`)
+  instead, reserving latency thresholds for dedicated benchmark harnesses.
 - An API contract or pure invariant without the verification assessment that
   the standards require, or proof evidence that exceeds its checked obligations
   and assumptions. Use the testing skill's
