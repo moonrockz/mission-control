@@ -1,11 +1,11 @@
 ///|
 /// Keep the approved inputs even if a later observation renames the repository.
 #derive(ToJson, FromJson)
-priv struct Reservation {
+priv struct Reservation[S] {
   input : @app.PromoteItem
   discovery : @app.RecordLedgerDiscoveryRequest
   uri : String
-  observation : @app.IssueSnapshot
+  observation : S
   draft : String
   view : @app.PromotionView
 }
@@ -15,7 +15,7 @@ async fn App::work_detail(
   self : App,
   record : Tracked,
   ws : ResolvedWorkspace,
-) -> @app.IntakeView noraise {
+) -> @app.WorkView noraise {
   let view = record.view()
   guard view.promotion is Some(p) else { return view }
   let revision = match
@@ -59,11 +59,11 @@ fn draft_plan(
   ws : ResolvedWorkspace,
   record : Tracked,
   input : @app.PromoteItem,
-) -> Result[Reservation, String] {
+) -> Result[Reservation[@app.WorkSource], String] {
   let title = match input.title {
     Some(t) => t
     None =>
-      @app.WireDiscoveryTitle(record.issue.title) catch {
+      @app.WireDiscoveryTitle(record.source.title()) catch {
         _ =>
           return Err(
             "Review a shorter discovery title with --title (up to 160 characters).",
@@ -83,11 +83,15 @@ fn draft_plan(
     Err(reason) => return Err(reason)
   }
   let discovery_id = @app.WireDiscoveryId(
-    "issue-" + intake_hash(record.id.to_string())[:32].to_owned(),
+    (match record.source {
+      Issue(_) => "issue-"
+      Discussion(_) => "discussion-"
+    }) +
+    intake_hash(record.id.to_string())[:32].to_owned(),
   ) catch {
     _ => return Err("Invalid discovery identity.")
   }
-  let source_ref = @app.WireSourceRef(record.issue.url) catch {
+  let source_ref = @app.WireSourceRef(record.source.url()) catch {
     _ => return Err("Invalid source URL.")
   }
   let discovery : @app.RecordLedgerDiscoveryRequest = {
@@ -113,7 +117,7 @@ fn draft_plan(
     $|
     $|## Source
     $|
-    $|<\{record.issue.url}>
+    $|<\{record.source.url()}>
     $|
   let uri = try {
     let doc = @intent.parse_product_intent_document(
@@ -133,20 +137,10 @@ fn draft_plan(
   } catch {
     _ => return Err("Invalid intent title or path.")
   }
-  let digest = intake_hash(
-    Json::array([
-      ws.ws_ref.to_json(),
-      input.to_json(),
-      Json::string(uri),
-      discovery.to_json(),
-      Json::string(draft),
-      Json::string(path),
-      Json::string("absent"),
-    ]).stringify(),
-  )
+  let digest = approval_digest(ws.ws_ref, input, uri, discovery, draft, path)
   Ok({
     input,
-    observation: record.issue,
+    observation: record.source,
     uri,
     discovery,
     draft,
@@ -192,18 +186,18 @@ async fn App::promote_work(
   ws : ResolvedWorkspace,
   input : @app.PromoteItem,
   approval : String?,
-) -> @app.IntakeReply noraise {
+) -> @app.WorkReply noraise {
   if self.authorize_sync_workspace(ws, Write) is Denied(reason~, ..) {
     return Refused(reason)
   }
-  let result = self.with_intent_sync_locks([ws.root], async fn() -> @app.IntakeReply noraise {
+  let result = self.with_intent_sync_locks([ws.root], async fn() -> @app.WorkReply noraise {
     let record = match self.lookup_work(ws.ws_ref, input.item) {
       Ok(item) => item
       Err(reason) => return Refused(reason)
     }
     let plan = match record.promotion {
       Some(saved) if saved.input == input => {
-        guard draft_plan(ws, { ..record, issue: saved.observation, }, input)
+        guard draft_plan(ws, { ..record, source: saved.observation, }, input)
           is Ok(original) &&
           original.view.digest == saved.view.digest &&
           original.view.path == saved.view.path &&
@@ -278,7 +272,7 @@ async fn App::promote_work(
       let reserved = self.update_work(record.target, input.item, fn(current) {
         guard current is Some(latest) &&
           latest.promotion is None &&
-          latest.issue == record.issue else {
+          latest.source == record.source else {
           return Err("Work changed. Preview the promotion again.")
         }
         Ok({ ..latest, promotion: Some(plan), })
@@ -324,4 +318,27 @@ async fn App::promote_work(
     Ok(reply) => reply
     Err(reason) => Refused(reason)
   }
+}
+
+///|
+/// Recompute this from the frozen approval, never from a refreshed title.
+fn approval_digest(
+  target : @app.WorkspaceRef,
+  input : @app.PromoteItem,
+  uri : String,
+  discovery : @app.RecordLedgerDiscoveryRequest,
+  draft : String,
+  path : String,
+) -> String {
+  intake_hash(
+    Json::array([
+      target.to_json(),
+      input.to_json(),
+      Json::string(uri),
+      discovery.to_json(),
+      Json::string(draft),
+      Json::string(path),
+      Json::string("absent"),
+    ]).stringify(),
+  )
 }

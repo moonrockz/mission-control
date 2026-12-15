@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "target": {
+    "project": "urn:mc:proj:calendar-54a0a3a1",
+    "workspace": "urn:mc:ws:calendar-07771607"
+  },
+  "id": "work-6989b145bba324ca3e0b7ca7caa30af032dd734f2669ccad6a8380c923068490",
+  "issue": {
+    "url": "https://github.com/example/calendar/issues/42",
+    "node_id": "I_long",
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "state": "open"
+  },
+  "observed_at": "1797307923328",
+  "promotion": {
+    "input": {
+      "item": "work-6989b145bba324ca3e0b7ca7caa30af032dd734f2669ccad6a8380c923068490",
+      "bundle": "kb/calendar",
+      "slug": "fix-reminders",
+      "title": "Missing reminder",
+      "producer": "pm:maya",
+      "rationale": "Recover missed reminders"
+    },
+    "discovery": {
+      "project": "urn:mc:proj:calendar-54a0a3a1",
+      "discovery_id": "issue-33599b596789c556c57e457c6e7f04a3",
+      "title": "Missing reminder",
+      "producer": "pm:maya",
+      "source_ref": "https://github.com/example/calendar/issues/42",
+      "rationale": "Recover missed reminders"
+    },
+    "uri": "mc-intent:urn:mc:product:calendar/fix-reminders?path=kb%2Fcalendar%2Ffix-reminders.md",
+    "observation": {
+      "url": "https://github.com/example/calendar/issues/42",
+      "node_id": "I_long",
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "state": "open"
+    },
+    "draft": "---\ntype: Product Intent\nid: fix-reminders\ntitle: \"Missing reminder\"\nstatus: Draft\n---\n\n## Purpose\n\nRecover missed reminders\n\n## Source\n\n<https://github.com/example/calendar/issues/42>\n",
+    "view": {
+      "discovery": "issue-33599b596789c556c57e457c6e7f04a3",
+      "path": "kb/calendar/fix-reminders.md",
+      "digest": "1382dbee75d3d31dccb07d007c4405ef69ce6c08cfec0054aba408c9dc966cca",
+      "complete": false
+    }
+  }
+}

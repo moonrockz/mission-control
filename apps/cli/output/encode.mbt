@@ -869,6 +869,7 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["reviews_summary"] = d.evidence.reviews_summary.to_json()
     }
+    WorkDiscussion(item) => fields["item"] = ToJson::to_json(item)
     WorkItem(item) => fields["item"] = item.to_json()
     WorkflowLedgerDiscovery(d) => {
       fields["project"] = d.project.to_json()

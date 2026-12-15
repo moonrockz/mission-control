@@ -1437,7 +1437,7 @@ pub fn Noun::description(self : Noun) -> String {
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
-    Work => "Track an issue from inspection through verified delivery"
+    Work => "Track an issue or Discussion through verified delivery"
     Ledger =>
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"
     LedgerPublish =>

@@ -14,20 +14,34 @@ async test "resume promotion after either durable effect, preserve conflicting e
       guard app.resolve_sync_workspace(target) is Ok(ws) else {
         fail("workspace")
       }
-      for i in 0..<3 {
+      for i in 0..<6 {
         let node_id = "I_\{i}"
-        let id = @core.IssueKey(target, node_id).work_item()
         let issue : @app.IssueSnapshot = {
           node_id,
           title: "Missing reminder",
           state: "closed",
           url: "https://github.com/example/calendar/issues/\{i+1}",
         }
+        let source : @app.WorkSource = if i < 3 {
+          Issue(issue)
+        } else {
+          Discussion({
+            node_id,
+            title: "Quiet hours",
+            answered: true,
+            url: "https://github.com/example/calendar/discussions/73",
+          })
+        }
+        let id = source_id(target, source)
         let record : Tracked = {
-          schema: 1,
+          schema: if i < 3 {
+            1
+          } else {
+            2
+          },
           target,
           id,
-          issue,
+          source,
           observed_at: (app.now)(),
           promotion: None,
           delivery: None,
@@ -55,41 +69,51 @@ async test "resume promotion after either durable effect, preserve conflicting e
           change: Promote(input, plan.view.digest),
         }
         let file = dir + "/" + plan.view.path
-        app.save_work({ ..record, promotion: Some(plan), })
+        let refreshed : Tracked = match source {
+          Issue(_) => record
+          Discussion(d) =>
+            {
+              ..record,
+              source: Discussion({ ..d, title: "New title", answered: false, }),
+            }
+        }
+        app.save_work({ ..refreshed, promotion: Some(plan), })
         app.workspace_access_policy.val = @core.WorkspaceAccessPolicy(denied_writes=[
           ws.name,
         ])
-        assert_true(app.change_intake(apply) is Refused(_))
+        assert_true(app.change_work(apply) is Refused(_))
         assert_false(@fs.exists(file))
         app.workspace_access_policy.val = @core.WorkspaceAccessPolicy(denied_reads=[
           ws.name,
         ])
-        assert_true(
-          app.query_intake({ target, query: Show(id), }) is Refused(_),
-        )
+        assert_true(app.query_work({ target, query: Show(id), }) is Refused(_))
         app.workspace_access_policy.val = @core.WorkspaceAccessPolicy::allow_all()
         guard app.record_ledger_discovery(plan.discovery) is Ready(detail~) else {
           fail("discovery")
         }
-        if i == 1 {
+        if i % 3 == 1 {
           @fs.write_file(file, plan.draft, create_mode=CreateOrTruncate)
         }
-        if i == 2 {
+        if i % 3 == 2 {
           app.save_work({
             ..record,
             promotion: Some({ ..plan, draft: "changed", }),
           })
-          assert_true(app.change_intake(apply) is Refused(_))
+          assert_true(app.change_work(apply) is Refused(_))
           assert_false(@fs.exists(file))
           app.save_work({ ..record, promotion: Some(plan), })
           @fs.write_file(file, "edited", create_mode=CreateOrTruncate)
-          assert_true(app.change_intake(apply) is Refused(_))
+          assert_true(app.change_work(apply) is Refused(_))
           assert_eq(@fs.read_file(file).text(), "edited")
           continue
         }
-        assert_true(app.change_intake(apply) is Items(_))
-        assert_true(app.change_intake(apply) is Items(_))
+        assert_true(app.change_work(apply) is Items(_))
+        assert_true(app.change_work(apply) is Items(_))
         assert_eq(@fs.read_file(file).text(), plan.draft)
+        let stored = app.lookup_work(target, id)
+        guard stored is Ok(row) else { fail("saved work") }
+        assert_eq(row.source, refreshed.source)
+        assert_eq(row.promotion.unwrap().observation, record.source)
         guard app.show_ledger_discovery({
             project: target.project,
             discovery_id: plan.view.discovery,

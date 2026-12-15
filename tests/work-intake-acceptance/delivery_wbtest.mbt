@@ -100,6 +100,22 @@ async test "review the Draft, hand off the third revision and retain it through 
     assert_true(created[0].promotion.unwrap().complete)
     assert_eq(created[0].issue.title.length(), 161)
     assert_eq(@fs.read_file(file).text(), p.preview.unwrap())
+    // Simulate stopping immediately after the ledger write.
+    @fs.remove(file)
+    let path = restore_issue_record(home, "promotion")
+    let frozen = @fs.read_file(path).text()
+    guard server.call(@app.query_work, { target, query: Show(item), })
+      is Items([pending]) else {
+      fail("upgrade")
+    }
+    assert_eq(pending.promotion.unwrap().digest, p.digest)
+    assert_false(pending.promotion.unwrap().complete)
+    assert_eq(@fs.read_file(path).text(), frozen)
+    guard server.call(@app.change_work, approve) is Items([restored]) else {
+      fail("resume promotion")
+    }
+    assert_eq(restored.as_issue(), Some(created[0]))
+    assert_eq(@fs.read_file(file).text(), p.preview.unwrap())
     let revise : @app.RecordLedgerRevisionRequest = {
       project,
       workspace: Some(target),
@@ -187,12 +203,21 @@ async test "review the Draft, hand off the third revision and retain it through 
       fail("publish")
     }
     assert_true(first[0].delivery.unwrap().published)
+    ignore(restore_issue_record(home, "publication"))
     @fs.remove(home.intent_sync_links())
     guard server.call(@app.change_intake, publish) is Items(second) else {
       fail("retry publication")
     }
     assert_eq(first[0].delivery, second[0].delivery)
     assert_true(@fs.exists(home.intent_sync_links()))
+    ignore(restore_issue_record(home, "published"))
+    let old = @fs.read_file(path).text()
+    guard server.call(@app.query_work, { target, query: Show(item), })
+      is Items([after]) else {
+      fail("published")
+    }
+    assert_eq(after.as_issue(), Some(second[0]))
+    assert_eq(@fs.read_file(path).text(), old)
     @fs.write_file(proposal, "user edit", create_mode=CreateOrTruncate)
     assert_true(server.call(@app.change_intake, publish) is Refused(_))
     assert_eq(@fs.read_file(proposal).text(), "user edit")
@@ -205,4 +230,62 @@ async test "review the Draft, hand off the third revision and retain it through 
     assert_eq(history[0].delivery.unwrap().revision, 3)
     assert_eq(history[0].delivery.unwrap().verification, "unknown")
   })
+}
+
+///|
+/// Rebase captures from cf649b2c onto a temporary instance. Only IDs,
+/// timestamps and digests tied to the checkout or generation date vary.
+async fn restore_issue_record(
+  home : @core.InstanceFolder,
+  stage : String,
+) -> String {
+  let files = @fs.readdir(home.path()).filter(n => {
+    n.has_prefix("issues-") && n.has_suffix(".json")
+  })
+  assert_eq(files.length(), 1)
+  let path = home.file(files[0])
+  let captured = @fs.read_file(
+    "work-intake-acceptance/schema1/" + stage + ".json",
+  ).text()
+  let live = @json.parse(@fs.read_file(path).text())
+  let fixture = @json.parse(captured)
+  fn rebind(original : Json, current : Json) -> Json raise {
+    match (original, current) {
+      (Object(obj), Object(values)) => {
+        let restored : Map[String, Json] = Map([])
+        for key, value in obj {
+          guard values.get(key) is Some(now) else {
+            fail("missing legacy field " + key)
+          }
+          restored[key] = match key {
+            "project"
+            | "workspace"
+            | "item"
+            | "id"
+            | "discovery_id"
+            | "observed_at"
+            | "digest"
+            | "fact_id"
+            | "recorded_at"
+            | "outputs"
+            | "framework_fingerprint" => now
+            "discovery" if value is String(_) => now
+            "published" | "complete" => value
+            _ => rebind(value, now)
+          }
+        }
+        Json::object(restored)
+      }
+      _ => {
+        assert_eq(original, current)
+        original
+      }
+    }
+  }
+  @fs.write_file(
+    path,
+    rebind(fixture, live).stringify(),
+    create_mode=CreateOrTruncate,
+  )
+  path
 }

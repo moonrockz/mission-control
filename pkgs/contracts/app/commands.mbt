@@ -748,6 +748,8 @@ pub let server_commands : ReadOnlyArray[String] = [
   restore_ledger_detail.name(),
   query_intake.name(),
   change_intake.name(),
+  query_work.name(),
+  change_work.name(),
 ]
 
 ///|

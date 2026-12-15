@@ -112,12 +112,7 @@ pub fn IssueLocator::decode(
     (state == "open" || state == "closed") else {
     raise GhOutputError("expected the selected GitHub issue")
   }
-  for c in node_id {
-    if !(c
-      is ('A'..<='Z' | 'a'..<='z' | '0'..<='9' | '-' | '_' | '=' | '+' | '/')) {
-      raise GhOutputError("invalid issue identity")
-    }
-  }
+  check_github_node(node_id)
   if has_control_char(title) {
     raise GhOutputError("invalid title")
   }
@@ -155,15 +150,7 @@ pub fn IssueKey::IssueKey(
   target : @app.WorkspaceRef,
   node : String,
 ) -> IssueKey raise GhOutputError {
-  if node.is_empty() || node.length() > 256 {
-    raise GhOutputError("invalid issue identity")
-  }
-  for c in node {
-    if !(c
-      is ('A'..<='Z' | 'a'..<='z' | '0'..<='9' | '-' | '_' | '=' | '+' | '/')) {
-      raise GhOutputError("invalid issue identity")
-    }
-  }
+  check_github_node(node)
   { target, node, }
 }
 
@@ -184,4 +171,17 @@ pub fn IssueKey::work_item(
       ),
     ),
   )
+}
+
+///|
+fn check_github_node(node : String) -> Unit raise GhOutputError {
+  if node.is_empty() || node.length() > 256 {
+    raise GhOutputError("invalid GitHub identity")
+  }
+  for c in node {
+    if !(c
+      is ('A'..<='Z' | 'a'..<='z' | '0'..<='9' | '-' | '_' | '=' | '+' | '/')) {
+      raise GhOutputError("invalid GitHub identity")
+    }
+  }
 }

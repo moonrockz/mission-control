@@ -40,6 +40,7 @@ pub async fn serve_once(
         running => ignore(ready.try_put(running) catch { _ => false }),
         reads=group,
         issue_source=fixture,
+        discussion_source=fixture,
       )
     })
     let server = ready.get()
@@ -47,4 +48,23 @@ pub async fn serve_once(
     server.stop()
     serving.wait()
   })
+}
+
+///|
+pub impl @core.DiscussionSource for Fixture with fn discussion(self, _, locator) {
+  if !self.online {
+    return Done(Err(NotInstalled))
+  }
+  Done(
+    Ok({
+      url: locator.url(),
+      node_id: self.node,
+      title: if self.node == "D_long" {
+        "x".repeat(161)
+      } else {
+        "Silence reminders at night"
+      },
+      answered: true,
+    }),
+  )
 }

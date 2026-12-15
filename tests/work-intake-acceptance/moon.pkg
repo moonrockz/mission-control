@@ -1,6 +1,7 @@
 import {
   "moonrockz/mission-control-tests/work-intake-fixture" @fixture,
   "moonbitlang/async/fs",
+  "moonbitlang/core/json",
   "moonbitlang/async",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server" @server,

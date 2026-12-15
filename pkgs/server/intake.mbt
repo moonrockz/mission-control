@@ -4,17 +4,17 @@ priv struct Tracked {
   schema : Int32
   target : @app.WorkspaceRef
   id : @app.WorkItemRef
-  issue : @app.IssueSnapshot
+  source : @app.WorkSource
   observed_at : @app.UnixMillis
-  promotion : Reservation?
+  promotion : Reservation[@app.WorkSource]?
   delivery : Publication?
 }
 
 ///|
-fn Tracked::view(self : Tracked) -> @app.IntakeView {
+fn Tracked::view(self : Tracked) -> @app.WorkView {
   {
     id: Some(self.id),
-    issue: self.issue,
+    source: self.source,
     observed_at: self.observed_at,
     promotion: self.promotion.map(p => p.view),
     delivery: match self.delivery {
@@ -31,7 +31,12 @@ fn intake_hash(value : String) -> String {
 
 ///|
 fn tracked_name(target : @app.WorkspaceRef, id : @app.WorkItemRef) -> String {
-  @core.IssueKey::prefix(target) + intake_hash(id.to_string()) + ".json"
+  let prefix = if discussion_id(id) {
+    @core.DiscussionKey::prefix(target)
+  } else {
+    @core.IssueKey::prefix(target)
+  }
+  prefix + intake_hash(id.to_string()) + ".json"
 }
 
 ///|
@@ -58,18 +63,23 @@ async fn App::read_work(
   guard @fs.kind(path, follow_symlink=false) is Regular else {
     fail("invalid work record")
   }
-  let record : Tracked = @json.from_json(
-    @json.parse(@utf8.decode(@fs.read_file(path).binary())),
+  let record = decode_tracked(
+    @json.parse(
+      @utf8.decode(@fs.read_file(path).binary()),
+      reject_duplicate_keys=true,
+    ),
   )
-  guard record.schema == 1 &&
-    record.target == target &&
+  guard record.target == target &&
     tracked_name(target, record.id) == name &&
-    @core.IssueKey(target, record.issue.node_id).work_item() == record.id else {
+    source_id(target, record.source) == record.id else {
     fail("wrong work record")
   }
   if record.promotion is Some(p) {
     guard p.input.item == record.id &&
-      p.observation.node_id == record.issue.node_id &&
+      source_id(target, p.observation) == record.id &&
+      p.discovery.source_ref.to_string() == p.observation.url() &&
+      p.view.digest ==
+      approval_digest(target, p.input, p.uri, p.discovery, p.draft, p.view.path) &&
       p.discovery.project == target.project &&
       p.view.discovery == p.discovery.discovery_id &&
       @core.join_bundle_and_doc_rel(p.input.bundle, p.input.slug + ".md")
@@ -86,7 +96,7 @@ async fn App::read_work(
       d.handoff.workspace == Some(target) &&
       d.handoff.intent_uri.to_string() == p.uri &&
       d.handoff.revision == d.input.revision &&
-      !d.input.checks.is_empty() &&
+      check_list_error(d.input.checks) is None &&
       (!d.published || d.link is Some(_)) else {
       fail("invalid publication")
     }
@@ -108,7 +118,7 @@ async fn App::save_work(self : App, record : Tracked) -> Unit {
   self.check_work_store()
   write_private(
     self.folder.file(tracked_name(record.target, record.id)),
-    ToJson::to_json(record).stringify(),
+    encode_tracked(record).stringify(),
   )
 }
 
@@ -120,7 +130,7 @@ async fn App::update_work(
   target : @app.WorkspaceRef,
   id : @app.WorkItemRef,
   update : (Tracked?) -> Result[Tracked, String],
-) -> @app.IntakeReply noraise {
+) -> @app.WorkReply noraise {
   let name = tracked_name(target, id)
   let key = self.folder.file(
     "intake-" + intake_hash(target.project.to_string()),
@@ -131,7 +141,7 @@ async fn App::update_work(
     [][:],
     index_path=Some(key),
     timeout_ms=intent_sync_lock_timeout_ms,
-    async fn() -> @app.IntakeReply noraise {
+    async fn() -> @app.WorkReply noraise {
       try {
         self.check_work_store()
         let current = self.read_work(target, name)
@@ -157,16 +167,30 @@ async fn App::update_work(
 }
 
 ///|
-async fn App::inspect_issue(
+async fn App::inspect_source(
   self : App,
   ws : ResolvedWorkspace,
   url : String,
-) -> Result[@app.IssueSnapshot, String] noraise {
+) -> Result[@app.WorkSource, String] noraise {
+  if @core.DiscussionLocator::parse(url) is Some(locator) {
+    return match
+      answer(self.discussion_source.discussion(ws.root, locator), self.machine) {
+      Ok(d) => Ok(Discussion(d))
+      Err(NotInstalled) =>
+        Err("GitHub CLI is unavailable. Use work list for saved work.")
+      Err(NoLogin) =>
+        Err("Sign in to github.com before inspecting a Discussion.")
+      Err(Failed(_)) =>
+        Err(
+          "Cannot read this GitHub Discussion. Check access and the Discussion URL.",
+        )
+    }
+  }
   guard @core.IssueLocator::parse(url) is Some(locator) else {
-    return Err("Use https://github.com/OWNER/REPO/issues/NUMBER")
+    return Err("Use a github.com repository issue or Discussion URL.")
   }
   match answer(self.issue_source.issue(ws.root, locator), self.machine) {
-    Ok(issue) => Ok(issue)
+    Ok(issue) => Ok(Issue(issue))
     Err(PullRequest) =>
       Err("This URL identifies a pull request. Choose a GitHub issue.")
     Err(Unavailable(NotInstalled)) =>
@@ -179,10 +203,11 @@ async fn App::inspect_issue(
 }
 
 ///|
-async fn App::query_intake(
+async fn App::query_work(
   self : App,
   req : @app.QueryIntake,
-) -> @app.IntakeReply noraise {
+  issues_only~ : Bool = false,
+) -> @app.WorkReply noraise {
   let target = req.target
   let ws = match self.resolve_sync_workspace(target) {
     Ok(w) => w
@@ -193,13 +218,13 @@ async fn App::query_intake(
   }
   match req.query {
     Inspect(url) =>
-      match self.inspect_issue(ws, url) {
+      match self.inspect_source(ws, url) {
         Err(reason) => Refused(reason)
-        Ok(issue) =>
+        Ok(source) =>
           Items([
             {
               id: None,
-              issue,
+              source,
               observed_at: (self.now)(),
               promotion: None,
               delivery: None,
@@ -209,14 +234,20 @@ async fn App::query_intake(
     List | Show(_) =>
       try {
         self.check_work_store()
+        let issues = @core.IssueKey::prefix(target)
+        let discussions = @core.DiscussionKey::prefix(target)
         let names = match req.query {
           Show(id) => [tracked_name(target, id)]
           _ =>
-            @fs.readdir(self.folder.path(), sort=true).filter(name => {
-              name.has_prefix(@core.IssueKey::prefix(target)) &&
+            @fs.readdir(self.folder.path(), sort=false).filter(name => {
+              (
+                name.has_prefix(issues) ||
+                (!issues_only && name.has_prefix(discussions))
+              ) &&
               name.has_suffix(".json")
             })
         }
+        names.sort_by((a, b) => a.lexical_compare(b))
         let items = []
         for name in names {
           guard self.read_work(target, name) is Some(record) else {
@@ -242,10 +273,10 @@ async fn App::query_intake(
 }
 
 ///|
-async fn App::change_intake(
+async fn App::change_work(
   self : App,
   req : @app.ChangeIntake,
-) -> @app.IntakeReply noraise {
+) -> @app.WorkReply noraise {
   let target = req.target
   let ws = match self.resolve_sync_workspace(target) {
     Ok(w) => w
@@ -259,14 +290,14 @@ async fn App::change_intake(
   }
   match req.change {
     Track(url, expected) => {
-      let issue = match self.inspect_issue(ws, url) {
+      let source = match self.inspect_source(ws, url) {
         Err(reason) => return Refused(reason)
         Ok(issue) => issue
       }
-      if issue.node_id != expected {
-        return Refused("Issue identity changed. Inspect it again.")
+      if source.node_id() != expected {
+        return Refused("Source identity changed. Inspect it again.")
       }
-      let id = @core.IssueKey(target, expected).work_item() catch {
+      let id = source_id(target, source) catch {
         _ => return Refused("Invalid work identity.")
       }
       let observed_at = (self.now)()
@@ -274,16 +305,19 @@ async fn App::change_intake(
         match current {
           None =>
             Ok({
-              schema: 1,
+              schema: match source {
+                Issue(_) => 1
+                Discussion(_) => 2
+              },
               target,
               id,
-              issue,
+              source,
               observed_at,
               promotion: None,
               delivery: None,
             })
-          Some(old) if old.id == id && old.issue.node_id == expected =>
-            Ok({ ..old, issue, observed_at, })
+          Some(old) if old.id == id && old.source.node_id() == expected =>
+            Ok({ ..old, source, observed_at, })
           Some(_) => Err("Work item identity mismatch.")
         }
       })

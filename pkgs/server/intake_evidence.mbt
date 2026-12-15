@@ -150,11 +150,11 @@ fn project_work_evidence(
     slug.as_string() == view.slug &&
     !view.checks.is_empty() &&
     active.required_checks().checks().length() == view.checks.length() &&
-    view.checks
+    active
+    .required_checks()
+    .checks()
     .iter()
-    .all(c => {
-      active.required_checks().checks().iter().any(n => n.as_string() == c.name)
-    }) else {
+    .all(n => view.checks.iter().any(c => c.name == n.as_string())) else {
     return view
   }
   let merge = match state {

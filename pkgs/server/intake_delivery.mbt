@@ -78,7 +78,7 @@ async fn App::publish_work(
   self : App,
   ws : ResolvedWorkspace,
   input : @app.PublishItem,
-) -> @app.IntakeReply noraise {
+) -> @app.WorkReply noraise {
   let item = match self.lookup_work(ws.ws_ref, input.item) {
     Ok(r) => r
     Err(reason) => return Refused(reason)
@@ -92,20 +92,8 @@ async fn App::publish_work(
       return Refused("A different publication is reserved for this item.")
     }
   } else {
-    if input.checks.is_empty() {
-      return Refused("At least one required check is needed.")
-    }
-    let checks : Array[String] = []
-    for name in input.checks {
-      ignore(
-        @factory.CheckName(name) catch {
-          _ => return Refused("Invalid check name.")
-        },
-      )
-      if checks.contains(name) {
-        return Refused("Duplicate required check.")
-      }
-      checks.push(name)
+    if check_list_error(input.checks) is Some(reason) {
+      return Refused(reason)
     }
     ignore(
       @core.validate_sync_slug(input.slug, ws.root.platform()) catch {
@@ -156,7 +144,7 @@ async fn App::publish_work(
   )
   match reply {
     Materialized(..) =>
-      self.query_intake({ target: ws.ws_ref, query: Show(item.id), })
+      self.query_work({ target: ws.ws_ref, query: Show(item.id), })
     Failed(reason~)
     | NotReady(reason~)
     | AlreadyLinked(reason~, ..)
@@ -260,7 +248,7 @@ async fn App::reserve_outputs(
 async fn App::finish_publication(
   self : App,
   item : Tracked,
-) -> @app.IntakeReply noraise {
+) -> @app.WorkReply noraise {
   self.update_work(item.target, item.id, fn(current) {
     guard current is Some(r) &&
       r.delivery is Some(d) &&
@@ -373,4 +361,25 @@ async fn factory_stream_free(
     @os_error.OSError(_) as err => err.is_ENOENT()
     _ => false
   }
+}
+
+///|
+/// A saved check must correspond to one distinct factory requirement.
+fn check_list_error(names : Array[String]) -> String? {
+  if names.is_empty() {
+    return Some("At least one required check is needed.")
+  }
+  let seen : Map[String, Bool] = Map([])
+  for name in names {
+    ignore(
+      @factory.CheckName(name) catch {
+        _ => return Some("Invalid check name.")
+      },
+    )
+    if seen.contains(name) {
+      return Some("Duplicate required check.")
+    }
+    seen[name] = true
+  }
+  None
 }

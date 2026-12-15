@@ -1234,6 +1234,7 @@ pub(all) enum Record {
   DryReport(Json)
   DecisionReplay(DecisionReplayRecord)
   WorkItem(@app.IntakeView)
+  WorkDiscussion(DiscussionRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
@@ -1591,6 +1592,7 @@ pub(all) enum RecordType {
   DryReportType
   DecisionReplayType
   WorkItemType
+  WorkDiscussionType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType
@@ -1664,6 +1666,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DryReportType,
   DecisionReplayType,
   WorkItemType,
+  WorkDiscussionType,
   WorkflowLedgerDiscoveryType,
   WorkflowLedgerLinksType,
   WorkflowLedgerPublicationPreviewType,
@@ -1740,6 +1743,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     DryReportType => "dry.report"
     DecisionReplayType => "decision.replay"
     WorkItemType => "work.item"
+    WorkDiscussionType => "work.discussion"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     WorkflowLedgerLinksType => "workflow.ledger_links"
     WorkflowLedgerPublicationPreviewType =>
@@ -1814,6 +1818,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DryReportType
     | DecisionReplayType
     | WorkItemType
+    | WorkDiscussionType
     | WorkflowLedgerDiscoveryType
     | WorkflowLedgerLinksType
     | WorkflowLedgerPublicationPreviewType
@@ -1908,6 +1913,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DryReport(_) => DryReportType
     DecisionReplay(_) => DecisionReplayType
     WorkItem(_) => WorkItemType
+    WorkDiscussion(_) => WorkDiscussionType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
     WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType
@@ -2306,3 +2312,14 @@ pub extend ProductTrashRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductTrashRecord with @debug.Debug::{to_repr}
+
+///|
+/// JSONL payload for a GitHub Discussion, including optional local work.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct DiscussionRecord {
+  id : @app.WorkItemRef?
+  discussion : @app.DiscussionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}

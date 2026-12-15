@@ -55,6 +55,24 @@ async test "R1 generated retries preserve both identity and cardinality" {
         }
         assert_true(stable(original, reply[0].id, records.length(), i))
         assert_eq(reply[0].issue.url, url)
+        let thread_url = "https://github.com/example/other-\{i}-\{attempt}/discussions/42"
+        guard server.call(@app.change_work, {
+            target,
+            change: Track(thread_url, fixture.node),
+          })
+          is Items([thread]) &&
+          thread.source is Discussion(observation) else {
+          fail("Discussion retry")
+        }
+        let expected = @core.DiscussionKey(target, fixture.node).work_item()
+        assert_eq(observation.url, thread_url)
+        guard server.call(@app.query_work, { target, query: List, })
+          is Items(all) else {
+          fail("mixed list")
+        }
+        assert_true(stable(Some(expected), thread.id, all.length(), 2 * i))
+        all.push(thread)
+        assert_false(stable(Some(expected), thread.id, all.length(), 2 * i))
         records.push(reply[0])
         assert_false(stable(original, reply[0].id, records.length(), i))
       }
@@ -73,17 +91,36 @@ test "generated R1 key sequences preserve identity, count and workspace separati
     project,
     workspace: @app.WorkspaceId("urn:mc:ws:other-12345678"),
   }
-  @expect.for_all((seeds : (UInt32, UInt32)) => {
-    let node = "I_\{seeds.0}"
-    let original = @core.IssueKey(a, node).work_item()
-    let rows : Map[@app.WorkItemRef, String] = Map([])
-    assert_not_eq(original, @core.IssueKey(b, node).work_item())
-    for i in 0..<(2 + (seeds.1 % 15U).reinterpret_as_int()) {
-      let reply = @core.IssueKey(a, node).work_item()
-      rows[reply] = "https://github.com/example/repo-\{i}/issues/42"
-      assert_true(stable(Some(original), Some(reply), rows.length(), 1))
-    }
-    rows[@core.IssueKey(a, node + "duplicate").work_item()] = rows[original]
-    assert_false(stable(Some(original), Some(original), rows.length(), 1))
-  })
+  @expect.for_all(
+    (seeds : (UInt32, UInt32)) => {
+      let node = "I_\{seeds.0}"
+      let original = @core.IssueKey(a, node).work_item()
+      let discussion = @core.DiscussionKey(a, node).work_item()
+      assert_not_eq(original, discussion)
+      assert_not_eq(discussion, @core.DiscussionKey(b, node).work_item())
+      let threads : Map[@app.WorkItemRef, String] = Map([])
+      let rows : Map[@app.WorkItemRef, String] = Map([])
+      assert_not_eq(original, @core.IssueKey(b, node).work_item())
+      for i in 0..<(2 + (seeds.1 % 15U).reinterpret_as_int()) {
+        let reply = @core.IssueKey(a, node).work_item()
+        let retried = @core.DiscussionKey(a, node).work_item()
+        threads[retried] = "https://github.com/example/repo-\{i}/discussions/42"
+        assert_true(
+          stable(Some(discussion), Some(retried), threads.length(), 1),
+        )
+        rows[reply] = "https://github.com/example/repo-\{i}/issues/42"
+        assert_true(stable(Some(original), Some(reply), rows.length(), 1))
+      }
+      threads[@core.DiscussionKey(a, node + "duplicate").work_item()] = threads[discussion]
+      assert_false(
+        stable(Some(discussion), Some(discussion), threads.length(), 1),
+      )
+      rows[@core.IssueKey(a, node + "duplicate").work_item()] = rows[original]
+      assert_false(stable(Some(original), Some(original), rows.length(), 1))
+    },
+    count=100,
+    seed=7301,
+    max_size=20,
+    max_shrinks=100,
+  )
 }

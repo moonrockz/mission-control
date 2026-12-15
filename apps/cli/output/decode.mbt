@@ -1872,6 +1872,11 @@ fn decode_record(
       }
       DecisionReplay({ item_slug, verification, evidence, })
     }
+    WorkDiscussionType =>
+      match f.fields.get("item") {
+        Some(j) => WorkDiscussion(f.decoded("item", j, "a tracked Discussion"))
+        None => raise f.fail("item", "is missing")
+      }
     WorkItemType =>
       match f.fields.get("item") {
         Some(j) => WorkItem(f.decoded("item", j, "a tracked item"))

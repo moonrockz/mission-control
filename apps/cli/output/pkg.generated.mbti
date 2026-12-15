@@ -214,6 +214,15 @@ pub fn DictionaryWriteRecord::equal(Self, Self) -> Bool
 pub fn DictionaryWriteRecord::not_equal(Self, Self) -> Bool
 pub fn DictionaryWriteRecord::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DiscussionRecord {
+  id : @app.WorkItemRef?
+  discussion : @app.DiscussionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DoctorCheckRecord {
   id : String
@@ -573,6 +582,7 @@ pub(all) enum Record {
   DryReport(@json.Json)
   DecisionReplay(DecisionReplayRecord)
   WorkItem(@app.IntakeView)
+  WorkDiscussion(DiscussionRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
@@ -651,6 +661,7 @@ pub(all) enum RecordType {
   DryReportType
   DecisionReplayType
   WorkItemType
+  WorkDiscussionType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType

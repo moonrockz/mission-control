@@ -328,3 +328,41 @@ async test "each failure has a complete text" {
   assert_eq(error(422, ""), Refused("The server refused the command."))
   assert_eq(error(503, ""), NotReachable("The server stops now."))
 }
+
+///|
+test "only an unknown work command asks for a server upgrade" {
+  let old = ControlAnswer::{ status: 404, text: "{\"error\":\"unsupported\"}", }
+  for name in ["query_work", "change_work"] {
+    let upgrade = try {
+      ignore(old.command_result(name))
+      false
+    } catch {
+      Refused(reason) => reason.contains("Upgrade")
+      _ => false
+    }
+    assert_true(upgrade)
+    for
+      bad in [
+        { ..old, text: "no JSON", },
+        { ..old, text: "{}", },
+        { status: 200, text: "broken", },
+      ] {
+      let malformed = try {
+        ignore(bad.command_result(name))
+        false
+      } catch {
+        BadReply(_) => true
+        _ => false
+      }
+      assert_true(malformed)
+    }
+  }
+  let legacy = try {
+    ignore(old.command_result("query_intake"))
+    false
+  } catch {
+    BadReply(_) => true
+    _ => false
+  }
+  assert_true(legacy)
+}

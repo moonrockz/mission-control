@@ -179,7 +179,25 @@ pub async fn RunningServer::call_json(
   let name = @percent.encode(name)
   let request = @percent.encode(request.stringify())
   let path = "/control/call?command=\{name}&request=\{request}"
-  self.send(Post, path, call_limit).success()
+  self.send(Post, path, call_limit).command_result(name)
+}
+
+///|
+/// Retain the status before the generic transport maps a 404 to BadReply.
+fn ControlAnswer::command_result(
+  self : ControlAnswer,
+  name : String,
+) -> Json raise ServerCallError {
+  if self.status == 404 &&
+    (name == @app.query_work.name() || name == @app.change_work.name()) &&
+    (Some(@json.parse(self.text)) catch { _ => None })
+    is Some({ "error": String(reason), .. }) &&
+    !reason.is_empty() {
+    raise Refused(
+      "This server does not support mixed work sources. Upgrade and restart the Mission Control server.",
+    )
+  }
+  self.success()
 }
 
 ///|

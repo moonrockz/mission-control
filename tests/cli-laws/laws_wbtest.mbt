@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 67) {
+  match self.pick(0, 68) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1984,6 +1984,19 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         )
       }
     }
+    66 =>
+      WorkDiscussion({
+        id: None,
+        discussion: {
+          url: "https://github.com/example/calendar/discussions/73",
+          node_id: "D_73",
+          title: "Quiet hours",
+          answered: self.pick(1, 2) == 0,
+        },
+        observed_at: self.time(2),
+        promotion: None,
+        delivery: None,
+      })
     65 =>
       WorkItem({
         id: None,

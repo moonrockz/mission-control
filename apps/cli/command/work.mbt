@@ -1,10 +1,16 @@
 ///|
-fn work_text(item : @app.IntakeView) -> String {
-  let issue = item.issue
+fn work_text(item : @app.WorkView) -> String {
+  let status = match item.source {
+    Issue(i) => "Issue " + i.url + " [" + i.state + "]"
+    Discussion(d) =>
+      "Discussion " +
+      d.url +
+      (if d.answered { " [answered]" } else { " [unanswered]" })
+  }
   let lines = [
-    issue.url + " [" + issue.state + "] " + issue.title,
+    status + " " + item.source.title(),
     "GitHub ID " +
-    issue.node_id +
+    item.source.node_id() +
     " observed at " +
     item.observed_at.to_int64().to_string() +
     " ms",
@@ -67,9 +73,8 @@ async fn work_command(
   }
   let reply = try {
     match request.operation {
-      Query(query) => host.call(server, @app.query_intake, { target, query, })
-      Change(change) =>
-        host.call(server, @app.change_intake, { target, change, })
+      Query(query) => host.call(server, @app.query_work, { target, query, })
+      Change(change) => host.call(server, @app.change_work, { target, change, })
     }
   } catch {
     failure => return command.launch_failure(failure)
@@ -78,7 +83,18 @@ async fn work_command(
     Refused(reason) => command.writer.fail(reason)
     Items(items) => {
       for item in items {
-        command.writer.record(WorkItem(item), work_text(item))
+        let record : @output.Record = match item.source {
+          Issue(_) => WorkItem(item.as_issue().unwrap())
+          Discussion(discussion) =>
+            WorkDiscussion({
+              id: item.id,
+              discussion,
+              observed_at: item.observed_at,
+              promotion: item.promotion,
+              delivery: item.delivery,
+            })
+        }
+        command.writer.record(record, work_text(item))
       }
       command.writer.done(ExitCode::success())
     }

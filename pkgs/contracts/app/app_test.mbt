@@ -717,7 +717,7 @@ test "names of the commands and events" {
     "query_ledger_history_report", "rebuild_ledger_report_index", "record_ledger_completion",
     "manage_ledger_retention_hold", "preview_ledger_retention", "confirm_ledger_archive",
     "compact_ledger_detail", "show_ledger_archive_detail", "restore_ledger_detail",
-    "query_intake", "change_intake",
+    "query_intake", "change_intake", "query_work", "change_work",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -4497,4 +4497,25 @@ test "WireScopeDecision round-trips typed fields and outcomes and rejects unknow
   assert_true(refuses(bad_field, (_ : @app.WireScopeDecision) => ()))
   let bad_outcome = encoded.replace(old="\"Effective\"", new="\"Unknown\"")
   assert_true(refuses(bad_outcome, (_ : @app.WireScopeDecision) => ()))
+}
+
+///|
+test "work replies have one tagged payload, legacy replies keep their original encoding" {
+  assert_json(@app.WorkReply::Items([]), "{\"Items\":[]}")
+  assert_json(@app.WorkReply::Refused("reason"), "{\"Refused\":\"reason\"}")
+  assert_json(
+    @app.WorkSource::Discussion({
+      url: "https://github.com/example/calendar/discussions/73",
+      node_id: "D_73",
+      title: "Quiet",
+      answered: true,
+    }),
+    "{\"Discussion\":{\"url\":\"https://github.com/example/calendar/discussions/73\",\"node_id\":\"D_73\",\"title\":\"Quiet\",\"answered\":true}}",
+  )
+  for bad in ["{}", "{\"Refused\":true}", "{\"Items\":[],\"Refused\":\"x\"}"] {
+    assert_true(refuses(bad, (_ : @app.WorkReply) => ()))
+  }
+  let old = @app.IntakeReply::Items([])
+  assert_not_eq(old.to_json(), ToJson::to_json(@app.WorkReply::Items([])))
+  assert_json(old, old.to_json().stringify())
 }

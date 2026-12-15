@@ -104,6 +104,8 @@ pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@product.CharterSpec, String]
 
+pub fn check_discussion_snapshot(@app.DiscussionSnapshot) -> Unit raise GhOutputError
+
 pub fn check_editable_product_document(String, String) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
 
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
@@ -405,6 +407,8 @@ pub fn is_actionable_dry_finding(@app.DryFindingDetail) -> Bool
 pub fn is_design_input(String) -> Bool
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
+
+pub fn is_discussion_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_forbidden_evidence_rel_path(String, Platform) -> Bool
 
@@ -2022,6 +2026,22 @@ pub(all) struct DiscoveryScope {
   declared : ReadOnlyArray[DeclaredRoot]
 }
 
+pub struct DiscussionKey {
+  // private fields
+}
+pub fn DiscussionKey::DiscussionKey(@app.WorkspaceRef, String) -> Self raise GhOutputError
+pub fn DiscussionKey::prefix(@app.WorkspaceRef) -> String
+pub fn DiscussionKey::work_item(Self) -> @app.WorkItemRef raise @app.LiveRunWireError
+
+#derive(Eq, @debug.Debug)
+pub struct DiscussionLocator {
+  // private fields
+}
+pub fn DiscussionLocator::args(Self) -> Array[String]
+pub fn DiscussionLocator::decode(Self, String) -> @app.DiscussionSnapshot raise GhOutputError
+pub fn DiscussionLocator::parse(String) -> Self?
+pub fn DiscussionLocator::url(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DomainBundleSource {
   id : @app.SourceId
@@ -2504,6 +2524,7 @@ pub fn GhCliSource::merged_arguments() -> Array[String]
 pub fn GhCliSource::merged_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[MergedPullRequest], GitHubFailure]]
 pub fn GhCliSource::open_arguments() -> Array[String]
 pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
+pub impl DiscussionSource for GhCliSource
 pub impl GitHubSource for GhCliSource
 pub impl IssueSource for GhCliSource
 
@@ -4537,6 +4558,10 @@ pub using @workers {type WorkerTime}
 pub(open) trait BundleDiscoveryStrategy {
   fn id(Self) -> @app.StrategyId
   fn discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+}
+
+pub(open) trait DiscussionSource {
+  fn discussion(Self, FolderPath, DiscussionLocator) -> Inquiry[Result[@app.DiscussionSnapshot, GitHubFailure]]
 }
 
 pub(open) trait GitHubSource {

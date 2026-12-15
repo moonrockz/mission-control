@@ -53,6 +53,23 @@ test "verification requires this stream, this slug, all required checks and curr
     project_work_evidence({ ..view, checks: [], }, state, inputs).verification,
     "unknown",
   )
+  let two = recorded_reminder_stream.replace(
+    old="[\"test\"]",
+    new="[\"test\",\"lint\"]",
+  )
+  guard @factory_reader.decode_jsonl_bytes_to_identified(
+      id,
+      @utf8.encode(two + "\n"),
+    )
+    is Ok(both) &&
+    @factory.validate_change_stream(both) is Ok(missing_lint) else {
+    fail("two checks")
+  }
+  let duplicate = { ..view, checks: [view.checks[0], view.checks[0]], }
+  assert_eq(
+    project_work_evidence(duplicate, missing_lint, inputs).verification,
+    "unknown",
+  )
   let stale = @factory.CurrentInputs([
     (
       @factory.CheckName("test"),

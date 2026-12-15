@@ -402,3 +402,22 @@ test "only the fixed single GitHub issue projection is admitted" {
   assert_true(tool_refusal({ ..valid, stdin: "extra", }) is Some(_))
   assert_true(tool_refusal({ ..valid, output: RawBytes, }) is Some(_))
 }
+
+///|
+test "the Discussion reader accepts only the fixed operation, variables and empty stdin" {
+  let args = @core.DiscussionLocator::parse(
+      "https://github.com/true/123/discussions/73",
+    )
+    .unwrap()
+    .args()
+  let valid = tool_call("gh", args)
+  assert_eq(tool_refusal(valid), None)
+  for i in 0..<args.length() {
+    let altered = args.copy()
+    altered[i] = if i == 7 { "query=mutation {}" } else { "x" }
+    assert_true(tool_refusal(tool_call("gh", altered)) is Some(_))
+  }
+  assert_true(tool_refusal(tool_call("gh", [..args, "--paginate"])) is Some(_))
+  assert_true(tool_refusal({ ..valid, stdin: "extra", }) is Some(_))
+  assert_true(tool_refusal({ ..valid, output: RawBytes, }) is Some(_))
+}
