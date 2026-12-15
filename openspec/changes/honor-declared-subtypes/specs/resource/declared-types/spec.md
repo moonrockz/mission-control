@@ -41,11 +41,15 @@ WHERE a resource has a declared subtype, the system SHALL give the IRI and the l
 - **THEN** the reply has the label `Enterprise Suite`, its IRI and the built-in ancestor `Product Suite`
 
 ### Requirement: Name of a declared type
-The system SHALL find a declared type by its absolute IRI or by its `rdfs:label`, `skos:prefLabel` or `skos:altLabel`, without regard to the case of the letters. The system SHALL read the name of a built-in type as that built-in type, also when a workspace declares a class with the same label.
+The system SHALL find a declared type by its absolute IRI, character for character, or by its `rdfs:label`, `skos:prefLabel` or `skos:altLabel` without regard to the case of the letters. The system SHALL read the name of a built-in type as that built-in type, also when a workspace declares a class with the same label.
 
 #### Scenario: Type given as an IRI
 - **WHEN** a document has `type: https://acme.example/terms#EnterpriseSuite`
 - **THEN** the system finds the same type as for `type: Enterprise Suite`
+
+#### Scenario: IRIs that differ only in case
+- **WHEN** a workspace declares `https://acme.example/terms#Suite` as a subclass of `mc:ProductSuite` and `https://acme.example/terms#suite` as a subclass of `mc:Component`, with different labels
+- **THEN** a document with one of these IRIs as its type gets the behavior of that class only, and the system reports no ambiguity
 
 #### Scenario: Declared class with a built-in name
 - **WHEN** a workspace declares a class with the label `Product` as a subclass of `mc:Component`

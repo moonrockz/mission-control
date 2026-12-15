@@ -52,7 +52,7 @@ Our own dictionary uses `skos:broader` from Workstream to Effort. That stays cor
 
 ### TYP-2. The text of `type` finds a class by its label or its IRI
 
-`office.md` keeps the readable `type: Enterprise Suite`. The index maps each label, without regard to case, and each IRI to its class.
+`office.md` keeps the readable `type: Enterprise Suite`. The index maps each label to its class without regard to case. It compares an IRI character for character, because two IRIs that differ only in case are two classes in RDF.
 
 The built-in names go first. A workspace thus cannot change what `type: Product` means, also by accident in a mounted bundle. Two declared classes with the same label are ambiguous, and the index reports them.
 
