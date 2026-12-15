@@ -67,3 +67,47 @@ test "parse_workspace_work_config defaults opt-in off and layers mission-control
   assert_eq(layered.actor, Some("ada"))
   assert_true(layered.has_configured_sources())
 }
+
+///|
+test "parse_workspace_workflow_ledger_config defaults off, accepts workflow-ledger, and blocks factory-ledger" {
+  let defaults = @core.parse_workspace_workflow_ledger_config([])
+  assert_eq(defaults.problems, [])
+  assert_false(defaults.enabled)
+  assert_eq(defaults.branch, None)
+  assert_false(defaults.is_configured())
+
+  let enabled_default_branch = @core.parse_workspace_workflow_ledger_config([
+    ("mission-control.toml", "[workflow_ledger]\nenabled = true\n"),
+  ])
+  assert_eq(enabled_default_branch.problems, [])
+  assert_true(enabled_default_branch.is_configured())
+  assert_eq(
+    enabled_default_branch.branch.map(b => b.to_string()),
+    Some("workflow-ledger"),
+  )
+
+  for
+    bad_branch in [
+      "factory-ledger", "Factory-Ledger", "FACTORY-LEDGER", "main", "master", "HEAD",
+      "", "   ", " workflow-ledger ",
+    ] {
+    let bad = @core.parse_workspace_workflow_ledger_config([
+      (
+        "mission-control.toml",
+        "[workflow_ledger]\nenabled = true\nbranch = \"\{bad_branch}\"\n",
+      ),
+    ])
+    assert_false(bad.is_configured())
+    assert_eq(bad.branch, None)
+    assert_true(!bad.problems.is_empty())
+  }
+
+  let local_override = @core.parse_workspace_workflow_ledger_config([
+    (
+      "mission-control.toml", "[workflow_ledger]\nenabled = true\nbranch = \"workflow-ledger\"\n",
+    ),
+    ("mission-control.local.toml", "[workflow_ledger]\nenabled = false\n"),
+  ])
+  assert_eq(local_override.problems, [])
+  assert_false(local_override.is_configured())
+}

@@ -686,3 +686,293 @@ async fn ledger_links(
   }
   finish_ledger_links_reply(command, reply)
 }
+
+///|
+fn ledger_publication_preview_text(p : @app.WirePublicationPreview) -> String {
+  let lines : Array[String] = []
+  lines.push("Project: \{p.project.to_string()}")
+  lines.push("Branch: \{p.branch.to_string()}")
+  lines.push("Workspace: \{p.workspace.to_string()}")
+  lines.push("Selection: \{p.selection.label()}")
+  lines.push("Confirmation Digest: \{p.selection_digest.to_string()}")
+  lines.push(
+    "Planned Batches: \{p.batches.length()}  Excluded: \{p.excluded.length()}  Already Published: \{p.already_published_count}  Already Pending: \{p.already_pending_count}",
+  )
+  if !p.batches.is_empty() {
+    lines.push("")
+    lines.push("Batches:")
+    for b in p.batches {
+      let base_ver = match b.base_version {
+        Some(v) => "v\{v}"
+        None => "empty"
+      }
+      lines.push(
+        "  - \{b.export_id.to_string()} stream=\{b.stream_id} base=\{base_ver} facts=\{b.facts.length()} bytes=\{b.payload_bytes}",
+      )
+      for f in b.facts {
+        lines.push(
+          "      * \{f.local_fact_id.to_string()} [\{f.fact_kind}] \{f.summary}",
+        )
+      }
+    }
+  }
+  if !p.excluded.is_empty() {
+    lines.push("")
+    lines.push("Excluded:")
+    for ex in p.excluded {
+      lines.push(
+        "  - \{ex.fact_id.to_string()} [\{ex.reason.label()}] \{ex.detail}",
+      )
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn ledger_publication_status_text(s : @app.WirePublicationStatusView) -> String {
+  let lines : Array[String] = []
+  lines.push("Project: \{s.project.to_string()}")
+  let branch_label = match s.branch() {
+    Some(b) => b.to_string()
+    None => "(disabled)"
+  }
+  let adapter_label = match s.adapter {
+    Available => "available"
+    Unavailable(reason~) => "unavailable (\{reason})"
+  }
+  lines.push(
+    "Journal: configured=\{s.journal_configured()}  branch=\{branch_label}  adapter=\{adapter_label}",
+  )
+  let commit_label = match s.published_commit_id {
+    Some(cid) => cid.to_string()
+    None => "(none)"
+  }
+  lines.push(
+    "Publication: state=\{s.publication_state.label()}  commit=\{commit_label}  streams=\{s.published_stream_count}  facts=\{s.published_fact_count}",
+  )
+  if !s.pending_export_ids.is_empty() {
+    let ids = s.pending_export_ids
+      .iter()
+      .map(id => id.to_string())
+      .collect()
+      .join(", ")
+    lines.push("Pending Exports: \{ids}")
+  }
+  if !s.conflicts.is_empty() {
+    lines.push("")
+    lines.push("Conflicts:")
+    for c in s.conflicts {
+      lines.push(
+        "  - \{c.export_id.to_string()} stream=\{c.stream_id} reason=\{c.reason.label()}",
+      )
+    }
+  }
+  if !s.receipts.is_empty() {
+    lines.push("")
+    lines.push("Receipts:")
+    for r in s.receipts {
+      let state_text = match r.state {
+        Queued => "Queued"
+        Published(commit_id~, tail_version~, ..) => {
+          let cid = match commit_id {
+            Some(c) => " @ \{c.to_string()}"
+            None => ""
+          }
+          "Published (v\{tail_version}\{cid})"
+        }
+        Conflicted(reason~) => "Conflicted (\{reason})"
+      }
+      lines.push(
+        "  - \{r.export_id.to_string()} stream=\{r.stream_id} [\{state_text}] facts=\{r.local_fact_ids.length()}",
+      )
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn finish_ledger_publication_preview_reply(
+  command : ProjectCommand,
+  reply : @app.LedgerPublicationPreviewReply,
+) -> Outcome {
+  match reply {
+    Ready(preview~) => {
+      command.writer.record(
+        WorkflowLedgerPublicationPreview(
+          @output.WorkflowLedgerPublicationPreviewRecord::from_preview(preview),
+        ),
+        ledger_publication_preview_text(preview),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}
+
+///|
+fn finish_ledger_publication_status_reply(
+  command : ProjectCommand,
+  reply : @app.LedgerPublicationStatusReply,
+) -> Outcome {
+  match reply {
+    Ready(status~) => {
+      command.writer.record(
+        WorkflowLedgerPublicationStatus(
+          @output.WorkflowLedgerPublicationStatusRecord::from_status(status),
+        ),
+        ledger_publication_status_text(status),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}
+
+///|
+async fn ledger_publish_preview(
+  host : Host,
+  request : @request.LedgerPublishPreviewRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.preview_ledger_publication, {
+    project: project.id,
+    workspace,
+    selection: request.selection,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_publication_preview_reply(command, reply)
+}
+
+///|
+async fn ledger_publish_confirm(
+  host : Host,
+  request : @request.LedgerPublishConfirmRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.confirm_ledger_publication, {
+    project: project.id,
+    workspace,
+    branch: request.branch,
+    selection: request.selection,
+    expected_digest: request.expected_digest,
+    queue_only: request.queue_only,
+    attempts: request.attempts,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_publication_status_reply(command, reply)
+}
+
+///|
+async fn ledger_publish_sync(
+  host : Host,
+  request : @request.LedgerPublishSyncRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.sync_ledger_publication, {
+    project: project.id,
+    workspace,
+    attempts: request.attempts,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_publication_status_reply(command, reply)
+}
+
+///|
+async fn ledger_publish_status(
+  host : Host,
+  request : @request.LedgerPublishStatusRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.show_ledger_publication_status, {
+    project: project.id,
+    workspace,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_publication_status_reply(command, reply)
+}

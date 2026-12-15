@@ -55,6 +55,16 @@ pub(all) struct WorkspaceDryConfig {
 }
 
 ///|
+/// Decoded `[workflow_ledger]` opt-in shared Git journal configuration
+/// (`add-workflow-ledger` PUB-1). Disabled by default until explicitly enabled.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceWorkflowLedgerConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  problems : ReadOnlyArray[String]
+}
+
+///|
 /// Default `[policy.baseline]` rule when no workspace configuration overrides
 /// it: `scheme = "default"`, `minimum = SeparateActors`,
 /// `requires_classification = false`, `obligations = []`.
@@ -114,6 +124,21 @@ pub fn WorkspaceDryConfig::has_configured_sources(
   self : WorkspaceDryConfig,
 ) -> Bool {
   self.snapshot is Some(_)
+}
+
+///|
+/// Default `[workflow_ledger]` settings: opt-in publication disabled.
+pub fn WorkspaceWorkflowLedgerConfig::defaults() -> WorkspaceWorkflowLedgerConfig {
+  { enabled: false, branch: None, problems: [], }
+}
+
+///|
+/// True when `[workflow_ledger]` is cleanly enabled with a valid dedicated
+/// branch name and zero parse problems.
+pub fn WorkspaceWorkflowLedgerConfig::is_configured(
+  self : WorkspaceWorkflowLedgerConfig,
+) -> Bool {
+  self.enabled && self.branch is Some(_) && self.problems.is_empty()
 }
 
 ///|
@@ -552,6 +577,86 @@ pub fn parse_workspace_dry_config(
 }
 
 ///|
+/// Decodes `[workflow_ledger]` from layered configuration files
+/// `(rel_path, content)` in precedence order. Fails closed when `branch` is
+/// invalid or attempts to reuse `factory-ledger`. Never touches
+/// `.mission-control/workflow.toml`.
+pub fn parse_workspace_workflow_ledger_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceWorkflowLedgerConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceWorkflowLedgerConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push(
+        "Failed to parse `\{rel}` for `[workflow_ledger]`: \{reason}",
+      )
+      return {
+        ..WorkspaceWorkflowLedgerConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  match config_section_json(cfg, "workflow_ledger") {
+    None => WorkspaceWorkflowLedgerConfig::defaults()
+    Some(Object(wl_obj)) => {
+      let enabled = match wl_obj.get("enabled") {
+        None | Some(Null) => false
+        Some(True) => true
+        Some(False) => false
+        Some(_) => {
+          problems.push("`[workflow_ledger].enabled` must be a boolean.")
+          false
+        }
+      }
+      let parsed_branch : @app.WireJournalBranchName? = match
+        wl_obj.get("branch") {
+        None | Some(Null) =>
+          if enabled {
+            Some(@app.WireJournalBranchName::default_branch())
+          } else {
+            None
+          }
+        Some(String(raw)) =>
+          Some(@app.WireJournalBranchName(raw)) catch {
+            err => {
+              problems.push(
+                "`[workflow_ledger].branch` is invalid: \{err.message()}",
+              )
+              None
+            }
+          }
+        Some(_) => {
+          problems.push("`[workflow_ledger].branch` must be a string.")
+          None
+        }
+      }
+      let effective_enabled = enabled &&
+        parsed_branch is Some(_) &&
+        problems.is_empty()
+      let effective_branch = if effective_enabled {
+        parsed_branch
+      } else {
+        None
+      }
+      {
+        enabled: effective_enabled,
+        branch: effective_branch,
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+    Some(_) => {
+      problems.push("`[workflow_ledger]` must be a TOML/YAML table.")
+      {
+        ..WorkspaceWorkflowLedgerConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+}
+
+///|
 /// Reads layered workspace configuration files (`mission-control.toml` through
 /// `mission-control.local.toml`) in precedence order via pure `Inquiry`.
 pub fn read_workspace_layered_config_files(
@@ -603,3 +708,9 @@ pub extend WorkspaceDryConfig with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceDryConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceWorkflowLedgerConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceWorkflowLedgerConfig with @debug.Debug::{to_repr}

@@ -83,6 +83,14 @@ pub(open) trait WorkflowLedgerStore {
   async fn read_links_stream(Self, @app.ProjectId) -> ReadOnlyArray[
     @workflow_ledger.StoredLinkEvent,
   ] raise WorkflowLedgerStoreError
+  async fn read_export_receipts(Self, @app.ProjectId) -> ReadOnlyArray[
+    @workflow_ledger.ExportReceiptRecord,
+  ] raise WorkflowLedgerStoreError
+  async fn save_export_receipts(
+    Self,
+    @app.ProjectId,
+    ReadOnlyArray[@workflow_ledger.ExportReceiptRecord],
+  ) -> Unit raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }
 
@@ -250,7 +258,11 @@ async fn JsonlWorkflowLedgerStore::verify_project_subtree(
       expected_root=resolved_root.to_string(),
     )
   }
-  for child_name in ["project.lock", "store.lock", "manifest.json", "streams"] {
+  for
+    child_name in [
+      "project.lock", "store.lock", "manifest.json", "streams", "publication_receipts.json",
+      "publication_receipts.json.tmp",
+    ] {
     let child_path = proj_dir.child(child_name)
     let resolved_child = verify_folder_outside_git_with(
       child_path, ws_roots, probe,
@@ -847,6 +859,91 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_links_str
 }
 
 ///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_export_receipts(
+  self,
+  project_id,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="read_export_receipts",
+      reason="store is closed",
+    )
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let path = resolved_proj.child("publication_receipts.json").to_string()
+  let exists = (self.probe.val.path_exists)(path) catch {
+    err => raise map_containment_err(err)
+  }
+  if !exists {
+    return []
+  }
+  let text = @fs.read_file(path).text() catch {
+    err =>
+      raise LedgerIoError(
+        operation="read_export_receipts(\{path})",
+        reason=reason_of(err),
+      )
+  }
+  let parsed = @json.parse(text) catch {
+    err =>
+      raise LedgerCorruptEvent(
+        stream="publication_receipts",
+        sequence=0L,
+        reason="invalid JSON in publication_receipts.json: \{err}",
+      )
+  }
+  @workflow_ledger.decode_export_receipts_json(parsed) catch {
+    UnsupportedSchemaVersion(found~, supported~) =>
+      raise LedgerUnsupportedEventSchemaVersion(
+        stream="publication_receipts",
+        sequence=0L,
+        found~,
+        supported~,
+      )
+    MalformedEnvelope(reason~) =>
+      raise LedgerCorruptEvent(
+        stream="publication_receipts",
+        sequence=0L,
+        reason~,
+      )
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn save_export_receipts(
+  self,
+  project_id,
+  records,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="save_export_receipts",
+      reason="store is closed",
+    )
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let raw_dir = resolved_proj.to_string()
+  @fs.mkdir(
+    raw_dir,
+    recursive=true,
+    allow_exist=true,
+    permission=private_folder_mode,
+  ) catch {
+    err =>
+      raise LedgerIoError(operation="mkdir(\{raw_dir})", reason=reason_of(err))
+  }
+  let payload = @workflow_ledger.encode_export_receipts_json(records[:]).stringify()
+  let final_path = resolved_proj.child("publication_receipts.json").to_string()
+  write_private(final_path, payload) catch {
+    err =>
+      raise LedgerIoError(
+        operation="write_private(\{final_path})",
+        reason=reason_of(err),
+      )
+  }
+}
+
+///|
 pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn close(self) {
   self.stores_mutex.acquire()
   defer self.stores_mutex.release()
@@ -871,6 +968,10 @@ pub struct InMemoryWorkflowLedgerStore {
     @app.ProjectId,
     Array[@workflow_ledger.StoredLinkEvent],
   ]
+  priv export_receipts : Map[
+    @app.ProjectId,
+    ReadOnlyArray[@workflow_ledger.ExportReceiptRecord],
+  ]
   priv locks : Map[@app.ProjectId, @async.Mutex]
 }
 
@@ -878,7 +979,13 @@ pub struct InMemoryWorkflowLedgerStore {
 pub fn InMemoryWorkflowLedgerStore::InMemoryWorkflowLedgerStore(
   now~ : () -> @app.UnixMillis,
 ) -> InMemoryWorkflowLedgerStore {
-  { now, streams: Map([]), link_streams: Map([]), locks: Map([]), }
+  {
+    now,
+    streams: Map([]),
+    link_streams: Map([]),
+    export_receipts: Map([]),
+    locks: Map([]),
+  }
 }
 
 ///|
@@ -1042,6 +1149,23 @@ pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_links_
     Some(items) => ReadOnlyArray::from_array(items.copy())
     None => []
   }
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_export_receipts(
+  self,
+  project_id,
+) {
+  self.export_receipts.get(project_id).unwrap_or([])
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn save_export_receipts(
+  self,
+  project_id,
+  records,
+) {
+  self.export_receipts[project_id] = records
 }
 
 ///|

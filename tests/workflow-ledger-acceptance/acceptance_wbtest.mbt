@@ -311,6 +311,249 @@ fn configure_ledger_steps(
       })
     },
   )
+  setup.given(
+    "a registered Git project with a bare origin, seeded factory-ledger, and opt-in workflow-ledger branch",
+    _ => world.step(env => env.setup_git_project_with_origin_and_journal()),
+  )
+  setup.then2(
+    "the JSONL publication preview excludes {int} facts, leaks no {string}, and saves the confirmation digest",
+    (expected_excluded : Int32, canary : String) => {
+      world.step(env => {
+        let raw_stdout = env.stdout_lines().join("\n")
+        let recs = env.parse_jsonl_pub_preview_records()
+        guard recs.length() == 1 else {
+          fail("expected 1 publication preview record, got \{recs.length()}")
+        }
+        let rec = recs[0]
+        env.saved_preview_digest = rec.selection_digest.to_string()
+        @expect.expect_all(s => {
+          s.expect(raw_stdout.contains(canary)).to_be_false()
+          s.expect(rec.excluded_count.to_int()).to_equal(expected_excluded)
+          s.expect(rec.batch_count.to_int() >= 1).to_be_true()
+        })
+      })
+    },
+  )
+  setup.when("I confirm publication with the saved preview digest", _ => {
+    world.step(env => {
+      let dig = env.saved_preview_digest
+      env.run_cli("ledger publish confirm --digest \{dig} --format jsonl")
+    })
+  })
+  setup.then2(
+    "the JSONL publication status is {string} with at least {int} published fact",
+    (expected_state : String, min_facts : Int32) => {
+      world.step(env => {
+        let recs = env.parse_jsonl_pub_status_records()
+        guard recs.length() == 1 else {
+          fail("expected 1 publication status record, got \{recs.length()}")
+        }
+        let rec = recs[0]
+        @expect.expect_all(s => {
+          s.expect(rec.publication_state.label()).to_equal(expected_state)
+          s.expect(rec.published_fact_count.to_int() >= min_facts).to_be_true()
+          s.expect(rec.published_commit_id is Some(_)).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then1(
+    "the shared origin workflow-ledger branch contains no {string} and leaves factory-ledger, main, and issues unchanged",
+    (canary : String) => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let files = env.git_in(origin_dir, [
+          "ls-tree", "-r", "--name-only", "refs/heads/workflow-ledger",
+        ])
+        let mut leaked = false
+        for line in files.split("\n") {
+          let name = line.trim().to_owned()
+          if name.is_empty() {
+            continue
+          }
+          let blob = env.git_in(origin_dir, [
+            "show",
+            "refs/heads/workflow-ledger:\{name}",
+          ])
+          if blob.contains(canary) {
+            leaked = true
+          }
+        }
+        let main_sha = env
+          .git_in(origin_dir, ["rev-parse", "refs/heads/main"])
+          .trim()
+          .to_owned()
+        let factory_sha = env
+          .git_in(origin_dir, ["rev-parse", "refs/heads/factory-ledger"])
+          .trim()
+          .to_owned()
+        let issues_after = @fs.read_file(
+          env.project_root.child(".beads").child("issues.jsonl").to_string(),
+        ).text()
+        @expect.expect_all(s => {
+          s.expect(leaked).to_be_false()
+          s.expect(main_sha).to_equal(env.initial_main_sha)
+          s.expect(factory_sha).to_equal(env.initial_factory_sha)
+          s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
+  setup.then(
+    "read-only ledger queries leave origin refs, factory-ledger, and issues unchanged",
+    _ => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let refs_before = env.git_in(origin_dir, ["show-ref"])
+        env.run_cli("ledger show offline-search --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger list --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger links --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger publish status --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger publish preview --format jsonl")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        let refs_after = env.git_in(origin_dir, ["show-ref"])
+        let issues_after = @fs.read_file(
+          env.project_root.child(".beads").child("issues.jsonl").to_string(),
+        ).text()
+        @expect.expect_all(s => {
+          s.expect(refs_after).to_equal(refs_before)
+          s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
+  setup.then(
+    "a second isolated clone publishes an independent discovery while keeping its conflicting withdrawal out of origin",
+    _ => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let clone_b = env.temp_root.child("clone-b")
+        ignore(
+          env.git_in(env.temp_root, [
+            "clone",
+            "--branch",
+            "main",
+            origin_dir.to_string(),
+            clone_b.to_string(),
+          ]),
+        )
+        let home_b = env.temp_root.child("home-b")
+        let inst_b = @core.BaseFolder::of_env(env.platform, {
+          "MISSION_CONTROL_HOME": home_b.to_string(),
+        }).instance(@app.InstanceName::dev())
+        let ready_b = @aqueue.Queue(kind=Unbounded)
+        @async.with_task_group(group => {
+          let serving_b = group.spawn(no_wait=true, () => {
+            @server.serve(
+              { folder: inst_b, port: Free, version: @contracts.version(), },
+              running => ignore(ready_b.try_put(running) catch { _ => false }),
+              reads=group,
+            )
+          })
+          let server_b = ready_b.get()
+          let _ = server_b.call(@app.add_project, {
+            path: clone_b.to_string(),
+            title: Some(@app.ProjectTitle("Search Clone B")),
+            caption: None,
+          })
+          let o1 = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger discover mobile-cache --title \"Mobile Cache\" --producer researcher:sam --source notes/mobile-cache.md --rationale \"Offline discovery from clone B\"",
+          )
+          let o2 = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger discover offline-search --title \"Offline Search\" --producer pm:bob --source notes/offline-search.md --rationale \"Clone B offline copy\"",
+          )
+          let o3 = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger withdraw offline-search --producer pm:bob --rationale \"REJECTED_CLONE_B_WITHDRAWAL\"",
+          )
+          let prev_out = env.run_cli_in(
+            clone_b, home_b, server_b, "ledger publish preview --format jsonl",
+          )
+          let mut dig_b = ""
+          for line in prev_out.lines {
+            if line is Stdout(txt) {
+              let parsed = @output.Line::parse(txt)
+              if parsed.record() is WorkflowLedgerPublicationPreview(p) {
+                dig_b = p.selection_digest.to_string()
+              }
+            }
+          }
+          let conf_out = env.run_cli_in(
+            clone_b,
+            home_b,
+            server_b,
+            "ledger publish confirm --digest \{dig_b} --format jsonl",
+          )
+          let mut status_b : @output.WorkflowLedgerPublicationStatusRecord? = None
+          for line in conf_out.lines {
+            if line is Stdout(txt) {
+              let parsed = @output.Line::parse(txt)
+              if parsed.record() is WorkflowLedgerPublicationStatus(st) {
+                status_b = Some(st)
+              }
+            }
+          }
+          server_b.stop()
+          serving_b.wait()
+          let files = env.git_in(origin_dir, [
+            "ls-tree", "-r", "--name-only", "refs/heads/workflow-ledger",
+          ])
+          let mut leaked_withdrawal = false
+          for line in files.split("\n") {
+            let name = line.trim().to_owned()
+            if name.is_empty() {
+              continue
+            }
+            let blob = env.git_in(origin_dir, [
+              "show",
+              "refs/heads/workflow-ledger:\{name}",
+            ])
+            if blob.contains("REJECTED_CLONE_B_WITHDRAWAL") {
+              leaked_withdrawal = true
+            }
+          }
+          @expect.expect_all(s => {
+            s.expect(o1.exit.to_int()).to_equal(0)
+            s.expect(o2.exit.to_int()).to_equal(0)
+            s.expect(o3.exit.to_int()).to_equal(0)
+            s.expect(prev_out.exit.to_int()).to_equal(0)
+            s.expect(conf_out.exit.to_int()).to_equal(0)
+            s
+            .expect(
+              match status_b {
+                Some(st) =>
+                  st.publication_state == Conflict &&
+                  st.conflicts.length() == 1 &&
+                  st.published_stream_count.to_int() >= 2
+                None => false
+              },
+            )
+            .to_be_true()
+            s.expect(leaked_withdrawal).to_be_false()
+          })
+        })
+      })
+    },
+  )
 }
 
 ///|

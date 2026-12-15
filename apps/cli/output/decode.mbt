@@ -2037,6 +2037,136 @@ fn decode_record(
         freshness,
       })
     }
+    WorkflowLedgerPublicationPreviewType => {
+      let project = f.project_id("project", f.text("project"))
+      let branch : @app.WireJournalBranchName = match f.fields.get("branch") {
+        Some(j) => f.decoded("branch", j, "a journal branch name")
+        None => raise f.fail("branch", "is missing")
+      }
+      let workspace : @app.WorkspaceId = match f.fields.get("workspace") {
+        Some(j) => f.decoded("workspace", j, "a workspace id")
+        None => raise f.fail("workspace", "is missing")
+      }
+      let selection : @app.WirePublicationSelection = match
+        f.fields.get("selection") {
+        Some(j) => f.decoded("selection", j, "a publication selection")
+        None => raise f.fail("selection", "is missing")
+      }
+      let selection_digest : @app.WirePreviewDigest = match
+        f.fields.get("selection_digest") {
+        Some(j) => f.decoded("selection_digest", j, "a preview digest")
+        None => raise f.fail("selection_digest", "is missing")
+      }
+      let batch_count = f.count("batch_count")
+      let excluded_count = f.count("excluded_count")
+      let already_published_count = f.count("already_published_count")
+      let already_pending_count = f.count("already_pending_count")
+      let batches : ReadOnlyArray[@app.WireExportBatchPreview] = match
+        f.fields.get("batches") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("batches", j, "an export batch preview")),
+          )
+        _ => raise f.fail("batches", "must be an array")
+      }
+      let excluded : ReadOnlyArray[@app.WireExcludedFactNotice] = match
+        f.fields.get("excluded") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("excluded", j, "an excluded fact notice")),
+          )
+        _ => raise f.fail("excluded", "must be an array")
+      }
+      let verified_at : @app.UnixMillis = match f.fields.get("verified_at") {
+        Some(j) => f.decoded("verified_at", j, "a verification timestamp")
+        None => raise f.fail("verified_at", "is missing")
+      }
+      WorkflowLedgerPublicationPreview({
+        project,
+        branch,
+        workspace,
+        selection,
+        selection_digest,
+        batch_count,
+        excluded_count,
+        already_published_count,
+        already_pending_count,
+        batches,
+        excluded,
+        verified_at,
+      })
+    }
+    WorkflowLedgerPublicationStatusType => {
+      let project = f.project_id("project", f.text("project"))
+      let journal_configured = f.bool("journal_configured")
+      let branch : @app.WireJournalBranchName? = match f.fields.get("branch") {
+        None | Some(Null) => None
+        Some(j) => Some(f.decoded("branch", j, "a journal branch name"))
+      }
+      let adapter_available = f.bool("adapter_available")
+      let adapter_unavailable_reason = f.text_opt("adapter_unavailable_reason")
+      let publication_state : @app.WirePublicationState = match
+        f.fields.get("publication_state") {
+        Some(j) => f.decoded("publication_state", j, "a publication state")
+        None => raise f.fail("publication_state", "is missing")
+      }
+      let published_commit_id : @app.WireGitCommitId? = match
+        f.fields.get("published_commit_id") {
+        None | Some(Null) => None
+        Some(j) =>
+          Some(f.decoded("published_commit_id", j, "a git commit object id"))
+      }
+      let published_stream_count = f.count("published_stream_count")
+      let published_fact_count = f.count("published_fact_count")
+      let pending_export_ids : ReadOnlyArray[@app.WireExportId] = match
+        f.fields.get("pending_export_ids") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("pending_export_ids", j, "an export id")),
+          )
+        _ => raise f.fail("pending_export_ids", "must be an array")
+      }
+      let conflicts : ReadOnlyArray[@app.WirePublicationConflict] = match
+        f.fields.get("conflicts") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("conflicts", j, "a publication conflict")),
+          )
+        _ => raise f.fail("conflicts", "must be an array")
+      }
+      let receipts : ReadOnlyArray[@app.WirePublicationReceipt] = match
+        f.fields.get("receipts") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("receipts", j, "a publication receipt")),
+          )
+        _ => raise f.fail("receipts", "must be an array")
+      }
+      let verified_at : @app.UnixMillis = match f.fields.get("verified_at") {
+        Some(j) => f.decoded("verified_at", j, "a verification timestamp")
+        None => raise f.fail("verified_at", "is missing")
+      }
+      WorkflowLedgerPublicationStatus({
+        project,
+        journal_configured,
+        branch,
+        adapter_available,
+        adapter_unavailable_reason,
+        publication_state,
+        published_commit_id,
+        published_stream_count,
+        published_fact_count,
+        pending_export_ids,
+        conflicts,
+        receipts,
+        verified_at,
+      })
+    }
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

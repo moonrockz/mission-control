@@ -208,6 +208,18 @@ pub(all) enum LedgerCommand {
   Observe
   Correct
   Links
+  Publish(LedgerPublishCommand)
+}
+
+///|
+/// A verb of `ledger publish`, which previews, confirms, synchronizes, and
+/// inspects explicit opt-in publication of selected workflow ledger facts.
+#derive(Eq, Debug)
+pub(all) enum LedgerPublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
 }
 
 ///|
@@ -286,6 +298,7 @@ pub(all) enum Noun {
   Workflow
   Intent
   Ledger
+  LedgerPublish
   Dictionary
   Agent
   Tool
@@ -380,6 +393,10 @@ pub let commands : ReadOnlyArray[Command] = [
   Ledger(Observe),
   Ledger(Correct),
   Ledger(Links),
+  Ledger(Publish(Preview)),
+  Ledger(Publish(Confirm)),
+  Ledger(Publish(Sync)),
+  Ledger(Publish(Status)),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -630,6 +647,15 @@ pub fn Command::parse(
         Some("observe") => (Ledger(Observe), args[2:])
         Some("correct") => (Ledger(Correct), args[2:])
         Some("links") => (Ledger(Links), args[2:])
+        Some("publish") =>
+          match verb(2) {
+            None => raise MissingVerb(LedgerPublish)
+            Some("preview") => (Ledger(Publish(Preview)), args[3:])
+            Some("confirm") => (Ledger(Publish(Confirm)), args[3:])
+            Some("sync") => (Ledger(Publish(Sync)), args[3:])
+            Some("status") => (Ledger(Publish(Status)), args[3:])
+            Some(_) => raise unknown(3)
+          }
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -736,7 +762,7 @@ pub fn Command::parse_help(
       for i in 0..<(args.length() - 1) {
         prefix.push(args[i])
       }
-      let groups : Array[Noun] = [..nouns, KbRules, KbProfiles]
+      let groups : Array[Noun] = [..nouns, KbRules, KbProfiles, LedgerPublish]
       for group in groups {
         if prefix == group.path() {
           return Some(Group(group))
@@ -882,6 +908,17 @@ pub fn Command::path(self : Command) -> Array[String] {
           Reconcile => "reconcile"
         },
       ]
+    Ledger(Publish(verb)) =>
+      [
+        "ledger",
+        "publish",
+        match verb {
+          Preview => "preview"
+          Confirm => "confirm"
+          Sync => "sync"
+          Status => "status"
+        },
+      ]
     Ledger(verb) =>
       [
         "ledger",
@@ -899,6 +936,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Observe => "observe"
           Correct => "correct"
           Links => "links"
+          Publish(_) => "publish"
         },
       ]
     Dictionary(verb) =>
@@ -996,6 +1034,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Product(_) => Some(Product)
     Workflow(_) => Some(Workflow)
     Intent(_) => Some(Intent)
+    Ledger(Publish(_)) => Some(LedgerPublish)
     Ledger(_) => Some(Ledger)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
@@ -1121,6 +1160,14 @@ pub fn Command::description(self : Command) -> String {
       "Record a correction or dispute against an earlier workflow ledger fact"
     Ledger(Links) =>
       "Show workflow ledger efforts, relationship history, distinct counts, release outcomes, and discrepancies"
+    Ledger(Publish(Preview)) =>
+      "Preview shareable workflow ledger facts, exclusions, and confirmation digest without publishing"
+    Ledger(Publish(Confirm)) =>
+      "Confirm a digest-bound workflow ledger publication preview and queue or sync to the journal branch"
+    Ledger(Publish(Sync)) =>
+      "Synchronize queued workflow ledger batches with the configured Git journal branch"
+    Ledger(Publish(Status)) =>
+      "Show workflow ledger publication status, pending queue, receipts, and conflicts without publishing"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -1179,6 +1226,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Workflow => ["workflow"]
     Intent => ["intent"]
     Ledger => ["ledger"]
+    LedgerPublish => ["ledger", "publish"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
     Tool => ["tool"]
@@ -1213,6 +1261,8 @@ pub fn Noun::description(self : Noun) -> String {
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
     Ledger =>
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"
+    LedgerPublish =>
+      "Preview, confirm, synchronize, and inspect opt-in workflow ledger publication"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
     Tool => "Discover, describe, and invoke Mission Control tools"
@@ -1537,3 +1587,9 @@ pub extend LedgerCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend LedgerCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerPublishCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerPublishCommand with @debug.Debug::{to_repr}

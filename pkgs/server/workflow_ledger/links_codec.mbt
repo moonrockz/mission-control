@@ -1036,6 +1036,7 @@ pub fn link_state_to_wire_view(
   effort_filter~ : EffortId? = None,
   verified_at~ : @app.UnixMillis,
   journal_configured~ : Bool = false,
+  publication_state~ : @app.WirePublicationState = LocalOnly,
 ) -> @app.WireLedgerLinksView raise @app.WorkflowLedgerWireError {
   let efforts : Array[@app.WireLedgerEffortRecord] = []
   for e in state.efforts() {
@@ -1148,7 +1149,7 @@ pub fn link_state_to_wire_view(
     freshness: {
       local_sequence: state.last_sequence(),
       journal_configured,
-      publication_state: LocalOnly,
+      publication_state,
       verified_at,
     },
   }

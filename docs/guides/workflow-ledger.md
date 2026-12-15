@@ -199,17 +199,85 @@ When a non-authoritative claim (`--claim`) conflicts with authoritative forge st
 
 Use `--format jsonl` with `mission-control ledger links` to read versioned `workflow.ledger_links` records (`v 0.1.0`); see the [links record schema](../../apps/cli/schemas/workflow.ledger_links/0.1.json).
 
+## 7. Publish selected facts to a shared Git journal
+
+By default, every workflow ledger fact stays strictly local in private outside-Git storage (`publication_state: LocalOnly`). When a team opts in, Mission Control exports only an explicit allowlist of shareable facts to a dedicated orphan Git branch using `moonrockz/eventing-git@0.6.0` without touching working trees, `main`, `factory-ledger`, or private live run stores.
+
+### Opt-in branch setup
+
+Configure `[workflow_ledger]` in the repository's `mission-control.toml` (or `.config/mission-control/config.toml`):
+
+```toml
+[workflow_ledger]
+enabled = true
+branch = "workflow-ledger"
+```
+
+| Setting | Default | Rule |
+| --- | --- | --- |
+| `enabled` | `false` | Publication stays disabled until explicitly set to `true`. All read commands remain local-only when disabled. |
+| `branch` | `"workflow-ledger"` (when enabled) | Must be a valid Git branch name. Reserved primary and factory branches (`factory-ledger`, `main`, `master`, `HEAD`, `develop`, `trunk`) are always refused case-insensitively, and an empty `branch = ""` fails closed. |
+
+> [!IMPORTANT]
+> Protect the `workflow-ledger` branch on your Git remote so only authorized writers can push to it and non-fast-forward force pushes are blocked. If the remote branch history is replaced externally, Mission Control refuses publication with `HistoryReplaced` instead of silently overwriting shared history.
+
+### Preview, confirm with digest, sync, and inspect status
+
+Every publication requires a read-only preview followed by an explicit confirmation bound to the preview's SHA-256 `selection_digest`:
+
+```shell
+# 1. Preview shareable facts (read-only: creates no Git refs and performs no pushes)
+mission-control ledger publish preview --format jsonl
+
+# 2. Confirm publication bound to the exact preview selection digest
+mission-control ledger publish confirm \
+  --digest sha256:<preview-selection-digest> \
+  --format jsonl
+
+# 3. Queue locally while offline without pushing yet, then sync once back online
+mission-control ledger publish confirm \
+  --digest sha256:<preview-selection-digest> \
+  --queue-only \
+  --format jsonl
+mission-control ledger publish sync --format jsonl
+
+# 4. Inspect publication receipts, pending queue, and conflicts (read-only)
+mission-control ledger publish status --format text
+mission-control ledger publish status --format jsonl
+```
+
+Key safety guarantees enforced on every call:
+
+- **Explicit allowlist (`LocalDraft` and `PrivatePath` excluded):** Local `Draft` revisions, private filesystem paths, raw live run execution logs, prompts, and environment variables are structurally excluded from both preview and the published Git tree.
+- **Digest-bound confirmation (`SelectionDigestMismatch`):** If any local fact, pending batch, or published head changes between `preview` and `confirm`, confirmation is refused with zero writes so you must review a fresh preview.
+- **Branch scope guard (`PermissionScopeMismatch`):** Passing `--branch` that does not match the configured `[workflow_ledger].branch` is refused with zero writes.
+- **Interrupted acknowledgement recovery:** If a network drop interrupts local receipt acknowledgement after the commit reaches `origin/workflow-ledger`, running `mission-control ledger publish sync` reconciles by deterministic `export_id` and records one unique `Published` receipt with zero duplicate commits.
+- **Conflicting decisions across clones:** When two isolated clones record incompatible decisions on the same discovery stream (for example, one advances while another withdraws), the conflicting batch is rejected from the shared branch (`Conflict`) while remaining locally recoverable in the pending queue and private store.
+- **Read commands never publish:** `ledger show`, `ledger list`, `ledger links`, `ledger publish preview`, and `ledger publish status` never write to Git refs, remote branches, or external issues.
+
+Use `--format jsonl` to read versioned `workflow.ledger_publication_preview` and `workflow.ledger_publication_status` records (`v 0.1.0`); see the [preview schema](../../apps/cli/schemas/workflow.ledger_publication_preview/0.1.json) and [status schema](../../apps/cli/schemas/workflow.ledger_publication_status/0.1.json).
+
+### Rollback and pausing publication
+
+Because your private outside-Git workflow ledger store remains the local source of truth and publication never modifies `main` or `factory-ledger`, rolling back or pausing shared publication is non-destructive:
+
+1. **Inspect any pending or conflicted batches first:** run `mission-control ledger publish status --format jsonl` and save the output if you want an audit record of unpushed local batches.
+2. **Disable opt-in publication:** set `enabled = false` under `[workflow_ledger]` in `mission-control.toml` (or remove the `[workflow_ledger]` section). Immediately afterward, `ledger show`, `ledger list`, and `ledger links` continue working locally (`LocalOnly`), while `ledger publish preview|confirm|sync` refuse with `JournalNotConfigured` and perform zero Git writes.
+3. **Preserve history for audit:** leave the existing `workflow-ledger` branch (and any remote copy on `origin`) intact rather than force-pushing or rewriting it. Other clones retain their private outside-Git stores and can resume reading locally without data loss.
+4. **If retiring an experimental journal branch entirely:** only after every collaborator has disabled `[workflow_ledger]`, archive or tag the branch tip (`git tag archive/workflow-ledger origin/workflow-ledger`) before deleting the remote branch so historical receipts remain verifiable.
+
 ## Supported target matrix
 
-The workflow ledger domain core, property laws, local `EntityManager` (`moonrockz/moon-lander-eventing@0.24.0`), and private JSONL host storage follow this verified target matrix:
+The workflow ledger domain core, property laws, local `EntityManager` (`moonrockz/moon-lander-eventing@0.24.0`), private JSONL host storage, and opt-in Git journal adapter (`moonrockz/eventing-git@0.6.0`) follow this verified target matrix:
 
 | Layer / capability | `native` | `js` | `wasm` | `wasm-gc` |
 | --- | --- | --- | --- | --- |
-| Pure ledger deciders, projections, and JSON codecs (`pkgs/server/workflow_ledger`) | Supported | Supported | Supported | Supported |
-| Property-based ledger & link laws (`tests/workflow-ledger-laws`) | Supported | Supported | Supported | Supported |
+| Pure ledger deciders, projections, publication allowlist/replay core, and JSON codecs (`pkgs/server/workflow_ledger`) | Supported | Supported | Supported | Supported |
+| Property-based ledger, link, and publication laws (`tests/workflow-ledger-laws`) | Supported | Supported | Supported | Supported |
 | Local `EntityManager` (`DiscoveryEntityManager`, `ProjectLinksEntityManager`) parallel activation, restart, and conflict retry (`moonrockz/moon-lander-eventing/actors@0.24.0`) | Supported | Supported | Supported | Compiles (async `entity_manager_test.mbt` excluded on `wasm-gc`) |
 | Private outside-Git JSONL store (`JsonlWorkflowLedgerStore`) and server RPCs (`pkgs/server`) | Supported | Not supported (`native+wasm` host store) | Supported (`native+wasm` host store) | Not supported (`native+wasm` host store) |
-| End-to-end CLI & server acceptance suite (`tests/workflow-ledger-acceptance`) | Supported | Not supported (requires native server/FS) | Not supported (requires native server/FS) | Not supported (requires native server/FS) |
+| Opt-in Git journal publication adapter (`moonrockz/eventing-git@0.6.0`) | Supported (`NativeEventingGitJournal`) | Not supported | Refuses with `AdapterUnavailable` and zero fallback writes (`UnsupportedGitJournalAdapter`) | Not supported |
+| End-to-end CLI & two-clone Git journal acceptance suites (`tests/workflow-ledger-acceptance`, `pkgs/server`) | Supported | Not supported (requires native Git/FS) | Local-only & unsupported-target refusal verified | Not supported (requires native Git/FS) |
 
 ## Next steps
 

@@ -711,7 +711,8 @@ test "names of the commands and events" {
     "record_ledger_discovery", "record_ledger_revision", "defer_ledger_discovery",
     "withdraw_ledger_discovery", "record_ledger_handoff", "show_ledger_discovery",
     "list_ledger_discoveries", "register_ledger_effort", "add_ledger_link", "remove_ledger_link",
-    "record_ledger_observation", "correct_ledger_fact", "show_ledger_links",
+    "record_ledger_observation", "correct_ledger_fact", "show_ledger_links", "preview_ledger_publication",
+    "confirm_ledger_publication", "sync_ledger_publication", "show_ledger_publication_status",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

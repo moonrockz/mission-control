@@ -2484,6 +2484,42 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "ledger",
     ["ledger", "read"],
   ),
+  // 106. preview_ledger_publication
+  internal_spec(
+    preview_ledger_publication.name(),
+    "Preview shareable workflow ledger facts, exclusions, target branch, and confirmation digest without publishing.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "read"],
+  ),
+  // 107. confirm_ledger_publication
+  internal_spec(
+    confirm_ledger_publication.name(),
+    "Confirm a digest-bound workflow ledger publication selection and queue or synchronize it to the configured journal branch.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "write"],
+  ),
+  // 108. sync_ledger_publication
+  internal_spec(
+    sync_ledger_publication.name(),
+    "Synchronize queued workflow ledger publication batches with the configured journal branch.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "write"],
+  ),
+  // 109. show_ledger_publication_status
+  internal_spec(
+    show_ledger_publication_status.name(),
+    "Inspect workflow ledger publication configuration, published commit, pending queue, receipts, and conflicts without publishing.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "read"],
+  ),
 ]
 
 ///|

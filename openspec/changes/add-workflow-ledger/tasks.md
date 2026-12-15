@@ -20,9 +20,9 @@ Bead: moonbase-1yb.2
 
 Bead: moonbase-1yb.3
 
-- [ ] 3.1 Add selection preview and digest-bound confirmation using the new journal. Test private canaries, a changed selection, local-only use and unsupported targets with no fallback writes.
-- [ ] 3.2 Exercise two isolated clones with offline edits, first publication, interrupted acknowledgement and conflicting decisions. Verify unique published receipts and unchanged factory and private live run stores.
-- [ ] 3.3 Document branch setup and rollback. Run the fixture with the documented commands and verify that reads never publish or edit issues.
+- [x] 3.1 Add selection preview and digest-bound confirmation using the new journal. Test private canaries, a changed selection, local-only use and unsupported targets with no fallback writes.
+- [x] 3.2 Exercise two isolated clones with offline edits, first publication, interrupted acknowledgement and conflicting decisions. Verify unique published receipts and unchanged factory and private live run stores.
+- [x] 3.3 Document branch setup and rollback. Run the fixture with the documented commands and verify that reads never publish or edit issues.
 
 ## 4. Build local reports
 

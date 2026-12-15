@@ -251,6 +251,22 @@ pub async fn execute_with_provider(
       ledger_links(host, r) catch {
         e => usage_failure(command, e)
       }
+    LedgerPublishPreview(r) =>
+      ledger_publish_preview(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishConfirm(r) =>
+      ledger_publish_confirm(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishSync(r) =>
+      ledger_publish_sync(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishStatus(r) =>
+      ledger_publish_status(host, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

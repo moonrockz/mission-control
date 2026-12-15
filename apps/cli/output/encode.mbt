@@ -924,6 +924,59 @@ pub fn Record::payload(self : Record) -> Json {
         l.releases.iter().map(e => e.to_json()).collect(),
       )
     }
+    WorkflowLedgerPublicationPreview(p) => {
+      fields["project"] = p.project.to_json()
+      fields["branch"] = p.branch.to_json()
+      fields["workspace"] = p.workspace.to_json()
+      fields["selection"] = p.selection.to_json()
+      fields["selection_digest"] = p.selection_digest.to_json()
+      fields["batch_count"] = int_json(p.batch_count.to_int())
+      fields["excluded_count"] = int_json(p.excluded_count.to_int())
+      fields["already_published_count"] = int_json(
+        p.already_published_count.to_int(),
+      )
+      fields["already_pending_count"] = int_json(
+        p.already_pending_count.to_int(),
+      )
+      fields["batches"] = Json::array(
+        p.batches.iter().map(b => b.to_json()).collect(),
+      )
+      fields["excluded"] = Json::array(
+        p.excluded.iter().map(e => e.to_json()).collect(),
+      )
+      fields["verified_at"] = p.verified_at.to_json()
+    }
+    WorkflowLedgerPublicationStatus(s) => {
+      fields["project"] = s.project.to_json()
+      fields["journal_configured"] = Json::boolean(s.journal_configured)
+      put_some(fields, "branch", s.branch.map(b => b.to_json()))
+      fields["adapter_available"] = Json::boolean(s.adapter_available)
+      put_some(
+        fields,
+        "adapter_unavailable_reason",
+        s.adapter_unavailable_reason.map(Json::string),
+      )
+      fields["publication_state"] = s.publication_state.to_json()
+      put_some(
+        fields,
+        "published_commit_id",
+        s.published_commit_id.map(c => c.to_json()),
+      )
+      fields["published_stream_count"] = int_json(
+        s.published_stream_count.to_int(),
+      )
+      fields["published_fact_count"] = int_json(s.published_fact_count.to_int())
+      fields["pending_export_ids"] = Json::array(
+        s.pending_export_ids.iter().map(id => id.to_json()).collect(),
+      )
+      fields["conflicts"] = Json::array(
+        s.conflicts.iter().map(c => c.to_json()).collect(),
+      )
+      fields["receipts"] = Json::array(
+        s.receipts.iter().map(r => r.to_json()).collect(),
+      )
+      fields["verified_at"] = s.verified_at.to_json()
+    }
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result
