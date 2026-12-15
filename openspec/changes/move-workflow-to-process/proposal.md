@@ -19,6 +19,7 @@ None.
 ### Modified Capabilities
 
 - `app/workspace-shell`
+- `app/problems`
 - `app/scorecards-and-sdlc`
 
 ## Tracking

@@ -339,6 +339,15 @@ fn perspective_view(
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
   let canvas_only = @ui.PerspectiveView::of_canvas
+  if model.strip is Process {
+    return canvas_only(
+      if model.process_view is Workflow {
+        @plan.workflow_view(model, emit)
+      } else {
+        @html.nothing
+      },
+    )
+  }
   // The `Comments` and `Decision & DRY` surfaces of Review need no OpenSpec packet.
   if model.perspective is Review &&
     model.review_surface is ReviewComments &&

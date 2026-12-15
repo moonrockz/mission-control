@@ -1,21 +1,23 @@
 ///|
-fn workbench_open(
-  model : Model,
-  emit : @cmd.Emit[Msg],
-  locked : Bool,
-) -> @html.Html {
+fn workbench_open(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let project = match model.open_id() {
     Some(p) => Some(p)
     None => model.projects.unwrap_or([]).iter().next().map(p => p.id)
   }
-  let disabled = locked || project is None || !(model.connection is Connected)
-  @rui.button(
-    variant=Outline,
-    disabled~,
-    attrs=@ui.enabled_attrs(!disabled).id("improvement-open"),
+  let disabled = project is None ||
+    !(model.connection is Connected) ||
+    model.automation.writing()
+  @html.button(
+    type_="button",
+    attrs=@ui.enabled_attrs(!disabled)
+      .id("improvement-open")
+      .aria_pressed((model.process_view is Improvements).to_string()),
     on_click=match project {
-      Some(p) if !disabled => emit(Improvements(Open(p, None)))
-      _ => @cmd.none
+      _ if disabled => @cmd.none
+      _ if model.improvements.project is Some(_) =>
+        emit(ProcessViewChosen(Improvements))
+      Some(p) => emit(Improvements(Open(p, None)))
+      None => @cmd.none
     },
     "Improvements",
   )
@@ -409,7 +411,7 @@ fn workbench_view(
   @html.div(class="mc-automation", [
     @html.div(class="mc-automation-header", [
       @html.div([
-        @html.h1(
+        @html.h2(
           id="improvement-heading",
           attrs=@html.Attrs::build().tabindex(-1),
           "Improvements",

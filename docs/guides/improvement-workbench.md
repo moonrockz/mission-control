@@ -7,7 +7,7 @@ status: proposed
 
 A check runs after every small edit. Would a five-minute cooldown
 reduce duplicate requests? Start with **Home → Today** or press **7**
-and choose **Improvements** in **Automation**.
+and choose **Improvements** in **Process**.
 
 You need a server with a [verified session](trigger-authorization.md).
 The host supplies access to the project and any agent, issue tracker
@@ -47,7 +47,7 @@ You can also ask an agent to draft from selected accepted revisions.
   and select **Draft an improvement plan**. Pick the target, accepted
   revisions, change and measure. The trigger stops at a draft.
 
-![A work item plan awaiting trial review and a child draft in Automation](improvements-plans.png)
+![A work item plan awaiting trial review and a child draft in Process → Improvements](improvements-plans.png)
 
 ## Try a five-minute cooldown
 

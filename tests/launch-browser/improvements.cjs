@@ -59,6 +59,11 @@ async function check() {
     await field("learnings").fill(process.env.MC_LEARNING);
     await field("change").fill("Slow repeated checks");
     await field("measure").fill("Requests per hour");
+    await press("Workflow");
+    await expect(button("Workflow")).toHaveAttribute("aria-pressed", "true");
+    await press("Improvements");
+    await expect(field("change")).toHaveValue("Slow repeated checks");
+    await expect(field("measure")).toHaveValue("Requests per hour");
     await press("Draft a plan");
     await expect(status).toBeFocused();
     await expect(main.locator(".mc-automation-detail")).toContainText("Child of parent");

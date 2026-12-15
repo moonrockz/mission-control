@@ -1197,7 +1197,7 @@ fn main_content(
     match model.strip {
       Home => return home_view
       People => return people_view
-      Process => return automation_view(model, emit)
+      Process => return process_view(model, emit, perspective_view.canvas)
       Agents => return agents_view
       Products =>
         return if model.open_project() is None {

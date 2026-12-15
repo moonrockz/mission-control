@@ -137,8 +137,16 @@ fn Workbench::receive(
     ..self,
     pending: self.pending.filter(i => i != input),
     reports: self.reports.filter(r => r.project != input.project),
-    fields: [],
-    verb: Overview,
+    fields: if input.operation == Overview {
+      self.fields
+    } else {
+      []
+    },
+    verb: if input.operation == Overview {
+      self.verb
+    } else {
+      Overview
+    },
     selected: if input.operation == Overview {
       self.selected
     } else {
@@ -199,7 +207,7 @@ fn Model::workbench_step(
   if action is Open(project, selected) &&
     self.find(project) is Some(_) &&
     !state.busy() {
-    let (model, extra) = self.do_action(SelectStripItem(Process))
+    let model = self.show_process(Improvements)
     let fresh = {
       ..Workbench::initial(),
       serial: state.serial,
@@ -216,7 +224,7 @@ fn Model::workbench_step(
     )
     return (
       { ..model, improvements: started, },
-      [..extra, ..effects, FocusElementId("improvement-heading")],
+      [..effects, FocusElementId("improvement-heading")],
     )
   }
   guard self.strip is Process &&
@@ -279,7 +287,8 @@ fn Model::workbench_step(
     }
     _ => state
   }
-  ({ ..self, improvements: next, }, effects)
+  let model = if action is Leave { self.show_process(Automation) } else { self }
+  ({ ..model, improvements: next, }, effects)
 }
 
 ///|
@@ -293,7 +302,7 @@ fn Model::sync_workbench(
   }
   let mut state = self.improvements
   let effects = []
-  let changed = self.strip != before.strip ||
+  let changed = self.client_nonce != before.client_nonce ||
     self.connection != before.connection ||
     self.projects != before.projects ||
     self.open_id() != before.open_id() ||
@@ -307,6 +316,16 @@ fn Model::sync_workbench(
       } else {
         []
       },
+    }
+  }
+  if self.strip != before.strip {
+    // Keep unsent fields inside this session and workspace. Never restore
+    // an approval, an outstanding request or a stale permission projection.
+    state = { ..state, reports: [], pending: [], notice: None, }
+    if self.strip is Process &&
+      state.project is Some(p) &&
+      self.find(p) is Some(_) {
+      state = state.issue(self.agents.client_nonce, p, Overview, [], effects)
     }
   }
   if self.connection is Connected && self.strip is (Home | Delivery) {

@@ -1,6 +1,6 @@
 ---
 title: Workflow packs
-summary: Describe how your team delivers work as a YAML workflow pack with stages, transitions and a contract for each stage, make a preset stricter for one workspace, set the workflow of an organization from the policy root, and read the State Contract panel of Plan.
+summary: Describe how your team delivers work as a YAML workflow pack with stages, transitions and a contract for each stage, make a preset stricter for one workspace, set the workflow of an organization from the policy root, and inspect a stage in Process.
 order: 12
 ---
 # Workflow packs
@@ -10,9 +10,9 @@ the transitions between them and, for each stage, a **contract**. A contract
 names the artifact kinds that the stage requires and the kinds that it produces.
 
 Mission Control merges the packs of a workspace into one **effective workflow**.
-The `State Machine` and `BPMN 2.0` views of `Plan` draw its stages, and the
-`State Contract` panel shows the contract of the stage of the selected item,
-with a status for each entry.
+Select its name in **Plan** to open **Process → Workflow**. Choose **State
+Machine** or **BPMN 2.0**, then select a stage to inspect its contract.
+Entries show a status only for the selected change in its own stage.
 
 A pack is not bound to one method. OpenSpec is one example. Linked-Intent
 Development (`lid-v1`) is a second example.
@@ -385,7 +385,7 @@ So put each base of a policy pack in the list `use`.
 ## Problems of a workflow
 
 Mission Control always gives an effective workflow. A file or a change that it
-cannot use becomes a problem, which `Plan` shows with its message and its source.
+cannot use becomes a problem, which **Process → Workflow** shows with its message and its source.
 
 | Problem | When |
 | --- | --- |
@@ -563,7 +563,7 @@ See [Manage live workflow runs](project-commands.md#manage-live-workflow-runs) f
 
 ## Next steps
 
-- [Workflows and scoring](workflows-and-scoring.md#see-the-workflow-and-its-contracts-in-plan)
-  shows how the effective workflow and State Contract panel appear in `Plan`.
+- [Workflows and scoring](workflows-and-scoring.md#inspect-a-stage-in-process)
+  shows how to inspect the effective workflow and its contracts in **Process**.
 - [Record and audit domain terms](domain-terms.md) shows how to define
   preferred labels for artifact kinds in the workspace data dictionary.

@@ -378,14 +378,17 @@ fn project_header(
     }
     // The title and the score floor of the effective workflow: the floor is
     // the value that the gates use.
+    let workflow = sdlc.effective_workflow
     chips.push(
-      @html.span(
-        class="mc-pill-brand",
-        attrs=@html.Attrs::build().title(
-          "Workflow \{sdlc.effective_workflow.name}",
-        ),
-        sdlc.effective_workflow.title,
-      ),
+      if model.perspective is Plan {
+        workflow_link(workflow.title, emit)
+      } else {
+        @html.span(
+          class="mc-pill-brand",
+          title="Workflow \{workflow.name}",
+          workflow.title,
+        )
+      },
     )
     chips.push(
       @html.span(
@@ -393,6 +396,9 @@ fn project_header(
         "Floor >= \{sdlc.effective_workflow.score_floor.value.to_int()}",
       ),
     )
+  } else if model.perspective is Plan &&
+    model.active_workspace_value() is Some(_) {
+    chips.push(workflow_link("Workflow", emit))
   }
   // The collapsed header keeps the element, so that the control always has a target.
   let details : Array[(String, @html.Html)] = []
@@ -1298,6 +1304,25 @@ fn live_change_inspector(
           ),
         ],
       ),
+    ],
+  )
+}
+
+///|
+/// Keep the same control while the effective title loads.
+fn workflow_link(title : String, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @html.button(
+    id=@state.workflow_trigger_id,
+    class="mc-workflow-link",
+    type_="button",
+    attrs=@html.Attrs::build()
+      .title("View workflow in Process")
+      .aria_label("\{title} — View workflow in Process"),
+    on_click=emit(WorkflowOpened(None)),
+    [
+      @assets.decorative_icon(Workflow, size=Lg),
+      @html.span(title),
+      @assets.decorative_icon(ChevronRight, size=Md),
     ],
   )
 }

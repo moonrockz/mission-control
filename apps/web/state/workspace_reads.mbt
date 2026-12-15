@@ -128,6 +128,8 @@ fn Model::sync_workspace_reads(
     reconnect ||
     before.strip != self.strip ||
     before.plan_view != self.plan_view ||
+    before.process_view != self.process_view ||
+    (msg is IntentListed(_, _) && self.strip is Intent) ||
     before.live_inspector != self.live_inspector ||
     before.selected_live_intent != self.selected_live_intent ||
     before.perspective != self.perspective ||
