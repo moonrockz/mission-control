@@ -198,6 +198,8 @@ pub let speech_rate_key : String
 
 pub fn split_md_sections(ReadOnlyArray[String], has_frontmatter? : Bool) -> ReadOnlyArray[MdSection]
 
+pub fn stage_details(ContractPanel, @cmd.Cmd, destinations? : Array[String]) -> @html.Html
+
 pub fn status_notice_card(String, String) -> @html.Html
 
 pub let text_style : String
@@ -220,7 +222,7 @@ pub let word_wrap_key : String
 
 pub fn word_wrap_toggle_btn(WordWrap, @cmd.Cmd) -> @html.Html
 
-pub fn workflow_diagram_nodes(@app.WireEffectiveWorkflow, count_in~ : (@app.WireStageId) -> Int32, active? : @app.WireStageId) -> ReadOnlyArray[WorkflowDiagramNode]
+pub fn workflow_diagram_nodes(@app.WireEffectiveWorkflow, count_in~ : (@app.WireStageId) -> Int32, active? : @app.WireStageId) -> ReadOnlyArray[WorkflowStageNode]
 
 pub fn workflow_diagram_panel(project_name~ : String, preset_id~ : String, floor_val~ : Int32, is_bpmn~ : Bool, active_label~ : String, nodes~ : ReadOnlyArray[WorkflowDiagramNode], stage_buttons~ : Array[@html.Html], contract~ : ContractPanel, problems? : ReadOnlyArray[@app.WireWorkflowProblem]) -> @html.Html
 
@@ -233,8 +235,6 @@ pub fn workflow_refusal_text(@app.WireWorkflowStep) -> String?
 pub fn workflow_source_text(@app.WireWorkflowSource) -> String
 
 pub fn workflow_stage_accent(@app.WireStageId) -> String
-
-pub fn workflow_stage_is_gate(@app.WireStageId) -> Bool
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -1008,6 +1008,13 @@ pub(all) struct WorkflowDiagramNode {
   is_gate : Bool
   active : Bool
   accent : String
+}
+
+pub struct WorkflowStageNode {
+  id : @app.WireStageId
+  title : String
+  count_in : Int32
+  active : Bool
 }
 
 // Type aliases

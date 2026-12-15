@@ -73,7 +73,7 @@ test "the actions are the projects of the list and then the commands" {
     "Home: Today", "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
     "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
     "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
-    "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+    "Add feedback…", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
     "Stop Mission Control",
@@ -89,7 +89,7 @@ test "the actions are the projects of the list and then the commands" {
     "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
     "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
     "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
-    "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+    "Add feedback…", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Open Agent Sessions", "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane",
     "Hide inspector", "Show secondary sidebar", "Show per-section reading times",
@@ -97,7 +97,7 @@ test "the actions are the projects of the list and then the commands" {
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
-  assert_eq(titles(view).length(), 33)
+  assert_eq(titles(view).length(), 34)
 }
 
 ///|
@@ -133,7 +133,7 @@ test "an action that needs the server is disabled with no connection" {
     "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
     "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
     "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
-    "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+    "Add feedback…", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Open Agent Sessions", "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane",
     "Hide inspector", "Show secondary sidebar", "Show per-section reading times",
@@ -171,7 +171,8 @@ test "the search finds an action by its title, a similar word or the path" {
   assert_eq(found("build"), ["Switch to Build"])
   assert_eq(found("settings ui"), ["Open Settings (UI)"])
   assert_eq(found("diagnostics"), ["Open Diagnostics"])
-  assert_eq(found("back"), ["Navigate Back"])
+  assert_eq(found("back"), ["Navigate Back", "Add feedback…"])
+  assert_eq(found("observation"), ["Add feedback…"])
   assert_eq(found("forward"), ["Navigate Forward"])
   assert_eq(found("primary hide"), ["Hide primary sidebar"])
   assert_eq(found("side bar"), [

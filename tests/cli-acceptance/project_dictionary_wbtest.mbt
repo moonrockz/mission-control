@@ -959,3 +959,16 @@ async test "workflow ledger terms are recorded while work items, campaigns, live
     @expect.expect(lines.contains(entry), label=entry).to_equal(true)
   }
 }
+
+///|
+async test "Feedback wave resolves by label in the project dictionary" {
+  let shown = run_project_command(project_machine(project_dictionary_files()), [
+    "dictionary", "show", "Feedback wave",
+  ])
+  @expect.expect(shown.exit.to_int(), label=stderr_text(shown)).to_equal(0)
+  let text = output_lines(shown).join("\n")
+  @expect.expect(
+    text.contains("https://mission-control.local/dict/feedback-wave"),
+  ).to_equal(true)
+  @expect.expect(text.contains("requires no campaign")).to_equal(true)
+}

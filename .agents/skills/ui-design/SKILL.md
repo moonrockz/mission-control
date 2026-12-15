@@ -22,6 +22,10 @@ Read on demand before designing or editing UI code:
 | Choosing Strict, opt-in Focused, or opt-in Rapid Prototyping test scopes, inner-loop filters, and browser/bundle verification gates | `.agents/skills/test-director/SKILL.md` |
 | Updating user-facing guides, refreshing UI orientation screenshots, or running a doc review after a visible UI change | `.agents/skills/user-docs/SKILL.md` and `docs/WRITING_FOR_THE_SITE.md` |
 
+## Before adding a control
+
+Apply [Remove clutter before review](../frontend-design/SKILL.md#remove-clutter-before-review) to each label and action. In a workflow diagram, make each stage reachable directly, keep the full label and contract available on selection and preserve useful counts and errors. Compare against the approved reference with real data. Use [UI and UX review](../ui-ux-reviewer/SKILL.md) for interaction risk and [product review](../product-reviewer/SKILL.md) for discovery and return paths.
+
 ## Design & implementation workflow
 
 1. **Establish visual intent first.** When creating a new screen or reshaping an existing surface, read `.agents/skills/frontend-design/SKILL.md` to choose an intentional visual direction that fits Mission Control's persisted schemes in both `Light` and `Dark` appearances at `Standard` and `High` contrast.

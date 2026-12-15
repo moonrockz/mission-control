@@ -2,7 +2,17 @@
 #derive(Eq, Debug)
 pub(all) enum WorkbenchMsg {
   Open(@app.ProjectId, String?)
+  Related(@app.ProjectId, String)
+  Revisit(String)
+  OpenFeedback(@app.ProjectId, String)
+  Browse(FeedbackStage, String?)
+  FilterWave(String)
+  CaptureEdit(String, String)
+  CaptureProject(@app.ProjectId)
+  DismissSaved
+  CaptureSend
   Leave
+  Start(String, @app.ImprovementVerb, ReadOnlyArray[@app.ImprovementField])
   Fill(@app.ImprovementVerb, ReadOnlyArray[@app.ImprovementField])
   Choose(@app.ImprovementVerb)
   Edit(String, String)
@@ -15,6 +25,11 @@ pub(all) enum WorkbenchMsg {
 ///|
 #derive(Eq, Debug)
 pub struct Workbench {
+  saved : Bool
+  stage : FeedbackStage
+  related : FeedbackLookup?
+  wave : String
+  prior : ReadOnlyArray[String]
   serial : Int32
   project : @app.ProjectId?
   selected : String?
@@ -29,6 +44,11 @@ pub struct Workbench {
 ///|
 pub fn Workbench::initial() -> Workbench {
   {
+    saved: false,
+    stage: Collect,
+    related: None,
+    wave: "",
+    prior: [],
     serial: 0,
     project: None,
     selected: None,
@@ -60,6 +80,7 @@ pub fn Workbench::report(
 
 ///|
 pub fn Workbench::busy(self : Workbench) -> Bool {
+  self.related is Some(_) ||
   self.pending.iter().any(i => Some(i.project) == self.project)
 }
 
@@ -71,6 +92,12 @@ pub fn Workbench::approval(self : Workbench) -> @app.ImprovementVerb? {
     return None
   }
   match r.operation {
+    PreviewHandoff if r.feedback
+      .iter()
+      .any(row => {
+        row.kind is Preview &&
+        Some(row.id) == r.preview.map(id => id.to_string())
+      }) => Some(AuthorizeHandoff)
     PreviewTrial => Some(ApproveTrial)
     PreviewPromotion => Some(ApprovePromotion)
     PreviewAdoption => Some(Adopt)
@@ -107,6 +134,11 @@ fn Workbench::issue(
     serial,
     recovery,
     notice: None,
+    prior: if self.stage != Trials && verb != Overview {
+      self.report(p).map(report => report.feedback.map(r => r.id)).unwrap_or([])
+    } else {
+      []
+    },
     reports: self.reports.filter(r => r.project != p),
     pending: ReadOnlyArray::from_array(
       [..self.pending.filter(i => i.project != p), input],
@@ -121,6 +153,7 @@ fn Workbench::clear_impact(self : Workbench) -> Workbench {
     reports: self.reports.map(r => {
       ..r,
       preview: None,
+      feedback: r.feedback.filter(row => row.kind != Preview),
       rows: r.rows.filter(row => row.kind != Impact),
     }),
   }
@@ -137,9 +170,17 @@ fn Workbench::receive(
     ..self,
     pending: self.pending.filter(i => i != input),
     reports: self.reports.filter(r => r.project != input.project),
-    fields: [],
-    verb: Overview,
-    selected: if input.operation == Overview {
+    fields: if input.operation == Overview {
+      self.fields
+    } else {
+      []
+    },
+    verb: if input.operation == Overview {
+      self.verb
+    } else {
+      Overview
+    },
+    selected: if input.operation == Overview || self.stage != Trials {
       self.selected
     } else {
       None
@@ -149,8 +190,28 @@ fn Workbench::receive(
     Ok(r) if r.request == input.request &&
       r.project == input.project &&
       r.operation == input.operation => {
-      let notice = if r.preview is Some(_) {
+      let notice = if r.operation == AuthorizeHandoff {
+        match
+          r.feedback
+          .iter()
+          .find_first(row => {
+            row.kind == Handoff && Some(row.id) == input.get("preview")
+          })
+          .map(row => row.state) {
+          Some("Prepared") => "Manual handoff ready. Nothing was sent."
+          Some("Confirmed" | "Delivered") => "Delivery evidence received."
+          _ => "Receipt unconfirmed. Check the destination before retrying."
+        }
+      } else if r.preview is Some(_) {
         "Review the impact before confirming."
+      } else if self.stage != Trials && r.operation.writes() {
+        match r.operation {
+          Suggest => "Outcome ready for review."
+          Accept => "Outcome accepted."
+          CheckOutcome => "Return check recorded."
+          RecordDelivery => "Delivery evidence recorded."
+          _ => "Saved."
+        }
       } else if r.operation.writes() {
         r.operation.label() +
         " · request " +
@@ -166,14 +227,42 @@ fn Workbench::receive(
           pair != (input.project, input.request)
         }),
         notice: Some(notice),
-      }
+      }.after_report(r)
     }
     _ => {
       let reason = match answer {
         Err(message) => message
         _ => "The reply did not match this request."
       }
-      { ..base, notice: Some(reason + " · Request " + input.request), }
+      // Drop stale replies and approval tokens. An editor can resume only
+      // after a new Overview shows its original row under current grants.
+      let retry = self.stage != Trials &&
+        self.selected is Some(_) &&
+        self.verb != Overview &&
+        input.operation != AuthorizeHandoff
+      {
+        ..base,
+        verb: if retry {
+          self.verb
+        } else {
+          Overview
+        },
+        fields: if retry {
+          self.fields
+        } else {
+          []
+        },
+        notice: Some(
+          reason +
+          " · Request " +
+          input.request +
+          (if retry {
+            " · Refresh to check access and recover your draft."
+          } else {
+            ""
+          }),
+        ),
+      }
     }
   }
 }
@@ -183,6 +272,22 @@ fn Model::workbench_step(
   self : Model,
   action : WorkbenchMsg,
 ) -> (Model, Array[Effect]) {
+  if action is DismissSaved {
+    return (
+      { ..self, improvements: { ..self.improvements, saved: false, }, },
+      [],
+    )
+  }
+  if self.dialog is FeedbackDialog(draft) {
+    match action {
+      CaptureEdit(_, _) | CaptureProject(_) | CaptureSend =>
+        return self.capture_step(draft, action)
+      Returned(input, answer) if draft.pending == Some(input) &&
+        self.connection is Connected =>
+        return self.capture_reply(draft, input, answer)
+      _ => ()
+    }
+  }
   let state = self.improvements
   let effects : Array[Effect] = []
   guard self.connection is Connected else { return (self, []) }
@@ -191,20 +296,94 @@ fn Model::workbench_step(
       return (self, [])
     }
     let received = state.receive(input, answer)
+    if state.related is Some(lookup) && input.operation == Overview {
+      return (
+        {
+          ..self,
+          improvements: received.lookup_next(
+            lookup,
+            input.project,
+            self.agents.client_nonce,
+            effects,
+          ),
+        },
+        effects,
+      )
+    }
     if state.project == Some(input.project) && input.operation != Overview {
       effects.push(FocusElementId("improvement-status"))
     }
     return ({ ..self, improvements: received, }, effects)
   }
+  if action is Revisit(id) &&
+    self.strip == Process &&
+    state.project is Some(project) &&
+    state.report(project) is Some(report) &&
+    report.feedback.iter().find_first(r => r.kind == IntentLink && r.id == id)
+    is Some(row) &&
+    self.projects
+    .unwrap_or([])
+    .iter()
+    .find_first(p => Some(p.id.to_string()) == row.get("scope"))
+    is Some(target) &&
+    row.get("intent") is Some(key) {
+    let (place, open) = if self.open_id() == Some(target.id) {
+      (self, [])
+    } else {
+      self.show(target.id, record=true)
+    }
+    let (plan, fx) = place.do_action(SetPerspective(Plan))
+    let link : FeedbackReturn = {
+      source: project,
+      target: target.id,
+      outcome: id,
+      key,
+    }
+    let next = {
+      ..plan,
+      selected_live_intent: None,
+      plan_view: Board,
+      feedback_return: Some(link),
+    }
+    return (
+      { ..next, history: self.history.push(next.nav_target()), },
+      [..open, ..fx, FocusElementId(main_title_id)],
+    )
+  }
+  if action is Related(project, subject) &&
+    self.find(project) is Some(_) &&
+    !state.busy() {
+    let lookup = self.feedback_lookup(project, subject)
+    let (next, fx) = self.workbench_step(Open(project, None))
+    return (
+      { ..next, improvements: { ..next.improvements, related: Some(lookup), }, },
+      fx,
+    )
+  }
+  if action is OpenFeedback(project, id) &&
+    self.find(project) is Some(_) &&
+    !state.pending.iter().any(r => r.operation.writes()) {
+    let idle = { ..self, improvements: { ..state, pending: [], }, }
+    let (next, fx) = idle.workbench_step(Open(project, Some(id)))
+    return (
+      { ..next, improvements: { ..next.improvements, stage: Collect, }, },
+      fx,
+    )
+  }
   if action is Open(project, selected) &&
     self.find(project) is Some(_) &&
     !state.busy() {
-    let (model, extra) = self.do_action(SelectStripItem(Process))
+    let model = self.show_process(Improvements)
     let fresh = {
       ..Workbench::initial(),
       serial: state.serial,
       recovery: state.recovery,
       project: Some(project),
+      stage: if selected is Some(_) {
+        Trials
+      } else {
+        Collect
+      },
       selected,
     }
     let started = fresh.issue(
@@ -216,7 +395,7 @@ fn Model::workbench_step(
     )
     return (
       { ..model, improvements: started, },
-      [..extra, ..effects, FocusElementId("improvement-heading")],
+      [..effects, FocusElementId("improvement-heading")],
     )
   }
   guard self.strip is Process &&
@@ -224,8 +403,33 @@ fn Model::workbench_step(
     self.find(p) is Some(_) else {
     return (self, [])
   }
+  if action is Start(id, op, inputs) &&
+    !state.busy() &&
+    state.report(p) is Some(report) &&
+    report.feedback
+    .iter()
+    .any(r => r.id == id && feedback_stage(r) == state.stage) {
+    let marked = { ..self, improvements: { ..state, selected: Some(id), }, }
+    return marked.workbench_step(Fill(op, inputs))
+  }
   let nonce = self.agents.client_nonce
   let next = match action {
+    Browse(stage, selected) if !state.busy() => {
+      if selected is Some(_) {
+        effects.push(FocusElementId("feedback-detail"))
+      }
+      let wave = if selected is Some(id) &&
+        state.report(p) is Some(report) &&
+        !feedback_in_wave(report.feedback, state.wave)
+        .iter()
+        .any(row => row.id == id) {
+        ""
+      } else {
+        state.wave
+      }
+      state.browse(stage, selected, wave)
+    }
+    FilterWave(wave) if !state.busy() => state.browse(state.stage, None, wave)
     Leave => {
       effects.push(FocusElementId("improvement-open"))
       {
@@ -234,6 +438,10 @@ fn Model::workbench_step(
         recovery: state.recovery,
       }
     }
+    Reload if !state.busy() &&
+      state.stage != Trials &&
+      state.verb != Overview &&
+      state.selected is Some(_) => state.issue(nonce, p, Overview, [], effects)
     Reload if !state.busy() =>
       {
         ..state.issue(nonce, p, Overview, [], effects),
@@ -242,17 +450,41 @@ fn Model::workbench_step(
         selected: None,
       }
     Fill(verb, fields) if !state.busy() &&
-      !(verb is (ApproveTrial | ApprovePromotion | Adopt)) => {
+      !(verb is (ApproveTrial | ApprovePromotion | Adopt | AuthorizeHandoff)) => {
       effects.push(FocusElementId("improvement-operation"))
-      { ..state.clear_impact(), verb, fields, notice: None, }
+      {
+        ..state.clear_impact(),
+        stage: if verb is History {
+          Trials
+        } else {
+          state.stage
+        },
+        verb,
+        fields,
+        notice: None,
+      }
     }
     Choose(verb) if !state.busy() &&
-      !(verb is (ApproveTrial | ApprovePromotion | Adopt)) => {
-      effects.push(FocusElementId("improvement-operation"))
+      !(verb is (ApproveTrial | ApprovePromotion | Adopt | AuthorizeHandoff)) => {
+      effects.push(
+        FocusElementId(
+          if state.stage != Trials && verb == Overview {
+            "feedback-detail"
+          } else {
+            "improvement-operation"
+          },
+        ),
+      )
       { ..state.clear_impact(), verb, fields: [], notice: None, }
     }
     Edit(name, value) if !state.busy() => {
-      let fields = state.fields.filter(f => f.name != name).iter().collect()
+      let fields = state.fields
+        .filter(f => {
+          f.name != name &&
+          !(name == "kind" && (f.name == "revision" || f.name == "outcome"))
+        })
+        .iter()
+        .collect()
       if !value.trim().is_empty() {
         fields.push({ name, value, })
       }
@@ -262,6 +494,8 @@ fn Model::workbench_step(
         notice: None,
       }
     }
+    Send if !state.busy() && state.stage != Trials && state.report(p) is None =>
+      state
     Send if !state.busy() =>
       state.issue(nonce, p, state.verb, state.fields, effects)
     Confirm if !state.busy() => {
@@ -279,7 +513,8 @@ fn Model::workbench_step(
     }
     _ => state
   }
-  ({ ..self, improvements: next, }, effects)
+  let model = if action is Leave { self.show_process(Automation) } else { self }
+  ({ ..model, improvements: next, }, effects)
 }
 
 ///|
@@ -288,16 +523,37 @@ fn Model::sync_workbench(
   before : Model,
   msg : Msg,
 ) -> (Model, Array[Effect]) {
-  if msg is Improvements(Open(_, _)) {
+  if msg is Improvements(Open(_, _) | OpenFeedback(_, _) | Related(_, _)) {
+    if self.strip is Process &&
+      self.process_view is Improvements &&
+      self.improvements.serial != before.improvements.serial {
+      return ({ ..self, feedback_return: None, }, [])
+    }
     return (self, [])
   }
   let mut state = self.improvements
   let effects = []
-  let changed = self.strip != before.strip ||
+  let changed = self.client_nonce != before.client_nonce ||
     self.connection != before.connection ||
     self.projects != before.projects ||
     self.open_id() != before.open_id() ||
     self.active_workspace_ref() != before.active_workspace_ref()
+  let model = if self.dialog is FeedbackDialog(draft) &&
+    (
+      self.client_nonce != before.client_nonce ||
+      (
+        !(self.connection is Connected) &&
+        (draft.pending is Some(_) || !(self.connection is Reconnecting))
+      )
+    ) {
+    let (closed, fx) = self.close_dialog()
+    for e in fx {
+      effects.push(e)
+    }
+    closed
+  } else {
+    self
+  }
   if changed || !(self.connection is Connected) {
     state = {
       ..Workbench::initial(),
@@ -307,6 +563,16 @@ fn Model::sync_workbench(
       } else {
         []
       },
+    }
+  }
+  if self.strip != before.strip {
+    // Keep unsent fields inside this session and workspace. Never restore
+    // an approval, an outstanding request or a stale permission projection.
+    state = { ..state, reports: [], pending: [], related: None, notice: None, }
+    if self.strip is Process &&
+      state.project is Some(p) &&
+      self.find(p) is Some(_) {
+      state = state.issue(self.agents.client_nonce, p, Overview, [], effects)
     }
   }
   if self.connection is Connected && self.strip is (Home | Delivery) {
@@ -331,5 +597,21 @@ fn Model::sync_workbench(
       }
     }
   }
-  ({ ..self, improvements: state, }, effects)
+  (
+    {
+      ..model,
+      improvements: state,
+      feedback_return: if self.connection is Connected &&
+        self.client_nonce == before.client_nonce &&
+        self.feedback_return is Some(link) &&
+        self.open_id() == Some(link.target) &&
+        self.find(link.source) is Some(_) &&
+        self.find(link.target) is Some(_) {
+        self.feedback_return
+      } else {
+        None
+      },
+    },
+    effects,
+  )
 }

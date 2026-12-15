@@ -37,6 +37,32 @@
             "null"
           ]
         },
+        "feedback": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "id", "title", "detail", "state", "fields"],
+            "properties": {
+              "kind": {"enum": ["Observation", "Claim", "Wave", "IntentLink", "Preview", "Handoff", "Delivery", "Attempt", "Decision"]},
+              "id": {"type": "string"},
+              "title": {"type": "string"},
+              "detail": {"type": "string"},
+              "state": {"type": "string"},
+              "action": {"enum": ["Review", "Check", "FollowUp"]},
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "value"],
+                  "properties": {
+                    "name": {"type": "string"},
+                    "value": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
+        },
         "rows": {
           "type": "array",
           "items": {

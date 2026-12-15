@@ -526,7 +526,9 @@ async fn open_server(
     None => None
     Some(host) => {
       guard trigger_session is None else { raise ControlRefused }
-      Some(TriggerRuntime(app, host))
+      let runtime = TriggerRuntime(app, host)
+      app.agent_feedback.val = Some(runtime.improvements)
+      Some(runtime)
     }
   }
   app.agents.after_proposal_staged_hook.val = machine.after_proposal_staged_hook
@@ -543,7 +545,7 @@ async fn open_server(
     )
   })
   app.agents.call_tool_cb.val = Some(async fn(name, wire_req) {
-    app.call(name, wire_req)
+    app.invoke_operation(name, wire_req)
   })
   app.agents.test_provider_runner.val = machine.test_provider_runner
   app.agents.publish_run_nonce()

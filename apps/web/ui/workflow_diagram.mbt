@@ -245,14 +245,6 @@ pub fn workflow_refusal_text(step : @app.WireWorkflowStep) -> String? {
 }
 
 ///|
-/// Reports whether the diagram draws the stage as a gate. The stages
-/// `security` and `verify` of the built-in packs are the gates of the diagram.
-pub fn workflow_stage_is_gate(stage : @app.WireStageId) -> Bool {
-  let id = stage.to_string()
-  id == "security" || id == "verify"
-}
-
-///|
 /// The accent color of the node of a stage.
 pub fn workflow_stage_accent(stage : @app.WireStageId) -> String {
   match stage.to_string() {
@@ -310,6 +302,15 @@ pub fn WorkflowDiagramLayout::is_wide(self : WorkflowDiagramLayout) -> Bool {
 }
 
 ///|
+/// One selectable stage in Process, with its identity from the reply.
+pub struct WorkflowStageNode {
+  id : @app.WireStageId
+  title : String
+  count_in : Int32
+  active : Bool
+}
+
+///|
 /// The nodes of the diagram of an effective workflow: one node for each stage
 /// that is on, in the order of the reply, with the label of the stage.
 /// `count_in` gives the number of live intent items in a stage.
@@ -317,19 +318,16 @@ pub fn workflow_diagram_nodes(
   workflow : @app.WireEffectiveWorkflow,
   count_in~ : (@app.WireStageId) -> Int32,
   active? : @app.WireStageId,
-) -> ReadOnlyArray[WorkflowDiagramNode] {
-  let nodes : Array[WorkflowDiagramNode] = []
+) -> ReadOnlyArray[WorkflowStageNode] {
+  let nodes : Array[WorkflowStageNode] = []
   for stage in workflow.stages {
     guard stage.enabled else { continue }
     let count = count_in(stage.id)
-    let outputs = stage.produces.iter().filter(entry => !entry.waived).count()
     nodes.push({
+      id: stage.id,
       title: stage.label,
-      subtitle: "\{count} item(s) · \{outputs} out",
       count_in: count,
-      is_gate: workflow_stage_is_gate(stage.id),
       active: active == Some(stage.id),
-      accent: workflow_stage_accent(stage.id),
     })
   }
   ReadOnlyArray::from_array(nodes)
@@ -339,10 +337,12 @@ pub fn workflow_diagram_nodes(
 /// One row of a list of the State Contract panel: the label with the producer
 /// and the status, then the paths, the layer and the source, and one line for
 /// each refused step.
-fn contract_row_view(row : ContractRow) -> @html.Html {
-  let head : Array[@html.Html] = [
-    @html.span(style=["font-weight:600"], row.label),
-  ]
+fn contract_row_view(row : ContractRow, icon? : @assets.Icon) -> @html.Html {
+  let head : Array[@html.Html] = []
+  if icon is Some(glyph) {
+    head.push(@assets.decorative_icon(glyph, size=Lg))
+  }
+  head.push(@html.span(style=["font-weight:550"], row.label))
   if row.producer is Some(producer) {
     head.push(
       @html.span(
@@ -432,7 +432,7 @@ fn contract_list_card(
           style=[
             "list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.25rem",
           ],
-          rows.iter().map(contract_row_view).to_array(),
+          rows.iter().map(row => contract_row_view(row)).to_array(),
         )
       },
     ],
@@ -689,4 +689,107 @@ pub fn workflow_diagram_panel(
     workflow_problems_view(problems),
     contract_panel_view(contract),
   ])
+}
+
+///|
+/// The selected stage has one heading and two named artifact lists.
+/// Status, paths and refused settings stay with the affected artifact.
+pub fn stage_details(
+  panel : ContractPanel,
+  close : @cmd.Cmd,
+  destinations~ : Array[String] = [],
+) -> @html.Html {
+  guard panel is StageContract(stage_title~, inputs~, outputs~) else {
+    return contract_panel_view(panel)
+  }
+  let entries = [..inputs, ..outputs]
+  let common_source = match entries.get(0) {
+    Some({ set_by: Some(step), .. }) if entries.length() > 1 &&
+      entries
+      .iter()
+      .all(row => {
+        row.set_by is Some(other) &&
+        other.layer == step.layer &&
+        other.source == step.source
+      }) => Some(step)
+    _ => None
+  }
+  let column = (id : String, label : String, rows : ReadOnlyArray[ContractRow]) => {
+    let input = id == contract_inputs_heading_id
+    @html.div([
+      @html.h4(
+        id~,
+        attrs=@html.Attrs::build().aria_label(
+          if input {
+            "Required Inputs"
+          } else {
+            "Expected Outputs"
+          },
+        ),
+        label,
+      ),
+      if rows.is_empty() {
+        @html.span(if input { "None required" } else { "None expected" })
+      } else {
+        @html.ul(
+          attrs=@html.Attrs::build().aria_labelledby(id),
+          rows
+          .iter()
+          .map(row => {
+            let icon : @assets.Icon = match row.label {
+              "Check result" => Activity
+              "Review verdict" => BookOpen
+              "Pull request" => Branch
+              _ => FileText
+            }
+            contract_row_view(
+              if common_source is Some(_) {
+                { ..row, set_by: None, }
+              } else {
+                row
+              },
+              icon~,
+            )
+          })
+          .to_array(),
+        )
+      },
+    ])
+  }
+  @html.section(
+    class="mc-flow-contract",
+    attrs=@html.Attrs::build().aria_label("Stage details").aria_live("polite"),
+    [
+      @html.div(class="mc-flow-contract-head", [
+        @html.h3(stage_title),
+        @rui.button(
+          variant=Ghost,
+          size=IconSm,
+          attrs=@html.Attrs::build().aria_label("Close stage details"),
+          on_click=close,
+          @assets.decorative_icon(Close),
+        ),
+      ]),
+      @html.div(class="mc-flow-artifacts", [
+        column(contract_inputs_heading_id, "Inputs", inputs),
+        column(contract_outputs_heading_id, "Outputs", outputs),
+      ]),
+      if !destinations.is_empty() {
+        @html.div(
+          class="mc-flow-source",
+          "Next stages · " + destinations.join(" · "),
+        )
+      } else {
+        @html.nothing
+      },
+      match common_source {
+        Some(step) =>
+          @html.div(
+            class="mc-flow-source",
+            "\{workflow_layer_label(step.layer)} · \{workflow_source_text(step.source)}",
+          )
+        None => @html.nothing
+      },
+    ],
+  )
 }

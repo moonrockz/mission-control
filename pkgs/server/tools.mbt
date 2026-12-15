@@ -170,7 +170,9 @@ async fn Site::handle_tool_request(
       match @core.prepare_tool_call(caller, req) {
         Err(err) => tool_error_reply(tool=req.tool, err)
         Ok(prepared) =>
-          try self.call(prepared.command_name, prepared.wire_request) catch {
+          try
+            self.call(prepared.command_name, prepared.wire_request, prepared~)
+          catch {
             Refusal(text) | AgentOwnedByOtherInstance(message=text, ..) =>
               tool_error_reply(
                 tool=prepared.command_name,

@@ -47,20 +47,14 @@ async fn WorkbenchCall::learning(self : WorkbenchCall) -> Unit {
   let verb = self.input.operation
   let request = @evidence.Reference(self.input.request)
   match verb {
-    Feedback => {
-      let links = if self.input.get("links") is Some(_) {
-        self.values("links").map(s => @evidence.Reference(s))
-      } else {
-        []
-      }
+    Feedback =>
       svc.feedback(
         project,
         caller,
         self.target(),
         request,
-        @evidence.Feedback(self.field("text"), supporting=links),
+        capture_feedback(self.input),
       )
-    }
     Detect => {
       let pattern = self.pattern()
       ignore(
@@ -100,9 +94,10 @@ async fn WorkbenchCall::learning(self : WorkbenchCall) -> Unit {
         )
       }
     }
-    Accept | Dismiss | Combine | Refine => {
+    Accept | Dismiss | Defer | Combine | Refine => {
       let review : @improvements.Review = match verb {
         Accept => Accept
+        Defer => Defer
         Dismiss => Dismiss
         Combine => Merge(self.reference("peer"), self.reference("claim"))
         Refine => Refine(self.reference("claim"))
@@ -165,7 +160,7 @@ async fn WorkbenchCall::draft(self : WorkbenchCall) -> Unit {
       let (summary, _) = runs.trigger_run(project, run)
       Child(run, summary.version)
     }
-    Step(_) => raise Denied
+    _ => raise Denied
   }
   let ids = self.values("learnings").map(id => @evidence.Reference(id))
   let request = @evidence.Reference(self.input.request)
@@ -210,12 +205,20 @@ async fn WorkbenchCall::perform(self : WorkbenchCall) -> Unit {
   let caller = self.caller
   let trials = self.service.trials
   match i.operation {
+    AssignFeedback
+    | GroupFeedback
+    | LinkIntent
+    | PreviewHandoff
+    | AuthorizeHandoff
+    | RecordDelivery
+    | CheckOutcome => self.feedback_operation()
     Overview => ()
     History => ()
     Feedback
     | Detect
     | Suggest
     | Assist
+    | Defer
     | Accept
     | Dismiss
     | Combine

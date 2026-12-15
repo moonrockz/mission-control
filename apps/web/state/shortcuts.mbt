@@ -228,6 +228,10 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(FormAssistAction(CloseAssistPanel))
         } else if self.is_live_inspector_open() {
           Some(CloseLiveInspector)
+        } else if self.strip is Process &&
+          self.process_view is Workflow &&
+          self.inspected_stage() is Some(_) {
+          Some(StageDismissed)
         } else if self.active_mockup().inspector_open() {
           Some(CloseInspector)
         } else if self.diagnostics.open {

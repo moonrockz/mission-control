@@ -8,7 +8,8 @@ let consumer_skill_path = ".agents/skills/mission-control/SKILL.md"
 ///|
 let consumer_skills : ReadOnlyArray[String] = [
   "adversarial-review", "code-review", "delivery-manager", "domain-language", "mission-control",
-  "performance-auditor", "performance-reviewer", "test-director",
+  "performance-auditor", "performance-reviewer", "test-director", "ui-ux-auditor",
+  "ui-ux-reviewer", "product-auditor", "product-reviewer", "continuous-improvement",
 ]
 
 ///|
@@ -68,6 +69,22 @@ async test "consumer-skill: Install with all agent tools" {
   assert_true(
     files.contains(".agents/skills/test-director/references/strict-mode.md"),
   )
+  @expect.expect_all(e => {
+    for discipline in ["ui-ux", "product"] {
+      let root = ".agents/skills/\{discipline}"
+      e
+      .expect(files.contains(root + "-auditor/references/rubric.md"))
+      .to_be_true()
+      let audit = files[root + "-auditor/SKILL.md"]
+      let review = files[root + "-reviewer/SKILL.md"]
+      e.expect(audit.contains("](references/rubric.md)")).to_be_true()
+      e
+      .expect(
+        review.contains("](../\{discipline}-auditor/references/rubric.md)"),
+      )
+      .to_be_true()
+    }
+  })
   let checked = check_factory(@extension.RepositoryPath(root), Bundle, Text)
   assert_true(checked.exit_code is Success)
   assert_eq(checked.stdout, ["factory snapshot: OK"])

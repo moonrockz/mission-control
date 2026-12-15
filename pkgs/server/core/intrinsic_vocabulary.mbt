@@ -25,6 +25,30 @@ pub let intrinsic_vocabulary_turtle : String =
   #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
   #|@prefix dcterms: <http://purl.org/dc/terms/> .
   #|
+  #|mc:FeedbackHandoff a rdfs:Class ;
+  #|  rdfs:label "Feedback handoff" ;
+  #|  rdfs:comment "A reviewed packet of accepted learning revisions, linked intents, selected attachments, a destination and return steps. Authorization to send it is separate from proof of delivery." .
+  #|
+  #|mc:FeedbackWave a rdfs:Class ;
+  #|  rdfs:label "Feedback wave" ;
+  #|  rdfs:comment "A voluntary collection of improvement observations and learning decisions for review together. It requires no campaign, branch, pull request or dispatch." .
+  #|
+  #|mc:ImprovementObservation a rdfs:Class ;
+  #|  rdfs:label "Improvement observation" ;
+  #|  rdfs:comment "A sourced record of a fact or feedback with its time and evidence. The context where someone noticed it can differ from the subject it concerns." .
+  #|
+  #|mc:Learning a rdfs:Class ;
+  #|  rdfs:label "Learning" ;
+  #|  rdfs:comment "A claim supported by improvement observations. A person accepts a specific revision before linking it to an intent or using it in an improvement plan." .
+  #|
+  #|mc:LearningRevision a rdfs:Class ;
+  #|  rdfs:label "Learning revision" ;
+  #|  rdfs:comment "An immutable version of a learning with its author, origin and cited observations. A human decision applies only to this version." .
+  #|
+  #|mc:ImprovementPlan a rdfs:Class ;
+  #|  rdfs:label "Improvement plan" ;
+  #|  rdfs:comment "A workflow run that uses accepted learnings to propose and evaluate a change to a workflow." .
+  #|
   #|mc:Perspective a rdfs:Class ;
   #|  rdfs:label "Perspective" ;
   #|  rdfs:comment "A part of Mission Control that groups the information and actions needed for a particular kind of work." .

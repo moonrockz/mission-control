@@ -129,6 +129,7 @@ priv struct App {
   live_runs : LiveRunService
   /// Private event-sourced workflow ledger service (`add-workflow-ledger`).
   workflow_ledger : WorkflowLedgerService
+  agent_feedback : Ref[ImprovementService?]
   trigger_session : &TriggerSession?
   /// Snapshot of registered project roots kept in sync for live-run store
   /// real-path Git containment checks.
@@ -286,6 +287,7 @@ fn App::App(
       git_journal=workflow_ledger_git_journal,
       report_index=workflow_ledger_report_index,
     ),
+    agent_feedback: Ref(None),
     trigger_session,
     registered_roots: initial_roots,
     in_process_cache: AnalysisCache(now~),
@@ -473,6 +475,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_live_run, App::show_live_run),
   on(@app.list_run_audit, App::list_run_audit),
   on(@app.improvements, App::improvements),
+  on(@app.contribute_feedback, App::contribute_feedback),
   on(@app.read_triggers, App::read_triggers),
   on(@app.preview_trigger_edit, App::preview_trigger_edit),
   on(@app.save_trigger_edit, App::save_trigger_edit),
@@ -790,6 +793,20 @@ async fn App::instance_launch_link(
 /// Does a command. Raises `Refusal` when the app does not do it, and
 /// `CallError` when the name or the request is not correct.
 async fn App::call(self : App, name : String, request : Json) -> Json {
+  if name == @app.contribute_feedback.name() {
+    raise Refusal("Use a permitted feedback tool call.")
+  }
+  self.invoke_operation(name, request)
+}
+
+///|
+/// Only a prepared tool may invoke worker-only operations. Ordinary app
+/// transports enter through call, which rejects them before decoding.
+async fn App::invoke_operation(
+  self : App,
+  name : String,
+  request : Json,
+) -> Json {
   let started = (self.diagnostic_now)()
   match operations.iter().find_first(operation => operation.name == name) {
     Some(operation) =>
