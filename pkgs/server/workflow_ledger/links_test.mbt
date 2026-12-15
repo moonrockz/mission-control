@@ -791,3 +791,210 @@ test "link event codec round-trips every variant with zero kind or type keys and
     s.expect(bad_payload is None).to_be_true()
   })
 }
+
+///|
+test "observation state cycle with reused local source_revision is preserved while immediate duplicates suppress" {
+  let proj = @app.ProjectId("urn:mc:proj:search-11223344")
+  let state0 = @workflow_ledger.LedgerLinkState::initial(proj)
+  let prov_local = mk_prov(source="github.com", source_revision="local")
+  let pr = @workflow_ledger.PullRequestRef(
+    project=proj,
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("acme/search-lib"),
+    number=@workflow_ledger.PullRequestNumber(12),
+  )
+  // Open -> ClosedUnmerged -> Open (reopened) -> Merged -> Merged (dup) -> ClosedUnmerged -> Merged
+  let (s1, e1) = must_decide_links(
+    state0,
+    RecordObservation(
+      fact_id=@workflow_ledger.FactId("obs-open-1"),
+      observation=PullRequestStateObserved(pr~, state=Open, authoritative=true),
+      provenance=prov_local,
+    ),
+  )
+  let (s2, e2) = must_decide_links(
+    s1,
+    RecordObservation(
+      fact_id=@workflow_ledger.FactId("obs-closed-1"),
+      observation=PullRequestStateObserved(
+        pr~,
+        state=ClosedUnmerged,
+        authoritative=true,
+      ),
+      provenance=prov_local,
+    ),
+  )
+  let (s3, e3) = must_decide_links(
+    s2,
+    RecordObservation(
+      fact_id=@workflow_ledger.FactId("obs-open-2"),
+      observation=PullRequestStateObserved(pr~, state=Open, authoritative=true),
+      provenance=prov_local,
+    ),
+  )
+  // Immediate retry of Open with same source_revision="local" IS suppressed.
+  let (s3_dup, e3_dup) = must_decide_links(
+    s3,
+    RecordObservation(
+      fact_id=@workflow_ledger.FactId("obs-open-2-dup"),
+      observation=PullRequestStateObserved(pr~, state=Open, authoritative=true),
+      provenance=prov_local,
+    ),
+  )
+  // Claim ClosedUnmerged against reopened Open MUST conflict (proving s3 is Open, not ClosedUnmerged!).
+  let (s4, _) = must_decide_links(
+    s3_dup,
+    RecordObservation(
+      fact_id=@workflow_ledger.FactId("obs-claim-closed"),
+      observation=PullRequestStateObserved(
+        pr~,
+        state=ClosedUnmerged,
+        authoritative=false,
+      ),
+      provenance=mk_prov(source="agent-note", source_revision="local"),
+    ),
+  )
+  @expect.expect_all(s => {
+    s.expect(e1.length()).to_equal(1)
+    s.expect(e2.length()).to_equal(1)
+    s.expect(e3.length()).to_equal(1)
+    s.expect(e3_dup.length()).to_equal(0)
+    s.expect(s4.discrepancies().length()).to_equal(1)
+  })
+}
+
+///|
+test "retracting or superseding a LinkAdded fact excludes it from active counts while retaining history" {
+  let proj = @app.ProjectId("urn:mc:proj:search-11223344")
+  let state0 = @workflow_ledger.LedgerLinkState::initial(proj)
+  let prov = mk_prov()
+  let eff_id = @workflow_ledger.EffortId("camp-offline")
+  let eff_ref = @workflow_ledger.LedgerEntityRef::Effort(
+    project=proj,
+    effort_id=eff_id,
+    kind=Campaign,
+  )
+  let wi_ref = @workflow_ledger.LedgerEntityRef::WorkItem(
+    project=proj,
+    work_item_id=@workflow_ledger.WorkItemKey("moonbase-1yb.2"),
+  )
+  let (s1, _) = must_decide_links(
+    state0,
+    RegisterEffort(
+      fact_id=@workflow_ledger.FactId("f-eff"),
+      project=proj,
+      effort_id=eff_id,
+      kind=Campaign,
+      title=@workflow_ledger.DiscoveryTitle("Offline Search Campaign"),
+      provenance=prov,
+    ),
+  )
+  let (s2, _) = must_decide_links(
+    s1,
+    AddLink(
+      fact_id=@workflow_ledger.FactId("f-link-1"),
+      link_id=@workflow_ledger.LinkId("l-wi-camp"),
+      from_ref=wi_ref,
+      to_ref=eff_ref,
+      relation=ContributesTo,
+      provenance=prov,
+    ),
+  )
+  let (s3, _) = must_decide_links(
+    s2,
+    CorrectFact(
+      fact_id=@workflow_ledger.FactId("f-retract-link"),
+      corrects_fact=@workflow_ledger.FactId("f-link-1"),
+      resolution=Retracted,
+      provenance=prov,
+    ),
+  )
+  @expect.expect_all(s => {
+    s.expect(s2.distinct_work_items_for_effort(eff_id).length()).to_equal(1)
+    s.expect(s3.active_links().length()).to_equal(0)
+    s.expect(s3.distinct_work_items_for_effort(eff_id).length()).to_equal(0)
+    s.expect(s3.groups_for_entity(wi_ref).length()).to_equal(0)
+    // Original LinkAdded record remains in full history.
+    s.expect(s3.links().length()).to_equal(1)
+  })
+}
+
+///|
+test "retracting a correction restores the earlier observation and clears retracted disputes" {
+  let proj = @app.ProjectId("urn:mc:proj:search-11223344")
+  let state0 = @workflow_ledger.LedgerLinkState::initial(proj)
+  let prov = mk_prov()
+  let pr = @workflow_ledger.PullRequestRef(
+    project=proj,
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("acme/search-lib"),
+    number=@workflow_ledger.PullRequestNumber(12),
+  )
+  // 1) Observation A (Merged) -> Retracted by B -> B retracted by C => A is active & merged again!
+  let (s1, _) = must_decide_links(
+    state0,
+    RecordObservation(
+      fact_id=@workflow_ledger.FactId("obs-a"),
+      observation=PullRequestStateObserved(
+        pr~,
+        state=Merged,
+        authoritative=true,
+      ),
+      provenance=prov,
+    ),
+  )
+  let (s2, _) = must_decide_links(
+    s1,
+    CorrectFact(
+      fact_id=@workflow_ledger.FactId("corr-b"),
+      corrects_fact=@workflow_ledger.FactId("obs-a"),
+      resolution=Retracted,
+      provenance=prov,
+    ),
+  )
+  let (s3, _) = must_decide_links(
+    s2,
+    CorrectFact(
+      fact_id=@workflow_ledger.FactId("corr-c"),
+      corrects_fact=@workflow_ledger.FactId("corr-b"),
+      resolution=Retracted,
+      provenance=prov,
+    ),
+  )
+  // 2) Dispute D on obs-a -> Retracted by E => discrepancy cleared & gate evidence allowed for obs-a!
+  let (s4, _) = must_decide_links(
+    s3,
+    CorrectFact(
+      fact_id=@workflow_ledger.FactId("corr-d"),
+      corrects_fact=@workflow_ledger.FactId("obs-a"),
+      resolution=Disputed(authoritative_fact=None),
+      provenance=prov,
+    ),
+  )
+  let (s5, _) = must_decide_links(
+    s4,
+    CorrectFact(
+      fact_id=@workflow_ledger.FactId("corr-e"),
+      corrects_fact=@workflow_ledger.FactId("corr-d"),
+      resolution=Retracted,
+      provenance=prov,
+    ),
+  )
+  let ev_a = @workflow_ledger.EvidenceRef("obs-a")
+  let ev_b = @workflow_ledger.EvidenceRef("corr-b")
+  @expect.expect_all(s => {
+    s.expect(s2.is_pull_request_merged_undisputed(pr)).to_be_false()
+    s.expect(s3.is_pull_request_merged_undisputed(pr)).to_be_true()
+    s.expect(s3.references_disputed_fact(ev_a)).to_equal(None)
+    s
+    .expect(s3.references_disputed_fact(ev_b))
+    .to_equal(Some(@workflow_ledger.FactId("corr-b")))
+    s.expect(s4.discrepancies().length()).to_equal(1)
+    s
+    .expect(s4.references_disputed_fact(ev_a))
+    .to_equal(Some(@workflow_ledger.FactId("obs-a")))
+    s.expect(s5.discrepancies().length()).to_equal(0)
+    s.expect(s5.references_disputed_fact(ev_a)).to_equal(None)
+    s.expect(s5.is_pull_request_merged_undisputed(pr)).to_be_true()
+  })
+}

@@ -461,12 +461,18 @@ pub fn LedgerLinkState::links(
 }
 
 ///|
-/// Returns only currently active links (excluding removed links).
+/// Returns only currently active links (excluding both explicitly removed links
+/// and `LinkAdded` facts that have been retracted or superseded by an effective
+/// correction). Full creation and removal history remains preserved in `links()`.
 pub fn LedgerLinkState::active_links(
   self : LedgerLinkState,
 ) -> ReadOnlyArray[LinkRecord] {
+  let inactive = self.retracted_or_superseded_set()
   ReadOnlyArray::from_array(
-    self.links.iter().filter(l => l.lifecycle is Active).collect(),
+    self.links
+    .iter()
+    .filter(l => l.lifecycle is Active && !inactive.contains(l.fact_id))
+    .collect(),
   )
 }
 
@@ -648,13 +654,37 @@ pub fn LedgerLinkState::fold_checked(
 }
 
 ///|
+/// Resolves which correction facts are currently effective in chronological
+/// order, excluding any correction that has itself been retracted or superseded
+/// by a later effective correction (handled in O(N) reverse pass over the
+/// chronological correction DAG).
+fn LedgerLinkState::effective_corrections(
+  self : LedgerLinkState,
+) -> ReadOnlyArray[CorrectionRecord] {
+  let cancelled : Map[FactId, Unit] = Map([])
+  let rev_effective : Array[CorrectionRecord] = []
+  let mut i = self.corrections.length() - 1
+  while i >= 0 {
+    let c = self.corrections[i]
+    if !cancelled.contains(c.fact_id) {
+      rev_effective.push(c)
+      if c.resolution is Retracted || c.resolution is Superseded {
+        cancelled[c.corrects_fact] = ()
+      }
+    }
+    i -= 1
+  }
+  ReadOnlyArray::from_array(rev_effective.rev())
+}
+
+///|
 /// Returns the set of fact IDs that have been explicitly retracted or superseded
-/// by a correction fact.
+/// by an effective correction fact.
 fn LedgerLinkState::retracted_or_superseded_set(
   self : LedgerLinkState,
 ) -> Map[FactId, Unit] {
   let inactive : Map[FactId, Unit] = Map([])
-  for c in self.corrections {
+  for c in self.effective_corrections() {
     if c.resolution is Retracted || c.resolution is Superseded {
       inactive[c.corrects_fact] = ()
     }
@@ -663,14 +693,14 @@ fn LedgerLinkState::retracted_or_superseded_set(
 }
 
 ///|
-/// Returns the set of fact IDs explicitly marked `Disputed` (and not subsequently
-/// retracted/superseded).
+/// Returns the set of fact IDs explicitly marked `Disputed` by an effective
+/// correction (and not subsequently retracted/superseded).
 fn LedgerLinkState::explicitly_disputed_set(
   self : LedgerLinkState,
   inactive : Map[FactId, Unit],
 ) -> Map[FactId, Unit] {
   let disputed : Map[FactId, Unit] = Map([])
-  for c in self.corrections {
+  for c in self.effective_corrections() {
     if c.resolution is Disputed(..) && !inactive.contains(c.corrects_fact) {
       disputed[c.corrects_fact] = ()
     }
@@ -739,8 +769,8 @@ pub fn LedgerLinkState::discrepancies(
       }
     }
   }
-  // 2. Explicit `Disputed` corrections on facts not retracted or superseded.
-  for corr in self.corrections {
+  // 2. Explicit effective `Disputed` corrections on facts not retracted or superseded.
+  for corr in self.effective_corrections() {
     if corr.resolution is Disputed(authoritative_fact~) &&
       !inactive.contains(corr.corrects_fact) {
       let already = out.iter().any(d => d.claim_fact_id == corr.corrects_fact)
@@ -890,7 +920,7 @@ pub fn LedgerLinkState::references_disputed_fact(
       return Some(d.claim_fact_id)
     }
   }
-  for c in self.corrections {
+  for c in self.effective_corrections() {
     if c.resolution is Disputed(..) || c.resolution is Retracted {
       if evidence_matches_token(raw, c.corrects_fact.as_str()) {
         return Some(c.corrects_fact)
@@ -1263,10 +1293,12 @@ pub fn decide_links(
         return Err(err)
       }
       // Idempotent suppression if the exact same active semantic link from the
-      // same source + source_revision already exists (even under a different
-      // link_id or replayed fact).
+      // same source + source_revision already exists (excluding retracted or
+      // superseded link facts).
+      let inactive = state.retracted_or_superseded_set()
       for existing in state.links {
         if existing.lifecycle is Active &&
+          !inactive.contains(existing.fact_id) &&
           existing.from_ref == from_ref &&
           existing.to_ref == to_ref &&
           existing.relation == relation &&
@@ -1277,6 +1309,7 @@ pub fn decide_links(
       }
       if state.find_link(link_id) is Some(existing) {
         if existing.lifecycle is Active &&
+          !inactive.contains(existing.fact_id) &&
           existing.from_ref == from_ref &&
           existing.to_ref == to_ref &&
           existing.relation == relation {
@@ -1314,14 +1347,81 @@ pub fn decide_links(
       if validate_observation_projects(state.project, observation) is Some(err) {
         return Err(err)
       }
-      // Suppress repeated identical facts from the same source and source
-      // revision (idempotent re-observation).
-      for existing in state.observations {
-        if existing.observation == observation &&
-          existing.provenance.source() == provenance.source() &&
-          existing.provenance.source_revision() == provenance.source_revision() {
-          return Ok([])
+      let inactive = state.retracted_or_superseded_set()
+      // Suppress repeated identical active facts from the same source +
+      // source_revision while permitting state cycles (e.g., Open ->
+      // ClosedUnmerged -> Open) even when a default local revision is reused.
+      let is_idempotent_dup = match observation {
+        PullRequestStateObserved(pr~, authoritative~, ..) => {
+          let mut latest : ObservationRecord? = None
+          for existing in state.observations {
+            if !inactive.contains(existing.fact_id) &&
+              existing.observation
+              is PullRequestStateObserved(pr=p, authoritative=a, ..) &&
+              p == pr &&
+              a == authoritative {
+              latest = Some(existing)
+            }
+          }
+          match latest {
+            Some(last) =>
+              last.observation == observation &&
+              last.provenance.source() == provenance.source() &&
+              last.provenance.source_revision() == provenance.source_revision()
+            None => false
+          }
         }
+        RunOutcomeObserved(run~, ..) => {
+          let mut latest : ObservationRecord? = None
+          for existing in state.observations {
+            if !inactive.contains(existing.fact_id) &&
+              existing.observation is RunOutcomeObserved(run=r, ..) &&
+              r == run {
+              latest = Some(existing)
+            }
+          }
+          match latest {
+            Some(last) =>
+              last.observation == observation &&
+              last.provenance.source() == provenance.source() &&
+              last.provenance.source_revision() == provenance.source_revision()
+            None => false
+          }
+        }
+        OutcomeAssessed(subject~, ..) => {
+          let mut latest : ObservationRecord? = None
+          for existing in state.observations {
+            if !inactive.contains(existing.fact_id) &&
+              existing.observation is OutcomeAssessed(subject=s, ..) &&
+              s == subject {
+              latest = Some(existing)
+            }
+          }
+          match latest {
+            Some(last) =>
+              last.observation == observation &&
+              last.provenance.source() == provenance.source() &&
+              last.provenance.source_revision() == provenance.source_revision()
+            None => false
+          }
+        }
+        ReleasePublished(..) | ReleaseFeedbackRecorded(..) => {
+          let mut dup = false
+          for existing in state.observations {
+            if !inactive.contains(existing.fact_id) &&
+              existing.observation == observation &&
+              existing.provenance.source() == provenance.source() &&
+              existing.provenance.source_revision() ==
+              provenance.source_revision() {
+              dup = true
+              break
+            }
+          }
+          dup
+        }
+      }
+      if is_idempotent_dup {
+        return Ok([])
       }
       if state.has_fact(fact_id) {
         return Err(DuplicateFactId(fact_id~))
@@ -1336,8 +1436,8 @@ pub fn decide_links(
         !state.has_fact(auth_fid) {
         return Err(FactNotFound(fact_id=auth_fid))
       }
-      // Suppress identical duplicate correction from the same source + revision
-      for existing in state.corrections {
+      // Suppress identical duplicate active correction from the same source + revision.
+      for existing in state.effective_corrections() {
         if existing.corrects_fact == corrects_fact &&
           existing.resolution == resolution &&
           existing.provenance.source() == provenance.source() &&
