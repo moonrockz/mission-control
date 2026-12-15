@@ -54,8 +54,8 @@ only when evaluating a workflow change.
 
 ## Inspect what will travel
 
-Use one or more comma-separated `IntentLink` IDs for `OUTCOMES`. As the project
-owner, check the exact claim revisions, intents, destination, attachments and
+Use the ID printed beside **Outcome** (`IntentLink` in JSONL) for `OUTCOMES`.
+Separate multiple IDs with commas. As the project owner, check the exact claim revisions, intents, destination, attachments and
 return steps in the preview. Only selected attachment references travel.
 
 ```text

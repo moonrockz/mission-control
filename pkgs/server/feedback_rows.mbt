@@ -31,6 +31,7 @@ fn FeedbackContext::row(
   state : String,
   values : Array[(String, String)],
   action? : @app.FeedbackAction,
+  subject? : @evidence.Reference,
 ) -> Unit {
   let fields : Array[@app.ImprovementField] = []
   let lines = []
@@ -39,6 +40,32 @@ fn FeedbackContext::row(
       fields.push({ name, value, })
       lines.push(name + " · " + value)
     }
+  }
+  // Hints apply to this reader and this projection only. Every command
+  // still checks the live policy and journal under the writer lock.
+  let reviewer = self.access.allows(Review, Project)
+  let owner = self.access.actor.actor() == self.access.policy.owner
+  if reviewer && subject is Some(key) {
+    let assigned = self.book.feedback.responsible.contains(key)
+    let mine = self.mine(key)
+    if kind is Claim &&
+      (!assigned || mine) &&
+      (state == "Pending" || state == "Deferred") {
+      fields.push({ name: "can_review", value: "true", })
+    }
+    if (kind is Claim && (state == "Pending" || state == "Deferred")) ||
+      (kind is IntentLink && state != "Verified" && state != "Replaced") {
+      if assigned && (mine || owner) {
+        fields.push({ name: "can_release", value: "true", })
+      } else if !assigned && state != "Deferred" {
+        fields.push({ name: "can_assign", value: "true", })
+      }
+    }
+  }
+  if owner &&
+    kind is (IntentLink | Handoff) &&
+    self.access.allows(Dispatch, Project) {
+    fields.push({ name: "can_dispatch", value: "true", })
   }
   self.call.feedback.push({
     kind,
@@ -145,6 +172,7 @@ fn FeedbackContext::claim_row(
     l.claim.text,
     state,
     fields,
+    subject=l.id,
     action?=if state == "Pending" && self.mine(l.id) {
       Some(Review)
     } else {
@@ -224,7 +252,15 @@ fn FeedbackContext::link_row(
   } else if stale {
     state = "Replaced"
   }
-  self.row(IntentLink, id.text, claim.claim.text, state, fields, action?)
+  self.row(
+    IntentLink,
+    id.text,
+    claim.claim.text,
+    state,
+    fields,
+    action?,
+    subject=id,
+  )
 }
 
 ///|

@@ -170,17 +170,41 @@ async fn Fixture::prepare_feedback(
     let history = self.command(restarted, "read", History, [("lookup", request)])
     @expect.expect(history.rows[0].title.contains("refused")).to_equal(true)
   }
-  let unassigned = self.command(
+  let deferred = self.command(
     work,
-    "release",
-    AssignFeedback,
-    [("item", claim), ("responsible", "none")],
+    "defer",
+    Defer,
+    [("learning", claim)],
     caller=other,
   )
+  let mine = row_of(deferred, Claim, "Readable labels")
+  @expect.expect_all(s => {
+    s.expect(mine.action).to_equal(None)
+    s.expect(mine.get("can_review")).to_equal(Some("true"))
+    s.expect(mine.get("can_release")).to_equal(Some("true"))
+  })
+  let owner = row_of(
+    self.command(work, "read", Overview, []),
+    Claim,
+    "Readable labels",
+  )
+  @expect.expect_all(s => {
+    s.expect(owner.get("can_review")).to_equal(None)
+    s.expect(owner.get("can_release")).to_equal(Some("true"))
+  })
+  let unassigned = self.command(work, "release", AssignFeedback, [
+    ("item", claim),
+    ("responsible", "none"),
+  ])
   @expect.expect(row_of(unassigned, Claim, "Readable labels").action).to_equal(
     None,
   )
-  ignore(self.command(work, "defer", Defer, [("learning", claim)]))
+  let released = row_of(unassigned, Claim, "Readable labels")
+  @expect.expect_all(s => {
+    s.expect(released.get("can_review")).to_equal(Some("true"))
+    s.expect(released.get("can_assign")).to_equal(None)
+    s.expect(released.get("can_release")).to_equal(None)
+  })
   self.offline = true
   let offline = try {
     ignore(self.command(work, "offline", Accept, [("learning", claim)]))

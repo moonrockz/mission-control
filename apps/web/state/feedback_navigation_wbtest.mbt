@@ -181,3 +181,49 @@ test "only the selected project and current attempt may restore a check draft" {
   assert_true(reset.fields.is_empty())
   assert_eq(reset.selected, draft.selected)
 }
+
+///|
+test "refresh drops a decision, release or combination that lost eligibility" {
+  let claim = {
+    ..feedback_link_row(id(1), "review"),
+    kind: Claim,
+    state: "Deferred",
+    action: None,
+    fields: [],
+  }
+  let report : @app.ImprovementReport = {
+    project: id(1),
+    request: "refresh",
+    operation: Overview,
+    rows: [],
+    preview: None,
+    feedback: [claim],
+  }
+  let draft = {
+    ..Workbench::initial(),
+    project: Some(id(1)),
+    stage: ReviewOutcomes,
+    selected: Some(claim.id),
+    verb: Accept,
+    fields: [{ name: "learning", value: claim.id, }],
+  }
+  let release = {
+    ..draft,
+    verb: AssignFeedback,
+    fields: [{ name: "responsible", value: "none", }],
+  }
+  let merge = {
+    ..draft,
+    verb: Combine,
+    fields: [{ name: "peer", value: "peer", }],
+  }
+  let allowed = { ..claim, fields: [{ name: "can_review", value: "true", }], }
+  let peer = { ..claim, id: "peer", state: "Pending", }
+  let moved = { ..report, feedback: [allowed, peer], }
+  @expect.expect_all(s => {
+    s.expect(draft.after_report(report).verb).to_equal(Overview)
+    s.expect(release.after_report(report).verb).to_equal(Overview)
+    s.expect(merge.after_report(moved).verb).to_equal(Overview)
+    s.expect(draft.after_report(moved).verb).to_equal(Accept)
+  })
+}

@@ -313,9 +313,7 @@ fn feedback_actions(
       offer("Review feedback", Suggest, [("evidence", id)], true)
       offer("Add to wave", GroupFeedback, [("evidence", id)], false)
     }
-    (Claim, "Pending" | "Deferred") if row.state == "Deferred" ||
-      row.get("responsible") is None ||
-      row.action == Some(Review) => {
+    (Claim, "Pending" | "Deferred") if row.get("can_review") == Some("true") => {
       offer("Accept", Accept, [("learning", id)], true)
       offer("Refine", Refine, [("learning", id), ("claim", row.title)], false)
       offer("Combine", Combine, [("learning", id)], false)
@@ -329,7 +327,7 @@ fn feedback_actions(
       offer("Link intent", LinkIntent, [("learning", id)], true)
       offer("Add to wave", GroupFeedback, [("learnings", id)], false)
     }
-    (IntentLink, "Linked") =>
+    (IntentLink, "Linked") if row.get("can_dispatch") == Some("true") =>
       offer("Preview dispatch", PreviewHandoff, [("outcomes", id)], true)
     (Preview, _) if state.approval() == Some(AuthorizeHandoff) => {
       actions.push(
@@ -349,7 +347,7 @@ fn feedback_actions(
         improvement_button(emit, "Cancel", Browse(Dispatch, None), false),
       )
     }
-    (Handoff, _) =>
+    (Handoff, _) if row.get("can_dispatch") == Some("true") =>
       offer("Record delivery", RecordDelivery, [("handoff", id)], true)
     (IntentLink, "Waiting") =>
       if row.get("handoff") is Some(key) {
@@ -379,27 +377,20 @@ fn feedback_actions(
       }
     _ => ()
   }
-  if (row.kind is Claim && row.state == "Pending") ||
-    (
-      row.kind is IntentLink &&
-      row.state != "Verified" &&
-      row.state != "Replaced"
-    ) {
-    if row.get("responsible") is Some(_) {
-      offer(
-        "Release",
-        AssignFeedback,
-        [("item", id), ("responsible", "none")],
-        false,
-      )
-    } else {
-      offer(
-        "Assign to me",
-        AssignFeedback,
-        [("item", id), ("responsible", "me")],
-        false,
-      )
-    }
+  if row.get("can_release") == Some("true") {
+    offer(
+      "Release",
+      AssignFeedback,
+      [("item", id), ("responsible", "none")],
+      false,
+    )
+  } else if row.get("can_assign") == Some("true") {
+    offer(
+      "Assign to me",
+      AssignFeedback,
+      [("item", id), ("responsible", "me")],
+      false,
+    )
   }
   if !secondary.is_empty() {
     actions.push(

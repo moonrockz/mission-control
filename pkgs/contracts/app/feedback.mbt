@@ -69,6 +69,8 @@ pub(all) enum FeedbackAction {
 /// Delivery: handoff, kind (thread/pr/merge/build), reference, revision.
 /// Attempt: outcome, build, revision, environment, result (pass/fail),
 /// evidence, previous. Decision: learning. Absent values have no field.
+/// Process uses can_review, can_assign, can_release and can_dispatch
+/// when present and true for this reader. They grant no write authority.
 /// AssignFeedback takes a Claim or IntentLink ID and me/none. Use action
 /// alone for Today. PreviewHandoff returns the ID in report.preview.
 #derive(Eq, Debug, ToJson)

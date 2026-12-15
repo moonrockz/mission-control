@@ -47,7 +47,11 @@ fn feedback_options(
     guard (match key {
       "outcomes" => row.kind is IntentLink && row.state == "Linked"
       "learnings" | "peer" =>
-        row.kind is Claim && (key != "peer" || row.state == "Pending")
+        row.kind is Claim &&
+        (
+          key != "peer" ||
+          (row.state == "Pending" && row.get("can_review") == Some("true"))
+        )
       "evidence" => row.kind is Observation && row.state == "Recorded"
       _ => false
     }) else {

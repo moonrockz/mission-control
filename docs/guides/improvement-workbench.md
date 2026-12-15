@@ -35,8 +35,10 @@ that access is unavailable.
 
 4. Under **Review**, refine or combine claims, defer a decision, dismiss
    a claim or accept the exact revision. Use **Assign to me** to take
-   responsibility. To follow a product change, link an accepted outcome
-   to an intent. Create the intent first if needed.
+   responsibility for the review. To follow a product change, link an
+   accepted outcome to an intent. Create the intent first if needed.
+   On the linked outcome, choose **Assign to me → Confirm assignment**
+   if you’ll check the delivered build.
 5. Under **Dispatch**, choose **Preview dispatch**. Check each intended
    outcome, destination, attachment reference and return step. Only an
    authorized owner can confirm. A **manual handoff** still needs you
@@ -53,10 +55,13 @@ that access is unavailable.
 
 Open **Home → Today** and choose **Verify build**. Read the original
 observation and steps. Choose **Open intent in Plan**, try the task
-and choose **Return to feedback**. Record the environment and
-evidence for this outcome. Choose **Mark verified** if the task worked.
-Otherwise choose **Still an issue**. The failed attempt stays in
-**History** and **Recheck issue** returns you to that same outcome.
+and choose **Return to feedback**.
+
+- If the task worked, choose **Mark verified**. Enter the environment
+  and evidence, then choose **Confirm verification**.
+- If it failed, choose **Still an issue**. Enter the environment and
+  evidence, then choose **Reopen with evidence**. The attempt stays in
+  **History** and **Recheck issue** returns you to that same outcome.
 
 If you lose a reply, open **Check earlier submissions** and look up the
 request before sending it again. If no check appears on Today, check the

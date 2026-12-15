@@ -123,6 +123,42 @@ fn Workbench::browse(
 }
 
 ///|
+/// An overview can move responsibility without changing the visible stage.
+fn Workbench::editor_available(
+  self : Workbench,
+  row : @app.FeedbackRow,
+  report : @app.ImprovementReport,
+) -> Bool {
+  match self.verb {
+    Accept | Dismiss | Refine | Defer | Combine => {
+      guard row.get("can_review") == Some("true") else { return false }
+      if self.verb == Defer {
+        return row.state == "Pending"
+      }
+      let peer = self.value("peer")
+      self.verb != Combine ||
+      peer.is_empty() ||
+      report.feedback
+      .iter()
+      .any(r => {
+        r.id == peer &&
+        r.kind == Claim &&
+        r.state == "Pending" &&
+        r.get("can_review") == Some("true")
+      })
+    }
+    AssignFeedback =>
+      if self.value("responsible") == "me" {
+        row.get("can_assign") == Some("true")
+      } else {
+        row.get("can_release") == Some("true")
+      }
+    RecordDelivery | PreviewHandoff => row.get("can_dispatch") == Some("true")
+    _ => true
+  }
+}
+
+///|
 /// Select a new record by identity from the acknowledgment. A missing
 /// selection must never silently point a personal action to another row.
 fn Workbench::after_report(
@@ -138,6 +174,7 @@ fn Workbench::after_report(
       if self.verb != Overview &&
         (
           stage != self.stage ||
+          !self.editor_available(row, report) ||
           (
             self.verb == CheckOutcome &&
             (
