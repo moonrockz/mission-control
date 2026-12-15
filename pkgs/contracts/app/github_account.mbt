@@ -1,0 +1,239 @@
+///|
+/// Private loopback protocol only. Neither the PAT nor a review handle
+/// belongs in an intent, a setup report or a generic command invocation.
+#derive(Eq, Debug)
+pub(all) enum GitHubIntent {
+  Storage
+  Cleanup
+  Device
+  Poll
+  Token
+  Cli
+  Reuse(String)
+  Disconnect(String)
+  Select(Party, existing~ : Bool, remember~ : Bool)
+  Confirm(existing~ : Bool, remember~ : Bool)
+  Cancel
+}
+
+///|
+pub fn GitHubIntent::body(self : GitHubIntent) -> Json {
+  match self {
+    Storage => { "operation": "storage" }
+    Cleanup => { "operation": "retry_cleanup" }
+    Device => { "operation": "verify", "method": "device" }
+    Poll => { "operation": "poll" }
+    Token => { "operation": "verify", "method": "pat" }
+    Cli => { "operation": "verify", "method": "gh" }
+    Reuse(id) =>
+      { "operation": "verify", "method": "saved", "id": Json::string(id) }
+    Disconnect(id) => { "operation": "disconnect", "id": Json::string(id) }
+    Select(person, existing~, remember~) =>
+      {
+        "operation": "select",
+        "person": ToJson::to_json(person),
+        "existing": ToJson::to_json(existing),
+        "remember": ToJson::to_json(remember),
+      }
+    Confirm(existing~, remember~) =>
+      {
+        "operation": "confirm",
+        "this_is_me": ToJson::to_json(existing),
+        "remember": ToJson::to_json(remember),
+      }
+    Cancel => { "operation": "cancel" }
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct GitHubStorage {
+  available : Bool
+  saved : ReadOnlyArray[String]
+  missing : ReadOnlyArray[String]
+  unavailable : ReadOnlyArray[String]
+  cleanup : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct GitHubSelection {
+  identity : GitHubIdentity
+  account : PersonalAccount?
+  records : ReadOnlyArray[PartyLink]
+  can_remember : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct GitHubConfirmation {
+  link : IdentityLink
+  relationships : ReadOnlyArray[PartyLink]
+  existing : Bool
+  remember : Bool
+  disconnect : Bool
+}
+
+///|
+#derive(Eq)
+pub struct GitHubUserCode {
+  priv text : String
+}
+
+///|
+pub impl @debug.Debug for GitHubUserCode with fn to_repr(_) {
+  @debug.Repr::literal("<GitHub user code>")
+}
+
+///|
+pub fn GitHubUserCode::display(self : GitHubUserCode) -> String {
+  self.text
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum GitHubAnswer {
+  Storage(GitHubStorage)
+  Pending(GitHubUserCode, Int32)
+  Select(GitHubSelection)
+  Review(GitHubConfirmation)
+  Finished(String)
+  Cancelled
+}
+
+///|
+pub fn GitHubAnswer::parse(json : Json) -> GitHubAnswer raise {
+  match json {
+    {
+      "storage_available": available,
+      "saved_ids": saved,
+      "missing_ids": missing,
+      "unavailable_ids": unavailable,
+      "cleanup_pending": cleanup,
+      ..
+    } =>
+      Storage({
+        available: @json.from_json(available),
+        saved: ReadOnlyArray::from_array(@json.from_json(saved)),
+        missing: ReadOnlyArray::from_array(@json.from_json(missing)),
+        unavailable: ReadOnlyArray::from_array(@json.from_json(unavailable)),
+        cleanup: @json.from_json(cleanup),
+      })
+    {
+      "state": "pending",
+      "verification_uri": "https://github.com/login/device",
+      "user_code": String(code),
+      "remaining_ms": remaining,
+      ..
+    } => {
+      let ms : Int32 = @json.from_json(remaining)
+      guard ms > 0 &&
+        ms <= 900000 &&
+        !code.is_empty() &&
+        code.length() <= 64 &&
+        code.iter().all(c => c is ('!'..<='~')) else {
+        fail("Invalid GitHub prompt.")
+      }
+      Pending({ text: code, }, ms)
+    }
+    {
+      "state": "select",
+      "identity": identity,
+      "directory": records,
+      "account": account,
+      "can_remember": available,
+      ..
+    } =>
+      Select({
+        identity: @json.from_json(identity),
+        account: @json.from_json(account),
+        records: ReadOnlyArray::from_array(@json.from_json(records)),
+        can_remember: @json.from_json(available),
+      })
+    {
+      "state": "review",
+      "link": link,
+      "relationships": relationships,
+      "existing": existing,
+      "remember": remember,
+      "disconnect": disconnect,
+      ..
+    } =>
+      Review({
+        link: @json.from_json(link),
+        relationships: ReadOnlyArray::from_array(@json.from_json(relationships)),
+        existing: @json.from_json(existing),
+        remember: @json.from_json(remember),
+        disconnect: @json.from_json(disconnect),
+      })
+    { "state": "superseded", .. } =>
+      Finished(
+        "The link changed in another window. Review the current Account.",
+      )
+    {
+      "state": "saved",
+      "storage": String(storage),
+      "cleanup_pending": cleanup,
+      ..
+    } => {
+      let text = match storage {
+        "saved" => "Identity linked. Credential saved securely."
+        "temporary" => "Identity linked. No credential was saved."
+        "failed" =>
+          "Identity linked. Credential save failed. Unlock the store and verify again."
+        "disconnected" =>
+          "Identity disconnected locally. Your Individual and relationships are unchanged."
+        _ => "Account saved. Check the credential status again."
+      }
+      Finished(
+        if cleanup is True {
+          text + " Cleanup pending. Unlock the store and retry removal."
+        } else {
+          text
+        },
+      )
+    }
+    _ => fail("Unexpected GitHub verification response.")
+  }
+}
+
+///|
+pub fn GitHubSelection::people(self : GitHubSelection) -> Array[Party] {
+  let data = { ..SetupData::empty(), records: self.records, }
+  data.parties().filter(p => p.kind is Individual)
+}
+
+///|
+pub fn GitHubStorage::label(self : GitHubStorage, id : String) -> String {
+  if self.saved.contains(id) {
+    "Saved securely"
+  } else if self.missing.contains(id) {
+    "Credential missing. Verify again."
+  } else if self.unavailable.contains(id) {
+    "Unlock the store and retry."
+  } else {
+    "No saved credential"
+  }
+}
+
+///|
+pub fn GitHubConfirmation::effect(self : GitHubConfirmation) -> String {
+  if self.disconnect {
+    "Remove the local link and its saved credential. Keep the Individual and relationships. GitHub access is not revoked."
+  } else if self.remember {
+    "Save this credential in the secure store for this instance. Permissions stay the same."
+  } else {
+    "Use once and remove any previous saved credential for this link. Permissions stay the same."
+  }
+}
+
+///|
+pub fn GitHubConfirmation::confirmation(self : GitHubConfirmation) -> String {
+  if self.disconnect {
+    "Disconnect locally"
+  } else if self.existing {
+    "This is me · Link GitHub"
+  } else {
+    "Create my Individual and link GitHub"
+  }
+}

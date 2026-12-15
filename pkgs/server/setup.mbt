@@ -78,6 +78,20 @@ fn App::new_account_id(self : App) -> @app.AccountId raise Refusal {
 }
 
 ///|
+async fn App::public_setup(
+  self : App,
+  request : @app.SetupRequest,
+) -> @app.SetupReport raise Refusal {
+  match request.action {
+    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) | Unlink(_) =>
+      raise Refusal(
+        "Reopen Account with an updated client to review GitHub identities.",
+      )
+    _ => self.guided_setup(request)
+  }
+}
+
+///|
 async fn App::guided_setup(
   self : App,
   request : @app.SetupRequest,

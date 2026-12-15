@@ -49,3 +49,7 @@ import {
 // command packages under apps/cli build on all four targets.
 
 supported_targets = "native+wasm"
+
+options(
+  "native-stub": [ "protected_input.c" ],
+)

@@ -268,6 +268,7 @@ priv struct Listener {
 ///|
 /// The connection of the UI. One value lives as long as the page.
 pub struct Connection {
+  priv github : GitHubChannel?
   /// Calls the server and gets its events. A call with no open connection fails at
   /// once with `TransportFailure`. A subscription continues on each new connection.
   client : @proton_client.Client
@@ -319,17 +320,28 @@ pub fn Connection::to_hub(
 pub fn Connection::to_origin(
   origin : String,
   key : ViewKey,
+  take_token~ : () -> String = () => "",
   log~ : (String) -> Unit = console_warn,
 ) -> Connection {
   let dispose_controller = @js_async.AbortController()
   let signal = dispose_controller.signal()
-  Connection::to_hub(
+  let hub = Connection::to_hub(
     "\{origin}/hub",
     key,
     () => check_session_with_signal("\{origin}/session", key, signal),
     log~,
     on_dispose=() => dispose_controller.abort(),
   )
+  {
+    ..hub,
+    github: Some({
+      url: origin + "/api/account/github",
+      key,
+      signal,
+      take_token,
+      active: None,
+    }),
+  }
 }
 
 ///|
@@ -441,6 +453,7 @@ fn Connection::over(
     run_tasks()
   }
   {
+    github: None,
     client: @proton_client.Client(
       invoke=(route, request, success, failure) => {
         guard current.val is Some({ line, calls, }) else {

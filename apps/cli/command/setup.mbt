@@ -512,78 +512,162 @@ async fn SetupSession::relationships(
 
 ///|
 async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure {
-  let prior = self.report.data.account
-  let choices = ["Verify my active GitHub identity"]
-  if prior is Some(a) {
-    for identity in a.identities {
-      choices.push("Disconnect @" + identity.login)
+  let choices = [
+    "Approve a device code on GitHub", "Enter a personal access token (hidden)",
+    "Use my active GitHub CLI login", "Continue locally", "Check saved credentials and retry cleanup",
+  ]
+  let actions : Array[@app.GitHubIntent] = [Device, Token, Cli, Cancel, Storage]
+  if self.report.data.account is Some(a) {
+    for id in a.identities {
+      choices.push("Reuse saved credential for @" + id.login)
+      actions.push(Reuse(id.id))
+      choices.push("Disconnect @" + id.login)
+      actions.push(Disconnect(id.id))
     }
   }
-  guard self.choose("My profile", choices) is Some(index) else {
-    return self.save(Skip({ project: None, step: "profile", }))
-  }
-  if index > 0 && prior is Some(a) {
-    let identity = a.identities[index - 1]
-    if self
-      .ask(
-        "Disconnect @" +
-        identity.login +
-        " and keep the Individual and all relationships? [y/N]",
-      )
-      .to_lower() ==
-      "y" {
-      self.save(Unlink(identity))
+  let index = self.choose("My profile", choices).unwrap_or(3)
+  if index == 3 {
+    if self.report.data.account is None {
+      self.save(Skip({ project: None, step: "profile", }))
     }
     return
   }
-  self.save(VerifyGitHub)
-  guard self.report.verified is Some(identity) else {
-    raise Refused("GitHub verification failed.")
+  self.review_github(actions[index]) catch {
+    Refused(reason) => {
+      (self.host.write)(
+        Stdout(reason + " Reopen My profile to retry or continue locally."),
+      )
+      self.save(Status)
+    }
+    err => raise err
   }
-  (self.host.write)(
-    Stdout("GitHub · @" + identity.login + " · " + identity.id),
-  )
-  let (person, existing) = match prior {
-    Some(a) => (a.person, true)
-    None => {
-      let people = self.report.data.parties().filter(p => p.kind is Individual)
-      guard self.choose(
-          "My own Individual",
-          ["Create my directory record", ..people.map(p => p.label())],
-        )
-        is Some(i) else {
-        return
-      }
-      if i == 0 {
-        let p : @app.Party = {
-          kind: Individual,
-          name: self.ask("Name"),
-          identifier: setup_optional(self.ask("Identifier (optional)")),
-        }
-        (p, false)
+}
+
+///|
+async fn SetupSession::review_github(
+  self : SetupSession,
+  action : @app.GitHubIntent,
+) -> Unit raise LaunchFailure {
+  let session = self.host.launcher.github(self.server)
+  let result = Ok(self.run_review(session, action)) catch { err => Err(err) }
+  ignore((session.send)(Cancel) catch { _ => Cancelled })
+  match result {
+    Ok(_) => ()
+    Err(err) => raise err
+  }
+}
+
+///|
+async fn SetupSession::run_review(
+  self : SetupSession,
+  session : GitHubSession,
+  action : @app.GitHubIntent,
+) -> Unit raise LaunchFailure {
+  let send = session.send
+  let write = async fn(text : String) noraise {
+    (self.host.write)(Stdout(text))
+  }
+  let mut reply = send(action)
+  if reply is Storage(status) {
+    if status.cleanup &&
+      self.ask("Retry removing retired credentials? [y/N]").to_lower() == "y" {
+      reply = send(Cleanup)
+    }
+    guard reply is Storage(state) else {
+      raise Refused("Storage status unavailable.")
+    }
+    write(
+      if state.available {
+        "Secure store available."
       } else {
-        (people[i - 1], true)
+        "Secure store unavailable. Use temporary verification."
+      },
+    )
+    if self.report.data.account is Some(a) {
+      for id in a.identities {
+        write("@" + id.login + " · " + state.label(id.id))
       }
     }
-  }
-  for l in self.report.data.records {
-    if l.touches(person) {
-      (self.host.write)(Stdout(l.summary()))
+    if state.cleanup {
+      write("Cleanup pending. Unlock the store and retry.")
     }
+    return
   }
-  if self
-    .ask(
-      "Confirm this is your own Individual · " +
-      person.label() +
-      " · Link @" +
-      identity.login +
-      "? [y/N]",
+  if reply is Pending(_, _) {
+    write("Open https://github.com/login/device. Press Q to cancel.")
+  }
+  for ;; {
+    guard reply is Pending(code, ms) else { break }
+    if !(session.prompt)(code.display(), ms) {
+      return
+    }
+    reply = send(Poll)
+  }
+  if reply is Select(verified) {
+    write(
+      "GitHub · @" + verified.identity.login + " · " + verified.identity.id,
     )
-    .to_lower() ==
-    "y" {
-    let link : @app.IdentityLink = { person, identity, }
-    self.save(if existing { ConfirmExisting(link) } else { LinkNew(link) })
+    let (person, existing) = match verified.account {
+      Some(a) => (a.person, true)
+      None => {
+        let people = verified.people()
+        guard self.choose(
+            "My own Individual",
+            ["Create my directory record", ..people.map(p => p.label())],
+          )
+          is Some(i) else {
+          return
+        }
+        if i == 0 {
+          let p : @app.Party = {
+            kind: Individual,
+            name: self.ask("Name"),
+            identifier: setup_optional(self.ask("Identifier (optional)")),
+          }
+          (p, false)
+        } else {
+          (people[i - 1], true)
+        }
+      }
+    }
+    let remember = if verified.can_remember {
+      self
+      .ask(
+        "Save the credential in this computer’s secure store for reuse? [y/N]",
+      )
+      .to_lower() ==
+      "y"
+    } else {
+      write(
+        "Secure saving is unavailable for this method or store. Verification is temporary.",
+      )
+      false
+    }
+    reply = send(Select(person, existing~, remember~))
   }
+  guard reply is Review(review) else { raise Refused("Review unavailable.") }
+  let id = review.link.identity
+  write(
+    "GitHub · @" +
+    id.login +
+    " · " +
+    id.id +
+    " · " +
+    review.link.person.label(),
+  )
+  for l in review.relationships {
+    write(l.summary())
+  }
+  write(review.effect())
+  if self.ask(review.confirmation() + "? [y/N]").to_lower() != "y" {
+    return
+  }
+  guard send(Confirm(existing=review.existing, remember=review.remember))
+    is Finished(message) else {
+    raise Refused("Check Account for the result.")
+  }
+  write(message)
+  self.save(Status)
 }
 
 ///|

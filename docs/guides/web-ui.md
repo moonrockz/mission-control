@@ -333,7 +333,7 @@ Check both results after you confirm a link.
 | --- | --- |
 | Link saved, credential save failed | Keep the link. Unlock the store and verify again to save a new credential. |
 | Saved credential missing, revoked or expired | Verify again. Mission Control checks the numeric GitHub ID before reuse. |
-| Cleanup pending | Unlock the same store and restart the instance to retry removal. Leave the private setup file in place until cleanup finishes. |
+| Cleanup pending | Unlock the same store. In **My profile and identities**, choose **Saved credentials** and **Retry removal**, or restart the instance. Keep the setup file in place until cleanup finishes. |
 
 Replacing a saved credential or switching to temporary use retires the
 previous one. Disconnecting also retires it. Even if deletion fails, the

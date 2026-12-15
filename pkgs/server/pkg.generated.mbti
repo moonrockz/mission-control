@@ -347,6 +347,11 @@ pub(all) enum FoundServer {
 }
 pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
 
+pub struct GitHubClientSession {
+  // private fields
+}
+pub async fn GitHubClientSession::send(Self, @app.GitHubIntent, token? : String) -> @app.GitHubAnswer
+
 pub(all) struct GitHubStore {
   contains : async (@device.StoreKey) -> Result[Bool, @device.StoreError] noraise
   read : async (@device.StoreKey) -> Result[@device.Credential?, @device.StoreError] noraise
@@ -591,6 +596,7 @@ pub fn RunningServer::address(Self) -> String
 pub async fn[Req : @json.ToJson, Res : @json.FromJson] RunningServer::call(Self, @proton_contract.Command[Req, Res], Req) -> Res raise ServerCallError
 pub async fn RunningServer::call_json(Self, String, @json.Json) -> @json.Json raise ServerCallError
 pub async fn RunningServer::code(Self, @app.Surface) -> IssuedAccessCode raise ServerCallError
+pub async fn RunningServer::github_review(Self) -> GitHubClientSession
 pub fn RunningServer::instance(Self) -> @app.InstanceName
 pub async fn RunningServer::link(Self, @app.Surface, @app.ProjectId?) -> String raise ServerCallError
 pub fn RunningServer::port(Self) -> @moonrockz/mission-control-server/core.Port

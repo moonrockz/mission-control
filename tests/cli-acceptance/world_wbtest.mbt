@@ -201,6 +201,7 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 /// In-memory launcher backed by the scenario's files and folders so `workspace
 /// sources` runs the real 4-target config loader and source composer in memory.
 struct AcceptanceLauncher {
+  github_session : @command.GitHubSession?
   files : Map[String, String]
   folders : Map[String, Bool]
   env_vars : ReadOnlyArray[(String, String)]
@@ -398,6 +399,14 @@ fn AcceptanceLauncher::workflow_files(
 }
 
 ///|
+impl @command.Launcher for AcceptanceLauncher with fn github(self, _) {
+  guard self.github_session is Some(session) else {
+    raise Refused("No GitHub fixture.")
+  }
+  session
+}
+
+///|
 impl @command.Launcher for AcceptanceLauncher with fn call(
   self,
   _,
@@ -407,6 +416,23 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
   let (proj, set, root) = acceptance_project()
   let ws = set.default_workspace()
   match (name, request) {
+    ("guided_setup", _) if self.github_session is Some(_) => {
+      let report : @app.SetupReport = {
+        data: { ..@app.SetupData::empty(), persona: Some("engineer"), },
+        first_use: false,
+        verified: None,
+        creation: None,
+        project: None,
+        workspace: None,
+        notice: None,
+        overviews: [],
+        catalog: [],
+        repo_setup: None,
+        factory_preview: None,
+        discovery: "",
+      }
+      ToJson::to_json(report)
+    }
     ("app_info", _) => {
       let version = match self.server_version {
         Some(raw) =>
@@ -649,7 +675,10 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
 /// A host over an in-memory file system, working in `/w`. The second value counts each read
 /// of a file through the document store, and the third value is the extension host of the
 /// program, which keeps each module that it gets.
-fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
+fn host_of(
+  inputs : Inputs,
+  github_session? : @command.GitHubSession,
+) -> (@command.Host, CountingStore, CountingHost) {
   let machine = inputs.machine
   let store = @memory.MemoryStore()
   let double = MachineDouble::new(store, machine)
@@ -697,6 +726,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
+      github_session,
       files: file_map,
       folders: folder_map,
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),

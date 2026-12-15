@@ -181,6 +181,45 @@ async fn github_http(
 }
 
 ///|
+async test "Account CLI can check storage and cancel while public setup refuses identity operations" {
+  with_place(async fn(place) {
+    place.serve(place.options(), (running, _) => {
+      let review = running.github_review()
+      assert_true(review.send(Storage) is Storage(_))
+      assert_true(review.send(Cancel) is Cancelled)
+      let stale = Some(review.send(Storage)) catch { _ => None }
+      assert_true(stale is None)
+      let link : @app.IdentityLink = {
+        identity: { id: "123", login: "sample", },
+        person: { kind: Individual, name: "Sam", identifier: None, },
+      }
+      let retired : Array[@app.SetupAction] = [
+        VerifyGitHub,
+        LinkNew(link),
+        ConfirmExisting(link),
+        Unlink(link.identity),
+      ]
+      for action in retired {
+        let rejected = try {
+          ignore(
+            running.call(@app.guided_setup, {
+              action,
+              project: None,
+              workspace: None,
+            }),
+          )
+          false
+        } catch {
+          Refused(message) => message.contains("updated client")
+          _ => false
+        }
+        assert_true(rejected)
+      }
+    })
+  })
+}
+
+///|
 async test "Account endpoint requires a matching login and private review before reading or confirming" {
   with_place(async fn(place) {
     place.serve(place.options(), (running, _) => {

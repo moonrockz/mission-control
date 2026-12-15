@@ -1,0 +1,106 @@
+///|
+async fn account_answers(
+  answers : Array[String],
+  actions : Array[@app.GitHubIntent],
+) -> String {
+  let identity : @app.GitHubIdentity = { id: "123", login: "sample", }
+  let session : @command.GitHubSession = {
+    prompt: (code, ms) => code != "DEMO-TEST" || ms != 60000,
+    send: fn(action) raise @command.LaunchFailure {
+      actions.push(action)
+      match action {
+        Device =>
+          @app.GitHubAnswer::parse({
+            "state": "pending",
+            "user_code": "DEMO-TEST",
+            "remaining_ms": 60000,
+            "verification_uri": "https://github.com/login/device",
+          }) catch {
+            _ => raise Refused("Invalid prompt fixture.")
+          }
+        Token | Poll | Cli =>
+          Select({
+            identity,
+            account: None,
+            records: [],
+            can_remember: !(action is Cli),
+          })
+        Select(person, existing~, remember~) =>
+          Review({
+            link: { identity, person, },
+            relationships: [],
+            existing,
+            remember,
+            disconnect: false,
+          })
+        Confirm(..) => Finished("Identity linked.")
+        Cancel => Cancelled
+        _ => raise Refused("Unexpected fixture request.")
+      }
+    },
+  }
+  let (base, _, _) = host_of(
+    {
+      files: [],
+      folders: [],
+      env_vars: [],
+      stdin: "",
+      runs: None,
+      products: None,
+      workflows_unavailable: None,
+      server_version: None,
+      server_workflow_version: None,
+      intent_replies: [],
+      now: 0L,
+      args: [],
+      machine: Machine::linux(),
+    },
+    github_session=session,
+  )
+  let output : Array[String] = []
+  let lines = answers.iter()
+  let host : @command.Host = {
+    ..base,
+    read_stdin_line: Some(fn() { lines.next().map(line => Line(line)) }),
+    write: fn(out) noraise {
+      match out {
+        Stdout(text) | Stderr(text) | StdoutText(text) | StderrText(text) =>
+          output.push(text)
+      }
+    },
+  }
+  let result = @command.execute(["setup"], host)
+  output.append(stdout_lines(result))
+  output.push(stderr_text(result))
+  output.join("\n")
+}
+
+///|
+async test "CLI Account cancels device verification without saving or selecting another method" {
+  let actions = []
+  let output = account_answers(["6", "1", ""], actions)
+  assert_false(output.contains("DEMO-TEST"))
+  assert_true(output.contains("https://github.com/login/device"))
+  assert_eq(actions, [Device, Cancel])
+}
+
+///|
+async test "CLI Account requests protected input outside ordinary lines and defaults to temporary" {
+  let actions = []
+  let output = account_answers(["6", "2", "1", "Sam", "", "", "y", ""], actions)
+  assert_true(output.contains("@sample"))
+  assert_true(output.contains("Identity linked."))
+  assert_true(actions[0] is Token)
+  assert_true(
+    actions[1] is Select({ name: "Sam", .. }, existing=false, remember=false),
+  )
+  assert_true(actions[2] is Confirm(existing=false, remember=false))
+  assert_false(output.contains("synthetic-input-only-125"))
+}
+
+///|
+async test "CLI Account continues locally without opening a verification" {
+  let actions = []
+  ignore(account_answers(["6", "4", ""], actions))
+  assert_true(actions.is_empty())
+}
