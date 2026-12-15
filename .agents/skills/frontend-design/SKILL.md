@@ -12,6 +12,12 @@ Approach this as the design lead at a design studio known for giving every clien
 
 If the brief does not identify what the product or subject matter is, identify it yourself before designing, and confirm with the client. You can come up with one concrete subject, the design's audience, and the design's primary job, as a proposal. If there's any information in your memory about the client's preferences or context about what they're building, use that as a hint. The subject's industry, subject matter, materials, and vernacular are where distinctive visual choices come from — a design for a toy for girls aged 8–11 will be very aesthetically different from a dashboard for financial analysts. Build with the brief's real content and subject matter throughout.
 
+## Remove clutter before review
+
+Walk the task with realistic content. For each visible label, name the decision, action or recovery it supports. Remove repeated headings, duplicate controls, renderer branding and empty counters. Keep meaningful zeroes, actionable problems, safety cues, necessary instructions and accessible names. Put secondary detail behind an obvious selection or disclosure only if people can still find it by keyboard and return to the same task.
+
+Compare the result to the approved reference at narrow and wide widths. Exercise long labels without short names, missing data, errors, focus recovery and supported themes and contrast. Inspect what changed in the rendered layout. Keep the working controls and native semantics when adapting a prototype.
+
 ## Design principles
 
 For web designs, the hero is the first thing viewers will see. Open with the most characteristic thing in the subject's world, in the form that is most appropriate: a headline, an image, an animation, a live demo, an interactive moment, or other treatments. Be deliberate with your choice: a big number with a small label, supporting stats, and a gradient accent is the default treatment, so only use it if that's truly the best option.

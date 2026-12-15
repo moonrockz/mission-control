@@ -18,6 +18,9 @@ Keep context focused by reading these references when your task enters their are
 | Planning or running tests, choosing verification modes (Strict, Focused, Rapid Prototyping), or locating test suites | [.agents/skills/test-director/SKILL.md](.agents/skills/test-director/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) |
 | Working inside `apps/web/` (Rabbita UI sub-packages, purity, SVG assets, bundle) | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | Designing, implementing, or reviewing Mission Control web UI in Rabbita and `rui` | [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) |
+| Auditing an interface or independently reviewing interaction, readability and accessibility | [ui-ux-auditor](.agents/skills/ui-ux-auditor/SKILL.md) or [ui-ux-reviewer](.agents/skills/ui-ux-reviewer/SKILL.md) |
+| Stewarding a product journey or independently checking scope, continuity and outcomes | [product-auditor](.agents/skills/product-auditor/SKILL.md) or [product-reviewer](.agents/skills/product-reviewer/SKILL.md) |
+| Collecting, refining, handing off or rechecking feedback | [continuous-improvement](.agents/skills/continuous-improvement/SKILL.md) |
 | Visual direction, typography, and aesthetic craft for web UI | [.agents/skills/frontend-design/SKILL.md](.agents/skills/frontend-design/SKILL.md) |
 | Writing, refactoring, reviewing, or scoring friendly user documentation, or pairing documentation and screenshot updates with visible UI or CLI changes | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md) and [docs/WRITING_FOR_THE_SITE.md](docs/WRITING_FOR_THE_SITE.md) |
 | Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
@@ -253,6 +256,24 @@ For independent, read-only performance reviews of diffs, branches, pull requests
 | Grok Build | `performance-reviewer` skill | `.grok/skills/performance-reviewer/SKILL.md` |
 | OpenCode | `.opencode/agents/performance-reviewer.md` | `.opencode/skills/performance-reviewer/SKILL.md` |
 | Muse | `performance-reviewer` skill | `.agents/skills/performance-reviewer/SKILL.md` |
+
+## Experience and product stewardship
+
+Select by risk. Use the UI and UX pair for interaction changes and the product pair for changes to discovery, ownership or the return journey. Auditors start read-only and may improve within explicit scope. Reviewers use a fresh, independent, read-only context. The owner decides priorities. Use continuous improvement to connect findings to delivered checks.
+
+The table uses each skill name in place of `<role>`. The four agent roles are `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`. Use `continuous-improvement` as a skill only.
+
+| Agent | Auditor and reviewer | Skill path |
+| --- | --- | --- |
+| Claude Code | `.claude/agents/<role>.md` | `.claude/skills/<role>/SKILL.md` |
+| Codex | `.codex/agents/<role>.toml` | `.agents/skills/<role>/SKILL.md` |
+| Cursor | `.cursor/agents/<role>.md` | `.cursor/skills/<role>/SKILL.md` |
+| GitHub Copilot | `.github/agents/<role>.agent.md` | `.github/skills/<role>/SKILL.md` |
+| Gemini CLI | Fresh subagent with skill | `.gemini/skills/<role>/SKILL.md` |
+| Grok Build | Fresh subagent with skill | `.grok/skills/<role>/SKILL.md` |
+| OpenCode | `.opencode/agents/<role>.md` | `.opencode/skills/<role>/SKILL.md` |
+| Antigravity | Fresh subagent with skill | `.agents/skills/<role>/SKILL.md` |
+| Muse | Fresh subagent with skill | `.agents/skills/<role>/SKILL.md` |
 
 ## Working documents
 
