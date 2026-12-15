@@ -1545,3 +1545,430 @@ fn parse_ledger_report_rebuild_index(
     instance: { instance, format, },
   })
 }
+
+///|
+fn parse_ledger_archive_disposition(
+  flag : String,
+  raw : String,
+) -> @app.WireDisposition raise UsageError {
+  match raw.trim().to_lower() {
+    "delivered" => Delivered
+    "withdrawn" => Withdrawn
+    "deferred" => Deferred
+    "cancelled" => Cancelled
+    "superseded" => Superseded
+    _ =>
+      raise InvalidValue(
+        flag, raw, "use delivered, withdrawn, deferred, cancelled, or superseded",
+      )
+  }
+}
+
+///|
+fn parse_ledger_detail_class(
+  flag : String,
+  raw : String,
+) -> @app.WireRetentionDetailClass raise UsageError {
+  match raw.trim().to_lower() {
+    "summary-only" | "summaryonly" => SummaryOnly
+    "local-attempt-detail" | "localattemptdetail" => LocalAttemptDetail
+    "local-detail-mirror" | "localdetailmirror" => LocalDetailMirror
+    _ =>
+      raise InvalidValue(
+        flag, raw, "use summary-only, local-attempt-detail, or local-detail-mirror",
+      )
+  }
+}
+
+///|
+fn parse_ledger_archive_id(
+  flag : String,
+  raw : String,
+) -> @app.WireArchiveId raise UsageError {
+  @app.WireArchiveId(raw) catch {
+    err => raise InvalidValue(flag, raw, err.message())
+  }
+}
+
+///|
+fn parse_ledger_hold_id(
+  flag : String,
+  raw : String,
+) -> @app.WireRetentionHoldId raise UsageError {
+  @app.WireRetentionHoldId(raw) catch {
+    err => raise InvalidValue(flag, raw, err.message())
+  }
+}
+
+///|
+fn parse_ledger_archive_complete(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut discovery_id : @app.WireDiscoveryId? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut disposition : @app.WireDisposition? = None
+  let mut producer : @app.WireProducerRef? = None
+  let mut rationale : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--discovery" =>
+        discovery_id = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--disposition" =>
+        disposition = Some(
+          parse_ledger_archive_disposition(arg, r.value(arg, inline)),
+        )
+      "--producer" =>
+        producer = Some(parse_ledger_producer(arg, r.value(arg, inline)))
+      "--rationale" =>
+        rationale = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  let subject : @app.WireRetentionSubject = match (discovery_id, effort_id) {
+    (Some(d), None) => Discovery(discovery_id=d)
+    (None, Some(e)) => Effort(effort_id=e)
+    (Some(_), Some(_)) => raise Conflict("--discovery", "--effort")
+    (None, None) => raise MissingArgument("--discovery or --effort")
+  }
+  guard disposition is Some(disp) else {
+    raise MissingArgument("--disposition")
+  }
+  guard producer is Some(p) else { raise MissingArgument("--producer") }
+  guard rationale is Some(rat) else { raise MissingArgument("--rationale") }
+  LedgerArchiveComplete({
+    project,
+    subject,
+    disposition: disp,
+    producer: p,
+    rationale: rat,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_hold_action_opt(raw : String) -> @app.WireRetentionHoldAction? {
+  match raw.trim().to_lower() {
+    "place" | "add" => Some(Place)
+    "release" | "remove" => Some(Release)
+    _ => None
+  }
+}
+
+///|
+fn parse_ledger_archive_hold(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut action : @app.WireRetentionHoldAction? = None
+  let mut hold_id : @app.WireRetentionHoldId? = None
+  let mut discovery_id : @app.WireDiscoveryId? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut producer : @app.WireProducerRef? = None
+  let mut rationale : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--action" => {
+        let raw = r.value(arg, inline)
+        action = match parse_hold_action_opt(raw) {
+          Some(act) => Some(act)
+          None => raise InvalidValue(arg, raw, "use place or release")
+        }
+      }
+      "--hold-id" =>
+        hold_id = Some(parse_ledger_hold_id(arg, r.value(arg, inline)))
+      "--discovery" =>
+        discovery_id = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--producer" =>
+        producer = Some(parse_ledger_producer(arg, r.value(arg, inline)))
+      "--rationale" =>
+        rationale = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if action is None && parse_hold_action_opt(arg) is Some(act) =>
+        action = Some(act)
+      _ if hold_id is None =>
+        hold_id = Some(parse_ledger_hold_id("HOLD_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  let subject : @app.WireRetentionSubject = match (discovery_id, effort_id) {
+    (Some(d), None) => Discovery(discovery_id=d)
+    (None, Some(e)) => Effort(effort_id=e)
+    (Some(_), Some(_)) => raise Conflict("--discovery", "--effort")
+    (None, None) => raise MissingArgument("--discovery or --effort")
+  }
+  guard action is Some(act) else { raise MissingArgument("--action") }
+  guard hold_id is Some(hid) else { raise MissingArgument("--hold-id") }
+  guard producer is Some(p) else { raise MissingArgument("--producer") }
+  guard rationale is Some(rat) else { raise MissingArgument("--rationale") }
+  LedgerArchiveHold({
+    project,
+    action: act,
+    hold_id: hid,
+    subject,
+    producer: p,
+    rationale: rat,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_archive_preview(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut detail_class : @app.WireRetentionDetailClass = SummaryOnly
+  let mut discovery_id : @app.WireDiscoveryId? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--detail-class" =>
+        detail_class = parse_ledger_detail_class(arg, r.value(arg, inline))
+      "--discovery" =>
+        discovery_id = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  let subject : @app.WireRetentionSubject? = match (discovery_id, effort_id) {
+    (Some(d), None) => Some(Discovery(discovery_id=d))
+    (None, Some(e)) => Some(Effort(effort_id=e))
+    (Some(_), Some(_)) => raise Conflict("--discovery", "--effort")
+    (None, None) => None
+  }
+  LedgerArchivePreview({
+    project,
+    workspace,
+    scope,
+    detail_class,
+    subject,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_archive_confirm(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut discovery_id : @app.WireDiscoveryId? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut expected_digest : @app.WirePreviewDigest? = None
+  let mut retain_snapshot = false
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--discovery" =>
+        discovery_id = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--expected-digest" =>
+        expected_digest = Some(
+          parse_ledger_preview_digest(arg, r.value(arg, inline)),
+        )
+      "--retain-snapshot" => retain_snapshot = true
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  let subject : @app.WireRetentionSubject = match (discovery_id, effort_id) {
+    (Some(d), None) => Discovery(discovery_id=d)
+    (None, Some(e)) => Effort(effort_id=e)
+    (Some(_), Some(_)) => raise Conflict("--discovery", "--effort")
+    (None, None) => raise MissingArgument("--discovery or --effort")
+  }
+  guard expected_digest is Some(dig) else {
+    raise MissingArgument("--expected-digest")
+  }
+  LedgerArchiveConfirm({
+    project,
+    workspace,
+    scope,
+    subject,
+    expected_digest: dig,
+    retain_snapshot,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_archive_compact(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut archive_id : @app.WireArchiveId? = None
+  let mut detail_class : @app.WireRetentionDetailClass = LocalAttemptDetail
+  let mut expected_digest : @app.WirePreviewDigest? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--archive-id" =>
+        archive_id = Some(parse_ledger_archive_id(arg, r.value(arg, inline)))
+      "--detail-class" =>
+        detail_class = parse_ledger_detail_class(arg, r.value(arg, inline))
+      "--expected-digest" =>
+        expected_digest = Some(
+          parse_ledger_preview_digest(arg, r.value(arg, inline)),
+        )
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if archive_id is None =>
+        archive_id = Some(parse_ledger_archive_id("ARCHIVE_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard archive_id is Some(aid) else { raise MissingArgument("--archive-id") }
+  guard expected_digest is Some(dig) else {
+    raise MissingArgument("--expected-digest")
+  }
+  LedgerArchiveCompact({
+    project,
+    workspace,
+    scope,
+    archive_id: aid,
+    detail_class,
+    expected_digest: dig,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_archive_show(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut archive_id : @app.WireArchiveId? = None
+  let mut discovery_id : @app.WireDiscoveryId? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut include_attempts = false
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--archive-id" =>
+        archive_id = Some(parse_ledger_archive_id(arg, r.value(arg, inline)))
+      "--discovery" =>
+        discovery_id = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--include-attempts" => include_attempts = true
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if archive_id is None && discovery_id is None && effort_id is None =>
+        archive_id = Some(parse_ledger_archive_id("ARCHIVE_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  let subject : @app.WireRetentionSubject? = match (discovery_id, effort_id) {
+    (Some(d), None) => Some(Discovery(discovery_id=d))
+    (None, Some(e)) => Some(Effort(effort_id=e))
+    (Some(_), Some(_)) => raise Conflict("--discovery", "--effort")
+    (None, None) => None
+  }
+  LedgerArchiveShow({
+    project,
+    archive_id,
+    subject,
+    include_attempts,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_archive_restore(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut archive_id : @app.WireArchiveId? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--archive-id" =>
+        archive_id = Some(parse_ledger_archive_id(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if archive_id is None =>
+        archive_id = Some(parse_ledger_archive_id("ARCHIVE_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard archive_id is Some(aid) else { raise MissingArgument("--archive-id") }
+  LedgerArchiveRestore({
+    project,
+    workspace,
+    archive_id: aid,
+    instance: { instance, format, },
+  })
+}

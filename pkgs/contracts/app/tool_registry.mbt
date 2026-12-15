@@ -2565,6 +2565,69 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "ledger",
     ["ledger", "report", "write"],
   ),
+  // 115. record_ledger_completion
+  internal_spec(
+    record_ledger_completion.name(),
+    "Record an explicit completion disposition for a workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 116. manage_ledger_retention_hold
+  internal_spec(
+    manage_ledger_retention_hold.name(),
+    "Place or release a named retention hold on a workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 117. preview_ledger_retention
+  internal_spec(
+    preview_ledger_retention.name(),
+    "Evaluate retention eligibility, blockers, and digest-bound proposed archive summaries without mutating data.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "read"],
+  ),
+  // 118. confirm_ledger_archive
+  internal_spec(
+    confirm_ledger_archive.name(),
+    "Seal an immutable verified archive summary for an eligible workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 119. compact_ledger_detail
+  internal_spec(
+    compact_ledger_detail.name(),
+    "Verify retained sources and trial report rebuilds before compacting recoverable local detail.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 120. show_ledger_archive_detail
+  internal_spec(
+    show_ledger_archive_detail.name(),
+    "Inspect sealed workflow ledger archive summaries, late-correction overlays, and local detail availability.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "read"],
+  ),
+  // 121. restore_ledger_detail
+  internal_spec(
+    restore_ledger_detail.name(),
+    "Verify a retained source digest and restore locally compacted workflow ledger detail.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
 ]
 
 ///|

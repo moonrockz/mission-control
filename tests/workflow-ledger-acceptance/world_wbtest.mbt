@@ -168,6 +168,9 @@ priv struct LedgerEnv {
   mut initial_main_sha : String
   mut initial_issues_content : String
   mut saved_preview_digest : String
+  mut saved_archive_id : String
+  mut saved_summary_digest : String
+  mut saved_decision_fact_id : String
   mut last_outcome : @command.Outcome?
 }
 
@@ -216,6 +219,9 @@ async fn with_ledger_env(run : async (LedgerEnv) -> Unit) -> Unit {
       initial_main_sha: "",
       initial_issues_content: "",
       saved_preview_digest: "",
+      saved_archive_id: "",
+      saved_summary_digest: "",
+      saved_decision_fact_id: "",
       last_outcome: None,
     })
     server.stop()

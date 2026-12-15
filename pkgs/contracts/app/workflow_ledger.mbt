@@ -40,6 +40,8 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidStreamKey(text~ : String, reason~ : String)
   InvalidStreamPosition(value~ : Int64, reason~ : String)
   InvalidStreamDigest(text~ : String, reason~ : String)
+  InvalidArchiveId(text~ : String, reason~ : String)
+  InvalidRetentionHoldId(text~ : String, reason~ : String)
   EmptySelection(field~ : String)
 }
 
@@ -107,6 +109,10 @@ pub fn WorkflowLedgerWireError::message(
       "the stream position \{value} is invalid: \{reason}"
     InvalidStreamDigest(text~, reason~) =>
       "the stream digest \"\{text}\" is invalid: \{reason}"
+    InvalidArchiveId(text~, reason~) =>
+      "the archive id \"\{text}\" is invalid: \{reason}"
+    InvalidRetentionHoldId(text~, reason~) =>
+      "the retention hold id \"\{text}\" is invalid: \{reason}"
     EmptySelection(field~) => "\{field} must not be empty"
   }
 }
@@ -1299,6 +1305,14 @@ pub(all) enum WireLedgerRefusalCode {
   PublicationConflict
   HistoryReplaced
   JournalLimitExceeded
+  RetentionPolicyMissing
+  RetentionBlocked
+  ArchiveNotFound
+  ArchiveAlreadyExists
+  HoldAlreadyActive
+  HoldNotFound
+  UnrecoverableInput
+  TrialRebuildDiverged
   InvalidInput
   WorkspaceUnavailable
   StorageFailure
@@ -1330,6 +1344,14 @@ pub fn WireLedgerRefusalCode::label(self : WireLedgerRefusalCode) -> String {
     PublicationConflict => "PublicationConflict"
     HistoryReplaced => "HistoryReplaced"
     JournalLimitExceeded => "JournalLimitExceeded"
+    RetentionPolicyMissing => "RetentionPolicyMissing"
+    RetentionBlocked => "RetentionBlocked"
+    ArchiveNotFound => "ArchiveNotFound"
+    ArchiveAlreadyExists => "ArchiveAlreadyExists"
+    HoldAlreadyActive => "HoldAlreadyActive"
+    HoldNotFound => "HoldNotFound"
+    UnrecoverableInput => "UnrecoverableInput"
+    TrialRebuildDiverged => "TrialRebuildDiverged"
     InvalidInput => "InvalidInput"
     WorkspaceUnavailable => "WorkspaceUnavailable"
     StorageFailure => "StorageFailure"
@@ -1370,6 +1392,14 @@ pub impl @json.FromJson for WireLedgerRefusalCode with fn from_json(json, path) 
       PublicationConflict,
       HistoryReplaced,
       JournalLimitExceeded,
+      RetentionPolicyMissing,
+      RetentionBlocked,
+      ArchiveNotFound,
+      ArchiveAlreadyExists,
+      HoldAlreadyActive,
+      HoldNotFound,
+      UnrecoverableInput,
+      TrialRebuildDiverged,
       InvalidInput,
       WorkspaceUnavailable,
       StorageFailure,

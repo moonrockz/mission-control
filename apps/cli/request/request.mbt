@@ -530,6 +530,90 @@ pub(all) struct LedgerReportRebuildIndexRequest {
 }
 
 ///|
+/// Parsed request for `ledger archive complete`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveCompleteRequest {
+  project : String?
+  subject : @app.WireRetentionSubject
+  disposition : @app.WireDisposition
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive hold`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveHoldRequest {
+  project : String?
+  action : @app.WireRetentionHoldAction
+  hold_id : @app.WireRetentionHoldId
+  subject : @app.WireRetentionSubject
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive preview`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchivePreviewRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  detail_class : @app.WireRetentionDetailClass
+  subject : @app.WireRetentionSubject?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive confirm`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveConfirmRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  subject : @app.WireRetentionSubject
+  expected_digest : @app.WirePreviewDigest
+  retain_snapshot : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive compact`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveCompactRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  archive_id : @app.WireArchiveId
+  detail_class : @app.WireRetentionDetailClass
+  expected_digest : @app.WirePreviewDigest
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive show`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveShowRequest {
+  project : String?
+  archive_id : @app.WireArchiveId?
+  subject : @app.WireRetentionSubject?
+  include_attempts : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive restore`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveRestoreRequest {
+  project : String?
+  workspace : String?
+  archive_id : @app.WireArchiveId
+  instance : InstanceRequest
+}
+
+///|
 /// `intent status [ITEM] [--workspace WS] [--check]`.
 #derive(Eq, Debug)
 pub(all) struct IntentStatusRequest {
@@ -703,6 +787,20 @@ pub(all) enum Request {
   LedgerReportHistory(LedgerReportHistoryRequest)
   /// `ledger report rebuild-index [PROJECT] ...`.
   LedgerReportRebuildIndex(LedgerReportRebuildIndexRequest)
+  /// `ledger archive complete [PROJECT] ...`.
+  LedgerArchiveComplete(LedgerArchiveCompleteRequest)
+  /// `ledger archive hold [PROJECT] ...`.
+  LedgerArchiveHold(LedgerArchiveHoldRequest)
+  /// `ledger archive preview [PROJECT] ...`.
+  LedgerArchivePreview(LedgerArchivePreviewRequest)
+  /// `ledger archive confirm [PROJECT] ...`.
+  LedgerArchiveConfirm(LedgerArchiveConfirmRequest)
+  /// `ledger archive compact [PROJECT] ...`.
+  LedgerArchiveCompact(LedgerArchiveCompactRequest)
+  /// `ledger archive show [PROJECT] ...`.
+  LedgerArchiveShow(LedgerArchiveShowRequest)
+  /// `ledger archive restore [PROJECT] ...`.
+  LedgerArchiveRestore(LedgerArchiveRestoreRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -813,6 +911,13 @@ pub fn Request::format(self : Request) -> OutputFormat {
     LedgerReportOutcomes(r) => r.instance.format
     LedgerReportHistory(r) => r.instance.format
     LedgerReportRebuildIndex(r) => r.instance.format
+    LedgerArchiveComplete(r) => r.instance.format
+    LedgerArchiveHold(r) => r.instance.format
+    LedgerArchivePreview(r) => r.instance.format
+    LedgerArchiveConfirm(r) => r.instance.format
+    LedgerArchiveCompact(r) => r.instance.format
+    LedgerArchiveShow(r) => r.instance.format
+    LedgerArchiveRestore(r) => r.instance.format
     Serve(r) => r.format
     Mcp(_) => Text
     Dry(_, format) => format

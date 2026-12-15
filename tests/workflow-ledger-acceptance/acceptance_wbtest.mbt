@@ -774,6 +774,286 @@ fn configure_ledger_steps(
       })
     },
   )
+  setup.then3(
+    "the JSONL archive preview shows policy_configured {word} and blocker {string} for {string}",
+    (want_cfg_word : String, want_blocker : String, want_sub : String) => {
+      let want_cfg = want_cfg_word == "true"
+      world.step(env => {
+        let mut found : @app.WireRetentionPreviewView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchivePreview(p) {
+            found = Some(p)
+          }
+        }
+        guard found is Some(prev) else {
+          fail("expected workflow.ledger_archive_preview JSONL record")
+        }
+        let mut cand_opt : @app.WireRetentionCandidatePreview? = None
+        for c in prev.candidates {
+          if c.subject.key() == want_sub {
+            cand_opt = Some(c)
+          }
+        }
+        guard cand_opt is Some(cand) else {
+          fail("candidate '\{want_sub}' not found in archive preview")
+        }
+        let has_blocker = match cand.eligibility {
+          Blocked(blockers~) =>
+            blockers
+            .iter()
+            .any(b => {
+              match (want_blocker, b) {
+                ("NoPolicy", NoPolicy(..)) => true
+                ("ActiveHold", ActiveHold(..)) => true
+                ("OpenChildEffort", OpenChildEffort(..)) => true
+                _ => false
+              }
+            })
+          Eligible(..) => false
+        }
+        @expect.expect_all(s => {
+          s.expect(prev.policy_configured).to_equal(want_cfg)
+          s.expect(has_blocker).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then1(
+    "the JSONL archive preview is eligible for {string} and saves the archive preview digest",
+    (want_sub : String) => {
+      world.step(env => {
+        let mut found : @app.WireRetentionPreviewView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchivePreview(p) {
+            found = Some(p)
+          }
+        }
+        guard found is Some(prev) else {
+          fail("expected workflow.ledger_archive_preview JSONL record")
+        }
+        let mut cand_opt : @app.WireRetentionCandidatePreview? = None
+        for c in prev.candidates {
+          if c.subject.key() == want_sub {
+            cand_opt = Some(c)
+          }
+        }
+        guard cand_opt is Some(cand) else {
+          fail("candidate '\{want_sub}' not found in archive preview")
+        }
+        @expect.expect(cand.eligibility is Eligible(..)).to_be_true()
+        env.saved_preview_digest = cand.preview_digest.to_string()
+      })
+    },
+  )
+  setup.then1(
+    "the JSONL archive preview is compaction-eligible for {string} and saves the archive preview digest",
+    (want_sub : String) => {
+      world.step(env => {
+        let mut found : @app.WireRetentionPreviewView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchivePreview(p) {
+            found = Some(p)
+          }
+        }
+        guard found is Some(prev) else {
+          fail("expected workflow.ledger_archive_preview JSONL record")
+        }
+        let mut cand_opt : @app.WireRetentionCandidatePreview? = None
+        for c in prev.candidates {
+          if c.subject.key() == want_sub {
+            cand_opt = Some(c)
+          }
+        }
+        guard cand_opt is Some(cand) else {
+          fail("candidate '\{want_sub}' not found in compaction preview")
+        }
+        @expect.expect(cand.compaction.is_eligible()).to_be_true()
+        env.saved_preview_digest = cand.preview_digest.to_string()
+      })
+    },
+  )
+  setup.when1(
+    "I confirm archiving effort {string} with the saved preview digest and retained snapshot",
+    (eff : String) => {
+      world.step(env => {
+        env.run_cli(
+          "ledger archive confirm --effort \{eff} --scope private --expected-digest \{env.saved_preview_digest} --retain-snapshot --format jsonl",
+        )
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL archive summary saves the archive id, digest, and first decision fact id with {int} PR and {int} run",
+    (want_prs : Int32, want_runs : Int32) => {
+      world.step(env => {
+        let mut found : @app.WireArchiveSummaryRecord? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveSummary(s) {
+            found = Some(s)
+          }
+        }
+        guard found is Some(sum) else {
+          fail("expected workflow.ledger_archive_summary JSONL record")
+        }
+        @expect.expect_all(s => {
+          s.expect(sum.distinct_pull_requests.length()).to_equal(want_prs)
+          s.expect(sum.distinct_runs.length()).to_equal(want_runs)
+          s.expect(sum.decision_fact_ids.length() >= 1).to_be_true()
+        })
+        env.saved_archive_id = sum.archive_id.to_string()
+        env.saved_summary_digest = sum.summary_digest.to_string()
+        env.saved_decision_fact_id = sum.decision_fact_ids[0].to_string()
+      })
+    },
+  )
+  setup.when("I compact the saved archive with the saved preview digest", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger archive compact \{env.saved_archive_id} --detail-class local-attempt-detail --expected-digest \{env.saved_preview_digest} --format jsonl",
+      )
+    })
+  })
+  setup.then(
+    "the JSONL archive compaction reports remote_storage_reclaimed false and trial_rebuild_verified true",
+    _ => {
+      world.step(env => {
+        let mut found : @app.WireCompactionScopeReport? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveCompaction(c) {
+            found = Some(c)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_archive_compaction JSONL record")
+        }
+        @expect.expect_all(s => {
+          s.expect(rep.remote_storage_reclaimed).to_be_false()
+          s.expect(rep.trial_rebuild_verified).to_be_true()
+          s.expect(rep.local_detail_removed.is_empty()).to_be_false()
+        })
+      })
+    },
+  )
+  setup.when("I show the saved archive with attempts", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger archive show \{env.saved_archive_id} --include-attempts --format jsonl",
+      )
+    })
+  })
+  setup.when("I show the saved archive without attempts", _ => {
+    world.step(env => {
+      env.run_cli("ledger archive show \{env.saved_archive_id} --format jsonl")
+    })
+  })
+  setup.then1(
+    "the JSONL archive detail has stage {string}, unchanged summary digest, and unavailable attempts",
+    (want_stage : String) => {
+      world.step(env => {
+        let mut found : @app.WireArchiveDetailView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveDetail(d) {
+            found = Some(d)
+          }
+        }
+        guard found is Some(det) else {
+          fail("expected workflow.ledger_archive_detail JSONL record")
+        }
+        @expect.expect_all(s => {
+          s.expect(det.summary.stage.label()).to_equal(want_stage)
+          s
+          .expect(det.summary.summary_digest.to_string())
+          .to_equal(env.saved_summary_digest)
+          s
+          .expect(det.detail_availability is DetailUnavailable(..))
+          .to_be_true()
+        })
+      })
+    },
+  )
+  setup.when("I remove the local SQLite report index for this project", _ => {
+    world.step(env => {
+      let projects_dir = @core.FolderPath(env.instance.path(), env.platform)
+        .child("workflow-ledger")
+        .child("projects")
+      if @fs.exists(projects_dir.to_string()) {
+        let dir = @fs.opendir(projects_dir.to_string())
+        defer dir.close()
+        for entry in dir.read_all() {
+          let idx = projects_dir
+            .child(entry)
+            .child("reports_index.sqlite")
+            .to_string()
+          if @fs.exists(idx) {
+            @fs.remove(idx)
+          }
+        }
+      }
+    })
+  })
+  setup.when("I restore the saved archive detail", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger archive restore \{env.saved_archive_id} --format jsonl",
+      )
+    })
+  })
+  setup.then1("the JSONL archive detail has {int} available attempt", (
+    want_count : Int32,
+  ) => {
+    world.step(env => {
+      let mut found : @app.WireArchiveDetailView? = None
+      for line in env.stdout_lines() {
+        let parsed = @output.Line::parse(line)
+        if parsed.record() is WorkflowLedgerArchiveDetail(d) {
+          found = Some(d)
+        }
+      }
+      guard found is Some(det) else {
+        fail("expected workflow.ledger_archive_detail JSONL record")
+      }
+      guard det.detail_availability is Available(attempts~) else {
+        fail("expected Available attempts")
+      }
+      @expect.expect(attempts.length()).to_equal(want_count)
+    })
+  })
+  setup.when("I record a late correction against the saved decision fact id", _ => {
+    world.step(env => {
+      env.run_cli(
+        "ledger correct \{env.saved_decision_fact_id} --resolution superseded --producer auditor:lee --source audit --rationale \"Post-archive audit correction\" --format jsonl",
+      )
+    })
+  })
+  setup.then1(
+    "the JSONL archive detail has unchanged summary digest and {int} late correction",
+    (want_count : Int32) => {
+      world.step(env => {
+        let mut found : @app.WireArchiveDetailView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerArchiveDetail(d) {
+            found = Some(d)
+          }
+        }
+        guard found is Some(det) else {
+          fail("expected workflow.ledger_archive_detail JSONL record")
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(det.summary.summary_digest.to_string())
+          .to_equal(env.saved_summary_digest)
+          s.expect(det.late_corrections.length()).to_equal(want_count)
+        })
+      })
+    },
+  )
 }
 
 ///|

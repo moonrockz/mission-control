@@ -239,3 +239,104 @@ test "ledger report request parser handles handoffs, progress, outcomes, history
     s.expect(bad_scope is Err(_)).to_be_true()
   })
 }
+
+///|
+test "ledger archive request parser handles complete, hold, preview, confirm, compact, show, and restore" {
+  let complete = @request.Request::parse(
+    @contracts.Command::Ledger(Archive(Complete)),
+    [
+      "--effort", "camp-search", "--disposition", "delivered", "--producer", "pm:alex",
+      "--rationale", "Campaign goals met", "--format", "jsonl",
+    ],
+  )
+  guard complete is LedgerArchiveComplete(c) else {
+    fail("expected LedgerArchiveComplete")
+  }
+  let hold = @request.Request::parse(
+    @contracts.Command::Ledger(Archive(Hold)),
+    [
+      "place", "hold-audit-1", "--effort", "camp-search", "--producer", "legal:pat",
+      "--rationale", "Pending quarterly audit",
+    ],
+  )
+  guard hold is LedgerArchiveHold(h) else { fail("expected LedgerArchiveHold") }
+  let preview = @request.Request::parse(
+    @contracts.Command::Ledger(Archive(Preview)),
+    [
+      "--scope", "private", "--detail-class", "local-attempt-detail", "--effort",
+      "camp-search", "--format", "jsonl",
+    ],
+  )
+  guard preview is LedgerArchivePreview(p) else {
+    fail("expected LedgerArchivePreview")
+  }
+  let digest_str = "sha256:" + "a".repeat(64)
+  let confirm = @request.Request::parse(
+    @contracts.Command::Ledger(Archive(Confirm)),
+    [
+      "--effort", "camp-search", "--scope", "private", "--expected-digest", digest_str,
+      "--retain-snapshot",
+    ],
+  )
+  guard confirm is LedgerArchiveConfirm(cf) else {
+    fail("expected LedgerArchiveConfirm")
+  }
+  let compact = @request.Request::parse(
+    @contracts.Command::Ledger(Archive(Compact)),
+    [
+      "arc-eff-camp-search-11223344", "--detail-class", "local-attempt-detail", "--expected-digest",
+      digest_str,
+    ],
+  )
+  guard compact is LedgerArchiveCompact(cp) else {
+    fail("expected LedgerArchiveCompact")
+  }
+  let show = @request.Request::parse(
+    @contracts.Command::Ledger(Archive(Show)),
+    ["arc-eff-camp-search-11223344", "--include-attempts", "--format", "jsonl"],
+  )
+  guard show is LedgerArchiveShow(sh) else {
+    fail("expected LedgerArchiveShow")
+  }
+  let restore = @request.Request::parse(
+    @contracts.Command::Ledger(Archive(Restore)),
+    ["arc-eff-camp-search-11223344"],
+  )
+  guard restore is LedgerArchiveRestore(rs) else {
+    fail("expected LedgerArchiveRestore")
+  }
+  let conflict_subject : Result[@request.Request, @request.UsageError] = Ok(
+    @request.Request::parse(@contracts.Command::Ledger(Archive(Complete)), [
+      "--effort", "camp-search", "--discovery", "offline-search", "--disposition",
+      "delivered", "--producer", "pm:alex", "--rationale", "Conflicting subjects",
+    ]),
+  ) catch {
+    e => Err(e)
+  }
+  @expect.expect_all(s => {
+    s.expect(c.subject.key()).to_equal("effort:camp-search")
+    s.expect(c.disposition).to_equal(@app.WireDisposition::Delivered)
+    s.expect(c.instance.format).to_equal(@request.OutputFormat::Jsonl)
+    s.expect(h.hold_id.to_string()).to_equal("hold-audit-1")
+    s.expect(h.action).to_equal(@app.WireRetentionHoldAction::Place)
+    s.expect(p.scope).to_equal(@app.WireReportScope::Private)
+    s
+    .expect(p.detail_class)
+    .to_equal(@app.WireRetentionDetailClass::LocalAttemptDetail)
+    s
+    .expect(p.subject.map(sub => sub.key()))
+    .to_equal(Some("effort:camp-search"))
+    s.expect(cf.expected_digest.to_string()).to_equal(digest_str)
+    s.expect(cf.retain_snapshot).to_be_true()
+    s.expect(cp.archive_id.to_string()).to_equal("arc-eff-camp-search-11223344")
+    s.expect(cp.expected_digest.to_string()).to_equal(digest_str)
+    s
+    .expect(sh.archive_id.map(id => id.to_string()))
+    .to_equal(Some("arc-eff-camp-search-11223344"))
+    s.expect(sh.include_attempts).to_be_true()
+    s.expect(rs.archive_id.to_string()).to_equal("arc-eff-camp-search-11223344")
+    s
+    .expect(conflict_subject is Err(Conflict("--discovery", "--effort")))
+    .to_be_true()
+  })
+}

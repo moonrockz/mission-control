@@ -466,6 +466,80 @@ impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn save_export_recei
 }
 
 ///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn append_retention(
+  self,
+  project_id,
+  expected_version,
+  events,
+) {
+  self.inner.append_retention(project_id, expected_version, events)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_retention_stream(
+  self,
+  project_id,
+) {
+  self.inner.read_retention_stream(project_id)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn save_retained_archive_snapshot(
+  self,
+  project_id,
+  archive_id,
+  bytes,
+) {
+  self.inner.save_retained_archive_snapshot(project_id, archive_id, bytes)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_retained_archive_snapshot(
+  self,
+  project_id,
+  archive_id,
+) {
+  self.inner.read_retained_archive_snapshot(project_id, archive_id)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn write_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+  bytes,
+) {
+  self.inner.write_local_attempt_detail(project_id, archive_id, bytes)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+) {
+  self.inner.read_local_attempt_detail(project_id, archive_id)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn remove_local_attempt_detail(
+  self,
+  project_id,
+  archive_id,
+) {
+  self.inner.remove_local_attempt_detail(project_id, archive_id)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn discard_uncommitted_retained_snapshot(
+  self,
+  project_id,
+  archive_id,
+) {
+  self.inner.discard_uncommitted_retained_snapshot(project_id, archive_id)
+}
+
+///|
 impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn close(self) {
   self.inner.close()
 }

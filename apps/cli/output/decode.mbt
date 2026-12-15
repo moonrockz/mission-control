@@ -2207,6 +2207,62 @@ fn decode_record(
           "a workflow ledger report index status",
         ),
       )
+    WorkflowLedgerArchiveCompletionType =>
+      WorkflowLedgerArchiveCompletion(
+        f.decoded(
+          "workflow.ledger_archive_completion",
+          Json::object(fields),
+          "a workflow ledger archive completion record",
+        ),
+      )
+    WorkflowLedgerArchiveHoldType =>
+      WorkflowLedgerArchiveHold(
+        f.decoded(
+          "workflow.ledger_archive_hold",
+          Json::object(fields),
+          "a workflow ledger retention hold record",
+        ),
+      )
+    WorkflowLedgerArchivePreviewType =>
+      WorkflowLedgerArchivePreview(
+        f.decoded(
+          "workflow.ledger_archive_preview",
+          Json::object(fields),
+          "a workflow ledger retention preview",
+        ),
+      )
+    WorkflowLedgerArchiveSummaryType =>
+      WorkflowLedgerArchiveSummary(
+        f.decoded(
+          "workflow.ledger_archive_summary",
+          Json::object(fields),
+          "a workflow ledger verified archive summary",
+        ),
+      )
+    WorkflowLedgerArchiveCompactionType =>
+      WorkflowLedgerArchiveCompaction(
+        f.decoded(
+          "workflow.ledger_archive_compaction",
+          Json::object(fields),
+          "a workflow ledger local compaction scope report",
+        ),
+      )
+    WorkflowLedgerArchiveDetailType =>
+      WorkflowLedgerArchiveDetail(
+        f.decoded(
+          "workflow.ledger_archive_detail",
+          Json::object(fields),
+          "a workflow ledger archive detail view",
+        ),
+      )
+    WorkflowLedgerArchiveRestorationType =>
+      WorkflowLedgerArchiveRestoration(
+        f.decoded(
+          "workflow.ledger_archive_restoration",
+          Json::object(fields),
+          "a workflow ledger detail restoration view",
+        ),
+      )
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

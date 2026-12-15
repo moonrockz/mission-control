@@ -1,0 +1,180 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_archive_summary/0.1.json",
+  "title": "workflow.ledger_archive_summary record, version 0.1",
+  "description": "Immutable verified workflow ledger archive summary emitted by ledger archive confirm. The object under the key \"workflow.ledger_archive_summary\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "archive_schema_version",
+    "archive_id",
+    "project",
+    "subject",
+    "scope",
+    "stage",
+    "disposition",
+    "title",
+    "rationale",
+    "source_refs",
+    "revision_links",
+    "workflow_digests",
+    "evidence_refs",
+    "decision_fact_ids",
+    "distinct_pull_requests",
+    "distinct_runs",
+    "distinct_work_items",
+    "distinct_releases",
+    "outcomes",
+    "missing_evidence",
+    "distinct_work_count",
+    "distinct_artifact_count",
+    "covered_prefixes",
+    "projection_schema_version",
+    "retained_sources",
+    "summary_digest",
+    "sealed_at"
+  ],
+  "properties": {
+    "archive_schema_version": {
+      "description": "Schema version of this verified archive summary.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "archive_id": {
+      "description": "Stable identifier of the sealed archive summary.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "subject": {
+      "description": "Archived discovery or effort subject.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "scope": {
+      "description": "Scope from which the archive summary was sealed.",
+      "type": "string",
+      "enum": ["Private", "Published"],
+      "x-since": "0.1.0"
+    },
+    "stage": {
+      "description": "Current retention stage (Archived or LocallyCompacted).",
+      "type": "string",
+      "enum": ["Active", "Completed", "Archived", "LocallyCompacted"],
+      "x-since": "0.1.0"
+    },
+    "disposition": {
+      "description": "Recorded completion disposition.",
+      "type": "string",
+      "enum": ["Delivered", "Withdrawn", "Deferred", "Cancelled", "Superseded"],
+      "x-since": "0.1.0"
+    },
+    "title": {
+      "description": "Title of the archived discovery or effort.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "rationale": {
+      "description": "Recorded disposition rationale.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "source_refs": {
+      "description": "Retained source references.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "revision_links": {
+      "description": "Linked discovery revisions.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "workflow_digests": {
+      "description": "Workflow digests bound to handed-off revisions.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "evidence_refs": {
+      "description": "Retained gate evidence references.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "decision_fact_ids": {
+      "description": "Fact IDs covered by this sealed archive summary.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "distinct_pull_requests": {
+      "description": "Distinct pull request identities retained to avoid cross-group double counting.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "distinct_runs": {
+      "description": "Distinct live run identities retained in the summary.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "distinct_work_items": {
+      "description": "Distinct work item identities retained in the summary.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "distinct_releases": {
+      "description": "Distinct release identities linked to the archived work.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "outcomes": {
+      "description": "Recorded goal outcome assessments.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "missing_evidence": {
+      "description": "Explicit list of missing goal assessment evidence.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "distinct_work_count": {
+      "description": "Total distinct work items plus live runs.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "distinct_artifact_count": {
+      "description": "Total distinct pull requests plus releases.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "covered_prefixes": {
+      "description": "Exact vector of stream prefixes covered by this sealed summary.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "projection_schema_version": {
+      "description": "Report projection schema version bound to this summary.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "retained_sources": {
+      "description": "Verified retained source locators outside the local eviction set.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "summary_digest": {
+      "description": "SHA-256 digest of the canonical summary payload, covered prefixes, and retained sources.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "sealed_at": {
+      "description": "Unix epoch milliseconds when the summary was sealed.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

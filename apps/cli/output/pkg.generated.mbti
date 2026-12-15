@@ -581,6 +581,13 @@ pub(all) enum Record {
   WorkflowLedgerReportOutcomes(@app.WireOutcomeReportView)
   WorkflowLedgerReportHistory(@app.WireHistoryReportView)
   WorkflowLedgerReportIndex(@app.WireReportIndexStatusView)
+  WorkflowLedgerArchiveCompletion(@app.WireCompletionRecordView)
+  WorkflowLedgerArchiveHold(@app.WireRetentionHoldView)
+  WorkflowLedgerArchivePreview(@app.WireRetentionPreviewView)
+  WorkflowLedgerArchiveSummary(@app.WireArchiveSummaryRecord)
+  WorkflowLedgerArchiveCompaction(@app.WireCompactionScopeReport)
+  WorkflowLedgerArchiveDetail(@app.WireArchiveDetailView)
+  WorkflowLedgerArchiveRestoration(@app.WireDetailRestorationView)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -651,6 +658,13 @@ pub(all) enum RecordType {
   WorkflowLedgerReportOutcomesType
   WorkflowLedgerReportHistoryType
   WorkflowLedgerReportIndexType
+  WorkflowLedgerArchiveCompletionType
+  WorkflowLedgerArchiveHoldType
+  WorkflowLedgerArchivePreviewType
+  WorkflowLedgerArchiveSummaryType
+  WorkflowLedgerArchiveCompactionType
+  WorkflowLedgerArchiveDetailType
+  WorkflowLedgerArchiveRestorationType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

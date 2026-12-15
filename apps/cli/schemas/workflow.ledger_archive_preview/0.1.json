@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_archive_preview/0.1.json",
+  "title": "workflow.ledger_archive_preview record, version 0.1",
+  "description": "Read-only workflow ledger retention eligibility preview emitted by ledger archive preview. The object under the key \"workflow.ledger_archive_preview\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "scope",
+    "detail_class",
+    "policy_configured",
+    "candidates",
+    "evaluated_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "scope": {
+      "description": "Evaluated retention scope (Private or Published).",
+      "type": "string",
+      "enum": ["Private", "Published"],
+      "x-since": "0.1.0"
+    },
+    "detail_class": {
+      "description": "Evaluated retention detail class.",
+      "type": "string",
+      "enum": ["SummaryOnly", "LocalAttemptDetail", "LocalDetailMirror"],
+      "x-since": "0.1.0"
+    },
+    "policy_configured": {
+      "description": "True when [workflow_ledger.retention] is explicitly configured.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "candidates": {
+      "description": "Per-subject retention eligibility, blockers, proposed summaries, and confirmation digests.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "evaluated_at": {
+      "description": "Unix epoch milliseconds when the preview was evaluated.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

@@ -210,6 +210,7 @@ pub(all) enum LedgerCommand {
   Links
   Publish(LedgerPublishCommand)
   Report(LedgerReportCommand)
+  Archive(LedgerArchiveCommand)
 }
 
 ///|
@@ -233,6 +234,20 @@ pub(all) enum LedgerReportCommand {
   Outcomes
   History
   RebuildIndex
+}
+
+///|
+/// A verb of `ledger archive`, which manages retention dispositions, holds,
+/// previews, verified summaries, local compaction, inspection, and restoration.
+#derive(Eq, Debug)
+pub(all) enum LedgerArchiveCommand {
+  Complete
+  Hold
+  Preview
+  Confirm
+  Compact
+  Show
+  Restore
 }
 
 ///|
@@ -313,6 +328,7 @@ pub(all) enum Noun {
   Ledger
   LedgerPublish
   LedgerReport
+  LedgerArchive
   Dictionary
   Agent
   Tool
@@ -416,6 +432,13 @@ pub let commands : ReadOnlyArray[Command] = [
   Ledger(Report(Outcomes)),
   Ledger(Report(History)),
   Ledger(Report(RebuildIndex)),
+  Ledger(Archive(Complete)),
+  Ledger(Archive(Hold)),
+  Ledger(Archive(Preview)),
+  Ledger(Archive(Confirm)),
+  Ledger(Archive(Compact)),
+  Ledger(Archive(Show)),
+  Ledger(Archive(Restore)),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -685,6 +708,18 @@ pub fn Command::parse(
             Some("rebuild-index") => (Ledger(Report(RebuildIndex)), args[3:])
             Some(_) => raise unknown(3)
           }
+        Some("archive") =>
+          match verb(2) {
+            None => raise MissingVerb(LedgerArchive)
+            Some("complete") => (Ledger(Archive(Complete)), args[3:])
+            Some("hold") => (Ledger(Archive(Hold)), args[3:])
+            Some("preview") => (Ledger(Archive(Preview)), args[3:])
+            Some("confirm") => (Ledger(Archive(Confirm)), args[3:])
+            Some("compact") => (Ledger(Archive(Compact)), args[3:])
+            Some("show") => (Ledger(Archive(Show)), args[3:])
+            Some("restore") => (Ledger(Archive(Restore)), args[3:])
+            Some(_) => raise unknown(3)
+          }
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -797,6 +832,7 @@ pub fn Command::parse_help(
         KbProfiles,
         LedgerPublish,
         LedgerReport,
+        LedgerArchive,
       ]
       for group in groups {
         if prefix == group.path() {
@@ -966,6 +1002,20 @@ pub fn Command::path(self : Command) -> Array[String] {
           RebuildIndex => "rebuild-index"
         },
       ]
+    Ledger(Archive(verb)) =>
+      [
+        "ledger",
+        "archive",
+        match verb {
+          Complete => "complete"
+          Hold => "hold"
+          Preview => "preview"
+          Confirm => "confirm"
+          Compact => "compact"
+          Show => "show"
+          Restore => "restore"
+        },
+      ]
     Ledger(verb) =>
       [
         "ledger",
@@ -985,6 +1035,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Links => "links"
           Publish(_) => "publish"
           Report(_) => "report"
+          Archive(_) => "archive"
         },
       ]
     Dictionary(verb) =>
@@ -1084,6 +1135,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Intent(_) => Some(Intent)
     Ledger(Publish(_)) => Some(LedgerPublish)
     Ledger(Report(_)) => Some(LedgerReport)
+    Ledger(Archive(_)) => Some(LedgerArchive)
     Ledger(_) => Some(Ledger)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
@@ -1227,6 +1279,20 @@ pub fn Command::description(self : Command) -> String {
       "Show workflow ledger historical provenance across discoveries, efforts, and ordered facts"
     Ledger(Report(RebuildIndex)) =>
       "Rebuild and verify the disposable local SQLite workflow ledger report index"
+    Ledger(Archive(Complete)) =>
+      "Record an explicit completion disposition for a workflow ledger discovery or effort"
+    Ledger(Archive(Hold)) =>
+      "Place or release a named retention hold on a workflow ledger discovery or effort"
+    Ledger(Archive(Preview)) =>
+      "Preview workflow ledger retention eligibility, blockers, and proposed verified summaries"
+    Ledger(Archive(Confirm)) =>
+      "Seal an immutable verified archive summary for an eligible discovery or effort"
+    Ledger(Archive(Compact)) =>
+      "Verify retained sources and trial report rebuilds before compacting recoverable local detail"
+    Ledger(Archive(Show)) =>
+      "Show sealed workflow ledger archive summaries, late corrections, and local detail availability"
+    Ledger(Archive(Restore)) =>
+      "Verify a retained source digest and restore locally compacted workflow ledger detail"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -1287,6 +1353,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Ledger => ["ledger"]
     LedgerPublish => ["ledger", "publish"]
     LedgerReport => ["ledger", "report"]
+    LedgerArchive => ["ledger", "archive"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
     Tool => ["tool"]
@@ -1325,6 +1392,8 @@ pub fn Noun::description(self : Noun) -> String {
       "Preview, confirm, synchronize, and inspect opt-in workflow ledger publication"
     LedgerReport =>
       "Query local workflow ledger handoff, progress, outcome, and history reports"
+    LedgerArchive =>
+      "Preview retention, seal verified archive summaries, compact recoverable local detail, and restore archived work"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
     Tool => "Discover, describe, and invoke Mission Control tools"
@@ -1661,3 +1730,9 @@ pub extend LedgerReportCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend LedgerReportCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerArchiveCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerArchiveCommand with @debug.Debug::{to_repr}

@@ -1242,6 +1242,13 @@ pub(all) enum Record {
   WorkflowLedgerReportOutcomes(@app.WireOutcomeReportView)
   WorkflowLedgerReportHistory(@app.WireHistoryReportView)
   WorkflowLedgerReportIndex(@app.WireReportIndexStatusView)
+  WorkflowLedgerArchiveCompletion(@app.WireCompletionRecordView)
+  WorkflowLedgerArchiveHold(@app.WireRetentionHoldView)
+  WorkflowLedgerArchivePreview(@app.WireRetentionPreviewView)
+  WorkflowLedgerArchiveSummary(@app.WireArchiveSummaryRecord)
+  WorkflowLedgerArchiveCompaction(@app.WireCompactionScopeReport)
+  WorkflowLedgerArchiveDetail(@app.WireArchiveDetailView)
+  WorkflowLedgerArchiveRestoration(@app.WireDetailRestorationView)
   Error(ErrorRecord)
 }
 
@@ -1591,6 +1598,13 @@ pub(all) enum RecordType {
   WorkflowLedgerReportOutcomesType
   WorkflowLedgerReportHistoryType
   WorkflowLedgerReportIndexType
+  WorkflowLedgerArchiveCompletionType
+  WorkflowLedgerArchiveHoldType
+  WorkflowLedgerArchivePreviewType
+  WorkflowLedgerArchiveSummaryType
+  WorkflowLedgerArchiveCompactionType
+  WorkflowLedgerArchiveDetailType
+  WorkflowLedgerArchiveRestorationType
   ErrorType
 }
 
@@ -1656,6 +1670,13 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkflowLedgerReportOutcomesType,
   WorkflowLedgerReportHistoryType,
   WorkflowLedgerReportIndexType,
+  WorkflowLedgerArchiveCompletionType,
+  WorkflowLedgerArchiveHoldType,
+  WorkflowLedgerArchivePreviewType,
+  WorkflowLedgerArchiveSummaryType,
+  WorkflowLedgerArchiveCompactionType,
+  WorkflowLedgerArchiveDetailType,
+  WorkflowLedgerArchiveRestorationType,
   ErrorType,
 ]
 
@@ -1725,6 +1746,14 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkflowLedgerReportOutcomesType => "workflow.ledger_report_outcomes"
     WorkflowLedgerReportHistoryType => "workflow.ledger_report_history"
     WorkflowLedgerReportIndexType => "workflow.ledger_report_index"
+    WorkflowLedgerArchiveCompletionType => "workflow.ledger_archive_completion"
+    WorkflowLedgerArchiveHoldType => "workflow.ledger_archive_hold"
+    WorkflowLedgerArchivePreviewType => "workflow.ledger_archive_preview"
+    WorkflowLedgerArchiveSummaryType => "workflow.ledger_archive_summary"
+    WorkflowLedgerArchiveCompactionType => "workflow.ledger_archive_compaction"
+    WorkflowLedgerArchiveDetailType => "workflow.ledger_archive_detail"
+    WorkflowLedgerArchiveRestorationType =>
+      "workflow.ledger_archive_restoration"
     ErrorType => "error"
   }
 }
@@ -1789,6 +1818,13 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkflowLedgerReportOutcomesType
     | WorkflowLedgerReportHistoryType
     | WorkflowLedgerReportIndexType
+    | WorkflowLedgerArchiveCompletionType
+    | WorkflowLedgerArchiveHoldType
+    | WorkflowLedgerArchivePreviewType
+    | WorkflowLedgerArchiveSummaryType
+    | WorkflowLedgerArchiveCompactionType
+    | WorkflowLedgerArchiveDetailType
+    | WorkflowLedgerArchiveRestorationType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1875,6 +1911,13 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkflowLedgerReportOutcomes(_) => WorkflowLedgerReportOutcomesType
     WorkflowLedgerReportHistory(_) => WorkflowLedgerReportHistoryType
     WorkflowLedgerReportIndex(_) => WorkflowLedgerReportIndexType
+    WorkflowLedgerArchiveCompletion(_) => WorkflowLedgerArchiveCompletionType
+    WorkflowLedgerArchiveHold(_) => WorkflowLedgerArchiveHoldType
+    WorkflowLedgerArchivePreview(_) => WorkflowLedgerArchivePreviewType
+    WorkflowLedgerArchiveSummary(_) => WorkflowLedgerArchiveSummaryType
+    WorkflowLedgerArchiveCompaction(_) => WorkflowLedgerArchiveCompactionType
+    WorkflowLedgerArchiveDetail(_) => WorkflowLedgerArchiveDetailType
+    WorkflowLedgerArchiveRestoration(_) => WorkflowLedgerArchiveRestorationType
     Error(_) => ErrorType
   }
 }
