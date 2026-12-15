@@ -1,24 +1,67 @@
 ///|
-async fn read_setup(path : String) -> @app.SetupData raise Refusal {
-  let text = @fs.read_file(path).text() catch {
-    @os_error.OSError(_) as err if err.is_ENOENT() =>
-      return @app.SetupData::empty()
-    err => raise Refusal("Cannot read setup.json. " + reason_of(err))
+/// The private file version is independent of the public setup contract.
+#derive(ToJson, FromJson)
+priv struct SetupFile {
+  version : Int32
+  account_id : String
+  setup : @app.SetupData
+}
+
+///|
+priv struct StoredSetup {
+  account_id : @app.AccountId?
+  data : @app.SetupData
+}
+
+///|
+fn decode_setup(text : String) -> StoredSetup raise {
+  let json = @json.parse(text)
+  if json is { "version": 3, .. } {
+    let stored : SetupFile = @json.from_json(json)
+    guard stored.setup.version == 2 else {
+      raise Refusal("Unsupported nested setup version.")
+    }
+    return {
+      account_id: Some(@app.AccountId(stored.account_id)),
+      data: @core.parse_setup(stored.setup),
+    }
   }
-  let data : @app.SetupData = @json.from_json(@json.parse(text)) catch {
-    _ =>
-      raise Refusal(
-        "Cannot read setup.json. Restore the instance file before saving setup.",
-      )
-  }
+  let data : @app.SetupData = @json.from_json(json)
   guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
-  @core.parse_setup(data) catch {
+  { account_id: None, data: @core.parse_setup(data), }
+}
+
+///|
+async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
+  let text = @fs.read_file(path).text() catch {
+    @os_error.OSError(_) as err if err.is_ENOENT() =>
+      return { account_id: None, data: @app.SetupData::empty(), }
+    err => raise Refusal("Cannot read setup.json. " + reason_of(err))
+  }
+  decode_setup(text) catch {
+    Refusal(_) as err => raise err
     _ =>
       raise Refusal(
         "Cannot read setup.json. Restore the instance file before saving setup.",
       )
+  }
+}
+
+///|
+async fn read_setup(path : String) -> @app.SetupData raise Refusal {
+  read_stored_setup(path).data
+}
+
+///|
+/// Generate an Account ID only for the first durable write under the setup lock.
+fn App::new_account_id(self : App) -> @app.AccountId raise Refusal {
+  guard (self.random)(32) is Some(bytes) && bytes.length() == 32 else {
+    raise Refusal("Cannot generate an Account ID. No setup changes were saved.")
+  }
+  @app.AccountId(@runs.sha256_hex(bytes)) catch {
+    _ => raise Refusal("Cannot create an Account ID.")
   }
 }
 
@@ -203,8 +246,8 @@ async fn App::guided_setup(
   }
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
-  let before = read_setup(path)
-  let current = @core.refresh_catalog(before, catalog)
+  let stored = read_stored_setup(path)
+  let current = @core.refresh_catalog(stored.data, catalog)
   let updated = try {
     match (action, verified) {
       (LinkNew(_) | ConfirmExisting(_), Some(identity)) =>
@@ -225,7 +268,16 @@ async fn App::guided_setup(
   }
   let data = if data != current { { ..data, version: 2, } } else { data }
   if data != current {
-    write_private(path, ToJson::to_json(data).stringify()) catch {
+    let id = match stored.account_id {
+      Some(id) => id
+      None => self.new_account_id()
+    }
+    let file : SetupFile = {
+      version: 3,
+      account_id: id.to_string(),
+      setup: data,
+    }
+    write_private(path, ToJson::to_json(file).stringify()) catch {
       err => raise Refusal("Cannot save setup.json. " + reason_of(err))
     }
   }

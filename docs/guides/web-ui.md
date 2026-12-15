@@ -284,6 +284,20 @@ your user can read them.
 The desktop app of an instance is in `desktop/<name>` below the base folder, if you
 [installed one](desktop.md). The log of these installations is in `logs`.
 
+### Upgrade or recover your setup
+
+Before an upgrade, stop the instance and keep a private backup of `setup.json`.
+Opening Account leaves a version 1 or 2 file unchanged. The first time you save
+a change, such as a new default persona, Mission Control writes version 3 with
+an Account ID for this instance. Your directory, relationships and existing
+GitHub links stay in place. You can do this offline.
+
+If a save fails, reopen Account to check the last saved settings. If the file
+is damaged or a previous release cannot read version 3, stop the instance and
+keep a copy of the file. Use a compatible release to read it. Restoring your
+backup replaces any changes made since that backup. Do not edit the version
+number by hand.
+
 ### Use another base folder
 
 `MISSION_CONTROL_HOME` is the complete path of another base folder. Use it for a

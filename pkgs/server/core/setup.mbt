@@ -96,13 +96,13 @@ pub fn parse_setup(data : @app.SetupData) -> @app.SetupData raise SetupError {
       data.records.iter().any(r => r.party == account.person) else {
       raise InvalidSetup("Invalid personal entry.")
     }
-    let ids : Set[String] = Set([])
+    let ids : Set[@app.GitHubUserId] = Set([])
     for identity in account.identities {
-      ignore(GitHubSubject(identity))
-      guard !ids.contains(identity.id) else {
+      let subject = GitHubSubject(identity)
+      guard !ids.contains(subject.id) else {
         raise InvalidSetup("Duplicate GitHub identity.")
       }
-      ids.insert(identity.id)
+      ids.insert(subject.id)
     }
   }
   if data.persona is Some(key) {
@@ -278,7 +278,7 @@ pub fn apply_setup(
 ///|
 /// A positive canonical GitHub subject with a parsed public login.
 priv struct GitHubSubject {
-  id : String
+  id : @app.GitHubUserId
   login : GitHubLogin
 }
 
@@ -286,12 +286,8 @@ priv struct GitHubSubject {
 fn GitHubSubject::GitHubSubject(
   identity : @app.GitHubIdentity,
 ) -> GitHubSubject raise SetupError {
-  let id = identity.id
-  guard !id.is_empty() &&
-    id.length() <= 20 &&
-    !id.has_prefix("0") &&
-    id.iter().all(c => c is ('0'..<='9')) else {
-    raise InvalidSetup("Invalid GitHub user ID.")
+  let id = @app.GitHubUserId(identity.id) catch {
+    _ => raise InvalidSetup("Invalid GitHub user ID.")
   }
   let login = GitHubLogin(identity.login) catch {
     _ => raise InvalidSetup("Invalid GitHub login.")
@@ -306,7 +302,7 @@ pub fn github_user(text : String) -> @app.GitHubIdentity raise SetupError {
     _ => raise InvalidSetup("GitHub did not return a user.")
   }
   let subject = GitHubSubject(wire)
-  { id: subject.id, login: subject.login.to_string(), }
+  { id: subject.id.to_string(), login: subject.login.to_string(), }
 }
 
 ///|
@@ -320,8 +316,8 @@ pub fn link_personal_identity(
     LinkNew(l) | ConfirmExisting(l) => l
     _ => raise InvalidSetup("Choose a personal entry.")
   }
-  ignore(GitHubSubject(verified))
-  guard verified.id == link.identity.id else {
+  let subject = GitHubSubject(verified)
+  guard subject.id == GitHubSubject(link.identity).id else {
     raise InvalidSetup("The active GitHub account changed. Verify again.")
   }
   let person = party_of(link.person)

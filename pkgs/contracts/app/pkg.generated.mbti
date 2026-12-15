@@ -351,6 +351,11 @@ pub fn workspace_ref_schema(String) -> ParamSchema
 pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
 // Errors
+pub suberror AccountIdentifierError {
+  InvalidAccountId
+  InvalidGitHubUserId
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror AdapterIdError {
   InvalidAdapterId(text~ : String, rule~ : OpenIdRule)
@@ -878,6 +883,11 @@ pub impl @json.FromJson for WorkspaceSetError
 pub impl @json.ToJson for WorkspaceSetError
 
 // Types and methods
+#derive(Eq, Hash, @debug.Debug)
+type AccountId
+pub fn AccountId::AccountId(String) -> Self raise AccountIdentifierError
+pub fn AccountId::to_string(Self) -> String
+
 #derive(Eq, Hash, @debug.Debug)
 type ActionItemId
 pub fn ActionItemId::ActionItemId(String) -> Self raise LiveRunWireError
@@ -3154,6 +3164,11 @@ pub(all) struct GitHubIdentity {
   id : String
   login : String
 }
+
+#derive(Eq, Hash, @debug.Debug)
+type GitHubUserId
+pub fn GitHubUserId::GitHubUserId(String) -> Self raise AccountIdentifierError
+pub fn GitHubUserId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HostedBridgeCall {
