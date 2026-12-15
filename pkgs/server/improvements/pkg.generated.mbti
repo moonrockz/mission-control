@@ -64,6 +64,7 @@ pub fn Pattern::matches(Self, ReadOnlyArray[Observation]) -> ReadOnlyArray[@moon
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum Review {
   Accept
+  Defer
   Dismiss
   Refine(@moonrockz/mission-control-contracts/improvements.Reference)
   Merge(@moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Reference)
@@ -73,6 +74,7 @@ pub(all) enum Review {
 pub(all) enum ReviewStatus {
   Pending
   Accepted
+  Deferred
   Dismissed
   Replaced(@moonrockz/mission-control-contracts/improvements.Reference)
 }

@@ -61,6 +61,7 @@ test "law: a later project selection or refresh invalidates both plan links and 
         request: request.request,
         preview: None,
         rows: [plan, independent],
+        feedback: [],
       }
       let (seen, _) = @state.step(
         opened,

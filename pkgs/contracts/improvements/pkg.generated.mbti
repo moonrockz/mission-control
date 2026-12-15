@@ -66,6 +66,14 @@ pub impl @json.FromJson for BudgetKind
 pub impl @json.ToJson for BudgetKind
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Capture {
+  context : String?
+  scope : @app.ProjectId?
+  build : Reference?
+  environment : Reference?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Check {
   attempt : Attempt?
   passed : Bool
@@ -107,8 +115,9 @@ pub impl @json.ToJson for Fact
 pub struct Feedback {
   text : String
   supporting : ReadOnlyArray[Reference]
+  capture : Capture?
 }
-pub fn Feedback::Feedback(String, supporting? : ReadOnlyArray[Reference]) -> Self raise EvidenceError
+pub fn Feedback::Feedback(String, supporting? : ReadOnlyArray[Reference], capture? : Capture) -> Self raise EvidenceError
 pub impl @json.FromJson for Feedback
 
 #derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -151,6 +160,7 @@ pub(all) enum Source {
   Delivery(Reference)
   Automation(Reference)
   Ci(Reference)
+  Agent(Author)
   Person(Author)
 }
 pub impl @json.FromJson for Source
@@ -165,6 +175,14 @@ pub(all) struct Step {
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Subject {
+  General
+  Project(Reference)
+  Component(Reference)
+  Capability(Reference)
+  Journey(Reference)
+  Workflow(Reference)
+  Practice(Reference)
+  Intent(Reference)
   Run(@app.LiveRunId)
   Step(Step)
   Product(@app.RunProductRef)

@@ -1,4 +1,14 @@
 ///|
+priv struct FeedbackWorker {
+  access : @auth.Access
+}
+
+///|
+impl @auth.AccessProvider for FeedbackWorker with fn verify(self, _, _) {
+  Verified(self.access)
+}
+
+///|
 priv struct WorkbenchOwner {
   entered : @aqueue.Queue[Unit]
   release : @aqueue.Queue[Unit]
@@ -90,6 +100,11 @@ fn WorkbenchOwner::grant(
   let profile = owner_profile()
   let tenant = @auth.Tenant::parse("launch")
   let root = @server.improvement_resource(tenant, p, Project)
+  let worker = {
+    ..actor,
+    kind: Service,
+    subject: @auth.Subject::parse("assistant"),
+  }
   let resources = [(root, None)]
   let author : @evidence.Author = {
     issuer: review_ref("launch"),
@@ -97,6 +112,14 @@ fn WorkbenchOwner::grant(
   }
   let work = @app.WorkItemRef("task-1")
   let targets : Array[@server.ImprovementTarget] = [
+    Source(
+      Agent({ issuer: review_ref("launch"), subject: review_ref("assistant"), }),
+      General,
+    ),
+    Intent(review_ref("improve-review")),
+    Destination(review_ref("product-team")),
+    Supporting(review_ref("build-1")),
+    Supporting(review_ref("check-log")),
     WorkflowSource(self.location()),
     Plan(Work(work)),
     Source(Person(author), Work(work)),
@@ -135,6 +158,7 @@ fn WorkbenchOwner::grant(
   for
     op in [
       @server.ImprovementOperation::Read,
+      Dispatch,
       Contribute,
       Propose,
       Review,
@@ -147,6 +171,17 @@ fn WorkbenchOwner::grant(
     ] {
     let entitlement = @auth.Entitlement::parse(op.name())
     keys.push(entitlement)
+    if op == Contribute {
+      grants.push(
+        @auth.Grant::new(
+          @auth.GrantId::parse("agent-contribute"),
+          actor=worker,
+          entitlement~,
+          resource=root,
+          extent=Subtree,
+        ),
+      )
+    }
     grants.push(
       @auth.Grant::new(
         @auth.GrantId::parse(op.name()),
@@ -170,7 +205,14 @@ fn WorkbenchOwner::grant(
     tenant,
     owner: actor,
     owner_access: self,
-    worker: self,
+    worker: FeedbackWorker::{
+      access: profile.from_verified(
+        actor=worker,
+        audience=profile.audience,
+        start=0L,
+        expiry=3000000000L,
+      ),
+    },
     authority: Current(authority),
   })
 }
@@ -179,6 +221,7 @@ fn WorkbenchOwner::grant(
 fn WorkbenchOwner::host(self : WorkbenchOwner) -> @server.TriggerHost {
   @server.TriggerHost(
     authority=_ => self.policy,
+    evidence_available=(_, r) => ["build-1", "check-log"].contains(r.text),
     caller=_ => Some(self as &@auth.AccessProvider),
     providers=self,
     binding=(_, _, _, _, _) => None,
@@ -186,6 +229,9 @@ fn WorkbenchOwner::host(self : WorkbenchOwner) -> @server.TriggerHost {
     first=_ => false,
     facts=(_, _) => None,
     workbench=@server.ImprovementPorts(
+      delivery_proof=(_, _, fact) => {
+        fact == Build(review_ref("build-1"), review_ref("rev-1"))
+      },
       issues=self,
       repository=self,
       suggest=observations => {

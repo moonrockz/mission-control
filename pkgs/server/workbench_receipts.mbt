@@ -7,6 +7,14 @@ fn WorkbenchCall::expected(self : WorkbenchCall) -> String? raise {
   let project = input.project
   let actor = self.actor
   match input.operation {
+    Defer => input.get("learning")
+    AuthorizeHandoff => input.get("preview")
+    AssignFeedback
+    | GroupFeedback
+    | LinkIntent
+    | PreviewHandoff
+    | RecordDelivery
+    | CheckOutcome => None
     Feedback =>
       Some(
         observation_id({
@@ -75,6 +83,7 @@ fn WorkbenchReceipt::matches(
     "detect" => row.kind == Receipt
     "assist" | "suggest" | "combine" | "refine" => row.kind == Learning
     "accept" => row.kind == Learning && row.state == Some("Accepted")
+    "defer" => row.kind == Learning && row.state == Some("Deferred")
     "dismiss" => row.kind == Learning && row.state == Some("Dismissed")
     "draft" | "assist-draft" => row.kind == Plan
     "submit" =>
@@ -101,7 +110,17 @@ async fn WorkbenchCall::history(self : WorkbenchCall) -> Unit {
     raise Denied
   }
   let result = self.rows.iter().find_first(row => r.matches(row))
-  let outcome = if book.completed.contains(key) {
+  let authorization = book.feedback.authorizations.get(key)
+  let handoff = self.feedback
+    .iter()
+    .find_first(row => {
+      row.kind == Handoff && authorization is Some(id) && row.id == id.text
+    })
+  let outcome = if r.operation == "authorize-handoff" && handoff is Some(row) {
+    " · " + row.state + " · " + row.id
+  } else if r.operation == "authorize-handoff" && book.completed.contains(key) {
+    " · authorization recorded · delivery details unavailable"
+  } else if book.completed.contains(key) {
     " confirmed"
   } else if book.refused.contains(key) {
     " refused · refresh before a new decision"
