@@ -33,7 +33,9 @@ pub fn collect_attempts_for_summary(@app.WireArchiveSummaryRecord, LedgerLinkSta
 
 pub fn collect_late_corrections_for_summary(@app.WireArchiveSummaryRecord, ArrayView[StoredLinkEvent]) -> ReadOnlyArray[@app.WireLateCorrectionOverlay] raise @app.WorkflowLedgerWireError
 
-pub fn compute_archive_summary_digest(archive_id~ : @app.WireArchiveId, project~ : @app.ProjectId, subject~ : @app.WireRetentionSubject, scope~ : @app.WireReportScope, disposition~ : @app.WireDisposition, title~ : @app.WireDiscoveryTitle, rationale~ : @app.WireRationale, source_refs~ : ArrayView[@app.WireSourceRef], revision_links~ : ArrayView[@app.WireDiscoveryRevisionRef], workflow_digests~ : ArrayView[@app.WorkflowDigest], evidence_refs~ : ArrayView[@app.WireEvidenceRef], decision_fact_ids~ : ArrayView[@app.WireFactId], distinct_pull_requests~ : ArrayView[@app.WirePullRequestRef], distinct_runs~ : ArrayView[@app.WireLiveRunRef], distinct_work_items~ : ArrayView[@app.WireWorkItemKey], distinct_releases~ : ArrayView[@app.WireReleaseRef], outcomes~ : ArrayView[@app.WireOutcomeAssessmentItem], missing_evidence~ : ArrayView[String], covered_prefixes~ : ArrayView[@app.WireStreamSourceProgress], projection_schema_version~ : Int32, retained_sources~ : ArrayView[@app.WireRetainedSourceLocator]) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
+pub fn compute_archive_summary_digest(ArchiveSummaryDigestInput) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
+
+pub fn compute_archive_summary_digest_for_record(@app.WireArchiveSummaryRecord) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
 
 pub fn compute_bytes_sha256_digest(Bytes) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
 
@@ -217,6 +219,30 @@ pub(all) suberror WorkflowLedgerError {
 pub fn WorkflowLedgerError::message(Self) -> String
 
 // Types and methods
+pub(all) struct ArchiveSummaryDigestInput {
+  archive_id : @app.WireArchiveId
+  project : @app.ProjectId
+  subject : @app.WireRetentionSubject
+  scope : @app.WireReportScope
+  disposition : @app.WireDisposition
+  title : @app.WireDiscoveryTitle
+  rationale : @app.WireRationale
+  source_refs : ReadOnlyArray[@app.WireSourceRef]
+  revision_links : ReadOnlyArray[@app.WireDiscoveryRevisionRef]
+  workflow_digests : ReadOnlyArray[@app.WorkflowDigest]
+  evidence_refs : ReadOnlyArray[@app.WireEvidenceRef]
+  decision_fact_ids : ReadOnlyArray[@app.WireFactId]
+  distinct_pull_requests : ReadOnlyArray[@app.WirePullRequestRef]
+  distinct_runs : ReadOnlyArray[@app.WireLiveRunRef]
+  distinct_work_items : ReadOnlyArray[@app.WireWorkItemKey]
+  distinct_releases : ReadOnlyArray[@app.WireReleaseRef]
+  outcomes : ReadOnlyArray[@app.WireOutcomeAssessmentItem]
+  missing_evidence : ReadOnlyArray[String]
+  covered_prefixes : ReadOnlyArray[@app.WireStreamSourceProgress]
+  projection_schema_version : Int32
+  retained_sources : ReadOnlyArray[@app.WireRetainedSourceLocator]
+}
+
 #derive(Eq, @debug.Debug)
 pub struct CorrectionRecord {
   // private fields

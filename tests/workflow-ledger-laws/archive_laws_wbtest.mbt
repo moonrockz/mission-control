@@ -126,29 +126,29 @@ fn gen_valid_sealed_summary(
         ),
       ]
   }
-  let dig = @workflow_ledger.compute_archive_summary_digest(
-    archive_id=aid,
-    project=proj,
-    subject~,
-    scope~,
-    disposition=disp,
-    title~,
-    rationale~,
-    source_refs=[],
-    revision_links=[],
-    workflow_digests=[],
-    evidence_refs=[],
-    decision_fact_ids=[fid],
-    distinct_pull_requests=[],
-    distinct_runs=[],
-    distinct_work_items=[],
-    distinct_releases=[],
-    outcomes=[],
-    missing_evidence=[],
-    covered_prefixes=covered[:],
-    projection_schema_version=1,
-    retained_sources=[loc],
-  ) catch {
+  let dig = @workflow_ledger.compute_archive_summary_digest({
+    archive_id: aid,
+    project: proj,
+    subject,
+    scope,
+    disposition: disp,
+    title,
+    rationale,
+    source_refs: [],
+    revision_links: [],
+    workflow_digests: [],
+    evidence_refs: [],
+    decision_fact_ids: [fid],
+    distinct_pull_requests: [],
+    distinct_runs: [],
+    distinct_work_items: [],
+    distinct_releases: [],
+    outcomes: [],
+    missing_evidence: [],
+    covered_prefixes: covered,
+    projection_schema_version: 1,
+    retained_sources: [loc],
+  }) catch {
     _ => panic()
   }
   {
