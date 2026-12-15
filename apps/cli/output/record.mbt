@@ -1237,6 +1237,11 @@ pub(all) enum Record {
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
   WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
+  WorkflowLedgerReportHandoffs(@app.WireHandoffReportView)
+  WorkflowLedgerReportProgress(@app.WireProgressReportView)
+  WorkflowLedgerReportOutcomes(@app.WireOutcomeReportView)
+  WorkflowLedgerReportHistory(@app.WireHistoryReportView)
+  WorkflowLedgerReportIndex(@app.WireReportIndexStatusView)
   Error(ErrorRecord)
 }
 
@@ -1581,6 +1586,11 @@ pub(all) enum RecordType {
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType
   WorkflowLedgerPublicationStatusType
+  WorkflowLedgerReportHandoffsType
+  WorkflowLedgerReportProgressType
+  WorkflowLedgerReportOutcomesType
+  WorkflowLedgerReportHistoryType
+  WorkflowLedgerReportIndexType
   ErrorType
 }
 
@@ -1641,6 +1651,11 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkflowLedgerLinksType,
   WorkflowLedgerPublicationPreviewType,
   WorkflowLedgerPublicationStatusType,
+  WorkflowLedgerReportHandoffsType,
+  WorkflowLedgerReportProgressType,
+  WorkflowLedgerReportOutcomesType,
+  WorkflowLedgerReportHistoryType,
+  WorkflowLedgerReportIndexType,
   ErrorType,
 ]
 
@@ -1705,6 +1720,11 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkflowLedgerPublicationPreviewType =>
       "workflow.ledger_publication_preview"
     WorkflowLedgerPublicationStatusType => "workflow.ledger_publication_status"
+    WorkflowLedgerReportHandoffsType => "workflow.ledger_report_handoffs"
+    WorkflowLedgerReportProgressType => "workflow.ledger_report_progress"
+    WorkflowLedgerReportOutcomesType => "workflow.ledger_report_outcomes"
+    WorkflowLedgerReportHistoryType => "workflow.ledger_report_history"
+    WorkflowLedgerReportIndexType => "workflow.ledger_report_index"
     ErrorType => "error"
   }
 }
@@ -1764,6 +1784,11 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkflowLedgerLinksType
     | WorkflowLedgerPublicationPreviewType
     | WorkflowLedgerPublicationStatusType
+    | WorkflowLedgerReportHandoffsType
+    | WorkflowLedgerReportProgressType
+    | WorkflowLedgerReportOutcomesType
+    | WorkflowLedgerReportHistoryType
+    | WorkflowLedgerReportIndexType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1845,6 +1870,11 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
     WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType
     WorkflowLedgerPublicationStatus(_) => WorkflowLedgerPublicationStatusType
+    WorkflowLedgerReportHandoffs(_) => WorkflowLedgerReportHandoffsType
+    WorkflowLedgerReportProgress(_) => WorkflowLedgerReportProgressType
+    WorkflowLedgerReportOutcomes(_) => WorkflowLedgerReportOutcomesType
+    WorkflowLedgerReportHistory(_) => WorkflowLedgerReportHistoryType
+    WorkflowLedgerReportIndex(_) => WorkflowLedgerReportIndexType
     Error(_) => ErrorType
   }
 }

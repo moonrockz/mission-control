@@ -801,6 +801,69 @@ fn options_of(
           format,
         ],
       )
+    Ledger(Report(Handoffs)) =>
+      (
+        "[PROJECT] [--scope private|published] [--discovery ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--discovery ID", "Filter handoffs and backlog to one discovery"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Progress)) =>
+      (
+        "[PROJECT] [--scope private|published] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--effort ID", "Filter progress rollup to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Outcomes)) =>
+      (
+        "[PROJECT] [--scope private|published] [--release REF] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--release REF", "Filter release outcomes by substring match"),
+          ("--effort ID", "Filter effort outcomes to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(History)) =>
+      (
+        "[PROJECT] [--scope private|published] [--discovery ID] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--discovery ID", "Filter discoveries and timeline to one discovery"),
+          ("--effort ID", "Filter efforts to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(RebuildIndex)) =>
+      (
+        "[PROJECT] [--scope private|published]",
+        [
+          (
+            "--scope SCOPE", "Index partition to rebuild: private (default) or published",
+          ),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",

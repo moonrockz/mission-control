@@ -28,9 +28,9 @@ Bead: moonbase-1yb.3
 
 Bead: moonbase-1yb.4
 
-- [ ] 4.1 Add portable handoff, progress, outcome and historical views. Verify cross-group deduplication and missing coverage against the same fixture on all four targets.
-- [ ] 4.2 Add the native SQLite index and transactional progress. Compare incremental, interrupted and clean rebuilds, including prefix replacement and isolation between private and published rows.
-- [ ] 4.3 Document JSON fields and freshness. Verify the CLI report examples and record local cold and incremental measurements outside CI.
+- [x] 4.1 Add portable handoff, progress, outcome and historical views. Verify cross-group deduplication and missing coverage against the same fixture on all four targets.
+- [x] 4.2 Add the native SQLite index and transactional progress. Compare incremental, interrupted and clean rebuilds, including prefix replacement and isolation between private and published rows.
+- [x] 4.3 Document JSON fields and freshness. Verify the CLI report examples and record local cold and incremental measurements outside CI.
 
 ## 5. Archive eligible work
 

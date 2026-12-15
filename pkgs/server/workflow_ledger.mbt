@@ -11,6 +11,7 @@
 pub struct WorkflowLedgerService {
   priv store : Ref[&WorkflowLedgerStore]
   priv git_journal : Ref[&WorkflowLedgerGitJournal]
+  priv report_index : Ref[&WorkflowLedgerReportIndex]
   priv now : () -> @app.UnixMillis
   priv mut fact_counter : Int64
 }
@@ -21,8 +22,16 @@ pub fn WorkflowLedgerService::WorkflowLedgerService(
   store~ : &WorkflowLedgerStore,
   now~ : () -> @app.UnixMillis,
   git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
+  report_index~ : &WorkflowLedgerReportIndex = PortableWorkflowLedgerReportIndex()
+    as &WorkflowLedgerReportIndex,
 ) -> WorkflowLedgerService {
-  { store: Ref(store), git_journal: Ref(git_journal), now, fact_counter: 0L, }
+  {
+    store: Ref(store),
+    git_journal: Ref(git_journal),
+    report_index: Ref(report_index),
+    now,
+    fact_counter: 0L,
+  }
 }
 
 ///|
@@ -53,11 +62,32 @@ pub fn WorkflowLedgerService::git_journal(
 }
 
 ///|
-/// Closes the underlying `WorkflowLedgerStore`.
+/// Replaces the underlying `WorkflowLedgerReportIndex` (for testing portable
+/// fallback, mid-refresh interruption, or rebuild verification failures).
+pub fn WorkflowLedgerService::set_report_index(
+  self : WorkflowLedgerService,
+  report_index : &WorkflowLedgerReportIndex,
+) -> Unit {
+  self.report_index.val = report_index
+}
+
+///|
+/// Returns the active `WorkflowLedgerReportIndex`.
+pub fn WorkflowLedgerService::report_index(
+  self : WorkflowLedgerService,
+) -> &WorkflowLedgerReportIndex {
+  self.report_index.val
+}
+
+///|
+/// Closes the underlying `WorkflowLedgerStore` and `WorkflowLedgerReportIndex`.
 pub async fn WorkflowLedgerService::close(
   self : WorkflowLedgerService,
 ) -> Unit noraise {
   self.store.val.close() catch {
+    _ => ()
+  }
+  self.report_index.val.close() catch {
     _ => ()
   }
 }

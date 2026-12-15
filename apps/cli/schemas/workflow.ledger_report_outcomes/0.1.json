@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_report_outcomes/0.1.json",
+  "title": "workflow.ledger_report_outcomes record, version 0.1",
+  "description": "Workflow ledger release and effort outcomes report preserving Unknown status when evidence is absent and linking release feedback to follow-up discoveries emitted by ledger report outcomes. The object under the key \"workflow.ledger_report_outcomes\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "releases",
+    "efforts",
+    "freshness"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "filter_release": {
+      "description": "Optional release substring filter applied to this outcomes report.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "filter_effort": {
+      "description": "Optional effort ID filter applied to this outcomes report.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "releases": {
+      "description": "Release outcome rollups with delivered revisions, goal outcome status, missing evidence, and follow-up discovery feedback.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "efforts": {
+      "description": "Effort goal outcome rollups keeping unassessed goals Unknown with explicit missing evidence.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "freshness": {
+      "description": "Scope, index backend, projection schema version, coverage status, published commit tip, per-stream progress clocks, and verification timestamp.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

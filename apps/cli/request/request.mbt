@@ -474,6 +474,62 @@ pub(all) struct LedgerPublishStatusRequest {
 }
 
 ///|
+/// Parsed request for `ledger report handoffs`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportHandoffsRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report progress`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportProgressRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report outcomes`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportOutcomesRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  release : @app.WireReleaseFilter?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report history`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportHistoryRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report rebuild-index`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportRebuildIndexRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  instance : InstanceRequest
+}
+
+///|
 /// `intent status [ITEM] [--workspace WS] [--check]`.
 #derive(Eq, Debug)
 pub(all) struct IntentStatusRequest {
@@ -637,6 +693,16 @@ pub(all) enum Request {
   LedgerPublishSync(LedgerPublishSyncRequest)
   /// `ledger publish status [PROJECT] ...`.
   LedgerPublishStatus(LedgerPublishStatusRequest)
+  /// `ledger report handoffs [PROJECT] ...`.
+  LedgerReportHandoffs(LedgerReportHandoffsRequest)
+  /// `ledger report progress [PROJECT] ...`.
+  LedgerReportProgress(LedgerReportProgressRequest)
+  /// `ledger report outcomes [PROJECT] ...`.
+  LedgerReportOutcomes(LedgerReportOutcomesRequest)
+  /// `ledger report history [PROJECT] ...`.
+  LedgerReportHistory(LedgerReportHistoryRequest)
+  /// `ledger report rebuild-index [PROJECT] ...`.
+  LedgerReportRebuildIndex(LedgerReportRebuildIndexRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -742,6 +808,11 @@ pub fn Request::format(self : Request) -> OutputFormat {
     LedgerPublishConfirm(r) => r.instance.format
     LedgerPublishSync(r) => r.instance.format
     LedgerPublishStatus(r) => r.instance.format
+    LedgerReportHandoffs(r) => r.instance.format
+    LedgerReportProgress(r) => r.instance.format
+    LedgerReportOutcomes(r) => r.instance.format
+    LedgerReportHistory(r) => r.instance.format
+    LedgerReportRebuildIndex(r) => r.instance.format
     Serve(r) => r.format
     Mcp(_) => Text
     Dry(_, format) => format

@@ -73,6 +73,8 @@ import {
 #cfg(target="native")
 import {
   "moonrockz/eventing-git" @eventing_git,
+  "moonbitstack/moondb",
+  "moonbitstack/moonsqlite",
 }
 
 import {
@@ -91,5 +93,8 @@ options(
     "workflow_ledger_journal_native.mbt": [ "native" ],
     "workflow_ledger_journal_stub.mbt": [ "wasm" ],
     "workflow_ledger_two_clone_wbtest.mbt": [ "native" ],
+    "workflow_ledger_index_native.mbt": [ "native" ],
+    "workflow_ledger_index_stub.mbt": [ "wasm" ],
+    "workflow_ledger_index_wbtest.mbt": [ "native" ],
   },
 )

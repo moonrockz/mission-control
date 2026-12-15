@@ -2520,6 +2520,51 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "ledger",
     ["ledger", "publish", "read"],
   ),
+  // 110. query_ledger_handoffs_report
+  internal_spec(
+    query_ledger_handoffs_report.name(),
+    "Query the workflow ledger Ready backlog, handed-off revisions, delivery links, and unresolved decisions.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 111. query_ledger_progress_report
+  internal_spec(
+    query_ledger_progress_report.name(),
+    "Query workflow ledger effort progress with deduplicated cross-group pull request, run, and artifact counts.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 112. query_ledger_outcomes_report
+  internal_spec(
+    query_ledger_outcomes_report.name(),
+    "Query workflow ledger release and effort outcomes, missing evidence, and post-release feedback.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 113. query_ledger_history_report
+  internal_spec(
+    query_ledger_history_report.name(),
+    "Query the workflow ledger historical provenance report across discoveries, efforts, and ordered facts.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 114. rebuild_ledger_report_index
+  internal_spec(
+    rebuild_ledger_report_index.name(),
+    "Rebuild and verify the disposable local SQLite workflow ledger report index for a project scope.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "write"],
+  ),
 ]
 
 ///|

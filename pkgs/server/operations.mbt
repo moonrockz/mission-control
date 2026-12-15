@@ -230,6 +230,10 @@ fn App::App(
     workspace_roots=() => initial_roots.val,
     now~,
   )
+  let workflow_ledger_report_index : &WorkflowLedgerReportIndex = default_workflow_ledger_report_index(
+    ledger_dir=folder.workflow_ledger_dir(),
+    workspace_roots=() => initial_roots.val,
+  )
   {
     folder,
     version,
@@ -280,6 +284,7 @@ fn App::App(
       store=workflow_ledger_store,
       now~,
       git_journal=workflow_ledger_git_journal,
+      report_index=workflow_ledger_report_index,
     ),
     trigger_session,
     registered_roots: initial_roots,
@@ -638,6 +643,21 @@ let operations : ReadOnlyArray[Operation] = [
   }),
   on(@app.show_ledger_publication_status, (app, req) => {
     app.show_ledger_publication_status(req)
+  }),
+  on(@app.query_ledger_handoffs_report, (app, req) => {
+    app.query_ledger_handoffs_report(req)
+  }),
+  on(@app.query_ledger_progress_report, (app, req) => {
+    app.query_ledger_progress_report(req)
+  }),
+  on(@app.query_ledger_outcomes_report, (app, req) => {
+    app.query_ledger_outcomes_report(req)
+  }),
+  on(@app.query_ledger_history_report, (app, req) => {
+    app.query_ledger_history_report(req)
+  }),
+  on(@app.rebuild_ledger_report_index, (app, req) => {
+    app.rebuild_ledger_report_index(req)
   }),
 ]
 

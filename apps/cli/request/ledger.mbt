@@ -1350,3 +1350,198 @@ fn parse_ledger_publish_status(
   }
   LedgerPublishStatus({ project, workspace, instance: { instance, format, }, })
 }
+
+///|
+fn parse_ledger_report_scope(
+  option : String,
+  text : String,
+) -> @app.WireReportScope raise UsageError {
+  match text.to_lower() {
+    "private" => Private
+    "published" => Published
+    _ => raise InvalidValue(option, text, "use private or published")
+  }
+}
+
+///|
+fn parse_ledger_report_handoffs(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut discovery_id : @app.WireDiscoveryId? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--discovery" =>
+        discovery_id = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerReportHandoffs({
+    project,
+    workspace,
+    scope,
+    discovery_id,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_report_progress(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut effort_id : @app.WireEffortId? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerReportProgress({
+    project,
+    workspace,
+    scope,
+    effort_id,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_report_outcomes(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut release : @app.WireReleaseFilter? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--release" => {
+        let raw = r.value(arg, inline)
+        let parsed = @app.WireReleaseFilter(raw) catch {
+          err => raise InvalidValue(arg, raw, err.message())
+        }
+        release = Some(parsed)
+      }
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerReportOutcomes({
+    project,
+    workspace,
+    scope,
+    release,
+    effort_id,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_report_history(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut discovery_id : @app.WireDiscoveryId? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--discovery" =>
+        discovery_id = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerReportHistory({
+    project,
+    workspace,
+    scope,
+    discovery_id,
+    effort_id,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_report_rebuild_index(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : @app.WireReportScope = Private
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = parse_ledger_report_scope(arg, r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerReportRebuildIndex({
+    project,
+    workspace,
+    scope,
+    instance: { instance, format, },
+  })
+}

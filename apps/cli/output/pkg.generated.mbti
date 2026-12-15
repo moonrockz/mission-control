@@ -576,6 +576,11 @@ pub(all) enum Record {
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
   WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
+  WorkflowLedgerReportHandoffs(@app.WireHandoffReportView)
+  WorkflowLedgerReportProgress(@app.WireProgressReportView)
+  WorkflowLedgerReportOutcomes(@app.WireOutcomeReportView)
+  WorkflowLedgerReportHistory(@app.WireHistoryReportView)
+  WorkflowLedgerReportIndex(@app.WireReportIndexStatusView)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -641,6 +646,11 @@ pub(all) enum RecordType {
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType
   WorkflowLedgerPublicationStatusType
+  WorkflowLedgerReportHandoffsType
+  WorkflowLedgerReportProgressType
+  WorkflowLedgerReportOutcomesType
+  WorkflowLedgerReportHistoryType
+  WorkflowLedgerReportIndexType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

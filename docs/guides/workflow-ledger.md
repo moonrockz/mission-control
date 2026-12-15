@@ -266,18 +266,90 @@ Because your private outside-Git workflow ledger store remains the local source 
 3. **Preserve history for audit:** leave the existing `workflow-ledger` branch (and any remote copy on `origin`) intact rather than force-pushing or rewriting it. Other clones retain their private outside-Git stores and can resume reading locally without data loss.
 4. **If retiring an experimental journal branch entirely:** only after every collaborator has disabled `[workflow_ledger]`, archive or tag the branch tip (`git tag archive/workflow-ledger origin/workflow-ledger`) before deleting the remote branch so historical receipts remain verifiable.
 
+## Build local reports and inspect history
+
+Mission Control derives four read-only workflow history reports from the private outside-Git workflow ledger store and, when configured, the published Git journal branch. Report queries never publish, never push or fetch `origin`, and never modify Git references, the factory ledger, live runs, or external issue trackers.
+
+### Report commands
+
+```sh
+# Ready backlog, handed-off revisions, blockers, and unresolved decisions
+mission-control ledger report handoffs --format text
+mission-control ledger report handoffs --discovery offline-search --format jsonl
+
+# Effort progress with cross-group deduplication and multi-path attribution
+mission-control ledger report progress --effort push-q3 --format jsonl
+
+# Release and effort outcomes (unknown stays Unknown with explicit missing evidence)
+mission-control ledger report outcomes --release v1.0.0 --format jsonl
+
+# Full chronological discovery, effort, and provenance timeline
+mission-control ledger report history --discovery offline-search --format jsonl
+
+# Query only published shared facts (never reads private local drafts)
+mission-control ledger report history --scope published --format jsonl
+
+# Rebuild the native SQLite index into a staged file, verify against portable folds, and swap atomically
+mission-control ledger report rebuild-index --scope private --format jsonl
+```
+
+Every report command accepts `--scope private|published` (default `private`), `--workspace WS`, `--project PROJECT`, `--instance NAME`, and `--format text|jsonl`.
+
+### JSONL record types and fields
+
+Each `--format jsonl` command emits one versioned JSONL line (`"v": "0.1.0"`) validated by the schemas under `apps/cli/schemas/`:
+
+| Command | JSONL record key | Primary fields |
+| --- | --- | --- |
+| `ledger report handoffs` | `workflow.ledger_report_handoffs` | `project`, optional `filter_discovery`, `ready_backlog`, `handed_off` (with `delivered_by_efforts`, `delivered_in_releases`, `superseded_by_revision`, `blockers`), `unresolved_decisions`, `freshness` |
+| `ledger report progress` | `workflow.ledger_report_progress` | `project`, optional `filter_effort`, `efforts` (each with `contributing_efforts`, `delivered_revisions`, `distinct_work_items`, `distinct_runs`, `distinct_prs`, `distinct_artifacts`, `distinct_*_count`, `blockers`, `discrepancies`), `freshness` |
+| `ledger report outcomes` | `workflow.ledger_report_outcomes` | `project`, optional `filter_release` / `filter_effort`, `releases` (with `delivered_revision`, `goal_status`, `assessments`, `missing_evidence`, `feedback`), `efforts`, `freshness` |
+| `ledger report history` | `workflow.ledger_report_history` | `project`, optional `filter_discovery` / `filter_effort`, `discoveries`, `efforts`, `timeline` (chronological `source_stream`, `sequence`, `fact_id`, `fact_kind`, `producer`, `recorded_at`, `summary`, `corrected_by`), `unresolved_decisions`, `freshness` |
+| `ledger report rebuild-index` | `workflow.ledger_report_index` | `project`, `scope`, `index_backend`, `projection_schema_version`, `rebuilt`, `processed_fact_count`, `indexed_entity_count`, `indexed_link_count`, `elapsed_ms` (decimal string), `freshness` |
+
+Key modeling guarantees in the JSON payload:
+
+- **Cross-group deduplication:** When a pull request, work item, live run, or artifact contributes to a parent effort through multiple overlapping sub-efforts (for example, both `camp-lib` and `camp-cli` feeding `push-q3`), the parent counts each identity once (`distinct_pr_count`, `distinct_work_count`, `distinct_run_count`, `distinct_artifact_count`) and lists every contributing path under `paths`.
+- **Ready backlog vs delivered revisions:** A later Ready revision (such as revision 4) appears in `ready_backlog` until linked to delivery, while an earlier handed-off revision (such as revision 3) stays intact in `handed_off` with `superseded_by_revision`.
+- **Unknown outcomes stay unknown:** Releases and efforts without recorded outcome assessments report `goal_status: "Unknown"` and populate `missing_evidence` rather than inferring success from merged pull requests or published tags.
+
+### Freshness, coverage, and SQLite index recovery
+
+Every report embeds a `freshness` object:
+
+- `scope`: `"Private"` (local outside-Git store plus optional published journal status) or `"Published"` (strictly reconstructed from the verified published Git journal; private drafts never enter `Published` tables or snapshots).
+- `index_backend`: `"Sqlite"` on native hosts (application-owned cache at `<ledger_dir>/projects/<project>/reports_index.sqlite`, verified strictly outside any Git repository) or `"PortableFold"` on targets without SQLite (such as `wasm`).
+- `projection_schema_version`: Positive integer schema version committed atomically alongside derived rows and progress clocks.
+- `coverage`: Constructor-wrapped union — `"Complete"`, `{"Incomplete":{"missing":[...]}}` (for example, when querying `--scope published` with `[workflow_ledger]` disabled), or `{"Stale":{"reason":"..."}}` (when the projection schema version changes or a published Git stream prefix changes lineage at the same or earlier version).
+- `stream_progress`: Array of separate clocks — `{"LocalStream":{"stream":"...","sequence":"..."}}` for private JSONL streams and `{"PublishedStream":{"stream_id":"...","version":"...","digest":"..."}}` for published Git streams. Local sequences and published Git versions are never compared numerically.
+- `published_commit_id`, `pending_conflicts`, and `verified_at` (Unix epoch milliseconds encoded as a decimal string).
+
+On native hosts, every refresh updates derived entities, dual-end typed link indexes (`idx_wl_links_from`, `idx_wl_links_to`), processed fact identities, source progress, and report snapshots inside a single `BEGIN IMMEDIATE` transaction; an interrupted refresh rolls back completely so readers continue seeing the prior consistent snapshot. When `coverage` reports `Stale`, run `mission-control ledger report rebuild-index --scope <private|published>`: Mission Control builds into a staged SQLite file, preserves the sibling scope partition, verifies exact equivalence against the pure portable folds, and swaps the file atomically (leaving the prior index intact if verification fails). On `wasm`, report queries run directly through the portable folds and `ledger report rebuild-index` refuses with `AdapterUnavailable` and zero disk writes.
+
+### Local report index measurements (outside CI)
+
+Measured locally on macOS (Apple Silicon) against the 50-discovery / 101-fact fixture in `pkgs/server/workflow_ledger_index_wbtest.mbt` (non-gating local benchmark outside CI):
+
+| Operation | Measured latency | Behavior |
+| --- | --- | --- |
+| Cold SQLite build (50 discoveries, 101 facts) | `6 ms` | Folds all streams and commits entities, links, progress, and 4 report snapshots in one transaction |
+| Cached query hit (unchanged streams) | `2 ms` | Verifies source signature and reads pre-materialized snapshot with zero re-folding or SQLite writes |
+| Incremental refresh (+1 discovery appended) | `4 ms` | Re-materializes forward progress transactionally in one `BEGIN IMMEDIATE` commit |
+| Clean staged rebuild + portable-fold verification + swap | `7 ms` | Builds fresh staged DB, verifies all 4 reports against portable folds, and swaps atomically |
+
 ## Supported target matrix
 
-The workflow ledger domain core, property laws, local `EntityManager` (`moonrockz/moon-lander-eventing@0.24.0`), private JSONL host storage, and opt-in Git journal adapter (`moonrockz/eventing-git@0.6.0`) follow this verified target matrix:
+The workflow ledger domain core, property laws, portable report folds, local `EntityManager` (`moonrockz/moon-lander-eventing@0.24.0`), private JSONL host storage, native SQLite report index (`moonbitstack/moonsqlite@0.4.3`), and opt-in Git journal adapter (`moonrockz/eventing-git@0.6.0`) follow this verified target matrix:
 
 | Layer / capability | `native` | `js` | `wasm` | `wasm-gc` |
 | --- | --- | --- | --- | --- |
-| Pure ledger deciders, projections, publication allowlist/replay core, and JSON codecs (`pkgs/server/workflow_ledger`) | Supported | Supported | Supported | Supported |
-| Property-based ledger, link, and publication laws (`tests/workflow-ledger-laws`) | Supported | Supported | Supported | Supported |
+| Pure ledger deciders, projections, publication allowlist/replay core, portable report folds, and JSON codecs (`pkgs/server/workflow_ledger`) | Supported | Supported | Supported | Supported |
+| Property-based ledger, link, publication, and report laws (`tests/workflow-ledger-laws`) | Supported | Supported | Supported | Supported |
 | Local `EntityManager` (`DiscoveryEntityManager`, `ProjectLinksEntityManager`) parallel activation, restart, and conflict retry (`moonrockz/moon-lander-eventing/actors@0.24.0`) | Supported | Supported | Supported | Compiles (async `entity_manager_test.mbt` excluded on `wasm-gc`) |
 | Private outside-Git JSONL store (`JsonlWorkflowLedgerStore`) and server RPCs (`pkgs/server`) | Supported | Not supported (`native+wasm` host store) | Supported (`native+wasm` host store) | Not supported (`native+wasm` host store) |
+| Local report index (`SqliteWorkflowLedgerReportIndex` / `PortableWorkflowLedgerReportIndex`) | Supported (`Sqlite` cache + portable verification) | Portable folds directly | Supported (`PortableFold` directly; `rebuild-index` refuses with `AdapterUnavailable`) | Portable folds directly |
 | Opt-in Git journal publication adapter (`moonrockz/eventing-git@0.6.0`) | Supported (`NativeEventingGitJournal`) | Not supported | Refuses with `AdapterUnavailable` and zero fallback writes (`UnsupportedGitJournalAdapter`) | Not supported |
-| End-to-end CLI & two-clone Git journal acceptance suites (`tests/workflow-ledger-acceptance`, `pkgs/server`) | Supported | Not supported (requires native Git/FS) | Local-only & unsupported-target refusal verified | Not supported (requires native Git/FS) |
+| End-to-end CLI, SQLite index, and two-clone Git journal acceptance suites (`tests/workflow-ledger-acceptance`, `pkgs/server`) | Supported | Not supported (requires native Git/FS) | Local-only & unsupported-target refusal verified | Not supported (requires native Git/FS) |
 
 ## Next steps
 

@@ -208,6 +208,7 @@ pub(all) enum LedgerCommand {
   Correct
   Links
   Publish(LedgerPublishCommand)
+  Report(LedgerReportCommand)
 }
 pub fn LedgerCommand::equal(Self, Self) -> Bool
 pub fn LedgerCommand::not_equal(Self, Self) -> Bool
@@ -223,6 +224,18 @@ pub(all) enum LedgerPublishCommand {
 pub fn LedgerPublishCommand::equal(Self, Self) -> Bool
 pub fn LedgerPublishCommand::not_equal(Self, Self) -> Bool
 pub fn LedgerPublishCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerReportCommand {
+  Handoffs
+  Progress
+  Outcomes
+  History
+  RebuildIndex
+}
+pub fn LedgerReportCommand::equal(Self, Self) -> Bool
+pub fn LedgerReportCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerReportCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Noun {
@@ -241,6 +254,7 @@ pub(all) enum Noun {
   Intent
   Ledger
   LedgerPublish
+  LedgerReport
   Dictionary
   Agent
   Tool

@@ -30,6 +30,8 @@ import {
   "moonrockz/eventing@0.6.0",
   "moonrockz/eventing-jsonl@0.6.0",
   "moonrockz/eventing-git@0.6.0",
+  "moonbitstack/moondb@0.3.3",
+  "moonbitstack/moonsqlite@0.4.3",
   "moonrockz/expect@0.7.0",
   "moonrockz/moon-lander-actors@0.24.0",
   "moonrockz/moon-lander-core@0.24.0",

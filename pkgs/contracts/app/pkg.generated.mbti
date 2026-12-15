@@ -248,6 +248,14 @@ pub let projects_changed : @proton_contract.Event[Array[Project]]
 
 pub let purge_product_trash : @proton_contract.Command[PurgeProductTrashRequest, ProductMutationReply]
 
+pub let query_ledger_handoffs_report : @proton_contract.Command[QueryLedgerHandoffsReportRequest, LedgerHandoffsReportReply]
+
+pub let query_ledger_history_report : @proton_contract.Command[QueryLedgerHistoryReportRequest, LedgerHistoryReportReply]
+
+pub let query_ledger_outcomes_report : @proton_contract.Command[QueryLedgerOutcomesReportRequest, LedgerOutcomesReportReply]
+
+pub let query_ledger_progress_report : @proton_contract.Command[QueryLedgerProgressReportRequest, LedgerProgressReportReply]
+
 pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, AgentSessionDetailDto]
 
 pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
@@ -269,6 +277,8 @@ pub let read_workspace_choices : @proton_contract.Command[ReadWorkspaceChoices, 
 pub let read_workspace_decision : @proton_contract.Command[WorkspaceRef, WorkspaceDecisionReport]
 
 pub let read_workspace_source : @proton_contract.Command[ReadDocumentText, DocumentText]
+
+pub let rebuild_ledger_report_index : @proton_contract.Command[RebuildLedgerReportIndexRequest, LedgerReportIndexStatusReply]
 
 pub let record_ledger_discovery : @proton_contract.Command[RecordLedgerDiscoveryRequest, LedgerDiscoveryReply]
 
@@ -840,6 +850,10 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidPreviewDigest(text~ : String, reason~ : String)
   InvalidGitCommitId(text~ : String, reason~ : String)
   InvalidSyncAttempts(value~ : Int32, reason~ : String)
+  InvalidReleaseFilter(text~ : String, reason~ : String)
+  InvalidStreamKey(text~ : String, reason~ : String)
+  InvalidStreamPosition(value~ : Int64, reason~ : String)
+  InvalidStreamDigest(text~ : String, reason~ : String)
   EmptySelection(field~ : String)
 }
 pub fn WorkflowLedgerWireError::message(Self) -> String
@@ -3543,6 +3557,24 @@ pub impl @json.FromJson for LedgerDiscoveryReply
 pub impl @json.ToJson for LedgerDiscoveryReply
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerHandoffsReportReply {
+  Ready(report~ : WireHandoffReportView)
+  Refused(code~ : WireLedgerRefusalCode, reason~ : String)
+}
+pub fn LedgerHandoffsReportReply::to_json(Self) -> @json.Json
+pub impl @json.FromJson for LedgerHandoffsReportReply
+pub impl @json.ToJson for LedgerHandoffsReportReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerHistoryReportReply {
+  Ready(report~ : WireHistoryReportView)
+  Refused(code~ : WireLedgerRefusalCode, reason~ : String)
+}
+pub fn LedgerHistoryReportReply::to_json(Self) -> @json.Json
+pub impl @json.FromJson for LedgerHistoryReportReply
+pub impl @json.ToJson for LedgerHistoryReportReply
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LedgerLinksReply {
   Ready(view~ : WireLedgerLinksView)
   Refused(code~ : WireLedgerRefusalCode, reason~ : String)
@@ -3550,6 +3582,24 @@ pub(all) enum LedgerLinksReply {
 pub fn LedgerLinksReply::to_json(Self) -> @json.Json
 pub impl @json.FromJson for LedgerLinksReply
 pub impl @json.ToJson for LedgerLinksReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerOutcomesReportReply {
+  Ready(report~ : WireOutcomeReportView)
+  Refused(code~ : WireLedgerRefusalCode, reason~ : String)
+}
+pub fn LedgerOutcomesReportReply::to_json(Self) -> @json.Json
+pub impl @json.FromJson for LedgerOutcomesReportReply
+pub impl @json.ToJson for LedgerOutcomesReportReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerProgressReportReply {
+  Ready(report~ : WireProgressReportView)
+  Refused(code~ : WireLedgerRefusalCode, reason~ : String)
+}
+pub fn LedgerProgressReportReply::to_json(Self) -> @json.Json
+pub impl @json.FromJson for LedgerProgressReportReply
+pub impl @json.ToJson for LedgerProgressReportReply
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerPublicationPreviewReply {
@@ -3568,6 +3618,15 @@ pub(all) enum LedgerPublicationStatusReply {
 pub fn LedgerPublicationStatusReply::to_json(Self) -> @json.Json
 pub impl @json.FromJson for LedgerPublicationStatusReply
 pub impl @json.ToJson for LedgerPublicationStatusReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerReportIndexStatusReply {
+  Ready(status~ : WireReportIndexStatusView)
+  Refused(code~ : WireLedgerRefusalCode, reason~ : String)
+}
+pub fn LedgerReportIndexStatusReply::to_json(Self) -> @json.Json
+pub impl @json.FromJson for LedgerReportIndexStatusReply
+pub impl @json.ToJson for LedgerReportIndexStatusReply
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type LineName
@@ -5412,6 +5471,52 @@ pub impl @json.FromJson for PurgeTarget
 pub impl @json.ToJson for PurgeTarget
 
 #derive(Eq, @debug.Debug)
+pub(all) struct QueryLedgerHandoffsReportRequest {
+  project : ProjectId
+  workspace : WorkspaceRef?
+  scope : WireReportScope
+  discovery_id : WireDiscoveryId?
+}
+pub fn QueryLedgerHandoffsReportRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for QueryLedgerHandoffsReportRequest
+pub impl @json.ToJson for QueryLedgerHandoffsReportRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryLedgerHistoryReportRequest {
+  project : ProjectId
+  workspace : WorkspaceRef?
+  scope : WireReportScope
+  discovery_id : WireDiscoveryId?
+  effort_id : WireEffortId?
+}
+pub fn QueryLedgerHistoryReportRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for QueryLedgerHistoryReportRequest
+pub impl @json.ToJson for QueryLedgerHistoryReportRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryLedgerOutcomesReportRequest {
+  project : ProjectId
+  workspace : WorkspaceRef?
+  scope : WireReportScope
+  release : WireReleaseFilter?
+  effort_id : WireEffortId?
+}
+pub fn QueryLedgerOutcomesReportRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for QueryLedgerOutcomesReportRequest
+pub impl @json.ToJson for QueryLedgerOutcomesReportRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryLedgerProgressReportRequest {
+  project : ProjectId
+  workspace : WorkspaceRef?
+  scope : WireReportScope
+  effort_id : WireEffortId?
+}
+pub fn QueryLedgerProgressReportRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for QueryLedgerProgressReportRequest
+pub impl @json.ToJson for QueryLedgerProgressReportRequest
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReadAgentSessionRequest {
   session_id : String
   after_sequence : Int64?
@@ -5496,6 +5601,16 @@ pub fn ReadWorkspaceChoices::equal(Self, Self) -> Bool
 pub fn ReadWorkspaceChoices::not_equal(Self, Self) -> Bool
 pub fn ReadWorkspaceChoices::to_json(Self) -> @json.Json
 pub fn ReadWorkspaceChoices::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RebuildLedgerReportIndexRequest {
+  project : ProjectId
+  workspace : WorkspaceRef?
+  scope : WireReportScope
+}
+pub fn RebuildLedgerReportIndexRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for RebuildLedgerReportIndexRequest
+pub impl @json.ToJson for RebuildLedgerReportIndexRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordLedgerDiscoveryRequest {
@@ -8117,6 +8232,17 @@ pub fn WireCountedFacts::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireCountedFacts
 pub impl @json.ToJson for WireCountedFacts
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WireCoverageStatus {
+  Complete
+  Incomplete(missing~ : ReadOnlyArray[String])
+  Stale(reason~ : String)
+}
+pub fn WireCoverageStatus::label(Self) -> String
+pub fn WireCoverageStatus::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireCoverageStatus
+pub impl @json.ToJson for WireCoverageStatus
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum WireDefinitionLanguage {
   Yaml
@@ -8136,6 +8262,16 @@ pub fn WireDefinitionLanguage::to_json(Self) -> @json.Json
 pub fn WireDefinitionLanguage::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireDefinitionLanguage
 pub impl @json.ToJson for WireDefinitionLanguage
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireDeliveredRevisionPathItem {
+  discovery_id : WireDiscoveryId
+  revision : WireRevisionNumber
+  paths : ReadOnlyArray[ReadOnlyArray[String]]
+}
+pub fn WireDeliveredRevisionPathItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireDeliveredRevisionPathItem
+pub impl @json.ToJson for WireDeliveredRevisionPathItem
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireDetachedResource {
@@ -8360,6 +8496,41 @@ pub fn WireEffortKind::label(Self) -> String
 pub fn WireEffortKind::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WireEffortKind
 pub impl @json.ToJson for WireEffortKind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireEffortOutcomeItem {
+  effort_id : WireEffortId
+  kind : WireEffortKind
+  title : WireDiscoveryTitle
+  goal_status : WireGoalOutcomeStatus
+  assessments : ReadOnlyArray[WireOutcomeAssessmentItem]
+  missing_evidence : ReadOnlyArray[String]
+}
+pub fn WireEffortOutcomeItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireEffortOutcomeItem
+pub impl @json.ToJson for WireEffortOutcomeItem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireEffortProgressItem {
+  effort_id : WireEffortId
+  kind : WireEffortKind
+  title : WireDiscoveryTitle
+  contributing_efforts : ReadOnlyArray[WireEffortId]
+  delivered_revisions : ReadOnlyArray[WireDeliveredRevisionPathItem]
+  distinct_work_items : ReadOnlyArray[WireWorkItemKey]
+  distinct_runs : ReadOnlyArray[LiveRunId]
+  distinct_prs : ReadOnlyArray[WirePullRequestPathItem]
+  distinct_artifacts : ReadOnlyArray[String]
+  distinct_work_count : Int32
+  distinct_run_count : Int32
+  distinct_pr_count : Int32
+  distinct_artifact_count : Int32
+  blockers : ReadOnlyArray[String]
+  discrepancies : ReadOnlyArray[WireLedgerDiscrepancyRecord]
+}
+pub fn WireEffortProgressItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireEffortProgressItem
+pub impl @json.ToJson for WireEffortProgressItem
 
 #derive(Eq, Hash, @debug.Debug)
 type WireEvidenceRef
@@ -8709,6 +8880,89 @@ pub fn WireGradeBand::to_json(Self) -> @json.Json
 pub fn WireGradeBand::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireGradeBand
 pub impl @json.ToJson for WireGradeBand
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireHandedOffRevisionItem {
+  discovery_id : WireDiscoveryId
+  title : WireDiscoveryTitle
+  revision : WireRevisionNumber
+  intent_uri : WirePortableIntentUri
+  source_digest : WireSourceDigest
+  workflow : WireWorkflowName
+  workflow_digest : WorkflowDigest
+  gate : WireGateName
+  evidence_refs : ReadOnlyArray[WireEvidenceRef]
+  producer : WireProducerRef
+  rationale : WireRationale
+  recorded_at : UnixMillis
+  delivered_by_efforts : ReadOnlyArray[WireEffortId]
+  delivered_in_releases : ReadOnlyArray[WireReleaseRef]
+  superseded_by_revision : WireRevisionNumber?
+  blockers : ReadOnlyArray[String]
+}
+pub fn WireHandedOffRevisionItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireHandedOffRevisionItem
+pub impl @json.ToJson for WireHandedOffRevisionItem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireHandoffReportView {
+  project : ProjectId
+  filter_discovery : WireDiscoveryId?
+  ready_backlog : ReadOnlyArray[WireReadyBacklogItem]
+  handed_off : ReadOnlyArray[WireHandedOffRevisionItem]
+  unresolved_decisions : ReadOnlyArray[WireUnresolvedDecisionItem]
+  freshness : WireReportFreshness
+}
+pub fn WireHandoffReportView::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireHandoffReportView
+pub impl @json.ToJson for WireHandoffReportView
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireHistoricalDiscoveryItem {
+  discovery_id : WireDiscoveryId
+  title : WireDiscoveryTitle
+  lifecycle : WireDiscoveryLifecycle
+  source_ref : WireSourceRef
+  producer : WireProducerRef
+  rationale : WireRationale
+  revisions : ReadOnlyArray[WireLedgerRevision]
+  handoffs : ReadOnlyArray[WireIntentHandoff]
+  delivered_in_releases : ReadOnlyArray[WireReleaseRef]
+  followup_discoveries : ReadOnlyArray[WireDiscoveryId]
+}
+pub fn WireHistoricalDiscoveryItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireHistoricalDiscoveryItem
+pub impl @json.ToJson for WireHistoricalDiscoveryItem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireHistoryReportView {
+  project : ProjectId
+  filter_discovery : WireDiscoveryId?
+  filter_effort : WireEffortId?
+  discoveries : ReadOnlyArray[WireHistoricalDiscoveryItem]
+  efforts : ReadOnlyArray[WireEffortProgressItem]
+  timeline : ReadOnlyArray[WireHistoryTimelineEntry]
+  unresolved_decisions : ReadOnlyArray[WireUnresolvedDecisionItem]
+  freshness : WireReportFreshness
+}
+pub fn WireHistoryReportView::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireHistoryReportView
+pub impl @json.ToJson for WireHistoryReportView
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireHistoryTimelineEntry {
+  source_stream : String
+  sequence : Int64
+  fact_id : WireFactId
+  fact_kind : WireLedgerFactKind
+  summary : String
+  producer : WireProducerRef
+  recorded_at : UnixMillis
+  corrected_by : ReadOnlyArray[WireFactId]
+}
+pub fn WireHistoryTimelineEntry::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireHistoryTimelineEntry
+pub impl @json.ToJson for WireHistoryTimelineEntry
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct WireIntentDiagnostic {
@@ -9120,6 +9374,24 @@ pub fn WireLedgerEntityRef::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WireLedgerEntityRef
 pub impl @json.ToJson for WireLedgerEntityRef
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum WireLedgerFactKind {
+  DiscoveryRecorded
+  RevisionRecorded
+  DiscoveryDeferred
+  DiscoveryWithdrawn
+  IntentHandoffRecorded
+  EffortRegistered
+  LinkAdded
+  LinkRemoved
+  ObservationRecorded
+  FactCorrected
+}
+pub fn WireLedgerFactKind::label(Self) -> String
+pub fn WireLedgerFactKind::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireLedgerFactKind
+pub impl @json.ToJson for WireLedgerFactKind
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WireLedgerFreshness {
   local_sequence : Int64
@@ -9414,6 +9686,31 @@ pub fn WireOmittedWork::to_json(Self) -> @json.Json
 pub fn WireOmittedWork::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireOmittedWork
 pub impl @json.ToJson for WireOmittedWork
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireOutcomeAssessmentItem {
+  fact_id : WireFactId
+  status : WireGoalOutcomeStatus
+  summary : WireRationale
+  producer : WireProducerRef
+  observed_at : UnixMillis
+}
+pub fn WireOutcomeAssessmentItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireOutcomeAssessmentItem
+pub impl @json.ToJson for WireOutcomeAssessmentItem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireOutcomeReportView {
+  project : ProjectId
+  filter_release : WireReleaseFilter?
+  filter_effort : WireEffortId?
+  releases : ReadOnlyArray[WireReleaseOutcomeItem]
+  efforts : ReadOnlyArray[WireEffortOutcomeItem]
+  freshness : WireReportFreshness
+}
+pub fn WireOutcomeReportView::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireOutcomeReportView
+pub impl @json.ToJson for WireOutcomeReportView
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WirePackEntry {
@@ -9833,6 +10130,17 @@ pub impl @json.FromJson for WireProducerRef
 pub impl @json.ToJson for WireProducerRef
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireProgressReportView {
+  project : ProjectId
+  filter_effort : WireEffortId?
+  efforts : ReadOnlyArray[WireEffortProgressItem]
+  freshness : WireReportFreshness
+}
+pub fn WireProgressReportView::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireProgressReportView
+pub impl @json.ToJson for WireProgressReportView
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WirePublicationConflict {
   export_id : WireExportId
   stream_id : String
@@ -9951,6 +10259,17 @@ pub fn WirePullRequestObservedState::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WirePullRequestObservedState
 pub impl @json.ToJson for WirePullRequestObservedState
 
+#derive(Eq, @debug.Debug)
+pub(all) struct WirePullRequestPathItem {
+  pr : WirePullRequestRef
+  state : WirePullRequestObservedState?
+  authoritative : Bool
+  paths : ReadOnlyArray[ReadOnlyArray[String]]
+}
+pub fn WirePullRequestPathItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WirePullRequestPathItem
+pub impl @json.ToJson for WirePullRequestPathItem
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct WirePullRequestRef {
   project : ProjectId
@@ -10000,6 +10319,24 @@ pub impl @json.FromJson for WireReadingPacket
 pub impl @json.ToJson for WireReadingPacket
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WireReadyBacklogItem {
+  discovery_id : WireDiscoveryId
+  title : WireDiscoveryTitle
+  revision : WireRevisionNumber
+  supersedes : WireRevisionNumber?
+  intent_uri : WirePortableIntentUri?
+  source_ref : WireSourceRef
+  source_digest : WireSourceDigest
+  producer : WireProducerRef
+  rationale : WireRationale
+  recorded_at : UnixMillis
+  handed_off : Bool
+}
+pub fn WireReadyBacklogItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireReadyBacklogItem
+pub impl @json.ToJson for WireReadyBacklogItem
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WireRefusalReason {
   NotOverridable
   RuleOfTheMerge
@@ -10037,6 +10374,42 @@ pub fn WireRegoGateFacts::to_json(Self) -> @json.Json
 pub fn WireRegoGateFacts::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireRegoGateFacts
 pub impl @json.ToJson for WireRegoGateFacts
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireReleaseFeedbackItem {
+  fact_id : WireFactId
+  origin_discovery : WireDiscoveryId
+  origin_revision : WireRevisionNumber
+  followup_discovery : WireDiscoveryId
+  summary : WireRationale
+  producer : WireProducerRef
+  observed_at : UnixMillis
+}
+pub fn WireReleaseFeedbackItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireReleaseFeedbackItem
+pub impl @json.ToJson for WireReleaseFeedbackItem
+
+#derive(Eq, Hash, @debug.Debug)
+type WireReleaseFilter
+pub fn WireReleaseFilter::WireReleaseFilter(String) -> Self raise WorkflowLedgerWireError
+pub fn WireReleaseFilter::to_json(Self) -> @json.Json
+pub fn WireReleaseFilter::to_string(Self) -> String
+pub impl Show for WireReleaseFilter
+pub impl @json.FromJson for WireReleaseFilter
+pub impl @json.ToJson for WireReleaseFilter
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireReleaseOutcomeItem {
+  release : WireReleaseRef
+  delivered_revision : WireDiscoveryRevisionRef?
+  goal_status : WireGoalOutcomeStatus
+  assessments : ReadOnlyArray[WireOutcomeAssessmentItem]
+  missing_evidence : ReadOnlyArray[String]
+  feedback : ReadOnlyArray[WireReleaseFeedbackItem]
+}
+pub fn WireReleaseOutcomeItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireReleaseOutcomeItem
+pub impl @json.ToJson for WireReleaseOutcomeItem
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireReleaseOutcomeSummary {
@@ -10084,6 +10457,58 @@ pub fn WireReplacedScoring::to_json(Self) -> @json.Json
 pub fn WireReplacedScoring::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireReplacedScoring
 pub impl @json.ToJson for WireReplacedScoring
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireReportFreshness {
+  scope : WireReportScope
+  index_backend : WireReportIndexBackend
+  projection_schema_version : Int32
+  coverage : WireCoverageStatus
+  published_commit_id : WireGitCommitId?
+  stream_progress : ReadOnlyArray[WireStreamSourceProgress]
+  pending_conflicts : ReadOnlyArray[WirePublicationConflict]
+  verified_at : UnixMillis
+}
+pub fn WireReportFreshness::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireReportFreshness
+pub impl @json.ToJson for WireReportFreshness
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum WireReportIndexBackend {
+  Sqlite
+  PortableFold
+}
+pub fn WireReportIndexBackend::label(Self) -> String
+pub fn WireReportIndexBackend::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireReportIndexBackend
+pub impl @json.ToJson for WireReportIndexBackend
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireReportIndexStatusView {
+  project : ProjectId
+  scope : WireReportScope
+  index_backend : WireReportIndexBackend
+  projection_schema_version : Int32
+  rebuilt : Bool
+  processed_fact_count : Int32
+  indexed_entity_count : Int32
+  indexed_link_count : Int32
+  elapsed_ms : Int64
+  freshness : WireReportFreshness
+}
+pub fn WireReportIndexStatusView::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireReportIndexStatusView
+pub impl @json.ToJson for WireReportIndexStatusView
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum WireReportScope {
+  Private
+  Published
+}
+pub fn WireReportScope::label(Self) -> String
+pub fn WireReportScope::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireReportScope
+pub impl @json.ToJson for WireReportScope
 
 #derive(Eq, Hash, @debug.Debug)
 type WireRepositorySlug
@@ -10719,6 +11144,48 @@ pub impl Show for WireStepId
 pub impl @json.FromJson for WireStepId
 pub impl @json.ToJson for WireStepId
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WireStreamDigest {
+  // private fields
+}
+pub fn WireStreamDigest::WireStreamDigest(String) -> Self raise WorkflowLedgerWireError
+pub fn WireStreamDigest::to_json(Self) -> @json.Json
+pub fn WireStreamDigest::to_string(Self) -> String
+pub impl Show for WireStreamDigest
+pub impl @json.FromJson for WireStreamDigest
+pub impl @json.ToJson for WireStreamDigest
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WireStreamKey {
+  // private fields
+}
+pub fn WireStreamKey::WireStreamKey(String) -> Self raise WorkflowLedgerWireError
+pub fn WireStreamKey::to_json(Self) -> @json.Json
+pub fn WireStreamKey::to_string(Self) -> String
+pub impl Show for WireStreamKey
+pub impl @json.FromJson for WireStreamKey
+pub impl @json.ToJson for WireStreamKey
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WireStreamPosition {
+  // private fields
+}
+pub fn WireStreamPosition::WireStreamPosition(Int64) -> Self raise WorkflowLedgerWireError
+pub fn WireStreamPosition::to_int64(Self) -> Int64
+pub fn WireStreamPosition::to_json(Self) -> @json.Json
+pub impl Show for WireStreamPosition
+pub impl @json.FromJson for WireStreamPosition
+pub impl @json.ToJson for WireStreamPosition
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireStreamSourceProgress {
+  LocalStream(stream~ : WireStreamKey, sequence~ : WireStreamPosition)
+  PublishedStream(stream_id~ : WireStreamKey, version~ : WireStreamPosition, digest~ : WireStreamDigest)
+}
+pub fn WireStreamSourceProgress::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireStreamSourceProgress
+pub impl @json.ToJson for WireStreamSourceProgress
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WireSubject {
   Bound(id~ : ResourceId, at~ : WireLocation)
@@ -10895,6 +11362,27 @@ pub fn WireTextPosition::from_json(@json.Json, @json.DecodeContext) -> Self rais
 pub fn WireTextPosition::not_equal(Self, Self) -> Bool
 pub fn WireTextPosition::to_json(Self) -> @json.Json
 pub fn WireTextPosition::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WireUnresolvedDecisionItem {
+  subject : String
+  kind : WireUnresolvedDecisionKind
+  reason : String
+}
+pub fn WireUnresolvedDecisionItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireUnresolvedDecisionItem
+pub impl @json.ToJson for WireUnresolvedDecisionItem
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum WireUnresolvedDecisionKind {
+  DiscoveryWithoutRevision
+  PendingReadinessDecision
+  PublicationConflict
+}
+pub fn WireUnresolvedDecisionKind::label(Self) -> String
+pub fn WireUnresolvedDecisionKind::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WireUnresolvedDecisionKind
+pub impl @json.ToJson for WireUnresolvedDecisionKind
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WireViewProblem {

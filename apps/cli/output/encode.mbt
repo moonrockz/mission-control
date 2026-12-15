@@ -25,6 +25,15 @@ fn put_some(fields : Map[String, Json], key : String, value : Json?) -> Unit {
 }
 
 ///|
+fn put_object_fields(fields : Map[String, Json], value : Json) -> Unit {
+  if value is Object(map) {
+    for k, v in map {
+      fields[k] = v
+    }
+  }
+}
+
+///|
 /// The subject fields of a finding: `subject`, then the fields of that kind.
 fn put_subject(fields : Map[String, Json], subject : Subject) -> Unit {
   match subject {
@@ -977,6 +986,11 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["verified_at"] = s.verified_at.to_json()
     }
+    WorkflowLedgerReportHandoffs(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportProgress(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportOutcomes(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportHistory(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportIndex(s) => put_object_fields(fields, s.to_json())
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

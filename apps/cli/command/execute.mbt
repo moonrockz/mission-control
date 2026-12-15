@@ -267,6 +267,26 @@ pub async fn execute_with_provider(
       ledger_publish_status(host, r) catch {
         e => usage_failure(command, e)
       }
+    LedgerReportHandoffs(r) =>
+      ledger_report_handoffs(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportProgress(r) =>
+      ledger_report_progress(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportOutcomes(r) =>
+      ledger_report_outcomes(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportHistory(r) =>
+      ledger_report_history(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportRebuildIndex(r) =>
+      ledger_report_rebuild_index(host, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

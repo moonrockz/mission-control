@@ -534,6 +534,52 @@ pub(all) struct LedgerPublishSyncRequest {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportHandoffsRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportHistoryRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportOutcomesRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  release : @app.WireReleaseFilter?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportProgressRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerReportRebuildIndexRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LedgerReviseRequest {
   discovery_id : @app.WireDiscoveryId
   project : String?
@@ -831,6 +877,11 @@ pub(all) enum Request {
   LedgerPublishConfirm(LedgerPublishConfirmRequest)
   LedgerPublishSync(LedgerPublishSyncRequest)
   LedgerPublishStatus(LedgerPublishStatusRequest)
+  LedgerReportHandoffs(LedgerReportHandoffsRequest)
+  LedgerReportProgress(LedgerReportProgressRequest)
+  LedgerReportOutcomes(LedgerReportOutcomesRequest)
+  LedgerReportHistory(LedgerReportHistoryRequest)
+  LedgerReportRebuildIndex(LedgerReportRebuildIndexRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)

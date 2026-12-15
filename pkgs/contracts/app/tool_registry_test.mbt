@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 110)
+  assert_eq(@app.tool_registry.length(), 115)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -603,6 +603,41 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
     (
       "show_ledger_publication_status",
       ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_handoffs_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_progress_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_outcomes_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_history_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "rebuild_ledger_report_index",
+      WorkspaceMutation,
       ProjectScoped,
       InternalRpcOnly,
       "ledger",

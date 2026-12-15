@@ -15,9 +15,19 @@ import {
 }
 
 // Values
+pub fn build_handoffs_report(ReportSourceBundle, filter_discovery? : DiscoveryId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireHandoffReportView raise @app.WorkflowLedgerWireError
+
+pub fn build_history_report(ReportSourceBundle, filter_discovery? : DiscoveryId?, filter_effort? : EffortId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireHistoryReportView raise @app.WorkflowLedgerWireError
+
 pub fn build_local_export_mapping_index(discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ArrayView[StoredLinkEvent]) -> Map[@eventing.EventId, ExportMappingEntry]
 
+pub fn build_outcomes_report(ReportSourceBundle, filter_release? : @app.WireReleaseFilter?, filter_effort? : EffortId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireOutcomeReportView raise @app.WorkflowLedgerWireError
+
+pub fn build_progress_report(ReportSourceBundle, filter_effort? : EffortId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireProgressReportView raise @app.WorkflowLedgerWireError
+
 pub fn compute_publication_state(journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
+
+pub fn compute_report_source_signature(ReportSourceBundle) -> ReportSourceSignature
 
 pub fn compute_stream_publication_state(stream_id~ : @eventing.StreamId, journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
 
@@ -38,6 +48,8 @@ pub fn decode_export_receipts_json(@json.Json) -> ReadOnlyArray[ExportReceiptRec
 pub fn decode_link_event_json(@json.Json) -> LedgerLinkEvent raise LedgerCodecError
 
 pub fn decode_shareable_fact_bytes(Bytes) -> ShareableFactPayload raise LedgerCodecError
+
+pub fn detect_prefix_lineage_mismatch(indexed_progress~ : ArrayView[@app.WireStreamSourceProgress], current_progress~ : ArrayView[@app.WireStreamSourceProgress], current_published_history~ : @core.History?) -> ReadOnlyArray[String]
 
 pub fn discovery_decider() -> @eventing.Decider[WorkflowLedgerCommand, WorkflowLedgerState, WorkflowLedgerEvent, WorkflowLedgerRejection]
 
@@ -67,6 +79,14 @@ pub fn export_event_id_for_payload(@eventing.StreamId, FactId, Bytes) -> @eventi
 
 pub fn export_receipt_to_wire(ExportReceiptRecord) -> @app.WirePublicationReceipt raise @app.WorkflowLedgerWireError
 
+pub fn filter_handoffs_report(@app.WireHandoffReportView, @app.WireDiscoveryId?) -> @app.WireHandoffReportView
+
+pub fn filter_history_report(@app.WireHistoryReportView, @app.WireDiscoveryId?, @app.WireEffortId?) -> @app.WireHistoryReportView
+
+pub fn filter_outcomes_report(@app.WireOutcomeReportView, @app.WireReleaseFilter?, @app.WireEffortId?) -> @app.WireOutcomeReportView
+
+pub fn filter_progress_report(@app.WireProgressReportView, @app.WireEffortId?) -> @app.WireProgressReportView
+
 pub fn filter_receipts_for_branch(ArrayView[ExportReceiptRecord], JournalBranchName) -> ReadOnlyArray[ExportReceiptRecord]
 
 pub fn is_private_local_path(String) -> Bool
@@ -86,6 +106,10 @@ pub fn link_state_to_wire_view(LedgerLinkState, effort_filter? : EffortId?, veri
 pub fn links_decider(@app.ProjectId) -> @eventing.Decider[LedgerLinkCommand, LedgerLinkState, LedgerLinkEvent, LedgerLinkRejection]
 
 pub fn links_event_codec() -> @eventing.EventCodec[LedgerLinkEvent]
+
+pub fn mark_freshness_stale(@app.WireReportFreshness, String, verified_at~ : @app.UnixMillis) -> @app.WireReportFreshness
+
+pub fn materialize_report_index_bundle(ReportSourceBundle, index_backend~ : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> MaterializedReportBundle raise @app.WorkflowLedgerWireError
 
 pub let max_revision_number : Int32
 
@@ -122,6 +146,8 @@ pub fn wire_publication_selection(PublicationSelection) -> @app.WirePublicationS
 pub let workflow_ledger_event_schema_version : Int32
 
 pub let workflow_ledger_export_schema_version : Int32
+
+pub let workflow_ledger_report_schema_version : Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -353,6 +379,40 @@ pub(all) enum GoalOutcomeStatus {
   NotAchieved
 }
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum IndexedEntityKind {
+  Discovery
+  Revision
+  Effort
+}
+pub fn IndexedEntityKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexedEntityRow {
+  entity_kind : IndexedEntityKind
+  entity_key : String
+  revision_key : String
+  source_stream : String
+  summary_json : @json.Json
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexedIdentityRow {
+  stream_key : String
+  fact_id : FactId
+  sequence_num : Int64
+  fact_kind : @app.WireLedgerFactKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexedLinkRow {
+  link_id : LinkId
+  from_key : String
+  to_key : String
+  relation : LinkRelation
+  active : Bool
+}
+
 #derive(Eq, @debug.Debug)
 pub struct IntentHandoffRecord {
   // private fields
@@ -536,6 +596,21 @@ pub fn LiveSourceDigests::LiveSourceDigests(fnv1a64~ : SourceDigest, sha256~ : S
 pub fn LiveSourceDigests::for_algorithm(Self, SourceDigestAlgorithm) -> SourceDigest
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MaterializedReportBundle {
+  project : @app.ProjectId
+  scope : @app.WireReportScope
+  published_commit_id : @app.WireGitCommitId?
+  stream_progress : ReadOnlyArray[@app.WireStreamSourceProgress]
+  entities : ReadOnlyArray[IndexedEntityRow]
+  links : ReadOnlyArray[IndexedLinkRow]
+  identities : ReadOnlyArray[IndexedIdentityRow]
+  handoffs : @app.WireHandoffReportView
+  progress : @app.WireProgressReportView
+  outcomes : @app.WireOutcomeReportView
+  history : @app.WireHistoryReportView
+}
+
+#derive(Eq, @debug.Debug)
 pub struct ObservationDiscrepancy {
   // private fields
 }
@@ -714,6 +789,20 @@ pub struct ReleaseTag {
 pub fn ReleaseTag::ReleaseTag(String) -> Self raise WorkflowLedgerError
 pub fn ReleaseTag::as_str(Self) -> String
 pub impl Show for ReleaseTag
+
+pub(all) enum ReportSourceBundle {
+  PrivateSources(project~ : @app.ProjectId, discoveries~ : ReadOnlyArray[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ReadOnlyArray[StoredLinkEvent], published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict])
+  PublishedSources(project~ : @app.ProjectId, journal_configured~ : Bool, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict], missing_reason~ : String?)
+}
+pub fn ReportSourceBundle::project(Self) -> @app.ProjectId
+pub fn ReportSourceBundle::scope(Self) -> @app.WireReportScope
+
+pub struct ReportSourceSignature {
+  stream_progress : ReadOnlyArray[@app.WireStreamSourceProgress]
+  published_commit_id : @app.WireGitCommitId?
+  published_history : @core.History?
+  fingerprint : String
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct RepositorySlug {

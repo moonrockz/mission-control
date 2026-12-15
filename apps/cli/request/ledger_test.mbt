@@ -173,3 +173,69 @@ test "parse ledger publish preview, confirm, sync, and status requests" {
     s.expect(reserved_branch is Err(_)).to_be_true()
   })
 }
+
+///|
+test "ledger report request parser handles handoffs, progress, outcomes, history, and rebuild-index" {
+  let ho = @request.Request::parse(
+    @contracts.Command::Ledger(Report(Handoffs)),
+    [
+      "--scope", "published", "--discovery", "offline-search", "--format", "jsonl",
+    ],
+  )
+  guard ho is LedgerReportHandoffs(h) else {
+    fail("expected LedgerReportHandoffs")
+  }
+  let prog = @request.Request::parse(
+    @contracts.Command::Ledger(Report(Progress)),
+    ["--effort", "push-q3"],
+  )
+  guard prog is LedgerReportProgress(p) else {
+    fail("expected LedgerReportProgress")
+  }
+  let out = @request.Request::parse(
+    @contracts.Command::Ledger(Report(Outcomes)),
+    ["--release", "v1.0.0", "--effort", "push-q3", "--scope", "private"],
+  )
+  guard out is LedgerReportOutcomes(o) else {
+    fail("expected LedgerReportOutcomes")
+  }
+  let hist = @request.Request::parse(
+    @contracts.Command::Ledger(Report(History)),
+    ["--discovery", "offline-search", "--effort", "push-q3"],
+  )
+  guard hist is LedgerReportHistory(hi) else {
+    fail("expected LedgerReportHistory")
+  }
+  let reb = @request.Request::parse(
+    @contracts.Command::Ledger(Report(RebuildIndex)),
+    ["--scope", "published", "--format", "jsonl"],
+  )
+  guard reb is LedgerReportRebuildIndex(r) else {
+    fail("expected LedgerReportRebuildIndex")
+  }
+  let bad_scope : Result[@request.Request, @request.UsageError] = Ok(
+    @request.Request::parse(@contracts.Command::Ledger(Report(Handoffs)), [
+      "--scope", "bogus",
+    ]),
+  ) catch {
+    e => Err(e)
+  }
+  @expect.expect_all(s => {
+    s.expect(h.scope).to_equal(@app.WireReportScope::Published)
+    s
+    .expect(h.discovery_id.map(d => d.to_string()))
+    .to_equal(Some("offline-search"))
+    s.expect(h.instance.format).to_equal(@request.OutputFormat::Jsonl)
+    s.expect(p.scope).to_equal(@app.WireReportScope::Private)
+    s.expect(p.effort_id.map(e => e.to_string())).to_equal(Some("push-q3"))
+    s.expect(o.release.map(r => r.to_string())).to_equal(Some("v1.0.0"))
+    s.expect(o.effort_id.map(e => e.to_string())).to_equal(Some("push-q3"))
+    s
+    .expect(hi.discovery_id.map(d => d.to_string()))
+    .to_equal(Some("offline-search"))
+    s.expect(hi.effort_id.map(e => e.to_string())).to_equal(Some("push-q3"))
+    s.expect(r.scope).to_equal(@app.WireReportScope::Published)
+    s.expect(r.instance.format).to_equal(@request.OutputFormat::Jsonl)
+    s.expect(bad_scope is Err(_)).to_be_true()
+  })
+}
