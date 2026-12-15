@@ -681,6 +681,19 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.attest_record, (app, req) => app.attest_record(req)),
   on(@app.attest_revoke, (app, req) => app.attest_revoke(req)),
   on(@app.attest_publish, (app, req) => app.attest_publish(req)),
+  on(@app.release_status, (app, req) => app.release_status(req)),
+  on(@app.release_channels, (app, req) => app.release_channels(req)),
+  on(@app.release_promote, (app, req) => app.release_promote(req)),
+  on(@app.release_verify_post_release, (app, req) => {
+    app.release_verify_post_release(req)
+  }),
+  on(@app.flag_list, (app, req) => app.flag_list(req)),
+  on(@app.flag_show, (app, req) => app.flag_show(req)),
+  on(@app.flag_evaluate, (app, req) => app.flag_evaluate(req)),
+  on(@app.flag_set, (app, req) => app.flag_set(req)),
+  on(@app.flag_enable, (app, req) => app.flag_enable(req)),
+  on(@app.flag_disable, (app, req) => app.flag_disable(req)),
+  on(@app.flag_publish, (app, req) => app.flag_publish(req)),
 ]
 
 ///|

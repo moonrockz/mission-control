@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 129)
+  assert_eq(@app.tool_registry.length(), 140)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -704,6 +704,29 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
     ("attest_record", AdminOrControl, ProjectScoped, InternalRpcOnly, "attest"),
     ("attest_revoke", AdminOrControl, ProjectScoped, InternalRpcOnly, "attest"),
     ("attest_publish", AdminOrControl, ProjectScoped, InternalRpcOnly, "attest"),
+    ("release_status", ReadOnly, ProjectScoped, ExternalOnly, "release"),
+    ("release_channels", ReadOnly, ProjectScoped, ExternalOnly, "release"),
+    (
+      "release_promote",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "release",
+    ),
+    (
+      "release_verify_post_release",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "release",
+    ),
+    ("flag_list", ReadOnly, ProjectScoped, ExternalOnly, "flag"),
+    ("flag_show", ReadOnly, ProjectScoped, ExternalOnly, "flag"),
+    ("flag_evaluate", ReadOnly, ProjectScoped, ExternalOnly, "flag"),
+    ("flag_set", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
+    ("flag_enable", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
+    ("flag_disable", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
+    ("flag_publish", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
   ]
   assert_eq(@app.tool_registry.length(), expected.length())
   let mut exposed_count = 0
@@ -740,7 +763,7 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       }
     }
   }
-  assert_eq(exposed_count, 54)
+  assert_eq(exposed_count, 59)
   assert_eq(hosted_count, 26)
 }
 
@@ -880,23 +903,29 @@ test "state_store_status is registered as ReadOnly ExternalOnly in tool_registry
 }
 
 ///|
-test "attestation read tools are ExternalOnly and mutating/signing tools are InternalRpcOnly" {
-  for ro_id in ["attest_list", "attest_show", "attest_verify"] {
+test "attestation, release, and feature flag tool exposure matches contracts/tool-registry spec" {
+  for
+    ro_id in [
+      "attest_list", "attest_show", "attest_verify", "release_status", "release_channels",
+      "flag_list", "flag_show", "flag_evaluate", "state_store_status",
+    ] {
     match @app.find_tool_spec(ro_id) {
       Some(spec) => {
         assert_eq(spec.effect, ReadOnly)
         assert_eq(spec.exposure, ExternalOnly)
-        assert_eq(spec.namespace_name, "attest")
       }
       None => fail("expected \{ro_id} in tool_registry")
     }
   }
-  for mut_id in ["attest_record", "attest_revoke", "attest_publish"] {
+  for
+    mut_id in [
+      "attest_record", "attest_revoke", "attest_publish", "release_promote", "release_verify_post_release",
+      "flag_set", "flag_enable", "flag_disable", "flag_publish",
+    ] {
     match @app.find_tool_spec(mut_id) {
       Some(spec) => {
         assert_eq(spec.effect, AdminOrControl)
         assert_eq(spec.exposure, InternalRpcOnly)
-        assert_eq(spec.namespace_name, "attest")
       }
       None => fail("expected \{mut_id} in tool_registry")
     }

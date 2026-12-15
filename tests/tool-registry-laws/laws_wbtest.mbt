@@ -690,6 +690,43 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
             None
           },
         } : @app.WireAttestVerifyRequest).to_json()
+    "release_status" =>
+      (
+        {
+          project: make_project_id(d),
+          version: if d.bool() {
+            Some(try! @contracts.Version::Version("0.19.0"))
+          } else {
+            None
+          },
+        } : @app.WireReleaseStatusRequest).to_json()
+    "release_channels" =>
+      ({ project: make_project_id(d), } : @app.WireReleaseChannelsRequest).to_json()
+    "flag_list" =>
+      ({ project: make_project_id(d), } : @app.WireFlagListRequest).to_json()
+    "flag_show" =>
+      (
+        {
+          project: make_project_id(d),
+          key: try! @app.WireFlagKey("desktop.auto-update"),
+        } : @app.WireFlagShowRequest).to_json()
+    "flag_evaluate" =>
+      (
+        {
+          project: make_project_id(d),
+          key: try! @app.WireFlagKey("desktop.auto-update"),
+          platform: DarwinArm64,
+          version: if d.bool() {
+            Some(try! @contracts.Version::Version("0.19.0"))
+          } else {
+            None
+          },
+          allow_local_overrides: if d.bool() {
+            Some(d.bool())
+          } else {
+            None
+          },
+        } : @app.WireFlagEvaluateRequest).to_json()
     _ => abort("unhandled exposed tool in forward law: \{tool_id}")
   }
 }
@@ -836,6 +873,26 @@ fn decode_contract_request(
       }
       "attest_verify" => {
         let _ : @app.WireAttestVerifyRequest = @json.from_json(wire_json)
+        ()
+      }
+      "release_status" => {
+        let _ : @app.WireReleaseStatusRequest = @json.from_json(wire_json)
+        ()
+      }
+      "release_channels" => {
+        let _ : @app.WireReleaseChannelsRequest = @json.from_json(wire_json)
+        ()
+      }
+      "flag_list" => {
+        let _ : @app.WireFlagListRequest = @json.from_json(wire_json)
+        ()
+      }
+      "flag_show" => {
+        let _ : @app.WireFlagShowRequest = @json.from_json(wire_json)
+        ()
+      }
+      "flag_evaluate" => {
+        let _ : @app.WireFlagEvaluateRequest = @json.from_json(wire_json)
         ()
       }
       "intent_sync_status" => {

@@ -1002,6 +1002,12 @@ pub fn Record::payload(self : Record) -> Json {
     AttestationRecord(a) => put_object_fields(fields, a.to_json())
     AttestationVerification(v) => put_object_fields(fields, v.to_json())
     AttestationPublish(p) => put_object_fields(fields, p.to_json())
+    ReleaseStatus(s) => put_object_fields(fields, s.to_json())
+    ReleaseChannels(c) => put_object_fields(fields, c.to_json())
+    ReleaseVersion(v) => put_object_fields(fields, v.to_json())
+    FlagRecord(f) => put_object_fields(fields, f.to_json())
+    FlagEvaluation(e) => put_object_fields(fields, e.to_json())
+    FlagPublish(p) => put_object_fields(fields, p.to_json())
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

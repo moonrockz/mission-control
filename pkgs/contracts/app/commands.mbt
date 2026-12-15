@@ -753,6 +753,17 @@ pub let server_commands : ReadOnlyArray[String] = [
   attest_record.name(),
   attest_revoke.name(),
   attest_publish.name(),
+  release_status.name(),
+  release_channels.name(),
+  release_promote.name(),
+  release_verify_post_release.name(),
+  flag_list.name(),
+  flag_show.name(),
+  flag_evaluate.name(),
+  flag_set.name(),
+  flag_enable.name(),
+  flag_disable.name(),
+  flag_publish.name(),
 ]
 
 ///|

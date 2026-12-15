@@ -1252,6 +1252,12 @@ pub(all) enum Record {
   AttestationRecord(@app.WireAttestShowReply)
   AttestationVerification(@app.WireAttestVerifyReply)
   AttestationPublish(@app.WireAttestPublishReply)
+  ReleaseStatus(@app.WireReleaseStatusReply)
+  ReleaseChannels(@app.WireReleaseChannelsReply)
+  ReleaseVersion(@app.WireReleaseVersionStatus)
+  FlagRecord(@app.WireFlagShowReply)
+  FlagEvaluation(@app.WireFlagEvaluateReply)
+  FlagPublish(@app.WireFlagPublishReply)
   Error(ErrorRecord)
 }
 
@@ -1611,6 +1617,12 @@ pub(all) enum RecordType {
   AttestationRecordType
   AttestationVerificationType
   AttestationPublishType
+  ReleaseStatusType
+  ReleaseChannelsType
+  ReleaseVersionType
+  FlagRecordType
+  FlagEvaluationType
+  FlagPublishType
   ErrorType
 }
 
@@ -1686,6 +1698,12 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   AttestationRecordType,
   AttestationVerificationType,
   AttestationPublishType,
+  ReleaseStatusType,
+  ReleaseChannelsType,
+  ReleaseVersionType,
+  FlagRecordType,
+  FlagEvaluationType,
+  FlagPublishType,
   ErrorType,
 ]
 
@@ -1766,6 +1784,12 @@ pub fn RecordType::key(self : RecordType) -> String {
     AttestationRecordType => "attestation.record"
     AttestationVerificationType => "attestation.verification"
     AttestationPublishType => "attestation.publish"
+    ReleaseStatusType => "release.status"
+    ReleaseChannelsType => "release.channels"
+    ReleaseVersionType => "release.version"
+    FlagRecordType => "flag.record"
+    FlagEvaluationType => "flag.evaluation"
+    FlagPublishType => "flag.publish"
     ErrorType => "error"
   }
 }
@@ -1840,6 +1864,12 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | AttestationRecordType
     | AttestationVerificationType
     | AttestationPublishType
+    | ReleaseStatusType
+    | ReleaseChannelsType
+    | ReleaseVersionType
+    | FlagRecordType
+    | FlagEvaluationType
+    | FlagPublishType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1936,6 +1966,12 @@ pub fn Record::record_type(self : Record) -> RecordType {
     AttestationRecord(_) => AttestationRecordType
     AttestationVerification(_) => AttestationVerificationType
     AttestationPublish(_) => AttestationPublishType
+    ReleaseStatus(_) => ReleaseStatusType
+    ReleaseChannels(_) => ReleaseChannelsType
+    ReleaseVersion(_) => ReleaseVersionType
+    FlagRecord(_) => FlagRecordType
+    FlagEvaluation(_) => FlagEvaluationType
+    FlagPublish(_) => FlagPublishType
     Error(_) => ErrorType
   }
 }

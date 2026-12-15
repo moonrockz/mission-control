@@ -558,12 +558,17 @@ pub fn Request::parse(
     Attest(Verify) => parse_attest_verify(args)
     Attest(Revoke) => parse_attest_revoke(args)
     Attest(Publish(sub)) => parse_attest_publish(sub, args)
-    Release(_) | Flag(_) =>
-      raise InvalidValue(
-        "command",
-        command.path_text(),
-        "not yet enabled (Track B Waves 3-4)",
-      )
+    Release(Status) => parse_release_status(args)
+    Release(Channels) => parse_release_channels(args)
+    Release(Promote) => parse_release_promote(args)
+    Release(VerifyPostRelease) => parse_release_verify_post_release(args)
+    Flag(List) => parse_flag_list(args)
+    Flag(Show) => parse_flag_show(args)
+    Flag(Set) => parse_flag_set_or_enable(false, args)
+    Flag(Enable) => parse_flag_set_or_enable(true, args)
+    Flag(Disable) => parse_flag_disable(args)
+    Flag(Evaluate) => parse_flag_evaluate(args)
+    Flag(Publish(sub)) => parse_flag_publish(sub, args)
   }
 }
 

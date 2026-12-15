@@ -2745,6 +2745,187 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "attest",
     ["attestation", "governance", "publish"],
   ),
+  // 129. release_status
+  {
+    id: release_status.name(),
+    description: "Inspect read-verified release channel state, post-release verifications, and dynamically resolved effective runtime channel for a version.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "release",
+    tags: ["release", "channels", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Arguments for inspecting release channel status.",
+      [
+        ParamField::required(
+          "project",
+          param_string("Registered project URN identifier.", format=ProjectUrn),
+        ),
+        ParamField::optional(
+          "version",
+          param_string(
+            "Optional semantic version (major.minor.patch) to query; defaults to current binary version.",
+            enum_values=["0.18.0", "0.19.0", "1.0.0"],
+          ),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 130. release_channels
+  {
+    id: release_channels.name(),
+    description: "List Mission Control release channels and their Non-Production or Production grades.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "release",
+    tags: ["release", "channels", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for listing release channels.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 131. release_promote
+  internal_spec(
+    release_promote.name(),
+    "Promote a verified Non-Production release to Production (Stable) without rebuilding binaries.",
+    AdminOrControl,
+    ProjectScoped,
+    "release",
+    ["release", "channels", "write"],
+  ),
+  // 132. release_verify_post_release
+  internal_spec(
+    release_verify_post_release.name(),
+    "Record a release publication or asynchronous post-release verification event in release/ledger.",
+    AdminOrControl,
+    ProjectScoped,
+    "release",
+    ["release", "channels", "write"],
+  ),
+  // 133. flag_list
+  {
+    id: flag_list.name(),
+    description: "List read-verified out-of-band feature flags and their active rules.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "flag",
+    tags: ["feature-flags", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for listing feature flags.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 134. flag_show
+  {
+    id: flag_show.name(),
+    description: "Show one read-verified out-of-band feature flag and its rule.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "flag",
+    tags: ["feature-flags", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for showing one feature flag.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "key",
+        param_string("Lowercase feature flag key.", format=NonEmpty),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 135. flag_evaluate
+  {
+    id: flag_evaluate.name(),
+    description: "Evaluate an out-of-band feature flag for a runtime platform, version, and dynamically resolved effective channel.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "flag",
+    tags: ["feature-flags", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for evaluating a feature flag.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "key",
+        param_string("Lowercase feature flag key.", format=NonEmpty),
+      ),
+      ParamField::required(
+        "platform",
+        param_string("Target runtime platform.", enum_values=[
+          "LinuxX64", "LinuxArm64", "DarwinArm64", "DarwinX64", "WindowsX64", "WindowsArm64",
+        ]),
+      ),
+      ParamField::optional(
+        "version",
+        param_string(
+          "Optional semantic version (major.minor.patch); defaults to current binary version.",
+          enum_values=["0.18.0", "0.19.0", "1.0.0"],
+        ),
+      ),
+      ParamField::optional(
+        "allow_local_overrides",
+        param_bool(
+          "Explicitly allow mission-control.local.toml overrides on Production channels for local testing.",
+        ),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 136. flag_set
+  internal_spec(
+    flag_set.name(),
+    "Create or update a scoped feature flag rule locally.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "write"],
+  ),
+  // 137. flag_enable
+  internal_spec(
+    flag_enable.name(),
+    "Enable a feature flag for specified channels and verification requirements.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "write"],
+  ),
+  // 138. flag_disable
+  internal_spec(
+    flag_disable.name(),
+    "Disable a feature flag immediately with a kill-switch reason.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "write"],
+  ),
+  // 139. flag_publish
+  internal_spec(
+    flag_publish.name(),
+    "Preview, confirm, sync, or inspect publication of feature flag events to flags/ledger.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "publish"],
+  ),
 ]
 
 ///|

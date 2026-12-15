@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 69) {
+  match self.pick(0, 75) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -2948,6 +2948,120 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         target_streams: ["attest/2026"],
         selection_digest: Some(
           @app.WireSha256Digest("sha256:" + "b".repeat(64)) catch {
+            _ => panic()
+          },
+        ),
+        published_count: 0,
+        pending_batches: 0,
+        outcome: "PreviewReady",
+      })
+    }
+    68 => {
+      let project = @app.ProjectId("urn:mc:proj:rel-11223344") catch {
+        _ => panic()
+      }
+      let v = @contracts.Version::Version("0.19.0") catch { _ => panic() }
+      ReleaseStatus({
+        project,
+        queried_version: v,
+        effective_channel: Preview,
+        effective_grade: NonProduction,
+        releases: [],
+        warnings: [],
+      })
+    }
+    69 => {
+      let project = @app.ProjectId("urn:mc:proj:rel-11223344") catch {
+        _ => panic()
+      }
+      ReleaseChannels({
+        project,
+        channels: [
+          {
+            channel: Preview,
+            name: "preview",
+            grade: NonProduction,
+            defers_mooncakes_by_default: true,
+          },
+          {
+            channel: Stable,
+            name: "stable",
+            grade: Production,
+            defers_mooncakes_by_default: false,
+          },
+        ],
+      })
+    }
+    70 => {
+      let v = @contracts.Version::Version("0.19.0") catch { _ => panic() }
+      ReleaseVersion({
+        version: v,
+        initial_channel: Preview,
+        effective_channel: Stable,
+        effective_grade: Production,
+        commit_sha: @app.WireGitCommitId("a".repeat(40)) catch {
+          _ => panic()
+        },
+        artifact_digest: @app.WireSha256Digest("sha256:" + "b".repeat(64)) catch {
+          _ => panic()
+        },
+        mooncakes_published: true,
+        verifications: [],
+        promotion_attestation_ids: [],
+      })
+    }
+    71 => {
+      let project = @app.ProjectId("urn:mc:proj:flag-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_780_272_000_000L) catch { _ => panic() }
+      FlagRecord({
+        project,
+        entry: {
+          key: @app.WireFlagKey("desktop.auto-update") catch {
+            _ => panic()
+          },
+          rule: Disabled(
+            reason=@app.WireAttestationText("kill switch") catch {
+              _ => panic()
+            },
+          ),
+          attestation_id: None,
+          updated_at_ms: ts,
+        },
+      })
+    }
+    72 => {
+      let project = @app.ProjectId("urn:mc:proj:flag-11223344") catch {
+        _ => panic()
+      }
+      FlagEvaluation({
+        project,
+        evaluation: Disabled(
+          key=@app.WireFlagKey("desktop.auto-update") catch { _ => panic() },
+          effective_channel=Stable,
+          effective_grade=Production,
+          reason="no rule",
+          source="compiled-default",
+        ),
+        warnings: [],
+      })
+    }
+    73 => {
+      let project = @app.ProjectId("urn:mc:proj:flag-11223344") catch {
+        _ => panic()
+      }
+      FlagPublish({
+        project,
+        action: "preview",
+        branch: "__mission-control__",
+        eligible_keys: [
+          @app.WireFlagKey("desktop.auto-update") catch {
+            _ => panic()
+          },
+        ],
+        selection_digest: Some(
+          @app.WireSha256Digest("sha256:" + "c".repeat(64)) catch {
             _ => panic()
           },
         ),

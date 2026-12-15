@@ -395,6 +395,87 @@ pub fn DoctorRequest::not_equal(Self, Self) -> Bool
 pub fn DoctorRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FlagDisableCliRequest {
+  instance : InstanceRequest
+  project : String?
+  key : @app.WireFlagKey
+  reason : @app.WireAttestationText
+  attestation_id : @app.WireAttestationId?
+}
+pub fn FlagDisableCliRequest::equal(Self, Self) -> Bool
+pub fn FlagDisableCliRequest::not_equal(Self, Self) -> Bool
+pub fn FlagDisableCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagEnableCliRequest {
+  instance : InstanceRequest
+  project : String?
+  key : @app.WireFlagKey
+  channels : ReadOnlyArray[@mission-control-contracts.Channel]
+  platforms : ReadOnlyArray[@app.WireTargetPlatform]?
+  min_version : @mission-control-contracts.Version?
+  require_verified_release : Bool
+  attestation_id : @app.WireAttestationId?
+}
+pub fn FlagEnableCliRequest::equal(Self, Self) -> Bool
+pub fn FlagEnableCliRequest::not_equal(Self, Self) -> Bool
+pub fn FlagEnableCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagEvaluateCliRequest {
+  instance : InstanceRequest
+  project : String?
+  key : @app.WireFlagKey
+  platform : @app.WireTargetPlatform
+  version : @mission-control-contracts.Version?
+  allow_local_overrides : Bool
+}
+pub fn FlagEvaluateCliRequest::equal(Self, Self) -> Bool
+pub fn FlagEvaluateCliRequest::not_equal(Self, Self) -> Bool
+pub fn FlagEvaluateCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagListCliRequest {
+  instance : InstanceRequest
+  project : String?
+}
+pub fn FlagListCliRequest::equal(Self, Self) -> Bool
+pub fn FlagListCliRequest::not_equal(Self, Self) -> Bool
+pub fn FlagListCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagPublishCliRequest {
+  instance : InstanceRequest
+  project : String?
+  action : @app.WireFlagPublishAction
+}
+pub fn FlagPublishCliRequest::equal(Self, Self) -> Bool
+pub fn FlagPublishCliRequest::not_equal(Self, Self) -> Bool
+pub fn FlagPublishCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagSetCliRequest {
+  instance : InstanceRequest
+  project : String?
+  key : @app.WireFlagKey
+  rule : @app.WireFlagRule
+  attestation_id : @app.WireAttestationId?
+}
+pub fn FlagSetCliRequest::equal(Self, Self) -> Bool
+pub fn FlagSetCliRequest::not_equal(Self, Self) -> Bool
+pub fn FlagSetCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagShowCliRequest {
+  instance : InstanceRequest
+  project : String?
+  key : @app.WireFlagKey
+}
+pub fn FlagShowCliRequest::equal(Self, Self) -> Bool
+pub fn FlagShowCliRequest::not_equal(Self, Self) -> Bool
+pub fn FlagShowCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct InstanceRequest {
   instance : @app.InstanceName?
   format : OutputFormat
@@ -958,6 +1039,48 @@ pub fn Related::not_equal(Self, Self) -> Bool
 pub fn Related::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ReleaseChannelsCliRequest {
+  instance : InstanceRequest
+  project : String?
+}
+pub fn ReleaseChannelsCliRequest::equal(Self, Self) -> Bool
+pub fn ReleaseChannelsCliRequest::not_equal(Self, Self) -> Bool
+pub fn ReleaseChannelsCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleasePromoteCliRequest {
+  instance : InstanceRequest
+  project : String?
+  version : @mission-control-contracts.Version
+  to_channel : @mission-control-contracts.Channel
+  attestation_id : @app.WireAttestationId
+  mooncakes_published : Bool
+}
+pub fn ReleasePromoteCliRequest::equal(Self, Self) -> Bool
+pub fn ReleasePromoteCliRequest::not_equal(Self, Self) -> Bool
+pub fn ReleasePromoteCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseStatusCliRequest {
+  instance : InstanceRequest
+  project : String?
+  version : @mission-control-contracts.Version?
+}
+pub fn ReleaseStatusCliRequest::equal(Self, Self) -> Bool
+pub fn ReleaseStatusCliRequest::not_equal(Self, Self) -> Bool
+pub fn ReleaseStatusCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseVerifyPostReleaseCliRequest {
+  instance : InstanceRequest
+  project : String?
+  event : @app.WireReleaseLedgerEvent
+}
+pub fn ReleaseVerifyPostReleaseCliRequest::equal(Self, Self) -> Bool
+pub fn ReleaseVerifyPostReleaseCliRequest::not_equal(Self, Self) -> Bool
+pub fn ReleaseVerifyPostReleaseCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Request {
   Help
   Version
@@ -1072,6 +1195,17 @@ pub(all) enum Request {
   AttestVerify(AttestVerifyCliRequest)
   AttestRevoke(AttestRevokeCliRequest)
   AttestPublish(AttestPublishCliRequest)
+  ReleaseStatus(ReleaseStatusCliRequest)
+  ReleaseChannels(ReleaseChannelsCliRequest)
+  ReleasePromote(ReleasePromoteCliRequest)
+  ReleaseVerifyPostRelease(ReleaseVerifyPostReleaseCliRequest)
+  FlagList(FlagListCliRequest)
+  FlagShow(FlagShowCliRequest)
+  FlagSet(FlagSetCliRequest)
+  FlagEnable(FlagEnableCliRequest)
+  FlagDisable(FlagDisableCliRequest)
+  FlagEvaluate(FlagEvaluateCliRequest)
+  FlagPublish(FlagPublishCliRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat

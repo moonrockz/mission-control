@@ -838,6 +838,17 @@ pub(all) enum Request {
   AttestVerify(AttestVerifyCliRequest)
   AttestRevoke(AttestRevokeCliRequest)
   AttestPublish(AttestPublishCliRequest)
+  ReleaseStatus(ReleaseStatusCliRequest)
+  ReleaseChannels(ReleaseChannelsCliRequest)
+  ReleasePromote(ReleasePromoteCliRequest)
+  ReleaseVerifyPostRelease(ReleaseVerifyPostReleaseCliRequest)
+  FlagList(FlagListCliRequest)
+  FlagShow(FlagShowCliRequest)
+  FlagSet(FlagSetCliRequest)
+  FlagEnable(FlagEnableCliRequest)
+  FlagDisable(FlagDisableCliRequest)
+  FlagEvaluate(FlagEvaluateCliRequest)
+  FlagPublish(FlagPublishCliRequest)
 }
 
 ///|
@@ -953,6 +964,17 @@ pub fn Request::format(self : Request) -> OutputFormat {
     AttestVerify(r) => r.instance.format
     AttestRevoke(r) => r.instance.format
     AttestPublish(r) => r.instance.format
+    ReleaseStatus(r) => r.instance.format
+    ReleaseChannels(r) => r.instance.format
+    ReleasePromote(r) => r.instance.format
+    ReleaseVerifyPostRelease(r) => r.instance.format
+    FlagList(r) => r.instance.format
+    FlagShow(r) => r.instance.format
+    FlagSet(r) => r.instance.format
+    FlagEnable(r) => r.instance.format
+    FlagDisable(r) => r.instance.format
+    FlagEvaluate(r) => r.instance.format
+    FlagPublish(r) => r.instance.format
   }
 }
 

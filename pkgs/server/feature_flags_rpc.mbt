@@ -1,0 +1,575 @@
+// Private outside-Git local JSONL storage, `flags/ledger` publication, and
+// unified server RPC handlers for Out-of-Band Feature Flags
+// (Wave 4 Task 5.2, `FLAG-1`, `FLAG-2`, `SEC-1`, P1-1, P1-4).
+
+///|
+/// Private outside-Git append-only JSONL store for feature flag events under
+/// `<instance>/feature-flags/<project_short_id>/flags-ledger.jsonl`.
+pub struct JsonlFeatureFlagStore {
+  priv root_dir : @core.FolderPath
+}
+
+///|
+pub fn JsonlFeatureFlagStore::JsonlFeatureFlagStore(
+  root_dir : @core.FolderPath,
+) -> JsonlFeatureFlagStore {
+  { root_dir, }
+}
+
+///|
+fn JsonlFeatureFlagStore::project_dir(
+  self : JsonlFeatureFlagStore,
+  project : @app.ProjectId,
+) -> @core.FolderPath {
+  self.root_dir.child(project.short_id())
+}
+
+///|
+fn JsonlFeatureFlagStore::file_path(
+  self : JsonlFeatureFlagStore,
+  project : @app.ProjectId,
+) -> String {
+  self.project_dir(project).child("flags-ledger.jsonl").to_string()
+}
+
+///|
+pub async fn JsonlFeatureFlagStore::read_all(
+  self : JsonlFeatureFlagStore,
+  project : @app.ProjectId,
+) -> ReadOnlyArray[@state_store.FlagLedgerEvent] raise Refusal {
+  let path = self.file_path(project)
+  let exists = @fs.exists(path) catch {
+    err => raise Refusal("feature flag read failed: \{@debug.to_string(err)}")
+  }
+  if !exists {
+    return []
+  }
+  let raw = @fs.read_file(path).text() catch {
+    err => raise Refusal("feature flag read failed: \{@debug.to_string(err)}")
+  }
+  let out : Array[@state_store.FlagLedgerEvent] = []
+  for raw_line in raw.split("\n") {
+    let trimmed = raw_line.trim()
+    if trimmed.length() == 0 {
+      continue
+    }
+    let json = @json.parse(trimmed) catch {
+      err => raise Refusal("malformed flags JSONL: \{@debug.to_string(err)}")
+    }
+    let wire : @app.WireFlagLedgerEvent = @json.from_json(json) catch {
+      err =>
+        raise Refusal("malformed flag ledger event: \{@debug.to_string(err)}")
+    }
+    let ev = @state_store.domain_flag_ledger_event(wire) catch {
+      err => raise Refusal(err.message())
+    }
+    out.push(ev)
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+pub async fn JsonlFeatureFlagStore::append(
+  self : JsonlFeatureFlagStore,
+  project : @app.ProjectId,
+  ev : @state_store.FlagLedgerEvent,
+) -> Unit raise Refusal {
+  let dir = self.project_dir(project).to_string()
+  make_private_folder(self.root_dir.to_string()) catch {
+    err => raise Refusal("feature flag write failed: \{@debug.to_string(err)}")
+  }
+  make_private_folder(dir) catch {
+    err => raise Refusal("feature flag write failed: \{@debug.to_string(err)}")
+  }
+  let path = self.file_path(project)
+  let exists = @fs.exists(path) catch {
+    err => raise Refusal("feature flag write failed: \{@debug.to_string(err)}")
+  }
+  let prev = if exists {
+    @fs.read_file(path).text() catch {
+      err =>
+        raise Refusal("feature flag write failed: \{@debug.to_string(err)}")
+    }
+  } else {
+    ""
+  }
+  let line = @state_store.wire_flag_ledger_event(ev).to_json().stringify() +
+    "\n"
+  @fs.write_file(path, prev + line) catch {
+    err => raise Refusal("feature flag write failed: \{@debug.to_string(err)}")
+  }
+}
+
+///|
+fn App::feature_flag_store(self : App) -> JsonlFeatureFlagStore {
+  JsonlFeatureFlagStore(self.folder.feature_flags_dir())
+}
+
+///|
+/// Decodes published `flags/ledger` events from an `eventing-git` `History`.
+pub fn decode_flag_events_from_journal_history(
+  history : @journal.History,
+) -> (ReadOnlyArray[@state_store.FlagLedgerEvent], ReadOnlyArray[String]) {
+  let out : Array[@state_store.FlagLedgerEvent] = []
+  let warnings : Array[String] = []
+  for stream in history.streams() {
+    if stream.as_string() != "flags/ledger" {
+      continue
+    }
+    for entry in history.read(stream) {
+      for ev in entry.batch.events {
+        let text = @utf8.decode(ev.payload) catch {
+          _ => {
+            warnings.push("invalid UTF-8 flags/ledger event")
+            continue
+          }
+        }
+        let json = @json.parse(text) catch {
+          _ => {
+            warnings.push("invalid JSON flags/ledger event")
+            continue
+          }
+        }
+        let wire : @app.WireFlagLedgerEvent = @json.from_json(json) catch {
+          err => {
+            warnings.push(
+              "invalid WireFlagLedgerEvent: \{@debug.to_string(err)}",
+            )
+            continue
+          }
+        }
+        let dom = @state_store.domain_flag_ledger_event(wire) catch {
+          err => {
+            warnings.push("rejected flags/ledger event: \{err.message()}")
+            continue
+          }
+        }
+        out.push(dom)
+      }
+    }
+  }
+  (ReadOnlyArray::from_array(out), ReadOnlyArray::from_array(warnings))
+}
+
+///|
+async fn App::load_flag_projection(
+  self : App,
+  project : @app.ProjectId,
+) -> (
+  @state_store.FlagLedgerProjection,
+  @state_store.ReleaseLedgerProjection,
+  ReadOnlyArray[@state_store.Attestation],
+  Map[@state_store.AttestationId, @state_store.AttestationRejectionReason?],
+  @state_store.StateStoreHealth,
+  ReadOnlyArray[String],
+) raise Refusal {
+  let (rel_proj, atts, proofs, rel_warnings) = self.load_release_projection(
+    project,
+  )
+  let events : Array[@state_store.FlagLedgerEvent] = []
+  let warnings : Array[String] = rel_warnings.iter().collect()
+  let mut health : @state_store.StateStoreHealth = Healthy
+  match self.resolve_ledger_workspace(project, None) {
+    Ok(ws) =>
+      match self.resolve_state_store_branch(ws.root) {
+        Ok(branch) => {
+          let journal = self.workflow_ledger.git_journal()
+          if journal.adapter_available() is Ok(_) {
+            match
+              (Ok(journal.published(repo_dir=ws.root, branch~)) catch {
+                err => Err(err)
+              }) {
+              Ok(snap) => {
+                let (pub_evs, pub_w) = decode_flag_events_from_journal_history(
+                  snap.history,
+                )
+                for e in pub_evs {
+                  events.push(e)
+                }
+                for w in pub_w {
+                  warnings.push(w)
+                }
+              }
+              Err(JournalHistoryReplaced) => {
+                health = HistoryReplaced
+                warnings.push("flags/ledger history replaced non-fast-forward")
+              }
+              Err(err) => warnings.push(err.message())
+            }
+          }
+        }
+        Err(_) => ()
+      }
+    Err(_) => ()
+  }
+  let local_evs = self.feature_flag_store().read_all(project)
+  for e in local_evs {
+    events.push(e)
+  }
+  let now_ms = (self.now)().to_int64()
+  let flag_proj = @state_store.fold_flag_ledger(
+    ReadOnlyArray::from_array(events),
+    atts,
+    now_ms~,
+    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+  )
+  for w in flag_proj.ignored_warnings {
+    warnings.push(w)
+  }
+  (
+    flag_proj,
+    rel_proj,
+    atts,
+    proofs,
+    health,
+    ReadOnlyArray::from_array(warnings),
+  )
+}
+
+///|
+/// Validates and appends a `FlagRuleUpdated` event, refusing unauthorized
+/// changes with `UnauthorizedFlagChange` (`specs/app/feature-flags/spec.md`).
+async fn App::record_flag_rule_update(
+  self : App,
+  project : @app.ProjectId,
+  key : @app.WireFlagKey,
+  rule : @app.WireFlagRule,
+  attestation_id : @app.WireAttestationId?,
+) -> @app.WireFlagShowReply raise Refusal {
+  self.require_attestation_project(project)
+  let dom_key = @state_store.FlagKey(key.to_string()) catch {
+    err => raise Refusal(err.message())
+  }
+  let dom_rule = @state_store.domain_flag_rule(rule) catch {
+    err => raise Refusal(err.message())
+  }
+  let dom_att_id = match attestation_id {
+    None =>
+      raise Refusal(
+        "UnauthorizedFlagChange: feature flag '\{dom_key.as_str()}' requires a verified signed flag:\{dom_key.as_str()} attestation",
+      )
+    Some(id) =>
+      @state_store.AttestationId(id.to_string()) catch {
+        err => raise Refusal(err.message())
+      }
+  }
+  let (atts, _, _) = self.load_project_attestations(
+    project,
+    include_published=true,
+  )
+  let proofs = self.verify_attestation_proofs(project, atts)
+  let now_ms = (self.now)().to_int64()
+  let statuses = @state_store.evaluate_attestation_log(atts, now_ms~, verify_proof=att => {
+    proofs.get(att.id()).unwrap_or(None)
+  })
+  if !@state_store.verify_flag_attestation(atts, statuses, dom_att_id, dom_key) {
+    raise Refusal(
+      "UnauthorizedFlagChange: attestation '\{dom_att_id.as_str()}' is missing, unverified, revoked, expired, or not authorized for flag:\{dom_key.as_str()}",
+    )
+  }
+  let ev : @state_store.FlagLedgerEvent = FlagRuleUpdated(
+    key=dom_key,
+    rule=dom_rule,
+    attestation_id=Some(dom_att_id),
+    updated_at_ms=now_ms,
+  )
+  self.feature_flag_store().append(project, ev)
+  let state : @state_store.FeatureFlagState = {
+    key: dom_key,
+    rule: dom_rule,
+    attestation_id: Some(dom_att_id),
+    updated_at_ms: now_ms,
+  }
+  { project, entry: state.to_wire(), }
+}
+
+///|
+async fn App::flag_list(
+  self : App,
+  req : @app.WireFlagListRequest,
+) -> @app.WireFlagListReply raise Refusal {
+  self.require_attestation_project(req.project)
+  let (flag_proj, _, _, _, _, warnings) = self.load_flag_projection(req.project)
+  let keys = flag_proj.flags.keys().collect()
+  keys.sort()
+  let out : Array[@app.WireFeatureFlagEntry] = []
+  for k in keys {
+    if flag_proj.flags.get(k) is Some(st) {
+      out.push(st.to_wire())
+    }
+  }
+  { project: req.project, flags: ReadOnlyArray::from_array(out), warnings, }
+}
+
+///|
+async fn App::flag_show(
+  self : App,
+  req : @app.WireFlagShowRequest,
+) -> @app.WireFlagShowReply raise Refusal {
+  self.require_attestation_project(req.project)
+  let key = @state_store.FlagKey(req.key.to_string()) catch {
+    err => raise Refusal(err.message())
+  }
+  let (flag_proj, _, _, _, _, _) = self.load_flag_projection(req.project)
+  guard flag_proj.flags.get(key) is Some(st) else {
+    raise Refusal(
+      "Feature flag '\{req.key.to_string()}' not found in project '\{req.project.to_string()}'.",
+    )
+  }
+  { project: req.project, entry: st.to_wire(), }
+}
+
+///|
+async fn App::flag_evaluate(
+  self : App,
+  req : @app.WireFlagEvaluateRequest,
+) -> @app.WireFlagEvaluateReply raise Refusal {
+  self.require_attestation_project(req.project)
+  let key = @state_store.FlagKey(req.key.to_string()) catch {
+    err => raise Refusal(err.message())
+  }
+  let (flag_proj, rel_proj, atts, proofs, health, warnings) = self.load_flag_projection(
+    req.project,
+  )
+  let now_ms = (self.now)().to_int64()
+  let version = req.version.unwrap_or(self.version)
+  let platform = @state_store.domain_target_platform(req.platform)
+  let eval = @state_store.evaluate_feature_flag(
+    key~,
+    version~,
+    platform~,
+    release_projection=rel_proj,
+    flag_projection=flag_proj,
+    attestations=atts,
+    store_health=health,
+    allow_local_overrides=req.allow_local_overrides.unwrap_or(false),
+    now_ms~,
+    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+  )
+  { project: req.project, evaluation: eval.to_wire(), warnings, }
+}
+
+///|
+async fn App::flag_set(
+  self : App,
+  req : @app.WireFlagSetRequest,
+) -> @app.WireFlagShowReply raise Refusal {
+  self.record_flag_rule_update(
+    req.project,
+    req.key,
+    req.rule,
+    req.attestation_id,
+  )
+}
+
+///|
+async fn App::flag_enable(
+  self : App,
+  req : @app.WireFlagEnableRequest,
+) -> @app.WireFlagShowReply raise Refusal {
+  let rule : @app.WireFlagRule = Scoped(
+    channels=req.channels,
+    platforms=req.platforms,
+    min_version=req.min_version,
+    require_verified_release=req.require_verified_release,
+  )
+  self.record_flag_rule_update(req.project, req.key, rule, req.attestation_id)
+}
+
+///|
+async fn App::flag_disable(
+  self : App,
+  req : @app.WireFlagDisableRequest,
+) -> @app.WireFlagShowReply raise Refusal {
+  let rule : @app.WireFlagRule = Disabled(reason=req.reason)
+  self.record_flag_rule_update(req.project, req.key, rule, req.attestation_id)
+}
+
+///|
+fn compute_flags_selection_digest(
+  branch : String,
+  events : ReadOnlyArray[@state_store.FlagLedgerEvent],
+) -> @app.WireSha256Digest raise Refusal {
+  let arr : Array[Json] = []
+  for ev in events {
+    arr.push(@state_store.wire_flag_ledger_event(ev).to_json())
+  }
+  let canonical = @state_store.canonical_json_stringify(
+    Json::object({ "branch": Json::string(branch), "events": Json::array(arr) }),
+  ) catch {
+    err => raise Refusal(err.message())
+  }
+  let digest = @state_store.Sha256Digest::of_bytes(
+    @utf8.encode("mc-flags-publish-v1\n" + canonical),
+  )
+  @app.WireSha256Digest(digest.as_str()) catch {
+    _ => abort("validated sha256")
+  }
+}
+
+///|
+async fn App::flag_publish(
+  self : App,
+  req : @app.WireFlagPublishRequest,
+) -> @app.WireFlagPublishReply raise Refusal {
+  self.require_attestation_project(req.project)
+  let ws = match self.resolve_ledger_workspace(req.project, None) {
+    Ok(w) => w
+    Err(reason) => raise Refusal(reason)
+  }
+  let branch = match self.resolve_state_store_branch(ws.root) {
+    Ok(b) => b
+    Err(reason) => raise Refusal(reason)
+  }
+  let journal = self.workflow_ledger.git_journal()
+  if journal.adapter_available() is Err(reason) {
+    raise Refusal(reason)
+  }
+  let local_evs = self.feature_flag_store().read_all(req.project)
+  let snap = journal.published(repo_dir=ws.root, branch~) catch {
+    err => raise Refusal(err.message())
+  }
+  let (pub_evs, _) = decode_flag_events_from_journal_history(snap.history)
+  let pub_set : Map[String, Bool] = Map([])
+  for ev in pub_evs {
+    pub_set[@state_store.wire_flag_ledger_event(ev).to_json().stringify()] = true
+  }
+  let pending_evs : Array[@state_store.FlagLedgerEvent] = []
+  let keys : Array[@app.WireFlagKey] = []
+  for ev in local_evs {
+    let serialized = @state_store.wire_flag_ledger_event(ev)
+      .to_json()
+      .stringify()
+    if !pub_set.contains(serialized) {
+      pending_evs.push(ev)
+      match ev {
+        FlagRuleUpdated(key~, ..) =>
+          keys.push(
+            @app.WireFlagKey(key.as_str()) catch {
+              _ => abort("validated FlagKey")
+            },
+          )
+      }
+    }
+  }
+  let pending_ro = ReadOnlyArray::from_array(pending_evs)
+  let sel_digest = compute_flags_selection_digest(branch.as_str(), pending_ro)
+  match req.action {
+    Preview =>
+      {
+        project: req.project,
+        action: "preview",
+        branch: branch.as_str(),
+        eligible_keys: ReadOnlyArray::from_array(keys),
+        selection_digest: Some(sel_digest),
+        published_count: pub_evs.length(),
+        pending_batches: 0,
+        outcome: "PreviewReady",
+      }
+    Confirm(selection_digest~) => {
+      if selection_digest != sel_digest {
+        raise Refusal(
+          "selection_digest mismatch: expected '\{sel_digest.to_string()}', got '\{selection_digest.to_string()}'",
+        )
+      }
+      if pending_ro.length() == 0 {
+        raise Refusal("no eligible feature flag events to publish")
+      }
+      let stream = @eventing.StreamId("flags/ledger") catch {
+        err => raise Refusal(@debug.to_string(err))
+      }
+      let j_events : Array[@journal.Event] = []
+      let mut total_bytes : Int32 = 0
+      for idx, ev in pending_ro {
+        let payload = @utf8.encode(
+          @state_store.wire_flag_ledger_event(ev).to_json().stringify(),
+        )
+        total_bytes += payload.length()
+        let ev_digest = @state_store.Sha256Digest::of_bytes(payload).as_str()[7:23].to_owned()
+        let ev_id = @eventing.EventId("flag:\{idx}:\{ev_digest}") catch {
+          err => raise Refusal(@debug.to_string(err))
+        }
+        j_events.push(@journal.Event(ev_id, payload))
+      }
+      let usage = estimate_journal_usage(snap.history)
+      let state_stream = @state_store.StateStreamId::flags_ledger()
+      let _ = @state_store.admit_write(
+        usage,
+        state_stream,
+        is_new_stream=snap.history.read(stream).length() == 0,
+        projected_blob_bytes=total_bytes,
+        delta_bytes=total_bytes,
+      ) catch {
+        err => raise Refusal(err.message())
+      }
+      let batch_hex = sel_digest.to_string()[7:23].to_owned()
+      let batch_id = @journal.BatchId("flags-pub-\{batch_hex}") catch {
+        err => raise Refusal(@debug.to_string(err))
+      }
+      let batch = @journal.Batch(
+        batch_id,
+        stream,
+        snap.history.tail(stream),
+        j_events[:],
+      ) catch {
+        err => raise Refusal(journal_core_error_to_wire(err).1)
+      }
+      let _ = journal.append(repo_dir=ws.root, branch~, batch~) catch {
+        err => raise Refusal(err.message())
+      }
+      {
+        project: req.project,
+        action: "confirm",
+        branch: branch.as_str(),
+        eligible_keys: ReadOnlyArray::from_array(keys),
+        selection_digest: Some(sel_digest),
+        published_count: pending_ro.length(),
+        pending_batches: 1,
+        outcome: "Confirmed",
+      }
+    }
+    Sync(attempts~) => {
+      let synced = journal.sync(
+        repo_dir=ws.root,
+        branch~,
+        attempts=attempts.unwrap_or(4),
+        replay=(_, _) => AcceptReplay,
+      ) catch {
+        err => raise Refusal(err.message())
+      }
+      let (after_pub, _) = decode_flag_events_from_journal_history(
+        synced.revision.history,
+      )
+      let outcome = match synced.outcome {
+        Confirmed => "Confirmed"
+        Deferred => "Deferred"
+        Conflicted(_) => "Conflicted"
+      }
+      {
+        project: req.project,
+        action: "sync",
+        branch: branch.as_str(),
+        eligible_keys: [],
+        selection_digest: None,
+        published_count: after_pub.length(),
+        pending_batches: synced.pending.length(),
+        outcome,
+      }
+    }
+    Status => {
+      let pending = journal.pending(repo_dir=ws.root, branch~) catch {
+        err => raise Refusal(err.message())
+      }
+      {
+        project: req.project,
+        action: "status",
+        branch: branch.as_str(),
+        eligible_keys: [],
+        selection_digest: None,
+        published_count: pub_evs.length(),
+        pending_batches: pending.length(),
+        outcome: "Ready",
+      }
+    }
+  }
+}

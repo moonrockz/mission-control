@@ -591,6 +591,12 @@ pub(all) enum Record {
   AttestationRecord(@app.WireAttestShowReply)
   AttestationVerification(@app.WireAttestVerifyReply)
   AttestationPublish(@app.WireAttestPublishReply)
+  ReleaseStatus(@app.WireReleaseStatusReply)
+  ReleaseChannels(@app.WireReleaseChannelsReply)
+  ReleaseVersion(@app.WireReleaseVersionStatus)
+  FlagRecord(@app.WireFlagShowReply)
+  FlagEvaluation(@app.WireFlagEvaluateReply)
+  FlagPublish(@app.WireFlagPublishReply)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -671,6 +677,12 @@ pub(all) enum RecordType {
   AttestationRecordType
   AttestationVerificationType
   AttestationPublishType
+  ReleaseStatusType
+  ReleaseChannelsType
+  ReleaseVersionType
+  FlagRecordType
+  FlagEvaluationType
+  FlagPublishType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

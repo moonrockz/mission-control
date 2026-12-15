@@ -37,6 +37,10 @@ pub async fn collect_protected_roots_for_workspace(&Machine, @app.WorkspaceId, @
 
 pub fn decode_attestations_from_journal_history(@moonrockz/eventing-git/core.History) -> (ReadOnlyArray[@state_store.Attestation], ReadOnlyArray[String])
 
+pub fn decode_flag_events_from_journal_history(@moonrockz/eventing-git/core.History) -> (ReadOnlyArray[@state_store.FlagLedgerEvent], ReadOnlyArray[String])
+
+pub fn decode_release_events_from_journal_history(@moonrockz/eventing-git/core.History) -> (ReadOnlyArray[@state_store.ReleaseLedgerEvent], ReadOnlyArray[String])
+
 pub fn default_backends() -> @moonrockz/mission-control-server/core.Backends
 
 pub fn default_derivers() -> @moonrockz/mission-control-server/core.MetadataDerivers
@@ -551,11 +555,25 @@ pub fn JsonlAttestationStore::JsonlAttestationStore(@moonrockz/mission-control-s
 pub async fn JsonlAttestationStore::append(Self, @app.ProjectId, @state_store.Attestation) -> Unit raise AttestationStoreError
 pub async fn JsonlAttestationStore::read_all(Self, @app.ProjectId) -> ReadOnlyArray[@state_store.Attestation] raise AttestationStoreError
 
+pub struct JsonlFeatureFlagStore {
+  // private fields
+}
+pub fn JsonlFeatureFlagStore::JsonlFeatureFlagStore(@moonrockz/mission-control-server/core.FolderPath) -> Self
+pub async fn JsonlFeatureFlagStore::append(Self, @app.ProjectId, @state_store.FlagLedgerEvent) -> Unit raise Refusal
+pub async fn JsonlFeatureFlagStore::read_all(Self, @app.ProjectId) -> ReadOnlyArray[@state_store.FlagLedgerEvent] raise Refusal
+
 pub struct JsonlLiveRunStore {
   // private fields
 }
 pub fn JsonlLiveRunStore::JsonlLiveRunStore(runs_dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
 pub impl LiveRunStore for JsonlLiveRunStore
+
+pub struct JsonlReleaseLedgerStore {
+  // private fields
+}
+pub fn JsonlReleaseLedgerStore::JsonlReleaseLedgerStore(@moonrockz/mission-control-server/core.FolderPath) -> Self
+pub async fn JsonlReleaseLedgerStore::append(Self, @app.ProjectId, @state_store.ReleaseLedgerEvent) -> Unit raise Refusal
+pub async fn JsonlReleaseLedgerStore::read_all(Self, @app.ProjectId) -> ReadOnlyArray[@state_store.ReleaseLedgerEvent] raise Refusal
 
 pub struct JsonlWorkflowLedgerStore {
   // private fields

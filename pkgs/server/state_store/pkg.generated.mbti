@@ -24,17 +24,33 @@ pub fn compute_attestation_selection_digest(String, ReadOnlyArray[Attestation], 
 
 pub fn detect_private_path(String) -> String?
 
+pub fn domain_flag_ledger_event(@app.WireFlagLedgerEvent) -> FlagLedgerEvent raise AttestationError
+
+pub fn domain_flag_rule(@app.WireFlagRule) -> FlagRule raise AttestationError
+
+pub fn domain_release_ledger_event(@app.WireReleaseLedgerEvent) -> ReleaseLedgerEvent raise AttestationError
+
+pub fn domain_target_platform(@app.WireTargetPlatform) -> TargetPlatform
+
 pub fn evaluate_attestation_for_gate(ReadOnlyArray[Attestation], attestation_id~ : AttestationId, expected_target~ : AttestationTarget, expected_scope~ : AttestationScope, allowed_dispositions~ : ReadOnlyArray[AttestationDisposition], allowed_roles~ : ReadOnlyArray[AuthorityRole], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> AttestationStatus?
 
 pub fn evaluate_attestation_log(ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> Map[AttestationId, AttestationStatus]
 
 pub fn evaluate_capacity(StateStoreUsage) -> CapacityReport
 
+pub fn evaluate_feature_flag(key~ : FlagKey, version~ : @mission-control-contracts.Version, platform~ : TargetPlatform, release_projection~ : ReleaseLedgerProjection, flag_projection~ : FlagLedgerProjection, attestations~ : ReadOnlyArray[Attestation], store_health? : StateStoreHealth, local_overrides? : Map[FlagKey, Bool], allow_local_overrides? : Bool, fallback_channel? : @mission-control-contracts.Channel, now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> FlagEvaluation
+
+pub fn evaluate_promotion_eligibility(ReleaseLedgerProjection, ReadOnlyArray[Attestation], version~ : @mission-control-contracts.Version, to_channel~ : @mission-control-contracts.Channel, attestation_id~ : AttestationId, required_platforms? : ReadOnlyArray[SmokePlatform], allow_pre1_0_waivers? : Bool, now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> Result[ReleaseVersionProjection, PromotionRefusalReason]
+
 pub let eventing_git_max_blob_bytes : Int32
 
 pub let eventing_git_max_files : Int32
 
 pub let eventing_git_max_total_bytes : Int32
+
+pub fn fold_flag_ledger(ReadOnlyArray[FlagLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> FlagLedgerProjection
+
+pub fn fold_release_ledger(ReadOnlyArray[ReleaseLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> ReleaseLedgerProjection
 
 pub let governance_reserved_bytes : Int32
 
@@ -48,9 +64,21 @@ pub fn plan_attestation_publication(branch~ : String, local_attestations~ : Read
 
 pub fn private_path_violations(Attestation) -> ReadOnlyArray[PrivatePathViolation]
 
+pub fn resolve_effective_channel(ReleaseLedgerProjection, version~ : @mission-control-contracts.Version, fallback? : @mission-control-contracts.Channel) -> (@mission-control-contracts.Channel, @mission-control-contracts.ChannelGrade)
+
 pub fn utc_year_from_unix_ms(Int64) -> Int32
 
 pub fn verify_attestation_authenticity(Attestation, (Attestation) -> AttestationRejectionReason?) -> AttestationRejectionReason?
+
+pub fn verify_flag_attestation(ReadOnlyArray[Attestation], Map[AttestationId, AttestationStatus], AttestationId, FlagKey) -> Bool
+
+pub fn wire_flag_ledger_event(FlagLedgerEvent) -> @app.WireFlagLedgerEvent
+
+pub fn wire_flag_rule(FlagRule) -> @app.WireFlagRule
+
+pub fn wire_release_ledger_event(ReleaseLedgerEvent) -> @app.WireReleaseLedgerEvent
+
+pub fn wire_target_platform(TargetPlatform) -> @app.WireTargetPlatform
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -375,6 +403,28 @@ pub fn EvidenceRef::output(Self, &Logger) -> Unit
 pub fn EvidenceRef::to_repr(Self) -> @debug.Repr
 pub impl Show for EvidenceRef
 
+#derive(Eq, @debug.Debug)
+pub(all) struct FeatureFlagState {
+  key : FlagKey
+  rule : FlagRule
+  attestation_id : AttestationId?
+  updated_at_ms : Int64
+}
+pub fn FeatureFlagState::equal(Self, Self) -> Bool
+pub fn FeatureFlagState::not_equal(Self, Self) -> Bool
+pub fn FeatureFlagState::to_repr(Self) -> @debug.Repr
+pub fn FeatureFlagState::to_wire(Self) -> @app.WireFeatureFlagEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FlagEvaluation {
+  Enabled(key~ : FlagKey, effective_channel~ : @mission-control-contracts.Channel, effective_grade~ : @mission-control-contracts.ChannelGrade, source~ : String)
+  Disabled(key~ : FlagKey, effective_channel~ : @mission-control-contracts.Channel, effective_grade~ : @mission-control-contracts.ChannelGrade, reason~ : String, source~ : String)
+}
+pub fn FlagEvaluation::equal(Self, Self) -> Bool
+pub fn FlagEvaluation::not_equal(Self, Self) -> Bool
+pub fn FlagEvaluation::to_repr(Self) -> @debug.Repr
+pub fn FlagEvaluation::to_wire(Self) -> @app.WireFlagEvaluation
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct FlagKey {
   // private fields
@@ -393,6 +443,34 @@ pub fn FlagKey::op_lt(Self, Self) -> Bool
 pub fn FlagKey::output(Self, &Logger) -> Unit
 pub fn FlagKey::to_repr(Self) -> @debug.Repr
 pub impl Show for FlagKey
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FlagLedgerEvent {
+  FlagRuleUpdated(key~ : FlagKey, rule~ : FlagRule, attestation_id~ : AttestationId?, updated_at_ms~ : Int64)
+}
+pub fn FlagLedgerEvent::equal(Self, Self) -> Bool
+pub fn FlagLedgerEvent::not_equal(Self, Self) -> Bool
+pub fn FlagLedgerEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagLedgerProjection {
+  flags : Map[FlagKey, FeatureFlagState]
+  ignored_warnings : ReadOnlyArray[String]
+}
+pub fn FlagLedgerProjection::equal(Self, Self) -> Bool
+pub fn FlagLedgerProjection::not_equal(Self, Self) -> Bool
+pub fn FlagLedgerProjection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FlagRule {
+  Disabled(reason~ : NonEmptyText)
+  EnabledForAll
+  Scoped(channels~ : ReadOnlyArray[@mission-control-contracts.Channel], platforms~ : ReadOnlyArray[TargetPlatform]?, min_version~ : @mission-control-contracts.Version?, require_verified_release~ : Bool)
+}
+pub fn FlagRule::affects_production(Self) -> Bool
+pub fn FlagRule::equal(Self, Self) -> Bool
+pub fn FlagRule::not_equal(Self, Self) -> Bool
+pub fn FlagRule::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum GateKind {
@@ -449,6 +527,17 @@ pub fn NonEmptyText::output(Self, &Logger) -> Unit
 pub fn NonEmptyText::to_repr(Self) -> @debug.Repr
 pub impl Show for NonEmptyText
 
+#derive(Eq, @debug.Debug)
+pub(all) struct PlatformVerificationRecord {
+  platform : SmokePlatform
+  outcome : VerificationOutcome
+  attestation_id : AttestationId
+  recorded_at_ms : Int64
+}
+pub fn PlatformVerificationRecord::equal(Self, Self) -> Bool
+pub fn PlatformVerificationRecord::not_equal(Self, Self) -> Bool
+pub fn PlatformVerificationRecord::to_repr(Self) -> @debug.Repr
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum PolicyContext {
   Pre1_0
@@ -476,10 +565,59 @@ pub fn PrivatePathViolation::not_equal(Self, Self) -> Bool
 pub fn PrivatePathViolation::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PromotionRefusalReason {
+  ReleaseNotFound(version~ : @mission-control-contracts.Version)
+  AlreadyInTargetChannel(channel~ : @mission-control-contracts.Channel)
+  InvalidPromotionTarget(from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel)
+  PromotionAttestationMissing(attestation_id~ : AttestationId)
+  PromotionAttestationRejected(attestation_id~ : AttestationId, status~ : AttestationStatus)
+  MissingPlatformVerification(platform~ : SmokePlatform)
+}
+pub fn PromotionRefusalReason::equal(Self, Self) -> Bool
+pub fn PromotionRefusalReason::not_equal(Self, Self) -> Bool
+pub fn PromotionRefusalReason::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum QuotaClass {
   GovernanceReserve
   NonGovernance
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReleaseLedgerEvent {
+  ChannelReleasePublished(version~ : @mission-control-contracts.Version, channel~ : @mission-control-contracts.Channel, commit_sha~ : GitCommitId, artifact_digest~ : Sha256Digest, mooncakes_published~ : Bool, published_at_ms~ : Int64)
+  PostReleaseVerificationRecorded(version~ : @mission-control-contracts.Version, platform~ : SmokePlatform, outcome~ : VerificationOutcome, attestation_id~ : AttestationId, recorded_at_ms~ : Int64)
+  ReleasePromoted(version~ : @mission-control-contracts.Version, from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel, attestation_id~ : AttestationId, mooncakes_published~ : Bool, promoted_at_ms~ : Int64)
+}
+pub fn ReleaseLedgerEvent::equal(Self, Self) -> Bool
+pub fn ReleaseLedgerEvent::not_equal(Self, Self) -> Bool
+pub fn ReleaseLedgerEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseLedgerProjection {
+  versions : Map[@mission-control-contracts.Version, ReleaseVersionProjection]
+  ignored_warnings : ReadOnlyArray[String]
+}
+pub fn ReleaseLedgerProjection::equal(Self, Self) -> Bool
+pub fn ReleaseLedgerProjection::not_equal(Self, Self) -> Bool
+pub fn ReleaseLedgerProjection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseVersionProjection {
+  version : @mission-control-contracts.Version
+  initial_channel : @mission-control-contracts.Channel
+  effective_channel : @mission-control-contracts.Channel
+  effective_grade : @mission-control-contracts.ChannelGrade
+  commit_sha : GitCommitId
+  artifact_digest : Sha256Digest
+  mooncakes_published : Bool
+  verifications : Map[SmokePlatform, PlatformVerificationRecord]
+  promotion_attestation_ids : ReadOnlyArray[AttestationId]
+}
+pub fn ReleaseVersionProjection::equal(Self, Self) -> Bool
+pub fn ReleaseVersionProjection::not_equal(Self, Self) -> Bool
+pub fn ReleaseVersionProjection::to_repr(Self) -> @debug.Repr
+pub fn ReleaseVersionProjection::to_wire(Self) -> @app.WireReleaseVersionStatus
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ScopeName {
@@ -574,6 +712,17 @@ pub impl @json.FromJson for StateNamespace
 pub impl @json.ToJson for StateNamespace
 
 #derive(Eq, @debug.Debug)
+pub(all) enum StateStoreHealth {
+  Healthy
+  Unavailable(reason~ : String)
+  HistoryReplaced
+  Corrupted(detail~ : String)
+}
+pub fn StateStoreHealth::equal(Self, Self) -> Bool
+pub fn StateStoreHealth::not_equal(Self, Self) -> Bool
+pub fn StateStoreHealth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct StateStoreUsage {
   // private fields
 }
@@ -601,6 +750,37 @@ pub fn StateStreamId::release_ledger() -> Self
 pub fn StateStreamId::require_namespace(Self, StateNamespace) -> Unit raise StateStoreError
 pub fn StateStreamId::to_eventing_stream_id(Self) -> @eventing.StreamId
 pub impl Show for StateStreamId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum TargetPlatform {
+  LinuxX64
+  LinuxArm64
+  DarwinArm64
+  DarwinX64
+  WindowsX64
+  WindowsArm64
+}
+pub fn TargetPlatform::compare(Self, Self) -> Int32
+pub fn TargetPlatform::equal(Self, Self) -> Bool
+pub fn TargetPlatform::hash(Self) -> Int32
+pub fn TargetPlatform::hash_combine(Self, Hasher) -> Unit
+pub fn TargetPlatform::not_equal(Self, Self) -> Bool
+pub fn TargetPlatform::op_ge(Self, Self) -> Bool
+pub fn TargetPlatform::op_gt(Self, Self) -> Bool
+pub fn TargetPlatform::op_le(Self, Self) -> Bool
+pub fn TargetPlatform::op_lt(Self, Self) -> Bool
+pub fn TargetPlatform::smoke_platform(Self) -> SmokePlatform
+pub fn TargetPlatform::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VerificationOutcome {
+  Pending
+  Passed
+  Failed(detail~ : String)
+}
+pub fn VerificationOutcome::equal(Self, Self) -> Bool
+pub fn VerificationOutcome::not_equal(Self, Self) -> Bool
+pub fn VerificationOutcome::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 
