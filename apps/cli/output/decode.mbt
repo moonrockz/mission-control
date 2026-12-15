@@ -2167,6 +2167,46 @@ fn decode_record(
         verified_at,
       })
     }
+    WorkflowLedgerReportHandoffsType =>
+      WorkflowLedgerReportHandoffs(
+        f.decoded(
+          "workflow.ledger_report_handoffs",
+          Json::object(fields),
+          "a workflow ledger handoffs report",
+        ),
+      )
+    WorkflowLedgerReportProgressType =>
+      WorkflowLedgerReportProgress(
+        f.decoded(
+          "workflow.ledger_report_progress",
+          Json::object(fields),
+          "a workflow ledger progress report",
+        ),
+      )
+    WorkflowLedgerReportOutcomesType =>
+      WorkflowLedgerReportOutcomes(
+        f.decoded(
+          "workflow.ledger_report_outcomes",
+          Json::object(fields),
+          "a workflow ledger outcomes report",
+        ),
+      )
+    WorkflowLedgerReportHistoryType =>
+      WorkflowLedgerReportHistory(
+        f.decoded(
+          "workflow.ledger_report_history",
+          Json::object(fields),
+          "a workflow ledger history report",
+        ),
+      )
+    WorkflowLedgerReportIndexType =>
+      WorkflowLedgerReportIndex(
+        f.decoded(
+          "workflow.ledger_report_index",
+          Json::object(fields),
+          "a workflow ledger report index status",
+        ),
+      )
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

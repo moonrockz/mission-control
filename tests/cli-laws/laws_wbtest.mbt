@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 54) {
+  match self.pick(0, 59) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -2353,6 +2353,269 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
       WorkflowLedgerPublicationStatus(
         @output.WorkflowLedgerPublicationStatusRecord::from_status(status),
       )
+    }
+    53 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      let freshness : @app.WireReportFreshness = {
+        scope: Private,
+        index_backend: Sqlite,
+        projection_schema_version: 1,
+        coverage: Complete,
+        published_commit_id: None,
+        stream_progress: [LocalStream(stream="d_offline-search", sequence=4L)],
+        pending_conflicts: [],
+        verified_at: ts,
+      }
+      WorkflowLedgerReportHandoffs({
+        project,
+        filter_discovery: Some(
+          @app.WireDiscoveryId("offline-search") catch {
+            _ => panic()
+          },
+        ),
+        ready_backlog: [
+          {
+            discovery_id: @app.WireDiscoveryId("offline-search") catch {
+              _ => panic()
+            },
+            title: @app.WireDiscoveryTitle("Offline Search") catch {
+              _ => panic()
+            },
+            revision: @app.WireRevisionNumber(4) catch {
+              _ => panic()
+            },
+            supersedes: Some(@app.WireRevisionNumber(3) catch { _ => panic() }),
+            intent_uri: None,
+            source_ref: @app.WireSourceRef("kb/offline-search.md") catch {
+              _ => panic()
+            },
+            source_digest: @app.WireSourceDigest("fnv1a64:0123456789abcdef:40") catch {
+              _ => panic()
+            },
+            producer: @app.WireProducerRef("pm:alex") catch {
+              _ => panic()
+            },
+            rationale: @app.WireRationale("Follow-up revision") catch {
+              _ => panic()
+            },
+            recorded_at: ts,
+            handed_off: false,
+          },
+        ],
+        handed_off: [],
+        unresolved_decisions: [
+          {
+            subject: "discovery:offline-search@r4",
+            kind: PendingReadinessDecision,
+            reason: "Ready revision r4 has no recorded intent handoff yet.",
+          },
+        ],
+        freshness,
+      })
+    }
+    54 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      let freshness : @app.WireReportFreshness = {
+        scope: Private,
+        index_backend: PortableFold,
+        projection_schema_version: 1,
+        coverage: Incomplete(missing=["journal disabled"]),
+        published_commit_id: None,
+        stream_progress: [],
+        pending_conflicts: [],
+        verified_at: ts,
+      }
+      WorkflowLedgerReportProgress({
+        project,
+        filter_effort: Some(@app.WireEffortId("push-q3") catch { _ => panic() }),
+        efforts: [
+          {
+            effort_id: @app.WireEffortId("push-q3") catch {
+              _ => panic()
+            },
+            kind: FeaturePush,
+            title: @app.WireDiscoveryTitle("Q3 Push") catch {
+              _ => panic()
+            },
+            contributing_efforts: [
+              @app.WireEffortId("camp-lib") catch {
+                _ => panic()
+              },
+            ],
+            delivered_revisions: [
+              {
+                discovery_id: @app.WireDiscoveryId("offline-search") catch {
+                  _ => panic()
+                },
+                revision: @app.WireRevisionNumber(3) catch {
+                  _ => panic()
+                },
+                paths: [
+                  ["effort:feature-push:push-q3", "discovery:offline-search@r3"],
+                ],
+              },
+            ],
+            distinct_work_items: [
+              @app.WireWorkItemKey("WI-1") catch {
+                _ => panic()
+              },
+            ],
+            distinct_runs: [],
+            distinct_prs: [
+              {
+                pr: {
+                  project,
+                  forge: @app.WireForgeHost("github.com") catch {
+                    _ => panic()
+                  },
+                  repository: @app.WireRepositorySlug("acme/lib") catch {
+                    _ => panic()
+                  },
+                  number: @app.WirePullRequestNumber(12) catch {
+                    _ => panic()
+                  },
+                },
+                state: Some(Merged),
+                authoritative: true,
+                paths: [
+                  ["effort:feature-push:push-q3", "pr:github.com/acme/lib#12"],
+                ],
+              },
+            ],
+            distinct_artifacts: [],
+            distinct_work_count: 1,
+            distinct_run_count: 0,
+            distinct_pr_count: 1,
+            distinct_artifact_count: 0,
+            blockers: [],
+            discrepancies: [],
+          },
+        ],
+        freshness,
+      })
+    }
+    55 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      let freshness : @app.WireReportFreshness = {
+        scope: Published,
+        index_backend: Sqlite,
+        projection_schema_version: 1,
+        coverage: Stale(reason="prefix replaced"),
+        published_commit_id: None,
+        stream_progress: [],
+        pending_conflicts: [],
+        verified_at: ts,
+      }
+      WorkflowLedgerReportOutcomes({
+        project,
+        filter_release: Some(
+          @app.WireReleaseFilter("v1.0.0") catch {
+            _ => panic()
+          },
+        ),
+        filter_effort: None,
+        releases: [
+          {
+            release: {
+              project,
+              forge: @app.WireForgeHost("github.com") catch {
+                _ => panic()
+              },
+              repository: @app.WireRepositorySlug("acme/cli") catch {
+                _ => panic()
+              },
+              tag: @app.WireReleaseTag("v1.0.0") catch {
+                _ => panic()
+              },
+            },
+            delivered_revision: None,
+            goal_status: Unknown,
+            assessments: [],
+            missing_evidence: ["No explicit outcome assessment recorded."],
+            feedback: [],
+          },
+        ],
+        efforts: [],
+        freshness,
+      })
+    }
+    56 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      let freshness : @app.WireReportFreshness = {
+        scope: Private,
+        index_backend: Sqlite,
+        projection_schema_version: 1,
+        coverage: Complete,
+        published_commit_id: None,
+        stream_progress: [],
+        pending_conflicts: [],
+        verified_at: ts,
+      }
+      WorkflowLedgerReportHistory({
+        project,
+        filter_discovery: None,
+        filter_effort: None,
+        discoveries: [],
+        efforts: [],
+        timeline: [
+          {
+            source_stream: "d_offline-search",
+            sequence: 1L,
+            fact_id: @app.WireFactId("d-1") catch {
+              _ => panic()
+            },
+            fact_kind: DiscoveryRecorded,
+            summary: "Recorded discovery offline-search",
+            producer: @app.WireProducerRef("pm:alex") catch {
+              _ => panic()
+            },
+            recorded_at: ts,
+            corrected_by: [],
+          },
+        ],
+        unresolved_decisions: [],
+        freshness,
+      })
+    }
+    57 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      let freshness : @app.WireReportFreshness = {
+        scope: Private,
+        index_backend: Sqlite,
+        projection_schema_version: 1,
+        coverage: Complete,
+        published_commit_id: None,
+        stream_progress: [],
+        pending_conflicts: [],
+        verified_at: ts,
+      }
+      WorkflowLedgerReportIndex({
+        project,
+        scope: Private,
+        index_backend: Sqlite,
+        projection_schema_version: 1,
+        rebuilt: true,
+        processed_fact_count: 10,
+        indexed_entity_count: 4,
+        indexed_link_count: 3,
+        elapsed_ms: 2L,
+        freshness,
+      })
     }
     _ =>
       Error({

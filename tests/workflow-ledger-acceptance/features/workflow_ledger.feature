@@ -495,3 +495,121 @@ Feature: Workflow ledger discovery through ready intent handoff
     And the shared origin workflow-ledger branch contains no "CANARY_SECRET_" and leaves factory-ledger, main, and issues unchanged
     And read-only ledger queries leave origin refs, factory-ledger, and issues unchanged
     And a second isolated clone publishes an independent discovery while keeping its conflicting withdrawal out of origin
+
+  Scenario: Local SQLite and portable reports verify ready backlog, deduplicated overlapping efforts, unknown outcomes, published scope isolation, and verified index rebuild
+    Given a registered Git project with a bare origin, seeded factory-ledger, and opt-in workflow-ledger branch
+    When I run CLI:
+      """
+      ledger discover offline-search --title "Offline Search" --producer researcher:maya --source notes/offline-search.md --rationale "Field engineers lose signal underground"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger revise offline-search --source kb/search/offline-search.md --source-digest fnv1a64:0123456789abcdef:10 --status draft --producer pm:alex --rationale "PRIVATE_CANARY_REPORT_DRAFT internal draft"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger revise offline-search --source kb/search/offline-search.md --source-digest fnv1a64:0123456789abcdef:30 --status ready --producer pm:alex --rationale "Ready revision 2 for delivery"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger revise offline-search --source kb/search/offline-search.md --source-digest fnv1a64:0123456789abcdef:40 --status ready --producer pm:alex --rationale "Ready revision 3 follow-up"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort push-q3 --effort-kind feature-push --title "Q3 Offline Search Push" --producer pm:alex --rationale "Top-level feature push"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort camp-lib --effort-kind campaign --title "Library Campaign" --producer pm:alex --rationale "Library delivery campaign"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort camp-cli --effort-kind campaign --title "CLI Campaign" --producer pm:alex --rationale "CLI delivery campaign"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-lib-push --from effort:campaign:camp-lib --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Library campaign contributes to push"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-cli-push --from effort:campaign:camp-cli --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "CLI campaign contributes to push"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-pr-lib --from pr:github.com/acme/search-lib#12 --to effort:campaign:camp-lib --relation contributes-to --producer eng:lin --rationale "Shared PR in library campaign"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-pr-cli --from pr:github.com/acme/search-lib#12 --to effort:campaign:camp-cli --relation contributes-to --producer eng:lin --rationale "Shared PR also in CLI campaign"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-push-r2 --from effort:feature-push:push-q3 --to discovery:offline-search@r2 --relation delivers-revision --producer pm:alex --rationale "Push delivers revision 2"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation release --release release:github.com/acme/search-cli@v1.0.0 --delivered discovery:offline-search@r2 --producer release:bot --source github.com --rationale "Published search-cli v1.0.0"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation feedback --release release:github.com/acme/search-cli@v1.0.0 --origin-discovery offline-search --origin-revision 2 --followup-discovery battery-indexing --summary "Field users requested lower battery usage" --producer researcher:maya --source field-notes --rationale "Post-release field feedback"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger report handoffs --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL handoffs report shows ready backlog revision 3 on backend "Sqlite" with coverage "Complete"
+    When I run CLI:
+      """
+      ledger report progress --effort push-q3 --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL progress report for "push-q3" shows 1 distinct PR with 2 attribution paths
+    When I run CLI:
+      """
+      ledger report outcomes --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL outcomes report shows release "v1.0.0" with status "Unknown", missing evidence, and followup "battery-indexing"
+    When I run CLI:
+      """
+      ledger report history --discovery offline-search --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL history report for "offline-search" has timeline entries and backend "Sqlite"
+    When I run CLI:
+      """
+      ledger report rebuild-index --scope private --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL report index status shows rebuilt on backend "Sqlite" with coverage "Complete"
+    When I run CLI:
+      """
+      ledger publish preview --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL publication preview excludes 1 facts, leaks no "PRIVATE_CANARY_REPORT_DRAFT", and saves the confirmation digest
+    When I confirm publication with the saved preview digest
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger report history --scope published --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL published history report leaks no "PRIVATE_CANARY_REPORT_DRAFT" and has coverage "Complete"
+    And read-only ledger report queries leave origin refs, factory-ledger, and issues unchanged

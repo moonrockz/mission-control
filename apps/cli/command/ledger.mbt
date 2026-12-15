@@ -976,3 +976,547 @@ async fn ledger_publish_status(
   }
   finish_ledger_publication_status_reply(command, reply)
 }
+
+///|
+fn ledger_report_coverage_text(cov : @app.WireCoverageStatus) -> String {
+  match cov {
+    Complete => "Complete"
+    Incomplete(missing~) => {
+      let detail = missing.iter().collect().join("; ")
+      "Incomplete (\{detail})"
+    }
+    Stale(reason~) => "Stale (\{reason})"
+  }
+}
+
+///|
+fn ledger_report_freshness_lines(f : @app.WireReportFreshness) -> Array[String] {
+  let lines : Array[String] = []
+  let commit_part = match f.published_commit_id {
+    Some(cid) => "  commit=\{cid.to_string()}"
+    None => ""
+  }
+  lines.push(
+    "Freshness: scope=\{f.scope.label()}  backend=\{f.index_backend.label()}  schema=v\{f.projection_schema_version}  coverage=\{ledger_report_coverage_text(f.coverage)}\{commit_part}  verified_at=\{f.verified_at.iso8601()}",
+  )
+  if !f.stream_progress.is_empty() {
+    let parts : Array[String] = []
+    for sp in f.stream_progress {
+      match sp {
+        LocalStream(stream~, sequence~) =>
+          parts.push("\{stream}@seq\{sequence}")
+        PublishedStream(stream_id~, version~, digest~) => {
+          let short = if digest.length() > 14 {
+            digest[:14].to_owned()
+          } else {
+            digest
+          }
+          parts.push("\{stream_id}@v\{version}(\{short})")
+        }
+      }
+    }
+    let joined = parts.join(", ")
+    lines.push("Streams: \{joined}")
+  }
+  lines
+}
+
+///|
+fn ledger_report_handoffs_text(r : @app.WireHandoffReportView) -> String {
+  let lines : Array[String] = []
+  lines.push("Workflow Ledger Handoffs Report")
+  lines.push("Project: \{r.project.to_string()}")
+  if r.filter_discovery is Some(d) {
+    lines.push("Filter discovery: \{d.to_string()}")
+  }
+  for l in ledger_report_freshness_lines(r.freshness) {
+    lines.push(l)
+  }
+  lines.push("")
+  lines.push("Ready backlog (\{r.ready_backlog.length()}):")
+  if r.ready_backlog.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for item in r.ready_backlog {
+      let sup = match item.supersedes {
+        Some(prev) => " supersedes r\{prev.to_int()}"
+        None => ""
+      }
+      let ho = if item.handed_off {
+        " [handed_off]"
+      } else {
+        " [pending_handoff]"
+      }
+      lines.push(
+        "  - \{item.discovery_id.to_string()}@r\{item.revision.to_int()} (\{item.title.to_string()})\{sup}\{ho}",
+      )
+      lines.push(
+        "      source=\{item.source_ref.to_string()}  digest=\{item.source_digest.to_string()}  producer=\{item.producer.to_string()}",
+      )
+    }
+  }
+  lines.push("")
+  lines.push("Handed off (\{r.handed_off.length()}):")
+  if r.handed_off.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for item in r.handed_off {
+      let effs = item.delivered_by_efforts
+        .iter()
+        .map(e => e.to_string())
+        .collect()
+        .join(", ")
+      let rels = item.delivered_in_releases
+        .iter()
+        .map(rel => "\{rel.repository.to_string()}@\{rel.tag.to_string()}")
+        .collect()
+        .join(", ")
+      let sup = match item.superseded_by_revision {
+        Some(s) => "  superseded_by=r\{s.to_int()}"
+        None => ""
+      }
+      lines.push(
+        "  - \{item.discovery_id.to_string()}@r\{item.revision.to_int()} gate=\{item.gate.to_string()} workflow=\{item.workflow.to_string()}\{sup}",
+      )
+      if !effs.is_empty() || !rels.is_empty() {
+        lines.push("      efforts=[\{effs}]  releases=[\{rels}]")
+      }
+      for b in item.blockers {
+        lines.push("      blocker: \{b}")
+      }
+    }
+  }
+  if !r.unresolved_decisions.is_empty() {
+    lines.push("")
+    lines.push("Unresolved decisions (\{r.unresolved_decisions.length()}):")
+    for u in r.unresolved_decisions {
+      lines.push("  - [\{u.kind.label()}] \{u.subject}: \{u.reason}")
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn ledger_report_progress_text(r : @app.WireProgressReportView) -> String {
+  let lines : Array[String] = []
+  lines.push("Workflow Ledger Progress Report")
+  lines.push("Project: \{r.project.to_string()}")
+  if r.filter_effort is Some(e) {
+    lines.push("Filter effort: \{e.to_string()}")
+  }
+  for l in ledger_report_freshness_lines(r.freshness) {
+    lines.push(l)
+  }
+  lines.push("")
+  lines.push("Efforts (\{r.efforts.length()}):")
+  if r.efforts.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for e in r.efforts {
+      lines.push(
+        "  - \{e.effort_id.to_string()} [\{e.kind.label()}] \{e.title.to_string()}",
+      )
+      lines.push(
+        "      distinct: work=\{e.distinct_work_count}  runs=\{e.distinct_run_count}  prs=\{e.distinct_pr_count}  artifacts=\{e.distinct_artifact_count}",
+      )
+      if !e.contributing_efforts.is_empty() {
+        let kids = e.contributing_efforts
+          .iter()
+          .map(k => k.to_string())
+          .collect()
+          .join(", ")
+        lines.push("      contributing_efforts: \{kids}")
+      }
+      for pr in e.distinct_prs {
+        let state = match pr.state {
+          Some(st) => st.label()
+          None => "Unknown"
+        }
+        let paths = pr.paths
+          .iter()
+          .map(p => p.iter().collect().join(" -> "))
+          .collect()
+          .join(" | ")
+        lines.push(
+          "      pr: \{pr.pr.forge.to_string()}/\{pr.pr.repository.to_string()}#\{pr.pr.number.to_int()} [\{state}] paths=[\{paths}]",
+        )
+      }
+      for dr in e.delivered_revisions {
+        let paths = dr.paths
+          .iter()
+          .map(p => p.iter().collect().join(" -> "))
+          .collect()
+          .join(" | ")
+        lines.push(
+          "      delivers: \{dr.discovery_id.to_string()}@r\{dr.revision.to_int()} paths=[\{paths}]",
+        )
+      }
+      for b in e.blockers {
+        lines.push("      blocker: \{b}")
+      }
+      for d in e.discrepancies {
+        lines.push("      discrepancy: \{d.subject.display()} (\{d.reason})")
+      }
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn ledger_report_outcomes_text(r : @app.WireOutcomeReportView) -> String {
+  let lines : Array[String] = []
+  lines.push("Workflow Ledger Outcomes Report")
+  lines.push("Project: \{r.project.to_string()}")
+  if r.filter_release is Some(rel) {
+    lines.push("Filter release: \{rel.to_string()}")
+  }
+  if r.filter_effort is Some(e) {
+    lines.push("Filter effort: \{e.to_string()}")
+  }
+  for l in ledger_report_freshness_lines(r.freshness) {
+    lines.push(l)
+  }
+  lines.push("")
+  lines.push("Releases (\{r.releases.length()}):")
+  if r.releases.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for rel in r.releases {
+      lines.push(
+        "  - \{rel.release.forge.to_string()}/\{rel.release.repository.to_string()}@\{rel.release.tag.to_string()}  status=\{rel.goal_status.label()}",
+      )
+      if rel.delivered_revision is Some(dr) {
+        lines.push(
+          "      delivered_revision: \{dr.discovery_id.to_string()}@r\{dr.revision.to_int()}",
+        )
+      }
+      for m in rel.missing_evidence {
+        lines.push("      missing_evidence: \{m}")
+      }
+      for fb in rel.feedback {
+        lines.push(
+          "      feedback -> \{fb.followup_discovery.to_string()}: \{fb.summary}",
+        )
+      }
+    }
+  }
+  lines.push("")
+  lines.push("Efforts (\{r.efforts.length()}):")
+  if r.efforts.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for e in r.efforts {
+      lines.push(
+        "  - \{e.effort_id.to_string()} [\{e.kind.label()}] \{e.title.to_string()}  status=\{e.goal_status.label()}",
+      )
+      for m in e.missing_evidence {
+        lines.push("      missing_evidence: \{m}")
+      }
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn ledger_report_history_text(r : @app.WireHistoryReportView) -> String {
+  let lines : Array[String] = []
+  lines.push("Workflow Ledger History Report")
+  lines.push("Project: \{r.project.to_string()}")
+  if r.filter_discovery is Some(d) {
+    lines.push("Filter discovery: \{d.to_string()}")
+  }
+  if r.filter_effort is Some(e) {
+    lines.push("Filter effort: \{e.to_string()}")
+  }
+  for l in ledger_report_freshness_lines(r.freshness) {
+    lines.push(l)
+  }
+  lines.push("")
+  lines.push("Discoveries (\{r.discoveries.length()}):")
+  if r.discoveries.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for d in r.discoveries {
+      let cur = if d.revisions.is_empty() {
+        "-"
+      } else {
+        "r\{d.revisions[d.revisions.length() - 1].revision.to_int()}"
+      }
+      lines.push(
+        "  - \{d.discovery_id.to_string()} (\{d.title.to_string()}) [\{d.lifecycle.label()}] current=\{cur} revisions=\{d.revisions.length()} handoffs=\{d.handoffs.length()}",
+      )
+    }
+  }
+  lines.push("")
+  lines.push("Timeline (\{r.timeline.length()}):")
+  if r.timeline.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for entry in r.timeline {
+      lines.push(
+        "  - \{entry.recorded_at.iso8601()} [\{entry.source_stream}#\{entry.sequence}] \{entry.fact_kind.label()} (\{entry.fact_id.to_string()}) by \{entry.producer.to_string()}: \{entry.summary}",
+      )
+    }
+  }
+  if !r.unresolved_decisions.is_empty() {
+    lines.push("")
+    lines.push("Unresolved decisions (\{r.unresolved_decisions.length()}):")
+    for u in r.unresolved_decisions {
+      lines.push("  - [\{u.kind.label()}] \{u.subject}: \{u.reason}")
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn ledger_report_index_text(s : @app.WireReportIndexStatusView) -> String {
+  let lines : Array[String] = []
+  lines.push("Workflow Ledger Report Index")
+  lines.push("Project: \{s.project.to_string()}")
+  lines.push(
+    "Index: scope=\{s.scope.label()}  backend=\{s.index_backend.label()}  schema=v\{s.projection_schema_version}  rebuilt=\{s.rebuilt}  elapsed_ms=\{s.elapsed_ms}",
+  )
+  lines.push(
+    "Counts: facts=\{s.processed_fact_count}  entities=\{s.indexed_entity_count}  links=\{s.indexed_link_count}",
+  )
+  for l in ledger_report_freshness_lines(s.freshness) {
+    lines.push(l)
+  }
+  lines.join("\n")
+}
+
+///|
+async fn ledger_report_handoffs(
+  host : Host,
+  request : @request.LedgerReportHandoffsRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.query_ledger_handoffs_report, {
+    project: project.id,
+    workspace,
+    scope: request.scope,
+    discovery_id: request.discovery_id,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  match reply {
+    Ready(report~) => {
+      command.writer.record(
+        WorkflowLedgerReportHandoffs(report),
+        ledger_report_handoffs_text(report),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}
+
+///|
+async fn ledger_report_progress(
+  host : Host,
+  request : @request.LedgerReportProgressRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.query_ledger_progress_report, {
+    project: project.id,
+    workspace,
+    scope: request.scope,
+    effort_id: request.effort_id,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  match reply {
+    Ready(report~) => {
+      command.writer.record(
+        WorkflowLedgerReportProgress(report),
+        ledger_report_progress_text(report),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}
+
+///|
+async fn ledger_report_outcomes(
+  host : Host,
+  request : @request.LedgerReportOutcomesRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.query_ledger_outcomes_report, {
+    project: project.id,
+    workspace,
+    scope: request.scope,
+    release: request.release,
+    effort_id: request.effort_id,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  match reply {
+    Ready(report~) => {
+      command.writer.record(
+        WorkflowLedgerReportOutcomes(report),
+        ledger_report_outcomes_text(report),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}
+
+///|
+async fn ledger_report_history(
+  host : Host,
+  request : @request.LedgerReportHistoryRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.query_ledger_history_report, {
+    project: project.id,
+    workspace,
+    scope: request.scope,
+    discovery_id: request.discovery_id,
+    effort_id: request.effort_id,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  match reply {
+    Ready(report~) => {
+      command.writer.record(
+        WorkflowLedgerReportHistory(report),
+        ledger_report_history_text(report),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}
+
+///|
+async fn ledger_report_rebuild_index(
+  host : Host,
+  request : @request.LedgerReportRebuildIndexRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let workspace : @app.WorkspaceRef? = match request.workspace {
+    None => None
+    Some(ws_arg) =>
+      match
+        resolve_intent_workspace_ref(
+          host,
+          command,
+          server,
+          projects[:],
+          Some(ws_arg),
+        ) {
+        Ok(ws_ref) => Some(ws_ref)
+        Err(outcome) => return outcome
+      }
+  }
+  let reply = host.call(server, @app.rebuild_ledger_report_index, {
+    project: project.id,
+    workspace,
+    scope: request.scope,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  match reply {
+    Ready(status~) => {
+      command.writer.record(
+        WorkflowLedgerReportIndex(status),
+        ledger_report_index_text(status),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}

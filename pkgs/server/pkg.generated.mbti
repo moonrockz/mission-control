@@ -36,6 +36,8 @@ pub fn default_derivers() -> @moonrockz/mission-control-server/core.MetadataDeri
 
 pub fn default_workflow_ledger_git_journal() -> &WorkflowLedgerGitJournal
 
+pub fn default_workflow_ledger_report_index(ledger_dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath]) -> &WorkflowLedgerReportIndex
+
 pub async fn derive_dictionary(&Machine, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> @app.WorkspaceDictionary noraise
 
 pub async fn derive_products(&Machine, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> @app.WorkspaceProducts noraise
@@ -276,6 +278,18 @@ pub fn WorkerTransportError::not_equal(Self, Self) -> Bool
 pub fn WorkerTransportError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror WorkflowLedgerReportIndexError {
+  ReportIndexInsideGitRepository(index_path~ : String, git_root~ : String)
+  ReportIndexPathEscapesRoot(index_path~ : String, expected_root~ : String)
+  ReportIndexAdapterUnavailable(reason~ : String)
+  ReportIndexCorrupt(reason~ : String)
+  ReportIndexVerificationFailed(reason~ : String)
+  ReportIndexInterrupted(reason~ : String)
+  ReportIndexIoError(operation~ : String, reason~ : String)
+}
+pub fn WorkflowLedgerReportIndexError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror WorkflowLedgerStoreError {
   LedgerStoreInsideGitRepository(store_path~ : String, git_root~ : String)
   LedgerStorePathEscapesRoot(store_path~ : String, expected_root~ : String)
@@ -413,6 +427,16 @@ pub fn InMemoryWorkflowLedgerStore::InMemoryWorkflowLedgerStore(now~ : () -> @ap
 pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore
 
 #derive(Eq, @debug.Debug)
+pub(all) struct IndexedReportsSnapshot {
+  handoffs : @app.WireHandoffReportView
+  progress : @app.WireProgressReportView
+  outcomes : @app.WireOutcomeReportView
+  history : @app.WireHistoryReportView
+  index_status : @app.WireReportIndexStatusView
+  reused_cache : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct IssuedAccessCode {
   code : @moonrockz/mission-control-server/core.AccessCode
   expires_in_seconds : Int32
@@ -484,6 +508,11 @@ pub(all) enum PlanStart {
   Work(@app.WorkItemRef)
   Child(@app.LiveRunId, Int64)
 }
+
+pub struct PortableWorkflowLedgerReportIndex {
+}
+pub fn PortableWorkflowLedgerReportIndex::PortableWorkflowLedgerReportIndex() -> Self
+pub impl WorkflowLedgerReportIndex for PortableWorkflowLedgerReportIndex
 
 pub(all) struct PromotionHead {
   repository : @moonrockz/mission-control-contracts/improvements.Reference
@@ -823,10 +852,12 @@ pub async fn WorkerPool::shutdown(Self) -> Unit noraise
 pub struct WorkflowLedgerService {
   // private fields
 }
-pub fn WorkflowLedgerService::WorkflowLedgerService(store~ : &WorkflowLedgerStore, now~ : () -> @app.UnixMillis, git_journal? : &WorkflowLedgerGitJournal) -> Self
+pub fn WorkflowLedgerService::WorkflowLedgerService(store~ : &WorkflowLedgerStore, now~ : () -> @app.UnixMillis, git_journal? : &WorkflowLedgerGitJournal, report_index? : &WorkflowLedgerReportIndex) -> Self
 pub async fn WorkflowLedgerService::close(Self) -> Unit noraise
 pub fn WorkflowLedgerService::git_journal(Self) -> &WorkflowLedgerGitJournal
+pub fn WorkflowLedgerService::report_index(Self) -> &WorkflowLedgerReportIndex
 pub fn WorkflowLedgerService::set_git_journal(Self, &WorkflowLedgerGitJournal) -> Unit
+pub fn WorkflowLedgerService::set_report_index(Self, &WorkflowLedgerReportIndex) -> Unit
 pub fn WorkflowLedgerService::set_store(Self, &WorkflowLedgerStore) -> Unit
 
 pub struct WorkflowPromotions {
@@ -969,6 +1000,13 @@ pub(open) trait WorkflowLedgerGitJournal {
   async fn pending(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise JournalAdapterError
   async fn append(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName, batch~ : @moonrockz/eventing-git/core.Batch) -> JournalAppendReceipt raise JournalAdapterError
   async fn sync(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName, attempts~ : Int32, replay~ : (@moonrockz/eventing-git/core.Batch, ReadOnlyArray[@moonrockz/eventing-git/core.Entry]) -> @moonrockz/eventing-git/core.Decision) -> JournalSyncSnapshot raise JournalAdapterError
+}
+
+pub(open) trait WorkflowLedgerReportIndex {
+  fn backend(Self) -> @app.WireReportIndexBackend
+  async fn load_or_refresh(Self, @workflow_ledger.ReportSourceBundle, verified_at~ : @app.UnixMillis) -> IndexedReportsSnapshot raise WorkflowLedgerReportIndexError
+  async fn rebuild(Self, @workflow_ledger.ReportSourceBundle, verified_at~ : @app.UnixMillis) -> @app.WireReportIndexStatusView raise WorkflowLedgerReportIndexError
+  async fn close(Self) -> Unit
 }
 
 pub(open) trait WorkflowLedgerStore {

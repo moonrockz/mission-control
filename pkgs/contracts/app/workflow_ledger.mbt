@@ -36,6 +36,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidPreviewDigest(text~ : String, reason~ : String)
   InvalidGitCommitId(text~ : String, reason~ : String)
   InvalidSyncAttempts(value~ : Int32, reason~ : String)
+  InvalidReleaseFilter(text~ : String, reason~ : String)
   EmptySelection(field~ : String)
 }
 
@@ -95,6 +96,8 @@ pub fn WorkflowLedgerWireError::message(
       "the git commit id \"\{text}\" is invalid: \{reason}"
     InvalidSyncAttempts(value~, reason~) =>
       "the sync attempts value \{value} is invalid: \{reason}"
+    InvalidReleaseFilter(text~, reason~) =>
+      "the release filter \"\{text}\" is invalid: \{reason}"
     EmptySelection(field~) => "\{field} must not be empty"
   }
 }

@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_report_index/0.1.json",
+  "title": "workflow.ledger_report_index record, version 0.1",
+  "description": "Workflow ledger local report index rebuild status and verification metadata emitted by ledger report rebuild-index. The object under the key \"workflow.ledger_report_index\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "scope",
+    "index_backend",
+    "projection_schema_version",
+    "rebuilt",
+    "processed_fact_count",
+    "indexed_entity_count",
+    "indexed_link_count",
+    "elapsed_ms",
+    "freshness"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "scope": {
+      "description": "Report scope partition rebuilt (Private or Published).",
+      "type": "string",
+      "enum": [
+        "Private",
+        "Published"
+      ],
+      "x-since": "0.1.0"
+    },
+    "index_backend": {
+      "description": "Backend serving this report index (Sqlite or PortableFold).",
+      "type": "string",
+      "enum": [
+        "Sqlite",
+        "PortableFold"
+      ],
+      "x-since": "0.1.0"
+    },
+    "projection_schema_version": {
+      "description": "Positive projection schema version committed into the SQLite index.",
+      "type": "integer",
+      "minimum": 1,
+      "x-since": "0.1.0"
+    },
+    "rebuilt": {
+      "description": "True when a staged SQLite rebuild was verified against portable folds and swapped in.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "processed_fact_count": {
+      "description": "Number of processed fact identities stored in the rebuilt index partition.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "indexed_entity_count": {
+      "description": "Number of derived entity rows stored in the rebuilt index partition.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "indexed_link_count": {
+      "description": "Number of typed link rows stored in the rebuilt index partition.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "elapsed_ms": {
+      "description": "Elapsed wall-clock milliseconds of the verified rebuild encoded as a decimal string.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "freshness": {
+      "description": "Freshness and coverage metadata verified for the rebuilt partition.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

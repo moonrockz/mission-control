@@ -734,6 +734,11 @@ pub let server_commands : ReadOnlyArray[String] = [
   confirm_ledger_publication.name(),
   sync_ledger_publication.name(),
   show_ledger_publication_status.name(),
+  query_ledger_handoffs_report.name(),
+  query_ledger_progress_report.name(),
+  query_ledger_outcomes_report.name(),
+  query_ledger_history_report.name(),
+  rebuild_ledger_report_index.name(),
 ]
 
 ///|

@@ -209,6 +209,7 @@ pub(all) enum LedgerCommand {
   Correct
   Links
   Publish(LedgerPublishCommand)
+  Report(LedgerReportCommand)
 }
 
 ///|
@@ -220,6 +221,18 @@ pub(all) enum LedgerPublishCommand {
   Confirm
   Sync
   Status
+}
+
+///|
+/// A verb of `ledger report`, which queries local workflow ledger reports
+/// (handoffs, progress, outcomes, history) and rebuilds the disposable index.
+#derive(Eq, Debug)
+pub(all) enum LedgerReportCommand {
+  Handoffs
+  Progress
+  Outcomes
+  History
+  RebuildIndex
 }
 
 ///|
@@ -299,6 +312,7 @@ pub(all) enum Noun {
   Intent
   Ledger
   LedgerPublish
+  LedgerReport
   Dictionary
   Agent
   Tool
@@ -397,6 +411,11 @@ pub let commands : ReadOnlyArray[Command] = [
   Ledger(Publish(Confirm)),
   Ledger(Publish(Sync)),
   Ledger(Publish(Status)),
+  Ledger(Report(Handoffs)),
+  Ledger(Report(Progress)),
+  Ledger(Report(Outcomes)),
+  Ledger(Report(History)),
+  Ledger(Report(RebuildIndex)),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -656,6 +675,16 @@ pub fn Command::parse(
             Some("status") => (Ledger(Publish(Status)), args[3:])
             Some(_) => raise unknown(3)
           }
+        Some("report") =>
+          match verb(2) {
+            None => raise MissingVerb(LedgerReport)
+            Some("handoffs") => (Ledger(Report(Handoffs)), args[3:])
+            Some("progress") => (Ledger(Report(Progress)), args[3:])
+            Some("outcomes") => (Ledger(Report(Outcomes)), args[3:])
+            Some("history") => (Ledger(Report(History)), args[3:])
+            Some("rebuild-index") => (Ledger(Report(RebuildIndex)), args[3:])
+            Some(_) => raise unknown(3)
+          }
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -762,7 +791,13 @@ pub fn Command::parse_help(
       for i in 0..<(args.length() - 1) {
         prefix.push(args[i])
       }
-      let groups : Array[Noun] = [..nouns, KbRules, KbProfiles, LedgerPublish]
+      let groups : Array[Noun] = [
+        ..nouns,
+        KbRules,
+        KbProfiles,
+        LedgerPublish,
+        LedgerReport,
+      ]
       for group in groups {
         if prefix == group.path() {
           return Some(Group(group))
@@ -919,6 +954,18 @@ pub fn Command::path(self : Command) -> Array[String] {
           Status => "status"
         },
       ]
+    Ledger(Report(verb)) =>
+      [
+        "ledger",
+        "report",
+        match verb {
+          Handoffs => "handoffs"
+          Progress => "progress"
+          Outcomes => "outcomes"
+          History => "history"
+          RebuildIndex => "rebuild-index"
+        },
+      ]
     Ledger(verb) =>
       [
         "ledger",
@@ -937,6 +984,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Correct => "correct"
           Links => "links"
           Publish(_) => "publish"
+          Report(_) => "report"
         },
       ]
     Dictionary(verb) =>
@@ -1035,6 +1083,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Workflow(_) => Some(Workflow)
     Intent(_) => Some(Intent)
     Ledger(Publish(_)) => Some(LedgerPublish)
+    Ledger(Report(_)) => Some(LedgerReport)
     Ledger(_) => Some(Ledger)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
@@ -1168,6 +1217,16 @@ pub fn Command::description(self : Command) -> String {
       "Synchronize queued workflow ledger batches with the configured Git journal branch"
     Ledger(Publish(Status)) =>
       "Show workflow ledger publication status, pending queue, receipts, and conflicts without publishing"
+    Ledger(Report(Handoffs)) =>
+      "Show workflow ledger Ready backlog, handed-off revisions, delivery links, and unresolved decisions"
+    Ledger(Report(Progress)) =>
+      "Show workflow ledger effort progress with deduplicated cross-group pull request, run, and artifact counts"
+    Ledger(Report(Outcomes)) =>
+      "Show workflow ledger release and effort outcomes, missing evidence, and post-release feedback"
+    Ledger(Report(History)) =>
+      "Show workflow ledger historical provenance across discoveries, efforts, and ordered facts"
+    Ledger(Report(RebuildIndex)) =>
+      "Rebuild and verify the disposable local SQLite workflow ledger report index"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -1227,6 +1286,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Intent => ["intent"]
     Ledger => ["ledger"]
     LedgerPublish => ["ledger", "publish"]
+    LedgerReport => ["ledger", "report"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
     Tool => ["tool"]
@@ -1263,6 +1323,8 @@ pub fn Noun::description(self : Noun) -> String {
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"
     LedgerPublish =>
       "Preview, confirm, synchronize, and inspect opt-in workflow ledger publication"
+    LedgerReport =>
+      "Query local workflow ledger handoff, progress, outcome, and history reports"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
     Tool => "Discover, describe, and invoke Mission Control tools"
@@ -1593,3 +1655,9 @@ pub extend LedgerPublishCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend LedgerPublishCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerReportCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerReportCommand with @debug.Debug::{to_repr}

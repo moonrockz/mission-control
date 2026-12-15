@@ -554,6 +554,226 @@ fn configure_ledger_steps(
       })
     },
   )
+  setup.then3(
+    "the JSONL handoffs report shows ready backlog revision {int} on backend {string} with coverage {string}",
+    (expected_rev : Int32, expected_backend : String, expected_cov : String) => {
+      world.step(env => {
+        let mut found : @app.WireHandoffReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportHandoffs(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_handoffs JSONL record")
+        }
+        let cov_label = match rep.freshness.coverage {
+          Complete => "Complete"
+          Incomplete(..) => "Incomplete"
+          Stale(..) => "Stale"
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(
+            rep.ready_backlog
+            .iter()
+            .any(b => b.revision.to_int() == expected_rev),
+          )
+          .to_be_true()
+          s
+          .expect(rep.freshness.index_backend.label())
+          .to_equal(expected_backend)
+          s.expect(cov_label).to_equal(expected_cov)
+        })
+      })
+    },
+  )
+  setup.then3(
+    "the JSONL progress report for {string} shows {int} distinct PR with {int} attribution paths",
+    (eff : String, expected_prs : Int32, expected_paths : Int32) => {
+      world.step(env => {
+        let mut found : @app.WireProgressReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportProgress(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_progress JSONL record")
+        }
+        let item = rep.efforts
+          .iter()
+          .find_first(e => e.effort_id.to_string() == eff)
+        guard item is Some(ep) else {
+          fail("effort \{eff} missing from progress report")
+        }
+        @expect.expect_all(s => {
+          s.expect(ep.distinct_pr_count).to_equal(expected_prs)
+          s.expect(ep.distinct_prs.length()).to_equal(expected_prs)
+          s.expect(ep.distinct_prs[0].paths.length()).to_equal(expected_paths)
+        })
+      })
+    },
+  )
+  setup.then3(
+    "the JSONL outcomes report shows release {string} with status {string}, missing evidence, and followup {string}",
+    (tag : String, expected_status : String, expected_followup : String) => {
+      world.step(env => {
+        let mut found : @app.WireOutcomeReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportOutcomes(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_outcomes JSONL record")
+        }
+        let rel = rep.releases
+          .iter()
+          .find_first(r => r.release.tag.to_string() == tag)
+        guard rel is Some(ro) else {
+          fail("release \{tag} missing from outcomes report")
+        }
+        @expect.expect_all(s => {
+          s.expect(ro.goal_status.label()).to_equal(expected_status)
+          s.expect(ro.missing_evidence.length() > 0).to_be_true()
+          s
+          .expect(
+            ro.feedback
+            .iter()
+            .any(fb => fb.followup_discovery.to_string() == expected_followup),
+          )
+          .to_be_true()
+        })
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL history report for {string} has timeline entries and backend {string}",
+    (did : String, expected_backend : String) => {
+      world.step(env => {
+        let mut found : @app.WireHistoryReportView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportHistory(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected workflow.ledger_report_history JSONL record")
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(
+            rep.discoveries.iter().any(d => d.discovery_id.to_string() == did),
+          )
+          .to_be_true()
+          s.expect(rep.timeline.length() > 0).to_be_true()
+          s
+          .expect(rep.freshness.index_backend.label())
+          .to_equal(expected_backend)
+        })
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL report index status shows rebuilt on backend {string} with coverage {string}",
+    (expected_backend : String, expected_cov : String) => {
+      world.step(env => {
+        let mut found : @app.WireReportIndexStatusView? = None
+        for line in env.stdout_lines() {
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportIndex(st) {
+            found = Some(st)
+          }
+        }
+        guard found is Some(st) else {
+          fail("expected workflow.ledger_report_index JSONL record")
+        }
+        let cov_label = match st.freshness.coverage {
+          Complete => "Complete"
+          Incomplete(..) => "Incomplete"
+          Stale(..) => "Stale"
+        }
+        @expect.expect_all(s => {
+          s.expect(st.rebuilt).to_be_true()
+          s.expect(st.index_backend.label()).to_equal(expected_backend)
+          s.expect(cov_label).to_equal(expected_cov)
+          s.expect(st.processed_fact_count > 0).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL published history report leaks no {string} and has coverage {string}",
+    (canary : String, expected_cov : String) => {
+      world.step(env => {
+        let mut found : @app.WireHistoryReportView? = None
+        let mut raw_text = ""
+        for line in env.stdout_lines() {
+          raw_text = raw_text + line
+          let parsed = @output.Line::parse(line)
+          if parsed.record() is WorkflowLedgerReportHistory(r) {
+            found = Some(r)
+          }
+        }
+        guard found is Some(rep) else {
+          fail("expected published workflow.ledger_report_history JSONL record")
+        }
+        let cov_label = match rep.freshness.coverage {
+          Complete => "Complete"
+          Incomplete(..) => "Incomplete"
+          Stale(..) => "Stale"
+        }
+        @expect.expect_all(s => {
+          s
+          .expect(rep.freshness.scope)
+          .to_equal(@app.WireReportScope::Published)
+          s.expect(cov_label).to_equal(expected_cov)
+          s.expect(raw_text.contains(canary)).to_be_false()
+          s.expect(rep.discoveries.length() >= 1).to_be_true()
+        })
+      })
+    },
+  )
+  setup.then(
+    "read-only ledger report queries leave origin refs, factory-ledger, and issues unchanged",
+    _ => {
+      world.step(env => {
+        guard env.origin_dir is Some(origin_dir) else {
+          fail("origin_dir not initialized")
+        }
+        let before_refs = env.git_in(origin_dir, ["show-ref"])
+        env.run_cli("ledger report handoffs --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger report progress --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger report outcomes --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        env.run_cli("ledger report history --format text")
+        @expect.expect(env.last_outcome.map(o => o.exit.to_int())).to_equal(
+          Some(0),
+        )
+        let after_refs = env.git_in(origin_dir, ["show-ref"])
+        let issues_after = @fs.read_file(
+          env.project_root.child(".beads").child("issues.jsonl").to_string(),
+        ).text()
+        @expect.expect_all(s => {
+          s.expect(after_refs).to_equal(before_refs)
+          s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
 }
 
 ///|
