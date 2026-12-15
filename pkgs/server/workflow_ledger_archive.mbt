@@ -851,6 +851,282 @@ async fn App::preview_ledger_retention(
 }
 
 ///|
+/// Pure synchronous candidate resolution for `confirm_ledger_archive`.
+/// Keeps the `async` lock handler small and avoids carrying large preview
+/// structures across suspension points.
+fn resolve_archive_confirmation_candidate(
+  ctx : RetentionEvalContext,
+  request : @app.ConfirmLedgerArchiveRequest,
+  now_ts : @app.UnixMillis,
+) -> Result[
+  (@app.WireArchiveSummaryRecord, ReadOnlyArray[@app.WireArchivedAttemptDetail]),
+  (@app.WireLedgerRefusalCode, String),
+] {
+  if ctx.retention_state.archive_for_subject(
+      request.subject,
+      scope=request.scope,
+    )
+    is Some(ex) {
+    return Err(
+      (
+        ArchiveAlreadyExists,
+        "Subject '\{request.subject.key()}' is already archived in scope '\{request.scope.label()}' as '\{ex.archive_id.to_string()}'.",
+      ),
+    )
+  }
+  // Find the EXACT candidate whose `preview_digest == request.expected_digest`
+  // across the detail classes and bind eligibility strictly to THAT matched
+  // candidate (so a Blocked preview digest can never bypass policy via
+  // another detail class, and a LocalAttemptDetail-only policy works).
+  let mut matched_cand : @app.WireRetentionCandidatePreview? = None
+  let mut default_digest : @app.WirePreviewDigest? = None
+  for
+    cls in [
+      @app.WireRetentionDetailClass::SummaryOnly,
+      @app.WireRetentionDetailClass::LocalAttemptDetail,
+      @app.WireRetentionDetailClass::LocalDetailMirror,
+    ] {
+    let prev = @workflow_ledger.evaluate_retention_preview(
+      ctx.bundle,
+      retention_state=ctx.retention_state,
+      policy=ctx.policy,
+      scope=request.scope,
+      detail_class=cls,
+      filter_subject=Some(request.subject),
+      pending_batches=ctx.pending_batches[:],
+      published_branch=ctx.published_branch,
+      retained_copies=ctx.retained_copies,
+      tampered_archives=ctx.tampered_archives,
+      evaluated_at=now_ts,
+    ) catch {
+      err => return Err((InvalidInput, err.message()))
+    }
+    if prev.candidates.is_empty() {
+      return Err(
+        (
+          DiscoveryNotFound,
+          "Subject '\{request.subject.key()}' not found in scope '\{request.scope.label()}'.",
+        ),
+      )
+    }
+    let c = prev.candidates[0]
+    if cls is SummaryOnly {
+      default_digest = Some(c.preview_digest)
+    }
+    if c.preview_digest == request.expected_digest {
+      matched_cand = Some(c)
+      break
+    }
+  }
+  guard matched_cand is Some(cand) else {
+    let cur_dig = match default_digest {
+      Some(d) => d.to_string()
+      None => "<none>"
+    }
+    return Err(
+      (
+        SelectionDigestMismatch,
+        "Retention preview digest mismatch: expected \{request.expected_digest.to_string()}, current \{cur_dig}. Re-run `ledger archive preview`.",
+      ),
+    )
+  }
+  let summary = match cand.eligibility {
+    Eligible(proposed_summary~) => proposed_summary
+    Blocked(blockers~) =>
+      return Err(
+        (
+          first_blocker_refusal_code(blockers[:]),
+          format_blockers_reason(blockers[:]),
+        ),
+      )
+  }
+  // Derive attempt detail strictly from the scope-matched source bundle
+  // (Private uses local `g_links`; Published uses ONLY verified `wf/links`,
+  // never leaking private local observations into Published archives!).
+  let (scoped_links_state, _) = @workflow_ledger.fold_links_for_report_sources(
+    ctx.bundle,
+  )
+  let attempts = @workflow_ledger.collect_attempts_for_summary(
+    summary, scoped_links_state,
+  ) catch {
+    err => return Err((InvalidInput, err.message()))
+  }
+  Ok((summary, attempts))
+}
+
+///|
+/// Recomputes the archive summary digest after binding an outside-eviction
+/// retained snapshot copy. Pure synchronous helper.
+fn reseal_archive_summary_with_snapshot(
+  summary : @app.WireArchiveSummaryRecord,
+  rel_loc : String,
+  snap_bytes : Bytes,
+  verified_at : @app.UnixMillis,
+) -> Result[@app.WireArchiveSummaryRecord, String] {
+  let snap_digest = @workflow_ledger.compute_bytes_sha256_digest(snap_bytes) catch {
+    err => return Err(err.message())
+  }
+  let loc_ref = @app.WireSourceRef(rel_loc) catch {
+    err => return Err(err.message())
+  }
+  let sources_arr = summary.retained_sources.iter().collect()
+  sources_arr.push(
+    RetainedArchiveCopy(location=loc_ref, digest=snap_digest, verified_at~),
+  )
+  let new_retained = ReadOnlyArray::from_array(sources_arr)
+  let updated : @app.WireArchiveSummaryRecord = {
+    ..summary,
+    retained_sources: new_retained,
+  }
+  let new_digest = @workflow_ledger.compute_archive_summary_digest_for_record(
+    updated,
+  ) catch {
+    err => return Err(err.message())
+  }
+  Ok({ ..updated, summary_digest: new_digest, })
+}
+
+///|
+/// Best-effort cleanup of uncommitted local detail and retained snapshot files
+/// when archive confirmation fails before committing `WorkArchived`.
+async fn App::cleanup_uncommitted_archive_files(
+  self : App,
+  project : @app.ProjectId,
+  archive_id : @app.WireArchiveId,
+  wrote_snapshot : Bool,
+) -> Unit noraise {
+  ignore(
+    self.workflow_ledger.store.val.remove_local_attempt_detail(
+      project, archive_id,
+    ) catch {
+      _ => None
+    },
+  )
+  if wrote_snapshot {
+    self.workflow_ledger.store.val.discard_uncommitted_retained_snapshot(
+      project, archive_id,
+    ) catch {
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Persists an immutable verified retained snapshot outside the local eviction
+/// set and binds its SHA-256 digest into the summary.
+async fn App::persist_retained_archive_snapshot(
+  self : App,
+  project : @app.ProjectId,
+  summary : @app.WireArchiveSummaryRecord,
+  attempts : ArrayView[@app.WireArchivedAttemptDetail],
+  now_ts : @app.UnixMillis,
+) -> Result[@app.WireArchiveSummaryRecord, String] raise WorkflowLedgerStoreError {
+  let snap_bytes = encode_retained_snapshot_bytes(summary, attempts)
+  let rel_loc = self.workflow_ledger.store.val.save_retained_archive_snapshot(
+    project,
+    summary.archive_id,
+    snap_bytes,
+  )
+  match
+    reseal_archive_summary_with_snapshot(summary, rel_loc, snap_bytes, now_ts) {
+    Ok(updated) => Ok(updated)
+    Err(reason) => {
+      self.cleanup_uncommitted_archive_files(project, summary.archive_id, true)
+      Err(reason)
+    }
+  }
+}
+
+///|
+/// Appends the `WorkArchived` retention event, cleaning up uncommitted files
+/// if the append fails so no orphans remain on disk.
+async fn App::append_archive_event_or_cleanup(
+  self : App,
+  project : @app.ProjectId,
+  retention_seq : Int64,
+  summary : @app.WireArchiveSummaryRecord,
+  wrote_snapshot : Bool,
+) -> @app.LedgerArchiveConfirmReply raise WorkflowLedgerStoreError {
+  let ev = @workflow_ledger.LedgerRetentionEvent::WorkArchived(
+    fact_id=self.workflow_ledger.next_fact_id("arc"),
+    summary~,
+  )
+  let append_res : Result[Int64, WorkflowLedgerStoreError] = Ok(
+    self.workflow_ledger.store.val.append_retention(
+      project,
+      expected_version_of(retention_seq),
+      [ev],
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  match append_res {
+    Err(err) => {
+      self.cleanup_uncommitted_archive_files(
+        project,
+        summary.archive_id,
+        wrote_snapshot,
+      )
+      raise err
+    }
+    Ok(_) => Archived(summary~)
+  }
+}
+
+///|
+/// Locked body of `confirm_ledger_archive`, kept small for predictable
+/// native codegen on all target architectures.
+async fn App::confirm_ledger_archive_locked(
+  self : App,
+  request : @app.ConfirmLedgerArchiveRequest,
+) -> @app.LedgerArchiveConfirmReply raise WorkflowLedgerStoreError {
+  let ctx = match
+    self.load_retention_eval_context(
+      request.project,
+      request.workspace,
+      request.scope,
+    ) {
+    Ok(c) => c
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  let retention_seq = ctx.retention_state.last_sequence()
+  let now_ts = (self.now)()
+  let (summary, attempts) = match
+    resolve_archive_confirmation_candidate(ctx, request, now_ts) {
+    Ok(pair) => pair
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  // Materialize recoverable local attempt detail file for this archive.
+  let _ = self.workflow_ledger.store.val.write_local_attempt_detail(
+    request.project,
+    summary.archive_id,
+    encode_local_attempts_bytes(attempts[:]),
+  )
+  // When explicitly requested, write an immutable verified retained snapshot
+  // outside the local eviction set and bind its SHA-256 digest into the summary.
+  let final_summary = if request.retain_snapshot {
+    match
+      self.persist_retained_archive_snapshot(
+        request.project,
+        summary,
+        attempts[:],
+        now_ts,
+      ) {
+      Ok(updated) => updated
+      Err(reason) => return Refused(code=StorageFailure, reason~)
+    }
+  } else {
+    summary
+  }
+  self.append_archive_event_or_cleanup(
+    request.project,
+    retention_seq,
+    final_summary,
+    request.retain_snapshot,
+  )
+}
+
+///|
 /// RPC `confirm_ledger_archive`: digest-bound confirmation sealing an immutable
 /// versioned `WireArchiveSummaryRecord` into `g_retention` and optionally
 /// persisting an outside-eviction verified retained snapshot (`ARC-1`).
@@ -867,263 +1143,7 @@ async fn App::confirm_ledger_archive(
   )
   let lock_res : Result[Unit, WorkflowLedgerStoreError] = Ok(
     self.workflow_ledger.store.val.with_project_lock(request.project, async fn() -> Unit raise WorkflowLedgerStoreError {
-      let ctx = match
-        self.load_retention_eval_context(
-          request.project,
-          request.workspace,
-          request.scope,
-        ) {
-        Ok(c) => c
-        Err((code, reason)) => {
-          reply_ref.val = Refused(code~, reason~)
-          return
-        }
-      }
-      if ctx.retention_state.archive_for_subject(
-          request.subject,
-          scope=request.scope,
-        )
-        is Some(ex) {
-        reply_ref.val = Refused(
-          code=ArchiveAlreadyExists,
-          reason="Subject '\{request.subject.key()}' is already archived in scope '\{request.scope.label()}' as '\{ex.archive_id.to_string()}'.",
-        )
-        return
-      }
-      let now_ts = (self.now)()
-      // Find the EXACT candidate whose `preview_digest == request.expected_digest`
-      // across the detail classes and bind eligibility strictly to THAT matched
-      // candidate (so a Blocked preview digest can never bypass policy via
-      // another detail class, and a LocalAttemptDetail-only policy works).
-      let mut matched_cand : @app.WireRetentionCandidatePreview? = None
-      let mut default_digest : @app.WirePreviewDigest? = None
-      for
-        cls in [
-          @app.WireRetentionDetailClass::SummaryOnly,
-          @app.WireRetentionDetailClass::LocalAttemptDetail,
-          @app.WireRetentionDetailClass::LocalDetailMirror,
-        ] {
-        let prev = @workflow_ledger.evaluate_retention_preview(
-          ctx.bundle,
-          retention_state=ctx.retention_state,
-          policy=ctx.policy,
-          scope=request.scope,
-          detail_class=cls,
-          filter_subject=Some(request.subject),
-          pending_batches=ctx.pending_batches[:],
-          published_branch=ctx.published_branch,
-          retained_copies=ctx.retained_copies,
-          tampered_archives=ctx.tampered_archives,
-          evaluated_at=now_ts,
-        ) catch {
-          err => {
-            reply_ref.val = Refused(code=InvalidInput, reason=err.message())
-            return
-          }
-        }
-        if prev.candidates.is_empty() {
-          reply_ref.val = Refused(
-            code=DiscoveryNotFound,
-            reason="Subject '\{request.subject.key()}' not found in scope '\{request.scope.label()}'.",
-          )
-          return
-        }
-        let c = prev.candidates[0]
-        if cls is SummaryOnly {
-          default_digest = Some(c.preview_digest)
-        }
-        if c.preview_digest == request.expected_digest {
-          matched_cand = Some(c)
-          break
-        }
-      }
-      guard matched_cand is Some(cand) else {
-        let cur_dig = match default_digest {
-          Some(d) => d.to_string()
-          None => "<none>"
-        }
-        reply_ref.val = Refused(
-          code=SelectionDigestMismatch,
-          reason="Retention preview digest mismatch: expected \{request.expected_digest.to_string()}, current \{cur_dig}. Re-run `ledger archive preview`.",
-        )
-        return
-      }
-      let mut summary = match cand.eligibility {
-        Eligible(proposed_summary~) => proposed_summary
-        Blocked(blockers~) => {
-          reply_ref.val = Refused(
-            code=first_blocker_refusal_code(blockers[:]),
-            reason=format_blockers_reason(blockers[:]),
-          )
-          return
-        }
-      }
-      // Derive attempt detail strictly from the scope-matched source bundle
-      // (Private uses local `g_links`; Published uses ONLY verified `wf/links`,
-      // never leaking private local observations into Published archives!).
-      let (scoped_links_state, _) = @workflow_ledger.fold_links_for_report_sources(
-        ctx.bundle,
-      )
-      let attempts = @workflow_ledger.collect_attempts_for_summary(
-        summary, scoped_links_state,
-      ) catch {
-        err => {
-          reply_ref.val = Refused(code=InvalidInput, reason=err.message())
-          return
-        }
-      }
-      // Materialize recoverable local attempt detail file for this archive.
-      let _ = self.workflow_ledger.store.val.write_local_attempt_detail(
-        request.project,
-        summary.archive_id,
-        encode_local_attempts_bytes(attempts[:]),
-      )
-      // When explicitly requested, write an immutable verified retained snapshot
-      // outside the local eviction set and bind its SHA-256 digest into the summary.
-      let mut wrote_snapshot = false
-      if request.retain_snapshot {
-        let snap_bytes = encode_retained_snapshot_bytes(summary, attempts[:])
-        let rel_loc = self.workflow_ledger.store.val.save_retained_archive_snapshot(
-          request.project,
-          summary.archive_id,
-          snap_bytes,
-        )
-        wrote_snapshot = true
-        let snap_digest = @workflow_ledger.compute_bytes_sha256_digest(
-          snap_bytes,
-        ) catch {
-          err => {
-            ignore(
-              self.workflow_ledger.store.val.remove_local_attempt_detail(
-                request.project,
-                summary.archive_id,
-              ) catch {
-                _ => None
-              },
-            )
-            self.workflow_ledger.store.val.discard_uncommitted_retained_snapshot(
-              request.project,
-              summary.archive_id,
-            ) catch {
-              _ => ()
-            }
-            reply_ref.val = Refused(code=StorageFailure, reason=err.message())
-            return
-          }
-        }
-        let loc_ref = @app.WireSourceRef(rel_loc) catch {
-          err => {
-            ignore(
-              self.workflow_ledger.store.val.remove_local_attempt_detail(
-                request.project,
-                summary.archive_id,
-              ) catch {
-                _ => None
-              },
-            )
-            self.workflow_ledger.store.val.discard_uncommitted_retained_snapshot(
-              request.project,
-              summary.archive_id,
-            ) catch {
-              _ => ()
-            }
-            reply_ref.val = Refused(code=StorageFailure, reason=err.message())
-            return
-          }
-        }
-        let sources_arr = summary.retained_sources.iter().collect()
-        sources_arr.push(
-          RetainedArchiveCopy(
-            location=loc_ref,
-            digest=snap_digest,
-            verified_at=now_ts,
-          ),
-        )
-        let new_retained = ReadOnlyArray::from_array(sources_arr)
-        let new_digest = @workflow_ledger.compute_archive_summary_digest(
-          archive_id=summary.archive_id,
-          project=summary.project,
-          subject=summary.subject,
-          scope=summary.scope,
-          disposition=summary.disposition,
-          title=summary.title,
-          rationale=summary.rationale,
-          source_refs=summary.source_refs[:],
-          revision_links=summary.revision_links[:],
-          workflow_digests=summary.workflow_digests[:],
-          evidence_refs=summary.evidence_refs[:],
-          decision_fact_ids=summary.decision_fact_ids[:],
-          distinct_pull_requests=summary.distinct_pull_requests[:],
-          distinct_runs=summary.distinct_runs[:],
-          distinct_work_items=summary.distinct_work_items[:],
-          distinct_releases=summary.distinct_releases[:],
-          outcomes=summary.outcomes[:],
-          missing_evidence=summary.missing_evidence[:],
-          covered_prefixes=summary.covered_prefixes[:],
-          projection_schema_version=summary.projection_schema_version,
-          retained_sources=new_retained[:],
-        ) catch {
-          err => {
-            ignore(
-              self.workflow_ledger.store.val.remove_local_attempt_detail(
-                request.project,
-                summary.archive_id,
-              ) catch {
-                _ => None
-              },
-            )
-            self.workflow_ledger.store.val.discard_uncommitted_retained_snapshot(
-              request.project,
-              summary.archive_id,
-            ) catch {
-              _ => ()
-            }
-            reply_ref.val = Refused(code=StorageFailure, reason=err.message())
-            return
-          }
-        }
-        summary = {
-          ..summary,
-          retained_sources: new_retained,
-          summary_digest: new_digest,
-        }
-      }
-      let ev = @workflow_ledger.LedgerRetentionEvent::WorkArchived(
-        fact_id=self.workflow_ledger.next_fact_id("arc"),
-        summary~,
-      )
-      let append_res : Result[Int64, WorkflowLedgerStoreError] = Ok(
-        self.workflow_ledger.store.val.append_retention(
-          request.project,
-          expected_version_of(ctx.retention_state.last_sequence()),
-          [ev],
-        ),
-      ) catch {
-        err => Err(err)
-      }
-      match append_res {
-        Err(err) => {
-          // Clean up uncommitted files so failed appends leave zero orphans.
-          ignore(
-            self.workflow_ledger.store.val.remove_local_attempt_detail(
-              request.project,
-              summary.archive_id,
-            ) catch {
-              _ => None
-            },
-          )
-          if wrote_snapshot {
-            self.workflow_ledger.store.val.discard_uncommitted_retained_snapshot(
-              request.project,
-              summary.archive_id,
-            ) catch {
-              _ => ()
-            }
-          }
-          raise err
-        }
-        Ok(_) => reply_ref.val = Archived(summary~)
-      }
+      reply_ref.val = self.confirm_ledger_archive_locked(request)
     }),
   ) catch {
     err => Err(err)
@@ -1132,6 +1152,324 @@ async fn App::confirm_ledger_archive(
     Err(err) => Refused(code=StorageFailure, reason=err.message())
     Ok(_) => reply_ref.val
   }
+}
+
+///|
+/// Validates archive existence, scope, and non-compacted status before
+/// verifying retained sources. Pure synchronous helper.
+fn resolve_compaction_target_summary(
+  ctx : RetentionEvalContext,
+  request : @app.CompactLedgerDetailRequest,
+) -> Result[@app.WireArchiveSummaryRecord, (@app.WireLedgerRefusalCode, String)] {
+  let summary = match ctx.retention_state.archive_by_id(request.archive_id) {
+    Some(s) => s
+    None =>
+      return Err(
+        (
+          ArchiveNotFound,
+          "Archive '\{request.archive_id.to_string()}' not found in project '\{request.project.to_string()}'.",
+        ),
+      )
+  }
+  if summary.scope != request.scope {
+    return Err(
+      (
+        InvalidInput,
+        "Archive '\{request.archive_id.to_string()}' belongs to scope '\{summary.scope.label()}', not '\{request.scope.label()}'.",
+      ),
+    )
+  }
+  if ctx.retention_state.is_locally_compacted(request.archive_id) {
+    return Err(
+      (
+        RetentionBlocked,
+        "Archive '\{request.archive_id.to_string()}' is already LocallyCompacted.",
+      ),
+    )
+  }
+  Ok(summary)
+}
+
+///|
+/// Validates verified snapshot payload readability, preview digest match, and
+/// compaction policy eligibility under lock. Pure synchronous helper.
+fn validate_compaction_eligibility(
+  ctx : RetentionEvalContext,
+  request : @app.CompactLedgerDetailRequest,
+  summary : @app.WireArchiveSummaryRecord,
+  verified : VerifiedRetainedSources,
+  now_ts : @app.UnixMillis,
+) -> Result[Unit, (@app.WireLedgerRefusalCode, String)] {
+  if verified.snapshot_bytes is Some(snap_bytes) {
+    if decode_attempts_from_json_bytes(snap_bytes) is Err(reason) {
+      return Err(
+        (
+          UnrecoverableInput,
+          "Retained archive snapshot payload is corrupt: \{reason}",
+        ),
+      )
+    }
+  }
+  let preview = @workflow_ledger.evaluate_retention_preview(
+    ctx.bundle,
+    retention_state=ctx.retention_state,
+    policy=ctx.policy,
+    scope=request.scope,
+    detail_class=request.detail_class,
+    filter_subject=Some(summary.subject),
+    pending_batches=ctx.pending_batches[:],
+    published_branch=ctx.published_branch,
+    retained_copies=ctx.retained_copies,
+    tampered_archives=ctx.tampered_archives,
+    evaluated_at=now_ts,
+  ) catch {
+    err => return Err((InvalidInput, err.message()))
+  }
+  guard preview.candidates.length() == 1 else {
+    return Err(
+      (
+        ArchiveNotFound,
+        "Subject '\{summary.subject.key()}' not found in scope '\{request.scope.label()}'.",
+      ),
+    )
+  }
+  let cand = preview.candidates[0]
+  if cand.preview_digest != request.expected_digest {
+    return Err(
+      (
+        SelectionDigestMismatch,
+        "Compaction preview digest mismatch: expected \{request.expected_digest.to_string()}, current \{cand.preview_digest.to_string()}. Re-run `ledger archive preview`.",
+      ),
+    )
+  }
+  match cand.compaction {
+    Eligible => Ok(())
+    Blocked(blockers~) =>
+      Err(
+        (
+          first_blocker_refusal_code(blockers[:]),
+          format_blockers_reason(blockers[:]),
+        ),
+      )
+  }
+}
+
+///|
+/// Runs the 4-report trial rebuild equivalence check and verifies that every
+/// locally stored attempt is recoverable strictly from verified retained
+/// sources before evicting local detail. Pure synchronous helper.
+fn verify_compaction_trial_and_attempts(
+  bundle : @workflow_ledger.ReportSourceBundle,
+  pre_indexed : IndexedReportsSnapshot,
+  summary : @app.WireArchiveSummaryRecord,
+  verified : VerifiedRetainedSources,
+  existing_bytes : Bytes,
+  project : @app.ProjectId,
+  now_ts : @app.UnixMillis,
+  tamper_hook : ((@workflow_ledger.MaterializedReportBundle) -> @workflow_ledger.MaterializedReportBundle)?,
+) -> Result[Unit, (@app.WireLedgerRefusalCode, String)] {
+  let pre_mat = normalized_bundle_from_indexed(pre_indexed, now_ts)
+  let raw_trial = @workflow_ledger.materialize_report_index_bundle(
+    bundle,
+    index_backend=PortableFold,
+    verified_at=now_ts,
+  ) catch {
+    err => return Err((StorageFailure, err.message()))
+  }
+  let trial_mat = match tamper_hook {
+    Some(hook) => hook(raw_trial)
+    None => raw_trial
+  }
+  match
+    @workflow_ledger.verify_compaction_trial_rebuild(
+      pre=pre_mat,
+      trial=trial_mat,
+      summary~,
+    ) {
+    Err((report_kind, reason)) =>
+      return Err(
+        (
+          TrialRebuildDiverged,
+          "TrialRebuildDiverged(\{report_kind}): \{reason}. Local detail preserved intact.",
+        ),
+      )
+    Ok(_) => ()
+  }
+  let existing_attempts = match
+    decode_attempts_from_json_bytes(existing_bytes) {
+    Ok(items) => items
+    Err(reason) => return Err((UnrecoverableInput, reason))
+  }
+  let (recoverable_attempts, _) = match
+    recover_attempts_from_verified_sources(project, summary, verified) {
+    Ok(pair) => pair
+    Err(reason) => return Err((UnrecoverableInput, reason))
+  }
+  if recoverable_attempts != existing_attempts {
+    return Err(
+      (
+        UnrecoverableInput,
+        "Retained sources do not cover all locally stored attempts for archive '\{summary.archive_id.to_string()}' (retained recovers \{recoverable_attempts.length()}, local detail has \{existing_attempts.length()}). Retain a verified snapshot copy before compacting.",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Evicts recoverable local attempt detail, appends `LocalDetailCompacted`
+/// (rolling back the file if the append fails), and refreshes the report index.
+async fn App::evict_and_record_compaction(
+  self : App,
+  project : @app.ProjectId,
+  retention_seq : Int64,
+  summary : @app.WireArchiveSummaryRecord,
+  detail_class : @app.WireRetentionDetailClass,
+  verified_locators : ReadOnlyArray[@app.WireRetainedSourceLocator],
+  existing_bytes : Bytes,
+  bundle : @workflow_ledger.ReportSourceBundle,
+  now_ts : @app.UnixMillis,
+) -> @app.LedgerCompactionReply raise WorkflowLedgerStoreError {
+  let removed_path_opt = self.workflow_ledger.store.val.remove_local_attempt_detail(
+    project,
+    summary.archive_id,
+  )
+  guard removed_path_opt is Some(removed_path) else {
+    return Refused(
+      code=RetentionBlocked,
+      reason="No local attempt detail file exists to compact for archive '\{summary.archive_id.to_string()}'.",
+    )
+  }
+  let removed_items : ReadOnlyArray[String] = [removed_path]
+  let ev = @workflow_ledger.LedgerRetentionEvent::LocalDetailCompacted(
+    fact_id=self.workflow_ledger.next_fact_id("cmp"),
+    archive_id=summary.archive_id,
+    subject=summary.subject,
+    detail_class~,
+    removed_items~,
+    verified_sources=verified_locators,
+    compacted_at=now_ts,
+  )
+  let append_res : Result[Int64, WorkflowLedgerStoreError] = Ok(
+    self.workflow_ledger.store.val.append_retention(
+      project,
+      expected_version_of(retention_seq),
+      [ev],
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  match append_res {
+    Err(err) => {
+      // Restore local detail bytes cleanly so crash/I/O error never splits state.
+      ignore(
+        self.workflow_ledger.store.val.write_local_attempt_detail(
+          project,
+          summary.archive_id,
+          existing_bytes,
+        ) catch {
+          _ => ""
+        },
+      )
+      raise err
+    }
+    Ok(_) => ()
+  }
+  // Refresh local report index cleanly after compaction (propagating errors).
+  let _ = self.workflow_ledger
+    .report_index()
+    .load_or_refresh(bundle, verified_at=now_ts) catch {
+      err => return Refused(code=StorageFailure, reason=err.message())
+    }
+  let report = @workflow_ledger.build_compaction_scope_report(
+    project~,
+    archive_id=summary.archive_id,
+    subject=summary.subject,
+    detail_class~,
+    local_detail_removed=removed_items,
+    retained_sources_verified=verified_locators,
+    compacted_at=now_ts,
+  )
+  Compacted(report~)
+}
+
+///|
+/// Locked body of `compact_ledger_detail`, kept small for predictable native
+/// codegen on all target architectures.
+async fn App::compact_ledger_detail_locked(
+  self : App,
+  request : @app.CompactLedgerDetailRequest,
+) -> @app.LedgerCompactionReply raise WorkflowLedgerStoreError {
+  let ctx = match
+    self.load_retention_eval_context(
+      request.project,
+      request.workspace,
+      request.scope,
+    ) {
+    Ok(c) => c
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  let summary = match resolve_compaction_target_summary(ctx, request) {
+    Ok(s) => s
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  let now_ts = (self.now)()
+  let verified = match
+    self.verify_retained_sources_for_summary(
+      request.project,
+      ctx.ws_root,
+      summary,
+    ) {
+    Ok(v) => v
+    Err(reason) => return Refused(code=UnrecoverableInput, reason~)
+  }
+  match
+    validate_compaction_eligibility(ctx, request, summary, verified, now_ts) {
+    Ok(_) => ()
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  let pre_indexed = self.workflow_ledger
+    .report_index()
+    .load_or_refresh(ctx.bundle, verified_at=now_ts) catch {
+      err => return Refused(code=StorageFailure, reason=err.message())
+    }
+  let backup_bytes = self.workflow_ledger.store.val.read_local_attempt_detail(
+    request.project,
+    summary.archive_id,
+  )
+  guard backup_bytes is Some(existing_bytes) else {
+    return Refused(
+      code=RetentionBlocked,
+      reason="No local attempt detail file exists to compact for archive '\{summary.archive_id.to_string()}'.",
+    )
+  }
+  match
+    verify_compaction_trial_and_attempts(
+      ctx.bundle,
+      pre_indexed,
+      summary,
+      verified,
+      existing_bytes,
+      request.project,
+      now_ts,
+      self.workflow_ledger.tamper_compaction_trial_hook.val,
+    ) {
+    Ok(_) => ()
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  if self.workflow_ledger.before_compaction_commit_hook.val is Some(hook) {
+    hook()
+  }
+  self.evict_and_record_compaction(
+    request.project,
+    ctx.retention_state.last_sequence(),
+    summary,
+    request.detail_class,
+    verified.locators,
+    existing_bytes,
+    ctx.bundle,
+    now_ts,
+  )
 }
 
 ///|
@@ -1153,276 +1491,7 @@ async fn App::compact_ledger_detail(
   )
   let lock_res : Result[Unit, WorkflowLedgerStoreError] = Ok(
     self.workflow_ledger.store.val.with_project_lock(request.project, async fn() -> Unit raise WorkflowLedgerStoreError {
-      let ctx = match
-        self.load_retention_eval_context(
-          request.project,
-          request.workspace,
-          request.scope,
-        ) {
-        Ok(c) => c
-        Err((code, reason)) => {
-          reply_ref.val = Refused(code~, reason~)
-          return
-        }
-      }
-      let summary = match
-        ctx.retention_state.archive_by_id(request.archive_id) {
-        Some(s) => s
-        None => {
-          reply_ref.val = Refused(
-            code=ArchiveNotFound,
-            reason="Archive '\{request.archive_id.to_string()}' not found in project '\{request.project.to_string()}'.",
-          )
-          return
-        }
-      }
-      if summary.scope != request.scope {
-        reply_ref.val = Refused(
-          code=InvalidInput,
-          reason="Archive '\{request.archive_id.to_string()}' belongs to scope '\{summary.scope.label()}', not '\{request.scope.label()}'.",
-        )
-        return
-      }
-      if ctx.retention_state.is_locally_compacted(request.archive_id) {
-        reply_ref.val = Refused(
-          code=RetentionBlocked,
-          reason="Archive '\{request.archive_id.to_string()}' is already LocallyCompacted.",
-        )
-        return
-      }
-      let now_ts = (self.now)()
-      // 1. Verify summary_digest and every retained source byte-for-byte in a
-      //    single read BEFORE digest check so tampering or missing snapshots
-      //    surface `UnrecoverableInput` directly.
-      let verified = match
-        self.verify_retained_sources_for_summary(
-          request.project,
-          ctx.ws_root,
-          summary,
-        ) {
-        Ok(v) => v
-        Err(reason) => {
-          reply_ref.val = Refused(code=UnrecoverableInput, reason~)
-          return
-        }
-      }
-      // If a RetainedArchiveCopy was verified, ensure its JSON attempts payload
-      // actually parses cleanly before we allow eviction.
-      if verified.snapshot_bytes is Some(snap_bytes) {
-        if decode_attempts_from_json_bytes(snap_bytes) is Err(reason) {
-          reply_ref.val = Refused(
-            code=UnrecoverableInput,
-            reason="Retained archive snapshot payload is corrupt: \{reason}",
-          )
-          return
-        }
-      }
-      // 2. Re-evaluate retention policy, holds, children, conflicts, and exports UNDER LOCK.
-      let preview = @workflow_ledger.evaluate_retention_preview(
-        ctx.bundle,
-        retention_state=ctx.retention_state,
-        policy=ctx.policy,
-        scope=request.scope,
-        detail_class=request.detail_class,
-        filter_subject=Some(summary.subject),
-        pending_batches=ctx.pending_batches[:],
-        published_branch=ctx.published_branch,
-        retained_copies=ctx.retained_copies,
-        tampered_archives=ctx.tampered_archives,
-        evaluated_at=now_ts,
-      ) catch {
-        err => {
-          reply_ref.val = Refused(code=InvalidInput, reason=err.message())
-          return
-        }
-      }
-      guard preview.candidates.length() == 1 else {
-        reply_ref.val = Refused(
-          code=ArchiveNotFound,
-          reason="Subject '\{summary.subject.key()}' not found in scope '\{request.scope.label()}'.",
-        )
-        return
-      }
-      let cand = preview.candidates[0]
-      if cand.preview_digest != request.expected_digest {
-        reply_ref.val = Refused(
-          code=SelectionDigestMismatch,
-          reason="Compaction preview digest mismatch: expected \{request.expected_digest.to_string()}, current \{cand.preview_digest.to_string()}. Re-run `ledger archive preview`.",
-        )
-        return
-      }
-      match cand.compaction {
-        Eligible => ()
-        Blocked(blockers~) => {
-          reply_ref.val = Refused(
-            code=first_blocker_refusal_code(blockers[:]),
-            reason=format_blockers_reason(blockers[:]),
-          )
-          return
-        }
-      }
-      // 3. Genuine 4-report trial rebuild equivalence check:
-      //    Compare the active report index snapshot (SQLite cache on native)
-      //    against an independent fresh portable fold of the authoritative
-      //    report sources (`ctx.bundle`), and verify that every locally stored
-      //    attempt detail is byte-for-byte recoverable strictly from the
-      //    verified retained sources before evicting anything.
-      let pre_indexed = self.workflow_ledger
-        .report_index()
-        .load_or_refresh(ctx.bundle, verified_at=now_ts) catch {
-          err => {
-            reply_ref.val = Refused(code=StorageFailure, reason=err.message())
-            return
-          }
-        }
-      let pre_mat = normalized_bundle_from_indexed(pre_indexed, now_ts)
-      let raw_trial = @workflow_ledger.materialize_report_index_bundle(
-        ctx.bundle,
-        index_backend=PortableFold,
-        verified_at=now_ts,
-      ) catch {
-        err => {
-          reply_ref.val = Refused(code=StorageFailure, reason=err.message())
-          return
-        }
-      }
-      let trial_mat = match
-        self.workflow_ledger.tamper_compaction_trial_hook.val {
-        Some(hook) => hook(raw_trial)
-        None => raw_trial
-      }
-      match
-        @workflow_ledger.verify_compaction_trial_rebuild(
-          pre=pre_mat,
-          trial=trial_mat,
-          summary~,
-        ) {
-        Err((report_kind, reason)) => {
-          reply_ref.val = Refused(
-            code=TrialRebuildDiverged,
-            reason="TrialRebuildDiverged(\{report_kind}): \{reason}. Local detail preserved intact.",
-          )
-          return
-        }
-        Ok(_) => ()
-      }
-      // 3b. Verify recoverable attempt parity against the local detail file
-      //     strictly from the verified retained sources (never from private
-      //     fallback data). Refuses compaction when private-only observations
-      //     are absent from Git history and no retained snapshot covers them.
-      let backup_bytes = self.workflow_ledger.store.val.read_local_attempt_detail(
-        request.project,
-        summary.archive_id,
-      )
-      guard backup_bytes is Some(existing_bytes) else {
-        reply_ref.val = Refused(
-          code=RetentionBlocked,
-          reason="No local attempt detail file exists to compact for archive '\{summary.archive_id.to_string()}'.",
-        )
-        return
-      }
-      let existing_attempts = match
-        decode_attempts_from_json_bytes(existing_bytes) {
-        Ok(items) => items
-        Err(reason) => {
-          reply_ref.val = Refused(code=UnrecoverableInput, reason~)
-          return
-        }
-      }
-      let (recoverable_attempts, _) = match
-        recover_attempts_from_verified_sources(
-          request.project,
-          summary,
-          verified,
-        ) {
-        Ok(pair) => pair
-        Err(reason) => {
-          reply_ref.val = Refused(code=UnrecoverableInput, reason~)
-          return
-        }
-      }
-      if recoverable_attempts != existing_attempts {
-        reply_ref.val = Refused(
-          code=UnrecoverableInput,
-          reason="Retained sources do not cover all locally stored attempts for archive '\{summary.archive_id.to_string()}' (retained recovers \{recoverable_attempts.length()}, local detail has \{existing_attempts.length()}). Retain a verified snapshot copy before compacting.",
-        )
-        return
-      }
-      // 4. Optional pre-commit interruption hook (for rollback whitebox tests):
-      //    runs BEFORE any local detail is deleted or compaction event committed.
-      if self.workflow_ledger.before_compaction_commit_hook.val is Some(hook) {
-        hook()
-      }
-      // 5. Evict recoverable local detail first (saving bytes in memory for
-      //    clean rollback if appending `LocalDetailCompacted` fails) so a disk
-      //    delete failure NEVER commits a split-brain compaction marker!
-      let removed_path_opt = self.workflow_ledger.store.val.remove_local_attempt_detail(
-        request.project,
-        summary.archive_id,
-      )
-      guard removed_path_opt is Some(removed_path) else {
-        reply_ref.val = Refused(
-          code=RetentionBlocked,
-          reason="No local attempt detail file exists to compact for archive '\{summary.archive_id.to_string()}'.",
-        )
-        return
-      }
-      let removed_items : ReadOnlyArray[String] = [removed_path]
-      let ev = @workflow_ledger.LedgerRetentionEvent::LocalDetailCompacted(
-        fact_id=self.workflow_ledger.next_fact_id("cmp"),
-        archive_id=summary.archive_id,
-        subject=summary.subject,
-        detail_class=request.detail_class,
-        removed_items~,
-        verified_sources=verified.locators,
-        compacted_at=now_ts,
-      )
-      let append_res : Result[Int64, WorkflowLedgerStoreError] = Ok(
-        self.workflow_ledger.store.val.append_retention(
-          request.project,
-          expected_version_of(ctx.retention_state.last_sequence()),
-          [ev],
-        ),
-      ) catch {
-        err => Err(err)
-      }
-      match append_res {
-        Err(err) => {
-          // Restore local detail bytes cleanly so crash/I/O error never splits state.
-          if backup_bytes is Some(b) {
-            ignore(
-              self.workflow_ledger.store.val.write_local_attempt_detail(
-                request.project,
-                summary.archive_id,
-                b,
-              ) catch {
-                _ => ""
-              },
-            )
-          }
-          raise err
-        }
-        Ok(_) => ()
-      }
-      // Refresh local report index cleanly after compaction (propagating errors).
-      let _ = self.workflow_ledger
-        .report_index()
-        .load_or_refresh(ctx.bundle, verified_at=now_ts) catch {
-          err => {
-            reply_ref.val = Refused(code=StorageFailure, reason=err.message())
-            return
-          }
-        }
-      let report = @workflow_ledger.build_compaction_scope_report(
-        project=request.project,
-        archive_id=summary.archive_id,
-        subject=summary.subject,
-        detail_class=request.detail_class,
-        local_detail_removed=removed_items,
-        retained_sources_verified=verified.locators,
-        compacted_at=now_ts,
-      )
-      reply_ref.val = Compacted(report~)
+      reply_ref.val = self.compact_ledger_detail_locked(request)
     }),
   ) catch {
     err => Err(err)
