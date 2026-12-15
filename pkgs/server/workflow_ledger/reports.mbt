@@ -177,6 +177,38 @@ priv struct FoldedReportInput {
 }
 
 ///|
+fn make_local_stream_progress(
+  stream : String,
+  sequence : Int64,
+) -> @app.WireStreamSourceProgress {
+  let key = @app.WireStreamKey(stream) catch {
+    _ => abort("internal local stream key must be valid: \{stream}")
+  }
+  let pos = @app.WireStreamPosition(if sequence < 0L { 0L } else { sequence }) catch {
+    _ => abort("non-negative stream sequence must be valid")
+  }
+  LocalStream(stream=key, sequence=pos)
+}
+
+///|
+fn make_published_stream_progress(
+  stream_id : String,
+  version : Int64,
+  digest : String,
+) -> @app.WireStreamSourceProgress {
+  let key = @app.WireStreamKey(stream_id) catch {
+    _ => abort("internal published stream id must be valid: \{stream_id}")
+  }
+  let pos = @app.WireStreamPosition(if version < 0L { 0L } else { version }) catch {
+    _ => abort("non-negative published stream version must be valid")
+  }
+  let dig = @app.WireStreamDigest(digest) catch {
+    _ => abort("internal published stream digest must be valid: \{digest}")
+  }
+  PublishedStream(stream_id=key, version=pos, digest=dig)
+}
+
+///|
 fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
   match sources {
     PrivateSources(
@@ -201,7 +233,7 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
           events[events.length() - 1].sequence()
         }
         progress.push(
-          LocalStream(stream=discovery_stream_name(disc_id), sequence=last_seq),
+          make_local_stream_progress(discovery_stream_name(disc_id), last_seq),
         )
       }
       let links_last_seq = if links.is_empty() {
@@ -211,7 +243,7 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
       }
       if !links.is_empty() {
         progress.push(
-          LocalStream(stream=project_links_stream_name, sequence=links_last_seq),
+          make_local_stream_progress(project_links_stream_name, links_last_seq),
         )
       }
       if published_history is Some(hist) {
@@ -221,11 +253,7 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
           let tail = hist.tail(sid)
           let ver = tail.version.map(v => v.to_int64()).unwrap_or(0L)
           progress.push(
-            PublishedStream(
-              stream_id=sid.as_string(),
-              version=ver,
-              digest=tail.digest,
-            ),
+            make_published_stream_progress(sid.as_string(), ver, tail.digest),
           )
         }
       }
@@ -307,11 +335,7 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
         let tail = hist.tail(sid)
         let ver = tail.version.map(v => v.to_int64()).unwrap_or(0L)
         progress.push(
-          PublishedStream(
-            stream_id=sid.as_string(),
-            version=ver,
-            digest=tail.digest,
-          ),
+          make_published_stream_progress(sid.as_string(), ver, tail.digest),
         )
         if published_stream_discovery_id(sid) is Some(disc_id) {
           let evs : Array[StoredLedgerEvent] = []
@@ -642,48 +666,58 @@ pub fn detect_prefix_lineage_mismatch(
   let curr_pub : Map[String, (Int64, String)] = Map([])
   for p in current_progress {
     match p {
-      LocalStream(stream~, sequence~) => curr_local[stream] = sequence
+      LocalStream(stream~, sequence~) =>
+        curr_local[stream.to_string()] = sequence.to_int64()
       PublishedStream(stream_id~, version~, digest~) =>
-        curr_pub[stream_id] = (version, digest)
+        curr_pub[stream_id.to_string()] = (
+          version.to_int64(),
+          digest.to_string(),
+        )
     }
   }
   let mismatches : Array[String] = []
   for idx in indexed_progress {
     match idx {
-      LocalStream(stream~, sequence~) =>
-        match curr_local.get(stream) {
-          None if sequence > 0L =>
+      LocalStream(stream~, sequence~) => {
+        let s = stream.to_string()
+        let seq = sequence.to_int64()
+        match curr_local.get(s) {
+          None if seq > 0L =>
             mismatches.push(
-              "local stream '\{stream}' disappeared after sequence \{sequence}",
+              "local stream '\{s}' disappeared after sequence \{seq}",
             )
-          Some(curr_seq) if curr_seq < sequence =>
+          Some(curr_seq) if curr_seq < seq =>
             mismatches.push(
-              "local stream '\{stream}' rewound from sequence \{sequence} to \{curr_seq}",
+              "local stream '\{s}' rewound from sequence \{seq} to \{curr_seq}",
             )
           _ => ()
         }
-      PublishedStream(stream_id~, version~, digest~) =>
-        match curr_pub.get(stream_id) {
-          None if version > 0L =>
+      }
+      PublishedStream(stream_id~, version~, digest~) => {
+        let sid_str = stream_id.to_string()
+        let ver = version.to_int64()
+        let dig = digest.to_string()
+        match curr_pub.get(sid_str) {
+          None if ver > 0L =>
             mismatches.push(
-              "published stream '\{stream_id}' disappeared after version \{version}",
+              "published stream '\{sid_str}' disappeared after version \{ver}",
             )
           Some((curr_ver, curr_dig)) =>
-            if curr_ver < version {
+            if curr_ver < ver {
               mismatches.push(
-                "published stream '\{stream_id}' rewound from version \{version} to \{curr_ver}",
+                "published stream '\{sid_str}' rewound from version \{ver} to \{curr_ver}",
               )
-            } else if curr_ver == version && curr_dig != digest {
+            } else if curr_ver == ver && curr_dig != dig {
               mismatches.push(
-                "published stream '\{stream_id}' changed lineage at version \{version} (indexed \{digest}, current \{curr_dig})",
+                "published stream '\{sid_str}' changed lineage at version \{ver} (indexed \{dig}, current \{curr_dig})",
               )
-            } else if curr_ver > version && version > 0L {
-              // Verify prefix digest at `version` still matches an exact batch
+            } else if curr_ver > ver && ver > 0L {
+              // Verify prefix digest at `ver` still matches an exact batch
               // boundary in `current_published_history` (matching `@journal.History::since`).
               match current_published_history {
                 Some(hist) => {
                   let sid_opt : @eventing.StreamId? = Some(
-                    @eventing.StreamId(stream_id),
+                    @eventing.StreamId(sid_str),
                   ) catch {
                     _ => None
                   }
@@ -692,31 +726,32 @@ pub fn detect_prefix_lineage_mismatch(
                       let mut matched_prefix = false
                       for entry in hist.read(sid) {
                         if entry.tail.version.map(v => v.to_int64()) ==
-                          Some(version) &&
-                          entry.tail.digest == digest {
+                          Some(ver) &&
+                          entry.tail.digest == dig {
                           matched_prefix = true
                         }
                       }
                       if !matched_prefix {
                         mismatches.push(
-                          "published stream '\{stream_id}' replaced prefix lineage at version \{version} (indexed \{digest} not preserved in current history)",
+                          "published stream '\{sid_str}' replaced prefix lineage at version \{ver} (indexed \{dig} not preserved in current history)",
                         )
                       }
                     }
                     None =>
                       mismatches.push(
-                        "published stream '\{stream_id}' has invalid stream id for prefix verification at version \{version}",
+                        "published stream '\{sid_str}' has invalid stream id for prefix verification at version \{ver}",
                       )
                   }
                 }
                 None =>
                   mismatches.push(
-                    "published stream '\{stream_id}' advanced from version \{version} to \{curr_ver} without published history available to verify prefix lineage",
+                    "published stream '\{sid_str}' advanced from version \{ver} to \{curr_ver} without published history available to verify prefix lineage",
                   )
               }
             }
           None => ()
         }
+      }
     }
   }
   ReadOnlyArray::from_array(mismatches)
@@ -728,18 +763,28 @@ fn build_report_freshness(
   index_backend~ : @app.WireReportIndexBackend,
   verified_at~ : @app.UnixMillis,
   stale_reason~ : String? = None,
+  extra_missing~ : ArrayView[String] = [],
 ) -> @app.WireReportFreshness raise @app.WorkflowLedgerWireError {
   let wire_conflicts : Array[@app.WirePublicationConflict] = []
   for c in folded.pending_conflicts {
     wire_conflicts.push(journal_conflict_to_wire(c))
   }
+  let all_missing : Array[String] = []
+  for m in folded.missing_sources {
+    all_missing.push(m)
+  }
+  for m in extra_missing {
+    if !all_missing.contains(m) {
+      all_missing.push(m)
+    }
+  }
   let coverage : @app.WireCoverageStatus = match stale_reason {
     Some(reason) => Stale(reason~)
     None =>
-      if folded.missing_sources.is_empty() {
+      if all_missing.is_empty() {
         Complete
       } else {
-        Incomplete(missing=folded.missing_sources)
+        Incomplete(missing=ReadOnlyArray::from_array(all_missing))
       }
   }
   {
@@ -912,6 +957,7 @@ priv struct EffortTraversalResult {
     (PullRequestRef, ReadOnlyArray[ReadOnlyArray[String]]),
   ]
   distinct_artifacts : ReadOnlyArray[String]
+  truncation_reasons : ReadOnlyArray[String]
 }
 
 ///|
@@ -1006,6 +1052,9 @@ fn traverse_effort_paths(
   let node_path_seen : Map[String, Map[String, Unit]] = Map([
     (root_cycle_key, Map([(root_label, ())])),
   ])
+  let mut truncated_depth = false
+  let mut truncated_paths = false
+  let mut truncated_queue = false
 
   let record_bounded_path = fn(
     bucket : Map[String, Array[ReadOnlyArray[String]]],
@@ -1021,9 +1070,6 @@ fn traverse_effort_paths(
         a
       }
     }
-    if arr.length() >= max_paths_per_node {
-      return
-    }
     let seen = match seen_bucket.get(key) {
       Some(m) => m
       None => {
@@ -1033,10 +1079,15 @@ fn traverse_effort_paths(
       }
     }
     let pk = path.join(" -> ")
-    if !seen.contains(pk) {
-      seen[pk] = ()
-      arr.push(ReadOnlyArray::from_array(path))
+    if seen.contains(pk) {
+      return
     }
+    if arr.length() >= max_paths_per_node {
+      truncated_paths = true
+      return
+    }
+    seen[pk] = ()
+    arr.push(ReadOnlyArray::from_array(path))
   }
 
   let pqueue : Array[(LedgerEntityRef, Array[String], Array[String])] = [
@@ -1057,9 +1108,6 @@ fn traverse_effort_paths(
           record_bounded_path(rev_paths, rev_path_keys, rkey, np)
         }
       }
-      if cur_path.length() >= max_depth {
-        continue
-      }
       let next_opt : LedgerEntityRef? = if l.to_ref() == cur &&
         (l.relation() is ContributesTo || l.relation() is ExecutesFor) {
         Some(l.from_ref())
@@ -1071,6 +1119,10 @@ fn traverse_effort_paths(
       if next_opt is Some(next_ref) {
         let nkey = canonical_node_cycle_key(next_ref)
         if cur_keys.contains(nkey) {
+          continue
+        }
+        if cur_path.length() >= max_depth {
+          truncated_depth = true
           continue
         }
         let nlabel = next_ref.display()
@@ -1091,18 +1143,23 @@ fn traverse_effort_paths(
               m
             }
           }
-          if seen.length() < max_paths_per_node {
-            let pk = np.join(" -> ")
-            if !seen.contains(pk) {
+          let pk = np.join(" -> ")
+          if !seen.contains(pk) {
+            if seen.length() < max_paths_per_node {
               seen[pk] = ()
               let nk = cur_keys.copy()
               nk.push(nkey)
               pqueue.push((next_ref, np, nk))
+            } else {
+              truncated_paths = true
             }
           }
         }
       }
     }
+  }
+  if p_idx < pqueue.length() {
+    truncated_queue = true
   }
 
   let contrib_ids = contrib_set.keys().collect()
@@ -1116,9 +1173,13 @@ fn traverse_effort_paths(
   let pr_keys = pr_by_key.keys().collect()
   pr_keys.sort()
   let prs : Array[(PullRequestRef, ReadOnlyArray[ReadOnlyArray[String]])] = []
+  let mut missing_target_paths = false
   for pk in pr_keys {
     if pr_by_key.get(pk) is Some(pr_ref) {
       let ps = sort_paths(pr_paths.get(pk).unwrap_or([]))
+      if ps.is_empty() {
+        missing_target_paths = true
+      }
       prs.push((pr_ref, ps))
     }
   }
@@ -1130,8 +1191,33 @@ fn traverse_effort_paths(
   for rk in rev_keys {
     if delivered_set.get(rk) is Some((did, rnum)) {
       let ps = sort_paths(rev_paths.get(rk).unwrap_or([]))
+      if ps.is_empty() {
+        missing_target_paths = true
+      }
       revs.push((did, rnum, ps))
     }
+  }
+  let truncations : Array[String] = []
+  let eid = root_effort.effort_id().as_str()
+  if truncated_depth {
+    truncations.push(
+      "Attribution paths truncated for effort '\{eid}': exceeded max depth (\{max_depth})",
+    )
+  }
+  if truncated_paths {
+    truncations.push(
+      "Attribution paths truncated for effort '\{eid}': exceeded max paths per node (\{max_paths_per_node})",
+    )
+  }
+  if truncated_queue {
+    truncations.push(
+      "Attribution paths truncated for effort '\{eid}': exceeded max traversal queue steps (\{max_queue_steps})",
+    )
+  }
+  if missing_target_paths && truncations.is_empty() {
+    truncations.push(
+      "Attribution paths truncated for effort '\{eid}': one or more reached targets exceeded traversal bounds",
+    )
   }
   {
     contributing_efforts: ReadOnlyArray::from_array(contrib_ids),
@@ -1140,6 +1226,7 @@ fn traverse_effort_paths(
     distinct_runs: ReadOnlyArray::from_array(runs),
     distinct_prs: ReadOnlyArray::from_array(prs),
     distinct_artifacts: ReadOnlyArray::from_array(artifacts),
+    truncation_reasons: ReadOnlyArray::from_array(truncations),
   }
 }
 
@@ -1411,17 +1498,21 @@ fn build_handoffs_report_from_folded(
 fn build_effort_progress_items(
   folded : FoldedReportInput,
   filter_effort : EffortId?,
-) -> ReadOnlyArray[@app.WireEffortProgressItem] raise @app.WorkflowLedgerWireError {
+) -> (ReadOnlyArray[@app.WireEffortProgressItem], ReadOnlyArray[String]) raise @app.WorkflowLedgerWireError {
   let sorted_efforts = folded.links_state.efforts().iter().collect()
   sorted_efforts.sort_by((a, b) => {
     a.effort_id().as_str().compare(b.effort_id().as_str())
   })
   let out : Array[@app.WireEffortProgressItem] = []
+  let truncations : Array[String] = []
   for effort in sorted_efforts {
     if filter_effort is Some(fe) && fe != effort.effort_id() {
       continue
     }
     let trav = traverse_effort_paths(folded.links_state, effort)
+    for reason in trav.truncation_reasons {
+      truncations.push(reason)
+    }
     let wire_contribs : Array[@app.WireEffortId] = []
     for cid in trav.contributing_efforts {
       wire_contribs.push(@app.WireEffortId(cid.as_str()))
@@ -1525,7 +1616,7 @@ fn build_effort_progress_items(
       discrepancies: ReadOnlyArray::from_array(wire_disc),
     })
   }
-  ReadOnlyArray::from_array(out)
+  (ReadOnlyArray::from_array(out), ReadOnlyArray::from_array(truncations))
 }
 
 ///|
@@ -1536,12 +1627,15 @@ fn build_progress_report_from_folded(
   verified_at~ : @app.UnixMillis,
   stale_reason~ : String? = None,
 ) -> @app.WireProgressReportView raise @app.WorkflowLedgerWireError {
-  let efforts = build_effort_progress_items(folded, filter_effort)
+  let (efforts, truncations) = build_effort_progress_items(
+    folded, filter_effort,
+  )
   let freshness = build_report_freshness(
     folded,
     index_backend~,
     verified_at~,
     stale_reason~,
+    extra_missing=truncations[:],
   )
   {
     project: folded.project,
@@ -1575,7 +1669,13 @@ fn build_outcomes_report_from_folded(
     match obs.observation() {
       ReleasePublished(release~, delivered_revision~) => {
         let rk = release.to_entity_ref().display()
-        releases_by_key[rk] = (release, delivered_revision)
+        let merged_rev : DiscoveryRevisionRef? = match
+          (releases_by_key.get(rk), delivered_revision) {
+          (_, Some(rev)) => Some(rev)
+          (Some((_, prev)), None) => prev
+          (None, None) => None
+        }
+        releases_by_key[rk] = (release, merged_rev)
       }
       OutcomeAssessed(subject~, status~, summary~) => {
         let sk = subject.display()
@@ -1939,7 +2039,9 @@ fn build_history_report_from_folded(
       })
     }
   }
-  let efforts = build_effort_progress_items(folded, filter_effort)
+  let (efforts, truncations) = build_effort_progress_items(
+    folded, filter_effort,
+  )
   // Build deterministic ordered timeline across discoveries and links.
   let timeline : Array[@app.WireHistoryTimelineEntry] = []
   for pair in folded.discovery_events {
@@ -2008,6 +2110,7 @@ fn build_history_report_from_folded(
     index_backend~,
     verified_at~,
     stale_reason~,
+    extra_missing=truncations[:],
   )
   {
     project: folded.project,
@@ -2360,6 +2463,30 @@ pub fn filter_handoffs_report(
 }
 
 ///|
+fn filter_freshness_for_effort(
+  freshness : @app.WireReportFreshness,
+  filter_effort : @app.WireEffortId?,
+) -> @app.WireReportFreshness {
+  match (filter_effort, freshness.coverage) {
+    (Some(fe), Incomplete(missing~)) => {
+      let prefix_any = "Attribution paths truncated for effort '"
+      let prefix_keep = "Attribution paths truncated for effort '\{fe.to_string()}':"
+      let kept = missing
+        .iter()
+        .filter(m => !m.has_prefix(prefix_any) || m.has_prefix(prefix_keep))
+        .collect()
+      let coverage : @app.WireCoverageStatus = if kept.is_empty() {
+        Complete
+      } else {
+        Incomplete(missing=ReadOnlyArray::from_array(kept))
+      }
+      { ..freshness, coverage, }
+    }
+    _ => freshness
+  }
+}
+
+///|
 /// Applies an optional effort filter to an unfiltered `WireProgressReportView`.
 pub fn filter_progress_report(
   report : @app.WireProgressReportView,
@@ -2376,6 +2503,7 @@ pub fn filter_progress_report(
         ..report,
         filter_effort: Some(fe),
         efforts: ReadOnlyArray::from_array(efforts),
+        freshness: filter_freshness_for_effort(report.freshness, Some(fe)),
       }
     }
   }
@@ -2483,6 +2611,7 @@ pub fn filter_history_report(
     efforts,
     timeline,
     unresolved_decisions: unresolved,
+    freshness: filter_freshness_for_effort(report.freshness, filter_effort),
   }
 }
 
@@ -2551,7 +2680,7 @@ pub fn compute_report_source_signature(
           events[events.length() - 1].sequence()
         }
         let sname = discovery_stream_name(disc_id)
-        progress.push(LocalStream(stream=sname, sequence=last_seq))
+        progress.push(make_local_stream_progress(sname, last_seq))
         fp.write_string("|L:")
         fp.write_string(sname)
         fp.write_string("=")
@@ -2560,7 +2689,7 @@ pub fn compute_report_source_signature(
       if !links.is_empty() {
         let links_last_seq = links[links.length() - 1].sequence()
         progress.push(
-          LocalStream(stream=project_links_stream_name, sequence=links_last_seq),
+          make_local_stream_progress(project_links_stream_name, links_last_seq),
         )
         fp.write_string("|L:")
         fp.write_string(project_links_stream_name)
@@ -2577,11 +2706,7 @@ pub fn compute_report_source_signature(
             let tail = hist.tail(sid)
             let ver = tail.version.map(v => v.to_int64()).unwrap_or(0L)
             progress.push(
-              PublishedStream(
-                stream_id=sid.as_string(),
-                version=ver,
-                digest=tail.digest,
-              ),
+              make_published_stream_progress(sid.as_string(), ver, tail.digest),
             )
             fp.write_string("|P:")
             fp.write_string(sid.as_string())
@@ -2630,11 +2755,7 @@ pub fn compute_report_source_signature(
             let tail = hist.tail(sid)
             let ver = tail.version.map(v => v.to_int64()).unwrap_or(0L)
             progress.push(
-              PublishedStream(
-                stream_id=sid.as_string(),
-                version=ver,
-                digest=tail.digest,
-              ),
+              make_published_stream_progress(sid.as_string(), ver, tail.digest),
             )
             fp.write_string("|P:")
             fp.write_string(sid.as_string())

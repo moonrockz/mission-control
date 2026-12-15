@@ -37,6 +37,9 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidGitCommitId(text~ : String, reason~ : String)
   InvalidSyncAttempts(value~ : Int32, reason~ : String)
   InvalidReleaseFilter(text~ : String, reason~ : String)
+  InvalidStreamKey(text~ : String, reason~ : String)
+  InvalidStreamPosition(value~ : Int64, reason~ : String)
+  InvalidStreamDigest(text~ : String, reason~ : String)
   EmptySelection(field~ : String)
 }
 
@@ -98,6 +101,12 @@ pub fn WorkflowLedgerWireError::message(
       "the sync attempts value \{value} is invalid: \{reason}"
     InvalidReleaseFilter(text~, reason~) =>
       "the release filter \"\{text}\" is invalid: \{reason}"
+    InvalidStreamKey(text~, reason~) =>
+      "the stream key \"\{text}\" is invalid: \{reason}"
+    InvalidStreamPosition(value~, reason~) =>
+      "the stream position \{value} is invalid: \{reason}"
+    InvalidStreamDigest(text~, reason~) =>
+      "the stream digest \"\{text}\" is invalid: \{reason}"
     EmptySelection(field~) => "\{field} must not be empty"
   }
 }

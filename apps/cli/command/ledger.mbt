@@ -1004,14 +1004,17 @@ fn ledger_report_freshness_lines(f : @app.WireReportFreshness) -> Array[String] 
     for sp in f.stream_progress {
       match sp {
         LocalStream(stream~, sequence~) =>
-          parts.push("\{stream}@seq\{sequence}")
+          parts.push("\{stream.to_string()}@seq\{sequence.to_int64()}")
         PublishedStream(stream_id~, version~, digest~) => {
-          let short = if digest.length() > 14 {
-            digest[:14].to_owned()
+          let dig_str = digest.to_string()
+          let short = if dig_str.length() > 14 {
+            dig_str[:14].to_owned()
           } else {
-            digest
+            dig_str
           }
-          parts.push("\{stream_id}@v\{version}(\{short})")
+          parts.push(
+            "\{stream_id.to_string()}@v\{version.to_int64()}(\{short})",
+          )
         }
       }
     }
@@ -1245,6 +1248,47 @@ fn ledger_report_history_text(r : @app.WireHistoryReportView) -> String {
       lines.push(
         "  - \{d.discovery_id.to_string()} (\{d.title.to_string()}) [\{d.lifecycle.label()}] current=\{cur} revisions=\{d.revisions.length()} handoffs=\{d.handoffs.length()}",
       )
+    }
+  }
+  lines.push("")
+  lines.push("Efforts (\{r.efforts.length()}):")
+  if r.efforts.is_empty() {
+    lines.push("  (none)")
+  } else {
+    for e in r.efforts {
+      lines.push(
+        "  - \{e.effort_id.to_string()} [\{e.kind.label()}] \{e.title.to_string()}  work=\{e.distinct_work_count} runs=\{e.distinct_run_count} prs=\{e.distinct_pr_count} artifacts=\{e.distinct_artifact_count}",
+      )
+      for pr in e.distinct_prs {
+        let state = match pr.state {
+          Some(st) => st.label()
+          None => "Unknown"
+        }
+        let paths = pr.paths
+          .iter()
+          .map(p => p.iter().collect().join(" -> "))
+          .collect()
+          .join(" | ")
+        lines.push(
+          "      pr: \{pr.pr.forge.to_string()}/\{pr.pr.repository.to_string()}#\{pr.pr.number.to_int()} [\{state}] paths=[\{paths}]",
+        )
+      }
+      for dr in e.delivered_revisions {
+        let paths = dr.paths
+          .iter()
+          .map(p => p.iter().collect().join(" -> "))
+          .collect()
+          .join(" | ")
+        lines.push(
+          "      delivers: \{dr.discovery_id.to_string()}@r\{dr.revision.to_int()} paths=[\{paths}]",
+        )
+      }
+      for b in e.blockers {
+        lines.push("      blocker: \{b}")
+      }
+      for d in e.discrepancies {
+        lines.push("      discrepancy: \{d.subject.display()} (\{d.reason})")
+      }
     }
   }
   lines.push("")

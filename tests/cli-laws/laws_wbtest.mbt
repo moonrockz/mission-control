@@ -2365,7 +2365,12 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         projection_schema_version: 1,
         coverage: Complete,
         published_commit_id: None,
-        stream_progress: [LocalStream(stream="d_offline-search", sequence=4L)],
+        stream_progress: [
+          LocalStream(
+            stream=@app.WireStreamKey("d_offline-search") catch { _ => panic() },
+            sequence=@app.WireStreamPosition(4L) catch { _ => panic() },
+          ),
+        ],
         pending_conflicts: [],
         verified_at: ts,
       }

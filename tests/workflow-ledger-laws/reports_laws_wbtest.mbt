@@ -547,27 +547,36 @@ test "law 4.1 property: N overlapping campaigns sharing one PR never inflate par
 test "law 4.1: prefix lineage replacement at same version is detected deterministically on all four targets" {
   let prev : ReadOnlyArray[@app.WireStreamSourceProgress] = [
     PublishedStream(
-      stream_id="wf/d/offline-search",
-      version=1L,
-      digest="a".repeat(64),
+      stream_id=@app.WireStreamKey("wf/d/offline-search"),
+      version=@app.WireStreamPosition(1L),
+      digest=@app.WireStreamDigest("a".repeat(64)),
     ),
-    LocalStream(stream="d/offline-search", sequence=4L),
+    LocalStream(
+      stream=@app.WireStreamKey("d/offline-search"),
+      sequence=@app.WireStreamPosition(4L),
+    ),
   ]
   let replaced_pub : ReadOnlyArray[@app.WireStreamSourceProgress] = [
     PublishedStream(
-      stream_id="wf/d/offline-search",
-      version=1L,
-      digest="b".repeat(64),
+      stream_id=@app.WireStreamKey("wf/d/offline-search"),
+      version=@app.WireStreamPosition(1L),
+      digest=@app.WireStreamDigest("b".repeat(64)),
     ),
-    LocalStream(stream="d/offline-search", sequence=4L),
+    LocalStream(
+      stream=@app.WireStreamKey("d/offline-search"),
+      sequence=@app.WireStreamPosition(4L),
+    ),
   ]
   let rewound_local : ReadOnlyArray[@app.WireStreamSourceProgress] = [
     PublishedStream(
-      stream_id="wf/d/offline-search",
-      version=1L,
-      digest="a".repeat(64),
+      stream_id=@app.WireStreamKey("wf/d/offline-search"),
+      version=@app.WireStreamPosition(1L),
+      digest=@app.WireStreamDigest("a".repeat(64)),
     ),
-    LocalStream(stream="d/offline-search", sequence=2L),
+    LocalStream(
+      stream=@app.WireStreamKey("d/offline-search"),
+      sequence=@app.WireStreamPosition(2L),
+    ),
   ]
   let m1 = @workflow_ledger.detect_prefix_lineage_mismatch(
     indexed_progress=prev[:],
@@ -591,6 +600,53 @@ test "law 4.1: prefix lineage replacement at same version is detected determinis
     s.expect(m2[0].contains("rewound")).to_be_true()
     s.expect(m0.length()).to_equal(0)
   })
+}
+
+///|
+test "law 4.1 property: every constructible WireStreamSourceProgress round-trips through JSON on all four targets" {
+  @expect.for_all(
+    (raw_seq : Int64) => {
+      let pos_val = if raw_seq == -9223372036854775808L {
+        0L
+      } else if raw_seq < 0L {
+        -raw_seq
+      } else {
+        raw_seq
+      }
+      let pos = @app.WireStreamPosition(pos_val) catch { _ => abort("pos") }
+      let local_p : @app.WireStreamSourceProgress = LocalStream(
+        stream=@app.WireStreamKey("d_idea-\{pos_val % 97L}") catch {
+          _ => abort("key")
+        },
+        sequence=pos,
+      )
+      let pub_p : @app.WireStreamSourceProgress = PublishedStream(
+        stream_id=@app.WireStreamKey("wf/d/idea-\{pos_val % 97L}") catch {
+          _ => abort("sid")
+        },
+        version=pos,
+        digest=@app.WireStreamDigest("sha256:dig-\{pos_val % 997L}") catch {
+          _ => abort("dig")
+        },
+      )
+      let dec_local : @app.WireStreamSourceProgress = @json.from_json(
+        local_p.to_json(),
+      ) catch {
+        _ => abort("local round-trip")
+      }
+      let dec_pub : @app.WireStreamSourceProgress = @json.from_json(
+        pub_p.to_json(),
+      ) catch {
+        _ => abort("pub round-trip")
+      }
+      @expect.expect_all(s => {
+        s.expect(dec_local).to_equal(local_p)
+        s.expect(dec_pub).to_equal(pub_p)
+      })
+    },
+    count=32,
+    seed=4109,
+  )
 }
 
 ///|

@@ -491,15 +491,19 @@ test "detect_prefix_lineage_mismatch flags same-version and skipped-boundary for
   let tail2_rewritten = h2_rewritten.tail(sid)
 
   let indexed : Array[@app.WireStreamSourceProgress] = [
-    PublishedStream(stream_id=sid.as_string(), version=1L, digest=tail1.digest),
+    PublishedStream(
+      stream_id=@app.WireStreamKey(sid.as_string()),
+      version=@app.WireStreamPosition(1L),
+      digest=@app.WireStreamDigest(tail1.digest),
+    ),
   ]
   let m_same_ver = @workflow_ledger.detect_prefix_lineage_mismatch(
     indexed_progress=indexed[:],
     current_progress=[
       PublishedStream(
-        stream_id=sid.as_string(),
-        version=1L,
-        digest="b".repeat(64),
+        stream_id=@app.WireStreamKey(sid.as_string()),
+        version=@app.WireStreamPosition(1L),
+        digest=@app.WireStreamDigest("b".repeat(64)),
       ),
     ],
     current_published_history=None,
@@ -508,9 +512,9 @@ test "detect_prefix_lineage_mismatch flags same-version and skipped-boundary for
     indexed_progress=indexed[:],
     current_progress=[
       PublishedStream(
-        stream_id=sid.as_string(),
-        version=2L,
-        digest=tail2_valid.digest,
+        stream_id=@app.WireStreamKey(sid.as_string()),
+        version=@app.WireStreamPosition(2L),
+        digest=@app.WireStreamDigest(tail2_valid.digest),
       ),
     ],
     current_published_history=Some(h2_valid),
@@ -519,9 +523,9 @@ test "detect_prefix_lineage_mismatch flags same-version and skipped-boundary for
     indexed_progress=indexed[:],
     current_progress=[
       PublishedStream(
-        stream_id=sid.as_string(),
-        version=2L,
-        digest=tail2_rewritten.digest,
+        stream_id=@app.WireStreamKey(sid.as_string()),
+        version=@app.WireStreamPosition(2L),
+        digest=@app.WireStreamDigest(tail2_rewritten.digest),
       ),
     ],
     current_published_history=Some(h2_rewritten),
@@ -530,9 +534,9 @@ test "detect_prefix_lineage_mismatch flags same-version and skipped-boundary for
     indexed_progress=indexed[:],
     current_progress=[
       PublishedStream(
-        stream_id=sid.as_string(),
-        version=2L,
-        digest=tail2_valid.digest,
+        stream_id=@app.WireStreamKey(sid.as_string()),
+        version=@app.WireStreamPosition(2L),
+        digest=@app.WireStreamDigest(tail2_valid.digest),
       ),
     ],
     current_published_history=None,
@@ -792,5 +796,294 @@ test "traverse_effort_paths enforces link relations, traverses WorkItem chains, 
     s.expect(eff_b_prog.map(e => e.blockers.length() >= 1)).to_equal(Some(true))
     // Retracted LinkAdded row has active == false!
     s.expect(retracted_link_row.map(l => l.active)).to_equal(Some(false))
+  })
+}
+
+///|
+test "build_outcomes_report preserves delivered_revision when a later sparse ReleasePublished omits it" {
+  let proj = @app.ProjectId("urn:mc:proj:search-11223344")
+  let disc_id = @workflow_ledger.DiscoveryId("offline-search")
+  let rel = @workflow_ledger.ReleaseRef(
+    project=proj,
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("acme/search-cli"),
+    tag=@workflow_ledger.ReleaseTag("v1.0.0"),
+  )
+  let rev3 = @workflow_ledger.DiscoveryRevisionRef(
+    project=proj,
+    discovery_id=disc_id,
+    revision=@workflow_ledger.RevisionNumber(3),
+  )
+  let prov1 = @workflow_ledger.ObservationProvenance(
+    producer=@workflow_ledger.ProducerRef("ci:release"),
+    source=@workflow_ledger.SourceAuthorityId("github.com"),
+    source_revision=@workflow_ledger.SourceRevision("sha-1"),
+    observed_at=pub_test_ts(1000L),
+    rationale=@workflow_ledger.Rationale(
+      "Initial release observation with revision",
+    ),
+  )
+  let prov2 = @workflow_ledger.ObservationProvenance(
+    producer=@workflow_ledger.ProducerRef("ci:release"),
+    source=@workflow_ledger.SourceAuthorityId("github.com"),
+    source_revision=@workflow_ledger.SourceRevision("sha-2"),
+    observed_at=pub_test_ts(2000L),
+    rationale=@workflow_ledger.Rationale("Follow-up sparse release observation"),
+  )
+  let link_events : ReadOnlyArray[@workflow_ledger.StoredLinkEvent] = [
+    @workflow_ledger.StoredLinkEvent(
+      sequence=1L,
+      recorded_at=pub_test_ts(1000L),
+      event=ObservationRecorded(
+        fact_id=@workflow_ledger.FactId("obs-rel-1"),
+        observation=ReleasePublished(release=rel, delivered_revision=Some(rev3)),
+        provenance=prov1,
+      ),
+    ),
+    @workflow_ledger.StoredLinkEvent(
+      sequence=2L,
+      recorded_at=pub_test_ts(2000L),
+      event=ObservationRecorded(
+        fact_id=@workflow_ledger.FactId("obs-rel-2"),
+        observation=ReleasePublished(release=rel, delivered_revision=None),
+        provenance=prov2,
+      ),
+    ),
+  ]
+  let bundle = @workflow_ledger.ReportSourceBundle::PrivateSources(
+    project=proj,
+    discoveries=[],
+    links=link_events,
+    published_commit_id=None,
+    published_history=None,
+    pending_conflicts=[],
+  )
+  let report = @workflow_ledger.build_outcomes_report(
+    bundle,
+    verified_at=pub_test_ts(3000L),
+  )
+  @expect.expect_all(s => {
+    s.expect(report.releases.length()).to_equal(1)
+    s
+    .expect(
+      report.releases[0].delivered_revision.map(r => {
+        (r.discovery_id.to_string(), r.revision.to_int())
+      }),
+    )
+    .to_equal(Some(("offline-search", 3)))
+  })
+}
+
+///|
+test "progress and history reports mark coverage Incomplete when attribution paths exceed depth or path-count bounds" {
+  let proj = @app.ProjectId("urn:mc:proj:trunc-11223344")
+  let prov = @workflow_ledger.ObservationProvenance(
+    producer=@workflow_ledger.ProducerRef("pm:alex"),
+    source=@workflow_ledger.SourceAuthorityId("github.com"),
+    source_revision=@workflow_ledger.SourceRevision("sha-1"),
+    observed_at=pub_test_ts(1000L),
+    rationale=@workflow_ledger.Rationale("Truncation test"),
+  )
+  let pr_deep = @workflow_ledger.PullRequestRef(
+    project=proj,
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("acme/deep"),
+    number=@workflow_ledger.PullRequestNumber(1),
+  )
+  let pr_wide = @workflow_ledger.PullRequestRef(
+    project=proj,
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("acme/wide"),
+    number=@workflow_ledger.PullRequestNumber(2),
+  )
+  let links : Array[@workflow_ledger.StoredLinkEvent] = []
+  let mut seq = 0L
+  let push_link = fn(ev : @workflow_ledger.LedgerLinkEvent) raise {
+    seq += 1L
+    links.push(
+      @workflow_ledger.StoredLinkEvent(
+        sequence=seq,
+        recorded_at=pub_test_ts(1000L + seq),
+        event=ev,
+      ),
+    )
+  }
+
+  // Case A: Chain of 18 efforts (exceeds max_depth = 16) reaching pr_deep.
+  let root_deep = @workflow_ledger.EffortId("deep-0")
+  for i = 0; i < 18; i = i + 1 {
+    let eid = @workflow_ledger.EffortId("deep-\{i}")
+    push_link(
+      EffortRegistered(
+        fact_id=@workflow_ledger.FactId("ef-deep-\{i}"),
+        project=proj,
+        effort_id=eid,
+        kind=Campaign,
+        title=@workflow_ledger.DiscoveryTitle("Deep \{i}"),
+        provenance=prov,
+      ),
+    )
+  }
+  for i = 1; i < 18; i = i + 1 {
+    push_link(
+      LinkAdded(
+        fact_id=@workflow_ledger.FactId("l-deep-\{i}"),
+        link_id=@workflow_ledger.LinkId("l-deep-\{i}"),
+        from_ref=Effort(
+          project=proj,
+          effort_id=@workflow_ledger.EffortId("deep-\{i}"),
+          kind=Campaign,
+        ),
+        to_ref=Effort(
+          project=proj,
+          effort_id=@workflow_ledger.EffortId("deep-\{i - 1}"),
+          kind=Campaign,
+        ),
+        relation=ContributesTo,
+        provenance=prov,
+      ),
+    )
+  }
+  push_link(
+    LinkAdded(
+      fact_id=@workflow_ledger.FactId("l-deep-pr"),
+      link_id=@workflow_ledger.LinkId("l-deep-pr"),
+      from_ref=pr_deep.to_entity_ref(),
+      to_ref=Effort(
+        project=proj,
+        effort_id=@workflow_ledger.EffortId("deep-17"),
+        kind=Campaign,
+      ),
+      relation=ContributesTo,
+      provenance=prov,
+    ),
+  )
+
+  // Case B: Wide graph with 65 parallel intermediate efforts (exceeds max_paths_per_node = 64) to pr_wide.
+  let root_wide = @workflow_ledger.EffortId("wide-root")
+  push_link(
+    EffortRegistered(
+      fact_id=@workflow_ledger.FactId("ef-wide-root"),
+      project=proj,
+      effort_id=root_wide,
+      kind=FeaturePush,
+      title=@workflow_ledger.DiscoveryTitle("Wide Root"),
+      provenance=prov,
+    ),
+  )
+  for i = 0; i < 65; i = i + 1 {
+    let mid = @workflow_ledger.EffortId("wide-mid-\{i}")
+    push_link(
+      EffortRegistered(
+        fact_id=@workflow_ledger.FactId("ef-wide-mid-\{i}"),
+        project=proj,
+        effort_id=mid,
+        kind=Campaign,
+        title=@workflow_ledger.DiscoveryTitle("Wide Mid \{i}"),
+        provenance=prov,
+      ),
+    )
+    push_link(
+      LinkAdded(
+        fact_id=@workflow_ledger.FactId("l-wide-up-\{i}"),
+        link_id=@workflow_ledger.LinkId("l-wide-up-\{i}"),
+        from_ref=Effort(project=proj, effort_id=mid, kind=Campaign),
+        to_ref=Effort(project=proj, effort_id=root_wide, kind=FeaturePush),
+        relation=ContributesTo,
+        provenance=prov,
+      ),
+    )
+    push_link(
+      LinkAdded(
+        fact_id=@workflow_ledger.FactId("l-wide-pr-\{i}"),
+        link_id=@workflow_ledger.LinkId("l-wide-pr-\{i}"),
+        from_ref=pr_wide.to_entity_ref(),
+        to_ref=Effort(project=proj, effort_id=mid, kind=Campaign),
+        relation=ContributesTo,
+        provenance=prov,
+      ),
+    )
+  }
+
+  // Case C: Simple non-truncated effort to verify filter_progress_report stays Complete for it.
+  let simple_eff = @workflow_ledger.EffortId("simple-ok")
+  push_link(
+    EffortRegistered(
+      fact_id=@workflow_ledger.FactId("ef-simple"),
+      project=proj,
+      effort_id=simple_eff,
+      kind=Campaign,
+      title=@workflow_ledger.DiscoveryTitle("Simple"),
+      provenance=prov,
+    ),
+  )
+
+  let bundle = @workflow_ledger.ReportSourceBundle::PrivateSources(
+    project=proj,
+    discoveries=[],
+    links=ReadOnlyArray::from_array(links),
+    published_commit_id=None,
+    published_history=None,
+    pending_conflicts=[],
+  )
+  let t = pub_test_ts(9000L)
+  let unfiltered = @workflow_ledger.build_progress_report(bundle, verified_at=t)
+  let deep_direct = @workflow_ledger.build_progress_report(
+    bundle,
+    filter_effort=Some(root_deep),
+    verified_at=t,
+  )
+  let wide_direct = @workflow_ledger.build_progress_report(
+    bundle,
+    filter_effort=Some(root_wide),
+    verified_at=t,
+  )
+  let simple_direct = @workflow_ledger.build_progress_report(
+    bundle,
+    filter_effort=Some(simple_eff),
+    verified_at=t,
+  )
+  let simple_filtered = @workflow_ledger.filter_progress_report(
+    unfiltered,
+    Some(@app.WireEffortId("simple-ok")),
+  )
+  let hist_wide = @workflow_ledger.build_history_report(
+    bundle,
+    filter_effort=Some(root_wide),
+    verified_at=t,
+  )
+  @expect.expect_all(s => {
+    s.expect(deep_direct.efforts[0].distinct_pr_count).to_equal(1)
+    s
+    .expect(
+      match deep_direct.freshness.coverage {
+        Incomplete(missing~) =>
+          missing.iter().any(m => m.contains("exceeded max depth"))
+        _ => false
+      },
+    )
+    .to_be_true()
+    s.expect(wide_direct.efforts[0].distinct_pr_count).to_equal(1)
+    s.expect(wide_direct.efforts[0].distinct_prs[0].paths.length()).to_equal(64)
+    s
+    .expect(
+      match wide_direct.freshness.coverage {
+        Incomplete(missing~) =>
+          missing.iter().any(m => m.contains("exceeded max paths per node"))
+        _ => false
+      },
+    )
+    .to_be_true()
+    s
+    .expect(
+      match hist_wide.freshness.coverage {
+        Incomplete(missing~) =>
+          missing.iter().any(m => m.contains("exceeded max paths per node"))
+        _ => false
+      },
+    )
+    .to_be_true()
+    s.expect(simple_direct.freshness.coverage).to_equal(Complete)
+    s.expect(simple_filtered).to_equal(simple_direct)
   })
 }

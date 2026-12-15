@@ -136,13 +136,149 @@ pub impl @json.FromJson for WireCoverageStatus with fn from_json(json, path) {
 }
 
 ///|
+/// Validated non-empty stream key identifying a local or published ledger stream.
+#derive(Eq, Compare, Hash, Debug)
+pub struct WireStreamKey {
+  priv text : String
+}
+
+///|
+/// Parses a `WireStreamKey` (`1..256` non-blank printable characters).
+pub fn WireStreamKey::WireStreamKey(
+  text : String,
+) -> WireStreamKey raise WorkflowLedgerWireError {
+  if validate_ledger_text(text, 256, false) is Some(reason) {
+    raise InvalidStreamKey(text~, reason~)
+  }
+  { text: text.trim().to_owned(), }
+}
+
+///|
+/// Returns the validated stream key string.
+pub fn WireStreamKey::to_string(self : WireStreamKey) -> String {
+  self.text
+}
+
+///|
+pub impl Show for WireStreamKey with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl ToJson for WireStreamKey with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WireStreamKey with fn from_json(json, path) {
+  match json {
+    String(text) =>
+      WireStreamKey(text) catch {
+        err => raise path.error(err.message())
+      }
+    _ => raise path.error("expected a string for WireStreamKey")
+  }
+}
+
+///|
+/// Validated non-negative stream sequence or version position (`>= 0`).
+#derive(Eq, Compare, Hash, Debug)
+pub struct WireStreamPosition {
+  priv value : Int64
+}
+
+///|
+/// Parses a `WireStreamPosition` (`>= 0`).
+pub fn WireStreamPosition::WireStreamPosition(
+  value : Int64,
+) -> WireStreamPosition raise WorkflowLedgerWireError {
+  guard value >= 0L else {
+    raise InvalidStreamPosition(value~, reason="must be >= 0")
+  }
+  { value, }
+}
+
+///|
+/// Returns the non-negative `Int64` value of this `WireStreamPosition`.
+pub fn WireStreamPosition::to_int64(self : WireStreamPosition) -> Int64 {
+  self.value
+}
+
+///|
+pub impl Show for WireStreamPosition with fn output(self, logger) {
+  logger.write_string(self.value.to_string())
+}
+
+///|
+pub impl ToJson for WireStreamPosition with fn to_json(self) {
+  @json.to_json(self.value)
+}
+
+///|
+pub impl @json.FromJson for WireStreamPosition with fn from_json(json, path) {
+  let raw : Int64 = @json.from_json(json, path~)
+  WireStreamPosition(raw) catch {
+    err => raise path.error(err.message())
+  }
+}
+
+///|
+/// Validated non-empty stream tail digest for a published ledger stream.
+#derive(Eq, Compare, Hash, Debug)
+pub struct WireStreamDigest {
+  priv text : String
+}
+
+///|
+/// Parses a `WireStreamDigest` (`1..256` non-blank printable characters).
+pub fn WireStreamDigest::WireStreamDigest(
+  text : String,
+) -> WireStreamDigest raise WorkflowLedgerWireError {
+  if validate_ledger_text(text, 256, false) is Some(reason) {
+    raise InvalidStreamDigest(text~, reason~)
+  }
+  { text: text.trim().to_owned(), }
+}
+
+///|
+/// Returns the validated stream digest string.
+pub fn WireStreamDigest::to_string(self : WireStreamDigest) -> String {
+  self.text
+}
+
+///|
+pub impl Show for WireStreamDigest with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl ToJson for WireStreamDigest with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WireStreamDigest with fn from_json(json, path) {
+  match json {
+    String(text) =>
+      WireStreamDigest(text) catch {
+        err => raise path.error(err.message())
+      }
+    _ => raise path.error("expected a string for WireStreamDigest")
+  }
+}
+
+///|
 /// Distinct source progress clocks (`IDX-1`): local store sequences and
 /// published Git stream `(version, digest)` prefixes are never compared
 /// numerically.
 #derive(Eq, Debug)
 pub(all) enum WireStreamSourceProgress {
-  LocalStream(stream~ : String, sequence~ : Int64)
-  PublishedStream(stream_id~ : String, version~ : Int64, digest~ : String)
+  LocalStream(stream~ : WireStreamKey, sequence~ : WireStreamPosition)
+  PublishedStream(
+    stream_id~ : WireStreamKey,
+    version~ : WireStreamPosition,
+    digest~ : WireStreamDigest,
+  )
 }
 
 ///|
@@ -152,17 +288,17 @@ pub impl ToJson for WireStreamSourceProgress with fn to_json(self) {
       union_variant(
         "LocalStream",
         Json::object({
-          "stream": Json::string(stream),
-          "sequence": @json.to_json(sequence),
+          "stream": stream.to_json(),
+          "sequence": sequence.to_json(),
         }),
       )
     PublishedStream(stream_id~, version~, digest~) =>
       union_variant(
         "PublishedStream",
         Json::object({
-          "stream_id": Json::string(stream_id),
-          "version": @json.to_json(version),
-          "digest": Json::string(digest),
+          "stream_id": stream_id.to_json(),
+          "version": version.to_json(),
+          "digest": digest.to_json(),
         }),
       )
   }
@@ -176,32 +312,17 @@ pub impl @json.FromJson for WireStreamSourceProgress with fn from_json(
   let (ctor, payload) = expect_union_object(json, path)
   let inner = path.add_key(ctor)
   match ctor {
-    "LocalStream" => {
-      let stream : String = required_field(payload, inner, "stream")
-      let sequence : Int64 = required_field(payload, inner, "sequence")
-      guard !stream.trim().is_empty() else {
-        raise inner.add_key("stream").error("stream must not be empty")
-      }
-      guard sequence >= 0L else {
-        raise inner.add_key("sequence").error("sequence must be >= 0")
-      }
-      LocalStream(stream~, sequence~)
-    }
-    "PublishedStream" => {
-      let stream_id : String = required_field(payload, inner, "stream_id")
-      let version : Int64 = required_field(payload, inner, "version")
-      let digest : String = required_field(payload, inner, "digest")
-      guard !stream_id.trim().is_empty() else {
-        raise inner.add_key("stream_id").error("stream_id must not be empty")
-      }
-      guard version >= 0L else {
-        raise inner.add_key("version").error("version must be >= 0")
-      }
-      guard !digest.trim().is_empty() else {
-        raise inner.add_key("digest").error("digest must not be empty")
-      }
-      PublishedStream(stream_id~, version~, digest~)
-    }
+    "LocalStream" =>
+      LocalStream(
+        stream=required_field(payload, inner, "stream"),
+        sequence=required_field(payload, inner, "sequence"),
+      )
+    "PublishedStream" =>
+      PublishedStream(
+        stream_id=required_field(payload, inner, "stream_id"),
+        version=required_field(payload, inner, "version"),
+        digest=required_field(payload, inner, "digest"),
+      )
     other =>
       raise inner.error("\"\{other}\" is not LocalStream or PublishedStream")
   }
@@ -1859,6 +1980,15 @@ pub extend WireReportIndexBackend with ToJson::{to_json}
 
 ///|
 pub extend WireCoverageStatus with ToJson::{to_json}
+
+///|
+pub extend WireStreamKey with ToJson::{to_json}
+
+///|
+pub extend WireStreamPosition with ToJson::{to_json}
+
+///|
+pub extend WireStreamDigest with ToJson::{to_json}
 
 ///|
 pub extend WireStreamSourceProgress with ToJson::{to_json}

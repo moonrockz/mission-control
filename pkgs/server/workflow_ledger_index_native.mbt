@@ -529,7 +529,19 @@ fn read_stored_progress(
       let seq = row.int64(2) catch {
         err => raise map_db_err("wl_source_progress.local_seq", err)
       }
-      out.push(LocalStream(stream=key, sequence=seq))
+      let stream_key = @app.WireStreamKey(key) catch {
+        err =>
+          raise ReportIndexCorrupt(
+            reason="invalid local stream key in wl_source_progress: \{err.message()}",
+          )
+      }
+      let sequence = @app.WireStreamPosition(seq) catch {
+        err =>
+          raise ReportIndexCorrupt(
+            reason="invalid local sequence in wl_source_progress: \{err.message()}",
+          )
+      }
+      out.push(LocalStream(stream=stream_key, sequence~))
     } else if kind == "published_stream" {
       let ver = row.int64(3) catch {
         err => raise map_db_err("wl_source_progress.published_version", err)
@@ -537,7 +549,25 @@ fn read_stored_progress(
       let dig = row.text(4) catch {
         err => raise map_db_err("wl_source_progress.published_digest", err)
       }
-      out.push(PublishedStream(stream_id=key, version=ver, digest=dig))
+      let stream_id = @app.WireStreamKey(key) catch {
+        err =>
+          raise ReportIndexCorrupt(
+            reason="invalid published stream_id in wl_source_progress: \{err.message()}",
+          )
+      }
+      let version = @app.WireStreamPosition(ver) catch {
+        err =>
+          raise ReportIndexCorrupt(
+            reason="invalid published version in wl_source_progress: \{err.message()}",
+          )
+      }
+      let digest = @app.WireStreamDigest(dig) catch {
+        err =>
+          raise ReportIndexCorrupt(
+            reason="invalid published digest in wl_source_progress: \{err.message()}",
+          )
+      }
+      out.push(PublishedStream(stream_id~, version~, digest~))
     } else {
       raise ReportIndexCorrupt(
         reason="unknown source_kind '\{kind}' in wl_source_progress",
@@ -690,7 +720,12 @@ fn write_materialized_scope_txn(
         ignore(
           driver.execute(
             "INSERT OR REPLACE INTO wl_source_progress (project_id, scope, source_kind, stream_key, local_seq, published_version, published_digest) VALUES (?, ?, 'local_stream', ?, ?, NULL, NULL)",
-            [Text(project_id), Text(scope_str), Text(stream), Int64(sequence)],
+            [
+              Text(project_id),
+              Text(scope_str),
+              Text(stream.to_string()),
+              Int64(sequence.to_int64()),
+            ],
           ) catch {
             err => raise map_db_err("insert wl_source_progress(local)", err)
           },
@@ -702,9 +737,9 @@ fn write_materialized_scope_txn(
             [
               Text(project_id),
               Text(scope_str),
-              Text(stream_id),
-              Int64(version),
-              Text(digest),
+              Text(stream_id.to_string()),
+              Int64(version.to_int64()),
+              Text(digest.to_string()),
             ],
           ) catch {
             err => raise map_db_err("insert wl_source_progress(published)", err)

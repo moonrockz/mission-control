@@ -11,13 +11,29 @@ test "report scope, backend, coverage, and source progress unions use constructo
     Stale(reason="prefix digest changed for wf/d/offline-search"),
   ]
   let progresses : Array[@app.WireStreamSourceProgress] = [
-    LocalStream(stream="d_offline-search", sequence=4L),
+    LocalStream(
+      stream=@app.WireStreamKey("d_offline-search"),
+      sequence=@app.WireStreamPosition(4L),
+    ),
     PublishedStream(
-      stream_id="wf/d/offline-search",
-      version=2L,
-      digest="a".repeat(64),
+      stream_id=@app.WireStreamKey("wf/d/offline-search"),
+      version=@app.WireStreamPosition(2L),
+      digest=@app.WireStreamDigest("a".repeat(64)),
     ),
   ]
+  let bad_stream_key : Result[@app.WireStreamKey, @app.WorkflowLedgerWireError] = Ok(
+    @app.WireStreamKey("   "),
+  ) catch {
+    err => Err(err)
+  }
+  let bad_stream_pos : Result[
+    @app.WireStreamPosition,
+    @app.WorkflowLedgerWireError,
+  ] = Ok(@app.WireStreamPosition(-1L)) catch { err => Err(err) }
+  let bad_stream_dig : Result[
+    @app.WireStreamDigest,
+    @app.WorkflowLedgerWireError,
+  ] = Ok(@app.WireStreamDigest("  ")) catch { err => Err(err) }
   let bad_incomplete : Result[@app.WireCoverageStatus, Error] = Ok(
     @json.from_json(
       Json::object({
@@ -110,6 +126,9 @@ test "report scope, backend, coverage, and source progress unions use constructo
     s.expect(bad_stale is Err(_)).to_be_true()
     s.expect(bad_local_seq is Err(_)).to_be_true()
     s.expect(bad_pub_ver is Err(_)).to_be_true()
+    s.expect(bad_stream_key is Err(InvalidStreamKey(..))).to_be_true()
+    s.expect(bad_stream_pos is Err(InvalidStreamPosition(..))).to_be_true()
+    s.expect(bad_stream_dig is Err(InvalidStreamDigest(..))).to_be_true()
     s.expect(bad_release_blank is Err(InvalidReleaseFilter(..))).to_be_true()
     s.expect(bad_release_long is Err(InvalidReleaseFilter(..))).to_be_true()
     s.expect(bad_decision_kind is Err(_)).to_be_true()

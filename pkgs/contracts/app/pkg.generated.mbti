@@ -851,6 +851,9 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidGitCommitId(text~ : String, reason~ : String)
   InvalidSyncAttempts(value~ : Int32, reason~ : String)
   InvalidReleaseFilter(text~ : String, reason~ : String)
+  InvalidStreamKey(text~ : String, reason~ : String)
+  InvalidStreamPosition(value~ : Int64, reason~ : String)
+  InvalidStreamDigest(text~ : String, reason~ : String)
   EmptySelection(field~ : String)
 }
 pub fn WorkflowLedgerWireError::message(Self) -> String
@@ -11141,10 +11144,43 @@ pub impl Show for WireStepId
 pub impl @json.FromJson for WireStepId
 pub impl @json.ToJson for WireStepId
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WireStreamDigest {
+  // private fields
+}
+pub fn WireStreamDigest::WireStreamDigest(String) -> Self raise WorkflowLedgerWireError
+pub fn WireStreamDigest::to_json(Self) -> @json.Json
+pub fn WireStreamDigest::to_string(Self) -> String
+pub impl Show for WireStreamDigest
+pub impl @json.FromJson for WireStreamDigest
+pub impl @json.ToJson for WireStreamDigest
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WireStreamKey {
+  // private fields
+}
+pub fn WireStreamKey::WireStreamKey(String) -> Self raise WorkflowLedgerWireError
+pub fn WireStreamKey::to_json(Self) -> @json.Json
+pub fn WireStreamKey::to_string(Self) -> String
+pub impl Show for WireStreamKey
+pub impl @json.FromJson for WireStreamKey
+pub impl @json.ToJson for WireStreamKey
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WireStreamPosition {
+  // private fields
+}
+pub fn WireStreamPosition::WireStreamPosition(Int64) -> Self raise WorkflowLedgerWireError
+pub fn WireStreamPosition::to_int64(Self) -> Int64
+pub fn WireStreamPosition::to_json(Self) -> @json.Json
+pub impl Show for WireStreamPosition
+pub impl @json.FromJson for WireStreamPosition
+pub impl @json.ToJson for WireStreamPosition
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WireStreamSourceProgress {
-  LocalStream(stream~ : String, sequence~ : Int64)
-  PublishedStream(stream_id~ : String, version~ : Int64, digest~ : String)
+  LocalStream(stream~ : WireStreamKey, sequence~ : WireStreamPosition)
+  PublishedStream(stream_id~ : WireStreamKey, version~ : WireStreamPosition, digest~ : WireStreamDigest)
 }
 pub fn WireStreamSourceProgress::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WireStreamSourceProgress
