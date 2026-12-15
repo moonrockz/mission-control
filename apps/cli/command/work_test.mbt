@@ -16,7 +16,10 @@ async test "work track never retries a refusal, timeout or malformed reply" {
       fake.host(working_dir="/code/payments"),
     )
     assert_not_eq(outcome.exit.to_int(), 0)
-    assert_eq(fake.calls.filter(s => s.has_prefix("change_work ")).length(), 1)
+    assert_eq(
+      fake.calls.filter(s => s.has_prefix("change_mixed_work ")).length(),
+      1,
+    )
     assert_false(fake.calls.iter().any(s => s.has_prefix("change_intake ")))
     assert_eq(
       stderr(outcome).join(" ").contains("Upgrade"),
@@ -195,7 +198,101 @@ async test "project previews and saved links have separate output and never repl
         .length(),
         1,
       )
-      assert_false(broken.calls.iter().any(s => s.has_prefix("change_work ")))
+      assert_false(
+        broken.calls.iter().any(s => s.has_prefix("change_mixed_work ")),
+      )
     }
+  }
+}
+
+///|
+async test "Actions expose a reference only at inspection and reject partial lists" {
+  let (proj, workspaces) = sample_git_project()
+  let target : @app.WorkspaceRef = {
+    project: proj.id,
+    workspace: wid("payments-a1b2c3d4"),
+  }
+  let a : @app.ActionSnapshot = {
+    url: "https://github.com/example/calendar/actions/runs/9001/attempts/1",
+    repository_id: "9007199254740993",
+    run_id: "9001",
+    attempt: "1",
+    workflow_id: "8",
+    name: "Calendar",
+    head_sha: "a".repeat(40),
+    status: "completed",
+    conclusion: "failure",
+    confirmation: Some("b".repeat(64)),
+  }
+  let id = @core.action_work_id(target, a)
+  let preview : @app.WorkView = {
+    id: None,
+    source: Actions(a),
+    observed_at: @app.UnixMillis(42L),
+    promotion: None,
+    delivery: None,
+  }
+  let saved = {
+    ..preview,
+    id: Some(id),
+    source: Actions({ ..a, confirmation: None, }),
+  }
+  for verb in ["inspect", "track", "list", "show"] {
+    let view = if verb == "inspect" { preview } else { saved }
+    let args = ["work", verb]
+    match verb {
+      "inspect" => args.push(a.url)
+      "track" => {
+        args.push(a.url)
+        args.push("--expect")
+        args.push(a.confirmation.unwrap())
+      }
+      "show" => args.push(id.to_string())
+      _ => ()
+    }
+    let fake = launcher(
+      projects=[proj],
+      workspaces~,
+      work_result=Ok(ToJson::to_json(@app.WorkReply::Items([view]))),
+    )
+    let host = fake.host(working_dir="/code/payments")
+    let text = stdout(@command.execute(args, host)).join(" ")
+    assert_true(
+      text.contains("GitHub Actions") &&
+      text.contains(a.url) &&
+      text.contains("attempt 1") &&
+      text.contains(a.head_sha),
+    )
+    assert_eq(
+      text.contains("--expect " + a.confirmation.unwrap()),
+      verb == "inspect",
+    )
+    let lines = stdout(@command.execute([..args, "--format", "jsonl"], host))
+    assert_eq(lines.length(), 1)
+    guard @output.Line::parse(lines[0]).record() is WorkActions(row) else {
+      fail("Actions JSONL")
+    }
+    assert_eq(row.id, view.id)
+    assert_eq(
+      row.actions.confirmation,
+      if verb == "inspect" {
+        a.confirmation
+      } else {
+        None
+      },
+    )
+  }
+  for bad in [preview, { ..saved, source: Actions(a), }, { ..saved, id: None, }] {
+    let fake = launcher(
+      projects=[proj],
+      workspaces~,
+      work_result=Ok(ToJson::to_json(@app.WorkReply::Items([saved, bad]))),
+    )
+    let result = @command.execute(
+      ["work", "list", "--format", "jsonl"],
+      fake.host(working_dir="/code/payments"),
+    )
+    assert_not_eq(result.exit.to_int(), 0)
+    assert_false(stdout(result).join(" ").contains("work.actions"))
   }
 }

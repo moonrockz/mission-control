@@ -334,7 +334,8 @@ test "only an unknown work command asks for a server upgrade" {
   let old = ControlAnswer::{ status: 404, text: "{\"error\":\"unsupported\"}", }
   for
     name in [
-      "query_work", "change_work", "query_work_projects", "link_work_project",
+      "query_work", "change_work", "query_mixed_work", "change_mixed_work", "query_work_projects",
+      "link_work_project",
     ] {
     let upgrade = try {
       ignore(old.command_result(name))

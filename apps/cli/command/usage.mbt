@@ -547,7 +547,7 @@ fn options_of(
     Work(verb) => {
       let args = match verb {
         Inspect => "URL"
-        Track => "URL --expect ISSUE_ID"
+        Track => "URL --expect REFERENCE"
         ProjectInspect | ProjectList => "ITEM"
         ProjectLink => "ITEM --expect REFERENCE"
         List => ""

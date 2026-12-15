@@ -192,6 +192,8 @@ fn ControlAnswer::command_result(
     (
       name == @app.query_work.name() ||
       name == @app.change_work.name() ||
+      name == @app.query_mixed_work.name() ||
+      name == @app.change_mixed_work.name() ||
       name == @app.query_work_projects.name() ||
       name == @app.link_work_project.name()
     ) &&

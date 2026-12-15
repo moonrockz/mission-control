@@ -1236,6 +1236,7 @@ pub(all) enum Record {
   WorkItem(@app.IntakeView)
   WorkProject(@app.WorkProject)
   WorkDiscussion(DiscussionRecord)
+  WorkActions(ActionsRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
@@ -1594,6 +1595,7 @@ pub(all) enum RecordType {
   DecisionReplayType
   WorkItemType
   WorkDiscussionType
+  WorkActionsType
   WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
@@ -1669,6 +1671,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DecisionReplayType,
   WorkItemType,
   WorkDiscussionType,
+  WorkActionsType,
   WorkProjectType,
   WorkflowLedgerDiscoveryType,
   WorkflowLedgerLinksType,
@@ -1747,6 +1750,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     DecisionReplayType => "decision.replay"
     WorkItemType => "work.item"
     WorkDiscussionType => "work.discussion"
+    WorkActionsType => "work.actions"
     WorkProjectType => "work.project"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     WorkflowLedgerLinksType => "workflow.ledger_links"
@@ -1823,6 +1827,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DecisionReplayType
     | WorkItemType
     | WorkDiscussionType
+    | WorkActionsType
     | WorkProjectType
     | WorkflowLedgerDiscoveryType
     | WorkflowLedgerLinksType
@@ -1919,6 +1924,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DecisionReplay(_) => DecisionReplayType
     WorkItem(_) => WorkItemType
     WorkDiscussion(_) => WorkDiscussionType
+    WorkActions(_) => WorkActionsType
     WorkProject(_) => WorkProjectType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
@@ -2325,6 +2331,17 @@ pub extend ProductTrashRecord with @debug.Debug::{to_repr}
 pub(all) struct DiscussionRecord {
   id : @app.WorkItemRef?
   discussion : @app.DiscussionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}
+
+///|
+/// A preview or a confirmed snapshot of a failed GitHub Actions attempt.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ActionsRecord {
+  id : @app.WorkItemRef?
+  actions : @app.ActionSnapshot
   observed_at : @app.UnixMillis
   promotion : @app.PromotionView?
   delivery : @app.DeliveryView?

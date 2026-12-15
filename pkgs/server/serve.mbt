@@ -26,6 +26,7 @@ pub(all) struct ServeOptions {
 priv struct ServerRuntime {
   states : FolderStates
   issue_source : &@core.IssueSource
+  action_source : &@core.ActionSource
   discussion_source : &@core.DiscussionSource
   project_item_source : &@core.ProjectItemSource
   machine : &Machine
@@ -111,6 +112,7 @@ pub async fn[X] serve(
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
   issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
+  action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
   discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
   project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
@@ -127,6 +129,7 @@ pub async fn[X] serve(
   }
   let runtime : ServerRuntime = {
     issue_source,
+    action_source,
     discussion_source,
     project_item_source,
     states: FolderStates(reads),
@@ -512,6 +515,7 @@ async fn open_server(
     states=machine.states,
     trigger_session?,
     issue_source=machine.issue_source,
+    action_source=machine.action_source,
     discussion_source=machine.discussion_source,
     project_item_source=machine.project_item_source,
     machine=machine.machine,

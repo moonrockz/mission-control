@@ -48,10 +48,11 @@ mission-control work list --format jsonl
 | --- | --- |
 | `work.discussion` | `item.discussion` includes the Boolean `answered` |
 | `work.item` | `item.issue` includes the issue state |
+| `work.actions` | `item.actions` identifies the [failed attempt](track-github-actions.md) |
 
-A list can contain both records. Dispatch on the record key before
-reading the source. Older clients see issues only. Upgrade and restart
-the server if it lacks the new commands.
+A list can contain all three records. Check the record key before
+reading the source. Older clients see the sources they support. Upgrade
+and restart the server if it lacks the new commands.
 
 To refresh, repeat `work track`. A lost reply is safe to retry. If the
 repository moved, inspect the new URL first. Confirming the same GitHub

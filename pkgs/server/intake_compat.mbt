@@ -50,6 +50,17 @@ fn decode_tracked(json : Json) -> Tracked raise {
       }
       row
     }
+    { "schema": 3, .. } => {
+      let row : Tracked = @json.from_json(json)
+      guard row.source is Actions(a) &&
+        a.confirmation is None &&
+        row.observed_at.to_int64() >= 0L &&
+        row.promotion.map(p => p.observation == row.source).unwrap_or(true) &&
+        ToJson::to_json(row) == json else {
+        fail("Invalid Actions record.")
+      }
+      row
+    }
     _ => fail("Unknown work schema.")
   }
 }
@@ -89,6 +100,7 @@ fn source_id(
 ) -> @app.WorkItemRef raise {
   match source {
     Issue(i) => @core.IssueKey(target, i.node_id).work_item()
+    Actions(a) => @core.action_work_id(target, a)
     Discussion(d) => {
       @core.check_discussion_snapshot(d)
       @core.DiscussionKey(target, d.node_id).work_item()

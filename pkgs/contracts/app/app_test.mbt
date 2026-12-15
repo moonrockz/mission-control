@@ -717,8 +717,8 @@ test "names of the commands and events" {
     "query_ledger_history_report", "rebuild_ledger_report_index", "record_ledger_completion",
     "manage_ledger_retention_hold", "preview_ledger_retention", "confirm_ledger_archive",
     "compact_ledger_detail", "show_ledger_archive_detail", "restore_ledger_detail",
-    "query_intake", "change_intake", "query_work", "change_work", "query_work_projects",
-    "link_work_project",
+    "query_intake", "change_intake", "query_work", "change_work", "query_mixed_work",
+    "change_mixed_work", "query_work_projects", "link_work_project",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

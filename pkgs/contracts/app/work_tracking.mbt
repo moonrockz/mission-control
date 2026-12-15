@@ -14,6 +14,7 @@ pub(all) struct DiscussionSnapshot {
 pub(all) enum WorkSource {
   Issue(IssueSnapshot)
   Discussion(DiscussionSnapshot)
+  Actions(ActionSnapshot)
 }
 
 ///|
@@ -21,6 +22,7 @@ pub impl ToJson for WorkSource with fn to_json(self) {
   match self {
     Issue(i) => { "Issue": i.to_json() }
     Discussion(d) => { "Discussion": d.to_json() }
+    Actions(a) => { "Actions": ToJson::to_json(a) }
   }
 }
 
@@ -32,16 +34,18 @@ pub impl @json.FromJson for WorkSource with fn from_json(json, path) {
   match json {
     { "Issue": i, .. } => Issue(@json.from_json(i, path~))
     { "Discussion": d, .. } => Discussion(@json.from_json(d, path~))
+    { "Actions": a, .. } => Actions(@json.from_json(a, path~))
     _ => raise path.error("Unknown work source.")
   }
 }
 
 ///|
 /// The opaque provider ID stays stable across a repository rename.
-pub fn WorkSource::node_id(self : WorkSource) -> String {
+pub fn WorkSource::node_id(self : WorkSource) -> String? {
   match self {
-    Issue(i) => i.node_id
-    Discussion(d) => d.node_id
+    Issue(i) => Some(i.node_id)
+    Discussion(d) => Some(d.node_id)
+    Actions(_) => None
   }
 }
 
@@ -51,6 +55,7 @@ pub fn WorkSource::url(self : WorkSource) -> String {
   match self {
     Issue(i) => i.url
     Discussion(d) => d.url
+    Actions(a) => a.url
   }
 }
 
@@ -60,6 +65,7 @@ pub fn WorkSource::title(self : WorkSource) -> String {
   match self {
     Issue(i) => i.title
     Discussion(d) => d.title
+    Actions(a) => a.name
   }
 }
 
@@ -161,4 +167,10 @@ pub impl @json.FromJson for WorkReply with fn from_json(json, path) {
     { "Refused": String(reason), .. } => Refused(reason)
     _ => raise path.error("Invalid work reply.")
   }
+}
+
+///|
+/// Projects and Actions use lowercase SHA-256 references for confirmed selections.
+pub fn is_work_reference(text : String) -> Bool {
+  text.length() == 64 && text.iter().all(is_lower_hex)
 }

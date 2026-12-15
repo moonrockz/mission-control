@@ -1305,8 +1305,9 @@ pub fn Command::description(self : Command) -> String {
       "Preview visible GitHub Projects for a tracked issue"
     Work(ProjectLink) => "Save or refresh one confirmed GitHub Project link"
     Work(ProjectList) => "List saved GitHub Project observations offline"
-    Work(Inspect) => "Preview a GitHub issue without saving it"
-    Work(Track) => "Track a confirmed issue in this workspace"
+    Work(Inspect) =>
+      "Preview a GitHub issue, Discussion or failed Actions attempt"
+    Work(Track) => "Track a confirmed GitHub source in this workspace"
     Work(List) => "List locally tracked items"
     Work(Show) => "Show a tracked item and its delivery evidence"
     Work(Promote) => "Preview or apply a product Draft"
@@ -1463,7 +1464,7 @@ pub fn Noun::description(self : Noun) -> String {
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
     WorkProject => "Link GitHub Projects to a tracked issue"
-    Work => "Track an issue or Discussion through verified delivery"
+    Work => "Track GitHub issues, Discussions and failed Actions attempts"
     Ledger =>
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"
     LedgerPublish =>

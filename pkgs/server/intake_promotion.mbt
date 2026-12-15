@@ -62,6 +62,10 @@ fn draft_plan(
 ) -> Result[Reservation[@app.WorkSource], String] {
   let title = match input.title {
     Some(t) => t
+    None if record.source is Actions(_) =>
+      return Err(
+        "Use --title to describe the product request for this failed attempt.",
+      )
     None =>
       @app.WireDiscoveryTitle(record.source.title()) catch {
         _ =>
@@ -86,6 +90,7 @@ fn draft_plan(
     (match record.source {
       Issue(_) => "issue-"
       Discussion(_) => "discussion-"
+      Actions(_) => "actions-"
     }) +
     intake_hash(record.id.to_string())[:32].to_owned(),
   ) catch {
@@ -103,6 +108,10 @@ fn draft_plan(
     rationale: input.rationale,
   }
   let quoted = Json::string(title.to_string()).stringify()
+  let source_text = match record.source {
+    Actions(a) => "<\{a.url}>\n\nCommit \{a.head_sha}"
+    _ => "<\{record.source.url()}>"
+  }
   let draft =
     $|---
     $|type: Product Intent
@@ -117,7 +126,7 @@ fn draft_plan(
     $|
     $|## Source
     $|
-    $|<\{record.source.url()}>
+    $|\{source_text}
     $|
   let uri = try {
     let doc = @intent.parse_product_intent_document(

@@ -30,6 +30,7 @@ pub impl @core.IssueSource for Fixture with fn issue(self, _, locator) {
 pub async fn serve_once(
   home : @core.InstanceFolder,
   fixture : Fixture,
+  actions~ : Attempts = Attempts::{ calls: 0, page: None, },
   boards~ : Boards = Boards::{ calls: 0, page: None, },
   run : async (@server.RunningServer) -> Unit,
 ) -> Unit {
@@ -43,6 +44,7 @@ pub async fn serve_once(
         issue_source=fixture,
         discussion_source=fixture,
         project_item_source=boards,
+        action_source=actions,
       )
     })
     let server = ready.get()
@@ -119,3 +121,24 @@ pub fn page(rows : Array[String]) -> String {
   rows.join(",") +
   "]}}}}"
 }
+
+///|
+pub(all) struct Attempts {
+  mut calls : Int32
+  mut page : String?
+}
+
+///|
+pub impl @core.ActionSource for Attempts with fn failed_attempt(
+  self,
+  _,
+  locator,
+) {
+  self.calls += 1
+  guard self.page is Some(text) else { return Done(Err(NotInstalled)) }
+  Done(Ok(locator.decode(text)) catch { _ => Err(Failed("invalid attempt")) })
+}
+
+///|
+pub let failed_check =
+  #|{"html_url":"https://github.com/example/calendar/actions/runs/9001","repository":{"full_name":"example/calendar","id":9007199254740993},"id":9001,"run_attempt":1,"workflow_id":8,"name":"Calendar","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"completed","conclusion":"failure","node_id":"old"}

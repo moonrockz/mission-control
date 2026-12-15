@@ -32,6 +32,10 @@ import {
 // Values
 pub let access_code_life_seconds : Int32
 
+pub fn action_reference(InstanceFolder, @app.WorkItemRef, @app.ActionSnapshot) -> String
+
+pub fn action_work_id(@app.WorkspaceRef, @app.ActionSnapshot) -> @app.WorkItemRef raise
+
 pub fn active_descendants_of(@app.ProductsReport, String, String) -> ReadOnlyArray[@app.ChildTargetSnapshot]
 
 pub fn agent_action_target_kind(@app.AgentActionTargetDto) -> @app.AgentActionTargetKindDto
@@ -103,6 +107,8 @@ pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@product.CharterSpec, String]
+
+pub fn check_action_snapshot(@app.ActionSnapshot) -> Unit raise GhOutputError
 
 pub fn check_discussion_snapshot(@app.DiscussionSnapshot) -> Unit raise GhOutputError
 
@@ -403,6 +409,8 @@ pub let intrinsic_vocab_ns : String
 pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm]
 
 pub let intrinsic_vocabulary_turtle : String
+
+pub fn is_action_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_actionable_dry_finding(@app.DryFindingDetail) -> Bool
 
@@ -1377,6 +1385,15 @@ pub fn AccessCodes::issue(Self, AccessCode, Grant, @app.UnixMillis) -> Self
 pub fn AccessCodes::not_equal(Self, Self) -> Bool
 pub fn AccessCodes::redeem(Self, AccessCode, @app.UnixMillis) -> AccessCodeRedeem
 pub fn AccessCodes::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ActionLocator {
+  // private fields
+}
+pub fn ActionLocator::args(Self) -> Array[String]
+pub fn ActionLocator::decode(Self, String) -> @app.ActionSnapshot raise GhOutputError
+pub fn ActionLocator::matches(Self, @app.ActionSnapshot) -> Bool
+pub fn ActionLocator::parse(String) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ActiveBranchCommits {
@@ -2528,6 +2545,7 @@ pub fn GhCliSource::merged_arguments() -> Array[String]
 pub fn GhCliSource::merged_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[MergedPullRequest], GitHubFailure]]
 pub fn GhCliSource::open_arguments() -> Array[String]
 pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
+pub impl ActionSource for GhCliSource
 pub impl DiscussionSource for GhCliSource
 pub impl GitHubSource for GhCliSource
 pub impl IssueSource for GhCliSource
@@ -4580,6 +4598,10 @@ pub using @workers {type WorkerSupervisor}
 pub using @workers {type WorkerTime}
 
 // Traits
+pub(open) trait ActionSource {
+  fn failed_attempt(Self, FolderPath, ActionLocator) -> Inquiry[Result[@app.ActionSnapshot, GitHubFailure]]
+}
+
 pub(open) trait BundleDiscoveryStrategy {
   fn id(Self) -> @app.StrategyId
   fn discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]

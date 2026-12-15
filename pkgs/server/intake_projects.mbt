@@ -41,9 +41,17 @@ fn SavedProject::filename(self : SavedProject) -> String {
 }
 
 ///|
+/// Only a tracked issue can be used to read or save Project membership.
+priv struct ProjectIssue {
+  target : @app.WorkspaceRef
+  id : @app.WorkItemRef
+  issue_id : String
+}
+
+///|
 async fn App::saved_projects(
   self : App,
-  tracked : Tracked,
+  tracked : ProjectIssue,
   scope : @core.ProjectScope,
 ) -> Map[String, SavedProject] {
   let saved : Map[String, SavedProject] = Map([])
@@ -68,7 +76,7 @@ async fn App::saved_projects(
     guard link.schema == 1 &&
       link.target == tracked.target &&
       link.work_id == tracked.id &&
-      link.issue_id == tracked.source.node_id() &&
+      link.issue_id == tracked.issue_id &&
       link.filename() == name &&
       !saved.contains(row.project_id) &&
       !items.contains(row.item_id) &&
@@ -90,7 +98,7 @@ async fn App::project_issue(
   target : @app.WorkspaceRef,
   item : @app.WorkItemRef,
   write~ : Bool,
-) -> Result[(ResolvedWorkspace, Tracked), String] noraise {
+) -> Result[(ResolvedWorkspace, ProjectIssue), String] noraise {
   let ws = match self.resolve_sync_workspace(target) {
     Ok(ws) => ws
     Err(reason) => return Err(reason)
@@ -105,10 +113,10 @@ async fn App::project_issue(
     self.check_work_store()
     guard self.read_work(target, tracked_name(target, item)) is Some(tracked) &&
       tracked.id == item &&
-      tracked.source is Issue(_) else {
+      tracked.source is Issue(issue) else {
       return Err("Choose a tracked GitHub issue in this workspace.")
     }
-    Ok((ws, tracked))
+    Ok((ws, { target, id: item, issue_id: issue.node_id, }))
   } catch {
     _ => Err("Cannot read the tracked issue. Check the instance folder.")
   }
@@ -118,9 +126,9 @@ async fn App::project_issue(
 async fn App::visible_projects(
   self : App,
   ws : ResolvedWorkspace,
-  tracked : Tracked,
+  tracked : ProjectIssue,
 ) -> Result[ReadOnlyArray[@app.ProjectObservation], String] noraise {
-  let lookup = @core.ProjectLookup(tracked.source.node_id()) catch {
+  let lookup = @core.ProjectLookup(tracked.issue_id) catch {
     _ => return Err("Invalid issue ID.")
   }
   match
@@ -151,7 +159,7 @@ async fn App::query_work_projects(
     Ok(pair) => pair
     Err(reason) => return Refused(reason)
   }
-  let issue_id = tracked.source.node_id()
+  let issue_id = tracked.issue_id
   try {
     let scope = @core.ProjectScope(self.folder, req.target, issue_id)
     let saved = self.saved_projects(tracked, scope)
@@ -217,9 +225,8 @@ async fn App::link_work_project(
       Ok(pair) => pair
       Err(reason) => return Refused(reason)
     }
-    let issue_id = current.source.node_id()
-    guard current_ws.root.same_folder(ws.root) &&
-      issue_id == tracked.source.node_id() else {
+    let issue_id = current.issue_id
+    guard current_ws.root.same_folder(ws.root) && issue_id == tracked.issue_id else {
       return stale
     }
     try {

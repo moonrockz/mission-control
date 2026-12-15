@@ -98,7 +98,7 @@ let github_user_args : ReadOnlyArray[String] = [
 ///|
 /// The reason that `RealMachine::run` refuses a call, or `None` when it runs
 /// the call. A tool must be in `allowed_tools`. `gh` runs only as `gh pr list`
-/// or a fixed issue, Discussion or project read, the authenticated user query or `gh auth status`, and `gh auth status` never with the option that prints
+/// or a fixed issue, Discussion, Actions or project read, the authenticated user query or `gh auth status`, and `gh auth status` never with the option that prints
 /// the token (`--show-token`, `-t`, or `t` in a group of short options), so a
 /// call cannot write to GitHub or read a token (design RUN-3, ACC-1).
 fn tool_refusal(call : @core.ToolCall) -> String? {
@@ -658,6 +658,7 @@ async fn RealMachine::run_work_read(
 ///|
 fn is_work_read(args : ReadOnlyArray[String]) -> Bool {
   @core.is_issue_read(args) ||
+  @core.is_action_read(args) ||
   @core.is_discussion_read(args) ||
   @core.is_project_read(args)
 }

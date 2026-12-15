@@ -85,5 +85,5 @@ pub let link_work_project : @proton_contract.Command[
 ///|
 /// A selection uses a full lowercase SHA-256 digest.
 pub fn is_project_reference(text : String) -> Bool {
-  text.length() == 64 && text.iter().all(is_lower_hex)
+  is_work_reference(text)
 }

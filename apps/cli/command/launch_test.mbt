@@ -125,6 +125,8 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
     (
       "query_work"
       | "change_work"
+      | "query_mixed_work"
+      | "change_mixed_work"
       | "query_work_projects"
       | "link_work_project",
       _,

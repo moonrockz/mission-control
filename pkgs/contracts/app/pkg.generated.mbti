@@ -54,6 +54,8 @@ pub let canonical_workspace_bundle_dir : String
 
 pub let change_intake : @proton_contract.Command[ChangeIntake, IntakeReply]
 
+pub let change_mixed_work : @proton_contract.Command[ChangeIntake, WorkReply]
+
 pub let change_work : @proton_contract.Command[ChangeIntake, WorkReply]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
@@ -141,6 +143,8 @@ pub fn is_valid_form_custom_attribute_key(String) -> Bool
 pub fn is_valid_iso_date(String) -> Bool
 
 pub fn is_valid_semver(String) -> Bool
+
+pub fn is_work_reference(String) -> Bool
 
 pub fn json_text_exceeds_depth(String, Int32) -> Bool
 
@@ -273,6 +277,8 @@ pub let query_ledger_history_report : @proton_contract.Command[QueryLedgerHistor
 pub let query_ledger_outcomes_report : @proton_contract.Command[QueryLedgerOutcomesReportRequest, LedgerOutcomesReportReply]
 
 pub let query_ledger_progress_report : @proton_contract.Command[QueryLedgerProgressReportRequest, LedgerProgressReportReply]
+
+pub let query_mixed_work : @proton_contract.Command[QueryIntake, WorkReply]
 
 pub let query_work : @proton_contract.Command[QueryIntake, WorkReply]
 
@@ -961,6 +967,20 @@ pub impl Compare for ActionItemId
 pub impl Show for ActionItemId
 pub impl @json.FromJson for ActionItemId
 pub impl @json.ToJson for ActionItemId
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ActionSnapshot {
+  url : String
+  repository_id : String
+  run_id : String
+  attempt : String
+  workflow_id : String
+  name : String
+  head_sha : String
+  status : String
+  conclusion : String
+  confirmation : String?
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ActiveWork {
@@ -12545,9 +12565,10 @@ pub impl @json.ToJson for WorkReply
 pub(all) enum WorkSource {
   Issue(IssueSnapshot)
   Discussion(DiscussionSnapshot)
+  Actions(ActionSnapshot)
 }
 pub fn WorkSource::equal(Self, Self) -> Bool
-pub fn WorkSource::node_id(Self) -> String
+pub fn WorkSource::node_id(Self) -> String?
 pub fn WorkSource::not_equal(Self, Self) -> Bool
 pub fn WorkSource::title(Self) -> String
 pub fn WorkSource::to_repr(Self) -> @debug.Repr

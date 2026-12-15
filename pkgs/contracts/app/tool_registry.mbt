@@ -2661,6 +2661,22 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ["work", "write"],
   ),
   internal_spec(
+    query_mixed_work.name(),
+    "Inspect GitHub sources or read mixed work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_mixed_work.name(),
+    "Track a GitHub source or promote reviewed work.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
+  internal_spec(
     query_work_projects.name(),
     "Inspect or list projects for a tracked issue.",
     ReadOnly,

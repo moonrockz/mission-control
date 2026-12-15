@@ -78,7 +78,7 @@ fn project_url(text : String) -> Bool {
 }
 
 ///|
-fn board_label(text : String) -> Bool {
+fn github_label(text : String) -> Bool {
   text.length() <= 4096 &&
   text.iter().any(c => !c.is_whitespace()) &&
   !text
@@ -98,10 +98,10 @@ pub fn check_project_observation(
 ) -> Unit raise GhOutputError {
   check_github_node(row.project_id)
   check_github_node(row.item_id)
-  guard project_url(row.url) && board_label(row.title) else {
+  guard project_url(row.url) && github_label(row.title) else {
     raise GhOutputError("Invalid project title or URL.")
   }
-  if row.status is Some(name) && !board_label(name) {
+  if row.status is Some(name) && !github_label(name) {
     raise GhOutputError("Invalid project Status.")
   }
 }

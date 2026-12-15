@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 68) {
+  match self.pick(0, 69) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1984,6 +1984,25 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         )
       }
     }
+    67 =>
+      WorkActions({
+        id: None,
+        actions: {
+          url: "https://github.com/example/calendar/actions/runs/9001/attempts/1",
+          repository_id: "9007199254740993",
+          run_id: "9001",
+          attempt: "1",
+          workflow_id: "8",
+          name: "Calendar",
+          head_sha: "a".repeat(40),
+          status: "completed",
+          conclusion: "failure",
+          confirmation: Some(self.pick(0, 10).to_string().repeat(64)),
+        },
+        observed_at: self.time(2),
+        promotion: None,
+        delivery: None,
+      })
     66 =>
       WorkDiscussion({
         id: None,

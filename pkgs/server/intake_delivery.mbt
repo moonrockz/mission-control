@@ -144,7 +144,10 @@ async fn App::publish_work(
   )
   match reply {
     Materialized(..) =>
-      self.query_work({ target: ws.ws_ref, query: Show(item.id), })
+      self.query_work(
+        { target: ws.ws_ref, query: Show(item.id), },
+        actions=true,
+      )
     Failed(reason~)
     | NotReady(reason~)
     | AlreadyLinked(reason~, ..)

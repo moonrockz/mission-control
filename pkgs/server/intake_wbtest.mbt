@@ -14,7 +14,7 @@ async test "resume promotion after either durable effect, preserve conflicting e
       guard app.resolve_sync_workspace(target) is Ok(ws) else {
         fail("workspace")
       }
-      for i in 0..<6 {
+      for i in 0..<9 {
         let node_id = "I_\{i}"
         let issue : @app.IssueSnapshot = {
           node_id,
@@ -24,20 +24,33 @@ async test "resume promotion after either durable effect, preserve conflicting e
         }
         let source : @app.WorkSource = if i < 3 {
           Issue(issue)
-        } else {
+        } else if i < 6 {
           Discussion({
             node_id,
             title: "Quiet hours",
             answered: true,
             url: "https://github.com/example/calendar/discussions/73",
           })
+        } else {
+          Actions({
+            url: "https://github.com/example/calendar/actions/runs/9001/attempts/\{i}",
+            repository_id: "12",
+            run_id: "9001",
+            attempt: i.to_string(),
+            workflow_id: "8",
+            name: "Calendar",
+            head_sha: "a".repeat(40),
+            status: "completed",
+            conclusion: "failure",
+            confirmation: None,
+          })
         }
         let id = source_id(target, source)
         let record : Tracked = {
-          schema: if i < 3 {
-            1
-          } else {
-            2
+          schema: match source {
+            Issue(_) => 1
+            Discussion(_) => 2
+            Actions(_) => 3
           },
           target,
           id,
@@ -50,7 +63,11 @@ async test "resume promotion after either durable effect, preserve conflicting e
           item: id,
           bundle: "kb/calendar",
           slug: "reminder-\{i}",
-          title: None,
+          title: if source is Actions(_) {
+            Some(@app.WireDiscoveryTitle("Deliver reminders at midnight"))
+          } else {
+            None
+          },
           producer: @app.WireProducerRef("pm:maya"),
           rationale: @app.WireRationale("Recover missed reminders"),
         }
@@ -70,7 +87,7 @@ async test "resume promotion after either durable effect, preserve conflicting e
         }
         let file = dir + "/" + plan.view.path
         let refreshed : Tracked = match source {
-          Issue(_) => record
+          Issue(_) | Actions(_) => record
           Discussion(d) =>
             {
               ..record,
@@ -81,7 +98,7 @@ async test "resume promotion after either durable effect, preserve conflicting e
         app.workspace_access_policy.val = @core.WorkspaceAccessPolicy(denied_writes=[
           ws.name,
         ])
-        assert_true(app.change_work(apply) is Refused(_))
+        assert_true(app.change_work(apply, actions=true) is Refused(_))
         assert_false(@fs.exists(file))
         app.workspace_access_policy.val = @core.WorkspaceAccessPolicy(denied_reads=[
           ws.name,
@@ -99,16 +116,16 @@ async test "resume promotion after either durable effect, preserve conflicting e
             ..record,
             promotion: Some({ ..plan, draft: "changed", }),
           })
-          assert_true(app.change_work(apply) is Refused(_))
+          assert_true(app.change_work(apply, actions=true) is Refused(_))
           assert_false(@fs.exists(file))
           app.save_work({ ..record, promotion: Some(plan), })
           @fs.write_file(file, "edited", create_mode=CreateOrTruncate)
-          assert_true(app.change_work(apply) is Refused(_))
+          assert_true(app.change_work(apply, actions=true) is Refused(_))
           assert_eq(@fs.read_file(file).text(), "edited")
           continue
         }
-        assert_true(app.change_work(apply) is Items(_))
-        assert_true(app.change_work(apply) is Items(_))
+        assert_true(app.change_work(apply, actions=true) is Items(_))
+        assert_true(app.change_work(apply, actions=true) is Items(_))
         assert_eq(@fs.read_file(file).text(), plan.draft)
         let stored = app.lookup_work(target, id)
         guard stored is Ok(row) else { fail("saved work") }

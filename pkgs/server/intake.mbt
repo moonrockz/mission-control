@@ -31,7 +31,9 @@ fn intake_hash(value : String) -> String {
 
 ///|
 fn tracked_name(target : @app.WorkspaceRef, id : @app.WorkItemRef) -> String {
-  let prefix = if discussion_id(id) {
+  let prefix = if action_id(id) {
+    action_prefix(target)
+  } else if discussion_id(id) {
     @core.DiscussionKey::prefix(target)
   } else {
     @core.IssueKey::prefix(target)
@@ -57,12 +59,11 @@ async fn App::read_work(
   name : String,
 ) -> Tracked? {
   let path = self.folder.file(name)
-  if !@fs.exists(path) {
-    return None
+  let kind = @fs.kind(path, follow_symlink=false) catch {
+    error if is_missing(error) => return None
+    error => raise error
   }
-  guard @fs.kind(path, follow_symlink=false) is Regular else {
-    fail("invalid work record")
-  }
+  guard kind is Regular else { fail("invalid work record") }
   let record = decode_tracked(
     @json.parse(
       @utf8.decode(@fs.read_file(path).binary()),
@@ -196,7 +197,7 @@ async fn App::inspect_source(
     }
   }
   guard @core.IssueLocator::parse(url) is Some(locator) else {
-    return Err("Use a github.com repository issue or Discussion URL.")
+    return Err("Use a github.com issue, Discussion or Actions run URL.")
   }
   match answer(self.issue_source.issue(ws.root, locator), self.machine) {
     Ok(issue) => Ok(Issue(issue))
@@ -216,6 +217,7 @@ async fn App::query_work(
   self : App,
   req : @app.QueryIntake,
   issues_only~ : Bool = false,
+  actions~ : Bool = false,
 ) -> @app.WorkReply noraise {
   let target = req.target
   let ws = match self.resolve_sync_workspace(target) {
@@ -226,6 +228,12 @@ async fn App::query_work(
     return Refused(reason)
   }
   match req.query {
+    Show(id) if !actions && action_id(id) =>
+      Refused("Upgrade the client to read GitHub Actions.")
+    Preview(input) if !actions && action_id(input.item) =>
+      Refused("Upgrade the client to promote GitHub Actions.")
+    Inspect(url) if actions && @core.ActionLocator::parse(url) is Some(locator) =>
+      self.select_attempt(ws, locator, None)
     Inspect(url) =>
       match self.inspect_source(ws, url) {
         Err(reason) => Refused(reason)
@@ -245,12 +253,14 @@ async fn App::query_work(
         self.check_work_store()
         let issues = @core.IssueKey::prefix(target)
         let discussions = @core.DiscussionKey::prefix(target)
+        let failures = action_prefix(target)
         let names = match req.query {
           Show(id) => [tracked_name(target, id)]
           _ =>
             @fs.readdir(self.folder.path(), sort=false).filter(name => {
               (
                 name.has_prefix(issues) ||
+                (actions && name.has_prefix(failures)) ||
                 (!issues_only && name.has_prefix(discussions))
               ) &&
               name.has_suffix(".json")
@@ -285,6 +295,7 @@ async fn App::query_work(
 async fn App::change_work(
   self : App,
   req : @app.ChangeIntake,
+  actions~ : Bool = false,
 ) -> @app.WorkReply noraise {
   let target = req.target
   let ws = match self.resolve_sync_workspace(target) {
@@ -298,12 +309,19 @@ async fn App::change_work(
     return Refused(reason)
   }
   match req.change {
+    Promote(input, _) if !actions && action_id(input.item) =>
+      Refused("Upgrade the client to promote GitHub Actions.")
+    Materialize(input) if !actions && action_id(input.item) =>
+      Refused("Upgrade the client to publish GitHub Actions work.")
+    Track(url, expected) if actions &&
+      @core.ActionLocator::parse(url) is Some(locator) =>
+      self.select_attempt(ws, locator, Some(expected))
     Track(url, expected) => {
       let source = match self.inspect_source(ws, url) {
         Err(reason) => return Refused(reason)
         Ok(issue) => issue
       }
-      if source.node_id() != expected {
+      if source.node_id() != Some(expected) {
         return Refused("Source identity changed. Inspect it again.")
       }
       let id = source_id(target, source) catch {
@@ -317,6 +335,7 @@ async fn App::change_work(
               schema: match source {
                 Issue(_) => 1
                 Discussion(_) => 2
+                Actions(_) => return Err("Use a failed attempt.")
               },
               target,
               id,
@@ -325,7 +344,7 @@ async fn App::change_work(
               promotion: None,
               delivery: None,
             })
-          Some(old) if old.id == id && old.source.node_id() == expected =>
+          Some(old) if old.id == id && old.source.node_id() == Some(expected) =>
             Ok({ ..old, source, observed_at, })
           Some(_) => Err("Work item identity mismatch.")
         }

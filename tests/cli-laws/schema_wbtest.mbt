@@ -128,6 +128,8 @@ fn schema_problems(schema : Json, value : Json, at : String) -> Array[String] {
         for key, item in fields {
           match properties.get(key) {
             Some(p) => out.append(schema_problems(p, item, "\{at}.\{key}"))
+            // A partial oneOf branch can explicitly leave other properties to its parent.
+            None if s.get("additionalProperties") is Some(True) => ()
             // The writer must not write a field that the schema does not declare.
             None => out.push("\{at}: \{key} is not in the schema")
           }
@@ -1154,5 +1156,45 @@ test "decision.replay schema and reader agree on replay evidence and verificatio
     }
     assert_eq(schema_problems(schema, payload, "decision.replay"), [])
     assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+}
+
+///|
+test "work.actions schema requires exactly one of saved ID or preview reference" {
+  let schema = schema_of(WorkActionsType)
+  let id = @app.WorkItemRef("work-actions-" + "a".repeat(64))
+  for saved in [true, false] {
+    for preview in [true, false] {
+      let record : @output.Record = WorkActions({
+        id: if saved {
+          Some(id)
+        } else {
+          None
+        },
+        actions: {
+          url: "https://github.com/example/calendar/actions/runs/9001/attempts/1",
+          repository_id: "12",
+          run_id: "9001",
+          attempt: "1",
+          workflow_id: "8",
+          name: "Calendar",
+          head_sha: "a".repeat(40),
+          status: "completed",
+          conclusion: "failure",
+          confirmation: if preview {
+            Some("b".repeat(64))
+          } else {
+            None
+          },
+        },
+        observed_at: @app.UnixMillis(42L),
+        promotion: None,
+        delivery: None,
+      })
+      assert_eq(
+        schema_problems(schema, record.payload(), "work.actions").is_empty(),
+        saved != preview,
+      )
+    }
   }
 }
