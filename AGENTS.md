@@ -35,6 +35,14 @@ Keep context focused by reading these references when your task enters their are
 | Desktop shell builds and trials | [apps/desktop-host/README.md](apps/desktop-host/README.md) |
 | Tools CLI release and consumer migration | [apps/tools/README.md](apps/tools/README.md) |
 
+## Product principle: the vocabulary is open
+
+The RDF model, the data dictionary and the knowledge base are what make Mission Control different. Protect them in each change. The decision is in [kb/mission-control/decisions/0026](kb/mission-control/decisions/0026-the-vocabulary-is-open.md).
+
+- Give a built-in concept strong types. Also let a team extend it in RDF, with no change to the code.
+- A subclass must have the behavior of its built-in parent. A dictionary that only lists the subclass does not obey this rule.
+- Before you add a concept, look for one that exists and name the relationship to it.
+
 ## Toolchain
 
 - `mise` installs and pins every tool (`.config/mise/config.toml`). Run `mise trust` and then `mise install` once.

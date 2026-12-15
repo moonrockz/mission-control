@@ -16,8 +16,16 @@ rules:
   proposal:
     - State what is out of scope.
     - Name each published module that the change affects.
+    - >-
+      For a new domain concept, name the existing concepts that were considered,
+      the relationship to them, and how a workspace extends the concept in RDF
+      with no change to the code.
   specs:
     - Write each requirement in EARS form, with SHALL in upper case.
+    - >-
+      When the proposal says that a workspace can extend a concept, require the
+      behavior of the extension. A scenario that only lists the extension in the
+      dictionary is not sufficient.
   tasks:
     - Group tasks into story-sized units. Each group names its beads issue ID once one exists.
     - Put acceptance tests in tests/<area>-acceptance/ and property laws in tests/<area>-laws/.
