@@ -12,6 +12,7 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/mission-control-server/runs",
+  "moonrockz/mission-control-server/state_store",
   "moonrockz/mission-control-server/trigger_authorization",
   "moonrockz/mission-control-server/trigger_execution",
   "moonrockz/mission-control-server/trigger_plan",
@@ -26,13 +27,21 @@ import {
 // Values
 pub async fn[T] answer(@moonrockz/mission-control-server/core.Inquiry[T], &Machine) -> T noraise
 
+pub fn build_attestation_journal_batches(@state_store.AttestationPublishPreview, @moonrockz/eventing-git/core.History) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise AttestationStoreError
+
+pub fn check_openssh_version_output(String) -> (Int32, Int32) raise SshAttestationError
+
 pub async fn collect_form_assist_evidence(@moonrockz/mission-control-server/core.FormEvidenceCollectionInput, &Machine, is_cancelled? : () -> Bool) -> Result[@moonrockz/mission-control-server/core.CollectedFormEvidence, @moonrockz/mission-control-server/core.FormEvidenceError] noraise
 
 pub async fn collect_protected_roots_for_workspace(&Machine, @app.WorkspaceId, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath] noraise
 
+pub fn decode_attestations_from_journal_history(@moonrockz/eventing-git/core.History) -> (ReadOnlyArray[@state_store.Attestation], ReadOnlyArray[String])
+
 pub fn default_backends() -> @moonrockz/mission-control-server/core.Backends
 
 pub fn default_derivers() -> @moonrockz/mission-control-server/core.MetadataDerivers
+
+pub fn default_ssh_attestation_signer() -> &SshAttestationSigner
 
 pub fn default_workflow_ledger_git_journal() -> &WorkflowLedgerGitJournal
 
@@ -43,6 +52,8 @@ pub async fn derive_dictionary(&Machine, @moonrockz/mission-control-server/core.
 pub async fn derive_products(&Machine, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> @app.WorkspaceProducts noraise
 
 pub async fn derive_runs(&Machine, @moonrockz/mission-control-server/core.FolderPath, pull_requests~ : async () -> @moonrockz/mission-control-server/core.GitHubReport noraise, now~ : @app.UnixMillis, limit? : Int32, tips? : ReadOnlyArray[(@app.LineName, @app.RevisionId)]) -> @app.ProjectRuns noraise
+
+pub fn estimate_journal_usage(@moonrockz/eventing-git/core.History) -> @state_store.StateStoreUsage
 
 pub async fn existing_folder(@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.FolderPath raise Refusal
 
@@ -67,6 +78,16 @@ pub fn machine_platform() -> @moonrockz/mission-control-server/core.Platform
 pub async fn make_shared_folder(@moonrockz/mission-control-server/core.FolderPath) -> Unit raise Refusal
 
 pub let max_tools_at_a_time : Int32
+
+pub let min_openssh_major : Int32
+
+pub let min_openssh_minor : Int32
+
+pub let mission_control_signers_relpath : String
+
+pub fn normalize_allowed_signers(String) -> (Map[String, Array[@state_store.Sha256Digest]], String)
+
+pub fn parse_openssh_version(String) -> (Int32, Int32)?
 
 pub async fn post_hosted_tool_json(@app.LoopbackServerUrl, String, String, @json.Json) -> ToolHttpReply raise ServerCallError
 
@@ -98,7 +119,11 @@ pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @moonrockz/m
 
 pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy) -> Unit raise ServeError
 
+pub fn ssh_public_key_sha256_digest(String) -> @state_store.Sha256Digest raise SshAttestationError
+
 pub fn trigger_file_write(@app.LiveRunSummary, @trigger_sources.Root, String, String) -> @trigger_execution.Write raise @trigger_execution.ExecutionError
+
+pub fn validate_ssh_key_path(String) -> Unit raise SshAttestationError
 
 pub async fn verify_assist_storage_and_scratch_on_machine(&Machine, String, @moonrockz/mission-control-server/core.FolderPath, Map[String, String], ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath]) -> Result[VerifiedAssistScratch, String] noraise
 
@@ -111,6 +136,22 @@ pub async fn wait_for(@moonrockz/mission-control-server/core.InstanceFolder, sin
 pub async fn write_shared_file(@moonrockz/mission-control-server/core.FolderPath, String) -> Unit raise Refusal
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AttestationStoreError {
+  InvalidProjectStorage(detail~ : String)
+  DuplicateAttestationConflict(id~ : String, existing_digest~ : String, new_digest~ : String)
+  MalformedRecord(line~ : Int32, detail~ : String)
+  StorageIoFailed(detail~ : String)
+  SelectionDigestMismatch(expected~ : String, actual~ : String)
+  NothingEligibleToPublish
+  QuotaRefused(detail~ : String)
+  JournalFailed(code~ : @app.WireLedgerRefusalCode, detail~ : String)
+}
+pub fn AttestationStoreError::equal(Self, Self) -> Bool
+pub fn AttestationStoreError::message(Self) -> String
+pub fn AttestationStoreError::not_equal(Self, Self) -> Bool
+pub fn AttestationStoreError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror FindError {
   NotReadable(path~ : String, reason~ : String)
@@ -210,6 +251,21 @@ pub fn ServerCallError::not_equal(Self, Self) -> Bool
 pub fn ServerCallError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror SshAttestationError {
+  SshUnavailable(target~ : String, reason~ : String)
+  OpenSshTooOld(found~ : String, required~ : String)
+  OpenSshVersionUnreadable(output~ : String)
+  InvalidKeyPath(path~ : String, reason~ : String)
+  SignersFileMissing(git_ref~ : String, detail~ : String)
+  SigningCommandFailed(command~ : String, code~ : Int32, detail~ : String)
+  InvalidPublicKey(detail~ : String)
+}
+pub fn SshAttestationError::equal(Self, Self) -> Bool
+pub fn SshAttestationError::message(Self) -> String
+pub fn SshAttestationError::not_equal(Self, Self) -> Bool
+pub fn SshAttestationError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror StartError {
   PortInUse(@moonrockz/mission-control-server/core.Port)
   Failed(reason~ : String, log_tail~ : ReadOnlyArray[String], log~ : String)
@@ -302,6 +358,27 @@ pub(all) suberror WorkflowLedgerStoreError {
 pub fn WorkflowLedgerStoreError::message(Self) -> String
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestationPublishReceipt {
+  branch : String
+  selection_digest : @state_store.Sha256Digest
+  published_count : Int32
+  queued_batches : Int32
+  committed_batches : Int32
+}
+pub fn AttestationPublishReceipt::equal(Self, Self) -> Bool
+pub fn AttestationPublishReceipt::not_equal(Self, Self) -> Bool
+pub fn AttestationPublishReceipt::to_repr(Self) -> @debug.Repr
+
+pub struct AttestationPublishService {
+  // private fields
+}
+pub fn AttestationPublishService::AttestationPublishService(JsonlAttestationStore, &WorkflowLedgerGitJournal) -> Self
+pub async fn AttestationPublishService::confirm(Self, project~ : @app.ProjectId, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName, expected_selection_digest~ : @state_store.Sha256Digest, selected_ids? : ReadOnlyArray[@state_store.AttestationId]?, allow_unsigned? : Bool) -> AttestationPublishReceipt raise AttestationStoreError
+pub async fn AttestationPublishService::preview(Self, project~ : @app.ProjectId, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName, selected_ids? : ReadOnlyArray[@state_store.AttestationId]?, allow_unsigned? : Bool) -> @state_store.AttestationPublishPreview raise AttestationStoreError
+pub async fn AttestationPublishService::read_published(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName) -> (ReadOnlyArray[@state_store.Attestation], ReadOnlyArray[String]) raise AttestationStoreError
+pub async fn AttestationPublishService::sync(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, branch~ : @workflow_ledger.JournalBranchName, attempts? : Int32) -> JournalSyncSnapshot raise AttestationStoreError
+
 pub(all) struct CitedLearning {
   learning : @moonrockz/mission-control-server/improvements.Learning
   evidence : ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]
@@ -467,6 +544,13 @@ pub struct JournalSyncSnapshot {
   outcome : JournalSyncOutcome
 }
 
+pub struct JsonlAttestationStore {
+  // private fields
+}
+pub fn JsonlAttestationStore::JsonlAttestationStore(@moonrockz/mission-control-server/core.FolderPath) -> Self
+pub async fn JsonlAttestationStore::append(Self, @app.ProjectId, @state_store.Attestation) -> Unit raise AttestationStoreError
+pub async fn JsonlAttestationStore::read_all(Self, @app.ProjectId) -> ReadOnlyArray[@state_store.Attestation] raise AttestationStoreError
+
 pub struct JsonlLiveRunStore {
   // private fields
 }
@@ -614,6 +698,16 @@ pub fn Starter::background_command(Self) -> (String, Array[String])
 pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
+
+pub struct StubSshAttestationSigner {
+  // private fields
+}
+pub fn StubSshAttestationSigner::StubSshAttestationSigner(target? : String, reason? : String) -> Self
+pub async fn StubSshAttestationSigner::check_openssh(Self) -> (Int32, Int32) raise SshAttestationError
+pub async fn StubSshAttestationSigner::read_origin_main_signers(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath) -> String raise SshAttestationError
+pub async fn StubSshAttestationSigner::sign(Self, att~ : @state_store.Attestation, key_path~ : String) -> @state_store.Attestation raise SshAttestationError
+pub async fn StubSshAttestationSigner::verify(Self, att~ : @state_store.Attestation, signers_content~ : String) -> @state_store.AttestationRejectionReason? raise SshAttestationError
+pub impl SshAttestationSigner for StubSshAttestationSigner
 
 pub(all) struct Suggestion {
   claim : @moonrockz/mission-control-contracts/improvements.Reference
@@ -910,6 +1004,13 @@ pub(open) trait PromotionRepository {
   async fn with_head(Self, @app.ProjectId, @app.RevisionId?, async (PromotionHead) -> Unit) -> Unit
   fn writable(Self, @app.ProjectId, @trigger_execution.SourceLocation) -> Bool
   async fn prepare(Self, @app.ProjectId, @app.RevisionId, PromotionPatch) -> Unit
+}
+
+pub(open) trait SshAttestationSigner {
+  async fn check_openssh(Self) -> (Int32, Int32) raise SshAttestationError
+  async fn read_origin_main_signers(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath) -> String raise SshAttestationError
+  async fn sign(Self, att~ : @state_store.Attestation, key_path~ : String) -> @state_store.Attestation raise SshAttestationError
+  async fn verify(Self, att~ : @state_store.Attestation, signers_content~ : String) -> @state_store.AttestationRejectionReason? raise SshAttestationError
 }
 
 pub(open) trait TrialIssues {

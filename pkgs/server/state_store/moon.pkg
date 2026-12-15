@@ -1,6 +1,10 @@
 import {
   "moonrockz/eventing",
+  "moonrockz/eventing/digest",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
 

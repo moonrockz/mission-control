@@ -5,12 +5,28 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/eventing",
+  "moonrockz/mission-control-contracts",
+  "moonrockz/mission-control-contracts/app",
 }
 
 // Values
 pub fn admit_write(StateStoreUsage, StateStreamId, is_new_stream~ : Bool, projected_blob_bytes~ : Int32, delta_bytes~ : Int32) -> StateStoreUsage raise StateStoreError
 
+pub let attestation_journal_event_type : String
+
+pub fn attestation_stream_id(Attestation) -> StateStreamId raise StateStoreError
+
+pub fn canonical_json_stringify(@json.Json) -> String raise CanonicalJsonError
+
 pub let capacity_warning_percent : Int32
+
+pub fn compute_attestation_selection_digest(String, ReadOnlyArray[Attestation], Map[String, Int64]) -> Sha256Digest raise AttestationError
+
+pub fn detect_private_path(String) -> String?
+
+pub fn evaluate_attestation_for_gate(ReadOnlyArray[Attestation], attestation_id~ : AttestationId, expected_target~ : AttestationTarget, expected_scope~ : AttestationScope, allowed_dispositions~ : ReadOnlyArray[AttestationDisposition], allowed_roles~ : ReadOnlyArray[AuthorityRole], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> AttestationStatus?
+
+pub fn evaluate_attestation_log(ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> Map[AttestationId, AttestationStatus]
 
 pub fn evaluate_capacity(StateStoreUsage) -> CapacityReport
 
@@ -28,7 +44,47 @@ pub let non_governance_max_bytes : Int32
 
 pub let non_governance_max_files : Int32
 
+pub fn plan_attestation_publication(branch~ : String, local_attestations~ : ReadOnlyArray[Attestation], published_ids~ : Map[AttestationId, Sha256Digest], observed_stream_versions~ : Map[String, Int64], selected_ids? : ReadOnlyArray[AttestationId]?, allow_unsigned? : Bool) -> AttestationPublishPreview raise AttestationError
+
+pub fn private_path_violations(Attestation) -> ReadOnlyArray[PrivatePathViolation]
+
+pub fn utc_year_from_unix_ms(Int64) -> Int32
+
+pub fn verify_attestation_authenticity(Attestation, (Attestation) -> AttestationRejectionReason?) -> AttestationRejectionReason?
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AttestationError {
+  InvalidAttestationId(input~ : String, rule~ : String)
+  InvalidActorIdentity(input~ : String, rule~ : String)
+  InvalidFlagKey(input~ : String, rule~ : String)
+  InvalidScopeToken(field~ : String, input~ : String, rule~ : String)
+  InvalidSha256Digest(input~ : String, rule~ : String)
+  InvalidGitCommitId(input~ : String, rule~ : String)
+  InvalidNonEmptyText(field~ : String, input~ : String, rule~ : String)
+  InvalidRationale(input~ : String, rule~ : String)
+  InvalidEvidenceRef(input~ : String, rule~ : String)
+  UnsupportedSchemaVersion(actual~ : Int32, expected~ : Int32)
+  NegativeTimestamp(field~ : String, value~ : Int64)
+  ExpiryNotAfterIssuance(issued_at_ms~ : Int64, expires_at_ms~ : Int64)
+  SelfRevocationRefused(id~ : String)
+  CanonicalDigestMismatch(expected~ : String, actual~ : String)
+  CanonicalSerializationFailed(detail~ : String)
+}
+pub fn AttestationError::equal(Self, Self) -> Bool
+pub fn AttestationError::message(Self) -> String
+pub fn AttestationError::not_equal(Self, Self) -> Bool
+pub fn AttestationError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror CanonicalJsonError {
+  UnsupportedFloatingPointNumber(value~ : String)
+}
+pub fn CanonicalJsonError::equal(Self, Self) -> Bool
+pub fn CanonicalJsonError::message(Self) -> String
+pub fn CanonicalJsonError::not_equal(Self, Self) -> Bool
+pub fn CanonicalJsonError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror StateStoreError {
   InvalidStreamId(input~ : String, rule~ : String)
@@ -41,6 +97,230 @@ pub(all) suberror StateStoreError {
 pub fn StateStoreError::message(Self) -> String
 
 // Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ActorIdentity {
+  // private fields
+}
+pub fn ActorIdentity::ActorIdentity(String) -> Self raise AttestationError
+pub fn ActorIdentity::as_str(Self) -> String
+pub fn ActorIdentity::compare(Self, Self) -> Int32
+pub fn ActorIdentity::equal(Self, Self) -> Bool
+pub fn ActorIdentity::hash(Self) -> Int32
+pub fn ActorIdentity::hash_combine(Self, Hasher) -> Unit
+pub fn ActorIdentity::not_equal(Self, Self) -> Bool
+pub fn ActorIdentity::op_ge(Self, Self) -> Bool
+pub fn ActorIdentity::op_gt(Self, Self) -> Bool
+pub fn ActorIdentity::op_le(Self, Self) -> Bool
+pub fn ActorIdentity::op_lt(Self, Self) -> Bool
+pub fn ActorIdentity::output(Self, &Logger) -> Unit
+pub fn ActorIdentity::to_repr(Self) -> @debug.Repr
+pub impl Show for ActorIdentity
+
+#derive(Eq, @debug.Debug)
+pub struct Attestation {
+  // private fields
+}
+pub fn Attestation::body(Self) -> AttestationBody
+pub fn Attestation::canonical_digest(Self) -> Sha256Digest
+pub fn Attestation::create_unsigned(AttestationBody) -> Self raise AttestationError
+pub fn Attestation::equal(Self, Self) -> Bool
+pub fn Attestation::from_wire(@app.WireAttestation) -> Self raise AttestationError
+pub fn Attestation::id(Self) -> AttestationId
+pub fn Attestation::not_equal(Self, Self) -> Bool
+pub fn Attestation::signature(Self) -> AttestationSignature
+pub fn Attestation::signing_payload(Self) -> String
+pub fn Attestation::to_repr(Self) -> @debug.Repr
+pub fn Attestation::to_wire(Self) -> @app.WireAttestation
+pub fn Attestation::verify_and_wrap(AttestationBody, Sha256Digest, AttestationSignature) -> Self raise AttestationError
+pub fn Attestation::with_signature(AttestationBody, AttestationSignature) -> Self raise AttestationError
+
+#derive(Eq, @debug.Debug)
+pub struct AttestationBody {
+  // private fields
+}
+pub fn AttestationBody::AttestationBody(schema_version? : Int32, id~ : AttestationId, actor~ : ActorIdentity, authority_role~ : AuthorityRole, target~ : AttestationTarget, scope~ : AttestationScope, disposition~ : AttestationDisposition, policy_context~ : PolicyContext, rationale~ : AttestationRationale, evidence_refs~ : ReadOnlyArray[EvidenceRef], issued_at_ms~ : Int64, expires_at_ms~ : Int64?) -> Self raise AttestationError
+pub fn AttestationBody::actor(Self) -> ActorIdentity
+pub fn AttestationBody::authority_role(Self) -> AuthorityRole
+pub fn AttestationBody::canonical_digest(Self) -> Sha256Digest raise AttestationError
+pub fn AttestationBody::canonical_json(Self) -> String raise AttestationError
+pub fn AttestationBody::disposition(Self) -> AttestationDisposition
+pub fn AttestationBody::equal(Self, Self) -> Bool
+pub fn AttestationBody::evidence_refs(Self) -> ReadOnlyArray[EvidenceRef]
+pub fn AttestationBody::expires_at_ms(Self) -> Int64?
+pub fn AttestationBody::id(Self) -> AttestationId
+pub fn AttestationBody::issued_at_ms(Self) -> Int64
+pub fn AttestationBody::not_equal(Self, Self) -> Bool
+pub fn AttestationBody::policy_context(Self) -> PolicyContext
+pub fn AttestationBody::rationale(Self) -> AttestationRationale
+pub fn AttestationBody::schema_version(Self) -> Int32
+pub fn AttestationBody::scope(Self) -> AttestationScope
+pub fn AttestationBody::target(Self) -> AttestationTarget
+pub fn AttestationBody::to_canonical_json_value(Self) -> @json.Json
+pub fn AttestationBody::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestationDisposition {
+  Verified
+  Waived
+  Approved
+  Revoked(replaces~ : AttestationId)
+}
+pub fn AttestationDisposition::equal(Self, Self) -> Bool
+pub fn AttestationDisposition::not_equal(Self, Self) -> Bool
+pub fn AttestationDisposition::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct AttestationId {
+  // private fields
+}
+pub fn AttestationId::AttestationId(String) -> Self raise AttestationError
+pub fn AttestationId::as_str(Self) -> String
+pub fn AttestationId::compare(Self, Self) -> Int32
+pub fn AttestationId::equal(Self, Self) -> Bool
+pub fn AttestationId::hash(Self) -> Int32
+pub fn AttestationId::hash_combine(Self, Hasher) -> Unit
+pub fn AttestationId::not_equal(Self, Self) -> Bool
+pub fn AttestationId::op_ge(Self, Self) -> Bool
+pub fn AttestationId::op_gt(Self, Self) -> Bool
+pub fn AttestationId::op_le(Self, Self) -> Bool
+pub fn AttestationId::op_lt(Self, Self) -> Bool
+pub fn AttestationId::output(Self, &Logger) -> Unit
+pub fn AttestationId::to_repr(Self) -> @debug.Repr
+pub impl Show for AttestationId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestationPublishExclusion {
+  id : AttestationId
+  reason : AttestationPublishExclusionReason
+}
+pub fn AttestationPublishExclusion::equal(Self, Self) -> Bool
+pub fn AttestationPublishExclusion::not_equal(Self, Self) -> Bool
+pub fn AttestationPublishExclusion::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestationPublishExclusionReason {
+  PrivatePath(field~ : String, detail~ : String)
+  AlreadyPublished
+  UnsignedDraft
+}
+pub fn AttestationPublishExclusionReason::equal(Self, Self) -> Bool
+pub fn AttestationPublishExclusionReason::not_equal(Self, Self) -> Bool
+pub fn AttestationPublishExclusionReason::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestationPublishPreview {
+  branch : String
+  eligible : ReadOnlyArray[Attestation]
+  excluded : ReadOnlyArray[AttestationPublishExclusion]
+  target_streams : ReadOnlyArray[StateStreamId]
+  selection_digest : Sha256Digest
+}
+pub fn AttestationPublishPreview::equal(Self, Self) -> Bool
+pub fn AttestationPublishPreview::not_equal(Self, Self) -> Bool
+pub fn AttestationPublishPreview::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct AttestationRationale {
+  // private fields
+}
+pub fn AttestationRationale::AttestationRationale(String) -> Self raise AttestationError
+pub fn AttestationRationale::as_str(Self) -> String
+pub fn AttestationRationale::compare(Self, Self) -> Int32
+pub fn AttestationRationale::equal(Self, Self) -> Bool
+pub fn AttestationRationale::hash(Self) -> Int32
+pub fn AttestationRationale::hash_combine(Self, Hasher) -> Unit
+pub fn AttestationRationale::not_equal(Self, Self) -> Bool
+pub fn AttestationRationale::op_ge(Self, Self) -> Bool
+pub fn AttestationRationale::op_gt(Self, Self) -> Bool
+pub fn AttestationRationale::op_le(Self, Self) -> Bool
+pub fn AttestationRationale::op_lt(Self, Self) -> Bool
+pub fn AttestationRationale::output(Self, &Logger) -> Unit
+pub fn AttestationRationale::to_repr(Self) -> @debug.Repr
+pub impl Show for AttestationRationale
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestationRejectionReason {
+  CanonicalDigestTampered
+  UnsignedAttestationRefused
+  UnrecognizedSignatureRefused(raw_tag~ : String)
+  UnrecognizedScopeRefused(raw_tag~ : String)
+  NamespaceMismatch(expected~ : String, actual~ : String)
+  PrincipalMismatch(actor~ : String, principal~ : String)
+  UntrustedSigner(principal~ : String)
+  SignatureVerificationFailed(detail~ : String)
+  CiJobNotSucceeded(job_name~ : String, detail~ : String)
+  AuthorityInsufficient(required~ : AuthorityRole, actual~ : AuthorityRole)
+  TargetMismatch
+  ScopeMismatch
+  DispositionMismatch
+}
+pub fn AttestationRejectionReason::equal(Self, Self) -> Bool
+pub fn AttestationRejectionReason::not_equal(Self, Self) -> Bool
+pub fn AttestationRejectionReason::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestationScope {
+  SmokePlatform(platform~ : SmokePlatform)
+  Gate(gate~ : GateKind)
+  ChannelPromotion(from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel)
+  FeatureFlag(flag_key~ : FlagKey)
+  Custom(namespace_name~ : ScopeNamespace, name~ : ScopeName)
+  UnrecognizedScope(raw_tag~ : String)
+}
+pub fn AttestationScope::equal(Self, Self) -> Bool
+pub fn AttestationScope::not_equal(Self, Self) -> Bool
+pub fn AttestationScope::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestationSignature {
+  Unsigned
+  SshSig(key_fingerprint~ : Sha256Digest, principal~ : NonEmptyText, namespace_name~ : NonEmptyText, armored_sig~ : NonEmptyText)
+  CiRunJobRef(workflow_run_id~ : NonEmptyText, job_id~ : NonEmptyText, job_name~ : NonEmptyText, workflow_ref~ : NonEmptyText, expected_platform~ : SmokePlatform)
+  UnrecognizedSignature(raw_tag~ : String)
+}
+pub fn AttestationSignature::equal(Self, Self) -> Bool
+pub fn AttestationSignature::not_equal(Self, Self) -> Bool
+pub fn AttestationSignature::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestationStatus {
+  Active
+  Expired(expired_at_ms~ : Int64)
+  Revoked(revoked_by~ : AttestationId)
+  Rejected(reason~ : AttestationRejectionReason)
+}
+pub fn AttestationStatus::equal(Self, Self) -> Bool
+pub fn AttestationStatus::not_equal(Self, Self) -> Bool
+pub fn AttestationStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttestationTarget {
+  Commit(commit_sha~ : GitCommitId, version~ : @mission-control-contracts.Version?)
+  Release(version~ : @mission-control-contracts.Version, commit_sha~ : GitCommitId, artifact_digest~ : Sha256Digest)
+  Artifact(artifact_name~ : NonEmptyText, artifact_digest~ : Sha256Digest, commit_sha~ : GitCommitId?)
+}
+pub fn AttestationTarget::equal(Self, Self) -> Bool
+pub fn AttestationTarget::not_equal(Self, Self) -> Bool
+pub fn AttestationTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum AuthorityRole {
+  RepoAdmin
+  ReleaseManager
+  CiVerifier
+  SecurityOfficer
+}
+pub fn AuthorityRole::compare(Self, Self) -> Int32
+pub fn AuthorityRole::equal(Self, Self) -> Bool
+pub fn AuthorityRole::hash(Self) -> Int32
+pub fn AuthorityRole::hash_combine(Self, Hasher) -> Unit
+pub fn AuthorityRole::not_equal(Self, Self) -> Bool
+pub fn AuthorityRole::op_ge(Self, Self) -> Bool
+pub fn AuthorityRole::op_gt(Self, Self) -> Bool
+pub fn AuthorityRole::op_le(Self, Self) -> Bool
+pub fn AuthorityRole::op_lt(Self, Self) -> Bool
+pub fn AuthorityRole::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CapacityMetric {
   Files
@@ -76,11 +356,207 @@ pub(all) struct CapacityWarning {
   percent : Int32
 }
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EvidenceRef {
+  // private fields
+}
+pub fn EvidenceRef::EvidenceRef(String) -> Self raise AttestationError
+pub fn EvidenceRef::as_str(Self) -> String
+pub fn EvidenceRef::compare(Self, Self) -> Int32
+pub fn EvidenceRef::equal(Self, Self) -> Bool
+pub fn EvidenceRef::hash(Self) -> Int32
+pub fn EvidenceRef::hash_combine(Self, Hasher) -> Unit
+pub fn EvidenceRef::not_equal(Self, Self) -> Bool
+pub fn EvidenceRef::op_ge(Self, Self) -> Bool
+pub fn EvidenceRef::op_gt(Self, Self) -> Bool
+pub fn EvidenceRef::op_le(Self, Self) -> Bool
+pub fn EvidenceRef::op_lt(Self, Self) -> Bool
+pub fn EvidenceRef::output(Self, &Logger) -> Unit
+pub fn EvidenceRef::to_repr(Self) -> @debug.Repr
+pub impl Show for EvidenceRef
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FlagKey {
+  // private fields
+}
+pub fn FlagKey::FlagKey(String) -> Self raise AttestationError
+pub fn FlagKey::as_str(Self) -> String
+pub fn FlagKey::compare(Self, Self) -> Int32
+pub fn FlagKey::equal(Self, Self) -> Bool
+pub fn FlagKey::hash(Self) -> Int32
+pub fn FlagKey::hash_combine(Self, Hasher) -> Unit
+pub fn FlagKey::not_equal(Self, Self) -> Bool
+pub fn FlagKey::op_ge(Self, Self) -> Bool
+pub fn FlagKey::op_gt(Self, Self) -> Bool
+pub fn FlagKey::op_le(Self, Self) -> Bool
+pub fn FlagKey::op_lt(Self, Self) -> Bool
+pub fn FlagKey::output(Self, &Logger) -> Unit
+pub fn FlagKey::to_repr(Self) -> @debug.Repr
+pub impl Show for FlagKey
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum GateKind {
+  Browser
+  Release
+  MooncakesPublish
+}
+pub fn GateKind::compare(Self, Self) -> Int32
+pub fn GateKind::equal(Self, Self) -> Bool
+pub fn GateKind::hash(Self) -> Int32
+pub fn GateKind::hash_combine(Self, Hasher) -> Unit
+pub fn GateKind::not_equal(Self, Self) -> Bool
+pub fn GateKind::op_ge(Self, Self) -> Bool
+pub fn GateKind::op_gt(Self, Self) -> Bool
+pub fn GateKind::op_le(Self, Self) -> Bool
+pub fn GateKind::op_lt(Self, Self) -> Bool
+pub fn GateKind::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct GitCommitId {
+  // private fields
+}
+pub fn GitCommitId::GitCommitId(String) -> Self raise AttestationError
+pub fn GitCommitId::as_str(Self) -> String
+pub fn GitCommitId::compare(Self, Self) -> Int32
+pub fn GitCommitId::equal(Self, Self) -> Bool
+pub fn GitCommitId::hash(Self) -> Int32
+pub fn GitCommitId::hash_combine(Self, Hasher) -> Unit
+pub fn GitCommitId::not_equal(Self, Self) -> Bool
+pub fn GitCommitId::op_ge(Self, Self) -> Bool
+pub fn GitCommitId::op_gt(Self, Self) -> Bool
+pub fn GitCommitId::op_le(Self, Self) -> Bool
+pub fn GitCommitId::op_lt(Self, Self) -> Bool
+pub fn GitCommitId::output(Self, &Logger) -> Unit
+pub fn GitCommitId::to_repr(Self) -> @debug.Repr
+pub impl Show for GitCommitId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct NonEmptyText {
+  // private fields
+}
+pub fn NonEmptyText::NonEmptyText(String, field? : String, max_utf8_bytes? : Int32) -> Self raise AttestationError
+pub fn NonEmptyText::as_str(Self) -> String
+pub fn NonEmptyText::compare(Self, Self) -> Int32
+pub fn NonEmptyText::equal(Self, Self) -> Bool
+pub fn NonEmptyText::hash(Self) -> Int32
+pub fn NonEmptyText::hash_combine(Self, Hasher) -> Unit
+pub fn NonEmptyText::not_equal(Self, Self) -> Bool
+pub fn NonEmptyText::op_ge(Self, Self) -> Bool
+pub fn NonEmptyText::op_gt(Self, Self) -> Bool
+pub fn NonEmptyText::op_le(Self, Self) -> Bool
+pub fn NonEmptyText::op_lt(Self, Self) -> Bool
+pub fn NonEmptyText::output(Self, &Logger) -> Unit
+pub fn NonEmptyText::to_repr(Self) -> @debug.Repr
+pub impl Show for NonEmptyText
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum PolicyContext {
+  Pre1_0
+  Production
+}
+pub fn PolicyContext::compare(Self, Self) -> Int32
+pub fn PolicyContext::equal(Self, Self) -> Bool
+pub fn PolicyContext::hash(Self) -> Int32
+pub fn PolicyContext::hash_combine(Self, Hasher) -> Unit
+pub fn PolicyContext::not_equal(Self, Self) -> Bool
+pub fn PolicyContext::op_ge(Self, Self) -> Bool
+pub fn PolicyContext::op_gt(Self, Self) -> Bool
+pub fn PolicyContext::op_le(Self, Self) -> Bool
+pub fn PolicyContext::op_lt(Self, Self) -> Bool
+pub fn PolicyContext::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrivatePathViolation {
+  field : String
+  value : String
+  reason : String
+}
+pub fn PrivatePathViolation::equal(Self, Self) -> Bool
+pub fn PrivatePathViolation::not_equal(Self, Self) -> Bool
+pub fn PrivatePathViolation::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum QuotaClass {
   GovernanceReserve
   NonGovernance
 }
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ScopeName {
+  // private fields
+}
+pub fn ScopeName::ScopeName(String) -> Self raise AttestationError
+pub fn ScopeName::as_str(Self) -> String
+pub fn ScopeName::compare(Self, Self) -> Int32
+pub fn ScopeName::equal(Self, Self) -> Bool
+pub fn ScopeName::hash(Self) -> Int32
+pub fn ScopeName::hash_combine(Self, Hasher) -> Unit
+pub fn ScopeName::not_equal(Self, Self) -> Bool
+pub fn ScopeName::op_ge(Self, Self) -> Bool
+pub fn ScopeName::op_gt(Self, Self) -> Bool
+pub fn ScopeName::op_le(Self, Self) -> Bool
+pub fn ScopeName::op_lt(Self, Self) -> Bool
+pub fn ScopeName::output(Self, &Logger) -> Unit
+pub fn ScopeName::to_repr(Self) -> @debug.Repr
+pub impl Show for ScopeName
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ScopeNamespace {
+  // private fields
+}
+pub fn ScopeNamespace::ScopeNamespace(String) -> Self raise AttestationError
+pub fn ScopeNamespace::as_str(Self) -> String
+pub fn ScopeNamespace::compare(Self, Self) -> Int32
+pub fn ScopeNamespace::equal(Self, Self) -> Bool
+pub fn ScopeNamespace::hash(Self) -> Int32
+pub fn ScopeNamespace::hash_combine(Self, Hasher) -> Unit
+pub fn ScopeNamespace::not_equal(Self, Self) -> Bool
+pub fn ScopeNamespace::op_ge(Self, Self) -> Bool
+pub fn ScopeNamespace::op_gt(Self, Self) -> Bool
+pub fn ScopeNamespace::op_le(Self, Self) -> Bool
+pub fn ScopeNamespace::op_lt(Self, Self) -> Bool
+pub fn ScopeNamespace::output(Self, &Logger) -> Unit
+pub fn ScopeNamespace::to_repr(Self) -> @debug.Repr
+pub impl Show for ScopeNamespace
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Sha256Digest {
+  // private fields
+}
+pub fn Sha256Digest::Sha256Digest(String) -> Self raise AttestationError
+pub fn Sha256Digest::as_str(Self) -> String
+pub fn Sha256Digest::compare(Self, Self) -> Int32
+pub fn Sha256Digest::equal(Self, Self) -> Bool
+pub fn Sha256Digest::hash(Self) -> Int32
+pub fn Sha256Digest::hash_combine(Self, Hasher) -> Unit
+pub fn Sha256Digest::not_equal(Self, Self) -> Bool
+pub fn Sha256Digest::of_bytes(Bytes) -> Self
+pub fn Sha256Digest::op_ge(Self, Self) -> Bool
+pub fn Sha256Digest::op_gt(Self, Self) -> Bool
+pub fn Sha256Digest::op_le(Self, Self) -> Bool
+pub fn Sha256Digest::op_lt(Self, Self) -> Bool
+pub fn Sha256Digest::output(Self, &Logger) -> Unit
+pub fn Sha256Digest::to_repr(Self) -> @debug.Repr
+pub impl Show for Sha256Digest
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SmokePlatform {
+  Macos
+  Windows
+  Linux
+  DarwinX64
+  WindowsArm64
+}
+pub fn SmokePlatform::compare(Self, Self) -> Int32
+pub fn SmokePlatform::equal(Self, Self) -> Bool
+pub fn SmokePlatform::hash(Self) -> Int32
+pub fn SmokePlatform::hash_combine(Self, Hasher) -> Unit
+pub fn SmokePlatform::not_equal(Self, Self) -> Bool
+pub fn SmokePlatform::op_ge(Self, Self) -> Bool
+pub fn SmokePlatform::op_gt(Self, Self) -> Bool
+pub fn SmokePlatform::op_le(Self, Self) -> Bool
+pub fn SmokePlatform::op_lt(Self, Self) -> Bool
+pub fn SmokePlatform::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum StateNamespace {

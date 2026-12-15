@@ -97,5 +97,9 @@ options(
     "workflow_ledger_index_native.mbt": [ "native" ],
     "workflow_ledger_index_stub.mbt": [ "wasm" ],
     "workflow_ledger_index_wbtest.mbt": [ "native" ],
+    "attestation_ssh_native.mbt": [ "native" ],
+    "attestation_ssh_stub.mbt": [ "wasm" ],
+    "attestation_ssh_wbtest.mbt": [ "native" ],
+    "attestations_publication_wbtest.mbt": [ "native" ],
   },
 )

@@ -2623,8 +2623,10 @@ pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 
 #derive(Eq, @debug.Debug)
 type InstanceFolder
+pub fn InstanceFolder::attestations_dir(Self) -> FolderPath
 pub fn InstanceFolder::base(Self) -> BaseFolder
 pub fn InstanceFolder::equal(Self, Self) -> Bool
+pub fn InstanceFolder::feature_flags_dir(Self) -> FolderPath
 pub fn InstanceFolder::file(Self, String) -> String
 pub fn InstanceFolder::intent_sync_links(Self) -> String
 pub fn InstanceFolder::lock(Self) -> String
@@ -2635,6 +2637,7 @@ pub fn InstanceFolder::path(Self) -> String
 pub fn InstanceFolder::platform(Self) -> Platform
 pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
+pub fn InstanceFolder::release_channels_dir(Self) -> FolderPath
 pub fn InstanceFolder::runs_dir(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 pub fn InstanceFolder::workflow_ledger_dir(Self) -> FolderPath

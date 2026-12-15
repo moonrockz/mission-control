@@ -40,6 +40,12 @@ pub let archive_product_resource : @proton_contract.Command[ArchiveProductResour
 
 pub let attach_resource : @proton_contract.Command[AttachResource, WorkspaceComments]
 
+pub let attestation_canonical_domain : String
+
+pub let attestation_schema_version : Int32
+
+pub let attestation_ssh_namespace : String
+
 pub let bin_product_resource : @proton_contract.Command[BinProductResourceRequest, ProductMutationReply]
 
 pub let bind_existing_branch : @proton_contract.Command[BindExistingBranch, WorkspaceMutation]
@@ -413,6 +419,21 @@ pub(all) suberror AgentCliStreamError {
 pub fn AgentCliStreamError::equal(Self, Self) -> Bool
 pub fn AgentCliStreamError::not_equal(Self, Self) -> Bool
 pub fn AgentCliStreamError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror AttestationWireError {
+  InvalidAttestationId(text~ : String, reason~ : String)
+  InvalidActorIdentity(text~ : String, reason~ : String)
+  InvalidFlagKey(text~ : String, reason~ : String)
+  InvalidScopeToken(field~ : String, text~ : String, reason~ : String)
+  InvalidSha256Digest(text~ : String, reason~ : String)
+  InvalidAttestationText(field~ : String, text~ : String, reason~ : String)
+  InvalidAttestationRationale(text~ : String, reason~ : String)
+}
+pub fn AttestationWireError::equal(Self, Self) -> Bool
+pub fn AttestationWireError::message(Self) -> String
+pub fn AttestationWireError::not_equal(Self, Self) -> Bool
+pub fn AttestationWireError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror BackendIdError {
@@ -8121,6 +8142,28 @@ pub fn ViewCount::zero() -> Self
 pub impl @json.FromJson for ViewCount
 pub impl @json.ToJson for ViewCount
 
+#derive(Eq, Hash, @debug.Debug)
+type WireActorIdentity
+pub fn WireActorIdentity::WireActorIdentity(String) -> Self raise AttestationWireError
+pub fn WireActorIdentity::compare(Self, Self) -> Int32
+pub fn WireActorIdentity::equal(Self, Self) -> Bool
+pub fn WireActorIdentity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireActorIdentity::hash(Self) -> Int32
+pub fn WireActorIdentity::hash_combine(Self, Hasher) -> Unit
+pub fn WireActorIdentity::not_equal(Self, Self) -> Bool
+pub fn WireActorIdentity::op_ge(Self, Self) -> Bool
+pub fn WireActorIdentity::op_gt(Self, Self) -> Bool
+pub fn WireActorIdentity::op_le(Self, Self) -> Bool
+pub fn WireActorIdentity::op_lt(Self, Self) -> Bool
+pub fn WireActorIdentity::output(Self, &Logger) -> Unit
+pub fn WireActorIdentity::to_json(Self) -> @json.Json
+pub fn WireActorIdentity::to_repr(Self) -> @debug.Repr
+pub fn WireActorIdentity::to_string(Self) -> String
+pub impl Compare for WireActorIdentity
+pub impl Show for WireActorIdentity
+pub impl @json.FromJson for WireActorIdentity
+pub impl @json.ToJson for WireActorIdentity
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WireAppliedPack {
   layer : WireWorkflowLayer
@@ -8243,6 +8286,158 @@ pub fn WireArtifactRole::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireArtifactRole
 pub impl @json.ToJson for WireArtifactRole
 
+#derive(Eq, @debug.Debug)
+pub(all) struct WireAttestation {
+  schema_version : Int32
+  id : WireAttestationId
+  actor : WireActorIdentity
+  authority_role : WireAuthorityRole
+  target : WireAttestationTarget
+  scope : WireAttestationScope
+  disposition : WireAttestationDisposition
+  policy_context : WirePolicyContext
+  rationale : WireAttestationRationale
+  evidence_refs : ReadOnlyArray[WireEvidenceRef]
+  issued_at_ms : UnixMillis
+  expires_at_ms : UnixMillis?
+  canonical_digest : WireSha256Digest
+  signature : WireAttestationSignature
+}
+pub fn WireAttestation::equal(Self, Self) -> Bool
+pub fn WireAttestation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestation::not_equal(Self, Self) -> Bool
+pub fn WireAttestation::to_json(Self) -> @json.Json
+pub fn WireAttestation::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAttestation
+pub impl @json.ToJson for WireAttestation
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireAttestationDisposition {
+  Verified
+  Waived
+  Approved
+  Revoked(replaces~ : WireAttestationId)
+}
+pub fn WireAttestationDisposition::equal(Self, Self) -> Bool
+pub fn WireAttestationDisposition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestationDisposition::not_equal(Self, Self) -> Bool
+pub fn WireAttestationDisposition::to_json(Self) -> @json.Json
+pub fn WireAttestationDisposition::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAttestationDisposition
+pub impl @json.ToJson for WireAttestationDisposition
+
+#derive(Eq, Hash, @debug.Debug)
+type WireAttestationId
+pub fn WireAttestationId::WireAttestationId(String) -> Self raise AttestationWireError
+pub fn WireAttestationId::compare(Self, Self) -> Int32
+pub fn WireAttestationId::equal(Self, Self) -> Bool
+pub fn WireAttestationId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestationId::hash(Self) -> Int32
+pub fn WireAttestationId::hash_combine(Self, Hasher) -> Unit
+pub fn WireAttestationId::not_equal(Self, Self) -> Bool
+pub fn WireAttestationId::op_ge(Self, Self) -> Bool
+pub fn WireAttestationId::op_gt(Self, Self) -> Bool
+pub fn WireAttestationId::op_le(Self, Self) -> Bool
+pub fn WireAttestationId::op_lt(Self, Self) -> Bool
+pub fn WireAttestationId::output(Self, &Logger) -> Unit
+pub fn WireAttestationId::to_json(Self) -> @json.Json
+pub fn WireAttestationId::to_repr(Self) -> @debug.Repr
+pub fn WireAttestationId::to_string(Self) -> String
+pub impl Compare for WireAttestationId
+pub impl Show for WireAttestationId
+pub impl @json.FromJson for WireAttestationId
+pub impl @json.ToJson for WireAttestationId
+
+#derive(Eq, Hash, @debug.Debug)
+type WireAttestationRationale
+pub fn WireAttestationRationale::WireAttestationRationale(String) -> Self raise AttestationWireError
+pub fn WireAttestationRationale::compare(Self, Self) -> Int32
+pub fn WireAttestationRationale::equal(Self, Self) -> Bool
+pub fn WireAttestationRationale::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestationRationale::hash(Self) -> Int32
+pub fn WireAttestationRationale::hash_combine(Self, Hasher) -> Unit
+pub fn WireAttestationRationale::not_equal(Self, Self) -> Bool
+pub fn WireAttestationRationale::op_ge(Self, Self) -> Bool
+pub fn WireAttestationRationale::op_gt(Self, Self) -> Bool
+pub fn WireAttestationRationale::op_le(Self, Self) -> Bool
+pub fn WireAttestationRationale::op_lt(Self, Self) -> Bool
+pub fn WireAttestationRationale::output(Self, &Logger) -> Unit
+pub fn WireAttestationRationale::to_json(Self) -> @json.Json
+pub fn WireAttestationRationale::to_repr(Self) -> @debug.Repr
+pub fn WireAttestationRationale::to_string(Self) -> String
+pub impl Compare for WireAttestationRationale
+pub impl Show for WireAttestationRationale
+pub impl @json.FromJson for WireAttestationRationale
+pub impl @json.ToJson for WireAttestationRationale
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireAttestationScope {
+  SmokePlatform(platform~ : WireSmokePlatform)
+  Gate(gate~ : WireGateKind)
+  ChannelPromotion(from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel)
+  FeatureFlag(flag_key~ : WireFlagKey)
+  Custom(namespace_name~ : WireScopeNamespace, name~ : WireScopeName)
+  UnrecognizedScope(raw_tag~ : String)
+}
+pub fn WireAttestationScope::equal(Self, Self) -> Bool
+pub fn WireAttestationScope::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestationScope::not_equal(Self, Self) -> Bool
+pub fn WireAttestationScope::to_json(Self) -> @json.Json
+pub fn WireAttestationScope::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAttestationScope
+pub impl @json.ToJson for WireAttestationScope
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireAttestationSignature {
+  Unsigned
+  SshSig(key_fingerprint~ : WireSha256Digest, principal~ : WireAttestationText, namespace_name~ : WireAttestationText, armored_sig~ : WireAttestationText)
+  CiRunJobRef(workflow_run_id~ : WireAttestationText, job_id~ : WireAttestationText, job_name~ : WireAttestationText, workflow_ref~ : WireAttestationText, expected_platform~ : WireSmokePlatform)
+  UnrecognizedSignature(raw_tag~ : String)
+}
+pub fn WireAttestationSignature::equal(Self, Self) -> Bool
+pub fn WireAttestationSignature::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestationSignature::not_equal(Self, Self) -> Bool
+pub fn WireAttestationSignature::to_json(Self) -> @json.Json
+pub fn WireAttestationSignature::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAttestationSignature
+pub impl @json.ToJson for WireAttestationSignature
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireAttestationTarget {
+  Commit(commit_sha~ : WireGitCommitId, version~ : @mission-control-contracts.Version?)
+  Release(version~ : @mission-control-contracts.Version, commit_sha~ : WireGitCommitId, artifact_digest~ : WireSha256Digest)
+  Artifact(artifact_name~ : WireAttestationText, artifact_digest~ : WireSha256Digest, commit_sha~ : WireGitCommitId?)
+}
+pub fn WireAttestationTarget::equal(Self, Self) -> Bool
+pub fn WireAttestationTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestationTarget::not_equal(Self, Self) -> Bool
+pub fn WireAttestationTarget::to_json(Self) -> @json.Json
+pub fn WireAttestationTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAttestationTarget
+pub impl @json.ToJson for WireAttestationTarget
+
+#derive(Eq, Hash, @debug.Debug)
+type WireAttestationText
+pub fn WireAttestationText::WireAttestationText(String, field? : String, max_utf8_bytes? : Int32) -> Self raise AttestationWireError
+pub fn WireAttestationText::compare(Self, Self) -> Int32
+pub fn WireAttestationText::equal(Self, Self) -> Bool
+pub fn WireAttestationText::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAttestationText::hash(Self) -> Int32
+pub fn WireAttestationText::hash_combine(Self, Hasher) -> Unit
+pub fn WireAttestationText::not_equal(Self, Self) -> Bool
+pub fn WireAttestationText::op_ge(Self, Self) -> Bool
+pub fn WireAttestationText::op_gt(Self, Self) -> Bool
+pub fn WireAttestationText::op_le(Self, Self) -> Bool
+pub fn WireAttestationText::op_lt(Self, Self) -> Bool
+pub fn WireAttestationText::output(Self, &Logger) -> Unit
+pub fn WireAttestationText::to_json(Self) -> @json.Json
+pub fn WireAttestationText::to_repr(Self) -> @debug.Repr
+pub fn WireAttestationText::to_string(Self) -> String
+pub impl Compare for WireAttestationText
+pub impl Show for WireAttestationText
+pub impl @json.FromJson for WireAttestationText
+pub impl @json.ToJson for WireAttestationText
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum WireAuditOutcome {
   Selected
@@ -8257,6 +8452,28 @@ pub fn WireAuditOutcome::to_json(Self) -> @json.Json
 pub fn WireAuditOutcome::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireAuditOutcome
 pub impl @json.ToJson for WireAuditOutcome
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum WireAuthorityRole {
+  RepoAdmin
+  ReleaseManager
+  CiVerifier
+  SecurityOfficer
+}
+pub fn WireAuthorityRole::compare(Self, Self) -> Int32
+pub fn WireAuthorityRole::equal(Self, Self) -> Bool
+pub fn WireAuthorityRole::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireAuthorityRole::hash(Self) -> Int32
+pub fn WireAuthorityRole::hash_combine(Self, Hasher) -> Unit
+pub fn WireAuthorityRole::not_equal(Self, Self) -> Bool
+pub fn WireAuthorityRole::op_ge(Self, Self) -> Bool
+pub fn WireAuthorityRole::op_gt(Self, Self) -> Bool
+pub fn WireAuthorityRole::op_le(Self, Self) -> Bool
+pub fn WireAuthorityRole::op_lt(Self, Self) -> Bool
+pub fn WireAuthorityRole::to_json(Self) -> @json.Json
+pub fn WireAuthorityRole::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireAuthorityRole
+pub impl @json.ToJson for WireAuthorityRole
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireBlockedActionItem {
@@ -9037,6 +9254,28 @@ pub impl @json.FromJson for WireFindingSubject
 pub impl @json.ToJson for WireFindingSubject
 
 #derive(Eq, Hash, @debug.Debug)
+type WireFlagKey
+pub fn WireFlagKey::WireFlagKey(String) -> Self raise AttestationWireError
+pub fn WireFlagKey::compare(Self, Self) -> Int32
+pub fn WireFlagKey::equal(Self, Self) -> Bool
+pub fn WireFlagKey::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireFlagKey::hash(Self) -> Int32
+pub fn WireFlagKey::hash_combine(Self, Hasher) -> Unit
+pub fn WireFlagKey::not_equal(Self, Self) -> Bool
+pub fn WireFlagKey::op_ge(Self, Self) -> Bool
+pub fn WireFlagKey::op_gt(Self, Self) -> Bool
+pub fn WireFlagKey::op_le(Self, Self) -> Bool
+pub fn WireFlagKey::op_lt(Self, Self) -> Bool
+pub fn WireFlagKey::output(Self, &Logger) -> Unit
+pub fn WireFlagKey::to_json(Self) -> @json.Json
+pub fn WireFlagKey::to_repr(Self) -> @debug.Repr
+pub fn WireFlagKey::to_string(Self) -> String
+pub impl Compare for WireFlagKey
+pub impl Show for WireFlagKey
+pub impl @json.FromJson for WireFlagKey
+pub impl @json.ToJson for WireFlagKey
+
+#derive(Eq, Hash, @debug.Debug)
 type WireForgeHost
 pub fn WireForgeHost::WireForgeHost(String) -> Self raise WorkflowLedgerWireError
 pub fn WireForgeHost::to_json(Self) -> @json.Json
@@ -9116,6 +9355,27 @@ pub fn WireGateId::to_string(Self) -> String
 pub impl Show for WireGateId
 pub impl @json.FromJson for WireGateId
 pub impl @json.ToJson for WireGateId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum WireGateKind {
+  Browser
+  Release
+  MooncakesPublish
+}
+pub fn WireGateKind::compare(Self, Self) -> Int32
+pub fn WireGateKind::equal(Self, Self) -> Bool
+pub fn WireGateKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireGateKind::hash(Self) -> Int32
+pub fn WireGateKind::hash_combine(Self, Hasher) -> Unit
+pub fn WireGateKind::not_equal(Self, Self) -> Bool
+pub fn WireGateKind::op_ge(Self, Self) -> Bool
+pub fn WireGateKind::op_gt(Self, Self) -> Bool
+pub fn WireGateKind::op_le(Self, Self) -> Bool
+pub fn WireGateKind::op_lt(Self, Self) -> Bool
+pub fn WireGateKind::to_json(Self) -> @json.Json
+pub fn WireGateKind::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireGateKind
+pub impl @json.ToJson for WireGateKind
 
 #derive(Eq, Hash, @debug.Debug)
 type WireGateName
@@ -10278,6 +10538,26 @@ pub fn WirePolicyCheck::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WirePolicyCheck
 pub impl @json.ToJson for WirePolicyCheck
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum WirePolicyContext {
+  Pre1_0
+  Production
+}
+pub fn WirePolicyContext::compare(Self, Self) -> Int32
+pub fn WirePolicyContext::equal(Self, Self) -> Bool
+pub fn WirePolicyContext::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WirePolicyContext::hash(Self) -> Int32
+pub fn WirePolicyContext::hash_combine(Self, Hasher) -> Unit
+pub fn WirePolicyContext::not_equal(Self, Self) -> Bool
+pub fn WirePolicyContext::op_ge(Self, Self) -> Bool
+pub fn WirePolicyContext::op_gt(Self, Self) -> Bool
+pub fn WirePolicyContext::op_le(Self, Self) -> Bool
+pub fn WirePolicyContext::op_lt(Self, Self) -> Bool
+pub fn WirePolicyContext::to_json(Self) -> @json.Json
+pub fn WirePolicyContext::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WirePolicyContext
+pub impl @json.ToJson for WirePolicyContext
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WirePolicyFile {
   Read(check~ : WirePolicyCheck, tests~ : WirePolicyTests, digest~ : String)
@@ -11350,6 +11630,50 @@ pub fn WireScopeField::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireScopeField
 pub impl @json.ToJson for WireScopeField
 
+#derive(Eq, Hash, @debug.Debug)
+type WireScopeName
+pub fn WireScopeName::WireScopeName(String) -> Self raise AttestationWireError
+pub fn WireScopeName::compare(Self, Self) -> Int32
+pub fn WireScopeName::equal(Self, Self) -> Bool
+pub fn WireScopeName::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeName::hash(Self) -> Int32
+pub fn WireScopeName::hash_combine(Self, Hasher) -> Unit
+pub fn WireScopeName::not_equal(Self, Self) -> Bool
+pub fn WireScopeName::op_ge(Self, Self) -> Bool
+pub fn WireScopeName::op_gt(Self, Self) -> Bool
+pub fn WireScopeName::op_le(Self, Self) -> Bool
+pub fn WireScopeName::op_lt(Self, Self) -> Bool
+pub fn WireScopeName::output(Self, &Logger) -> Unit
+pub fn WireScopeName::to_json(Self) -> @json.Json
+pub fn WireScopeName::to_repr(Self) -> @debug.Repr
+pub fn WireScopeName::to_string(Self) -> String
+pub impl Compare for WireScopeName
+pub impl Show for WireScopeName
+pub impl @json.FromJson for WireScopeName
+pub impl @json.ToJson for WireScopeName
+
+#derive(Eq, Hash, @debug.Debug)
+type WireScopeNamespace
+pub fn WireScopeNamespace::WireScopeNamespace(String) -> Self raise AttestationWireError
+pub fn WireScopeNamespace::compare(Self, Self) -> Int32
+pub fn WireScopeNamespace::equal(Self, Self) -> Bool
+pub fn WireScopeNamespace::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireScopeNamespace::hash(Self) -> Int32
+pub fn WireScopeNamespace::hash_combine(Self, Hasher) -> Unit
+pub fn WireScopeNamespace::not_equal(Self, Self) -> Bool
+pub fn WireScopeNamespace::op_ge(Self, Self) -> Bool
+pub fn WireScopeNamespace::op_gt(Self, Self) -> Bool
+pub fn WireScopeNamespace::op_le(Self, Self) -> Bool
+pub fn WireScopeNamespace::op_lt(Self, Self) -> Bool
+pub fn WireScopeNamespace::output(Self, &Logger) -> Unit
+pub fn WireScopeNamespace::to_json(Self) -> @json.Json
+pub fn WireScopeNamespace::to_repr(Self) -> @debug.Repr
+pub fn WireScopeNamespace::to_string(Self) -> String
+pub impl Compare for WireScopeNamespace
+pub impl Show for WireScopeNamespace
+pub impl @json.FromJson for WireScopeNamespace
+pub impl @json.ToJson for WireScopeNamespace
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WireScopeOutcome {
   Effective
@@ -11441,6 +11765,28 @@ pub fn WireSelector::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireSelector
 pub impl @json.ToJson for WireSelector
 
+#derive(Eq, Hash, @debug.Debug)
+type WireSha256Digest
+pub fn WireSha256Digest::WireSha256Digest(String) -> Self raise AttestationWireError
+pub fn WireSha256Digest::compare(Self, Self) -> Int32
+pub fn WireSha256Digest::equal(Self, Self) -> Bool
+pub fn WireSha256Digest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSha256Digest::hash(Self) -> Int32
+pub fn WireSha256Digest::hash_combine(Self, Hasher) -> Unit
+pub fn WireSha256Digest::not_equal(Self, Self) -> Bool
+pub fn WireSha256Digest::op_ge(Self, Self) -> Bool
+pub fn WireSha256Digest::op_gt(Self, Self) -> Bool
+pub fn WireSha256Digest::op_le(Self, Self) -> Bool
+pub fn WireSha256Digest::op_lt(Self, Self) -> Bool
+pub fn WireSha256Digest::output(Self, &Logger) -> Unit
+pub fn WireSha256Digest::to_json(Self) -> @json.Json
+pub fn WireSha256Digest::to_repr(Self) -> @debug.Repr
+pub fn WireSha256Digest::to_string(Self) -> String
+pub impl Compare for WireSha256Digest
+pub impl Show for WireSha256Digest
+pub impl @json.FromJson for WireSha256Digest
+pub impl @json.ToJson for WireSha256Digest
+
 #derive(Eq, @debug.Debug)
 pub(all) struct WireShareableFactSummary {
   export_event_id : String
@@ -11453,6 +11799,29 @@ pub(all) struct WireShareableFactSummary {
 pub fn WireShareableFactSummary::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WireShareableFactSummary
 pub impl @json.ToJson for WireShareableFactSummary
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum WireSmokePlatform {
+  Macos
+  Windows
+  Linux
+  DarwinX64
+  WindowsArm64
+}
+pub fn WireSmokePlatform::compare(Self, Self) -> Int32
+pub fn WireSmokePlatform::equal(Self, Self) -> Bool
+pub fn WireSmokePlatform::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WireSmokePlatform::hash(Self) -> Int32
+pub fn WireSmokePlatform::hash_combine(Self, Hasher) -> Unit
+pub fn WireSmokePlatform::not_equal(Self, Self) -> Bool
+pub fn WireSmokePlatform::op_ge(Self, Self) -> Bool
+pub fn WireSmokePlatform::op_gt(Self, Self) -> Bool
+pub fn WireSmokePlatform::op_le(Self, Self) -> Bool
+pub fn WireSmokePlatform::op_lt(Self, Self) -> Bool
+pub fn WireSmokePlatform::to_json(Self) -> @json.Json
+pub fn WireSmokePlatform::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WireSmokePlatform
+pub impl @json.ToJson for WireSmokePlatform
 
 #derive(Eq, Hash, @debug.Debug)
 type WireSourceAuthorityId
