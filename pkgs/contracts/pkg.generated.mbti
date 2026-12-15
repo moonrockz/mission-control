@@ -257,6 +257,7 @@ pub fn LedgerReportCommand::to_repr(Self) -> @debug.Repr
 pub(all) enum Noun {
   Kb
   KbRules
+  WorkProject
   KbProfiles
   Config
   Project
@@ -397,6 +398,9 @@ pub impl @json.ToJson for Version
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkCommand {
+  ProjectInspect
+  ProjectLink
+  ProjectList
   Inspect
   Track
   List

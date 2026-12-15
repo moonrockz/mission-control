@@ -1234,6 +1234,7 @@ pub(all) enum Record {
   DryReport(Json)
   DecisionReplay(DecisionReplayRecord)
   WorkItem(@app.IntakeView)
+  WorkProject(@app.WorkProject)
   WorkDiscussion(DiscussionRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
@@ -1593,6 +1594,7 @@ pub(all) enum RecordType {
   DecisionReplayType
   WorkItemType
   WorkDiscussionType
+  WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType
@@ -1667,6 +1669,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DecisionReplayType,
   WorkItemType,
   WorkDiscussionType,
+  WorkProjectType,
   WorkflowLedgerDiscoveryType,
   WorkflowLedgerLinksType,
   WorkflowLedgerPublicationPreviewType,
@@ -1744,6 +1747,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     DecisionReplayType => "decision.replay"
     WorkItemType => "work.item"
     WorkDiscussionType => "work.discussion"
+    WorkProjectType => "work.project"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     WorkflowLedgerLinksType => "workflow.ledger_links"
     WorkflowLedgerPublicationPreviewType =>
@@ -1819,6 +1823,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DecisionReplayType
     | WorkItemType
     | WorkDiscussionType
+    | WorkProjectType
     | WorkflowLedgerDiscoveryType
     | WorkflowLedgerLinksType
     | WorkflowLedgerPublicationPreviewType
@@ -1914,6 +1919,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DecisionReplay(_) => DecisionReplayType
     WorkItem(_) => WorkItemType
     WorkDiscussion(_) => WorkDiscussionType
+    WorkProject(_) => WorkProjectType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
     WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType

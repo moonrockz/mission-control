@@ -30,6 +30,7 @@ pub impl @core.IssueSource for Fixture with fn issue(self, _, locator) {
 pub async fn serve_once(
   home : @core.InstanceFolder,
   fixture : Fixture,
+  boards~ : Boards = Boards::{ calls: 0, page: None, },
   run : async (@server.RunningServer) -> Unit,
 ) -> Unit {
   let ready = @aqueue.Queue(kind=Unbounded)
@@ -41,6 +42,7 @@ pub async fn serve_once(
         reads=group,
         issue_source=fixture,
         discussion_source=fixture,
+        project_item_source=boards,
       )
     })
     let server = ready.get()
@@ -67,4 +69,53 @@ pub impl @core.DiscussionSource for Fixture with fn discussion(self, _, locator)
       answered: true,
     }),
   )
+}
+
+///|
+/// A provider page that goes offline when the test removes it.
+pub(all) struct Boards {
+  mut calls : Int32
+  mut page : String?
+}
+
+///|
+pub impl @core.ProjectItemSource for Boards with fn project_items(
+  self,
+  _,
+  lookup,
+) {
+  self.calls += 1
+  guard self.page is Some(page) else { return Done(Err(NotInstalled)) }
+  let result : Result[
+    ReadOnlyArray[@app.ProjectObservation],
+    @core.GitHubFailure,
+  ] = Ok(lookup.decode(page)) catch { _ => Err(Failed("invalid fixture")) }
+  Done(result)
+}
+
+///|
+/// One membership for the P42 fixture. Two boards can share a title.
+pub fn board(
+  n : Int32,
+  status : String,
+  item~ : String = "",
+  title~ : String = "Calendar",
+) -> String {
+  let id = if item.is_empty() { "IT_\{n}" } else { item }
+  let field = if status.is_empty() {
+    "null"
+  } else {
+    "{\"__typename\":\"ProjectV2ItemFieldSingleSelectValue\",\"name\":\"\{status}\"}"
+  }
+  "{\"id\":\"\{id}\",\"isArchived\":false,\"content\":{\"__typename\":\"Issue\",\"id\":\"I_42\"},\"project\":{\"id\":\"P_\{n}\",\"url\":\"https://github.com/orgs/example/projects/\{n}\",\"title\":\"\{title}\"},\"status\":" +
+  field +
+  "}"
+}
+
+///|
+/// Make a complete page for calendar issue 42.
+pub fn page(rows : Array[String]) -> String {
+  "{\"data\":{\"node\":{\"__typename\":\"Issue\",\"id\":\"I_42\",\"projectItems\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[" +
+  rows.join(",") +
+  "]}}}}"
 }

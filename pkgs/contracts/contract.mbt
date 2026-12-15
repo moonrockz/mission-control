@@ -194,6 +194,9 @@ pub(all) enum IntentCommand {
 ///|
 #derive(Eq, Debug)
 pub(all) enum WorkCommand {
+  ProjectInspect
+  ProjectLink
+  ProjectList
   Inspect
   Track
   List
@@ -332,6 +335,7 @@ pub(all) enum DesktopCommand {
 pub(all) enum Noun {
   Kb
   KbRules
+  WorkProject
   KbProfiles
   Config
   Project
@@ -435,6 +439,9 @@ pub let commands : ReadOnlyArray[Command] = [
   Work(Show),
   Work(Promote),
   Work(Materialize),
+  Work(ProjectInspect),
+  Work(ProjectLink),
+  Work(ProjectList),
   Ledger(Discover),
   Ledger(Revise),
   Ledger(Defer),
@@ -702,6 +709,14 @@ pub fn Command::parse(
     Some("work") =>
       match verb(1) {
         None => raise MissingVerb(Work)
+        Some("project") =>
+          match verb(2) {
+            None => raise MissingVerb(WorkProject)
+            Some("inspect") => (Work(ProjectInspect), args[3:])
+            Some("link") => (Work(ProjectLink), args[3:])
+            Some("list") => (Work(ProjectList), args[3:])
+            Some(_) => raise unknown(3)
+          }
         Some("inspect") => (Work(Inspect), args[2:])
         Some("track") => (Work(Track), args[2:])
         Some("list") => (Work(List), args[2:])
@@ -870,6 +885,7 @@ pub fn Command::parse_help(
         LedgerPublish,
         LedgerReport,
         LedgerArchive,
+        WorkProject,
       ]
       for group in groups {
         if prefix == group.path() {
@@ -1053,6 +1069,9 @@ pub fn Command::path(self : Command) -> Array[String] {
           Restore => "restore"
         },
       ]
+    Work(ProjectInspect) => ["work", "project", "inspect"]
+    Work(ProjectLink) => ["work", "project", "link"]
+    Work(ProjectList) => ["work", "project", "list"]
     Work(Inspect) => ["work", "inspect"]
     Work(Track) => ["work", "track"]
     Work(List) => ["work", "list"]
@@ -1179,6 +1198,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Ledger(Publish(_)) => Some(LedgerPublish)
     Ledger(Report(_)) => Some(LedgerReport)
     Ledger(Archive(_)) => Some(LedgerArchive)
+    Work(ProjectInspect | ProjectLink | ProjectList) => Some(WorkProject)
     Work(_) => Some(Work)
     Ledger(_) => Some(Ledger)
     Dictionary(_) => Some(Dictionary)
@@ -1281,6 +1301,10 @@ pub fn Command::description(self : Command) -> String {
       "Materialize a Ready product intent document into a framework repository"
     Intent(Reconcile) =>
       "Plan or apply digest-bound human-approved reconciliation for a drifted intent link"
+    Work(ProjectInspect) =>
+      "Preview visible GitHub Projects for a tracked issue"
+    Work(ProjectLink) => "Save or refresh one confirmed GitHub Project link"
+    Work(ProjectList) => "List saved GitHub Project observations offline"
     Work(Inspect) => "Preview a GitHub issue without saving it"
     Work(Track) => "Track a confirmed issue in this workspace"
     Work(List) => "List locally tracked items"
@@ -1400,6 +1424,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Product => ["product"]
     Workflow => ["workflow"]
     Intent => ["intent"]
+    WorkProject => ["work", "project"]
     Work => ["work"]
     Ledger => ["ledger"]
     LedgerPublish => ["ledger", "publish"]
@@ -1437,6 +1462,7 @@ pub fn Noun::description(self : Noun) -> String {
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
+    WorkProject => "Link GitHub Projects to a tracked issue"
     Work => "Track an issue or Discussion through verified delivery"
     Ledger =>
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"

@@ -2660,6 +2660,22 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "work",
     ["work", "write"],
   ),
+  internal_spec(
+    query_work_projects.name(),
+    "Inspect or list projects for a tracked issue.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    link_work_project.name(),
+    "Confirm a project for a tracked issue.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
 ]
 
 ///|

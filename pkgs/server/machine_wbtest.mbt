@@ -421,3 +421,20 @@ test "the Discussion reader accepts only the fixed operation, variables and empt
   assert_true(tool_refusal({ ..valid, stdin: "extra", }) is Some(_))
   assert_true(tool_refusal({ ..valid, output: RawBytes, }) is Some(_))
 }
+
+///|
+test "project lookup admits only the fixed query and one literal issue ID" {
+  let args = @core.ProjectLookup("true").args()
+  assert_eq(args[8], "-f")
+  assert_eq(args[9], "issue=true")
+  let call = tool_call("gh", args)
+  assert_eq(tool_refusal(call), None)
+  for i in 0..<args.length() {
+    let bad = args.copy()
+    bad[i] = if i == 7 { "query=mutation {}" } else { "x" }
+    assert_true(tool_refusal(tool_call("gh", bad)) is Some(_))
+  }
+  assert_true(tool_refusal(tool_call("gh", [..args, "--paginate"])) is Some(_))
+  assert_true(tool_refusal({ ..call, stdin: "x", }) is Some(_))
+  assert_true(tool_refusal({ ..call, output: RawBytes, }) is Some(_))
+}

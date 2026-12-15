@@ -548,6 +548,8 @@ fn options_of(
       let args = match verb {
         Inspect => "URL"
         Track => "URL --expect ISSUE_ID"
+        ProjectInspect | ProjectList => "ITEM"
+        ProjectLink => "ITEM --expect REFERENCE"
         List => ""
         Show => "ITEM"
         Promote =>

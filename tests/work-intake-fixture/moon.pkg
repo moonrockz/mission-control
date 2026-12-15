@@ -4,6 +4,7 @@ import {
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-server" @server,
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-contracts/app",
 }
 
 supported_targets = "native"

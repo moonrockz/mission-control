@@ -582,6 +582,7 @@ pub(all) enum Record {
   DryReport(@json.Json)
   DecisionReplay(DecisionReplayRecord)
   WorkItem(@app.IntakeView)
+  WorkProject(@app.WorkProject)
   WorkDiscussion(DiscussionRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
@@ -662,6 +663,7 @@ pub(all) enum RecordType {
   DecisionReplayType
   WorkItemType
   WorkDiscussionType
+  WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType

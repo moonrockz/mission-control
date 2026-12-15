@@ -108,6 +108,8 @@ pub fn check_discussion_snapshot(@app.DiscussionSnapshot) -> Unit raise GhOutput
 
 pub fn check_editable_product_document(String, String) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
 
+pub fn check_project_observation(@app.ProjectObservation) -> Unit raise GhOutputError
+
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
 
 pub fn check_registered_store(FolderPath) -> Inquiry[@app.UnavailableReason?]
@@ -419,6 +421,8 @@ pub fn is_legacy_project_file(String) -> Bool raise ProjectFileError
 pub fn is_mission_control_mcp_connected(ReadOnlyArray[(String, String)]) -> Bool
 
 pub fn is_physical_path_within_root(FolderPath, FolderPath) -> Bool
+
+pub fn is_project_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_skipped_folder(String) -> Bool
 
@@ -2527,6 +2531,7 @@ pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadO
 pub impl DiscussionSource for GhCliSource
 pub impl GitHubSource for GhCliSource
 pub impl IssueSource for GhCliSource
+pub impl ProjectItemSource for GhCliSource
 
 pub struct GhWorkSource {
 }
@@ -3309,6 +3314,12 @@ pub(all) enum ProductIndexPlan {
 }
 pub fn ProductIndexPlan::review_text(Self) -> String?
 
+pub(all) enum ProjectDecision {
+  Save
+  Retry
+  Stale
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectExtensionStep {
   NoRead(@extension.UnavailableReason)
@@ -3350,6 +3361,13 @@ pub fn ProjectList::replace_entry(Self, Entry) -> Self
 pub fn ProjectList::to_file_text(Self) -> String
 pub fn ProjectList::to_repr(Self) -> @debug.Repr
 
+pub struct ProjectLookup {
+  // private fields
+}
+pub fn ProjectLookup::ProjectLookup(String) -> Self raise GhOutputError
+pub fn ProjectLookup::args(Self) -> Array[String]
+pub fn ProjectLookup::decode(Self, String) -> ReadOnlyArray[@app.ProjectObservation] raise GhOutputError
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectRef {
   ById(@app.ProjectId)
@@ -3361,6 +3379,13 @@ pub fn ProjectRef::equal(Self, Self) -> Bool
 pub fn ProjectRef::find(Self, ArrayView[@app.Project]) -> @app.Project raise ProjectRefError
 pub fn ProjectRef::not_equal(Self, Self) -> Bool
 pub fn ProjectRef::to_repr(Self) -> @debug.Repr
+
+pub struct ProjectScope {
+  // private fields
+}
+pub fn ProjectScope::ProjectScope(InstanceFolder, @app.WorkspaceRef, String) -> Self raise
+pub fn ProjectScope::decide(Self, @app.ProjectObservation, (@app.ProjectObservation, String)?, String) -> ProjectDecision
+pub fn ProjectScope::reference(Self, @app.ProjectObservation, String?) -> String
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ProtocolVersion {
@@ -4586,6 +4611,10 @@ pub(open) trait MountProvider {
 
 pub(open) trait ProfileSource {
   fn profile(Self) -> Inquiry[@app.Profile?]
+}
+
+pub(open) trait ProjectItemSource {
+  fn project_items(Self, FolderPath, ProjectLookup) -> Inquiry[Result[ReadOnlyArray[@app.ProjectObservation], GitHubFailure]]
 }
 
 pub(open) trait SourceAdapter {

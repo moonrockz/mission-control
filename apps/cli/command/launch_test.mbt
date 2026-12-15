@@ -122,7 +122,13 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
         version: self.server.version,
         workflow_contract_version: None,
       }.to_json()
-    ("query_work" | "change_work", _) =>
+    (
+      "query_work"
+      | "change_work"
+      | "query_work_projects"
+      | "link_work_project",
+      _,
+    ) =>
       match self.work_result {
         Some(Ok(reply)) => reply
         Some(Err(error)) => raise error

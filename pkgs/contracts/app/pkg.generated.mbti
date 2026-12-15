@@ -132,6 +132,8 @@ pub let intent_sync_status : @proton_contract.Command[IntentSyncStatusRequest, I
 
 pub fn is_canonical_workspace_bundle(String) -> Bool
 
+pub fn is_project_reference(String) -> Bool
+
 pub fn is_reserved_product_attribute_key(String) -> Bool
 
 pub fn is_valid_form_custom_attribute_key(String) -> Bool
@@ -141,6 +143,8 @@ pub fn is_valid_iso_date(String) -> Bool
 pub fn is_valid_semver(String) -> Bool
 
 pub fn json_text_exceeds_depth(String, Int32) -> Bool
+
+pub let link_work_project : @proton_contract.Command[LinkWorkProject, WorkProjectsReply]
 
 pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
 
@@ -271,6 +275,8 @@ pub let query_ledger_outcomes_report : @proton_contract.Command[QueryLedgerOutco
 pub let query_ledger_progress_report : @proton_contract.Command[QueryLedgerProgressReportRequest, LedgerProgressReportReply]
 
 pub let query_work : @proton_contract.Command[QueryIntake, WorkReply]
+
+pub let query_work_projects : @proton_contract.Command[QueryWorkProjects, WorkProjectsReply]
 
 pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, AgentSessionDetailDto]
 
@@ -3907,6 +3913,13 @@ pub fn LinkProvenance::wire_name(Self) -> String
 pub impl @json.FromJson for LinkProvenance
 pub impl @json.ToJson for LinkProvenance
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LinkWorkProject {
+  target : WorkspaceRef
+  item : WorkItemRef
+  expected : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ListAgentActionsRequest {
   workspace_id : String?
@@ -5583,6 +5596,15 @@ pub impl Show for ProjectId
 pub impl @json.FromJson for ProjectId
 pub impl @json.ToJson for ProjectId
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ProjectObservation {
+  project_id : String
+  url : String
+  title : String
+  item_id : String
+  status : String?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectRuns {
   Available(RunsReport)
@@ -5825,6 +5847,13 @@ pub(all) struct QueryLedgerProgressReportRequest {
 pub fn QueryLedgerProgressReportRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for QueryLedgerProgressReportRequest
 pub impl @json.ToJson for QueryLedgerProgressReportRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct QueryWorkProjects {
+  target : WorkspaceRef
+  item : WorkItemRef
+  inspect : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ReadAgentSessionRequest {
@@ -12482,6 +12511,24 @@ pub(all) enum WorkPriority {
 }
 pub impl @json.FromJson for WorkPriority
 pub impl @json.ToJson for WorkPriority
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WorkProject {
+  work_id : WorkItemRef
+  issue_id : String
+  project : ProjectObservation
+  observed_at : UnixMillis
+  confirmation : String?
+  replaces : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkProjectsReply {
+  Projects(ReadOnlyArray[WorkProject])
+  Refused(String)
+}
+pub impl @json.FromJson for WorkProjectsReply
+pub impl @json.ToJson for WorkProjectsReply
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkReply {

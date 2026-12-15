@@ -189,12 +189,17 @@ fn ControlAnswer::command_result(
   name : String,
 ) -> Json raise ServerCallError {
   if self.status == 404 &&
-    (name == @app.query_work.name() || name == @app.change_work.name()) &&
+    (
+      name == @app.query_work.name() ||
+      name == @app.change_work.name() ||
+      name == @app.query_work_projects.name() ||
+      name == @app.link_work_project.name()
+    ) &&
     (Some(@json.parse(self.text)) catch { _ => None })
     is Some({ "error": String(reason), .. }) &&
     !reason.is_empty() {
     raise Refused(
-      "This server does not support mixed work sources. Upgrade and restart the Mission Control server.",
+      "This server does not support this work command. Upgrade and restart the Mission Control server.",
     )
   }
   self.success()

@@ -18,7 +18,16 @@ async test "review the Draft, hand off the third revision and retain it through 
     "MISSION_CONTROL_HOME": tmp.child("home").to_string(),
   }).instance(@app.InstanceName::dev())
   let fixture : @fixture.Fixture = { online: true, node: "I_long", }
-  @fixture.serve_once(home, fixture, server => {
+  let boards : @fixture.Boards = {
+    calls: 0,
+    page: Some(
+      @fixture.page([@fixture.board(1, "Done")]).replace_all(
+        old="I_42",
+        new="I_long",
+      ),
+    ),
+  }
+  @fixture.serve_once(home, fixture, boards~, server => {
     let project = server.call(@app.add_project, {
         path: root.to_string(),
         title: Some(@app.ProjectTitle("Calendar")),
@@ -104,6 +113,20 @@ async test "review the Draft, hand off the third revision and retain it through 
     @fs.remove(file)
     let path = restore_issue_record(home, "promotion")
     let frozen = @fs.read_file(path).text()
+    let snapshot = @fs.read_file(path).binary()
+    guard server.call(@app.query_work_projects, { target, item, inspect: true, })
+      is Projects([selection]) else {
+      fail("inspect while pending")
+    }
+    assert_true(
+      server.call(@app.link_work_project, {
+        target,
+        item,
+        expected: selection.confirmation.unwrap(),
+      })
+      is Projects([_]),
+    )
+    assert_eq(@fs.read_file(path).binary(), snapshot)
     guard server.call(@app.query_work, { target, query: Show(item), })
       is Items([pending]) else {
       fail("upgrade")
@@ -204,6 +227,20 @@ async test "review the Draft, hand off the third revision and retain it through 
     }
     assert_true(first[0].delivery.unwrap().published)
     ignore(restore_issue_record(home, "publication"))
+    let snapshot = @fs.read_file(path).binary()
+    guard server.call(@app.query_work_projects, { target, item, inspect: true, })
+      is Projects([selection]) else {
+      fail("inspect while pending")
+    }
+    assert_true(
+      server.call(@app.link_work_project, {
+        target,
+        item,
+        expected: selection.confirmation.unwrap(),
+      })
+      is Projects([_]),
+    )
+    assert_eq(@fs.read_file(path).binary(), snapshot)
     @fs.remove(home.intent_sync_links())
     guard server.call(@app.change_intake, publish) is Items(second) else {
       fail("retry publication")

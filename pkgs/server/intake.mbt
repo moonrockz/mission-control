@@ -123,6 +123,25 @@ async fn App::save_work(self : App, record : Tracked) -> Unit {
 }
 
 ///|
+async fn[T] App::with_intake_lock(
+  self : App,
+  target : @app.WorkspaceRef,
+  body : async () -> T noraise,
+) -> Result[T, String] noraise {
+  let key = self.folder.file(
+    "intake-" + intake_hash(target.project.to_string()),
+  )
+  with_canonical_workspace_locks(
+    self.agents.workspace_apply_locks,
+    self.folder.base().locks(),
+    [][:],
+    index_path=Some(key),
+    timeout_ms=intent_sync_lock_timeout_ms,
+    body,
+  )
+}
+
+///|
 /// Serialize private record updates only. Never wait for a workspace or
 /// discovery lock from inside this callback.
 async fn App::update_work(
@@ -132,34 +151,24 @@ async fn App::update_work(
   update : (Tracked?) -> Result[Tracked, String],
 ) -> @app.WorkReply noraise {
   let name = tracked_name(target, id)
-  let key = self.folder.file(
-    "intake-" + intake_hash(target.project.to_string()),
-  )
-  let result = with_canonical_workspace_locks(
-    self.agents.workspace_apply_locks,
-    self.folder.base().locks(),
-    [][:],
-    index_path=Some(key),
-    timeout_ms=intent_sync_lock_timeout_ms,
-    async fn() -> @app.WorkReply noraise {
-      try {
-        self.check_work_store()
-        let current = self.read_work(target, name)
-        match update(current) {
-          Err(reason) => Refused(reason)
-          Ok(next) => {
-            self.save_work(next)
-            Items([next.view()])
-          }
+  let result = self.with_intake_lock(target, async fn() -> @app.WorkReply noraise {
+    try {
+      self.check_work_store()
+      let current = self.read_work(target, name)
+      match update(current) {
+        Err(reason) => Refused(reason)
+        Ok(next) => {
+          self.save_work(next)
+          Items([next.view()])
         }
-      } catch {
-        _ =>
-          Refused(
-            "Cannot read or save private work records. Check the instance folder.",
-          )
       }
-    },
-  )
+    } catch {
+      _ =>
+        Refused(
+          "Cannot read or save private work records. Check the instance folder.",
+        )
+    }
+  })
   match result {
     Ok(reply) => reply
     Err(reason) => Refused(reason)

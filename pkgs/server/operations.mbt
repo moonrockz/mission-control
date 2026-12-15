@@ -102,6 +102,7 @@ priv struct App {
   /// The port for GitHub (design GH-1). `GhCliSource` by default.
   issue_source : &@core.IssueSource
   discussion_source : &@core.DiscussionSource
+  project_item_source : &@core.ProjectItemSource
   github : &@core.GitHubSource
   /// The pull requests of each project for 60 seconds after each read.
   pull_request_cache : PullRequestCache
@@ -176,6 +177,7 @@ fn App::App(
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
   issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
   discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
+  project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
   github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
   workflow_ledger_git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
@@ -274,6 +276,7 @@ fn App::App(
     observed_workspaces: Map([]),
     issue_source,
     discussion_source,
+    project_item_source,
     github,
     pull_request_cache: PullRequestCache(),
     profiles_cache: None,
@@ -684,6 +687,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.change_intake, (app, req) => app.change_intake(req)),
   on(@app.query_work, (app, req) => app.query_work(req)),
   on(@app.change_work, (app, req) => app.change_work(req)),
+  on(@app.query_work_projects, (app, req) => app.query_work_projects(req)),
+  on(@app.link_work_project, (app, req) => app.link_work_project(req)),
 ]
 
 ///|

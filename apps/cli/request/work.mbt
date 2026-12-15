@@ -2,6 +2,8 @@
 #derive(Eq, Debug)
 pub(all) enum WorkOperation {
   Query(@app.IntakeQuery)
+  Projects(@app.WorkItemRef, inspect~ : Bool)
+  LinkProject(@app.WorkItemRef, String)
   Change(@app.IntakeChange)
 }
 
@@ -38,7 +40,7 @@ fn parse_work(
       _ => {
         let allowed = match arg {
           "--format" | "--instance" | "--workspace" => true
-          "--expect" => verb is Track
+          "--expect" => verb is (Track | ProjectLink)
           "--slug" => verb is (Promote | Materialize)
           "--bundle"
           | "--title"
@@ -85,7 +87,17 @@ fn parse_work(
       let item = @app.WorkItemRef(id) catch {
         _ => raise InvalidValue("ITEM", id, "invalid work item")
       }
-      if verb is Show {
+      if verb is (ProjectInspect | ProjectList) {
+        Projects(item, inspect=verb is ProjectInspect)
+      } else if verb is ProjectLink {
+        let reference = required("--expect")
+        if !@app.is_project_reference(reference) {
+          raise InvalidValue(
+            "--expect", reference, "use the reference from work project inspect",
+          )
+        }
+        LinkProject(item, reference)
+      } else if verb is Show {
         Query(Show(item))
       } else if verb is Materialize {
         if checks.is_empty() {

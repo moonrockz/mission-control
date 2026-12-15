@@ -73,6 +73,34 @@ async fn work_command(
   }
   let reply = try {
     match request.operation {
+      Projects(item, inspect~) => {
+        let result = host.call(server, @app.query_work_projects, {
+          target,
+          item,
+          inspect,
+        })
+        return command.project_observations(
+          target,
+          item,
+          result,
+          inspect~,
+          link=false,
+        )
+      }
+      LinkProject(item, expected) => {
+        let result = host.call(server, @app.link_work_project, {
+          target,
+          item,
+          expected,
+        })
+        return command.project_observations(
+          target,
+          item,
+          result,
+          inspect=false,
+          link=true,
+        )
+      }
       Query(query) => host.call(server, @app.query_work, { target, query, })
       Change(change) => host.call(server, @app.change_work, { target, change, })
     }

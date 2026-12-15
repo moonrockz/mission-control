@@ -750,6 +750,8 @@ pub let server_commands : ReadOnlyArray[String] = [
   change_intake.name(),
   query_work.name(),
   change_work.name(),
+  query_work_projects.name(),
+  link_work_project.name(),
 ]
 
 ///|

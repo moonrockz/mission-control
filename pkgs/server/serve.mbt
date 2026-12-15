@@ -27,6 +27,7 @@ priv struct ServerRuntime {
   states : FolderStates
   issue_source : &@core.IssueSource
   discussion_source : &@core.DiscussionSource
+  project_item_source : &@core.ProjectItemSource
   machine : &Machine
   backends : @core.Backends
   derivers : @core.MetadataDerivers
@@ -111,6 +112,7 @@ pub async fn[X] serve(
   reads~ : @async.TaskGroup[X],
   issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
   discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
+  project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
@@ -126,6 +128,7 @@ pub async fn[X] serve(
   let runtime : ServerRuntime = {
     issue_source,
     discussion_source,
+    project_item_source,
     states: FolderStates(reads),
     machine: RealMachine::RealMachine(reads) as &Machine,
     backends: default_backends(),
@@ -510,6 +513,7 @@ async fn open_server(
     trigger_session?,
     issue_source=machine.issue_source,
     discussion_source=machine.discussion_source,
+    project_item_source=machine.project_item_source,
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,
