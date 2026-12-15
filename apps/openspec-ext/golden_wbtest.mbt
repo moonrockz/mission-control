@@ -1,6 +1,6 @@
 ///|
 /// The lock of `tests/openspec-ext-fixtures/openspec/extensions.lock.json`, which tools 0.2.0
-/// wrote. A golden copy: the lock of the new code must differ only in the version value.
+/// wrote before the journey prompts changed the schema and four templates.
 let lock_of_tools_0_2_0 : String =
   #|{
   #|  "format": 2,
@@ -20,15 +20,32 @@ let lock_of_tools_0_2_0 : String =
   #|
 
 ///|
-test "the html-design lock differs from the lock of tools 0.2.0 only in the version" {
+test "journey guidance changes exactly the five owned content digests" {
+  let historical = parse_lock(lock_of_tools_0_2_0).files()
+  let current = parse_lock(lock_text(tool("0.6.0"))).files()
+  assert_eq(historical.length(), 7)
+  assert_eq(current.length(), 7)
+  let mut expected = lock_of_tools_0_2_0
+  for file in files() {
+    let path = file.path()
+    let previous = historical.get(path).unwrap()
+    let actual = current.get(path).unwrap()
+    assert_eq(actual.text(), digest(file.content()).text())
+    match file {
+      Notice | License => assert_eq(actual.text(), previous.text())
+      Schema | Proposal | Spec | Design | Tasks =>
+        assert_true(actual != previous)
+    }
+    expected = expected.replace(old=previous.text(), new=actual.text())
+  }
+  assert_eq(lock_text(tool("0.2.0")), expected)
   assert_eq(
     lock_text(tool("0.3.0")),
-    lock_of_tools_0_2_0.replace(
+    lock_text(tool("0.2.0")).replace(
       old="\"version\": \"0.2.0\"",
       new="\"version\": \"0.3.0\"",
     ),
   )
-  assert_eq(lock_text(tool("0.2.0")), lock_of_tools_0_2_0)
 }
 
 ///|

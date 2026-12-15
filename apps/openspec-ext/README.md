@@ -35,6 +35,45 @@ diagram quotas or repeated motivation. Separate observed behavior, proposed inte
 Requirements and scenarios remain normative and testable; explanatory context for a new capability goes
 under Purpose so it survives archive. Required artifact sections and decision identifiers stay intact.
 
+### Follow a retry through a change
+
+Suppose a maintainer tracks an issue and the reply gets lost. How can they
+retry without creating duplicate work? Try the same example in either schema.
+
+1. In the proposal, describe the goal. The maintainer wants one place to follow a fix.
+2. In the design, follow the **Track the issue** journey step. The save succeeds,
+   the reply is lost and a retry finds the original item. This can happen in one
+   workflow stage. A Mermaid journey can show actors and their experience if
+   scores are available. Prose alone works too.
+3. In the spec, state the rule and keep a normal OpenSpec scenario. For example,
+   use this EARS rule as R1. If you already have a Gherkin feature, reference
+   its tagged scenario instead of copying it into the change.
+
+> When a maintainer tracks an issue already tracked in the same workspace, the system SHALL return the existing work item and leave the number of work items tracking that issue unchanged.
+
+```gherkin
+Feature: Track a GitHub issue
+
+  @issue-delivery.track @R1
+  Scenario: Retry after the first reply is lost
+    Given I tracked issue 42 from "example/calendar" in this workspace
+    And the reply was lost after the work item was saved
+    When I track the same issue again
+    Then I receive the original work item
+    And exactly one work item tracks that issue in this workspace
+```
+
+4. In the tasks, record how to check R1. Bind the scenario steps to executable
+   code or link R1 directly to a property test. For the property, repeat the
+   request and check both the returned identity and the matching item count.
+   Try inserting a duplicate while still returning the original ID. Both
+   verification paths should catch the change in count.
+
+The example above is unverified until a check runs. Link its result and the
+tested revision in your review. A passing run on an earlier revision remains
+historical evidence. When a change has no user journey, omit it. A pure
+refactor can still use `skip_specs: true` without adding a requirement.
+
 ## Files and updates
 
 `bundle.mbt` is the source for all shared files. Each raw multiline literal is one installed file. Change it

@@ -53,6 +53,9 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|      Ground the motivation in an observable user or system problem and intended
         #|      outcome. Use a short concrete example when it helps; keep the detailed
         #|      journey and technical decisions in the design.
+        #|      If useful, name the goal and the path in scope. For example, a maintainer
+        #|      wants to track an issue once even if the reply is lost. A sentence
+        #|      can suffice. Omit the journey for a pure refactor.
         #|
         #|      Sections:
         #|      - **Why**: 1-2 sentences on the problem or opportunity. What problem does this solve? Why now?
@@ -119,6 +122,12 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|      put durable explanatory context under Purpose so it survives archive.
         #|      Keep the prescribed delta headings and scenario structure unchanged.
         #|
+        #|      For a journey step, connect the observable rule to its scenario.
+        #|      For example, after a retry check both the original identity and the
+        #|      unchanged count. An EARS requirement can link to a Gherkin example
+        #|      by a stable tag such as `@issue-delivery.track`. Keep the required
+        #|      scenario and reference an existing feature instead of copying it.
+        #|      Tags and separate feature files are optional.
         #|      Good spec content:
         #|      - Observable behavior users or downstream systems rely on
         #|      - Inputs, outputs, and error conditions
@@ -247,7 +256,10 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|    instruction: |
         #|      Create the design document that explains HOW to implement the change.
         #|
-        #|      Use a narrative organized around a concrete user or system journey.
+        #|      When a journey helps, follow one user or system through it. A journey step
+        #|      is an action toward a goal. It can repeat without a workflow transition.
+        #|      Use prose alone or add a Mermaid journey for actors and experience.
+        #|      Leave out the diagram when scores are unknown.
         #|      Carry a consistent worked example through the relevant stages. Introduce
         #|      constraints where they affect a decision, then explain the choice, why it
         #|      fits, and the alternatives considered. Include significant failure and
@@ -334,6 +346,11 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|    description: Implementation checklist with trackable tasks
         #|    template: tasks.md
         #|    instruction: |
+        #|      For a journey, include a demonstration of the path and its recovery.
+        #|      Mark an unbound example as unverified and plan its missing check.
+        #|      Bind the Gherkin steps or link the rule directly to a property test.
+        #|      Record the result and tested revision. A binding alone or a pass on
+        #|      an earlier revision does not verify the current change.
         #|      Create the task list that breaks down the implementation work.
         #|
         #|      Before writing tasks, check design.html for Open Questions. If any of them
@@ -418,7 +435,7 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|
         #|## Why
         #|
-        #|<!-- Explain the observable user or system problem and intended outcome. Add a short concrete example when helpful. Why now? -->
+        #|<!-- Explain the observable user or system problem and intended outcome. If a journey helps, name the goal and the path in scope. Why now? -->
         #|
         #|## What Changes
         #|
@@ -465,7 +482,7 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|## ADDED Requirements
         #|
         #|### Requirement: <!-- requirement name -->
-        #|<!-- requirement text -->
+        #|<!-- State the observable rule. Link the journey step or Gherkin example when useful. -->
         #|
         #|#### Scenario: <!-- scenario name -->
         #|- **WHEN** <!-- condition -->
@@ -532,7 +549,7 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|<p><strong>Non-goals:</strong> what is explicitly out of scope.</p>
         #|
         #|<h2 id="decisions">Decisions</h2>
-        #|<p>Follow a concrete user or system journey through the decisions below. Carry one worked example through the relevant stages. Keep this brief for small changes.</p>
+        #|<p>If helpful, follow a journey step through the decisions, including failure and recovery. Use prose alone or add a Mermaid journey when actors and scores are known.</p>
         #|<p>Write the behavior and choices in prose. Use state diagrams for state machines, sequence diagrams for ordered interactions, flow diagrams for data flow, and BPMN for business processes. Give each diagram a caption and link to it from the relevant prose.</p>
         #|<h3 id="area-1">AREA-1. Decision title</h3>
         #|<p>At this stage of the journey, explain the constraint, the chosen approach, why it fits and the alternatives considered. Include significant failure and recovery behavior. Distinguish observed behavior from proposed interfaces and assumptions. AREA is a 2 to 5 letter slug for the decision's area.</p>
@@ -568,9 +585,9 @@ pub fn BundleFile::content(self : BundleFile) -> String {
         #|
         #|## 1. First task group
         #|
-        #|<!-- Add repository-local tracking links as required by AGENTS.md. -->
+        #|<!-- Add repository-local tracking links as required by AGENTS.md. For a journey, link the check, result and tested revision. Plan a check for each unverified example. -->
         #|
-        #|- [ ] 1.1 Implement a thin end-to-end path and state how to verify it.
+        #|- [ ] 1.1 Implement a thin end-to-end path and state how to verify it. Include recovery when relevant.
         #|- [ ] 1.2 Add this group's tests and documentation and verify them.
         #|
         #|## Workflow follow-up
