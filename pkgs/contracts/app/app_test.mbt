@@ -710,7 +710,8 @@ test "names of the commands and events" {
     "list_workspace_work", "list_workspace_reviews", "submit_review_response", "read_workspace_decision",
     "record_ledger_discovery", "record_ledger_revision", "defer_ledger_discovery",
     "withdraw_ledger_discovery", "record_ledger_handoff", "show_ledger_discovery",
-    "list_ledger_discoveries",
+    "list_ledger_discoveries", "register_ledger_effort", "add_ledger_link", "remove_ledger_link",
+    "record_ledger_observation", "correct_ledger_fact", "show_ledger_links",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

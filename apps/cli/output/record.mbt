@@ -1234,6 +1234,7 @@ pub(all) enum Record {
   DryReport(Json)
   DecisionReplay(DecisionReplayRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
+  WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   Error(ErrorRecord)
 }
 
@@ -1360,6 +1361,59 @@ pub extend WorkflowLedgerDiscoveryRecord with Eq::{not_equal, equal}
 pub extend WorkflowLedgerDiscoveryRecord with @debug.Debug::{to_repr}
 
 ///|
+/// Structured project-scoped workflow ledger links, observations, release
+/// outcomes, and discrepancies record emitted by
+/// `mission-control ledger effort|link|unlink|observe|correct|links --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowLedgerLinksRecord {
+  project : @app.ProjectId
+  efforts : ReadOnlyArray[@app.WireLedgerEffortRecord]
+  links : ReadOnlyArray[@app.WireLedgerLinkRecord]
+  observations : ReadOnlyArray[@app.WireLedgerObservationRecord]
+  discrepancies : ReadOnlyArray[@app.WireLedgerDiscrepancyRecord]
+  corrections : ReadOnlyArray[@app.WireLedgerCorrectionRecord]
+  releases : ReadOnlyArray[@app.WireReleaseOutcomeSummary]
+  effort_count : Count
+  active_link_count : Count
+  discrepancy_count : Count
+  freshness : @app.WireLedgerFreshness
+}
+
+///|
+/// Builds a `WorkflowLedgerLinksRecord` from a `WireLedgerLinksView`.
+pub fn WorkflowLedgerLinksRecord::from_view(
+  v : @app.WireLedgerLinksView,
+) -> WorkflowLedgerLinksRecord {
+  let mut active_links = 0
+  for l in v.links {
+    if l.lifecycle is Active {
+      active_links += 1
+    }
+  }
+  {
+    project: v.project,
+    efforts: v.efforts,
+    links: v.links,
+    observations: v.observations,
+    discrepancies: v.discrepancies,
+    corrections: v.corrections,
+    releases: v.release_outcomes,
+    effort_count: Count::of_length(v.efforts[:]),
+    active_link_count: Count::Count(active_links) catch {
+      _ => { value: 0, }
+    },
+    discrepancy_count: Count::of_length(v.discrepancies[:]),
+    freshness: v.freshness,
+  }
+}
+
+///|
+pub extend WorkflowLedgerLinksRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowLedgerLinksRecord with @debug.Debug::{to_repr}
+
+///|
 pub extend DecisionReplayRecord with Eq::{not_equal, equal}
 
 ///|
@@ -1420,6 +1474,7 @@ pub(all) enum RecordType {
   DryReportType
   DecisionReplayType
   WorkflowLedgerDiscoveryType
+  WorkflowLedgerLinksType
   ErrorType
 }
 
@@ -1477,6 +1532,7 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DryReportType,
   DecisionReplayType,
   WorkflowLedgerDiscoveryType,
+  WorkflowLedgerLinksType,
   ErrorType,
 ]
 
@@ -1537,6 +1593,7 @@ pub fn RecordType::key(self : RecordType) -> String {
     DryReportType => "dry.report"
     DecisionReplayType => "decision.replay"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
+    WorkflowLedgerLinksType => "workflow.ledger_links"
     ErrorType => "error"
   }
 }
@@ -1593,6 +1650,7 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DryReportType
     | DecisionReplayType
     | WorkflowLedgerDiscoveryType
+    | WorkflowLedgerLinksType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1671,6 +1729,7 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DryReport(_) => DryReportType
     DecisionReplay(_) => DecisionReplayType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
+    WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
     Error(_) => ErrorType
   }
 }

@@ -573,6 +573,7 @@ pub(all) enum Record {
   DryReport(@json.Json)
   DecisionReplay(DecisionReplayRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
+  WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -635,6 +636,7 @@ pub(all) enum RecordType {
   DryReportType
   DecisionReplayType
   WorkflowLedgerDiscoveryType
+  WorkflowLedgerLinksType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
@@ -825,6 +827,25 @@ pub fn WorkflowLedgerDiscoveryRecord::from_detail(@app.WireLedgerDiscoveryDetail
 pub fn WorkflowLedgerDiscoveryRecord::from_summary(@app.WireLedgerDiscoverySummary) -> Self
 pub fn WorkflowLedgerDiscoveryRecord::not_equal(Self, Self) -> Bool
 pub fn WorkflowLedgerDiscoveryRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowLedgerLinksRecord {
+  project : @app.ProjectId
+  efforts : ReadOnlyArray[@app.WireLedgerEffortRecord]
+  links : ReadOnlyArray[@app.WireLedgerLinkRecord]
+  observations : ReadOnlyArray[@app.WireLedgerObservationRecord]
+  discrepancies : ReadOnlyArray[@app.WireLedgerDiscrepancyRecord]
+  corrections : ReadOnlyArray[@app.WireLedgerCorrectionRecord]
+  releases : ReadOnlyArray[@app.WireReleaseOutcomeSummary]
+  effort_count : Count
+  active_link_count : Count
+  discrepancy_count : Count
+  freshness : @app.WireLedgerFreshness
+}
+pub fn WorkflowLedgerLinksRecord::equal(Self, Self) -> Bool
+pub fn WorkflowLedgerLinksRecord::from_view(@app.WireLedgerLinksView) -> Self
+pub fn WorkflowLedgerLinksRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowLedgerLinksRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkflowPackRecord {

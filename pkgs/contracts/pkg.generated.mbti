@@ -201,6 +201,12 @@ pub(all) enum LedgerCommand {
   Handoff
   Show
   List
+  Effort
+  Link
+  Unlink
+  Observe
+  Correct
+  Links
 }
 pub fn LedgerCommand::equal(Self, Self) -> Bool
 pub fn LedgerCommand::not_equal(Self, Self) -> Bool

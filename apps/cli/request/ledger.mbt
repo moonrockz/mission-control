@@ -344,3 +344,784 @@ fn parse_ledger_list(args : ArrayView[String]) -> Request raise UsageError {
   let (project, instance) = parse_single_argument(args)
   LedgerList(project, instance)
 }
+
+///|
+fn default_source_authority() -> @app.WireSourceAuthorityId {
+  @app.WireSourceAuthorityId("mission-control") catch {
+    _ => abort("mission-control is valid source authority")
+  }
+}
+
+///|
+fn default_source_revision() -> @app.WireSourceRevision {
+  @app.WireSourceRevision("local") catch {
+    _ => abort("local is valid source revision")
+  }
+}
+
+///|
+fn parse_ledger_effort_id(
+  option : String,
+  text : String,
+) -> @app.WireEffortId raise UsageError {
+  @app.WireEffortId(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_effort_kind(
+  option : String,
+  text : String,
+) -> @app.WireEffortKind raise UsageError {
+  match text.to_lower() {
+    "epic" => Epic
+    "sprint" => Sprint
+    "spree" => Spree
+    "feature-push" | "feature_push" | "featurepush" => FeaturePush
+    "campaign" => Campaign
+    _ =>
+      raise InvalidValue(
+        option, text, "use epic, sprint, spree, feature-push, or campaign",
+      )
+  }
+}
+
+///|
+fn parse_ledger_link_id(
+  option : String,
+  text : String,
+) -> @app.WireLinkId raise UsageError {
+  @app.WireLinkId(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_fact_id(
+  option : String,
+  text : String,
+) -> @app.WireFactId raise UsageError {
+  @app.WireFactId(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_source_authority(
+  option : String,
+  text : String,
+) -> @app.WireSourceAuthorityId raise UsageError {
+  @app.WireSourceAuthorityId(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_source_revision(
+  option : String,
+  text : String,
+) -> @app.WireSourceRevision raise UsageError {
+  @app.WireSourceRevision(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_project_id_opt(
+  option : String,
+  text : String,
+) -> @app.ProjectId raise UsageError {
+  @app.ProjectId(text) catch {
+    _ => raise InvalidValue(option, text, "must be a valid project URN")
+  }
+}
+
+///|
+fn parse_ledger_relation(
+  option : String,
+  text : String,
+) -> @app.WireLinkRelation raise UsageError {
+  match text.to_lower() {
+    "contributes-to" | "contributes_to" | "contributesto" => ContributesTo
+    "delivers-revision" | "delivers_revision" | "deliversrevision" =>
+      DeliversRevision
+    "executes-for" | "executes_for" | "executesfor" => ExecutesFor
+    "produces-artifact" | "produces_artifact" | "producesartifact" =>
+      ProducesArtifact
+    "feedback-from" | "feedback_from" | "feedbackfrom" => FeedbackFrom
+    "corrects" => Corrects
+    _ =>
+      raise InvalidValue(
+        option, text, "use contributes-to, delivers-revision, executes-for, produces-artifact, feedback-from, or corrects",
+      )
+  }
+}
+
+///|
+fn parse_ledger_pr_number(
+  option : String,
+  text : String,
+) -> @app.WirePullRequestNumber raise UsageError {
+  let rule = "PR number must be a whole number >= 1"
+  guard text.length() > 0 &&
+    text.length() <= 9 &&
+    text.iter().all(c => c >= '0' && c <= '9') else {
+    raise InvalidValue(option, text, rule)
+  }
+  let mut n = 0
+  for c in text {
+    n = n * 10 + (c.to_int() - '0'.to_int())
+  }
+  @app.WirePullRequestNumber(n) catch {
+    _ => raise InvalidValue(option, text, rule)
+  }
+}
+
+///|
+fn split_once_char(text : String, delim : Char) -> (String, String)? {
+  let chars = text.to_array()
+  for i, ch in chars {
+    if ch == delim {
+      let left = String::from_array(chars[:i])
+      let right = String::from_array(chars[i + 1:])
+      return Some((left, right))
+    }
+  }
+  None
+}
+
+///|
+fn split_last_char(text : String, delim : Char) -> (String, String)? {
+  let chars = text.to_array()
+  let mut idx = -1
+  for i, ch in chars {
+    if ch == delim {
+      idx = i
+    }
+  }
+  if idx < 0 {
+    return None
+  }
+  let left = String::from_array(chars[:idx])
+  let right = String::from_array(chars[idx + 1:])
+  Some((left, right))
+}
+
+///|
+/// Parses a qualified ledger entity specification:
+/// - `effort:<kind>:<id>`
+/// - `discovery:<id>@r<n>`
+/// - `work:<key>`
+/// - `run:<run_id>`
+/// - `pr:<forge>/<owner>/<repo>#<n>`
+/// - `release:<forge>/<owner>/<repo>@<tag>`
+/// - `artifact:<source>:<source_ref>`
+pub fn parse_ledger_entity_spec(
+  option : String,
+  text : String,
+) -> LedgerEntitySpec raise UsageError {
+  guard split_once_char(text, ':') is Some((prefix, rest)) else {
+    raise InvalidValue(
+      option, text, "expected effort:<kind>:<id>, discovery:<id>@r<n>, work:<key>, run:<id>, pr:<forge>/<owner>/<repo>#<n>, release:<forge>/<owner>/<repo>@<tag>, or artifact:<source>:<ref>",
+    )
+  }
+  match prefix.to_lower() {
+    "effort" => {
+      guard split_once_char(rest, ':') is Some((kind_s, id_s)) else {
+        raise InvalidValue(option, text, "expected effort:<kind>:<id>")
+      }
+      let effort_kind = parse_ledger_effort_kind(option, kind_s)
+      let effort_id = parse_ledger_effort_id(option, id_s)
+      Effort(effort_id~, effort_kind~)
+    }
+    "discovery" => {
+      guard split_last_char(rest, '@') is Some((id_s, rev_s)) else {
+        raise InvalidValue(option, text, "expected discovery:<id>@r<n>")
+      }
+      let rev_digits = if rev_s.has_prefix("r") || rev_s.has_prefix("R") {
+        let arr = rev_s.to_array()
+        String::from_array(arr[1:])
+      } else {
+        rev_s
+      }
+      let discovery_id = parse_ledger_discovery_id(option, id_s)
+      let revision = parse_ledger_revision_number(option, rev_digits)
+      DiscoveryRevision(discovery_id~, revision~)
+    }
+    "work" => {
+      let work_item_id = @app.WireWorkItemKey(rest) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
+      WorkItem(work_item_id~)
+    }
+    "run" => {
+      let run_id = @app.LiveRunId(rest) catch {
+        _ => raise InvalidValue(option, text, "invalid live run id")
+      }
+      LiveRun(run_id~)
+    }
+    "pr" => {
+      guard split_last_char(rest, '#') is Some((host_repo, num_s)) else {
+        raise InvalidValue(
+          option, text, "expected pr:<forge>/<owner>/<repo>#<number>",
+        )
+      }
+      guard split_once_char(host_repo, '/') is Some((forge_s, repo_s)) else {
+        raise InvalidValue(
+          option, text, "expected pr:<forge>/<owner>/<repo>#<number>",
+        )
+      }
+      let forge = @app.WireForgeHost(forge_s) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
+      let repository = @app.WireRepositorySlug(repo_s) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
+      let number = parse_ledger_pr_number(option, num_s)
+      PullRequest(forge~, repository~, number~)
+    }
+    "release" => {
+      guard split_last_char(rest, '@') is Some((host_repo, tag_s)) else {
+        raise InvalidValue(
+          option, text, "expected release:<forge>/<owner>/<repo>@<tag>",
+        )
+      }
+      guard split_once_char(host_repo, '/') is Some((forge_s, repo_s)) else {
+        raise InvalidValue(
+          option, text, "expected release:<forge>/<owner>/<repo>@<tag>",
+        )
+      }
+      let forge = @app.WireForgeHost(forge_s) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
+      let repository = @app.WireRepositorySlug(repo_s) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
+      let tag = @app.WireReleaseTag(tag_s) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
+      Release(forge~, repository~, tag~)
+    }
+    "artifact" => {
+      // Support `artifact:<source>::<ref>` when `<source>` itself contains `:`
+      // (such as `forge:github.com/acme/search-lib`), falling back to single `:`.
+      let chars = rest.to_array()
+      let mut double_colon = -1
+      for i in 0..<(chars.length() - 1) {
+        if chars[i] == ':' && chars[i + 1] == ':' {
+          double_colon = i
+          break
+        }
+      }
+      let (src_s, ref_s) = if double_colon >= 0 {
+        (
+          String::from_array(chars[:double_colon]),
+          String::from_array(chars[double_colon + 2:]),
+        )
+      } else {
+        guard split_once_char(rest, ':') is Some(pair) else {
+          raise InvalidValue(
+            option, text, "expected artifact:<source>:<ref> or artifact:<source>::<ref>",
+          )
+        }
+        pair
+      }
+      let source = parse_ledger_source_authority(option, src_s)
+      let source_ref = parse_ledger_source(option, ref_s)
+      Artifact(source~, source_ref~)
+    }
+    _ =>
+      raise InvalidValue(
+        option,
+        text,
+        "unknown entity prefix '\{prefix}'; use effort, discovery, work, run, pr, release, or artifact",
+      )
+  }
+}
+
+///|
+fn parse_ledger_effort(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut effort_id : @app.WireEffortId? = None
+  let mut project : String? = None
+  let mut effort_kind : @app.WireEffortKind? = None
+  let mut title : @app.WireDiscoveryTitle? = None
+  let mut producer : @app.WireProducerRef? = None
+  let mut source : @app.WireSourceAuthorityId = default_source_authority()
+  let mut source_revision : @app.WireSourceRevision = default_source_revision()
+  let mut rationale : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--effort-kind" =>
+        effort_kind = Some(parse_ledger_effort_kind(arg, r.value(arg, inline)))
+      "--title" => title = Some(parse_ledger_title(arg, r.value(arg, inline)))
+      "--producer" =>
+        producer = Some(parse_ledger_producer(arg, r.value(arg, inline)))
+      "--source" =>
+        source = parse_ledger_source_authority(arg, r.value(arg, inline))
+      "--source-revision" =>
+        source_revision = parse_ledger_source_revision(
+          arg,
+          r.value(arg, inline),
+        )
+      "--rationale" =>
+        rationale = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--project" => project = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if effort_id is None =>
+        effort_id = Some(parse_ledger_effort_id("EFFORT_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard effort_id is Some(eid) else { raise MissingArgument("EFFORT_ID") }
+  guard effort_kind is Some(ek) else { raise MissingArgument("--effort-kind") }
+  guard title is Some(t) else { raise MissingArgument("--title") }
+  guard producer is Some(p) else { raise MissingArgument("--producer") }
+  guard rationale is Some(rat) else { raise MissingArgument("--rationale") }
+  LedgerEffort({
+    effort_id: eid,
+    project,
+    effort_kind: ek,
+    title: t,
+    producer: p,
+    source,
+    source_revision,
+    rationale: rat,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_link(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut link_id : @app.WireLinkId? = None
+  let mut project : String? = None
+  let mut from_entity : LedgerEntitySpec? = None
+  let mut from_project : @app.ProjectId? = None
+  let mut to_entity : LedgerEntitySpec? = None
+  let mut to_project : @app.ProjectId? = None
+  let mut relation : @app.WireLinkRelation? = None
+  let mut producer : @app.WireProducerRef? = None
+  let mut source : @app.WireSourceAuthorityId = default_source_authority()
+  let mut source_revision : @app.WireSourceRevision = default_source_revision()
+  let mut rationale : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--from" =>
+        from_entity = Some(parse_ledger_entity_spec(arg, r.value(arg, inline)))
+      "--from-project" =>
+        from_project = Some(
+          parse_ledger_project_id_opt(arg, r.value(arg, inline)),
+        )
+      "--to" =>
+        to_entity = Some(parse_ledger_entity_spec(arg, r.value(arg, inline)))
+      "--to-project" =>
+        to_project = Some(
+          parse_ledger_project_id_opt(arg, r.value(arg, inline)),
+        )
+      "--relation" =>
+        relation = Some(parse_ledger_relation(arg, r.value(arg, inline)))
+      "--producer" =>
+        producer = Some(parse_ledger_producer(arg, r.value(arg, inline)))
+      "--source" =>
+        source = parse_ledger_source_authority(arg, r.value(arg, inline))
+      "--source-revision" =>
+        source_revision = parse_ledger_source_revision(
+          arg,
+          r.value(arg, inline),
+        )
+      "--rationale" =>
+        rationale = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--project" => project = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if link_id is None =>
+        link_id = Some(parse_ledger_link_id("LINK_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard link_id is Some(lid) else { raise MissingArgument("LINK_ID") }
+  guard from_entity is Some(f) else { raise MissingArgument("--from") }
+  guard to_entity is Some(t) else { raise MissingArgument("--to") }
+  guard relation is Some(rel) else { raise MissingArgument("--relation") }
+  guard producer is Some(p) else { raise MissingArgument("--producer") }
+  guard rationale is Some(rat) else { raise MissingArgument("--rationale") }
+  LedgerLink({
+    link_id: lid,
+    project,
+    from_entity: f,
+    from_project,
+    to_entity: t,
+    to_project,
+    relation: rel,
+    producer: p,
+    source,
+    source_revision,
+    rationale: rat,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_unlink(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut link_id : @app.WireLinkId? = None
+  let mut project : String? = None
+  let mut producer : @app.WireProducerRef? = None
+  let mut source : @app.WireSourceAuthorityId = default_source_authority()
+  let mut source_revision : @app.WireSourceRevision = default_source_revision()
+  let mut rationale : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--producer" =>
+        producer = Some(parse_ledger_producer(arg, r.value(arg, inline)))
+      "--source" =>
+        source = parse_ledger_source_authority(arg, r.value(arg, inline))
+      "--source-revision" =>
+        source_revision = parse_ledger_source_revision(
+          arg,
+          r.value(arg, inline),
+        )
+      "--rationale" =>
+        rationale = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--project" => project = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if link_id is None =>
+        link_id = Some(parse_ledger_link_id("LINK_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard link_id is Some(lid) else { raise MissingArgument("LINK_ID") }
+  guard producer is Some(p) else { raise MissingArgument("--producer") }
+  guard rationale is Some(rat) else { raise MissingArgument("--rationale") }
+  LedgerUnlink({
+    link_id: lid,
+    project,
+    producer: p,
+    source,
+    source_revision,
+    rationale: rat,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_observe(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut obs_mode : String? = None
+  let mut pr_spec : LedgerEntitySpec? = None
+  let mut release_spec : LedgerEntitySpec? = None
+  let mut delivered_spec : LedgerEntitySpec? = None
+  let mut subject_spec : LedgerEntitySpec? = None
+  let mut subject_project : @app.ProjectId? = None
+  let mut run_id : @app.LiveRunId? = None
+  let mut state_raw : String? = None
+  let mut status_raw : String? = None
+  let mut authoritative = true
+  let mut origin_discovery : @app.WireDiscoveryId? = None
+  let mut origin_revision : @app.WireRevisionNumber? = None
+  let mut followup_discovery : @app.WireDiscoveryId? = None
+  let mut summary : @app.WireRationale? = None
+  let mut producer : @app.WireProducerRef? = None
+  let mut source : @app.WireSourceAuthorityId = default_source_authority()
+  let mut source_revision : @app.WireSourceRevision = default_source_revision()
+  let mut rationale : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--observation" => obs_mode = Some(r.value(arg, inline).to_lower())
+      "--pr" =>
+        pr_spec = Some(parse_ledger_entity_spec(arg, r.value(arg, inline)))
+      "--release" =>
+        release_spec = Some(parse_ledger_entity_spec(arg, r.value(arg, inline)))
+      "--delivered" =>
+        delivered_spec = Some(
+          parse_ledger_entity_spec(arg, r.value(arg, inline)),
+        )
+      "--subject" =>
+        subject_spec = Some(parse_ledger_entity_spec(arg, r.value(arg, inline)))
+      "--subject-project" =>
+        subject_project = Some(
+          parse_ledger_project_id_opt(arg, r.value(arg, inline)),
+        )
+      "--run" => {
+        let raw = r.value(arg, inline)
+        run_id = Some(
+          @app.LiveRunId(raw) catch {
+            _ => raise InvalidValue(arg, raw, "invalid live run id")
+          },
+        )
+      }
+      "--state" => state_raw = Some(r.value(arg, inline).to_lower())
+      "--status" => status_raw = Some(r.value(arg, inline).to_lower())
+      "--authoritative" => {
+        if inline is Some(val) {
+          raise UnexpectedArgument("\{arg}=\{val}")
+        }
+        authoritative = true
+      }
+      "--claim" => {
+        if inline is Some(val) {
+          raise UnexpectedArgument("\{arg}=\{val}")
+        }
+        authoritative = false
+      }
+      "--origin-discovery" =>
+        origin_discovery = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--origin-revision" =>
+        origin_revision = Some(
+          parse_ledger_revision_number(arg, r.value(arg, inline)),
+        )
+      "--followup-discovery" =>
+        followup_discovery = Some(
+          parse_ledger_discovery_id(arg, r.value(arg, inline)),
+        )
+      "--summary" =>
+        summary = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--producer" =>
+        producer = Some(parse_ledger_producer(arg, r.value(arg, inline)))
+      "--source" =>
+        source = parse_ledger_source_authority(arg, r.value(arg, inline))
+      "--source-revision" =>
+        source_revision = parse_ledger_source_revision(
+          arg,
+          r.value(arg, inline),
+        )
+      "--rationale" =>
+        rationale = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--project" => project = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard obs_mode is Some(mode) else { raise MissingArgument("--observation") }
+  guard producer is Some(p) else { raise MissingArgument("--producer") }
+  guard rationale is Some(rat) else { raise MissingArgument("--rationale") }
+  let observation : LedgerObservationSpec = match mode {
+    "pr" => {
+      guard pr_spec is Some(pr) else { raise MissingArgument("--pr") }
+      guard pr is PullRequest(forge~, repository~, number~) else {
+        raise InvalidValue(
+          "--pr", "non-pr", "expected pr:<forge>/<owner>/<repo>#<n>",
+        )
+      }
+      guard state_raw is Some(st_s) else { raise MissingArgument("--state") }
+      let st : @app.WirePullRequestObservedState = match st_s {
+        "open" => Open
+        "merged" => Merged
+        "closed-unmerged" | "closed_unmerged" => ClosedUnmerged
+        _ =>
+          raise InvalidValue(
+            "--state", st_s, "use open, merged, or closed-unmerged",
+          )
+      }
+      PullRequestState(forge~, repository~, number~, state=st, authoritative~)
+    }
+    "run" => {
+      guard run_id is Some(rid) else { raise MissingArgument("--run") }
+      guard state_raw is Some(st_s) else { raise MissingArgument("--state") }
+      let outcome : @app.WireRunObservedOutcome = match st_s {
+        "running" => Running
+        "succeeded" => Succeeded
+        "failed" => Failed
+        "cancelled" => Cancelled
+        "unknown" => Unknown
+        _ =>
+          raise InvalidValue(
+            "--state", st_s, "use running, succeeded, failed, cancelled, or unknown",
+          )
+      }
+      RunOutcome(run_id=rid, outcome~)
+    }
+    "release" => {
+      guard release_spec is Some(rel) else {
+        raise MissingArgument("--release")
+      }
+      guard rel is Release(forge~, repository~, tag~) else {
+        raise InvalidValue(
+          "--release", "non-release", "expected release:<forge>/<owner>/<repo>@<tag>",
+        )
+      }
+      let delivered_revision : (@app.WireDiscoveryId, @app.WireRevisionNumber)? = match
+        delivered_spec {
+        None => None
+        Some(DiscoveryRevision(discovery_id~, revision~)) =>
+          Some((discovery_id, revision))
+        Some(_) =>
+          raise InvalidValue(
+            "--delivered", "non-discovery-revision", "expected discovery:<id>@r<n>",
+          )
+      }
+      ReleasePublished(forge~, repository~, tag~, delivered_revision~)
+    }
+    "outcome" => {
+      guard subject_spec is Some(sub) else {
+        raise MissingArgument("--subject")
+      }
+      guard status_raw is Some(st_s) else { raise MissingArgument("--status") }
+      let status : @app.WireGoalOutcomeStatus = match st_s {
+        "unknown" => Unknown
+        "achieved" => Achieved
+        "partially-achieved" | "partially_achieved" => PartiallyAchieved
+        "not-achieved" | "not_achieved" => NotAchieved
+        _ =>
+          raise InvalidValue(
+            "--status", st_s, "use unknown, achieved, partially-achieved, or not-achieved",
+          )
+      }
+      guard summary is Some(sum) else { raise MissingArgument("--summary") }
+      OutcomeAssessed(subject=sub, status~, summary=sum)
+    }
+    "feedback" => {
+      guard release_spec is Some(rel) else {
+        raise MissingArgument("--release")
+      }
+      guard rel is Release(forge~, repository~, tag~) else {
+        raise InvalidValue(
+          "--release", "non-release", "expected release:<forge>/<owner>/<repo>@<tag>",
+        )
+      }
+      guard origin_discovery is Some(od) else {
+        raise MissingArgument("--origin-discovery")
+      }
+      guard origin_revision is Some(orv) else {
+        raise MissingArgument("--origin-revision")
+      }
+      guard followup_discovery is Some(fd) else {
+        raise MissingArgument("--followup-discovery")
+      }
+      guard summary is Some(sum) else { raise MissingArgument("--summary") }
+      ReleaseFeedback(
+        forge~,
+        repository~,
+        tag~,
+        origin_discovery=od,
+        origin_revision=orv,
+        followup_discovery=fd,
+        summary=sum,
+      )
+    }
+    other =>
+      raise InvalidValue(
+        "--observation", other, "use pr, run, release, outcome, or feedback",
+      )
+  }
+  LedgerObserve({
+    project,
+    observation,
+    subject_project,
+    producer: p,
+    source,
+    source_revision,
+    rationale: rat,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_correct(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut corrects_fact : @app.WireFactId? = None
+  let mut project : String? = None
+  let mut res_mode : String? = None
+  let mut auth_fact : @app.WireFactId? = None
+  let mut producer : @app.WireProducerRef? = None
+  let mut source : @app.WireSourceAuthorityId = default_source_authority()
+  let mut source_revision : @app.WireSourceRevision = default_source_revision()
+  let mut rationale : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--resolution" => res_mode = Some(r.value(arg, inline).to_lower())
+      "--authoritative-fact" =>
+        auth_fact = Some(parse_ledger_fact_id(arg, r.value(arg, inline)))
+      "--producer" =>
+        producer = Some(parse_ledger_producer(arg, r.value(arg, inline)))
+      "--source" =>
+        source = parse_ledger_source_authority(arg, r.value(arg, inline))
+      "--source-revision" =>
+        source_revision = parse_ledger_source_revision(
+          arg,
+          r.value(arg, inline),
+        )
+      "--rationale" =>
+        rationale = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--project" => project = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if corrects_fact is None =>
+        corrects_fact = Some(parse_ledger_fact_id("FACT_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard corrects_fact is Some(fid) else { raise MissingArgument("FACT_ID") }
+  guard res_mode is Some(mode) else { raise MissingArgument("--resolution") }
+  guard producer is Some(p) else { raise MissingArgument("--producer") }
+  guard rationale is Some(rat) else { raise MissingArgument("--rationale") }
+  let resolution : @app.WireCorrectionResolution = match mode {
+    "superseded" => Superseded
+    "retracted" => Retracted
+    "disputed" => Disputed(authoritative_fact=auth_fact)
+    other =>
+      raise InvalidValue(
+        "--resolution", other, "use superseded, retracted, or disputed",
+      )
+  }
+  LedgerCorrect({
+    corrects_fact: fid,
+    project,
+    resolution,
+    producer: p,
+    source,
+    source_revision,
+    rationale: rat,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_links(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut effort_id : @app.WireEffortId? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--effort" =>
+        effort_id = Some(parse_ledger_effort_id(arg, r.value(arg, inline)))
+      "--project" => project = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerLinks({ project, effort_id, instance: { instance, format, }, })
+}

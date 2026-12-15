@@ -588,3 +588,333 @@ async test "record_ledger_handoff coordinates via shared canonical workspace loc
     })
   })
 }
+
+///|
+async test "group 2 ledger links RPCs enforce distinct counts, cross-project boundaries, unknown outcomes, and dispute gate refusal" {
+  with_server(async fn(place, running) {
+    let proj_a_dir = below(place.folder, "search-proj")
+    let proj_b_dir = below(place.folder, "other-proj")
+    @fs.mkdir(below(proj_a_dir, "kb/search"), recursive=true, allow_exist=true)
+    @fs.mkdir(proj_b_dir, recursive=true, allow_exist=true)
+    @fs.write_file(
+      below(proj_a_dir, "kb/search/offline-search.md"),
+      "---\nkind: intent\nid: offline-search\nproduct: urn:mc:product:search\nstatus: ready\n---\n\n# Offline Search\n\n## Summary\n\nReady for delivery.\n",
+      create_mode=CreateOrTruncate,
+    )
+    let proj_a = running.call(@app.add_project, {
+        path: proj_a_dir,
+        title: None,
+        caption: None,
+      }).project.id
+    let proj_b = running.call(@app.add_project, {
+        path: proj_b_dir,
+        title: None,
+        caption: None,
+      }).project.id
+
+    // Register epic, sprint, feature push, and shared campaign.
+    let eff_specs : Array[(String, @app.WireEffortKind, String)] = [
+      ("epic-search", Epic, "Offline Search Epic"),
+      ("sprint-14", Sprint, "Sprint 14"),
+      ("push-q3", FeaturePush, "Q3 Feature Push"),
+      ("camp-offline", Campaign, "Offline Search Campaign"),
+    ]
+    for spec in eff_specs {
+      let (eid, ek, title) = spec
+      let rep = running.call(@app.register_ledger_effort, {
+        project: proj_a,
+        effort_id: @app.WireEffortId(eid),
+        effort_kind: ek,
+        title: @app.WireDiscoveryTitle(title),
+        producer: @app.WireProducerRef("pm:alex"),
+        source: @app.WireSourceAuthorityId("mission-control"),
+        source_revision: @app.WireSourceRevision("rev-1"),
+        effective_at: None,
+        rationale: @app.WireRationale("Register planning group"),
+      })
+      @expect.expect(rep is Ready(..)).to_be_true()
+    }
+
+    let camp_ref = @app.WireLedgerEntityRef::Effort(
+      project=proj_a,
+      effort_id=@app.WireEffortId("camp-offline"),
+      effort_kind=Campaign,
+    )
+    let epic_ref = @app.WireLedgerEntityRef::Effort(
+      project=proj_a,
+      effort_id=@app.WireEffortId("epic-search"),
+      effort_kind=Epic,
+    )
+    let sprint_ref = @app.WireLedgerEntityRef::Effort(
+      project=proj_a,
+      effort_id=@app.WireEffortId("sprint-14"),
+      effort_kind=Sprint,
+    )
+    let push_ref = @app.WireLedgerEntityRef::Effort(
+      project=proj_a,
+      effort_id=@app.WireEffortId("push-q3"),
+      effort_kind=FeaturePush,
+    )
+    let run1_ref = @app.WireLedgerEntityRef::LiveRun(
+      project=proj_a,
+      run_id=@app.LiveRunId("run-1"),
+    )
+    let run2_ref = @app.WireLedgerEntityRef::LiveRun(
+      project=proj_a,
+      run_id=@app.LiveRunId("run-2"),
+    )
+    let pr_lib = @app.WireLedgerEntityRef::PullRequest(
+      project=proj_a,
+      forge=@app.WireForgeHost("github.com"),
+      repository=@app.WireRepositorySlug("acme/search-lib"),
+      number=@app.WirePullRequestNumber(12),
+    )
+    let pr_cli = @app.WireLedgerEntityRef::PullRequest(
+      project=proj_a,
+      forge=@app.WireForgeHost("github.com"),
+      repository=@app.WireRepositorySlug("acme/search-cli"),
+      number=@app.WirePullRequestNumber(12),
+    )
+
+    // Cross-project link is refused.
+    let cross_rep = running.call(@app.add_ledger_link, {
+      project: proj_a,
+      link_id: @app.WireLinkId("l-cross"),
+      from_ref: camp_ref,
+      to_ref: WorkItem(
+        project=proj_b,
+        work_item_id=@app.WireWorkItemKey("foreign-1"),
+      ),
+      relation: ContributesTo,
+      producer: @app.WireProducerRef("pm:alex"),
+      source: @app.WireSourceAuthorityId("mission-control"),
+      source_revision: @app.WireSourceRevision("rev-1"),
+      effective_at: None,
+      rationale: @app.WireRationale("Should fail cross project"),
+    })
+    @expect.expect(cross_rep is Refused(code=CrossProjectBoundary, ..)).to_be_true()
+
+    // Connect overlapping diamond paths + 2 runs + 2 PR #12s in 2 repos.
+    let links_to_add : Array[
+      (
+        String,
+        @app.WireLedgerEntityRef,
+        @app.WireLedgerEntityRef,
+        @app.WireLinkRelation,
+      ),
+    ] = [
+      ("l-c-e", camp_ref, epic_ref, ContributesTo),
+      ("l-c-s", camp_ref, sprint_ref, ContributesTo),
+      ("l-e-p", epic_ref, push_ref, ContributesTo),
+      ("l-s-p", sprint_ref, push_ref, ContributesTo),
+      ("l-r1-c", run1_ref, camp_ref, ExecutesFor),
+      ("l-r2-c", run2_ref, camp_ref, ExecutesFor),
+      ("l-r1-lib", run1_ref, pr_lib, ProducesArtifact),
+      ("l-r2-cli", run2_ref, pr_cli, ProducesArtifact),
+    ]
+    for item in links_to_add {
+      let (lid, from_ref, to_ref, relation) = item
+      let rep = running.call(@app.add_ledger_link, {
+        project: proj_a,
+        link_id: @app.WireLinkId(lid),
+        from_ref,
+        to_ref,
+        relation,
+        producer: @app.WireProducerRef("pm:alex"),
+        source: @app.WireSourceAuthorityId("mission-control"),
+        source_revision: @app.WireSourceRevision("rev-1"),
+        effective_at: None,
+        rationale: @app.WireRationale("Connect work and delivery"),
+      })
+      @expect.expect(rep is Ready(..)).to_be_true()
+    }
+
+    // Forge authoritatively observes PR #12 in search-lib is Open, while an agent
+    // claims Merged -> discrepancy raised.
+    let pr_lib_ref : @app.WirePullRequestRef = {
+      project: proj_a,
+      forge: @app.WireForgeHost("github.com"),
+      repository: @app.WireRepositorySlug("acme/search-lib"),
+      number: @app.WirePullRequestNumber(12),
+    }
+    let forge_obs = running.call(@app.record_ledger_observation, {
+      project: proj_a,
+      observation: PullRequestStateObserved(
+        pr=pr_lib_ref,
+        state=Open,
+        authoritative=true,
+      ),
+      producer: @app.WireProducerRef("forge:github"),
+      source: @app.WireSourceAuthorityId("github.com"),
+      source_revision: @app.WireSourceRevision("pr12-head-1"),
+      effective_at: None,
+      rationale: @app.WireRationale("Authoritative forge state"),
+    })
+    let claim_obs = running.call(@app.record_ledger_observation, {
+      project: proj_a,
+      observation: PullRequestStateObserved(
+        pr=pr_lib_ref,
+        state=Merged,
+        authoritative=false,
+      ),
+      producer: @app.WireProducerRef("agent:worker-1"),
+      source: @app.WireSourceAuthorityId("agent-note"),
+      source_revision: @app.WireSourceRevision("claim-1"),
+      effective_at: None,
+      rationale: @app.WireRationale("Premature merge claim"),
+    })
+    // Cross-project RunOutcomeObserved MUST also be refused!
+    let cross_run_obs = running.call(@app.record_ledger_observation, {
+      project: proj_a,
+      observation: RunOutcomeObserved(
+        run={ project: proj_b, run_id: @app.LiveRunId("run-foreign"), },
+        outcome=Succeeded,
+      ),
+      producer: @app.WireProducerRef("ci:runner"),
+      source: @app.WireSourceAuthorityId("mission-control"),
+      source_revision: @app.WireSourceRevision("rev-1"),
+      effective_at: None,
+      rationale: @app.WireRationale("Should fail cross-project"),
+    })
+    let disputed_fact_id = match claim_obs {
+      Ready(view~) => {
+        @expect.expect(view.discrepancies.length()).to_equal(1)
+        @expect.expect(view.discrepancies[0].can_authorize_gate).to_be_false()
+        view.discrepancies[0].claim_fact_id.to_string()
+      }
+      _ => fail("expected Ready view with discrepancy")
+    }
+
+    // Attempt Ready handoff citing the disputed fact OR the disputed PR entity -> MUST BE REFUSED!
+    let disc_id = @app.WireDiscoveryId("offline-search")
+    let _ = running.call(@app.record_ledger_discovery, {
+      project: proj_a,
+      discovery_id: disc_id,
+      title: @app.WireDiscoveryTitle("Offline Search"),
+      producer: @app.WireProducerRef("researcher:maya"),
+      source_ref: @app.WireSourceRef("kb/search/offline-search.md"),
+      rationale: @app.WireRationale("Initial idea"),
+    })
+    let _ = running.call(@app.record_ledger_revision, {
+      project: proj_a,
+      workspace: None,
+      discovery_id: disc_id,
+      source_ref: @app.WireSourceRef("kb/search/offline-search.md"),
+      source_digest: None,
+      intent_uri: None,
+      status: None,
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Ready spec"),
+    })
+    let disputed_handoff = running.call(@app.record_ledger_handoff, {
+      project: proj_a,
+      workspace: None,
+      discovery_id: disc_id,
+      revision: @app.WireRevisionNumber(1),
+      expected_source_digest: None,
+      evidence_refs: [@app.WireEvidenceRef(disputed_fact_id)],
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Try using disputed fact for gate"),
+    })
+    let disputed_entity_handoff = running.call(@app.record_ledger_handoff, {
+      project: proj_a,
+      workspace: None,
+      discovery_id: disc_id,
+      revision: @app.WireRevisionNumber(1),
+      expected_source_digest: None,
+      evidence_refs: [@app.WireEvidenceRef("pr:github.com/acme/search-lib#12")],
+      producer: @app.WireProducerRef("pm:alex"),
+      rationale: @app.WireRationale("Try using disputed PR ref for gate"),
+    })
+    // Query push-q3 distinct counts via show_ledger_links.
+    let push_view = running.call(@app.show_ledger_links, {
+      project: proj_a,
+      effort_id: Some(@app.WireEffortId("push-q3")),
+    })
+    @expect.expect_all(s => {
+      s.expect(forge_obs is Ready(..)).to_be_true()
+      s
+      .expect(cross_run_obs is Refused(code=CrossProjectBoundary, ..))
+      .to_be_true()
+      s
+      .expect(disputed_handoff is Refused(code=GateNotSatisfied, ..))
+      .to_be_true()
+      s
+      .expect(disputed_entity_handoff is Refused(code=GateNotSatisfied, ..))
+      .to_be_true()
+      s
+      .expect(
+        match push_view {
+          Ready(view~) =>
+            view.efforts.length() == 1 &&
+            view.efforts[0].distinct_run_count == 2 &&
+            view.efforts[0].distinct_pull_request_count == 2 &&
+            view.efforts[0].distinct_merged_pr_count == 0
+          _ => false
+        },
+      )
+      .to_be_true()
+    })
+  })
+}
+
+///|
+async test "g_links store operations refuse sibling escaping symlink inside streams directory" {
+  with_server(async fn(place, _running) {
+    let root = below(place.folder, "ledger-links-symlink")
+    let ledger_dir = @core.FolderPath(
+      below(root, "private-ledger"),
+      test_platform(),
+    )
+    let outside_dir = below(root, "outside-workspace")
+    @fs.mkdir(outside_dir, recursive=true, allow_exist=true)
+    let escape_target = below(outside_dir, "escape.jsonl")
+    @fs.write_file(escape_target, "", create_mode=CreateOrTruncate)
+    let project = @app.ProjectId("urn:mc:proj:symlink-11223344")
+    let streams_dir = ledger_dir
+      .child("projects")
+      .child(@workflow_ledger.project_store_dir_name(project))
+      .child("streams")
+    @fs.mkdir(streams_dir.to_string(), recursive=true, allow_exist=true)
+    let evil_link = streams_dir.child("evil.jsonl").to_string()
+    let link_created = try {
+      let status = @process.run("ln", ["-s", escape_target, evil_link])
+      status == 0
+    } catch {
+      _ => false
+    }
+    if link_created {
+      let ws_root = @core.FolderPath(outside_dir, test_platform())
+      let ts = @app.UnixMillis(1_765_700_000_000L)
+      let store : &WorkflowLedgerStore = JsonlWorkflowLedgerStore(
+        ledger_dir~,
+        workspace_roots=() => [ws_root],
+        now=() => ts,
+      )
+      let read_res : Result[
+        ReadOnlyArray[@workflow_ledger.StoredLinkEvent],
+        WorkflowLedgerStoreError,
+      ] = Ok(store.read_links_stream(project)) catch { err => Err(err) }
+      let append_res : Result[Int64, WorkflowLedgerStoreError] = Ok(
+        store.append_links(project, NoStream, []),
+      ) catch {
+        err => Err(err)
+      }
+      @expect.expect_all(s => {
+        s
+        .expect(
+          read_res is Err(LedgerStoreInsideGitRepository(..)) ||
+          read_res is Err(LedgerStorePathEscapesRoot(..)),
+        )
+        .to_be_true()
+        s
+        .expect(
+          append_res is Err(LedgerStoreInsideGitRepository(..)) ||
+          append_res is Err(LedgerStorePathEscapesRoot(..)),
+        )
+        .to_be_true()
+      })
+      store.close()
+    }
+  })
+}

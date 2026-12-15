@@ -12,9 +12,9 @@ Bead: moonbase-1yb.1
 
 Bead: moonbase-1yb.2
 
-- [ ] 2.1 Add typed membership, artifact and correction links. In tests/workflow-ledger-laws check distinct counts, project boundaries, duplicate facts, link removal and unchanged execution parents.
-- [ ] 2.2 Record two runs, two repositories, shared campaign work and release feedback in the example. Check that unknown outcomes remain unknown and a dispute cannot authorize a gate.
-- [ ] 2.3 Exercise the local manager against compatible released dependencies. Verify parallel activation, restart and conflict handling and document the supported target matrix.
+- [x] 2.1 Add typed membership, artifact and correction links. In tests/workflow-ledger-laws check distinct counts, project boundaries, duplicate facts, link removal and unchanged execution parents.
+- [x] 2.2 Record two runs, two repositories, shared campaign work and release feedback in the example. Check that unknown outcomes remain unknown and a dispute cannot authorize a gate.
+- [x] 2.3 Exercise the local manager against compatible released dependencies. Verify parallel activation, restart and conflict handling and document the supported target matrix.
 
 ## 3. Publish selected facts
 

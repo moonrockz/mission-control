@@ -21,6 +21,15 @@ pub(all) suberror WorkflowLedgerError {
   InvalidRationale(input~ : String, rule~ : String)
   InvalidSequence(input~ : Int64, rule~ : String)
   InvalidEventOrder(sequence~ : Int64, reason~ : String)
+  InvalidEffortId(input~ : String, rule~ : String)
+  InvalidWorkItemKey(input~ : String, rule~ : String)
+  InvalidForgeHost(input~ : String, rule~ : String)
+  InvalidRepositorySlug(input~ : String, rule~ : String)
+  InvalidPullRequestNumber(input~ : Int32, rule~ : String)
+  InvalidReleaseTag(input~ : String, rule~ : String)
+  InvalidSourceAuthorityId(input~ : String, rule~ : String)
+  InvalidSourceRevision(input~ : String, rule~ : String)
+  InvalidLinkId(input~ : String, rule~ : String)
 }
 
 ///|
@@ -47,6 +56,21 @@ pub fn WorkflowLedgerError::message(self : WorkflowLedgerError) -> String {
     InvalidSequence(input~, rule~) => "Invalid event sequence \{input}: \{rule}"
     InvalidEventOrder(sequence~, reason~) =>
       "Invalid workflow ledger event order at sequence \{sequence}: \{reason}"
+    InvalidEffortId(input~, rule~) => "Invalid effort id '\{input}': \{rule}"
+    InvalidWorkItemKey(input~, rule~) =>
+      "Invalid work item key '\{input}': \{rule}"
+    InvalidForgeHost(input~, rule~) => "Invalid forge host '\{input}': \{rule}"
+    InvalidRepositorySlug(input~, rule~) =>
+      "Invalid repository slug '\{input}': \{rule}"
+    InvalidPullRequestNumber(input~, rule~) =>
+      "Invalid pull request number \{input}: \{rule}"
+    InvalidReleaseTag(input~, rule~) =>
+      "Invalid release tag '\{input}': \{rule}"
+    InvalidSourceAuthorityId(input~, rule~) =>
+      "Invalid source authority '\{input}': \{rule}"
+    InvalidSourceRevision(input~, rule~) =>
+      "Invalid source revision '\{input}': \{rule}"
+    InvalidLinkId(input~, rule~) => "Invalid link id '\{input}': \{rule}"
   }
 }
 

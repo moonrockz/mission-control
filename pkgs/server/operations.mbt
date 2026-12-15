@@ -614,6 +614,14 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_ledger_discoveries, (app, req) => {
     app.list_ledger_discoveries(req)
   }),
+  on(@app.register_ledger_effort, (app, req) => app.register_ledger_effort(req)),
+  on(@app.add_ledger_link, (app, req) => app.add_ledger_link(req)),
+  on(@app.remove_ledger_link, (app, req) => app.remove_ledger_link(req)),
+  on(@app.record_ledger_observation, (app, req) => {
+    app.record_ledger_observation(req)
+  }),
+  on(@app.correct_ledger_fact, (app, req) => app.correct_ledger_fact(req)),
+  on(@app.show_ledger_links, (app, req) => app.show_ledger_links(req)),
 ]
 
 ///|

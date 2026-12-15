@@ -403,3 +403,17 @@ fn LedgerEnv::parse_jsonl_records(
   }
   out
 }
+
+///|
+fn LedgerEnv::parse_jsonl_links_records(
+  self : LedgerEnv,
+) -> Array[@output.WorkflowLedgerLinksRecord] raise {
+  let out : Array[@output.WorkflowLedgerLinksRecord] = []
+  for line in self.stdout_lines() {
+    let parsed = @output.Line::parse(line)
+    if parsed.record() is WorkflowLedgerLinks(rec) {
+      out.push(rec)
+    }
+  }
+  out
+}

@@ -175,6 +175,7 @@ pub(all) enum WorkflowLedgerRejection {
   MissingGateEvidence(gate~ : GateName)
   HandoffAlreadyRecorded(revision~ : RevisionNumber)
   RevisionLimitReached(current~ : RevisionNumber)
+  DiscoveryKeyMismatch(expected~ : DiscoveryId, actual~ : DiscoveryId)
 }
 
 ///|
@@ -217,6 +218,8 @@ pub fn WorkflowLedgerRejection::message(
       "Revision \{revision} already has a recorded intent handoff."
     RevisionLimitReached(current~) =>
       "Revision \{current} reached the maximum supported revision number."
+    DiscoveryKeyMismatch(expected~, actual~) =>
+      "Discovery key mismatch: command targeted stream '\{expected}', not '\{actual}'."
   }
 }
 

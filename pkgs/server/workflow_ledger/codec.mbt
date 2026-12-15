@@ -503,7 +503,7 @@ pub fn rejection_to_wire_code(
     GateNotSatisfied(..) => GateNotSatisfied
     MissingGateEvidence(..) => MissingGateEvidence
     HandoffAlreadyRecorded(..) => HandoffAlreadyRecorded
-    RevisionLimitReached(..) => InvalidInput
+    RevisionLimitReached(..) | DiscoveryKeyMismatch(..) => InvalidInput
   }
 }
 

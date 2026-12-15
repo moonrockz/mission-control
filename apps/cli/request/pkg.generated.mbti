@@ -19,6 +19,8 @@ pub let builtin_rule_sets : ReadOnlyArray[@packs.BuiltinRuleSet]
 
 pub fn parse_instance(String, String) -> @app.InstanceName raise UsageError
 
+pub fn parse_ledger_entity_spec(String, String) -> LedgerEntitySpec raise UsageError
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror UsageError {
@@ -384,6 +386,18 @@ pub fn IntentStatusRequest::not_equal(Self, Self) -> Bool
 pub fn IntentStatusRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerCorrectRequest {
+  corrects_fact : @app.WireFactId
+  project : String?
+  resolution : @app.WireCorrectionResolution
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LedgerDiscoverRequest {
   discovery_id : @app.WireDiscoveryId
   project : String?
@@ -404,6 +418,30 @@ pub(all) struct LedgerDispositionRequest {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerEffortRequest {
+  effort_id : @app.WireEffortId
+  project : String?
+  effort_kind : @app.WireEffortKind
+  title : @app.WireDiscoveryTitle
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerEntitySpec {
+  Effort(effort_id~ : @app.WireEffortId, effort_kind~ : @app.WireEffortKind)
+  DiscoveryRevision(discovery_id~ : @app.WireDiscoveryId, revision~ : @app.WireRevisionNumber)
+  WorkItem(work_item_id~ : @app.WireWorkItemKey)
+  LiveRun(run_id~ : @app.LiveRunId)
+  PullRequest(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, number~ : @app.WirePullRequestNumber)
+  Release(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, tag~ : @app.WireReleaseTag)
+  Artifact(source~ : @app.WireSourceAuthorityId, source_ref~ : @app.WireSourceRef)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LedgerHandoffRequest {
   discovery_id : @app.WireDiscoveryId
   project : String?
@@ -412,6 +450,50 @@ pub(all) struct LedgerHandoffRequest {
   expected_source_digest : @app.WireSourceDigest?
   evidence_refs : ReadOnlyArray[@app.WireEvidenceRef]
   producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerLinkRequest {
+  link_id : @app.WireLinkId
+  project : String?
+  from_entity : LedgerEntitySpec
+  from_project : @app.ProjectId?
+  to_entity : LedgerEntitySpec
+  to_project : @app.ProjectId?
+  relation : @app.WireLinkRelation
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerLinksRequest {
+  project : String?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerObservationSpec {
+  PullRequestState(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, number~ : @app.WirePullRequestNumber, state~ : @app.WirePullRequestObservedState, authoritative~ : Bool)
+  RunOutcome(run_id~ : @app.LiveRunId, outcome~ : @app.WireRunObservedOutcome)
+  ReleasePublished(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, tag~ : @app.WireReleaseTag, delivered_revision~ : (@app.WireDiscoveryId, @app.WireRevisionNumber)?)
+  OutcomeAssessed(subject~ : LedgerEntitySpec, status~ : @app.WireGoalOutcomeStatus, summary~ : @app.WireRationale)
+  ReleaseFeedback(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, tag~ : @app.WireReleaseTag, origin_discovery~ : @app.WireDiscoveryId, origin_revision~ : @app.WireRevisionNumber, followup_discovery~ : @app.WireDiscoveryId, summary~ : @app.WireRationale)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerObserveRequest {
+  project : String?
+  observation : LedgerObservationSpec
+  subject_project : @app.ProjectId?
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
   rationale : @app.WireRationale
   instance : InstanceRequest
 }
@@ -434,6 +516,17 @@ pub(all) struct LedgerReviseRequest {
 pub(all) struct LedgerShowRequest {
   discovery_id : @app.WireDiscoveryId
   project : String?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerUnlinkRequest {
+  link_id : @app.WireLinkId
+  project : String?
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
   instance : InstanceRequest
 }
 
@@ -693,6 +786,12 @@ pub(all) enum Request {
   LedgerHandoff(LedgerHandoffRequest)
   LedgerShow(LedgerShowRequest)
   LedgerList(String?, InstanceRequest)
+  LedgerEffort(LedgerEffortRequest)
+  LedgerLink(LedgerLinkRequest)
+  LedgerUnlink(LedgerUnlinkRequest)
+  LedgerObserve(LedgerObserveRequest)
+  LedgerCorrect(LedgerCorrectRequest)
+  LedgerLinks(LedgerLinksRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)

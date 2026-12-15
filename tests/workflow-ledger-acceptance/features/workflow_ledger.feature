@@ -287,3 +287,162 @@ Feature: Workflow ledger discovery through ready intent handoff
       """
     Then the CLI exits with 0
     And the JSONL ledger record for "offline-search" has lifecycle "Active", 1 revisions, 0 handoffs, and 2 decisions
+
+  Scenario: Offline search connects two runs, two repositories, overlapping campaign work, and release feedback while keeping unknown outcomes unknown
+    Given a registered Git project configured with product-lifecycle-v1
+    When I run CLI:
+      """
+      ledger effort epic-search --effort-kind epic --title "Offline Search Epic" --producer pm:alex --rationale "Group multi-quarter offline search work"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort sprint-14 --effort-kind sprint --title "Sprint 14" --producer pm:alex --rationale "Current sprint commitment"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort spree-mobile --effort-kind spree --title "Mobile Spree" --producer pm:alex --rationale "Mobile focus spree"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort push-q3 --effort-kind feature-push --title "Q3 Offline Feature Push" --producer pm:alex --rationale "Q3 launch push"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort camp-offline --effort-kind campaign --title "Offline Search Campaign" --producer pm:alex --rationale "Shared campaign across library and CLI"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-camp-epic --from effort:campaign:camp-offline --to effort:epic:epic-search --relation contributes-to --producer pm:alex --rationale "Campaign belongs to search epic"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-camp-sprint --from effort:campaign:camp-offline --to effort:sprint:sprint-14 --relation contributes-to --producer pm:alex --rationale "Campaign active in Sprint 14"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-camp-spree --from effort:campaign:camp-offline --to effort:spree:spree-mobile --relation contributes-to --producer pm:alex --rationale "Campaign temporarily included in mobile spree"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-epic-push --from effort:epic:epic-search --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Epic feeds Q3 push"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-sprint-push --from effort:sprint:sprint-14 --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Sprint 14 feeds Q3 push"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-run1-camp --from run:run-1 --to effort:campaign:camp-offline --relation executes-for --producer ci:runner --rationale "First live run attempt for search-lib"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-run2-camp --from run:run-2 --to effort:campaign:camp-offline --relation executes-for --producer ci:runner --rationale "Second live run attempt for search-cli"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-run1-pr --from run:run-1 --to pr:github.com/acme/search-lib#12 --relation produces-artifact --producer ci:github --source github.com --rationale "Library PR #12"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-run2-pr --from run:run-2 --to pr:github.com/acme/search-cli#12 --relation produces-artifact --producer ci:github --source github.com --rationale "CLI PR #12"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation pr --pr pr:github.com/acme/search-lib#12 --state merged --authoritative --producer forge:github --source github.com --rationale "Merged search-lib PR #12"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation pr --pr pr:github.com/acme/search-lib#12 --state merged --authoritative --producer forge:github --source github.com --rationale "Duplicate webhook delivery for PR #12"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger unlink l-camp-spree --producer pm:alex --rationale "Move campaign out of mobile spree while keeping history"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation release --release release:github.com/acme/search-cli@v1.4.0 --delivered discovery:offline-search@r3 --producer release:bot --source github.com --rationale "Published v1.4.0 delivering offline-search r3"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation feedback --release release:github.com/acme/search-cli@v1.4.0 --origin-discovery offline-search --origin-revision 3 --followup-discovery battery-indexing --summary "Field engineers report battery drain during background indexing" --producer support:pat --source support-desk --rationale "Link post-release battery feedback back to v1.4.0 and r3"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger links --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL links record for effort "push-q3" has 2 distinct runs, 2 distinct PRs, and 1 merged PRs
+    And the JSONL links record for effort "spree-mobile" has 0 distinct runs, 0 distinct PRs, and 0 merged PRs
+    And the JSONL links record preserves removed link "l-camp-spree" and has 8 active links
+    And the JSONL links record shows release "v1.4.0" with outcome "Unknown" and feedback discovery "battery-indexing"
+    And Git references and live runs remain unchanged
+
+  Scenario: Disputed pull request merge claim exposes discrepancy without altering forge state and cannot authorize a Ready handoff gate
+    Given a registered Git project configured with product-lifecycle-v1
+    And the workspace has file "kb/search/offline-search.md":
+      """
+      ---
+      type: Product Intent
+      id: offline-search
+      product_urn: "urn:mc:product:search"
+      title: "Offline Search"
+      status: Ready
+      ---
+
+      # Offline Search
+
+      ## Purpose
+
+      Allow field engineers to search cached docs offline.
+
+      ## Supporting Artifacts
+
+      - [Design](offline-search-design.md)
+      - [Spec](offline-search-spec.md)
+      - [Tasks](offline-search-tasks.md)
+      - [Review](offline-search-review.md)
+      """
+    And the workspace has complete refine artifacts for "offline-search" under "kb/search"
+    When I run CLI:
+      """
+      ledger discover offline-search --title "Offline Search" --producer researcher:maya --source notes/offline-search.md --rationale "Offline search idea"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger revise offline-search --source kb/search/offline-search.md --producer pm:alex --rationale "Ready specification"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation pr --pr pr:github.com/acme/search-lib#12 --state open --authoritative --producer forge:github --source github.com --rationale "GitHub reports PR #12 is still open"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation pr --pr pr:github.com/acme/search-lib#12 --state merged --claim --producer agent:worker-1 --source agent-note --rationale "Agent prematurely claimed PR #12 merged" --format jsonl
+      """
+    Then the CLI exits with 0
+    When I attempt a Ready handoff for "offline-search" revision 1 citing the disputed claim fact as evidence
+    Then the CLI exits with 1
+    And CLI stderr contains "GateNotSatisfied"
+    And CLI stderr contains "disputed"

@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 51) {
+  match self.pick(0, 52) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -2089,6 +2089,167 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         },
         at: self.time(1),
       })
+    50 => {
+      let project = self.project_id(31)
+      let ts = self.time(2)
+      let freshness : @app.WireLedgerFreshness = {
+        local_sequence: 3L,
+        journal_configured: false,
+        publication_state: LocalOnly,
+        verified_at: ts,
+      }
+      let prov : @app.WireObservationProvenance = {
+        producer: @app.WireProducerRef("pm:alex") catch {
+          _ => panic()
+        },
+        source: @app.WireSourceAuthorityId("github.com") catch {
+          _ => panic()
+        },
+        source_revision: @app.WireSourceRevision("rev-1") catch {
+          _ => panic()
+        },
+        observed_at: ts,
+        effective_at: None,
+        rationale: @app.WireRationale("Verified in law") catch {
+          _ => panic()
+        },
+      }
+      let pr_ref : @app.WirePullRequestRef = {
+        project,
+        forge: @app.WireForgeHost("github.com") catch {
+          _ => panic()
+        },
+        repository: @app.WireRepositorySlug("acme/search-lib") catch {
+          _ => panic()
+        },
+        number: @app.WirePullRequestNumber(12) catch {
+          _ => panic()
+        },
+      }
+      let rel_ref : @app.WireReleaseRef = {
+        project,
+        forge: @app.WireForgeHost("github.com") catch {
+          _ => panic()
+        },
+        repository: @app.WireRepositorySlug("acme/search-cli") catch {
+          _ => panic()
+        },
+        tag: @app.WireReleaseTag("v1.4.0") catch {
+          _ => panic()
+        },
+      }
+      let rev_ref : @app.WireDiscoveryRevisionRef = {
+        project,
+        discovery_id: @app.WireDiscoveryId("offline-search") catch {
+          _ => panic()
+        },
+        revision: @app.WireRevisionNumber(3) catch {
+          _ => panic()
+        },
+      }
+      let run_id = @app.LiveRunId("run-1") catch { _ => panic() }
+      let view : @app.WireLedgerLinksView = {
+        project,
+        efforts: [
+          {
+            fact_id: @app.WireFactId("f-eff-1") catch {
+              _ => panic()
+            },
+            project,
+            effort_id: @app.WireEffortId("camp-offline") catch {
+              _ => panic()
+            },
+            effort_kind: Campaign,
+            title: @app.WireDiscoveryTitle("Offline Search Campaign") catch {
+              _ => panic()
+            },
+            provenance: prov,
+            distinct_work_item_count: 1,
+            distinct_run_count: 1,
+            distinct_pull_request_count: 1,
+            distinct_merged_pr_count: 0,
+            linked_runs: [run_id],
+            linked_pull_requests: [pr_ref.to_entity_ref()],
+          },
+        ],
+        links: [
+          {
+            fact_id: @app.WireFactId("f-lnk-1") catch {
+              _ => panic()
+            },
+            link_id: @app.WireLinkId("l-1") catch {
+              _ => panic()
+            },
+            from_ref: LiveRun(project~, run_id~),
+            to_ref: pr_ref.to_entity_ref(),
+            relation: ProducesArtifact,
+            lifecycle: Active,
+            provenance: prov,
+          },
+        ],
+        observations: [
+          {
+            fact_id: @app.WireFactId("f-obs-1") catch {
+              _ => panic()
+            },
+            observation: PullRequestStateObserved(
+              pr=pr_ref,
+              state=Open,
+              authoritative=true,
+            ),
+            provenance: prov,
+            disputed: false,
+          },
+        ],
+        discrepancies: [
+          {
+            subject: pr_ref.to_entity_ref(),
+            claim_fact_id: @app.WireFactId("f-claim-1") catch {
+              _ => panic()
+            },
+            authoritative_fact_id: Some(
+              @app.WireFactId("f-obs-1") catch {
+                _ => panic()
+              },
+            ),
+            reason: "Claim conflicts with forge",
+            can_authorize_gate: false,
+          },
+        ],
+        corrections: [
+          {
+            fact_id: @app.WireFactId("f-corr-1") catch {
+              _ => panic()
+            },
+            corrects_fact: @app.WireFactId("f-claim-1") catch {
+              _ => panic()
+            },
+            resolution: Disputed(
+              authoritative_fact=Some(
+                @app.WireFactId("f-obs-1") catch {
+                  _ => panic()
+                },
+              ),
+            ),
+            provenance: prov,
+          },
+        ],
+        release_outcomes: [
+          {
+            release: rel_ref,
+            delivered_revision: Some(rev_ref),
+            outcome: Unknown,
+            feedback_discoveries: [
+              @app.WireDiscoveryId("battery-indexing") catch {
+                _ => panic()
+              },
+            ],
+          },
+        ],
+        freshness,
+      }
+      WorkflowLedgerLinks(@output.WorkflowLedgerLinksRecord::from_view(view))
+    }
     _ =>
       Error({
         message: self.text(1),

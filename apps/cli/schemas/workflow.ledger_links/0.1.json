@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_links/0.1.json",
+  "title": "workflow.ledger_links record, version 0.1",
+  "description": "Project-scoped workflow ledger effort groups, relationship links, delivery observations, release outcomes, discrepancies, and corrections emitted by ledger effort, link, unlink, observe, correct, and links. The object under the key \"workflow.ledger_links\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "effort_count",
+    "active_link_count",
+    "discrepancy_count",
+    "freshness",
+    "efforts",
+    "links",
+    "observations",
+    "discrepancies",
+    "corrections",
+    "releases"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "effort_count": {
+      "description": "Number of effort records included in this view.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "active_link_count": {
+      "description": "Number of currently active relationship links in this view.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "discrepancy_count": {
+      "description": "Number of open claim-vs-authoritative discrepancies in this view.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "freshness": {
+      "description": "Source freshness and local-vs-shared publication state for the project links stream.",
+      "type": "object",
+      "required": [
+        "local_sequence",
+        "journal_configured",
+        "publication_state",
+        "verified_at"
+      ],
+      "properties": {
+        "local_sequence": {
+          "type": "string"
+        },
+        "journal_configured": {
+          "type": "boolean"
+        },
+        "publication_state": {
+          "type": "string",
+          "enum": [
+            "LocalOnly",
+            "Pending",
+            "Published",
+            "Conflict"
+          ]
+        },
+        "verified_at": {
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "efforts": {
+      "description": "Registered planning efforts (Epic, Sprint, Spree, FeaturePush, Campaign) with deduplicated work-item, live-run, pull-request, and merged-PR counts.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "links": {
+      "description": "Active and historical typed relationship links between qualified ledger entities.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "observations": {
+      "description": "Recorded PR state, live run outcome, release publication, goal assessment, and post-release feedback observations.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "discrepancies": {
+      "description": "Open claim-vs-authoritative discrepancies; can_authorize_gate is always false.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "corrections": {
+      "description": "Recorded superseding, retracting, or disputing correction facts.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "releases": {
+      "description": "Published releases with their delivered intent revision, explicit goal outcome (Unknown until assessed), and linked feedback discoveries.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    }
+  }
+}

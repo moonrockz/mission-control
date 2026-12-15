@@ -2430,6 +2430,60 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "ledger",
     ["ledger", "read"],
   ),
+  // 100. register_ledger_effort
+  internal_spec(
+    register_ledger_effort.name(),
+    "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, or campaign).",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 101. add_ledger_link
+  internal_spec(
+    add_ledger_link.name(),
+    "Add a typed relationship link between two project-qualified workflow ledger entities.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 102. remove_ledger_link
+  internal_spec(
+    remove_ledger_link.name(),
+    "Remove an active workflow ledger relationship link while preserving its history.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 103. record_ledger_observation
+  internal_spec(
+    record_ledger_observation.name(),
+    "Record a delivery, run outcome, release, goal assessment, or post-release feedback observation.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 104. correct_ledger_fact
+  internal_spec(
+    correct_ledger_fact.name(),
+    "Record a correction or dispute against an earlier workflow ledger fact.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 105. show_ledger_links
+  internal_spec(
+    show_ledger_links.name(),
+    "Read a project's workflow ledger efforts, relationship history, distinct counts, release outcomes, and discrepancies.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "read"],
+  ),
 ]
 
 ///|
