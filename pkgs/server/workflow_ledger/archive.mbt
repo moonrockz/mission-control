@@ -1171,16 +1171,20 @@ pub fn evaluate_retention_preview(
     pub_sid : String,
   ) -> Int32 {
     let committed = pub_event_ids.get(pub_sid)
+    let target_sid = published_discovery_stream_id(disc_id)
     let mut missing = 0
     for pair_ev in folded.discovery_events {
       if pair_ev.0 == disc_id {
         for sev in pair_ev.1 {
-          if is_discovery_event_shareable_for_retention(sev.event()) {
-            let eid = export_event_id_for_fact(
-              discovery_event_fact_id(sev.event()),
+          if project_discovery_event_for_export(sev.event()) is Ok(payload) {
+            let fid = discovery_event_fact_id(sev.event())
+            let payload_bytes = encode_shareable_fact_bytes(payload)
+            let eid_payload = export_event_id_for_payload(
+              target_sid, fid, payload_bytes,
             ).as_string()
+            let eid_legacy = export_event_id_for_fact(fid).as_string()
             let found = match committed {
-              Some(set) => set.contains(eid)
+              Some(set) => set.contains(eid_payload) || set.contains(eid_legacy)
               None => false
             }
             if !found {
@@ -1194,12 +1198,18 @@ pub fn evaluate_retention_preview(
   }
   let has_unpublished_link_fact = fn(pub_links_sid : String) -> Int32 {
     let committed = pub_event_ids.get(pub_links_sid)
+    let target_sid = published_links_stream_id()
     let mut missing = 0
     for lev in folded.link_events {
-      if is_link_event_shareable_for_retention(lev.event()) {
-        let eid = export_event_id_for_fact(link_event_fact_id(lev.event())).as_string()
+      if project_link_event_for_export(lev.event()) is Ok(payload) {
+        let fid = link_event_fact_id(lev.event())
+        let payload_bytes = encode_shareable_fact_bytes(payload)
+        let eid_payload = export_event_id_for_payload(
+          target_sid, fid, payload_bytes,
+        ).as_string()
+        let eid_legacy = export_event_id_for_fact(fid).as_string()
         let found = match committed {
-          Some(set) => set.contains(eid)
+          Some(set) => set.contains(eid_payload) || set.contains(eid_legacy)
           None => false
         }
         if !found {
@@ -1892,16 +1902,6 @@ pub fn evaluate_retention_preview(
 }
 
 ///|
-fn is_discovery_event_shareable_for_retention(ev : WorkflowLedgerEvent) -> Bool {
-  project_discovery_event_for_export(ev) is Ok(_)
-}
-
-///|
-fn is_link_event_shareable_for_retention(ev : LedgerLinkEvent) -> Bool {
-  project_link_event_for_export(ev) is Ok(_)
-}
-
-///|
 fn build_discovery_archive_summary(
   project~ : @app.ProjectId,
   disc_id~ : DiscoveryId,
@@ -2294,7 +2294,7 @@ fn build_effort_archive_summary(
     distinct_releases: ReadOnlyArray::from_array(releases),
     outcomes: ReadOnlyArray::from_array(outcomes),
     missing_evidence: ReadOnlyArray::from_array(missing_evidence),
-    distinct_work_count: work_items.length() + runs.length(),
+    distinct_work_count: work_items.length(),
     distinct_artifact_count: prs.length() + releases.length(),
     covered_prefixes: ReadOnlyArray::from_array(
       covered_prefixes.iter().collect(),
@@ -2482,11 +2482,12 @@ pub fn verify_compaction_trial_rebuild(
             ),
           )
         }
-        if item.distinct_work_count != summary.distinct_work_items.length() {
+        if item.distinct_work_count != summary.distinct_work_count ||
+          summary.distinct_work_count != summary.distinct_work_items.length() {
           return Err(
             (
               "progress",
-              "sealed summary work count (\{summary.distinct_work_items.length()}) disagrees with trial rebuild (\{item.distinct_work_count})",
+              "sealed summary work count (\{summary.distinct_work_count}) disagrees with trial rebuild (\{item.distinct_work_count})",
             ),
           )
         }

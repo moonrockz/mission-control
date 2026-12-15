@@ -833,3 +833,425 @@ async test "archive 5.2: symlinked local_detail and retained_archives escaping l
     })
   })
 }
+
+///|
+priv struct InMemoryArchiveGitJournal {
+  committed_by_repo : Map[String, Array[@journal.Batch]]
+  queued_by_repo : Map[String, Array[@journal.Batch]]
+  commit_seq : Ref[Int32]
+}
+
+///|
+fn InMemoryArchiveGitJournal::committed(
+  self : InMemoryArchiveGitJournal,
+  repo_dir : @core.FolderPath,
+) -> Array[@journal.Batch] {
+  let k = repo_dir.to_string()
+  match self.committed_by_repo.get(k) {
+    Some(xs) => xs
+    None => {
+      let xs : Array[@journal.Batch] = []
+      self.committed_by_repo[k] = xs
+      xs
+    }
+  }
+}
+
+///|
+fn InMemoryArchiveGitJournal::queued(
+  self : InMemoryArchiveGitJournal,
+  repo_dir : @core.FolderPath,
+) -> Array[@journal.Batch] {
+  let k = repo_dir.to_string()
+  match self.queued_by_repo.get(k) {
+    Some(xs) => xs
+    None => {
+      let xs : Array[@journal.Batch] = []
+      self.queued_by_repo[k] = xs
+      xs
+    }
+  }
+}
+
+///|
+impl WorkflowLedgerGitJournal for InMemoryArchiveGitJournal with fn adapter_available(
+  _self,
+) {
+  Ok(())
+}
+
+///|
+impl WorkflowLedgerGitJournal for InMemoryArchiveGitJournal with fn published(
+  self,
+  repo_dir~,
+  branch~,
+) {
+  ignore(branch)
+  let committed = self.committed(repo_dir)
+  let history = @journal.History::from_committed(committed[:]) catch {
+    err => abort("from_committed: \{journal_core_error_to_wire(err).1}")
+  }
+  let commit_id : String? = if committed.is_empty() {
+    None
+  } else {
+    let hex = self.commit_seq.val.to_string()
+    let pad = "a".repeat(40 - hex.length())
+    Some("\{pad}\{hex}")
+  }
+  { commit_id, history, }
+}
+
+///|
+impl WorkflowLedgerGitJournal for InMemoryArchiveGitJournal with fn pending(
+  self,
+  repo_dir~,
+  branch~,
+) {
+  ignore(branch)
+  ReadOnlyArray::from_array(self.queued(repo_dir).copy())
+}
+
+///|
+impl WorkflowLedgerGitJournal for InMemoryArchiveGitJournal with fn append(
+  self,
+  repo_dir~,
+  branch~,
+  batch~,
+) {
+  ignore(branch)
+  self.queued(repo_dir).push(batch)
+  Queued(batch)
+}
+
+///|
+impl WorkflowLedgerGitJournal for InMemoryArchiveGitJournal with fn sync(
+  self,
+  repo_dir~,
+  branch~,
+  attempts~,
+  replay~,
+) {
+  ignore(attempts)
+  ignore(replay)
+  let committed = self.committed(repo_dir)
+  let queued = self.queued(repo_dir)
+  for b in queued {
+    committed.push(b)
+  }
+  queued.clear()
+  self.commit_seq.val += 1
+  let revision = WorkflowLedgerGitJournal::published(self, repo_dir~, branch~)
+  { revision, pending: [], outcome: Confirmed, }
+}
+
+///|
+async test "archive 5.2: Git-backed restoration slices to sealed prefixes and compaction refuses unrecoverable private attempt detail" {
+  with_place(place => {
+    @async.with_task_group(reads => {
+      let opts = place.options()
+      let folder = opts.folder
+      @fs.mkdir(folder.path().to_string(), recursive=true, allow_exist=true)
+      let clock_ms : Ref[Int64] = Ref(1_765_970_000_000L)
+      let mock_journal : InMemoryArchiveGitJournal = {
+        committed_by_repo: Map([]),
+        queued_by_repo: Map([]),
+        commit_seq: Ref(0),
+      }
+      let app = App(
+        folder,
+        @contracts.version(),
+        @core.ProjectList::empty(),
+        states=place.machine.states,
+        machine=RealMachine::RealMachine(reads) as &Machine,
+        workflow_ledger_git_journal=mock_journal as &WorkflowLedgerGitJournal,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+        now=() => {
+          clock_ms.val += 1000L
+          @app.UnixMillis(clock_ms.val) catch {
+            _ => abort("valid test clock")
+          }
+        },
+      )
+      let cfg_toml =
+        #|[workflow_ledger]
+        #|enabled = true
+        #|branch = "workflow-ledger"
+        #|
+        #|[workflow_ledger.retention]
+        #|allow_archive = true
+        #|allow_local_compaction = true
+        #|allow_withdrawn_without_delivery = true
+        #|min_completed_age_ms = 0
+        #|scopes = ["private", "published"]
+        #|detail_classes = ["summary-only", "local-attempt-detail"]
+        #|
+      // --- Case A: Git-backed Published archive restores ONLY sealed prefix ---
+      let (proj_pub, _dir_pub) = setup_archive_test_project(
+        place.folder,
+        app,
+        "git-prefix-restore-proj",
+        Some(cfg_toml),
+      )
+      let eff_sub : @app.WireRetentionSubject = Effort(
+        effort_id=@app.WireEffortId("camp-search"),
+      )
+      let run_ref : @app.WireLiveRunRef = {
+        project: proj_pub,
+        run_id: @app.LiveRunId("run-search-1"),
+      }
+      // Publish initial effort + 1 run outcome observation.
+      guard app.preview_ledger_publication({
+          project: proj_pub,
+          workspace: None,
+          selection: AllEligible,
+        })
+        is Ready(preview=pub_prev_1) else {
+        fail("expected initial publication preview")
+      }
+      guard app.confirm_ledger_publication({
+          project: proj_pub,
+          workspace: None,
+          branch: @app.WireJournalBranchName::default_branch(),
+          selection: AllEligible,
+          expected_digest: pub_prev_1.selection_digest,
+          queue_only: false,
+          attempts: None,
+        })
+        is Ready(..) else {
+        fail("expected initial publication to succeed")
+      }
+      guard app.record_ledger_completion({
+          project: proj_pub,
+          subject: eff_sub,
+          disposition: Delivered,
+          producer: @app.WireProducerRef("pm:alex"),
+          rationale: @app.WireRationale("Campaign finished"),
+        })
+        is Recorded(..) else {
+        fail("expected completion recorded")
+      }
+      // Preview and seal Published archive WITHOUT retained snapshot (GitJournal only).
+      guard app.preview_ledger_retention({
+          project: proj_pub,
+          workspace: None,
+          scope: Published,
+          detail_class: LocalAttemptDetail,
+          subject: Some(eff_sub),
+        })
+        is Ready(preview=ret_prev_pub) else {
+        fail("expected published retention preview")
+      }
+      let pub_cand = ret_prev_pub.candidates[0]
+      guard app.confirm_ledger_archive({
+          project: proj_pub,
+          workspace: None,
+          scope: Published,
+          subject: eff_sub,
+          expected_digest: pub_cand.preview_digest,
+          retain_snapshot: false,
+        })
+        is Archived(summary=pub_summary) else {
+        fail("expected Git-backed Published archive to seal")
+      }
+      // Compact local detail (GitJournal covers the 1 sealed attempt).
+      guard app.preview_ledger_retention({
+          project: proj_pub,
+          workspace: None,
+          scope: Published,
+          detail_class: LocalAttemptDetail,
+          subject: Some(eff_sub),
+        })
+        is Ready(preview=cmp_prev_pub) else {
+        fail("expected compaction preview")
+      }
+      guard app.compact_ledger_detail({
+          project: proj_pub,
+          workspace: None,
+          scope: Published,
+          archive_id: pub_summary.archive_id,
+          detail_class: LocalAttemptDetail,
+          expected_digest: cmp_prev_pub.candidates[0].preview_digest,
+        })
+        is Compacted(..) else {
+        fail("expected Git-backed compaction to succeed")
+      }
+      // Publish a SECOND observation on the SAME run AFTER sealing/compacting!
+      let _ = app.record_ledger_observation({
+        project: proj_pub,
+        observation: RunOutcomeObserved(run=run_ref, outcome=Succeeded),
+        producer: @app.WireProducerRef("runner:local"),
+        source: @app.WireSourceAuthorityId("mission-control"),
+        source_revision: @app.WireSourceRevision("sha-post-seal-extra"),
+        effective_at: None,
+        rationale: @app.WireRationale("Post-seal duplicate run observation"),
+      })
+      guard app.preview_ledger_publication({
+          project: proj_pub,
+          workspace: None,
+          selection: AllEligible,
+        })
+        is Ready(preview=pub_prev_2) else {
+        fail("expected post-seal publication preview")
+      }
+      guard app.confirm_ledger_publication({
+          project: proj_pub,
+          workspace: None,
+          branch: @app.WireJournalBranchName::default_branch(),
+          selection: AllEligible,
+          expected_digest: pub_prev_2.selection_digest,
+          queue_only: false,
+          attempts: None,
+        })
+        is Ready(..) else {
+        fail("expected post-seal publication to succeed")
+      }
+      // Restore MUST slice GitJournal to sealed prefix (1 attempt, NOT 2).
+      guard app.restore_ledger_detail({
+          project: proj_pub,
+          workspace: None,
+          archive_id: pub_summary.archive_id,
+        })
+        is Restored(restoration=pub_rest) else {
+        fail("expected Git-backed restoration to succeed")
+      }
+      guard app.show_ledger_archive_detail({
+          project: proj_pub,
+          archive_id: Some(pub_summary.archive_id),
+          subject: None,
+          include_attempts: true,
+        })
+        is Ready(archives=pub_restored_details) else {
+        fail("expected restored archive detail")
+      }
+      let restored_attempts_count = match
+        pub_restored_details[0].detail_availability {
+        Available(attempts~) => attempts.length()
+        _ => -1
+      }
+
+      // --- Case B: Private effort with private-only observation refuses compaction without snapshot ---
+      let (proj_priv, _dir_priv) = setup_archive_test_project(
+        place.folder,
+        app,
+        "priv-unrecoverable-obs-proj",
+        Some(cfg_toml),
+      )
+      let run_ref_priv : @app.WireLiveRunRef = {
+        project: proj_priv,
+        run_id: @app.LiveRunId("run-search-1"),
+      }
+      // Add a private-only observation whose rationale references a local path
+      // (excluded by `project_link_event_for_export` so Git never receives it).
+      let _ = app.record_ledger_observation({
+        project: proj_priv,
+        observation: RunOutcomeObserved(run=run_ref_priv, outcome=Succeeded),
+        producer: @app.WireProducerRef("runner:local"),
+        source: @app.WireSourceAuthorityId("mission-control"),
+        source_revision: @app.WireSourceRevision("sha-priv-only"),
+        effective_at: None,
+        rationale: @app.WireRationale("/Users/alice/private.log"),
+      })
+      // Publish all shareable facts (excludes the private-path observation).
+      guard app.preview_ledger_publication({
+          project: proj_priv,
+          workspace: None,
+          selection: AllEligible,
+        })
+        is Ready(preview=priv_pub_prev) else {
+        fail("expected private-project publication preview")
+      }
+      guard app.confirm_ledger_publication({
+          project: proj_priv,
+          workspace: None,
+          branch: @app.WireJournalBranchName::default_branch(),
+          selection: AllEligible,
+          expected_digest: priv_pub_prev.selection_digest,
+          queue_only: false,
+          attempts: None,
+        })
+        is Ready(..) else {
+        fail("expected shareable prefix published")
+      }
+      guard app.record_ledger_completion({
+          project: proj_priv,
+          subject: eff_sub,
+          disposition: Delivered,
+          producer: @app.WireProducerRef("pm:alex"),
+          rationale: @app.WireRationale("Done"),
+        })
+        is Recorded(..) else {
+        fail("expected private completion")
+      }
+      // Seal Private archive WITHOUT retained snapshot (only GitJournal locator).
+      guard app.preview_ledger_retention({
+          project: proj_priv,
+          workspace: None,
+          scope: Private,
+          detail_class: LocalAttemptDetail,
+          subject: Some(eff_sub),
+        })
+        is Ready(preview=priv_ret_prev) else {
+        fail("expected private retention preview")
+      }
+      let priv_summary = match
+        app.confirm_ledger_archive({
+          project: proj_priv,
+          workspace: None,
+          scope: Private,
+          subject: eff_sub,
+          expected_digest: priv_ret_prev.candidates[0].preview_digest,
+          retain_snapshot: false,
+        }) {
+        Archived(summary~) => summary
+        Refused(code~, reason~) =>
+          fail(
+            "expected private archive sealed, got \{code.label()}: \{reason}",
+          )
+      }
+      // Attempting to compact local detail MUST refuse with UnrecoverableInput
+      // because Git only has 1 attempt while local detail has 2 (private obs).
+      guard app.preview_ledger_retention({
+          project: proj_priv,
+          workspace: None,
+          scope: Private,
+          detail_class: LocalAttemptDetail,
+          subject: Some(eff_sub),
+        })
+        is Ready(preview=priv_cmp_prev) else {
+        fail("expected private compaction preview")
+      }
+      let unrec_compact = app.compact_ledger_detail({
+        project: proj_priv,
+        workspace: None,
+        scope: Private,
+        archive_id: priv_summary.archive_id,
+        detail_class: LocalAttemptDetail,
+        expected_digest: priv_cmp_prev.candidates[0].preview_digest,
+      })
+      guard app.show_ledger_archive_detail({
+          project: proj_priv,
+          archive_id: Some(priv_summary.archive_id),
+          subject: None,
+          include_attempts: true,
+        })
+        is Ready(archives=priv_after_refusal) else {
+        fail("expected private detail still intact after refusal")
+      }
+      let intact_priv_attempts = match
+        priv_after_refusal[0].detail_availability {
+        Available(attempts~) => attempts.length()
+        _ => -1
+      }
+      @expect.expect_all(s => {
+        s.expect(pub_rest.restored_attempts_count).to_equal(1)
+        s.expect(restored_attempts_count).to_equal(1)
+        s
+        .expect(unrec_compact is Refused(code=UnrecoverableInput, ..))
+        .to_be_true()
+        s.expect(intact_priv_attempts).to_equal(2)
+      })
+    })
+  })
+}

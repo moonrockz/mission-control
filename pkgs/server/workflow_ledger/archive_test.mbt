@@ -850,5 +850,8 @@ test "archive 5.1 & 5.2: scoped effort late corrections isolate unrelated effort
     s.expect(f_win.has_prefix("arc_")).to_be_true()
     s.expect(trial_ok is Ok(_)).to_be_true()
     s.expect(trial_fail is Err(_)).to_be_true()
+    s
+    .expect(summary_a.distinct_work_count)
+    .to_equal(summary_a.distinct_work_items.length())
   })
 }

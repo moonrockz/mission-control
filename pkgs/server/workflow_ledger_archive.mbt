@@ -290,7 +290,8 @@ async fn App::verify_retained_sources_for_summary(
   let errors : Array[String] = []
   let mut snap_bytes_opt : Bytes? = None
   let mut snap_loc_opt : @app.WireRetainedSourceLocator? = None
-  let mut git_hist_opt : @journal.History? = None
+  let sealed_git_batches : Array[@journal.Batch] = []
+  let seen_git_batches : Map[String, Unit] = Map([])
   let mut git_commit_opt : @app.WireGitCommitId? = None
   let mut git_loc_opt : @app.WireRetainedSourceLocator? = None
   for loc in summary.retained_sources {
@@ -379,17 +380,26 @@ async fn App::verify_retained_sources_for_summary(
                               "invalid stream_id '\{stream_id.to_string()}'",
                             )
                           Some(sid) => {
+                            let prefix_batches : Array[@journal.Batch] = []
                             let mut matched = false
                             for entry in rev.history.read(sid) {
+                              prefix_batches.push(entry.batch)
                               if entry.tail.version.map(v => v.to_int64()) ==
                                 Some(version.to_int64()) &&
                                 entry.tail.digest == digest.to_string() {
                                 matched = true
+                                break
                               }
                             }
                             if matched {
                               verified.push(loc)
-                              git_hist_opt = Some(rev.history)
+                              for batch in prefix_batches {
+                                let key = batch.id.as_string()
+                                if !seen_git_batches.contains(key) {
+                                  seen_git_batches[key] = ()
+                                  sealed_git_batches.push(batch)
+                                }
+                              }
                               git_commit_opt = match rev.commit_id {
                                 Some(cid) =>
                                   Some(@app.WireGitCommitId(cid)) catch {
@@ -422,6 +432,22 @@ async fn App::verify_retained_sources_for_summary(
       "UnrecoverableInput: retained source verification failed: \{errors.join("; ")}",
     )
   }
+  let git_hist_opt : @journal.History? = if sealed_git_batches.is_empty() {
+    None
+  } else {
+    let built : Result[@journal.History, @journal.JournalError] = Ok(
+      @journal.History::from_committed(sealed_git_batches[:]),
+    ) catch {
+      err => Err(err)
+    }
+    match built {
+      Ok(h) => Some(h)
+      Err(err) =>
+        return Err(
+          "UnrecoverableInput: failed to reconstruct sealed GitJournal prefix history: \{journal_core_error_to_wire(err).1}",
+        )
+    }
+  }
   Ok({
     locators: ReadOnlyArray::from_array(verified),
     snapshot_bytes: snap_bytes_opt,
@@ -430,6 +456,57 @@ async fn App::verify_retained_sources_for_summary(
     git_commit_id: git_commit_opt,
     git_locator: git_loc_opt,
   })
+}
+
+///|
+/// Reconstructs archived attempt details strictly from already-verified
+/// single-read retained sources (`RetainedArchiveCopy` bytes first, else
+/// prefix-sliced `GitJournal` history). Shared by both pre-compaction
+/// recoverability verification and post-compaction restoration.
+fn recover_attempts_from_verified_sources(
+  project : @app.ProjectId,
+  summary : @app.WireArchiveSummaryRecord,
+  verified : VerifiedRetainedSources,
+) -> Result[
+  (
+    ReadOnlyArray[@app.WireArchivedAttemptDetail],
+    @app.WireRetainedSourceLocator,
+  ),
+  String,
+] {
+  match (verified.snapshot_bytes, verified.snapshot_locator) {
+    (Some(bytes), Some(snap_loc)) =>
+      match decode_attempts_from_json_bytes(bytes) {
+        Ok(items) => Ok((items, snap_loc))
+        Err(reason) => Err(reason)
+      }
+    _ =>
+      match (verified.git_history, verified.git_locator) {
+        (Some(gh), Some(git_loc)) => {
+          let pub_bundle : @workflow_ledger.ReportSourceBundle = PublishedSources(
+            project~,
+            journal_configured=true,
+            published_commit_id=verified.git_commit_id,
+            published_history=Some(gh),
+            pending_conflicts=[],
+            missing_reason=None,
+          )
+          let (pub_links_st, _) = @workflow_ledger.fold_links_for_report_sources(
+            pub_bundle,
+          )
+          let items = @workflow_ledger.collect_attempts_for_summary(
+            summary, pub_links_st,
+          ) catch {
+            err => return Err(err.message())
+          }
+          Ok((items, git_loc))
+        }
+        _ =>
+          Err(
+            "No verified retained snapshot or GitJournal history available to recover archive '\{summary.archive_id.to_string()}'.",
+          )
+      }
+  }
 }
 
 ///|
@@ -1186,7 +1263,10 @@ async fn App::compact_ledger_detail(
       }
       // 3. Genuine 4-report trial rebuild equivalence check:
       //    Compare the active report index snapshot (SQLite cache on native)
-      //    against an independent fresh portable fold from verified sources.
+      //    against an independent fresh portable fold of the authoritative
+      //    report sources (`ctx.bundle`), and verify that every locally stored
+      //    attempt detail is byte-for-byte recoverable strictly from the
+      //    verified retained sources before evicting anything.
       let pre_indexed = self.workflow_ledger
         .report_index()
         .load_or_refresh(ctx.bundle, verified_at=now_ts) catch {
@@ -1196,21 +1276,8 @@ async fn App::compact_ledger_detail(
           }
         }
       let pre_mat = normalized_bundle_from_indexed(pre_indexed, now_ts)
-      let trial_source_bundle : @workflow_ledger.ReportSourceBundle = match
-        (request.scope, verified.git_history) {
-        (Published, Some(gh)) =>
-          PublishedSources(
-            project=request.project,
-            journal_configured=true,
-            published_commit_id=verified.git_commit_id,
-            published_history=Some(gh),
-            pending_conflicts=[],
-            missing_reason=None,
-          )
-        _ => ctx.bundle
-      }
       let raw_trial = @workflow_ledger.materialize_report_index_bundle(
-        trial_source_bundle,
+        ctx.bundle,
         index_backend=PortableFold,
         verified_at=now_ts,
       ) catch {
@@ -1239,6 +1306,48 @@ async fn App::compact_ledger_detail(
         }
         Ok(_) => ()
       }
+      // 3b. Verify recoverable attempt parity against the local detail file
+      //     strictly from the verified retained sources (never from private
+      //     fallback data). Refuses compaction when private-only observations
+      //     are absent from Git history and no retained snapshot covers them.
+      let backup_bytes = self.workflow_ledger.store.val.read_local_attempt_detail(
+        request.project,
+        summary.archive_id,
+      )
+      guard backup_bytes is Some(existing_bytes) else {
+        reply_ref.val = Refused(
+          code=RetentionBlocked,
+          reason="No local attempt detail file exists to compact for archive '\{summary.archive_id.to_string()}'.",
+        )
+        return
+      }
+      let existing_attempts = match
+        decode_attempts_from_json_bytes(existing_bytes) {
+        Ok(items) => items
+        Err(reason) => {
+          reply_ref.val = Refused(code=UnrecoverableInput, reason~)
+          return
+        }
+      }
+      let (recoverable_attempts, _) = match
+        recover_attempts_from_verified_sources(
+          request.project,
+          summary,
+          verified,
+        ) {
+        Ok(pair) => pair
+        Err(reason) => {
+          reply_ref.val = Refused(code=UnrecoverableInput, reason~)
+          return
+        }
+      }
+      if recoverable_attempts != existing_attempts {
+        reply_ref.val = Refused(
+          code=UnrecoverableInput,
+          reason="Retained sources do not cover all locally stored attempts for archive '\{summary.archive_id.to_string()}' (retained recovers \{recoverable_attempts.length()}, local detail has \{existing_attempts.length()}). Retain a verified snapshot copy before compacting.",
+        )
+        return
+      }
       // 4. Optional pre-commit interruption hook (for rollback whitebox tests):
       //    runs BEFORE any local detail is deleted or compaction event committed.
       if self.workflow_ledger.before_compaction_commit_hook.val is Some(hook) {
@@ -1247,10 +1356,6 @@ async fn App::compact_ledger_detail(
       // 5. Evict recoverable local detail first (saving bytes in memory for
       //    clean rollback if appending `LocalDetailCompacted` fails) so a disk
       //    delete failure NEVER commits a split-brain compaction marker!
-      let backup_bytes = self.workflow_ledger.store.val.read_local_attempt_detail(
-        request.project,
-        summary.archive_id,
-      )
       let removed_path_opt = self.workflow_ledger.store.val.remove_local_attempt_detail(
         request.project,
         summary.archive_id,
@@ -1517,54 +1622,18 @@ async fn App::restore_ledger_detail(
       }
       // Recover attempts strictly from the already-verified single-read source:
       // 1. Verified RetainedArchiveCopy bytes (no second disk read / no TOCTOU).
-      // 2. Verified GitJournal history prefix (NEVER unverified local g_links).
-      let (restored_attempts, primary_source) : (
-        ReadOnlyArray[@app.WireArchivedAttemptDetail],
-        @app.WireRetainedSourceLocator,
-      ) = match (verified.snapshot_bytes, verified.snapshot_locator) {
-        (Some(bytes), Some(snap_loc)) =>
-          match decode_attempts_from_json_bytes(bytes) {
-            Ok(items) => (items, snap_loc)
-            Err(reason) => {
-              reply_ref.val = Refused(code=UnrecoverableInput, reason~)
-              return
-            }
-          }
-        _ =>
-          match (verified.git_history, verified.git_locator) {
-            (Some(gh), Some(git_loc)) => {
-              let pub_bundle : @workflow_ledger.ReportSourceBundle = PublishedSources(
-                project=request.project,
-                journal_configured=true,
-                published_commit_id=verified.git_commit_id,
-                published_history=Some(gh),
-                pending_conflicts=[],
-                missing_reason=None,
-              )
-              let (pub_links_st, _) = @workflow_ledger.fold_links_for_report_sources(
-                pub_bundle,
-              )
-              let items = @workflow_ledger.collect_attempts_for_summary(
-                summary, pub_links_st,
-              ) catch {
-                err => {
-                  reply_ref.val = Refused(
-                    code=StorageFailure,
-                    reason=err.message(),
-                  )
-                  return
-                }
-              }
-              (items, git_loc)
-            }
-            _ => {
-              reply_ref.val = Refused(
-                code=UnrecoverableInput,
-                reason="No verified retained snapshot or GitJournal history available to restore archive '\{summary.archive_id.to_string()}'.",
-              )
-              return
-            }
-          }
+      // 2. Verified prefix-sliced GitJournal history (NEVER unverified local g_links).
+      let (restored_attempts, primary_source) = match
+        recover_attempts_from_verified_sources(
+          request.project,
+          summary,
+          verified,
+        ) {
+        Ok(pair) => pair
+        Err(reason) => {
+          reply_ref.val = Refused(code=UnrecoverableInput, reason~)
+          return
+        }
       }
       let _ = self.workflow_ledger.store.val.write_local_attempt_detail(
         request.project,

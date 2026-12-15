@@ -869,13 +869,10 @@ pub impl @json.FromJson for WireArchiveSummaryRecord with fn from_json(
   let distinct_artifact_count : Int32 = required_field(
     json, path, "distinct_artifact_count",
   )
-  guard distinct_work_count ==
-    distinct_work_items.length() + distinct_runs.length() else {
+  guard distinct_work_count == distinct_work_items.length() else {
     raise path
       .add_key("distinct_work_count")
-      .error(
-        "distinct_work_count must equal distinct_work_items.length() + distinct_runs.length()",
-      )
+      .error("distinct_work_count must equal distinct_work_items.length()")
   }
   guard distinct_artifact_count ==
     distinct_pull_requests.length() + distinct_releases.length() else {
