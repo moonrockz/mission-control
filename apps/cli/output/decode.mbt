@@ -2263,6 +2263,30 @@ fn decode_record(
           "a workflow ledger detail restoration view",
         ),
       )
+    AttestationRecordType =>
+      AttestationRecord(
+        f.decoded(
+          "attestation.record",
+          Json::object(fields),
+          "an attestation record view",
+        ),
+      )
+    AttestationVerificationType =>
+      AttestationVerification(
+        f.decoded(
+          "attestation.verification",
+          Json::object(fields),
+          "an attestation verification view",
+        ),
+      )
+    AttestationPublishType =>
+      AttestationPublish(
+        f.decoded(
+          "attestation.publish",
+          Json::object(fields),
+          "an attestation publication view",
+        ),
+      )
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

@@ -675,6 +675,12 @@ let operations : ReadOnlyArray[Operation] = [
   }),
   on(@app.restore_ledger_detail, (app, req) => app.restore_ledger_detail(req)),
   on(@app.state_store_status, (app, req) => app.state_store_status(req)),
+  on(@app.attest_list, (app, req) => app.attest_list(req)),
+  on(@app.attest_show, (app, req) => app.attest_show(req)),
+  on(@app.attest_verify, (app, req) => app.attest_verify(req)),
+  on(@app.attest_record, (app, req) => app.attest_record(req)),
+  on(@app.attest_revoke, (app, req) => app.attest_revoke(req)),
+  on(@app.attest_publish, (app, req) => app.attest_publish(req)),
 ]
 
 ///|

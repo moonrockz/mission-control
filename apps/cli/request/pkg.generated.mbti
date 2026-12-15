@@ -136,6 +136,82 @@ pub fn AgentTargetSpec::not_equal(Self, Self) -> Bool
 pub fn AgentTargetSpec::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct AttestListCliRequest {
+  instance : InstanceRequest
+  project : String?
+  include_published : Bool
+}
+pub fn AttestListCliRequest::equal(Self, Self) -> Bool
+pub fn AttestListCliRequest::not_equal(Self, Self) -> Bool
+pub fn AttestListCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestPublishCliRequest {
+  instance : InstanceRequest
+  project : String?
+  action : @app.WireAttestPublishAction
+}
+pub fn AttestPublishCliRequest::equal(Self, Self) -> Bool
+pub fn AttestPublishCliRequest::not_equal(Self, Self) -> Bool
+pub fn AttestPublishCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestRecordCliRequest {
+  instance : InstanceRequest
+  project : String?
+  id : @app.WireAttestationId
+  actor : @app.WireActorIdentity
+  authority_role : @app.WireAuthorityRole
+  target : @app.WireAttestationTarget
+  scope : @app.WireAttestationScope
+  disposition : @app.WireAttestationDisposition
+  policy_context : @app.WirePolicyContext
+  rationale : @app.WireAttestationRationale
+  evidence_refs : ReadOnlyArray[@app.WireEvidenceRef]
+  expires_at_ms : @app.UnixMillis?
+  sign_key_path : String?
+}
+pub fn AttestRecordCliRequest::equal(Self, Self) -> Bool
+pub fn AttestRecordCliRequest::not_equal(Self, Self) -> Bool
+pub fn AttestRecordCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestRevokeCliRequest {
+  instance : InstanceRequest
+  project : String?
+  id : @app.WireAttestationId
+  replaces : @app.WireAttestationId
+  actor : @app.WireActorIdentity
+  authority_role : @app.WireAuthorityRole
+  rationale : @app.WireAttestationRationale
+  sign_key_path : String?
+}
+pub fn AttestRevokeCliRequest::equal(Self, Self) -> Bool
+pub fn AttestRevokeCliRequest::not_equal(Self, Self) -> Bool
+pub fn AttestRevokeCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestShowCliRequest {
+  instance : InstanceRequest
+  project : String?
+  id : @app.WireAttestationId
+}
+pub fn AttestShowCliRequest::equal(Self, Self) -> Bool
+pub fn AttestShowCliRequest::not_equal(Self, Self) -> Bool
+pub fn AttestShowCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttestVerifyCliRequest {
+  instance : InstanceRequest
+  project : String?
+  id : @app.WireAttestationId
+  now_ms : @app.UnixMillis?
+}
+pub fn AttestVerifyCliRequest::equal(Self, Self) -> Bool
+pub fn AttestVerifyCliRequest::not_equal(Self, Self) -> Bool
+pub fn AttestVerifyCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AutomationOperation {
   Improve(@app.ImprovementVerb, String, ReadOnlyArray[@app.ImprovementField])
   Draft(@app.TriggerDraft)
@@ -990,6 +1066,12 @@ pub(all) enum Request {
   ToolCall(ToolCallRequest)
   DecisionEvaluate(DecisionEvaluateRequest)
   DecisionReplay(DecisionReplayRequest)
+  AttestRecord(AttestRecordCliRequest)
+  AttestList(AttestListCliRequest)
+  AttestShow(AttestShowCliRequest)
+  AttestVerify(AttestVerifyCliRequest)
+  AttestRevoke(AttestRevokeCliRequest)
+  AttestPublish(AttestPublishCliRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat

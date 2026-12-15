@@ -663,6 +663,33 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
             None
           },
         } : @app.ReadAgentSessionRequest).to_json()
+    "attest_list" =>
+      (
+        {
+          project: make_project_id(d),
+          include_published: if d.bool() {
+            Some(d.bool())
+          } else {
+            None
+          },
+        } : @app.WireAttestListRequest).to_json()
+    "attest_show" =>
+      (
+        {
+          project: make_project_id(d),
+          id: try! @app.WireAttestationId("att-demo-1"),
+        } : @app.WireAttestShowRequest).to_json()
+    "attest_verify" =>
+      (
+        {
+          project: make_project_id(d),
+          id: try! @app.WireAttestationId("att-demo-1"),
+          now_ms: if d.bool() {
+            Some(try! @app.UnixMillis(1780272000000L))
+          } else {
+            None
+          },
+        } : @app.WireAttestVerifyRequest).to_json()
     _ => abort("unhandled exposed tool in forward law: \{tool_id}")
   }
 }
@@ -797,6 +824,18 @@ fn decode_contract_request(
       | "state_store_status"
       | "convert_notes_log" => {
         let _ : @app.WorkspaceRef = @json.from_json(wire_json)
+        ()
+      }
+      "attest_list" => {
+        let _ : @app.WireAttestListRequest = @json.from_json(wire_json)
+        ()
+      }
+      "attest_show" => {
+        let _ : @app.WireAttestShowRequest = @json.from_json(wire_json)
+        ()
+      }
+      "attest_verify" => {
+        let _ : @app.WireAttestVerifyRequest = @json.from_json(wire_json)
         ()
       }
       "intent_sync_status" => {

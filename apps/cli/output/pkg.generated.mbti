@@ -588,6 +588,9 @@ pub(all) enum Record {
   WorkflowLedgerArchiveCompaction(@app.WireCompactionScopeReport)
   WorkflowLedgerArchiveDetail(@app.WireArchiveDetailView)
   WorkflowLedgerArchiveRestoration(@app.WireDetailRestorationView)
+  AttestationRecord(@app.WireAttestShowReply)
+  AttestationVerification(@app.WireAttestVerifyReply)
+  AttestationPublish(@app.WireAttestPublishReply)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -665,6 +668,9 @@ pub(all) enum RecordType {
   WorkflowLedgerArchiveCompactionType
   WorkflowLedgerArchiveDetailType
   WorkflowLedgerArchiveRestorationType
+  AttestationRecordType
+  AttestationVerificationType
+  AttestationPublishType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool

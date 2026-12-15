@@ -2643,6 +2643,108 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // 123. attest_list
+  {
+    id: attest_list.name(),
+    description: "List local and optionally published attestations with their verification status for a project.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "attest",
+    tags: ["attestation", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for listing project attestations.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::optional(
+        "include_published",
+        param_bool(
+          "When true, merge published attestations from the consolidated state store journal.",
+        ),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 124. attest_show
+  {
+    id: attest_show.name(),
+    description: "Show one attestation with its canonical digest, signing payload, source, and verification status.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "attest",
+    tags: ["attestation", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for showing one attestation.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "id",
+        param_string("Attestation identifier to inspect.", format=NonEmpty),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 125. attest_verify
+  {
+    id: attest_verify.name(),
+    description: "Verify an attestation's canonical digest, signature against origin/main signers, expiry, and revocation status.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "attest",
+    tags: ["attestation", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for verifying one attestation.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "id",
+        param_string("Attestation identifier to verify.", format=NonEmpty),
+      ),
+      ParamField::optional(
+        "now_ms",
+        param_int64_string(
+          "Optional Unix epoch milliseconds for expiry evaluation.",
+          min=Some(0L),
+        ),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 126. attest_record
+  internal_spec(
+    attest_record.name(),
+    "Record an immutable attestation locally with optional host-side SSH signing.",
+    AdminOrControl,
+    ProjectScoped,
+    "attest",
+    ["attestation", "governance", "write"],
+  ),
+  // 127. attest_revoke
+  internal_spec(
+    attest_revoke.name(),
+    "Append an immutable Revoked attestation superseding an existing attestation.",
+    AdminOrControl,
+    ProjectScoped,
+    "attest",
+    ["attestation", "governance", "write"],
+  ),
+  // 128. attest_publish
+  internal_spec(
+    attest_publish.name(),
+    "Preview, confirm, sync, or inspect publication of attestations to attest/<YYYY> on the consolidated state store branch.",
+    AdminOrControl,
+    ProjectScoped,
+    "attest",
+    ["attestation", "governance", "publish"],
+  ),
 ]
 
 ///|

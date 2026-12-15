@@ -552,11 +552,17 @@ pub fn Request::parse(
     Tool(Call) => parse_tool_call(args)
     Decision(Evaluate) => parse_decision_evaluate(args)
     Decision(Replay) => parse_decision_replay(args)
-    Attest(_) | Release(_) | Flag(_) =>
+    Attest(Record) => parse_attest_record(args)
+    Attest(List) => parse_attest_list(args)
+    Attest(Show) => parse_attest_show(args)
+    Attest(Verify) => parse_attest_verify(args)
+    Attest(Revoke) => parse_attest_revoke(args)
+    Attest(Publish(sub)) => parse_attest_publish(sub, args)
+    Release(_) | Flag(_) =>
       raise InvalidValue(
         "command",
         command.path_text(),
-        "not yet enabled (Track B Waves 2-4)",
+        "not yet enabled (Track B Waves 3-4)",
       )
   }
 }

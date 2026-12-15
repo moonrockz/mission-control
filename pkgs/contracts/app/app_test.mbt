@@ -719,7 +719,8 @@ test "names of the commands and events" {
     "query_ledger_history_report", "rebuild_ledger_report_index", "record_ledger_completion",
     "manage_ledger_retention_hold", "preview_ledger_retention", "confirm_ledger_archive",
     "compact_ledger_detail", "show_ledger_archive_detail", "restore_ledger_detail",
-    "state_store_status",
+    "state_store_status", "attest_list", "attest_show", "attest_verify", "attest_record",
+    "attest_revoke", "attest_publish",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

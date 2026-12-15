@@ -747,6 +747,12 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_ledger_archive_detail.name(),
   restore_ledger_detail.name(),
   state_store_status.name(),
+  attest_list.name(),
+  attest_show.name(),
+  attest_verify.name(),
+  attest_record.name(),
+  attest_revoke.name(),
+  attest_publish.name(),
 ]
 
 ///|

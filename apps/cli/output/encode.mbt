@@ -999,6 +999,9 @@ pub fn Record::payload(self : Record) -> Json {
     WorkflowLedgerArchiveDetail(d) => put_object_fields(fields, d.to_json())
     WorkflowLedgerArchiveRestoration(r) =>
       put_object_fields(fields, r.to_json())
+    AttestationRecord(a) => put_object_fields(fields, a.to_json())
+    AttestationVerification(v) => put_object_fields(fields, v.to_json())
+    AttestationPublish(p) => put_object_fields(fields, p.to_json())
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

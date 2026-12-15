@@ -1249,6 +1249,9 @@ pub(all) enum Record {
   WorkflowLedgerArchiveCompaction(@app.WireCompactionScopeReport)
   WorkflowLedgerArchiveDetail(@app.WireArchiveDetailView)
   WorkflowLedgerArchiveRestoration(@app.WireDetailRestorationView)
+  AttestationRecord(@app.WireAttestShowReply)
+  AttestationVerification(@app.WireAttestVerifyReply)
+  AttestationPublish(@app.WireAttestPublishReply)
   Error(ErrorRecord)
 }
 
@@ -1605,6 +1608,9 @@ pub(all) enum RecordType {
   WorkflowLedgerArchiveCompactionType
   WorkflowLedgerArchiveDetailType
   WorkflowLedgerArchiveRestorationType
+  AttestationRecordType
+  AttestationVerificationType
+  AttestationPublishType
   ErrorType
 }
 
@@ -1677,6 +1683,9 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkflowLedgerArchiveCompactionType,
   WorkflowLedgerArchiveDetailType,
   WorkflowLedgerArchiveRestorationType,
+  AttestationRecordType,
+  AttestationVerificationType,
+  AttestationPublishType,
   ErrorType,
 ]
 
@@ -1754,6 +1763,9 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkflowLedgerArchiveDetailType => "workflow.ledger_archive_detail"
     WorkflowLedgerArchiveRestorationType =>
       "workflow.ledger_archive_restoration"
+    AttestationRecordType => "attestation.record"
+    AttestationVerificationType => "attestation.verification"
+    AttestationPublishType => "attestation.publish"
     ErrorType => "error"
   }
 }
@@ -1825,6 +1837,9 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkflowLedgerArchiveCompactionType
     | WorkflowLedgerArchiveDetailType
     | WorkflowLedgerArchiveRestorationType
+    | AttestationRecordType
+    | AttestationVerificationType
+    | AttestationPublishType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1918,6 +1933,9 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkflowLedgerArchiveCompaction(_) => WorkflowLedgerArchiveCompactionType
     WorkflowLedgerArchiveDetail(_) => WorkflowLedgerArchiveDetailType
     WorkflowLedgerArchiveRestoration(_) => WorkflowLedgerArchiveRestorationType
+    AttestationRecord(_) => AttestationRecordType
+    AttestationVerification(_) => AttestationVerificationType
+    AttestationPublish(_) => AttestationPublishType
     Error(_) => ErrorType
   }
 }

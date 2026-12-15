@@ -429,6 +429,30 @@ pub async fn execute_with_provider(
         e => usage_failure(command, e)
       }
     DecisionReplay(r) => decision_replay(host, r)
+    AttestRecord(r) =>
+      attest_record(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestList(r) =>
+      attest_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestShow(r) =>
+      attest_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestVerify(r) =>
+      attest_verify(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestRevoke(r) =>
+      attest_revoke(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestPublish(r) =>
+      attest_publish(host, r) catch {
+        e => usage_failure(command, e)
+      }
   }
 }
 

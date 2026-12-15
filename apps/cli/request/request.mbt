@@ -832,6 +832,12 @@ pub(all) enum Request {
   ToolCall(ToolCallRequest)
   DecisionEvaluate(DecisionEvaluateRequest)
   DecisionReplay(DecisionReplayRequest)
+  AttestRecord(AttestRecordCliRequest)
+  AttestList(AttestListCliRequest)
+  AttestShow(AttestShowCliRequest)
+  AttestVerify(AttestVerifyCliRequest)
+  AttestRevoke(AttestRevokeCliRequest)
+  AttestPublish(AttestPublishCliRequest)
 }
 
 ///|
@@ -941,6 +947,12 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ToolCall(r) => r.instance.format
     DecisionEvaluate(r) => r.format
     DecisionReplay(r) => r.format
+    AttestRecord(r) => r.instance.format
+    AttestList(r) => r.instance.format
+    AttestShow(r) => r.instance.format
+    AttestVerify(r) => r.instance.format
+    AttestRevoke(r) => r.instance.format
+    AttestPublish(r) => r.instance.format
   }
 }
 
