@@ -1233,6 +1233,10 @@ pub(all) enum Record {
   ToolResult(ToolResultRecord)
   DryReport(Json)
   DecisionReplay(DecisionReplayRecord)
+  WorkItem(@app.IntakeView)
+  WorkProject(@app.WorkProject)
+  WorkDiscussion(DiscussionRecord)
+  WorkActions(ActionsRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
@@ -1589,6 +1593,10 @@ pub(all) enum RecordType {
   ToolResultType
   DryReportType
   DecisionReplayType
+  WorkItemType
+  WorkDiscussionType
+  WorkActionsType
+  WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType
@@ -1661,6 +1669,10 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ToolResultType,
   DryReportType,
   DecisionReplayType,
+  WorkItemType,
+  WorkDiscussionType,
+  WorkActionsType,
+  WorkProjectType,
   WorkflowLedgerDiscoveryType,
   WorkflowLedgerLinksType,
   WorkflowLedgerPublicationPreviewType,
@@ -1736,6 +1748,10 @@ pub fn RecordType::key(self : RecordType) -> String {
     ToolResultType => "tool.result"
     DryReportType => "dry.report"
     DecisionReplayType => "decision.replay"
+    WorkItemType => "work.item"
+    WorkDiscussionType => "work.discussion"
+    WorkActionsType => "work.actions"
+    WorkProjectType => "work.project"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     WorkflowLedgerLinksType => "workflow.ledger_links"
     WorkflowLedgerPublicationPreviewType =>
@@ -1809,6 +1825,10 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ToolResultType
     | DryReportType
     | DecisionReplayType
+    | WorkItemType
+    | WorkDiscussionType
+    | WorkActionsType
+    | WorkProjectType
     | WorkflowLedgerDiscoveryType
     | WorkflowLedgerLinksType
     | WorkflowLedgerPublicationPreviewType
@@ -1902,6 +1922,10 @@ pub fn Record::record_type(self : Record) -> RecordType {
     ToolResult(_) => ToolResultType
     DryReport(_) => DryReportType
     DecisionReplay(_) => DecisionReplayType
+    WorkItem(_) => WorkItemType
+    WorkDiscussion(_) => WorkDiscussionType
+    WorkActions(_) => WorkActionsType
+    WorkProject(_) => WorkProjectType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
     WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType
@@ -2300,3 +2324,25 @@ pub extend ProductTrashRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductTrashRecord with @debug.Debug::{to_repr}
+
+///|
+/// JSONL payload for a GitHub Discussion, including optional local work.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct DiscussionRecord {
+  id : @app.WorkItemRef?
+  discussion : @app.DiscussionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}
+
+///|
+/// A preview or a confirmed snapshot of a failed GitHub Actions attempt.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ActionsRecord {
+  id : @app.WorkItemRef?
+  actions : @app.ActionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}

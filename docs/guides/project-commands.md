@@ -350,5 +350,9 @@ mission-control web --no-open --format jsonl
 
 ## Next steps
 
+- [Track a GitHub issue through delivery](track-github-issues.md) or save it for later.
+- [Link GitHub Projects](link-github-projects.md) to compare board updates on one issue.
+- [Track a GitHub Discussion](track-github-discussions.md) from an accepted workaround to a verified fix.
+- [Track a failed GitHub Actions run](track-github-actions.md) even if a rerun passes.
 - [Add another workspace](web-ui.md#choose-your-workspaces) to track a second checkout.
 - [Inspect workflow stages](workflows-and-scoring.md) or [edit a product in the studio](products.md#edit-a-product-in-the-studio).

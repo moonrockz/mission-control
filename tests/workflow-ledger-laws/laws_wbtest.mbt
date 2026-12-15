@@ -386,6 +386,7 @@ fn gen_valid_stream(
           @workflow_ledger.decide(
             state,
             RecordIntentHandoff(
+              workspace=None,
               fact_id=gen_fact_id(dice, "ho"),
               revision=cur.revision(),
               intent_uri=ho_uri,
@@ -600,6 +601,7 @@ test "law: workflow ledger event schema v1 codec round-trips and forbids kind/ty
           )
         _ =>
           IntentHandoffRecorded(
+            workspace=None,
             fact_id=gen_fact_id(dice, "ho"),
             revision=@workflow_ledger.RevisionNumber(dice.roll(500) + 1) catch {
               _ => panic()
@@ -810,6 +812,7 @@ test "law: immutable transitions preserve historical handoffs and refuse stale d
       let stale_res = @workflow_ledger.decide(
         state,
         RecordIntentHandoff(
+          workspace=None,
           fact_id=gen_fact_id(dice, "ho-stale"),
           revision=current.revision(),
           intent_uri=uri,
@@ -830,6 +833,7 @@ test "law: immutable transitions preserve historical handoffs and refuse stale d
       let mismatch_res = @workflow_ledger.decide(
         state,
         RecordIntentHandoff(
+          workspace=None,
           fact_id=gen_fact_id(dice, "ho-uri"),
           revision=current.revision(),
           intent_uri=other_uri,
@@ -850,6 +854,7 @@ test "law: immutable transitions preserve historical handoffs and refuse stale d
       let gate_res = @workflow_ledger.decide(
         state,
         RecordIntentHandoff(
+          workspace=None,
           fact_id=gen_fact_id(dice, "ho-gate"),
           revision=current.revision(),
           intent_uri=uri,
@@ -873,6 +878,7 @@ test "law: immutable transitions preserve historical handoffs and refuse stale d
         @workflow_ledger.decide(
           state,
           RecordIntentHandoff(
+            workspace=None,
             fact_id=gen_fact_id(dice, "ho-ok"),
             revision=current.revision(),
             intent_uri=uri,

@@ -25,6 +25,7 @@ pub(all) struct ServeOptions {
 /// What a server gets from the machine, and its limits.
 priv struct ServerRuntime {
   states : FolderStates
+  work_sources : WorkSources
   machine : &Machine
   backends : @core.Backends
   derivers : @core.MetadataDerivers
@@ -107,6 +108,10 @@ pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
+  issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
+  action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
+  discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
+  project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
@@ -120,6 +125,12 @@ pub async fn[X] serve(
     @signal.set_global_cancellation_signals([SIGTERM])
   }
   let runtime : ServerRuntime = {
+    work_sources: WorkSources(
+      issue_source~,
+      action_source~,
+      discussion_source~,
+      project_item_source~,
+    ),
     states: FolderStates(reads),
     machine: RealMachine::RealMachine(reads) as &Machine,
     backends: default_backends(),
@@ -502,6 +513,7 @@ async fn open_server(
     fresh_instance~,
     states=machine.states,
     trigger_session?,
+    work_sources=machine.work_sources,
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,

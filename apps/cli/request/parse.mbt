@@ -492,6 +492,7 @@ pub fn Request::parse(
     Intent(Adopt) => parse_intent_adopt(args)
     Intent(Materialize) => parse_intent_materialize(args)
     Intent(Reconcile) => parse_intent_reconcile(args)
+    Work(verb) => parse_work(verb, args)
     Ledger(Discover) => parse_ledger_discover(args)
     Ledger(Revise) => parse_ledger_revise(args)
     Ledger(Defer) => parse_ledger_disposition(args, withdraw=false)

@@ -252,6 +252,7 @@ test "archive 5.1: open child, Draft revision, Unknown/Running run, holds, pendi
       sequence=4L,
       recorded_at=pub_test_ts(3500L),
       event=IntentHandoffRecorded(
+        workspace=None,
         fact_id=@workflow_ledger.FactId("h-3"),
         revision=@workflow_ledger.RevisionNumber(3),
         intent_uri=uri,

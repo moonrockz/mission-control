@@ -1102,14 +1102,20 @@ async test "set-tools to a new version keeps the tools tests green" {
   let repo = ".."
   let copy = @fs.tmpdir(prefix="tools-bump")
   defer @fs.rmdir(copy, recursive=true)
+  // The shared factory reader brings in the server's local dependencies.
+  // Use the same members for the copy and its workspace, even before publication.
+  let tools_members = members(read_text("\{repo}/moon.work")).filter(dir => {
+    dir.has_prefix("pkgs/") || dir is ("apps/openspec-ext" | "apps/tools")
+  })
   for
     dir in [
-      "pkgs/numerics", "pkgs/contracts", "pkgs/factory", "apps/openspec-ext", "apps/tools",
-      "openspec/schemas/moonrockz-design", ".agents/skills/adversarial-review", ".agents/skills/code-review",
-      ".agents/skills/delivery-manager", ".agents/skills/domain-language", ".agents/skills/performance-auditor",
-      ".agents/skills/ui-ux-auditor", ".agents/skills/ui-ux-reviewer", ".agents/skills/product-auditor",
-      ".agents/skills/product-reviewer", ".agents/skills/continuous-improvement",
-      ".agents/skills/performance-reviewer", ".agents/skills/test-director",
+      ..tools_members, "openspec/schemas/moonrockz-design", ".agents/skills/adversarial-review",
+      ".agents/skills/code-review", ".agents/skills/delivery-manager",
+      ".agents/skills/domain-language", ".agents/skills/performance-auditor",
+      ".agents/skills/ui-ux-auditor", ".agents/skills/ui-ux-reviewer",
+      ".agents/skills/product-auditor", ".agents/skills/product-reviewer",
+      ".agents/skills/continuous-improvement", ".agents/skills/performance-reviewer",
+      ".agents/skills/test-director",
     ] {
     copy_tree("\{repo}/\{dir}", "\{copy}/\{dir}")
   }
@@ -1134,10 +1140,8 @@ async test "set-tools to a new version keeps the tools tests green" {
     @fs.mkdir("\{copy}/\{path[:slash]}", recursive=true, allow_exist=true)
     @fs.write_file("\{copy}/\{path}", read_text("\{repo}/\{path}"))
   }
-  @fs.write_file(
-    "\{copy}/moon.work",
-    "members = [\n  \"./pkgs/numerics\",\n  \"./pkgs/contracts\",\n  \"./pkgs/factory\",\n  \"./apps/openspec-ext\",\n  \"./apps/tools\",\n]\n",
-  )
+  let paths = tools_members.map(dir => "  \"./\{dir}\",").join("\n")
+  @fs.write_file("\{copy}/moon.work", "members = [\n\{paths}\n]\n")
   let bumped = Version::{ major: 0, minor: 98, patch: 7, }
   set_tools(bumped, root=copy)
   @expect.expect(tools_mismatches(tools_files(root=copy), "0.98.7")).to_equal([])
@@ -1159,9 +1163,9 @@ async test "set-tools to a new version keeps the tools tests green" {
   let (code, out, err) = @process.collect_output(
     "moon",
     [
-      "test", "apps/openspec-ext/factory_bundle", "apps/tools",
-      "apps/tools/commands", "apps/tools/factory_bundle", "apps/tools/converge",
-      "apps/tools/converge/git", "--target", "wasm",
+      "test", "apps/openspec-ext/factory_bundle", "apps/tools", "apps/tools/commands",
+      "apps/tools/factory_bundle", "apps/tools/converge", "apps/tools/converge/git",
+      "--target", "wasm",
     ],
     cwd=copy,
   )

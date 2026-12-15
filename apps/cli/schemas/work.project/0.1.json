@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/work.project/0.1.json",
+  "title": "work.project record, version 0.1",
+  "description": "One visible or last saved GitHub Project item for a tracked issue.",
+  "type": "object",
+  "required": ["item"],
+  "properties": {
+    "item": {
+      "type": "object",
+      "x-since": "0.1.0",
+      "description": "The selection has a confirmation reference only during inspection.",
+      "required": ["work_id", "issue_id", "project", "observed_at"],
+      "properties": {
+        "work_id": { "type": "string" },
+        "issue_id": { "type": "string" },
+        "observed_at": { "type": "string" },
+        "confirmation": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "replaces": { "type": ["string", "null"] },
+        "project": {
+          "type": "object",
+          "required": ["project_id", "item_id", "url", "title"],
+          "properties": {
+            "project_id": { "type": "string" },
+            "item_id": { "type": "string" },
+            "url": { "type": "string" },
+            "title": { "type": "string" },
+            "status": { "type": ["string", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

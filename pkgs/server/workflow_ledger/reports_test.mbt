@@ -74,6 +74,7 @@ fn rep_test_fixture() -> (
       sequence=4L,
       recorded_at=pub_test_ts(4000L),
       event=IntentHandoffRecorded(
+        workspace=Some({ project: proj, workspace: pub_test_workspace(), }),
         fact_id=@workflow_ledger.FactId("h-3"),
         revision=@workflow_ledger.RevisionNumber(3),
         intent_uri=uri,
@@ -297,6 +298,14 @@ test "portable reports verify ready backlog vs delivered r3, overlapping effort 
     priv_sources,
     verified_at=now,
   )
+  let private_history = @workflow_ledger.build_history_report(
+    priv_sources,
+    verified_at=now,
+  )
+  assert_eq(
+    private_history.discoveries[0].handoffs[0].workspace,
+    Some({ project: proj, workspace: pub_test_workspace(), }),
+  )
   let progress = @workflow_ledger.build_progress_report(
     priv_sources,
     filter_effort=Some(@workflow_ledger.EffortId("push-q3")),
@@ -331,6 +340,11 @@ test "portable reports verify ready backlog vs delivered r3, overlapping effort 
   )
   let mut pub_hist = empty_hist
   for b in plan.batches() {
+    for event in b.batch().events {
+      assert_false(
+        @utf8.decode(event.payload).contains(pub_test_workspace().to_string()),
+      )
+    }
     pub_hist = pub_hist.append(b.batch())
   }
   let pub_sources : @workflow_ledger.ReportSourceBundle = PublishedSources(
@@ -394,6 +408,9 @@ test "portable reports verify ready backlog vs delivered r3, overlapping effort 
     s.expect(pub_history_rep.discoveries.length()).to_equal(1)
     s.expect(pub_history_rep.discoveries[0].revisions.length()).to_equal(2)
     s.expect(pub_history_rep.discoveries[0].handoffs.length()).to_equal(1)
+    s
+    .expect(pub_history_rep.discoveries[0].handoffs[0].workspace)
+    .to_equal(None)
     s
     .expect(
       pub_history_rep.timeline

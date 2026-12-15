@@ -2032,6 +2032,18 @@ async fn App::materialize_intent(
   self : App,
   request : @app.MaterializeIntentRequest,
 ) -> @app.MaterializeIntentReply noraise {
+  self.materialize_with_work(request, None)
+}
+
+///|
+/// Both entry points share planning, live gate checks and batch publication.
+/// A tracked publication additionally holds its ledger lock inside the
+/// workspace and index locks, through the final durable work update.
+async fn App::materialize_with_work(
+  self : App,
+  request : @app.MaterializeIntentRequest,
+  work : Tracked?,
+) -> @app.MaterializeIntentReply noraise {
   let prod_ws = match self.resolve_sync_workspace(request.workspace) {
     Ok(rw) => rw
     Err(reason) => return Failed(reason~)
@@ -2108,6 +2120,12 @@ async fn App::materialize_intent(
   let default_urn = default_product_urn_for(prod_ws)
 
   let run_materialize = async fn() -> @app.MaterializeIntentReply noraise {
+    if work is Some(record) {
+      match self.recover_publication(prod_ws, record) {
+        Some(reply) => return reply
+        None => ()
+      }
+    }
     let (prod_path, prod_text, prod_digest) = match
       read_contained_markdown(prod_ws.root, request.product_intent) {
       Ok(Some(triple)) => triple
@@ -2135,7 +2153,12 @@ async fn App::materialize_intent(
     // REAL workspace/bundle artifact facts (fail closed if workflow config
     // cannot be read or any required artifact is missing; never trust
     // self-declared frontmatter lists such as `x-ready-artifacts`).
-    let wf_files = match self.read_workflow_files_for(prod_ws.ws_ref) {
+    let selected_files = if work is Some(_) {
+      self.read_workflow_files_strict_for(prod_ws.ws_ref)
+    } else {
+      self.read_workflow_files_for(prod_ws.ws_ref)
+    }
+    let wf_files = match selected_files {
       Ok(files) => files
       Err(reason) =>
         return NotReady(
@@ -2210,6 +2233,19 @@ async fn App::materialize_intent(
         ),
       )
     }
+    if work is Some(record) {
+      if self.reserve_outputs(
+          prod_ws,
+          record,
+          plan.link(),
+          plan.writes()[:],
+          prod_digest,
+          ws_wf,
+        )
+        is Err(reason) {
+        return NotReady(reason~)
+      }
+    }
     let recovery = "mission-control intent reconcile \{prod_path.as_str()}"
     match
       self.publish_sync_batch(
@@ -2224,6 +2260,11 @@ async fn App::materialize_intent(
       Published(files) => {
         self.bump_workspace_generation(prod_ws.ws_ref.workspace)
         self.bump_workspace_generation(fw_ws.ws_ref.workspace)
+        if work is Some(record) {
+          if self.finish_publication(record) is Refused(reason) {
+            return Failed(reason~)
+          }
+        }
         Materialized(
           link=@core.sync_link_to_wire(plan.link()),
           written_files=ReadOnlyArray::from_array(files),
@@ -2238,7 +2279,21 @@ async fn App::materialize_intent(
   }
 
   match
-    self.with_intent_sync_locks([prod_ws.root, fw_ws.root], run_materialize) {
+    self.with_intent_sync_locks([prod_ws.root, fw_ws.root], async fn() -> @app.MaterializeIntentReply noraise {
+      if work is None {
+        return run_materialize()
+      }
+      let mut reply : @app.MaterializeIntentReply = Failed(
+        reason="Cannot lock the discovery.",
+      )
+      self.workflow_ledger.store.val.with_project_lock(
+        request.workspace.project,
+        () => reply = run_materialize(),
+      ) catch {
+        err => return Failed(reason=err.message())
+      }
+      reply
+    }) {
     Ok(reply) => reply
     Err(reason) => Failed(reason~)
   }

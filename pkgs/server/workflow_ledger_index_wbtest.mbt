@@ -132,6 +132,7 @@ fn idx_test_fixture_events(
       sequence=4L,
       recorded_at=idx_test_ts(4000L),
       event=IntentHandoffRecorded(
+        workspace=None,
         fact_id=@workflow_ledger.FactId("h-3"),
         revision=@workflow_ledger.RevisionNumber(3),
         intent_uri=uri,

@@ -480,6 +480,8 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
                     sequence=seq,
                     recorded_at~,
                     event=IntentHandoffRecorded(
+                      // Published handoffs carry no local workspace identity.
+                      workspace=None,
                       fact_id~,
                       revision~,
                       intent_uri~,

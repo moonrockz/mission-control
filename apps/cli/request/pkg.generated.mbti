@@ -930,6 +930,7 @@ pub(all) enum Request {
   IntentAdopt(IntentAdoptRequest)
   IntentMaterialize(IntentMaterializeRequest)
   IntentReconcile(IntentReconcileRequest)
+  Work(WorkRequest)
   LedgerDiscover(LedgerDiscoverRequest)
   LedgerRevise(LedgerReviseRequest)
   LedgerDefer(LedgerDispositionRequest)
@@ -1183,6 +1184,21 @@ pub(all) struct WebRequest {
 pub fn WebRequest::equal(Self, Self) -> Bool
 pub fn WebRequest::not_equal(Self, Self) -> Bool
 pub fn WebRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkOperation {
+  Query(@app.IntakeQuery)
+  Projects(@app.WorkItemRef, inspect~ : Bool)
+  LinkProject(@app.WorkItemRef, String)
+  Change(@app.IntakeChange)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkRequest {
+  workspace : String?
+  instance : InstanceRequest
+  operation : WorkOperation
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkflowEffectiveRequest {

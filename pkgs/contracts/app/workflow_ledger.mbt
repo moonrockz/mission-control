@@ -925,6 +925,7 @@ pub impl @json.FromJson for WireLedgerFreshness with fn from_json(json, path) {
 /// source digest, workflow digest, and verified gate evidence.
 #derive(Eq, Debug)
 pub(all) struct WireIntentHandoff {
+  workspace : WorkspaceRef?
   fact_id : WireFactId
   revision : WireRevisionNumber
   intent_uri : WirePortableIntentUri
@@ -941,6 +942,10 @@ pub(all) struct WireIntentHandoff {
 ///|
 pub impl ToJson for WireIntentHandoff with fn to_json(self) {
   Json::object({
+    "workspace": match self.workspace {
+      Some(w) => w.to_json()
+      None => Json::null()
+    },
     "fact_id": self.fact_id.to_json(),
     "revision": self.revision.to_json(),
     "intent_uri": self.intent_uri.to_json(),
@@ -963,6 +968,7 @@ pub impl @json.FromJson for WireIntentHandoff with fn from_json(json, path) {
     json, path, "evidence_refs",
   )
   {
+    workspace: optional_field(json, path, "workspace"),
     fact_id: required_field(json, path, "fact_id"),
     revision: required_field(json, path, "revision"),
     intent_uri: required_field(json, path, "intent_uri"),

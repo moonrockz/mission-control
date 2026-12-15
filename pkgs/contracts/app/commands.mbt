@@ -747,6 +747,14 @@ pub let server_commands : ReadOnlyArray[String] = [
   compact_ledger_detail.name(),
   show_ledger_archive_detail.name(),
   restore_ledger_detail.name(),
+  query_intake.name(),
+  change_intake.name(),
+  query_work.name(),
+  change_work.name(),
+  query_mixed_work.name(),
+  change_mixed_work.name(),
+  query_work_projects.name(),
+  link_work_project.name(),
 ]
 
 ///|

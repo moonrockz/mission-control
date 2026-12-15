@@ -1872,6 +1872,45 @@ fn decode_record(
       }
       DecisionReplay({ item_slug, verification, evidence, })
     }
+    WorkProjectType =>
+      match f.fields.get("item") {
+        Some(j) =>
+          WorkProject(f.decoded("item", j, "a GitHub Project observation"))
+        None => raise f.fail("item", "is missing")
+      }
+    WorkActionsType =>
+      match f.fields.get("item") {
+        Some(j) => {
+          let row : ActionsRecord = f.decoded(
+            "item", j, "a failed GitHub Actions attempt",
+          )
+          ignore(@core.FailedAttempt(row.actions)) catch {
+            _ => raise f.fail("item", "has invalid Actions metadata")
+          }
+          let valid = match (row.id, row.actions.confirmation) {
+            (None, Some(reference)) => @app.is_work_reference(reference)
+            (Some(id), None) =>
+              id.to_string().strip_prefix("work-actions-") is Some(hash) &&
+              @app.is_work_reference(hash.to_owned())
+            _ => false
+          }
+          guard valid else {
+            raise f.fail("item", "has invalid Actions identity or confirmation")
+          }
+          WorkActions(row)
+        }
+        None => raise f.fail("item", "is missing")
+      }
+    WorkDiscussionType =>
+      match f.fields.get("item") {
+        Some(j) => WorkDiscussion(f.decoded("item", j, "a tracked Discussion"))
+        None => raise f.fail("item", "is missing")
+      }
+    WorkItemType =>
+      match f.fields.get("item") {
+        Some(j) => WorkItem(f.decoded("item", j, "a tracked item"))
+        None => raise f.fail("item", "is missing")
+      }
     WorkflowLedgerDiscoveryType => {
       let project = f.project_id("project", f.text("project"))
       let discovery_id : @app.WireDiscoveryId = match
