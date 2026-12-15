@@ -982,8 +982,9 @@ jobs:
             exit 0
           fi
 
-          if ! jq -e -n --arg s "$INPUT_REUSE_RUN_ID" \
-            '($s | test("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]")) | not' >/dev/null; then
+          no_ctrl_jq='($s | explode | any(. < 32 or . == 127
+            or (. >= 128 and . <= 159) or . == 8232 or . == 8233)) | not'
+          if ! jq -e -n --arg s "$INPUT_REUSE_RUN_ID" "$no_ctrl_jq" >/dev/null; then
             echo "::error::reuse_run_id must not contain newlines or control characters"
             exit 1
           fi
@@ -1011,8 +1012,7 @@ jobs:
               echo "::error::release skip override requires workflow_dispatch, got '$EVENT_NAME'"
               exit 1
             fi
-            if ! jq -e -n --arg s "$ATTESTATION_REASON" \
-              '($s | test("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]")) | not' >/dev/null; then
+            if ! jq -e -n --arg s "$ATTESTATION_REASON" "$no_ctrl_jq" >/dev/null; then
               echo "::error::attestation_reason must not contain newlines or control characters"
               exit 1
             fi
