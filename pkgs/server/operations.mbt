@@ -659,6 +659,21 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.rebuild_ledger_report_index, (app, req) => {
     app.rebuild_ledger_report_index(req)
   }),
+  on(@app.record_ledger_completion, (app, req) => {
+    app.record_ledger_completion(req)
+  }),
+  on(@app.manage_ledger_retention_hold, (app, req) => {
+    app.manage_ledger_retention_hold(req)
+  }),
+  on(@app.preview_ledger_retention, (app, req) => {
+    app.preview_ledger_retention(req)
+  }),
+  on(@app.confirm_ledger_archive, (app, req) => app.confirm_ledger_archive(req)),
+  on(@app.compact_ledger_detail, (app, req) => app.compact_ledger_detail(req)),
+  on(@app.show_ledger_archive_detail, (app, req) => {
+    app.show_ledger_archive_detail(req)
+  }),
+  on(@app.restore_ledger_detail, (app, req) => app.restore_ledger_detail(req)),
 ]
 
 ///|

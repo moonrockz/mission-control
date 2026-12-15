@@ -287,6 +287,34 @@ pub async fn execute_with_provider(
       ledger_report_rebuild_index(host, r) catch {
         e => usage_failure(command, e)
       }
+    LedgerArchiveComplete(r) =>
+      ledger_archive_complete(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveHold(r) =>
+      ledger_archive_hold(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchivePreview(r) =>
+      ledger_archive_preview(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveConfirm(r) =>
+      ledger_archive_confirm(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveCompact(r) =>
+      ledger_archive_compact(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveShow(r) =>
+      ledger_archive_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveRestore(r) =>
+      ledger_archive_restore(host, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

@@ -55,6 +55,47 @@ pub(all) struct WorkspaceDryConfig {
 }
 
 ///|
+/// Decoded `[workflow_ledger.retention]` opt-in retention policy configuration
+/// (`add-workflow-ledger` ARC-1). Absent by default (`configured: false`),
+/// meaning zero archiving or local compaction occurs without an explicit rule.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceWorkflowLedgerRetentionConfig {
+  configured : Bool
+  allow_archive : Bool
+  allow_local_compaction : Bool
+  allow_withdrawn_without_delivery : Bool
+  min_completed_age_ms : Int64
+  allowed_scopes : ReadOnlyArray[@app.WireReportScope]
+  allowed_detail_classes : ReadOnlyArray[@app.WireRetentionDetailClass]
+  problems : ReadOnlyArray[String]
+}
+
+///|
+/// Default `[workflow_ledger.retention]` settings: no policy configured so all
+/// local detail stays available (`Scenario: No policy`).
+pub fn WorkspaceWorkflowLedgerRetentionConfig::defaults() -> WorkspaceWorkflowLedgerRetentionConfig {
+  {
+    configured: false,
+    allow_archive: false,
+    allow_local_compaction: false,
+    allow_withdrawn_without_delivery: false,
+    min_completed_age_ms: 0L,
+    allowed_scopes: [],
+    allowed_detail_classes: [],
+    problems: [],
+  }
+}
+
+///|
+/// True when a valid `[workflow_ledger.retention]` rule is configured without
+/// parse errors.
+pub fn WorkspaceWorkflowLedgerRetentionConfig::is_configured(
+  self : WorkspaceWorkflowLedgerRetentionConfig,
+) -> Bool {
+  self.configured && self.problems.is_empty()
+}
+
+///|
 /// Decoded `[workflow_ledger]` opt-in shared Git journal configuration
 /// (`add-workflow-ledger` PUB-1). Disabled by default until explicitly enabled.
 #derive(Eq, Debug)
@@ -657,6 +698,143 @@ pub fn parse_workspace_workflow_ledger_config(
 }
 
 ///|
+/// Decodes `[workflow_ledger.retention]` from layered configuration files
+/// `(rel_path, content)` in precedence order (`add-workflow-ledger` ARC-1).
+/// Absent by default so no automatic retention or local compaction occurs
+/// without explicit policy rules.
+pub fn parse_workspace_workflow_ledger_retention_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceWorkflowLedgerRetentionConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push(
+        "Failed to parse `\{rel}` for `[workflow_ledger.retention]`: \{reason}",
+      )
+      return {
+        ..WorkspaceWorkflowLedgerRetentionConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  let wl_obj = match config_section_json(cfg, "workflow_ledger") {
+    None => return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+    Some(Object(o)) => o
+    Some(_) => return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+  }
+  let ret_obj = match wl_obj.get("retention") {
+    None | Some(Null) =>
+      return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+    Some(Object(o)) => o
+    Some(_) => {
+      problems.push("`[workflow_ledger.retention]` must be a TOML/YAML table.")
+      return {
+        ..WorkspaceWorkflowLedgerRetentionConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  let read_bool = fn(key : String, default_val : Bool) -> Bool {
+    match ret_obj.get(key) {
+      None | Some(Null) => default_val
+      Some(True) => true
+      Some(False) => false
+      Some(_) => {
+        problems.push("`[workflow_ledger.retention].\{key}` must be a boolean.")
+        false
+      }
+    }
+  }
+  let allow_archive = read_bool("allow_archive", false)
+  let allow_local_compaction = read_bool("allow_local_compaction", false)
+  let allow_withdrawn_without_delivery = read_bool(
+    "allow_withdrawn_without_delivery", true,
+  )
+  let min_completed_age_ms : Int64 = match ret_obj.get("min_completed_age_ms") {
+    None | Some(Null) => 0L
+    Some(Number(n, ..)) =>
+      if n.floor() != n || n < 0.0 || n > 9007199254740991.0 {
+        problems.push(
+          "`[workflow_ledger.retention].min_completed_age_ms` must be a non-negative integer.",
+        )
+        0L
+      } else {
+        n.to_int64()
+      }
+    Some(_) => {
+      problems.push(
+        "`[workflow_ledger.retention].min_completed_age_ms` must be a non-negative integer.",
+      )
+      0L
+    }
+  }
+  let scopes : Array[@app.WireReportScope] = []
+  match ret_obj.get("scopes") {
+    None | Some(Null) => scopes.push(Private)
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          String("private") | String("Private") =>
+            if !scopes.contains(Private) {
+              scopes.push(Private)
+            }
+          String("published") | String("Published") =>
+            if !scopes.contains(Published) {
+              scopes.push(Published)
+            }
+          _ =>
+            problems.push(
+              "`[workflow_ledger.retention].scopes` entries must be \"private\" or \"published\".",
+            )
+        }
+      }
+    Some(_) =>
+      problems.push("`[workflow_ledger.retention].scopes` must be an array.")
+  }
+  let detail_classes : Array[@app.WireRetentionDetailClass] = []
+  match ret_obj.get("detail_classes") {
+    None | Some(Null) => detail_classes.push(SummaryOnly)
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          String("summary-only") | String("SummaryOnly") =>
+            if !detail_classes.contains(SummaryOnly) {
+              detail_classes.push(SummaryOnly)
+            }
+          String("local-attempt-detail") | String("LocalAttemptDetail") =>
+            if !detail_classes.contains(LocalAttemptDetail) {
+              detail_classes.push(LocalAttemptDetail)
+            }
+          String("local-detail-mirror") | String("LocalDetailMirror") =>
+            if !detail_classes.contains(LocalDetailMirror) {
+              detail_classes.push(LocalDetailMirror)
+            }
+          _ =>
+            problems.push(
+              "`[workflow_ledger.retention].detail_classes` entries must be \"summary-only\", \"local-attempt-detail\", or \"local-detail-mirror\".",
+            )
+        }
+      }
+    Some(_) =>
+      problems.push(
+        "`[workflow_ledger.retention].detail_classes` must be an array.",
+      )
+  }
+  {
+    configured: problems.is_empty() && (allow_archive || allow_local_compaction),
+    allow_archive,
+    allow_local_compaction,
+    allow_withdrawn_without_delivery,
+    min_completed_age_ms,
+    allowed_scopes: ReadOnlyArray::from_array(scopes),
+    allowed_detail_classes: ReadOnlyArray::from_array(detail_classes),
+    problems: ReadOnlyArray::from_array(problems),
+  }
+}
+
+///|
 /// Reads layered workspace configuration files (`mission-control.toml` through
 /// `mission-control.local.toml`) in precedence order via pure `Inquiry`.
 pub fn read_workspace_layered_config_files(
@@ -714,3 +892,9 @@ pub extend WorkspaceWorkflowLedgerConfig with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceWorkflowLedgerConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceWorkflowLedgerRetentionConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceWorkflowLedgerRetentionConfig with @debug.Debug::{to_repr}

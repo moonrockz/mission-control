@@ -1019,5 +1019,13 @@ pub(open) trait WorkflowLedgerStore {
   async fn read_links_stream(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.StoredLinkEvent] raise WorkflowLedgerStoreError
   async fn read_export_receipts(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.ExportReceiptRecord] raise WorkflowLedgerStoreError
   async fn save_export_receipts(Self, @app.ProjectId, ReadOnlyArray[@workflow_ledger.ExportReceiptRecord]) -> Unit raise WorkflowLedgerStoreError
+  async fn append_retention(Self, @app.ProjectId, @eventing.ExpectedVersion, ReadOnlyArray[@workflow_ledger.LedgerRetentionEvent]) -> Int64 raise WorkflowLedgerStoreError
+  async fn read_retention_stream(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.StoredRetentionEvent] raise WorkflowLedgerStoreError
+  async fn save_retained_archive_snapshot(Self, @app.ProjectId, @app.WireArchiveId, Bytes) -> String raise WorkflowLedgerStoreError
+  async fn read_retained_archive_snapshot(Self, @app.ProjectId, @app.WireArchiveId) -> Bytes? raise WorkflowLedgerStoreError
+  async fn write_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId, Bytes) -> String raise WorkflowLedgerStoreError
+  async fn read_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> Bytes? raise WorkflowLedgerStoreError
+  async fn remove_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> String? raise WorkflowLedgerStoreError
+  async fn discard_uncommitted_retained_snapshot(Self, @app.ProjectId, @app.WireArchiveId) -> Unit raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }

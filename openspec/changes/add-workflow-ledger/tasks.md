@@ -36,6 +36,6 @@ Bead: moonbase-1yb.4
 
 Bead: moonbase-1yb.5
 
-- [ ] 5.1 Add explicit retention previews and verified summaries. Test withdrawn ideas, open children, unresolved evidence, holds, pending exports, policy absence and late corrections.
-- [ ] 5.2 Verify retained sources and trial rebuilds before local eviction. Test interruption, missing detail, restoration and equivalence of all supported reports after removing the index.
-- [ ] 5.3 Document retention limits and recovery. Run the archive example and verify the repository strict gate, real OpenSpec acceptance suite and native host coverage.
+- [x] 5.1 Add explicit retention previews and verified summaries. Test withdrawn ideas, open children, unresolved evidence, holds, pending exports, policy absence and late corrections.
+- [x] 5.2 Verify retained sources and trial rebuilds before local eviction. Test interruption, missing detail, restoration and equivalence of all supported reports after removing the index.
+- [x] 5.3 Document retention limits and recovery. Run the archive example and verify the repository strict gate, real OpenSpec acceptance suite and native host coverage.

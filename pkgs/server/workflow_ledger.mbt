@@ -12,6 +12,12 @@ pub struct WorkflowLedgerService {
   priv store : Ref[&WorkflowLedgerStore]
   priv git_journal : Ref[&WorkflowLedgerGitJournal]
   priv report_index : Ref[&WorkflowLedgerReportIndex]
+  priv before_compaction_commit_hook : Ref[
+    (() -> Unit raise WorkflowLedgerStoreError)?,
+  ]
+  priv tamper_compaction_trial_hook : Ref[
+    ((@workflow_ledger.MaterializedReportBundle) -> @workflow_ledger.MaterializedReportBundle)?,
+  ]
   priv now : () -> @app.UnixMillis
   priv mut fact_counter : Int64
 }
@@ -29,6 +35,8 @@ pub fn WorkflowLedgerService::WorkflowLedgerService(
     store: Ref(store),
     git_journal: Ref(git_journal),
     report_index: Ref(report_index),
+    before_compaction_commit_hook: Ref(None),
+    tamper_compaction_trial_hook: Ref(None),
     now,
     fact_counter: 0L,
   }

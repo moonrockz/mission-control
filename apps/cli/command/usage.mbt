@@ -864,6 +864,116 @@ fn options_of(
           format,
         ],
       )
+    Ledger(Archive(Complete)) =>
+      (
+        "[PROJECT] (--discovery ID | --effort ID) --disposition DISP --producer REF --rationale TEXT",
+        [
+          ("--discovery ID", "Discovery to mark completed"),
+          ("--effort ID", "Effort to mark completed"),
+          (
+            "--disposition DISP", "Completion disposition: delivered, withdrawn, deferred, cancelled, or superseded",
+          ),
+          ("--producer REF", "Producer recording the completion"),
+          ("--rationale TEXT", "Reason for recording completion"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Hold)) =>
+      (
+        "place|release HOLD_ID (--discovery ID | --effort ID) --producer REF --rationale TEXT",
+        [
+          ("--action ACTION", "Hold action: place or release"),
+          ("--hold-id ID", "Stable retention hold identifier"),
+          ("--discovery ID", "Discovery subject for the hold"),
+          ("--effort ID", "Effort subject for the hold"),
+          ("--producer REF", "Producer placing or releasing the hold"),
+          ("--rationale TEXT", "Reason for placing or releasing the hold"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Preview)) =>
+      (
+        "[PROJECT] [--scope private|published] [--detail-class CLASS] [--discovery ID | --effort ID]",
+        [
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          (
+            "--detail-class CLASS", "Detail class: summary-only (default), local-attempt-detail, or local-detail-mirror",
+          ),
+          ("--discovery ID", "Preview one discovery only"),
+          ("--effort ID", "Preview one effort only"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Confirm)) =>
+      (
+        "[PROJECT] (--discovery ID | --effort ID) --expected-digest SHA256 [--retain-snapshot]",
+        [
+          ("--discovery ID", "Discovery to seal into an immutable summary"),
+          ("--effort ID", "Effort to seal into an immutable summary"),
+          (
+            "--expected-digest SHA256", "Preview digest returned by `ledger archive preview`",
+          ),
+          (
+            "--retain-snapshot", "Write a verified retained archive snapshot outside the local eviction set",
+          ),
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Compact)) =>
+      (
+        "ARCHIVE_ID --expected-digest SHA256 [--detail-class local-attempt-detail|local-detail-mirror]",
+        [
+          ("--archive-id ID", "Sealed archive ID to compact"),
+          (
+            "--expected-digest SHA256", "Preview digest returned by `ledger archive preview`",
+          ),
+          (
+            "--detail-class CLASS", "Recoverable local detail class: local-attempt-detail (default) or local-detail-mirror",
+          ),
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Show)) =>
+      (
+        "[ARCHIVE_ID] [--discovery ID | --effort ID] [--include-attempts]",
+        [
+          ("--archive-id ID", "Inspect one sealed archive by ID"),
+          ("--discovery ID", "Inspect sealed archive for one discovery"),
+          ("--effort ID", "Inspect sealed archive for one effort"),
+          (
+            "--include-attempts", "Inspect granular execution attempts (or explicit DetailUnavailable after compaction)",
+          ),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Restore)) =>
+      (
+        "ARCHIVE_ID [PROJECT]",
+        [
+          ("--archive-id ID", "Sealed archive ID whose local detail to restore"),
+          ("--workspace WS", "Target workspace for Git journal verification"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",

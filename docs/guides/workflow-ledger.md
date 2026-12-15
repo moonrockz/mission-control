@@ -337,19 +337,124 @@ Measured locally on macOS (Apple Silicon) against the 50-discovery / 101-fact fi
 | Incremental refresh (+1 discovery appended) | `4 ms` | Re-materializes forward progress transactionally in one `BEGIN IMMEDIATE` commit |
 | Clean staged rebuild + portable-fold verification + swap | `7 ms` | Builds fresh staged DB, verifies all 4 reports against portable folds, and swaps atomically |
 
+## Retention, verified archiving, local compaction, and recovery
+
+Workflow retention is opt-in and independent of pull request merges or live run completion. Without an explicit `[workflow_ledger.retention]` policy, Mission Control never archives or evicts any local detail (`NoPolicy`).
+
+### Retention stages
+
+Every discovery and effort follows four distinct stages tracked in the project's private `g_retention` stream:
+
+1. **`Active`:** Ongoing work. Merging a pull request never moves an effort or linked intent out of `Active`; record an explicit completion disposition with `mission-control ledger archive complete` when the work is finished.
+2. **`Completed`:** Finished with an explicit disposition (`Delivered`, `Withdrawn`, `Deferred`, `Cancelled`, or `Superseded`), or a discovery withdrawn via `ledger withdraw`. All local detail remains available.
+3. **`Archived`:** A versioned, digest-verified summary (`archive_schema_version = 1`) is sealed into `g_retention` with identity, disposition, decisions, rationale, revision links, workflow digests, evidence references, deduplicated PR/run/work/release counts, outcomes, missing evidence, covered stream prefixes, and retained source locators.
+4. **`LocallyCompacted`:** Recoverable local execution-attempt detail (`local_detail/<archive_id>.json`) has been evicted **only** after verifying a retained source outside the eviction set and verifying exact report equivalence across a trial rebuild.
+
+### Configuring retention policy
+
+Add `[workflow_ledger.retention]` to `mission-control.toml` (or override locally in `mission-control.local.toml`):
+
+```toml
+[workflow_ledger.retention]
+allow_archive = true
+allow_local_compaction = true
+allow_withdrawn_without_delivery = true
+min_completed_age_ms = 0
+scopes = ["private", "published"]
+detail_classes = ["summary-only", "local-attempt-detail"]
+```
+
+When `[workflow_ledger.retention]` is absent, `ledger archive preview` reports `policy_configured = false` and `NoPolicy`, and `confirm` and `compact` refuse while leaving all local detail intact.
+
+### Archiving, compacting, and restoring an effort
+
+```sh
+# 1. Record explicit completion disposition (merges alone never archive an effort)
+mission-control ledger archive complete \
+  --effort camp-lib \
+  --disposition delivered \
+  --producer pm:alex \
+  --rationale "Library campaign delivered"
+
+# 2. Optional: place or release a named retention hold
+mission-control ledger archive hold place hold-audit \
+  --effort camp-lib \
+  --producer legal:pat \
+  --rationale "Hold until quarterly audit finishes"
+
+mission-control ledger archive hold release hold-audit \
+  --effort camp-lib \
+  --producer legal:pat \
+  --rationale "Audit complete"
+
+# 3. Preview eligibility, blockers, and digest (strictly read-only; mutates nothing)
+mission-control ledger archive preview \
+  --effort camp-lib \
+  --scope private \
+  --detail-class local-attempt-detail \
+  --format jsonl
+
+# 4. Seal the verified archive summary and write an immutable retained snapshot
+mission-control ledger archive confirm \
+  --effort camp-lib \
+  --scope private \
+  --expected-digest sha256:<preview-digest> \
+  --retain-snapshot \
+  --format jsonl
+
+# 5. Re-preview compaction eligibility and compact recoverable local detail
+mission-control ledger archive preview \
+  --effort camp-lib \
+  --scope private \
+  --detail-class local-attempt-detail \
+  --format jsonl
+
+mission-control ledger archive compact <archive-id> \
+  --detail-class local-attempt-detail \
+  --expected-digest sha256:<compaction-preview-digest> \
+  --format jsonl
+
+# 6. Inspect sealed summary, late corrections, and detail availability
+mission-control ledger archive show <archive-id> --include-attempts --format jsonl
+
+# 7. Restore compacted local detail later from the verified retained source
+mission-control ledger archive restore <archive-id> --format jsonl
+```
+
+### Retention blockers, limits, and recovery guarantees
+
+- **Named blockers on preview:** `ledger archive preview` never mutates state and names every applicable blocker: `NoPolicy`, `NotCompleted`, `OpenChildEffort`, `LinkedIntentInRefinement`, `UnresolvedEvidence` (discrepancies, failed runs, or running runs), `UnresolvedConflict`, `PendingExport`, `ActiveHold`, `MinimumAgeNotMet`, `NoRetainedSource`, `RetainedSourceMismatch`, or `TrialRebuildDiverged`.
+- **Withdrawn ideas without delivery:** When `allow_withdrawn_without_delivery = true`, a withdrawn discovery can be archived directly; its sealed summary preserves its rationale and source references with zero deliveries.
+- **Immutable sealed summaries with late corrections:** Corrections recorded after an archive is sealed never mutate the sealed summary or its `summary_digest`. Instead, `ledger archive show` returns the original summary alongside `late_corrections`, overlaying each post-archive correction once.
+- **Strict retention limits (`remote_storage_reclaimed = false`):** Local compaction removes **only** recoverable local attempt detail under `<ledger_dir>/projects/<project>/local_detail/`. Authoritative private event streams (`d_*.jsonl`, `g_links.jsonl`, `g_retention.jsonl`), Git history, live run audit records, and required factory evidence are never deleted or rewritten. Every compaction report explicitly sets `remote_storage_reclaimed: false` and makes no claim of reclaiming remote or Git storage.
+- **Verification before eviction:** Before removing local detail, `ledger archive compact` re-checks the preview digest and policy under the project lock, verifies every retained source byte-for-byte (SHA-256 of `RetainedArchiveCopy` or verified `GitJournal` stream prefix), and runs a trial rebuild verifying exact equivalence across all four reports (`handoffs`, `progress`, `outcomes`, `history`) plus sealed summary distinct counts. Any missing source, hash mismatch (`UnrecoverableInput`), trial divergence (`TrialRebuildDiverged`), or mid-operation failure refuses and leaves local detail intact.
+- **Recovery after compaction or lost index cache:** Requesting attempt detail on a compacted archive returns the sealed summary paired with `DetailUnavailable` naming the archive ID, summary digest, and verified retained sources. Run `mission-control ledger archive restore <archive-id>` to verify the retained source hash and restore local attempts. If `reports_index.sqlite` is deleted after archiving and compacting, the next report query or `ledger report rebuild-index` rebuilds equivalent handoffs, progress, outcomes, and history reports from the verified sources.
+
+### Archive JSONL records
+
+| Command | JSONL record key | Primary fields |
+| --- | --- | --- |
+| `ledger archive complete` | `workflow.ledger_archive_completion` | `project`, `subject`, `disposition`, `producer`, `rationale`, `completed_at` |
+| `ledger archive hold` | `workflow.ledger_archive_hold` | `hold_id`, `subject`, `status` (`"Active"` or `{"Released": ...}`), `producer`, `rationale`, `placed_at` |
+| `ledger archive preview` | `workflow.ledger_archive_preview` | `project`, `scope`, `detail_class`, `policy_configured`, `candidates` (each with `current_stage`, `disposition`, `active_holds`, `eligibility`, `compaction` (`"Eligible"` or `{"Blocked": ...}`), `preview_digest`), `evaluated_at` |
+| `ledger archive confirm` | `workflow.ledger_archive_summary` | `archive_schema_version`, `archive_id`, `project`, `subject`, `scope`, `stage`, `disposition`, `title`, `rationale`, `source_refs`, `revision_links`, `workflow_digests`, `evidence_refs`, `decision_fact_ids`, deduplicated entity arrays & counts, `outcomes`, `missing_evidence`, `covered_prefixes`, `retained_sources`, `summary_digest`, `sealed_at` |
+| `ledger archive compact` | `workflow.ledger_archive_compaction` | `project`, `archive_id`, `subject`, `detail_class`, `local_detail_removed`, `retained_sources_verified`, `trial_rebuild_verified`, `remote_storage_reclaimed` (`false`), `scope_note`, `compacted_at` |
+| `ledger archive show` | `workflow.ledger_archive_detail` | `summary`, `late_corrections`, `detail_availability` (`"NotRequested"`, `{"Available": ...}`, or `{"DetailUnavailable": ...}`) |
+| `ledger archive restore` | `workflow.ledger_archive_restoration` | `project`, `archive_id`, `subject`, `restored_attempts_count`, `verified_source`, `restored_at` |
+
 ## Supported target matrix
 
-The workflow ledger domain core, property laws, portable report folds, local `EntityManager` (`moonrockz/moon-lander-eventing@0.24.0`), private JSONL host storage, native SQLite report index (`moonbitstack/moonsqlite@0.4.3`), and opt-in Git journal adapter (`moonrockz/eventing-git@0.6.0`) follow this verified target matrix:
+The workflow ledger domain core, property laws, portable report folds, verified retention and archiving core, local `EntityManager` (`moonrockz/moon-lander-eventing@0.24.0`), private JSONL host storage, native SQLite report index (`moonbitstack/moonsqlite@0.4.3`), and opt-in Git journal adapter (`moonrockz/eventing-git@0.6.0`) follow this verified target matrix:
 
 | Layer / capability | `native` | `js` | `wasm` | `wasm-gc` |
 | --- | --- | --- | --- | --- |
-| Pure ledger deciders, projections, publication allowlist/replay core, portable report folds, and JSON codecs (`pkgs/server/workflow_ledger`) | Supported | Supported | Supported | Supported |
-| Property-based ledger, link, publication, and report laws (`tests/workflow-ledger-laws`) | Supported | Supported | Supported | Supported |
+| Pure ledger deciders, projections, publication allowlist/replay core, portable report folds, retention evaluation, archive digests, trial-rebuild verification, and JSON codecs (`pkgs/server/workflow_ledger`) | Supported | Supported | Supported | Supported |
+| Property-based ledger, link, publication, report, and archive laws (`tests/workflow-ledger-laws`) | Supported | Supported | Supported | Supported |
 | Local `EntityManager` (`DiscoveryEntityManager`, `ProjectLinksEntityManager`) parallel activation, restart, and conflict retry (`moonrockz/moon-lander-eventing/actors@0.24.0`) | Supported | Supported | Supported | Compiles (async `entity_manager_test.mbt` excluded on `wasm-gc`) |
-| Private outside-Git JSONL store (`JsonlWorkflowLedgerStore`) and server RPCs (`pkgs/server`) | Supported | Not supported (`native+wasm` host store) | Supported (`native+wasm` host store) | Not supported (`native+wasm` host store) |
+| Private outside-Git JSONL store (`JsonlWorkflowLedgerStore`), archive snapshots, local compaction/restoration, and server RPCs (`pkgs/server`) | Supported | Not supported (`native+wasm` host store) | Supported (`native+wasm` host store) | Not supported (`native+wasm` host store) |
 | Local report index (`SqliteWorkflowLedgerReportIndex` / `PortableWorkflowLedgerReportIndex`) | Supported (`Sqlite` cache + portable verification) | Portable folds directly | Supported (`PortableFold` directly; `rebuild-index` refuses with `AdapterUnavailable`) | Portable folds directly |
 | Opt-in Git journal publication adapter (`moonrockz/eventing-git@0.6.0`) | Supported (`NativeEventingGitJournal`) | Not supported | Refuses with `AdapterUnavailable` and zero fallback writes (`UnsupportedGitJournalAdapter`) | Not supported |
-| End-to-end CLI, SQLite index, and two-clone Git journal acceptance suites (`tests/workflow-ledger-acceptance`, `pkgs/server`) | Supported | Not supported (requires native Git/FS) | Local-only & unsupported-target refusal verified | Not supported (requires native Git/FS) |
+| End-to-end CLI, SQLite index, archive/compaction, and two-clone Git journal acceptance suites (`tests/workflow-ledger-acceptance`, `pkgs/server`) | Supported | Not supported (requires native Git/FS) | Local-only, archive/compaction & unsupported-target refusal verified | Not supported (requires native Git/FS) |
 
 ## Next steps
 

@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_archive_hold/0.1.json",
+  "title": "workflow.ledger_archive_hold record, version 0.1",
+  "description": "Workflow ledger retention hold record emitted by ledger archive hold. The object under the key \"workflow.ledger_archive_hold\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "hold_id",
+    "subject",
+    "status",
+    "producer",
+    "rationale",
+    "placed_at"
+  ],
+  "properties": {
+    "hold_id": {
+      "description": "Stable identifier of the retention hold.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "subject": {
+      "description": "Discovery or effort covered by the hold.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "status": {
+      "description": "Hold lifecycle status: \"Active\" or {\"Released\": {\"released_at\", \"released_by\", \"release_rationale\"}}.",
+      "oneOf": [
+        { "type": "string", "enum": ["Active"] },
+        { "type": "object" }
+      ],
+      "x-since": "0.1.0"
+    },
+    "producer": {
+      "description": "Producer who placed the hold.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "rationale": {
+      "description": "Reason the hold was placed.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "placed_at": {
+      "description": "Unix epoch milliseconds when the hold was placed.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

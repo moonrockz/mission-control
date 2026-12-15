@@ -613,3 +613,116 @@ Feature: Workflow ledger discovery through ready intent handoff
     Then the CLI exits with 0
     And the JSONL published history report leaks no "PRIVATE_CANARY_REPORT_DRAFT" and has coverage "Complete"
     And read-only ledger report queries leave origin refs, factory-ledger, and issues unchanged
+
+  Scenario: Archive eligible campaign, compact local detail, survive index deletion, restore detail, and overlay late correction
+    Given a registered project folder without Git
+    When I run CLI:
+      """
+      ledger discover abandoned-voice --title "Voice Search" --producer researcher:maya --source notes/voice.md --rationale "Explore voice dictation"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger withdraw abandoned-voice --producer pm:alex --rationale "Battery budget exceeded"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger effort camp-search --effort-kind campaign --title "Offline Search Campaign" --producer pm:alex --rationale "Deliver offline search"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-camp-pr --from effort:campaign:camp-search --to pr:github.com/acme/search#12 --relation produces-artifact --producer ci:github --rationale "Produced PR 12"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger link l-camp-run --from run:run-search-1 --to effort:campaign:camp-search --relation executes-for --producer runner:local --rationale "Executed run-search-1"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation pr --pr pr:github.com/acme/search#12 --state merged --authoritative --producer forge:github --source github.com --rationale "PR 12 merged"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger observe --observation run --run run-search-1 --state succeeded --producer runner:local --source mission-control --rationale "Run succeeded"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger archive complete --effort camp-search --disposition delivered --producer pm:alex --rationale "Campaign delivered" --format jsonl
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger archive preview --effort camp-search --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL archive preview shows policy_configured false and blocker "NoPolicy" for "effort:camp-search"
+    Given the workspace has file "mission-control.toml":
+      """
+      [workflow_ledger.retention]
+      allow_archive = true
+      allow_local_compaction = true
+      allow_withdrawn_without_delivery = true
+      min_completed_age_ms = 0
+      scopes = ["private"]
+      detail_classes = ["summary-only", "local-attempt-detail"]
+      """
+    When I run CLI:
+      """
+      ledger archive hold place hold-audit --effort camp-search --producer legal:pat --rationale "Quarterly audit hold" --format jsonl
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger archive preview --effort camp-search --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL archive preview shows policy_configured true and blocker "ActiveHold" for "effort:camp-search"
+    When I run CLI:
+      """
+      ledger archive hold release hold-audit --effort camp-search --producer legal:pat --rationale "Audit complete" --format jsonl
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger archive preview --effort camp-search --detail-class local-attempt-detail --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL archive preview is eligible for "effort:camp-search" and saves the archive preview digest
+    When I confirm archiving effort "camp-search" with the saved preview digest and retained snapshot
+    Then the CLI exits with 0
+    And the JSONL archive summary saves the archive id, digest, and first decision fact id with 1 PR and 1 run
+    When I run CLI:
+      """
+      ledger archive preview --effort camp-search --detail-class local-attempt-detail --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL archive preview is compaction-eligible for "effort:camp-search" and saves the archive preview digest
+    When I compact the saved archive with the saved preview digest
+    Then the CLI exits with 0
+    And the JSONL archive compaction reports remote_storage_reclaimed false and trial_rebuild_verified true
+    When I show the saved archive with attempts
+    Then the CLI exits with 0
+    And the JSONL archive detail has stage "LocallyCompacted", unchanged summary digest, and unavailable attempts
+    When I remove the local SQLite report index for this project
+    And I run CLI:
+      """
+      ledger report progress --effort camp-search --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL progress report for "camp-search" shows 1 distinct PR with 1 attribution paths
+    When I restore the saved archive detail
+    Then the CLI exits with 0
+    When I show the saved archive with attempts
+    Then the CLI exits with 0
+    And the JSONL archive detail has 1 available attempt
+    When I record a late correction against the saved decision fact id
+    Then the CLI exits with 0
+    When I show the saved archive without attempts
+    Then the CLI exits with 0
+    And the JSONL archive detail has unchanged summary digest and 1 late correction

@@ -991,6 +991,14 @@ pub fn Record::payload(self : Record) -> Json {
     WorkflowLedgerReportOutcomes(r) => put_object_fields(fields, r.to_json())
     WorkflowLedgerReportHistory(r) => put_object_fields(fields, r.to_json())
     WorkflowLedgerReportIndex(s) => put_object_fields(fields, s.to_json())
+    WorkflowLedgerArchiveCompletion(c) => put_object_fields(fields, c.to_json())
+    WorkflowLedgerArchiveHold(h) => put_object_fields(fields, h.to_json())
+    WorkflowLedgerArchivePreview(p) => put_object_fields(fields, p.to_json())
+    WorkflowLedgerArchiveSummary(s) => put_object_fields(fields, s.to_json())
+    WorkflowLedgerArchiveCompaction(c) => put_object_fields(fields, c.to_json())
+    WorkflowLedgerArchiveDetail(d) => put_object_fields(fields, d.to_json())
+    WorkflowLedgerArchiveRestoration(r) =>
+      put_object_fields(fields, r.to_json())
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

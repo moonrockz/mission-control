@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 59) {
+  match self.pick(0, 66) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -2620,6 +2620,257 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         indexed_link_count: 3,
         elapsed_ms: 2L,
         freshness,
+      })
+    }
+    58 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      WorkflowLedgerArchiveCompletion({
+        project,
+        subject: Effort(
+          effort_id=@app.WireEffortId("camp-search") catch { _ => panic() },
+        ),
+        stage: Completed,
+        disposition: Delivered,
+        producer: @app.WireProducerRef("pm:alex") catch {
+          _ => panic()
+        },
+        rationale: @app.WireRationale("Campaign delivered r3") catch {
+          _ => panic()
+        },
+        completed_at: ts,
+      })
+    }
+    59 => {
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      WorkflowLedgerArchiveHold({
+        hold_id: @app.WireRetentionHoldId("audit-hold-1") catch {
+          _ => panic()
+        },
+        subject: Discovery(
+          discovery_id=@app.WireDiscoveryId("offline-search") catch {
+            _ => panic()
+          },
+        ),
+        status: Active,
+        producer: @app.WireProducerRef("compliance:ops") catch {
+          _ => panic()
+        },
+        rationale: @app.WireRationale("Quarterly audit hold") catch {
+          _ => panic()
+        },
+        placed_at: ts,
+      })
+    }
+    60 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      WorkflowLedgerArchivePreview({
+        project,
+        scope: Private,
+        detail_class: SummaryOnly,
+        policy_configured: true,
+        candidates: [
+          {
+            subject: Discovery(
+              discovery_id=@app.WireDiscoveryId("offline-search") catch {
+                _ => panic()
+              },
+            ),
+            title: @app.WireDiscoveryTitle("Offline Search") catch {
+              _ => panic()
+            },
+            current_stage: Active,
+            disposition: None,
+            active_holds: [],
+            eligibility: Blocked(blockers=[
+              NotCompleted(
+                subject="discovery:offline-search",
+                reason="still active",
+              ),
+            ]),
+            compaction: Blocked(blockers=[
+              NoRetainedSource(reason="no retained copy"),
+            ]),
+            preview_digest: @app.WirePreviewDigest("sha256:" + "a".repeat(64)) catch {
+              _ => panic()
+            },
+          },
+        ],
+        evaluated_at: ts,
+      })
+    }
+    61 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      WorkflowLedgerArchiveSummary({
+        archive_schema_version: 1,
+        archive_id: @app.WireArchiveId("arc-disc-offline-search-11223344") catch {
+          _ => panic()
+        },
+        project,
+        subject: Discovery(
+          discovery_id=@app.WireDiscoveryId("offline-search") catch {
+            _ => panic()
+          },
+        ),
+        scope: Private,
+        stage: Archived,
+        disposition: Withdrawn,
+        title: @app.WireDiscoveryTitle("Offline Search") catch {
+          _ => panic()
+        },
+        rationale: @app.WireRationale("Withdrawn before delivery") catch {
+          _ => panic()
+        },
+        source_refs: [
+          @app.WireSourceRef("notes/offline-search.md") catch {
+            _ => panic()
+          },
+        ],
+        revision_links: [],
+        workflow_digests: [],
+        evidence_refs: [],
+        decision_fact_ids: [@app.WireFactId("d-1") catch { _ => panic() }],
+        distinct_pull_requests: [],
+        distinct_runs: [],
+        distinct_work_items: [],
+        distinct_releases: [],
+        outcomes: [],
+        missing_evidence: [],
+        distinct_work_count: 0,
+        distinct_artifact_count: 0,
+        covered_prefixes: [],
+        projection_schema_version: 1,
+        retained_sources: [],
+        summary_digest: @app.WirePreviewDigest("sha256:" + "b".repeat(64)) catch {
+          _ => panic()
+        },
+        sealed_at: ts,
+      })
+    }
+    62 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      WorkflowLedgerArchiveCompaction({
+        project,
+        archive_id: @app.WireArchiveId("arc-eff-camp-search-11223344") catch {
+          _ => panic()
+        },
+        subject: Effort(
+          effort_id=@app.WireEffortId("camp-search") catch { _ => panic() },
+        ),
+        detail_class: LocalAttemptDetail,
+        local_detail_removed: ["local_detail/arc-eff-camp-search-11223344.json"],
+        retained_sources_verified: [
+          RetainedArchiveCopy(
+            location=@app.WireSourceRef(
+              "retained_archives/arc-eff-camp-search-11223344.json",
+            ) catch {
+              _ => panic()
+            },
+            digest=@app.WirePreviewDigest("sha256:" + "c".repeat(64)) catch {
+              _ => panic()
+            },
+            verified_at=ts,
+          ),
+        ],
+        trial_rebuild_verified: true,
+        remote_storage_reclaimed: false,
+        scope_note: "Local detail removed only; no remote storage reclaimed.",
+        compacted_at: ts,
+      })
+    }
+    63 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      let aid = @app.WireArchiveId("arc-eff-camp-search-11223344") catch {
+        _ => panic()
+      }
+      let dig = @app.WirePreviewDigest("sha256:" + "d".repeat(64)) catch {
+        _ => panic()
+      }
+      WorkflowLedgerArchiveDetail({
+        summary: {
+          archive_schema_version: 1,
+          archive_id: aid,
+          project,
+          subject: Effort(
+            effort_id=@app.WireEffortId("camp-search") catch { _ => panic() },
+          ),
+          scope: Private,
+          stage: LocallyCompacted,
+          disposition: Delivered,
+          title: @app.WireDiscoveryTitle("Search Campaign") catch {
+            _ => panic()
+          },
+          rationale: @app.WireRationale("Delivered r3") catch {
+            _ => panic()
+          },
+          source_refs: [],
+          revision_links: [],
+          workflow_digests: [],
+          evidence_refs: [],
+          decision_fact_ids: [],
+          distinct_pull_requests: [],
+          distinct_runs: [],
+          distinct_work_items: [],
+          distinct_releases: [],
+          outcomes: [],
+          missing_evidence: [],
+          distinct_work_count: 0,
+          distinct_artifact_count: 0,
+          covered_prefixes: [],
+          projection_schema_version: 1,
+          retained_sources: [],
+          summary_digest: dig,
+          sealed_at: ts,
+        },
+        late_corrections: [],
+        detail_availability: DetailUnavailable(
+          reason="Local attempt detail was compacted.",
+          archive_id=aid,
+          summary_digest=dig,
+          retained_sources=[],
+        ),
+      })
+    }
+    64 => {
+      let project = @app.ProjectId("urn:mc:proj:search-11223344") catch {
+        _ => panic()
+      }
+      let ts = @app.UnixMillis(1_765_700_000_000L) catch { _ => panic() }
+      WorkflowLedgerArchiveRestoration({
+        project,
+        archive_id: @app.WireArchiveId("arc-eff-camp-search-11223344") catch {
+          _ => panic()
+        },
+        subject: Effort(
+          effort_id=@app.WireEffortId("camp-search") catch { _ => panic() },
+        ),
+        restored_attempts_count: 2,
+        verified_source: RetainedArchiveCopy(
+          location=@app.WireSourceRef(
+            "retained_archives/arc-eff-camp-search-11223344.json",
+          ) catch {
+            _ => panic()
+          },
+          digest=@app.WirePreviewDigest("sha256:" + "e".repeat(64)) catch {
+            _ => panic()
+          },
+          verified_at=ts,
+        ),
+        restored_at: ts,
       })
     }
     _ =>
