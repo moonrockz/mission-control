@@ -2,7 +2,7 @@
 
 ## Context
 
-The [proposal](proposal.md) extends the [issue journey](../../../docs/guides/track-github-issues.md).
+The [proposal](proposal.md) extends the [issue journey](../../../../docs/guides/track-github-issues.md).
 At `fd504106`, `IssueKey` identifies work by workspace and GitHub issue node
 ID. The server stores approval and publication data with that issue.
 A GitHub Project item describes one board's view of it. A Mission Control

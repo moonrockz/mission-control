@@ -3,7 +3,7 @@
 ## Context
 
 The [proposal](proposal.md) follows a maintainer who wants quiet hours for
-calendar reminders. The [issue journey](../../../docs/guides/track-github-issues.md)
+calendar reminders. The [issue journey](../../../../docs/guides/track-github-issues.md)
 already connects a work item to the ledger, OpenSpec and the factory.
 At `cf649b2c`, the command inputs use URLs and item IDs. The reply, private
 record and promotion reservation each require an issue snapshot.

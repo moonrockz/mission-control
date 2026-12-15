@@ -8,9 +8,9 @@ Its GitHub assignment reader can omit an unassigned issue. A queue row can
 disappear when an assignment changes. The existing `WorkItemRef` can identify
 work independently of a live run.
 
-The [workflow ledger](../../../docs/guides/workflow-ledger.md) records a
+The [workflow ledger](../../../../docs/guides/workflow-ledger.md) records a
 discovery, revisions and a verified handoff. General relationships and reports
-remain open in [ledger story 2](../add-workflow-ledger/tasks.md). This slice
+remain open in [ledger story 2](../2026-12-15-add-workflow-ledger/tasks.md). This slice
 can use a local reference to a handoff without waiting for those reports.
 
 ## Goals / Non-Goals
@@ -189,7 +189,7 @@ digest and the live gate again. A handoff alone does not authorize delivery.
 
 For fresh publication acquire canonical workspace and intent index locks
 first, then the ledger project lock. Re-read the selected facts under
-these locks. Hold them through [OpenSpec publication](../../../docs/guides/intent-sync.md).
+these locks. Hold them through [OpenSpec publication](../../../../docs/guides/intent-sync.md).
 Extract the existing locked operation for reuse. Never call a command that
 reacquires a held lock. Reserve the work operation before this sequence
 and release the work lock before waiting. Persist a plan under its reservation
@@ -216,7 +216,7 @@ The engineer uses the reserved stream ID from the materialization result.
 For the first slice, use only the workspace's existing local factory layout
 (`--storage local`, default path `.dev/factory`). A reused OpenSpec slug is
 insufficient to identify a delivery. Never search other stores for a match.
-The proposed walkthrough uses the [factory commands](../../../docs/guides/factory-ledger.md)
+The proposed walkthrough uses the [factory commands](../../../../docs/guides/factory-ledger.md)
 in the same workspace.
 
 ```shell
