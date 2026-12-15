@@ -1959,6 +1959,84 @@ fn decode_record(
         decisions,
       })
     }
+    WorkflowLedgerLinksType => {
+      let project = f.project_id("project", f.text("project"))
+      let effort_count = f.count("effort_count")
+      let active_link_count = f.count("active_link_count")
+      let discrepancy_count = f.count("discrepancy_count")
+      let freshness : @app.WireLedgerFreshness = match
+        f.fields.get("freshness") {
+        Some(j) => f.decoded("freshness", j, "ledger source freshness")
+        None => raise f.fail("freshness", "is missing")
+      }
+      let efforts : ReadOnlyArray[@app.WireLedgerEffortRecord] = match
+        f.fields.get("efforts") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("efforts", j, "a ledger effort record")),
+          )
+        _ => raise f.fail("efforts", "must be an array")
+      }
+      let links : ReadOnlyArray[@app.WireLedgerLinkRecord] = match
+        f.fields.get("links") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("links", j, "a ledger link record")),
+          )
+        _ => raise f.fail("links", "must be an array")
+      }
+      let observations : ReadOnlyArray[@app.WireLedgerObservationRecord] = match
+        f.fields.get("observations") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("observations", j, "a ledger observation")),
+          )
+        _ => raise f.fail("observations", "must be an array")
+      }
+      let discrepancies : ReadOnlyArray[@app.WireLedgerDiscrepancyRecord] = match
+        f.fields.get("discrepancies") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("discrepancies", j, "a ledger discrepancy")),
+          )
+        _ => raise f.fail("discrepancies", "must be an array")
+      }
+      let corrections : ReadOnlyArray[@app.WireLedgerCorrectionRecord] = match
+        f.fields.get("corrections") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("corrections", j, "a ledger correction")),
+          )
+        _ => raise f.fail("corrections", "must be an array")
+      }
+      let releases : ReadOnlyArray[@app.WireReleaseOutcomeSummary] = match
+        f.fields.get("releases") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("releases", j, "a release outcome summary")),
+          )
+        _ => raise f.fail("releases", "must be an array")
+      }
+      WorkflowLedgerLinks({
+        project,
+        efforts,
+        links,
+        observations,
+        discrepancies,
+        corrections,
+        releases,
+        effort_count,
+        active_link_count,
+        discrepancy_count,
+        freshness,
+      })
+    }
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

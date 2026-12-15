@@ -220,6 +220,97 @@ fn configure_ledger_steps(
       })
     })
   })
+  setup.then4(
+    "the JSONL links record for effort {string} has {int} distinct runs, {int} distinct PRs, and {int} merged PRs",
+    (
+      effort_id : String,
+      expected_runs : Int32,
+      expected_prs : Int32,
+      expected_merged : Int32,
+    ) => {
+      world.step(env => {
+        let recs = env.parse_jsonl_links_records()
+        guard recs.length() == 1 else {
+          fail("expected 1 links JSONL record, got \{recs.length()}")
+        }
+        let rec = recs[0]
+        let found = rec.efforts
+          .iter()
+          .find_first(e => e.effort_id.to_string() == effort_id)
+        guard found is Some(eff) else {
+          fail("effort '\{effort_id}' not found in links view")
+        }
+        @expect.expect_all(s => {
+          s.expect(eff.distinct_run_count).to_equal(expected_runs)
+          s.expect(eff.distinct_pull_request_count).to_equal(expected_prs)
+          s.expect(eff.distinct_merged_pr_count).to_equal(expected_merged)
+        })
+      })
+    },
+  )
+  setup.then2(
+    "the JSONL links record preserves removed link {string} and has {int} active links",
+    (link_id : String, expected_active : Int32) => {
+      world.step(env => {
+        let recs = env.parse_jsonl_links_records()
+        guard recs.length() == 1 else {
+          fail("expected 1 links JSONL record, got \{recs.length()}")
+        }
+        let rec = recs[0]
+        let removed = rec.links
+          .iter()
+          .any(l => {
+            l.link_id.to_string() == link_id && l.lifecycle is Removed(..)
+          })
+        @expect.expect_all(s => {
+          s.expect(removed).to_be_true()
+          s.expect(rec.active_link_count.to_int()).to_equal(expected_active)
+        })
+      })
+    },
+  )
+  setup.then3(
+    "the JSONL links record shows release {string} with outcome {string} and feedback discovery {string}",
+    (release_tag : String, expected_outcome : String, followup : String) => {
+      world.step(env => {
+        let recs = env.parse_jsonl_links_records()
+        guard recs.length() == 1 else {
+          fail("expected 1 links JSONL record, got \{recs.length()}")
+        }
+        let rec = recs[0]
+        let found = rec.releases
+          .iter()
+          .find_first(r => r.release.display().contains(release_tag))
+        guard found is Some(rel) else {
+          fail("release '\{release_tag}' not found in links view")
+        }
+        let has_fb = rel.feedback_discoveries
+          .iter()
+          .any(d => d.to_string() == followup)
+        @expect.expect_all(s => {
+          s.expect(rel.outcome.label()).to_equal(expected_outcome)
+          s.expect(has_fb).to_be_true()
+        })
+      })
+    },
+  )
+  setup.when1(
+    "I attempt a Ready handoff for {string} revision 1 citing the disputed claim fact as evidence",
+    (discovery_id : String) => {
+      world.step(env => {
+        let recs = env.parse_jsonl_links_records()
+        guard recs.length() == 1 && !recs[0].discrepancies.is_empty() else {
+          fail("expected a discrepancy in the previous JSONL links record")
+        }
+        let disc = recs[0].discrepancies[0]
+        @expect.expect(disc.can_authorize_gate).to_be_false()
+        let claim_fact = disc.claim_fact_id.to_string()
+        env.run_cli(
+          "ledger handoff \{discovery_id} --revision 1 --evidence \{claim_fact} --producer pm:alex --rationale \"Attempt handoff with disputed merge claim\"",
+        )
+      })
+    },
+  )
 }
 
 ///|

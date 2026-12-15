@@ -22,6 +22,15 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidDiscoveryTitle(text~ : String, reason~ : String)
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
+  InvalidEffortId(text~ : String, reason~ : String)
+  InvalidWorkItemKey(text~ : String, reason~ : String)
+  InvalidForgeHost(text~ : String, reason~ : String)
+  InvalidRepositorySlug(text~ : String, reason~ : String)
+  InvalidPullRequestNumber(value~ : Int32, reason~ : String)
+  InvalidReleaseTag(text~ : String, reason~ : String)
+  InvalidSourceAuthorityId(text~ : String, reason~ : String)
+  InvalidSourceRevision(text~ : String, reason~ : String)
+  InvalidLinkId(text~ : String, reason~ : String)
 }
 
 ///|
@@ -52,6 +61,24 @@ pub fn WorkflowLedgerWireError::message(
       "the rationale \"\{text}\" is invalid: \{reason}"
     InvalidPortableIntentUri(text~, reason~) =>
       "the portable intent URI \"\{text}\" is invalid: \{reason}"
+    InvalidEffortId(text~, reason~) =>
+      "the effort id \"\{text}\" is invalid: \{reason}"
+    InvalidWorkItemKey(text~, reason~) =>
+      "the work item key \"\{text}\" is invalid: \{reason}"
+    InvalidForgeHost(text~, reason~) =>
+      "the forge host \"\{text}\" is invalid: \{reason}"
+    InvalidRepositorySlug(text~, reason~) =>
+      "the repository slug \"\{text}\" is invalid: \{reason}"
+    InvalidPullRequestNumber(value~, reason~) =>
+      "the pull request number \{value} is invalid: \{reason}"
+    InvalidReleaseTag(text~, reason~) =>
+      "the release tag \"\{text}\" is invalid: \{reason}"
+    InvalidSourceAuthorityId(text~, reason~) =>
+      "the source authority \"\{text}\" is invalid: \{reason}"
+    InvalidSourceRevision(text~, reason~) =>
+      "the source revision \"\{text}\" is invalid: \{reason}"
+    InvalidLinkId(text~, reason~) =>
+      "the link id \"\{text}\" is invalid: \{reason}"
   }
 }
 
@@ -1230,6 +1257,12 @@ pub(all) enum WireLedgerRefusalCode {
   GateNotSatisfied
   MissingGateEvidence
   HandoffAlreadyRecorded
+  CrossProjectBoundary
+  EffortAlreadyExists
+  LinkAlreadyExists
+  LinkNotFound
+  LinkAlreadyRemoved
+  FactNotFound
   InvalidInput
   WorkspaceUnavailable
   StorageFailure
@@ -1248,6 +1281,12 @@ pub fn WireLedgerRefusalCode::label(self : WireLedgerRefusalCode) -> String {
     GateNotSatisfied => "GateNotSatisfied"
     MissingGateEvidence => "MissingGateEvidence"
     HandoffAlreadyRecorded => "HandoffAlreadyRecorded"
+    CrossProjectBoundary => "CrossProjectBoundary"
+    EffortAlreadyExists => "EffortAlreadyExists"
+    LinkAlreadyExists => "LinkAlreadyExists"
+    LinkNotFound => "LinkNotFound"
+    LinkAlreadyRemoved => "LinkAlreadyRemoved"
+    FactNotFound => "FactNotFound"
     InvalidInput => "InvalidInput"
     WorkspaceUnavailable => "WorkspaceUnavailable"
     StorageFailure => "StorageFailure"
@@ -1275,6 +1314,12 @@ pub impl @json.FromJson for WireLedgerRefusalCode with fn from_json(json, path) 
       GateNotSatisfied,
       MissingGateEvidence,
       HandoffAlreadyRecorded,
+      CrossProjectBoundary,
+      EffortAlreadyExists,
+      LinkAlreadyExists,
+      LinkNotFound,
+      LinkAlreadyRemoved,
+      FactNotFound,
       InvalidInput,
       WorkspaceUnavailable,
       StorageFailure,

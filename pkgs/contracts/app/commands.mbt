@@ -724,6 +724,12 @@ pub let server_commands : ReadOnlyArray[String] = [
   record_ledger_handoff.name(),
   show_ledger_discovery.name(),
   list_ledger_discoveries.name(),
+  register_ledger_effort.name(),
+  add_ledger_link.name(),
+  remove_ledger_link.name(),
+  record_ledger_observation.name(),
+  correct_ledger_fact.name(),
+  show_ledger_links.name(),
 ]
 
 ///|

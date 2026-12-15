@@ -259,6 +259,7 @@ pub(all) suberror WorkflowLedgerStoreError {
   LedgerStorePathEscapesRoot(store_path~ : String, expected_root~ : String)
   LedgerUnsupportedEventSchemaVersion(stream~ : String, sequence~ : Int64, found~ : Int32, supported~ : Int32)
   LedgerVersionConflict(discovery_id~ : @workflow_ledger.DiscoveryId, expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
+  LedgerLinksVersionConflict(expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
   LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
   LedgerIoError(operation~ : String, reason~ : String)
 }
@@ -916,5 +917,7 @@ pub(open) trait WorkflowLedgerStore {
   async fn stream_version(Self, @app.ProjectId, @workflow_ledger.DiscoveryId) -> Int64? raise WorkflowLedgerStoreError
   async fn read_stream(Self, @app.ProjectId, @workflow_ledger.DiscoveryId) -> ReadOnlyArray[@workflow_ledger.StoredLedgerEvent] raise WorkflowLedgerStoreError
   async fn list_project_discoveries(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.DiscoveryId] raise WorkflowLedgerStoreError
+  async fn append_links(Self, @app.ProjectId, @eventing.ExpectedVersion, ReadOnlyArray[@workflow_ledger.LedgerLinkEvent]) -> Int64 raise WorkflowLedgerStoreError
+  async fn read_links_stream(Self, @app.ProjectId) -> ReadOnlyArray[@workflow_ledger.StoredLinkEvent] raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }

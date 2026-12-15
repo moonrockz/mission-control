@@ -202,6 +202,12 @@ pub(all) enum LedgerCommand {
   Handoff
   Show
   List
+  Effort
+  Link
+  Unlink
+  Observe
+  Correct
+  Links
 }
 
 ///|
@@ -368,6 +374,12 @@ pub let commands : ReadOnlyArray[Command] = [
   Ledger(Handoff),
   Ledger(Show),
   Ledger(List),
+  Ledger(Effort),
+  Ledger(Link),
+  Ledger(Unlink),
+  Ledger(Observe),
+  Ledger(Correct),
+  Ledger(Links),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -612,6 +624,12 @@ pub fn Command::parse(
         Some("handoff") => (Ledger(Handoff), args[2:])
         Some("show") => (Ledger(Show), args[2:])
         Some("list") => (Ledger(List), args[2:])
+        Some("effort") => (Ledger(Effort), args[2:])
+        Some("link") => (Ledger(Link), args[2:])
+        Some("unlink") => (Ledger(Unlink), args[2:])
+        Some("observe") => (Ledger(Observe), args[2:])
+        Some("correct") => (Ledger(Correct), args[2:])
+        Some("links") => (Ledger(Links), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -875,6 +893,12 @@ pub fn Command::path(self : Command) -> Array[String] {
           Handoff => "handoff"
           Show => "show"
           List => "list"
+          Effort => "effort"
+          Link => "link"
+          Unlink => "unlink"
+          Observe => "observe"
+          Correct => "correct"
+          Links => "links"
         },
       ]
     Dictionary(verb) =>
@@ -1085,6 +1109,18 @@ pub fn Command::description(self : Command) -> String {
       "Show one workflow ledger discovery, its revisions, decisions, handoffs, and source freshness"
     Ledger(List) =>
       "List workflow ledger discoveries for a project with source freshness"
+    Ledger(Effort) =>
+      "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, or campaign)"
+    Ledger(Link) =>
+      "Add a typed relationship link between two project-qualified ledger entities"
+    Ledger(Unlink) =>
+      "Remove an active workflow ledger relationship link while preserving its history"
+    Ledger(Observe) =>
+      "Record a delivery, run outcome, release, goal assessment, or post-release feedback observation"
+    Ledger(Correct) =>
+      "Record a correction or dispute against an earlier workflow ledger fact"
+    Ledger(Links) =>
+      "Show workflow ledger efforts, relationship history, distinct counts, release outcomes, and discrepancies"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"

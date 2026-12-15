@@ -1,6 +1,7 @@
 import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/workflow_ledger",
+  "moonrockz/mission-control-server/runs",
   "moonrockz/intent",
   "moonrockz/expect",
   "moonbitlang/core/debug",
@@ -8,3 +9,7 @@ import {
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/quickcheck/shrink",
 } for "wbtest"
+
+options(
+  supported_targets: "wasm+wasm-gc+js+native",
+)

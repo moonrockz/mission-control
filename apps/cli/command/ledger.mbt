@@ -383,3 +383,306 @@ async fn ledger_list(
     }
   }
 }
+
+///|
+fn resolve_entity_spec(
+  project : @app.ProjectId,
+  spec : @request.LedgerEntitySpec,
+) -> @app.WireLedgerEntityRef {
+  match spec {
+    Effort(effort_id~, effort_kind~) =>
+      Effort(project~, effort_id~, effort_kind~)
+    DiscoveryRevision(discovery_id~, revision~) =>
+      DiscoveryRevision(project~, discovery_id~, revision~)
+    WorkItem(work_item_id~) => WorkItem(project~, work_item_id~)
+    LiveRun(run_id~) => LiveRun(project~, run_id~)
+    PullRequest(forge~, repository~, number~) =>
+      PullRequest(project~, forge~, repository~, number~)
+    Release(forge~, repository~, tag~) =>
+      Release(project~, forge~, repository~, tag~)
+    Artifact(source~, source_ref~) => Artifact(project~, source~, source_ref~)
+  }
+}
+
+///|
+fn ledger_links_text(v : @app.WireLedgerLinksView) -> String {
+  let lines : Array[String] = []
+  lines.push("Project: \{v.project.to_string()}")
+  let journal_label = if v.freshness.journal_configured {
+    "configured"
+  } else {
+    "disabled"
+  }
+  lines.push(
+    "Freshness: seq=\{v.freshness.local_sequence}  publication=\{v.freshness.publication_state.label()}  journal=\{journal_label}  verified_at=\{v.freshness.verified_at.iso8601()}",
+  )
+  if !v.efforts.is_empty() {
+    lines.push("")
+    lines.push("Efforts:")
+    for e in v.efforts {
+      lines.push(
+        "  - [\{e.effort_kind.label()}] \{e.effort_id.to_string()} (\{e.title.to_string()})  work_items=\{e.distinct_work_item_count}  runs=\{e.distinct_run_count}  prs=\{e.distinct_pull_request_count}  merged_prs=\{e.distinct_merged_pr_count}",
+      )
+    }
+  }
+  if !v.links.is_empty() {
+    lines.push("")
+    lines.push("Links:")
+    for l in v.links {
+      let state_tag = match l.lifecycle {
+        Active => "active"
+        Removed(rationale~, ..) => "removed (\{rationale.to_string()})"
+      }
+      lines.push(
+        "  - \{l.link_id.to_string()} [\{state_tag}] \{l.from_ref.display()} --\{l.relation.label()}--> \{l.to_ref.display()}",
+      )
+    }
+  }
+  if !v.release_outcomes.is_empty() {
+    lines.push("")
+    lines.push("Releases:")
+    for rel in v.release_outcomes {
+      let deliv = match rel.delivered_revision {
+        Some(d) => " delivered=\{d.display()}"
+        None => ""
+      }
+      let fb = if rel.feedback_discoveries.is_empty() {
+        ""
+      } else {
+        let names = rel.feedback_discoveries
+          .iter()
+          .map(d => d.to_string())
+          .collect()
+          .join(", ")
+        " feedback=[\{names}]"
+      }
+      lines.push(
+        "  - \{rel.release.display()} outcome=\{rel.outcome.label()}\{deliv}\{fb}",
+      )
+    }
+  }
+  if !v.discrepancies.is_empty() {
+    lines.push("")
+    lines.push("Discrepancies:")
+    for d in v.discrepancies {
+      lines.push(
+        "  - \{d.subject.display()} claim=\{d.claim_fact_id.to_string()} can_authorize_gate=\{d.can_authorize_gate}: \{d.reason}",
+      )
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn finish_ledger_links_reply(
+  command : ProjectCommand,
+  reply : @app.LedgerLinksReply,
+) -> Outcome {
+  match reply {
+    Ready(view~) => {
+      command.writer.record(
+        WorkflowLedgerLinks(@output.WorkflowLedgerLinksRecord::from_view(view)),
+        ledger_links_text(view),
+      )
+      command.writer.done(ExitCode::success())
+    }
+    Refused(code~, reason~) =>
+      command.writer.fail("[\{code.label()}] \{reason}")
+  }
+}
+
+///|
+async fn ledger_effort(
+  host : Host,
+  request : @request.LedgerEffortRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, _projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let reply = host.call(server, @app.register_ledger_effort, {
+    project: project.id,
+    effort_id: request.effort_id,
+    effort_kind: request.effort_kind,
+    title: request.title,
+    producer: request.producer,
+    source: request.source,
+    source_revision: request.source_revision,
+    effective_at: None,
+    rationale: request.rationale,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_links_reply(command, reply)
+}
+
+///|
+async fn ledger_link(
+  host : Host,
+  request : @request.LedgerLinkRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, _projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let from_proj = request.from_project.unwrap_or(project.id)
+  let to_proj = request.to_project.unwrap_or(project.id)
+  let reply = host.call(server, @app.add_ledger_link, {
+    project: project.id,
+    link_id: request.link_id,
+    from_ref: resolve_entity_spec(from_proj, request.from_entity),
+    to_ref: resolve_entity_spec(to_proj, request.to_entity),
+    relation: request.relation,
+    producer: request.producer,
+    source: request.source,
+    source_revision: request.source_revision,
+    effective_at: None,
+    rationale: request.rationale,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_links_reply(command, reply)
+}
+
+///|
+async fn ledger_unlink(
+  host : Host,
+  request : @request.LedgerUnlinkRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, _projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let reply = host.call(server, @app.remove_ledger_link, {
+    project: project.id,
+    link_id: request.link_id,
+    producer: request.producer,
+    source: request.source,
+    source_revision: request.source_revision,
+    effective_at: None,
+    rationale: request.rationale,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_links_reply(command, reply)
+}
+
+///|
+async fn ledger_observe(
+  host : Host,
+  request : @request.LedgerObserveRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, _projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let subj_proj = request.subject_project.unwrap_or(project.id)
+  let observation : @app.WireLedgerObservationPayload = match
+    request.observation {
+    PullRequestState(forge~, repository~, number~, state~, authoritative~) =>
+      PullRequestStateObserved(
+        pr={ project: subj_proj, forge, repository, number, },
+        state~,
+        authoritative~,
+      )
+    RunOutcome(run_id~, outcome~) =>
+      RunOutcomeObserved(run={ project: subj_proj, run_id, }, outcome~)
+    ReleasePublished(forge~, repository~, tag~, delivered_revision~) =>
+      ReleasePublished(
+        release={ project: subj_proj, forge, repository, tag, },
+        delivered_revision=delivered_revision.map(pair => {
+          project: subj_proj,
+          discovery_id: pair.0,
+          revision: pair.1,
+        }),
+      )
+    OutcomeAssessed(subject~, status~, summary~) =>
+      OutcomeAssessed(
+        subject=resolve_entity_spec(subj_proj, subject),
+        status~,
+        summary~,
+      )
+    ReleaseFeedback(
+      forge~,
+      repository~,
+      tag~,
+      origin_discovery~,
+      origin_revision~,
+      followup_discovery~,
+      summary~,
+    ) =>
+      ReleaseFeedbackRecorded(
+        release={ project: subj_proj, forge, repository, tag, },
+        origin_discovery~,
+        origin_revision~,
+        followup_discovery~,
+        summary~,
+      )
+  }
+  let reply = host.call(server, @app.record_ledger_observation, {
+    project: project.id,
+    observation,
+    producer: request.producer,
+    source: request.source,
+    source_revision: request.source_revision,
+    effective_at: None,
+    rationale: request.rationale,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_links_reply(command, reply)
+}
+
+///|
+async fn ledger_correct(
+  host : Host,
+  request : @request.LedgerCorrectRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, _projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let reply = host.call(server, @app.correct_ledger_fact, {
+    project: project.id,
+    corrects_fact: request.corrects_fact,
+    resolution: request.resolution,
+    producer: request.producer,
+    source: request.source,
+    source_revision: request.source_revision,
+    effective_at: None,
+    rationale: request.rationale,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_links_reply(command, reply)
+}
+
+///|
+async fn ledger_links(
+  host : Host,
+  request : @request.LedgerLinksRequest,
+) -> Outcome raise @request.UsageError {
+  let command = ProjectCommand::of(host, request.instance)
+  let (server, _projects, project) = match
+    connect_ledger_project(host, command, request.project) {
+    Ok(triple) => triple
+    Err(outcome) => return outcome
+  }
+  let reply = host.call(server, @app.show_ledger_links, {
+    project: project.id,
+    effort_id: request.effort_id,
+  }) catch {
+    failure => return command.launch_failure(failure)
+  }
+  finish_ledger_links_reply(command, reply)
+}

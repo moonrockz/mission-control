@@ -899,6 +899,31 @@ pub fn Record::payload(self : Record) -> Json {
         )
       }
     }
+    WorkflowLedgerLinks(l) => {
+      fields["project"] = l.project.to_json()
+      fields["effort_count"] = int_json(l.effort_count.to_int())
+      fields["active_link_count"] = int_json(l.active_link_count.to_int())
+      fields["discrepancy_count"] = int_json(l.discrepancy_count.to_int())
+      fields["freshness"] = l.freshness.to_json()
+      fields["efforts"] = Json::array(
+        l.efforts.iter().map(e => e.to_json()).collect(),
+      )
+      fields["links"] = Json::array(
+        l.links.iter().map(e => e.to_json()).collect(),
+      )
+      fields["observations"] = Json::array(
+        l.observations.iter().map(e => e.to_json()).collect(),
+      )
+      fields["discrepancies"] = Json::array(
+        l.discrepancies.iter().map(e => e.to_json()).collect(),
+      )
+      fields["corrections"] = Json::array(
+        l.corrections.iter().map(e => e.to_json()).collect(),
+      )
+      fields["releases"] = Json::array(
+        l.releases.iter().map(e => e.to_json()).collect(),
+      )
+    }
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

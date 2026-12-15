@@ -617,6 +617,133 @@ fn options_of(
         ],
       )
     Ledger(List) => ("[PROJECT]", [instance, format])
+    Ledger(Effort) =>
+      (
+        "EFFORT_ID [PROJECT] --effort-kind KIND --title TITLE --producer REF --rationale TEXT",
+        [
+          (
+            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, feature-push, or campaign",
+          ),
+          ("--title TITLE", "Human-readable effort title"),
+          ("--producer REF", "Producer registering the effort"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for registering this effort"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Link) =>
+      (
+        "LINK_ID [PROJECT] --from ENTITY --to ENTITY --relation REL --producer REF --rationale TEXT",
+        [
+          (
+            "--from ENTITY", "Source entity (effort:<kind>:<id>, discovery:<id>@r<n>, work:<key>, run:<id>, pr:<forge>/<owner>/<repo>#<n>, release:<forge>/<owner>/<repo>@<tag>, artifact:<src>:<ref>)",
+          ),
+          ("--from-project URN", "Explicit project URN override for --from"),
+          ("--to ENTITY", "Target qualified entity"),
+          ("--to-project URN", "Explicit project URN override for --to"),
+          (
+            "--relation REL", "Relation: contributes-to, delivers-revision, executes-for, produces-artifact, feedback-from, or corrects",
+          ),
+          ("--producer REF", "Producer recording the link"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for adding this link"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Unlink) =>
+      (
+        "LINK_ID [PROJECT] --producer REF --rationale TEXT",
+        [
+          ("--producer REF", "Producer removing the link"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for removing this link"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Observe) =>
+      (
+        "[PROJECT] --observation pr|run|release|outcome|feedback ... --producer REF --rationale TEXT",
+        [
+          (
+            "--observation KIND", "Observation kind: pr, run, release, outcome, or feedback",
+          ),
+          ("--pr ENTITY", "Pull request entity (for --observation pr)"),
+          (
+            "--release ENTITY", "Release entity (for --observation release or feedback)",
+          ),
+          (
+            "--delivered ENTITY", "Delivered discovery revision (for --observation release)",
+          ),
+          ("--subject ENTITY", "Subject entity (for --observation outcome)"),
+          (
+            "--subject-project URN", "Explicit project URN override for the observed subject",
+          ),
+          ("--run RUN_ID", "Live run ID (for --observation run)"),
+          (
+            "--state STATE", "Observed PR state (open|merged|closed-unmerged) or run state",
+          ),
+          (
+            "--status STATUS", "Goal outcome status: unknown, achieved, partially-achieved, or not-achieved",
+          ),
+          ("--authoritative", "Mark PR observation as authoritative (default)"),
+          ("--claim", "Mark PR observation as a non-authoritative claim"),
+          (
+            "--origin-discovery ID", "Origin discovery ID (for --observation feedback)",
+          ),
+          (
+            "--origin-revision N", "Origin revision number (for --observation feedback)",
+          ),
+          (
+            "--followup-discovery ID", "Follow-up discovery ID (for --observation feedback)",
+          ),
+          ("--summary TEXT", "Outcome or feedback summary"),
+          ("--producer REF", "Producer recording the observation"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for recording this observation"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Correct) =>
+      (
+        "FACT_ID [PROJECT] --resolution superseded|retracted|disputed --producer REF --rationale TEXT",
+        [
+          (
+            "--resolution MODE", "Correction resolution: superseded, retracted, or disputed",
+          ),
+          (
+            "--authoritative-fact FACT_ID", "Authoritative fact ID when --resolution disputed",
+          ),
+          ("--producer REF", "Producer recording the correction"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for this correction"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Links) =>
+      (
+        "[PROJECT] [--effort EFFORT_ID]",
+        [
+          ("--effort EFFORT_ID", "Filter effort summary to one effort ID"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",

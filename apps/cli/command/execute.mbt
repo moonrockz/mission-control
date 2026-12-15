@@ -227,6 +227,30 @@ pub async fn execute_with_provider(
       ledger_list(host, project, r) catch {
         e => usage_failure(command, e)
       }
+    LedgerEffort(r) =>
+      ledger_effort(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerLink(r) =>
+      ledger_link(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerUnlink(r) =>
+      ledger_unlink(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerObserve(r) =>
+      ledger_observe(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerCorrect(r) =>
+      ledger_correct(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerLinks(r) =>
+      ledger_links(host, r) catch {
+        e => usage_failure(command, e)
+      }
     DictionaryShow(r) =>
       dictionary_show(host, r) catch {
         e => usage_failure(command, e)

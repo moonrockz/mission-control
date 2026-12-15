@@ -20,6 +20,10 @@ pub(all) suberror WorkflowLedgerStoreError {
     expected~ : @eventing.ExpectedVersion,
     actual~ : Int64?,
   )
+  LedgerLinksVersionConflict(
+    expected~ : @eventing.ExpectedVersion,
+    actual~ : Int64?,
+  )
   LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
   LedgerIoError(operation~ : String, reason~ : String)
 }
@@ -38,6 +42,8 @@ pub fn WorkflowLedgerStoreError::message(
       "UnsupportedEventSchemaVersion: stream '\{stream}' sequence \{sequence} has schema_version \{found} (supported: \{supported})"
     LedgerVersionConflict(discovery_id~, expected~, actual~) =>
       "VersionConflict on discovery '\{discovery_id}': expected \{Repr(expected)}, actual \{Repr(actual)}"
+    LedgerLinksVersionConflict(expected~, actual~) =>
+      "VersionConflict on project links stream: expected \{Repr(expected)}, actual \{Repr(actual)}"
     LedgerCorruptEvent(stream~, sequence~, reason~) =>
       "Corrupt workflow ledger event in stream '\{stream}' at sequence \{sequence}: \{reason}"
     LedgerIoError(operation~, reason~) =>
@@ -67,6 +73,15 @@ pub(open) trait WorkflowLedgerStore {
   ] raise WorkflowLedgerStoreError
   async fn list_project_discoveries(Self, @app.ProjectId) -> ReadOnlyArray[
     @workflow_ledger.DiscoveryId,
+  ] raise WorkflowLedgerStoreError
+  async fn append_links(
+    Self,
+    @app.ProjectId,
+    @eventing.ExpectedVersion,
+    ReadOnlyArray[@workflow_ledger.LedgerLinkEvent],
+  ) -> Int64 raise WorkflowLedgerStoreError
+  async fn read_links_stream(Self, @app.ProjectId) -> ReadOnlyArray[
+    @workflow_ledger.StoredLinkEvent,
   ] raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }
@@ -297,6 +312,7 @@ async fn JsonlWorkflowLedgerStore::verify_stream_path(
   project_id : @app.ProjectId,
   discovery_id : @workflow_ledger.DiscoveryId,
 ) -> Unit raise WorkflowLedgerStoreError {
+  self.verify_streams_entries(project_id)
   let (_, resolved_proj) = self.verify_project_subtree(project_id)
   let streams_dir = self.project_dir(project_id).child("streams")
   let sid = ledger_stream_id(discovery_id)
@@ -330,6 +346,7 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
     )
   }
   let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  self.verify_streams_entries(project_id)
   self.stores_mutex.acquire()
   defer self.stores_mutex.release()
   match self.project_stores.get(project_id) {
@@ -618,6 +635,218 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn list_project_d
 }
 
 ///|
+fn link_event_recorded_at(
+  event : @workflow_ledger.LedgerLinkEvent,
+) -> @app.UnixMillis {
+  match event {
+    EffortRegistered(provenance~, ..)
+    | LinkAdded(provenance~, ..)
+    | LinkRemoved(provenance~, ..)
+    | ObservationRecorded(provenance~, ..)
+    | FactCorrected(provenance~, ..) => provenance.observed_at()
+  }
+}
+
+///|
+fn project_links_stream_id() -> @eventing.StreamId raise WorkflowLedgerStoreError {
+  let name = @workflow_ledger.project_links_stream_name
+  @eventing.StreamId(name) catch {
+    err =>
+      raise LedgerIoError(
+        operation="StreamId(\{name})",
+        reason=@debug.to_string(err),
+      )
+  }
+}
+
+///|
+fn JsonlWorkflowLedgerStore::next_links_event_id(
+  self : JsonlWorkflowLedgerStore,
+  sequence : Int64,
+) -> @eventing.EventId {
+  self.event_counter += 1L
+  let ts = (self.now)().to_int64()
+  let raw = "wll-v\{sequence}-\{ts}-\{self.event_counter}"
+  @eventing.EventId(raw) catch {
+    _ => abort("generated workflow ledger link event id is valid")
+  }
+}
+
+///|
+async fn JsonlWorkflowLedgerStore::verify_links_stream_path(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+) -> Unit raise WorkflowLedgerStoreError {
+  self.verify_streams_entries(project_id)
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  let streams_dir = self.project_dir(project_id).child("streams")
+  let sid = project_links_stream_id()
+  let stem = @jsonl_core.SafeFileStem::for_stream(sid).as_string()
+  let stream_file = streams_dir.child("\{stem}.jsonl")
+  let resolved_stream = verify_folder_outside_git_with(
+    stream_file,
+    (self.workspace_roots_fn)(),
+    self.probe.val,
+  ) catch {
+    err => raise map_containment_err(err)
+  }
+  if !resolved_proj.contains(resolved_stream) {
+    raise LedgerStorePathEscapesRoot(
+      store_path=resolved_stream.to_string(),
+      expected_root=resolved_proj.to_string(),
+    )
+  }
+}
+
+///|
+fn decode_stored_link_event(
+  stream_name : String,
+  stored : @eventing.StoredEvent[@eventing.Payload],
+) -> @workflow_ledger.StoredLinkEvent raise WorkflowLedgerStoreError {
+  let seq = stored.stream_version().to_int64()
+  let outer_schema = stored.schema_version().to_int()
+  if outer_schema != @workflow_ledger.workflow_ledger_event_schema_version {
+    raise LedgerUnsupportedEventSchemaVersion(
+      stream=stream_name,
+      sequence=seq,
+      found=outer_schema,
+      supported=@workflow_ledger.workflow_ledger_event_schema_version,
+    )
+  }
+  let payload_json : Json = match stored.data() {
+    Json(j) => j
+    _ =>
+      raise LedgerCorruptEvent(
+        stream=stream_name,
+        sequence=seq,
+        reason="unexpected non-JSON payload in workflow ledger link event stream",
+      )
+  }
+  let event = @workflow_ledger.decode_link_event_json(payload_json) catch {
+    UnsupportedSchemaVersion(found~, supported~) =>
+      raise LedgerUnsupportedEventSchemaVersion(
+        stream=stream_name,
+        sequence=seq,
+        found~,
+        supported~,
+      )
+    MalformedEnvelope(reason~) =>
+      raise LedgerCorruptEvent(stream=stream_name, sequence=seq, reason~)
+  }
+  @workflow_ledger.StoredLinkEvent(
+    sequence=seq,
+    recorded_at=link_event_recorded_at(event),
+    event~,
+  ) catch {
+    err =>
+      raise LedgerCorruptEvent(
+        stream=stream_name,
+        sequence=seq,
+        reason=err.message(),
+      )
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append_links(
+  self,
+  project_id,
+  expected_version,
+  events,
+) {
+  self.verify_links_stream_path(project_id)
+  guard self.open_project_store(project_id, create_if_missing=true)
+    is Some(store) else {
+    raise LedgerIoError(
+      operation="append_links",
+      reason="could not open project store",
+    )
+  }
+  let sid = project_links_stream_id()
+  let current_ver = store.event_store().stream_version(sid) catch {
+      err =>
+        raise LedgerIoError(
+          operation="stream_version(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  let base_seq : Int64 = match current_ver {
+    Some(v) => v.to_int64()
+    None => 0L
+  }
+  let proposed : Array[@eventing.ProposedEvent] = []
+  for idx, ev in events {
+    let seq = base_seq + idx.to_int64() + 1L
+    let envelope = @workflow_ledger.encode_link_event_json(ev)
+    let event_type = @eventing.EventType(
+      @workflow_ledger.link_event_type_name(ev),
+    ) catch {
+      _ => abort("link event type name is valid")
+    }
+    let schema_version = @eventing.SchemaVersion(
+      @workflow_ledger.workflow_ledger_event_schema_version,
+    ) catch {
+      _ => abort("schema version 1 is valid")
+    }
+    proposed.push(
+      @eventing.ProposedEvent(
+        event_id=self.next_links_event_id(seq),
+        event_type~,
+        schema_version~,
+        payload=@eventing.Payload::Json(envelope),
+      ),
+    )
+  }
+  let res = store
+    .event_store()
+    .append(sid, expected_version, ReadOnlyArray::from_array(proposed)) catch {
+      @eventing.EventStoreError::ConcurrencyConflict(expected~, actual~, ..) =>
+        raise LedgerLinksVersionConflict(
+          expected~,
+          actual=actual.map(v => v.to_int64()),
+        )
+      err =>
+        raise LedgerIoError(
+          operation="append_links(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  match res.next_expected_version() {
+    Some(v) => v.to_int64()
+    None => base_seq
+  }
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_links_stream(
+  self,
+  project_id,
+) {
+  self.verify_links_stream_path(project_id)
+  guard self.open_project_store(project_id, create_if_missing=false)
+    is Some(store) else {
+    return []
+  }
+  let sid = project_links_stream_id()
+  let opts = @eventing.ReadStreamOptions::default().with_from_version(
+    Some(@eventing.StreamVersion::first()),
+  )
+  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
+      err =>
+        raise LedgerIoError(
+          operation="read_links_stream(\{sid})",
+          reason=@debug.to_string(err),
+        )
+    }
+  let out : Array[@workflow_ledger.StoredLinkEvent] = []
+  let stream_name = sid.as_string()
+  for ev in raw_events {
+    out.push(decode_stored_link_event(stream_name, ev))
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
 pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn close(self) {
   self.stores_mutex.acquire()
   defer self.stores_mutex.release()
@@ -638,6 +867,10 @@ pub struct InMemoryWorkflowLedgerStore {
     (@app.ProjectId, @workflow_ledger.DiscoveryId),
     Array[@workflow_ledger.StoredLedgerEvent],
   ]
+  priv link_streams : Map[
+    @app.ProjectId,
+    Array[@workflow_ledger.StoredLinkEvent],
+  ]
   priv locks : Map[@app.ProjectId, @async.Mutex]
 }
 
@@ -645,7 +878,7 @@ pub struct InMemoryWorkflowLedgerStore {
 pub fn InMemoryWorkflowLedgerStore::InMemoryWorkflowLedgerStore(
   now~ : () -> @app.UnixMillis,
 ) -> InMemoryWorkflowLedgerStore {
-  { now, streams: Map([]), locks: Map([]), }
+  { now, streams: Map([]), link_streams: Map([]), locks: Map([]), }
 }
 
 ///|
@@ -754,6 +987,61 @@ pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn list_projec
   }
   ids.sort()
   ReadOnlyArray::from_array(ids)
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn append_links(
+  self,
+  project_id,
+  expected_version,
+  events,
+) {
+  let current = self.link_streams.get(project_id).unwrap_or([])
+  let actual : Int64? = if current.is_empty() {
+    None
+  } else {
+    Some(current.length().to_int64())
+  }
+  let ok = match expected_version {
+    Any => true
+    NoStream => actual is None
+    Exact(v) => actual == Some(v.to_int64())
+    StreamExists => actual is Some(_)
+  }
+  if !ok {
+    raise LedgerLinksVersionConflict(expected=expected_version, actual~)
+  }
+  let next = current.copy()
+  let ts = (self.now)()
+  for ev in events {
+    let seq = next.length().to_int64() + 1L
+    let stored = @workflow_ledger.StoredLinkEvent(
+      sequence=seq,
+      recorded_at=ts,
+      event=ev,
+    ) catch {
+      err =>
+        raise LedgerCorruptEvent(
+          stream=@workflow_ledger.project_links_stream_name,
+          sequence=seq,
+          reason=err.message(),
+        )
+    }
+    next.push(stored)
+  }
+  self.link_streams[project_id] = next
+  next.length().to_int64()
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_links_stream(
+  self,
+  project_id,
+) {
+  match self.link_streams.get(project_id) {
+    Some(items) => ReadOnlyArray::from_array(items.copy())
+    None => []
+  }
 }
 
 ///|
