@@ -612,6 +612,8 @@ pub fn parse_workspace_reviews_config(ArrayView[(String, String)]) -> WorkspaceR
 
 pub fn parse_workspace_work_config(ArrayView[(String, String)]) -> WorkspaceWorkConfig
 
+pub fn parse_workspace_workflow_ledger_config(ArrayView[(String, String)]) -> WorkspaceWorkflowLedgerConfig
+
 pub fn plan_dictionary_edit(LoadedDictionary, DictionaryEdit) -> DictionaryWrite raise DictionaryEditError
 
 pub fn plan_dictionary_format(LoadedDictionary, ReadOnlyArray[DictionaryFilePath]) -> Array[DictionaryWrite] raise DictionaryEditError
@@ -4444,6 +4446,18 @@ pub fn WorkspaceWorkflow::of_settings(WorkflowSettings) -> Self
 pub fn WorkspaceWorkflow::score_floor(Self) -> Int32
 pub fn WorkspaceWorkflow::security_gate(Self) -> Bool
 pub fn WorkspaceWorkflow::to_wire(Self, label~ : (@workflows.ArtifactKind) -> String) -> @app.WireEffectiveWorkflow
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceWorkflowLedgerConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceWorkflowLedgerConfig::defaults() -> Self
+pub fn WorkspaceWorkflowLedgerConfig::equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflowLedgerConfig::is_configured(Self) -> Bool
+pub fn WorkspaceWorkflowLedgerConfig::not_equal(Self, Self) -> Bool
+pub fn WorkspaceWorkflowLedgerConfig::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 pub using @workers {type CallId}

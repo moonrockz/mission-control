@@ -1513,7 +1513,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 52) {
+  match self.pick(0, 54) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -2249,6 +2249,110 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         freshness,
       }
       WorkflowLedgerLinks(@output.WorkflowLedgerLinksRecord::from_view(view))
+    }
+    51 => {
+      let project = self.project_id(32)
+      let workspace = @app.WorkspaceId("urn:mc:ws:main-11223344") catch {
+        _ => panic()
+      }
+      let ts = self.time(3)
+      let preview : @app.WirePublicationPreview = {
+        project,
+        branch: @app.WireJournalBranchName::default_branch(),
+        workspace,
+        selection: AllEligible,
+        selection_digest: @app.WirePreviewDigest("sha256:" + "a".repeat(64)) catch {
+          _ => panic()
+        },
+        batches: [
+          {
+            export_id: @app.WireExportId("exp-0123456789abcdef") catch {
+              _ => panic()
+            },
+            stream_id: "wf/p_11223344/d/offline-search",
+            base_version: None,
+            base_digest: "0".repeat(64),
+            facts: [
+              {
+                export_event_id: "exp:disc-1",
+                local_fact_id: @app.WireFactId("disc-1") catch {
+                  _ => panic()
+                },
+                local_stream: "d_offline-search",
+                local_sequence: 1L,
+                fact_kind: "DiscoveryPublished",
+                summary: "discovery offline-search (Offline Search)",
+              },
+            ],
+            payload_bytes: 128,
+          },
+        ],
+        excluded: [
+          {
+            local_stream: "d_offline-search",
+            local_sequence: 2L,
+            fact_id: @app.WireFactId("rev-draft-1") catch {
+              _ => panic()
+            },
+            reason: LocalDraft,
+            detail: "Draft revision stays private",
+          },
+        ],
+        already_published_count: 0,
+        already_pending_count: 0,
+        verified_at: ts,
+      }
+      WorkflowLedgerPublicationPreview(
+        @output.WorkflowLedgerPublicationPreviewRecord::from_preview(preview),
+      )
+    }
+    52 => {
+      let project = self.project_id(33)
+      let ts = self.time(4)
+      let cid = @app.WireGitCommitId("b".repeat(40)) catch { _ => panic() }
+      let exp_id = @app.WireExportId("exp-0123456789abcdef") catch {
+        _ => panic()
+      }
+      let status : @app.WirePublicationStatusView = {
+        project,
+        journal: Configured(branch=@app.WireJournalBranchName::default_branch()),
+        adapter: Available,
+        publication_state: Published,
+        published_commit_id: Some(cid),
+        published_stream_count: 1,
+        published_fact_count: 2,
+        pending_export_ids: [],
+        conflicts: [
+          {
+            export_id: exp_id,
+            stream_id: "wf/p_11223344/d/offline-search",
+            observed_version: Some(1L),
+            observed_digest: "c".repeat(64),
+            reason: Incompatible,
+            local_fact_ids: [
+              @app.WireFactId("withdraw-2") catch {
+                _ => panic()
+              },
+            ],
+          },
+        ],
+        receipts: [
+          {
+            export_id: exp_id,
+            stream_id: "wf/p_11223344/d/offline-search",
+            state: Published(
+              commit_id=Some(cid),
+              tail_version=1L,
+              tail_digest="c".repeat(64),
+            ),
+            local_fact_ids: [@app.WireFactId("disc-1") catch { _ => panic() }],
+          },
+        ],
+        verified_at: ts,
+      }
+      WorkflowLedgerPublicationStatus(
+        @output.WorkflowLedgerPublicationStatusRecord::from_status(status),
+      )
     }
     _ =>
       Error({

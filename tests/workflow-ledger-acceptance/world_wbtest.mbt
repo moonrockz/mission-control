@@ -153,6 +153,7 @@ fn config_platform_of(platform : @core.Platform) -> @config.Platform {
 
 ///|
 priv struct LedgerEnv {
+  temp_root : @core.FolderPath
   platform : @core.Platform
   project_root : @core.FolderPath
   home_root : @core.FolderPath
@@ -162,6 +163,11 @@ priv struct LedgerEnv {
   mut project_id : @app.ProjectId?
   mut has_git : Bool
   mut initial_git_refs : String
+  mut origin_dir : @core.FolderPath?
+  mut initial_factory_sha : String
+  mut initial_main_sha : String
+  mut initial_issues_content : String
+  mut saved_preview_digest : String
   mut last_outcome : @command.Outcome?
 }
 
@@ -195,6 +201,7 @@ async fn with_ledger_env(run : async (LedgerEnv) -> Unit) -> Unit {
     })
     let server = ready.get()
     run({
+      temp_root,
       platform,
       project_root,
       home_root,
@@ -204,6 +211,11 @@ async fn with_ledger_env(run : async (LedgerEnv) -> Unit) -> Unit {
       project_id: None,
       has_git: false,
       initial_git_refs: "",
+      origin_dir: None,
+      initial_factory_sha: "",
+      initial_main_sha: "",
+      initial_issues_content: "",
+      saved_preview_digest: "",
       last_outcome: None,
     })
     server.stop()
@@ -212,24 +224,43 @@ async fn with_ledger_env(run : async (LedgerEnv) -> Unit) -> Unit {
 }
 
 ///|
-async fn LedgerEnv::git(self : LedgerEnv, args : Array[String]) -> String {
+async fn LedgerEnv::git_in(
+  self : LedgerEnv,
+  dir : @core.FolderPath,
+  args : Array[String],
+) -> String {
   let env : Map[String, String] = Map([])
   for k, v in self.git_env {
     env[k] = v
   }
   env["GIT_AUTHOR_DATE"] = "@1765700000 +0000"
   env["GIT_COMMITTER_DATE"] = "@1765700000 +0000"
+  env["GIT_TERMINAL_PROMPT"] = "0"
+  let argv : Array[String] = []
+  for setting in @core.isolated_git_settings() {
+    argv.push("-c")
+    argv.push("\{setting.name}=\{setting.value}")
+  }
+  for a in args {
+    argv.push(a)
+  }
   let (code, out, err) = @process.collect_output(
     "git",
-    args,
+    argv,
     extra_env=env,
-    cwd=self.project_root.to_string(),
+    cwd=dir.to_string(),
     no_console_window=true,
   )
   guard code == 0 else {
-    fail("git \{args.join(" ")} failed (\{code}): \{err.text()}")
+    let joined = args.join(" ")
+    fail("git \{joined} failed (\{code}): \{err.text()}")
   }
   out.text()
+}
+
+///|
+async fn LedgerEnv::git(self : LedgerEnv, args : Array[String]) -> String {
+  self.git_in(self.project_root, args)
 }
 
 ///|
@@ -272,6 +303,96 @@ async fn LedgerEnv::setup_git_project_with_lifecycle(self : LedgerEnv) -> Unit {
   )
   ignore(self.git(["add", "."]))
   ignore(self.git(["commit", "--quiet", "-m", "chore: init workspace"]))
+  self.initial_git_refs = self.git(["show-ref"])
+  self.has_git = true
+  let added = self.server.call(@app.add_project, {
+    path: self.project_root.to_string(),
+    title: Some(@app.ProjectTitle("Search Project")),
+    caption: None,
+  })
+  self.project_id = Some(added.project.id)
+}
+
+///|
+async fn LedgerEnv::setup_git_project_with_origin_and_journal(
+  self : LedgerEnv,
+) -> Unit {
+  let origin_dir = self.temp_root.child("origin.git")
+  let seed_dir = self.temp_root.child("seed-repo")
+  @fs.mkdir(origin_dir.to_string(), recursive=true, allow_exist=true)
+  @fs.mkdir(seed_dir.to_string(), recursive=true, allow_exist=true)
+  ignore(self.git_in(origin_dir, ["init", "--bare", "--initial-branch=main"]))
+  ignore(self.git_in(seed_dir, ["init", "--quiet", "--initial-branch=main"]))
+  @fs.mkdir(
+    seed_dir.child(".mission-control").to_string(),
+    recursive=true,
+    allow_exist=true,
+  )
+  @fs.mkdir(
+    seed_dir.child(".beads").to_string(),
+    recursive=true,
+    allow_exist=true,
+  )
+  let issues_seed = "{\"id\":\"moonbase-demo-1\",\"status\":\"open\"}\n"
+  @fs.write_file(
+    seed_dir.child(".mission-control").child("workflow.toml").to_string(),
+    @utf8.encode("[workflow]\npreset = \"product-lifecycle-v1\"\n"),
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    seed_dir.child("mission-control.toml").to_string(),
+    @utf8.encode(
+      "[workflow_ledger]\nenabled = true\nbranch = \"workflow-ledger\"\n",
+    ),
+    create_mode=CreateOrTruncate,
+  )
+  @fs.write_file(
+    seed_dir.child(".beads").child("issues.jsonl").to_string(),
+    @utf8.encode(issues_seed),
+    create_mode=CreateOrTruncate,
+  )
+  ignore(self.git_in(seed_dir, ["add", "."]))
+  ignore(self.git_in(seed_dir, ["commit", "--quiet", "-m", "chore: init"]))
+  ignore(
+    self.git_in(seed_dir, ["remote", "add", "origin", origin_dir.to_string()]),
+  )
+  ignore(self.git_in(seed_dir, ["push", "-u", "origin", "main"]))
+  self.initial_main_sha = self
+    .git_in(origin_dir, ["rev-parse", "refs/heads/main"])
+    .trim()
+    .to_owned()
+
+  // Seed `factory-ledger` orphan branch on origin.
+  ignore(self.git_in(seed_dir, ["checkout", "--orphan", "factory-ledger"]))
+  ignore(self.git_in(seed_dir, ["rm", "-rf", "."]))
+  @fs.write_file(
+    seed_dir.child("situation.json").to_string(),
+    @utf8.encode("{\"factory\":\"untouched\"}\n"),
+    create_mode=CreateOrTruncate,
+  )
+  ignore(self.git_in(seed_dir, ["add", "situation.json"]))
+  ignore(
+    self.git_in(seed_dir, ["commit", "--quiet", "-m", "seed factory-ledger"]),
+  )
+  ignore(self.git_in(seed_dir, ["push", "origin", "factory-ledger"]))
+  self.initial_factory_sha = self
+    .git_in(origin_dir, ["rev-parse", "refs/heads/factory-ledger"])
+    .trim()
+    .to_owned()
+
+  // Clone into self.project_root (remove empty placeholder dir first).
+  @server.remove_tree(self.project_root)
+  ignore(
+    self.git_in(self.temp_root, [
+      "clone",
+      "--branch",
+      "main",
+      origin_dir.to_string(),
+      self.project_root.to_string(),
+    ]),
+  )
+  self.origin_dir = Some(origin_dir)
+  self.initial_issues_content = issues_seed
   self.initial_git_refs = self.git(["show-ref"])
   self.has_git = true
   let added = self.server.call(@app.add_project, {
@@ -416,4 +537,70 @@ fn LedgerEnv::parse_jsonl_links_records(
     }
   }
   out
+}
+
+///|
+fn LedgerEnv::parse_jsonl_pub_preview_records(
+  self : LedgerEnv,
+) -> Array[@output.WorkflowLedgerPublicationPreviewRecord] raise {
+  let out : Array[@output.WorkflowLedgerPublicationPreviewRecord] = []
+  for line in self.stdout_lines() {
+    let parsed = @output.Line::parse(line)
+    if parsed.record() is WorkflowLedgerPublicationPreview(rec) {
+      out.push(rec)
+    }
+  }
+  out
+}
+
+///|
+fn LedgerEnv::parse_jsonl_pub_status_records(
+  self : LedgerEnv,
+) -> Array[@output.WorkflowLedgerPublicationStatusRecord] raise {
+  let out : Array[@output.WorkflowLedgerPublicationStatusRecord] = []
+  for line in self.stdout_lines() {
+    let parsed = @output.Line::parse(line)
+    if parsed.record() is WorkflowLedgerPublicationStatus(rec) {
+      out.push(rec)
+    }
+  }
+  out
+}
+
+///|
+async fn LedgerEnv::run_cli_in(
+  self : LedgerEnv,
+  working_dir : @core.FolderPath,
+  home_dir : @core.FolderPath,
+  server : @server.RunningServer,
+  cmd_text : String,
+) -> @command.Outcome {
+  let args = split_cli_args(cmd_text)
+  let store = @memory.MemoryStore()
+  let host : @command.Host = {
+    store,
+    config_files: @settings.StoreFiles(store),
+    working_dir: working_dir.to_string(),
+    env_vars: Map([
+      ("MISSION_CONTROL_HOME", home_dir.to_string()),
+      ("MISSION_CONTROL_INSTANCE", "dev"),
+    ]),
+    platform: Some(config_platform_of(self.platform)),
+    read_stdin: fn() { "" },
+    read_stdin_line: None,
+    clock: @okf.FixedClock(@okf.Instant::of_millis(0L)),
+    launcher: RealServerLauncher::{ server, },
+    desktop_app: (_, _) => {
+      raise @desktop.ProviderError::Failed("This suite has no desktop app.")
+    },
+    log: (_, work) => (work(@logging.null_logger()), NoSteps),
+    real_folder: fn(folder) noraise { folder },
+    real_folder_strict: fn(folder) noraise { Some(folder) },
+    write: fn(_) noraise {  },
+    stderr_is_terminal: false,
+    extension_host: None,
+    workspace_files: @command.MemoryFiles::new(),
+    repo_setup: @command.NoopRepoSetupHost::{ },
+  }
+  @command.execute(args[:], host)
 }

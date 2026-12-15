@@ -446,3 +446,52 @@ Feature: Workflow ledger discovery through ready intent handoff
     Then the CLI exits with 1
     And CLI stderr contains "GateNotSatisfied"
     And CLI stderr contains "disputed"
+
+  Scenario: Opt-in publication excludes private canaries, refuses changed selections, isolates clone conflicts, and keeps reads side-effect free
+    Given a registered Git project with a bare origin, seeded factory-ledger, and opt-in workflow-ledger branch
+    When I run CLI:
+      """
+      ledger discover offline-search --title "Offline Search" --producer researcher:maya --source notes/offline-search.md --rationale "Field engineers lose signal underground"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger revise offline-search --source kb/search/offline-search.md --source-digest fnv1a64:0123456789abcdef:10 --status draft --producer pm:alex --rationale "CANARY_SECRET_DRAFT private scratchpad"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger revise offline-search --source /Users/alice/private/secret.md --source-digest fnv1a64:0123456789abcdef:11 --status ready --producer pm:alex --rationale "CANARY_SECRET_PATH local path"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger revise offline-search --source kb/search/offline-search.md --source-digest fnv1a64:0123456789abcdef:12 --status ready --producer pm:alex --rationale "Ready for shared publication"
+      """
+    Then the CLI exits with 0
+    When I run CLI:
+      """
+      ledger publish preview --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL publication preview excludes 2 facts, leaks no "CANARY_SECRET_", and saves the confirmation digest
+    When I run CLI:
+      """
+      ledger revise offline-search --source kb/search/offline-search.md --source-digest fnv1a64:0123456789abcdef:13 --status draft --producer pm:alex --rationale "CANARY_SECRET_STALE_CHANGE"
+      """
+    Then the CLI exits with 0
+    When I confirm publication with the saved preview digest
+    Then the CLI exits with 1
+    And CLI stderr contains "SelectionDigestMismatch"
+    When I run CLI:
+      """
+      ledger publish preview --format jsonl
+      """
+    Then the CLI exits with 0
+    And the JSONL publication preview excludes 3 facts, leaks no "CANARY_SECRET_", and saves the confirmation digest
+    When I confirm publication with the saved preview digest
+    Then the CLI exits with 0
+    And the JSONL publication status is "Published" with at least 2 published fact
+    And the shared origin workflow-ledger branch contains no "CANARY_SECRET_" and leaves factory-ledger, main, and issues unchanged
+    And read-only ledger queries leave origin refs, factory-ledger, and issues unchanged
+    And a second isolated clone publishes an independent discovery while keeping its conflicting withdrawal out of origin

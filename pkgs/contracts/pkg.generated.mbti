@@ -207,10 +207,22 @@ pub(all) enum LedgerCommand {
   Observe
   Correct
   Links
+  Publish(LedgerPublishCommand)
 }
 pub fn LedgerCommand::equal(Self, Self) -> Bool
 pub fn LedgerCommand::not_equal(Self, Self) -> Bool
 pub fn LedgerCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerPublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+pub fn LedgerPublishCommand::equal(Self, Self) -> Bool
+pub fn LedgerPublishCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerPublishCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Noun {
@@ -228,6 +240,7 @@ pub(all) enum Noun {
   Workflow
   Intent
   Ledger
+  LedgerPublish
   Dictionary
   Agent
   Tool

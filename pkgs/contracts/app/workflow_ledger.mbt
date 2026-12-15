@@ -31,6 +31,12 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidSourceAuthorityId(text~ : String, reason~ : String)
   InvalidSourceRevision(text~ : String, reason~ : String)
   InvalidLinkId(text~ : String, reason~ : String)
+  InvalidJournalBranchName(text~ : String, reason~ : String)
+  InvalidExportId(text~ : String, reason~ : String)
+  InvalidPreviewDigest(text~ : String, reason~ : String)
+  InvalidGitCommitId(text~ : String, reason~ : String)
+  InvalidSyncAttempts(value~ : Int32, reason~ : String)
+  EmptySelection(field~ : String)
 }
 
 ///|
@@ -79,6 +85,17 @@ pub fn WorkflowLedgerWireError::message(
       "the source revision \"\{text}\" is invalid: \{reason}"
     InvalidLinkId(text~, reason~) =>
       "the link id \"\{text}\" is invalid: \{reason}"
+    InvalidJournalBranchName(text~, reason~) =>
+      "the journal branch name \"\{text}\" is invalid: \{reason}"
+    InvalidExportId(text~, reason~) =>
+      "the export id \"\{text}\" is invalid: \{reason}"
+    InvalidPreviewDigest(text~, reason~) =>
+      "the preview digest \"\{text}\" is invalid: \{reason}"
+    InvalidGitCommitId(text~, reason~) =>
+      "the git commit id \"\{text}\" is invalid: \{reason}"
+    InvalidSyncAttempts(value~, reason~) =>
+      "the sync attempts value \{value} is invalid: \{reason}"
+    EmptySelection(field~) => "\{field} must not be empty"
   }
 }
 
@@ -1263,6 +1280,13 @@ pub(all) enum WireLedgerRefusalCode {
   LinkNotFound
   LinkAlreadyRemoved
   FactNotFound
+  JournalNotConfigured
+  AdapterUnavailable
+  SelectionDigestMismatch
+  PermissionScopeMismatch
+  PublicationConflict
+  HistoryReplaced
+  JournalLimitExceeded
   InvalidInput
   WorkspaceUnavailable
   StorageFailure
@@ -1287,6 +1311,13 @@ pub fn WireLedgerRefusalCode::label(self : WireLedgerRefusalCode) -> String {
     LinkNotFound => "LinkNotFound"
     LinkAlreadyRemoved => "LinkAlreadyRemoved"
     FactNotFound => "FactNotFound"
+    JournalNotConfigured => "JournalNotConfigured"
+    AdapterUnavailable => "AdapterUnavailable"
+    SelectionDigestMismatch => "SelectionDigestMismatch"
+    PermissionScopeMismatch => "PermissionScopeMismatch"
+    PublicationConflict => "PublicationConflict"
+    HistoryReplaced => "HistoryReplaced"
+    JournalLimitExceeded => "JournalLimitExceeded"
     InvalidInput => "InvalidInput"
     WorkspaceUnavailable => "WorkspaceUnavailable"
     StorageFailure => "StorageFailure"
@@ -1320,6 +1351,13 @@ pub impl @json.FromJson for WireLedgerRefusalCode with fn from_json(json, path) 
       LinkNotFound,
       LinkAlreadyRemoved,
       FactNotFound,
+      JournalNotConfigured,
+      AdapterUnavailable,
+      SelectionDigestMismatch,
+      PermissionScopeMismatch,
+      PublicationConflict,
+      HistoryReplaced,
+      JournalLimitExceeded,
       InvalidInput,
       WorkspaceUnavailable,
       StorageFailure,

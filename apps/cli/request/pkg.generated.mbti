@@ -499,6 +499,41 @@ pub(all) struct LedgerObserveRequest {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishConfirmRequest {
+  project : String?
+  workspace : String?
+  branch : @app.WireJournalBranchName
+  selection : @app.WirePublicationSelection
+  expected_digest : @app.WirePreviewDigest
+  queue_only : Bool
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishPreviewRequest {
+  project : String?
+  workspace : String?
+  selection : @app.WirePublicationSelection
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishStatusRequest {
+  project : String?
+  workspace : String?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerPublishSyncRequest {
+  project : String?
+  workspace : String?
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LedgerReviseRequest {
   discovery_id : @app.WireDiscoveryId
   project : String?
@@ -792,6 +827,10 @@ pub(all) enum Request {
   LedgerObserve(LedgerObserveRequest)
   LedgerCorrect(LedgerCorrectRequest)
   LedgerLinks(LedgerLinksRequest)
+  LedgerPublishPreview(LedgerPublishPreviewRequest)
+  LedgerPublishConfirm(LedgerPublishConfirmRequest)
+  LedgerPublishSync(LedgerPublishSyncRequest)
+  LedgerPublishStatus(LedgerPublishStatusRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)

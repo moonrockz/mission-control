@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/eventing",
+  "moonrockz/eventing-git/core",
   "moonrockz/intent",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-actors",
@@ -14,6 +15,10 @@ import {
 }
 
 // Values
+pub fn compute_publication_state(journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
+
+pub fn count_published_facts(@core.History) -> Int32
+
 pub fn decide(WorkflowLedgerState, WorkflowLedgerCommand) -> Result[ReadOnlyArray[WorkflowLedgerEvent], WorkflowLedgerRejection]
 
 pub fn decide_links(LedgerLinkState, LedgerLinkCommand) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
@@ -24,7 +29,11 @@ pub fn decode_discovery_stream_name(String) -> DiscoveryId?
 
 pub fn decode_event_json(@json.Json) -> WorkflowLedgerEvent raise LedgerCodecError
 
+pub fn decode_export_receipts_json(@json.Json) -> ReadOnlyArray[ExportReceiptRecord] raise LedgerCodecError
+
 pub fn decode_link_event_json(@json.Json) -> LedgerLinkEvent raise LedgerCodecError
+
+pub fn decode_shareable_fact_bytes(Bytes) -> ShareableFactPayload raise LedgerCodecError
 
 pub fn discovery_decider() -> @eventing.Decider[WorkflowLedgerCommand, WorkflowLedgerState, WorkflowLedgerEvent, WorkflowLedgerRejection]
 
@@ -32,19 +41,43 @@ pub fn discovery_event_codec() -> @eventing.EventCodec[WorkflowLedgerEvent]
 
 pub fn discovery_stream_name(DiscoveryId) -> String
 
+pub fn domain_publication_selection(@app.WirePublicationSelection) -> PublicationSelection raise WorkflowLedgerError
+
 pub fn encode_discovery_key(DiscoveryId) -> String
 
 pub fn encode_event_json(WorkflowLedgerEvent) -> @json.Json
 
+pub fn encode_export_receipts_json(ArrayView[ExportReceiptRecord]) -> @json.Json
+
 pub fn encode_link_event_json(LedgerLinkEvent) -> @json.Json
 
+pub fn encode_shareable_fact_bytes(ShareableFactPayload) -> Bytes
+
+pub fn evaluate_publication_replay(@core.Batch, ReadOnlyArray[@core.Entry]) -> @core.Decision
+
 pub fn event_type_name(WorkflowLedgerEvent) -> String
+
+pub fn export_event_id_for_fact(FactId) -> @eventing.EventId
+
+pub fn export_event_id_for_payload(@eventing.StreamId, FactId, Bytes) -> @eventing.EventId
+
+pub fn export_receipt_to_wire(ExportReceiptRecord) -> @app.WirePublicationReceipt raise @app.WorkflowLedgerWireError
+
+pub fn filter_receipts_for_branch(ArrayView[ExportReceiptRecord], JournalBranchName) -> ReadOnlyArray[ExportReceiptRecord]
+
+pub fn is_private_local_path(String) -> Bool
+
+pub fn is_published_discovery_stream(@eventing.StreamId) -> Bool
+
+pub fn is_published_links_stream(@eventing.StreamId) -> Bool
+
+pub fn journal_conflict_to_wire(@core.Conflict) -> @app.WirePublicationConflict raise @app.WorkflowLedgerWireError
 
 pub fn link_event_type_name(LedgerLinkEvent) -> String
 
 pub fn link_rejection_to_wire_code(LedgerLinkRejection) -> @app.WireLedgerRefusalCode
 
-pub fn link_state_to_wire_view(LedgerLinkState, effort_filter? : EffortId?, verified_at~ : @app.UnixMillis, journal_configured? : Bool) -> @app.WireLedgerLinksView raise @app.WorkflowLedgerWireError
+pub fn link_state_to_wire_view(LedgerLinkState, effort_filter? : EffortId?, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerLinksView raise @app.WorkflowLedgerWireError
 
 pub fn links_decider(@app.ProjectId) -> @eventing.Decider[LedgerLinkCommand, LedgerLinkState, LedgerLinkEvent, LedgerLinkRejection]
 
@@ -52,17 +85,39 @@ pub fn links_event_codec() -> @eventing.EventCodec[LedgerLinkEvent]
 
 pub let max_revision_number : Int32
 
+pub fn plan_publication(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, branch~ : JournalBranchName, selection~ : PublicationSelection, discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ArrayView[StoredLinkEvent], published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch]) -> PublicationPlan raise @core.JournalError
+
+pub fn project_discovery_event_for_export(WorkflowLedgerEvent) -> Result[ShareableFactPayload, (ExclusionReason, String)]
+
+pub fn project_link_event_for_export(LedgerLinkEvent) -> Result[ShareableFactPayload, (ExclusionReason, String)]
+
 pub let project_links_stream_name : String
 
 pub fn project_store_dir_name(@app.ProjectId) -> String
 
+pub fn publication_plan_to_wire(PublicationPlan, verified_at~ : @app.UnixMillis) -> @app.WirePublicationPreview raise @app.WorkflowLedgerWireError
+
+pub fn published_discovery_stream_id(DiscoveryId) -> @eventing.StreamId
+
+pub fn published_links_stream_id() -> @eventing.StreamId
+
+pub fn receipt_record_for_planned_batch(PlannedExportBatch, branch~ : JournalBranchName, selection_digest~ : PreviewDigest, state~ : ExportReceiptState) -> ExportReceiptRecord
+
+pub fn reconcile_export_receipts(ArrayView[ExportReceiptRecord], branch~ : JournalBranchName, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict]) -> ReadOnlyArray[ExportReceiptRecord]
+
 pub fn rejection_to_wire_code(WorkflowLedgerRejection) -> @app.WireLedgerRefusalCode
 
-pub fn state_to_wire_detail(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool) -> @app.WireLedgerDiscoveryDetail? raise @app.WorkflowLedgerWireError
+pub fn state_to_wire_detail(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerDiscoveryDetail? raise @app.WorkflowLedgerWireError
 
-pub fn state_to_wire_summary(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool) -> @app.WireLedgerDiscoverySummary? raise @app.WorkflowLedgerWireError
+pub fn state_to_wire_summary(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerDiscoverySummary? raise @app.WorkflowLedgerWireError
+
+pub fn upsert_export_receipts(ArrayView[ExportReceiptRecord], ArrayView[ExportReceiptRecord]) -> ReadOnlyArray[ExportReceiptRecord]
+
+pub fn wire_publication_selection(PublicationSelection) -> @app.WirePublicationSelection raise @app.WorkflowLedgerWireError
 
 pub let workflow_ledger_event_schema_version : Int32
+
+pub let workflow_ledger_export_schema_version : Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -95,6 +150,9 @@ pub(all) suberror WorkflowLedgerError {
   InvalidSourceAuthorityId(input~ : String, rule~ : String)
   InvalidSourceRevision(input~ : String, rule~ : String)
   InvalidLinkId(input~ : String, rule~ : String)
+  InvalidJournalBranchName(input~ : String, rule~ : String)
+  InvalidExportId(input~ : String, rule~ : String)
+  InvalidPreviewDigest(input~ : String, rule~ : String)
 }
 pub fn WorkflowLedgerError::message(Self) -> String
 
@@ -194,6 +252,64 @@ pub fn EvidenceRef::EvidenceRef(String) -> Self raise WorkflowLedgerError
 pub fn EvidenceRef::as_str(Self) -> String
 pub impl Show for EvidenceRef
 
+#derive(Eq, @debug.Debug)
+pub struct ExcludedFactNotice {
+  // private fields
+}
+pub fn ExcludedFactNotice::detail(Self) -> String
+pub fn ExcludedFactNotice::fact_id(Self) -> FactId
+pub fn ExcludedFactNotice::local_sequence(Self) -> Int64
+pub fn ExcludedFactNotice::local_stream(Self) -> String
+pub fn ExcludedFactNotice::reason(Self) -> ExclusionReason
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExclusionReason {
+  LocalDraft
+  PrivatePath
+  AlreadyPublished
+  AlreadyQueued
+  NotSelected
+  StreamConflicted
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExportId {
+  // private fields
+}
+pub fn ExportId::ExportId(String) -> Self raise WorkflowLedgerError
+pub fn ExportId::as_str(Self) -> String
+pub fn ExportId::to_batch_id(Self) -> @core.BatchId raise WorkflowLedgerError
+pub impl Show for ExportId
+
+#derive(Eq, @debug.Debug)
+pub struct ExportMappingEntry {
+  // private fields
+}
+pub fn ExportMappingEntry::ExportMappingEntry(export_event_id~ : String, local_stream~ : String, local_sequence~ : Int64, local_fact_id~ : FactId) -> Self raise WorkflowLedgerError
+pub fn ExportMappingEntry::export_event_id(Self) -> String
+pub fn ExportMappingEntry::local_fact_id(Self) -> FactId
+pub fn ExportMappingEntry::local_sequence(Self) -> Int64
+pub fn ExportMappingEntry::local_stream(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ExportReceiptRecord {
+  // private fields
+}
+pub fn ExportReceiptRecord::ExportReceiptRecord(export_id~ : ExportId, stream_id~ : String, branch~ : JournalBranchName, selection_digest~ : PreviewDigest, entries~ : ReadOnlyArray[ExportMappingEntry], state~ : ExportReceiptState) -> Self
+pub fn ExportReceiptRecord::branch(Self) -> JournalBranchName
+pub fn ExportReceiptRecord::entries(Self) -> ReadOnlyArray[ExportMappingEntry]
+pub fn ExportReceiptRecord::export_id(Self) -> ExportId
+pub fn ExportReceiptRecord::selection_digest(Self) -> PreviewDigest
+pub fn ExportReceiptRecord::state(Self) -> ExportReceiptState
+pub fn ExportReceiptRecord::stream_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExportReceiptState {
+  Queued
+  Published(commit_id~ : @app.WireGitCommitId?, tail_version~ : Int64, tail_digest~ : String)
+  Conflicted(reason~ : String)
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct FactId {
   // private fields
@@ -248,6 +364,15 @@ pub fn IntentHandoffRecord::revision(Self) -> RevisionNumber
 pub fn IntentHandoffRecord::source_digest(Self) -> SourceDigest
 pub fn IntentHandoffRecord::workflow(Self) -> @app.WireWorkflowName
 pub fn IntentHandoffRecord::workflow_digest(Self) -> @app.WorkflowDigest
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct JournalBranchName {
+  // private fields
+}
+pub fn JournalBranchName::JournalBranchName(String) -> Self raise WorkflowLedgerError
+pub fn JournalBranchName::as_str(Self) -> String
+pub fn JournalBranchName::default_branch() -> Self
+pub impl Show for JournalBranchName
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerDecisionKind {
@@ -436,6 +561,35 @@ pub fn ObservationRecord::fact_id(Self) -> FactId
 pub fn ObservationRecord::observation(Self) -> LedgerObservationPayload
 pub fn ObservationRecord::provenance(Self) -> ObservationProvenance
 
+#derive(Eq, @debug.Debug)
+pub struct PlannedExportBatch {
+  // private fields
+}
+pub fn PlannedExportBatch::batch(Self) -> @core.Batch
+pub fn PlannedExportBatch::export_id(Self) -> ExportId
+pub fn PlannedExportBatch::facts(Self) -> ReadOnlyArray[PlannedExportFact]
+pub fn PlannedExportBatch::payload_bytes(Self) -> Int32
+pub fn PlannedExportBatch::stream_id(Self) -> @eventing.StreamId
+
+#derive(Eq, @debug.Debug)
+pub struct PlannedExportFact {
+  // private fields
+}
+pub fn PlannedExportFact::export_event_id(Self) -> @eventing.EventId
+pub fn PlannedExportFact::local_fact_id(Self) -> FactId
+pub fn PlannedExportFact::local_sequence(Self) -> Int64
+pub fn PlannedExportFact::local_stream(Self) -> String
+pub fn PlannedExportFact::payload(Self) -> ShareableFactPayload
+pub fn PlannedExportFact::payload_bytes(Self) -> Bytes
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PreviewDigest {
+  // private fields
+}
+pub fn PreviewDigest::PreviewDigest(String) -> Self raise WorkflowLedgerError
+pub fn PreviewDigest::as_str(Self) -> String
+pub impl Show for PreviewDigest
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ProducerRef {
   // private fields
@@ -452,6 +606,28 @@ pub async fn ProjectLinksEntityManager::join(Self) -> Unit
 pub fn[ES : @eventing.EventStore] ProjectLinksEntityManager::spawn(@runtime.Scope, project~ : @app.ProjectId, store~ : ES, id_generator~ : @eventing.IdGenerator, retry_policy? : @eventing.RetryPolicy, options? : @actors.EntityManagerOptions, observer? : @moon-lander-eventing.EventingObserver, name? : @moon-lander-actors.ActorName) -> Self raise @runtime.ActorError
 pub async fn ProjectLinksEntityManager::state(Self, timeout? : @runtime.WaitPolicy) -> LedgerLinkState
 pub async fn ProjectLinksEntityManager::stop(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub struct PublicationPlan {
+  // private fields
+}
+pub fn PublicationPlan::already_pending_count(Self) -> Int32
+pub fn PublicationPlan::already_published_count(Self) -> Int32
+pub fn PublicationPlan::batches(Self) -> ReadOnlyArray[PlannedExportBatch]
+pub fn PublicationPlan::branch(Self) -> JournalBranchName
+pub fn PublicationPlan::excluded(Self) -> ReadOnlyArray[ExcludedFactNotice]
+pub fn PublicationPlan::project(Self) -> @app.ProjectId
+pub fn PublicationPlan::selection(Self) -> PublicationSelection
+pub fn PublicationPlan::selection_digest(Self) -> PreviewDigest
+pub fn PublicationPlan::workspace(Self) -> @app.WorkspaceId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PublicationSelection {
+  AllEligible
+  Discoveries(ReadOnlyArray[DiscoveryId])
+  LinksOnly
+  Facts(ReadOnlyArray[FactId])
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct PullRequestNumber {
@@ -583,6 +759,22 @@ pub(all) enum RunObservedOutcome {
   Cancelled
   Unknown
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShareableFactPayload {
+  DiscoveryPublished(fact_id~ : FactId, project~ : @app.ProjectId, discovery_id~ : DiscoveryId, title~ : DiscoveryTitle, producer~ : ProducerRef, source_ref~ : SourceRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  ReadyRevisionPublished(fact_id~ : FactId, revision~ : RevisionNumber, supersedes~ : RevisionNumber?, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  DiscoveryDeferredPublished(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  DiscoveryWithdrawnPublished(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  IntentHandoffPublished(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  EffortPublished(fact_id~ : FactId, project~ : @app.ProjectId, effort_id~ : EffortId, kind~ : EffortKind, title~ : DiscoveryTitle, provenance~ : ObservationProvenance)
+  LinkAddedPublished(fact_id~ : FactId, link_id~ : LinkId, from_ref~ : LedgerEntityRef, to_ref~ : LedgerEntityRef, relation~ : LinkRelation, provenance~ : ObservationProvenance)
+  LinkRemovedPublished(fact_id~ : FactId, link_id~ : LinkId, provenance~ : ObservationProvenance)
+  ObservationPublished(fact_id~ : FactId, observation~ : LedgerObservationPayload, provenance~ : ObservationProvenance)
+  FactCorrectedPublished(fact_id~ : FactId, corrects_fact~ : FactId, resolution~ : CorrectionResolution, provenance~ : ObservationProvenance)
+}
+pub fn ShareableFactPayload::fact_id(Self) -> FactId
+pub fn ShareableFactPayload::kind_name(Self) -> String
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct SourceAuthorityId {

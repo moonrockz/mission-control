@@ -431,6 +431,49 @@ pub(all) struct LedgerLinksRequest {
 }
 
 ///|
+/// Parsed request for `ledger publish preview`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishPreviewRequest {
+  project : String?
+  workspace : String?
+  selection : @app.WirePublicationSelection
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger publish confirm`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishConfirmRequest {
+  project : String?
+  workspace : String?
+  branch : @app.WireJournalBranchName
+  selection : @app.WirePublicationSelection
+  expected_digest : @app.WirePreviewDigest
+  queue_only : Bool
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger publish sync`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishSyncRequest {
+  project : String?
+  workspace : String?
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger publish status`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishStatusRequest {
+  project : String?
+  workspace : String?
+  instance : InstanceRequest
+}
+
+///|
 /// `intent status [ITEM] [--workspace WS] [--check]`.
 #derive(Eq, Debug)
 pub(all) struct IntentStatusRequest {
@@ -586,6 +629,14 @@ pub(all) enum Request {
   LedgerCorrect(LedgerCorrectRequest)
   /// `ledger links [PROJECT] [--effort EFFORT_ID]`.
   LedgerLinks(LedgerLinksRequest)
+  /// `ledger publish preview [PROJECT] ...`.
+  LedgerPublishPreview(LedgerPublishPreviewRequest)
+  /// `ledger publish confirm [PROJECT] --digest SHA256 ...`.
+  LedgerPublishConfirm(LedgerPublishConfirmRequest)
+  /// `ledger publish sync [PROJECT] ...`.
+  LedgerPublishSync(LedgerPublishSyncRequest)
+  /// `ledger publish status [PROJECT] ...`.
+  LedgerPublishStatus(LedgerPublishStatusRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -687,6 +738,10 @@ pub fn Request::format(self : Request) -> OutputFormat {
     LedgerObserve(r) => r.instance.format
     LedgerCorrect(r) => r.instance.format
     LedgerLinks(r) => r.instance.format
+    LedgerPublishPreview(r) => r.instance.format
+    LedgerPublishConfirm(r) => r.instance.format
+    LedgerPublishSync(r) => r.instance.format
+    LedgerPublishStatus(r) => r.instance.format
     Serve(r) => r.format
     Mcp(_) => Text
     Dry(_, format) => format

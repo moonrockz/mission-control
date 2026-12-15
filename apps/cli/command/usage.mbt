@@ -744,6 +744,63 @@ fn options_of(
           format,
         ],
       )
+    Ledger(Publish(Preview)) =>
+      (
+        "[PROJECT] [--scope all|links] [--discovery ID]... [--fact ID]...",
+        [
+          ("--scope SCOPE", "Selection scope: all (default) or links"),
+          ("--discovery ID", "Select one discovery stream (repeatable)"),
+          ("--fact ID", "Select one specific local fact ID (repeatable)"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Confirm)) =>
+      (
+        "[PROJECT] --digest SHA256 [--branch NAME] [--queue-only]",
+        [
+          (
+            "--digest SHA256", "Exact confirmation digest returned by ledger publish preview",
+          ),
+          (
+            "--branch NAME", "Configured dedicated journal branch (defaults to workflow-ledger)",
+          ),
+          (
+            "--queue-only", "Queue batches locally in the journal ref without pushing to origin",
+          ),
+          ("--attempts N", "Maximum remote sync attempts from 1 to 16"),
+          ("--scope SCOPE", "Selection scope matching preview: all or links"),
+          ("--discovery ID", "Discovery ID matching preview (repeatable)"),
+          ("--fact ID", "Fact ID matching preview (repeatable)"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Sync)) =>
+      (
+        "[PROJECT] [--attempts N]",
+        [
+          ("--attempts N", "Maximum remote sync attempts from 1 to 16"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Status)) =>
+      (
+        "[PROJECT]",
+        [
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",

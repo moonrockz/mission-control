@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 106)
+  assert_eq(@app.tool_registry.length(), 110)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -579,6 +579,34 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       "ledger",
     ),
     ("show_ledger_links", ReadOnly, ProjectScoped, InternalRpcOnly, "ledger"),
+    (
+      "preview_ledger_publication",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "confirm_ledger_publication",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "sync_ledger_publication",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "show_ledger_publication_status",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
   ]
   assert_eq(@app.tool_registry.length(), expected.length())
   let mut exposed_count = 0

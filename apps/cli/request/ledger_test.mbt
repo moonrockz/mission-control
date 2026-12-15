@@ -120,3 +120,56 @@ test "group 2 ledger request parsing covers effort, link, unlink, observe, corre
     .to_be_true()
   })
 }
+
+///|
+test "parse ledger publish preview, confirm, sync, and status requests" {
+  let prev = @request.Request::parse(
+    @contracts.Command::Ledger(Publish(Preview)),
+    ["--discovery", "offline-search", "--format", "jsonl"],
+  )
+  guard prev is LedgerPublishPreview(p) else {
+    fail("expected LedgerPublishPreview")
+  }
+  let digest_str = "sha256:" + "a".repeat(64)
+  let conf = @request.Request::parse(
+    @contracts.Command::Ledger(Publish(Confirm)),
+    [
+      "--digest", digest_str, "--branch", "workflow-ledger", "--queue-only", "--attempts",
+      "4",
+    ],
+  )
+  guard conf is LedgerPublishConfirm(c) else {
+    fail("expected LedgerPublishConfirm")
+  }
+  let sync = @request.Request::parse(
+    @contracts.Command::Ledger(Publish(Sync)),
+    ["--attempts", "2"],
+  )
+  guard sync is LedgerPublishSync(sy) else {
+    fail("expected LedgerPublishSync")
+  }
+  let stat = @request.Request::parse(
+    @contracts.Command::Ledger(Publish(Status)),
+    ["--format", "jsonl"],
+  )
+  guard stat is LedgerPublishStatus(st) else {
+    fail("expected LedgerPublishStatus")
+  }
+  let reserved_branch : Result[@request.Request, @request.UsageError] = Ok(
+    @request.Request::parse(@contracts.Command::Ledger(Publish(Confirm)), [
+      "--digest", digest_str, "--branch", "factory-ledger",
+    ]),
+  ) catch {
+    e => Err(e)
+  }
+  @expect.expect_all(s => {
+    s.expect(p.selection is Discoveries(..)).to_be_true()
+    s.expect(c.expected_digest.to_string()).to_equal(digest_str)
+    s.expect(c.branch.to_string()).to_equal("workflow-ledger")
+    s.expect(c.queue_only).to_be_true()
+    s.expect(c.attempts.map(a => a.to_int())).to_equal(Some(4))
+    s.expect(sy.attempts.map(a => a.to_int())).to_equal(Some(2))
+    s.expect(st.instance.format).to_equal(@request.OutputFormat::Jsonl)
+    s.expect(reserved_branch is Err(_)).to_be_true()
+  })
+}

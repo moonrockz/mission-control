@@ -10,6 +10,7 @@
 /// `WorkflowLedgerStore` with the pure `@workflow_ledger` decider.
 pub struct WorkflowLedgerService {
   priv store : Ref[&WorkflowLedgerStore]
+  priv git_journal : Ref[&WorkflowLedgerGitJournal]
   priv now : () -> @app.UnixMillis
   priv mut fact_counter : Int64
 }
@@ -19,8 +20,9 @@ pub struct WorkflowLedgerService {
 pub fn WorkflowLedgerService::WorkflowLedgerService(
   store~ : &WorkflowLedgerStore,
   now~ : () -> @app.UnixMillis,
+  git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
 ) -> WorkflowLedgerService {
-  { store: Ref(store), now, fact_counter: 0L, }
+  { store: Ref(store), git_journal: Ref(git_journal), now, fact_counter: 0L, }
 }
 
 ///|
@@ -30,6 +32,24 @@ pub fn WorkflowLedgerService::set_store(
   store : &WorkflowLedgerStore,
 ) -> Unit {
   self.store.val = store
+}
+
+///|
+/// Replaces the underlying `WorkflowLedgerGitJournal` adapter (for testing
+/// unsupported targets or simulated transport failures).
+pub fn WorkflowLedgerService::set_git_journal(
+  self : WorkflowLedgerService,
+  git_journal : &WorkflowLedgerGitJournal,
+) -> Unit {
+  self.git_journal.val = git_journal
+}
+
+///|
+/// Returns the active `WorkflowLedgerGitJournal` adapter.
+pub fn WorkflowLedgerService::git_journal(
+  self : WorkflowLedgerService,
+) -> &WorkflowLedgerGitJournal {
+  self.git_journal.val
 }
 
 ///|
@@ -955,9 +975,14 @@ async fn App::show_ledger_discovery(
   let state = self.workflow_ledger.load_state(request.project, discovery_id) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
+  let (journal_configured, publication_state) = self.read_ledger_publication_freshness(
+    request.project,
+  )
   let projected = @workflow_ledger.state_to_wire_detail(
     state,
     verified_at=(self.now)(),
+    journal_configured~,
+    publication_state~,
   ) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
@@ -982,6 +1007,9 @@ async fn App::list_ledger_discoveries(
     err => return Refused(code=StorageFailure, reason=err.message())
   }
   let now = (self.now)()
+  let (journal_configured, publication_state) = self.read_ledger_publication_freshness(
+    project,
+  )
   let summaries : Array[@app.WireLedgerDiscoverySummary] = []
   let mut max_seq : Int64 = 0L
   for id in ids {
@@ -994,6 +1022,8 @@ async fn App::list_ledger_discoveries(
     let summary_opt = @workflow_ledger.state_to_wire_summary(
       state,
       verified_at=now,
+      journal_configured~,
+      publication_state~,
     ) catch {
       err => return Refused(code=StorageFailure, reason=err.message())
     }
@@ -1003,8 +1033,8 @@ async fn App::list_ledger_discoveries(
   }
   Ready(project~, discoveries=ReadOnlyArray::from_array(summaries), freshness={
     local_sequence: max_seq,
-    journal_configured: false,
-    publication_state: LocalOnly,
+    journal_configured,
+    publication_state,
     verified_at: now,
   })
 }
@@ -1473,10 +1503,15 @@ async fn App::show_ledger_links(
   let state = self.workflow_ledger.load_links_state(request.project) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
+  let (journal_configured, publication_state) = self.read_ledger_publication_freshness(
+    request.project,
+  )
   let view = @workflow_ledger.link_state_to_wire_view(
     state,
     effort_filter=filter_effort,
     verified_at=(self.now)(),
+    journal_configured~,
+    publication_state~,
   ) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }

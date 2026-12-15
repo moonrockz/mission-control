@@ -1125,3 +1125,228 @@ fn parse_ledger_links(args : ArrayView[String]) -> Request raise UsageError {
   }
   LedgerLinks({ project, effort_id, instance: { instance, format, }, })
 }
+
+///|
+fn parse_ledger_branch(
+  option : String,
+  text : String,
+) -> @app.WireJournalBranchName raise UsageError {
+  @app.WireJournalBranchName(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_preview_digest(
+  option : String,
+  text : String,
+) -> @app.WirePreviewDigest raise UsageError {
+  @app.WirePreviewDigest(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_sync_attempts(
+  option : String,
+  text : String,
+) -> @app.WireSyncAttempts raise UsageError {
+  let rule = "attempts must be a whole number from 1 to 16"
+  guard text.length() > 0 &&
+    text.length() <= 2 &&
+    text.iter().all(c => c >= '0' && c <= '9') else {
+    raise InvalidValue(option, text, rule)
+  }
+  let mut n = 0
+  for c in text {
+    n = n * 10 + (c.to_int() - '0'.to_int())
+  }
+  @app.WireSyncAttempts(n) catch {
+    _ => raise InvalidValue(option, text, rule)
+  }
+}
+
+///|
+fn resolve_publication_selection(
+  scope : String?,
+  discoveries : Array[@app.WireDiscoveryId],
+  facts : Array[@app.WireFactId],
+) -> @app.WirePublicationSelection raise UsageError {
+  if !discoveries.is_empty() && !facts.is_empty() {
+    raise InvalidValue(
+      "--discovery",
+      discoveries[0].to_string(),
+      "cannot combine --discovery with --fact in one publication selection",
+    )
+  }
+  if scope is Some(s) && (!discoveries.is_empty() || !facts.is_empty()) {
+    raise InvalidValue(
+      "--scope", s, "cannot combine --scope with --discovery or --fact",
+    )
+  }
+  if !discoveries.is_empty() {
+    let wrapped = @app.WireNonEmptyDiscoveryIds(discoveries[:]) catch {
+      err => raise InvalidValue("--discovery", "", err.message())
+    }
+    return Discoveries(discovery_ids=wrapped)
+  }
+  if !facts.is_empty() {
+    let wrapped = @app.WireNonEmptyFactIds(facts[:]) catch {
+      err => raise InvalidValue("--fact", "", err.message())
+    }
+    return Facts(fact_ids=wrapped)
+  }
+  match scope {
+    None | Some("all") => AllEligible
+    Some("links") => LinksOnly
+    Some(other) => raise InvalidValue("--scope", other, "use all or links")
+  }
+}
+
+///|
+fn parse_ledger_publish_preview(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut scope : String? = None
+  let discoveries : Array[@app.WireDiscoveryId] = []
+  let facts : Array[@app.WireFactId] = []
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--scope" => scope = Some(r.value(arg, inline).to_lower())
+      "--discovery" =>
+        discoveries.push(parse_ledger_discovery_id(arg, r.value(arg, inline)))
+      "--fact" => facts.push(parse_ledger_fact_id(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  let selection = resolve_publication_selection(scope, discoveries, facts)
+  LedgerPublishPreview({
+    project,
+    workspace,
+    selection,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_publish_confirm(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut branch = @app.WireJournalBranchName::default_branch()
+  let mut expected_digest : @app.WirePreviewDigest? = None
+  let mut queue_only = false
+  let mut attempts : @app.WireSyncAttempts? = None
+  let mut scope : String? = None
+  let discoveries : Array[@app.WireDiscoveryId] = []
+  let facts : Array[@app.WireFactId] = []
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--branch" => branch = parse_ledger_branch(arg, r.value(arg, inline))
+      "--digest" =>
+        expected_digest = Some(
+          parse_ledger_preview_digest(arg, r.value(arg, inline)),
+        )
+      "--queue-only" => {
+        if inline is Some(v) {
+          raise UnexpectedArgument("\{arg}=\{v}")
+        }
+        queue_only = true
+      }
+      "--attempts" =>
+        attempts = Some(parse_ledger_sync_attempts(arg, r.value(arg, inline)))
+      "--scope" => scope = Some(r.value(arg, inline).to_lower())
+      "--discovery" =>
+        discoveries.push(parse_ledger_discovery_id(arg, r.value(arg, inline)))
+      "--fact" => facts.push(parse_ledger_fact_id(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard expected_digest is Some(dig) else { raise MissingArgument("--digest") }
+  let selection = resolve_publication_selection(scope, discoveries, facts)
+  LedgerPublishConfirm({
+    project,
+    workspace,
+    branch,
+    selection,
+    expected_digest: dig,
+    queue_only,
+    attempts,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_publish_sync(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut attempts : @app.WireSyncAttempts? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--attempts" =>
+        attempts = Some(parse_ledger_sync_attempts(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerPublishSync({
+    project,
+    workspace,
+    attempts,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_publish_status(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerPublishStatus({ project, workspace, instance: { instance, format, }, })
+}

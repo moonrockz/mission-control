@@ -574,6 +574,8 @@ pub(all) enum Record {
   DecisionReplay(DecisionReplayRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
+  WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
+  WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
   Error(ErrorRecord)
 }
 pub fn Record::document(Self) -> (@okf.BundleLabel, @okf.BundlePath)?
@@ -637,6 +639,8 @@ pub(all) enum RecordType {
   DecisionReplayType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
+  WorkflowLedgerPublicationPreviewType
+  WorkflowLedgerPublicationStatusType
   ErrorType
 }
 pub fn RecordType::equal(Self, Self) -> Bool
@@ -846,6 +850,47 @@ pub fn WorkflowLedgerLinksRecord::equal(Self, Self) -> Bool
 pub fn WorkflowLedgerLinksRecord::from_view(@app.WireLedgerLinksView) -> Self
 pub fn WorkflowLedgerLinksRecord::not_equal(Self, Self) -> Bool
 pub fn WorkflowLedgerLinksRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowLedgerPublicationPreviewRecord {
+  project : @app.ProjectId
+  branch : @app.WireJournalBranchName
+  workspace : @app.WorkspaceId
+  selection : @app.WirePublicationSelection
+  selection_digest : @app.WirePreviewDigest
+  batch_count : Count
+  excluded_count : Count
+  already_published_count : Count
+  already_pending_count : Count
+  batches : ReadOnlyArray[@app.WireExportBatchPreview]
+  excluded : ReadOnlyArray[@app.WireExcludedFactNotice]
+  verified_at : @app.UnixMillis
+}
+pub fn WorkflowLedgerPublicationPreviewRecord::equal(Self, Self) -> Bool
+pub fn WorkflowLedgerPublicationPreviewRecord::from_preview(@app.WirePublicationPreview) -> Self
+pub fn WorkflowLedgerPublicationPreviewRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowLedgerPublicationPreviewRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkflowLedgerPublicationStatusRecord {
+  project : @app.ProjectId
+  journal_configured : Bool
+  branch : @app.WireJournalBranchName?
+  adapter_available : Bool
+  adapter_unavailable_reason : String?
+  publication_state : @app.WirePublicationState
+  published_commit_id : @app.WireGitCommitId?
+  published_stream_count : Count
+  published_fact_count : Count
+  pending_export_ids : ReadOnlyArray[@app.WireExportId]
+  conflicts : ReadOnlyArray[@app.WirePublicationConflict]
+  receipts : ReadOnlyArray[@app.WirePublicationReceipt]
+  verified_at : @app.UnixMillis
+}
+pub fn WorkflowLedgerPublicationStatusRecord::equal(Self, Self) -> Bool
+pub fn WorkflowLedgerPublicationStatusRecord::from_status(@app.WirePublicationStatusView) -> Self
+pub fn WorkflowLedgerPublicationStatusRecord::not_equal(Self, Self) -> Bool
+pub fn WorkflowLedgerPublicationStatusRecord::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkflowPackRecord {

@@ -17,7 +17,7 @@ import {
   "moonbitlang/async@0.22.10",
   "moonrockz/numerics@0.17.0",
   "moonrockz/rego@0.17.0",
-  "moonrockz/eventing@0.2.0",
+  "moonrockz/eventing@0.6.0",
   "moonrockz/moon-lander-core@0.24.0",
   "moonrockz/moon-lander-runtime@0.24.0",
   "moonrockz/moon-lander-actors@0.24.0",

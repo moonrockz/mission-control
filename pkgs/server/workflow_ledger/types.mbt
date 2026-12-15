@@ -30,6 +30,9 @@ pub(all) suberror WorkflowLedgerError {
   InvalidSourceAuthorityId(input~ : String, rule~ : String)
   InvalidSourceRevision(input~ : String, rule~ : String)
   InvalidLinkId(input~ : String, rule~ : String)
+  InvalidJournalBranchName(input~ : String, rule~ : String)
+  InvalidExportId(input~ : String, rule~ : String)
+  InvalidPreviewDigest(input~ : String, rule~ : String)
 }
 
 ///|
@@ -71,6 +74,11 @@ pub fn WorkflowLedgerError::message(self : WorkflowLedgerError) -> String {
     InvalidSourceRevision(input~, rule~) =>
       "Invalid source revision '\{input}': \{rule}"
     InvalidLinkId(input~, rule~) => "Invalid link id '\{input}': \{rule}"
+    InvalidJournalBranchName(input~, rule~) =>
+      "Invalid journal branch name '\{input}': \{rule}"
+    InvalidExportId(input~, rule~) => "Invalid export id '\{input}': \{rule}"
+    InvalidPreviewDigest(input~, rule~) =>
+      "Invalid preview digest '\{input}': \{rule}"
   }
 }
 
