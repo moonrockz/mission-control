@@ -60,9 +60,13 @@ One step of a workflow. A stage can hold a workflow.
 
 A workflow inside the delivery stage. The three flows are the standard flow, the campaign flow and the spike flow.
 
+## Work item
+
+One thing that goes through a workflow, such as a change or a wave of a campaign.
+
 ## Run
 
-One piece of work that goes through a workflow. In the specifications since then.
+The record of the work on a work item. A run is not a work item. In the specifications since then.
 
 ## Expectation
 
