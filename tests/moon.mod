@@ -29,7 +29,7 @@ import {
   "moonrockz/resource-extism@0.18.0",
   "moonrockz/extism@0.3.1",
   "moonrockz/openspec-ext@0.18.0",
-  "moonrockz/mission-control-tools@0.6.0",
+  "moonrockz/mission-control-tools@0.7.0",
   "moonbitlang/x@0.5.8",
   "moonrockz/moon-lander-logging@0.24.0",
   "moonrockz/moon-lander-core@0.24.0",
