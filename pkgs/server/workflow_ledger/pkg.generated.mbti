@@ -15,7 +15,11 @@ import {
 }
 
 // Values
+pub fn build_local_export_mapping_index(discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ArrayView[StoredLinkEvent]) -> Map[@eventing.EventId, ExportMappingEntry]
+
 pub fn compute_publication_state(journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
+
+pub fn compute_stream_publication_state(stream_id~ : @eventing.StreamId, journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
 
 pub fn count_published_facts(@core.History) -> Int32
 
@@ -103,7 +107,7 @@ pub fn published_links_stream_id() -> @eventing.StreamId
 
 pub fn receipt_record_for_planned_batch(PlannedExportBatch, branch~ : JournalBranchName, selection_digest~ : PreviewDigest, state~ : ExportReceiptState) -> ExportReceiptRecord
 
-pub fn reconcile_export_receipts(ArrayView[ExportReceiptRecord], branch~ : JournalBranchName, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict]) -> ReadOnlyArray[ExportReceiptRecord]
+pub fn reconcile_export_receipts(ArrayView[ExportReceiptRecord], branch~ : JournalBranchName, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], local_fact_index? : Map[@eventing.EventId, ExportMappingEntry]) -> ReadOnlyArray[ExportReceiptRecord]
 
 pub fn rejection_to_wire_code(WorkflowLedgerRejection) -> @app.WireLedgerRefusalCode
 

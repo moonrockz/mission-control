@@ -975,13 +975,16 @@ async fn App::show_ledger_discovery(
   let state = self.workflow_ledger.load_state(request.project, discovery_id) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
-  let (journal_configured, publication_state) = self.read_ledger_publication_freshness(
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(
     request.project,
+  )
+  let publication_state = pub_snap.stream_state(
+    @workflow_ledger.published_discovery_stream_id(discovery_id),
   )
   let projected = @workflow_ledger.state_to_wire_detail(
     state,
     verified_at=(self.now)(),
-    journal_configured~,
+    journal_configured=pub_snap.journal_configured,
     publication_state~,
   ) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
@@ -1007,9 +1010,7 @@ async fn App::list_ledger_discoveries(
     err => return Refused(code=StorageFailure, reason=err.message())
   }
   let now = (self.now)()
-  let (journal_configured, publication_state) = self.read_ledger_publication_freshness(
-    project,
-  )
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(project)
   let summaries : Array[@app.WireLedgerDiscoverySummary] = []
   let mut max_seq : Int64 = 0L
   for id in ids {
@@ -1019,11 +1020,14 @@ async fn App::list_ledger_discoveries(
     if state.last_sequence() > max_seq {
       max_seq = state.last_sequence()
     }
+    let item_pub_state = pub_snap.stream_state(
+      @workflow_ledger.published_discovery_stream_id(id),
+    )
     let summary_opt = @workflow_ledger.state_to_wire_summary(
       state,
       verified_at=now,
-      journal_configured~,
-      publication_state~,
+      journal_configured=pub_snap.journal_configured,
+      publication_state=item_pub_state,
     ) catch {
       err => return Refused(code=StorageFailure, reason=err.message())
     }
@@ -1033,8 +1037,8 @@ async fn App::list_ledger_discoveries(
   }
   Ready(project~, discoveries=ReadOnlyArray::from_array(summaries), freshness={
     local_sequence: max_seq,
-    journal_configured,
-    publication_state,
+    journal_configured: pub_snap.journal_configured,
+    publication_state: pub_snap.aggregate_state(),
     verified_at: now,
   })
 }
@@ -1503,15 +1507,17 @@ async fn App::show_ledger_links(
   let state = self.workflow_ledger.load_links_state(request.project) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
-  let (journal_configured, publication_state) = self.read_ledger_publication_freshness(
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(
     request.project,
   )
   let view = @workflow_ledger.link_state_to_wire_view(
     state,
     effort_filter=filter_effort,
     verified_at=(self.now)(),
-    journal_configured~,
-    publication_state~,
+    journal_configured=pub_snap.journal_configured,
+    publication_state=pub_snap.stream_state(
+      @workflow_ledger.published_links_stream_id(),
+    ),
   ) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }

@@ -856,3 +856,161 @@ test "decode_export_receipts_json fails closed on malformed commit_id or tail_ve
   assert_true(r_commit is Err(MalformedEnvelope(..)))
   assert_true(r_ver is Err(MalformedEnvelope(..)))
 }
+
+///|
+test "compute_stream_publication_state scopes freshness per discovery and reconcile recovers lost receipts from local facts" {
+  let proj_a = @app.ProjectId("urn:mc:proj:clone-a-11111111")
+  let proj_b = @app.ProjectId("urn:mc:proj:clone-b-22222222")
+  let disc_a = @workflow_ledger.DiscoveryId("idea-a")
+  let disc_b = @workflow_ledger.DiscoveryId("idea-b")
+  let disc_c = @workflow_ledger.DiscoveryId("idea-c")
+  let ts = pub_test_ts(6000L)
+  let ev_a = @workflow_ledger.StoredLedgerEvent(
+    sequence=1L,
+    recorded_at=ts,
+    event=DiscoveryRecorded(
+      fact_id=@workflow_ledger.FactId("fa-1"),
+      project=proj_a,
+      discovery_id=disc_a,
+      title=@workflow_ledger.DiscoveryTitle("Idea A"),
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      source_ref=@workflow_ledger.SourceRef("notes/a.md"),
+      rationale=@workflow_ledger.Rationale("Published idea A"),
+      recorded_at=ts,
+    ),
+  )
+  let ev_b = @workflow_ledger.StoredLedgerEvent(
+    sequence=1L,
+    recorded_at=ts,
+    event=DiscoveryRecorded(
+      fact_id=@workflow_ledger.FactId("fb-1"),
+      project=proj_a,
+      discovery_id=disc_b,
+      title=@workflow_ledger.DiscoveryTitle("Idea B"),
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      source_ref=@workflow_ledger.SourceRef("notes/b.md"),
+      rationale=@workflow_ledger.Rationale("Unpublished local idea B"),
+      recorded_at=ts,
+    ),
+  )
+  let ev_c = @workflow_ledger.StoredLedgerEvent(
+    sequence=1L,
+    recorded_at=ts,
+    event=DiscoveryRecorded(
+      fact_id=@workflow_ledger.FactId("fc-1"),
+      project=proj_a,
+      discovery_id=disc_c,
+      title=@workflow_ledger.DiscoveryTitle("Idea C"),
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      source_ref=@workflow_ledger.SourceRef("notes/c.md"),
+      rationale=@workflow_ledger.Rationale("Queued idea C"),
+      recorded_at=ts,
+    ),
+  )
+  let empty_hist = @journal.History::from_committed([])
+  let branch = @workflow_ledger.JournalBranchName::default_branch()
+  let plan_a = @workflow_ledger.plan_publication(
+    project=proj_a,
+    workspace=pub_test_workspace(),
+    branch~,
+    selection=Discoveries([disc_a]),
+    discoveries=[(disc_a, [ev_a]), (disc_b, [ev_b]), (disc_c, [ev_c])],
+    links=[],
+    published_history=empty_hist,
+    pending_batches=[],
+  )
+  let pub_hist = empty_hist.append(plan_a.batches()[0].batch())
+  let plan_c = @workflow_ledger.plan_publication(
+    project=proj_a,
+    workspace=pub_test_workspace(),
+    branch~,
+    selection=Discoveries([disc_c]),
+    discoveries=[(disc_a, [ev_a]), (disc_b, [ev_b]), (disc_c, [ev_c])],
+    links=[],
+    published_history=pub_hist,
+    pending_batches=[],
+  )
+  let pending_c = [plan_c.batches()[0].batch()]
+  // Also append a foreign-clone batch to `pub_hist` and prove recovery ignores it!
+  let foreign_disc = @workflow_ledger.DiscoveryId("foreign-idea")
+  let foreign_ev = @workflow_ledger.StoredLedgerEvent(
+    sequence=1L,
+    recorded_at=ts,
+    event=DiscoveryRecorded(
+      fact_id=@workflow_ledger.FactId("ff-1"),
+      project=proj_b,
+      discovery_id=foreign_disc,
+      title=@workflow_ledger.DiscoveryTitle("Foreign Idea"),
+      producer=@workflow_ledger.ProducerRef("pm:bob"),
+      source_ref=@workflow_ledger.SourceRef("notes/foreign.md"),
+      rationale=@workflow_ledger.Rationale("Authored by Clone B"),
+      recorded_at=ts,
+    ),
+  )
+  let foreign_plan = @workflow_ledger.plan_publication(
+    project=proj_b,
+    workspace=pub_test_workspace(),
+    branch~,
+    selection=AllEligible,
+    discoveries=[(foreign_disc, [foreign_ev])],
+    links=[],
+    published_history=pub_hist,
+    pending_batches=[],
+  )
+  let pub_hist_with_foreign = pub_hist.append(foreign_plan.batches()[0].batch())
+
+  // Per-stream freshness: A=Published, B=LocalOnly, C=Pending!
+  let state_a = @workflow_ledger.compute_stream_publication_state(
+    stream_id=@workflow_ledger.published_discovery_stream_id(disc_a),
+    journal_configured=true,
+    published_history=pub_hist_with_foreign,
+    pending_batches=pending_c[:],
+    conflicts=[],
+    receipts=[],
+  )
+  let state_b = @workflow_ledger.compute_stream_publication_state(
+    stream_id=@workflow_ledger.published_discovery_stream_id(disc_b),
+    journal_configured=true,
+    published_history=pub_hist_with_foreign,
+    pending_batches=pending_c[:],
+    conflicts=[],
+    receipts=[],
+  )
+  let state_c = @workflow_ledger.compute_stream_publication_state(
+    stream_id=@workflow_ledger.published_discovery_stream_id(disc_c),
+    journal_configured=true,
+    published_history=pub_hist_with_foreign,
+    pending_batches=pending_c[:],
+    conflicts=[],
+    receipts=[],
+  )
+  assert_eq(state_a, Published)
+  assert_eq(state_b, LocalOnly)
+  assert_eq(state_c, Pending)
+
+  // Reconcile with EMPTY existing receipts + local_fact_index -> recovers A (Published)
+  // and C (Queued) while NOT synthesizing a receipt for foreign_disc!
+  let local_index = @workflow_ledger.build_local_export_mapping_index(
+    discoveries=[(disc_a, [ev_a]), (disc_b, [ev_b]), (disc_c, [ev_c])],
+    links=[],
+  )
+  let cid = @app.WireGitCommitId("a".repeat(40))
+  let recovered = @workflow_ledger.reconcile_export_receipts(
+    [],
+    branch~,
+    published_commit_id=Some(cid),
+    published_history=pub_hist_with_foreign,
+    pending_batches=pending_c[:],
+    conflicts=[],
+    local_fact_index=local_index,
+  )
+  assert_eq(recovered.length(), 2)
+  assert_eq(recovered[0].export_id(), plan_a.batches()[0].export_id())
+  assert_true(recovered[0].state() is Published(commit_id=Some(_), ..))
+  assert_eq(recovered[0].entries().length(), 1)
+  assert_eq(recovered[0].entries()[0].local_fact_id().as_str(), "fa-1")
+  assert_eq(recovered[1].export_id(), plan_c.batches()[0].export_id())
+  assert_true(recovered[1].state() is Queued)
+  assert_eq(recovered[1].entries().length(), 1)
+  assert_eq(recovered[1].entries()[0].local_fact_id().as_str(), "fc-1")
+}

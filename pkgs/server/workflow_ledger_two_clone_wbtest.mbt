@@ -692,14 +692,30 @@ async test "two isolated clones exercise private canaries, changed selection, in
             discovery_id: disc_id,
           })
 
-          // 7. Verify read-only commands leave ALL Git refs and stores unchanged.
+          // 7. Create a brand-new unpublished discovery on Clone A and verify
+          //    per-discovery freshness scoping (offline-search=Published,
+          //    local-only-idea=LocalOnly), and that read-only commands leave
+          //    ALL Git refs and stores unchanged.
+          let local_only_id = @app.WireDiscoveryId("local-only-idea")
+          let _ = running_a.call(@app.record_ledger_discovery, {
+            project: proj_a,
+            discovery_id: local_only_id,
+            title: @app.WireDiscoveryTitle("Local Only Idea"),
+            producer: @app.WireProducerRef("researcher:maya"),
+            source_ref: @app.WireSourceRef("notes/local-only-idea.md"),
+            rationale: @app.WireRationale("Never published to workflow-ledger"),
+          })
           let origin_refs_before_reads = pub_git_show_refs(
             origin_dir, empty_cfg,
           )
           let clone_a_refs_before_reads = pub_git_show_refs(clone_a, empty_cfg)
-          let _ = running_a.call(@app.show_ledger_discovery, {
+          let show_published_a = running_a.call(@app.show_ledger_discovery, {
             project: proj_a,
             discovery_id: disc_id,
+          })
+          let show_local_only_a = running_a.call(@app.show_ledger_discovery, {
+            project: proj_a,
+            discovery_id: local_only_id,
           })
           let _ = running_a.call(@app.list_ledger_discoveries, proj_a)
           let _ = running_a.call(@app.show_ledger_links, {
@@ -790,6 +806,24 @@ async test "two isolated clones exercise private canaries, changed selection, in
             // Mobile-cache published alongside Clone A's streams (3 total streams:
             // wf/d/offline-search, wf/links, wf/d/mobile-cache).
             s.expect(clone_b_sync.published_stream_count).to_equal(3)
+            s
+            .expect(
+              match show_published_a {
+                Ready(detail~) =>
+                  detail.freshness.publication_state == Published
+                _ => false
+              },
+            )
+            .to_be_true()
+            s
+            .expect(
+              match show_local_only_a {
+                Ready(detail~) =>
+                  detail.freshness.publication_state == LocalOnly
+                _ => false
+              },
+            )
+            .to_be_true()
             s.expect(origin_refs_after_reads).to_equal(origin_refs_before_reads)
             s
             .expect(clone_a_refs_after_reads)

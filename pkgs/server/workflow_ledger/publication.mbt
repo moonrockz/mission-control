@@ -2447,10 +2447,95 @@ pub fn filter_receipts_for_branch(
 }
 
 ///|
+/// Indexes all exportable local facts in a project by their deterministic
+/// content-addressed `@eventing.EventId` so missing receipt mappings (for
+/// example after a crash or I/O error between `journal.append` and
+/// `save_export_receipts`) can be reconstructed cleanly during reconciliation
+/// without synthesizing receipts for batches authored by other clones.
+pub fn build_local_export_mapping_index(
+  discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])],
+  links~ : ArrayView[StoredLinkEvent],
+) -> Map[@eventing.EventId, ExportMappingEntry] {
+  let index : Map[@eventing.EventId, ExportMappingEntry] = Map([])
+  for pair in discoveries {
+    let (disc_id, stored_events) = pair
+    let local_stream = discovery_stream_name(disc_id)
+    let pub_sid = published_discovery_stream_id(disc_id)
+    for stored in stored_events {
+      let fid = discovery_event_fact_id(stored.event())
+      match project_discovery_event_for_export(stored.event()) {
+        Ok(payload) => {
+          let payload_bytes = encode_shareable_fact_bytes(payload)
+          let export_eid = export_event_id_for_payload(
+            pub_sid, fid, payload_bytes,
+          )
+          index[export_eid] = {
+            export_event_id: export_eid.as_string(),
+            local_stream,
+            local_sequence: stored.sequence(),
+            local_fact_id: fid,
+          }
+        }
+        Err(_) => ()
+      }
+    }
+  }
+  let links_pub_sid = published_links_stream_id()
+  for stored in links {
+    let fid = link_event_fact_id(stored.event())
+    match project_link_event_for_export(stored.event()) {
+      Ok(payload) => {
+        let payload_bytes = encode_shareable_fact_bytes(payload)
+        let export_eid = export_event_id_for_payload(
+          links_pub_sid, fid, payload_bytes,
+        )
+        index[export_eid] = {
+          export_event_id: export_eid.as_string(),
+          local_stream: project_links_stream_name,
+          local_sequence: stored.sequence(),
+          local_fact_id: fid,
+        }
+      }
+      Err(_) => ()
+    }
+  }
+  index
+}
+
+///|
+fn recovered_selection_digest(
+  branch : JournalBranchName,
+  export_id : ExportId,
+) -> PreviewDigest {
+  let raw = "recovered-receipt-v1\n\{branch.as_str()}\n\{export_id.as_str()}"
+  let hex = @digest.sha256_hex(@utf8.encode(raw))
+  PreviewDigest("sha256:\{hex}") catch {
+    _ => abort("deterministic sha256 PreviewDigest must be valid")
+  }
+}
+
+///|
+fn reconstruct_entries_for_batch(
+  batch : @journal.Batch,
+  local_fact_index : Map[@eventing.EventId, ExportMappingEntry],
+) -> ReadOnlyArray[ExportMappingEntry] {
+  let matched : Array[ExportMappingEntry] = []
+  for ev in batch.events {
+    if local_fact_index.get(ev.id) is Some(entry) {
+      matched.push(entry)
+    }
+  }
+  ReadOnlyArray::from_array(matched)
+}
+
+///|
 /// Reconciles local export receipts for `branch` against the latest observed
 /// published history, pending queue, and sync conflicts, guaranteeing one
 /// unique receipt per `export_id` while preserving receipts belonging to other
-/// branches untouched (`PUB-1`).
+/// branches untouched (`PUB-1`). When `local_fact_index` is supplied, any batch
+/// present in `published_history` or `pending_batches` whose events belong to
+/// this local project but whose receipt was lost after `journal.append` is
+/// automatically reconstructed.
 pub fn reconcile_export_receipts(
   existing : ArrayView[ExportReceiptRecord],
   branch~ : JournalBranchName,
@@ -2458,6 +2543,7 @@ pub fn reconcile_export_receipts(
   published_history~ : @journal.History,
   pending_batches~ : ArrayView[@journal.Batch],
   conflicts~ : ArrayView[@journal.Conflict],
+  local_fact_index~ : Map[@eventing.EventId, ExportMappingEntry] = Map([]),
 ) -> ReadOnlyArray[ExportReceiptRecord] {
   // Index published batches by BatchId -> Entry.
   let pub_by_id : Map[String, @journal.Entry] = Map([])
@@ -2520,6 +2606,71 @@ pub fn reconcile_export_receipts(
       }
     }
   }
+  // Reconstruct missing receipts for batches authored by this clone that exist
+  // in `published_history` or `pending_batches` (e.g. crash or I/O failure
+  // between `journal.append` and `save_export_receipts`).
+  if !local_fact_index.is_empty() {
+    let pub_streams = published_history.streams().iter().collect()
+    pub_streams.sort_by((a, b) => a.as_string().compare(b.as_string()))
+    for sid in pub_streams {
+      for entry in published_history.read(sid) {
+        let raw_id = entry.batch.id.as_string()
+        let key = "\{branch.as_str()}::\{raw_id}"
+        if seen.contains(key) {
+          continue
+        }
+        let entries = reconstruct_entries_for_batch(
+          entry.batch,
+          local_fact_index,
+        )
+        if entries.is_empty() {
+          continue
+        }
+        let export_id = ExportId(raw_id) catch { _ => continue }
+        let ver = entry.tail.version.map(v => v.to_int64()).unwrap_or(1L)
+        let rec : ExportReceiptRecord = {
+          export_id,
+          stream_id: entry.batch.stream.as_string(),
+          branch,
+          selection_digest: recovered_selection_digest(branch, export_id),
+          entries,
+          state: Published(
+            commit_id=published_commit_id,
+            tail_version=ver,
+            tail_digest=entry.tail.digest,
+          ),
+        }
+        seen[key] = out.length()
+        out.push(rec)
+      }
+    }
+    for pb in pending_batches {
+      let raw_id = pb.id.as_string()
+      let key = "\{branch.as_str()}::\{raw_id}"
+      if seen.contains(key) {
+        continue
+      }
+      let entries = reconstruct_entries_for_batch(pb, local_fact_index)
+      if entries.is_empty() {
+        continue
+      }
+      let export_id = ExportId(raw_id) catch { _ => continue }
+      let state : ExportReceiptState = match conflict_by_id.get(raw_id) {
+        Some(c) => Conflicted(reason=conflict_reason_summary(c.reason))
+        None => Queued
+      }
+      let rec : ExportReceiptRecord = {
+        export_id,
+        stream_id: pb.stream.as_string(),
+        branch,
+        selection_digest: recovered_selection_digest(branch, export_id),
+        entries,
+        state,
+      }
+      seen[key] = out.length()
+      out.push(rec)
+    }
+  }
   ReadOnlyArray::from_array(out)
 }
 
@@ -2549,8 +2700,10 @@ pub fn upsert_export_receipts(
 }
 
 ///|
-/// Computes the aggregate `WirePublicationState` from configured journal state,
-/// published history, pending queue, and active conflicts.
+/// Computes the aggregate project-level `WirePublicationState` from configured
+/// journal state, published history, pending queue, and active conflicts.
+/// Retain this for project-level status views; per-discovery and per-links
+/// queries MUST use `compute_stream_publication_state`.
 pub fn compute_publication_state(
   journal_configured~ : Bool,
   published_history~ : @journal.History,
@@ -2575,6 +2728,48 @@ pub fn compute_publication_state(
     return Pending
   }
   if journal_configured && !published_history.streams().is_empty() {
+    return Published
+  }
+  LocalOnly
+}
+
+///|
+/// Computes the `WirePublicationState` scoped strictly to one published stream
+/// (such as `wf/d/<discovery_id>` or `wf/links`), so unrelated published,
+/// pending, or conflicted streams never mislabel a local-only discovery.
+pub fn compute_stream_publication_state(
+  stream_id~ : @eventing.StreamId,
+  journal_configured~ : Bool,
+  published_history~ : @journal.History,
+  pending_batches~ : ArrayView[@journal.Batch],
+  conflicts~ : ArrayView[@journal.Conflict],
+  receipts~ : ArrayView[ExportReceiptRecord],
+) -> @app.WirePublicationState {
+  let sid_str = stream_id.as_string()
+  for c in conflicts {
+    if c.proposal.stream == stream_id {
+      return Conflict
+    }
+  }
+  let stream_pending : Array[@journal.Batch] = []
+  for pb in pending_batches {
+    if pb.stream == stream_id {
+      stream_pending.push(pb)
+    }
+  }
+  for r in receipts {
+    if r.stream_id == sid_str && r.state is Conflicted(_) {
+      for pb in stream_pending {
+        if pb.id.as_string() == r.export_id.as_str() {
+          return Conflict
+        }
+      }
+    }
+  }
+  if !stream_pending.is_empty() {
+    return Pending
+  }
+  if journal_configured && !published_history.read(stream_id).is_empty() {
     return Published
   }
   LocalOnly

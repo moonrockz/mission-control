@@ -23,25 +23,82 @@ async fn App::read_workflow_ledger_config_for(
 }
 
 ///|
-/// Strictly read-only, offline freshness lookup used by `ledger show`,
+/// Read-only offline publication snapshot loaded once per query so individual
+/// discoveries and the links stream compute strictly stream-scoped freshness
+/// without N+1 Git subprocesses or cross-stream contamination.
+priv struct PublicationFreshnessSnapshot {
+  journal_configured : Bool
+  published_history : @journal.History?
+  pending : ReadOnlyArray[@journal.Batch]
+  conflicts : ReadOnlyArray[@journal.Conflict]
+  receipts : ReadOnlyArray[@workflow_ledger.ExportReceiptRecord]
+}
+
+///|
+fn PublicationFreshnessSnapshot::aggregate_state(
+  self : PublicationFreshnessSnapshot,
+) -> @app.WirePublicationState {
+  match self.published_history {
+    Some(hist) =>
+      @workflow_ledger.compute_publication_state(
+        journal_configured=self.journal_configured,
+        published_history=hist,
+        pending_batches=self.pending[:],
+        conflicts=self.conflicts[:],
+        receipts=self.receipts[:],
+      )
+    None => LocalOnly
+  }
+}
+
+///|
+fn PublicationFreshnessSnapshot::stream_state(
+  self : PublicationFreshnessSnapshot,
+  stream_id : @eventing.StreamId,
+) -> @app.WirePublicationState {
+  match self.published_history {
+    Some(hist) =>
+      @workflow_ledger.compute_stream_publication_state(
+        stream_id~,
+        journal_configured=self.journal_configured,
+        published_history=hist,
+        pending_batches=self.pending[:],
+        conflicts=self.conflicts[:],
+        receipts=self.receipts[:],
+      )
+    None => LocalOnly
+  }
+}
+
+///|
+/// Strictly read-only, offline freshness snapshot used by `ledger show`,
 /// `ledger list`, and `ledger links`. Never contacts `origin` and never writes
 /// to Git or disk.
-async fn App::read_ledger_publication_freshness(
+async fn App::read_ledger_publication_freshness_snapshot(
   self : App,
   project : @app.ProjectId,
-) -> (Bool, @app.WirePublicationState) noraise {
+) -> PublicationFreshnessSnapshot noraise {
+  let empty : PublicationFreshnessSnapshot = {
+    journal_configured: false,
+    published_history: None,
+    pending: [],
+    conflicts: [],
+    receipts: [],
+  }
   let ws = match self.resolve_ledger_workspace(project, None) {
     Ok(rw) => rw
-    Err(_) => return (false, LocalOnly)
+    Err(_) => return empty
   }
   let cfg = self.read_workflow_ledger_config_for(ws.root)
   guard cfg.is_configured() && cfg.branch is Some(wire_branch) else {
-    return (false, LocalOnly)
+    return empty
   }
   let journal = self.workflow_ledger.git_journal()
-  guard journal.adapter_available() is Ok(_) else { return (true, LocalOnly) }
+  guard journal.adapter_available() is Ok(_) else {
+    return { ..empty, journal_configured: true, }
+  }
   let branch = @workflow_ledger.JournalBranchName(wire_branch.to_string()) catch {
-    _ => return (false, LocalOnly)
+    _ => return empty
   }
   let rev_opt : JournalRevisionSnapshot? = Some(
     journal.published(repo_dir=ws.root, branch~),
@@ -64,16 +121,31 @@ async fn App::read_ledger_publication_freshness(
   )
   match (rev_opt, pend_opt) {
     (Some(rev), Some(pend)) => {
-      let state = @workflow_ledger.compute_publication_state(
-        journal_configured=true,
-        published_history=rev.history,
-        pending_batches=pend[:],
-        conflicts=[],
-        receipts=branch_receipts[:],
-      )
-      (true, state)
+      let conflicts : ReadOnlyArray[@journal.Conflict] = if pend.is_empty() {
+        []
+      } else {
+        let planned : @journal.Plan? = Some(
+          rev.history.plan(
+            pend[:],
+            replay=@workflow_ledger.evaluate_publication_replay,
+          ),
+        ) catch {
+          _ => None
+        }
+        match planned {
+          Some(p) => p.conflicts
+          None => []
+        }
+      }
+      {
+        journal_configured: true,
+        published_history: Some(rev.history),
+        pending: pend,
+        conflicts,
+        receipts: branch_receipts,
+      }
     }
-    _ => (true, LocalOnly)
+    _ => { ..empty, journal_configured: true, }
   }
 }
 
@@ -355,6 +427,10 @@ async fn App::confirm_ledger_publication(
       let (discoveries, links) = self.workflow_ledger.load_all_project_streams(
         request.project,
       )
+      let local_fact_index = @workflow_ledger.build_local_export_mapping_index(
+        discoveries=discoveries[:],
+        links=links[:],
+      )
       let journal = self.workflow_ledger.git_journal()
       let published_rev = journal.published(repo_dir=ws.root, branch~) catch {
         err => {
@@ -469,6 +545,7 @@ async fn App::confirm_ledger_publication(
           published_history=after_rev.history,
           pending_batches=after_pend[:],
           conflicts=[],
+          local_fact_index~,
         )
         self.workflow_ledger.store.val.save_export_receipts(
           request.project,
@@ -520,6 +597,7 @@ async fn App::confirm_ledger_publication(
         published_history=sync_res.revision.history,
         pending_batches=sync_res.pending[:],
         conflicts=conflicts[:],
+        local_fact_index~,
       )
       self.workflow_ledger.store.val.save_export_receipts(
         request.project,
@@ -625,6 +703,13 @@ async fn App::sync_ledger_publication(
       let existing_receipts = self.workflow_ledger.store.val.read_export_receipts(
         request.project,
       )
+      let (discoveries, links) = self.workflow_ledger.load_all_project_streams(
+        request.project,
+      )
+      let local_fact_index = @workflow_ledger.build_local_export_mapping_index(
+        discoveries=discoveries[:],
+        links=links[:],
+      )
       let reconciled = @workflow_ledger.reconcile_export_receipts(
         existing_receipts[:],
         branch~,
@@ -634,6 +719,7 @@ async fn App::sync_ledger_publication(
         published_history=sync_res.revision.history,
         pending_batches=sync_res.pending[:],
         conflicts=conflicts[:],
+        local_fact_index~,
       )
       self.workflow_ledger.store.val.save_export_receipts(
         request.project,
@@ -757,10 +843,24 @@ async fn App::show_ledger_publication_status(
   }
   // Reconcile persisted receipts purely in memory (zero disk writes) so status
   // views never display stale Queued states alongside computed conflicts or
-  // published batches.
+  // published batches, and recover any missing receipt mappings after a crash.
   let view_receipts : ReadOnlyArray[@workflow_ledger.ExportReceiptRecord] = match
     (branch_opt, revision_opt) {
-    (Some(branch), Some(rev)) =>
+    (Some(branch), Some(rev)) => {
+      let local_fact_index : Map[
+        @eventing.EventId,
+        @workflow_ledger.ExportMappingEntry,
+      ] = match
+        (Some(self.workflow_ledger.load_all_project_streams(request.project)) catch {
+          _ => None
+        }) {
+        Some((discoveries, links)) =>
+          @workflow_ledger.build_local_export_mapping_index(
+            discoveries=discoveries[:],
+            links=links[:],
+          )
+        None => Map([])
+      }
       @workflow_ledger.reconcile_export_receipts(
         receipts[:],
         branch~,
@@ -768,7 +868,9 @@ async fn App::show_ledger_publication_status(
         published_history=rev.history,
         pending_batches=pending[:],
         conflicts=conflicts[:],
+        local_fact_index~,
       )
+    }
     _ => receipts
   }
   let status = build_publication_status_view(
