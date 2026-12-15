@@ -17,7 +17,10 @@ impl @core.ProjectItemSource for CountProjectReads with fn project_items(
 async test "project commands check access, scope and issue kind before any provider read" {
   with_product_test_app(fn(_, _) { () }, async fn(original, target, _, _) {
     let counter : CountProjectReads = { calls: 0, }
-    let app = { ..original, project_item_source: counter, }
+    let app = {
+      ..original,
+      work_sources: WorkSources(project_item_source=counter),
+    }
     make_private_folder(app.folder.path())
     guard app.resolve_sync_workspace(target) is Ok(ws) else {
       fail("workspace")

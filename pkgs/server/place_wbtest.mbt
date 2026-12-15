@@ -48,10 +48,7 @@ async fn with_place(
         searches,
         logs,
         machine: {
-          issue_source: @core.GhCliSource::{ },
-          action_source: @core.GhCliSource::{ },
-          discussion_source: @core.GhCliSource::{ },
-          project_item_source: @core.GhCliSource::{ },
+          work_sources: WorkSources(),
           states: FolderStates(
             group,
             check=folder => slow(checks, folder),

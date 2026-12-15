@@ -1884,7 +1884,7 @@ fn decode_record(
           let row : ActionsRecord = f.decoded(
             "item", j, "a failed GitHub Actions attempt",
           )
-          @core.check_action_snapshot(row.actions) catch {
+          ignore(@core.FailedAttempt(row.actions)) catch {
             _ => raise f.fail("item", "has invalid Actions metadata")
           }
           let valid = match (row.id, row.actions.confirmation) {

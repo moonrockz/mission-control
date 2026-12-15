@@ -184,7 +184,10 @@ async fn App::inspect_source(
 ) -> Result[@app.WorkSource, String] noraise {
   if @core.DiscussionLocator::parse(url) is Some(locator) {
     return match
-      answer(self.discussion_source.discussion(ws.root, locator), self.machine) {
+      answer(
+        self.work_sources.discussion_source.discussion(ws.root, locator),
+        self.machine,
+      ) {
       Ok(d) => Ok(Discussion(d))
       Err(NotInstalled) =>
         Err("GitHub CLI is unavailable. Use work list for saved work.")
@@ -199,7 +202,8 @@ async fn App::inspect_source(
   guard @core.IssueLocator::parse(url) is Some(locator) else {
     return Err("Use a github.com issue, Discussion or Actions run URL.")
   }
-  match answer(self.issue_source.issue(ws.root, locator), self.machine) {
+  match
+    answer(self.work_sources.issue_source.issue(ws.root, locator), self.machine) {
     Ok(issue) => Ok(Issue(issue))
     Err(PullRequest) =>
       Err("This URL identifies a pull request. Choose a GitHub issue.")

@@ -224,7 +224,7 @@ async test "Actions expose a reference only at inspection and reject partial lis
     conclusion: "failure",
     confirmation: Some("b".repeat(64)),
   }
-  let id = @core.action_work_id(target, a)
+  let id = @core.action_work_id(target, @core.FailedAttempt(a))
   let preview : @app.WorkView = {
     id: None,
     source: Actions(a),

@@ -8,15 +8,16 @@ test "Actions reader keeps exact digits, binds the selected run and excludes all
   let latest = ActionLocator::parse(url).unwrap()
   let pinned = ActionLocator::parse(url + "/attempts/1").unwrap()
   let page = failed_attempt_json
-  let row = latest.decode(page)
+  let failure = latest.decode(page)
+  let row = failure.to_snapshot()
   assert_eq(row.repository_id, "9223372036854775807")
   assert_eq(row.run_id, "9007199254740993")
   assert_eq(row.name, "9007199254740991")
   assert_eq(row.attempt, "1")
-  assert_eq(pinned.decode(page), row)
+  assert_eq(pinned.decode(page), failure)
   assert_eq(
     pinned.decode(page.replace(old="0993\"", new="0993/attempts/1\"")),
-    row,
+    failure,
   )
   for
     bad in [
@@ -87,11 +88,43 @@ test "workflow labels count Unicode characters including supplementary code poin
     old="null",
     new=Json::string(label).stringify(),
   )
-  assert_eq(locator.decode(valid).name, label)
+  assert_eq(locator.decode(valid).to_snapshot().name, label)
   let long = failed_attempt_json.replace(
     old="null",
     new=Json::string(label + "📅").stringify(),
   )
   let result = Some(locator.decode(long)) catch { _ => None }
   assert_true(result is None)
+}
+
+///|
+test "A stored failed attempt has the same identity fields as the provider observation" {
+  let url = "https://github.com/org/calendar/actions/runs/9007199254740993"
+  let failure = ActionLocator::parse(url).unwrap().decode(failed_attempt_json)
+  let row = failure.to_snapshot()
+  assert_eq(FailedAttempt(row), failure)
+  assert_eq(row.url, url + "/attempts/1")
+  assert_eq(row.confirmation, None)
+  let preview = { ..row, confirmation: Some("a".repeat(64)), }
+  assert_eq(FailedAttempt(preview).to_snapshot(), row)
+  for
+    bad in [
+      { ..row, repository_id: "9223372036854775808", },
+      { ..row, repository_id: "0", },
+      { ..row, workflow_id: "01", },
+      { ..row, workflow_id: "1e3", },
+      { ..row, run_id: "9007199254740992", },
+      { ..row, attempt: "2", },
+      { ..row, url, },
+      { ..row, url: url + "/attempts/01", attempt: "01", },
+      { ..row, head_sha: "a".repeat(39), },
+      { ..row, head_sha: "g".repeat(40), },
+      { ..row, name: " ", },
+      { ..row, name: "a".repeat(257), },
+      { ..row, status: "in_progress", },
+      { ..row, conclusion: "success", },
+    ] {
+    let parsed = Some(FailedAttempt(bad)) catch { GhOutputError(_) => None }
+    assert_true(parsed is None)
+  }
 }

@@ -173,8 +173,9 @@ fn check_attempt_replies(
   }
   for item in rows {
     guard item.source is Actions(a) else { continue }
-    let id = @core.action_work_id(target, a)
-    if requested is Some(locator) && !locator.matches(a) {
+    let failure = @core.FailedAttempt(a)
+    let id = @core.action_work_id(target, failure)
+    if requested is Some(locator) && !locator.matches(failure) {
       fail("different attempt")
     }
     guard item.observed_at.to_int64() >= 0L else { fail("invalid time") }

@@ -25,10 +25,7 @@ pub(all) struct ServeOptions {
 /// What a server gets from the machine, and its limits.
 priv struct ServerRuntime {
   states : FolderStates
-  issue_source : &@core.IssueSource
-  action_source : &@core.ActionSource
-  discussion_source : &@core.DiscussionSource
-  project_item_source : &@core.ProjectItemSource
+  work_sources : WorkSources
   machine : &Machine
   backends : @core.Backends
   derivers : @core.MetadataDerivers
@@ -128,10 +125,12 @@ pub async fn[X] serve(
     @signal.set_global_cancellation_signals([SIGTERM])
   }
   let runtime : ServerRuntime = {
-    issue_source,
-    action_source,
-    discussion_source,
-    project_item_source,
+    work_sources: WorkSources(
+      issue_source~,
+      action_source~,
+      discussion_source~,
+      project_item_source~,
+    ),
     states: FolderStates(reads),
     machine: RealMachine::RealMachine(reads) as &Machine,
     backends: default_backends(),
@@ -514,10 +513,7 @@ async fn open_server(
     fresh_instance~,
     states=machine.states,
     trigger_session?,
-    issue_source=machine.issue_source,
-    action_source=machine.action_source,
-    discussion_source=machine.discussion_source,
-    project_item_source=machine.project_item_source,
+    work_sources=machine.work_sources,
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,

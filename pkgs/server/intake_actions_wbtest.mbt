@@ -1,7 +1,7 @@
 ///|
 priv struct CountAttempts {
   mut calls : Int32
-  mut reply : @app.ActionSnapshot?
+  mut reply : @core.FailedAttempt?
 }
 
 ///|
@@ -17,7 +17,7 @@ impl @core.ActionSource for CountAttempts with fn failed_attempt(self, _, _) {
 async test "Actions require local access and a supported RPC before reading" {
   with_product_test_app(fn(_, _) { () }, async fn(original, target, _, _) {
     let counter : CountAttempts = { calls: 0, reply: None, }
-    let app = { ..original, action_source: counter, }
+    let app = { ..original, work_sources: WorkSources(action_source=counter), }
     guard app.resolve_sync_workspace(target) is Ok(ws) else {
       fail("workspace")
     }
@@ -59,16 +59,20 @@ async test "Actions require local access and a supported RPC before reading" {
     make_private_folder(app.folder.path())
     for
       bad in [
-        { ..row, confirmation: Some("a".repeat(64)), },
+        {
+          ..row,
+          url: "https://github.com/other/calendar/actions/runs/9001/attempts/1",
+        },
         {
           ..row,
           run_id: "9002",
           url: "https://github.com/example/calendar/actions/runs/9002/attempts/1",
         },
       ] {
-      counter.reply = Some(bad)
-      let id = @core.action_work_id(target, bad)
-      let reference = @core.action_reference(app.folder, id, bad)
+      let failure = @core.FailedAttempt(bad)
+      counter.reply = Some(failure)
+      let id = @core.action_work_id(target, failure)
+      let reference = @core.action_reference(app.folder, id, failure)
       assert_true(app.query_work(read, actions=true) is Refused(_))
       assert_true(
         app.change_work(

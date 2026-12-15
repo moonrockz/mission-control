@@ -83,7 +83,7 @@ async test "Actions retries have one identity per scope and failed attempt" {
         ..target,
         workspace: @app.WorkspaceId("urn:mc:ws:other-11223344"),
       }
-      assert_not_eq(@core.action_work_id(other, row), item)
+      assert_not_eq(@core.action_work_id(other, @core.FailedAttempt(row)), item)
       assert_true(
         server.call(@app.change_mixed_work, { ..save, target: other, })
         is Refused(_),

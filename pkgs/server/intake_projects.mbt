@@ -133,7 +133,7 @@ async fn App::visible_projects(
   }
   match
     answer(
-      self.project_item_source.project_items(ws.root, lookup),
+      self.work_sources.project_item_source.project_items(ws.root, lookup),
       self.machine,
     ) {
     Ok(rows) => Ok(rows)

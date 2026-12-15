@@ -32,9 +32,9 @@ import {
 // Values
 pub let access_code_life_seconds : Int32
 
-pub fn action_reference(InstanceFolder, @app.WorkItemRef, @app.ActionSnapshot) -> String
+pub fn action_reference(InstanceFolder, @app.WorkItemRef, FailedAttempt) -> String
 
-pub fn action_work_id(@app.WorkspaceRef, @app.ActionSnapshot) -> @app.WorkItemRef raise
+pub fn action_work_id(@app.WorkspaceRef, FailedAttempt) -> @app.WorkItemRef raise
 
 pub fn active_descendants_of(@app.ProductsReport, String, String) -> ReadOnlyArray[@app.ChildTargetSnapshot]
 
@@ -107,8 +107,6 @@ pub fn change_result_to_wire(@packs.ChangeResult) -> @app.WireChangeResult
 pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@product.CharterSpec, String]
-
-pub fn check_action_snapshot(@app.ActionSnapshot) -> Unit raise GhOutputError
 
 pub fn check_discussion_snapshot(@app.DiscussionSnapshot) -> Unit raise GhOutputError
 
@@ -1391,8 +1389,8 @@ pub struct ActionLocator {
   // private fields
 }
 pub fn ActionLocator::args(Self) -> Array[String]
-pub fn ActionLocator::decode(Self, String) -> @app.ActionSnapshot raise GhOutputError
-pub fn ActionLocator::matches(Self, @app.ActionSnapshot) -> Bool
+pub fn ActionLocator::decode(Self, String) -> FailedAttempt raise GhOutputError
+pub fn ActionLocator::matches(Self, FailedAttempt) -> Bool
 pub fn ActionLocator::parse(String) -> Self?
 
 #derive(Eq, @debug.Debug)
@@ -2313,6 +2311,13 @@ pub fn ExtractedSingleFileProposal::not_equal(Self, Self) -> Bool
 pub fn ExtractedSingleFileProposal::path(Self) -> AuthoringRelPath
 pub fn ExtractedSingleFileProposal::summary(Self) -> String
 pub fn ExtractedSingleFileProposal::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct FailedAttempt {
+  // private fields
+}
+pub fn FailedAttempt::FailedAttempt(@app.ActionSnapshot) -> Self raise GhOutputError
+pub fn FailedAttempt::to_snapshot(Self) -> @app.ActionSnapshot
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct FileStamp {
@@ -4599,7 +4604,7 @@ pub using @workers {type WorkerTime}
 
 // Traits
 pub(open) trait ActionSource {
-  fn failed_attempt(Self, FolderPath, ActionLocator) -> Inquiry[Result[@app.ActionSnapshot, GitHubFailure]]
+  fn failed_attempt(Self, FolderPath, ActionLocator) -> Inquiry[Result[FailedAttempt, GitHubFailure]]
 }
 
 pub(open) trait BundleDiscoveryStrategy {

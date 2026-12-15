@@ -3,20 +3,34 @@
 #derive(Eq, Debug)
 pub struct ActionLocator {
   priv repo : String
-  priv run : String
-  priv attempt : String?
+  priv run : ActionNumber
+  priv attempt : ActionNumber?
 }
 
 ///|
-fn action_number(text : String) -> Bool {
-  guard text.length() <= 19 && !text.is_empty() && !text.has_prefix("0") else {
-    return false
+/// Preserve the exact decimal spelling across JSON and JavaScript.
+#derive(Eq, Debug)
+priv struct ActionNumber {
+  text : String
+}
+
+///|
+fn ActionNumber::ActionNumber(
+  text : String,
+) -> ActionNumber raise GhOutputError {
+  guard text.length() <= 19 &&
+    !text.is_empty() &&
+    !text.has_prefix("0") &&
+    (Some(@string.parse_int64(text)) catch { _ => None }) is Some(n) &&
+    n > 0L &&
+    n.to_string() == text else {
+    raise GhOutputError("expected a positive GitHub Actions integer")
   }
-  let n = @string.parse_int64(text) catch { _ => return false }
-  n > 0L && n.to_string() == text
+  { text, }
 }
 
 ///|
+/// Accept a GitHub run URL with an optional attempt number.
 pub fn ActionLocator::parse(url : String) -> ActionLocator? {
   guard url.length() <= 256 else { return None }
   let (owner, repo, run, attempt) = match
@@ -34,12 +48,12 @@ pub fn ActionLocator::parse(url : String) -> ActionLocator? {
       run,
       "attempts",
       attempt,
-    ] if action_number(attempt) => (owner, repo, run, Some(attempt))
+    ] =>
+      (owner, repo, run, Some(ActionNumber(attempt)) catch { _ => return None })
     _ => return None
   }
-  guard valid_repo_part(owner) && valid_repo_part(repo) && action_number(run) else {
-    return None
-  }
+  guard valid_repo_part(owner) && valid_repo_part(repo) else { return None }
+  let run = ActionNumber(run) catch { _ => return None }
   Some({ repo: owner + "/" + repo, run, attempt, })
 }
 
@@ -47,8 +61,8 @@ pub fn ActionLocator::parse(url : String) -> ActionLocator? {
 fn ActionLocator::path(self : ActionLocator) -> String {
   self.repo +
   "/actions/runs/" +
-  self.run +
-  self.attempt.map(n => "/attempts/" + n).unwrap_or("")
+  self.run.text +
+  self.attempt.map(n => "/attempts/" + n.text).unwrap_or("")
 }
 
 ///|
@@ -58,6 +72,7 @@ pub fn ActionLocator::args(self : ActionLocator) -> Array[String] {
 }
 
 ///|
+/// Accept only the exact read command for a run or attempt.
 pub fn is_action_read(args : ReadOnlyArray[String]) -> Bool {
   guard args.length() == 6 &&
     args[5].has_prefix("repos/") &&
@@ -69,38 +84,19 @@ pub fn is_action_read(args : ReadOnlyArray[String]) -> Bool {
 }
 
 ///|
-fn action_decimal(field : Json?) -> String raise GhOutputError {
-  guard field is Some(Number(_, repr=Some(raw))) && action_number(raw) else {
+fn action_decimal(field : Json?) -> ActionNumber raise GhOutputError {
+  guard field is Some(Number(_, repr=Some(raw))) else {
     raise GhOutputError("invalid GitHub Actions integer")
   }
-  raw
+  ActionNumber(raw)
 }
 
 ///|
-/// Check the same observation at the provider, private store and CLI boundaries.
-pub fn check_action_snapshot(
-  row : @app.ActionSnapshot,
-) -> Unit raise GhOutputError {
-  guard ActionLocator::parse(row.url) is Some(locator) &&
-    locator.run == row.run_id &&
-    locator.attempt == Some(row.attempt) &&
-    action_number(row.repository_id) &&
-    action_number(row.workflow_id) &&
-    row.head_sha.length() == 40 &&
-    row.head_sha.iter().all(c => c is ('0'..<='9' | 'a'..<='f' | 'A'..<='F')) &&
-    row.name.iter().count() <= 256 &&
-    github_label(row.name) &&
-    row.status == "completed" &&
-    row.conclusion == "failure" else {
-    raise GhOutputError("expected one failed attempt")
-  }
-}
-
-///|
+/// Read a completed failure for this selection from the GitHub API.
 pub fn ActionLocator::decode(
   self : ActionLocator,
   text : String,
-) -> @app.ActionSnapshot raise GhOutputError {
+) -> FailedAttempt raise GhOutputError {
   guard text.length() <= 32768 &&
     (Some(
       @json.parse(text, reject_duplicate_keys=true, preserve_number_repr=true),
@@ -130,86 +126,31 @@ pub fn ActionLocator::decode(
   }
   let workflow_id = action_decimal(body.get("workflow_id"))
   let name = match body.get("name") {
-    Some(Null) => workflow_id
+    Some(Null) => workflow_id.text
     Some(String(name)) => name
     _ => raise GhOutputError("missing workflow name")
   }
-  let row : @app.ActionSnapshot = {
-    url: "https://github.com/" + { ..link, attempt: Some(attempt), }.path(),
-    repository_id: action_decimal(repository.get("id")),
-    run_id,
+  failed_attempt(
+    link,
+    action_decimal(repository.get("id")),
     attempt,
     workflow_id,
     name,
     head_sha,
     status,
     conclusion,
-    confirmation: None,
-  }
-  check_action_snapshot(row)
-  row
+  )
 }
 
 ///|
+/// A source can return only a complete failed attempt.
 pub(open) trait ActionSource {
   fn failed_attempt(Self, FolderPath, ActionLocator) -> Inquiry[
-    Result[@app.ActionSnapshot, GitHubFailure],
+    Result[FailedAttempt, GitHubFailure],
   ]
 }
 
 ///|
 pub impl ActionSource for GhCliSource with fn failed_attempt(_, folder, locator) {
   gh_call(folder, locator.args(), text => locator.decode(text))
-}
-
-///|
-/// Numeric identity survives a node ID migration. An explicit attempt always
-/// refers to the same item, including after a later attempt has succeeded.
-pub fn action_work_id(
-  target : @app.WorkspaceRef,
-  row : @app.ActionSnapshot,
-) -> @app.WorkItemRef raise {
-  check_action_snapshot(row)
-  let key : Json = [
-    "work.actions/1",
-    target.to_json(),
-    Json::string(row.repository_id),
-    Json::string(row.run_id),
-    Json::string(row.attempt),
-  ]
-  @app.WorkItemRef(
-    "work-actions-" + @runs.sha256_hex(@utf8.encode(key.stringify())),
-  )
-}
-
-///|
-pub fn action_reference(
-  folder : InstanceFolder,
-  id : @app.WorkItemRef,
-  row : @app.ActionSnapshot,
-) -> String {
-  let fields : Json = [
-    "work.actions.selection/1",
-    Json::string(@runs.sha256_hex(@utf8.encode(folder.path()))),
-    Json::string(id.to_string()),
-    Json::string(row.url),
-    Json::string(row.workflow_id),
-    Json::string(row.name),
-    Json::string(row.head_sha),
-    Json::string(row.status),
-    Json::string(row.conclusion),
-  ]
-  @runs.sha256_hex(@utf8.encode(fields.stringify()))
-}
-
-///|
-/// A run URL can select any attempt. A pinned URL must match the exact attempt.
-pub fn ActionLocator::matches(
-  self : ActionLocator,
-  row : @app.ActionSnapshot,
-) -> Bool {
-  ActionLocator::parse(row.url) is Some(link) &&
-  self.repo.to_lower() == link.repo.to_lower() &&
-  self.run == link.run &&
-  (self.attempt is None || self.attempt == link.attempt)
 }

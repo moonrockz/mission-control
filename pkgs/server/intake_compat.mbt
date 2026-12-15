@@ -100,7 +100,7 @@ fn source_id(
 ) -> @app.WorkItemRef raise {
   match source {
     Issue(i) => @core.IssueKey(target, i.node_id).work_item()
-    Actions(a) => @core.action_work_id(target, a)
+    Actions(a) => @core.action_work_id(target, @core.FailedAttempt(a))
     Discussion(d) => {
       @core.check_discussion_snapshot(d)
       @core.DiscussionKey(target, d.node_id).work_item()
