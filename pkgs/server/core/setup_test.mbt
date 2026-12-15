@@ -229,6 +229,37 @@ test "only a public user ID and a valid login can form a verified subject" {
 }
 
 ///|
+test "GitHub REST IDs retain adjacent integers beyond the exact Double range" {
+  for id in ["9007199254740992", "9007199254740993", "99999999999999999999"] {
+    let user = @core.github_rest_user(
+      "{\"login\":\"sam\",\"id\":\{id},\"extra\":{\"id\":4}}",
+    )
+    assert_eq(user.id, id)
+    assert_eq(user, @core.github_user("{\"id\":\"\{id}\",\"login\":\"sam\"}"))
+  }
+}
+
+///|
+test "GitHub rejects ambiguous IDs, duplicate fields and the wrong wire format" {
+  for
+    id in [
+      "0", "09", "-1", "1.0", "1e0", "1E+2", "100000000000000000000", "\"1\"", "null",
+      "true", "{}", "[]", "2,\"id\":1", "2,\"\\u0069d\":1", "2,\"login\":\"other\"",
+    ] {
+    let text = "{\"login\":\"sam\",\"id\":\{id}}"
+    assert_true(
+      (Some(@core.github_rest_user(text)) catch { _ => None }) is None,
+    )
+  }
+  for
+    text in [
+      "{\"id\":1,\"login\":\"sam\"}", "{\"id\":\"1\",\"\\u0069d\":\"2\",\"login\":\"sam\"}",
+    ] {
+    assert_true((Some(@core.github_user(text)) catch { _ => None }) is None)
+  }
+}
+
+///|
 test "team edits preserve other memberships, group links and independent owners" {
   let a : @app.Party = {
     kind: Individual,

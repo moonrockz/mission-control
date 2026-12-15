@@ -296,13 +296,45 @@ fn GitHubSubject::GitHubSubject(
 }
 
 ///|
-/// Parse the public result of the fixed user query. Never echo a provider reply.
-pub fn github_user(text : String) -> @app.GitHubIdentity raise SetupError {
-  let wire : @app.GitHubIdentity = @json.from_json(@json.parse(text)) catch {
+priv enum GitHubUserFormat {
+  CliText
+  RestInteger
+}
+
+///|
+/// Decode only the two public fields. Never include a provider reply in an error.
+fn parse_github_user(
+  text : String,
+  format : GitHubUserFormat,
+) -> @app.GitHubIdentity raise SetupError {
+  let json = @json.parse(
+    text,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     _ => raise InvalidSetup("GitHub did not return a user.")
   }
-  let subject = GitHubSubject(wire)
+  guard json is { "id": value, "login": String(login), .. } else {
+    raise InvalidSetup("GitHub did not return a user.")
+  }
+  let id = match (format, value) {
+    (CliText, String(id)) | (RestInteger, Number(_, repr=Some(id))) => id
+    _ => raise InvalidSetup("Invalid GitHub user ID.")
+  }
+  let subject = GitHubSubject({ id, login, })
   { id: subject.id.to_string(), login: subject.login.to_string(), }
+}
+
+///|
+/// The fixed GitHub CLI query returns the subject as a decimal string.
+pub fn github_user(text : String) -> @app.GitHubIdentity raise SetupError {
+  parse_github_user(text, CliText)
+}
+
+///|
+/// Read the original REST integer token. The rounded Double can name another user.
+pub fn github_rest_user(text : String) -> @app.GitHubIdentity raise SetupError {
+  parse_github_user(text, RestInteger)
 }
 
 ///|
