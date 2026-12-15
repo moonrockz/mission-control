@@ -289,7 +289,7 @@ WHEN a user activates a problem whose subject is a document of a live change, a 
 - **THEN** Review shows the proposal of the change `add-status`, and the reading mode does not change
 
 ### Requirement: Open the view of a problem without a document
-WHEN a user activates a rule plan or policy problem, the UI SHALL select its policy and available rule in Rules. WHEN a configuration scope resolves, the UI SHALL open its editor at the reported line if present. WHEN a user activates a workflow problem, the UI SHALL open Plan workflow. WHEN a document has no specific destination, the UI SHALL open workspace source. The UI SHALL show remaining problems as text without a control.
+WHEN a user activates a rule plan or policy problem, the UI SHALL select its policy and available rule in Rules. WHEN a configuration scope resolves, the UI SHALL open its editor at the reported line if present. WHEN a user activates a workflow problem, the UI SHALL open Workflow in Process and keep the selected problem in the open drawer. WHEN a document has no specific destination, the UI SHALL open workspace source. The UI SHALL show remaining problems as text without a control.
 
 #### Scenario: Rule plan problem
 - **WHEN** a user activates the rule plan problem of `mission-control.toml` in the running example
@@ -314,6 +314,10 @@ WHEN a user activates a rule plan or policy problem, the UI SHALL select its pol
 #### Scenario: Configuration problem with a line positions the editor
 - **WHEN** a user activates a problem routed to a configuration editor scope that carries a line number
 - **THEN** the configuration code editor positions its cursor and viewport on that line once the file loads
+
+#### Scenario: Return to Knowledge after inspecting a workflow problem
+- **WHEN** a user activates a workflow problem from Knowledge and then selects Back in Process
+- **THEN** the UI returns to the same Knowledge view with the Problems drawer open and the same row selected
 
 ### Requirement: Keyboard use of the problem list
 The problem list SHALL be one tab stop. WHILE the list has the focus, the keys `ArrowDown` and `ArrowUp` SHALL move the focus between the headers and the rows of the expanded groups, `Home` and `End` SHALL move it to the first and the last, `ArrowLeft` SHALL collapse a group, `ArrowRight` SHALL expand a group, and `Enter` SHALL activate the header or the row.

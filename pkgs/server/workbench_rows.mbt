@@ -361,7 +361,9 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
   let book = svc.book(p, _ => None)
   let access = self.authorize()
   let owner = access.policy.owner == access.actor.actor()
+  let feedback : FeedbackContext = { call: self, access, view, book, }
   for observation in view.observations {
+    guard access.permits(Read, observation.record) else { continue }
     let r = observation.record
     let title = match r.fact {
       Reported(f) => f.text
@@ -376,6 +378,7 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
     } else {
       ""
     }
+    feedback.observation_row(r, title, available)
     self.push(
       Evidence,
       observation_id(r.key),
@@ -383,6 +386,14 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
       r.at.iso8601() +
       " · " +
       (match r.key.subject {
+        General => "General"
+        Project(ref_) => "Project " + ref_.text
+        Component(ref_) => "Component " + ref_.text
+        Capability(ref_) => "Capability " + ref_.text
+        Journey(ref_) => "Journey " + ref_.text
+        Workflow(ref_) => "Workflow " + ref_.text
+        Practice(ref_) => "Practice " + ref_.text
+        Intent(ref_) => "Intent " + ref_.text
         Run(run) => "Run " + run.to_string()
         Work(work) => "Work item " + work.to_string()
         Product(product) => "Product " + product.to_string()
@@ -395,6 +406,7 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
       }) +
       " · " +
       (match r.key.source {
+        Agent(person) => "Agent feedback from " + person.subject.text
         Person(person) => "Feedback from " + person.subject.text
         RunLog => "Run history"
         Delivery(ref_) => "Delivery · " + ref_.text
@@ -403,7 +415,11 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
       }) +
       (if refs.is_empty() { "" } else { " · " + refs }) +
       available,
-      run?=@improvements.run(r.key.subject),
+      run?=if feedback_scope(r) == p {
+        @improvements.run(r.key.subject)
+      } else {
+        None
+      },
     )
   }
   for (pattern, author) in book.patterns {
@@ -424,6 +440,7 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
       _ => continue
     }
     let status = match l.status {
+      Deferred => "Deferred"
       Pending => "Pending"
       Accepted => "Accepted"
       Dismissed => "Dismissed"
@@ -439,6 +456,7 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
       .iter()
       .collect()
       .join(", ")
+    feedback.claim_row(l, status, source)
     self.push(
       Learning,
       l.id.text,
@@ -450,10 +468,19 @@ async fn WorkbenchCall::project_rows(self : WorkbenchCall) -> Unit {
       "\nEvidence · " +
       refs,
       state=status,
-      next?=if l.status == Pending { Some("Human review") } else { None },
-      waiting=!access.allows(Review, Project),
+      next?=if l.status == Pending && feedback.mine(l.id) {
+        Some("Human review")
+      } else {
+        None
+      },
+      waiting=!access.allows(Review, Project) ||
+        (
+          book.feedback.responsible.get(l.id) is Some(person) &&
+          person != self.actor
+        ),
     )
   }
+  feedback.history_rows()
   let visible = Set([])
   let journal = t.execution.transact(p, _ => None).view
   for plan in book.plans {

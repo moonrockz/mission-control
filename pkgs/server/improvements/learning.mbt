@@ -27,6 +27,7 @@ pub struct Learning {
 pub(all) enum ReviewStatus {
   Pending
   Accepted
+  Deferred
   Dismissed
   Replaced(@evidence.Reference)
 }
@@ -36,6 +37,7 @@ pub(all) enum ReviewStatus {
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum Review {
   Accept
+  Defer
   Dismiss
   Refine(@evidence.Reference)
   Merge(@evidence.Reference, @evidence.Reference)
@@ -90,16 +92,22 @@ pub fn decide(
 ) -> ReadOnlyArray[Learning] raise @evidence.EvidenceError {
   guard human is Some(actor) &&
     history.iter().find_first(l => l.id == id) is Some(old) &&
-    (old.status is Pending || (old.status is Accepted && review is Refine(_))) &&
+    (
+      old.status is Pending ||
+      (old.status is Deferred && !(review is Defer)) ||
+      (old.status is Accepted && review is Refine(_))
+    ) &&
     !history.iter().any(l => l.id == next || l.predecessors.contains(id)) else {
     raise Conflict
   }
   match review {
-    Accept | Dismiss =>
+    Accept | Dismiss | Defer =>
       [
         {
           ..old,
-          status: if review is Accept {
+          status: if review is Defer {
+            Deferred
+          } else if review is Accept {
             Accepted
           } else {
             Dismissed
@@ -111,13 +119,13 @@ pub fn decide(
       let changed = []
       let links = [id]
       let keys = old.citations.iter().collect()
-      if old.status is Pending {
+      if old.status is (Pending | Deferred) {
         changed.push({ ..old, status: Replaced(next), reviewer: human, })
       }
       if review is Merge(peer, _) {
         guard peer != id &&
           history.iter().find_first(l => l.id == peer) is Some(other) &&
-          other.status is Pending else {
+          other.status is (Pending | Deferred) else {
           raise Conflict
         }
         links.push(peer)

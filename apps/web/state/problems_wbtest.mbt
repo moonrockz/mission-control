@@ -988,7 +988,7 @@ test "Rule plan problem" {
 }
 
 ///|
-test "Workflow problem: labels, WorkflowView destination, Plan State Machine navigation, and Alt+Left back" {
+test "Workflow problem: labels, WorkflowView destination, Process State Machine navigation, and Alt+Left back" {
   // All 7 workflow codes have canonical kebab-case source labels.
   assert_eq(
     problem_source_label(Workflow(code=OverrideRefused)),
@@ -1069,12 +1069,13 @@ test "Workflow problem: labels, WorkflowView destination, Plan State Machine nav
   assert_eq(view.model.perspective, Knowledge)
   assert_eq(view.model.knowledge_view, Rules)
 
-  // Activate the workflow problem: Plan perspective opens StateMachine, drawer
+  // Activate the workflow problem: Process opens State Machine, drawer
   // stays open on Problems, and focus stays on the row.
   view.send(ActionChosen(ToggleProblems(true)))
   view.send(ProblemActivated(key_of(wf_pack)))
-  assert_eq(view.model.perspective, Plan)
-  assert_eq(view.model.plan_view, StateMachine)
+  assert_eq(view.model.strip, Process)
+  assert_eq(view.model.process_view, Workflow)
+  assert_eq(view.model.workflow_diagram, StateMachine)
   assert_true(view.model.diagnostics.shows_problems())
   assert_eq(view.model.problems.selected, Some(key_of(wf_pack)))
   assert_true(

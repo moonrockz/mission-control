@@ -13,7 +13,8 @@ This preview needs a server with a verified trigger session. If the server
 reports that access is unavailable, you can still draft a rule. Comparing,
 saving or changing a run needs server access.
 
-Choose **Improvements** to [review evidence or try a workflow
+Choose **Workflow** to [inspect a stage](workflows-and-scoring.md#inspect-a-stage-in-process).
+Return to **Automation** to continue an unsaved rule. Choose **Improvements** to [review evidence or try a workflow
 change](improvement-workbench.md). To create a draft from a rule,
 choose **Draft an improvement plan** as the action.
 

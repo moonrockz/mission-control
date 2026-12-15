@@ -204,6 +204,10 @@ async fn automation(
         lines.push("Preview " + preview.to_string())
       }
       for row in report.rows {
+        // Older servers only send the original evidence and learning rows.
+        if !report.feedback.is_empty() && row.kind is (Evidence | Learning) {
+          continue
+        }
         lines.push(
           row.title +
           "  " +
@@ -217,7 +221,38 @@ async fn automation(
           .unwrap_or(""),
         )
       }
-      if report.rows.is_empty() {
+      for item in report.feedback {
+        let next = match item.action {
+          Some(Review) => "\nYour decision · Review"
+          Some(Check) => "\nYour check · Return to the journey"
+          Some(FollowUp) => "\nYour check · Follow up"
+          None => ""
+        }
+        let kind = match item.kind {
+          Observation => "Observation"
+          Claim => "Claim"
+          Decision => "Decision"
+          Wave => "Feedback wave"
+          IntentLink => "Outcome"
+          Preview => "Preview"
+          Handoff => "Feedback handoff"
+          Delivery => "Delivery"
+          Attempt => "Return check"
+        }
+        lines.push(
+          kind +
+          " · " +
+          item.state +
+          " · " +
+          item.title +
+          "  " +
+          item.id +
+          "\n" +
+          item.detail +
+          next,
+        )
+      }
+      if report.rows.is_empty() && report.feedback.is_empty() {
         lines.push("No visible improvement work.")
       }
       command.writer.record(Improvement(report), lines.join("\n\n"))

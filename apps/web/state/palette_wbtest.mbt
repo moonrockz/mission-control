@@ -354,6 +354,7 @@ test "the arrow keys go through the results and around" {
     HomePersonaId(Engineer),
     NavigateBackId,
     NavigateForwardId,
+    FeedbackId,
     SettingsId,
     ConfigEditorId(Project),
     ConfigEditorId(LocalOverride),
@@ -667,11 +668,12 @@ test "each entry has its own element" {
     "palette-home-persona-product-owner", "palette-home-persona-engineering-director",
     "palette-home-persona-product-director", "palette-home-persona-architect", "palette-home-persona-engineering-lead",
     "palette-home-persona-team-lead", "palette-home-persona-engineer", "palette-nav-back",
-    "palette-nav-forward", "palette-settings", "palette-config-project", "palette-config-local-override",
-    "palette-config-user", "palette-config-global", "palette-diagnostics", "palette-problems",
-    "palette-agent-sessions-open", "palette-agent-enlist", "palette-primary-sidebar",
-    "palette-navigation-pane", "palette-inspector-pane", "palette-secondary-sidebar",
-    "palette-section-reading-time", "palette-voice-narration", "palette-stop",
+    "palette-nav-forward", "palette-feedback", "palette-settings", "palette-config-project",
+    "palette-config-local-override", "palette-config-user", "palette-config-global",
+    "palette-diagnostics", "palette-problems", "palette-agent-sessions-open", "palette-agent-enlist",
+    "palette-primary-sidebar", "palette-navigation-pane", "palette-inspector-pane",
+    "palette-secondary-sidebar", "palette-section-reading-time", "palette-voice-narration",
+    "palette-stop",
   ])
 }
 

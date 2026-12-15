@@ -30,7 +30,7 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 | 1 | `apps/web/reconnect` | `ReconnectMode`, `ReconnectState`, `LocalLaunchUrl`, `ReconnectDraft`, callback-driven Reconnect dialog view | Pure — zero `extern "js"` |
 | 2 | `apps/web/ui` | `CodeLanguage`, `WordWrap`, `code_viewer`, `markdown_view` (composing `@diagrams`), `workflow_diagram_panel`, collapsible pane shells/splitters, status cards, badges, `shortcut_kbd`, `brand_emblem_view`, `brand_header_button` | Pure — zero `extern "js"` |
 | 3 | `apps/web/state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds` (`moonbit-community/casefold`), shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure — zero `extern "js"`, zero DOM, zero transport |
-| 4 | `apps/web/plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure — zero `extern "js"` |
+| 4 | `apps/web/plan` | Plan board, Intents and Specifications, plus the live Workflow diagrams in Process | Pure — zero `extern "js"` |
 | 4 | `apps/web/build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure — zero `extern "js"` |
 | 4 | `apps/web/reader` | Shared Reading layout, navigation, typography and voice controls | Pure — zero `extern "js"` |
 | 4 | `apps/web/home` | The `Today` view of Home: the four numbers, the table `Work in flight`, and the panels `Action items` and `Recent` from `@state.Model::today` | Pure — zero `extern "js"` |

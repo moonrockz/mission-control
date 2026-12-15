@@ -28,12 +28,14 @@ fn empty_intent() -> @app.WorkspaceIntent {
 }
 
 ///|
-test "plan view_switch and mockup_view render across Board, Intents, Specs, StateMachine, and Bpmn" {
+test "plan view_switch and mockup_view render across Board, Intents and Specs" {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
   let project = sample_project()
   let ws = @state.MockupWorkspace::seed()
-  for mode in [@state.PlanView::Board, Intents, Specs, StateMachine, Bpmn] {
-    @plan.view_switch(mode, emit) |> ignore
+  for mode in [@state.PlanView::Board, Intents, Specs] {
+    let controls = @plan.view_switch(mode, emit).render_to_string()
+    assert_false(controls.contains("State Machine"))
+    assert_false(controls.contains("BPMN 2.0"))
     @plan.mockup_view(project, ws, mode, emit) |> ignore
   }
 }
@@ -50,7 +52,7 @@ test "plan live_view renders empty live intent across all plan views" {
     window=Wide,
   )
   let intent = empty_intent()
-  for mode in [@state.PlanView::Board, Intents, Specs, StateMachine, Bpmn] {
+  for mode in [@state.PlanView::Board, Intents, Specs] {
     @plan.live_view(project, ws, intent, model, mode, emit) |> ignore
   }
 }

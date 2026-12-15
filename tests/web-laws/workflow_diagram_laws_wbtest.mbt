@@ -1,4 +1,4 @@
-// Laws of the diagram of an effective workflow in the Plan perspective (UI-1):
+// Laws of the diagram of an effective workflow in Process (UI-1):
 // the nodes of the `State Machine` and `BPMN 2.0` views are the stages of the
 // reply that are on.
 
@@ -173,5 +173,43 @@ test "law: the nodes of the diagram do not overlap, and each node is in the draw
     count=300,
     max_shrinks=100,
     seed=4203,
+  )
+}
+
+///|
+test "law: inspecting stages and changing diagrams never selects different work or consumes Back" {
+  @expect.for_all(
+    (choices : ReadOnlyArray[Bool]) => {
+      let initial = @state.Model(
+        surface=Browser,
+        instance=@app.InstanceName::of_channel(Stable),
+        primary_sidebar=Shown,
+        window=Wide,
+      )
+      let plan = @state.step(initial, LiveIntentSelected("original")).0
+      let mut current = @state.step(plan, WorkflowOpened(None)).0
+      for index, bpmn in choices {
+        let id = try! @app.WireStageId("s\{index}")
+        current = @state.step(current, PlanStageChosen(id)).0
+        current = @state.step(
+            current,
+            WorkflowDiagramChosen(if bpmn { Bpmn } else { StateMachine }),
+          ).0
+        @expect.expect_all(s => {
+          s.expect(current.process_view).to_equal(Workflow)
+          s.expect(current.stage_inspection).to_equal(Inspect(id))
+          s
+          .expect(current.selected_live_intent)
+          .to_equal(plan.selected_live_intent)
+          s.expect(current.is_live_inspector_open()).to_equal(false)
+        })
+      }
+      let back = @state.step(current, ActionChosen(NavigateBack)).0
+      @expect.expect(back.history.current()).to_equal(plan.history.current())
+    },
+    count=150,
+    max_size=15,
+    max_shrinks=100,
+    seed=4204,
   )
 }

@@ -950,6 +950,9 @@ test("Automation keeps a report draft through keyboard corrections and narrow la
   await expect(delay).toBeFocused();
   await expect(main.getByText(/needs a positive whole number/)).toBeVisible();
   await delay.fill("2s");
+  await main.getByRole("button", { name: "Workflow", exact: true }).press("Enter");
+  await expect(main.locator(".mc-flow-track")).toBeVisible();
+  await main.getByRole("button", { name: "Automation", exact: true }).press("Enter");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(patterns).toHaveValue("**/*.json");
   await expect(delay).toHaveValue("2s");
@@ -1261,18 +1264,22 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.locator("#mc-zen").click();
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await expect(page.locator("#mc-enter-reading")).toHaveCount(0);
-  await page.getByRole("button",{name:"State Machine",exact:true}).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button",{name:"State Machine",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Plan view" }).getByRole("button")).toHaveCount(3);
+  await page.getByRole("button", { name: /View workflow in Process/ }).click();
+  await page.locator("#mc-zen").click();
+  await expect(page.getByRole("button", { name: "State Machine", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("contentinfo")).toBeVisible();
 
-  // Plan perspective switches State Machine and BPMN 2.0 diagrams using live counts (0 items, no fake mask-card-numbers-in-logs).
-  await page.getByRole("button", { name: "State Machine", exact: true }).click();
-  await expect(page.getByText("Active: none")).toBeVisible();
+  // A real empty workspace has neither item counts nor demonstration work.
+  await expect(page.locator(".mc-flow-stage").first()).toBeVisible();
+  await expect(page.locator(".mc-flow-count")).toHaveCount(0);
   await expect(page.getByText("mask-card-numbers-in-logs")).toHaveCount(0);
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
-  await expect(page.getByText("moonrockz/bpmn + diagrams-svg")).toBeVisible();
-  await expect(page.getByText("Active: none")).toBeVisible();
+  await expect(page.locator(".mc-flow-track.bpmn")).toBeVisible();
+  await expect(page.locator(".mc-flow-contract")).toHaveCount(0);
 
   // Review perspective remains usable on a narrow 375px viewport with clean empty state.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -1389,21 +1396,22 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await expect(billingCard).toBeVisible();
   await expect(billingCard).toHaveAttribute("title", /payments-billing/);
   await billingCard.click();
-  await expect(billingCard.locator(".mc-grade")).toHaveCount(0);
   await expect(billingCard.locator(".mc-ws-row-context")).toHaveText("billing-ledger");
 
 
-  // State Machine and BPMN 2.0 diagrams reflect the live feat/billing change rather than mockup items.
-  await page.getByRole("button", { name: "State Machine", exact: true }).click();
+  // Workflow follows the active checkout and returns to its Plan board.
+  const workflow = page.getByRole("button", { name: /View workflow in Process/ });
   await expect(billingCard.locator(".mc-grade")).toBeVisible();
   await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("1 active");
-  await expect(page.getByText(/Active: Billing Ledger \(Verify Gate\)/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Verify Gate (1)", exact: true })).toBeVisible();
+  await workflow.click();
+  const verify = page.getByRole("button", { name: "Verify Gate (1)", exact: true });
+  await expect(verify).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("mask-card-numbers-in-logs")).toHaveCount(0);
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
-  await expect(page.getByText(/Active: Billing Ledger \(Verify Gate\)/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Verify Gate (1)", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await expect(verify).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(workflow).toBeFocused();
+  await expect(page.locator(".mc-zen-card.selected")).toContainText("Billing Ledger");
 
   // Top-bar workspace switcher shows the live grade badge without overlapping the Delivery switch.
   await page.setViewportSize({ width: 1000, height: 800 });
@@ -1847,7 +1855,7 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await title(page, "audit-svc");
 
   // Plan renders the live OpenSpec change card.
-  await expect(page.getByText("Live OpenSpec adapter")).toBeVisible();
+  await expect(page.locator(".mc-zen-card", { hasText: "Live Audit Trail" })).toContainText("openspec");
   await expect(page.getByText("Live Audit Trail")).toBeVisible();
   await expect(page.getByText("1/2 tasks")).toBeVisible();
 
@@ -2228,7 +2236,7 @@ test("Live scorecards, Rego gates, and persistent workflow.toml work end to end"
   // Status bar no longer renders a Mockup chip.
   await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toHaveCount(0);
 
-  // The board requests grades only after the user opens a gate inspector.
+  // The board and the gate inspector use the same evaluation.
   await page.locator(".mc-zen-card", {hasText:"Add Payments Gate"}).click();
   await expect(page.getByText("Rego Gates Passed")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -2966,7 +2974,7 @@ test("Rules and Problems open a governed stray file in read-only source", async 
   await expect(source).toContainText("Read only");
 });
 
-test("the Problems tab shows workflow problems and opens the Plan State Machine view", async ({ page, machine }) => {
+test("the Problems tab opens Workflow and returns to Knowledge with its selection", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");
   const repo = machine.gitRepo("problems-workflow-demo");
@@ -3002,7 +3010,7 @@ test("the Problems tab shows workflow problems and opens the Plan State Machine 
   await expect(trigger).toHaveAccessibleName("Problems");
 
   // Switch away from Plan to Knowledge so we prove activating a workflow
-  // problem switches back to Plan and selects State Machine.
+  // problem opens Process and selects State Machine.
   const nav = page.getByRole("navigation", { name: "Main" });
   await nav.getByRole("button", { name: "Knowledge" }).click();
   await expect(page.getByRole("group", { name: "Plan view" })).toHaveCount(0);
@@ -3017,14 +3025,20 @@ test("the Problems tab shows workflow problems and opens the Plan State Machine 
   await expect(packRow).toBeVisible();
   await expect(overrideRow).toBeVisible();
 
-  // Clicking the workflow pack error opens Plan -> State Machine with the
+  // Clicking the workflow pack error opens Process → Workflow with the
   // Workflow problems card visible, keeping the drawer open and row selected.
   await packRow.click();
   await expect(packRow).toHaveAttribute("aria-selected", "true");
   await expect(
-    page.getByRole("group", { name: "Plan view" }).getByRole("button", { name: "State Machine" }),
+    page.getByRole("group", { name: "Diagram" }).getByRole("button", { name: "State Machine" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/Workflow problems: 2 problems/)).toBeVisible();
+  await expect(stripItem(page, "Process")).toHaveAttribute("aria-current", "page");
+  await expect(packRow).toBeFocused();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(stripItem(page, "Knowledge")).toHaveAttribute("aria-current", "page");
+  await expect(packRow).toHaveAttribute("aria-selected", "true");
+  await expect(packRow).toBeFocused();
   await expect(drawer).toBeVisible();
 });
 
@@ -6277,3 +6291,166 @@ test("People manages scoped leadership before a project exists", async ({ page, 
   await expect(people).toContainText("Sarah Chen");
   expect(await people.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test("Process keeps the Plan change while inspecting populated, empty and terminal stages", async ({ page, machine }) => {
+  const repo = machine.gitRepo("resource-library");
+  const review = "Check examples, links and suitability for public use";
+  const file = (name, text) => {
+    const target = path.join(repo, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
+  };
+  file(".mission-control/workflow.toml", 'preset = "share-resource"\n');
+  file(".mission-control/workflows/share.yaml", `workflow: share-resource
+title: Share a resource
+initial: propose
+stages:
+  - id: propose
+    label: Describe the need and intended readers
+    requires: [{kind: proposal}]
+    produces: [{kind: task-list}]
+  - id: verify
+    label: ${review}
+    requires: [{kind: proposal}]
+    produces: [{kind: check-result}, {kind: review-verdict}]
+  - id: publish
+    label: Publish the reviewed resource
+    requires: [{kind: review-verdict}]
+    produces: [{kind: pull-request}]
+  - id: published
+    label: Published
+    requires: [{kind: pull-request}]
+transitions:
+  - {from: propose, to: verify}
+  - {from: verify, to: publish}
+  - {from: publish, to: published}
+`);
+  seedBilling(repo);
+  file("openspec/changes/share-guide/proposal.md", "# Share a guide\n\n## Why\nHelp readers find the guide.\n");
+  file("openspec/changes/share-guide/design.md", "# Design\n\nLink to the guide.\n");
+  const link = machine.link("resource-library");
+  await open(page, link, `#/projects/${machine.projectId("resource-library")}`);
+  const main = page.getByRole("main");
+  const button = name => main.getByRole("button", { name, exact: true });
+  const workflow = button("Share a resource — View workflow in Process");
+  const card = main.locator(".mc-zen-card", { hasText: "Share a guide" });
+  await expect(workflow).toBeVisible();
+  await card.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeFocused();
+  const route = new URL(page.url()).hash;
+  await workflow.press("Enter");
+  await expect(button("Workflow")).toBeFocused();
+  const stages = main.getByRole("group", { name: "Share a resource stages" });
+  const details = main.getByRole("region", { name: "Stage details" });
+  await expect(stages.getByRole("button")).toHaveCount(4);
+  await expect(details).toContainText("Present");
+  await expect(details).toContainText("Missing");
+  await expect(main.locator(".mc-chip-btn")).toHaveCount(0);
+  await expect(main).not.toContainText("moonrockz/");
+  const other = button(review + " (1)");
+  await other.press("Enter");
+  await expect(details.getByRole("heading", { name: review })).toBeVisible();
+  await expect(details).toContainText("Proposal");
+  await expect(details).toContainText("Review verdict");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  await button("BPMN 2.0").press("Space");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  const empty = button("Publish the reviewed resource");
+  await empty.press("Enter");
+  await button("State Machine").press("Enter");
+  await expect(empty).toHaveAttribute("aria-pressed", "true");
+  await expect(details).toContainText("Pull request");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  await page.keyboard.press("Escape");
+  await expect(empty).toBeFocused();
+  await expect(details).toHaveCount(0);
+  await button("Published").press("Enter");
+  await expect(details).toContainText("Pull request");
+  await button("Close stage details").press("Enter");
+  await expect(button("Published")).toBeFocused();
+  await other.press("Enter");
+  // Keep the same selection through appearance changes and high contrast.
+  await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
+  const settings = page.getByRole("region", { name: "Settings" });
+  await settings.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Cobalt" }).click();
+  await settings.getByRole("button", { name: "Dark", exact: true }).click();
+  await settings.getByRole("group", { name: "Contrast", exact: true }).getByRole("button", { name: "High" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-contrast", "high");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const diagram of ["State Machine", "BPMN 2.0"]) {
+      await button(diagram).press("Enter");
+      for (let i = 0; i < 3; i++) await button("Zoom in").click();
+      await expect(button("Zoom in")).toBeDisabled();
+      await stages.getByRole("button").first().focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(other).toBeFocused();
+      await expect(other).toBeInViewport({ ratio: 0.99 });
+      await expect(other).toHaveAttribute("aria-pressed", "true");
+      expect(await other.evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe("none");
+      expect(await stages.getByRole("button").evaluateAll(nodes => nodes.every((node, i) =>
+        node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1 &&
+        (!i || node.getBoundingClientRect().top >= nodes[i - 1].getBoundingClientRect().bottom)
+      ))).toBe(true);
+      expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expect(button("Navigate Back")).toBeInViewport();
+      await button("Fit diagram").click();
+    }
+  }
+  await button("Navigate Back").click();
+  await expect(workflow).toBeFocused();
+  await expect(card).toHaveClass(/selected/);
+  await expect(button("Board")).toHaveAttribute("aria-pressed", "true");
+  expect(new URL(page.url()).hash).toBe(route);
+  const lane = button(review + " — View stage in Process");
+  await lane.press("Enter");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(lane).toBeFocused();
+  await expect(card).toHaveClass(/selected/);
+});
+
+for (const cycle of [false, true]) {
+  test(`Process keeps both ends of a long ${cycle ? "cyclic" : "reversed"} workflow reachable`, async ({ page, machine }) => {
+    const repo = machine.gitRepo("long-resource");
+    const dir = path.join(repo, ".mission-control");
+    fs.mkdirSync(path.join(dir, "workflows"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "workflow.toml"), 'preset = "long-resource"\n');
+    const ids = ["propose", ...Array.from({ length: 10 }, (_, i) => "review-" + i), "published"];
+    const stages = ids.map(id => "  - {id: " + id + ", label: Inspect the full stage name for " + id + "}");
+    const edges = ids.slice(1).map((to, i) => "  - {from: " + ids[i] + ", to: " + to + "}");
+    if (cycle) edges.push("  - {from: published, to: propose}");
+    else stages.reverse();
+    fs.writeFileSync(path.join(dir, "workflows", "long.yaml"),
+      ["workflow: long-resource", "title: Long resource", "initial: propose", "stages:", ...stages,
+       "transitions:", ...edges, ""].join("\n"));
+    seedBilling(repo);
+    await page.setViewportSize({ width: 1024, height: 820 });
+    await open(page, machine.link("long-resource"), `#/projects/${machine.projectId("long-resource")}`);
+    const main = page.getByRole("main");
+    const button = name => main.getByRole("button", { name, exact: true });
+    await button("Long resource — View workflow in Process").click();
+    const nodes = main.locator(".mc-flow-stage");
+    await expect(nodes).toHaveCount(ids.length);
+    await expect(nodes.first()).toContainText(cycle ? "propose" : "published");
+    for (const diagram of ["State Machine", "BPMN 2.0"]) {
+      await button(diagram).click();
+      await expect(main.locator(".mc-flow-start")).toHaveCount(0);
+      for (const zoom of [100, 175]) {
+        if (zoom === 175) for (let n = 0; n < 3; n++) await button("Zoom in").click();
+        await nodes.nth(5).focus();
+        for (const [key, boundary] of [["End", nodes.last()], ["Home", nodes.first()]]) {
+          await page.keyboard.press(key);
+          await expect(boundary).toBeFocused();
+          await expect(boundary).toBeInViewport({ ratio: 0.99 });
+        }
+      }
+      await button("Reset zoom").click();
+    }
+  });
+}

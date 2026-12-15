@@ -42,6 +42,103 @@ async fn Place::browser_improvements(
 fn improvement_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   let context : Ref[(@app.ProjectId, WorkbenchOwner)?] = Ref(None)
   let selected : Ref[(String, String)?] = Ref(None)
+  let outcome : Ref[String?] = Ref(None)
+  setup.when0(
+    "an agent contributes feedback and a person reviews the outcome",
+    () => {
+      world.step(place => {
+        let payload =
+          #|{"request":"agent-note","target":"general","text":"Review-labels","context":"Plan","build":"prior","environment":"desktop"}
+        let command = "mission-control tool call contribute_feedback --allow-writes --stdin --format jsonl"
+        for _ in 0..<2 {
+          let posted = place.run(
+            command,
+            folder="/code/checks",
+            stdin_text=Some(payload),
+          )
+          @expect.expect(posted.exit, label=posted.stdout + posted.stderr).to_equal(
+            0,
+          )
+        }
+        let conflict =
+          #|{"request":"agent-note","target":"general","text":"Overwrite"}
+        let refused = place.run(
+          command,
+          folder="/code/checks",
+          stdin_text=Some(conflict),
+        )
+        @expect.expect(refused.exit != 0).to_equal(true)
+        let reports = place.improve("overview").feedback.filter(r => {
+          r.kind == Observation
+        })
+        @expect.expect(reports.length()).to_equal(1)
+        let note = reports[0]
+        @expect.expect(note.title).to_equal("Review-labels")
+        @expect.expect(note.get("author")).to_equal(Some("assistant"))
+        let claim = place.improve(
+            "suggest --request suggestion --claim Readable --evidence " +
+            note.id,
+          ).feedback
+          .iter()
+          .find_first(r => r.kind == Claim)
+          .unwrap()
+        ignore(place.improve("accept --request accept --learning " + claim.id))
+        let link = place.improve(
+            "link-intent --request link --learning " +
+            claim.id +
+            " --intent improve-review",
+          ).feedback
+          .iter()
+          .find_first(r => r.kind == IntentLink)
+          .unwrap()
+        outcome.val = Some(link.id)
+        ignore(
+          place.improve(
+            "assign-feedback --request take --responsible me --item " + link.id,
+          ),
+        )
+        let preview = place.improve(
+            "preview-handoff --destination product-team --steps Reopen-Plan --outcomes " +
+            link.id,
+          ).preview
+          .unwrap()
+          .to_string()
+        let prepared = place.improve(
+          "authorize-handoff --request prepare --preview " + preview,
+        )
+        @expect.expect(prepared.feedback.iter().any(r => r.state == "Prepared")).to_equal(
+          true,
+        )
+        let ready = place.improve(
+          "record-delivery --request build --kind build --reference build-1 --revision rev-1 --handoff " +
+          preview,
+        )
+        @expect.expect(ready.feedback.iter().any(r => r.action == Some(Check))).to_equal(
+          true,
+        )
+      })
+    },
+  )
+  setup.then0("the owner can record the return check without a trial", () => {
+    world.step(place => {
+      let report = place.improve(
+        "check-outcome --request result --outcome " +
+        outcome.val.unwrap() +
+        " --build build-1 --revision rev-1 --environment desktop --evidence check-log --result pass",
+      )
+      @expect.expect(report.feedback.iter().any(r => r.state == "Verified")).to_equal(
+        true,
+      )
+      @expect.expect(report.rows.iter().any(r => r.kind == Trial)).to_equal(
+        false,
+      )
+      let text = place.given(
+        "mission-control improve overview",
+        folder="/code/checks",
+      )
+      @expect.expect(text.stdout.contains("check-log")).to_equal(true)
+    })
+  })
   setup.given0("an isolated project with a verified improvement owner", () => {
     world.step(place => {
       let owner = WorkbenchOwner()

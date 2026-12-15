@@ -1,0 +1,10 @@
+import {
+  "moonrockz/moonspec",
+  "moonrockz/expect",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/state",
+} for "wbtest"
+
+// The workspace shell in apps/web targets JavaScript only.
+
+supported_targets = "js"

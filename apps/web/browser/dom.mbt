@@ -389,8 +389,12 @@ pub fn hide_dialog_cmd(id : String) -> @cmd.Cmd {
 
 ///|
 /// Pushes a new URL hash fragment into browser history.
-pub fn push_hash_cmd(hash : String) -> @cmd.Cmd {
-  @nav.push_url(hash)
+pub fn push_hash_cmd(hash : String, notify~ : Bool = true) -> @cmd.Cmd {
+  if notify {
+    @nav.push_url(hash)
+  } else {
+    @cmd.custom_cmd(_ => @dom.window().push_url(hash))
+  }
 }
 
 ///|

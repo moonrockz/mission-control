@@ -192,6 +192,10 @@ or on ARM64, and check CI runner hygiene:
   missing entry. The method for a term is `.agents/skills/domain-language/SKILL.md`;
   the review does not run the audit.
 
+## Journey evidence
+
+For a changed interaction, check the rendered evidence and consider a fresh [UI and UX review](../ui-ux-reviewer/SKILL.md). When entry points, scope or outcomes change, check who benefits and whether they can return to their work. Use [product review](../product-reviewer/SKILL.md) for material journey risks. Select by impact. A clean code review alone does not establish either result.
+
 ## Report
 
 Run one code review of the recorded scope. Further rounds of the same review

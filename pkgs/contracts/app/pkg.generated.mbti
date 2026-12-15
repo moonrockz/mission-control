@@ -68,6 +68,8 @@ pub let confirm_ledger_publication : @proton_contract.Command[ConfirmLedgerPubli
 
 pub let confirm_workspaces : @proton_contract.Command[ConfirmWorkspaces, WorkspaceMutation]
 
+pub let contribute_feedback : @proton_contract.Command[AgentFeedback, String]
+
 pub let control_trigger : @proton_contract.Command[TriggerMutation, TriggerReceipt]
 
 pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComments]
@@ -1297,6 +1299,20 @@ pub(all) enum AgentEffortDto {
 }
 pub impl @json.FromJson for AgentEffortDto
 pub impl @json.ToJson for AgentEffortDto
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct AgentFeedback {
+  workspace : WorkspaceRef
+  request : String
+  target : String
+  text : String
+  context : String?
+  scope : ProjectId?
+  build : String?
+  environment : String?
+  links : String?
+}
+pub impl @json.FromJson for AgentFeedback
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AgentMcpMode {
@@ -3281,6 +3297,39 @@ pub fn FactoryProfileId::parse(String) -> Self?
 pub impl @json.FromJson for FactoryProfileId
 pub impl @json.ToJson for FactoryProfileId
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum FeedbackAction {
+  Review
+  Check
+  FollowUp
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum FeedbackKind {
+  Observation
+  Claim
+  Wave
+  IntentLink
+  Preview
+  Handoff
+  Delivery
+  Attempt
+  Decision
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FeedbackRow {
+  kind : FeedbackKind
+  id : String
+  title : String
+  detail : String
+  state : String
+  action : FeedbackAction?
+  fields : ReadOnlyArray[ImprovementField]
+}
+pub fn FeedbackRow::get(Self, String) -> String?
+pub impl @json.FromJson for FeedbackRow
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FieldPatchDto[T] {
   Keep
@@ -3422,6 +3471,7 @@ pub(all) struct ImprovementReport {
   operation : ImprovementVerb
   preview : RevisionId?
   rows : ReadOnlyArray[ImprovementItem]
+  feedback : ReadOnlyArray[FeedbackRow]
 }
 pub impl @json.FromJson for ImprovementReport
 pub impl @json.ToJson for ImprovementReport
@@ -3441,6 +3491,14 @@ pub impl @json.ToJson for ImprovementRequest
 pub(all) enum ImprovementVerb {
   Overview
   Feedback
+  Defer
+  AssignFeedback
+  GroupFeedback
+  LinkIntent
+  PreviewHandoff
+  AuthorizeHandoff
+  RecordDelivery
+  CheckOutcome
   Detect
   Suggest
   Assist
