@@ -108,21 +108,66 @@ The merge changes `moon.mod` on `main`, so the Release workflow
   `macos-latest` concurrency to one runner.
 - `release-ok` gates `publish` and `release`. It requires every verification
   job to succeed unless an administrator explicitly skipped macOS or Windows
-  smoke checks via `workflow_dispatch`.
-- `publish` needs the `MOONCAKES_USER_TOKEN` org secret. It runs after
-  `release-ok`. A mooncakes.io version is permanent.
+  smoke checks via `workflow_dispatch`, supplied a verified `Commit`-targeted
+  SSH-signed Mission Control attestation, or ran a `NonProduction` channel that
+  defers cross-OS verification asynchronously.
+- `publish`, `release`, and `promote` run inside the protected
+  `release-production` GitHub Environment (restricted to `main` and `v*` refs)
+  holding `MOONCAKES_USER_TOKEN`. `checks/baseline/release-environment/` checks
+  this boundary in `mise run validate:factory`. `publish` checks out the exact
+  attested `commit-sha` and publishes idempotently to `mooncakes.io`; a
+  `mooncakes.io` version is permanent.
+
+## Channel grades, attestations, and no-rebuild promotion
+
+Mission Control classifies release channels into two grades:
+
+- **Non-production (`dev`, `nightly`, `insiders`, `preview`):** runs Linux
+  validation (`mise run check`), all three browser engines (`test-browser`),
+  cross-platform builds (`binaries`, `build-desktop`, `build`), and Linux smoke
+  checks, publishes a GitHub `prerelease`, defers `mooncakes.io` publication by
+  default, and dispatches `.github/workflows/post-release-verify.yml` with
+  `--ref vX.Y.Z` so clean macOS and Windows verification runs asynchronously
+  against the exact release commit. `mise run release:status` reports this state
+  as `PrereleaseDeferred` without error.
+- **Production (`stable`):** requires cross-OS smoke verification (or a
+  verified signed `Commit`-targeted smoke waiver under pre-1.0 policy),
+  publishes to `mooncakes.io`, and marks the GitHub Release `latest`.
+
+Set `[release] default_channel` in `mission-control.toml` (default `stable`), or
+pass the `channel` input on `workflow_dispatch`.
+
+### Promoting a non-production release without rebuilding
+
+1. Record and sign a `Release`-targeted `channel:stable` attestation bound to
+   `(version, commit_sha, sha256(checksums.txt))` with
+   `mission-control attest record` and publish it to `__mission-control__`.
+2. Dispatch `.github/workflows/release.yml` with `promote_version=X.Y.Z` and
+   `attestation_id=<id>`.
+3. `plan` and `promote` download `checksums.txt` and every asset from GitHub
+   Release `vX.Y.Z`, verify `sha256(checksums.txt)` and every asset hash,
+   verify the SSH signature against `origin/main:.config/mission-control-signers`
+   plus live GitHub `admin` permission, check out the exact release commit in
+   `publish` to publish unpublished `mooncakes.io` modules, and flip the GitHub
+   Release from prerelease to `latest` without running `binaries` or
+   `build-desktop`.
+4. Running binaries resolve their effective channel dynamically from
+   `release/ledger` for their own version, so the promoted binary moves from
+   `NonProduction` to `Production` without rebuilding.
 
 ### Dry runs, overrides, cancellation, and retries
 
 - `.github/workflows/release.yml` has no `pull_request` trigger. For a branch
   dry run, run `gh workflow run release.yml --ref <branch> -f dry_run=true`; it
   runs the jobs before `publish` only and never creates a release.
-- **Administrator smoke overrides.** When macOS or Windows hosted runners are
-  starved, a repository administrator can start `release.yml` via
-  `workflow_dispatch` with `-f skip_macos_smoke=true` and/or
-  `-f skip_windows_smoke=true` (always running Linux checks). `plan` verifies
-  via the GitHub collaborator permission API that `GITHUB_TRIGGERING_ACTOR`
-  holds `admin` and records an audit warning in the step summary.
+- **Signed attestations and administrator smoke overrides.** Under pre-1.0
+  policy, a repository administrator can waive macOS or Windows smoke checks on
+  a direct `stable` release either via a signed `Commit`-targeted Mission
+  Control attestation (`attestation_id=<id>`) verified against
+  `origin/main:.config/mission-control-signers`, or via `workflow_dispatch`
+  `-f skip_macos_smoke=true` / `-f skip_windows_smoke=true` (always running
+  Linux and browser checks). Under production (`>= 1.0.0`) policy, unsigned
+  `workflow_dispatch` smoke overrides are refused.
 - Runs on `main`, manual runs and releases are never cancelled by new pushes.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on
   the run. `publish` skips a version that is already published. `release`

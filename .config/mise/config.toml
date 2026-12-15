@@ -350,8 +350,20 @@ description = "Decide what the Release workflow does (reads GITHUB_EVENT_NAME, G
 run = "moonx scripts/release.mbtx plan"
 
 [tasks."release:github"]
-description = "Create the GitHub release from dist/, or upload the assets it lacks (args: X.Y.Z; needs GITHUB_SHA and RUNNER_TEMP)"
+description = "Create the GitHub release from dist/, or upload the assets it lacks (args: X.Y.Z [--prerelease]; needs GITHUB_SHA and RUNNER_TEMP)"
 run = "moonx scripts/release.mbtx github"
+
+[tasks."release:verify-waiver"]
+description = "Verify a Commit-targeted SSH-signed smoke waiver against origin/main:.config/mission-control-signers (args: macos|windows ATTESTATION_ID)"
+run = "moonx scripts/release.mbtx verify-waiver"
+
+[tasks."release:verify-promotion"]
+description = "Verify a Release-targeted SSH-signed promotion attestation and all downloaded release asset checksums (args: X.Y.Z ATTESTATION_ID)"
+run = "moonx scripts/release.mbtx verify-promotion"
+
+[tasks."release:promote"]
+description = "Verify attested assets and promote a NonProduction GitHub prerelease to latest without rebuilding (args: X.Y.Z ATTESTATION_ID)"
+run = "moonx scripts/release.mbtx promote"
 
 [tasks."release:status"]
 description = "Check that main, the tags, the GitHub release and mooncakes.io agree"

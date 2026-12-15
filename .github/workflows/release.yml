@@ -35,6 +35,18 @@ on:
         description: Admin-only guard — skip Windows post-build smoke verification (Wave 1 build still runs)
         type: boolean
         default: false
+      channel:
+        description: Release channel override (dev, nightly, insiders, preview, stable)
+        type: string
+        default: ''
+      promote_version:
+        description: Existing NonProduction version to promote to Production/stable without rebuild
+        type: string
+        default: ''
+      attestation_id:
+        description: Mission Control attestation ID (Commit smoke waiver or Release promotion)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -61,6 +73,13 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       skip-macos-smoke: ${{ steps.plan.outputs.skip-macos-smoke }}
       skip-windows-smoke: ${{ steps.plan.outputs.skip-windows-smoke }}
+      channel: ${{ steps.plan.outputs.channel }}
+      channel-grade: ${{ steps.plan.outputs.channel-grade }}
+      publish-mooncakes: ${{ steps.plan.outputs.publish-mooncakes }}
+      promote: ${{ steps.plan.outputs.promote }}
+      commit-sha: ${{ steps.plan.outputs.commit-sha }}
+      attestation-id: ${{ steps.plan.outputs.attestation-id }}
+      attestation-actor: ${{ steps.plan.outputs.attestation-actor }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -79,6 +98,9 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
           SKIP_MACOS_SMOKE: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
           SKIP_WINDOWS_SMOKE: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
+          CHANNEL: ${{ inputs.channel || '' }}
+          PROMOTE_VERSION: ${{ inputs.promote_version || '' }}
+          ATTESTATION_ID: ${{ inputs.attestation_id || '' }}
         run: mise run release:plan
 
   validate:
@@ -807,13 +829,48 @@ jobs:
       - verify-windows
       - smoke-windows-arm64
     steps:
+      - name: Checkout code (needed to re-verify signed attestations against origin/main)
+        if: needs.plan.outputs.attestation-id != ''
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain for attestation re-verification
+        if: needs.plan.outputs.attestation-id != ''
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Re-verify active Commit-targeted smoke waiver attestation
+        if: >-
+          needs.plan.outputs.promote != 'true'
+          && needs.plan.outputs.channel-grade == 'Production'
+          && needs.plan.outputs.attestation-id != ''
+          && (needs.plan.outputs.skip-macos-smoke == 'true' || needs.plan.outputs.skip-windows-smoke == 'true')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
+          SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
+          ATTESTATION_ID: ${{ needs.plan.outputs.attestation-id }}
+        run: |
+          set -euo pipefail
+          if [ "$SKIP_MACOS" = "true" ]; then
+            mise run release:verify-waiver -- macos "$ATTESTATION_ID"
+          fi
+          if [ "$SKIP_WINDOWS" = "true" ]; then
+            mise run release:verify-waiver -- windows "$ATTESTATION_ID"
+          fi
+
       - name: Check all required release verification jobs
         env:
           NEEDS: ${{ toJSON(needs) }}
           IS_RELEASE: ${{ needs.plan.outputs.release }}
           IS_DRY_RUN: ${{ needs.plan.outputs.dry_run }}
+          IS_PROMOTE: ${{ needs.plan.outputs.promote }}
+          CHANNEL_GRADE: ${{ needs.plan.outputs.channel-grade }}
           SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
           SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
+          ATTESTATION_ID: ${{ needs.plan.outputs.attestation-id }}
           EVENT_NAME: ${{ github.event_name }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           FALLBACK_ACTOR: ${{ github.actor }}
@@ -825,11 +882,16 @@ jobs:
             echo "::error::plan job did not succeed ($plan_result)"
             exit 1
           fi
+          if [ "$IS_PROMOTE" = "true" ]; then
+            echo "Promotion mode: build and smoke jobs skipped without rebuilding artifacts."
+            exit 0
+          fi
           if [ "$IS_RELEASE" != "true" ] && [ "$IS_DRY_RUN" != "true" ]; then
             echo "Plan skipped release and dry run."
             exit 0
           fi
-          if [ "$SKIP_MACOS" = "true" ] || [ "$SKIP_WINDOWS" = "true" ]; then
+          if [ "$CHANNEL_GRADE" != "NonProduction" ] && [ -z "$ATTESTATION_ID" ] &&
+            { [ "$SKIP_MACOS" = "true" ] || [ "$SKIP_WINDOWS" = "true" ]; }; then
             if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
               echo "::error::smoke override requires workflow_dispatch, got '$EVENT_NAME'"
               exit 1
@@ -871,17 +933,23 @@ jobs:
 
   publish:
     name: Publish to mooncakes.io
+    environment: release-production
     runs-on: ubuntu-latest
     needs: [plan, release-ok]
     if: >-
       !cancelled()
       && needs.plan.result == 'success'
       && needs.release-ok.result == 'success'
-      && needs.plan.outputs.release == 'true'
+      && (
+        (needs.plan.outputs.release == 'true' && needs.plan.outputs.publish-mooncakes == 'true')
+        || needs.plan.outputs.promote == 'true'
+      )
     timeout-minutes: 30
     steps:
-      - name: Checkout code
+      - name: Checkout exact release commit
         uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.commit-sha || github.sha }}
 
       - name: Install mise and the pinned toolchain
         uses: ./.github/actions/setup
@@ -901,17 +969,23 @@ jobs:
 
   release:
     name: GitHub release
+    environment: release-production
     runs-on: ubuntu-latest
-    needs: [plan, publish, site]
+    needs: [plan, release-ok, publish, site]
     if: >-
       !cancelled()
       && needs.plan.result == 'success'
-      && needs.publish.result == 'success'
+      && needs.release-ok.result == 'success'
+      && (
+        needs.publish.result == 'success'
+        || (needs.publish.result == 'skipped' && needs.plan.outputs.publish-mooncakes == 'false')
+      )
       && needs.site.result == 'success'
       && needs.plan.outputs.release == 'true'
+      && needs.plan.outputs.promote != 'true'
     timeout-minutes: 15
-    # actions: write lets this job start the Site workflow. A release event from GITHUB_TOKEN starts
-    # no workflow, but a workflow_dispatch does.
+    # actions: write lets this job start the Site and Post-Release Verify workflows.
+    # A release event from GITHUB_TOKEN starts no workflow, but a workflow_dispatch does.
     permissions:
       contents: write
       actions: write
@@ -942,11 +1016,63 @@ jobs:
       - name: Create the release or upload the missing assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mise run release:github ${{ needs.plan.outputs.version }} ${{ needs.site.outputs.asset }}
+          CHANNEL_GRADE: ${{ needs.plan.outputs.channel-grade }}
+        run: |
+          if [ "$CHANNEL_GRADE" = "NonProduction" ]; then
+            mise run release:github -- ${{ needs.plan.outputs.version }} --prerelease ${{ needs.site.outputs.asset }}
+          else
+            mise run release:github -- ${{ needs.plan.outputs.version }} ${{ needs.site.outputs.asset }}
+          fi
+
+      - name: Dispatch asynchronous cross-OS verification for NonProduction release
+        if: needs.plan.outputs.channel-grade == 'NonProduction'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          gh workflow run post-release-verify.yml
+          --ref "${{ needs.plan.outputs.tag }}"
+          -f version="${{ needs.plan.outputs.version }}"
+          -f commit_sha="${{ needs.plan.outputs.commit-sha }}"
 
       # The Site deploy of the version-bump push can run before this release exists. Deploy the
       # versioned site again now that the release and its site asset are published.
       - name: Deploy the docs site with the new release
+        if: needs.plan.outputs.channel-grade == 'Production'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run site.yml --ref main
+
+  promote:
+    name: Promote release to Production (stable)
+    environment: release-production
+    runs-on: ubuntu-latest
+    needs: [plan, publish]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.publish.result == 'success'
+      && needs.plan.outputs.promote == 'true'
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify attested assets and promote GitHub release without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mise run release:promote -- ${{ needs.plan.outputs.version }} ${{ needs.plan.outputs.attestation-id }}
+
+      - name: Deploy the docs site with the promoted Production release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run site.yml --ref main
