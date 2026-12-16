@@ -27,6 +27,7 @@ async fn App::verified_github_identity(
   transport : GitHubTransport,
   deadline : Int64,
   live : () -> Bool,
+  fingerprint? : String,
 ) -> (@app.GitHubIdentity, @device.Credential?) {
   match proof {
     Cli => {
@@ -47,6 +48,10 @@ async fn App::verified_github_identity(
     Saved(account, entry) => {
       let token = self.read_github_credential(account, entry)
       guard live() else { raise Refusal("Verification ended.") }
+      if fingerprint is Some(expected) &&
+        @runs.sha256_hex(@utf8.encode(token.expose())) != expected {
+        raise Refusal("The saved GitHub credential changed.")
+      }
       let text = transport.request(AuthenticatedUser(token.expose()), deadline)
       let user = @core.github_rest_user(text)
       let current = read_stored_setup(self.folder.file("setup.json"))

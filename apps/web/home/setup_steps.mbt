@@ -59,6 +59,11 @@ fn setup_caption(
   label : String,
 ) -> (String, String, String) {
   match (step, d.phase) {
+    (Profile, _) if d.reading is Some(_) =>
+      (
+        "Check a repository", "Check list access only. This does not open a specific item, import work or change permissions.",
+        "",
+      )
     (Profile, Disconnect(_)) =>
       (
         "Disconnect identity", "Your Individual, teams and responsibilities stay in Config DB.",
@@ -284,6 +289,15 @@ fn profile_fields(
     }
     return fields
   }
+  if d.source_read is Some((repo, _)) {
+    fields.push(
+      @html.p(
+        "Choose Check a repository beside a linked login for " +
+        repo.to_string() +
+        ".",
+      ),
+    )
+  }
   fields.append(github_methods(model, send))
   if r.data.account is Some(a) {
     let identities = [@html.h3("Identities")]
@@ -295,6 +309,7 @@ fn profile_fields(
         @html.div(class="flow", [
           @html.b("GitHub · @" + id.login),
           @html.small("ID " + id.id + " · Verified at link time"),
+          setup_button("Check a repository", send(RepositoryRead(Start(id)))),
           setup_button("Disconnect", send(GitHub(Disconnect(id.id)))),
         ]),
       )

@@ -377,6 +377,7 @@ pub(all) struct ProductOverview {
   description : String
   owner : String?
   components : ReadOnlyArray[String]
+  github_repositories : ReadOnlyArray[WireRepositorySlug]
 }
 
 ///|
@@ -385,6 +386,9 @@ pub impl @json.FromJson for ProductOverview with fn from_json(json, path) {
     source: required_field(json, path, "source"),
     description: required_field(json, path, "description"),
     owner: optional_field(json, path, "owner"),
+    github_repositories: ReadOnlyArray::from_array(
+      optional_field(json, path, "github_repositories").unwrap_or([]),
+    ),
     components: ReadOnlyArray::from_array(
       required_field(json, path, "components"),
     ),

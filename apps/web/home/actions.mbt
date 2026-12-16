@@ -279,7 +279,26 @@ fn work_details(
       )
     }
   }
+  let repositories = []
+  let offer = fn(url : String) {
+    if @app.github_work_repository(url) is Some((repo, list)) &&
+      !repositories.contains(repo) {
+      repositories.push(repo)
+      meta.push(
+        setup_button(
+          "Check repository access · " + repo.to_string(),
+          emit(SetupChanged(RepositoryRead(FromWork(repo, list)))),
+        ),
+      )
+    }
+  }
+  if item.url is Some(url) {
+    offer(url)
+  }
   for source in item.linked_sources {
+    if source.url is Some(url) {
+      offer(url)
+    }
     if (source.url is Some(_) && source.url == item.url) ||
       (
         source.url is None &&
@@ -473,7 +492,17 @@ fn focused_panel(
       @html.div(class="mc-automation-actions", controls)
     }
     ReviewPullRequest(_, pr) =>
-      host_action(pr.url, text.reference, "Open pull request")
+      @html.div(class="mc-automation-actions", [
+        host_action(pr.url, text.reference, "Open pull request"),
+        if @app.github_work_repository(pr.url) is Some((repo, list)) {
+          setup_button(
+            "Check repository access",
+            emit(SetupChanged(RepositoryRead(FromWork(repo, list)))),
+          )
+        } else {
+          @html.nothing
+        },
+      ])
     ArchiveRun(project, run) | ReplanRun(project, run) => {
       let label = match run.branch {
         Some(branch) if branch.to_string() != run.name.to_string() =>

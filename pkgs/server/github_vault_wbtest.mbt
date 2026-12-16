@@ -817,6 +817,7 @@ async test "Device approval saves only the access token and switching to tempora
       match wire {
         Challenge => (200, example_challenge)
         Exchange(_) => (200, example_approval)
+        ReadList(_, _, _) => fail("unexpected list request")
         AuthenticatedUser(token) => {
           assert_true(token == "synthetic-approved")
           (200, b"{\"id\":11,\"login\":\"sam\"}")

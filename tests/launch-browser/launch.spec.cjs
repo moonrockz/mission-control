@@ -6125,6 +6125,71 @@ test("guided setup defers once, then resumes from the terminal after restart", a
   await expect(setup).toContainText("Architect");
 });
 
+test("Account checks issues and discussions separately and returns to focused work", async ({ page, machine }) => {
+  const repo = machine.gitRepo("intent-demo");
+  fs.writeFileSync(path.join(repo, "mission-control.toml"), '[work]\njira_fixture = "work.json"\n');
+  fs.writeFileSync(path.join(repo, "work.json"), JSON.stringify({ items: [
+    { id: "INT-1", title: "Earlier work", unassigned_visible: true, status: "open" },
+    { id: "INT-2", title: "Explore intent", url: "https://github.com/org/demo/issues/12", unassigned_visible: true, status: "open" },
+  ] }));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed product intent");
+  machine.run("project", "add", repo);
+  const file = path.join(machine.instance, "setup.json");
+  const person = { kind: "Individual", name: "Sam Lee" };
+  const identity = { id: "123", login: "sample" };
+  const before = JSON.stringify({ version: 2, persona: "product-director", skipped: [], products: [],
+    records: [{ party: person }], account: { person, identities: [identity] } });
+  fs.writeFileSync(file, before);
+  const operations = [];
+  const marker = "synthetic-read-only-marker";
+  await page.route("**/api/account/github", async route => {
+    const body = route.request().postDataJSON();
+    operations.push(body.operation);
+    if (body.operation !== "prepare_reads") expect(body).not.toHaveProperty("token");
+    switch (body.operation) {
+      case "start":
+        return route.fulfill({ json: { handle: "q".repeat(43) } });
+      case "prepare_reads":
+        expect(body.token === marker).toBe(true);
+        expect(body.plan).toEqual({ id: "123", repository: "org/demo", lists: ["Issues","Discussions"], credential: "Pat" });
+        return route.fulfill({ json: { state: "read_review", identity, plan: body.plan } });
+      case "check_reads":
+        expect(Object.keys(body)).toEqual(["operation"]);
+        return route.fulfill({ json: { state: "read_result", report: { identity, repository: "org/demo",
+          checked: "1797336000000", issues: "PublicRead", discussions: "Disabled", pulls: "Omitted" } } });
+      default: throw new Error("Unexpected Account operation");
+    }
+  });
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  const row = page.locator('[data-today-id="INT-2"]');
+  await row.click();
+  await page.getByRole("button", { name: /Check repository access/ }).click();
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).click();
+  await press("Check a repository");
+  await expect(setup.getByLabel("GitHub repository (owner/name)")).toHaveValue("org/demo");
+  await expect(setup.getByLabel("Issues", { exact: true })).toBeChecked();
+  await expect(setup.getByLabel("Pull requests", { exact: true })).not.toBeChecked();
+  await setup.getByLabel("Discussions", { exact: true }).check();
+  await press("Enter token");
+  await setup.getByLabel("GitHub personal access token").fill(marker);
+  await press("Verify token");
+  await expect(setup).toContainText("Issues, Discussions");
+  expect(operations).toEqual(["start", "prepare_reads"]);
+  await press("Check selected reads");
+  await expect(setup).toContainText("Readable · Public repository");
+  await expect(setup).toContainText("Disabled");
+  await expect(setup).toContainText("Not checked");
+  await press("Review and retry");
+  await expect(setup).not.toContainText("Readable");
+  await press("Return to work");
+  await expect(page.getByRole("region", { name: "Focused work" })).toContainText("Explore intent");
+  expect(operations).toEqual(["start", "prepare_reads", "check_reads"]);
+  expect(fs.readFileSync(file, "utf8")).toBe(before);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(marker);
+});
+
 test("Account refreshes after a CLI disconnect during a browser review", async ({ page, machine }) => {
   machine.run("setup", "--status");
   const file = path.join(machine.instance, "setup.json");
