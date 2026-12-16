@@ -2,11 +2,11 @@
 
 ## 1. Keep each complete record
 
-Tracker: moonbase-7c8
+Tracker: moonbase-7c8. Done in #273.
 
-- [ ] 1.1 Open the store with the strict policy, and remove only a line without a line ending or an unfinished group. Verify with a damaged last line, a last line with a newer format number and a damaged last line of a group of four that the file has the same bytes and the read gives an error. Verify that a valid last record without a line ending stays (finding 8).
-- [ ] 1.2 Save a copy of an unfinished write before its removal. Verify a stopped write of one record and of a group, that a copy that cannot be saved stops the removal, and that a second process that writes at the same time loses nothing.
-- [ ] 1.3 Open an issue for `eventing-jsonl` with the test from the proposal. Verify that the issue has the steps and the two cases.
+- [x] 1.1 Let the ledger decide what the library can cut, and remove only a line without a line ending or an unfinished group. Verify with a damaged last line, a last line with a newer format number and a damaged last line of a group of four that the file has the same bytes and the read gives an error. Verify that a valid last record without a line ending stays (finding 8).
+- [x] 1.2 Save a copy of an unfinished write before its removal. Verify a stopped write of one record and of a group, that a copy that cannot be saved stops the removal, and that a second process that writes at the same time loses nothing.
+- [x] 1.3 Open an issue for `eventing-jsonl` with the test from the proposal. Verify that the issue has the steps and the two cases. The issue is moonrockz/eventing#42.
 
 ## 2. Check
 

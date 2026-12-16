@@ -54,7 +54,7 @@ The write of a record ends with the line ending. A line without it usually is a 
 
 An editor can also remove the last line ending. If the last line is a valid record with the next position, the ledger adds the line ending and keeps the record.
 
-A complete line is a record that somebody saved. The ledger now reports it in each position of the file. It thus opens the library with the policy `Strict` and makes the decision itself, with the public scanner of the library.
+A complete line is a record that somebody saved. The ledger now reports it in each position of the file. It thus gives the library its own file access. When the library asks to cut a file, the ledger reads the end of the file itself, with the public decoder of the library, and cuts only an unfinished write.
 
 The alternative was a correction only in the library. That is also good and gets its own issue there, but the ledger must keep a copy, and the library does not know the folder for it.
 
