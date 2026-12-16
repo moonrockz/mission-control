@@ -1,0 +1,242 @@
+---
+title: Roadmaps and milestones
+summary: Write your targets as documents, link the work that moves them, and record when one is reached.
+order: 3
+---
+# Roadmaps and milestones
+
+A plan in Mission Control has two parts, and each one has its own place:
+
+| Part | Where it lives | Who changes it |
+| --- | --- | --- |
+| The targets: milestones, workstreams and roadmaps | Documents in a knowledge bundle | Your team, in a review |
+| The work and the results | Records in the [workflow ledger](workflow-ledger.md) | A person, in the view or with a command |
+
+There is no progress field to keep up to date. Mission Control counts the linked
+work, and a milestone is reached only when a person records that result.
+
+| Type | What it says |
+| --- | --- |
+| **Milestone** | One result with conditions that you can check |
+| **Workstream** | A line of work that goes on after one milestone |
+| **Roadmap** | The order of the milestones, with how sure you are of each one |
+
+![The Roadmap view with the milestones of Billing 2027 in order, each with its status, target, confidence and linked work](/assets/screenshots/roadmap.png)
+
+## Write your first milestone
+
+1. Add the milestone to a bundle, for example as `kb/corrections.md`:
+
+   ```markdown
+   ---
+   type: Milestone
+   title: Corrections without support
+   id: self-corrections
+   owner: Billing team
+   target: 2027-02
+   workstream: /invoices.md
+   description: A customer corrects an invoice with no help.
+   ---
+
+   ## Conditions
+
+   - A customer can correct the address of an open invoice.
+   - The corrected invoice keeps a link to the first one.
+   ```
+
+2. Add the workstream as `kb/invoices.md`:
+
+   ```markdown
+   ---
+   type: Workstream
+   title: Invoices
+   id: invoices
+   owner: Billing team
+   description: Everything that a customer does with an invoice.
+   ---
+   ```
+
+3. Put the milestones in order in a roadmap, for example `kb/2027.md`:
+
+   ```markdown
+   ---
+   type: Roadmap
+   title: Billing 2027
+   owner: Product team
+   description: The order of the next results for billing.
+   milestones:
+     - milestone: /corrections.md
+       confidence: medium
+   ---
+   ```
+
+4. Add the three documents to the `index.md` of the bundle. Each entry repeats the
+   description of its document:
+
+   ```markdown
+   * [Corrections without support](corrections.md) - A customer corrects an invoice with no help.
+   * [Invoices](invoices.md) - Everything that a customer does with an invoice.
+   * [Billing 2027](2027.md) - The order of the next results for billing.
+   ```
+
+5. Select the rules for plans in `mission-control.toml`:
+
+   ```toml
+   [kb]
+   use = ["planning"]
+   ```
+
+6. Check the bundle in the main folder of the project:
+
+   ```sh
+   mission-control kb validate kb
+   ```
+
+> [!IMPORTANT]
+> The `id` of a milestone is permanent, because the records of the ledger point to
+> it. To drop a milestone, set `archived: true` in its document. Do not remove the
+> document, and do not use its `id` again.
+
+### The fields
+
+| Field | Document | Value |
+| --- | --- | --- |
+| `id` | Milestone, Workstream | Lowercase letters, digits and hyphens |
+| `owner` | All | A person or a team |
+| `target` | Milestone | A day (`2027-02-15`) or a month (`2027-02`). Leave it out when there is no date. |
+| `workstream` | Milestone | A link to the workstream |
+| `products` | Milestone, Workstream | Links to the products that change |
+| `milestones` | Roadmap | Links in order. Each one can have a `confidence` in your own words. |
+
+A link is a path in the same bundle (`/invoices.md`), or it names a different
+bundle: `kb:/corrections.md`. For a bundle in a mount, put the name of the mount
+first: `shared:streams:/invoices.md`.
+
+## Read the plan
+
+Press `2` to open **Config DB**, and choose **Roadmap**. You can also press
+`Ctrl+K` (`Cmd+K` on a Mac) and type `Products: Roadmap`.
+
+| Status | Meaning |
+| --- | --- |
+| **Open** | Nobody has recorded that it is reached |
+| **Overdue** | The target is in the past, and it is not reached. A month ends on its last day. |
+| **Reached** | The latest result is `Achieved`, with the name of the person and the date |
+| **Unknown** | Mission Control cannot read the records. The view says why. |
+
+Dates use the current day in UTC. Select a milestone to see its conditions, its
+workstream and its work. **Open document** shows its source, and **Back** returns
+to the same milestone.
+
+## Link the work
+
+Work moves a milestone through a link. You can link an effort (such as a
+campaign), a work item or a pull request. A pull request that comes through two
+efforts counts one time.
+
+![The panel of a milestone with a search field, the efforts and the work items to select, and the reason for the links](/assets/screenshots/roadmap-link-work.png)
+
+1. Open the milestone, and select **Link work**.
+2. Select each item that moves it. To link work that has no effort yet, select
+   **New campaign…** and type its title.
+3. Say why, and save. All links change together, or none of them.
+
+**Undo** brings back the links from before the change.
+
+### Ask an agent
+
+Select **Find work with an agent**. The agent starts with the milestone, its
+conditions and the work that Mission Control knows. Press Send, or change the
+question first. You can also select a different agent before you send.
+
+![An agent that suggests two items for a milestone, each with a reason, a source and the controls Link and Not this](/assets/screenshots/roadmap-agent.png)
+
+The agent can only read. Mission Control removes a suggestion that is not in your
+list of work, and no link exists until you select **Link**. The link has your
+name.
+
+### Use commands
+
+```sh
+mission-control ledger effort edits --effort-kind campaign \
+  --title "Invoice edits" --producer pm:alex --rationale "Build the corrections"
+mission-control ledger link edits-1 --from effort:campaign:edits \
+  --to milestone:self-corrections --relation contributes-to \
+  --producer pm:alex --rationale "The first condition"
+mission-control ledger link edits-2 --from pr:github.com/acme/billing#7 \
+  --to effort:campaign:edits --relation contributes-to \
+  --producer pm:alex --rationale "The form for the address"
+```
+
+A spelling mistake in the name of a milestone is refused, and the message gives
+the names that exist.
+
+## Record a result
+
+When the conditions are true, select **Record a result**. Choose **Achieved**, say
+how you checked the conditions, and save. Merged pull requests never reach a
+milestone for you.
+
+The same record as a command:
+
+```sh
+mission-control ledger observe --observation outcome \
+  --subject milestone:self-corrections --status achieved \
+  --summary "Three customers corrected an invoice" \
+  --producer pm:alex --rationale "Checked each condition"
+```
+
+To correct a result, record a new one. The latest result counts, and the history
+keeps the earlier ones.
+
+## Share the links and the results
+
+Links and results start in the **private records** on your machine. Publish them
+to show them to your team. See
+[Publish selected facts](workflow-ledger.md#7-publish-selected-facts-to-a-shared-git-journal).
+Then select **Shared records** in the view. The two are never added together.
+
+## Read the plan in a script
+
+```sh
+mission-control planning list
+mission-control planning list --roadmap kb/2027.md
+mission-control planning list --type milestone --format jsonl
+mission-control planning list --scope published
+```
+
+With `--format jsonl`, each line is one record:
+[`planning.roadmap`](../../apps/cli/schemas/planning.roadmap/0.1.json),
+[`planning.milestone`](../../apps/cli/schemas/planning.milestone/0.1.json) or
+[`planning.workstream`](../../apps/cli/schemas/planning.workstream/0.1.json).
+
+## Use your own types
+
+A team can have its own kind of milestone. Declare it in
+`.mission-control/dictionary/types.ttl`:
+
+```turtle
+@prefix mc: <urn:mc:vocab#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix acme: <https://acme.example/terms#> .
+
+acme:ReleaseGate a rdfs:Class ;
+  rdfs:label "Release Gate" ;
+  rdfs:comment "A milestone that blocks a release." ;
+  rdfs:subClassOf mc:Milestone .
+```
+
+A document with `type: Release Gate` then has each rule and each view of a
+milestone, and it keeps your name. `mission-control planning list --type "release
+gate"` gives only these documents. The same is possible for `mc:Workstream` and
+`mc:Roadmap`.
+
+## When something is wrong
+
+| The view says | What to do |
+| --- | --- |
+| This milestone has no id | Add an `id` to its document. Then work can point to it. |
+| The id is also the id of a different document | Give one of the two documents a new `id`. |
+| The records are damaged | The message names the record. The documents are complete, and nobody can add a link until the file is correct again. Then select **Refresh**. |
+| A newer version of Mission Control wrote the records | The records are good. Update Mission Control. |
+| This project does not share its records yet | [Select a branch for the shared journal](workflow-ledger.md#opt-in-branch-setup). |

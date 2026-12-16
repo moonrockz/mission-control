@@ -91,7 +91,7 @@ fn planning_report(
     planning_milestone(
       project,
       milestone,
-      documents.same_milestones(milestone),
+      documents,
       facts,
       roadmaps=roadmaps_of.get(milestone.document.name).unwrap_or([]),
       today~,
@@ -124,11 +124,12 @@ fn shared_id_reason(id : String, others : ReadOnlyArray[String]) -> String {
 fn planning_milestone(
   project : @app.ProjectId,
   milestone : @core.MilestoneRecord,
-  others : ReadOnlyArray[String],
+  documents : @core.PlanningDocuments,
   facts : PlanningFactsResult,
   roadmaps~ : Array[String],
   today~ : String,
 ) -> @app.PlanningMilestone {
+  let others = documents.same_milestones(milestone)
   let entity : @workflow_ledger.LedgerEntityRef? = milestone.id.bind(id => {
     Some(
       @workflow_ledger.LedgerEntityRef::Milestone(
@@ -174,7 +175,7 @@ fn planning_milestone(
           open
         },
         outcome.map(planning_outcome),
-        Counted(work_counts(facts.state, entity)),
+        Counted(work_counts(facts.state, documents, entity)),
       )
     }
   }
@@ -210,10 +211,35 @@ fn planning_outcome(
 }
 
 ///|
+/// The title of an effort for a person. The document of a workstream names it,
+/// also when nobody registered the workstream in the ledger.
+fn effort_title(
+  state : @workflow_ledger.LedgerLinkState,
+  documents : @core.PlanningDocuments,
+  effort_id : @workflow_ledger.EffortId,
+  kind : @workflow_ledger.EffortKind,
+) -> String? {
+  if kind.is_workstream() &&
+    documents.workstreams
+    .iter()
+    .find_first(item => {
+      !item.archived &&
+      item.id == Some(effort_id.as_str()) &&
+      documents.same_workstreams(item).is_empty()
+    })
+    is Some(workstream) {
+    Some(workstream.document.title)
+  } else {
+    state.find_effort(effort_id).map(record => record.title().as_str())
+  }
+}
+
+///|
 /// The distinct work of one entity, with the efforts in the order in which the
 /// ledger finds them.
 fn work_counts(
   state : @workflow_ledger.LedgerLinkState,
+  documents : @core.PlanningDocuments,
   entity : @workflow_ledger.LedgerEntityRef,
 ) -> @app.PlanningWorkCounts {
   let work = state.contributing_work([entity])[0]
@@ -224,7 +250,7 @@ fn work_counts(
     efforts.push({
       id,
       kind: kind.to_wire(),
-      title: state.find_effort(effort_id).map(record => record.title().as_str()),
+      title: effort_title(state, documents, effort_id, kind),
     })
   }
   {
@@ -276,7 +302,10 @@ fn planning_workstreams(
       (Some(_), Ok(facts)) =>
         match effort {
           Some(entity) =>
-            (kind_of(entity), Counted(work_counts(facts.state, entity)))
+            (
+              kind_of(entity),
+              Counted(work_counts(facts.state, documents, entity)),
+            )
           None =>
             (
               None,
@@ -312,7 +341,7 @@ fn planning_workstreams(
         id: Some(id),
         document: None,
         kind: kind_of(entity),
-        work: Counted(work_counts(facts.state, entity)),
+        work: Counted(work_counts(facts.state, documents, entity)),
       })
     }
   }

@@ -94,6 +94,13 @@ summary (per-field review cards live in **Products** Studio).
   controls. To ask for fresh suggestions against your current draft, return to
   **Products** Studio and select **Assist form**.
 
+## Find work for a milestone
+
+**Find work with an agent** in the [Roadmap view](planning.md#ask-an-agent) starts a
+read-only session with the action **Link work**. Each suggestion has the controls
+**Link** and **Not this**. The session stays in **Sessions**, and Mission Control
+reads the list of work again for each reply.
+
 ## Next steps
 
 - [Review the rule definition](workspace-checks.md#three-panes) in the workspace.

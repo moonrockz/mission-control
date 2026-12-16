@@ -152,7 +152,7 @@ Each JSONL line wraps the record under `"workflow.ledger_discovery"` with `"v": 
 
 ## 6. Connect work, live runs, pull requests, and release feedback
 
-Once delivery starts across multiple repositories or overlapping planning groups, record effort groups, typed links, observations, and corrections in the project's single owning link stream (`g_links`). Linking a live run to an **effort** (epic, sprint, spree, feature push, campaign, or [a kind of your own](#use-your-own-kinds-of-effort)) never alters that live run's execution parent.
+Once delivery starts across multiple repositories or overlapping planning groups, record effort groups, typed links, observations, and corrections in the project's single owning link stream (`g_links`). Linking a live run to an **effort** (epic, sprint, spree, campaign, workstream, or [a kind of your own](#use-your-own-kinds-of-effort)) never alters that live run's execution parent.
 
 ### Register overlapping planning groups and link two repositories
 
@@ -160,14 +160,14 @@ Once delivery starts across multiple repositories or overlapping planning groups
 # Register overlapping effort groups
 mission-control ledger effort epic-search --effort-kind epic --title "Offline Search Epic" --producer pm:alex --rationale "Multi-quarter search initiative"
 mission-control ledger effort sprint-14 --effort-kind sprint --title "Sprint 14" --producer pm:alex --rationale "Current sprint commitment"
-mission-control ledger effort push-q3 --effort-kind feature-push --title "Q3 Feature Push" --producer pm:alex --rationale "Q3 launch push"
+mission-control ledger effort search --effort-kind workstream --title "Search" --producer pm:alex --rationale "All work on search"
 mission-control ledger effort camp-offline --effort-kind campaign --title "Offline Search Campaign" --producer pm:alex --rationale "Shared library and CLI delivery"
 
-# Connect the shared campaign into both the epic and sprint, and both into Q3 push
+# Connect the shared campaign into both the epic and sprint, and both into the workstream
 mission-control ledger link l-camp-epic --from effort:campaign:camp-offline --to effort:epic:epic-search --relation contributes-to --producer pm:alex --rationale "Campaign belongs to search epic"
 mission-control ledger link l-camp-sprint --from effort:campaign:camp-offline --to effort:sprint:sprint-14 --relation contributes-to --producer pm:alex --rationale "Campaign active in Sprint 14"
-mission-control ledger link l-epic-push --from effort:epic:epic-search --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Epic feeds Q3 push"
-mission-control ledger link l-sprint-push --from effort:sprint:sprint-14 --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Sprint 14 feeds Q3 push"
+mission-control ledger link l-epic-search --from effort:epic:epic-search --to effort:workstream:search --relation contributes-to --producer pm:alex --rationale "The epic is work on search"
+mission-control ledger link l-sprint-search --from effort:sprint:sprint-14 --to effort:workstream:search --relation contributes-to --producer pm:alex --rationale "Sprint 14 is work on search"
 
 # Link two live run attempts and two PR #12s in distinct repositories
 mission-control ledger link l-run1-camp --from run:run-1 --to effort:campaign:camp-offline --relation executes-for --producer ci:runner --rationale "Library attempt"
@@ -176,7 +176,31 @@ mission-control ledger link l-run1-pr --from run:run-1 --to pr:github.com/acme/s
 mission-control ledger link l-run2-pr --from run:run-2 --to pr:github.com/acme/search-cli#12 --relation produces-artifact --producer ci:github --source github.com --rationale "CLI PR #12"
 ```
 
-Querying `mission-control ledger links --effort push-q3` deduplicates across overlapping paths while distinguishing repositories: `push-q3` reports **2 distinct runs** and **2 distinct PRs** (`github.com/acme/search-lib#12` and `github.com/acme/search-cli#12`). Removing a link with `mission-control ledger unlink` excludes it from active counts while preserving both creation and removal facts in history.
+Querying `mission-control ledger links --effort search` deduplicates across overlapping paths while distinguishing repositories: `search` reports **2 distinct runs** and **2 distinct PRs** (`github.com/acme/search-lib#12` and `github.com/acme/search-cli#12`). Removing a link with `mission-control ledger unlink` excludes it from active counts while preserving both creation and removal facts in history.
+
+> [!NOTE]
+> The kind `feature-push` accepts no new effort. Use `epic` or `campaign` for the
+> work, and a [milestone](planning.md) for the result. Efforts of this kind from
+> earlier versions stay in the ledger, and you can still link work to them.
+
+### Link work to a milestone
+
+A campaign, a work item, a pull request or a release can contribute to a
+milestone. The milestone is a document, so its `id` must exist before the link:
+
+```shell
+mission-control ledger link l-camp-beta --from effort:campaign:camp-offline --to milestone:search-beta --relation contributes-to --producer pm:alex --rationale "The beta needs the offline index"
+mission-control ledger observe --observation outcome --subject milestone:search-beta --status achieved --summary "Two teams search offline" --producer pm:alex --rationale "Checked each condition"
+```
+
+[Roadmaps and milestones](planning.md) shows the documents, the view and the
+command `mission-control planning list`. A milestone in the shared journal has
+only its `id`. The path and the text of its document stay in the repository.
+
+> [!WARNING]
+> Mission Control v0.18.0 and earlier cannot read a ledger or a shared journal
+> that has a milestone or a workstream. Update Mission Control for each person who
+> uses the project before you record the first one.
 
 ### Use your own kinds of effort
 
@@ -333,7 +357,7 @@ mission-control ledger report handoffs --format text
 mission-control ledger report handoffs --discovery offline-search --format jsonl
 
 # Effort progress with cross-group deduplication and multi-path attribution
-mission-control ledger report progress --effort push-q3 --format jsonl
+mission-control ledger report progress --effort search --format jsonl
 
 # Release and effort outcomes (unknown stays Unknown with explicit missing evidence)
 mission-control ledger report outcomes --release v1.0.0 --format jsonl
@@ -364,7 +388,7 @@ Each `--format jsonl` command emits one versioned JSONL line (`"v": "0.1.0"`) va
 
 Key modeling guarantees in the JSON payload:
 
-- **Cross-group deduplication:** When a pull request, work item, live run, or artifact contributes to a parent effort through multiple overlapping sub-efforts (for example, both `camp-lib` and `camp-cli` feeding `push-q3`), the parent counts each identity once (`distinct_pr_count`, `distinct_work_count`, `distinct_run_count`, `distinct_artifact_count`) and lists every contributing path under `paths`.
+- **Cross-group deduplication:** When a pull request, work item, live run, or artifact contributes to a parent effort through multiple overlapping sub-efforts (for example, both `camp-lib` and `camp-cli` feeding `search`), the parent counts each identity once (`distinct_pr_count`, `distinct_work_count`, `distinct_run_count`, `distinct_artifact_count`) and lists every contributing path under `paths`.
 - **Ready backlog vs delivered revisions:** A later Ready revision (such as revision 4) appears in `ready_backlog` until linked to delivery, while an earlier handed-off revision (such as revision 3) stays intact in `handed_off` with `superseded_by_revision`.
 - **Unknown outcomes stay unknown:** Releases and efforts without recorded outcome assessments report `goal_status: "Unknown"` and populate `missing_evidence` rather than inferring success from merged pull requests or published tags.
 

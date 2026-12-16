@@ -109,11 +109,27 @@ Feature: A person links work to a milestone and records its result in the view
       """
       effort:Campaign:github-intake | GitHub intake
       effort:Programme:care | Customer care
-      work:bead-1 | work:bead-1
+      work:bead-1 | bead-1
       work:ACME-7 | Read an issue | Jira task
       pr:github.com/acme/platform#7 | Track an issue | Jira pull request | other beta
       """
     And each source of the list is available
+
+  Scenario: A workstream has the title of its document
+    Given I run these CLI commands:
+      """
+      ledger link l-3 --from effort:workstream:work-intake --to milestone:beta --relation contributes-to --producer pm:alex --rationale "The stream reaches the beta"
+      """
+    When I read the work of the milestone "beta"
+    Then the list of work is:
+      """
+      effort:Campaign:github-intake | GitHub intake
+      effort:Programme:care | Customer care
+      effort:Workstream:work-intake | Work intake | linked
+      work:bead-1 | bead-1
+      work:ACME-7 | Read an issue | Jira task
+      pr:github.com/acme/platform#7 | Track an issue | Jira pull request | linked
+      """
 
   Scenario: A source is not available
     Given the workspace has file "fixtures/jira.json":
@@ -125,8 +141,8 @@ Feature: A person links work to a milestone and records its result in the view
       """
       effort:Campaign:github-intake | GitHub intake
       effort:Programme:care | Customer care
-      work:bead-1 | work:bead-1
-      pr:github.com/acme/platform#7 | pr:github.com/acme/platform#7 | other beta
+      work:bead-1 | bead-1
+      pr:github.com/acme/platform#7 | acme/platform#7 | other beta
       """
     And the list names the missing source "Jira"
 

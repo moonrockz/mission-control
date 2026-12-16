@@ -1291,6 +1291,9 @@ async test "workflow ledger acceptance scenarios" {
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/planning_links.feature",
     ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/first_plan.feature",
+    ),
   ])
   let scenarios = []
   @moonspec.run_or_fail(

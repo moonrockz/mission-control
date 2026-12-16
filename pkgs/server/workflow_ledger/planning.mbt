@@ -93,7 +93,7 @@ pub fn LedgerLinkState::latest_outcome(
 
 ///|
 /// Whether the kind is a workstream or a declared subtype of it.
-fn EffortKind::is_workstream(self : EffortKind) -> Bool {
+pub fn EffortKind::is_workstream(self : EffortKind) -> Bool {
   match self {
     Workstream => true
     Declared(kind) => kind.ancestor() is Workstream

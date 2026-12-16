@@ -63,6 +63,11 @@ async fn App::read_milestone_work(
   let state = self.workflow_ledger.load_links_state(project) catch {
     err => return Unavailable(err.for_person().1)
   }
+  let documents = self
+    .analysis_executor()
+    .list_planning_documents(request.workspace) catch {
+      Refusal(reason) => return Unavailable(reason)
+    }
   let missing : Array[String] = []
   let tracked = match
     self.query_work({ target: request.workspace, query: List, }, actions=true) {
@@ -89,7 +94,14 @@ async fn App::read_milestone_work(
   Ready({
     milestone_id: request.milestone_id,
     recorded_as: self.ledger_person(workspace.root).to_string(),
-    candidates: link_candidates(project, milestone_id, state, tracked~, today~),
+    candidates: link_candidates(
+      project,
+      milestone_id,
+      state,
+      documents,
+      tracked~,
+      today~,
+    ),
     missing: ReadOnlyArray::from_array(missing),
   })
 }
@@ -111,6 +123,7 @@ fn link_candidates(
   project : @app.ProjectId,
   milestone_id : @workflow_ledger.MilestoneId,
   state : @workflow_ledger.LedgerLinkState,
+  documents : @core.PlanningDocuments,
   tracked~ : ArrayView[@app.WorkView],
   today~ : ArrayView[@app.WorkItem],
 ) -> ReadOnlyArray[@app.LinkCandidate] {
@@ -122,8 +135,8 @@ fn link_candidates(
     found[work.entity.work_key()] = {
       entity,
       title: match work.entity {
-        Effort(effort_id~, ..) =>
-          state.find_effort(effort_id).map(effort => effort.title().as_str())
+        Effort(effort_id~, kind~, ..) =>
+          effort_title(state, documents, effort_id, kind)
         _ => None
       },
       source: None,

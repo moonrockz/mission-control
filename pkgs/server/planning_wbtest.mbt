@@ -312,20 +312,34 @@ test "tracked work and the same pull request from two sources are in the list on
     promotion: None,
     delivery: None,
   }
-  let found = link_candidates(project, beta, state, tracked=[tracked], today=[
-    item(
-      "acme/platform#7",
-      PullRequest,
-      Some("https://github.com/acme/platform/pull/7"),
-    ),
-    // An open issue that nobody tracks has no identifier in the ledger.
-    item("acme/platform#8", Issue, None),
-    item(
-      "acme/tools#2",
-      PullRequest,
-      Some("https://forge.acme.example/acme/tools/pull/2"),
-    ),
-  ])
+  let no_documents : @core.PlanningDocuments = {
+    roadmaps: [],
+    milestones: [],
+    workstreams: [],
+    subtypes: [],
+    problems: [],
+  }
+  let found = link_candidates(
+    project,
+    beta,
+    state,
+    no_documents,
+    tracked=[tracked],
+    today=[
+      item(
+        "acme/platform#7",
+        PullRequest,
+        Some("https://github.com/acme/platform/pull/7"),
+      ),
+      // An open issue that nobody tracks has no identifier in the ledger.
+      item("acme/platform#8", Issue, None),
+      item(
+        "acme/tools#2",
+        PullRequest,
+        Some("https://forge.acme.example/acme/tools/pull/2"),
+      ),
+    ],
+  )
   assert_eq(
     found.map(candidate => {
       (

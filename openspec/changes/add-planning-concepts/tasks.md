@@ -47,8 +47,8 @@ Tracker: moonbase-rig.4
 
 Tracker: moonbase-rig.5
 
-- [ ] 5.1 Add one acceptance workspace with a roadmap, a milestone, a `Release Gate`, a workstream, a campaign and an outcome. Verify that the view data, `planning list`, `kb validate` and the ledger report agree.
-- [ ] 5.2 Write the guide for planning, and update the guides for the ledger and for products. Verify each command of the guide, and replace each `feature-push` example.
+- [x] 5.1 Add one acceptance workspace with a roadmap, a milestone, a `Release Gate`, a workstream, a campaign and an outcome. Verify that the view data, `planning list`, `kb validate` and the ledger report agree.
+- [x] 5.2 Write the guide for planning, and update the guides for the ledger and for products. Verify each command of the guide, and replace each `feature-push` example.
 - [ ] 5.3 Write the first roadmap, milestones and workstream of this repository in `kb/mission-control` with the owner. Verify that `kb validate` has no errors and no warnings.
 - [ ] 5.4 Update decision 0026, the glossary entries and the steps for callers in `proposal.md` from the generated interfaces. Verify the version of the next release.
 

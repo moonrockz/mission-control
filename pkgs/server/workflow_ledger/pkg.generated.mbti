@@ -333,6 +333,7 @@ pub(all) enum EffortKind {
   Declared(@app.DeclaredEffortKind)
   Unknown(@app.UnknownEffortKind)
 }
+pub fn EffortKind::is_workstream(Self) -> Bool
 pub fn EffortKind::label(Self) -> String
 pub fn EffortKind::name_to_resolve(Self) -> String?
 pub fn EffortKind::of_wire(@app.WireEffortKind) -> Self
