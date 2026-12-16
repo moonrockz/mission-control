@@ -26,9 +26,11 @@ import {
 }
 
 // Values
+pub fn admit_encoded_journal_batch(@state_store.StateStoreUsage, @moonrockz/eventing-git/core.History, Map[String, Array[@moonrockz/eventing-git/core.Batch]], @moonrockz/eventing-git/core.Batch) -> @state_store.StateStoreUsage raise @state_store.StateStoreError
+
 pub async fn[T] answer(@moonrockz/mission-control-server/core.Inquiry[T], &Machine) -> T noraise
 
-pub fn build_attestation_journal_batches(@state_store.AttestationPublishPreview, @moonrockz/eventing-git/core.History) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise AttestationStoreError
+pub fn build_attestation_journal_batches(@state_store.AttestationPublishPreview, @moonrockz/eventing-git/core.History, branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String]) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise AttestationStoreError
 
 pub fn check_openssh_version_output(String) -> (Int32, Int32) raise SshAttestationError
 
@@ -60,7 +62,11 @@ pub async fn derive_products(&Machine, @moonrockz/mission-control-server/core.Fo
 
 pub async fn derive_runs(&Machine, @moonrockz/mission-control-server/core.FolderPath, pull_requests~ : async () -> @moonrockz/mission-control-server/core.GitHubReport noraise, now~ : @app.UnixMillis, limit? : Int32, tips? : ReadOnlyArray[(@app.LineName, @app.RevisionId)]) -> @app.ProjectRuns noraise
 
-pub fn estimate_journal_usage(@moonrockz/eventing-git/core.History) -> @state_store.StateStoreUsage
+pub fn encoded_stream_blob_bytes(Array[@moonrockz/eventing-git/core.Batch]) -> Int32
+
+pub fn estimate_journal_usage(@moonrockz/eventing-git/core.History, branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String]) -> @state_store.StateStoreUsage
+
+pub fn estimate_snapshot_journal_usage(JournalRevisionSnapshot, branch? : String) -> @state_store.StateStoreUsage
 
 pub fn evaluate_state_store_replay(@moonrockz/eventing-git/core.Batch, ReadOnlyArray[@moonrockz/eventing-git/core.Entry]) -> @moonrockz/eventing-git/core.Decision
 
@@ -595,6 +601,10 @@ pub(all) enum JournalAppendReceipt {
 pub struct JournalRevisionSnapshot {
   commit_id : String?
   history : @moonrockz/eventing-git/core.History
+  archive_count : Int32
+  archive_bytes : Int32
+  largest_archive_bytes : Int32
+  archive_ids : ReadOnlyArray[String]
 }
 
 pub(all) enum JournalSyncOutcome {
@@ -615,6 +625,7 @@ pub struct JsonlAttestationStore {
 pub fn JsonlAttestationStore::JsonlAttestationStore(@moonrockz/mission-control-server/core.FolderPath) -> Self
 pub async fn JsonlAttestationStore::append(Self, @app.ProjectId, @state_store.Attestation) -> Unit raise AttestationStoreError
 pub async fn JsonlAttestationStore::read_all(Self, @app.ProjectId) -> ReadOnlyArray[@state_store.Attestation] raise AttestationStoreError
+pub async fn[T] JsonlAttestationStore::with_project_lock(Self, @app.ProjectId, async () -> T raise Refusal) -> T raise Refusal
 
 pub struct JsonlFeatureFlagStore {
   // private fields
@@ -622,6 +633,7 @@ pub struct JsonlFeatureFlagStore {
 pub fn JsonlFeatureFlagStore::JsonlFeatureFlagStore(@moonrockz/mission-control-server/core.FolderPath) -> Self
 pub async fn JsonlFeatureFlagStore::append(Self, @app.ProjectId, @state_store.FlagLedgerEvent) -> Unit raise Refusal
 pub async fn JsonlFeatureFlagStore::read_all(Self, @app.ProjectId) -> ReadOnlyArray[@state_store.FlagLedgerEvent] raise Refusal
+pub async fn[T] JsonlFeatureFlagStore::with_project_lock(Self, @app.ProjectId, async () -> T raise Refusal) -> T raise Refusal
 
 pub struct JsonlLiveRunStore {
   // private fields
@@ -635,6 +647,7 @@ pub struct JsonlReleaseLedgerStore {
 pub fn JsonlReleaseLedgerStore::JsonlReleaseLedgerStore(@moonrockz/mission-control-server/core.FolderPath) -> Self
 pub async fn JsonlReleaseLedgerStore::append(Self, @app.ProjectId, @state_store.ReleaseLedgerEvent) -> Unit raise Refusal
 pub async fn JsonlReleaseLedgerStore::read_all(Self, @app.ProjectId) -> ReadOnlyArray[@state_store.ReleaseLedgerEvent] raise Refusal
+pub async fn[T] JsonlReleaseLedgerStore::with_project_lock(Self, @app.ProjectId, async () -> T raise Refusal) -> T raise Refusal
 
 pub struct JsonlWorkflowLedgerStore {
   // private fields

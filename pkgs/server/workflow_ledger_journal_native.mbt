@@ -63,6 +63,36 @@ pub impl WorkflowLedgerGitJournal for NativeEventingGitJournal with fn adapter_a
 }
 
 ///|
+fn snapshot_from_eventing_revision(
+  rev : @eventing_git.Revision,
+) -> JournalRevisionSnapshot {
+  let ids : Array[String] = []
+  let mut total_i64 : Int64 = 0L
+  let mut largest : Int32 = 0
+  for arch in rev.archives {
+    ids.push(arch.identity().hex())
+    let sz = @utf8.encode(arch.encode()).length()
+    total_i64 += sz.to_int64()
+    if sz > largest {
+      largest = sz
+    }
+  }
+  let archive_bytes = if total_i64 > 2147483647L {
+    2147483647
+  } else {
+    total_i64.to_int()
+  }
+  {
+    commit_id: rev.commit_id(),
+    history: rev.history,
+    archive_count: rev.archives.length(),
+    archive_bytes,
+    largest_archive_bytes: largest,
+    archive_ids: ReadOnlyArray::from_array(ids),
+  }
+}
+
+///|
 pub impl WorkflowLedgerGitJournal for NativeEventingGitJournal with fn published(
   _self,
   repo_dir~,
@@ -70,7 +100,7 @@ pub impl WorkflowLedgerGitJournal for NativeEventingGitJournal with fn published
 ) {
   let j = open_eventing_git_journal(repo_dir, branch)
   let rev = j.published() catch { err => raise map_eventing_git_error(err) }
-  { commit_id: rev.commit_id(), history: rev.history, }
+  snapshot_from_eventing_revision(rev)
 }
 
 ///|
@@ -123,10 +153,7 @@ pub impl WorkflowLedgerGitJournal for NativeEventingGitJournal with fn sync(
     Conflicted(conflicts) => Conflicted(conflicts)
   }
   {
-    revision: {
-      commit_id: res.revision.commit_id(),
-      history: res.revision.history,
-    },
+    revision: snapshot_from_eventing_revision(res.revision),
     pending: res.pending,
     outcome,
   }

@@ -1146,11 +1146,29 @@ fn verify_attestation_record_json(
 }
 
 ///|
+/// Maps exact trusted workflow job display names from `post-release-verify.yml`
+/// and `release.yml` to their canonical platform slug (never substring matching,
+/// so `Smoke (windows-arm64)` can never satisfy `windows` / `windows-x64`).
+fn trusted_ci_job_platform(job_name : String) -> String? {
+  match job_name {
+    "Verify macOS (darwin-arm64)" => Some("macos")
+    "Smoke (darwin-x64)" => Some("darwin-x64")
+    "Verify Windows (windows-x64)" => Some("windows")
+    "Smoke (windows-arm64)" => Some("windows-arm64")
+    "Smoke (linux-x64)"
+    | "Smoke (linux-x64-musl)"
+    | "Smoke (linux-arm64)"
+    | "Smoke desktop app (linux-x64)" => Some("linux")
+    _ => None
+  }
+}
+
+///|
 /// Verify a GitHub Actions `CiRunJobRef` against the workflow run JSON and jobs JSON
-/// (closes P1-2): requires exact `head_sha`, trusted workflow path, matching `job_id`
-/// and platform name, `status == "completed"`, and either `conclusion == "success"`
-/// (when `expect_success=true`) or non-empty non-success conclusion (when
-/// `expect_success=false`, verifying recorded post-release failure evidence).
+/// (closes P1-2): requires exact `head_sha`, trusted workflow path, matching `job_id`,
+/// exact trusted workflow job name for `expected_platform`, `status == "completed"`,
+/// and either `conclusion == "success"` (when `expect_success=true`) or non-empty
+/// non-success conclusion (when `expect_success=false`).
 fn verify_ci_run_job_json(
   run_text : String,
   jobs_text : String,
@@ -1192,9 +1210,12 @@ fn verify_ci_run_job_json(
     Array(arr) => arr
     _ => raise CiRunJobRejected("jobs JSON missing jobs array")
   }
-  let plat_token = match expected_platform.to_lower() {
-    "darwinx64" => "darwin-x64"
-    "windowsarm64" => "windows-arm64"
+  let expected_slug = match expected_platform.to_lower() {
+    "darwinx64" | "darwin-x64" => "darwin-x64"
+    "windowsarm64" | "windows-arm64" => "windows-arm64"
+    "macos" => "macos"
+    "windows" => "windows"
+    "linux" => "linux"
     other => other
   }
   for item in jobs_arr {
@@ -1214,9 +1235,9 @@ fn verify_ci_run_job_json(
       Some(String(s)) => s
       _ => ""
     }
-    if !name.to_lower().contains(plat_token) {
+    if trusted_ci_job_platform(name) != Some(expected_slug) {
       raise CiRunJobRejected(
-        "job `\{name}` (\{jid}) does not match expected platform `\{expected_platform}`",
+        "job `\{name}` (\{jid}) does not match exact trusted job for platform `\{expected_platform}`",
       )
     }
     if expect_success {
@@ -8193,6 +8214,33 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
   ) catch {
     e => Err(e.message())
   }
+  // 9. Exact platform job check: `Smoke (windows-arm64)` MUST NOT satisfy `Windows` (`windows-x64`)!
+  let arm64_only_jobs =
+    #|{"jobs":[{"id":404,"name":"Smoke (windows-arm64)","status":"completed","conclusion":"success"}]}
+  let err_arm64_as_x64 : Result[Unit, String] = Ok(
+    verify_ci_run_job_json(
+      run_json,
+      arm64_only_jobs,
+      expected_commit_sha=sha,
+      expected_workflows=[".github/workflows/post-release-verify.yml"],
+      expected_job_id=404L,
+      expected_platform="Windows",
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  let ok_arm64_exact : Result[Unit, String] = Ok(
+    verify_ci_run_job_json(
+      run_json,
+      arm64_only_jobs,
+      expected_commit_sha=sha,
+      expected_workflows=[".github/workflows/post-release-verify.yml"],
+      expected_job_id=404L,
+      expected_platform="WindowsArm64",
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
   @expect.expect_all(s => {
     s.expect(ok_pass).to_equal(Ok(()))
     s.expect(err_missing is Err(_)).to_equal(true)
@@ -8202,5 +8250,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     s.expect(ok_pre1_waived).to_equal(Ok(()))
     s.expect(err_prod_waived is Err(_)).to_equal(true)
     s.expect(err_forged_ci is Err(_)).to_equal(true)
+    s.expect(err_arm64_as_x64 is Err(_)).to_equal(true)
+    s.expect(ok_arm64_exact).to_equal(Ok(()))
   })
 }

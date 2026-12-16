@@ -120,11 +120,110 @@ pub async fn JsonlAttestationStore::read_all(
 }
 
 ///|
-/// Appends an immutable attestation to the private outside-Git JSONL store.
-/// Identical retries (same `id` and `canonical_digest`) are idempotent no-ops;
-/// reusing an `id` with a different `canonical_digest` raises
-/// `DuplicateAttestationConflict`.
-pub async fn JsonlAttestationStore::append(
+let local_jsonl_mutexes : Map[String, @async.Mutex] = Map([])
+
+///|
+fn local_jsonl_mutex(lock_path : String) -> @async.Mutex {
+  match local_jsonl_mutexes.get(lock_path) {
+    Some(m) => m
+    None => {
+      let m = @async.Mutex()
+      local_jsonl_mutexes[lock_path] = m
+      m
+    }
+  }
+}
+
+///|
+/// Serializes both in-process async tasks (`@async.Mutex`) and cross-process
+/// writers (`store.lock` exclusive OS lock) for one project-scoped local JSONL
+/// store directory.
+async fn[T] with_local_jsonl_lock(
+  root_dir : String,
+  project_dir : String,
+  body : async () -> T raise Refusal,
+) -> T raise Refusal {
+  make_private_folder(root_dir) catch {
+    err =>
+      raise Refusal("local store lock setup failed: \{@debug.to_string(err)}")
+  }
+  make_private_folder(project_dir) catch {
+    err =>
+      raise Refusal("local store lock setup failed: \{@debug.to_string(err)}")
+  }
+  let lock_path = project_dir + "/store.lock"
+  let mutex = local_jsonl_mutex(lock_path)
+  mutex.acquire()
+  defer mutex.release()
+  let lock_file = @fs.open(
+    lock_path,
+    mode=ReadWrite,
+    create_mode=OpenOrCreate,
+    permission=private_file_mode,
+  ) catch {
+    err =>
+      raise Refusal("local store lock open failed: \{@debug.to_string(err)}")
+  }
+  defer lock_file.close()
+  lock_file.lock(Exclusive) catch {
+    err => raise Refusal("local store lock failed: \{@debug.to_string(err)}")
+  }
+  defer lock_file.unlock()
+  body()
+}
+
+///|
+/// Acquires the exclusive per-project lock for `JsonlAttestationStore`,
+/// serializing complete read/check/sign/append transactions.
+pub async fn[T] JsonlAttestationStore::with_project_lock(
+  self : JsonlAttestationStore,
+  project : @app.ProjectId,
+  body : async () -> T raise Refusal,
+) -> T raise Refusal {
+  with_local_jsonl_lock(
+    self.root_dir.to_string(),
+    self.project_dir(project).to_string(),
+    body,
+  )
+}
+
+///|
+async fn[T] JsonlAttestationStore::with_store_lock(
+  self : JsonlAttestationStore,
+  project : @app.ProjectId,
+  body : async () -> T raise AttestationStoreError,
+) -> T raise AttestationStoreError {
+  let root_dir = self.root_dir.to_string()
+  let project_dir = self.project_dir(project).to_string()
+  make_private_folder(root_dir) catch {
+    err => raise StorageIoFailed(detail=@debug.to_string(err))
+  }
+  make_private_folder(project_dir) catch {
+    err => raise StorageIoFailed(detail=@debug.to_string(err))
+  }
+  let lock_path = project_dir + "/store.lock"
+  let mutex = local_jsonl_mutex(lock_path)
+  mutex.acquire()
+  defer mutex.release()
+  let lock_file = @fs.open(
+    lock_path,
+    mode=ReadWrite,
+    create_mode=OpenOrCreate,
+    permission=private_file_mode,
+  ) catch {
+    err => raise StorageIoFailed(detail=@debug.to_string(err))
+  }
+  defer lock_file.close()
+  lock_file.lock(Exclusive) catch {
+    err => raise StorageIoFailed(detail=@debug.to_string(err))
+  }
+  defer lock_file.unlock()
+  body()
+}
+
+///|
+/// Caller must hold `with_project_lock` / `with_store_lock`.
+async fn JsonlAttestationStore::append_unlocked(
   self : JsonlAttestationStore,
   project : @app.ProjectId,
   att : @state_store.Attestation,
@@ -162,6 +261,17 @@ pub async fn JsonlAttestationStore::append(
   @fs.write_file(path, prev + line) catch {
     err => raise StorageIoFailed(detail=@debug.to_string(err))
   }
+}
+
+///|
+/// Appends an immutable attestation to the private outside-Git JSONL store
+/// inside the per-project exclusive lock.
+pub async fn JsonlAttestationStore::append(
+  self : JsonlAttestationStore,
+  project : @app.ProjectId,
+  att : @state_store.Attestation,
+) -> Unit raise AttestationStoreError {
+  self.with_store_lock(project, () => self.append_unlocked(project, att))
 }
 
 ///|
@@ -225,24 +335,72 @@ pub fn decode_attestations_from_journal_history(
 }
 
 ///|
-/// Summarizes current `eventing-git` tree usage from `history` for governance
-/// quota admission (`STORE-2`, P1-5).
+/// Computes the exact UTF-8 byte length of an `eventing-git` encoded stream
+/// blob (`s-<hash>.json`, base64-encoded payloads + JSON framing), matching
+/// `eventing-git/tree.mbt::check_limits`.
+pub fn encoded_stream_blob_bytes(batches : Array[@journal.Batch]) -> Int32 {
+  if batches.is_empty() {
+    return 0
+  }
+  let encoded = @journal.encode(batches)
+  @utf8.encode(encoded).length()
+}
+
+///|
+/// Computes the exact UTF-8 byte length of `manifest.json` matching
+/// `eventing-git/tree.mbt`.
+fn encoded_manifest_bytes(
+  branch : String,
+  history : @journal.History,
+  archive_ids : ReadOnlyArray[String],
+) -> Int32 {
+  let streams_arr : Array[Json] = []
+  for stream in history.streams() {
+    streams_arr.push(
+      Json::array([
+        Json::string(stream.as_string()),
+        Json::string(history.tail(stream).digest),
+      ]),
+    )
+  }
+  let arch_sorted : Array[String] = archive_ids.iter().collect()
+  arch_sorted.sort()
+  let arch_arr : Array[Json] = arch_sorted.map(id => Json::string(id))
+  let manifest = Json::object({
+    "format": Json::number(1.0),
+    "branch": Json::string(branch),
+    "streams": Json::array(streams_arr),
+    "archives": Json::array(arch_arr),
+  }).stringify()
+  @utf8.encode(manifest).length()
+}
+
+///|
+/// Measures exact encoded `eventing-git` tree usage from `history` plus
+/// `manifest.json` and archive blobs for governance quota admission (`STORE-2`, P1-5).
 pub fn estimate_journal_usage(
   history : @journal.History,
+  branch~ : String = "__mission-control__",
+  archive_count~ : Int32 = 0,
+  archive_bytes~ : Int32 = 0,
+  largest_archive_bytes~ : Int32 = 0,
+  archive_ids~ : ReadOnlyArray[String] = [],
 ) -> @state_store.StateStoreUsage {
-  let mut ng_files : Int32 = 1 // manifest.json
-  let mut ng_bytes : Int32 = 512
+  let manifest_bytes = encoded_manifest_bytes(branch, history, archive_ids)
+  let mut ng_files : Int32 = 1 + archive_count
+  let mut ng_bytes_i64 : Int64 = manifest_bytes.to_int64() +
+    archive_bytes.to_int64()
   let mut gov_files : Int32 = 0
-  let mut gov_bytes : Int32 = 0
-  let mut largest_blob : Int32 = 512
+  let mut gov_bytes_i64 : Int64 = 0L
+  let mut largest_blob : Int32 = if manifest_bytes > largest_archive_bytes {
+    manifest_bytes
+  } else {
+    largest_archive_bytes
+  }
   for stream in history.streams() {
     let name = stream.as_string()
-    let mut stream_bytes : Int32 = 0
-    for entry in history.read(stream) {
-      for ev in entry.batch.events {
-        stream_bytes += ev.payload.length() + 128
-      }
-    }
+    let batches = history.read(stream).iter().map(e => e.batch).collect()
+    let stream_bytes = encoded_stream_blob_bytes(batches)
     if stream_bytes > largest_blob {
       largest_blob = stream_bytes
     }
@@ -251,17 +409,24 @@ pub fn estimate_journal_usage(
       name.has_prefix("release/")
     if is_gov {
       gov_files += 1
-      gov_bytes += stream_bytes
+      gov_bytes_i64 += stream_bytes.to_int64()
     } else {
       ng_files += 1
-      ng_bytes += stream_bytes
+      ng_bytes_i64 += stream_bytes.to_int64()
+    }
+  }
+  let clamp_i32 = (v : Int64) => {
+    if v > 2147483647L {
+      2147483647
+    } else {
+      v.to_int()
     }
   }
   @state_store.StateStoreUsage(
     non_governance_files=ng_files,
-    non_governance_bytes=ng_bytes,
+    non_governance_bytes=clamp_i32(ng_bytes_i64),
     governance_files=gov_files,
-    governance_bytes=gov_bytes,
+    governance_bytes=clamp_i32(gov_bytes_i64),
     largest_blob_bytes=largest_blob,
   ) catch {
     _ => @state_store.StateStoreUsage::empty()
@@ -269,21 +434,68 @@ pub fn estimate_journal_usage(
 }
 
 ///|
-fn existing_stream_bytes(
+/// Measures exact encoded `eventing-git` tree usage from a `JournalRevisionSnapshot`
+/// including `manifest.json` and every `a-<id>.json` archive blob.
+pub fn estimate_snapshot_journal_usage(
+  snap : JournalRevisionSnapshot,
+  branch~ : String = "__mission-control__",
+) -> @state_store.StateStoreUsage {
+  estimate_journal_usage(
+    snap.history,
+    branch~,
+    archive_count=snap.archive_count,
+    archive_bytes=snap.archive_bytes,
+    largest_archive_bytes=snap.largest_archive_bytes,
+    archive_ids=snap.archive_ids,
+  )
+}
+
+///|
+/// Admits a planned `@journal.Batch` against `usage` using the exact encoded
+/// `s-<hash>.json` blob size (via `@journal.encode`) plus `manifest.json`
+/// entry growth for new streams, updating `batches_by_stream` on success.
+pub fn admit_encoded_journal_batch(
+  usage : @state_store.StateStoreUsage,
   history : @journal.History,
-  stream : @eventing.StreamId,
-) -> Int32 {
-  let mut total : Int64 = 0L
-  for entry in history.read(stream) {
-    for ev in entry.batch.events {
-      total += ev.payload.length().to_int64()
-    }
+  batches_by_stream : Map[String, Array[@journal.Batch]],
+  batch : @journal.Batch,
+) -> @state_store.StateStoreUsage raise @state_store.StateStoreError {
+  let stream_name = batch.stream.as_string()
+  let state_stream = @state_store.StateStreamId(stream_name)
+  let prev_batches : Array[@journal.Batch] = match
+    batches_by_stream.get(stream_name) {
+    Some(existing) => existing
+    None => history.read(batch.stream).iter().map(e => e.batch).collect()
   }
-  if total > 2147483647L {
+  let is_new_stream = prev_batches.is_empty()
+  let prev_blob_bytes = encoded_stream_blob_bytes(prev_batches)
+  let next_batches : Array[@journal.Batch] = prev_batches.copy()
+  next_batches.push(batch)
+  let projected_blob_bytes = encoded_stream_blob_bytes(next_batches)
+  // Adding a new stream appends `,["<stream>","<64-hex>"]` to `manifest.json`.
+  let manifest_delta = if is_new_stream {
+    @utf8.encode(stream_name).length() + 74
+  } else {
+    0
+  }
+  let blob_delta = projected_blob_bytes - prev_blob_bytes
+  let delta_i64 = blob_delta.to_int64() + manifest_delta.to_int64()
+  let delta_bytes = if delta_i64 < 0L {
+    0
+  } else if delta_i64 > 2147483647L {
     2147483647
   } else {
-    total.to_int()
+    delta_i64.to_int()
   }
+  let next_usage = @state_store.admit_write(
+    usage,
+    state_stream,
+    is_new_stream~,
+    projected_blob_bytes~,
+    delta_bytes~,
+  )
+  batches_by_stream[stream_name] = next_batches
+  next_usage
 }
 
 ///|
@@ -311,6 +523,11 @@ fn observed_attestation_stream_versions(
 pub fn build_attestation_journal_batches(
   preview : @state_store.AttestationPublishPreview,
   history : @journal.History,
+  branch~ : String = "__mission-control__",
+  archive_count~ : Int32 = 0,
+  archive_bytes~ : Int32 = 0,
+  largest_archive_bytes~ : Int32 = 0,
+  archive_ids~ : ReadOnlyArray[String] = [],
 ) -> ReadOnlyArray[@journal.Batch] raise AttestationStoreError {
   if preview.eligible.length() == 0 {
     raise NothingEligibleToPublish
@@ -329,7 +546,15 @@ pub fn build_attestation_journal_batches(
   let stream_keys = grouped.keys().collect()
   stream_keys.sort()
   let digest_hex = preview.selection_digest.as_str()[7:23].to_owned()
-  let mut usage = estimate_journal_usage(history)
+  let mut usage = estimate_journal_usage(
+    history,
+    branch~,
+    archive_count~,
+    archive_bytes~,
+    largest_archive_bytes~,
+    archive_ids~,
+  )
+  let batches_by_stream : Map[String, Array[@journal.Batch]] = Map([])
   let batches : Array[@journal.Batch] = []
   for key in stream_keys {
     let atts = match grouped.get(key) {
@@ -344,7 +569,6 @@ pub fn build_attestation_journal_batches(
         )
     }
     let events : Array[@journal.Event] = []
-    let mut batch_bytes : Int32 = 0
     for att in atts {
       let ev_id = @eventing.EventId("att:\{att.id().as_str()}") catch {
         err =>
@@ -354,28 +578,7 @@ pub fn build_attestation_journal_batches(
           )
       }
       let payload = @utf8.encode(att.to_wire().to_json().stringify())
-      batch_bytes += payload.length()
       events.push(@journal.Event(ev_id, payload))
-    }
-    let is_new_stream = history.read(stream).length() == 0
-    let existing_bytes = existing_stream_bytes(history, stream)
-    let projected_blob_i64 = existing_bytes.to_int64() + batch_bytes.to_int64()
-    let projected_blob_bytes = if projected_blob_i64 > 2147483647L {
-      2147483647
-    } else {
-      projected_blob_i64.to_int()
-    }
-    let state_stream = @state_store.StateStreamId(key) catch {
-      err => raise QuotaRefused(detail=err.message())
-    }
-    usage = @state_store.admit_write(
-      usage,
-      state_stream,
-      is_new_stream~,
-      projected_blob_bytes~,
-      delta_bytes=batch_bytes,
-    ) catch {
-      err => raise QuotaRefused(detail=err.message())
     }
     let year_suffix = key.replace_all(old="/", new="-")
     let batch_id = @journal.BatchId("attest-pub-\{year_suffix}-\{digest_hex}") catch {
@@ -395,6 +598,11 @@ pub fn build_attestation_journal_batches(
         let (code, detail) = journal_core_error_to_wire(err)
         raise JournalFailed(code~, detail~)
       }
+    }
+    usage = admit_encoded_journal_batch(
+      usage, history, batches_by_stream, batch,
+    ) catch {
+      err => raise QuotaRefused(detail=err.message())
     }
     batches.push(batch)
   }
@@ -537,7 +745,15 @@ pub async fn AttestationPublishService::confirm(
       actual=expected_selection_digest.as_str(),
     )
   }
-  let batches = build_attestation_journal_batches(preview, snap.history)
+  let batches = build_attestation_journal_batches(
+    preview,
+    snap.history,
+    branch=branch.as_str(),
+    archive_count=snap.archive_count,
+    archive_bytes=snap.archive_bytes,
+    largest_archive_bytes=snap.largest_archive_bytes,
+    archive_ids=snap.archive_ids,
+  )
   let mut queued : Int32 = 0
   let mut committed : Int32 = 0
   for batch in batches {

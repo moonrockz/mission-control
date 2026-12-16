@@ -74,6 +74,8 @@ pub fn private_path_violations(Attestation) -> ReadOnlyArray[PrivatePathViolatio
 
 pub fn resolve_effective_channel(ReleaseLedgerProjection, version~ : @mission-control-contracts.Version, fallback? : @mission-control-contracts.Channel) -> (@mission-control-contracts.Channel, @mission-control-contracts.ChannelGrade)
 
+pub fn trusted_ci_job_platform(String) -> SmokePlatform?
+
 pub fn utc_year_from_unix_ms(Int64) -> Int32
 
 pub fn verify_attestation_authenticity(Attestation, (Attestation) -> AttestationRejectionReason?) -> AttestationRejectionReason?

@@ -6,6 +6,11 @@
 /// filesystem or Git mutations.
 
 ///|
+fn factory_journal_adapter_available() -> Bool {
+  false
+}
+
+///|
 let wasm_journal_unavailable_detail : String = "factory --storage journal and factory migrate require a native mission-control-tools binary; wasm builds cannot run eventing-git"
 
 ///|

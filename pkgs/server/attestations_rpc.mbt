@@ -528,11 +528,12 @@ fn build_attestation_body_from_record_req(
 }
 
 ///|
-async fn App::attest_record(
+/// Caller must hold `attestation_store().with_project_lock(req.project, ...)`.
+async fn App::attest_record_unlocked(
   self : App,
+  store : JsonlAttestationStore,
   req : @app.WireAttestRecordRequest,
 ) -> @app.WireAttestRecordReply raise Refusal {
-  self.require_attestation_project(req.project)
   let issued_at_ms = (self.now)().to_int64()
   let body = build_attestation_body_from_record_req(req, issued_at_ms) catch {
     err => raise Refusal(err.message())
@@ -546,7 +547,7 @@ async fn App::attest_record(
       err => raise Refusal(err.message())
     }
   }
-  self.attestation_store().append(req.project, att) catch {
+  store.append_unlocked(req.project, att) catch {
     err => raise Refusal(err.message())
   }
   {
@@ -554,6 +555,18 @@ async fn App::attest_record(
     attestation: att.to_wire(),
     signing_payload: att.signing_payload(),
   }
+}
+
+///|
+async fn App::attest_record(
+  self : App,
+  req : @app.WireAttestRecordRequest,
+) -> @app.WireAttestRecordReply raise Refusal {
+  self.require_attestation_project(req.project)
+  let store = self.attestation_store()
+  store.with_project_lock(req.project, () => {
+    self.attest_record_unlocked(store, req)
+  })
 }
 
 ///|
@@ -565,36 +578,39 @@ async fn App::attest_revoke(
   let replaces_id = @state_store.AttestationId(req.replaces.to_string()) catch {
     err => raise Refusal(err.message())
   }
-  let (atts, _, _) = self.load_project_attestations(
-    req.project,
-    include_published=true,
-  )
-  let mut target_att : @state_store.Attestation? = None
-  for att in atts {
-    if att.id() == replaces_id {
-      target_att = Some(att)
-      break
-    }
-  }
-  guard target_att is Some(orig) else {
-    raise Refusal(
-      "Cannot revoke unknown attestation '\{req.replaces.to_string()}' in project '\{req.project.to_string()}'.",
+  let store = self.attestation_store()
+  store.with_project_lock(req.project, () => {
+    let (atts, _, _) = self.load_project_attestations(
+      req.project,
+      include_published=true,
     )
-  }
-  let orig_wire = orig.to_wire()
-  self.attest_record({
-    project: req.project,
-    id: req.id,
-    actor: req.actor,
-    authority_role: req.authority_role,
-    target: orig_wire.target,
-    scope: orig_wire.scope,
-    disposition: Revoked(replaces=req.replaces),
-    policy_context: orig_wire.policy_context,
-    rationale: req.rationale,
-    evidence_refs: [],
-    expires_at_ms: None,
-    sign_key_path: req.sign_key_path,
+    let mut target_att : @state_store.Attestation? = None
+    for att in atts {
+      if att.id() == replaces_id {
+        target_att = Some(att)
+        break
+      }
+    }
+    guard target_att is Some(orig) else {
+      raise Refusal(
+        "Cannot revoke unknown attestation '\{req.replaces.to_string()}' in project '\{req.project.to_string()}'.",
+      )
+    }
+    let orig_wire = orig.to_wire()
+    self.attest_record_unlocked(store, {
+      project: req.project,
+      id: req.id,
+      actor: req.actor,
+      authority_role: req.authority_role,
+      target: orig_wire.target,
+      scope: orig_wire.scope,
+      disposition: Revoked(replaces=req.replaces),
+      policy_context: orig_wire.policy_context,
+      rationale: req.rationale,
+      evidence_refs: [],
+      expires_at_ms: None,
+      sign_key_path: req.sign_key_path,
+    })
   })
 }
 

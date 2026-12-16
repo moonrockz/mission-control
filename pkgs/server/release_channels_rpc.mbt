@@ -74,7 +74,20 @@ pub async fn JsonlReleaseLedgerStore::read_all(
 }
 
 ///|
-pub async fn JsonlReleaseLedgerStore::append(
+pub async fn[T] JsonlReleaseLedgerStore::with_project_lock(
+  self : JsonlReleaseLedgerStore,
+  project : @app.ProjectId,
+  body : async () -> T raise Refusal,
+) -> T raise Refusal {
+  with_local_jsonl_lock(
+    self.root_dir.to_string(),
+    self.project_dir(project).to_string(),
+    body,
+  )
+}
+
+///|
+async fn JsonlReleaseLedgerStore::append_unlocked(
   self : JsonlReleaseLedgerStore,
   project : @app.ProjectId,
   ev : @state_store.ReleaseLedgerEvent,
@@ -107,6 +120,15 @@ pub async fn JsonlReleaseLedgerStore::append(
     err =>
       raise Refusal("release ledger write failed: \{@debug.to_string(err)}")
   }
+}
+
+///|
+pub async fn JsonlReleaseLedgerStore::append(
+  self : JsonlReleaseLedgerStore,
+  project : @app.ProjectId,
+  ev : @state_store.ReleaseLedgerEvent,
+) -> Unit raise Refusal {
+  self.with_project_lock(project, () => self.append_unlocked(project, ev))
 }
 
 ///|
@@ -295,41 +317,44 @@ async fn App::release_promote(
   req : @app.WireReleasePromoteRequest,
 ) -> @app.WireReleaseVersionStatus raise Refusal {
   self.require_attestation_project(req.project)
-  let (proj, atts, proofs, _) = self.load_release_projection(req.project)
   let att_id = @state_store.AttestationId(req.attestation_id.to_string()) catch {
     err => raise Refusal(err.message())
   }
-  let now_ms = (self.now)().to_int64()
-  let eligible = @state_store.evaluate_promotion_eligibility(
-    proj,
-    atts,
-    version=req.version,
-    to_channel=req.to_channel,
-    attestation_id=att_id,
-    now_ms~,
-    verify_proof=att => {
-      proofs.get(att.id()).unwrap_or(missing_proof_rejection())
-    },
-  )
-  let current = match eligible {
-    Ok(rel) => rel
-    Err(reason) =>
-      raise Refusal("promotion refused: \{@debug.to_string(reason)}")
-  }
-  let promo_ev : @state_store.ReleaseLedgerEvent = ReleasePromoted(
-    version=req.version,
-    from=current.effective_channel,
-    to=req.to_channel,
-    attestation_id=att_id,
-    mooncakes_published=req.mooncakes_published,
-    promoted_at_ms=now_ms,
-  )
-  self.release_ledger_store().append(req.project, promo_ev)
-  let (updated_proj, _, _, _) = self.load_release_projection(req.project)
-  match updated_proj.versions.get(req.version) {
-    Some(rel) => rel.to_wire()
-    None => raise Refusal("promoted release not found after append")
-  }
+  let store = self.release_ledger_store()
+  store.with_project_lock(req.project, () => {
+    let (proj, atts, proofs, _) = self.load_release_projection(req.project)
+    let now_ms = (self.now)().to_int64()
+    let eligible = @state_store.evaluate_promotion_eligibility(
+      proj,
+      atts,
+      version=req.version,
+      to_channel=req.to_channel,
+      attestation_id=att_id,
+      now_ms~,
+      verify_proof=att => {
+        proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+      },
+    )
+    let current = match eligible {
+      Ok(rel) => rel
+      Err(reason) =>
+        raise Refusal("promotion refused: \{@debug.to_string(reason)}")
+    }
+    let promo_ev : @state_store.ReleaseLedgerEvent = ReleasePromoted(
+      version=req.version,
+      from=current.effective_channel,
+      to=req.to_channel,
+      attestation_id=att_id,
+      mooncakes_published=req.mooncakes_published,
+      promoted_at_ms=now_ms,
+    )
+    store.append_unlocked(req.project, promo_ev)
+    let (updated_proj, _, _, _) = self.load_release_projection(req.project)
+    match updated_proj.versions.get(req.version) {
+      Some(rel) => rel.to_wire()
+      None => raise Refusal("promoted release not found after append")
+    }
+  })
 }
 
 ///|
@@ -341,29 +366,32 @@ async fn App::release_verify_post_release(
   let dom_ev = @state_store.domain_release_ledger_event(req.event) catch {
     err => raise Refusal(err.message())
   }
-  let version = match dom_ev {
-    ChannelReleasePublished(version~, ..) => version
-    PostReleaseVerificationRecorded(version~, ..) => {
-      // Validate release existence BEFORE appending so refused calls never
-      // persist orphan verification events (P2-7).
-      let (before_proj, _, _, _) = self.load_release_projection(req.project)
-      guard before_proj.versions.get(version) is Some(_) else {
+  let store = self.release_ledger_store()
+  store.with_project_lock(req.project, () => {
+    let version = match dom_ev {
+      ChannelReleasePublished(version~, ..) => version
+      PostReleaseVerificationRecorded(version~, ..) => {
+        // Validate release existence BEFORE appending so refused calls never
+        // persist orphan verification events (P2-7).
+        let (before_proj, _, _, _) = self.load_release_projection(req.project)
+        guard before_proj.versions.get(version) is Some(_) else {
+          raise Refusal(
+            "release \{version.to_string()} not found in release/ledger",
+          )
+        }
+        version
+      }
+      ReleasePromoted(..) =>
+        raise Refusal("use release_promote to record a ReleasePromoted event")
+    }
+    store.append_unlocked(req.project, dom_ev)
+    let (updated_proj, _, _, _) = self.load_release_projection(req.project)
+    match updated_proj.versions.get(version) {
+      Some(rel) => rel.to_wire()
+      None =>
         raise Refusal(
           "release \{version.to_string()} not found in release/ledger",
         )
-      }
-      version
     }
-    ReleasePromoted(..) =>
-      raise Refusal("use release_promote to record a ReleasePromoted event")
-  }
-  self.release_ledger_store().append(req.project, dom_ev)
-  let (updated_proj, _, _, _) = self.load_release_projection(req.project)
-  match updated_proj.versions.get(version) {
-    Some(rel) => rel.to_wire()
-    None =>
-      raise Refusal(
-        "release \{version.to_string()} not found in release/ledger",
-      )
-  }
+  })
 }

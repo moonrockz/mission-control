@@ -4,6 +4,11 @@
 /// (Wave 5, Tasks `6.1` and `6.2`).
 
 ///|
+fn factory_journal_adapter_available() -> Bool {
+  true
+}
+
+///|
 fn format_git_error(err : @eventing_git.GitError) -> String {
   match err {
     InvalidBranch(b) => "invalid branch '\{b}'"

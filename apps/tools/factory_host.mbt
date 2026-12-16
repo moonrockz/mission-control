@@ -199,15 +199,17 @@ async fn prepare_storage(
       }
     }
     Journal(branch_name~) => {
-      let lock_file = resolve_journal_lock_path(
-        repo_root, branch_name, clean_env,
-      )
+      let journal_lock_file = if factory_journal_adapter_available() {
+        Some(resolve_journal_lock_path(repo_root, branch_name, clean_env))
+      } else {
+        None
+      }
       {
         repo_root,
         store_root: repo_root,
         worktree: None,
         journal_branch: Some(branch_name),
-        journal_lock_file: Some(lock_file),
+        journal_lock_file,
         exclude_rel: None,
       }
     }
@@ -841,12 +843,16 @@ async fn execute_factory_inner(command : FactoryCommand) -> Outcome {
             Err(msg) => factory_failure_outcome([msg])
           }
         Journal(branch_name~) => {
-          let lock_file = resolve_journal_lock_path(
-            repo_root, branch_name, clean_env,
-          )
-          let summary = with_ledger_lock(lock_file, () => {
+          let summary = if factory_journal_adapter_available() {
+            let lock_file = resolve_journal_lock_path(
+              repo_root, branch_name, clean_env,
+            )
+            with_ledger_lock(lock_file, () => {
+              factory_journal_sync(repo_root, branch_name, remote)
+            })
+          } else {
             factory_journal_sync(repo_root, branch_name, remote)
-          })
+          }
           summary.to_outcome(format)
         }
         Local(_) | InTree(_) =>

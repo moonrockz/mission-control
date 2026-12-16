@@ -85,13 +85,20 @@ pub fn is_positive_numeric_id(raw : String) -> Bool {
 }
 
 ///|
-fn ci_platform_token(platform : SmokePlatform) -> String {
-  match platform {
-    Linux => "linux"
-    Macos => "macos"
-    DarwinX64 => "darwin-x64"
-    Windows => "windows"
-    WindowsArm64 => "windows-arm64"
+/// Maps exact trusted workflow job display names from `post-release-verify.yml`
+/// and `release.yml` to their exact `SmokePlatform` (preventing sibling
+/// architecture jobs such as `Smoke (windows-arm64)` from matching `Windows`).
+pub fn trusted_ci_job_platform(job_name : String) -> SmokePlatform? {
+  match job_name {
+    "Verify macOS (darwin-arm64)" => Some(Macos)
+    "Smoke (darwin-x64)" => Some(DarwinX64)
+    "Verify Windows (windows-x64)" => Some(Windows)
+    "Smoke (windows-arm64)" => Some(WindowsArm64)
+    "Smoke (linux-x64)"
+    | "Smoke (linux-x64-musl)"
+    | "Smoke (linux-arm64)"
+    | "Smoke desktop app (linux-x64)" => Some(Linux)
+    _ => None
   }
 }
 
@@ -318,12 +325,11 @@ pub fn verify_ci_run_job_response(
         ),
       )
   }
-  let plat_token = ci_platform_token(expected_platform)
-  if !job_name_str.to_lower().contains(plat_token) {
+  if trusted_ci_job_platform(job_name_str) != Some(expected_platform) {
     return Some(
       CiJobNotSucceeded(
         job_name=job_name_str,
-        detail="job name `\{job_name_str}` does not match platform `\{plat_token}`",
+        detail="job name `\{job_name_str}` does not match exact trusted job for platform \{@debug.to_string(expected_platform)}",
       ),
     )
   }

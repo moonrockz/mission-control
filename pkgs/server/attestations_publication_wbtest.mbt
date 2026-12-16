@@ -821,3 +821,207 @@ test "evaluate_state_store_replay dispatches wf/ to workflow replay policy and r
   )
   assert_true(evaluate_state_store_replay(unknown_batch, []) is RejectReplay)
 }
+
+///|
+async test "local JSONL stores serialize concurrent flag, attestation, and release writes without losing events" {
+  with_limited_folder("mc-jsonl-lock-", async fn(tmp) {
+    let (clone_a, _) = init_bare_and_two_clones(tmp)
+    let key_path = below(tmp, "owner_ed25519")
+    let (kc, _, ke) = @process.collect_output("ssh-keygen", [
+      "-t", "ed25519", "-N", "", "-C", "owner@test", "-f", key_path,
+    ])
+    assert_eq(kc, 0, msg=ke.text())
+    let pub_key = @fs.read_file(key_path + ".pub").text().trim().to_owned()
+    @fs.mkdir(below(clone_a.to_string(), ".config"))
+    @fs.write_file(
+      below(clone_a.to_string(), ".config/mission-control-signers"),
+      "github:damian namespaces=\"\{@app.attestation_ssh_namespace}\" \{pub_key}\n",
+    )
+    @fs.write_file(
+      below(clone_a.to_string(), "mission-control.toml"),
+      "[state_store]\nenabled = true\n",
+    )
+    run_git(clone_a.to_string(), [
+      "add", ".config/mission-control-signers", "mission-control.toml",
+    ])
+    run_git(clone_a.to_string(), ["commit", "-m", "init state_store"])
+    run_git(clone_a.to_string(), ["push", "origin", "main"])
+
+    let fixed_now = @app.UnixMillis(1_780_272_000_000L)
+    @async.with_task_group(async fn(group) {
+      let (app, proj_id) = make_instance_app(
+        group,
+        below(tmp, "inst-lock"),
+        clone_a,
+        "inst-lock",
+        now=() => fixed_now,
+      )
+      let sha = "a".repeat(40)
+      let dig = "sha256:" + "c".repeat(64)
+      let count = 8
+      // 1. 8 concurrent attest_record RPCs -> all 8 attestations persist!
+      @async.with_task_group(fn(g) {
+        for i in 0..<count {
+          g.spawn_bg(async fn() {
+            let fk = @app.WireFlagKey("desktop.conc-flag-\{i}")
+            let rule : @app.WireFlagRule = Disabled(
+              reason=@app.WireAttestationText("kill-\{i}"),
+            )
+            let d = @app.wire_flag_rule_digest(fk, rule)
+            let _ : @app.WireAttestRecordReply = @json.from_json(
+              app.call(
+                @app.attest_record.name(),
+                @app.WireAttestRecordRequest::{
+                  project: proj_id,
+                  id: @app.WireAttestationId("att-conc-\{i}"),
+                  actor: @app.WireActorIdentity("github:damian"),
+                  authority_role: RepoAdmin,
+                  target: Commit(
+                    commit_sha=@app.WireGitCommitId(sha),
+                    version=None,
+                  ),
+                  scope: FeatureFlag(flag_key=fk, rule_digest=Some(d)),
+                  disposition: Approved,
+                  policy_context: Pre1_0,
+                  rationale: @app.WireAttestationRationale(
+                    "concurrent att \{i}",
+                  ),
+                  evidence_refs: [],
+                  expires_at_ms: None,
+                  sign_key_path: Some(key_path),
+                }.to_json(),
+              ),
+            )
+          })
+        }
+      })
+      let stored_atts = app.attestation_store().read_all(proj_id)
+      assert_eq(stored_atts.length(), count)
+
+      // 2. 8 concurrent flag_disable RPCs -> all 8 kill-switch events persist!
+      @async.with_task_group(fn(g) {
+        for i in 0..<count {
+          g.spawn_bg(async fn() {
+            let fk = @app.WireFlagKey("desktop.conc-flag-\{i}")
+            let _ : @app.WireFlagShowReply = @json.from_json(
+              app.call(
+                @app.flag_disable.name(),
+                @app.WireFlagDisableRequest::{
+                  project: proj_id,
+                  key: fk,
+                  reason: @app.WireAttestationText("kill-\{i}"),
+                  attestation_id: Some(@app.WireAttestationId("att-conc-\{i}")),
+                }.to_json(),
+              ),
+            )
+          })
+        }
+      })
+      let stored_flags = app.feature_flag_store().read_all(proj_id)
+      assert_eq(stored_flags.length(), count)
+      let flag_list_reply : @app.WireFlagListReply = @json.from_json(
+        app.call(
+          @app.flag_list.name(),
+          @app.WireFlagListRequest::{ project: proj_id, }.to_json(),
+        ),
+      )
+      assert_eq(flag_list_reply.flags.length(), count)
+
+      // 3. 8 concurrent release_verify_post_release RPCs -> all 8 releases persist!
+      @async.with_task_group(fn(g) {
+        for i in 0..<count {
+          g.spawn_bg(async fn() {
+            let ver = @contracts.Version::Version("0.20.\{i}")
+            let _ : @app.WireReleaseVersionStatus = @json.from_json(
+              app.call(
+                @app.release_verify_post_release.name(),
+                @app.WireReleaseRecordEventRequest::{
+                  project: proj_id,
+                  event: ChannelReleasePublished(
+                    version=ver,
+                    channel=Preview,
+                    commit_sha=@app.WireGitCommitId(sha),
+                    artifact_digest=@app.WireSha256Digest(dig),
+                    mooncakes_published=false,
+                    published_at_ms=fixed_now,
+                  ),
+                }.to_json(),
+              ),
+            )
+          })
+        }
+      })
+      let stored_rels = app.release_ledger_store().read_all(proj_id)
+      assert_eq(stored_rels.length(), count)
+    })
+  })
+}
+
+///|
+test "quota admission measures exact base64-encoded journal stream and manifest/archive bytes" {
+  // 5 `wf/` streams of 3.6 MiB raw payloads = 18.0 MiB raw (< 28 MiB),
+  // but base64 + JSON framing expands each stream to ~4.8 MiB (~24.0 MiB total).
+  // Adding a 6th 3.6 MiB raw `wf/` batch would only be 21.6 MiB raw (< 28 MiB),
+  // yet its encoded tree size is ~28.8 MiB (> 28 MiB non-governance cap).
+  // Exact encoded quota admission MUST refuse the 6th `wf/` batch while STILL
+  // admitting a governance `flags/ledger` kill switch inside the reserved 4 MiB!
+  let payload_bytes = Bytes::make(3_600_000, b'x')
+  let mut hist = @journal.History::from_committed([])
+  for i in 0..<5 {
+    let sid = @eventing.StreamId("wf/p_11223344/d/big-\{i}")
+    let batch = @journal.Batch(
+      @journal.BatchId("wf-big-\{i}"),
+      sid,
+      hist.tail(sid),
+      [@journal.Event(@eventing.EventId("ev-big-\{i}"), payload_bytes)][:],
+    )
+    hist = hist.append(batch)
+  }
+  let usage = estimate_journal_usage(
+    hist,
+    branch="__mission-control__",
+    archive_count=1,
+    archive_bytes=50_000,
+    largest_archive_bytes=50_000,
+    archive_ids=["a".repeat(64)],
+  )
+  // Encoded non-governance bytes MUST strictly exceed raw 18 MiB (~24 MiB encoded)
+  // and account for manifest.json + archive file/bytes!
+  assert_true(usage.non_governance_bytes() > 24_000_000)
+  assert_eq(usage.non_governance_files(), 7) // manifest + 1 archive + 5 wf streams
+
+  let sid6 = @eventing.StreamId("wf/p_11223344/d/big-5")
+  let batch6 = @journal.Batch(
+    @journal.BatchId("wf-big-5"),
+    sid6,
+    hist.tail(sid6),
+    [@journal.Event(@eventing.EventId("ev-big-5"), payload_bytes)][:],
+  )
+  let batches_by_stream : Map[String, Array[@journal.Batch]] = Map([])
+  let wf_res : Result[@state_store.StateStoreUsage, String] = Ok(
+    admit_encoded_journal_batch(usage, hist, batches_by_stream, batch6),
+  ) catch {
+    err => Err(err.message())
+  }
+  assert_true(wf_res is Err(_))
+
+  // Governance kill switch on `flags/ledger` MUST STILL be admitted!
+  let flags_sid = @eventing.StreamId("flags/ledger")
+  let kill_batch = @journal.Batch(
+    @journal.BatchId("flags-kill-1"),
+    flags_sid,
+    hist.tail(flags_sid),
+    [
+      @journal.Event(
+        @eventing.EventId("flag:kill:1"),
+        @utf8.encode("{\"FlagRuleUpdated\":{}}"),
+      ),
+    ][:],
+  )
+  let gov_res : Result[@state_store.StateStoreUsage, String] = Ok(
+    admit_encoded_journal_batch(usage, hist, batches_by_stream, kill_batch),
+  ) catch {
+    err => Err(err.message())
+  }
+  assert_true(gov_res is Ok(_))
+}

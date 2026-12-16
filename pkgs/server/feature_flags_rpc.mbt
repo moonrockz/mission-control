@@ -69,7 +69,20 @@ pub async fn JsonlFeatureFlagStore::read_all(
 }
 
 ///|
-pub async fn JsonlFeatureFlagStore::append(
+pub async fn[T] JsonlFeatureFlagStore::with_project_lock(
+  self : JsonlFeatureFlagStore,
+  project : @app.ProjectId,
+  body : async () -> T raise Refusal,
+) -> T raise Refusal {
+  with_local_jsonl_lock(
+    self.root_dir.to_string(),
+    self.project_dir(project).to_string(),
+    body,
+  )
+}
+
+///|
+async fn JsonlFeatureFlagStore::append_unlocked(
   self : JsonlFeatureFlagStore,
   project : @app.ProjectId,
   ev : @state_store.FlagLedgerEvent,
@@ -98,6 +111,15 @@ pub async fn JsonlFeatureFlagStore::append(
   @fs.write_file(path, prev + line) catch {
     err => raise Refusal("feature flag write failed: \{@debug.to_string(err)}")
   }
+}
+
+///|
+pub async fn JsonlFeatureFlagStore::append(
+  self : JsonlFeatureFlagStore,
+  project : @app.ProjectId,
+  ev : @state_store.FlagLedgerEvent,
+) -> Unit raise Refusal {
+  self.with_project_lock(project, () => self.append_unlocked(project, ev))
 }
 
 ///|
@@ -274,36 +296,39 @@ async fn App::record_flag_rule_update(
         err => raise Refusal(err.message())
       }
   }
-  let (atts, _, _) = self.load_project_attestations(
-    project,
-    include_published=true,
-  )
-  let proofs = self.verify_attestation_proofs(project, atts)
-  let now_ms = (self.now)().to_int64()
-  let statuses = @state_store.evaluate_attestation_log(atts, now_ms~, verify_proof=att => {
-    proofs.get(att.id()).unwrap_or(missing_proof_rejection())
-  })
-  if !@state_store.verify_flag_attestation(
-      atts, statuses, dom_att_id, dom_key, dom_rule,
-    ) {
-    raise Refusal(
-      "UnauthorizedFlagChange: attestation '\{dom_att_id.as_str()}' is missing, unverified, revoked, expired, or not bound to the exact rule digest for flag:\{dom_key.as_str()}",
+  let store = self.feature_flag_store()
+  store.with_project_lock(project, () => {
+    let (atts, _, _) = self.load_project_attestations(
+      project,
+      include_published=true,
     )
-  }
-  let ev : @state_store.FlagLedgerEvent = FlagRuleUpdated(
-    key=dom_key,
-    rule=dom_rule,
-    attestation_id=Some(dom_att_id),
-    updated_at_ms=now_ms,
-  )
-  self.feature_flag_store().append(project, ev)
-  let state : @state_store.FeatureFlagState = {
-    key: dom_key,
-    rule: dom_rule,
-    attestation_id: Some(dom_att_id),
-    updated_at_ms: now_ms,
-  }
-  { project, entry: state.to_wire(), }
+    let proofs = self.verify_attestation_proofs(project, atts)
+    let now_ms = (self.now)().to_int64()
+    let statuses = @state_store.evaluate_attestation_log(atts, now_ms~, verify_proof=att => {
+      proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+    })
+    if !@state_store.verify_flag_attestation(
+        atts, statuses, dom_att_id, dom_key, dom_rule,
+      ) {
+      raise Refusal(
+        "UnauthorizedFlagChange: attestation '\{dom_att_id.as_str()}' is missing, unverified, revoked, expired, or not bound to the exact rule digest for flag:\{dom_key.as_str()}",
+      )
+    }
+    let ev : @state_store.FlagLedgerEvent = FlagRuleUpdated(
+      key=dom_key,
+      rule=dom_rule,
+      attestation_id=Some(dom_att_id),
+      updated_at_ms=now_ms,
+    )
+    store.append_unlocked(project, ev)
+    let state : @state_store.FeatureFlagState = {
+      key: dom_key,
+      rule: dom_rule,
+      attestation_id: Some(dom_att_id),
+      updated_at_ms: now_ms,
+    }
+    { project, entry: state.to_wire(), }
+  })
 }
 
 ///|
@@ -587,36 +612,15 @@ async fn App::flag_publish(
       }
       let stream = flags_stream
       let j_events : Array[@journal.Event] = []
-      let mut total_bytes : Int32 = 0
       for idx, ev in pending_ro {
         let payload = @utf8.encode(
           @state_store.wire_flag_ledger_event(ev).to_json().stringify(),
         )
-        total_bytes += payload.length()
         let ev_digest = @state_store.Sha256Digest::of_bytes(payload).as_str()[7:23].to_owned()
         let ev_id = @eventing.EventId("flag:\{idx}:\{ev_digest}") catch {
           err => raise Refusal(@debug.to_string(err))
         }
         j_events.push(@journal.Event(ev_id, payload))
-      }
-      let usage = estimate_journal_usage(snap.history)
-      let state_stream = @state_store.StateStreamId::flags_ledger()
-      let existing_bytes = existing_stream_bytes(snap.history, stream)
-      let projected_blob_i64 = existing_bytes.to_int64() +
-        total_bytes.to_int64()
-      let projected_blob_bytes = if projected_blob_i64 > 2147483647L {
-        2147483647
-      } else {
-        projected_blob_i64.to_int()
-      }
-      let _ = @state_store.admit_write(
-        usage,
-        state_stream,
-        is_new_stream=snap.history.read(stream).length() == 0,
-        projected_blob_bytes~,
-        delta_bytes=total_bytes,
-      ) catch {
-        err => raise Refusal(err.message())
       }
       let batch_hex = sel_digest.to_string()[7:23].to_owned()
       let batch_id = @journal.BatchId("flags-pub-\{batch_hex}") catch {
@@ -629,6 +633,16 @@ async fn App::flag_publish(
         j_events[:],
       ) catch {
         err => raise Refusal(journal_core_error_to_wire(err).1)
+      }
+      let usage = estimate_snapshot_journal_usage(snap, branch=branch.as_str())
+      let batches_by_stream : Map[String, Array[@journal.Batch]] = Map([])
+      let _ = admit_encoded_journal_batch(
+        usage,
+        snap.history,
+        batches_by_stream,
+        batch,
+      ) catch {
+        err => raise Refusal(err.message())
       }
       let receipt = journal.append(repo_dir=ws.root, branch~, batch~) catch {
         err => raise Refusal(err.message())

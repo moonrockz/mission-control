@@ -31,7 +31,10 @@ async fn App::state_store_status(
                 err => Err(err)
               }) {
               Ok(snap) => {
-                let usage = estimate_journal_usage(snap.history)
+                let usage = estimate_snapshot_journal_usage(
+                  snap,
+                  branch=branch.as_str(),
+                )
                 let report = @state_store.evaluate_capacity(usage)
                 if report.status is Warning(warnings~) {
                   for w in warnings {

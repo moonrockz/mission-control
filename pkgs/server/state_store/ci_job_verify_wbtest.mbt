@@ -145,6 +145,41 @@ test "verify_ci_run_job_response accepts matching workflow-produced job and fail
     )
     is Some(CiJobNotSucceeded(..)),
   )
+  // Rejects cross-architecture substitution: `Smoke (windows-arm64)` presented as `Windows` (windows-x64)!
+  let win_arm64_as_x64 = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=Windows,
+    workflow_run_id="5555",
+    job_id="404",
+    job_name="Smoke (windows-arm64)",
+  )
+  let jobs_win_arm64 =
+    #|{"jobs":[{"id":404,"name":"Smoke (windows-arm64)","status":"completed","conclusion":"success"}]}
+  assert_true(
+    verify_ci_run_job_response(
+      run_ok,
+      jobs_win_arm64,
+      att=win_arm64_as_x64,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Some(CiJobNotSucceeded(..)),
+  )
+  let win_arm64_exact = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=WindowsArm64,
+    workflow_run_id="5555",
+    job_id="404",
+    job_name="Smoke (windows-arm64)",
+  )
+  assert_eq(
+    verify_ci_run_job_response(
+      run_ok,
+      jobs_win_arm64,
+      att=win_arm64_exact,
+      expected_repo=Some("moonrockz/mission-control"),
+    ),
+    None,
+  )
 }
 
 ///|
