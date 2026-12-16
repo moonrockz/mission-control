@@ -369,6 +369,106 @@ pub let record_milestone_result : @proton_contract.Command[
 ] = @proton_contract.command("record_milestone_result")
 
 ///|
+/// One link that an agent suggests for a milestone. The server took the work from
+/// its own list, so the agent cannot invent it. Only a person makes the link.
+#derive(Eq, Debug)
+pub(all) struct LinkSuggestion {
+  work : LinkCandidate
+  /// Why the work moves the milestone, in the words of the agent.
+  reason : String
+  /// What the agent looked at.
+  sources : ReadOnlyArray[String]
+}
+
+///|
+pub impl ToJson for LinkSuggestion with fn to_json(self) {
+  Json::object({
+    "work": self.work.to_json(),
+    "reason": Json::string(self.reason),
+    "sources": ToJson::to_json(self.sources),
+  })
+}
+
+///|
+pub impl @json.FromJson for LinkSuggestion with fn from_json(json, path) {
+  let sources : Array[String] = required_field(json, path, "sources")
+  {
+    work: required_field(json, path, "work"),
+    reason: required_field(json, path, "reason"),
+    sources: ReadOnlyArray::from_array(sources),
+  }
+}
+
+///|
+/// The structured output of one turn of the action `link-work`.
+#derive(Eq, Debug)
+pub(all) struct LinkSuggestions {
+  milestone_id : WireMilestoneId
+  suggestions : ReadOnlyArray[LinkSuggestion]
+  /// The number of suggestions that the server removed, because the work is not
+  /// in its list or is linked already.
+  removed : Int32
+  /// True when the answer has suggestions that the server cannot read.
+  unreadable : Bool
+}
+
+///|
+pub impl ToJson for LinkSuggestions with fn to_json(self) {
+  Json::object({
+    "milestone_id": self.milestone_id.to_json(),
+    "suggestions": ToJson::to_json(self.suggestions),
+    "removed": ToJson::to_json(self.removed),
+    "unreadable": Json::boolean(self.unreadable),
+  })
+}
+
+///|
+pub impl @json.FromJson for LinkSuggestions with fn from_json(json, path) {
+  let suggestions : Array[LinkSuggestion] = required_field(
+    json, path, "suggestions",
+  )
+  {
+    milestone_id: required_field(json, path, "milestone_id"),
+    suggestions: ReadOnlyArray::from_array(suggestions),
+    removed: required_non_negative_int32(json, path, "removed"),
+    unreadable: required_field(json, path, "unreadable"),
+  }
+}
+
+///|
+/// Divides an answer of the action `link-work` into the text for the person and
+/// the content of its ```` ```links ```` blocks. A block without an end goes to
+/// the end of the answer, so a view can use this function while the answer
+/// arrives.
+pub fn split_link_answer(answer : String) -> (String, ReadOnlyArray[String]) {
+  let text : Array[String] = []
+  let blocks : Array[String] = []
+  let mut block : Array[String]? = None
+  for line in answer.split("\n") {
+    let trimmed = line.trim()
+    match block {
+      Some(lines) =>
+        if trimmed == "```" {
+          blocks.push(lines.join("\n"))
+          block = None
+        } else {
+          lines.push(line.to_owned())
+        }
+      None =>
+        if trimmed == "```links" {
+          block = Some([])
+        } else {
+          text.push(line.to_owned())
+        }
+    }
+  }
+  if block is Some(lines) {
+    blocks.push(lines.join("\n"))
+  }
+  (text.join("\n").trim().to_owned(), ReadOnlyArray::from_array(blocks))
+}
+
+///|
 pub extend LinkCandidate with Eq::{equal, not_equal}
 
 ///|
@@ -475,3 +575,27 @@ pub extend RecordMilestoneResultReply with ToJson::{to_json}
 
 ///|
 pub extend RecordMilestoneResultReply with @json.FromJson::{from_json}
+
+///|
+pub extend LinkSuggestion with Eq::{equal, not_equal}
+
+///|
+pub extend LinkSuggestion with @debug.Debug::{to_repr}
+
+///|
+pub extend LinkSuggestion with ToJson::{to_json}
+
+///|
+pub extend LinkSuggestion with @json.FromJson::{from_json}
+
+///|
+pub extend LinkSuggestions with Eq::{equal, not_equal}
+
+///|
+pub extend LinkSuggestions with @debug.Debug::{to_repr}
+
+///|
+pub extend LinkSuggestions with ToJson::{to_json}
+
+///|
+pub extend LinkSuggestions with @json.FromJson::{from_json}

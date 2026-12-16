@@ -390,6 +390,8 @@ pub let simulate_trigger : @proton_contract.Command[TriggerSimulation, TriggerEv
 
 pub fn slugify_product_title(String, fallback~ : String) -> String
 
+pub fn split_link_answer(String) -> (String, ReadOnlyArray[String])
+
 pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
 pub let start_live_run : @proton_contract.Command[StartLiveRunRequest, LiveRunDetail]
@@ -4207,6 +4209,35 @@ pub fn LinkProvenance::to_repr(Self) -> @debug.Repr
 pub fn LinkProvenance::wire_name(Self) -> String
 pub impl @json.FromJson for LinkProvenance
 pub impl @json.ToJson for LinkProvenance
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkSuggestion {
+  work : LinkCandidate
+  reason : String
+  sources : ReadOnlyArray[String]
+}
+pub fn LinkSuggestion::equal(Self, Self) -> Bool
+pub fn LinkSuggestion::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LinkSuggestion::not_equal(Self, Self) -> Bool
+pub fn LinkSuggestion::to_json(Self) -> @json.Json
+pub fn LinkSuggestion::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LinkSuggestion
+pub impl @json.ToJson for LinkSuggestion
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkSuggestions {
+  milestone_id : WireMilestoneId
+  suggestions : ReadOnlyArray[LinkSuggestion]
+  removed : Int32
+  unreadable : Bool
+}
+pub fn LinkSuggestions::equal(Self, Self) -> Bool
+pub fn LinkSuggestions::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LinkSuggestions::not_equal(Self, Self) -> Bool
+pub fn LinkSuggestions::to_json(Self) -> @json.Json
+pub fn LinkSuggestions::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LinkSuggestions
+pub impl @json.ToJson for LinkSuggestions
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct LinkWorkProject {
