@@ -10,7 +10,11 @@ is 0.x, a minor release can contain breaking changes.
 
 Open **Roadmap** to see milestones in order, review the work behind each one and record whether it met its conditions. An agent can suggest links for you to review. Use `mission-control planning list` to read plans from the CLI.
 
-Link your GitHub account from **Account** or CLI setup and choose whether to save your credentials. Track issues, discussions and failed GitHub Actions attempts through delivery, and link GitHub Projects to a tracked issue. **Assist setup** shows the sources behind each suggestion and lets you choose what to save.
+From **Today** or **Plan**, choose **Track issue** to turn a GitHub issue into an OpenSpec proposal or link it to an existing one. Review the draft before handoff and follow the issue privately on **Today** without changing its assignment.
+
+Link your GitHub account from **Account** or CLI setup and choose whether to save your credentials. Track discussions and failed GitHub Actions attempts through delivery, and link GitHub Projects to a tracked issue. **Assist setup** shows the sources behind each suggestion and lets you choose what to save.
+
+The private workflow ledger now keeps a damaged final record and reports its file and line. If a write stopped partway through, Mission Control saves the unfinished data in the project's private `repairs` folder before removing it from the ledger.
 
 Open **Process** to inspect a workflow and send feedback about a stage. **Home → Today** shows which changes are ready to verify. **Zen** hides surrounding panels, and **Reading** opens Markdown documents with text controls and optional narration.
 
@@ -58,6 +62,7 @@ Teams can now record signed attestations, manage feature flags and track release
 - *(account)* Guide GitHub device approval and let users copy the one-time code ([#264](https://github.com/moonrockz/mission-control/pull/264)) by @DamianReeves
 - *(setup)* Review source-backed suggestions in Home and the CLI ([#265](https://github.com/moonrockz/mission-control/pull/265)) by @DamianReeves
 - *(planning)* [**breaking**] Plan with roadmaps, milestones and workstreams ([#268](https://github.com/moonrockz/mission-control/pull/268)) by @DamianReeves
+- *(work)* Plan GitHub issues with `mission-control work plan` or the web UI. Choose a shared Claude Code connection for setup and issue planning in **Settings → Application → Claude Code** or with `mission-control config claude`. ([#269](https://github.com/moonrockz/mission-control/pull/269)) by @DamianReeves
 
 ### 🐛 Bug fixes
 
@@ -89,6 +94,7 @@ Teams can now record signed attestations, manage feature flags and track release
 - *(web)* Keep an opened check while startup finishes by @DamianReeves
 - *(release)* Enforce revocation expiry parity in scripts/release.mbtx by @DamianReeves
 - *(tools)* Dispatch factory journal replay by stream namespace by @DamianReeves
+- *(ledger)* Preserve the last record of a private workflow ledger if it is damaged, uses a newer format or lacks a final newline. Mission Control reports damage, asks you to upgrade for newer formats and adds missing line endings automatically. ([#273](https://github.com/moonrockz/mission-control/pull/273)) by @DamianReeves
 
 ### 📚 Documentation
 
