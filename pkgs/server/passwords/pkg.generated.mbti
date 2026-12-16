@@ -1,0 +1,84 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/passwords"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/accounts",
+}
+
+// Values
+pub let max_bytes : Int32
+
+pub let min_characters : Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AttemptError {
+  RetryAfter(Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror HasherError {
+  HasherUnavailable
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PasswordError {
+  InvalidPassword(PasswordRule)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror VerifierError {
+  InvalidVerifier
+}
+
+// Types and methods
+pub(all) struct Argon2id {
+}
+pub impl PasswordHasher for Argon2id
+
+type AttemptLimits
+pub fn AttemptLimits::AttemptLimits() -> Self
+pub fn AttemptLimits::begin(Self, @accounts.LocalLogin, @accounts.ClientId, now~ : @app.UnixMillis) -> Self raise AttemptError
+pub fn AttemptLimits::succeed(Self, @accounts.LocalLogin, @accounts.ClientId) -> Self
+
+type NewPassword
+pub fn NewPassword::NewPassword(String, login~ : @accounts.LocalLogin) -> Self raise PasswordError
+pub impl @debug.Debug for NewPassword
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PasswordCost {
+  Memory19
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PasswordRule {
+  TooShort
+  TooLong
+  Character
+  Common
+  Login
+}
+
+#derive(Eq)
+type PasswordVerifier
+pub fn PasswordVerifier::of_stored(String) -> Self raise VerifierError
+pub fn PasswordVerifier::to_stored(Self) -> String
+pub impl @debug.Debug for PasswordVerifier
+
+type ReadyHasher
+pub fn ReadyHasher::agrees(Self, PasswordVerifier?, TypedPassword) -> Bool raise HasherError
+pub fn ReadyHasher::enroll(Self, NewPassword, Bytes) -> PasswordVerifier raise HasherError
+pub fn ReadyHasher::probe(&PasswordHasher) -> Self raise HasherError
+
+type TypedPassword
+pub fn TypedPassword::read(String) -> Self?
+pub impl @debug.Debug for TypedPassword
+
+// Type aliases
+
+// Traits
+pub(open) trait PasswordHasher {
+  fn hash_password(Self, Bytes, salt~ : Bytes, cost~ : PasswordCost) -> Bytes?
+}

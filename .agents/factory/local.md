@@ -35,7 +35,7 @@ Verified against `.config/mise/config.toml`, `scripts/*.mbtx`, `lefthook.yml`, `
 
 | Package | Scope | `supported_targets` | Primary runner |
 | --- | --- | --- | --- |
-| `tests/accounts-acceptance` | Upgrade of the private setup file to version 4 through a real server and its restarts: kept choices, links and credentials, interrupted writes, refused files, return to the earlier file | `native` | `mise run test` / `moon test` |
+| `tests/accounts-acceptance` | Upgrade of the private setup file to version 4 through a real server and its restarts: kept choices, links and credentials, interrupted writes, refused files, return to the earlier file. Invitations that a workspace only describes | `native` | `mise run test` / `moon test` |
 | `tests/cli-acceptance` | `mission-control kb validate`, `kb rules`, config, JSONL output (in-memory FS) | `js+native` | `mise run test` / `moon test` |
 | `tests/ears-acceptance` | All six EARS patterns, malformed sentences, Markdown extraction, spans | `js+native` | `mise run test` / `moon test` |
 | `tests/extension-kits-acceptance` | The example extension of the guest kits (`kits/examples/release-notes`) in each language, through the real extension host: shared cases, the readers of Mission Control, two call orders | `native` | `mise run test:extension-kits` |
@@ -183,7 +183,7 @@ Git hooks (`lefthook.yml`, install once with `mise run hooks:install`):
 
 Check these repository-specific items in addition to `.agents/skills/code-review/SKILL.md` and `.agents/factory/profile.md`:
 
-- **I/O boundary packages:** Keep I/O strictly inside `scripts/`, standalone `checks/` entrypoints, `apps/` entrypoints (`apps/cli`, `apps/web`, `apps/desktop-host`, `apps/tools`), OKF store packages (`pkgs/knowledge/fs`, `fs/node`, `fs/browser`, `idb`), `pkgs/server` (excluding pure `pkgs/server/accounts`, `pkgs/server/core`, `pkgs/server/runs`, and `pkgs/server/backends/*`), and `tests/`.
+- **I/O boundary packages:** Keep I/O strictly inside `scripts/`, standalone `checks/` entrypoints, `apps/` entrypoints (`apps/cli`, `apps/web`, `apps/desktop-host`, `apps/tools`), OKF store packages (`pkgs/knowledge/fs`, `fs/node`, `fs/browser`, `idb`), `pkgs/server` (excluding pure `pkgs/server/accounts`, `pkgs/server/passwords`, `pkgs/server/core`, `pkgs/server/runs`, and `pkgs/server/backends/*`), and `tests/`.
 - **Platform mapping singleton:** Do not add a new copy of the shell function that converts machine platform into `@core.Platform` (use `machine_platform()` in `pkgs/server` for server-importing packages).
 - **Task script shared blocks:** Verify shared `ExitCode` and helper blocks in `scripts/*.mbtx` with `mise run test:scripts` (`scripts/test-scripts.mbtx`).
 - **Scarce-runner workflow regressions:** Flag any workflow change violating `checks/baseline/ci-runner-budget/`, any OS-agnostic test added to `.github/actions/smoke-tests/action.yml`, or any PR touching OS-specific code without local cross-platform evidence or the minimal `ci:*` PR label.

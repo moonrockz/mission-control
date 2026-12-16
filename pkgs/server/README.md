@@ -177,6 +177,26 @@ verification, and holds one writer lock from the read through the replacement.
 - `records` gives every fact for the store. `Instance::restore` is the only way
   back, and it refuses facts that no sequence of changes can give.
 
+## `moonrockz/mission-control-server/passwords`
+
+This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
+holds the password of a local login (design AUTH-1 of the OpenSpec change
+`add-account-sign-in`). No server operation uses it yet. The caller gives the
+time and 16 fresh random bytes for each salt.
+
+- `NewPassword` checks the rules of a new password. `TypedPassword::read` reads
+  the password of a sign-in and checks only its size.
+- `PasswordHasher` is the port of the hash function, and `Argon2id` is its
+  implementation. `ReadyHasher::probe` checks the function against a known
+  result. Only a probed function can `enroll` a password or say that one
+  `agrees`.
+- Give `agrees` no verifier for an unknown login. It then does the same work
+  and answers false.
+- `PasswordVerifier::to_stored` and `of_stored` are the form for the private
+  instance file.
+- `AttemptLimits::begin` records an attempt before its check, or says how long
+  to wait. `succeed` ends the delay of a login and its client.
+
 ## `moonrockz/mission-control-server/runs`
 
 This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It

@@ -57,6 +57,17 @@ Version 4 of `setup.json` has three parts. `instance` holds the account records.
 - A changed relationship advances the version of the Individual that it touches. A new title of a linked product does not.
 - Release 0.18.0 refuses version 4 and leaves the file unchanged. A trial with the released program showed this.
 
+#### Password verifier
+
+`pkgs/server/passwords` holds the rules of a password, its stored verifier, the port of the hash function and the limits of attempts. It has no I/O and runs on all four targets.
+
+- The hash function is Argon2id of `moonbitstack/mooncrypt` 0.5.4. It gives the RFC 9106 vectors. A trial compared 300 random inputs and the cost below with OpenSSL 3 on each target, and every result was equal. One check takes about 70 ms on native and 140 ms on Wasm on the Windows ARM64 test computer.
+- The library has one maintainer, and we know of no independent security audit. The port keeps it replaceable. The server probes the function against a known OpenSSL result before it offers password sign-in. A missing or wrong function refuses each password.
+- The cost is 19 MiB, two passes and one lane. The stored text names the cost, and the parser accepts only a known cost. A damaged file cannot ask for more memory or a weaker check.
+- A new password has at least 15 characters and at most 1024 bytes in Unicode form NFC. The weak list is the 329 entries with 15 or more characters of the NCSC list of common passwords, as digests. Repeats, counts and passwords that are mostly the login are also refused.
+- The server counts an attempt before its check. After five attempts without a success, a login or a client waits 1 second, then twice as long each time, up to 60 seconds. The instance permits 60 attempts in a minute. The limits are in memory, so a restart clears them.
+- An unknown login does the same work as a known one, and its attempts count in the same way.
+
 ### MOD-1. Establish ownership before admitting users
 
 Default existing instances to personal. At first use of a new personal instance, allocate the owner exactly once under the setup writer lock. Do not require a directory entry. Preserve the current local launch and authorize its private operator session for that one owner. To require sign-in, Sam first proves an enabled local password or GitHub method. Commit the policy and invalidate automatic sessions together.
