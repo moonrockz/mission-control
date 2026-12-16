@@ -1328,3 +1328,109 @@ async test "a returning worker rechecks edits and matches in-process analysis af
     },
   )
 }
+
+///|
+let suite_types_ttl : String =
+  #|@prefix mc: <urn:mc:vocab#> .
+  #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+  #|@prefix acme: <https://acme.example/terms#> .
+  #|acme:EnterpriseSuite rdfs:label "Enterprise Suite" ; rdfs:subClassOf mc:ProductSuite .
+  #|
+
+///|
+/// The titles of the suites and of the products of a reply.
+fn suites_and_products(
+  reply : @app.WorkspaceProducts,
+) -> (Array[String], Array[String]) raise {
+  guard reply is Available(report) else { fail("expected a products report") }
+  let titles = (kind : @app.ProductKind) => {
+    report.products
+    .iter()
+    .filter(p => p.kind == kind)
+    .map(p => p.title)
+    .collect()
+  }
+  (titles(Suite), titles(Product))
+}
+
+///|
+async test "A new type declaration changes the next catalog, problems and scorecards without a restart" {
+  for bundle_layer in [false, true] {
+    with_workspace_app(
+      "declared-types-\{bundle_layer}",
+      async fn(ws_dir) {
+        // The product profile is in the policy root or in the layer of the
+        // bundle.
+        if bundle_layer {
+          write_workspace_file(
+            ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\nx-mission-control:\n  use: [product]\n---\n# Catalog\n",
+          )
+        } else {
+          write_workspace_file(
+            ws_dir, "mission-control.toml", "[kb]\nuse = [\"product\"]\n",
+          )
+          write_workspace_file(
+            ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\n---\n# Catalog\n",
+          )
+        }
+        write_workspace_file(
+          ws_dir, "kb/suite.md", "---\ntype: Enterprise Suite\ntitle: Acme Office\ndescription: A suite\n---\n# Acme Office\n",
+        )
+        write_workspace_file(
+          ws_dir, "kb/word/product.md", "---\ntype: Product\ntitle: Word\ndescription: A product\n---\n# Word\n",
+        )
+      },
+      async fn(app, ws_ref, ws_dir) {
+        let types_file = ".mission-control/dictionary/types.ttl"
+        let missing_charter = "product-missing-charter kb/suite.md"
+        let has_finding = async fn() -> Bool {
+          problem_rows(call_problems(app, ws_ref))
+          .iter()
+          .any(r => r.contains(missing_charter))
+        }
+        let stats = app.in_process_cache.stats
+        // 1. Without a declaration the document is no suite.
+        assert_eq(
+          suites_and_products(app.list_products(ws_ref)),
+          ([], ["Word"]),
+        )
+        assert_false(has_finding())
+        // 2. The declaration makes it a suite that owns the product.
+        write_workspace_file(ws_dir, types_file, suite_types_ttl)
+        let listed = app.list_products(ws_ref)
+        assert_eq(suites_and_products(listed), (["Acme Office"], ["Word"]))
+        guard listed is Available(report) else { fail("expected a report") }
+        let word = report.products
+          .iter()
+          .find_first(p => p.title == "Word")
+          .unwrap()
+        assert_eq(word.suite.map(s => s.title), Some("Acme Office"))
+        assert_true(has_finding())
+        // 3. An unchanged workspace uses the caches.
+        let loads = stats.product_bundle_loads
+        let scored = stats.scorecard_computations
+        assert_eq(app.list_products(ws_ref), listed)
+        assert_true(has_finding())
+        assert_eq(stats.product_bundle_loads, loads)
+        assert_eq(stats.scorecard_computations, scored)
+        // 4. A changed parent has an effect in the next reply.
+        write_workspace_file(
+          ws_dir,
+          types_file,
+          suite_types_ttl.replace_all(old="mc:ProductSuite", new="mc:Product"),
+        )
+        assert_eq(
+          suites_and_products(app.list_products(ws_ref)),
+          ([], ["Acme Office", "Word"]),
+        )
+        // 5. Without the file the document has no built-in type again.
+        @fs.remove("\{ws_dir}/\{types_file}")
+        assert_eq(
+          suites_and_products(app.list_products(ws_ref)),
+          ([], ["Word"]),
+        )
+        assert_false(has_finding())
+      },
+    )
+  }
+}

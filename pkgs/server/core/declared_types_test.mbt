@@ -1,0 +1,249 @@
+// Tests of the types that the RDF files of a workspace declare (design TYP-5):
+// which files declare a type, the names of the files in problems, and the parse
+// of only the changed files.
+
+///|
+let class_prefixes : String =
+  #|@prefix mc: <urn:mc:vocab#> .
+  #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
+  #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+  #|@prefix acme: <https://acme.example/terms#> .
+  #|
+
+///|
+fn classes(statements : String) -> String {
+  "\{class_prefixes}\{statements}\n"
+}
+
+///|
+let enterprise_suite : String = "acme:EnterpriseSuite a owl:Class ; rdfs:label \"Enterprise Suite\" ; rdfs:subClassOf mc:ProductSuite ."
+
+///|
+fn sources_of(
+  sources : Array[@core.DomainWorkspaceSource],
+) -> @core.DomainWorkspaceSources raise {
+  {
+    workspace: repo_ws_id(),
+    sources: ReadOnlyArray::from_array(sources),
+    problems: [],
+  }
+}
+
+///|
+fn load_types(
+  sources : Array[@core.DomainWorkspaceSource],
+  tree : DictTree,
+  cache~ : @core.ClassFileCache = @core.ClassFileCache(),
+) -> @types.TypeIndex raise {
+  tree.run(
+    @core.load_declared_types(linux_path("/repo"), sources_of(sources), cache~),
+  )
+}
+
+///|
+fn local_dictionary() -> @core.DomainWorkspaceSource raise {
+  InTree({
+    id: @app.SourceId("urn:mc:src:dict-local-1"),
+    name: @app.SourceName("dictionary"),
+    adapter: @app.AdapterId::dictionary(),
+    role: Dictionary,
+    location: Subpath(@app.TreePath(".mission-control/dictionary")),
+    path: linux_path("/repo/.mission-control/dictionary"),
+    access: ReadWrite,
+    status: Available,
+  })
+}
+
+///|
+fn org_kb(
+  files : Array[(String, String)],
+  links~ : Array[(String, @core.FolderPath)] = [],
+) -> (Array[@core.DomainWorkspaceSource], DictTree) raise {
+  let mount_root = linux_path("/mnt/org-kb")
+  let mount = mount_source(
+    "org-kb",
+    mount_root,
+    role=KnowledgeBase,
+    access=ReadOnly,
+  )
+  let bundle = bundle_source(
+    repo_ws_id(),
+    mount_root,
+    "teams",
+    container=Mount(mount.id),
+    access=ReadOnly,
+  )
+  ([Mounted(Resolved(mount)), Bundle(bundle)], DictTree(files, links~))
+}
+
+///|
+test "Built-in types have the classes of efforts and reserve their names" {
+  let builtins = @core.builtin_types()
+  for kind in ["Epic", "Sprint", "Spree", "FeaturePush", "Campaign"] {
+    assert_true(builtins.is_a("urn:mc:vocab#\{kind}", @core.effort_class_iri))
+  }
+  assert_true(builtins.is_a(@core.effort_class_iri, "urn:mc:vocab#Resource"))
+  // A class with the label `Feature push` or `feature-push` cannot take the
+  // name of the built-in kind.
+  let dict = inspect_repo(
+    [local_dictionary()],
+    DictTree([
+      (
+        "/repo/.mission-control/dictionary/kinds.ttl",
+        classes(
+          "acme:A rdfs:label \"feature-push\" ; rdfs:subClassOf mc:Effort . acme:B rdfs:label \"Feature Push\" ; rdfs:subClassOf mc:Effort .",
+        ),
+      ),
+    ]),
+  )
+  assert_eq(dict.problems.length(), 2)
+  assert_true(dict.problems.iter().all(p => p.contains("built-in type")))
+}
+
+///|
+test "Effort classes in each workspace" {
+  let dict = inspect_repo([], DictTree([]))
+  let efforts = dict.concepts
+    .iter()
+    .filter(c => {
+      c.iri == @core.effort_class_iri ||
+      c.broader.contains(@core.effort_class_iri)
+    })
+    .collect()
+  assert_eq(efforts.map(c => c.pref_label), [
+    "Campaign", "Effort", "Epic", "Feature push", "Spree", "Sprint",
+  ])
+  assert_true(efforts.iter().all(c => !c.definition.is_empty()))
+  assert_true(efforts.iter().all(c => c.builtin_ancestor is None))
+}
+
+///|
+test "Ancestor of an enterprise suite" {
+  let dict = inspect_repo(
+    [local_dictionary()],
+    DictTree([
+      (
+        "/repo/.mission-control/dictionary/types.ttl",
+        classes(
+          "\{enterprise_suite}\nacme:Plain a owl:Class ; rdfs:label \"Plain\" .",
+        ),
+      ),
+    ]),
+  )
+  assert_eq(dict.problems, [])
+  assert_eq(
+    find_concept(dict, "https://acme.example/terms#EnterpriseSuite").builtin_ancestor,
+    Some("urn:mc:vocab#ProductSuite"),
+  )
+  assert_eq(
+    find_concept(dict, "https://acme.example/terms#Plain").builtin_ancestor,
+    None,
+  )
+}
+
+///|
+test "Circle in two files of one mount" {
+  let (sources, tree) = org_kb([
+    ("/mnt/org-kb/teams/a.ttl", classes("acme:A rdfs:subClassOf acme:B .")),
+    ("/mnt/org-kb/teams/b.ttl", classes("acme:B rdfs:subClassOf acme:A .")),
+  ])
+  let dict = inspect_repo(sources, tree)
+  assert_eq(dict.problems, [
+    "org-kb:teams/a.ttl, org-kb:teams/b.ttl: these classes are subclasses of each other: <https://acme.example/terms#A>, <https://acme.example/terms#B>",
+  ])
+}
+
+///|
+test "The dictionary and the type loader read the same declarations" {
+  let (mounted, _) = org_kb([])
+  let tree = DictTree([
+    (
+      "/repo/.mission-control/dictionary/types.ttl",
+      classes("acme:Local rdfs:subClassOf mc:ProductSuite ."),
+    ),
+    (
+      "/mnt/org-kb/teams/types.ttl",
+      classes(
+        "acme:Local rdfs:subClassOf mc:Component . acme:Shared rdfs:subClassOf mc:Component .",
+      ),
+    ),
+    ("/mnt/org-kb/teams/broken.ttl", "acme:Broken rdfs:subClassOf"),
+  ])
+  let sources = [local_dictionary(), ..mounted]
+  let types = load_types(sources, tree)
+  let loaded = tree.run(
+    @core.load_workspace_dictionary(
+      repo_ws_id(),
+      linux_path("/repo"),
+      sources_of(sources),
+      empty_intent(repo_ws_id()),
+    ),
+  )
+  assert_eq(loaded.types, types)
+  assert_eq(
+    types.resolve("https://acme.example/terms#Local").map(t => t.ancestor()),
+    Some("urn:mc:vocab#ProductSuite"),
+  )
+  assert_eq(
+    types.resolve("https://acme.example/terms#Shared").map(t => t.ancestor()),
+    Some("urn:mc:vocab#Component"),
+  )
+}
+
+///|
+test "A link to a file outside the mount declares nothing" {
+  let outside = classes("acme:Outside rdfs:subClassOf mc:Product .")
+  let (sources, tree) = org_kb(
+    [
+      (
+        "/mnt/org-kb/teams/inside.ttl",
+        classes("acme:Inside rdfs:subClassOf mc:Product ."),
+      ),
+      ("/mnt/org-kb/teams/outside.ttl", outside),
+      ("/home/ada/types.ttl", outside),
+    ],
+    links=[("/mnt/org-kb/teams/outside.ttl", linux_path("/home/ada/types.ttl"))],
+  )
+  let types = load_types(sources, tree)
+  assert_true(types.resolve("https://acme.example/terms#Inside") is Some(_))
+  assert_eq(types.resolve("https://acme.example/terms#Outside"), None)
+}
+
+///|
+test "A new load parses only the changed files" {
+  let cache = @core.ClassFileCache()
+  let suite = (
+    "/repo/.mission-control/dictionary/a.ttl",
+    classes(enterprise_suite),
+  )
+  let other = text => ("/repo/.mission-control/dictionary/b.ttl", classes(text))
+  let sources = [local_dictionary()]
+  let first = load_types(
+    sources,
+    DictTree([suite, other("acme:X rdfs:subClassOf mc:Product .")]),
+    cache~,
+  )
+  assert_eq(cache.parsed_files(), 2)
+  let same = load_types(
+    sources,
+    DictTree([suite, other("acme:X rdfs:subClassOf mc:Product .")]),
+    cache~,
+  )
+  assert_eq(cache.parsed_files(), 2)
+  assert_eq(same, first)
+  let changed = load_types(
+    sources,
+    DictTree([suite, other("acme:X rdfs:subClassOf mc:Component .")]),
+    cache~,
+  )
+  assert_eq(cache.parsed_files(), 3)
+  assert_eq(
+    changed.resolve("https://acme.example/terms#X").map(t => t.ancestor()),
+    Some("urn:mc:vocab#Component"),
+  )
+  // A file that the workspace no longer has declares nothing.
+  let removed = load_types(sources, DictTree([suite]), cache~)
+  assert_eq(cache.parsed_files(), 3)
+  assert_eq(removed.resolve("https://acme.example/terms#X"), None)
+  assert_true(removed.resolve("Enterprise Suite") is Some(_))
+}

@@ -249,6 +249,7 @@ fn render_concept_wire(
     ),
     exact_matches,
     different_from,
+    builtin_ancestor: None,
     constraints: ReadOnlyArray::from_array(
       term.constraints().iter().map(c => c.summary()).collect(),
     ),
@@ -474,6 +475,8 @@ pub(all) struct LoadedDictionary {
   /// The IRI of each subject of a statement of a graph of the dictionary, and
   /// of each term of the intrinsic vocabulary.
   subjects : Map[String, Unit]
+  /// The classes that the same files declare below a built-in class.
+  types : @types.TypeIndex
 }
 
 ///|
@@ -487,6 +490,38 @@ priv struct DictLoad {
   replaced : Map[String, Array[String]]
   local_files : Array[LocalDictionaryFile]
   subjects : Map[String, Unit]
+  /// The statements about classes of each file.
+  classes : Array[@types.ClassStatements]
+  want : DictWant
+}
+
+///|
+/// What a load makes from the files of a dictionary.
+priv enum DictWant {
+  /// The graphs, the terms and the declared types.
+  Dictionary
+  /// Only the statements about classes.
+  Classes(ClassFileCache)
+}
+
+///|
+fn DictLoad::DictLoad(
+  problems : Array[String],
+  source_roots : Array[SourceRoot],
+  want : DictWant,
+) -> DictLoad {
+  {
+    definitions: [],
+    source_roots,
+    graphs: [],
+    concepts: [],
+    problems,
+    replaced: Map([]),
+    local_files: [],
+    subjects: Map([]),
+    classes: [],
+    want,
+  }
 }
 
 ///|
@@ -553,6 +588,9 @@ fn load_graph_specs(
   let spec = specs[idx]
   let next = () => load_graph_specs(specs, idx + 1, load)
   let on_file = (file : RdfFileToRead, text : String, parsed : @rdf.Dataset?) => {
+    if parsed is Some(dataset) {
+      load.classes.push(class_statements_of(spec, file.rel, dataset))
+    }
     if spec.origin is Local {
       load.local_files.push({
         path: file.rel,
@@ -568,6 +606,9 @@ fn load_graph_specs(
   walk_rdf_files(spec, other_roots(spec, load.source_roots), load.problems).then(files => {
       if files.is_empty() && spec.kind is KnowledgeBundle {
         return next()
+      }
+      if load.want is Classes(cache) {
+        return read_class_files(spec, files, cache, load).then(_ => next())
       }
       read_rdf_files(spec, files, load.problems, on_file~).then(dataset => {
         collect_definitions(dataset, spec, load.definitions)
@@ -828,15 +869,14 @@ pub fn inspect_workspace_dictionary(
 }
 
 ///|
-/// The load of `inspect_workspace_dictionary`, with the replacements of the
-/// terms, the files of the local dictionary folder and the subjects of the
-/// statements. The dictionary commands read these facts.
-pub fn load_workspace_dictionary(
-  workspace_id : @app.WorkspaceId,
+/// Loads the files of each dictionary source of a workspace into `load`: the
+/// local and the mounted dictionaries, the knowledge bundles, and the
+/// installed standards. The result does not have the intrinsic vocabulary.
+fn load_dictionary_sources(
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
-  intent : @app.WorkspaceIntent,
-) -> Inquiry[LoadedDictionary] {
+  want : DictWant,
+) -> Inquiry[DictLoad] {
   RealPath(workspace_root, root_ans => {
     let problems : Array[String] = []
     let real_root_opt : FolderPath? = match root_ans {
@@ -871,47 +911,57 @@ pub fn load_workspace_dictionary(
         dictionary_graph_specs(sources, real_root_opt, mount_roots, problems),
         source_roots,
       )
-      let load : DictLoad = {
-        definitions: [],
-        source_roots,
-        graphs: [],
-        concepts: [],
-        problems,
-        replaced: Map([]),
-        local_files: [],
-        subjects: Map([]),
-      }
+      let load = DictLoad(problems, source_roots, want)
       load_graph_specs(specs, 0, load)
       .then(_ => load_standards_graphs(real_root_opt, load))
-      .map(_ => {
-        let (intrinsic_graph, intrinsic_concepts) = intrinsic_dictionary_entries()
-        load.graphs.push(intrinsic_graph)
-        for c in intrinsic_concepts {
-          load.concepts.push(c)
-          load.subjects.set(c.iri, ())
-        }
-        report_standards_conflicts(load)
-        load.concepts.sort_by((a, b) => {
-          a.pref_label.lexical_compare(b.pref_label)
-        })
-        let ro_concepts = ReadOnlyArray::from_array(load.concepts)
-        let ambiguities = collect_dictionary_ambiguities(ro_concepts)
-        let replaced_by = read_only_replacements(load.replaced)
-        let findings = audit_intent_prose(ro_concepts, intent, replaced_by~)
-        {
-          dictionary: {
-            workspace: workspace_id,
-            graphs: ReadOnlyArray::from_array(load.graphs),
-            concepts: ro_concepts,
-            findings,
-            ambiguities,
-            problems: ReadOnlyArray::from_array(problems),
-          },
-          replaced_by,
-          local_files: ReadOnlyArray::from_array(load.local_files),
-          subjects: load.subjects,
-        }
-      })
+      .map(_ => load)
     })
+  })
+}
+
+///|
+/// The load of `inspect_workspace_dictionary`, with the replacements of the
+/// terms, the files of the local dictionary folder, the subjects of the
+/// statements and the declared types. The dictionary commands read these
+/// facts.
+pub fn load_workspace_dictionary(
+  workspace_id : @app.WorkspaceId,
+  workspace_root : FolderPath,
+  sources : DomainWorkspaceSources,
+  intent : @app.WorkspaceIntent,
+) -> Inquiry[LoadedDictionary] {
+  load_dictionary_sources(workspace_root, sources, Dictionary).map(load => {
+    let (intrinsic_graph, intrinsic_concepts) = intrinsic_dictionary_entries()
+    load.graphs.push(intrinsic_graph)
+    for c in intrinsic_concepts {
+      load.concepts.push(c)
+      load.subjects.set(c.iri, ())
+    }
+    report_standards_conflicts(load)
+    let types = type_index_of(load.classes)
+    for problem in type_problem_texts(types) {
+      load.problems.push(problem)
+    }
+    load.concepts.sort_by((a, b) => a.pref_label.lexical_compare(b.pref_label))
+    let ro_concepts = ReadOnlyArray::from_iter(
+      load.concepts.iter().map(c => with_builtin_ancestor(c, types)),
+    )
+    let ambiguities = collect_dictionary_ambiguities(ro_concepts)
+    let replaced_by = read_only_replacements(load.replaced)
+    let findings = audit_intent_prose(ro_concepts, intent, replaced_by~)
+    {
+      dictionary: {
+        workspace: workspace_id,
+        graphs: ReadOnlyArray::from_array(load.graphs),
+        concepts: ro_concepts,
+        findings,
+        ambiguities,
+        problems: ReadOnlyArray::from_array(load.problems),
+      },
+      replaced_by,
+      local_files: ReadOnlyArray::from_array(load.local_files),
+      subjects: load.subjects,
+      types,
+    }
   })
 }

@@ -835,10 +835,11 @@ async fn App::freeze_workspace_eval_snapshot(
     @core.inspect_workspace_intent(ws_id, ws_folder, adapters~),
     self.machine,
   )
-  let dict = self.read_dictionary_for_folder(ws_id, ws_folder, intent)
+  let loaded_dict = self.read_dictionary_for_folder(ws_id, ws_folder, intent)
+  let dict = loaded_dict.dictionary
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary)
+  let loaded = loaded_base.with_dictionary(dictionary, types=loaded_dict.types)
   let overlay_bundles : Array[@core.OverlayBundleSnapshot] = []
   for b in loaded.bundles {
     let files : Array[(String, String)] = []
@@ -874,7 +875,7 @@ async fn App::read_dictionary_for_folder(
   ws_id : @app.WorkspaceId,
   ws_folder : @core.FolderPath,
   intent : @app.WorkspaceIntent,
-) -> @app.WorkspaceDictionary noraise {
+) -> @core.LoadedDictionary noraise {
   let cfg = answer(
     @core.load_workspace_mounts(Some(ws_id), Some(ws_folder), self.host_env),
     self.machine,
@@ -892,7 +893,7 @@ async fn App::read_dictionary_for_folder(
     self.machine,
   )
   answer(
-    @core.inspect_workspace_dictionary(ws_id, ws_folder, composed, intent),
+    @core.load_workspace_dictionary(ws_id, ws_folder, composed, intent),
     self.machine,
   )
 }

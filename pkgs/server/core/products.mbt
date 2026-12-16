@@ -191,6 +191,7 @@ fn connections_of(
   bundle : @okf.Bundle,
   doc : @okf.Document,
   stable_label_of : (@okf.BundleLabel) -> String,
+  types~ : @types.TypeIndex,
 ) -> ReadOnlyArray[@app.ResourceConnection] {
   let out : Array[@app.ResourceConnection] = []
   for conn in @product.parse_connections(doc) {
@@ -202,7 +203,7 @@ fn connections_of(
           ) {
           Unresolved
         } else {
-          match @product.doc_type(td) {
+          match @product.doc_type(td, types~) {
             Some(Product | ProductSuite) => Product
             Some(Component) => Component
             _ => Unresolved
@@ -298,10 +299,11 @@ pub fn project_products_from_knowledge(
     activities: [],
     problems: [],
   },
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> @app.WorkspaceProducts {
   // 1. Validate with `ProductProfile` rules and apply workspace PolicyLayer
   //    disabled rules and severity overrides.
-  let profile : &@knowledge.Profile = @product.ProductProfile()
+  let profile : &@knowledge.Profile = @product.ProductProfile(types~)
   let val_cfg = @knowledge.ValidationConfig::ValidationConfig(
     overrides=severity_overrides[:],
     disabled=disabled_rules[:],
@@ -354,7 +356,7 @@ pub fn project_products_from_knowledge(
     let (bundle, doc) = pair
     let key = @okf.DocKey::of(bundle, doc)
     let archived = @product.is_archived(doc)
-    match @product.doc_type(doc) {
+    match @product.doc_type(doc, types~) {
       Some(Product | ProductSuite) =>
         if archived {
           archived_product_docs[key] = (bundle, doc)
@@ -431,7 +433,7 @@ pub fn project_products_from_knowledge(
     match meta.text("component") {
       Some(raw) if raw.trim().length() > 0 =>
         match @product.resolve_path_ref(knowledge, bundle, rdoc, raw) {
-          Some((tb, td)) if @product.doc_type(td) == Some(Component) => {
+          Some((tb, td)) if @product.doc_type(td, types~) == Some(Component) => {
             add_req(@okf.DocKey::of(tb, td), req_wire)
             attached = true
           }
@@ -443,7 +445,7 @@ pub fn project_products_from_knowledge(
       match meta.text("product") {
         Some(raw) if raw.trim().length() > 0 =>
           match @product.resolve_path_ref(knowledge, bundle, rdoc, raw) {
-            Some((tb, td)) if @product.doc_type(td)
+            Some((tb, td)) if @product.doc_type(td, types~)
               is Some(Product | ProductSuite) => {
               add_req(@okf.DocKey::of(tb, td), req_wire)
               attached = true
@@ -454,10 +456,11 @@ pub fn project_products_from_knowledge(
       }
     }
     if !attached {
-      match @product.resolve_enclosing_component(bundle, rdoc) {
+      match @product.resolve_enclosing_component(bundle, rdoc, types~) {
         Some(ckey) => add_req(ckey, req_wire)
         None =>
-          if @product.resolve_enclosing_product(bundle, rdoc) is Some(pkey) {
+          if @product.resolve_enclosing_product(bundle, rdoc, types~)
+            is Some(pkey) {
             add_req(pkey, req_wire)
           }
       }
@@ -484,7 +487,7 @@ pub fn project_products_from_knowledge(
       Some(raw) if raw.trim().length() > 0 =>
         match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
           Some((tb, td)) if !@product.is_archived(td) &&
-            @product.doc_type(td) is Some(Product | ProductSuite) => {
+            @product.doc_type(td, types~) is Some(Product | ProductSuite) => {
             let sk = @okf.DocKey::of(tb, td)
             if sk != key {
               Some(sk)
@@ -498,7 +501,7 @@ pub fn project_products_from_knowledge(
     }
     let resolved_suite = match explicit_suite {
       Some(sk) => Some(sk)
-      None => @product.resolve_enclosing_suite(bundle, doc)
+      None => @product.resolve_enclosing_suite(bundle, doc, types~)
     }
     if resolved_suite is Some(sk) {
       suite_of[key] = sk
@@ -509,7 +512,7 @@ pub fn project_products_from_knowledge(
         for raw in val.as_texts() {
           match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
             Some((tb, td)) if !@product.is_archived(td) &&
-              @product.doc_type(td) is Some(Product | ProductSuite) => {
+              @product.doc_type(td, types~) is Some(Product | ProductSuite) => {
               let mk = @okf.DocKey::of(tb, td)
               if mk != key {
                 add_member(key, mk)
@@ -563,7 +566,7 @@ pub fn project_products_from_knowledge(
   for entry in product_docs {
     let (key, (bundle, doc)) = entry
     let sel_id = selector_id_of(bundle, doc)
-    let is_suite = @product.doc_type(doc) == Some(ProductSuite)
+    let is_suite = @product.doc_type(doc, types~) == Some(ProductSuite)
     let auth : @product.AuthorityScope = if is_suite {
       SuiteAuthority(sel_id)
     } else {
@@ -635,7 +638,7 @@ pub fn project_products_from_knowledge(
   let owner_of_component : Map[@okf.DocKey, @okf.DocKey] = Map([])
   for entry in component_docs {
     let (key, (bundle, doc)) = entry
-    match @product.resolve_component_product(knowledge, bundle, doc) {
+    match @product.resolve_component_product(knowledge, bundle, doc, types~) {
       Ok(Some(owner_key)) if product_docs.contains(owner_key) =>
         owner_of_component[key] = owner_key
       _ => ()
@@ -679,7 +682,7 @@ pub fn project_products_from_knowledge(
     let bl = stable_label_of(bundle.label())
     let dp = doc.path().to_string()
     let sel_id = stable_doc_selector_id(bl, dp)
-    let resolved_ch = @product.resolve_charter(knowledge, bundle, doc)
+    let resolved_ch = @product.resolve_charter(knowledge, bundle, doc, types~)
     let reqs = reqs_by_owner.get(key).unwrap_or([])
     reqs.sort_by(@app.ProductRequirementDoc::compare)
     let src_paths = @product.declared_source_paths(doc)
@@ -689,7 +692,7 @@ pub fn project_products_from_knowledge(
       Some(owner_key) =>
         match product_docs.get(owner_key) {
           Some((ob, od)) =>
-            if @product.doc_type(od) == Some(ProductSuite) {
+            if @product.doc_type(od, types~) == Some(ProductSuite) {
               (Some(selector_id_of(ob, od)), None)
             } else {
               let s_opt = suite_of.get(owner_key).bind(selector_id_of_key)
@@ -739,7 +742,13 @@ pub fn project_products_from_knowledge(
       attributes: extract_custom_attributes(doc),
       charter: charter_status_of_resolved(resolved_ch, stable_label_of),
       requirements: ReadOnlyArray::from_array(reqs),
-      connections: connections_of(knowledge, bundle, doc, stable_label_of),
+      connections: connections_of(
+        knowledge,
+        bundle,
+        doc,
+        stable_label_of,
+        types~,
+      ),
       policy: Some(policy_summary_of_evaluation(eval)),
       problem_count: charter_problem_count(bl, dp, resolved_ch),
     }
@@ -795,7 +804,7 @@ pub fn project_products_from_knowledge(
     for raw in @product.capability_component_refs(doc) {
       match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
         Some((tb, td)) if !@product.is_archived(td) &&
-          @product.doc_type(td) == Some(Component) => {
+          @product.doc_type(td, types~) == Some(Component) => {
           let ck = @okf.DocKey::of(tb, td)
           let c_bl = stable_label_of(tb.label())
           let c_dp = td.path().to_string()
@@ -920,7 +929,7 @@ pub fn project_products_from_knowledge(
     for ck in comp_keys {
       if owner_of_component.get(ck) is Some(owner_key) &&
         product_docs.get(owner_key) is Some((_, od)) &&
-        @product.doc_type(od) == Some(Product) {
+        @product.doc_type(od, types~) == Some(Product) {
         let p_suite = suite_of.get(owner_key)
         for other_ck in comp_keys {
           if other_ck == ck {
@@ -937,7 +946,7 @@ pub fn project_products_from_knowledge(
   //    suite-owned component of that product's suite.
   for entry in product_docs {
     let (pkey, (bundle, doc)) = entry
-    guard @product.doc_type(doc) == Some(Product) &&
+    guard @product.doc_type(doc, types~) == Some(Product) &&
       suite_of.get(pkey) is Some(sk) else {
       continue
     }
@@ -986,11 +995,11 @@ pub fn project_products_from_knowledge(
     let bl = stable_label_of(bundle.label())
     let dp = doc.path().to_string()
     let sel_id = stable_doc_selector_id(bl, dp)
-    let kind : @app.ProductKind = match @product.doc_type(doc) {
+    let kind : @app.ProductKind = match @product.doc_type(doc, types~) {
       Some(ProductSuite) => Suite
       _ => Product
     }
-    let resolved_ch = @product.resolve_charter(knowledge, bundle, doc)
+    let resolved_ch = @product.resolve_charter(knowledge, bundle, doc, types~)
     let reqs = reqs_by_owner.get(key).unwrap_or([])
     reqs.sort_by(@app.ProductRequirementDoc::compare)
     let comps = components_by_product.get(key).unwrap_or([])
@@ -1046,7 +1055,13 @@ pub fn project_products_from_knowledge(
       attributes: extract_custom_attributes(doc),
       charter: charter_status_of_resolved(resolved_ch, stable_label_of),
       requirements: ReadOnlyArray::from_array(reqs),
-      connections: connections_of(knowledge, bundle, doc, stable_label_of),
+      connections: connections_of(
+        knowledge,
+        bundle,
+        doc,
+        stable_label_of,
+        types~,
+      ),
       components: ReadOnlyArray::from_array(comps),
       shared_components: ReadOnlyArray::from_array(shared_refs),
       policy: Some(policy_summary_of_evaluation(prod_eval)),
@@ -1063,7 +1078,7 @@ pub fn project_products_from_knowledge(
   ) => {
     let bl = stable_label_of(bundle.label())
     let dp = doc.path().to_string()
-    let resolved_ch = @product.resolve_charter(knowledge, bundle, doc)
+    let resolved_ch = @product.resolve_charter(knowledge, bundle, doc, types~)
     let explicit_reqs : Array[@app.ProductRequirementDoc] = []
     match doc.metadata().get("requirements") {
       Some(val) =>
@@ -1143,13 +1158,19 @@ pub fn project_products_from_knowledge(
       attributes: extract_custom_attributes(doc),
       charter: charter_status_of_resolved(resolved_ch, stable_label_of),
       requirements: ReadOnlyArray::from_array(explicit_reqs),
-      connections: connections_of(knowledge, bundle, doc, stable_label_of),
+      connections: connections_of(
+        knowledge,
+        bundle,
+        doc,
+        stable_label_of,
+        types~,
+      ),
     }
   }
   let archived_products : Array[@app.ArchivedProductResource] = []
   for entry in archived_product_docs {
     let (_, (bundle, doc)) = entry
-    let kind : @app.ProductResourceKind = match @product.doc_type(doc) {
+    let kind : @app.ProductResourceKind = match @product.doc_type(doc, types~) {
       Some(ProductSuite) => Suite
       _ => Product
     }
@@ -1236,11 +1257,15 @@ pub(all) struct LoadedWorkspaceProducts {
   severity_overrides : ReadOnlyArray[(@knowledge.RuleName, @knowledge.Severity)]
   policy_config : WorkspacePolicyConfig
   problems : ReadOnlyArray[String]
+  /// The types that the workspace declares. They give the built-in type of a
+  /// document with a declared type.
+  types : @types.TypeIndex
 }
 
 ///|
 /// Pure `Inquiry` loading all available OKF bundles of a workspace with
-/// physical paths and merged `PolicyLayer` settings.
+/// physical paths and merged `PolicyLayer` settings. `types` has the declared
+/// types of the workspace when the caller already read them.
 pub fn load_workspace_product_bundles(
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
@@ -1248,6 +1273,32 @@ pub fn load_workspace_product_bundles(
   severity_overrides~ : ReadOnlyArray[
     (@knowledge.RuleName, @knowledge.Severity),
   ] = [],
+  types? : @types.TypeIndex,
+) -> Inquiry[LoadedWorkspaceProducts] {
+  let declared = match types {
+    Some(types) => Done(types)
+    None => load_declared_types(workspace_root, sources)
+  }
+  declared.then(types => {
+    load_product_bundles_with_types(
+      workspace_root,
+      sources,
+      disabled_rules~,
+      severity_overrides~,
+      types~,
+    )
+  })
+}
+
+///|
+fn load_product_bundles_with_types(
+  workspace_root : FolderPath,
+  sources : DomainWorkspaceSources,
+  disabled_rules~ : ReadOnlyArray[@knowledge.RuleName],
+  severity_overrides~ : ReadOnlyArray[
+    (@knowledge.RuleName, @knowledge.Severity),
+  ],
+  types~ : @types.TypeIndex,
 ) -> Inquiry[LoadedWorkspaceProducts] {
   RealPath(workspace_root, root_ans => {
     let problems : Array[String] = []
@@ -1360,6 +1411,7 @@ pub fn load_workspace_product_bundles(
             severity_overrides: ReadOnlyArray::from_array(merged_severities),
             policy_config,
             problems: ReadOnlyArray::from_array(problems),
+            types,
           }
         })
       })
@@ -1425,6 +1477,7 @@ pub fn project_loaded_workspace_products(
     trashed_items~,
     writable_bundles=loaded.writable_bundles,
     policy_config=loaded.policy_config,
+    types=loaded.types,
   )
 }
 

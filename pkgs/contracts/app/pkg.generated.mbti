@@ -8915,6 +8915,7 @@ pub(all) struct WireDictionaryConcept {
   related : ReadOnlyArray[String]
   exact_matches : ReadOnlyArray[String]
   different_from : ReadOnlyArray[String]
+  builtin_ancestor : String?
   constraints : ReadOnlyArray[String]
   turtle : String
   jsonld : String

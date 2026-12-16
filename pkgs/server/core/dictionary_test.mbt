@@ -1255,6 +1255,7 @@ fn audit_concept(
     ),
     exact_matches: [],
     different_from: [],
+    builtin_ancestor: None,
     constraints: [],
     turtle: "",
     jsonld: "",

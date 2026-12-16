@@ -561,13 +561,15 @@ pub fn parse_committed_project_workflow_policy(
 /// Builds the server's policy-root layer from committed project `kb` settings,
 /// adding `openspec`, `openspec-quality`, and `dictionary` as policy-root
 /// sources (never built-in rule sets). Adds `openspec` and `openspec-quality`
-/// only when `settings.uses` does not already name them.
+/// only when `settings.uses` does not already name them. `types` has the types
+/// that the workspace declares, for the rules of the product profile.
 pub fn build_server_policy_layer(
   settings : @packs.KbSettings,
   openspec~ : @openspec.OpenSpecProfile,
   dictionary~ : DictionaryProfile,
   loaded_root_sources~ : Map[String, @packs.RuleSource] = Map([]),
   ordered_root_sources~ : ArrayView[@packs.RuleSource] = [],
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> @packs.PolicyLayer {
   let sources : Array[@packs.RuleSource] = []
   let mut has_openspec = false
@@ -579,7 +581,8 @@ pub fn build_server_policy_layer(
         has_openspec = true
         sources.push(ProfileSource(openspec))
       }
-      Builtin(Product) => sources.push(ProfileSource(@product.ProductProfile()))
+      Builtin(Product) =>
+        sources.push(ProfileSource(@product.ProductProfile(types~)))
       BuiltinRuleSet(OpenSpecQuality) => {
         has_openspec_quality = true
         sources.push(

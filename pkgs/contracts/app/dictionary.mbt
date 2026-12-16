@@ -166,6 +166,9 @@ pub(all) struct WireDictionaryConcept {
   related : ReadOnlyArray[String]
   exact_matches : ReadOnlyArray[String]
   different_from : ReadOnlyArray[String]
+  /// The IRI of the nearest built-in class above a class that the workspace
+  /// declares. Written only with a value.
+  builtin_ancestor : String?
   constraints : ReadOnlyArray[String]
   turtle : String
   jsonld : String
@@ -214,6 +217,9 @@ pub impl ToJson for WireDictionaryConcept with fn to_json(self) {
   if self.source_graph is Some(graph) {
     fields["source_graph"] = Json::string(graph)
   }
+  if self.builtin_ancestor is Some(ancestor) {
+    fields["builtin_ancestor"] = Json::string(ancestor)
+  }
   Json::object(fields)
 }
 
@@ -253,6 +259,7 @@ pub impl @json.FromJson for WireDictionaryConcept with fn from_json(json, path) 
     related: ReadOnlyArray::from_array(related),
     exact_matches: ReadOnlyArray::from_array(exact_matches),
     different_from: ReadOnlyArray::from_array(different_from),
+    builtin_ancestor: optional_field(json, path, "builtin_ancestor"),
     constraints: ReadOnlyArray::from_array(constraints),
     turtle: required_field(json, path, "turtle"),
     jsonld: required_field(json, path, "jsonld"),

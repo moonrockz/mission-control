@@ -133,13 +133,14 @@ async fn exec_list_workspace_intent(
 
 ///|
 /// Composes the RDF/SKOS Data Dictionary using an already projected `intent`
-/// and full mount resolution (not cached across requests in v1 — P2-5).
+/// and full mount resolution (not cached across requests in v1 — P2-5), with
+/// the types that its files declare.
 async fn exec_list_workspace_dictionary_with_intent(
   rt : AnalysisRuntime,
   workspace : @app.WorkspaceId,
   ws_root : @core.FolderPath,
   intent : @app.WorkspaceIntent,
-) -> (@app.WorkspaceDictionary, Bool) noraise {
+) -> (@core.LoadedDictionary, Bool) noraise {
   let cfg = answer(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
@@ -159,7 +160,7 @@ async fn exec_list_workspace_dictionary_with_intent(
     machine=rt.machine,
   )
   let dict = answer(
-    @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
+    @core.load_workspace_dictionary(workspace, ws_root, composed, intent),
     rt.machine,
   )
   (dict, has_external_mounts)
@@ -172,7 +173,7 @@ async fn exec_list_workspace_dictionary_committed_only(
   workspace : @app.WorkspaceId,
   ws_root : @core.FolderPath,
   intent : @app.WorkspaceIntent,
-) -> @app.WorkspaceDictionary noraise {
+) -> @core.LoadedDictionary noraise {
   let (composed, _) = rt.cache.compose_workspace_sources_cached(
     workspace_id=workspace,
     ws_root~,
@@ -187,7 +188,7 @@ async fn exec_list_workspace_dictionary_committed_only(
     machine=rt.machine,
   )
   answer(
-    @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
+    @core.load_workspace_dictionary(workspace, ws_root, composed, intent),
     rt.machine,
   )
 }
@@ -201,10 +202,10 @@ async fn exec_list_workspace_dictionary(
   ws_root : @core.FolderPath,
 ) -> @app.WorkspaceDictionary raise Refusal {
   let intent = exec_list_workspace_intent(rt, workspace, ws_root)
-  let (dict, _) = exec_list_workspace_dictionary_with_intent(
+  let (loaded, _) = exec_list_workspace_dictionary_with_intent(
     rt, workspace, ws_root, intent,
   )
-  dict
+  loaded.dictionary
 }
 
 ///|
@@ -768,12 +769,16 @@ async fn exec_evaluate_all_scorecards(
     force_rehash=rt.force_rehash,
     machine=rt.machine,
   )
-  let dict = answer(
-    @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
+  let loaded_dict = answer(
+    @core.load_workspace_dictionary(workspace, ws_root, composed, intent),
     rt.machine,
   )
+  let dict = loaded_dict.dictionary
+  let types = loaded_dict.types
   let dict_digest = if can_cache_scorecards {
-    @core.raw_byte_fingerprint(@utf8.encode(dict.to_json().stringify()))
+    @core.raw_byte_fingerprint(
+      @utf8.encode("\{dict.to_json().stringify()}\n\{types.canonical_text()}"),
+    )
   } else {
     ""
   }
@@ -835,7 +840,7 @@ async fn exec_evaluate_all_scorecards(
     let t_score = (rt.cache.now)().to_int64()
     let workflow = @core.WorkspaceWorkflow::of_files(workflow_files)
     let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-    let loaded = loaded_base.with_dictionary(dictionary)
+    let loaded = loaded_base.with_dictionary(dictionary, types~)
     let stray_docs : Array[(String, String)] = match extra_stray {
       Some(pair) => [pair]
       None => []
@@ -1101,15 +1106,16 @@ async fn exec_read_rule_plan(
     ),
     rt.machine,
   )
-  let dict = exec_list_workspace_dictionary_committed_only(
+  let loaded_dict = exec_list_workspace_dictionary_committed_only(
     rt,
     request.workspace.workspace,
     ws_root,
     intent,
   )
+  let dict = loaded_dict.dictionary
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary)
+  let loaded = loaded_base.with_dictionary(dictionary, types=loaded_dict.types)
   let stray_docs : Array[(String, String)] = if !loaded.has_okf_bundle() ||
     loaded.all_skip_dirs.contains("") {
     []

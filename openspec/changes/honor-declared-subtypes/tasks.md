@@ -14,7 +14,7 @@ Tracker: moonbase-775.1
 Tracker: moonbase-775.2
 
 - [x] 2.1 Give `doc_type`, the resolution helpers and `ProductProfile` an optional index, and verify that each existing product test passes with no change and that the scenarios of `okf/product` pass.
-- [ ] 2.2 Build the index in the server from the class statements of each dictionary file, add the fingerprint to the cache keys, and verify that a new declaration changes the next `list_products` reply and the next rule results with no restart. Verify that a circle in two files of one mount names both files one time, and that a link to a file outside the mount declares nothing (finding 2).
+- [x] 2.2 Build the index in the server from the class statements of each dictionary file, add the fingerprint to the cache keys, and verify that a new declaration changes the next `list_products` reply and the next rule results with no restart. Verify that a circle in two files of one mount names both files one time, and that a link to a file outside the mount declares nothing (finding 2).
 - [ ] 2.3 Use the same declarations in `mission-control kb validate`, and verify in `tests/cli-acceptance/` that the command and the server give the same findings for one workspace with the product profile off, on, and on with a changed severity (finding 8).
 - [ ] 2.4 Update `docs/guides/products.md` with the Enterprise Suite example, and verify the example with the CLI.
 
@@ -30,7 +30,7 @@ Tracker: moonbase-775.3
 
 Tracker: moonbase-775.4
 
-- [ ] 4.1 Add `mc:Effort` and its five kinds to the intrinsic vocabulary, and verify the dictionary reply in a test.
+- [x] 4.1 Add `mc:Effort` and its five kinds to the intrinsic vocabulary, and verify the dictionary reply in a test.
 - [ ] 4.2 Record and read declared kinds and keep unknown kinds with the encoding of LED-1. Verify it with fixed JSON for each row of the table in private events, references, the shared journal and replies, with records that v0.18.0 wrote, including `FeaturePush`, and with damaged and too large values (finding 7).
 - [ ] 4.3 Accept a declared kind in the server and the CLI, refuse an unknown one with the list of kinds, divide an effort reference at the last colon, and verify the scenarios of `app/workflow-ledger` with the real command (finding 6).
 - [ ] 4.4 Use the registered kind in each new link and observation, and refuse a different kind. Verify the progress after a changed label, a changed ancestor, a removed declaration, a repeated command and a replay (finding 4).

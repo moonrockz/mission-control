@@ -14,6 +14,7 @@ import {
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/reviews",
   "moonrockz/mission-control-knowledge/scoring",
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/mission-control-server/runs",
   "moonrockz/moon-lander-actors/workers",
@@ -78,7 +79,7 @@ pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[
 
 pub fn build_hosted_bridge_schema(ReadOnlyArray[@app.ToolSpec], round~ : Int32) -> @json.Json
 
-pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
+pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource], types? : @types.TypeIndex) -> @packs.PolicyLayer
 
 pub fn build_workspace_decision_report(@app.WorkspaceId, @app.WorkspaceSdlc, @app.WorkspaceIntent, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Bool, @app.DryDecisionSummary?, ReadOnlyArray[String], Int64) -> @app.WorkspaceDecisionReport
 
@@ -87,6 +88,8 @@ pub fn build_workspace_reviews_report(@app.WorkspaceId, WorkspaceReviewsInputs, 
 pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
 
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
+
+pub fn builtin_types() -> @types.BuiltinVocabulary
 
 pub fn bundle_dir_is_discoverable(String, DiscoveryPlan) -> Bool
 
@@ -110,7 +113,7 @@ pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@produ
 
 pub fn check_discussion_snapshot(@app.DiscussionSnapshot) -> Unit raise GhOutputError
 
-pub fn check_editable_product_document(String, String) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
+pub fn check_editable_product_document(String, String, types? : @types.TypeIndex) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
 
 pub fn check_project_observation(@app.ProjectObservation) -> Unit raise GhOutputError
 
@@ -257,6 +260,8 @@ pub fn drift_state_to_wire(@intent.DriftState) -> @app.WireDriftState
 pub fn dry_decision_facts_of(@app.DryDecisionSummary?) -> DryDecisionFacts
 
 pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @app.AgentMutationPolicyDto?, @app.AgentMutationPolicyDto?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
+
+pub let effort_class_iri : String
 
 pub fn encode_frame(Bytes, FrameByteLimit) -> Bytes raise WorkerFrameError
 
@@ -474,6 +479,8 @@ pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 
 pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
+pub fn load_declared_types(FolderPath, DomainWorkspaceSources, cache? : ClassFileCache) -> Inquiry[@types.TypeIndex]
+
 pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
@@ -484,7 +491,7 @@ pub fn load_workspace_dry_snapshot(FolderPath) -> Inquiry[(WorkspaceDryConfig, S
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
 
-pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
+pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], types? : @types.TypeIndex) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_workspace_reviews_inputs(FolderPath) -> Inquiry[WorkspaceReviewsInputs]
 
@@ -670,7 +677,7 @@ pub fn project_id_of(Anchor) -> @app.ProjectId
 
 pub fn project_loaded_workspace_products(@app.WorkspaceId, LoadedWorkspaceProducts, raw_fingerprints? : Map[(@okf.BundleLabel, String), String], trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], extra_problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
 
-pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig) -> @app.WorkspaceProducts
+pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig, types? : @types.TypeIndex) -> @app.WorkspaceProducts
 
 pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 
@@ -797,6 +804,8 @@ pub fn trash_entries_to_wire(TrashManifest) -> ReadOnlyArray[@app.TrashedProduct
 pub fn truncate_utf8_safe(String, Int32) -> (String, Bool)
 
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
+
+pub fn type_problem_texts(@types.TypeIndex) -> ReadOnlyArray[String]
 
 pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
 
@@ -1745,6 +1754,12 @@ pub fn CheckoutManifestDiff::not_equal(Self, Self) -> Bool
 pub fn CheckoutManifestDiff::origin(Self) -> ManifestOrigin
 pub fn CheckoutManifestDiff::status(Self) -> ManifestScanStatus
 pub fn CheckoutManifestDiff::to_repr(Self) -> @debug.Repr
+
+pub struct ClassFileCache {
+  // private fields
+}
+pub fn ClassFileCache::ClassFileCache() -> Self
+pub fn ClassFileCache::parsed_files(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CollectedFormEvidence {
@@ -2804,6 +2819,7 @@ pub(all) struct LoadedDictionary {
   replaced_by : Map[String, ReadOnlyArray[String]]
   local_files : ReadOnlyArray[LocalDictionaryFile]
   subjects : Map[String, Unit]
+  types : @types.TypeIndex
 }
 
 pub(all) struct LoadedProductBundleEntry {
@@ -2828,6 +2844,7 @@ pub(all) struct LoadedWorkspaceProducts {
   severity_overrides : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]
   policy_config : WorkspacePolicyConfig
   problems : ReadOnlyArray[String]
+  types : @types.TypeIndex
 }
 
 #derive(Eq, @debug.Debug)
