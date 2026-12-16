@@ -256,14 +256,57 @@ fn window_config(
     Url(link),
     width=1200,
     height=800,
-    web_contents_policy=WebContentsPolicy(navigation_handler=(_, request) => {
-      // The page has native rights, so no other page opens in the window.
-      if request.url.has_prefix(pages) {
-        Allow
-      } else {
+    web_contents_policy=WebContentsPolicy(
+      new_window_handler=(_, request) => {
+        // No external page ever runs in the privileged renderer.
+        if @desktop.github_device_page(
+            request.url,
+            user_gesture=request.user_gesture,
+          )
+          is Some(page) {
+          open_device_page(page) catch {
+            _ => ()
+          }
+        }
         Deny
-      }
-    }),
+      },
+      navigation_handler=(_, request) => {
+        // The page has native rights, so no other page opens in the window.
+        if request.url.has_prefix(pages) {
+          Allow
+        } else {
+          Deny
+        }
+      },
+    ),
+  )
+}
+
+///|
+/// The approval view also shows the address if no browser is installed.
+async fn open_device_page(page : String) -> Unit {
+  let (program, args) = match platform {
+    Windows => {
+      guard @env.get_env_var("SystemRoot") is Some(root) else { return }
+      let folder = @core.FolderPath(root, platform)
+      let exe = @core.FolderPath::resolve("System32\\rundll32.exe", folder)
+      (exe.to_string(), ["url.dll,FileProtocolHandler", page])
+    }
+    MacOs => ("/usr/bin/open", [page])
+    Linux => ("/usr/bin/xdg-open", [page])
+  }
+  let null_device = if platform is Windows { "NUL" } else { "/dev/null" }
+  let input = @process.redirect_from_file(null_device)
+  let output = @process.redirect_to_file(null_device)
+  ignore(
+    @process.spawn_orphan(
+      program,
+      args,
+      stdin=input,
+      stdout=output,
+      stderr=output,
+      no_console_window=true,
+    ),
   )
 }
 

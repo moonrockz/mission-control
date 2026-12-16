@@ -700,7 +700,10 @@ async fn SetupSession::run_review(
   }
   if reply is Pending(_, _) {
     write(
-      "Open https://github.com/login/device and enter the code. Press Q to cancel.",
+      "Enter the code at https://github.com/login/device. Press Q to cancel.",
+    )
+    write(
+      "Press C to copy the code or O to copy and open GitHub. Clipboard history may keep a copy.",
     )
     write(
       "Check your GitHub login and approve only the request you started for Moonrockz Mission Control.",
@@ -715,11 +718,38 @@ async fn SetupSession::run_review(
   }
   for ;; {
     guard reply is Pending(code, ms) else { break }
-    if !(session.prompt)(code.display(), ms) {
-      write("Device approval cancelled. Choose My profile to start again.")
-      return None
+    let key = (session.prompt)(code, ms)
+    match key {
+      Cancel => {
+        write("Device approval cancelled. Choose My profile to start again.")
+        return None
+      }
+      Poll => reply = send(Poll)
+      Copy | CopyAndOpen => {
+        let copied = self.host.launcher.copy_to_clipboard(code.display())
+          is Copied
+        write(
+          if copied {
+            "Copied."
+          } else {
+            "Could not copy. Enter the code manually on GitHub."
+          },
+        )
+        // A clipboard helper can outlive the approval.
+        reply = send(Poll)
+        if copied &&
+          key is CopyAndOpen &&
+          reply is Pending(current, _) &&
+          current == code {
+          if !(self.host.launcher.open_browser(
+              "https://github.com/login/device",
+            )
+            is Opened) {
+            write("Open https://github.com/login/device in your browser.")
+          }
+        }
+      }
     }
-    reply = send(Poll)
   }
   if action is PrepareReads(plan) {
     guard reply is ReadReview(user, selected) &&

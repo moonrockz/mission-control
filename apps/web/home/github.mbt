@@ -219,13 +219,28 @@ fn github_fields(
                 "github.com/login/device",
               ),
               @html.text(
-                " in a new tab. In the desktop app, type this address in your browser. Enter the code, check your login and approve only the request you started for Moonrockz Mission Control.",
+                " in your browser. Check your login and approve only the request you started for Moonrockz Mission Control.",
               ),
             ]),
             @html.div(class="sample", [
               @html.h3(id="mc-github-code", code.display()),
               @html.p(
                 "Waiting for approval · expires in \{(ms+999)/1000} seconds",
+              ),
+              @html.small("Clipboard history may keep a copy of this code."),
+              @html.div(class="flow", [
+                @rui.button(
+                  type_="button",
+                  class="primary",
+                  on_click=send(CopyUserCode(CopyAndOpen)),
+                  "Copy code and open GitHub",
+                ),
+                setup_button("Copy code", send(CopyUserCode(CopyOnly))),
+              ]),
+              @html.p(
+                id="mc-github-copy-status",
+                attrs=@html.Attrs::build().role("status"),
+                "",
               ),
             ]),
             @html.p(

@@ -51,7 +51,9 @@ on the same instance. Both clients show your saved choices.
 
 - Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
   and confirm your own Individual. For device approval, keep the terminal
-  open. Enter its code at [github.com/login/device](https://github.com/login/device).
+  open. Press `C` to copy the code or `O` to copy it and open GitHub.
+  Clipboard history may retain the code. You can always type it at
+  [github.com/login/device](https://github.com/login/device).
   Check your login and **Moonrockz Mission Control** before approving.
   Return to the same terminal to review the link. Press `Q` while waiting to cancel.
 - Alternatively, choose **Enter a personal access token (hidden)**.

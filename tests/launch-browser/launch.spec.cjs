@@ -6381,6 +6381,69 @@ test("Account returns from device approval to review and ignores an abandoned lo
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("DEMO-TEST");
 });
 
+test("Account copies only the pending user code and opens only the fixed device page", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.addInitScript(() => {
+    const io = window.deviceTest = { writes: [], visits: [], mode: "ok" };
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: value => {
+        io.writes.push(value);
+        if (io.mode === "deny") return Promise.reject(new Error("Denied"));
+        if (io.mode === "wait") return new Promise(resolve => { io.finish = resolve; });
+        return Promise.resolve();
+      },
+    } });
+    window.open = (...args) => { io.visits.push(args); return null; };
+  });
+  let polls = 0;
+  await page.route("**/api/account/github", route => {
+    const { operation } = route.request().postDataJSON();
+    if (operation === "start") return route.fulfill({ json: { handle: "v".repeat(43) } });
+    if (operation === "cancel") return route.fulfill({ status: 204 });
+    if (operation === "poll") polls++;
+    return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
+      remaining_ms: 60000, verification_uri: "https://github.com/login/device" } });
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  const status = setup.locator("#mc-github-copy-status");
+  const both = "Copy code and open GitHub";
+  const visits = () => page.evaluate(() => window.deviceTest.visits);
+  const writes = () => page.evaluate(() => window.deviceTest.writes);
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("Clipboard history");
+  expect(await writes()).toEqual([]);
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await press("Copy code");
+  await expect(status).toHaveText("Copied.");
+  expect(await writes()).toEqual(["DEMO-TEST"]);
+  expect(await visits()).toEqual([]);
+  await page.evaluate(() => { window.deviceTest.mode = "deny"; });
+  await press(both);
+  await expect(status).toContainText("Enter the code manually");
+  expect(await visits()).toEqual([]);
+  await page.evaluate(() => { window.deviceTest.mode = "wait"; });
+  await press(both);
+  await expect(status).toContainText("Copying");
+  const before = polls;
+  await expect.poll(() => polls).toBeGreaterThan(before);
+  await page.evaluate(() => window.deviceTest.finish());
+  await expect(status).toContainText("Copied.");
+  const target = [["https://github.com/login/device", "_blank", "noopener,noreferrer"]];
+  expect(await visits()).toEqual(target);
+  await press(both);
+  await expect(status).toContainText("Copying");
+  await press("Cancel");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("DEMO-TEST");
+  await page.evaluate(() => window.deviceTest.finish());
+  await expect(status).toHaveText("");
+  expect(await visits()).toEqual(target);
+  expect(await writes()).toEqual(Array(4).fill("DEMO-TEST"));
+  await press("Cancel");
+});
+
 test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine }) => {
   const marker = "synthetic-input-only-125";
   const operations = [];
@@ -6425,6 +6488,10 @@ test("Account protects token entry, cancels device approval and keeps setup loca
   await expect(device).toHaveAttribute("rel", "noopener noreferrer");
   await page.keyboard.press("Tab");
   await expect(device).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(setup.getByRole("button", { name: "Copy code and open GitHub", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(setup.getByRole("button", { name: "Copy code", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(setup.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");

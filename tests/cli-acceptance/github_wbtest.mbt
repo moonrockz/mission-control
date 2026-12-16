@@ -1,18 +1,39 @@
 ///|
+struct DeviceIO {
+  writes : Array[String]
+  opened : Array[String]
+  clipboard : @command.ClipboardOutcome
+  browser : @command.BrowserOutcome
+}
+
+///|
 async fn account_answers(
   answers : Array[String],
   actions : Array[@app.GitHubIntent],
   linked~ : Bool = false,
   approve_device~ : Bool = false,
+  device_io? : DeviceIO,
+  key~ : @command.DevicePromptAction = Cancel,
+  expire~ : Bool = false,
   records~ : ReadOnlyArray[@app.PartyLink] = [],
 ) -> String {
   let identity : @app.GitHubIdentity = { id: "123", login: "sample", }
   let session : @command.GitHubSession = {
-    prompt: (code, ms) => approve_device && code == "DEMO-TEST" && ms == 60000,
+    prompt: (code, ms) => {
+      guard code.display() == "DEMO-TEST" && ms == 60000 else { return Cancel }
+      if approve_device {
+        Poll
+      } else if actions.length() == 1 {
+        key
+      } else {
+        Cancel
+      }
+    },
     send: fn(action) raise @command.LaunchFailure {
       actions.push(action)
       match action {
-        Device =>
+        Poll if expire => raise Refused("Approval expired.")
+        Device | Poll if !approve_device || action is Device =>
           @app.GitHubAnswer::parse({
             "state": "pending",
             "user_code": "DEMO-TEST",
@@ -73,6 +94,7 @@ async fn account_answers(
       machine: Machine::linux(),
     },
     github_session=session,
+    device_io?,
     linked_account?=if linked {
       Some({
         person: { kind: Individual, name: "Sam", identifier: None, },
@@ -98,6 +120,53 @@ async fn account_answers(
   output.append(stdout_lines(result))
   output.push(stderr_text(result))
   output.join("\n")
+}
+
+///|
+async test "Device copy is explicit and only opens GitHub after a fresh pending reply" {
+  for
+    (key, success, expire, opens) in [
+      (@command.DevicePromptAction::Copy, true, false, false),
+      (CopyAndOpen, true, false, true),
+      (CopyAndOpen, false, false, false),
+      (CopyAndOpen, true, true, false),
+    ] {
+    let io : DeviceIO = {
+      writes: [],
+      opened: [],
+      clipboard: if success {
+        Copied
+      } else {
+        Skipped("SSH")
+      },
+      browser: NotOpened("headless"),
+    }
+    let actions = []
+    let output = account_answers(
+      ["6", "1", ""],
+      actions,
+      device_io=io,
+      key~,
+      expire~,
+    )
+    assert_eq(io.writes, ["DEMO-TEST"])
+    assert_eq(
+      io.opened,
+      if opens {
+        ["https://github.com/login/device"]
+      } else {
+        []
+      },
+    )
+    assert_eq(output.contains("Copied."), success)
+    assert_eq(output.contains("Could not copy"), !success)
+    assert_eq(
+      output.contains("Open https://github.com/login/device in your browser"),
+      opens,
+    )
+    assert_false(output.contains("DEMO-TEST"))
+    assert_eq(actions, [Device, Poll, Cancel])
+  }
 }
 
 ///|

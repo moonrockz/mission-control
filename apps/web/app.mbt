@@ -240,6 +240,8 @@ fn effect_command(
       })
     CopyText(text, btn_id) =>
       @cmd.custom_cmd(_ => @browser.copy_code_text(text, btn_id))
+    CopyGitHubCode(choice) =>
+      @cmd.custom_cmd(_ => @browser.copy_github_code(choice))
     EndConnection => @connection.end_connection_cmd(connection)
     ReadSourceSelection(root_id) =>
       @browser.read_source_selection_cmd(root_id, points => {

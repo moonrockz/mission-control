@@ -14,6 +14,8 @@ The module has its own `moon.work` and is not a member of the root one, because 
 When the server ended, the page in the window cannot continue. The next start of the app then replaces the window with one on the server that runs.
 
 The page has one native command, `app.choose_folder`, which opens the folder dialog of the system. The window shows only the pages of its server.
+For a user gesture on the exact GitHub device URL, the host asks the system
+browser to open that fixed page. Proton still denies every new embedded window.
 
 The app has no console window. A failure before the window opens shows in a message box of the system. The failures of the server are in its log.
 

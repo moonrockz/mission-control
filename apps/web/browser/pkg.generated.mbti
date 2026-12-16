@@ -18,6 +18,8 @@ pub fn client_session_nonce() -> String
 
 pub fn copy_code_text(String, String) -> Unit
 
+pub fn copy_github_code(@state.GitHubCopy) -> Unit
+
 pub fn diagram_host() -> @diagrams.DiagramHost
 
 pub fn focus_element_cmd(String) -> @cmd.Cmd
