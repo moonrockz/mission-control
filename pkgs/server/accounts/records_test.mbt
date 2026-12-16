@@ -137,6 +137,7 @@ test "records that no change can give do not restore an instance" {
               accounts: [sam_account],
               methods: [good.methods[0]],
               invitations: [],
+              history: [],
             },
             NotPersonal,
           ),
@@ -165,6 +166,81 @@ test "records that no change can give do not restore an instance" {
             },
             RepeatedRecord,
           ),
+          // Lee has no origin, two origins, or the invitation of someone else.
+          ({ ..good, history: [good.history[0]], }, WrongHistory),
+          (
+            { ..good, history: [{ ..good.history[0], action: Registered, }], },
+            WrongHistory,
+          ),
+          (
+            { ..good, history: [good.history[1], good.history[1]], },
+            WrongHistory,
+          ),
+          (
+            {
+              ..good,
+              history: [
+                good.history[1],
+                { ..good.history[1], action: Registered, },
+              ],
+            },
+            WrongHistory,
+          ),
+          (
+            {
+              ..good,
+              history: [
+                {
+                  ..good.history[1],
+                  action: InvitationAccepted(good.invitations[1].id),
+                },
+              ],
+            },
+            WrongHistory,
+          ),
+          (
+            {
+              ..good,
+              history: [
+                good.history[1],
+                { ..good.history[0], action: Registered, },
+              ],
+            },
+            WrongHistory,
+          ),
+          (
+            {
+              ..good,
+              history: [good.history[1], { ..good.history[0], actor: unknown, }],
+            },
+            WrongHistory,
+          ),
+          (
+            {
+              ..good,
+              history: [
+                good.history[1],
+                {
+                  ..good.history[0],
+                  action: InvitationWithdrawn(good.invitations[0].id),
+                },
+              ],
+            },
+            WrongHistory,
+          ),
+          (
+            {
+              ..good,
+              history: [
+                good.history[1],
+                {
+                  ..good.history[0],
+                  action: InvitationIssued(@accounts.InvitationId(digest('0'))),
+                },
+              ],
+            },
+            WrongHistory,
+          ),
           (
             {
               ..good,
@@ -172,6 +248,7 @@ test "records that no change can give do not restore an instance" {
               accounts: [sam_account],
               methods: [good.methods[0]],
               invitations: [],
+              history: [],
               grants: [],
               registration: { password: true, github: [], },
             },
@@ -273,4 +350,36 @@ test "only an administrator with the right can issue an invitation" {
     s.expect(issue(moved, lee)).to_equal(None)
     s.expect(issue(moved, sam)).to_equal(Some(RightMissing))
   })
+}
+
+///|
+test "the history cannot say that one user came with the invitation of another" {
+  let good = stored()
+  let person = good.invitations[1].offer.individual
+  let three = @accounts.Instance::restore(good)
+    .accept_invitation(
+      @accounts.InvitationDigest(digest('7')),
+      github("8"),
+      account("c"),
+      person,
+      now=at(2L),
+    )
+    .records()
+  let swapped = three.history.map(event => {
+    match event.action {
+      InvitationAccepted(id) => {
+        let other = three.invitations.iter().find_first(i => i.id != id)
+        { ..event, action: InvitationAccepted(other.unwrap().id), }
+      }
+      _ => event
+    }
+  })
+  let rule = Some(@accounts.Instance::restore({ ..three, history: swapped, })) catch {
+    InconsistentRecords(rule) => {
+      assert_eq(rule, WrongHistory)
+      None
+    }
+  }
+  assert_true(rule is None)
+  assert_eq(@accounts.Instance::restore(three).records(), three)
 }

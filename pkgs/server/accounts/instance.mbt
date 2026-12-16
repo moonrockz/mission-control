@@ -234,6 +234,7 @@ struct Instance {
   grants : ReadOnlyArray[AdminGrant]
   registration : Registration
   registration_revision : RegistrationRevision
+  history : ReadOnlyArray[InstanceEvent]
 }
 
 ///|
@@ -287,6 +288,7 @@ pub fn Instance::personal(
     grants: [],
     registration: Registration::closed(),
     registration_revision: { value: 1UL, },
+    history: [],
   }
 }
 
@@ -315,6 +317,7 @@ pub fn Instance::shared(
     ],
     registration: Registration::closed(),
     registration_revision: { value: 1UL, },
+    history: [],
   }
 }
 
@@ -542,7 +545,7 @@ pub fn Instance::commit_method(
   }
   let next = self.bind(key, binding)
   guard next.has_way_in(account) else { raise LastMethod }
-  next
+  next.record(account, MethodChanged(change), now)
 }
 
 ///|
@@ -551,6 +554,7 @@ pub fn Instance::commit_method(
 struct AccessReview {
   instance : InstanceId
   policy : PolicyRevision
+  administrator : @app.AccountId
   access : InstanceAccess
 }
 
@@ -558,11 +562,17 @@ struct AccessReview {
 /// Prepare a policy change. Refuse a change that cannot succeed now.
 pub fn Instance::review_access(
   self : Instance,
+  administrator : @app.AccountId,
   access : InstanceAccess,
   now~ : @app.UnixMillis,
 ) -> AccessReview raise ChangeError {
-  let review = { instance: self.id, policy: self.policy, access, }
-  ignore(self.commit_access(review, now~))
+  let review = {
+    instance: self.id,
+    policy: self.policy,
+    administrator,
+    access,
+  }
+  ignore(self.commit_access(review, caller=administrator, now~))
   review
 }
 
@@ -572,11 +582,21 @@ pub fn Instance::review_access(
 pub fn Instance::commit_access(
   self : Instance,
   review : AccessReview,
+  caller~ : @app.AccountId,
   now~ : @app.UnixMillis,
 ) -> Instance raise ChangeError {
   let self = self.expire(now)
-  guard review.instance == self.id && review.policy == self.policy else {
+  guard review.instance == self.id &&
+    review.administrator == caller &&
+    review.policy == self.policy else {
     raise StaleReview
+  }
+  guard (if self.access is Shared(_) {
+    self.grants.contains({ account: caller, right: ManageRegistration, })
+  } else {
+    caller == self.owner
+  }) else {
+    raise RightMissing
   }
   guard (self.access is Shared(_)) == (review.access is Shared(_)) else {
     raise ModeFixed
@@ -589,7 +609,7 @@ pub fn Instance::commit_access(
   guard next.accounts.keys().all(id => next.has_way_in(id)) else {
     raise LastMethod
   }
-  next
+  next.record(caller, AccessChanged, now)
 }
 
 ///|
@@ -634,23 +654,32 @@ pub fn Instance::issue_invitation(
     generation: held.generation,
     state: Offered,
   }
-  { ..self, invitations, }
+  { ..self, invitations, }.record(issuer, InvitationIssued(id), now)
 }
 
 ///|
 /// Close an unused invitation permanently, also after its deadline.
 pub fn Instance::withdraw_invitation(
   self : Instance,
+  administrator : @app.AccountId,
   id : InvitationId,
   now~ : @app.UnixMillis,
 ) -> Instance raise ChangeError {
+  guard self.grants.contains({
+    account: administrator,
+    right: ManageInvitations,
+  }) else {
+    raise RightMissing
+  }
   guard self.invitations.get(id) is Some(invitation) &&
     invitation.state is Offered else {
     raise InvitationClosed
   }
   let invitations = self.invitations.copy()
   invitations[id] = { ..invitation, state: Withdrawn, }
-  { ..self, invitations, }.expire(now)
+  { ..self, invitations, }
+  .expire(now)
+  .record(administrator, InvitationWithdrawn(id), now)
 }
 
 ///|
@@ -683,5 +712,7 @@ pub fn Instance::accept_invitation(
   accounts[account] = individual
   let invitations = self.invitations.copy()
   invitations[invitation.id] = { ..invitation, state: Accepted(account), }
-  { ..self, accounts, invitations, }.bind(proven, SignIn(account))
+  { ..self, accounts, invitations, }
+  .bind(proven, SignIn(account))
+  .record(account, InvitationAccepted(invitation.id), now)
 }

@@ -37,6 +37,13 @@ async fn shared_by_two(case : Case) -> SetupEnvelope {
         { account: lee_account.to_string(), right: ManageRegistration, },
       ],
       registration: { revision: 3UL, password: true, github: ["30"], },
+      history: [
+        {
+          at: @app.UnixMillis(1L),
+          actor: lee_account.to_string(),
+          action: Registered,
+        },
+      ],
       accounts: [
         ..file.instance.accounts,
         { id: lee_account.to_string(), individual: Some(lee), },

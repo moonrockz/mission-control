@@ -213,7 +213,9 @@ fn import_links(
       }
     }
   }
-  instance
+  // These changes are older than the records. The profile keeps their history
+  // with the correct times.
+  @accounts.Instance::restore({ ..instance.records(), history: [], })
 }
 
 ///|

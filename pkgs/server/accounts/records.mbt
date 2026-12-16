@@ -34,6 +34,7 @@ pub(all) struct InstanceRecords {
   grants : ReadOnlyArray[AdminGrant]
   registration : Registration
   registration_revision : RegistrationRevision
+  history : ReadOnlyArray[InstanceEvent]
 }
 
 ///|
@@ -53,6 +54,9 @@ pub(all) enum RecordsRule {
   NotPersonal
   /// An Account has no permitted way in.
   NoWayIn
+  /// An event names something that is not there, or an Account has no origin or
+  /// more than one.
+  WrongHistory
 }
 
 ///|
@@ -84,6 +88,7 @@ pub fn Instance::records(self : Instance) -> InstanceRecords {
     grants: self.grants,
     registration: self.registration,
     registration_revision: self.registration_revision,
+    history: self.history,
   }
 }
 
@@ -175,6 +180,9 @@ pub fn Instance::restore(
     ) else {
     raise broken(NotPersonal)
   }
+  guard history_agrees(records.owner, accounts, invitations, records.history) else {
+    raise broken(WrongHistory)
+  }
   let instance : Instance = {
     id: records.id,
     owner: records.owner,
@@ -186,6 +194,7 @@ pub fn Instance::restore(
     grants: records.grants,
     registration: records.registration,
     registration_revision: records.registration_revision,
+    history: records.history,
   }
   guard accounts.keys().all(id => instance.has_way_in(id)) else {
     raise broken(NoWayIn)

@@ -129,11 +129,12 @@ pub fn Instance::accounts(Self) -> ReadOnlyArray[Account]
 pub fn Instance::begin_sign_in(Self, ClientId) -> SignInAttempt
 pub fn Instance::caller(Self, UserSession, client~ : ClientId, server~ : ServerRunId) -> @app.AccountId raise SessionError
 pub fn Instance::can_register(Self, SignInAttempt, MethodKey, now~ : @app.UnixMillis) -> Bool
-pub fn Instance::commit_access(Self, AccessReview, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::commit_access(Self, AccessReview, caller~ : @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::commit_method(Self, MethodReview, caller~ : @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::commit_registration(Self, RegistrationReview, caller~ : @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::confirm_individual(Self, IndividualVersion) -> Self raise ChangeError
 pub fn Instance::grants(Self) -> ReadOnlyArray[AdminGrant]
+pub fn Instance::history(Self) -> ReadOnlyArray[InstanceEvent]
 pub fn Instance::id(Self) -> InstanceId
 pub fn Instance::invitations(Self) -> ReadOnlyArray[Invitation]
 pub fn Instance::issue_invitation(Self, @app.AccountId, InvitationId, InvitationOffer, now~ : @app.UnixMillis) -> Self raise ChangeError
@@ -145,18 +146,36 @@ pub fn Instance::records(Self) -> InstanceRecords
 pub fn Instance::register(Self, SignInAttempt, MethodKey, @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::registration(Self) -> Registration
 pub fn Instance::restore(InstanceRecords) -> Self raise RecordsError
-pub fn Instance::review_access(Self, InstanceAccess, now~ : @app.UnixMillis) -> AccessReview raise ChangeError
+pub fn Instance::review_access(Self, @app.AccountId, InstanceAccess, now~ : @app.UnixMillis) -> AccessReview raise ChangeError
 pub fn Instance::review_method(Self, @app.AccountId, MethodKey, MethodChange, now~ : @app.UnixMillis) -> MethodReview raise ChangeError
 pub fn Instance::review_registration(Self, @app.AccountId, Registration, now~ : @app.UnixMillis) -> RegistrationReview raise ChangeError
 pub fn Instance::shared(InstanceId, @app.AccountId, MethodKey, PermittedMethods) -> Self raise ChangeError
 pub fn Instance::sign_in(Self, SignInAttempt, MethodKey, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
-pub fn Instance::withdraw_invitation(Self, InvitationId, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::withdraw_invitation(Self, @app.AccountId, InvitationId, now~ : @app.UnixMillis) -> Self raise ChangeError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum InstanceAccess {
   PersonalLaunch
   PersonalSignIn(PermittedMethods)
   Shared(PermittedMethods)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstanceAction {
+  Registered
+  InvitationIssued(InvitationId)
+  InvitationWithdrawn(InvitationId)
+  InvitationAccepted(InvitationId)
+  RegistrationChanged
+  AccessChanged
+  MethodChanged(MethodChange)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstanceEvent {
+  at : @app.UnixMillis
+  actor : @app.AccountId
+  action : InstanceAction
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -176,6 +195,7 @@ pub(all) struct InstanceRecords {
   grants : ReadOnlyArray[AdminGrant]
   registration : Registration
   registration_revision : RegistrationRevision
+  history : ReadOnlyArray[InstanceEvent]
 }
 
 #derive(Eq, @debug.Debug)
@@ -283,6 +303,7 @@ pub(all) enum RecordsRule {
   ClaimedTwice
   NotPersonal
   NoWayIn
+  WrongHistory
 }
 
 #derive(Eq, @debug.Debug)

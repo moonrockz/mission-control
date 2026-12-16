@@ -106,6 +106,7 @@ async test "version 4 keeps the owner, the links, their history and their creden
           "access": access,
           "accounts": [{ "individual": person, .. }],
           "methods": methods,
+          "history": history,
           ..
         },
         "directory": { "individuals": [individual], .. },
@@ -116,6 +117,8 @@ async test "version 4 keeps the owner, the links, their history and their creden
     }
     assert_eq(account, Json::string("a".repeat(64)))
     assert_eq(access, Json::string("PersonalLaunch"))
+    // The profile keeps the older changes with their true times.
+    assert_eq(history, Json::array([]))
     guard individual is { "id": id, "revision": revision, .. } &&
       person is { "id": person_id, "revision": person_revision, .. } else {
       fail("expected an Individual")
@@ -546,6 +549,7 @@ test "the file keeps each fact of a shared instance" {
       now=@app.UnixMillis(3L),
     )
     .withdraw_invitation(
+      sam,
       @accounts.InvitationId(id("6")),
       now=@app.UnixMillis(3L),
     )

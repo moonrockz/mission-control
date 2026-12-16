@@ -166,7 +166,8 @@ test "law: a session gives access until its client, its records or its clock end
           }
           5U if code / 512U % 8U == 0U => {
             instance = instance.commit_access(
-              instance.review_access(Shared(PasswordOrGitHub), now~),
+              instance.review_access(law_owner, Shared(PasswordOrGitHub), now~),
+              caller=law_owner,
               now~,
             )
             for s in model {

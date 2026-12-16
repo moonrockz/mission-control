@@ -45,6 +45,15 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 - Every refused acceptance gives one error. An unverified person cannot learn which term was wrong.
 - The browser session that admits a view keeps its name. The record of a signed-in user is a user session. [User sessions](#user-sessions) gives its time limits. Registration without an invitation comes with task 4.3.
 
+#### History of an instance
+
+Each change of the records adds one event with the time, the actor and the action, in the same value as the change. The actions are: an invitation issued, withdrawn or accepted, a registration, a change of who can register, a change of the access policy, and a change of a method. An event names the ID of an invitation and never a login, a password, an invitation value, a session or a reply of a provider.
+
+- A refused request changes nothing and has no event. An invitation that expires has no actor, so its state shows it and no event does.
+- Each Account after the one of the owner has exactly one event that made it. A file without this event, or with two, is refused.
+- The upgrade of an older file adds no event, because the records do not know the true times. The GitHub links keep their own earlier history in the profile.
+- Only an Account with the right to manage registration can change the access policy of a shared instance, and only one with the right to manage invitations can withdraw an invitation.
+
 #### Stored envelope
 
 Version 4 of `setup.json` has three parts. `instance` holds the account records. `directory` holds the products, the parties and the permanent references of the Individuals that an Account or an invitation names. `profiles` holds the password verifiers, the persona, the skipped steps, the last project, the GitHub links, their history and the credential references of each Account. A case with a value is an object with the case name as its one key, such as `{"GitHub":"7"}`.

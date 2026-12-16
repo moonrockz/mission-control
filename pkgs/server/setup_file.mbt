@@ -63,6 +63,7 @@ priv struct InstanceFile {
   invitations : Array[InvitationFile]
   grants : Array[GrantFile]
   registration : RegistrationFile
+  history : Array[EventFile]
 }
 
 ///|
@@ -269,6 +270,119 @@ priv struct RegistrationFile {
 }
 
 ///|
+#derive(ToJson, FromJson)
+priv enum ChangeFile {
+  Link
+  EnableSignIn
+  DisableSignIn
+  Replace
+  Remove
+}
+
+///|
+priv enum ActionFile {
+  Registered
+  InvitationIssued(String)
+  InvitationWithdrawn(String)
+  InvitationAccepted(String)
+  RegistrationChanged
+  AccessChanged
+  MethodChanged(ChangeFile)
+}
+
+///|
+impl ToJson for ActionFile with fn to_json(self) {
+  match self {
+    Registered => Json::string("Registered")
+    InvitationIssued(id) => case_json("InvitationIssued", Json::string(id))
+    InvitationWithdrawn(id) =>
+      case_json("InvitationWithdrawn", Json::string(id))
+    InvitationAccepted(id) => case_json("InvitationAccepted", Json::string(id))
+    RegistrationChanged => Json::string("RegistrationChanged")
+    AccessChanged => Json::string("AccessChanged")
+    MethodChanged(change) => case_json("MethodChanged", ToJson::to_json(change))
+  }
+}
+
+///|
+impl @json.FromJson for ActionFile with fn from_json(json, path) {
+  match read_case(json) {
+    Some(("Registered", None)) => Registered
+    Some(("InvitationIssued", Some(String(id)))) => InvitationIssued(id)
+    Some(("InvitationWithdrawn", Some(String(id)))) => InvitationWithdrawn(id)
+    Some(("InvitationAccepted", Some(String(id)))) => InvitationAccepted(id)
+    Some(("RegistrationChanged", None)) => RegistrationChanged
+    Some(("AccessChanged", None)) => AccessChanged
+    Some(("MethodChanged", Some(value))) =>
+      MethodChanged(
+        @json.FromJson::from_json(value, path.add_key("MethodChanged")),
+      )
+    _ => unknown_case(path)
+  }
+}
+
+///|
+/// One saved change of the instance. It has no private value.
+#derive(ToJson, FromJson)
+priv struct EventFile {
+  at : @app.UnixMillis
+  actor : String
+  action : ActionFile
+}
+
+///|
+fn EventFile::of(event : @accounts.InstanceEvent) -> EventFile {
+  {
+    at: event.at,
+    actor: event.actor.to_string(),
+    action: match event.action {
+      Registered => Registered
+      InvitationIssued(id) => InvitationIssued(id.to_string())
+      InvitationWithdrawn(id) => InvitationWithdrawn(id.to_string())
+      InvitationAccepted(id) => InvitationAccepted(id.to_string())
+      RegistrationChanged => RegistrationChanged
+      AccessChanged => AccessChanged
+      MethodChanged(change) =>
+        MethodChanged(
+          match change {
+            Link => Link
+            EnableSignIn => EnableSignIn
+            DisableSignIn => DisableSignIn
+            Replace => Replace
+            Remove => Remove
+          },
+        )
+    },
+  }
+}
+
+///|
+fn EventFile::parse(self : EventFile) -> @accounts.InstanceEvent raise {
+  {
+    at: self.at,
+    actor: @app.AccountId(self.actor),
+    action: match self.action {
+      Registered => Registered
+      InvitationIssued(id) => InvitationIssued(@accounts.InvitationId(id))
+      InvitationWithdrawn(id) => InvitationWithdrawn(@accounts.InvitationId(id))
+      InvitationAccepted(id) => InvitationAccepted(@accounts.InvitationId(id))
+      RegistrationChanged => RegistrationChanged
+      AccessChanged => AccessChanged
+      MethodChanged(change) =>
+        MethodChanged(
+          match change {
+            Link => Link
+            EnableSignIn => EnableSignIn
+            DisableSignIn => DisableSignIn
+            Replace => Replace
+            Remove => Remove
+          },
+        )
+    },
+  }
+}
+
+///|
 /// The records that all users of the instance share.
 #derive(ToJson, FromJson)
 priv struct DirectoryFile {
@@ -420,6 +534,9 @@ fn InstanceFile::of(instance : @accounts.Instance) -> InstanceFile {
         for subject in records.registration.github => subject.to_string()
       ],
     },
+    history: [
+      for event in records.history => EventFile::of(event)
+    ],
     grants: [
       for g in records.grants => {
         {
@@ -495,6 +612,10 @@ fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
   for subject in self.registration.github {
     github.push(@app.GitHubUserId(subject))
   }
+  let history : Array[@accounts.InstanceEvent] = []
+  for event in self.history {
+    history.push(event.parse())
+  }
   @accounts.Instance::restore({
     id: @accounts.InstanceId(self.id),
     owner: @app.AccountId(self.owner),
@@ -507,6 +628,7 @@ fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
     accounts: ReadOnlyArray::from_array(accounts),
     methods: ReadOnlyArray::from_array(methods),
     grants: ReadOnlyArray::from_array(grants),
+    history: ReadOnlyArray::from_array(history),
     registration: {
       password: self.registration.password,
       github: ReadOnlyArray::from_array(github),

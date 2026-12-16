@@ -181,7 +181,8 @@ test "a personal instance works without a method and can require sign-in later" 
   let linked = changed(start, account(sam), github("7"), [Link])
   let ready = changed(linked, account(sam), github("7"), [EnableSignIn])
   let explicit = ready.commit_access(
-    ready.review_access(PersonalSignIn(GitHubOnly), now=at(0L)),
+    ready.review_access(account(sam), PersonalSignIn(GitHubOnly), now=at(0L)),
+    caller=account(sam),
     now=at(0L),
   )
   fn ends(instance : @accounts.Instance) -> Bool {
@@ -198,7 +199,11 @@ test "a personal instance works without a method and can require sign-in later" 
   ) -> @accounts.ChangeError? {
     refusal(() => {
       let now = try! at(0L)
-      instance.commit_access(instance.review_access(access, now~), now~)
+      instance.commit_access(
+        instance.review_access(try! account(sam), access, now~),
+        caller=try! account(sam),
+        now~,
+      )
     })
   }
 
@@ -326,7 +331,8 @@ test "only the user who reviewed a change can finish it" {
 test "the policy decides which methods can sign in or join" {
   let start = shared()
   let strict = start.commit_access(
-    start.review_access(Shared(PasswordOnly), now=at(0L)),
+    start.review_access(account(sam), Shared(PasswordOnly), now=at(0L)),
+    caller=account(sam),
     now=at(0L),
   )
   let linked = changed(strict, account(sam), github("7"), [Link])
@@ -453,7 +459,7 @@ test "an invitation needs its exact terms and gives one Account" {
   )
   let closed = Some(@accounts.InvitationClosed)
   let unknown = @accounts.InvitationDigest(digest('f'))
-  let withdrawn = open.withdraw_invitation(id, now=at(1L))
+  let withdrawn = open.withdraw_invitation(account(sam), id, now=at(1L))
   @expect.expect_all(s => {
     s
     .expect(accept(open, unknown, lee_key, lee_id, Some(person), 1L))
@@ -481,7 +487,11 @@ test "an invitation needs its exact terms and gives one Account" {
     s.expect(joined.account(lee_id).unwrap().individual).to_equal(Some(person))
     s.expect(joined.invitations()[0].state).to_equal(Accepted(lee_id))
     s
-    .expect(refusal(() => joined.withdraw_invitation(id, now=try! at(1L))))
+    .expect(
+      refusal(() => {
+        joined.withdraw_invitation(try! account(sam), id, now=try! at(1L))
+      }),
+    )
     .to_equal(closed)
   })
 }
@@ -605,7 +615,8 @@ test "a saved change closes an expired offer for ever" {
     // The subject is free again, but its link was not from this offer.
     link(link(open, github("7"), Link), github("7"), Remove),
     open.commit_access(
-      open.review_access(Shared(PasswordOrGitHub), now=late),
+      open.review_access(account(sam), Shared(PasswordOrGitHub), now=late),
+      caller=account(sam),
       now=late,
     ),
     reissued,
@@ -617,7 +628,11 @@ test "a saved change closes an expired offer for ever" {
       Some(person),
       now=late,
     ),
-    reissued.withdraw_invitation(@accounts.InvitationId(digest('f')), now=late),
+    reissued.withdraw_invitation(
+      account(sam),
+      @accounts.InvitationId(digest('f')),
+      now=late,
+    ),
   ]
   // The clock moves back to a time before the deadline.
   fn accept(instance : @accounts.Instance) -> @accounts.ChangeError? {
@@ -652,7 +667,11 @@ test "an administrator can withdraw an offer at any time" {
   )
   @expect.expect_all(s => {
     for ms in [1L, 100L, 150L] {
-      let closed = try! open.withdraw_invitation(id, now=try! at(ms))
+      let closed = try! open.withdraw_invitation(
+        account(sam),
+        id,
+        now=try! at(ms),
+      )
       s.expect(closed.invitations()[0].state).to_equal(Withdrawn)
     }
   })

@@ -111,7 +111,7 @@ pub fn Instance::commit_registration(
     ..self,
     registration: { ..review.next, github: ReadOnlyArray::from_array(github), },
     registration_revision: { value: self.registration_revision.value + 1UL, },
-  }
+  }.record(caller, RegistrationChanged, now)
 }
 
 ///|
@@ -157,5 +157,7 @@ pub fn Instance::register(
   }
   let accounts = self.accounts.copy()
   accounts[account] = None
-  { ..self.expire(now), accounts, }.bind(proven, SignIn(account))
+  { ..self.expire(now), accounts, }
+  .bind(proven, SignIn(account))
+  .record(account, Registered, now)
 }

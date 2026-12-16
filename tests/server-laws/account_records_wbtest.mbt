@@ -170,10 +170,10 @@ fn run_step(
         1 => GitHubOnly
         _ => PasswordOrGitHub
       }
-      let review = seen.instance.review_access(Shared(methods), now~) catch {
+      let review = seen.instance.review_access(law_owner, Shared(methods), now~) catch {
         _ => return (latest, Other, None)
       }
-      try latest.instance.commit_access(review, now~) catch {
+      try latest.instance.commit_access(review, caller=law_owner, now~) catch {
         StaleReview => (latest, Stale, None)
         _ => (latest, Other, None)
       } noraise {
@@ -216,7 +216,11 @@ fn run_step(
       guard !offers.is_empty() else { return (latest, Other, None) }
       let i = offers[offers.length() - 1 - pick(code / 16U, offers.length())]
       if code % 16U == 8U && code / 1024U % 4U == 0U {
-        let instance = latest.instance.withdraw_invitation(i.id, now~) catch {
+        let instance = latest.instance.withdraw_invitation(
+          law_owner,
+          i.id,
+          now~,
+        ) catch {
           _ => return (latest, Other, None)
         }
         return ({ ..latest, instance, }, Committed, None)
@@ -389,14 +393,20 @@ test "law: a review commits only when its method and the policy did not change" 
 
       for seen in moments {
         for methods in law_policies {
-          let review = seen.instance.review_access(Shared(methods), now~) catch {
+          let review = seen.instance.review_access(
+            law_owner,
+            Shared(methods),
+            now~,
+          ) catch {
             _ => continue
           }
-          if stale(() => latest.instance.commit_access(review, now~)) ==
+          if stale(() => {
+              latest.instance.commit_access(review, caller=law_owner, now~)
+            }) ==
             (seen.policies == latest.policies) {
             faults.push("a policy review disagrees with the committed changes")
           }
-          if !stale(() => twin.commit_access(review, now~)) {
+          if !stale(() => twin.commit_access(review, caller=law_owner, now~)) {
             faults.push("a policy review crossed to another instance")
           }
         }

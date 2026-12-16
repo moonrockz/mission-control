@@ -123,7 +123,8 @@ test "a trusted launch has no time limit and ends when the owner requires sign-i
     EnableSignIn,
   ])
   let explicit = ready.commit_access(
-    ready.review_access(PersonalSignIn(PasswordOnly), now=at(0L)),
+    ready.review_access(account(sam), PersonalSignIn(PasswordOnly), now=at(0L)),
+    caller=account(sam),
     now=at(0L),
   )
   let late = 9_000L * minutes

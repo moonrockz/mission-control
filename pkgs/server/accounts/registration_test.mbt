@@ -58,7 +58,8 @@ test "registration starts closed, and each way opens on its own" {
   })
   // The access policy also has to permit the method.
   let strict = local_only.commit_access(
-    local_only.review_access(Shared(PasswordOnly), now=at(0L)),
+    local_only.review_access(account(sam), Shared(PasswordOnly), now=at(0L)),
+    caller=account(sam),
     now=at(0L),
   )
   let listed = opened(
@@ -128,7 +129,8 @@ test "a change while a person registers needs a new start" {
   let key = password("kim")
   let same : @accounts.Registration = { password: true, github: [], }
   let policy = start.commit_access(
-    start.review_access(Shared(PasswordOrGitHub), now=at(0L)),
+    start.review_access(account(sam), Shared(PasswordOrGitHub), now=at(0L)),
+    caller=account(sam),
     now=at(0L),
   )
   let used = changed(start, account(sam), key, [Link, Remove])
