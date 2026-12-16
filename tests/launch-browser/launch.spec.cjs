@@ -6441,7 +6441,16 @@ test("Account copies only the pending user code and opens only the fixed device 
   await expect(status).toHaveText("");
   expect(await visits()).toEqual(target);
   expect(await writes()).toEqual(Array(4).fill("DEMO-TEST"));
-  await press("Cancel");
+  await press(both);
+  await expect(status).toContainText("Copying");
+  // Resolve the write after Cancel but before the browser repaints the panel.
+  await setup.getByRole("button", { name: "Cancel", exact: true }).evaluate(button => {
+    button.click();
+    window.deviceTest.finish();
+  });
+  await expect(status).toHaveCount(0);
+  expect(await visits()).toEqual(target);
+  expect(await writes()).toEqual(Array(5).fill("DEMO-TEST"));
 });
 
 test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine }) => {
@@ -6479,7 +6488,11 @@ test("Account protects token entry, cancels device approval and keeps setup loca
   const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
   await press("Approve on GitHub");
   await expect(setup).toContainText("DEMO-TEST");
-  await expect(setup.getByRole("group", { name: /Open .*DEMO-TEST/ })).toBeFocused();
+  const approval = setup.getByRole("group", { name: /Open .*DEMO-TEST/ });
+  await expect(approval).toBeFocused();
+  await expect(approval).toHaveAccessibleDescription(
+    /Clipboard history may keep a copy of this code\. Return here to review your GitHub login and ID/,
+  );
   await expect(setup).toContainText("Moonrockz Mission Control");
   await expect(setup).toContainText("Return here to review your GitHub login and ID");
   const device = setup.getByRole("link", { name: "github.com/login/device" });

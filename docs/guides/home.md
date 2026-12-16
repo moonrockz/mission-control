@@ -60,7 +60,7 @@ and default persona. Adding a colleague creates only an **Individual** in Config
    - **Enter a personal access token** opens a hidden field. Paste your own
      token and select **Verify token**. For this [GitHub identity check](https://docs.github.com/en/rest/users/users#get-the-authenticated-user),
      a fine-grained token needs no extra permissions. Leave repository access off.
-   - **Approve on GitHub** gives you a [device code](#approve-on-github).
+   - **Approve on GitHub** gives you a [one-time user code](#approve-on-github).
 3. Check the GitHub login and numeric ID. Choose **Create my directory record**
    or select your own Individual. Check the identifier and memberships if names match.
    If the GitHub account is wrong, select **Cancel** and verify again.

@@ -14,7 +14,7 @@ Sam can explicitly export the displayed code to the system clipboard, with a cho
 
 Use two buttons in the pending panel. A dedicated effect carries the choice without code text. The browser reads the displayed code at the gesture, requests a write and limits completion to the same live prompt and latest click. Repeated polls leave the controls mounted. Report blocked writes and keep the address visible if a browser blocks opening. Never send the code to the existing generic copy message or to telemetry.
 
-Bind completion to the still-mounted code element and the same displayed value. A poll changes the request epoch even when it leaves that element in place. Test keyboard navigation from the manual link through both buttons to Cancel.
+Retire the pending write when the model leaves approval or the user code changes, before the next repaint. Also check that the same code element and value are still on screen. A poll changes the request epoch even when it leaves that element in place. Test keyboard navigation from the manual link through both buttons to Cancel.
 
 ### GH-2. Keep GitHub out of the desktop renderer
 

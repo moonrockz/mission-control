@@ -6,6 +6,14 @@ pub fn copy_github_code(choice : @state.GitHubCopy) -> Unit {
 }
 
 ///|
+/// The prompt can stay mounted until the next animation frame after Cancel.
+pub extern "js" fn retire_github_copy() -> Unit =
+  #| () => {
+  #|   const status = document.getElementById("mc-github-copy-status");
+  #|   if (status) delete status._mcWrite;
+  #| }
+
+///|
 extern "js" fn write_github_code(visit : Bool) -> Unit =
   #| visit => {
   #|   const panel = document.querySelector(".mc-setup #mc-github-approval");

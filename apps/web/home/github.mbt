@@ -13,7 +13,7 @@ fn github_methods(
           on_click=send(GitHub(Device)),
           "Approve on GitHub",
         ),
-        @html.small("Use a one-time device code."),
+        @html.small("Use a one-time user code."),
       ]),
       @html.div(class="flow", [
         @rui.button(
@@ -202,7 +202,7 @@ fn github_fields(
           attrs=@html.Attrs::build()
             .tabindex(-1)
             .role("group")
-            .attribute("aria-describedby", "mc-github-return")
+            .attribute("aria-describedby", "mc-github-history mc-github-return")
             .attribute(
               "aria-labelledby", "mc-github-instructions mc-github-code",
             ),
@@ -227,7 +227,10 @@ fn github_fields(
               @html.p(
                 "Waiting for approval · expires in \{(ms+999)/1000} seconds",
               ),
-              @html.small("Clipboard history may keep a copy of this code."),
+              @html.small(
+                id="mc-github-history",
+                "Clipboard history may keep a copy of this code.",
+              ),
               @html.div(class="flow", [
                 @rui.button(
                   type_="button",
