@@ -78,6 +78,8 @@ priv struct App {
   config_write_lock : @async.Mutex
   github_vault : GitHubVault
   passwords : PasswordGate
+  /// The GitHub approvals for sign-in that wait.
+  github_sign_ins : GitHubSignIns
   replace_setup : async (String, String) -> Unit nocancel
   /// One request at a time builds resource views, for all the workspaces of
   /// the server, because the builds share one processor thread. See
@@ -287,6 +289,7 @@ fn App::App(
     config_write_lock: @async.Mutex(),
     github_vault,
     passwords: PasswordGate(),
+    github_sign_ins: GitHubSignIns(),
     replace_setup,
     view_build_lock: @async.Mutex(),
     comments_locks: Map([]),
