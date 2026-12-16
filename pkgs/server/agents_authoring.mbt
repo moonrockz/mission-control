@@ -839,7 +839,29 @@ async fn App::freeze_workspace_eval_snapshot(
   let dict = loaded_dict.dictionary
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary, types=loaded_dict.types)
+  let planning = if loaded_base.uses_planning() {
+    let sources = self.sources_for_folder(ws_id, ws_folder)
+    let products = answer(
+      @core.load_workspace_product_bundles(
+        ws_folder,
+        sources,
+        types=loaded_dict.types,
+      ),
+      self.machine,
+    )
+    Some(
+      products.planning_workspace(run_dir=folder => {
+        @core.workspace_run_dir(ws_folder, folder)
+      }),
+    )
+  } else {
+    None
+  }
+  let loaded = loaded_base.with_dictionary(
+    dictionary,
+    types=loaded_dict.types,
+    planning?,
+  )
   let overlay_bundles : Array[@core.OverlayBundleSnapshot] = []
   for b in loaded.bundles {
     let files : Array[(String, String)] = []
@@ -867,20 +889,17 @@ async fn App::freeze_workspace_eval_snapshot(
 }
 
 ///|
-/// Reads workspace dictionary graphs directly from `ws_folder` (works for both
-/// registered project workspaces and standalone CLI folder paths), including
-/// configured mounts so mounted/read-only graph identities are accurately known.
-async fn App::read_dictionary_for_folder(
+/// The sources that the server finds for a folder.
+async fn App::sources_for_folder(
   self : App,
   ws_id : @app.WorkspaceId,
   ws_folder : @core.FolderPath,
-  intent : @app.WorkspaceIntent,
-) -> @core.LoadedDictionary noraise {
+) -> @core.DomainWorkspaceSources noraise {
   let cfg = answer(
     @core.load_workspace_mounts(Some(ws_id), Some(ws_folder), self.host_env),
     self.machine,
   )
-  let composed = answer(
+  answer(
     @core.compose_workspace_sources(
       ws_id,
       ws_folder,
@@ -892,6 +911,19 @@ async fn App::read_dictionary_for_folder(
     ),
     self.machine,
   )
+}
+
+///|
+/// Reads workspace dictionary graphs directly from `ws_folder` (works for both
+/// registered project workspaces and standalone CLI folder paths), including
+/// configured mounts so mounted/read-only graph identities are accurately known.
+async fn App::read_dictionary_for_folder(
+  self : App,
+  ws_id : @app.WorkspaceId,
+  ws_folder : @core.FolderPath,
+  intent : @app.WorkspaceIntent,
+) -> @core.LoadedDictionary noraise {
+  let composed = self.sources_for_folder(ws_id, ws_folder)
   answer(
     @core.load_workspace_dictionary(ws_id, ws_folder, composed, intent),
     self.machine,

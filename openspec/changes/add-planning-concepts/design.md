@@ -56,7 +56,7 @@ One alternative was to keep milestones only in the ledger. The target would then
 
 ### DOC-2. A document has its own `id`
 
-The link `milestone:traceable-intake` must stay correct when the team moves the file. The identifier is thus a field and not the path. It follows the rule of an effort identifier: `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. The document reader, the wire form and the ledger use one function for it.
+The link `milestone:traceable-intake` must stay correct when the team moves the file. The identifier is thus a field and not the path. It follows the rule of an effort identifier: `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. The document reader, the wire form and the ledger are in packages that do not depend on each other, so each has its own check. One test gives the same valid and invalid texts to the three.
 
 The alternative was the file name when `id` is missing. A new file name would then separate the milestone from its history, and no message would say why. The rule `planning-invalid-id` reports a missing one.
 
@@ -85,6 +85,10 @@ The text `planning` in `[kb] use` can be the path of a rule pack today, because 
 #### Look-up across bundles
 
 `kb validate` loads only the bundles that the user selects, and the server loads each bundle and mount of the workspace. A link into a mount would then be broken in the command and correct in the server. The planning rules thus get two sets: the bundles to report on, and the bundles of the workspace to look in. The command loads the second set only when the profile `planning` is in use.
+
+A path from a bundle root or from the folder of the document reaches the bundles of the workspace. It cannot reach a mount, because the folder of a mount is different on each machine. A link thus can have the name of the bundle before the path: `shared:streams:/intake.md` is the file `intake.md` of the bundle `streams` in the mount `shared`. This is the name that the product catalog shows. A finding names a file in the same way, so the command and the server give the same text.
+
+The graph of a run gets the link when the run has the bundle of the target. A run for one bundle gives no report of a broken link for a target that the workspace has.
 
 ### RDM-1. The roadmap gives the order, and the confidence is an open value
 

@@ -189,8 +189,8 @@ async test "rules test: a passing and a failing test case" {
 ///|
 async test "profiles list and show" {
   let list = run(["kb", "profiles", "list", "--format", "jsonl"])
-  guard records(list) is [Profile(p1), Profile(p2)] else {
-    fail("two profiles")
+  guard records(list) is [Profile(p1), Profile(p2), Profile(p3)] else {
+    fail("three profiles")
   }
   inspect(p1.name, content="openspec")
   assert_true(p1.rules.length() > 0)
@@ -199,6 +199,9 @@ async test "profiles list and show" {
   assert_true(p2.keys.contains("archived"))
   assert_true(p2.keys.contains("source_paths"))
   assert_eq(p2.rules.length(), 12)
+  inspect(p3.name, content="planning")
+  assert_true(p3.keys.contains("milestones"))
+  assert_eq(p3.rules.length(), 7)
   let show = run(["kb", "profiles", "show", "openspec"])
   assert_true(stdout(show)[0].has_prefix("openspec"))
   assert_true(stdout(show).join("\n").contains("rules: "))

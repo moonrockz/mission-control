@@ -1,6 +1,7 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix local: <https://mission-control.local/dict/> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix mc: <urn:mc:vocab#> .
 
 local:assurance-tier a skos:Concept ;
     skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
@@ -37,6 +38,7 @@ local:intent-handoff a skos:Concept ;
 
 local:milestone a skos:Concept ;
     skos:definition "A target state of a product or a workstream that efforts contribute to, with an owner, the conditions that show it is reached and an optional target date."@en ;
+    skos:exactMatch mc:Milestone ;
     skos:prefLabel "Milestone"@en ;
     skos:related local:effort ;
     skos:scopeNote "An effort is a group of work. A milestone is a target, so an effort can end without reaching it. A GitHub milestone is one source of a milestone, and its issues are links to work, not the milestone."@en .
@@ -55,6 +57,7 @@ local:review-request a skos:Concept ;
 
 local:roadmap a skos:Concept ;
     skos:definition "An ordered view of the milestones that a team expects to reach, with the confidence of each. It arranges milestones and does not own them."@en ;
+    skos:exactMatch mc:Roadmap ;
     skos:prefLabel "Roadmap"@en ;
     skos:related local:milestone ;
     skos:scopeNote "One milestone can be on more than one roadmap."@en .
@@ -79,4 +82,5 @@ local:workflow-ledger a skos:Concept ;
 local:workstream a skos:Concept ;
     skos:broader local:effort ;
     skos:definition "An effort that continues with no planned end, with an owner and one area of work."@en ;
+    skos:exactMatch mc:Workstream ;
     skos:prefLabel "Workstream"@en .

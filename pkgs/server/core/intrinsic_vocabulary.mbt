@@ -212,6 +212,26 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Campaign" ;
   #|  rdfs:comment "An effort that applies one change or one improvement in many places." .
   #|
+  #|mc:Workstream a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Effort ;
+  #|  rdfs:label "Workstream" ;
+  #|  rdfs:comment "An effort that continues with no planned end and groups related work, such as campaigns and epics." .
+  #|
+  #|mc:Milestone a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Milestone" ;
+  #|  rdfs:comment "A target that a team wants to reach, with an owner, conditions and an optional target date. An Effort can contribute to it. A milestone is a target and not work." .
+  #|
+  #|mc:Roadmap a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Roadmap" ;
+  #|  rdfs:comment "An ordered list of milestones with the confidence of a team in each one." .
+  #|
+  #|mc:contributesTo a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:relation ;
+  #|  rdfs:label "Contributes To" ;
+  #|  rdfs:comment "Relates an effort or a piece of work to the larger effort or to the milestone that it helps to reach." .
+  #|
   #|mc:version a rdf:Property ;
   #|  rdfs:label "Version" ;
   #|  rdfs:comment "Version label of a product, suite, component, or requirements document." .
@@ -320,8 +340,8 @@ let builtin_types_memo : Ref[@types.BuiltinVocabulary?] = Ref(None)
 
 ///|
 /// The built-in classes that a workspace can extend with `rdfs:subClassOf`. A
-/// declared class cannot take the name of a built-in product type or kind of
-/// effort.
+/// declared class cannot take the name of a built-in product type, planning
+/// type or kind of effort.
 pub fn builtin_types() -> @types.BuiltinVocabulary {
   if builtin_types_memo.val is Some(known) {
     return known
@@ -332,6 +352,9 @@ pub fn builtin_types() -> @types.BuiltinVocabulary {
     ..@product.ProductDocType::names(),
     ..effort_kind_names,
   ]
+  for kind in @planning.PlanningDocType::all() {
+    reserved.push(kind.name())
+  }
   for term in @rdf.extract_vocabulary_terms(dataset) {
     let iri = term.iri().as_str()
     if @product.ProductDocType::of_class(iri) is Some(_) ||

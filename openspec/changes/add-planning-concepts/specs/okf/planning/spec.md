@@ -112,11 +112,11 @@ An identifier SHALL name one milestone or one workstream of a project for all ti
 - **THEN** the system reports no finding, because the two identifiers are of different types
 
 ### Requirement: Links of a milestone
-WHEN a milestone names a document in `workstream` or in `products`, the system SHALL resolve the path as it does for products, also into a different bundle, and SHALL add the link to the graph. IF the target is missing, archived or of a different type, THEN the profile `planning` SHALL report `planning-invalid-link`.
+WHEN a milestone names a document in `workstream` or in `products`, the system SHALL resolve the path as it does for products, and SHALL also accept the name of a bundle or of a bundle in a mount before the path. WHEN a run has both bundles, the system SHALL add the link to the graph. IF the target is missing, archived or of a different type, THEN the profile `planning` SHALL report `planning-invalid-link`.
 
 #### Scenario: Shared workstream
-- **WHEN** a milestone names a workstream in a mounted bundle
-- **THEN** the milestone and the workstream show the link to each other
+- **WHEN** a milestone names `shared:streams:/intake.md`, a workstream in the bundle `streams` of the mount `shared`
+- **THEN** the link is valid, and the planning view shows the milestone and the workstream with the link to each other
 
 #### Scenario: Wrong type
 - **WHEN** the field `workstream` of a milestone names a product

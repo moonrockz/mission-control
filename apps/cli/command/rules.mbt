@@ -682,6 +682,8 @@ fn profile_of(profile : @request.BuiltinProfile) -> &@knowledge.Profile {
     OpenSpec =>
       @openspec.OpenSpecProfile::OpenSpecProfile() as &@knowledge.Profile
     Product => @product.ProductProfile::ProductProfile() as &@knowledge.Profile
+    Planning =>
+      @planning.PlanningProfile::PlanningProfile() as &@knowledge.Profile
   }
 }
 
@@ -692,6 +694,8 @@ fn profile_description(profile : @request.BuiltinProfile) -> String {
       "OpenSpec trees: specs, changes, requirements and the EARS check"
     Product =>
       "Products, product suites, components, charters, requirements and connections"
+    Planning =>
+      "Milestones, workstreams and roadmaps: owners, conditions, dates and links"
   }
 }
 

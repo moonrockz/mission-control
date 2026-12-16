@@ -1,16 +1,20 @@
 # Tasks
 
-Create the tracker items after the owner approves the proposal, and add the ID to each group.
+Epic: moonbase-rig
 
 ## 1. Vocabulary and documents
 
-- [ ] 1.1 Add `mc:Milestone`, `mc:Roadmap`, `mc:Workstream` and the contribution property to the intrinsic vocabulary and the reserved names. Verify the dictionary reply. Verify a class with the same label with a built-in ancestor, a class without one and a SKOS concept, and that recorded efforts keep their kind (finding 9).
+Tracker: moonbase-rig.1
+
+- [x] 1.1 Add `mc:Milestone`, `mc:Roadmap`, `mc:Workstream` and the contribution property to the intrinsic vocabulary and the reserved names. Verify the dictionary reply. Verify a class with the same label with a built-in ancestor, a class without one and a SKOS concept, and that recorded efforts keep their kind (finding 9).
 - [ ] 1.2 Add a pure package for the planning documents to `pkgs/knowledge` that reads a milestone, a workstream and a roadmap into typed values. Verify it on all four targets with the document of the spec, with each invalid field, with an own confidence word, and with a declared subtype of each type. Use one set of valid and invalid identifiers for the document, the wire and the ledger (finding 10).
-- [ ] 1.3 Add the profile `planning` with its rules and links. Verify each rule with a document that breaks it and one that does not, and verify that `product` and `planning` have no conflict together. Verify the identifier for an archived milestone, a moved file, a restored file and a merge of two branches (finding 2).
-- [ ] 1.4 Use the profile in `[kb] use`, in the server and in `mission-control kb validate`. Verify in `tests/cli-acceptance/` that both give the same findings with the profile on and off, also for a `Release Gate`, for a link into a mount and for a duplicate in a mount (finding 6). Verify the report for a pack at the path `planning`, and that `./planning` runs its rules (finding 7).
-- [ ] 1.5 Add laws in `tests/okf-laws/`: the order of the files does not change a result, and the order of a roadmap is always the order of its document. Verify that they pass on native and wasm.
+- [x] 1.3 Add the profile `planning` with its rules and links. Verify each rule with a document that breaks it and one that does not, and verify that `product` and `planning` have no conflict together. Verify the identifier for an archived milestone, a moved file, a restored file and a merge of two branches (finding 2).
+- [x] 1.4 Use the profile in `[kb] use`, in the server and in `mission-control kb validate`. Verify in `tests/cli-acceptance/` that both give the same findings with the profile on and off, also for a `Release Gate`, for a link into a mount and for a duplicate in a mount (finding 6). Verify the report for a pack at the path `planning`, and that `./planning` runs its rules (finding 7).
+- [x] 1.5 Add laws in `tests/okf-laws/`: the order of the files does not change a result, and the order of a roadmap is always the order of its document. Verify that they pass on native and wasm.
 
 ## 2. Ledger
+
+Tracker: moonbase-rig.2
 
 - [ ] 2.1 Add the entity `Milestone` to the ledger types, the stored form, the wire form and the reference text `milestone:<id>`. Verify a round trip for links and outcomes with fixed JSON, and verify that records of v0.18.0 and of declared kinds have the same bytes as before. Verify each row of the table in LED-1 with the released v0.18.0 program and with a build of `125b1c12`, in the private store and in the journal (finding 1).
 - [ ] 2.2 Allow a milestone only as the target of `contributes-to` and as the subject of an outcome. Verify each refused combination in `tests/workflow-ledger-acceptance/`.
@@ -22,17 +26,23 @@ Create the tracker items after the owner approves the proposal, and add the ID t
 
 ## 3. Planning data and command
 
+Tracker: moonbase-rig.3
+
 - [ ] 3.1 Add the planning query to the contracts and the reader to the server. Verify a milestone on no roadmap, a workstream with no document, a mounted roadmap, a new document with no restart, and a damaged ledger. Verify the private and the shared scope in two clones, with private work and a retraction that is not published (finding 5).
 - [ ] 3.2 Calculate the result and the overdue mark with a clock that the test controls. Verify the day of the target, a target that is a month, a late result, a retracted outcome and merged work with no outcome.
 - [ ] 3.3 Add `mission-control planning list` with `--roadmap`, `--type`, `--scope` and `--format jsonl`, and the published schemas. Verify the scenarios of `cli/planning` with the real command, and verify that the records and the server reply agree. Verify that `--type` with a declared type gives only that exact type (finding 3).
 
 ## 4. Roadmap view
 
+Tracker: moonbase-rig.4
+
 - [ ] 4.1 Make a mockup of the view with the workflow of the UI designer, in the light and the dark theme, and get the decision of the owner before the code.
 - [ ] 4.2 Add the view `Roadmap` to Products with the list, the detail and the empty state. Verify it with browser tests in the three engines, with the keyboard and with the accessibility checks.
 - [ ] 4.3 Open the document of each item and go back to the same milestone. Verify it with a browser test.
 
 ## 5. First use and documentation
+
+Tracker: moonbase-rig.5
 
 - [ ] 5.1 Add one acceptance workspace with a roadmap, a milestone, a `Release Gate`, a workstream, a campaign and an outcome. Verify that the view data, `planning list`, `kb validate` and the ledger report agree.
 - [ ] 5.2 Write the guide for planning, and update the guides for the ledger and for products. Verify each command of the guide, and replace each `feature-push` example.

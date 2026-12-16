@@ -1,0 +1,146 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-knowledge/planning"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-knowledge",
+  "moonrockz/mission-control-knowledge/types",
+  "moonrockz/okf",
+  "moonrockz/resource/view",
+}
+
+// Values
+pub fn declared_type(@okf.Document, @types.TypeIndex) -> @types.DeclaredType?
+
+pub fn doc_type(@okf.Document, types? : @types.TypeIndex) -> PlanningDocType?
+
+pub fn document_id(@okf.Document) -> String?
+
+pub fn is_valid_id(String) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Confidence {
+  High
+  Medium
+  Low
+  Custom(String)
+}
+pub fn Confidence::equal(Self, Self) -> Bool
+pub fn Confidence::label(Self) -> String
+pub fn Confidence::not_equal(Self, Self) -> Bool
+pub fn Confidence::of_text(String) -> Self?
+pub fn Confidence::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Milestone {
+  id : String?
+  title : String
+  owner : String?
+  target : TargetDate?
+  conditions : ReadOnlyArray[String]
+  workstream : String?
+  products : ReadOnlyArray[String]
+}
+pub fn Milestone::equal(Self, Self) -> Bool
+pub fn Milestone::not_equal(Self, Self) -> Bool
+pub fn Milestone::of_document(@okf.Document) -> Self
+pub fn Milestone::to_repr(Self) -> @debug.Repr
+
+pub(all) struct PlanningBundle {
+  name : String
+  bundle : @okf.Bundle
+  run_root : @okf.StoreDir?
+  in_run : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlanningDocType {
+  Milestone
+  Roadmap
+  Workstream
+}
+pub fn PlanningDocType::all() -> ReadOnlyArray[Self]
+pub fn PlanningDocType::equal(Self, Self) -> Bool
+pub fn PlanningDocType::name(Self) -> String
+pub fn PlanningDocType::not_equal(Self, Self) -> Bool
+pub fn PlanningDocType::of_class(String) -> Self?
+pub fn PlanningDocType::of_name(String, types? : @types.TypeIndex) -> Self?
+pub fn PlanningDocType::to_repr(Self) -> @debug.Repr
+
+pub struct PlanningProfile {
+  // private fields
+}
+pub fn PlanningProfile::PlanningProfile(types? : @types.TypeIndex, workspace? : PlanningWorkspace) -> Self
+pub fn PlanningProfile::bundle_keys(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
+pub fn PlanningProfile::classifiers(Self) -> Array[&@view.Classifier]
+pub fn PlanningProfile::derive_metadata(Self, @okf.Document) -> @okf.Fields?
+pub fn PlanningProfile::name(Self) -> String
+pub fn PlanningProfile::options(Self) -> @okf.Options?
+pub fn PlanningProfile::reference_fields(Self) -> Array[@okf.ReferenceField] raise @okf.ValueError
+pub fn PlanningProfile::registers(Self) -> Array[@okf.Register] raise @okf.ValueError
+pub fn PlanningProfile::relations(Self, @okf.Bundle, @okf.Document) -> Array[@okf.Link]
+pub fn PlanningProfile::rule_sets(Self) -> Array[@mission-control-knowledge.RuleSet] raise @mission-control-knowledge.RuleDefinitionError
+pub fn PlanningProfile::severities(Self) -> Array[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)] raise @mission-control-knowledge.RuleDefinitionError
+pub fn PlanningProfile::templates(Self) -> Array[@okf.Template] raise @okf.ValueError
+pub fn PlanningProfile::treats_as_asset(Self, @okf.BundlePath) -> Bool
+pub fn PlanningProfile::vocabulary(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
+pub impl @mission-control-knowledge.Profile for PlanningProfile
+
+pub struct PlanningWorkspace {
+  // private fields
+}
+pub fn PlanningWorkspace::PlanningWorkspace(ArrayView[PlanningBundle]) -> Self
+pub fn PlanningWorkspace::bundle_name(Self, @okf.Bundle) -> String
+pub fn PlanningWorkspace::canonical_text(Self, types~ : @types.TypeIndex) -> String
+pub fn PlanningWorkspace::concepts(Self) -> Array[(@okf.Bundle, @okf.Document)]
+pub fn PlanningWorkspace::document_name(Self, @okf.Bundle, @okf.Document) -> String
+pub fn PlanningWorkspace::resolve(Self, @okf.Bundle, @okf.Document, String) -> (@okf.Bundle, @okf.Document)?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Roadmap {
+  title : String
+  owner : String?
+  entries : ReadOnlyArray[RoadmapEntry]
+}
+pub fn Roadmap::equal(Self, Self) -> Bool
+pub fn Roadmap::not_equal(Self, Self) -> Bool
+pub fn Roadmap::of_document(@okf.Document) -> Self
+pub fn Roadmap::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RoadmapEntry {
+  target : String
+  confidence : Confidence?
+}
+pub fn RoadmapEntry::equal(Self, Self) -> Bool
+pub fn RoadmapEntry::not_equal(Self, Self) -> Bool
+pub fn RoadmapEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct TargetDate {
+  // private fields
+}
+pub fn TargetDate::equal(Self, Self) -> Bool
+pub fn TargetDate::is_before(Self, String) -> Bool
+pub fn TargetDate::not_equal(Self, Self) -> Bool
+pub fn TargetDate::parse(String) -> Self?
+pub fn TargetDate::to_repr(Self) -> @debug.Repr
+pub fn TargetDate::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Workstream {
+  id : String?
+  title : String
+  owner : String?
+}
+pub fn Workstream::equal(Self, Self) -> Bool
+pub fn Workstream::not_equal(Self, Self) -> Bool
+pub fn Workstream::of_document(@okf.Document) -> Self
+pub fn Workstream::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

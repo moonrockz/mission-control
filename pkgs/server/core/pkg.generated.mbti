@@ -11,6 +11,7 @@ import {
   "moonrockz/mission-control-knowledge",
   "moonrockz/mission-control-knowledge/openspec",
   "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/planning",
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/reviews",
   "moonrockz/mission-control-knowledge/scoring",
@@ -79,7 +80,7 @@ pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[
 
 pub fn build_hosted_bridge_schema(ReadOnlyArray[@app.ToolSpec], round~ : Int32) -> @json.Json
 
-pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource], types? : @types.TypeIndex) -> @packs.PolicyLayer
+pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource], types? : @types.TypeIndex, planning? : @planning.PlanningWorkspace) -> @packs.PolicyLayer
 
 pub fn build_workspace_decision_report(@app.WorkspaceId, @app.WorkspaceSdlc, @app.WorkspaceIntent, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Bool, @app.DryDecisionSummary?, ReadOnlyArray[String], Int64) -> @app.WorkspaceDecisionReport
 
@@ -491,6 +492,8 @@ pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, d
 
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
 
+pub fn load_root_planning_workspace(FolderPath, HostEnv, types~ : @types.TypeIndex, run_dir~ : (FolderPath) -> @okf.StoreDir?, in_run? : (FolderPath) -> Bool) -> Inquiry[@planning.PlanningWorkspace]
+
 pub fn load_root_types(FolderPath, HostEnv) -> Inquiry[@types.TypeIndex]
 
 pub fn load_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[LoadedDictionary]
@@ -888,6 +891,8 @@ pub fn workspace_relative_path(String, FolderPath) -> String?
 pub fn workspace_role_to_wire(@intent.SyncWorkspaceRole) -> @app.WireSyncWorkspaceRole
 
 pub let workspace_root_label : String
+
+pub fn workspace_run_dir(FolderPath, FolderPath) -> @okf.StoreDir?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -2892,6 +2897,7 @@ pub(all) struct LoadedWorkspaceProducts {
   problems : ReadOnlyArray[String]
   types : @types.TypeIndex
 }
+pub fn LoadedWorkspaceProducts::planning_workspace(Self, run_dir~ : (FolderPath) -> @okf.StoreDir?, in_run? : (FolderPath) -> Bool) -> @planning.PlanningWorkspace
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LocalDictionaryFile {

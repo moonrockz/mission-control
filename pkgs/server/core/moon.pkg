@@ -9,6 +9,7 @@ import {
   "moonrockz/mission-control-knowledge/markdown",
   "moonrockz/mission-control-knowledge/openspec",
   "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/planning",
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/reviews",
   "moonrockz/mission-control-knowledge/scoring",

@@ -667,6 +667,36 @@ pub async fn derive_dictionary(
 }
 
 ///|
+/// The bundles and mounts in which the planning rules look, when a rule plan of
+/// the workspace uses the profile `planning`.
+async fn AnalysisRuntime::planning_workspace(
+  self : AnalysisRuntime,
+  workspace : @app.WorkspaceId,
+  ws_root : @core.FolderPath,
+  loaded : LoadedWorkspaceRulePlans,
+  mounts : @core.MountConfigResult,
+) -> @planning.PlanningWorkspace? noraise {
+  guard loaded.uses_planning() else { return None }
+  let (products, _) = self.cache.load_workspace_products_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=self.source_adapters,
+    providers=self.mount_providers,
+    mounts=mounts.mounts,
+    problems=mounts.source_problems(),
+    plan=mounts.plan,
+    generation=self.generation,
+    force_rehash=self.force_rehash,
+    machine=self.machine,
+  )
+  Some(
+    products.planning_workspace(run_dir=folder => {
+      @core.workspace_run_dir(ws_root, folder)
+    }),
+  )
+}
+
+///|
 /// Evaluates all workspace scorecards using Layer 1 rule plans, Layer 2 views,
 /// cached `intent`, and cached in-workspace scorecards when sound.
 async fn exec_evaluate_all_scorecards(
@@ -807,9 +837,18 @@ async fn exec_evaluate_all_scorecards(
   )
   let dict = loaded_dict.dictionary
   let types = loaded_dict.types
+  let planning = rt.planning_workspace(
+    workspace, ws_root, loaded_base, mount_cfg,
+  )
   let dict_digest = if can_cache_scorecards {
+    let planning_text = match planning {
+      Some(found) => found.canonical_text(types~)
+      None => ""
+    }
     @core.raw_byte_fingerprint(
-      @utf8.encode("\{dict.to_json().stringify()}\n\{types.canonical_text()}"),
+      @utf8.encode(
+        "\{dict.to_json().stringify()}\n\{types.canonical_text()}\n\{planning_text}",
+      ),
     )
   } else {
     ""
@@ -872,7 +911,7 @@ async fn exec_evaluate_all_scorecards(
     let t_score = (rt.cache.now)().to_int64()
     let workflow = @core.WorkspaceWorkflow::of_files(workflow_files)
     let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-    let loaded = loaded_base.with_dictionary(dictionary, types~)
+    let loaded = loaded_base.with_dictionary(dictionary, types~, planning?)
     let stray_docs : Array[(String, String)] = match extra_stray {
       Some(pair) => [pair]
       None => []
@@ -1147,7 +1186,27 @@ async fn exec_read_rule_plan(
   let dict = loaded_dict.dictionary
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary, types=loaded_dict.types)
+  // The page shows the findings of the scorecards, so the planning rules look in
+  // the same mounts.
+  let mount_cfg = answer(
+    @core.load_workspace_mounts(
+      Some(request.workspace.workspace),
+      Some(ws_root),
+      rt.host_env,
+    ),
+    rt.machine,
+  )
+  let planning = rt.planning_workspace(
+    request.workspace.workspace,
+    ws_root,
+    loaded_base,
+    mount_cfg,
+  )
+  let loaded = loaded_base.with_dictionary(
+    dictionary,
+    types=loaded_dict.types,
+    planning?,
+  )
   let stray_docs : Array[(String, String)] = if !loaded.has_okf_bundle() ||
     loaded.all_skip_dirs.contains("") {
     []

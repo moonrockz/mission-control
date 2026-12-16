@@ -80,6 +80,24 @@ fn configure_ledger_steps(
       })
     },
   )
+  for entry in [("a", true), ("no", false)] {
+    let (word, expected) = entry
+    setup.then1(
+      "the Problems panel has \{word} problem with the text {string}",
+      (text : String) => {
+        world.step(env => {
+          let panel = env.server.call(
+            @app.list_workspace_problems,
+            env.main_workspace(),
+          )
+          assert_eq(
+            panel.problems.iter().any(p => p.message.to_string().contains(text)),
+            expected,
+          )
+        })
+      },
+    )
+  }
   setup.then(
     "the dictionary has the same problems of declared types as the last validation",
     _ => {
@@ -1188,6 +1206,9 @@ async test "workflow ledger acceptance scenarios" {
     ),
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/declared_types.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/planning.feature",
     ),
   ])
   let scenarios = []
