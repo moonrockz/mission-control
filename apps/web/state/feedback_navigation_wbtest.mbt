@@ -184,39 +184,66 @@ test "a late related response cannot take over the next request" {
 }
 
 ///|
-test "Today reloads feedback when setup restores the workspace after activity" {
+test "Today keeps one feedback read when setup restores the workspace" {
+  let registered = project(1, "/code/research")
+  let empty = {
+    ..registered,
+    registration: Some({ count: 0, pending: false, revision: "first", }),
+  }
+  let row = feedback_link_row(registered.id, "review")
+  let calls = (effects : ReadOnlyArray[Effect]) => {
+    effects.iter().filter(e => e is Call(ImprovementCall(_))).count()
+  }
+  for p in [registered, empty] {
+    let ws = sample_workspace(1, "main", p.path)
+    let initial = TestView(strip=Home).model
+    let (connected, _) = step(initial, ConnectionChanged(Connected))
+    let (listed, _) = step(connected, ProjectsListed([p]))
+    let (requested, _) = step(listed, TrackedListed(p.id, Empty))
+    assert_eq(requested.improvements.pending.length(), 1)
+    let read = requested.improvements.pending[0]
+    let (refused, _) = step(
+      requested,
+      Improvements(Returned(read, Err("Access unavailable"))),
+    )
+    let setup = { ..home_view().model.setup.report.unwrap(), project: Some(p), }
+    for current in [requested, feedback_read(requested, row), refused] {
+      let (opened, setup_effects) = step(
+        current,
+        SetupChanged(Loaded(current.setup.epoch, Status, Ok(setup))),
+      )
+      assert_eq(opened.open_id(), Some(p.id))
+      let (restored, effects) = step(
+        opened,
+        WorkspacesListed(
+          p.id,
+          Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+        ),
+      )
+      assert_true(restored.active_workspace_ref() is Some(_))
+      assert_eq(calls(setup_effects) + calls(effects), 0)
+      assert_eq(restored.improvements.pending, current.improvements.pending)
+      assert_eq(restored.improvements.reports, current.improvements.reports)
+    }
+  }
+}
+
+///|
+test "Today drops feedback of a removed project or an earlier connection" {
   let p = project(1, "/code/research")
-  let ws = sample_workspace(1, "main", p.path)
   let row = feedback_link_row(p.id, "review")
   let initial = TestView(strip=Home).model
   let (connected, _) = step(initial, ConnectionChanged(Connected))
   let (listed, _) = step(connected, ProjectsListed([p]))
   let (requested, _) = step(listed, TrackedListed(p.id, Empty))
-  let old = requested.improvements.pending[0]
-  let setup = { ..home_view().model.setup.report.unwrap(), project: Some(p), }
-  for current in [requested, feedback_read(requested, row)] {
-    let (opened, _) = step(
-      current,
-      SetupChanged(Loaded(current.setup.epoch, Status, Ok(setup))),
-    )
-    assert_eq(opened.open_id(), Some(p.id))
-    let (restored, effects) = step(
-      opened,
-      WorkspacesListed(
-        p.id,
-        Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
-      ),
-    )
-    assert_true(restored.active_workspace_ref() is Some(_))
-    assert_true(effects.iter().any(e => e is Call(ImprovementCall(_))))
-    assert_eq(restored.improvements.pending.length(), 1)
-    let fresh = restored.improvements.pending[0]
-    assert_true(fresh != old)
-    assert_eq(fresh.operation, Overview)
-    let (late, _) = step(restored, Improvements(Returned(old, Err("stale"))))
-    assert_eq(late.improvements, restored.improvements)
-    let ready = feedback_read(late, row)
-    assert_eq(ready.improvements.report(p.id).unwrap().feedback, [row])
+  let shown = feedback_read(requested, row)
+  for current in [requested, shown] {
+    let (removed, _) = step(current, ProjectsListed([]))
+    assert_true(removed.improvements.pending.is_empty())
+    assert_true(removed.improvements.reports.is_empty())
+    let (lost, _) = step(current, ConnectionChanged(Reconnecting))
+    assert_true(lost.improvements.pending.is_empty())
+    assert_true(lost.improvements.reports.is_empty())
   }
 }
 

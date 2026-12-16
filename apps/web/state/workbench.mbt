@@ -556,9 +556,26 @@ fn Model::sync_workbench(
   } else {
     self
   }
+  // Feedback belongs to a project and an identity. While Home stays in view,
+  // a restored workspace changes neither, so its reads and reports still apply.
+  let same_home = self.home_visible() &&
+    before.home_visible() &&
+    self.client_nonce == before.client_nonce
   if changed || !(self.connection is Connected) {
+    let (reports, pending) = if same_home {
+      (
+        state.reports.filter(r => self.find(r.project) is Some(_)),
+        state.pending.filter(r => {
+          r.operation == Overview && self.find(r.project) is Some(_)
+        }),
+      )
+    } else {
+      ([], [])
+    }
     state = {
       ..Workbench::initial(),
+      reports,
+      pending,
       serial: state.serial,
       recovery: if self.client_nonce == before.client_nonce {
         state.recovery
@@ -578,11 +595,7 @@ fn Model::sync_workbench(
     }
   }
   if self.connection is Connected && self.strip is (Home | Delivery) {
-    // Setup can restore the workspace after tracked activity has arrived.
-    // A reset discards its overview. Projects without registered workspaces
-    // also have a completed activity read, but never send a tracked reply.
-    let refresh_home = self.home_visible() &&
-      (changed || !before.home_visible() || msg is HomeRefreshDue)
+    let refresh_home = !same_home || msg is HomeRefreshDue
     for project in self.projects.unwrap_or([]) {
       if self.strip is Delivery && Some(project.id) != self.open_id() {
         continue
@@ -591,10 +604,13 @@ fn Model::sync_workbench(
         TrackedListed(id, _) | RunsListed(id, _) | RunsFailed(id, _) =>
           id == project.id
         RunShown(id, _) => id == project.id
+        // A project without registered workspaces completes its activity read
+        // at once and never sends a tracked reply.
         _ =>
-          refresh_home &&
+          self.home_visible() &&
           !self.run_queue.contains(project.id) &&
-          self.runs_load(project.id) is Some(Received(_))
+          self.runs_load(project.id) is Some(Received(_)) &&
+          (refresh_home || !(before.runs_load(project.id) is Some(Received(_))))
       }
       if refresh && !state.pending.iter().any(i => i.project == project.id) {
         // Show the current checks until the reply replaces or refuses them.
