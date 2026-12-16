@@ -15,16 +15,16 @@ Tracker: moonbase-775.2
 
 - [x] 2.1 Give `doc_type`, the resolution helpers and `ProductProfile` an optional index, and verify that each existing product test passes with no change and that the scenarios of `okf/product` pass.
 - [x] 2.2 Build the index in the server from the class statements of each dictionary file, add the fingerprint to the cache keys, and verify that a new declaration changes the next `list_products` reply and the next rule results with no restart. Verify that a circle in two files of one mount names both files one time, and that a link to a file outside the mount declares nothing (finding 2).
-- [ ] 2.3 Use the same declarations in `mission-control kb validate`, and verify in `tests/cli-acceptance/` that the command and the server give the same findings for one workspace with the product profile off, on, and on with a changed severity (finding 8).
-- [ ] 2.4 Update `docs/guides/products.md` with the Enterprise Suite example, and verify the example with the CLI.
+- [x] 2.3 Use the same declarations in `mission-control kb validate`, and verify in `tests/cli-acceptance/` that the command and the server give the same findings for one workspace with the product profile off, on, and on with a changed severity (finding 8).
+- [x] 2.4 Update `docs/guides/products.md` with the Enterprise Suite example, and verify the example with the CLI.
 
 ## 3. Exact type in the catalog
 
 Tracker: moonbase-775.3
 
-- [ ] 3.1 Add the optional declared type to each reply and record of the table in PRD-1, and verify each one with a declared type. Verify that old JSON decodes and that a reply without declared types has the same bytes as before (finding 9).
-- [ ] 3.2 Show the exact type in Products, in the inspector and in `mission-control product list`, and verify it with a browser test and a CLI test.
-- [ ] 3.3 Keep the `type` value in each edit, archive, restore and bin operation, and verify it with a test that compares the bytes of the file.
+- [x] 3.1 Add the optional declared type to each reply and record of the table in PRD-1, and verify each one with a declared type. Verify that old JSON decodes and that a reply without declared types has the same bytes as before (finding 9).
+- [x] 3.2 Show the exact type in Products, in the inspector and in `mission-control product list`, and verify it with a browser test and a CLI test.
+- [x] 3.3 Keep the `type` value in each edit, archive, restore and bin operation, and verify it with a test that compares the bytes of the file.
 
 ## 4. Kinds of effort
 

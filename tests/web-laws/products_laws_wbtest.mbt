@@ -80,6 +80,7 @@ fn build_law_report(
     ],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
   let prod1 : @app.DeclaredProduct = {
     kind: Suite,
@@ -110,6 +111,7 @@ fn build_law_report(
     shared_components: [],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
   let prod2 : @app.DeclaredProduct = {
     kind: if cyclic {
@@ -144,6 +146,7 @@ fn build_law_report(
     shared_components: [],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
   {
     workspace: ws,

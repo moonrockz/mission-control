@@ -45,6 +45,7 @@ fn component_summary_of(
     source_paths: comp.source_paths,
     policy_summary: comp.policy,
     problem_count: product_count_of(comp.problem_count),
+    declared_type: comp.declared_type,
   }
 }
 
@@ -79,6 +80,7 @@ fn product_record_of_declared(
     shared_components=prod.shared_components,
     source_paths=prod.source_paths,
     policy_summary=prod.policy,
+    declared_type=prod.declared_type,
   )
 }
 
@@ -106,6 +108,7 @@ fn product_record_of_standalone(
     problem_count=product_count_of(comp.problem_count),
     source_paths=comp.source_paths,
     policy_summary=comp.policy,
+    declared_type=comp.declared_type,
   )
 }
 
@@ -132,6 +135,7 @@ fn capability_record_of_declared(
     archived: false,
     archived_at: None,
     archived_note: None,
+    declared_type: cap.declared_type,
   }
 }
 
@@ -158,6 +162,7 @@ fn capability_record_of_archived(
     archived: true,
     archived_at: cap.archived_at,
     archived_note: cap.archived_note,
+    declared_type: cap.declared_type,
   }
 }
 
@@ -192,6 +197,7 @@ fn product_record_of_archived(
         archived=true,
         archived_at=item.archived_at,
         archived_note=item.archived_note,
+        declared_type=item.declared_type,
       )
     Suite =>
       @output.ProductRecord::declared(
@@ -217,6 +223,7 @@ fn product_record_of_archived(
         archived=true,
         archived_at=item.archived_at,
         archived_note=item.archived_note,
+        declared_type=item.declared_type,
       )
     Component =>
       @output.ProductRecord::standalone_component(
@@ -238,6 +245,7 @@ fn product_record_of_archived(
         archived=true,
         archived_at=item.archived_at,
         archived_note=item.archived_note,
+        declared_type=item.declared_type,
       )
   }
 }
@@ -250,7 +258,7 @@ fn declared_product_row(prod : @app.DeclaredProduct) -> Array[String] {
   }
   [
     prod.title,
-    kind_str,
+    @app.type_label(prod.declared_type, kind_str),
     prod.version.unwrap_or("-"),
     prod.lifecycle.map(@app.ProductLifecycle::label).unwrap_or("-"),
     prod.owner.unwrap_or("-"),
@@ -266,7 +274,7 @@ fn declared_product_row(prod : @app.DeclaredProduct) -> Array[String] {
 fn standalone_component_row(comp : @app.DeclaredComponent) -> Array[String] {
   [
     comp.title,
-    "component",
+    @app.type_label(comp.declared_type, "component"),
     comp.version.unwrap_or("-"),
     comp.lifecycle.map(@app.ProductLifecycle::label).unwrap_or("-"),
     comp.owner.unwrap_or("-"),
@@ -287,7 +295,7 @@ fn archived_resource_row(item : @app.ArchivedProductResource) -> Array[String] {
   }
   [
     item.title,
-    kind_str,
+    @app.type_label(item.declared_type, kind_str),
     item.version.unwrap_or("-"),
     "archived",
     item.owner.unwrap_or("-"),
@@ -613,7 +621,7 @@ async fn product_list(
   for cap in capabilities {
     rows.push([
       cap.title,
-      "capability",
+      @app.type_label(cap.declared_type, "capability"),
       "-",
       cap.availability.map(@app.CapabilityAvailability::label).unwrap_or("-"),
       "-",
@@ -627,7 +635,7 @@ async fn product_list(
   for cap in archived_caps {
     rows.push([
       cap.title,
-      "capability",
+      @app.type_label(cap.declared_type, "capability"),
       "-",
       "archived",
       "-",

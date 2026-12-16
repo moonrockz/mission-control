@@ -164,9 +164,23 @@ fn charter_status_of_resolved(
 }
 
 ///|
+/// The exact type of a document for a reply: the IRI and the label of its
+/// declared subtype. A document of a built-in type has none.
+fn wire_declared_type(
+  doc : @okf.Document,
+  types~ : @types.TypeIndex,
+) -> @app.DeclaredType? {
+  @product.declared_type(doc, types).map(declared => {
+    iri: declared.iri(),
+    label: declared.label(),
+  })
+}
+
+///|
 fn requirement_doc_of(
   stable_bundle : String,
   doc : @okf.Document,
+  types~ : @types.TypeIndex,
 ) -> @app.ProductRequirementDoc {
   let meta = doc.metadata()
   let clean_opt = (k : String) => {
@@ -182,6 +196,7 @@ fn requirement_doc_of(
     version: clean_opt("version"),
     date: clean_opt("date"),
     status: clean_opt("status"),
+    declared_type: wire_declared_type(doc, types~),
   }
 }
 
@@ -411,7 +426,7 @@ pub fn project_products_from_knowledge(
             Some((tb, td)) =>
               add_req(
                 owner_key,
-                requirement_doc_of(stable_label_of(tb.label()), td),
+                requirement_doc_of(stable_label_of(tb.label()), td, types~),
               )
             None => ()
           }
@@ -427,7 +442,11 @@ pub fn project_products_from_knowledge(
   }
   for pair in req_docs {
     let (bundle, rdoc) = pair
-    let req_wire = requirement_doc_of(stable_label_of(bundle.label()), rdoc)
+    let req_wire = requirement_doc_of(
+      stable_label_of(bundle.label()),
+      rdoc,
+      types~,
+    )
     let meta = rdoc.metadata()
     let mut attached = false
     match meta.text("component") {
@@ -751,6 +770,7 @@ pub fn project_products_from_knowledge(
       ),
       policy: Some(policy_summary_of_evaluation(eval)),
       problem_count: charter_problem_count(bl, dp, resolved_ch),
+      declared_type: wire_declared_type(doc, types~),
     }
     match owner_of_component.get(key) {
       Some(owner_key) =>
@@ -903,6 +923,7 @@ pub fn project_products_from_knowledge(
       attributes: extract_custom_attributes(doc),
       policy: Some(policy_summary_of_evaluation(cap_eval)),
       problem_count: problem_counts_by_doc.get((bl, dp)).unwrap_or(0),
+      declared_type: wire_declared_type(doc, types~),
     })
   }
   capabilities.sort_by(@app.DeclaredCapability::compare)
@@ -1066,6 +1087,7 @@ pub fn project_products_from_knowledge(
       shared_components: ReadOnlyArray::from_array(shared_refs),
       policy: Some(policy_summary_of_evaluation(prod_eval)),
       problem_count: charter_problem_count(bl, dp, resolved_ch),
+      declared_type: wire_declared_type(doc, types~),
     })
   }
   products.sort_by(@app.DeclaredProduct::compare)
@@ -1085,7 +1107,11 @@ pub fn project_products_from_knowledge(
         for raw in val.as_texts() {
           match @product.resolve_path_ref(knowledge, bundle, doc, raw) {
             Some((tb, td)) => {
-              let req = requirement_doc_of(stable_label_of(tb.label()), td)
+              let req = requirement_doc_of(
+                stable_label_of(tb.label()),
+                td,
+                types~,
+              )
               if !explicit_reqs.contains(req) {
                 explicit_reqs.push(req)
               }
@@ -1165,6 +1191,7 @@ pub fn project_products_from_knowledge(
         stable_label_of,
         types~,
       ),
+      declared_type: wire_declared_type(doc, types~),
     }
   }
   let archived_products : Array[@app.ArchivedProductResource] = []
@@ -1198,6 +1225,7 @@ pub fn project_products_from_knowledge(
       ),
       archived_at: clean_meta_opt(doc, "archived_at"),
       archived_note: clean_meta_opt(doc, "archived_note"),
+      declared_type: wire_declared_type(doc, types~),
     })
   }
   archived_capabilities.sort_by(@app.ArchivedCapability::compare)

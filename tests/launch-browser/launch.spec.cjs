@@ -4192,6 +4192,33 @@ test("Products strip view renders Landscape Graph, suites, component interaction
   await expect(main.locator("img.mc-diagram-img").first()).toBeVisible();
   await expect(main.locator("img.mc-diagram-img").first()).toHaveAttribute("src", /^data:image\/svg\+xml/);
   await expect(main.getByRole("table", { name: "Connections" })).toContainText("Writes journal entries");
+
+  // 5. The team declares its own type of suite. After a refresh, without a
+  // restart, the list and the detail view show the label of that type.
+  fs.mkdirSync(path.join(repo, ".mission-control", "dictionary"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, ".mission-control", "dictionary", "types.ttl"),
+    [
+      "@prefix mc: <urn:mc:vocab#> .",
+      "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+      "@prefix acme: <https://acme.example/terms#> .",
+      "acme:EnterpriseSuite rdfs:label \"Enterprise Suite\" ; rdfs:subClassOf mc:ProductSuite .",
+      "",
+    ].join("\n"),
+  );
+  const suiteFile = path.join(repo, "kb", "office", "suite.md");
+  fs.writeFileSync(
+    suiteFile,
+    fs.readFileSync(suiteFile, "utf8").replace("type: Product Suite", "type: Enterprise Suite"),
+  );
+  await page.locator("#mc-products-refresh").click();
+  const suiteRow = sidebar.getByRole("button", { name: /Microsoft Office/ });
+  await expect(suiteRow).toContainText("Enterprise Suite", { timeout: 15_000 });
+  await suiteRow.click();
+  await page.locator("#mc-product-tab-overview").click();
+  await expect(main.getByText("Enterprise Suite", { exact: true })).toBeVisible();
+  await expect(main.getByText("Suite", { exact: true })).toBeVisible();
+  await expect(main).toContainText("Member Products (1)");
 });
 
 test("Rules header does not wrap vertically, New rule pack opens Author Rego Rule picker, and external links open on normal click", async ({ page, context, machine }) => {

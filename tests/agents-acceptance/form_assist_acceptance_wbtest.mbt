@@ -170,6 +170,7 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
         connections: [],
         components: [],
         problem_count: 0,
+        declared_type: None,
       },
       {
         kind: Product,
@@ -196,6 +197,7 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
         connections: [],
         components: [],
         problem_count: 0,
+        declared_type: None,
       },
     ],
     standalone_components: [],

@@ -1029,10 +1029,23 @@ async test "Worker and in-process executor agree on list_products with warm reus
       write_workspace_file(
         ws_dir, "kb/alpha.md", "---\ntype: Product\ntitle: Alpha\ndescription: First product\nversion: \"1.0.0\"\n---\n# Alpha\n",
       )
+      write_workspace_file(
+        ws_dir, "kb/suite.md", "---\ntype: Enterprise Suite\ntitle: Office\ndescription: A suite\n---\n# Office\n",
+      )
+      write_workspace_file(
+        ws_dir, ".mission-control/dictionary/types.ttl", suite_types_ttl,
+      )
     },
     async fn(app, ws_ref, ws_dir) {
       let in_process = app.list_products(ws_ref)
-      assert_true(in_process is Available(_))
+      guard in_process is Available(first) else { fail("expected a report") }
+      assert_eq(
+        first.products
+        .iter()
+        .map(p => (p.title, p.declared_type.map(t => t.label)))
+        .collect(),
+        [("Alpha", None), ("Office", Some("Enterprise Suite"))],
+      )
       @async.with_task_group(group => {
         let driver = InMemoryPipeWorkerDriver::{
           group,
@@ -1059,7 +1072,7 @@ async test "Worker and in-process executor agree on list_products with warm reus
         let after_edit = app.list_products(ws_ref)
         match after_edit {
           Available(r) => {
-            assert_eq(r.products.length(), 1)
+            assert_eq(r.products.length(), 2)
             assert_eq(r.products[0].title, "Alpha v2")
             assert_eq(r.products[0].version, Some("2.0.0"))
           }

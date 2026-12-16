@@ -366,6 +366,7 @@ test "single fallback rule, outages, persona switching with preserved focus, and
         attributes: [],
         policy: None,
         problem_count: 0,
+        declared_type: None,
       },
     ],
     archived_products: [],

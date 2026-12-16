@@ -147,6 +147,11 @@ then has the behavior of the built-in type, and it keeps your name.
 Open **Catalog** again. **Acme Office** is in the list with the suites, and each
 product in its folder is a member. You do not need to start the server again.
 
+The list and the details show your name, **Enterprise Suite**, and the details
+also show the built-in type. `mission-control product list` shows your name in
+the column `KIND`. When you edit, archive, restore or delete the document in
+Mission Control, its `type` line stays as you wrote it.
+
 | To extend | Use as the parent |
 | --- | --- |
 | Product | `mc:Product` |

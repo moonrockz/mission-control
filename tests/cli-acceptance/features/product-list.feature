@@ -367,3 +367,49 @@ Feature: Product list command
     And standard output has 1 "product.policy_baseline" records
     And each line has the key v and one record key
     And standard output mentions "\"effective_minimum\":\"IndependentReview\""
+
+  Scenario: Resources of declared types show their own type
+    Given the file ".mission-control/dictionary/types.ttl":
+      """
+      @prefix mc: <urn:mc:vocab#> .
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      @prefix acme: <https://acme.example/terms#> .
+      acme:EnterpriseSuite rdfs:label "Enterprise Suite" ; rdfs:subClassOf mc:ProductSuite .
+      acme:RegulatedCapability rdfs:label "Regulated Capability" ; rdfs:subClassOf mc:Capability .
+      """
+    And the file "kb/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      title: Catalog
+      ---
+      """
+    And the file "kb/suite.md":
+      """
+      ---
+      type: Enterprise Suite
+      title: Office
+      description: Documents and mail.
+      ---
+      ## Charter
+      Office work.
+      """
+    And the file "kb/approve.md":
+      """
+      ---
+      type: Regulated Capability
+      title: Approve invoices
+      description: Approve customer invoices safely.
+      availability: available
+      ---
+      """
+    When I run "mission-control product list"
+    Then the exit code is 0
+    And line 2 of standard output is "Office            Enterprise Suite      -        -          -      0           0     ok       0         kb"
+    And line 3 of standard output is "Approve invoices  Regulated Capability  -        available  -      0           0     -        0         kb"
+    When I run "mission-control product list --format jsonl"
+    Then the exit code is 0
+    And standard output mentions "\"kind\":\"Suite\",\"title\":\"Office\""
+    And standard output mentions "\"declared_type\":{\"iri\":\"https://acme.example/terms#EnterpriseSuite\",\"label\":\"Enterprise Suite\"}"
+    And the "product.capability" records have the version "0.2.0"
+    And standard output mentions "\"declared_type\":{\"iri\":\"https://acme.example/terms#RegulatedCapability\",\"label\":\"Regulated Capability\"}"

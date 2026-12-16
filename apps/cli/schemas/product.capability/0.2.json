@@ -186,6 +186,25 @@
       "description": "Optional archive note.",
       "type": "string",
       "x-since": "0.2.0"
+    },
+    "declared_type": {
+      "description": "The declared type of this capability: the IRI and the preferred label of a subtype that the workspace declares. Absent for a built-in type.",
+      "type": "object",
+      "required": [
+        "iri",
+        "label"
+      ],
+      "properties": {
+        "iri": {
+          "description": "The IRI of the class in the Data Dictionary.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The preferred label of the class, such as Enterprise Suite.",
+          "type": "string"
+        }
+      },
+      "x-since": "0.2.0"
     }
   }
 }

@@ -532,6 +532,19 @@ fn RecordCase::lifecycle(
 }
 
 ///|
+/// No declared type, or one with any label.
+fn RecordCase::declared_type(
+  self : RecordCase,
+  index : Int32,
+) -> @app.DeclaredType? {
+  if self.pick(index, 2) == 0 {
+    None
+  } else {
+    Some({ iri: "https://acme.example/terms#T", label: self.text(index), })
+  }
+}
+
+///|
 /// A `product` record. A standalone component has no suite, no member products
 /// and no components, as the command writes it (design REC-9).
 fn RecordCase::product_record(self : RecordCase) -> @output.Record {
@@ -593,6 +606,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
         version: self.text_opt(24),
         date: Some("2026-12-09"),
         status: self.text_opt(25),
+        declared_type: self.declared_type(50),
       },
     ]
   }
@@ -637,6 +651,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
           requirements~,
           connections~,
           problem_count~,
+          declared_type=self.declared_type(52),
         ),
       )
     pick => {
@@ -701,6 +716,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
             problem_count: @output.Count::of_length(
               Array::make(self.pick(37, 5), 0),
             ),
+            declared_type: self.declared_type(51),
           },
         ]
       }
@@ -753,6 +769,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
           } else {
             None
           },
+          declared_type=self.declared_type(52),
         ),
       )
     }
@@ -794,6 +811,7 @@ fn RecordCase::product_capability_record(self : RecordCase) -> @output.Record {
       None
     },
     archived_note: None,
+    declared_type: self.declared_type(8),
   })
 }
 

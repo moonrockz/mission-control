@@ -394,6 +394,8 @@ pub let sync_ledger_publication : @proton_contract.Command[SyncLedgerPublication
 
 pub let tool_registry : ReadOnlyArray[ToolSpec]
 
+pub fn type_label(DeclaredType?, String) -> String
+
 pub fn validate_tool_input(ParamSchema, @json.Json, max_depth? : Int32, omit_bound_workspace? : Bool) -> Result[Unit, ToolValidationError]
 
 pub let validate_workflows : @proton_contract.Command[WorkspaceRef, WorkflowValidationReply]
@@ -1855,6 +1857,7 @@ pub(all) struct ArchivedCapability {
   availability : CapabilityAvailability?
   archived_at : String?
   archived_note : String?
+  declared_type : DeclaredType?
 }
 pub fn ArchivedCapability::compare(Self, Self) -> Int32
 pub fn ArchivedCapability::equal(Self, Self) -> Bool
@@ -1887,6 +1890,7 @@ pub(all) struct ArchivedProductResource {
   charter : CharterStatus
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
+  declared_type : DeclaredType?
 }
 pub fn ArchivedProductResource::compare(Self, Self) -> Int32
 pub fn ArchivedProductResource::equal(Self, Self) -> Bool
@@ -2727,6 +2731,7 @@ pub(all) struct DeclaredCapability {
   attributes : ReadOnlyArray[ResourceAttribute]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredCapability::compare(Self, Self) -> Int32
 pub fn DeclaredCapability::equal(Self, Self) -> Bool
@@ -2758,6 +2763,7 @@ pub(all) struct DeclaredComponent {
   connections : ReadOnlyArray[ResourceConnection]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredComponent::compare(Self, Self) -> Int32
 pub fn DeclaredComponent::equal(Self, Self) -> Bool
@@ -2794,6 +2800,7 @@ pub(all) struct DeclaredProduct {
   shared_components : ReadOnlyArray[ProductRef]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredProduct::compare(Self, Self) -> Int32
 pub fn DeclaredProduct::equal(Self, Self) -> Bool
@@ -2803,6 +2810,19 @@ pub fn DeclaredProduct::to_json(Self) -> @json.Json
 pub fn DeclaredProduct::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredProduct
 pub impl @json.ToJson for DeclaredProduct
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredType {
+  iri : String
+  label : String
+}
+pub fn DeclaredType::equal(Self, Self) -> Bool
+pub fn DeclaredType::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeclaredType::not_equal(Self, Self) -> Bool
+pub fn DeclaredType::to_json(Self) -> @json.Json
+pub fn DeclaredType::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DeclaredType
+pub impl @json.ToJson for DeclaredType
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DefaultBundlePlacement {
@@ -5452,6 +5472,7 @@ pub(all) struct ProductRequirementDoc {
   version : String?
   date : String?
   status : String?
+  declared_type : DeclaredType?
 }
 pub fn ProductRequirementDoc::compare(Self, Self) -> Int32
 pub fn ProductRequirementDoc::equal(Self, Self) -> Bool
