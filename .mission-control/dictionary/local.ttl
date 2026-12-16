@@ -96,6 +96,10 @@ local:roadmap a skos:Concept ;
     skos:related local:milestone ;
     skos:scopeNote "One milestone can be on more than one roadmap."@en .
 
+local:set-aside-marker a skos:Concept ;
+    skos:definition "A workflow ledger record that stands at the position of a damaged record that a person set aside. It keeps the positions of the other records and says that a record is missing."@en ;
+    skos:prefLabel "Set-aside marker"@en .
+
 local:state-journal a skos:Concept ;
     skos:definition "The single consolidated eventing-git orphan branch (__mission-control__) holding namespaced out-of-band Mission Control streams (wf/, attest/, flags/, release/, factory/) outside working branches."@en ;
     skos:prefLabel "State journal"@en .
