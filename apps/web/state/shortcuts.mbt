@@ -221,6 +221,11 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(AgentEditTarget(false))
         } else if self.agents.open {
           Some(AgentDrawerClosed)
+        } else if self.strip is Home &&
+          self.home_view is Today &&
+          self.setup.screen is Some(_) &&
+          (self.setup.panel.visible() || self.setup.panel is Manual(_)) {
+          Some(SetupChanged(Assist(Back)))
         } else if self.strip is Products &&
           self.products_authoring.draft is Some(_) &&
           self.products_authoring.studio_tab is Form &&

@@ -272,6 +272,9 @@ fn setup_checklist(
 ) -> @html.Html {
   let s = model.setup
   let send = event => emit(SetupChanged(event))
+  if s.panel.visible() {
+    return setup_assist_view(s, event => send(Assist(event)))
+  }
   let r : @app.SetupReport = s.report.unwrap_or({
     data: @app.SetupData::empty(),
     first_use: false,
@@ -336,7 +339,13 @@ fn setup_checklist(
         },
         steps.iter().to_array(),
         step,
-        v => step_info(v).0,
+        v => {
+          if s.staged.iter().any(row => @state.advice_step(row) == v) {
+            step_info(v).0 + " · Draft"
+          } else {
+            step_info(v).0
+          }
+        },
         v => send(Go(v)),
       ),
     ),
@@ -348,13 +357,12 @@ fn setup_checklist(
     }
     let info = step_info(v)
     let saved = s.saved(v)
-    let detail = saved.unwrap_or(
-      if s.skipped(v) {
-        "Skipped for now"
-      } else {
-        info.1
-      },
-    )
+    let detail = if s.edits.iter().any(e => e.0 == v) ||
+      s.staged.iter().any(row => @state.advice_step(row) == v) {
+      "Draft · Review before saving"
+    } else {
+      saved.unwrap_or(if s.skipped(v) { "Skipped for now" } else { info.1 })
+    }
     let attrs = @html.Attrs::build()
     nav.push(
       @html.button(
@@ -518,6 +526,22 @@ fn setup_checklist(
             "Home › Setup"
           },
         ),
+        if !s.account_view && s.report is Some(_) && !d.github.active() {
+          @html.button(
+            type_="button",
+            class="link push",
+            disabled=s.pending,
+            on_click=send(Assist(Open)),
+            [@assets.decorative_icon(Bot, size=Sm), @html.text("Assist setup")],
+          )
+        } else {
+          @html.nothing
+        },
+        if s.panel is Manual(_) {
+          setup_button("Back to suggestions", send(Assist(Back)))
+        } else {
+          @html.nothing
+        },
         @html.button(
           class="link",
           type_="button",
@@ -604,9 +628,52 @@ fn setup_checklist(
                 desc
               },
             ),
+            if s.staged
+              .iter()
+              .find_first(row => @state.advice_step(row) == step)
+              is Some(row) &&
+              (step is Profile || step is Teams) &&
+              !d.github.active() {
+              @html.p(class="sample", row.preview(r))
+            } else {
+              @html.nothing
+            },
             ..fields,
             if step is ReviewSetup {
-              setup_review(r, s.persona())
+              @html.div([
+                setup_review(r, s.persona()),
+                if !s.staged.is_empty() || !s.edits.is_empty() {
+                  @html.div(
+                    class="sample",
+                    [
+                      @html.b("Unsaved drafts"),
+                      @html.p(
+                        "Review these steps before leaving setup to keep your changes.",
+                      ),
+                      ..@state.SetupStep::steps()
+                      .iter()
+                      .filter(editor => {
+                        s.edits.iter().any(e => e.0 == editor) ||
+                        s.staged
+                        .iter()
+                        .any(row => @state.advice_step(row) == editor)
+                      })
+                      .map(editor => {
+                        @html.div(
+                          class="flow",
+                          setup_button(
+                            "Review " + step_info(editor).0,
+                            send(Go(editor)),
+                          ),
+                        )
+                      })
+                      .to_array(),
+                    ],
+                  )
+                } else {
+                  @html.nothing
+                },
+              ])
             } else {
               @html.nothing
             },

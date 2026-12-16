@@ -5917,6 +5917,189 @@ test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigu
 });
 
 
+// Local CLI double with the same transport as Studio Assist form. It never
+// opens a network connection or receives credentials from the test machine.
+function setupProvider(machine) {
+  const bin = path.join(machine.root, "assist-bin");
+  const home = path.join(machine.root, "assist-home");
+  const calls = path.join(machine.root, "setup-requests");
+  fs.mkdirSync(bin);
+  fs.mkdirSync(home);
+  for (const key of Object.keys(machine.env)) {
+    if (/^(ANTHROPIC|CLAUDE|OPENAI|CODEX)_/i.test(key)) delete machine.env[key];
+  }
+  machine.setEnv("HOME", home);
+  machine.setEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
+  machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
+  machine.setEnv("PATH", [bin, "/usr/bin", "/bin"].join(path.delimiter));
+  const result = JSON.stringify({
+    type: "result", subtype: "success", is_error: false, session_id: "offline",
+    result: "Reviewed", structured_output: { picks: ["product-0", "owner-0", "foreign"] },
+  });
+  fs.writeFileSync(path.join(bin, "claude"), [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "claude 2.1.345-test"; exit 0; fi',
+    'if [ "$1" = "--help" ]; then echo "claude --restricted --bare --no-session-persistence --system-prompt --json-schema --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"; exit 0; fi',
+    'cat >> "$(dirname "$0")/../setup-requests"',
+    "echo '" + result + "'",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  return calls;
+}
+
+function moonbaseSetup(machine) {
+  const repo = machine.gitRepo("moonbase");
+  const bundle = path.join(repo, "kb");
+  fs.mkdirSync(path.join(bundle, "products", "moonbase"), { recursive: true });
+  const charter = "products/moonbase/product.md";
+  fs.writeFileSync(path.join(bundle, "index.md"), '---\nokf_version: "0.3"\ntitle: Library\n---\n* [Moonbase](/' + charter + ') - Product charter\n');
+  fs.writeFileSync(path.join(bundle, charter), [
+    "---", "type: Product", "title: Moonbase",
+    "description: Public knowledge and reusable resources for Moonrockz.",
+    "owner: moonrockz", "---", "# Moonbase", "private-charter-body", "",
+  ].join("\n"));
+  fs.writeFileSync(path.join(repo, "README.md"), "[Charter](kb/" + charter + ")\nprivate-readme-body\n");
+  machine.runWithInput("1\n\n", "setup", repo);
+  return repo;
+}
+
+for (const codexOnly of [true, false]) {
+  test("Assist setup keeps manual answers with " + (codexOnly ? "only Codex" : "no provider"), async ({ page, machine }) => {
+    test.skip(process.platform === "win32", "POSIX provider double");
+    const calls = setupProvider(machine);
+    const bin = path.join(machine.root, "assist-bin");
+    fs.unlinkSync(path.join(bin, "claude"));
+    if (codexOnly) {
+      fs.writeFileSync(path.join(bin, "codex"), [
+        "#!/bin/sh",
+        'echo unexpected >> "$(dirname "$0")/../setup-requests"',
+        "exit 1",
+      ].join("\n"), { mode: 0o755 });
+    }
+    const repo = moonbaseSetup(machine);
+    const file = path.join(machine.instance, "setup.json");
+    const before = fs.readFileSync(file, "utf8");
+    const log = machine.runWithInput("9\n", "setup");
+    expect(log).toContain("Setup needs a provider with all tools disabled");
+    expect(log).toContain("Setup checklist");
+    await open(page, machine.link(), "#/home");
+    await page.locator("#mc-open-setup").click();
+    const setup = page.locator(".mc-setup");
+    await setup.locator("aside").getByRole("button", { name: /Product catalog/ }).click();
+    await setup.getByRole("button", { name: /Create a product/ }).click();
+    await setup.getByLabel("Product name").fill("Keep this draft");
+    await setup.getByRole("button", { name: "Assist setup" }).click();
+    await expect(setup).toContainText("Setup needs a provider with all tools disabled");
+    await expect(setup.getByRole("button", { name: "Suggest answers" })).toBeDisabled();
+    await setup.getByRole("button", { name: "Continue manually" }).click();
+    await expect(setup.getByLabel("Product name")).toHaveValue("Keep this draft");
+    expect(fs.readFileSync(file, "utf8")).toBe(before);
+    expect(fs.existsSync(calls)).toBe(false);
+    expect(machine.run("setup", repo, "--status")).toContain("Moonbase");
+  });
+}
+
+test("Assist setup in the CLI reviews only permitted sources and keeps a draft across manual return", async ({ machine }) => {
+  test.skip(process.platform === "win32", "POSIX provider double");
+  const calls = setupProvider(machine);
+  const repo = moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  const before = machine.git(repo, "status", "--porcelain");
+  // Deselect README, ask once, accept only the link, then return via the checklist.
+  const log = machine.runWithInput("9\n6\n1\n1\n1\n\n9\n", "setup");
+  expect(log).toContain("Some suggestions did not match the selected sources");
+  expect(log.split("Your setup draft").length).toBeGreaterThanOrEqual(3);
+  const sent = JSON.parse(fs.readFileSync(calls, "utf8"));
+  expect(sent.candidates.map(c => c.id)).toEqual(["product-0", "owner-0"]);
+  expect(JSON.stringify(sent)).not.toMatch(/README|private-|moonbase|moonrockz|synthetic-for-offline-test/i);
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  expect(machine.git(repo, "status", "--porcelain")).toBe(before);
+});
+
+test("Assist setup reviews Moonbase without saving and resumes a deliberate link in the CLI", async ({ page, machine }) => {
+  test.skip(process.platform === "win32", "POSIX provider double");
+  const calls = setupProvider(machine);
+  const repo = moonbaseSetup(machine);
+  const before = machine.git(repo, "status", "--porcelain");
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  await open(page, machine.link(), "#/home");
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  const heading = name => setup.getByRole("heading", { name, exact: true });
+  await button("Assist setup").press("Enter");
+  await expect(heading("Assist setup")).toBeFocused();
+  await expect(setup.getByLabel("Read-only provider")).toHaveValue("claude");
+  await expect(setup).toContainText("kb/products/moonbase/product.md");
+  expect(fs.existsSync(calls)).toBe(false);
+  await button("Suggest answers").press("Enter");
+  await expect(heading("Review setup suggestions")).toBeFocused();
+  const input = fs.readFileSync(calls, "utf8");
+  expect(input).not.toMatch(/private-|moonbase|moonrockz|synthetic-for-offline-test/i);
+  expect(input).toContain("README.md");
+  await expect(setup).toContainText("Public knowledge and reusable resources for Moonrockz.");
+  await expect(setup).toContainText("moonrockz");
+  await expect(setup).not.toContainText("foreign");
+  const citation = setup.locator("summary").filter({ hasText: "product.md" }).first();
+  await citation.press("Enter");
+  await expect(setup.locator("details[open]")).toContainText("README.md");
+  await citation.press("Enter");
+  await button("Component").click();
+  await expect(button("Review draft")).toBeDisabled();
+  await setup.getByLabel("Component name").fill("Reader");
+  await button("Whole product").click();
+  await expect(setup.getByLabel("Component name")).toHaveCount(0);
+  await button("Component").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Sources (2)").click();
+  await button("Back to suggestions").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Team").click();
+  await setup.getByLabel("Team name").fill("");
+  await expect(button("Review draft")).toBeDisabled();
+  await setup.getByLabel("Team name").fill("Research");
+  const includeLink = setup.getByLabel("Include Moonbase product link");
+  await includeLink.uncheck();
+  await button("Review draft").click();
+  await expect(setup).toContainText("Look up Research as Team");
+  await expect(setup).not.toContainText("Reader");
+  await page.keyboard.press("Escape");
+  await includeLink.check();
+  await button("Review draft").click();
+  await expect(heading("Review draft")).toBeFocused();
+  await expect(setup).toContainText("Research");
+  await page.keyboard.press("Escape");
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Decide later").click();
+  await button("Continue manually").click();
+  await button("Back to suggestions").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.emulateMedia({ colorScheme: "dark", contrast: "more" });
+  await expect(button("Review draft")).toBeVisible();
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await button("Review draft").press("Enter");
+  await expect(setup).toContainText("Reader");
+  await expect(setup).not.toContainText("Research");
+  await button("Apply to draft").click();
+  await expect(heading("Your setup draft")).toBeFocused();
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  expect(fs.readFileSync(calls, "utf8")).toBe(input);
+  await button("Edit").click();
+  await button("Review draft").click();
+  await button("Apply to draft").click();
+  await button("Continue setup").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Review link").click();
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  await button("Link product").click();
+  await expect(button("Open in Studio")).toBeVisible();
+  expect(machine.run("setup", repo, "--status")).toContain("Reader");
+  expect(machine.git(repo, "status", "--porcelain")).toBe(before);
+});
+
 test("guided setup resumes across Home and the terminal and reviews checkout writes", async ({ page, machine }) => {
   await open(page, machine.link());
   const setup = page.locator(".mc-setup");

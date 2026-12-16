@@ -991,7 +991,7 @@ pub impl @json.FromJson for AddedTarget with fn from_json(json, path) {
 
 ///|
 /// Reference to one peer workspace inside a project.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson, FromJson, Hash)
 pub(all) struct WorkspaceRef {
   project : ProjectId
   workspace : WorkspaceId
