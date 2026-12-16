@@ -6,5 +6,6 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/x/crypto",
   "moonbitstack/mooncrypt/kdf/argon2",
+  "moonbitstack/moonucd",
   "moonbitstack/moonucd/normalize",
 }

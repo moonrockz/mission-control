@@ -91,7 +91,9 @@ pub fn NewPassword::NewPassword(
   guard letters.iter().all(c => !is_control(c)) else {
     raise InvalidPassword(Character)
   }
-  let folded = normal.to_lower()
+  // Only these checks see one form of capitals and of wide letters. The
+  // verifier keeps the difference.
+  let folded = @moonucd.fold(@normalize.normalize(NFKC, text))
   guard !is_common(folded) else { raise InvalidPassword(Common) }
   let rest = folded.replace_all(old=login.to_string(), new="")
   guard rest == folded || rest.to_array().length() >= min_characters / 2 else {

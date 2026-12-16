@@ -49,13 +49,19 @@ pub(all) suberror AttemptError {
 /// The attempts that the server remembers. A restart forgets them.
 struct AttemptLimits {
   sources : Map[Source, Attempts]
+  /// The clients that gave the correct password of a login.
+  known : Map[(@accounts.LocalLogin, @accounts.ClientId), Unit]
   window : Attempts
 }
 
 ///|
 /// No attempts.
 pub fn AttemptLimits::AttemptLimits() -> AttemptLimits {
-  { sources: Map([]), window: { count: 0, last: @app.UnixMillis::zero(), }, }
+  {
+    sources: Map([]),
+    known: Map([]),
+    window: { count: 0, last: @app.UnixMillis::zero(), },
+  }
 }
 
 ///|
@@ -96,6 +102,10 @@ fn Attempts::delay(self : Attempts) -> Int64 {
 ///|
 /// Record an attempt and permit it, or refuse it. A refused attempt does no
 /// work and does not make the delay longer.
+///
+/// A client that gave the correct password before waits only for its own wrong
+/// attempts. Another person can therefore not keep it out with wrong passwords
+/// for the same login.
 pub fn AttemptLimits::begin(
   self : AttemptLimits,
   login : @accounts.LocalLogin,
@@ -103,13 +113,14 @@ pub fn AttemptLimits::begin(
   now~ : @app.UnixMillis,
 ) -> AttemptLimits raise AttemptError {
   let keys = [Source::Login(login), Client(client)]
-  let mut wait = if self.window.count >= instance_attempts {
+  let known = self.known.contains((login, client))
+  let mut wait = if !known && self.window.count >= instance_attempts {
     remaining(self.window.last, minute, now)
   } else {
     0L
   }
   for key in keys {
-    if self.sources.get(key) is Some(found) {
+    if !(known && key is Login(_)) && self.sources.get(key) is Some(found) {
       wait = @cmp.maximum(wait, remaining(found.last, found.delay(), now))
     }
   }
@@ -121,21 +132,27 @@ pub fn AttemptLimits::begin(
     sources.remove(key)
     sources[key] = { count: @cmp.minimum(count + 1, 1000), last: now, }
   }
-  while sources.length() > max_records {
-    guard sources.iter().head() is Some((oldest, _)) else { break }
-    sources.remove(oldest)
-  }
+  forget_oldest(sources)
   let window : Attempts = if self.window.count == 0 ||
     remaining(self.window.last, minute, now) == 0L {
     { count: 1, last: now, }
   } else {
     { ..self.window, count: self.window.count + 1, }
   }
-  { sources, window, }
+  { ..self, sources, window, }
 }
 
 ///|
-/// Forget the attempts of a login and its client after a correct password.
+fn[K : Eq + Hash, V] forget_oldest(records : Map[K, V]) -> Unit {
+  while records.length() > max_records {
+    guard records.iter().head() is Some((oldest, _)) else { break }
+    records.remove(oldest)
+  }
+}
+
+///|
+/// Forget the attempts of a login and its client after a correct password, and
+/// remember that the two belong together.
 pub fn AttemptLimits::succeed(
   self : AttemptLimits,
   login : @accounts.LocalLogin,
@@ -144,5 +161,9 @@ pub fn AttemptLimits::succeed(
   let sources = self.sources.copy()
   sources.remove(Source::Login(login))
   sources.remove(Client(client))
-  { ..self, sources, }
+  let known = self.known.copy()
+  known.remove((login, client))
+  known[(login, client)] = ()
+  forget_oldest(known)
+  { ..self, sources, known, }
 }

@@ -107,6 +107,8 @@ test "a common password, a repeat, a count and the login are refused" {
       "passwordpassword", "PasswordPassword", "1234567890123456", "abcdefghijklmnop",
       "zyxwvutsrqponmlk", "aaaaaaaaaaaaaaaaaaaa", "lamplamplamplampla", "1qaz2wsx3edc4rfv",
       "1QAZ2wsx3edc4rfv",
+      // Wide letters, and a repeat with capitals of a different alphabet.
+       "１ｑａｚ２ｗｓｘ３ｅｄｃ４ｒｆｖ", "ЯЯЯЯЯЯЯЯяяяяяяяя",
     ] {
     assert_eq(broken(text), "Common")
   }
@@ -321,6 +323,62 @@ test "the instance has a limit for all logins and clients together" {
   }
   assert_eq(wait(limits, "new", "0", 2000L), 59000L)
   assert_eq(wait(limits, "new", "0", 61000L), 0L)
+}
+
+///|
+test "wrong passwords of one person do not keep out a client that signed in" {
+  let mut limits = @passwords.AttemptLimits().succeed(login("lee"), client("2"))
+  let mut now = 0L
+  // One client tries the login each time that it can, for more than an hour.
+  for _ in 0..<80 {
+    now += 60000L
+    limits = limits.begin(login("lee"), client("1"), now=at(now))
+  }
+  assert_eq(wait(limits, "lee", "3", now), 60000L)
+  assert_eq(wait(limits, "lee", "2", now), 0L)
+  // The client is known for that login only.
+  limits = limits.begin(login("sam"), client("1"), now=at(now + 60000L))
+  for _ in 0..<4 {
+    limits = limits.begin(login("sam"), client("4"), now=at(now + 120000L))
+  }
+  assert_eq(wait(limits, "sam", "2", now + 120000L), 1000L)
+  // Many new clients use the minute of the instance.
+  now += 600000L
+  for i in 0..<60 {
+    limits = limits.begin(
+      login("user\{i}"),
+      @accounts.ClientId((1000 + i).to_string().repeat(16)),
+      now=at(now),
+    )
+  }
+  assert_eq(wait(limits, "lee", "3", now), 60000L)
+  assert_eq(wait(limits, "lee", "2", now), 0L)
+  // Its own wrong attempts still make it wait.
+  for _ in 0..<5 {
+    limits = limits.begin(login("lee"), client("2"), now=at(now))
+  }
+  assert_eq(wait(limits, "lee", "2", now), 1000L)
+}
+
+///|
+test "the limits remember a fixed number of known clients" {
+  let mut limits = @passwords.AttemptLimits().succeed(login("lee"), client("2"))
+  fn known(limits : @passwords.AttemptLimits) -> Bool raise {
+    let mut limits = limits
+    for _ in 0..<5 {
+      limits = limits.begin(login("lee"), client("1"), now=at(0L))
+    }
+    wait(limits, "lee", "2", 0L) == 0L
+  }
+
+  for i in 0..<1023 {
+    limits = limits.succeed(login("user\{i}"), client("3"))
+  }
+  assert_true(known(limits))
+  assert_false(known(limits.succeed(login("last"), client("3"))))
+  // A new sign-in keeps the record for longer.
+  let limits = limits.succeed(login("lee"), client("2"))
+  assert_true(known(limits.succeed(login("last"), client("3"))))
 }
 
 ///|

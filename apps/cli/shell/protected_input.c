@@ -9,12 +9,56 @@
 #include <errno.h>
 #include <termios.h>
 #include <poll.h>
+#include <signal.h>
 #endif
 
 /* The results without a secret. */
 #define MC_UNAVAILABLE (-1)
 #define MC_CANCELLED (-2)
 #define MC_UNUSABLE (-3)
+
+/* A signal from outside can end the program while the terminal is hidden. The
+ * handler first shows the typing again, and the signal then has its usual
+ * effect. `shown` stops an entry that a different handler lets continue. */
+#ifdef _WIN32
+static HANDLE hidden_input;
+static DWORD usual_mode;
+static volatile LONG shown;
+static BOOL WINAPI show_typing(DWORD event) {
+  (void)event;
+  shown = 1;
+  SetConsoleMode(hidden_input, usual_mode);
+  return FALSE;
+}
+#else
+#define MC_SIGNALS 4
+static const int signals[MC_SIGNALS] = { SIGHUP, SIGINT, SIGQUIT, SIGTERM };
+static struct sigaction usual_action[MC_SIGNALS];
+static struct termios usual_mode;
+static volatile sig_atomic_t shown;
+static void show_typing(int sig) {
+  int kept = errno;
+  shown = 1;
+  tcsetattr(0, TCSANOW, &usual_mode);
+  for (int i = 0; i < MC_SIGNALS; i++)
+    if (signals[i] == sig) sigaction(sig, &usual_action[i], NULL);
+  raise(sig);
+  errno = kept;
+}
+static void watch_signals(void) {
+  struct sigaction watch;
+  watch.sa_handler = show_typing;
+  watch.sa_flags = 0;
+  sigfillset(&watch.sa_mask);
+  for (int i = 0; i < MC_SIGNALS; i++) {
+    sigaction(signals[i], NULL, &usual_action[i]);
+    if (usual_action[i].sa_handler != SIG_IGN) sigaction(signals[i], &watch, NULL);
+  }
+}
+static void leave_signals(void) {
+  for (int i = 0; i < MC_SIGNALS; i++) sigaction(signals[i], &usual_action[i], NULL);
+}
+#endif
 
 #ifdef _WIN32
 /* Write a code point in UTF-8. Return 0 when it does not fit. */
@@ -41,9 +85,16 @@ int mc_read_secret(const unsigned char *prompt, int prompt_length, int text,
   WCHAR high = 0;
   if (!GetConsoleMode(input, &mode) ||
       !GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &unused) ||
-      !GetConsoleMode(GetStdHandle(STD_ERROR_HANDLE), &unused) ||
-      !SetConsoleMode(input, mode & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT)))
+      !GetConsoleMode(GetStdHandle(STD_ERROR_HANDLE), &unused))
     return MC_UNAVAILABLE;
+  hidden_input = input;
+  usual_mode = mode;
+  shown = 0;
+  SetConsoleCtrlHandler(show_typing, TRUE);
+  if (!SetConsoleMode(input, mode & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT))) {
+    SetConsoleCtrlHandler(show_typing, FALSE);
+    return MC_UNAVAILABLE;
+  }
 #else
   struct termios mode, hidden;
   if (!isatty(0) || !isatty(1) || !isatty(2) || tcgetattr(0, &mode)) return MC_UNAVAILABLE;
@@ -51,12 +102,18 @@ int mc_read_secret(const unsigned char *prompt, int prompt_length, int text,
   hidden.c_lflag &= ~(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
   hidden.c_cc[VMIN] = 1;
   hidden.c_cc[VTIME] = 0;
-  if (tcsetattr(0, TCSAFLUSH, &hidden)) return MC_UNAVAILABLE;
+  usual_mode = mode;
+  shown = 0;
+  watch_signals();
+  if (tcsetattr(0, TCSAFLUSH, &hidden)) {
+    leave_signals();
+    return MC_UNAVAILABLE;
+  }
 #endif
   int n = 0, result = MC_CANCELLED, refused = 0;
   fprintf(stderr, "%.*s (hidden, Enter to submit, Ctrl+C to cancel): ", prompt_length, prompt);
   fflush(stderr);
-  for (;;) {
+  while (!shown) {
     unsigned int code;
 #ifdef _WIN32
     WCHAR ch;
@@ -108,10 +165,12 @@ int mc_read_secret(const unsigned char *prompt, int prompt_length, int text,
 #ifdef _WIN32
   FlushConsoleInputBuffer(input);
   if (!SetConsoleMode(input, mode)) result = MC_UNAVAILABLE;
+  SetConsoleCtrlHandler(show_typing, FALSE);
 #else
   int restored;
   do { restored = tcsetattr(0, TCSAFLUSH, &mode); } while (restored && errno == EINTR);
   if (restored) result = MC_UNAVAILABLE;
+  leave_signals();
 #endif
   fputc('\n', stderr);
   return result;

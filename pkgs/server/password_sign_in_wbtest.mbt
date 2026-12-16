@@ -286,7 +286,14 @@ async test "attempts wait without work, also when they come together" {
           )
         }
         assert_eq(app.sign_in_refusal("sam", passphrase, client="3"), wait)
-        // A new password is the same work, so it waits too.
+        // The client that set the password does not wait for the others.
+        for _ in 0..<5 {
+          assert_eq(
+            app.sign_in_refusal("sam", other_passphrase),
+            Some(SIGN_IN_REFUSED),
+          )
+        }
+        // A new password is the same work as a check, so it waits too.
         assert_eq(app.password_refusal("sam", other_passphrase), wait)
       },
     )
