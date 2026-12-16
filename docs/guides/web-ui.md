@@ -358,45 +358,10 @@ keep a copy of the file. Use a compatible release to read it. Restoring your
 backup replaces any changes made since that backup. Do not edit the version
 number by hand.
 
-### Check the GitHub app
+### Before you move an instance or change its store
 
-Device approval uses the public [Mission Control app](https://github.com/apps/moonrockz-mission-control)
-from `moonrockz`. Its client ID is `Iv23liDElK3P9G8dl1Ju`. You do not need
-to configure a client secret or a private key.
-
-Enter the short code at [github.com/login/device](https://github.com/login/device)
-only for a request you started. Return to the same window to check the
-GitHub login, numeric ID and Individual before you confirm the link. If you
-cancel or the code expires, start again. You can keep working offline.
-
-Disconnecting removes the link from this instance. To revoke the app's
-access on GitHub too, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)
-in your GitHub settings.
-
-### Keep or remove a GitHub credential
-
-Verification is temporary by default. If you choose to remember a credential,
-the server uses Windows Credential Manager, macOS Keychain, Linux Secret
-Service or the managed store supplied by your host. A locked or unavailable
-store still lets you verify temporarily. Mission Control never copies a token
-into `setup.json` or imports one from the GitHub CLI.
-
-Check both results after you confirm a link.
-
-| Result | What to do |
-| --- | --- |
-| Link saved, credential save failed | Keep the link. Unlock the store and verify again to save a new credential. |
-| Saved credential missing, revoked or expired | Verify again. Mission Control checks the numeric GitHub ID before reuse. |
-| Cleanup pending | Unlock the same store. In **My profile and identities**, choose **Saved credentials** and **Retry removal**, or restart the instance. Keep the setup file in place until cleanup finishes. |
-
-Replacing a saved credential or switching to temporary use retires the
-previous one. Disconnecting also retires it. Even if deletion fails, the
-server cannot use the retired entry. After an interrupted save, the server
-removes the incomplete entry on restart. Other links remain independent.
-
-Before moving an instance or changing its store, disconnect saved credentials
-and finish cleanup in the original instance. A backup of `setup.json` alone
-cannot restore a credential.
+Disconnect saved credentials and [finish cleanup](home.md#keep-or-remove-a-github-credential)
+in the original instance. A backup of `setup.json` alone cannot restore a credential.
 
 ### Use another base folder
 

@@ -80,13 +80,44 @@ in Config DB. Adding a colleague creates only that directory record.
 
 Choose another method to add another login you control. **Disconnect** opens
 a review. **Disconnect locally** removes that link and its saved credential.
-Your Individual, teams and responsibilities stay in Config DB. See
-[credential recovery and GitHub revocation](web-ui.md#keep-or-remove-a-github-credential).
+Your Individual, teams and responsibilities stay in Config DB. To revoke
+the app's access on GitHub too, open [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)
+in your GitHub settings.
 
 Select **My teams** to review memberships. A team can own a product without
 making you its direct owner. Membership, ownership, identity links and
 persona choices grant no permissions. A display profile changes the initials
 in the strip.
+
+### Check the GitHub app
+
+Device approval uses the public [Mission Control app](https://github.com/apps/moonrockz-mission-control)
+from `moonrockz`. Its client ID is `Iv23liDElK3P9G8dl1Ju`. You do not need
+to configure a client secret or a private key.
+
+If you cancel or the code expires, start a new review or choose **Continue locally**.
+
+### Keep or remove a GitHub credential
+
+Verification is temporary by default. If you choose to remember a credential,
+the server uses Windows Credential Manager, macOS Keychain, Linux Secret
+Service or the managed store supplied by your host. A locked or unavailable
+store still lets you verify temporarily. Mission Control never copies a token
+into `setup.json` or imports one from the GitHub CLI.
+
+After you confirm a link, check whether Mission Control saved both the link
+and the credential you chose to keep.
+
+| Result | What to do |
+| --- | --- |
+| Link saved, credential save failed | Keep the link. Unlock the store and verify again to save a new credential. |
+| Saved credential missing, revoked or expired | Verify again. Mission Control checks the numeric GitHub ID before reuse. |
+| Cleanup pending | Unlock the same store. In **My profile and identities**, choose **Saved credentials** and **Retry removal**, or restart the instance. Keep the setup file in place until cleanup finishes. |
+
+Replacing a saved credential or switching to temporary use retires the
+previous one. Disconnecting also retires it. Even if deletion fails, the
+server cannot use the retired entry. After an interrupted save, the server
+removes the incomplete entry on restart. Other links remain independent.
 
 ## Choose what to work on
 
