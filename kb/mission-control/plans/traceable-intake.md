@@ -5,7 +5,7 @@ id: traceable-intake
 owner: Product owner
 workstream: /plans/work-intake.md
 tags: [plan, milestone, intake]
-status: draft
+status: stable
 description: A person follows an issue from GitHub to the release that has its change.
 ---
 

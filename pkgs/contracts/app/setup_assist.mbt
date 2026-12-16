@@ -69,6 +69,9 @@ pub impl @json.FromJson for SetupAssistSelection with fn from_json(json, path) {
 /// README indices refer to this report's Studio catalog.
 #derive(Eq, Debug, ToJson)
 pub(all) struct SetupAssistOffer {
+  guided : Bool
+  usage : ClaudeMethod?
+  host : String
   report : SetupReport
   stamp : String
   providers : ReadOnlyArray[String]
@@ -81,6 +84,9 @@ pub(all) struct SetupAssistOffer {
 pub impl @json.FromJson for SetupAssistOffer with fn from_json(json, path) {
   {
     stamp: required_field(json, path, "stamp"),
+    guided: optional_field(json, path, "guided").unwrap_or(false),
+    usage: optional_field(json, path, "usage"),
+    host: optional_field(json, path, "host").unwrap_or("Unknown"),
     report: required_field(json, path, "report"),
     providers: ReadOnlyArray::from_array(
       required_field(json, path, "providers"),

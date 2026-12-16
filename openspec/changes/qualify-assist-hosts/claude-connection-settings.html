@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission Control · Settings · Claude Code</title>
+<!-- Interactive design reference only. All examples are simulated. Preserve the navigation, evidence, decision points and visual hierarchy with Mission Control theme tokens. This reference supersedes the in-activity selector in assist-usage-method.html. The example controls belong only to this mockup. -->
+<style>
+*{box-sizing:border-box}body{margin:0;color-scheme:light dark;font:14px/1.5 "Segoe UI",var(--font-sans,system-ui),sans-serif;color:var(--foreground,light-dark(#172338,#eef3ff))}
+main{--ink:var(--foreground,light-dark(#172338,#eef3ff));--sub:var(--muted-foreground,light-dark(#516482,#a9bbd6));--line:color-mix(in srgb,var(--ink) 16%,transparent);--paper:var(--card,light-dark(#fff,#111e33));--surface:color-mix(in srgb,var(--info,light-dark(#4276bf,#5e94ec)) 7%,var(--paper));--pink:var(--mc-primary,light-dark(#ae165c,#ff8bbe));--pinkbg:color-mix(in srgb,var(--pink) 10%,var(--paper));--blue:color-mix(in srgb,var(--info,light-dark(#22549f,#92bfff)) 53%,var(--ink));--green:var(--success,light-dark(#137251,#66d9ac));--amber:var(--warning,light-dark(#965204,#ffcc73));--rad:var(--radius,10px);max-width:900px;margin:auto}
+
+h1,h2,p{margin:0}h1{font-size:21px;letter-spacing:-.45px}h2{font-size:16px}p{color:var(--sub);margin-top:5px;overflow-wrap:anywhere}code{overflow-wrap:anywhere}button,select{font:inherit;font-weight:600;border:1px solid var(--line);color:inherit;background:transparent;border-radius:7px;padding:8px 13px;cursor:pointer}button:hover{background:var(--pinkbg)}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}button[aria-pressed=true]{color:var(--pink);border-color:currentColor;background:var(--pinkbg)}.row,header,footer,.choice,.examples{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap}.choice{display:grid;grid-template-columns:1fr 1fr;margin:16px 0}.panel{border:1px solid var(--line);background:var(--paper);border-radius:var(--rad);padding:16px}.label,small,.examples{font-size:12px;color:var(--sub)}.issue{font-weight:620;margin-top:4px}.tag{color:var(--amber);font-size:13px;font-weight:620}.good{color:var(--green)}.fact{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}.advice{border-radius:7px;padding:13px;background:var(--surface);margin:14px 0}summary{cursor:pointer;font-weight:550;color:var(--blue);font-size:13px}.examples{border-top:1px solid var(--line);padding-top:12px;margin-top:18px}.examples select{max-width:100%;padding:5px 7px;background:var(--paper)}footer{margin-top:16px}footer button{font-size:13px}.primary{color:var(--pink);border-color:currentColor}button:disabled{opacity:.5;cursor:default}.muted{border-color:transparent;font-weight:450;color:var(--sub)}@media(max-width:410px){.panel{padding:12px}.choice button,footer button{padding:8px;font-size:13px}}@media(forced-colors:active){button[aria-pressed=true]{outline:2px solid Highlight}}
+
+.layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px}
+aside{border-right:1px solid var(--line);padding:4px 13px 0 0}
+aside span{color:var(--sub);display:block;padding:9px;font-size:13px}
+aside .current{color:var(--pink);background:var(--pinkbg);border-radius:7px;font-weight:620}
+aside small{display:block;text-transform:uppercase;letter-spacing:1px;padding:16px 9px 6px;font-size:10px;font-weight:650}
+aside button{font-size:12px;padding:5px 8px}
+button{font-size:13px}.panel{margin-top:18px}
+.mini{font-size:12px;padding:6px 10px}.k{color:var(--sub);font-size:12px}
+h1{margin:4px 0}.saved{margin-top:3px;font-size:17px;font-weight:620}.active{font-size:12px;color:var(--green)}
+.settings{color:var(--blue);border:0;padding:5px 0}
+input{accent-color:var(--pink)}.pick{display:flex;gap:9px;align-items:start;padding:11px 0}
+.pick input{margin-top:4px}.pick small{display:block;margin-top:2px}.pick b{font-weight:610}
+.pick+.pick{border-top:1px solid var(--line)}
+footer{gap:6px}.examples>div{display:flex;gap:8px;flex-wrap:wrap;max-width:100%}
+h1:focus{outline:0}section{min-width:0}.big{font-size:15px}.line{margin-top:10px}
+textarea{width:100%;font:inherit;min-height:74px;background:var(--surface);color:inherit;border-radius:6px;border:1px solid var(--line);padding:10px;margin-top:6px}
+@media(max-width:625px){.layout{display:block}aside{display:none}.panel{margin-top:12px}.examples>div{width:100%}.examples select{min-width:0;flex:1}header{align-items:start}}
+</style></head><body><main><div id="page"></div><div class="examples"><label for="scenario">Prototype · No live requests</label><div><select id="scenario"></select><button id="toggle" class="mini"></button></div></div></main>
+<script>
+const $=k=>document.getElementById(k),btn=(id,label,cl='')=>'<button id="'+id+'" class="'+cl+'">'+label+'</button>';
+const both=[
+['Unknown method','Unconfirmed','The active method could not be verified.','Check Claude Code in the same environment. Do not assume which account will be billed.'],
+['Wrong environment','Check the host','Windows and WSL have separate settings.','Check Claude Code in the environment running this request. Your browser may be on a different host.'],
+['Policy restriction','Unavailable','Required isolation could not be verified.','Check provider policy with your administrator. Your current draft is safe.'],
+['Connection failure','Could not connect','No usage information is available.','Check your network and retry. No other method was tried.']];
+const states=[
+[['Mixed credentials','Method mismatch','Claude Code reports an API key in this environment.','A key can take precedence over your subscription. Check the active login in the same terminal with <code>claude auth status --text</code>. Choose API key here only if you intend to use API billing.'],
+['Signed out','Sign-in needed','Claude Code found no active login.','Sign in through Claude Code in this environment, then check again. Never paste a token here.'],
+['Plan limit','Usage limit','Claude Code reported a plan limit.','Check usage and reset time in Claude Code. Switching to API billing requires your choice.'],
+['Guided handoff','External session','Use your own signed-in Claude Code.','Check <code>claude auth status --text</code> in your terminal first. Claude Code uses its own permissions. Mission Control cannot verify how this run is billed.'],...both],
+[['Key configured','Key detected','API billing applies to this method.','Eligible linked credits may cover usage. Check your Console balance and spend limits before sending.'],
+['Missing key','Key needed','The server cannot find an API key.','Configure ANTHROPIC_API_KEY in the server environment. A Claude subscription login cannot supply it.'],
+['Key rejected','Authentication failed','The provider rejected this key.','Check the key and organization in Claude Console, then refresh the server environment.'],
+['Billing problem','Billing issue','The provider reported a billing problem.','Check billing and payment settings in Claude Console. Your subscription sign-in is separate.'],
+['Limit reached','Usage limited','The provider returned a limit error (429).','Check rate and spend limits in Claude Console. This response alone does not establish a zero balance.'],...both]];
+
+const names=['Subscription','API key','Not configured'];
+let saved=0,proposed=0,view='settings',edit=false,notice='',draft='Moving a meeting can remove its reminder.',review=false;
+const examples=[['External session',0,3],['Key detected',1,0],['First use',2,0],...states[0].slice(0,3).map((v,i)=>[v[0],0,i]),...states[1].slice(1).map((v,i)=>[v[0],1,i+1])];
+let index=3;
+$('scenario').innerHTML=examples.map(([name],i)=>'<option value="'+i+'">'+name+'</option>').join('');
+function paint(){
+let sub=saved===0,unset=saved===2,ready=sub?index===3:saved===1&&index===0;
+let s=unset?['Not configured','Not configured','Claude Code has no saved connection.','Choose a connection for this account on this host.']:states[saved][index];
+let m='';let button=btn('back','← Back to workspace','muted');
+if(view==='settings'){
+m='<div class="layout"><aside>'+button+'<small>Application</small><span>Appearance &amp; Layout</span><span class="current">Claude Code</span><span>Data Dictionary</span><span>Reading &amp; Narration</span><span>Perspectives &amp; Keys</span></aside><section><header><div><div class="label">Settings &nbsp; / &nbsp; Application</div><h1 tabindex="-1">Claude Code</h1></div><small>My account · Windows</small></header>';
+m+='<div class="panel"><div class="row"><div><div class="k">Saved connection</div><div class="saved">'+names[saved]+'</div></div>'+(edit?'':btn('edit',unset?'Configure':'Edit connection'))+'</div>';
+if(edit){
+m+='<div class="fact">'+['Review requests in your own Claude Code session, then return the suggestions. External billing is unverified.','Send reviewed requests from Mission Control. API credits or charges may apply.'].map((t,i)=>'<label class="pick"><input type="radio" name="method" value="'+i+'" '+(proposed===i?'checked':'')+'><span><b>'+names[i]+'</b><small>'+t+'</small></span></label>').join('')+'</div><footer>'+btn('cancel','Cancel','muted')+btn('save','Save connection','primary')+'</footer>'
+}else{
+if(!unset)m+='<p>'+(sub?'Guided handoff in your signed-in Claude Code session.':'Requests use the key configured on this host.')+'</p>';
+m+='<div class="fact"><div class="row"><h2 class="big">Connection status</h2><span class="tag '+(ready?'good':'')+'">'+s[1]+'</span></div><p>'+(ready?(sub?'Mission Control can’t verify external billing.':'API credits or charges may apply.'):s[2])+'</p>';
+if(!unset)m+='<details class="line" '+(ready?'':'open')+'><summary>'+(ready?'How to verify':'Troubleshoot')+'</summary><p>'+s[3]+'</p></details><footer>'+btn('check','Check configuration','mini')+'<small>Local check only</small></footer>';
+m+='</div>'}
+m+='</div><div class="row line" role="status"><small>'+(notice||'Used by Assist setup and issue assistance on this host.')+'</small></div></section></div>';
+}else{
+m='<header><div><small>OpenSpec &nbsp; / &nbsp; Calendar #42</small><h1 tabindex="-1">Keep reminders when events move</h1></div></header><div class="panel"><label><b>Why</b><textarea id="draft"></textarea></label>';
+if(!ready)m+='<div class="advice"><b>'+s[1]+'</b><p>'+s[2]+'</p>'+btn('open','Open Claude Code settings →','settings')+'</div>';
+else if(review)m+='<div class="advice"><b>Review sources</b><p>Issue title · Keep reminders when events move</p><p>'+(sub?'Review the handoff before you take it to Claude Code.':'The configured API connection will use this title only.')+'</p></div>';
+else m+='<footer>'+btn('review','Draft with AI','primary')+'</footer>';
+m+='<div class="row line"><small>'+(notice||'Draft preserved')+'</small>'+(review?btn('close','Back to draft','mini'):'')+'</div></div>';
+}
+$('page').innerHTML=m;
+if(edit&&view==='settings')$('save').disabled=proposed===saved||proposed===2;
+if($('draft'))$('draft').value=draft;
+$('scenario').value=examples.findIndex(r=>r[1]===saved&&r[2]===index);
+$('scenario').hidden=view!=='settings';$('toggle').textContent=view==='settings'?'See activity':'See settings';
+document.querySelector('h1').focus({preventScroll:true});
+}
+document.addEventListener('input',e=>{if(e.target.id==='draft')draft=e.target.value;if(e.target.name==='method'){proposed=Number(e.target.value);$('save').disabled=proposed===saved}});
+$('scenario').onchange=e=>{[,saved,index]=examples[+e.target.value];edit=review=false;notice='';paint()};
+document.addEventListener('click',e=>{let id=e.target.id;if(e.target.tagName!=='BUTTON')return;notice='';
+if(id==='edit'){edit=true;proposed=saved}
+if(id==='cancel')edit=false;
+if(id==='save'){saved=proposed;index=saved===0?3:0;review=edit=false;notice='Saved. Review sources again before sending.'}
+if(id==='check')notice='Checked locally. No request sent.';
+if(id==='review')review=true;
+if(id==='close')review=false;
+if(['back','toggle','open'].includes(id)){view=view==='settings'?'activity':'settings';edit=review=false}
+paint()});paint();
+</script></body></html>

@@ -176,13 +176,17 @@ pub async fn RunningServer::call_json(
   name : String,
   request : Json,
 ) -> Json raise ServerCallError {
-  if name == @app.setup_assist.name() {
+  if name == @app.setup_assist.name() || name == @app.issue_plan.name() {
     // Keep work descriptions out of the URL. Allow time for bounded probes,
     // the 40 second turn and process cleanup.
     return self
       .send(
         Post,
-        "/api/setup/assist",
+        if name == @app.issue_plan.name() {
+          "/api/issue/plan"
+        } else {
+          "/api/setup/assist"
+        },
         call_limit,
         body=@utf8.encode(request.stringify()),
       )

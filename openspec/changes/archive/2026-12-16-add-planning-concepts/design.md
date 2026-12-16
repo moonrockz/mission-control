@@ -49,7 +49,7 @@ flowchart LR
 
 ### DOC-1. The plan is a document, and what happened is in the ledger
 
-The team writes `traceable-intake.md` with the owner, the conditions and the date. A review of a pull request approves the target, and Git keeps each earlier date. This is the same rule as for products and intent ([decision 0010](../../../kb/mission-control/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md)).
+The team writes `traceable-intake.md` with the owner, the conditions and the date. A review of a pull request approves the target, and Git keeps each earlier date. This is the same rule as for products and intent ([decision 0010](../../../../kb/mission-control/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md)).
 
 The links and the result are facts with a time and a producer. They go in the ledger, which keeps corrections. No field of the document has progress, so the document and the ledger cannot disagree about it.
 
@@ -196,7 +196,7 @@ A class with no built-in ancestor gives no report, also when it has the label `M
 
 ### UI-1. The view is in Products
 
-The roadmap answers when a product gets its next result, so it is a third view beside `Catalog` and `Capabilities`. The strip has no room for one more item: [decision 0020](../../../kb/mission-control/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md) says that two items must merge first.
+The roadmap answers when a product gets its next result, so it is a third view beside `Catalog` and `Capabilities`. The strip has no room for one more item: [decision 0020](../../../../kb/mission-control/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md) says that two items must merge first.
 
 The alternative was Intent, which holds one idea until it is ready. A roadmap spans many ideas and also the delivery.
 

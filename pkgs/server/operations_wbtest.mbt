@@ -34,8 +34,9 @@ fn millis(value : Int64) -> @app.UnixMillis raise {
 async fn with_case(
   run : async (Case) -> Unit,
   limit~ : Duration = Duration(60_000),
+  fixture_timeout_ms? : Int32,
 ) -> Unit {
-  with_limited_folder("mc-app-", async fn(folder) {
+  let run_in_folder = async fn(folder : String) {
     let platform = test_platform()
     let home = { "MISSION_CONTROL_HOME": below(folder, "home") }
     let instance = @core.BaseFolder::of_env(platform, home).instance(
@@ -74,7 +75,8 @@ async fn with_case(
         checks,
       })
     })
-  })
+  }
+  with_limited_folder("mc-app-", run_in_folder, fixture_timeout_ms?)
 }
 
 ///|

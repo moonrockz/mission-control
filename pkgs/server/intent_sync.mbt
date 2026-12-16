@@ -404,19 +404,48 @@ priv struct ScannedProductDoc {
 async fn scan_product_intent_docs(
   ws_root : @core.FolderPath,
 ) -> Array[ScannedProductDoc] noraise {
+  scan_product_documents(ws_root, ownership=false) catch {
+    _ => []
+  }
+}
+
+///|
+/// Discovery can return partial results. Ownership checks must instead
+/// examine every eligible document or stop before writing. In this mode
+/// only linked documents count toward the in-memory result limit.
+async fn scan_product_documents(
+  ws_root : @core.FolderPath,
+  ownership~ : Bool,
+) -> Array[ScannedProductDoc] raise Refusal {
+  fn incomplete() -> Unit raise Refusal {
+    if ownership {
+      raise Refusal(
+        "Cannot confirm all Product Intent links. Check workspace access and the link index.",
+      )
+    }
+  }
   let out : Array[ScannedProductDoc] = []
   let platform = ws_root.platform()
   let root_real_str = @fs.realpath(ws_root.to_string()) catch {
-    _ => return out
+    _ => {
+      incomplete()
+      return out
+    }
   }
   let root_real = @core.FolderPath(root_real_str, platform) catch {
-    _ => return out
+    _ => {
+      incomplete()
+      return out
+    }
   }
   let stack : Array[(String, String)] = [(ws_root.to_string(), "")]
   while !stack.is_empty() && out.length() < max_product_scan_files {
     guard stack.pop() is Some((abs_dir, rel_prefix)) else { break }
     let entries = @fs.readdir(abs_dir, include_hidden=false, sort=true) catch {
-      _ => continue
+      _ => {
+        incomplete()
+        continue
+      }
     }
     for name in entries {
       if out.length() >= max_product_scan_files {
@@ -438,16 +467,35 @@ async fn scan_product_intent_docs(
         continue
       }
       let child_fp = @core.FolderPath::resolve(child_rel, ws_root) catch {
-        _ => continue
+        _ => {
+          incomplete()
+          continue
+        }
       }
       let child_abs = child_fp.to_string()
-      let k = @fs.kind(child_abs, follow_symlink=false) catch { _ => continue }
+      let k = @fs.kind(child_abs, follow_symlink=false) catch {
+        _ => {
+          incomplete()
+          continue
+        }
+      }
       if k is SymLink {
         continue
       }
-      let real_str = @fs.realpath(child_abs) catch { _ => continue }
-      let real_fp = @core.FolderPath(real_str, platform) catch { _ => continue }
+      let real_str = @fs.realpath(child_abs) catch {
+        _ => {
+          incomplete()
+          continue
+        }
+      }
+      let real_fp = @core.FolderPath(real_str, platform) catch {
+        _ => {
+          incomplete()
+          continue
+        }
+      }
       if !@core.is_physical_path_within_root(root_real, real_fp) {
+        incomplete()
         continue
       }
       match k {
@@ -455,21 +503,34 @@ async fn scan_product_intent_docs(
         Regular =>
           if name.has_suffix(".md") {
             let doc_path = @intent.DocumentPath(child_rel) catch {
-              _ => continue
+              _ => {
+                incomplete()
+                continue
+              }
             }
             let bytes = @fs.read_file(child_abs).binary() catch {
-              _ => continue
+              _ => {
+                incomplete()
+                continue
+              }
             }
             guard @core.decode_lossless_utf8(bytes) is Some(text) else {
+              incomplete()
+              continue
+            }
+            let link = @intent.parse_intent_sync_frontmatter(doc_path, text)
+            if ownership && link is None {
               continue
             }
             let exact_digest = @intent.ExactByteDigest::of_bytes(bytes)
-            let link = @intent.parse_intent_sync_frontmatter(doc_path, text)
             out.push({ path: doc_path, raw_text: text, exact_digest, link, })
           }
         _ => ()
       }
     }
+  }
+  if out.length() >= max_product_scan_files {
+    incomplete()
   }
   out
 }

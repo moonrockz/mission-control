@@ -35,16 +35,17 @@ async fn Checks::check(
 }
 
 ///|
-/// Runs a test with a new folder. The test fails after 60 seconds, because a call
+/// Runs a test with a new folder. The test defaults to 60 seconds, because a call
 /// that waits for a held folder without a limit does not end. Matches `with_case`'s
 /// 60-second folder-state limit so heavy wasm suites on emulated Windows do not
 /// hit a tighter outer deadline.
 async fn with_limited_folder(
   prefix : String,
   run : async (String) -> Unit,
+  fixture_timeout_ms~ : Int32 = 60_000,
 ) -> Unit {
   with_folder(prefix, async fn(folder) {
-    @async.with_timeout(60_000, () => run(folder))
+    @async.with_timeout(fixture_timeout_ms, () => run(folder))
   })
 }
 

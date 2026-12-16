@@ -687,6 +687,7 @@ pub(all) enum Request {
   /// The name as the user gave it; the command looks it up.
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
+  ConfigClaude(InstanceRequest)
   ProjectAdd(ProjectAddRequest)
   /// The project is a URN ID, short ID, path, title or name, as the user typed it.
   /// Only the command knows the current folder, which says what a path means.
@@ -877,6 +878,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     WorkspaceReset(r) => r.instance.format
     WorkspaceDelete(r) => r.instance.format
     ProjectRemove(_, r)
+    | ConfigClaude(r)
     | Setup(_, _, r)
     | ProjectList(r)
     | ProjectShow(_, r)

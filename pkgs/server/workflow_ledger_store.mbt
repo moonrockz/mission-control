@@ -207,7 +207,7 @@ pub struct JsonlWorkflowLedgerStore {
   priv project_locks : Map[@app.ProjectId, @async.Mutex]
   priv project_stores : Map[
     @app.ProjectId,
-    @jsonl_core.JsonlStore[PrivateOsFileSystem],
+    @jsonl_core.JsonlStore[LedgerFileSystem],
   ]
   priv mut event_counter : Int64
   priv mut closed : Bool
@@ -337,7 +337,7 @@ async fn JsonlWorkflowLedgerStore::verify_project_subtree(
   for
     child_name in [
       "project.lock", "store.lock", "manifest.json", "streams", "publication_receipts.json",
-      "publication_receipts.json.tmp", "retained_archives", "local_detail",
+      "publication_receipts.json.tmp", "retained_archives", "local_detail", "repairs",
     ] {
     let child_path = proj_dir.child(child_name)
     let resolved_child = verify_folder_outside_git_with(
@@ -422,11 +422,40 @@ async fn JsonlWorkflowLedgerStore::verify_stream_path(
 }
 
 ///|
+/// The error of the ledger for a store that does not open.
+fn ledger_open_error(
+  files : LedgerFileSystem,
+  folder : String,
+  err : @jsonl_core.JsonlOpenError,
+) -> WorkflowLedgerStoreError {
+  if files.take_refusal() is Some(refused) {
+    return refused
+  }
+  match err {
+    CorruptLog(path~, reason~) =>
+      LedgerCorruptFile(file=last_segment(path.as_string()), reason~)
+    CorruptManifest(reason~) => LedgerCorruptFile(file="manifest.json", reason~)
+    UnsupportedFormatVersion(found~, max_supported~) =>
+      LedgerUnsupportedEventSchemaVersion(
+        stream="manifest",
+        sequence=0L,
+        found~,
+        supported=max_supported,
+      )
+    err =>
+      LedgerIoError(
+        operation="JsonlStore::open(\{folder})",
+        reason=@debug.to_string(err),
+      )
+  }
+}
+
+///|
 async fn JsonlWorkflowLedgerStore::open_project_store(
   self : JsonlWorkflowLedgerStore,
   project_id : @app.ProjectId,
   create_if_missing~ : Bool,
-) -> @jsonl_core.JsonlStore[PrivateOsFileSystem]? raise WorkflowLedgerStoreError {
+) -> @jsonl_core.JsonlStore[LedgerFileSystem]? raise WorkflowLedgerStoreError {
   if self.closed {
     raise LedgerIoError(
       operation="open_project_store",
@@ -465,23 +494,17 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
     )
     .with_recovery_policy(@jsonl_core.RecoveryPolicy::RepairTornTail)
     .with_sync_policy(@jsonl_core.SyncPolicy::Data)
-  let opened = @jsonl_core.JsonlStore::open(PrivateOsFileSystem(), config) catch {
-    CorruptLog(path~, reason~) =>
-      raise LedgerCorruptFile(file=last_segment(path.as_string()), reason~)
-    CorruptManifest(reason~) =>
-      raise LedgerCorruptFile(file="manifest.json", reason~)
-    UnsupportedFormatVersion(found~, max_supported~) =>
-      raise LedgerUnsupportedEventSchemaVersion(
-        stream="manifest",
-        sequence=0L,
-        found~,
-        supported=max_supported,
-      )
-    err =>
-      raise LedgerIoError(
-        operation="JsonlStore::open(\{raw_dir})",
-        reason=@debug.to_string(err),
-      )
+  let files = LedgerFileSystem(
+    copies=resolved_proj.child("repairs"),
+    now=self.now,
+  )
+  // Each stop for a completed last line leaves one more good file, so the open
+  // starts again until no file needs a line ending.
+  let opened = for ;; {
+    break @jsonl_core.JsonlStore::open(files, config) catch {
+      _ if files.take_completed() => continue
+      err => raise ledger_open_error(files, raw_dir, err)
+    }
   }
   self.project_stores[project_id] = opened
   Some(opened)
@@ -498,10 +521,25 @@ async fn[T] JsonlWorkflowLedgerStore::read_project(
   self : JsonlWorkflowLedgerStore,
   project_id : @app.ProjectId,
   operation : String,
-  read : async (@jsonl_core.JsonlStore[PrivateOsFileSystem]) -> T raise @eventing.EventStoreError,
+  read : async (@jsonl_core.JsonlStore[LedgerFileSystem]) -> T raise @eventing.EventStoreError,
 ) -> T? raise WorkflowLedgerStoreError {
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
+  guard self.read_fresh(project_id, operation, create_if_missing=false, read)
+    is Some((_, value)) else {
+    return None
+  }
+  Some(value)
+}
+
+///|
+/// `read_project`, with the store that gave the value.
+async fn[T] JsonlWorkflowLedgerStore::read_fresh(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+  operation : String,
+  create_if_missing~ : Bool,
+  read : async (@jsonl_core.JsonlStore[LedgerFileSystem]) -> T raise @eventing.EventStoreError,
+) -> (@jsonl_core.JsonlStore[LedgerFileSystem], T)? raise WorkflowLedgerStoreError {
+  guard self.open_project_store(project_id, create_if_missing~) is Some(store) else {
     return None
   }
   let first = read(store) catch {
@@ -512,16 +550,38 @@ async fn[T] JsonlWorkflowLedgerStore::read_project(
       store.close() catch {
         _ => ()
       }
-      guard self.open_project_store(project_id, create_if_missing=false)
+      guard self.open_project_store(project_id, create_if_missing~)
         is Some(fresh) else {
         return None
       }
-      read(fresh) catch {
+      let value = read(fresh) catch {
         err => raise LedgerIoError(operation~, reason=@debug.to_string(err))
       }
+      return Some((fresh, value))
     }
   }
-  Some(first)
+  Some((store, first))
+}
+
+///|
+/// The store for a new record, with the position of the last record of the
+/// stream, or 0. A damaged file gives its exact error and gets no record.
+async fn JsonlWorkflowLedgerStore::open_for_append(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+  stream : @eventing.StreamId,
+  operation : String,
+) -> (@jsonl_core.JsonlStore[LedgerFileSystem], Int64) raise WorkflowLedgerStoreError {
+  guard self.read_fresh(
+      project_id,
+      "stream_version(\{stream})",
+      create_if_missing=true,
+      store => store.event_store().stream_version(stream),
+    )
+    is Some((store, version)) else {
+    raise LedgerIoError(operation~, reason="could not open project store")
+  }
+  (store, version.map(v => v.to_int64()).unwrap_or(0L))
 }
 
 ///|
@@ -625,25 +685,8 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append(
   events,
 ) {
   self.verify_stream_path(project_id, discovery_id)
-  guard self.open_project_store(project_id, create_if_missing=true)
-    is Some(store) else {
-    raise LedgerIoError(
-      operation="append",
-      reason="could not open project store",
-    )
-  }
   let sid = ledger_stream_id(discovery_id)
-  let current_ver = store.event_store().stream_version(sid) catch {
-      err =>
-        raise LedgerIoError(
-          operation="stream_version(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
-  let base_seq : Int64 = match current_ver {
-    Some(v) => v.to_int64()
-    None => 0L
-  }
+  let (store, base_seq) = self.open_for_append(project_id, sid, "append")
   let proposed : Array[@eventing.ProposedEvent] = []
   for idx, ev in events {
     let seq = base_seq + idx.to_int64() + 1L
@@ -693,19 +736,14 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn stream_version
   discovery_id,
 ) {
   self.verify_stream_path(project_id, discovery_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
+  let sid = ledger_stream_id(discovery_id)
+  guard self.read_project(project_id, "stream_version(\{sid})", store => {
+      store.event_store().stream_version(sid)
+    })
+    is Some(version) else {
     return None
   }
-  let sid = ledger_stream_id(discovery_id)
-  let ver = store.event_store().stream_version(sid) catch {
-      err =>
-        raise LedgerIoError(
-          operation="stream_version(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
-  ver.map(v => v.to_int64())
+  version.map(v => v.to_int64())
 }
 
 ///|
@@ -881,25 +919,8 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append_links(
   events,
 ) {
   self.verify_links_stream_path(project_id)
-  guard self.open_project_store(project_id, create_if_missing=true)
-    is Some(store) else {
-    raise LedgerIoError(
-      operation="append_links",
-      reason="could not open project store",
-    )
-  }
   let sid = project_links_stream_id()
-  let current_ver = store.event_store().stream_version(sid) catch {
-      err =>
-        raise LedgerIoError(
-          operation="stream_version(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
-  let base_seq : Int64 = match current_ver {
-    Some(v) => v.to_int64()
-    None => 0L
-  }
+  let (store, base_seq) = self.open_for_append(project_id, sid, "append_links")
   let proposed : Array[@eventing.ProposedEvent] = []
   for idx, ev in events {
     let seq = base_seq + idx.to_int64() + 1L
@@ -1143,25 +1164,10 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append_retenti
   events,
 ) {
   let _ = self.verify_project_subtree(project_id)
-  guard self.open_project_store(project_id, create_if_missing=true)
-    is Some(store) else {
-    raise LedgerIoError(
-      operation="append_retention",
-      reason="could not open project store",
-    )
-  }
   let sid = project_retention_stream_id()
-  let current_ver = store.event_store().stream_version(sid) catch {
-      err =>
-        raise LedgerIoError(
-          operation="stream_version(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
-  let base_seq : Int64 = match current_ver {
-    Some(v) => v.to_int64()
-    None => 0L
-  }
+  let (store, base_seq) = self.open_for_append(
+    project_id, sid, "append_retention",
+  )
   let proposed : Array[@eventing.ProposedEvent] = []
   for idx, ev in events {
     let seq = base_seq + idx.to_int64() + 1L

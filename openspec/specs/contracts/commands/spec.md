@@ -32,11 +32,11 @@ The contracts SHALL parse a command path, which is a noun and a verb such as `kb
 - **THEN** the parse raises the unknown command error with the path `kb nope`
 
 ### Requirement: Command tree
-The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, and `decision` nouns (including `workspace` and `product` lifecycle verbs, `run list`, `dictionary` verbs, `tool` verbs, and `decision evaluate` / `decision replay`), the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `mcp`, `doctor`, `dry`, `help`, and `version`.
+The contracts SHALL list the commands as a tree covering the `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, `decision`, `attest`, `release`, and `flag` nouns, the `desktop` command with `install` and `update`, and the single commands `web`, `token`, `status`, `stop`, `serve`, `mcp`, `doctor`, `dry`, `help`, and `version`.
 
 #### Scenario: Help lists the nouns
 - **WHEN** the CLI prints its help text
-- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, `decision`, `web`, `token`, `desktop`, `status`, `stop`, `serve`, `mcp`, `doctor`, `dry`, `help` and `version`
+- **THEN** the text lists `kb`, `config`, `project`, `workspace`, `run`, `product`, `dictionary`, `agent`, `tool`, `decision`, `attest`, `release`, `flag`, `web`, `token`, `desktop`, `status`, `stop`, `serve`, `mcp`, `doctor`, `dry`, `help` and `version`
 
 #### Scenario: Command with verbs
 - **WHEN** a caller parses the command paths `desktop`, `desktop install`, `desktop update` and `desktop upgrade`
@@ -86,12 +86,20 @@ The contracts SHALL list the commands as a tree covering the `kb`, `config`, `pr
 - **WHEN** a caller parses the command paths `decision evaluate` and `decision replay`
 - **THEN** their Proton IDs are `mission-control.decision.evaluate` and `mission-control.decision.replay`
 
+#### Scenario: Attest, release, and flag commands parse with canonical Proton IDs
+- **WHEN** a caller parses `attest record`, `attest verify`, `release promote`, and `flag evaluate`
+- **THEN** their Proton IDs are `mission-control.attest.record`, `mission-control.attest.verify`, `mission-control.release.promote`, and `mission-control.flag.evaluate`
+
 ### Requirement: Build channel
-The contracts SHALL give the channel of the build as a channel value: `stable`, `insiders` or `nightly`. The channel of a build from the repository SHALL be `stable`.
+The contracts SHALL give the channel of the build as a channel value: `dev`, `nightly`, `insiders`, `preview`, or `stable`, each mapped to a `ChannelGrade` (`NonProduction` for `dev`, `nightly`, `insiders`, and `preview`; `Production` for `stable`). The channel of a build from the repository SHALL be `stable`.
 
 #### Scenario: Channel of a release
 - **WHEN** a caller asks the contracts for the channel of the build
-- **THEN** the value is `stable`
+- **THEN** the value is `stable` with grade `Production`
+
+#### Scenario: Non-production channel values and instance names
+- **WHEN** a caller parses `Dev` and `Preview` from JSON and derives their channel grades and default instance names
+- **THEN** both map to `NonProduction` with valid instance names `dev` and `preview`
 
 ### Requirement: One operation for the UI and the CLI
 WHEN the CLI calls an app command, the server SHALL use the same definition, the same checks and the same operation as for a call from the UI.

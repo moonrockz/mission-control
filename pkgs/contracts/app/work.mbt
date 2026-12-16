@@ -327,6 +327,7 @@ pub(all) struct WorkItem {
   revision : String?
   updated_at : String?
   read_only : Bool
+  github_node : String?
   linked_sources : ReadOnlyArray[WorkItemSourceLink]
   product_path : String?
   capability_path : String?
@@ -373,6 +374,9 @@ pub impl ToJson for WorkItem with fn to_json(self) {
   }
   if self.url is Some(u) {
     obj["url"] = Json::string(u)
+  }
+  if self.github_node is Some(node) {
+    obj["github_node"] = Json::string(node)
   }
   if self.assignee is Some(a) {
     obj["assignee"] = Json::string(a)
@@ -423,6 +427,7 @@ pub impl @json.FromJson for WorkItem with fn from_json(json, path) {
     revision: optional_field(json, path, "revision"),
     updated_at: optional_field(json, path, "updated_at"),
     read_only: optional_field(json, path, "read_only").unwrap_or(false),
+    github_node: optional_field(json, path, "github_node"),
     linked_sources: ReadOnlyArray::from_array(linked_sources),
     product_path: optional_field(json, path, "product_path"),
     capability_path: optional_field(json, path, "capability_path"),

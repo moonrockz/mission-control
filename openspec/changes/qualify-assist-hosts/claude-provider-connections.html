@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission Control · Claude Code · Shared provider connections</title>
+<!-- Interactive design reference only. All examples are simulated. Preserve the navigation, evidence, decision points and visual hierarchy with Mission Control theme tokens. Supersedes claude-connection-settings.html on provider inheritance and explicit overrides. Use the product's real settings shell, theme tokens, and keyboard return focus. The example controls belong only to this mockup. -->
+<style>
+*{box-sizing:border-box}body{margin:0;color-scheme:light dark;font:14px/1.5 "Segoe UI",var(--font-sans,system-ui),sans-serif;color:var(--foreground,light-dark(#172338,#eef3ff))}
+main{--ink:var(--foreground,light-dark(#172338,#eef3ff));--sub:var(--muted-foreground,light-dark(#516482,#a9bbd6));--line:color-mix(in srgb,var(--ink) 16%,transparent);--paper:var(--card,light-dark(#fff,#111e33));--surface:color-mix(in srgb,var(--info,light-dark(#4276bf,#5e94ec)) 7%,var(--paper));--pink:var(--mc-primary,light-dark(#ae165c,#ff8bbe));--pinkbg:color-mix(in srgb,var(--pink) 10%,var(--paper));--blue:color-mix(in srgb,var(--info,light-dark(#22549f,#92bfff)) 53%,var(--ink));--green:var(--success,light-dark(#137251,#66d9ac));--amber:var(--warning,light-dark(#965204,#ffcc73));--rad:var(--radius,10px);max-width:900px;margin:auto}
+
+h1,h2,p{margin:0}h1{font-size:21px;letter-spacing:-.45px}h2{font-size:16px}p{color:var(--sub);margin-top:5px;overflow-wrap:anywhere}code{overflow-wrap:anywhere}button,select{font:inherit;font-weight:600;border:1px solid var(--line);color:inherit;background:transparent;border-radius:7px;padding:8px 13px;cursor:pointer}button:hover{background:var(--pinkbg)}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}button[aria-pressed=true]{color:var(--pink);border-color:currentColor;background:var(--pinkbg)}.row,header,footer,.choice,.examples{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap}.choice{display:grid;grid-template-columns:1fr 1fr;margin:16px 0}.panel{border:1px solid var(--line);background:var(--paper);border-radius:var(--rad);padding:16px}.label,small,.examples{font-size:12px;color:var(--sub)}.issue{font-weight:620;margin-top:4px}.tag{color:var(--amber);font-size:13px;font-weight:620}.good{color:var(--green)}.fact{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}.advice{border-radius:7px;padding:13px;background:var(--surface);margin:14px 0}summary{cursor:pointer;font-weight:550;color:var(--blue);font-size:13px}.examples{border-top:1px solid var(--line);padding-top:12px;margin-top:18px}.examples select{max-width:100%;padding:5px 7px;background:var(--paper)}footer{margin-top:16px}footer button{font-size:13px}.primary{color:var(--pink);border-color:currentColor}button:disabled{opacity:.5;cursor:default}.muted{border-color:transparent;font-weight:450;color:var(--sub)}@media(max-width:410px){.panel{padding:12px}.choice button,footer button{padding:8px;font-size:13px}}@media(forced-colors:active){button[aria-pressed=true]{outline:2px solid Highlight}}
+
+.layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px}
+aside{border-right:1px solid var(--line);padding:4px 13px 0 0}
+aside span{color:var(--sub);display:block;padding:9px;font-size:13px}
+aside .current{color:var(--pink);background:var(--pinkbg);border-radius:7px;font-weight:620}
+aside small{display:block;text-transform:uppercase;letter-spacing:1px;padding:16px 9px 6px;font-size:10px;font-weight:650}
+aside button{font-size:12px;padding:5px 8px}
+button{font-size:13px}.panel{margin-top:18px}
+.mini{font-size:12px;padding:6px 10px}.k{color:var(--sub);font-size:12px}
+h1{margin:4px 0}.saved{margin-top:3px;font-size:17px;font-weight:620}.active{font-size:12px;color:var(--green)}
+.settings{color:var(--blue);border:0;padding:5px 0}
+input{accent-color:var(--pink)}.pick{display:flex;gap:9px;align-items:start;padding:11px 0}
+.pick input{margin-top:4px}.pick small{display:block;margin-top:2px}.pick b{font-weight:610}
+.pick+.pick{border-top:1px solid var(--line)}
+footer{gap:6px}.examples>div{display:flex;gap:8px;flex-wrap:wrap;max-width:100%}
+h1:focus{outline:0}section{min-width:0}.big{font-size:15px}.line{margin-top:10px}
+textarea{width:100%;font:inherit;min-height:74px;background:var(--surface);color:inherit;border-radius:6px;border:1px solid var(--line);padding:10px;margin-top:6px}
+@media(max-width:625px){.layout{display:block}aside{display:none}.panel{margin-top:12px}.examples>div{width:100%}.examples select{min-width:0;flex:1}header{align-items:start}}
+
+.panel{margin-top:14px}.names{display:flex;gap:11px;align-items:center}.names svg{color:var(--pink);flex:none}.names span{display:block}.legend{font-size:12px;color:var(--sub);margin:5px 0 10px}.provider{font-size:16px;line-height:1.4}.route{font-weight:550;font-size:13px}.activity{padding:10px 0;display:flex;gap:6px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}.activity+.activity{border-top:1px solid var(--line)}.activity small{margin-top:2px;display:block}.lite{color:var(--sub);font-size:13px}.status{font-size:12px;color:var(--green)}.warning{color:var(--amber)}.rule{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.edit{display:block;line-height:1.42;width:100%;padding:8px;background:var(--paper);margin-top:7px;min-width:0;font-weight:500}.advice{font-size:13px;overflow-wrap:anywhere}.advice p{font-size:13px}.editor{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.tiny{font-size:12px}.reset{color:var(--blue);padding:4px 0;border:none;font-size:13px}
+@media(max-width:430px){.activity{display:block}.route{margin-top:5px}footer{align-items:center}.mini{font-size:12px}}
+</style></head><body><main><div id="page"></div><div class="examples"><label for="scenario">Prototype · No live requests</label><select id="scenario"><option>Shared connection</option><option>Assistance override</option><option>Unavailable connection</option><option>Restricted by policy</option></select></div></main>
+<script>
+const $=k=>document.getElementById(k);
+const profiles=[['Work','Existing Claude Code connection','Amazon Bedrock · us-east-1'],['Development','Anthropic API key','API billing · Credits or charges may apply'],['Personal','Claude subscription','External session · Billing unverified']];
+let base=0,override=-1,mode='',pick=0,notice='',missing=false,limited=false;
+const btn=(id,name,cl='')=>'<button id="'+id+'" class="'+cl+'">'+name+'</button>';
+const icon='<svg width="25" height="25" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 8 4 4-4 4m6 0h4"/></svg>';
+function render(){
+let active=override<0?base:override,custom=override>=0,blocked=missing&&active===0||limited&&active===0;
+let header='<div class="layout"><aside><small>Application</small><span>Appearance &amp; Layout</span><span class="current">Claude Code</span><span>Data Dictionary</span><span>Reading &amp; Narration</span><span>Perspectives &amp; Keys</span></aside><section><header><div><div class="label">Settings &nbsp; / &nbsp; Application</div><h1>Claude Code</h1></div><small>My account · Windows</small></header>';
+let b=profiles[base],p=profiles[active],isDefault=mode==='default',isOverride=mode==='override';
+let account='<div class="panel"><div class="legend">Account default</div><div class="row"><div class="names">'+icon+'<div><b class="provider">'+b[0]+'</b><span class="lite">'+b[1]+'</span></div></div>'+(!mode?btn('default','Change default','mini'):'')+'</div><div class="rule row"><span class="lite">'+b[2]+'</span><span class="status '+(missing&&base===0?'warning':'')+'">'+(missing&&base===0?'Unavailable':base===0?'Detected':base===1?'Key configured':'Guided handoff')+'</span></div>'+(isDefault?editor(true):'')+'</div>';
+let uses='<div class="panel"><h2>Used by</h2><div class="activity"><div><b>Agents &amp; Studio</b></div><div class="route">'+b[0]+' <span class="lite">· Account default</span></div></div><div class="activity"><div><b>AI assistance</b><small>Setup and issue workflows</small></div><div class="route">'+p[0]+' <span class="lite">· '+(custom?'Override':'Account default')+'</span></div></div>';
+if(blocked)uses+='<div class="advice"><b class="warning">'+(missing?'Work is unavailable':'Assistance restricted')+'</b><p>'+(missing?'Check your AWS sign-in on this host. No alternate connection was selected.':'Your organization permits the Agents session but blocks this assistance request. No content was sent.')+'</p></div>';
+if(!mode)uses+='<div class="row">'+btn('override',custom?'Edit override':'Use a different connection for assistance','reset')+(custom?btn('reset','Use account default','mini'):'')+'</div>';
+if(isOverride)uses+=editor(false);
+uses+='</div>';
+let info='<details class="line"><summary>Connection details</summary><div class="advice"><b>'+b[0]+' · '+b[1]+'</b><p>'+b[2]+'</p>'+(custom?'<div class="rule"><b>Assistance · '+p[0]+'</b><p>'+p[2]+'</p></div>':'')+'<p>Each feature keeps its own permissions. Existing sessions stay on their original connection.</p></div></details>';
+$('page').innerHTML=header+account+uses+info+'<div role="status" class="line lite">'+notice+'</div></section></div>';
+if(mode){$('pick').focus({preventScroll:true});$('save').disabled=pick===(isDefault?base:override)}
+}
+function editor(primary){
+const choices=(primary?[]:[-1]).concat(profiles.map((p,i)=>i));
+let opts=choices.map(i=>'<option value="'+i+'" '+(pick===i?'selected':'')+'>'+(i===-1?'Account default · '+profiles[base][0]:profiles[i][0]+' · '+profiles[i][1])+'</option>').join('');
+let impact=primary?(override===-1?'New Agents, Studio and assistance requests':'New Agents and Studio requests'):'Setup and issue assistance only';
+return '<div class="editor"><label><b>'+(primary?'Default connection':'Assistance connection')+'</b><select id="pick" class="edit">'+opts+'</select></label><div class="advice">'+impact+'<p id="detail">'+profiles[pick<0?base:pick][2]+'</p></div><footer>'+btn('cancel','Cancel','muted')+btn('save',primary?'Save default':pick===-1?'Restore default':'Save override','primary')+'</footer></div>'}
+document.addEventListener('change',e=>{if(e.target.id==='scenario'){let n=e.target.selectedIndex;base=0;override=n===1?1:-1;missing=n===2;limited=n===3;mode=notice='';render()}if(e.target.id==='pick'){pick=Number(e.target.value);$('detail').textContent=profiles[pick<0?base:pick][2];$('save').disabled=pick===(mode==='default'?base:override);if(mode==='override')$('save').textContent=pick===-1?'Restore default':'Save override'}});
+document.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;const k=e.target.id;let focus=mode;notice='';
+if(k==='default'){mode=k;pick=base}
+if(k==='override'||k==='reset'){mode='override';pick=k==='reset'?-1:override}
+if(k==='cancel')mode='';
+if(k==='save'){if(mode==='default')base=pick;else override=pick;notice=mode==='default'?'Default saved for new requests.':pick===-1?'Assistance now follows your account default.':'Override saved. Agents and Studio are unchanged.';mode=''}
+render();if(!mode&&focus)$(focus).focus({preventScroll:true})});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mode)$('cancel').click()});render();
+</script></body></html>

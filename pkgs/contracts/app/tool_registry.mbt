@@ -980,6 +980,22 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "projects",
     ["projects", "admin"],
   ),
+  internal_spec(
+    issue_plan.name(),
+    "Inspect and review an issue plan in the selected workspace.",
+    AdminOrControl,
+    WorkspaceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  internal_spec(
+    claude_preferences.name(),
+    "Manage the account's Claude Code connections on this host.",
+    AdminOrControl,
+    InstanceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
   // 3. add_project
   internal_spec(
     add_project.name(),

@@ -30,7 +30,7 @@ pub fn overlay(
           @html.nothing
         } else {
           @html.span(
-            style=["font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75"],
+            style=["font-family:var(--mc-mono);font-size:0.625rem"],
             badge,
           )
         },
@@ -67,6 +67,7 @@ pub fn overlay(
     GovIdle => "Flags"
   }
   let body = match tab {
+    ClaudeCode => claude_settings_tab(model.claude, emit)
     Workflow =>
       settings_workflow_tab(
         project_name,
@@ -132,6 +133,7 @@ pub fn overlay(
             "Appearance & Layout",
             model.color_scheme.label(),
           ),
+          rail_item(ClaudeCode, "Claude Code", ""),
           rail_item(
             Dictionary,
             "Data Dictionary",
@@ -170,9 +172,7 @@ pub fn overlay(
             [
               @html.span("Open Config Editor"),
               @html.span(
-                style=[
-                  "font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75",
-                ],
+                style=["font-family:var(--mc-mono);font-size:0.625rem"],
                 "TOML ↗",
               ),
             ],
@@ -196,6 +196,7 @@ pub fn overlay(
               Dictionary => "settings-dictionary"
               Reading => "settings-reading"
               Perspectives => "settings-perspectives"
+              ClaudeCode => "settings-claude"
             },
             body,
           ),
@@ -2228,7 +2229,8 @@ fn settings_summary_tab(
     | Mounts
     | Appearance
     | Dictionary
-    | Reading => "Settings"
+    | Reading
+    | ClaudeCode => "Settings"
   }
   @html.div(
     style=["display:flex;flex-direction:column;gap:0.875rem;max-width:46rem"],
