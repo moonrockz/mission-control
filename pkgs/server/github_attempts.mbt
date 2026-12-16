@@ -222,7 +222,18 @@ fn selection_reply(
     "state": "select",
     "can_remember": ToJson::to_json(available),
     "identity": ToJson::to_json(identity),
-    "directory": ToJson::to_json(setup.data.records),
+    "directory": ToJson::to_json(setup.offered_people()),
     "account": ToJson::to_json(setup.data.account),
   }
+}
+
+///|
+/// The directory records that a person can choose from for a link. A shared
+/// instance offers only the records of the own Individual.
+fn StoredSetup::offered_people(
+  self : StoredSetup,
+) -> ReadOnlyArray[@app.PartyLink] {
+  guard self.owner is Recorded(state) else { return self.data.records }
+  guard state.instance.access() is Shared(_) else { return self.data.records }
+  self.data.records.filter(r => state.can_link(r.party))
 }

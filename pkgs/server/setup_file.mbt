@@ -453,7 +453,8 @@ fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
 }
 
 ///|
-/// The records of the owner of a personal instance as one file.
+/// The whole instance as one file: the facts that the setup shows and the facts
+/// of the other Accounts, which do not change.
 fn SetupEnvelope::of(
   state : InstanceState,
   stored : StoredSetup,
@@ -477,7 +478,7 @@ fn SetupEnvelope::of(
     },
     profiles: [
       {
-        account: state.instance.owner().to_string(),
+        account: state.account.to_string(),
         passwords: [
           for login, verifier in stored.passwords => {
             { login: login.to_string(), verifier: verifier.to_stored(), }
@@ -492,31 +493,72 @@ fn SetupEnvelope::of(
         github_history: stored.history.iter().to_array(),
         github_store: stored.entries.iter().map(e => e.file()).to_array(),
       },
+      ..state.others,
     ],
   }
 }
 
 ///|
-/// Parse the whole file or refuse it. Facts that the file states twice, such
-/// as a link and its method, must agree.
-fn SetupEnvelope::parse(self : SetupEnvelope) -> StoredSetup raise {
-  let instance = self.instance.parse()
+/// Parse a file that this server can use.
+fn SetupEnvelope::open(self : SetupEnvelope) -> StoredSetup raise {
+  let stored = self.parse()
   // This server has no sign-in yet, so it must not open what needs one.
-  guard instance.access() is PersonalLaunch else {
+  guard stored.owner is Recorded({ instance, .. }) &&
+    instance.access() is PersonalLaunch else {
     raise Refusal(
       "This instance requires sign-in. This version of Mission Control cannot open it.",
     )
   }
-  let owner = instance.owner()
-  guard self.profiles is [profile] && profile.account == owner.to_string() else {
+  stored
+}
+
+///|
+/// Parse the whole file or refuse it, and show it as one Account sees it, by
+/// default the owner. Each Account has exactly one profile.
+fn SetupEnvelope::parse(
+  self : SetupEnvelope,
+  viewer? : @app.AccountId,
+) -> StoredSetup raise {
+  let instance = self.instance.parse()
+  let viewer = viewer.unwrap_or(instance.owner())
+  let individuals = self.directory.parse()
+  guard self.profiles.length() == instance.accounts().length() else {
     raise Refusal("The Accounts in setup.json disagree.")
   }
+  let mut shown = None
+  for profile in self.profiles {
+    let account = @app.AccountId(profile.account)
+    let others = self.profiles.filter(p => p.account != profile.account)
+    guard others.length() == self.profiles.length() - 1 else {
+      raise Refusal("The Accounts in setup.json disagree.")
+    }
+    // Each profile is checked, also when nobody looks at it now.
+    let stored = profile.parse(self.directory, {
+      instance,
+      individuals,
+      account,
+      others: ReadOnlyArray::from_array(others),
+    })
+    if account == viewer {
+      shown = Some(stored)
+    }
+  }
+  guard shown is Some(stored) else {
+    raise Refusal("The Accounts in setup.json disagree.")
+  }
+  stored
+}
+
+///|
+fn DirectoryFile::parse(
+  self : DirectoryFile,
+) -> ReadOnlyArray[IndividualRecord] raise {
   let individuals : Array[IndividualRecord] = []
-  for i in self.directory.individuals {
+  for i in self.individuals {
     let version = VersionFile::{ id: i.id, revision: i.revision, }.parse()
     guard i.revision > 0UL &&
       i.party.kind is Individual &&
-      self.directory.records.iter().any(r => r.party == i.party) &&
+      self.records.iter().any(r => r.party == i.party) &&
       !individuals
       .iter()
       .any(o => o.version.id == version.id || o.party == i.party) else {
@@ -524,13 +566,26 @@ fn SetupEnvelope::parse(self : SetupEnvelope) -> StoredSetup raise {
     }
     individuals.push({ version, party: i.party, })
   }
-  guard instance.account(owner) is Some(account) else {
+  ReadOnlyArray::from_array(individuals)
+}
+
+///|
+/// Join the facts of one Account with the directory. Facts that the file states
+/// twice, such as a link and its method, must agree.
+fn ProfileFile::parse(
+  self : ProfileFile,
+  directory : DirectoryFile,
+  state : InstanceState,
+) -> StoredSetup raise {
+  guard state.instance.account(state.account) is Some(account) else {
     raise Refusal("The Accounts in setup.json disagree.")
   }
   let person = match account.individual {
     None => None
     Some(confirmed) => {
-      guard individuals.iter().find_first(i => i.version.id == confirmed.id)
+      guard state.individuals
+        .iter()
+        .find_first(i => i.version.id == confirmed.id)
         is Some(found) &&
         confirmed.revision.to_uint64() > 0UL &&
         confirmed.revision.to_uint64() <= found.version.revision.to_uint64() else {
@@ -539,10 +594,10 @@ fn SetupEnvelope::parse(self : SetupEnvelope) -> StoredSetup raise {
       Some(found.party)
     }
   }
-  let identities = ReadOnlyArray::from_array(profile.identities)
+  let identities = ReadOnlyArray::from_array(self.identities)
   let keys = account.methods.map(m => m.key)
   let passwords : Map[@accounts.LocalLogin, @passwords.PasswordVerifier] = Map([])
-  for p in profile.passwords {
+  for p in self.passwords {
     guard KeyFile::Password(p.login).parse() is Password(login) &&
       keys.contains(Password(login)) &&
       !passwords.contains(login) else {
@@ -565,21 +620,39 @@ fn SetupEnvelope::parse(self : SetupEnvelope) -> StoredSetup raise {
   let data = @core.parse_setup({
     version: 2,
     account: person.map(person => @app.PersonalAccount::{ person, identities, }),
-    persona: profile.persona,
-    current: profile.current,
-    skipped: ReadOnlyArray::from_array(profile.skipped),
-    products: ReadOnlyArray::from_array(self.directory.products),
-    records: ReadOnlyArray::from_array(self.directory.records),
+    persona: self.persona,
+    current: self.current,
+    skipped: ReadOnlyArray::from_array(self.skipped),
+    products: ReadOnlyArray::from_array(directory.products),
+    records: ReadOnlyArray::from_array(directory.records),
   })
-  check_github_history(owner, data, profile.github_history)
+  check_github_history(state.account, data, self.github_history)
   {
-    owner: Recorded({
-      instance,
-      individuals: ReadOnlyArray::from_array(individuals),
-    }),
+    owner: Recorded(state),
     data,
-    history: ReadOnlyArray::from_array(profile.github_history),
-    entries: parse_github_entries(profile.github_store, profile.github_history),
+    history: ReadOnlyArray::from_array(self.github_history),
+    entries: parse_github_entries(self.github_store, self.github_history),
     passwords,
   }
+}
+
+///|
+/// The verifier of a login of any Account. A sign-in starts before the server
+/// knows the Account.
+fn StoredSetup::verifier(
+  self : StoredSetup,
+  login : @accounts.LocalLogin,
+) -> @passwords.PasswordVerifier? raise {
+  if self.passwords.get(login) is Some(verifier) {
+    return Some(verifier)
+  }
+  guard self.owner is Recorded({ others, .. }) else { return None }
+  for profile in others {
+    for p in profile.passwords {
+      if p.login == login.to_string() {
+        return Some(@passwords.PasswordVerifier::of_stored(p.verifier))
+      }
+    }
+  }
+  None
 }

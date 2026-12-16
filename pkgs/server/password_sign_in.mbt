@@ -157,6 +157,7 @@ async fn App::change_password(
   let now = (self.now)()
   let instance = change_login(
     state.instance,
+    state.account,
     login,
     keep=verifier is Some(_),
     now,
@@ -177,18 +178,19 @@ async fn App::change_password(
 }
 
 ///|
-/// Remove the login of the owner, or add it or replace its proof and permit
+/// Remove a login of an Account, or add it or replace its proof and permit
 /// sign-in with it.
 fn change_login(
   instance : @accounts.Instance,
+  account : @app.AccountId,
   login : @accounts.LocalLogin,
   keep~ : Bool,
   now : @app.UnixMillis,
 ) -> @accounts.Instance raise @accounts.ChangeError {
   let key : @accounts.MethodKey = Password(login)
-  guard keep else { return change_method(instance, key, Remove, now) }
-  let held = match instance.account(instance.owner()) {
-    Some(account) => account.methods.iter().find_first(m => m.key == key)
+  guard keep else { return change_method(instance, key, Remove, now, account~) }
+  let held = match instance.account(account) {
+    Some(a) => a.methods.iter().find_first(m => m.key == key)
     None => None
   }
   let change : @accounts.MethodChange = if held is None {
@@ -196,11 +198,11 @@ fn change_login(
   } else {
     Replace
   }
-  let instance = change_method(instance, key, change, now)
+  let instance = change_method(instance, key, change, now, account~)
   if held is Some({ sign_in: true, .. }) {
     instance
   } else {
-    change_method(instance, key, EnableSignIn, now)
+    change_method(instance, key, EnableSignIn, now, account~)
   }
 }
 
@@ -226,7 +228,10 @@ async fn App::sign_in_with_password(
   self.passwords.begin(login, client, (self.now)())
   let stored = read_stored_setup(self.folder.file("setup.json"))
   // There is no pause from here to the result, so the records stay current.
-  let agrees = hasher.agrees(stored.passwords.get(login), password) catch {
+  let verifier = stored.verifier(login) catch {
+    _ => raise Refusal(SIGN_IN_REFUSED)
+  }
+  let agrees = hasher.agrees(verifier, password) catch {
     HasherUnavailable => raise Refusal(NO_PASSWORDS)
   }
   guard agrees && stored.owner is Recorded({ instance, .. }) else {

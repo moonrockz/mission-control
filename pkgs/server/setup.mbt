@@ -15,10 +15,35 @@ priv struct IndividualRecord {
 }
 
 ///|
-/// The account records and the permanent references into the directory.
+/// The account records, the permanent references into the directory, and whose
+/// private facts the rest of `StoredSetup` holds.
 priv struct InstanceState {
   instance : @accounts.Instance
   individuals : ReadOnlyArray[IndividualRecord]
+  account : @app.AccountId
+  /// The checked private facts of the other Accounts. Only a save and the check
+  /// of a password read them, so an operation of one Account cannot show them.
+  others : ReadOnlyArray[ProfileFile]
+}
+
+///|
+/// The Individual that the Account confirmed.
+fn InstanceState::person(self : InstanceState) -> @app.Party? {
+  guard self.instance.account(self.account) is Some({ individual: Some(v), .. }) else {
+    return None
+  }
+  self.individuals
+  .iter()
+  .find_first(i => i.version.id == v.id)
+  .map(i => i.party)
+}
+
+///|
+/// True when a link operation of the Account can name this person. On a shared
+/// instance only an invitation connects an Account to a person, so a link can
+/// name no other one. The owner of a personal instance chooses freely.
+fn InstanceState::can_link(self : InstanceState, party : @app.Party) -> Bool {
+  !(self.instance.access() is Shared(_)) || self.person() == Some(party)
 }
 
 ///|
@@ -30,12 +55,13 @@ priv enum StoredOwner {
 }
 
 ///|
+/// The setup as one Account sees it. The directory in `data` is for all.
 priv struct StoredSetup {
   owner : StoredOwner
   data : @app.SetupData
   history : ReadOnlyArray[GitHubLinkEvent]
   entries : ReadOnlyArray[GitHubEntry]
-  /// One verifier for each local login that an Account has.
+  /// One verifier for each local login of the Account.
   passwords : Map[@accounts.LocalLogin, @passwords.PasswordVerifier]
 }
 
@@ -51,12 +77,12 @@ fn StoredSetup::empty() -> StoredSetup {
 }
 
 ///|
-/// The Account of the owner, after the first saved change.
+/// The Account whose facts these are, after the first saved change.
 fn StoredSetup::account_id(self : StoredSetup) -> @app.AccountId? {
   match self.owner {
     Unassigned => None
     Assigned(id) => Some(id)
-    Recorded(state) => Some(state.instance.owner())
+    Recorded(state) => Some(state.account)
   }
 }
 
@@ -64,7 +90,7 @@ fn StoredSetup::account_id(self : StoredSetup) -> @app.AccountId? {
 fn decode_setup(text : String) -> StoredSetup raise {
   let json = @json.parse(text, reject_duplicate_keys=true)
   if json is { "version": 4, .. } {
-    return SetupEnvelope::read(json).parse()
+    return SetupEnvelope::read(json).open()
   }
   if json is { "version": 3, .. } {
     let stored : SetupFile = @json.from_json(json)
@@ -128,6 +154,8 @@ async fn App::upgrade_setup(
       owner,
     ),
     individuals: [],
+    account: owner,
+    others: [],
   } catch {
     err => raise Refusal(reason_of(err))
   }
@@ -194,16 +222,16 @@ fn import_links(
 }
 
 ///|
-/// One change of the owner, whom the trusted local launch identifies.
+/// One change of an Account, by default of the owner.
 fn change_method(
   instance : @accounts.Instance,
   key : @accounts.MethodKey,
   change : @accounts.MethodChange,
   now : @app.UnixMillis,
+  account~ : @app.AccountId = instance.owner(),
 ) -> @accounts.Instance raise @accounts.ChangeError {
-  let owner = instance.owner()
-  let review = instance.review_method(owner, key, change, now~)
-  instance.commit_method(review, caller=owner, now~)
+  let review = instance.review_method(account, key, change, now~)
+  instance.commit_method(review, caller=account, now~)
 }
 
 ///|
@@ -214,6 +242,13 @@ fn App::confirm_person(
   state : InstanceState,
   party : @app.Party,
 ) -> InstanceState raise Refusal {
+  guard state.can_link(party) else {
+    raise Refusal("Link only to your own Individual.")
+  }
+  // The invitation made this connection, and a link does not change it.
+  if state.instance.access() is Shared(_) {
+    return state
+  }
   let (record, individuals) = match
     state.individuals.iter().find_first(i => i.party == party) {
     Some(found) => (found, state.individuals)
@@ -231,7 +266,7 @@ fn App::confirm_person(
   let instance = state.instance.confirm_individual(record.version) catch {
     _ => raise Refusal("Link only to your own Individual.")
   }
-  { instance, individuals, }
+  { ..state, instance, individuals, }
 }
 
 ///|
@@ -274,6 +309,7 @@ fn App::record_change(
     GitHub(subject),
     change,
     (self.now)(),
+    account=state.account,
   ) catch {
     _ => raise Refusal("The GitHub link changed. Review it again.")
   }
@@ -741,7 +777,7 @@ async fn App::save_setup(
   guard stored.owner is Recorded(state) else {
     raise Refusal("Missing Account ID.")
   }
-  let id = state.instance.owner()
+  let id = state.account
   let history = stored.history.iter().to_array()
   let entries = stored.entries.iter().to_array()
   if review is Some(change) {
