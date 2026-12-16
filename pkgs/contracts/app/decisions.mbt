@@ -391,7 +391,7 @@ pub impl @json.FromJson for DryDimensionStatus with fn from_json(json, path) {
 }
 
 ///|
-/// One rubric dimension row displayed in Scoring rules.
+/// One rubric dimension row displayed in the `Results` tab of `Delivery checks`.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct DryDimensionEntry {
   name : String
@@ -414,7 +414,8 @@ pub(all) struct DryRubricSummary {
 }
 
 ///|
-/// Detailed DRY finding ready for Delivery -> Review Finding and Compare source.
+/// Detailed DRY finding for the `Repeated code` and `Compare source` tabs of
+/// `Delivery checks`.
 #derive(Eq, Debug)
 pub(all) struct DryFindingDetail {
   id : String
