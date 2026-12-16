@@ -27,11 +27,24 @@ impl @moonspec.World for ProcessWorld with fn configure(self, setup) {
       added: @app.UnixMillis(1L),
       opened: None,
     }
+    self.send(ConnectionChanged(Connected))
     self.send(ProjectsListed([project]))
     self.send(HashChanged(ProjectRoute(project.id)))
     self.send(PlanViewChosen(Intents))
     self.send(PlanIntentsQueryTyped("guide"))
     self.send(LiveIntentSelected("share-guide"))
+  })
+  setup.when0("I start feedback while the workflow is loading", () => {
+    self.send(WorkflowOpened(Some(@app.WireStageId("review"))))
+    self.send(ActionChosen(CaptureFeedback))
+  })
+  setup.then0("the suggestion names the view without guessing a stage", () => {
+    guard self.model.dialog is FeedbackDialog(draft) else {
+      fail("Expected the feedback dialog")
+    }
+    @expect.expect(draft.value("context")).to_equal(
+      "Library · Process · Workflow",
+    )
   })
   setup.when0("I inspect Review in both diagrams and then Publish", () => {
     self.send(WorkflowOpened(None))
@@ -69,6 +82,10 @@ test "acceptance: one trip from Plan to Workflow" {
     #|    Given I have filtered Intents and selected a change
     #|    When I inspect Review in both diagrams and then Publish
     #|    Then Back returns to my change, filter and workflow control
+    #|  Scenario: Capture before the workflow arrives
+    #|    Given I have filtered Intents and selected a change
+    #|    When I start feedback while the workflow is loading
+    #|    Then the suggestion names the view without guessing a stage
   @moonspec.run_or_fail_sync(
     () => ProcessWorld::{
       model: @state.Model(
