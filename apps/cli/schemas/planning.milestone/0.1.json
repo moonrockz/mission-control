@@ -1,0 +1,347 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/planning.milestone/0.1.json",
+  "title": "planning.milestone record, version 0.1",
+  "description": "One active milestone of a project workspace, with its work and its result. The object under the key \"planning.milestone\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "project",
+    "workspace",
+    "scope",
+    "document",
+    "conditions",
+    "products",
+    "roadmaps",
+    "status",
+    "work"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "scope": {
+      "description": "The scope of the workflow ledger that the command used.",
+      "type": "string",
+      "enum": [
+        "Private",
+        "Published"
+      ],
+      "x-since": "0.1.0"
+    },
+    "document": {
+      "description": "The document of the milestone.",
+      "type": "object",
+      "required": [
+        "title",
+        "name",
+        "bundle_label",
+        "document_path"
+      ],
+      "properties": {
+        "title": {
+          "description": "The title of the document.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The text that names the document in a message and in a link, such as kb/plans:/beta.md.",
+          "type": "string"
+        },
+        "bundle_label": {
+          "description": "Stable bundle location key.",
+          "type": "string"
+        },
+        "document_path": {
+          "description": "Bundle-rooted Markdown path of the document.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "The owner that the document has.",
+          "type": "string"
+        },
+        "declared_type": {
+          "description": "The declared type of the document: the IRI and the preferred label of a subtype that the workspace declares. Absent for a built-in type.",
+          "type": "object",
+          "required": [
+            "iri",
+            "label"
+          ],
+          "properties": {
+            "iri": {
+              "description": "The IRI of the class in the Data Dictionary.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The preferred label of the class, such as Release Gate.",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "id": {
+      "description": "The identifier that the workflow ledger uses. Absent when the document has no valid one.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "target": {
+      "description": "The target date, as YYYY-MM-DD or YYYY-MM.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "conditions": {
+      "description": "The list items of the section Conditions.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.1.0"
+    },
+    "workstream": {
+      "description": "The workstream that the milestone belongs to.",
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "description": "The path as the document has it.",
+          "type": "string"
+        },
+        "target": {
+          "description": "The document at the path. Absent when the workspace has no document of the correct type there.",
+          "type": "object",
+          "required": [
+            "title",
+            "name",
+            "bundle_label",
+            "document_path",
+            "archived"
+          ],
+          "properties": {
+            "title": {
+              "description": "The title of the target.",
+              "type": "string"
+            },
+            "name": {
+              "description": "The text that names the target, such as kb/plans:/beta.md.",
+              "type": "string"
+            },
+            "bundle_label": {
+              "description": "Stable bundle location key.",
+              "type": "string"
+            },
+            "document_path": {
+              "description": "Bundle-rooted Markdown path of the target.",
+              "type": "string"
+            },
+            "archived": {
+              "description": "True when the target is archived.",
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "products": {
+      "description": "The products that the milestone is for.",
+      "type": "array",
+      "items": {
+        "description": "One product or product suite.",
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "description": "The path as the document has it.",
+            "type": "string"
+          },
+          "target": {
+            "description": "The document at the path. Absent when the workspace has no document of the correct type there.",
+            "type": "object",
+            "required": [
+              "title",
+              "name",
+              "bundle_label",
+              "document_path",
+              "archived"
+            ],
+            "properties": {
+              "title": {
+                "description": "The title of the target.",
+                "type": "string"
+              },
+              "name": {
+                "description": "The text that names the target, such as kb/plans:/beta.md.",
+                "type": "string"
+              },
+              "bundle_label": {
+                "description": "Stable bundle location key.",
+                "type": "string"
+              },
+              "document_path": {
+                "description": "Bundle-rooted Markdown path of the target.",
+                "type": "string"
+              },
+              "archived": {
+                "description": "True when the target is archived.",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "roadmaps": {
+      "description": "The names of the active roadmaps that have this milestone. Empty for a milestone on no roadmap.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-since": "0.1.0"
+    },
+    "status": {
+      "description": "reached only after a person recorded the outcome Achieved. overdue when the target date is before the current date in UTC. unknown when the ledger cannot tell.",
+      "type": "string",
+      "enum": [
+        "open",
+        "overdue",
+        "reached",
+        "unknown"
+      ],
+      "x-since": "0.1.0"
+    },
+    "outcome": {
+      "description": "The latest outcome that is not retracted, superseded or disputed. Absent when nobody recorded one.",
+      "type": "object",
+      "required": [
+        "status",
+        "producer",
+        "recorded_at",
+        "summary"
+      ],
+      "properties": {
+        "status": {
+          "description": "The recorded status.",
+          "type": "string",
+          "enum": [
+            "Unknown",
+            "Achieved",
+            "PartiallyAchieved",
+            "NotAchieved"
+          ]
+        },
+        "producer": {
+          "description": "The name that the ledger has for the person or the program.",
+          "type": "string"
+        },
+        "recorded_at": {
+          "description": "The time of the record, in milliseconds since 1970 UTC.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "The text of the record.",
+          "type": "string"
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "work": {
+      "description": "The distinct work that contributes: {\"Counted\": {...}}, or {\"Unknown\": reason} when the ledger cannot give it. An unknown number is not zero.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "Counted"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "Counted": {
+              "type": "object",
+              "required": [
+                "efforts",
+                "work_items",
+                "pull_requests",
+                "merged_pull_requests"
+              ],
+              "properties": {
+                "efforts": {
+                  "description": "The efforts, one time for each identifier.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "kind"
+                    ],
+                    "properties": {
+                      "id": {
+                        "description": "The identifier of the effort.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "The kind of the effort: a string for a built-in kind, or an object for a kind that the project declares.",
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "minProperties": 1,
+                            "maxProperties": 1
+                          }
+                        ]
+                      },
+                      "title": {
+                        "description": "The registered title. Absent for an effort that only a link names.",
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "work_items": {
+                  "description": "The number of work items.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "pull_requests": {
+                  "description": "The number of pull requests.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "merged_pull_requests": {
+                  "description": "The number of the pull requests that are merged.",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "Unknown"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "Unknown": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    }
+  }
+}

@@ -380,3 +380,79 @@ Feature: kb validate
     When I run "mission-control kb validate docs --format text"
     Then standard output mentions "warn declared-type-invalid: .mission-control/dictionary/a.ttl, .mission-control/dictionary/b.ttl: these classes are subclasses of each other: <urn:acme:A>, <urn:acme:B>"
     And the exit code is 0
+
+  Scenario: A command for one bundle looks in the other bundles of the workspace
+    Given the file "mission-control.toml":
+      """
+      kb = { use = ["planning"] }
+      """
+    And the file "kb/teams/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      ---
+      * [Work intake](intake.md) - Work from outside
+      * [Beta](beta.md) - A milestone
+      """
+    And the file "kb/teams/intake.md":
+      """
+      ---
+      type: Workstream
+      title: Work intake
+      id: work-intake
+      description: Work from outside
+      ---
+      """
+    And the file "kb/teams/beta.md":
+      """
+      ---
+      type: Milestone
+      title: Beta
+      id: beta
+      description: A milestone
+      archived: true
+      ---
+      """
+    And the file "kb/plans/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      ---
+      * [Beta](beta.md) - A milestone
+      """
+    And the file "kb/plans/beta.md":
+      """
+      ---
+      type: Milestone
+      title: Beta
+      id: beta
+      owner: Platform team
+      workstream: ../teams/intake.md
+      description: A milestone
+      ---
+
+      ## Conditions
+
+      - One team uses it.
+      """
+    When I run "mission-control kb validate kb/plans --format jsonl"
+    Then the findings are "warn planning-duplicate-id /beta.md"
+    And the exit code is 0
+
+  Scenario: A bundle has a rule pack at the path of the planning profile
+    Given the file "kb/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      x-mission-control:
+        use: [planning]
+      ---
+      """
+    And the file "kb/planning":
+      """
+      pack: house
+      rules: []
+      """
+    When I run "mission-control kb validate kb --format text"
+    Then standard output mentions "warn config-invalid: kb: `planning` is the built-in profile"
+    And standard output mentions "Write `./planning` to use the file"

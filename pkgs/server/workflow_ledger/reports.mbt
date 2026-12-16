@@ -79,6 +79,7 @@ fn normalize_entity_project(
       Release(project~, forge~, repository~, tag~)
     Artifact(source~, source_ref~, ..) =>
       Artifact(project~, source~, source_ref~)
+    Milestone(milestone_id~, ..) => Milestone(project~, milestone_id~)
   }
 }
 
@@ -899,6 +900,11 @@ fn wire_entity_ref_of(
         project~,
         source=@app.WireSourceAuthorityId(source.as_str()),
         source_ref=@app.WireSourceRef(source_ref.as_str()),
+      )
+    Milestone(project~, milestone_id~) =>
+      Milestone(
+        project~,
+        milestone_id=@app.WireMilestoneId(milestone_id.as_str()),
       )
   }
 }

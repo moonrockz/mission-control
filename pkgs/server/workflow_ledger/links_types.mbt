@@ -86,6 +86,34 @@ pub impl Show for EffortId with fn output(self, logger) {
 }
 
 ///|
+/// The identifier that the document of a milestone has (`1..64` compact slug).
+/// The ledger keeps only the identifier and never the path of the document.
+#derive(Eq, Compare, Hash, Debug)
+pub struct MilestoneId {
+  priv text : String
+}
+
+///|
+pub fn MilestoneId::MilestoneId(
+  text : String,
+) -> MilestoneId raise WorkflowLedgerError {
+  if check_compact_slug(text, 64) is Some(rule) {
+    raise InvalidMilestoneId(input=text, rule~)
+  }
+  { text, }
+}
+
+///|
+pub fn MilestoneId::as_str(self : MilestoneId) -> String {
+  self.text
+}
+
+///|
+pub impl Show for MilestoneId with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
 /// Classification of a planning effort group (`design.md` TERM-1). Labels imply
 /// no new gate or automatic schedule.
 #derive(Eq, Hash, Debug)
@@ -93,8 +121,11 @@ pub(all) enum EffortKind {
   Epic
   Sprint
   Spree
+  /// A kind of earlier versions. The ledger reads it and accepts no new effort
+  /// with it.
   FeaturePush
   Campaign
+  Workstream
   /// A kind that the RDF files of the project declare. Its IRI is its identity.
   Declared(@app.DeclaredEffortKind)
   /// A kind of a later version, kept as it is.
@@ -110,6 +141,7 @@ pub fn EffortKind::to_wire(self : EffortKind) -> @app.WireEffortKind {
     Spree => Spree
     FeaturePush => FeaturePush
     Campaign => Campaign
+    Workstream => Workstream
     Declared(kind) => Declared(kind)
     Unknown(kind) => Unknown(kind)
   }
@@ -124,6 +156,7 @@ pub fn EffortKind::of_wire(kind : @app.WireEffortKind) -> EffortKind {
     Spree => Spree
     FeaturePush => FeaturePush
     Campaign => Campaign
+    Workstream => Workstream
     Declared(kind) => Declared(kind)
     Unknown(kind) => Unknown(kind)
   }
@@ -381,6 +414,8 @@ pub(all) enum LedgerEntityRef {
     source~ : SourceAuthorityId,
     source_ref~ : SourceRef,
   )
+  /// A milestone, by the identifier of its document.
+  Milestone(project~ : @app.ProjectId, milestone_id~ : MilestoneId)
 }
 
 ///|
@@ -393,7 +428,8 @@ pub fn LedgerEntityRef::project(self : LedgerEntityRef) -> @app.ProjectId {
     | LiveRun(project~, ..)
     | PullRequest(project~, ..)
     | Release(project~, ..)
-    | Artifact(project~, ..) => project
+    | Artifact(project~, ..)
+    | Milestone(project~, ..) => project
   }
 }
 
@@ -409,6 +445,7 @@ pub fn LedgerEntityRef::display(self : LedgerEntityRef) -> String {
         Spree => "spree"
         FeaturePush => "feature-push"
         Campaign => "campaign"
+        Workstream => "workstream"
         Declared(kind) => kind.iri()
         Unknown(kind) => kind.label()
       }
@@ -424,6 +461,7 @@ pub fn LedgerEntityRef::display(self : LedgerEntityRef) -> String {
       "release:\{forge.as_str()}/\{repository.as_str()}@\{tag.as_str()}"
     Artifact(source~, source_ref~, ..) =>
       "artifact:\{source.as_str()}:\{source_ref.as_str()}"
+    Milestone(milestone_id~, ..) => "milestone:\{milestone_id.as_str()}"
   }
 }
 

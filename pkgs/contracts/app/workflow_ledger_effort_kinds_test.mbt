@@ -29,6 +29,7 @@ test "each kind of effort has one JSON form that a second reading keeps" {
     ("\"Spree\"", "Spree"),
     ("\"FeaturePush\"", "FeaturePush"),
     ("\"Campaign\"", "Campaign"),
+    ("\"Workstream\"", "Workstream"),
     (
       "{\"Declared\":{\"iri\":\"https://acme.example/terms#DiscoveryTrack\",\"label\":\"Discovery Track\",\"ancestor\":\"Effort\"}}",
       "Discovery Track",
@@ -208,4 +209,25 @@ test "each text that a person wrote is visible for a check" {
   ]
   assert_eq(declared.free_texts(), expected)
   assert_eq(planned.free_texts(), ["Planned", "path", "/opt/secret"])
+}
+
+///|
+test "a milestone reference has one JSON form and refuses an id that is not valid" {
+  let text = "{\"Milestone\":{\"project\":\"urn:mc:proj:search-11223344\",\"milestone_id\":\"beta\"}}"
+  let entity : @app.WireLedgerEntityRef = @json.from_json(@json.parse(text))
+  assert_eq(entity.to_json().stringify(), text)
+  assert_eq(entity.display(), "milestone:beta")
+  assert_eq(entity.project().to_string(), "urn:mc:proj:search-11223344")
+  for id in ["", "-a", "kb/beta.md", "a".repeat(65)] {
+    let damaged = text.replace(old="\"beta\"", new=Json::string(id).stringify())
+    let read : @app.WireLedgerEntityRef? = Some(
+      @json.from_json(@json.parse(damaged)),
+    ) catch {
+      err => {
+        assert_true("\{err}".contains("the milestone id"))
+        None
+      }
+    }
+    assert_true(read is None)
+  }
 }

@@ -22,6 +22,7 @@ See [proposal.md](proposal.md) for the motivation. These facts are from `main` a
 **Non-Goals:**
 
 - A schedule. The system does not calculate a date and does not move one.
+- A repair of the ledger. The design of the next change must not treat a record of a newer version as damage.
 - A second store. The change adds no database and no file format.
 
 ## Decisions
@@ -56,7 +57,7 @@ One alternative was to keep milestones only in the ledger. The target would then
 
 ### DOC-2. A document has its own `id`
 
-The link `milestone:traceable-intake` must stay correct when the team moves the file. The identifier is thus a field and not the path. It follows the rule of an effort identifier: `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. The document reader, the wire form and the ledger use one function for it.
+The link `milestone:traceable-intake` must stay correct when the team moves the file. The identifier is thus a field and not the path. It follows the rule of an effort identifier: `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. The document reader, the wire form and the ledger are in packages that do not depend on each other, so each has its own check. One test gives the same valid and invalid texts to the three.
 
 The alternative was the file name when `id` is missing. A new file name would then separate the milestone from its history, and no message would say why. The rule `planning-invalid-id` reports a missing one.
 
@@ -85,6 +86,10 @@ The text `planning` in `[kb] use` can be the path of a rule pack today, because 
 #### Look-up across bundles
 
 `kb validate` loads only the bundles that the user selects, and the server loads each bundle and mount of the workspace. A link into a mount would then be broken in the command and correct in the server. The planning rules thus get two sets: the bundles to report on, and the bundles of the workspace to look in. The command loads the second set only when the profile `planning` is in use.
+
+A path from a bundle root or from the folder of the document reaches the bundles of the workspace. It cannot reach a mount, because the folder of a mount is different on each machine. A link thus can have the name of the bundle before the path: `shared:streams:/intake.md` is the file `intake.md` of the bundle `streams` in the mount `shared`. This is the name that the product catalog shows. A finding names a file in the same way, so the command and the server give the same text.
+
+The graph of a run gets the link when the run has the bundle of the target. A run for one bundle gives no report of a broken link for a target that the workspace has.
 
 ### RDM-1. The roadmap gives the order, and the confidence is an open value
 
@@ -116,6 +121,8 @@ A declared subclass of `Workstream` has the same effect, because the record of a
 | Effort of the kind `Workstream` | Cannot read | Reads it as an unknown kind |
 | Effort of a declared subclass of `Workstream` | Cannot read | Cannot read |
 | Link or outcome for a milestone | Cannot read | Cannot read |
+
+"Cannot read" is for the private records of a project: an earlier version then refuses each ledger command of that project. In the shared journal, an earlier version reads the other records and reports that the coverage is incomplete. Each row was checked on 2026-12-16 with the released program v0.18.0 and with a build of `125b1c12`, in a private ledger and in a second clone of the journal.
 
 When this change is in the same release as #256, only v0.18.0 and earlier have this limit. The upgrade alone changes no record.
 
@@ -167,6 +174,8 @@ stateDiagram-v2
 
 `PartiallyAchieved` and `NotAchieved` show as text beside Open or Overdue.
 
+The current date is the date of the server in UTC, as for the date of an archived document. The reply has this date, so a person in a different time zone can see why a milestone is overdue. When the ledger cannot give the result, the state is `unknown` and not Open.
+
 ### LED-4. A feature push accepts no new effort
 
 The owner agreed that a feature is a result. The kind `feature-push` mixes the two. The ledger refuses a new effort of this kind and names `epic` and `campaign`.
@@ -191,7 +200,54 @@ The roadmap answers when a product gets its next result, so it is a third view b
 
 The alternative was Intent, which holds one idea until it is ready. A roadmap spans many ideas and also the delivery.
 
-The view only reads. The documents open in the reader, where a person can edit them as each other document.
+The documents open in the reader, where a person can edit them as each other document. The view writes only to the ledger (UI-2).
+
+The item of the strip has the name `Config DB` today. The panel `Your setup` of the catalog is about the instance and not about the plan, so the view `Roadmap` does not show it.
+
+### UI-2. The view corrects what it shows
+
+The owner decided on 2026-12-16 that a command to copy is not sufficient when a milestone has no work. The view gives two ways: a panel, and an agent that has the context. The command stays as the third way. The same rule applies to the result of a milestone, but there no agent takes part, because only a person reaches a milestone (LED-3).
+
+The panel shows the efforts, the work items and the pull requests that the project knows, and a person selects the ones that move the milestone. One change adds and removes links together. The server makes the change in one step under the lock of the project, so a refusal leaves no part of it. The reply has the new links, so the person can undo it.
+
+#### Where the work in the panel comes from
+
+| Work | Source | Reference in the ledger |
+| --- | --- | --- |
+| Effort | The efforts that the ledger has | `effort:<kind>:<id>` |
+| Tracked GitHub issue, Discussion or failed attempt | The private list of `mission-control work` | `work:work-<hash>`, the identifier that it already has |
+| Pull request | The sources of `Today`, and the ledger | `pr:<host>/<repository>#<number>` |
+| Other work item | The sources of `Today`, and the ledger | `work:<id>`, when the identifier is valid in the ledger |
+
+An open GitHub issue that nobody tracks has no stable identifier in the ledger, so the panel does not show it. It says how to track one.
+
+The server writes the name of the person as it does for a comment: the address of the Git configuration. The panel shows this name before the person saves. A name that the browser sends would be a claim that nobody checks.
+
+### AGT-1. The agent suggests a link, and a person makes it
+
+The agent action `link-work` starts with the document of the milestone, its roadmap, its links and the same list of work as the panel. The session continues for more than one turn, because the agent can ask a question. It is read-only.
+
+#### From a suggestion to a link
+
+```mermaid
+sequenceDiagram
+  participant U as Person
+  participant W as View
+  participant S as Server
+  participant A as Agent
+  U->>W: Find work with an agent
+  W->>S: start link-work for the milestone
+  S->>A: milestone, links and list of work
+  A-->>S: text, and references with a reason
+  S->>S: keep only references from the list
+  S-->>W: text and suggestions
+  U->>W: Link
+  W->>S: change the links of the milestone
+```
+
+The agent can only select from the list, so it cannot invent an issue. The server removes a reference that is not in the list and says how many it removed. The rationale of the link has the reason from the agent and says that an agent suggested it. The producer is the person.
+
+One alternative was `assist-form`, which permits one turn and no question. The other was an agent with a tool that writes links. A text in an issue could then make the agent write to the ledger.
 
 ### SRV-1. One reader for the server and the command
 

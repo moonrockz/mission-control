@@ -401,6 +401,7 @@ fn resolve_entity_spec(
     Release(forge~, repository~, tag~) =>
       Release(project~, forge~, repository~, tag~)
     Artifact(source~, source_ref~) => Artifact(project~, source~, source_ref~)
+    Milestone(milestone_id~) => Milestone(project~, milestone_id~)
   }
 }
 

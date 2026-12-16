@@ -9,6 +9,7 @@ import {
   "moonrockz/expect",
   "moonrockz/mission-control-cli/command",
   "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/request",
   "moonrockz/mission-control-cli/settings",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",

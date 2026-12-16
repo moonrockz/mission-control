@@ -1308,6 +1308,40 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // The planning data has records of the workflow ledger, which no external tool
+  // can read.
+  internal_spec(
+    list_planning.name(),
+    "List the roadmaps, milestones and workstreams of a workspace with their work and results.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read", "knowledge"],
+  ),
+  internal_spec(
+    read_milestone_work.name(),
+    "List the efforts, work items and pull requests that a person can link to one milestone.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read", "ledger"],
+  ),
+  internal_spec(
+    change_milestone_work.name(),
+    "Add and remove links of one milestone in the private workflow ledger, in one step.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write", "ledger"],
+  ),
+  internal_spec(
+    record_milestone_result.name(),
+    "Record the result of one milestone in the private workflow ledger.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write", "ledger"],
+  ),
   // 10. preview_product_draft
   {
     id: preview_product_draft.name(),
@@ -2493,7 +2527,7 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   // 100. register_ledger_effort
   internal_spec(
     register_ledger_effort.name(),
-    "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, campaign, or a declared kind).",
+    "Register a workflow ledger planning effort group (epic, sprint, spree, campaign, workstream, or a declared kind).",
     WorkspaceMutation,
     ProjectScoped,
     "ledger",

@@ -277,6 +277,8 @@ async test "a start that waits for another start has a limit" {
     assert_eq(error, late_error(options, []))
     // Generous deadlock guard only; `late_error` deterministically verifies the timeout.
     assert_true(@async.now() - start < 30_000L)
+    // Another test can start a process now, which refers to the open file.
+    turn.unlock()
     turn.close()
     guard take_turn(options.folder) is Some(next) else { fail("no next turn") }
     next.close()

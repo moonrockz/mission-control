@@ -590,6 +590,10 @@ async fn compute_workspace_policy_signature(
         let h = hash_policy_candidate(path, paths.root, paths.real_root)
         entries.push(("root_pack:\{path}", h))
       }
+      if src_ref is Builtin(Planning) {
+        let is_file = is_planning_name_a_file(paths.root, paths.real_root)
+        entries.push(("root_planning_name", is_file.to_string()))
+      }
     }
     for decl in settings.extensions {
       entries.push(("ext_decl:\{decl.name.as_str()}", decl.file.as_str()))
@@ -650,6 +654,11 @@ async fn compute_workspace_policy_signature(
                   _ => "unresolved"
                 }
                 entries.push(("bpack:\{b_root}:\{p}", h))
+              }
+              if src_ref is Builtin(Planning) &&
+                (bf, rbr) is (Some(folder), Some(real_b)) {
+                let is_file = is_planning_name_a_file(folder, real_b)
+                entries.push(("planning_name:\{b_root}", is_file.to_string()))
               }
             }
           }

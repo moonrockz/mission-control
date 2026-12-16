@@ -147,6 +147,10 @@ pub(all) enum Icon {
   Archive
   /// Angle brackets, for toggling OKF Markdown source preview.
   Code
+  /// An empty circle, for a milestone that is open.
+  Circle
+  /// A circle with a question mark, for a result that is unknown.
+  CircleHelp
 }
 
 ///|
@@ -209,6 +213,8 @@ pub fn Icon::all() -> ReadOnlyArray[Icon] {
     Columns,
     MessageSquare,
     Clock,
+    Circle,
+    CircleHelp,
     Volume2,
     VolumeX,
     Square,
@@ -284,6 +290,8 @@ pub fn Icon::svg_source(self : Icon) -> String {
     Columns => svg.icons.columns_svg
     MessageSquare => svg.icons.message_square_svg
     Clock => svg.icons.clock_svg
+    Circle => svg.icons.circle_svg
+    CircleHelp => svg.icons.circle_help_svg
     Volume2 => svg.icons.volume_2_svg
     VolumeX => svg.icons.volume_x_svg
     Square => svg.icons.square_svg

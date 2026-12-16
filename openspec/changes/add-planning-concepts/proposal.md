@@ -17,6 +17,7 @@ An example from this repository: the workstream `Work intake` runs the campaign 
 - The workflow ledger accepts a milestone as the target of a link and as the subject of an outcome.
 - Mission Control counts the work for a milestone from the ledger. Only a person records that a milestone is reached.
 - A new view `Roadmap` in Products shows the roadmaps, the milestones and the work for each one. `mission-control planning list` gives the same data.
+- The view also corrects what it shows. A person links work to a milestone and records its result there. An agent that starts with the data of the milestone can suggest the links, and a person accepts each one.
 - An opt-in profile `planning` checks the documents.
 - **BREAKING** The ledger refuses a new effort of the kind `feature-push`. A feature is a result and not a kind of work. Efforts of that kind that the ledger has stay readable, and they accept links.
 
@@ -38,6 +39,7 @@ A workspace extends each concept with one `rdfs:subClassOf` statement and with n
 - GitHub Milestones, Jira and Linear as sources of milestones. The next change adds GitHub Milestones.
 - Feature as a concept of the product model. It needs its own proposal, because it changes the relationship between products and capabilities.
 - A form that creates or edits a planning document. A person uses an editor or an agent.
+- A repair of damaged records of the ledger. The view says what is wrong. The next change adds the repair, because it writes the stored history again and needs its own plan. The owner decided this on 2026-12-16, and v0.19.0 does not wait for it.
 - A chart with a time axis, and reports about a changed date or scope.
 - One total across the ledgers of more than one project.
 - SHACL validation, as before.
@@ -49,6 +51,7 @@ A workspace extends each concept with one `rdfs:subClassOf` statement and with n
 - `okf/planning`: The documents for milestones, workstreams and roadmaps, their links and their rules.
 - `app/planning`: The planning data of a workspace, and the view that shows it.
 - `cli/planning`: The command that lists the planning data.
+- `agents/link-work`: The agent action that suggests work for a milestone.
 
 ### Modified Capabilities
 
@@ -67,7 +70,7 @@ The model comes from [decision 0026](../../../kb/mission-control/decisions/0026-
 | `moonrockz/mission-control-contracts` | The planning query, the milestone reference, the kind `Workstream` and the command `planning list` |
 | `moonrockz/mission-control-server` | The vocabulary, the planning reader and the ledger |
 | `moonrockz/mission-control-cli` | `planning list`, and milestones in the ledger commands |
-| `moonrockz/mission-control-web` | The view `Roadmap` in Products |
+| `moonrockz/mission-control-web` | The view `Roadmap` in Products, the links, the result and the suggestions of the agent |
 
 | Part | Effect |
 | --- | --- |
@@ -75,4 +78,19 @@ The model comes from [decision 0026](../../../kb/mission-control/decisions/0026-
 | Declared types | `Milestone`, `Roadmap` and `Workstream` become names of built-in types. A workspace that declared its own class with one of these labels gets the warning `declared-type-invalid` |
 | Stored ledger and shared journal | An earlier version cannot read a ledger after the first link or outcome for a milestone, or after the first effort with a declared subclass of `Workstream`. v0.18.0 also cannot read an effort of the kind `Workstream`. Other records do not change |
 | Rule pack with the name `planning` | `[kb] use = ["planning"]` selects the built-in profile from this version. A workspace with a pack at that path writes `./planning`. Mission Control reports the conflict |
-| MoonBit source | New cases in the enums for effort kinds, ledger entities and built-in profiles. The release notes give the step for each one |
+| MoonBit source | New cases in public enums, and one changed function. See the steps for callers |
+
+### Steps for callers of the MoonBit packages
+
+The list comes from the generated interfaces, compared with v0.18.0. The next release is v0.19.0, because this change is breaking.
+
+| Package | Change | Step |
+| --- | --- | --- |
+| `moonrockz/mission-control-contracts/app` | `Workstream` in `WireEffortKind` and `EffortKindAncestor` | Add the case to each exhaustive `match` |
+| `moonrockz/mission-control-contracts/app` | `Milestone` in `WireLedgerEntityRef` | Add the case. A milestone is only the target of a link or the subject of an outcome |
+| `moonrockz/mission-control-contracts/app` | `InvalidMilestoneId` in `WorkflowLedgerWireError` | Add the case to each exhaustive `catch` |
+| `moonrockz/mission-control-contracts` | `Planning` in `Command` and in `Noun` | Add the case to each exhaustive `match` |
+| `moonrockz/mission-control-knowledge/packs` | `Planning` in `BuiltinProfile` | Add the case to each exhaustive `match` |
+| `moonrockz/mission-control-server/workflow_ledger` | `Workstream` in `EffortKind`, `Milestone` in `LedgerEntityRef`, `InvalidMilestoneId` in `WorkflowLedgerError` | Add the cases |
+| `moonrockz/mission-control-server/workflow_ledger` | `NoNewFeaturePush`, `InvalidMilestoneLink` and `UnknownMilestone` in `LedgerLinkRejection` | Add the cases. Each one has a text for a person |
+| `moonrockz/mission-control-server/workflow_ledger`, `moonrockz/mission-control-server/core` | New optional parameters: `milestones` in `decide_links` and `planning` in `build_server_policy_layer` | None for a direct call that records no milestone. Without `milestones`, `decide_links` refuses each new milestone record. Change the type of a variable that holds one of these functions |

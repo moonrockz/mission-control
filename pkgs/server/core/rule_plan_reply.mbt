@@ -1873,11 +1873,20 @@ fn push_root_builtin_policy(
 }
 
 ///|
+/// The number of rules that each built-in profile declares.
+priv struct DeclaredRuleCounts {
+  openspec : Int32
+  openspec_quality : Int32
+  product : Int32
+  planning : Int32
+}
+
+///|
 fn assemble_root_policies(
   ctx : RulePlanBuildCtx,
   config_files : Array[String],
   root_file_inputs : ArrayView[PolicyFileInput],
-) -> (Int32, Int32, Int32) {
+) -> DeclaredRuleCounts {
   // 2a. Policy root: Configuration
   let config_key = unique_policy_key(ctx.state.seen_policy_keys, "root:config")
   ctx.state.policies.push({
@@ -1903,11 +1912,15 @@ fn assemble_root_policies(
     @openspec.OpenSpecQualityProfile(profile=openspec_profile),
   )
   let product_declared = profile_declared_rule_count(@product.ProductProfile())
+  let planning_declared = profile_declared_rule_count(
+    @planning.PlanningProfile(),
+  )
   let dict_declared = profile_declared_rule_count(
     DictionaryProfile(findings=[], audited_paths=[]),
   )
 
-  // 2b. Policy root: openspec, openspec-quality, product (opt-in), dictionary
+  // 2b. Policy root: openspec, openspec-quality, product and planning (opt-in),
+  // dictionary
   push_root_builtin_policy(
     ctx,
     "root:profile:openspec",
@@ -1934,6 +1947,15 @@ fn assemble_root_policies(
     product_declared,
     plan_has_source(ctx.env.root_plan, "product"),
     ctx.bundle_plans_having("product"),
+  )
+  push_root_builtin_policy(
+    ctx,
+    "root:profile:planning",
+    "planning",
+    Profile,
+    planning_declared,
+    plan_has_source(ctx.env.root_plan, "planning"),
+    ctx.bundle_plans_having("planning"),
   )
   push_root_builtin_policy(
     ctx,
@@ -2039,15 +2061,18 @@ fn assemble_root_policies(
       file: Some(wire_file),
     })
   }
-  (openspec_declared, openspec_quality_declared, product_declared)
+  {
+    openspec: openspec_declared,
+    openspec_quality: openspec_quality_declared,
+    product: product_declared,
+    planning: planning_declared,
+  }
 }
 
 ///|
 fn assemble_bundle_and_gate_policies(
   ctx : RulePlanBuildCtx,
-  openspec_declared : Int32,
-  openspec_quality_declared : Int32,
-  product_declared : Int32,
+  declared : DeclaredRuleCounts,
 ) -> Unit {
   // 2f. Bundle layers (only bundles with `has_layer == true`, in `bundles` order).
   for b in ctx.env.sorted_bundles {
@@ -2101,7 +2126,7 @@ fn assemble_bundle_and_gate_policies(
             name: "openspec",
             kind: Profile,
             layer: wire_layer,
-            declared_rule_count: openspec_declared,
+            declared_rule_count: declared.openspec,
             change_count: None,
             files: None,
             rules_can_have_weight: false,
@@ -2111,21 +2136,26 @@ fn assemble_bundle_and_gate_policies(
             file: None,
           })
         }
-        Builtin(Product) => {
+        Builtin(Product | Planning as profile) => {
+          let name = profile.name()
           let key = unique_policy_key(
             ctx.state.seen_policy_keys,
-            "bundle:\{sid_str}:profile:product",
+            "bundle:\{sid_str}:profile:\{name}",
           )
-          let lookup = "\{label_str}\u{0}product"
+          let lookup = "\{label_str}\u{0}\{name}"
           if !ctx.state.bundle_source_keys.contains(lookup) {
             ctx.state.bundle_source_keys[lookup] = key
           }
           ctx.state.policies.push({
             key,
-            name: "product",
+            name,
             kind: Profile,
             layer: wire_layer,
-            declared_rule_count: product_declared,
+            declared_rule_count: if profile is Planning {
+              declared.planning
+            } else {
+              declared.product
+            },
             change_count: None,
             files: None,
             rules_can_have_weight: false,
@@ -2149,7 +2179,7 @@ fn assemble_bundle_and_gate_policies(
             name: "openspec-quality",
             kind: BuiltInRuleSet,
             layer: wire_layer,
-            declared_rule_count: openspec_quality_declared,
+            declared_rule_count: declared.openspec_quality,
             change_count: None,
             files: None,
             rules_can_have_weight: false,
@@ -2616,14 +2646,8 @@ pub fn build_workspace_rule_plan(
     root.extra_problems[:],
     root.setting_problems[:],
   )
-  let (openspec_declared, openspec_quality_declared, product_declared) = assemble_root_policies(
-    ctx,
-    config_files,
-    root.file_inputs[:],
-  )
-  assemble_bundle_and_gate_policies(
-    ctx, openspec_declared, openspec_quality_declared, product_declared,
-  )
+  let declared = assemble_root_policies(ctx, config_files, root.file_inputs[:])
+  assemble_bundle_and_gate_policies(ctx, declared)
 
   // 3. Scope plan merge problems and merge issues (SRV-4, LIB-1).
   let scope_plan : @packs.RulePlan = match target_bundle {

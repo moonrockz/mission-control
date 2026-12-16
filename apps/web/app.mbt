@@ -37,6 +37,7 @@ fn effect_command(
             | ReadWorkspaceDictionary(_)
             | ReadWorkspaceKnowledge(_)
             | ReadWorkspaceProducts(_)
+            | ReadPlanning(_, _)
             | ReadWorkspaceComments(_)
             | EvaluateWorkspaceSdlc(_)
             | ReadUiConfig(_) => @state.Msg::ScopedReply(read_epoch, msg)
@@ -650,7 +651,12 @@ pub fn app(
         },
         products_view=if model.strip is Products {
           @html.div(class="mc-config-db", [
-            @home.config_records(model, emit, catalog=true),
+            // The plan of a project has nothing from the product catalog.
+            if model.products_mode is Roadmap && model.open_project() is Some(_) {
+              @html.nothing
+            } else {
+              @home.config_records(model, emit, catalog=true)
+            },
             if model.open_project() is Some(_) {
               @products.view(model, emit, host~)
             } else {

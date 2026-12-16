@@ -2217,7 +2217,8 @@ fn build_effort_archive_summary(
         )
       WorkItem(work_item_id~, ..) =>
         scoped_work_keys.contains(work_item_id.as_str())
-      Artifact(..) => false
+      // A link to a milestone is in scope through its work.
+      Artifact(..) | Milestone(..) => false
     }
   }
   let fact_id_set : Map[String, Unit] = Map([])
@@ -2232,12 +2233,19 @@ fn build_effort_archive_summary(
     }
   }
   // 1. Add LinkAdded / LinkRemoved fact IDs touching this effort's entities.
+  //    A published removal can come before its link, so the first pass finds
+  //    the links.
   let scoped_link_ids : Map[String, Unit] = Map([])
   for sev in folded.link_events {
+    if sev.event() is LinkAdded(link_id~, from_ref~, to_ref~, ..) &&
+      (entity_in_scope(from_ref) || entity_in_scope(to_ref)) {
+      scoped_link_ids[link_id.as_str()] = ()
+    }
+  }
+  for sev in folded.link_events {
     match sev.event() {
-      LinkAdded(fact_id~, link_id~, from_ref~, to_ref~, ..) =>
+      LinkAdded(fact_id~, from_ref~, to_ref~, ..) =>
         if entity_in_scope(from_ref) || entity_in_scope(to_ref) {
-          scoped_link_ids[link_id.as_str()] = ()
           push_scoped_fid(fact_id)
         }
       LinkRemoved(fact_id~, link_id~, ..) =>

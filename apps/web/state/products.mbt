@@ -22,11 +22,12 @@ pub extend ProductsLoad with Eq::{equal, not_equal}
 pub extend ProductsLoad with @debug.Debug::{to_repr}
 
 ///|
-/// Top-level browse mode inside the `Products` strip view (`Catalog | Capabilities`).
+/// Top-level browse mode inside the `Products` strip view (`Catalog | Capabilities | Roadmap`).
 #derive(Eq, Debug)
 pub(all) enum ProductsMode {
   Catalog
   Capabilities
+  Roadmap
 }
 
 ///|
@@ -37,7 +38,7 @@ pub extend ProductsMode with @debug.Debug::{to_repr}
 
 ///|
 pub fn ProductsMode::all() -> ReadOnlyArray[ProductsMode] {
-  [Catalog, Capabilities]
+  [Catalog, Capabilities, Roadmap]
 }
 
 ///|
@@ -45,6 +46,7 @@ pub fn ProductsMode::label(self : ProductsMode) -> String {
   match self {
     Catalog => "Catalog"
     Capabilities => "Capabilities"
+    Roadmap => "Roadmap"
   }
 }
 
@@ -53,6 +55,16 @@ pub fn ProductsMode::key(self : ProductsMode) -> String {
   match self {
     Catalog => "catalog"
     Capabilities => "capabilities"
+    Roadmap => "roadmap"
+  }
+}
+
+///|
+/// The mode that shows a product or the studio. The roadmap shows neither.
+fn ProductsMode::for_catalog(self : ProductsMode) -> ProductsMode {
+  match self {
+    Roadmap => Catalog
+    Catalog | Capabilities => self
   }
 }
 
@@ -2258,6 +2270,7 @@ fn step_products_msg(
       (
         {
           ..model,
+          products_mode: model.products_mode.for_catalog(),
           products_selection: CreateDraft,
           products_authoring: open_studio_draft(pa, draft),
         },
@@ -2294,6 +2307,7 @@ fn step_products_msg(
       (
         {
           ..model,
+          products_mode: model.products_mode.for_catalog(),
           products_selection: EditDraft(bundle_label, document_path),
           products_authoring: open_studio_draft(pa, draft),
         },
@@ -2330,6 +2344,7 @@ fn step_products_msg(
       (
         {
           ..model,
+          products_mode: model.products_mode.for_catalog(),
           products_selection: EditDraft(bundle_label, document_path),
           products_authoring: open_studio_draft(pa, draft),
         },

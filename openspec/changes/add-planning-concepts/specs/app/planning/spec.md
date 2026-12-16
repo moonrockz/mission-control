@@ -86,7 +86,7 @@ WHILE the target date of a milestone is before the current date and the mileston
 - **THEN** the view shows it as reached and not as overdue
 
 ### Requirement: Roadmap view in Products
-WHILE `Products` is selected and a project is open, the UI SHALL provide the view `Roadmap` next to `Catalog` and `Capabilities`. The view SHALL show the milestones of the selected roadmap in order with the confidence, the target date, the result and the work, and SHALL open the document of each one. The view SHALL be read-only.
+WHILE `Products` is selected and a project is open, the UI SHALL provide the view `Roadmap` next to `Catalog` and `Capabilities`. The view SHALL show the milestones of the selected roadmap in order with the confidence, the target date, the result and the work, and SHALL open the document of each one. The view SHALL NOT change a document.
 
 #### Scenario: Follow a milestone to its work
 - **WHEN** a user selects a milestone in the view
@@ -99,3 +99,44 @@ WHILE `Products` is selected and a project is open, the UI SHALL provide the vie
 #### Scenario: Keyboard and screen reader
 - **WHEN** a user goes through the view with the keyboard and a screen reader
 - **THEN** each milestone gives its position, its name, its result and its target as text, and no information is in the color only
+
+#### Scenario: Ledger that cannot be read
+- **WHEN** the ledger is damaged, or has a record of a newer version
+- **THEN** the view shows the plan, says in plain words which of the two it is and what to do, and shows no path of the machine
+
+### Requirement: Work that can be linked
+WHEN a user asks for the work of a milestone, the system SHALL give the efforts, the work items and the pull requests that the project knows, each one time. The system SHALL say for each one whether it is linked to the milestone and to which other milestones it contributes, and SHALL name each source that it cannot read.
+
+#### Scenario: Pull request from two sources
+- **WHEN** the same pull request is in the ledger and in the sources of `Today`
+- **THEN** the list has it one time, with its title
+
+#### Scenario: Source that is not available
+- **WHEN** the GitHub command is not available
+- **THEN** the list has the efforts and the tracked work, and names the source that is missing
+
+### Requirement: Change the links of a milestone
+WHEN a user saves a selection of work for a milestone, the system SHALL add and remove the links in one step in the private ledger, with the reason and with the name of the person that the server knows. WHEN one part of the change is not possible, the system SHALL record no part of it and SHALL give the reason.
+
+#### Scenario: Link two items
+- **WHEN** a user selects one campaign and one work item and saves
+- **THEN** the ledger has two active links and the milestone counts both
+
+#### Scenario: New campaign
+- **WHEN** a user gives the title of a new campaign and saves
+- **THEN** the ledger has the campaign and its link to the milestone
+
+#### Scenario: One link is refused
+- **WHEN** a selection has one item that the ledger accepts and one that it refuses
+- **THEN** the ledger has no new record, and the view keeps the selection and shows the reason
+
+#### Scenario: Undo
+- **WHEN** a user saves a change and selects `Undo`
+- **THEN** the active links are the same as before the change, and the history has both changes
+
+### Requirement: Record a result in the view
+WHEN a user records the result of a milestone in the view, the system SHALL record an outcome with the status, the summary and the name of the person. The system SHALL NOT accept an empty summary.
+
+#### Scenario: Milestone is reached
+- **WHEN** a user selects `Achieved`, says how the conditions were checked and saves
+- **THEN** the view shows the milestone as reached with the name of the person and the date

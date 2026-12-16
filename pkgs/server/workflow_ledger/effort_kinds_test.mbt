@@ -342,7 +342,7 @@ test "a registration stores the kind of the dictionary and refuses an unknown ki
     s
     .expect(refusal(empty, try! register("E3", try! named("Epik")), kinds))
     .to_equal(
-      "InvalidInput: The project has no kind of effort 'Epik'. The accepted kinds are: Epic, Sprint, Spree, FeaturePush, Campaign, Discovery Track.",
+      "InvalidInput: The project has no kind of effort 'Epik'. The accepted kinds are: Epic, Sprint, Spree, Campaign, Workstream, Discovery Track.",
     )
     s
     .expect(

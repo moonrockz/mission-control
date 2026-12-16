@@ -1,5 +1,7 @@
 ---
 okf_version: "0.3"
+x-mission-control:
+  use: [planning]
 title: Mission Control product
 description: The home of the product Mission Control. It holds the model of the product, the decisions about it, and the questions that are open.
 ---
@@ -17,6 +19,17 @@ A decision says what the owner decided. Its section `Today` says what the code d
 * [The product model](/product-model.md) - The owner's model of what Mission Control is for, in nine points, with the pictures of the workflow and of the improvement loop.
 * [Glossary](/glossary.md) - The words of the product model, and which of them the specifications use today.
 * [Repository facts](/repository-facts.md) - What the code and the specifications had on 2026-12-09 and on 2026-12-15, checked against each point of the model.
+
+## Plan
+
+An agent drafted this plan, and the owner has not confirmed it.
+
+* [The next results of Mission Control](/plans/next-results.md) - The order in which the next results of Mission Control must be true, with the confidence of each one.
+* [Work intake](/plans/work-intake.md) - All work that brings issues, discussions and pull requests from other tools into Mission Control.
+* [A team follows its plan in Mission Control](/plans/follow-a-plan.md) - A team sees its targets, the work for each one and its results in one place, and corrects each gap there.
+* [Outside work is traceable to delivery](/plans/traceable-intake.md) - A person follows an issue from GitHub to the release that has its change.
+* [The plan reads GitHub milestones](/plans/milestones-from-github.md) - A team that plans with GitHub milestones sees them in the roadmap, with no second list to keep up to date.
+* [A team shares one Mission Control](/plans/shared-instance.md) - A person signs in to a Mission Control instance on a different computer and works there with their own name.
 
 ## Decisions
 

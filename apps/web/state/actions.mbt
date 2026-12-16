@@ -388,6 +388,7 @@ pub fn ActionId::key(self : ActionId) -> String {
     HomeViewId(view) => "home-view-\{view.key()}"
     ProductsModeId(Catalog) => "products-mode-catalog"
     ProductsModeId(Capabilities) => "products-mode-capabilities"
+    ProductsModeId(Roadmap) => "products-mode-roadmap"
     NavigateBackId => "nav-back"
     NavigateForwardId => "nav-forward"
     SettingsId => "settings"
@@ -729,6 +730,7 @@ pub fn Action::title(self : Action) -> String {
     SetHomeView(view) => "Home: \{view.label()}"
     SetProductsMode(Catalog) => "Products: Catalog"
     SetProductsMode(Capabilities) => "Products: Capabilities"
+    SetProductsMode(Roadmap) => "Products: Roadmap"
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
     OpenSettings => "Open Settings (UI)"
@@ -957,6 +959,8 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     SetHomeView(MyReviews) =>
       ["home", "reviews", "my reviews", "approvals", "raci", "decisions"]
     SetProductsMode(Catalog) => ["products", "catalog", "suites", "components"]
+    SetProductsMode(Roadmap) =>
+      ["products", "roadmap", "milestones", "workstreams", "plan", "target"]
     SetProductsMode(Capabilities) =>
       ["products", "capabilities", "outcomes", "policy", "reuse"]
     NavigateBack => ["history", "previous", "back"]

@@ -132,6 +132,8 @@ pub(all) enum Icon {
   Info
   Archive
   Code
+  Circle
+  CircleHelp
 }
 pub fn Icon::all() -> ReadOnlyArray[Self]
 pub fn Icon::equal(Self, Self) -> Bool
@@ -204,6 +206,7 @@ pub struct IconsFixture {
   trash_svg : String
   users_svg : String
   branch_svg : String
+  circle_svg : String
   commit_svg : String
   folder_svg : String
   layers_svg : String
@@ -236,6 +239,7 @@ pub struct IconsFixture {
   wrap_text_svg : String
   chevron_up_svg : String
   rotate_ccw_svg : String
+  circle_help_svg : String
   claude_code_svg : String
   layout_grid_svg : String
   chevron_down_svg : String
