@@ -202,6 +202,7 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 /// sources` runs the real 4-target config loader and source composer in memory.
 struct AcceptanceLauncher {
   github_session : @command.GitHubSession?
+  linked_account : @app.PersonalAccount?
   files : Map[String, String]
   folders : Map[String, Bool]
   env_vars : ReadOnlyArray[(String, String)]
@@ -418,7 +419,11 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
   match (name, request) {
     ("guided_setup", _) if self.github_session is Some(_) => {
       let report : @app.SetupReport = {
-        data: { ..@app.SetupData::empty(), persona: Some("engineer"), },
+        data: {
+          ..@app.SetupData::empty(),
+          persona: Some("engineer"),
+          account: self.linked_account,
+        },
         first_use: false,
         verified: None,
         creation: None,
@@ -678,6 +683,7 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
 fn host_of(
   inputs : Inputs,
   github_session? : @command.GitHubSession,
+  linked_account? : @app.PersonalAccount,
 ) -> (@command.Host, CountingStore, CountingHost) {
   let machine = inputs.machine
   let store = @memory.MemoryStore()
@@ -739,6 +745,7 @@ fn host_of(
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
       github_session,
+      linked_account,
       files: file_map,
       folders: folder_map,
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),

@@ -144,7 +144,7 @@ fn Connection::start_github(
       channel.retire()
       return
     }
-    Select(_, ..) | Reselect | Confirm(..) | Poll | Cleanup => {
+    Select(_, ..) | Reselect | Confirm(..) | Poll | Cleanup | CheckReads => {
       guard channel.active is Some(old) else {
         reply(None)
         return
@@ -163,7 +163,8 @@ fn Connection::start_github(
     }
   }
   let body = intent.body()
-  if intent is Token && body is Object(fields) {
+  if intent is (Token | PrepareReads({ credential: Pat, .. })) &&
+    body is Object(fields) {
     let value = (channel.take_token)()
     guard !value.is_empty() else {
       channel.retire()
@@ -187,7 +188,7 @@ fn Connection::start_github(
             }
           })
         }
-        if result is Some(Finished(_)) {
+        if result is Some(Finished(_) | ReadResult(_)) {
           // Confirmation consumes the handle. Do not send it a second time.
           channel.active = None
         } else if result is None {

@@ -387,6 +387,13 @@ fn setup_checklist(
   let (title, desc, standard) = setup_caption(step, d, r, heading, hint, label)
   let button = if step is Profile {
     match d.github {
+      ReadForm =>
+        if d.reading is Some({ credential: Pat, .. }) {
+          "Enter token"
+        } else {
+          "Verify identity"
+        }
+      ReviewReads(_, _) => "Check selected reads"
       Password => "Verify token"
       Selection(_) if d.phase is (Create | Inspect) => "Review link"
       ReviewLink(review) => review.confirmation()
@@ -423,7 +430,29 @@ fn setup_checklist(
   }
   if step is Profile && d.github.active() {
     if !(d.github is Busy(Confirm(..))) {
-      actions.push(setup_button("Cancel", send(GitHub(Cancel))))
+      if d.github is (ReviewReads(_, _) | ReadResult(_) | Password) &&
+        d.reading is Some(_) {
+        actions.push(
+          setup_button(
+            if d.github is ReadResult(_) {
+              "Review and retry"
+            } else {
+              "Change selection"
+            },
+            send(RepositoryRead(Change)),
+          ),
+        )
+      }
+      actions.push(
+        setup_button(
+          if d.github is ReadResult(_) {
+            "Done"
+          } else {
+            "Cancel"
+          },
+          send(GitHub(Cancel)),
+        ),
+      )
     }
   } else if step is Profile && s.report is None {
     // Refresh the unknown outcome before offering another link.
@@ -500,7 +529,9 @@ fn setup_checklist(
               Save(Skip({ project, step: "later", }), None)
             },
           ),
-          if s.account_view {
+          if d.source_read is Some(_) {
+            "Return to work"
+          } else if s.account_view {
             "Close Account"
           } else {
             "Finish later"

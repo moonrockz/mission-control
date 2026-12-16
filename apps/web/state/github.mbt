@@ -3,6 +3,9 @@
 #derive(Eq, Debug)
 pub(all) enum GitHubPanel {
   Methods
+  ReadForm
+  ReviewReads(@app.GitHubIdentity, @app.GitHubReadPlan)
+  ReadResult(@app.GitHubReadReport)
   Password
   Busy(@app.GitHubIntent)
   Approval(@app.GitHubUserCode, Int32)
@@ -31,6 +34,7 @@ fn Model::github_call(
       ..Setup::initial().draft,
       role: s.draft.role,
       path: s.draft.path,
+      source_read: s.draft.source_read,
     })
     return (
       { ..next, setup: { ..next.setup, epoch: s.epoch + 1, }, },
@@ -67,12 +71,53 @@ fn Model::github_reply(
     ..Setup::initial().draft,
     role: s.draft.role,
     path: s.draft.path,
+    reading: s.draft.reading,
+    source_read: s.draft.source_read,
+  }
+  if base.reading is Some(draft) && !(reply is Some(Pending(_, _))) {
+    let plan = draft.plan()
+    match (s.draft.github, reply) {
+      (Busy(PrepareReads(_)) | Approval(_, _), Some(ReadReview(id, target))) if Some(
+          target,
+        ) ==
+        plan &&
+        id.id == draft.user.id =>
+        return self.setup_page(Profile, {
+          ..base,
+          github: ReviewReads(id, target),
+          reading: Some({ ..draft, user: id, }),
+        })
+      (Busy(CheckReads), Some(ReadResult(report))) if plan is Some(target) &&
+        report.matches(target) &&
+        report.identity == draft.user =>
+        return self.setup_page(Profile, { ..base, github: ReadResult(report), })
+      _ => {
+        let (retry, effects) = self.setup_page(Profile, {
+          ..base,
+          github: ReadForm,
+        })
+        return (
+          {
+            ..retry,
+            setup: {
+              ..retry.setup,
+              epoch: epoch + 1,
+              problem: Some(
+                "Could not verify this linked login. Check the credential and connection or reopen Account to refresh the link.",
+              ),
+            },
+          },
+          [Call(GitHub(epoch, Cancel)), ..effects],
+        )
+      }
+    }
   }
   match reply {
+    Some(ReadResult(_) | ReadReview(_, _)) => self.github_call(Cancel)
     Some(Pending(code, ms)) => {
       let draft = { ..base, github: Approval(code, ms), }
       let effects : Array[Effect] = [Call(GitHub(epoch + 1, Poll))]
-      if s.draft.github is Busy(Device) {
+      if s.draft.github is Busy(Device | PrepareReads(_)) {
         effects.push(Focus(LiveItemTrigger("mc-github-approval")))
       }
       ({ ..self, setup: { ..s, draft, epoch: epoch + 1, }, }, effects)
@@ -133,6 +178,26 @@ let github_retry = "The review expired, changed or was refused. Check the curren
 fn Model::submit_github(self : Model) -> (Model, Array[Effect]) {
   let draft = self.setup.draft
   match draft.github {
+    ReadForm | Password if draft.reading is Some(reading) => {
+      guard reading.plan() is Some(plan) else {
+        return (
+          {
+            ..self,
+            setup: {
+              ..self.setup,
+              problem: Some("Enter owner/name and select at least one list."),
+            },
+          },
+          [],
+        )
+      }
+      if plan.credential is Pat && draft.github is ReadForm {
+        let (next, _) = self.setup_page(Profile, { ..draft, github: Password, })
+        return (next, [Focus(LiveItemTrigger("mc-github-token"))])
+      }
+      self.github_call(PrepareReads(plan))
+    }
+    ReviewReads(_, _) => self.github_call(CheckReads)
     Password => self.github_call(Token)
     Selection(v) if draft.phase is Create && v.people().contains(draft.person()) =>
       (

@@ -98,6 +98,34 @@ making you its direct owner. Membership, ownership, identity links and
 persona choices grant no permissions. A display profile changes the initials
 in the strip.
 
+### Check a repository
+
+To follow a product decision, you may need issues and discussions only.
+In **Account** → **My profile and identities**, choose **Check a repository**
+beside the linked login. In a native terminal, run `mission-control setup`,
+choose **My profile**, then choose the check for that login.
+
+1. Pick a repository from the current product catalog or enter `owner/name`.
+   Select **Issues**, **Discussions**, **Pull requests** or any combination.
+2. Enter a fresh token, approve on GitHub or reuse a saved credential.
+   Check the verified login, numeric ID, repository and list names.
+3. Choose **Check selected reads**. Each [GitHub list query](https://docs.github.com/en/graphql/reference/repos)
+   requests at most one ID and discards it. No work is imported.
+
+![Sam selects Issues and Discussions for org/demo and leaves Pull requests unchecked](/assets/screenshots/account-reads.png)
+
+| Result | What it tells you |
+| --- | --- |
+| Readable | The list responded, even if empty. Public access says nothing about private access or an individual item. |
+| Disabled | Ask the repository administrator about the feature. |
+| Access unconfirmed | Check the repository name and credential permissions. |
+| Could not check | Try later if GitHub is unavailable or throttling requests. |
+| Not checked | You left this list out. |
+
+From a GitHub source in **Focused work**, choose **Check repository access**
+to start with that repository. **Return to work** restores your selection.
+Use **Review and retry** to change the selection and verify again.
+
 ### Check the GitHub app
 
 Device approval uses the public [Mission Control app](https://github.com/apps/moonrockz-mission-control)

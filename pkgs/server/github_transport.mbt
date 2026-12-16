@@ -10,13 +10,14 @@ priv enum GitHubWire {
   Challenge
   Exchange(String)
   AuthenticatedUser(String)
+  ReadList(String, @app.WireRepositorySlug, @app.GitHubList)
 }
 
 ///|
 fn GitHubWire::origin(self : GitHubWire) -> String {
   match self {
     Challenge | Exchange(_) => "https://github.com"
-    AuthenticatedUser(_) => "https://api.github.com"
+    AuthenticatedUser(_) | ReadList(_, _, _) => "https://api.github.com"
   }
 }
 
@@ -26,6 +27,7 @@ fn GitHubWire::path(self : GitHubWire) -> String {
     Challenge => "/login/device/code"
     Exchange(_) => "/login/oauth/access_token"
     AuthenticatedUser(_) => "/user"
+    ReadList(_, _, _) => "/graphql"
   }
 }
 
@@ -41,6 +43,7 @@ fn GitHubWire::form(self : GitHubWire) -> String? {
         @percent.encode(code),
       )
     AuthenticatedUser(_) => None
+    ReadList(_, repo, list) => Some(@core.github_query(repo, list).stringify())
   }
 }
 
@@ -53,6 +56,10 @@ fn GitHubWire::headers(self : GitHubWire) -> @http.Headers {
   match self {
     Challenge | Exchange(_) =>
       headers["Content-Type"] = "application/x-www-form-urlencoded"
+    ReadList(token, _, _) => {
+      headers["Content-Type"] = "application/json"
+      headers["Authorization"] = "Bearer " + token
+    }
     AuthenticatedUser(token) => headers["Authorization"] = "Bearer " + token
   }
   headers
@@ -73,7 +80,8 @@ async fn send_github_wire(request : GitHubWire) -> (Int32, Bytes) {
       client.post(request.path(), body, extra_headers=headers)
     }
   }
-  guard response.code == 200 else { return (response.code, b"") }
+  let status = github_http_status(response.code, response.headers)
+  guard status == 200 else { return (status, b"") }
   let buffer = FixedArray::make(github_response_limit + 1, b'\x00')
   let mut offset = 0
   while offset <= github_response_limit {
@@ -84,6 +92,19 @@ async fn send_github_wire(request : GitHubWire) -> (Int32, Bytes) {
     offset += count
   }
   raise Refusal("GitHub returned too much data.")
+}
+
+///|
+fn github_http_status(code : Int32, headers : @http.Headers) -> Int32 {
+  if code == 403 &&
+    (
+      headers.get("X-RateLimit-Remaining") == Some("0") ||
+      headers.contains("Retry-After")
+    ) {
+    429
+  } else {
+    code
+  }
 }
 
 ///|

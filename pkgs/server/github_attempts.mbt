@@ -37,7 +37,8 @@ fn Login::github_client(self : Login, request : Request) -> GitHubClient? {
 priv enum GitHubPhase {
   Opened
   Verifying
-  WaitingForDevice(@device.Grant, StoredSetup)
+  WaitingForDevice(@device.Grant, StoredSetup, @app.GitHubReadPlan?)
+  ReadReview(GitHubReadReview)
   Selecting(@app.GitHubIdentity, StoredSetup, GitHubProof, Bool)
   Review(
     @core.GitHubReview,
@@ -180,7 +181,13 @@ fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
   match self.phase {
     Opened => Reply::json(Success, { "state": "opened" })
     Verifying => Reply::json(Success, { "state": "verifying" })
-    WaitingForDevice(grant, _) => {
+    ReadReview({ identity, plan, .. }) =>
+      Reply::json(Success, {
+        "state": "read_review",
+        "identity": ToJson::to_json(identity),
+        "plan": ToJson::to_json(plan),
+      })
+    WaitingForDevice(grant, _, _) => {
       let prompt = grant.prompt()
       Reply::json(Success, {
         "state": "pending",

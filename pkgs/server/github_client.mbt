@@ -64,7 +64,7 @@ pub async fn GitHubClientSession::send(
   token? : String,
 ) -> @app.GitHubAnswer {
   let body = action.body()
-  if action is Token {
+  if action is (Token | PrepareReads({ credential: Pat, .. })) {
     guard token is Some(value) && body is Object(fields) else {
       raise Refusal("Protected input required.")
     }
