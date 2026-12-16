@@ -273,6 +273,28 @@ pub async fn resolve_ledger_worktree_paths(
 }
 
 ///|
+/// Resolve the exclusive OS lock file path under `git-common-dir` for
+/// `--storage journal` operations on `branch_name` so concurrent local
+/// load/decide/append/sync/migrate commands serialize cleanly.
+pub async fn resolve_journal_lock_path(
+  repo_root : String,
+  branch_name : JournalBranchName,
+  clean_env : Map[String, String],
+) -> String {
+  let (code, out, err) = run_git(
+    ["-C", repo_root, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    clean_env,
+  )
+  if code != 0 {
+    fail("failed to resolve git-common-dir for '\{repo_root}': \{err.trim()}")
+  }
+  let common_dir = out.trim().to_owned()
+  let lock_file = "\{common_dir}/mc-journal-\{branch_name.as_string()}.lock"
+  verify_metadata_regular_or_missing(lock_file, "journal lock file")
+  lock_file
+}
+
+///|
 /// Ensure `<dir>/.gitignore` and `<dir>/.factory-ledger` exist.
 async fn ensure_ledger_metadata_files(dir : String) -> Unit {
   let gitignore = "\{dir}/.gitignore"

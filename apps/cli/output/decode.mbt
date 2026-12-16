@@ -2337,6 +2337,74 @@ fn decode_record(
           "a workflow ledger detail restoration view",
         ),
       )
+    AttestationRecordType =>
+      AttestationRecord(
+        f.decoded(
+          "attestation.record",
+          Json::object(fields),
+          "an attestation record view",
+        ),
+      )
+    AttestationVerificationType =>
+      AttestationVerification(
+        f.decoded(
+          "attestation.verification",
+          Json::object(fields),
+          "an attestation verification view",
+        ),
+      )
+    AttestationPublishType =>
+      AttestationPublish(
+        f.decoded(
+          "attestation.publish",
+          Json::object(fields),
+          "an attestation publication view",
+        ),
+      )
+    ReleaseStatusType =>
+      ReleaseStatus(
+        f.decoded(
+          "release.status",
+          Json::object(fields),
+          "a release channel status view",
+        ),
+      )
+    ReleaseChannelsType =>
+      ReleaseChannels(
+        f.decoded(
+          "release.channels",
+          Json::object(fields),
+          "a release channel catalog view",
+        ),
+      )
+    ReleaseVersionType =>
+      ReleaseVersion(
+        f.decoded(
+          "release.version",
+          Json::object(fields),
+          "a release version status view",
+        ),
+      )
+    FlagRecordType =>
+      FlagRecord(
+        f.decoded("flag.record", Json::object(fields), "a feature flag entry"),
+      )
+    FlagEvaluationType =>
+      FlagEvaluation(
+        f.decoded(
+          "flag.evaluation",
+          Json::object(fields),
+          "a feature flag evaluation result",
+        ),
+      )
+    FlagPublishType =>
+      FlagPublish(
+        f.decoded(
+          "flag.publish",
+          Json::object(fields),
+          "a feature flag publication view",
+        ),
+      )
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

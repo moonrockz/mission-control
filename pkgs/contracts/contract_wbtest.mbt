@@ -180,8 +180,9 @@ test "the help lists each noun and each command without a noun" {
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
     "product", "planning", "workflow", "intent", "work", "ledger", "dictionary",
-    "agent", "tool", "decision", "improve", "web", "token", "desktop", "status",
-    "stop", "serve", "mcp", "doctor", "setup", "dry", "help", "version",
+    "agent", "tool", "decision", "attest", "release", "flag", "improve", "web", "token",
+    "desktop", "status", "stop", "serve", "mcp", "doctor", "setup", "dry", "help",
+    "version",
   ])
 }
 
@@ -345,6 +346,9 @@ test "nouns list their commands in help order" {
     Noun::Agent,
     Noun::Tool,
     Noun::Decision,
+    Noun::Attest,
+    Noun::Release,
+    Noun::Flag,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
@@ -394,20 +398,26 @@ test "the channel of a build from the repository is stable" {
 }
 
 ///|
-test "channel names and their JSON" {
+test "channel names, grades, and their JSON" {
   for
     item in [
-      (Channel::Stable, "stable", "Stable"),
-      (Insiders, "insiders", "Insiders"),
-      (Nightly, "nightly", "Nightly"),
+      (Channel::Dev, "dev", "Dev", ChannelGrade::NonProduction, "NonProduction"),
+      (Nightly, "nightly", "Nightly", NonProduction, "NonProduction"),
+      (Insiders, "insiders", "Insiders", NonProduction, "NonProduction"),
+      (Preview, "preview", "Preview", NonProduction, "NonProduction"),
+      (Stable, "stable", "Stable", Production, "Production"),
     ] {
-    let (channel, name, ctor) = item
+    let (channel, name, ctor, grade, grade_ctor) = item
     assert_eq(channel.name(), name)
+    assert_eq(channel.grade(), grade)
     assert_eq(channel.to_json(), Json::string(ctor))
     let read : Channel = @json.from_json(Json::string(ctor))
     assert_eq(read, channel)
+    assert_eq(grade.to_json(), Json::string(grade_ctor))
+    let read_grade : ChannelGrade = @json.from_json(Json::string(grade_ctor))
+    assert_eq(read_grade, grade)
   }
-  for legacy in ["stable", "insiders", "nightly", "other"] {
+  for legacy in ["dev", "preview", "stable", "insiders", "nightly", "other"] {
     let refused = try {
       let _ : Channel = @json.from_json(Json::string(legacy))
     } catch {
@@ -417,6 +427,58 @@ test "channel names and their JSON" {
     }
     assert_true(refused)
   }
+}
+
+///|
+test "attest, release, and flag commands parse with canonical Proton IDs" {
+  for
+    item in [
+      (
+        "attest record",
+        Command::Attest(Record),
+        "mission-control.attest.record",
+      ),
+      (
+        "attest verify",
+        Command::Attest(Verify),
+        "mission-control.attest.verify",
+      ),
+      (
+        "attest publish preview",
+        Command::Attest(Publish(Preview)),
+        "mission-control.attest.publish.preview",
+      ),
+      (
+        "release promote",
+        Command::Release(Promote),
+        "mission-control.release.promote",
+      ),
+      (
+        "release verify-post-release",
+        Command::Release(VerifyPostRelease),
+        "mission-control.release.verify-post-release",
+      ),
+      (
+        "flag evaluate",
+        Command::Flag(Evaluate),
+        "mission-control.flag.evaluate",
+      ),
+      (
+        "flag publish status",
+        Command::Flag(Publish(Status)),
+        "mission-control.flag.publish.status",
+      ),
+    ] {
+    let (path, expected, proton) = item
+    let cmd = Command::Command(path)
+    assert_eq(cmd, expected)
+    assert_eq(cmd.proton_id(), proton)
+  }
+  assert_eq(refusal("attest"), Some(MissingVerb(Attest)))
+  assert_eq(refusal("attest publish"), Some(MissingVerb(AttestPublish)))
+  assert_eq(refusal("release"), Some(MissingVerb(Release)))
+  assert_eq(refusal("flag"), Some(MissingVerb(Flag)))
+  assert_eq(refusal("flag publish"), Some(MissingVerb(FlagPublish)))
 }
 
 ///|

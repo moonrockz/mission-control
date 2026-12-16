@@ -1288,6 +1288,15 @@ pub(all) enum Record {
   WorkflowLedgerArchiveCompaction(@app.WireCompactionScopeReport)
   WorkflowLedgerArchiveDetail(@app.WireArchiveDetailView)
   WorkflowLedgerArchiveRestoration(@app.WireDetailRestorationView)
+  AttestationRecord(@app.WireAttestShowReply)
+  AttestationVerification(@app.WireAttestVerifyReply)
+  AttestationPublish(@app.WireAttestPublishReply)
+  ReleaseStatus(@app.WireReleaseStatusReply)
+  ReleaseChannels(@app.WireReleaseChannelsReply)
+  ReleaseVersion(@app.WireReleaseVersionStatus)
+  FlagRecord(@app.WireFlagShowReply)
+  FlagEvaluation(@app.WireFlagEvaluateReply)
+  FlagPublish(@app.WireFlagPublishReply)
   Error(ErrorRecord)
 }
 
@@ -1651,6 +1660,15 @@ pub(all) enum RecordType {
   WorkflowLedgerArchiveCompactionType
   WorkflowLedgerArchiveDetailType
   WorkflowLedgerArchiveRestorationType
+  AttestationRecordType
+  AttestationVerificationType
+  AttestationPublishType
+  ReleaseStatusType
+  ReleaseChannelsType
+  ReleaseVersionType
+  FlagRecordType
+  FlagEvaluationType
+  FlagPublishType
   ErrorType
 }
 
@@ -1730,6 +1748,15 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkflowLedgerArchiveCompactionType,
   WorkflowLedgerArchiveDetailType,
   WorkflowLedgerArchiveRestorationType,
+  AttestationRecordType,
+  AttestationVerificationType,
+  AttestationPublishType,
+  ReleaseStatusType,
+  ReleaseChannelsType,
+  ReleaseVersionType,
+  FlagRecordType,
+  FlagEvaluationType,
+  FlagPublishType,
   ErrorType,
 ]
 
@@ -1814,6 +1841,15 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkflowLedgerArchiveDetailType => "workflow.ledger_archive_detail"
     WorkflowLedgerArchiveRestorationType =>
       "workflow.ledger_archive_restoration"
+    AttestationRecordType => "attestation.record"
+    AttestationVerificationType => "attestation.verification"
+    AttestationPublishType => "attestation.publish"
+    ReleaseStatusType => "release.status"
+    ReleaseChannelsType => "release.channels"
+    ReleaseVersionType => "release.version"
+    FlagRecordType => "flag.record"
+    FlagEvaluationType => "flag.evaluation"
+    FlagPublishType => "flag.publish"
     ErrorType => "error"
   }
 }
@@ -1892,6 +1928,15 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkflowLedgerArchiveCompactionType
     | WorkflowLedgerArchiveDetailType
     | WorkflowLedgerArchiveRestorationType
+    | AttestationRecordType
+    | AttestationVerificationType
+    | AttestationPublishType
+    | ReleaseStatusType
+    | ReleaseChannelsType
+    | ReleaseVersionType
+    | FlagRecordType
+    | FlagEvaluationType
+    | FlagPublishType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1992,6 +2037,15 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkflowLedgerArchiveCompaction(_) => WorkflowLedgerArchiveCompactionType
     WorkflowLedgerArchiveDetail(_) => WorkflowLedgerArchiveDetailType
     WorkflowLedgerArchiveRestoration(_) => WorkflowLedgerArchiveRestorationType
+    AttestationRecord(_) => AttestationRecordType
+    AttestationVerification(_) => AttestationVerificationType
+    AttestationPublish(_) => AttestationPublishType
+    ReleaseStatus(_) => ReleaseStatusType
+    ReleaseChannels(_) => ReleaseChannelsType
+    ReleaseVersion(_) => ReleaseVersionType
+    FlagRecord(_) => FlagRecordType
+    FlagEvaluation(_) => FlagEvaluationType
+    FlagPublish(_) => FlagPublishType
     Error(_) => ErrorType
   }
 }

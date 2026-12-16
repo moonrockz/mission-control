@@ -898,7 +898,14 @@ impl WorkflowLedgerGitJournal for InMemoryArchiveGitJournal with fn published(
     let pad = "a".repeat(40 - hex.length())
     Some("\{pad}\{hex}")
   }
-  { commit_id, history, }
+  {
+    commit_id,
+    history,
+    archive_count: 0,
+    archive_bytes: 0,
+    largest_archive_bytes: 0,
+    archive_ids: [],
+  }
 }
 
 ///|

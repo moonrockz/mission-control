@@ -7,6 +7,7 @@ import {
   "moonbit-community/casefold",
   "moonbitlang/core/debug",
   "moonrockz/intent",
+  "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",

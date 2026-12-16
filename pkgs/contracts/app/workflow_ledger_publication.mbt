@@ -17,6 +17,11 @@ pub let factory_ledger_reserved_branch : String = "factory-ledger"
 pub let default_workflow_ledger_branch : String = "workflow-ledger"
 
 ///|
+/// Default consolidated orphan branch name for Mission Control's out-of-band
+/// state store (`STORE-1`).
+pub let default_state_store_branch : String = "__mission-control__"
+
+///|
 /// Reserved branch names that must never be targeted by the workflow ledger
 /// Git journal (case-insensitive to prevent loose-ref collisions on APFS/NTFS).
 let reserved_journal_branches : ReadOnlyArray[String] = [
@@ -43,8 +48,8 @@ fn validate_journal_branch_name(text : String) -> String? {
     let is_letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
     let is_allowed = is_letter || (c >= '0' && c <= '9') || c == '-' || c == '_'
     if count == 0 {
-      if !is_letter {
-        return Some("must start with an ASCII letter")
+      if !(is_letter || c == '_') {
+        return Some("must start with an ASCII letter or '_'")
       }
     } else if !is_allowed {
       return Some("may contain only ASCII letters, digits, '-' and '_'")
@@ -99,7 +104,7 @@ fn validate_git_commit_id(text : String) -> String? {
 
 ///|
 /// Dedicated Git journal branch name (`1..128` ASCII `[A-Za-z0-9_-]`, starting
-/// with a letter, never `"factory-ledger"`).
+/// with an ASCII letter or `'_'`, never `"factory-ledger"` or a primary branch).
 #derive(Eq, Hash, Debug)
 struct WireJournalBranchName {
   text : String
@@ -117,9 +122,15 @@ pub fn WireJournalBranchName::WireJournalBranchName(
 }
 
 ///|
-/// Returns the default opt-in workflow ledger branch (`"workflow-ledger"`).
+/// Returns the legacy default opt-in workflow ledger branch (`"workflow-ledger"`).
 pub fn WireJournalBranchName::default_branch() -> WireJournalBranchName {
   { text: default_workflow_ledger_branch, }
+}
+
+///|
+/// Returns the default consolidated state store branch (`"__mission-control__"`).
+pub fn WireJournalBranchName::default_state_store_branch() -> WireJournalBranchName {
+  { text: default_state_store_branch, }
 }
 
 ///|

@@ -476,6 +476,34 @@ async fn App::confirm_ledger_publication(
       let mut merged_receipts = self.workflow_ledger.store.val.read_export_receipts(
         request.project,
       )
+      // Enforce consolidated state store reserved governance quotas (STORE-2, P1-5)
+      // using exact encoded `eventing-git` stream/manifest/archive byte sizes
+      // across published history, already-queued `pending` batches, AND every
+      // newly planned `wf/` batch BEFORE appending so repeated `queue_only`
+      // confirmations can never starve `flags/ledger` or `attest/`.
+      let (initial_usage, batches_by_stream) = effective_journal_usage_with_pending(
+        published_rev,
+        pending,
+        branch=branch.as_str(),
+      )
+      let mut projected_usage = initial_usage
+      for planned in plan.batches() {
+        let b = planned.batch()
+        let stream_name = b.stream.as_string()
+        if stream_name.has_prefix("wf/") {
+          projected_usage = admit_encoded_journal_batch(
+            projected_usage,
+            published_rev.history,
+            batches_by_stream,
+            b,
+          ) catch {
+            err => {
+              outcome.val = Refused(code=InvalidInput, reason=err.message())
+              return
+            }
+          }
+        }
+      }
       // Persist each batch's receipt immediately after `journal.append` succeeds
       // so a mid-loop error never orphans an already-queued batch without its
       // `export_id -> local_fact_ids` receipt mapping.
@@ -573,7 +601,7 @@ async fn App::confirm_ledger_publication(
         repo_dir=ws.root,
         branch~,
         attempts~,
-        replay=@workflow_ledger.evaluate_publication_replay,
+        replay=evaluate_state_store_replay,
       ) catch {
         err => {
           outcome.val = Refused(
@@ -685,7 +713,7 @@ async fn App::sync_ledger_publication(
         repo_dir=ws.root,
         branch~,
         attempts~,
-        replay=@workflow_ledger.evaluate_publication_replay,
+        replay=evaluate_state_store_replay,
       ) catch {
         err => {
           outcome.val = Refused(

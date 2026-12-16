@@ -284,7 +284,15 @@ By default, every workflow ledger fact stays strictly local in private outside-G
 
 ### Opt-in branch setup
 
-Configure `[workflow_ledger]` in the repository's `mission-control.toml` (or `.config/mission-control/config.toml`):
+Configure `[state_store]` (recommended consolidated orphan branch `__mission-control__`) or legacy `[workflow_ledger]` in the repository's `mission-control.toml` (or `.config/mission-control/config.toml`):
+
+```toml
+[state_store]
+enabled = true
+branch = "__mission-control__"
+```
+
+Legacy repositories with an explicit `[workflow_ledger]` branch continue working unchanged when `[state_store]` is not enabled:
 
 ```toml
 [workflow_ledger]
@@ -295,7 +303,7 @@ branch = "workflow-ledger"
 | Setting | Default | Rule |
 | --- | --- | --- |
 | `enabled` | `false` | Publication stays disabled until explicitly set to `true`. All read commands remain local-only when disabled. |
-| `branch` | `"workflow-ledger"` (when enabled) | Must be a valid Git branch name. Reserved primary and factory branches (`factory-ledger`, `main`, `master`, `HEAD`, `develop`, `trunk`) are always refused case-insensitively, and an empty `branch = ""` fails closed. |
+| `branch` | `"__mission-control__"` (`[state_store]`) or `"workflow-ledger"` (legacy `[workflow_ledger]`) | Must be `1..128` ASCII letters, digits, `-`, or `_`, starting with an ASCII letter or `_`. Reserved primary and factory branches (`factory-ledger`, `main`, `master`, `HEAD`, `develop`, `trunk`) are always refused case-insensitively, an empty `branch = ""` fails closed, and enabling `[state_store]` alongside a disagreeing `[workflow_ledger].branch` fails closed with `ConflictingJournalBranchConfig`. See [Consolidated out-of-band state store](state-store.md). |
 
 > [!IMPORTANT]
 > Protect the `workflow-ledger` branch on your Git remote so only authorized writers can push to it and non-fast-forward force pushes are blocked. If the remote branch history is replaced externally, Mission Control refuses publication with `HistoryReplaced` instead of silently overwriting shared history.
@@ -537,6 +545,7 @@ The workflow ledger domain core, property laws, portable report folds, verified 
 
 ## Next steps
 
+- [Consolidated out-of-band state store](state-store.md) covers `__mission-control__`, namespace quotas, epoch rollover, and branch rulesets.
 - [Intent synchronization](intent-sync.md) explains how `mission-control intent` adopts, materializes, and reconciles Ready product intent with OpenSpec and Superpowers.
 - [Workflow packs](workflow-packs.md) covers configuring `product-lifecycle-v1` and `refine -> deliver` exit gates.
 - [Record and audit domain terms](domain-terms.md) explains how Mission Control keeps `Workflow ledger`, `Discovery`, `Intent handoff`, `Effort`, `Work item`, `Campaign`, and `Live run` distinct in `.mission-control/dictionary/`.
