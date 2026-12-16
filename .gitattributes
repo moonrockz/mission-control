@@ -42,3 +42,4 @@ tests/tools-bundle-acceptance/fixtures/*.tgz -text
 openspec/changes/**/issue-to-today-assisted.html -text
 openspec/changes/**/issue-to-today-assisted.md.txt -text
 openspec/changes/**/assist-usage-method.html -text
+openspec/changes/**/claude-connection-settings.html -text

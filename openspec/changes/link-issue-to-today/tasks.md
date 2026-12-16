@@ -14,5 +14,5 @@
 
 ## 3. Usage methods (moonbase-egr.2)
 
-- [ ] 3.1 Add the method selector, isolated API diagnostics and guided subscription export and validated return. Test revoked access before export, mismatches, stale drafts, mixed authentication and limits.
+- [ ] 3.1 Add the saved Claude Code preference outside activities, isolated API diagnostics and guided subscription export and validated return. Test host and user isolation, unset configuration, saved changes, stale consent, revoked access before export, mismatches, stale drafts, mixed authentication and limits.
 - [ ] 3.2 Document and verify positive and negative results separately by host, method and client. Keep live and simulated evidence separate.

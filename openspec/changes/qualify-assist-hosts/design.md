@@ -30,7 +30,7 @@ Require readable kernel identity on Linux. Detect WSL even without interop or en
 
 ## Choose a usage method
 
-Follow the [diagnostics reference](assist-usage-method.html) in setup and issue work. Preserve the reference through archive. Show the chosen method, host, what was verified, usage source and one recovery step. Keep technical detail collapsed. Do not use the demo state selector. Preserve drafts across retry, cancellation and a deliberate switch.
+The [earlier diagnostics reference](assist-usage-method.html) supplies diagnostic examples only. The owner replaced its in-activity selector with Preferences. Preserve the reference through archive. Show the chosen method, host, what was verified, usage source and one recovery step. Keep technical detail collapsed. Do not use the demo state selector. Preserve drafts across retry, cancellation and a deliberate switch.
 
 The isolated API process receives only its approved key. Keep bare mode, disabled tools and isolated storage. A configured key does not prove acceptance, credit balance or a charge. Report explicit provider signals separately for authentication, billing, limits and network failure. A 429 alone is inconclusive about credit. Redact output and omit account identifiers.
 
@@ -39,3 +39,11 @@ Bare mode excludes subscription login. For the approved external route the perso
 See [Claude Code bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode), [authentication](https://code.claude.com/docs/en/authentication), [usage terms](https://code.claude.com/docs/en/legal-and-compliance) and [API errors](https://platform.claude.com/docs/en/api/errors).
 
 A Subscription handoff is an external assistance exchange. It does not create a trigger Subscription or a delivery Handoff. Recheck permission and source revisions immediately before every export, on return and before application. If access changed, release no content and require a new preview.
+
+## Claude Code preferences
+
+Use the existing Preferences settings overlay under Application and the interactive `mission-control config claude` command. Keep the selection in a private server record bound to the individual account and provider host. Before first setup, establish the instance account on deliberate save under the existing setup lock. Keep credentials out of the preference. Trusted agent policy still applies. Keep method checks local. Describe a detected key without claiming authentication or credit. In a separate session, the user verifies the active login.
+
+Read the saved method on entry. Leave it unset until explicitly saved. Keep diagnosis and method changes in configuration. A missing or unhealthy preference offers settings and manual continuation. Return to the draft. Bind each preview to the saved revision and recheck it before transfer, on return and before application. A switch, clear or switch back invalidates earlier consent.
+
+Use the [approved Claude Code settings](claude-connection-settings.html) for placement, diagnostic hierarchy, Edit, Save and Cancel. It supersedes [the earlier example](assist-usage-method.html). Opening settings never sends or resumes a request. Keep the activity draft and require a fresh review when the saved connection changes.

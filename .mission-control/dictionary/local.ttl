@@ -6,6 +6,10 @@ local:assurance-tier a skos:Concept ;
     skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
     skos:prefLabel "Assurance tier"@en .
 
+local:claude-code-preference a skos:Concept ;
+    skos:definition "The saved choice of an API connection or Subscription handoff for one Account and provider host. It contains no credential and grants no consent to send a request."@en ;
+    skos:prefLabel "Claude Code preference"@en .
+
 local:decision-replay a skos:Concept ;
     skos:definition "Deterministic re-evaluation of recorded canonical decision inputs and policy digests to verify that delivery verdicts and checks have not drifted."@en ;
     skos:prefLabel "Decision replay"@en .

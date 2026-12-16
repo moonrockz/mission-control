@@ -3,7 +3,21 @@
 ## ADDED Requirements
 ### Requirement: Choose the issue assistance method
 
-WHEN a person requests issue assistance in the web UI or interactive CLI, the system SHALL offer isolated API use and a user-run subscription handoff with separate chosen and verified method information, redacted recovery steps and no automatic fallback.
+WHEN a person requests issue assistance in the web UI or interactive CLI, the system SHALL use only the saved Claude Code preference for isolated API use or a user-run subscription handoff with separate chosen and verified method information, redacted recovery steps and no automatic fallback.
+
+#### Scenario: Configure separately
+- **WHEN** a person opens the activity with no healthy saved choice for this account and provider host
+- **THEN** the activity gives a reason, a route to settings and manual continuation without a method control, a default or a provider request
+
+#### Scenario: Cancel a settings edit
+- **WHEN** a person visits Claude Code settings while approval is pending and cancels a change
+- **THEN** the saved choice stays unchanged, the draft remains available and no request starts or resumes
+
+
+#### Scenario: Change the saved method
+- **WHEN** the person changes or clears the choice in Preferences or interactive CLI configuration
+- **THEN** the server stores no secret, keeps the draft, rejects prior previews on return and application even after a switch back and requires fresh source consent
+
 
 #### Scenario: Return from a separate session
 - **WHEN** a person reviews the minimal input, checks the login in the same environment and returns a bounded structured response

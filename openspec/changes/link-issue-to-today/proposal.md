@@ -27,4 +27,6 @@ mission-control-contracts, mission-control-server, mission-control-web and missi
 
 ## Usage method
 
-Offer the [approved method choice](assist-usage-method.html) in both clients. Keep API requests isolated. Support subscription use through an explicit handoff to the person's own Claude Code session. Never handle subscription credentials or switch methods automatically.
+Configure Claude Code in Preferences or interactive CLI configuration. Keep the [earlier method reference](assist-usage-method.html) for its diagnostics only. Keep API requests isolated. Support subscription use through an explicit handoff to the person's own Claude Code session. Never handle subscription credentials or switch methods automatically.
+
+Use the [approved Claude Code settings](claude-connection-settings.html) for placement, diagnostic hierarchy, Edit, Save and Cancel. It supersedes [the earlier example](assist-usage-method.html). Opening settings never sends or resumes a request. Keep the activity draft and require a fresh review when the saved connection changes.
