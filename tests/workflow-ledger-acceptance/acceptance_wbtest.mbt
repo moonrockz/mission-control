@@ -53,6 +53,11 @@ fn configure_ledger_steps(
     path : String,
     doc : @moonspec.DocString,
   ) => world.step(env => env.write_file(path, doc.content)))
+  setup.given1("the workspace no longer has file {string}", (path : String) => {
+    world.step(env => {
+      @fs.remove(env.project_root.join_tree(@app.TreePath(path)).to_string())
+    })
+  })
   setup.given2(
     "the workspace has complete refine artifacts for {string} under {string}",
     (intent_id : String, dir : String) => {
@@ -77,6 +82,12 @@ fn configure_ledger_steps(
     world.step(env => {
       let text = env.stdout_lines().join("\n")
       @expect.expect(text.contains(needle), label="stdout:\n\{text}").to_be_true()
+    })
+  })
+  setup.then1("CLI stdout does not contain {string}", (needle : String) => {
+    world.step(env => {
+      let text = env.stdout_lines().join("\n")
+      @expect.expect(text).not().to_contain(needle)
     })
   })
   setup.then1("CLI stderr contains {string}", (needle : String) => {
@@ -436,6 +447,29 @@ fn configure_ledger_steps(
         @expect.expect_all(s => {
           s.expect(refs_after).to_equal(refs_before)
           s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
+  setup.then1(
+    "the published progress report of a second clone contains {string}",
+    (needle : String) => {
+      world.step(env => {
+        env.with_second_clone(clone => {
+          // A report never fetches, so the clone synchronizes first.
+          clone.run_cli("ledger publish sync --format jsonl")
+          @expect.expect(clone.last_outcome.map(o => o.exit.to_int())).to_equal(
+            Some(0),
+          )
+          clone.run_cli(
+            "ledger report progress --scope published --format text",
+          )
+          @expect.expect_all(s => {
+            s
+            .expect(clone.last_outcome.map(o => o.exit.to_int()))
+            .to_equal(Some(0))
+            s.expect((try! clone.stdout_lines()).join("\n")).to_contain(needle)
+          })
         })
       })
     },
@@ -1086,6 +1120,9 @@ async test "workflow ledger acceptance scenarios" {
   let options = @moonspec.RunOptions::RunOptions([
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/workflow_ledger.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/declared_effort_kinds.feature",
     ),
   ])
   let scenarios = []

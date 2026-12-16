@@ -918,3 +918,88 @@ async test "g_links store operations refuse sibling escaping symlink inside stre
     }
   })
 }
+
+///|
+/// A version after this one can record a kind that this version does not know.
+/// One such record does not hide the other records of the project, and a damaged
+/// record is a corrupt record.
+async test "the private ledger reads the kinds of a later version and refuses a damaged kind" {
+  with_server(async fn(place, _running) {
+    let root = below(place.folder, "ledger-later-kinds")
+    @fs.mkdir(root, recursive=true, allow_exist=true)
+    let ledger_dir = @core.FolderPath(
+      below(root, "private-ledger"),
+      test_platform(),
+    )
+    let project = @app.ProjectId("urn:mc:proj:later-11223344")
+    let ts = @app.UnixMillis(1_765_700_000_000L)
+    let clock = () => ts
+    let open_store : () -> &WorkflowLedgerStore = () => {
+      JsonlWorkflowLedgerStore(ledger_dir~, workspace_roots=() => [], now=clock)
+    }
+    let planned : @app.WireEffortKind = @json.from_json(
+      @json.parse("{\"Planned\":{\"quarter\":4}}"),
+    )
+    let kinds : ReadOnlyArray[(String, @app.WireEffortKind)] = [
+      ("E1", Epic),
+      ("E2", @app.WireEffortKind::of_text("Roadmap")),
+      ("E3", planned),
+    ]
+    let events : ReadOnlyArray[@workflow_ledger.LedgerLinkEvent] = kinds.map(entry => {
+      EffortRegistered(
+        fact_id=@workflow_ledger.FactId("f-\{entry.0}"),
+        project~,
+        effort_id=@workflow_ledger.EffortId(entry.0),
+        kind=@workflow_ledger.EffortKind::of_wire(entry.1),
+        title=@workflow_ledger.DiscoveryTitle("Title \{entry.0}"),
+        provenance=@workflow_ledger.ObservationProvenance(
+          producer=@workflow_ledger.ProducerRef("pm:alex"),
+          source=@workflow_ledger.SourceAuthorityId("mission-control"),
+          source_revision=@workflow_ledger.SourceRevision("rev-1"),
+          observed_at=ts,
+          effective_at=None,
+          rationale=@workflow_ledger.Rationale("A later version"),
+        ),
+      )
+    })
+    let store = open_store()
+    let _ = store.append_links(project, NoStream, events)
+    store.close()
+    let again = open_store()
+    let stored = again.read_links_stream(project)
+    again.close()
+    assert_eq(stored.map(item => item.event()), events)
+
+    let streams_dir = ledger_dir
+      .child("projects")
+      .child(@workflow_ledger.project_store_dir_name(project))
+      .child("streams")
+    let mut damaged = false
+    for name in @fs.readdir(streams_dir.to_string()) {
+      let file = streams_dir.child(name).to_string()
+      let text = @fs.read_file(file).text()
+      if text.contains("\"Roadmap\"") {
+        @fs.write_file(
+          file,
+          text.replace(
+            old="\"Roadmap\"",
+            new="{\"Declared\":{\"label\":\"Track\",\"ancestor\":\"Effort\"}}",
+          ),
+          create_mode=CreateOrTruncate,
+        )
+        damaged = true
+      }
+    }
+    assert_true(damaged)
+    let corrupt = open_store()
+    let read : Result[
+      ReadOnlyArray[@workflow_ledger.StoredLinkEvent],
+      WorkflowLedgerStoreError,
+    ] = Ok(corrupt.read_links_stream(project)) catch { err => Err(err) }
+    corrupt.close()
+    guard read is Err(LedgerCorruptEvent(reason~, ..)) else {
+      fail("the damaged record was read")
+    }
+    assert_true(reason.contains("iri"))
+  })
+}

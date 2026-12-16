@@ -238,6 +238,16 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
     let ext_kb = case.make("mounted-kb")
     let user_cfg = case.make("user-cfg")
     seed_synthetic_workspace(ws_dir, 4)
+    @fs.mkdir(
+      "\{ws_dir}/.mission-control/dictionary",
+      recursive=true,
+      allow_exist=true,
+    )
+    @fs.write_file(
+      "\{ws_dir}/.mission-control/dictionary/team.ttl",
+      "@prefix mc: <urn:mc:vocab#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n<urn:acme:track> a rdfs:Class ; rdfs:label \"Discovery Track\" ; rdfs:subClassOf mc:Effort .\n",
+      create_mode=CreateOrTruncate,
+    )
     @fs.write_file(
       "\{ext_kb}/index.md",
       "---\nokf_version: \"0.3\"\ntitle: External Mount\n---\n# External Mount\n",
@@ -288,7 +298,7 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         now=case.app.now,
       )
 
-      // 1. Run all 7 RPCs in-process
+      // 1. Run the operations in-process
       let in_intent = app.list_workspace_intent(ws_ref)
       let in_dict = app.list_workspace_dictionary(ws_ref)
       let in_knowledge = app.list_workspace_knowledge(ws_ref)
@@ -303,8 +313,13 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         target: Document(path="kb/doc-0.md"),
       })
       let in_plan = app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
+      let kinds_request : @core.ResolveEffortKindsRequest = {
+        workspace: ws_ref,
+        names: ["discovery track", "Epik"],
+      }
+      let in_kinds = app.analysis_executor().resolve_effort_kinds(kinds_request)
 
-      // 2. Attach real framed worker loop over @io.pipe() and re-run all 7 RPCs
+      // 2. Attach real framed worker loop over @io.pipe() and re-run the operations
       let driver = InMemoryPipeWorkerDriver::{
         group,
         app_version: case.app.version.to_string(),
@@ -332,6 +347,7 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         target: Document(path="kb/doc-0.md"),
       })
       let wk_plan = app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
+      let wk_kinds = app.analysis_executor().resolve_effort_kinds(kinds_request)
 
       assert_eq(wk_intent, in_intent)
       assert_eq(wk_dict, in_dict)
@@ -341,6 +357,12 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       assert_eq(wk_view, in_view)
       assert_eq(wk_card, in_card)
       assert_eq(wk_plan, in_plan)
+      assert_eq(wk_kinds, in_kinds)
+      assert_eq(wk_kinds.answers.length(), 1)
+      assert_eq(
+        wk_kinds.answers[0].kind.map(kind => kind.label()),
+        Some("Discovery Track"),
+      )
       assert_true(
         wk_knowledge.bundles.iter().any(b => b.title == "External Mount"),
       )

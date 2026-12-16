@@ -2485,7 +2485,7 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   // 100. register_ledger_effort
   internal_spec(
     register_ledger_effort.name(),
-    "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, or campaign).",
+    "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, campaign, or a declared kind).",
     WorkspaceMutation,
     ProjectScoped,
     "ledger",

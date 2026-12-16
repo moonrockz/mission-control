@@ -644,7 +644,7 @@ fn options_of(
         "EFFORT_ID [PROJECT] --effort-kind KIND --title TITLE --producer REF --rationale TEXT",
         [
           (
-            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, feature-push, or campaign",
+            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, feature-push, campaign, or the label or IRI of a kind that the project declares",
           ),
           ("--title TITLE", "Human-readable effort title"),
           ("--producer REF", "Producer registering the effort"),

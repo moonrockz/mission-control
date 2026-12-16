@@ -340,3 +340,49 @@ test "ledger archive request parser handles complete, hold, preview, confirm, co
     .to_be_true()
   })
 }
+
+///|
+fn parse_effort_entity(text : String) -> (String, String) raise {
+  guard @request.parse_ledger_entity_spec("--to", text)
+    is Effort(effort_id~, effort_kind~) else {
+    fail("expected an effort")
+  }
+  (effort_kind.to_json().stringify(), effort_id.to_string())
+}
+
+///|
+test "the last colon of an effort reference divides the kind and the identifier" {
+  let rows : ReadOnlyArray[(String, String)] = [
+    ("effort:urn:acme:track:E1", "\"urn:acme:track\""),
+    (
+      "effort:https://acme.example/terms#Track:E1", "\"https://acme.example/terms#Track\"",
+    ),
+    ("effort:Discovery Track:E1", "\"Discovery Track\""),
+    ("effort:Epik:E1", "\"Epik\""),
+    ("effort:epic:E1", "\"Epic\""),
+    ("effort:Feature-Push:E1", "\"FeaturePush\""),
+  ]
+  @expect.expect_all(s => {
+    for row in rows {
+      let (text, kind) = row
+      s.expect(parse_effort_entity(text)).to_equal((kind, "E1"))
+    }
+  })
+  for text in ["effort:E1", "effort::E1", "effort:epic:", "effort:epic:E 1"] {
+    let refused = Some(@request.parse_ledger_entity_spec("--to", text)) catch {
+      InvalidValue("--to", _, _) => None
+      err => raise err
+    }
+    assert_true(refused is None)
+  }
+}
+
+///|
+test "the command sends another name of a kind as it is" {
+  let effort = @request.Request::parse(@contracts.Command::Ledger(Effort), [
+    "E1", "--effort-kind", "Discovery Track", "--title", "Offline Search", "--producer",
+    "pm:alex", "--rationale", "Find out what people need",
+  ])
+  guard effort is LedgerEffort(e) else { fail("expected LedgerEffort") }
+  assert_eq(e.effort_kind.to_json().stringify(), "\"Discovery Track\"")
+}

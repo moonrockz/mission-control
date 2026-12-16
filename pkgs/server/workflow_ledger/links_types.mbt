@@ -95,6 +95,44 @@ pub(all) enum EffortKind {
   Spree
   FeaturePush
   Campaign
+  /// A kind that the RDF files of the project declare. Its IRI is its identity.
+  Declared(@app.DeclaredEffortKind)
+  /// A kind of a later version, kept as it is.
+  Unknown(@app.UnknownEffortKind)
+}
+
+///|
+/// The kind for the wire and for a stored record. Both have one encoding.
+pub fn EffortKind::to_wire(self : EffortKind) -> @app.WireEffortKind {
+  match self {
+    Epic => Epic
+    Sprint => Sprint
+    Spree => Spree
+    FeaturePush => FeaturePush
+    Campaign => Campaign
+    Declared(kind) => Declared(kind)
+    Unknown(kind) => Unknown(kind)
+  }
+}
+
+///|
+/// The kind of a request or of a stored record.
+pub fn EffortKind::of_wire(kind : @app.WireEffortKind) -> EffortKind {
+  match kind {
+    Epic => Epic
+    Sprint => Sprint
+    Spree => Spree
+    FeaturePush => FeaturePush
+    Campaign => Campaign
+    Declared(kind) => Declared(kind)
+    Unknown(kind) => Unknown(kind)
+  }
+}
+
+///|
+/// The name of the kind for a person.
+pub fn EffortKind::label(self : EffortKind) -> String {
+  self.to_wire().label()
 }
 
 ///|
@@ -371,6 +409,8 @@ pub fn LedgerEntityRef::display(self : LedgerEntityRef) -> String {
         Spree => "spree"
         FeaturePush => "feature-push"
         Campaign => "campaign"
+        Declared(kind) => kind.iri()
+        Unknown(kind) => kind.label()
       }
       "effort:\{kind_s}:\{effort_id.as_str()}"
     }

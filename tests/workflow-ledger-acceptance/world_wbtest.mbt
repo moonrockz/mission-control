@@ -410,6 +410,59 @@ async fn LedgerEnv::setup_git_project_with_origin_and_journal(
 }
 
 ///|
+/// Runs commands in a second clone of the shared origin, with its own server
+/// and its own private ledger.
+async fn LedgerEnv::with_second_clone(
+  self : LedgerEnv,
+  run : async (LedgerEnv) -> Unit,
+) -> Unit {
+  guard self.origin_dir is Some(origin_dir) else {
+    fail("origin_dir not initialized")
+  }
+  let clone = self.temp_root.child("second-clone")
+  ignore(
+    self.git_in(self.temp_root, [
+      "clone",
+      "--branch",
+      "main",
+      origin_dir.to_string(),
+      clone.to_string(),
+    ]),
+  )
+  let home_root = self.temp_root.child("second-home")
+  let instance = @core.BaseFolder::of_env(self.platform, {
+    "MISSION_CONTROL_HOME": home_root.to_string(),
+  }).instance(@app.InstanceName::dev())
+  let ready = @aqueue.Queue(kind=Unbounded)
+  @async.with_task_group(group => {
+    let serving = group.spawn(no_wait=true, () => {
+      @server.serve(
+        { folder: instance, port: Free, version: @contracts.version(), },
+        running => ignore(ready.try_put(running) catch { _ => false }),
+        reads=group,
+      )
+    })
+    let server = ready.get()
+    let added = server.call(@app.add_project, {
+      path: clone.to_string(),
+      title: Some(@app.ProjectTitle("Second Clone")),
+      caption: None,
+    })
+    run({
+      ..self,
+      project_root: clone,
+      home_root,
+      instance,
+      server,
+      project_id: Some(added.project.id),
+      last_outcome: None,
+    })
+    server.stop()
+    serving.wait()
+  })
+}
+
+///|
 async fn LedgerEnv::write_complete_refine_artifacts(
   self : LedgerEnv,
   intent_id : String,

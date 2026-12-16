@@ -875,6 +875,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
   InvalidEffortId(text~ : String, reason~ : String)
+  InvalidEffortKind(text~ : String, reason~ : String)
   InvalidWorkItemKey(text~ : String, reason~ : String)
   InvalidForgeHost(text~ : String, reason~ : String)
   InvalidRepositorySlug(text~ : String, reason~ : String)
@@ -2774,6 +2775,20 @@ pub fn DeclaredComponent::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredComponent
 pub impl @json.ToJson for DeclaredComponent
 
+#derive(@debug.Debug)
+pub struct DeclaredEffortKind {
+  // private fields
+}
+pub fn DeclaredEffortKind::DeclaredEffortKind(iri~ : String, label~ : String, ancestor~ : EffortKindAncestor) -> Self raise WorkflowLedgerWireError
+pub fn DeclaredEffortKind::ancestor(Self) -> EffortKindAncestor
+pub fn DeclaredEffortKind::iri(Self) -> String
+pub fn DeclaredEffortKind::label(Self) -> String
+pub fn DeclaredEffortKind::to_json(Self) -> @json.Json
+pub impl Eq for DeclaredEffortKind
+pub impl Hash for DeclaredEffortKind
+pub impl @json.FromJson for DeclaredEffortKind
+pub impl @json.ToJson for DeclaredEffortKind
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DeclaredProduct {
   kind : ProductKind
@@ -3284,6 +3299,21 @@ pub fn EffectiveWorkflowReply::to_json(Self) -> @json.Json
 pub fn EffectiveWorkflowReply::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for EffectiveWorkflowReply
 pub impl @json.ToJson for EffectiveWorkflowReply
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EffortKindAncestor {
+  Effort
+  Epic
+  Sprint
+  Spree
+  FeaturePush
+  Campaign
+}
+pub fn EffortKindAncestor::all() -> ReadOnlyArray[Self]
+pub fn EffortKindAncestor::name(Self) -> String
+pub fn EffortKindAncestor::to_json(Self) -> @json.Json
+pub impl @json.FromJson for EffortKindAncestor
+pub impl @json.ToJson for EffortKindAncestor
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FactoryAgentId {
@@ -8340,6 +8370,19 @@ pub fn UnixMillis::zero() -> Self
 pub impl @json.FromJson for UnixMillis
 pub impl @json.ToJson for UnixMillis
 
+#derive(@debug.Debug)
+pub struct UnknownEffortKind {
+  // private fields
+}
+pub fn UnknownEffortKind::is_text(Self) -> Bool
+pub fn UnknownEffortKind::label(Self) -> String
+pub fn UnknownEffortKind::of_text(String) -> Self raise WorkflowLedgerWireError
+pub fn UnknownEffortKind::text(Self) -> String
+pub fn UnknownEffortKind::to_json(Self) -> @json.Json
+pub impl Eq for UnknownEffortKind
+pub impl Hash for UnknownEffortKind
+pub impl @json.ToJson for UnknownEffortKind
+
 #derive(Eq, @debug.Debug)
 pub(all) struct UpdateProductPatch {
   bundle_label : String
@@ -9107,8 +9150,14 @@ pub(all) enum WireEffortKind {
   Spree
   FeaturePush
   Campaign
+  Declared(DeclaredEffortKind)
+  Unknown(UnknownEffortKind)
 }
+pub fn WireEffortKind::builtin(String) -> Self?
+pub fn WireEffortKind::builtins() -> ReadOnlyArray[Self]
+pub fn WireEffortKind::free_texts(Self) -> ReadOnlyArray[String]
 pub fn WireEffortKind::label(Self) -> String
+pub fn WireEffortKind::of_text(String) -> Self raise WorkflowLedgerWireError
 pub fn WireEffortKind::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WireEffortKind
 pub impl @json.ToJson for WireEffortKind

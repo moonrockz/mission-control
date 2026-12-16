@@ -723,6 +723,8 @@ pub fn resolve_config_files(FolderPath?, HostEnv) -> Inquiry[ConfigFilesResoluti
 
 pub fn resolve_create_bundle_target(LoadedWorkspaceProducts, @app.CreateProductDraft) -> CreateBundleResolution
 
+pub fn resolve_effort_kinds(@types.TypeIndex, ReadOnlyArray[String]) -> ResolvedEffortKinds
+
 pub fn resolve_finding_ref_in_scorecard(@app.ScorecardReply, String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32) -> ResolvedFindingContext?
 
 pub fn resolve_rdf_term_description(String, @app.WorkspaceDictionary?, max_bytes? : Int32) -> String?
@@ -2267,6 +2269,13 @@ pub fn EffectiveProductFormValues::equal(Self, Self) -> Bool
 pub fn EffectiveProductFormValues::not_equal(Self, Self) -> Bool
 pub fn EffectiveProductFormValues::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EffortKindAnswer {
+  name : String
+  kind : @app.WireEffortKind?
+  reason : String?
+}
+
 #derive(Eq, @debug.Debug)
 pub struct Entry {
   id : @app.ProjectId
@@ -3524,6 +3533,21 @@ pub fn RegistrationOrigin::equal(Self, Self) -> Bool
 pub fn RegistrationOrigin::not_equal(Self, Self) -> Bool
 pub fn RegistrationOrigin::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ResolveEffortKindsRequest {
+  workspace : @app.WorkspaceRef
+  names : ReadOnlyArray[String]
+}
+pub impl @json.FromJson for ResolveEffortKindsRequest
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ResolvedEffortKinds {
+  answers : ReadOnlyArray[EffortKindAnswer]
+  declared : ReadOnlyArray[String]
+  more_declared : Int32
+}
+pub impl @json.FromJson for ResolvedEffortKinds
+
 #derive(Eq, @debug.Debug)
 pub struct ResolvedFindingContext {
   // private fields
@@ -4289,6 +4313,7 @@ pub(all) enum WorkerOp {
   ListProducts
   PreviewProductDraft
   ListWorkspaceProblems
+  ResolveEffortKinds
 }
 pub fn WorkerOp::equal(Self, Self) -> Bool
 pub fn WorkerOp::hash(Self) -> Int32

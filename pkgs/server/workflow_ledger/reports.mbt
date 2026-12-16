@@ -802,17 +802,6 @@ fn build_report_freshness(
 }
 
 ///|
-fn wire_effort_kind_of(kind : EffortKind) -> @app.WireEffortKind {
-  match kind {
-    Epic => Epic
-    Sprint => Sprint
-    Spree => Spree
-    FeaturePush => FeaturePush
-    Campaign => Campaign
-  }
-}
-
-///|
 fn wire_pr_state_of(
   st : PullRequestObservedState,
 ) -> @app.WirePullRequestObservedState {
@@ -877,7 +866,7 @@ fn wire_entity_ref_of(
       Effort(
         project~,
         effort_id=@app.WireEffortId(effort_id.as_str()),
-        effort_kind=wire_effort_kind_of(kind),
+        effort_kind=kind.to_wire(),
       )
     DiscoveryRevision(project~, discovery_id~, revision~) =>
       DiscoveryRevision(
@@ -1602,7 +1591,7 @@ fn build_effort_progress_items(
     }
     out.push({
       effort_id: @app.WireEffortId(effort.effort_id().as_str()),
-      kind: wire_effort_kind_of(effort.kind()),
+      kind: effort.kind().to_wire(),
       title: @app.WireDiscoveryTitle(effort.title().as_str()),
       contributing_efforts: ReadOnlyArray::from_array(wire_contribs),
       delivered_revisions: ReadOnlyArray::from_array(wire_revs),
@@ -1775,7 +1764,7 @@ fn build_outcomes_report_from_folded(
     }
     wire_efforts.push({
       effort_id: @app.WireEffortId(effort.effort_id().as_str()),
-      kind: wire_effort_kind_of(effort.kind()),
+      kind: effort.kind().to_wire(),
       title: @app.WireDiscoveryTitle(effort.title().as_str()),
       goal_status,
       assessments: ReadOnlyArray::from_array(assess),
@@ -2379,7 +2368,7 @@ pub fn materialize_report_index_bundle(
       source_stream: links_stream,
       summary_json: Json::object({
         "effort_id": Json::string(effort.effort_id().as_str()),
-        "kind": wire_effort_kind_of(effort.kind()).to_json(),
+        "kind": effort.kind().to_wire().to_json(),
         "title": Json::string(effort.title().as_str()),
       }),
     })

@@ -31,11 +31,11 @@ Tracker: moonbase-775.3
 Tracker: moonbase-775.4
 
 - [x] 4.1 Add `mc:Effort` and its five kinds to the intrinsic vocabulary, and verify the dictionary reply in a test.
-- [ ] 4.2 Record and read declared kinds and keep unknown kinds with the encoding of LED-1. Verify it with fixed JSON for each row of the table in private events, references, the shared journal and replies, with records that v0.18.0 wrote, including `FeaturePush`, and with damaged and too large values (finding 7).
-- [ ] 4.3 Accept a declared kind in the server and the CLI, refuse an unknown one with the list of kinds, divide an effort reference at the last colon, and verify the scenarios of `app/workflow-ledger` with the real command (finding 6).
-- [ ] 4.4 Use the registered kind in each new link and observation, and refuse a different kind. Verify the progress after a changed label, a changed ancestor, a removed declaration, a repeated command and a replay (finding 4).
-- [ ] 4.5 Check each text of a kind for a private path before publication. Verify it for efforts, links and observations with a `file:` IRI, a Windows path, a UNC path and a public IRI, in the preview and in the exported bytes (finding 5).
-- [ ] 4.6 Document declared kinds and the limit for v0.18.0 in the ledger guide, and verify the commands in the guide.
+- [x] 4.2 Record and read declared kinds and keep unknown kinds with the encoding of LED-1. Verify it with fixed JSON for each row of the table in private events, references, the shared journal and replies, with records that v0.18.0 wrote, including `FeaturePush`, and with damaged and too large values (finding 7).
+- [x] 4.3 Accept a declared kind in the server and the CLI, refuse an unknown one with the list of kinds, divide an effort reference at the last colon, and verify the scenarios of `app/workflow-ledger` with the real command (finding 6).
+- [x] 4.4 Use the registered kind in each new link and observation, and refuse a different kind. Verify the progress after a changed label, a changed ancestor, a removed declaration, a repeated command and a replay (finding 4).
+- [x] 4.5 Check each text of a kind for a private path before publication. Verify it for efforts, links and observations with a `file:` IRI, a Windows path, a UNC path and a public IRI, in the preview and in the exported bytes (finding 5).
+- [x] 4.6 Document declared kinds and the limit for v0.18.0 in the ledger guide, and verify the commands in the guide.
 
 ## 5. Integration
 

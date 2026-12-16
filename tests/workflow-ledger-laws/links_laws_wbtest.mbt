@@ -16,6 +16,55 @@ fn gen_effort_kind(dice : Dice) -> @workflow_ledger.EffortKind {
 }
 
 ///|
+/// A kind that a stored record can have: a built-in kind, a kind that a project
+/// declares, or a kind of a later version.
+fn gen_recorded_effort_kind(dice : Dice) -> @workflow_ledger.EffortKind {
+  let hex = gen_hex(dice, 6)
+  let kind : @app.WireEffortKind = match dice.roll(4) {
+    0 | 1 => return gen_effort_kind(dice)
+    2 =>
+      Declared(
+        @app.DeclaredEffortKind(
+          iri="https://acme.example/terms#\{hex}",
+          label="Kind \{hex}",
+          ancestor=dice.pick(@app.EffortKindAncestor::all()),
+        ),
+      ) catch {
+        _ => panic()
+      }
+    _ => {
+      let later : Json = if dice.roll(2) == 0 {
+        Json::string("Later \{hex}")
+      } else {
+        Json::object({
+          "Later": Json::object({
+            "z": Json::string(hex),
+            "a": Json::number(dice.roll(9).to_double()),
+          }),
+        })
+      }
+      @json.from_json(later) catch {
+        _ => panic()
+      }
+    }
+  }
+  @workflow_ledger.EffortKind::of_wire(kind)
+}
+
+///|
+/// An entity of a stored record, whose effort can have each recorded kind.
+fn gen_recorded_entity_ref(
+  dice : Dice,
+  project : @app.ProjectId,
+) -> @workflow_ledger.LedgerEntityRef {
+  match gen_entity_ref(dice, project) {
+    Effort(project~, effort_id~, ..) =>
+      Effort(project~, effort_id~, kind=gen_recorded_effort_kind(dice))
+    other => other
+  }
+}
+
+///|
 fn gen_effort_id(dice : Dice, prefix : String) -> @workflow_ledger.EffortId {
   let hex = gen_hex(dice, 6)
   @workflow_ledger.EffortId("\{prefix}-\{hex}") catch {
@@ -204,7 +253,7 @@ fn gen_link_event(
         fact_id=gen_fact_id(dice, "eff"),
         project~,
         effort_id=gen_effort_id(dice, "eff"),
-        kind=gen_effort_kind(dice),
+        kind=gen_recorded_effort_kind(dice),
         title=gen_title(dice),
         provenance=prov,
       )
@@ -220,8 +269,8 @@ fn gen_link_event(
       LinkAdded(
         fact_id=gen_fact_id(dice, "lnk"),
         link_id=gen_link_id(dice, "l"),
-        from_ref=gen_entity_ref(dice, project),
-        to_ref=gen_entity_ref(dice, project),
+        from_ref=gen_recorded_entity_ref(dice, project),
+        to_ref=gen_recorded_entity_ref(dice, project),
         relation=dice.pick(rels),
         provenance=prov,
       )
@@ -299,7 +348,11 @@ fn gen_link_event(
             NotAchieved,
           ]
           OutcomeAssessed(
-            subject=rel.to_entity_ref(),
+            subject=if dice.roll(2) == 0 {
+              rel.to_entity_ref()
+            } else {
+              gen_recorded_entity_ref(dice, project)
+            },
             status=dice.pick(gs),
             summary=gen_rationale(dice),
           )

@@ -247,3 +247,97 @@ test "A new load parses only the changed files" {
   assert_eq(removed.resolve("https://acme.example/terms#X"), None)
   assert_true(removed.resolve("Enterprise Suite") is Some(_))
 }
+
+///|
+/// The kinds that the dictionary with these classes gives for the names.
+fn resolve_kinds(
+  statements : String,
+  names : ReadOnlyArray[String],
+) -> @core.ResolvedEffortKinds raise {
+  let types = load_types(
+    [local_dictionary()],
+    DictTree([
+      ("/repo/.mission-control/dictionary/kinds.ttl", classes(statements)),
+    ]),
+  )
+  @core.resolve_effort_kinds(types, names)
+}
+
+///|
+test "A declared kind of effort is found by its IRI and its label" {
+  let found = resolve_kinds(
+    "acme:Track a rdfs:Class ; rdfs:label \"Discovery Track\" ; rdfs:subClassOf mc:Effort . acme:Big a rdfs:Class ; rdfs:label \"Big Epic\" ; rdfs:subClassOf mc:Epic . \{enterprise_suite}",
+    [
+      "discovery track", "https://acme.example/terms#Track", "Big Epic", "Enterprise Suite",
+      "Epik",
+    ],
+  )
+  let track : @app.WireEffortKind = Declared(
+    @app.DeclaredEffortKind(
+      iri="https://acme.example/terms#Track",
+      label="Discovery Track",
+      ancestor=Effort,
+    ),
+  )
+  let big : @app.WireEffortKind = Declared(
+    @app.DeclaredEffortKind(
+      iri="https://acme.example/terms#Big",
+      label="Big Epic",
+      ancestor=Epic,
+    ),
+  )
+  let expected : ReadOnlyArray[@app.WireEffortKind] = [track, track, big]
+  // A type of product and an unknown name have no answer.
+  assert_eq(found.answers.map(a => a.name), [
+    "discovery track", "https://acme.example/terms#Track", "Big Epic",
+  ])
+  assert_eq(
+    found.answers.map(a => a.kind.map(k => k.to_json().stringify())),
+    expected.map(k => Some(k.to_json().stringify())),
+  )
+  assert_eq(found.declared, ["Big Epic", "Discovery Track"])
+  assert_eq(found.more_declared, 0)
+  // The worker sends the same value.
+  let text = ToJson::to_json(found).stringify()
+  assert_eq(@json.from_json(@json.parse(text)), found)
+}
+
+///|
+test "A built-in kind of effort is found by its name, its IRI and its label" {
+  let names : ReadOnlyArray[String] = [
+    "epic", "SPRINT", "urn:mc:vocab#Spree", "Feature push", "feature-push", "feature_push",
+    "FeaturePush", "urn:mc:vocab#Effort", "Effort",
+  ]
+  let found = resolve_kinds("", names)
+  assert_eq(found.answers.map(a => a.kind.map(k => k.label()).unwrap_or("")), [
+    "Epic", "Sprint", "Spree", "FeaturePush", "FeaturePush", "FeaturePush", "FeaturePush",
+  ])
+  assert_eq(found.declared.length(), 0)
+}
+
+///|
+test "A class that the ledger cannot record gives the reason" {
+  let found = resolve_kinds(
+    "acme:Long a rdfs:Class ; rdfs:label \"\{"l".repeat(201)}\" ; rdfs:subClassOf mc:Effort .",
+    ["https://acme.example/terms#Long"],
+  )
+  assert_eq(found.answers.length(), 1)
+  assert_eq(found.answers[0].kind, None)
+  assert_true(
+    found.answers[0].reason.unwrap_or("").contains("at most 200 characters"),
+  )
+}
+
+///|
+test "An answer has the labels of no more than 20 declared kinds" {
+  let statements = StringBuilder()
+  for i in 0..<23 {
+    statements.write_string(
+      "acme:K\{100 + i} a rdfs:Class ; rdfs:label \"Kind \{100 + i}\" ; rdfs:subClassOf mc:Effort . ",
+    )
+  }
+  let found = resolve_kinds(statements.to_string(), ["Kind 122"])
+  assert_eq(found.declared.length(), 20)
+  assert_eq(found.more_declared, 3)
+  assert_true(found.answers[0].kind is Some(Declared(_)))
+}
