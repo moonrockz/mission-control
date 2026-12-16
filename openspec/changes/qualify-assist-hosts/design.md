@@ -47,3 +47,23 @@ Use the existing Preferences settings overlay under Application and the interact
 Read the saved method on entry. Leave it unset until explicitly saved. Keep diagnosis and method changes in configuration. A missing or unhealthy preference offers settings and manual continuation. Return to the draft. Bind each preview to the saved revision and recheck it before transfer, on return and before application. A switch, clear or switch back invalidates earlier consent.
 
 Use the [approved Claude Code settings](claude-connection-settings.html) for placement, diagnostic hierarchy, Edit, Save and Cancel. It supersedes [the earlier example](assist-usage-method.html). Opening settings never sends or resumes a request. Keep the activity draft and require a fresh review when the saved connection changes.
+
+## Enterprise compatibility
+
+Add the third choice only in Settings → Application → Claude Code and `mission-control config claude`. See the [Bedrock guide](https://code.claude.com/docs/en/amazon-bedrock) and [bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode). Bind approval to the host route, region, model and saved revision. A generic third-party status cannot identify Bedrock. Distinguish host configuration from a successful request and leave billing unverified.
+
+Use the same isolated turn for an explicit Bedrock route with region, model and environment credentials. Allow only the required AWS variables, disable metadata lookup and preserve policy checks. Never import a profile, run a credential helper, refresh SSO or inspect credential stores. For permitted profile or SSO configurations that need an external session, explain that limitation before the person confirms a guided transfer. Keep that result separate from native use. Reject unknown, conflicting and changed configurations. Preserve the draft and point to Settings with safe IAM, login, model or region checks where supported by evidence.
+
+Preserve the ordinary Agents and Studio launcher, including probes, trusted configuration, model, session resume, policy, MCP, allowed environment, home and working directory. Compare the Agents panel against 7f37fa34 and f7af71c4 with synthetic data and no Anthropic key. Gate delivery on a streamed reply and same-session follow-up before configuration and after each saved choice.
+
+For real enterprise verification the owner attests the build, host and workflow separately for Agents, native assistance and external transfer. Record pending, confirmed or failed. Historical success establishes the baseline only. On failure offer an editable, discardable summary for manual feedback. Allow only public build and platform labels, surface, stage, safe reason codes and expected and observed outcomes. Never attach raw logs, prompts, replies, identifiers, environment values, endpoints or paths. Never submit automatically.
+
+## Account default and assistance override
+
+The [shared Claude Code provider](claude-provider-connections.html) supersedes the earlier preference hierarchy. Retain the earlier settings reference for diagnostics. Preserve all references through archive. Bind reusable connections to stable account, provider, host and profile identities. Keep the existing trusted Claude Code configuration as the inherited connection on upgrade. Agents, Studio, setup and issue assistance resolve the same account default. Only an explicit saved assistance override changes the latter two. Keep that override pinned across default changes until the person resets it. Show the affected surfaces before saving in Settings or CLI configuration. Cancel preserves the current choices.
+
+An inherited connection grants no additional permissions or consent to spend. Keep the old launcher on its original route and check stricter assistance requirements separately. If a selected route is missing, unsupported or cannot be established, stop or allow a permitted guided transfer on that same route. Never rebind a session silently. Invalidate stale previews and check the binding before transfer, on return and before application. Never send merely because a setting changed.
+
+### Owner decision
+
+On 2026-12-16 Damian approved the shared provider design and the revised reference (SHA-256 `d0856355e9700e83b046f7c5768935ee5a04c2e03127901edce9bd9797974325`). The dictionary distinguishes the Account default from a pinned Assistance override within the Claude Code preference. Existing sessions and enterprise permissions stay intact. This decision authorizes no live calls, spending, merge, release or deployment.

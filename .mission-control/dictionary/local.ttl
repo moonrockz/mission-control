@@ -2,12 +2,20 @@
 @prefix local: <https://mission-control.local/dict/> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 
+local:account-default a skos:Concept ;
+    skos:definition "The Claude Code connection inherited by new requests for one Account on one provider host. It preserves the trusted connection until explicitly changed."@en ;
+    skos:prefLabel "Account default"@en .
+
+local:assistance-override a skos:Concept ;
+    skos:definition "A saved reference to one Claude Code connection for setup and issue assistance. It remains pinned when the Account default changes until the person resets it."@en ;
+    skos:prefLabel "Assistance override"@en .
+
 local:assurance-tier a skos:Concept ;
     skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
     skos:prefLabel "Assurance tier"@en .
 
 local:claude-code-preference a skos:Concept ;
-    skos:definition "The saved choice of an API connection or Subscription handoff for one Account and provider host. It contains no credential and grants no consent to send a request."@en ;
+    skos:definition "The Account default and optional Assistance override for Claude Code on one provider host. Each selects an existing connection, isolated API use or a Subscription handoff. It contains no credential and grants no consent to send a request."@en ;
     skos:prefLabel "Claude Code preference"@en .
 
 local:decision-replay a skos:Concept ;
