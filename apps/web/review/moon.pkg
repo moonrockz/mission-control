@@ -14,6 +14,10 @@ import {
 }
 
 import {
+  "moonrockz/numerics",
+} for "test"
+
+import {
   "moonrockz/resource",
 } for "wbtest"
 

@@ -23,7 +23,8 @@ fn comments_counts_text(comments : @app.WorkspaceComments) -> String {
 
 ///|
 /// The entry of the `Comments` surface on the Review landing page, with the
-/// counts of the threads, of the open threads and of the detached resources.
+/// counts of the threads, of the open threads and of the detached resources. A
+/// workspace with none of them gets a sentence and no counters.
 fn comments_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let (detail, counts) : (String, Array[@html.Html]) = match
     model.active_comments_load() {
@@ -31,27 +32,30 @@ fn comments_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       let threads = comments.threads().length()
       let open = comments.open_thread_count()
       let detached = comments.detached.length()
-      (
-        if threads == 0 {
-          "No comments yet. Add a comment in the Comments tab of a document."
-        } else {
-          "The threads on the documents of this workspace, also on documents that Review does not open."
-        },
-        [
-          @html.span(
-            class="mc-pill-brand",
-            plural(threads, "thread", "threads"),
-          ),
-          @html.span(
-            class=if open > 0 { "mc-pill-warn" } else { "mc-pill-good" },
-            "\{open} open",
-          ),
-          @html.span(
-            class=if detached > 0 { "mc-pill-warn" } else { "mc-chip-tag" },
-            plural(detached, "detached resource", "detached resources"),
-          ),
-        ],
-      )
+      if threads == 0 && detached == 0 {
+        (
+          "No comments yet. Add a comment in the Comments tab of a document.",
+          [],
+        )
+      } else {
+        (
+          "The threads on the documents of this workspace, also on documents that Review does not open.",
+          [
+            @html.span(
+              class="mc-chip-tag",
+              plural(threads, "thread", "threads"),
+            ),
+            @html.span(
+              class=if open > 0 { "mc-pill-warn" } else { "mc-chip-tag" },
+              "\{open} open",
+            ),
+            @html.span(
+              class=if detached > 0 { "mc-pill-warn" } else { "mc-chip-tag" },
+              plural(detached, "detached resource", "detached resources"),
+            ),
+          ],
+        )
+      }
     }
     Failed(message) => ("The comments did not load: \{message}", [])
     Idle | Loading => ("Loading comments…", [])

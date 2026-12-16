@@ -13,13 +13,16 @@ pub fn track_issue(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         None => return @html.nothing
       }
   }
-  @html.button(
-    type_="button",
+  @rui.button(
     id="mc-track-issue",
-    class="mc-issue-button",
-    attrs=@ui.enabled_attrs(!model.home_scope_locked()),
+    variant=Outline,
+    size=Sm,
+    disabled=model.home_scope_locked(),
     on_click=emit(IssuePlan(Start(target))),
-    [@assets.decorative_icon(Plus), @html.text("Track issue")],
+    @html.fragment([
+      @assets.decorative_icon(Plus, size=Sm),
+      @html.text("Track issue"),
+    ]),
   )
 }
 

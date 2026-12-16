@@ -96,6 +96,8 @@ pub fn config_scope_for_subject(@app.WireFindingSubject) -> @app.ConfigFileScope
 
 pub fn count_text(Int32, String) -> String
 
+pub let decision_title_id : String
+
 pub fn declared_type_in_report(@app.ProductsReport, String, String) -> @app.DeclaredType?
 
 pub fn default_concept_card() -> ConceptCard
@@ -1577,6 +1579,7 @@ pub(all) struct DecisionState {
   sub_tab : DecisionSubTab
   selected_items : ReadOnlyArray[(@app.WorkspaceId, String)]
   selected_findings : ReadOnlyArray[(@app.WorkspaceId, String)]
+  from_document : Bool
 }
 pub fn DecisionState::equal(Self, Self) -> Bool
 pub fn DecisionState::initial() -> Self
@@ -1585,9 +1588,9 @@ pub fn DecisionState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DecisionSubTab {
-  Finding
+  Results
+  RepeatedCode
   CompareSource
-  ScoringRules
 }
 pub fn DecisionSubTab::all() -> ReadOnlyArray[Self]
 pub fn DecisionSubTab::equal(Self, Self) -> Bool
@@ -1596,6 +1599,16 @@ pub fn DecisionSubTab::label(Self) -> String
 pub fn DecisionSubTab::not_equal(Self, Self) -> Bool
 pub fn DecisionSubTab::tab_id(Self) -> String
 pub fn DecisionSubTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecisionSubject {
+  ChangeResult(@app.ItemDecisionReplay)
+  NoResult(title~ : String)
+  WholeWorkspace
+}
+pub fn DecisionSubject::equal(Self, Self) -> Bool
+pub fn DecisionSubject::not_equal(Self, Self) -> Bool
+pub fn DecisionSubject::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DeliveryView {
@@ -2442,7 +2455,6 @@ pub(all) enum HomePersona {
   Engineer
 }
 pub fn HomePersona::all() -> ReadOnlyArray[Self]
-pub fn HomePersona::emphasis(Self) -> String
 pub fn HomePersona::equal(Self, Self) -> Bool
 pub fn HomePersona::key(Self) -> String
 pub fn HomePersona::label(Self) -> String
@@ -3182,7 +3194,6 @@ pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
 pub fn Model::active_decision_finding(Self, @app.DryDecisionSummary) -> @app.DryFindingDetail?
-pub fn Model::active_decision_item(Self, @app.WorkspaceDecisionReport) -> @app.ItemDecisionReplay?
 pub fn Model::active_decision_load(Self) -> DecisionLoad?
 pub fn Model::active_decision_report(Self) -> @app.WorkspaceDecisionReport?
 pub fn Model::active_dictionary_load(Self) -> DictionaryLoad
@@ -3221,8 +3232,10 @@ pub fn Model::config_editor_can_edit(Self, @app.ConfigFileScope) -> Bool
 pub fn Model::config_editor_is_dirty(Self, @app.ConfigFileScope) -> Bool
 pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
 pub fn Model::config_file_entry(Self, @app.ConfigFileScope) -> @app.ConfigFileEntry?
+pub fn Model::decision_document(Self) -> @app.WirePacketDocument?
 pub fn Model::decision_epoch(Self, @app.WorkspaceId) -> Int32
 pub fn Model::decision_load(Self, @app.WorkspaceId) -> DecisionLoad?
+pub fn Model::decision_subject(Self, @app.WorkspaceDecisionReport) -> DecisionSubject
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::document_destinations(Self) -> DocumentDestinations
