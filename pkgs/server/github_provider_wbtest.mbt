@@ -125,6 +125,7 @@ async test "A denied or expired device attempt stops without selecting a local i
             200, b"{\"error\":\"access_denied\",\"error_description\":\"synthetic-reply\"}",
           )
         }
+        ReadList(_, _, _) => fail("unexpected list request")
         AuthenticatedUser(_) => fail("refused grant reached the user endpoint")
       }
     })
@@ -169,6 +170,7 @@ async test "Device approval respects polling, requires review and rechecks the e
             _ => (200, example_approval)
           }
         }
+        ReadList(_, _, _) => fail("unexpected list request")
         AuthenticatedUser(token) => {
           assert_true(token == "synthetic-approved")
           reads.val += 1
@@ -306,6 +308,7 @@ async test "Device cancellation during a poll prevents a late approval from read
           release.get()
           (200, example_approval)
         }
+        ReadList(_, _, _) => fail("unexpected list request")
         AuthenticatedUser(_) => fail("late approval")
       }
     })

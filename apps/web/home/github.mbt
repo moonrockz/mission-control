@@ -54,11 +54,17 @@ fn github_fields(
   let fields : Array[@html.Html] = []
   match d.github {
     // Keep the field mounted until the private connection consumes and clears it.
-    Password | Busy(Token) =>
+    Password | Busy(Token | PrepareReads({ credential: Pat, .. })) =>
       [
         @html.p(
           id="mc-github-token-help",
-          "Use your own token. Mission Control asks GitHub for your login and ID. Review them before linking. Saving the token is optional.",
+          if d.reading is Some(reading) {
+            "Use a fresh token for @" +
+            reading.user.login +
+            ". It will not be saved. Review the selected reads before continuing."
+          } else {
+            "Use your own token. Mission Control asks GitHub for your login and ID. Review them before linking. Saving the token is optional."
+          },
         ),
         @html.label([
           @html.text("GitHub personal access token"),
@@ -68,13 +74,13 @@ fn github_fields(
             maxlength=2560,
             required=true,
             attrs=@html.Attrs::build()
-              .disabled(d.github is Busy(Token))
+              .disabled(d.github is Busy(Token | PrepareReads(_)))
               .attribute("aria-describedby", "mc-github-token-help")
               .attribute("autocomplete", "off")
               .attribute("spellcheck", "false"),
           ),
         ]),
-        if d.github is Busy(Token) {
+        if d.github is Busy(Token | PrepareReads(_)) {
           @html.p(
             attrs=@html.Attrs::build().role("status"),
             "Verifying your GitHub login and ID…",
@@ -83,6 +89,105 @@ fn github_fields(
           @html.nothing
         },
       ]
+    ReadForm => {
+      guard d.reading is Some(reading) else { return [] }
+      fields.push(
+        setup_line(
+          Link,
+          "Linked GitHub identity",
+          "@" + reading.user.login + " · ID " + reading.user.id,
+        ),
+      )
+      let names = r.github_repositories()
+      if !names.is_empty() {
+        fields.push(
+          setup_choice(
+            "Known repositories",
+            ["", ..names.map(n => n.to_string())],
+            reading.repository,
+            n => if n == "" { "Enter owner/name" } else { n },
+            n => send(RepositoryRead(Name(n))),
+          ),
+        )
+      }
+      fields.push(
+        @html.label([
+          @html.text("GitHub repository (owner/name)"),
+          @html.input(
+            value=reading.repository,
+            maxlength=200,
+            required=true,
+            on_input=@cmd.Emit(name => send(RepositoryRead(Name(name)))),
+          ),
+        ]),
+      )
+      fields.push(@html.b(id="mc-read-lists", "Choose at least one list"))
+      let choices : Array[@html.Html] = []
+      for list in @app.GitHubList::all() {
+        choices.push(
+          @html.label(class="mc-read-choice", [
+            @html.input(
+              input_type=Checkbox,
+              checked=reading.lists.contains(list),
+              on_change=_ => send(RepositoryRead(Toggle(list))),
+            ),
+            @html.text(list.label()),
+          ]),
+        )
+      }
+      fields.push(
+        @html.div(
+          class="flow",
+          attrs=@html.Attrs::build()
+            .role("group")
+            .attribute("aria-labelledby", "mc-read-lists"),
+          choices,
+        ),
+      )
+      fields.push(
+        setup_choice(
+          "Verify with",
+          [@app.GitHubReadMethod::Pat, Device, Saved],
+          reading.credential,
+          c => c.label(),
+          c => send(RepositoryRead(Credential(c))),
+        ),
+      )
+      fields.push(
+        @html.small(
+          "Use a fresh token, approve on GitHub or reuse a credential you saved for this login.",
+        ),
+      )
+      fields
+    }
+    ReviewReads(user, plan) =>
+      [
+        setup_line(
+          Check,
+          "Verified GitHub identity",
+          "@" + user.login + " · ID " + user.id,
+        ),
+        setup_line(Branch, "Repository", plan.repository.to_string()),
+        setup_line(Link, "Credential", plan.credential.label()),
+        @html.h3("Selected reads"),
+        @html.p(plan.lists.iter().map(l => l.label()).to_array().join(", ")),
+        @html.small("Each check requests at most one item ID and discards it."),
+      ]
+    ReadResult(report) => {
+      fields.push(@html.h3("Repository access"))
+      fields.push(
+        @html.p(attrs=@html.Attrs::build().role("status"), report.heading()),
+      )
+      for list in @app.GitHubList::all() {
+        fields.push(
+          @html.div(class="flow", [
+            @html.b(list.label()),
+            @html.span(report.result(list).label()),
+          ]),
+        )
+      }
+      fields
+    }
     Busy(_) =>
       [
         @html.p(

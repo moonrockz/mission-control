@@ -185,6 +185,9 @@ async fn App::guided_setup(
                 description: item.description,
                 owner: item.owner,
                 components: item.components.map(c => c.title),
+                github_repositories: @app.github_catalog_repositories(
+                  item.repositories,
+                ),
               })
               catalog.push({
                 name: item.title,

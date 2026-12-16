@@ -1,5 +1,5 @@
 ///|
-test "GitHub HTTP destinations are fixed and only the user request receives a bearer" {
+test "GitHub HTTP destinations are fixed and the device endpoints never receive a bearer" {
   let challenge = GitHubWire::Challenge
   assert_eq(challenge.origin(), "https://github.com")
   assert_eq(challenge.path(), "/login/device/code")
