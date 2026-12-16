@@ -28,9 +28,12 @@ The cards of the Knowledge Base do not show the frontmatter of the document.
 
 ![Mission Control Review reading packet in Structured mode showing a requirement card of a proposed requirements specification with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
 
-Above a document in Review, you see its kind, its title and the reading time. The
-**Metadata** tab of the inspector has the path of the file, the score of the change and
-its gates. Only a gate that needs attention has a colored mark.
+Above a document in Review, you see its kind and its title. A Markdown document also
+has its reading time there.
+
+The **Metadata** tab of the inspector has the path of the file. For a document of a
+change, it also has the score of the change and its gates. Only a gate that needs
+attention has a colored mark. For an HTML design, the reading time is in **Metadata**.
 
 ### Read an HTML design
 
@@ -227,7 +230,8 @@ Advice never changes **Allow** or **Hold**. A change with a high score can still
 hold, for example when an approval is missing.
 
 The score has the name **DRY**, which means "do not repeat yourself". A part that the
-analyzer does not assess shows **Not assessed**, and no points.
+analyzer does not assess shows **Not assessed**, and no points. If a check that the
+score needs is missing, the score shows **Incomplete**.
 
 ![The tab Repeated code: the new function compute_bill_fee matches the existing function compute_fee, with a match confidence of 80 and a reuse confidence of 92](/assets/screenshots/review-dry-finding.png)
 
@@ -237,8 +241,9 @@ analyzer does not assess shows **Not assessed**, and no points.
 - **Without `[dry]` in `mission-control.toml`:** the required checks still work, and
   **Repeated code** tells you what to add. See
   [Assess source reuse](source-reuse.md#inspect-dry-in-delivery-review).
-- **From the command line:** `mission-control decision evaluate` and
-  `mission-control decision replay` give the same result. See
+- **From the command line:** `mission-control decision evaluate --workspace <name>`
+  gives the same result. `mission-control decision replay` checks a result that you
+  saved. See
   [Evaluate and replay delivery decisions](capabilities-and-policy.md#evaluate-and-replay-delivery-decisions).
 
 ## Next steps

@@ -13,7 +13,8 @@ WHEN the page opens with no route or with the route `#/home`, the UI SHALL selec
 #### Scenario: Setup stays within reach
 
 - **WHEN** a returning user opens Home after each setup step has an answer or was skipped
-- **THEN** Home shows `Resume setup` on the line of the persona, at each width from 320 px to 1440 px
+- **THEN** Home shows `Resume setup` on the line of the persona, after `Track issue` when that button is there
+- **AND** each button stays complete from 320 px to 1440 px, and goes to the next line when the line has no room for it
 
 #### Scenario: Action items without a sentence about the persona
 

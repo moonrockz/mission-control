@@ -22,8 +22,9 @@ When you first open Home in a new instance, setup opens automatically.
 A link to a project still takes you there. If you already use Mission Control,
 open the checklist from **Today**. You can start without a repository.
 Choose **Skip for now** to move past a question or **Finish later** to return
-to Today. **Resume setup**, beside the name of your persona, keeps your
-saved choices. Select any checklist entry to revisit it. On a small screen, use **Setup step**.
+to Today. **Resume setup**, above the question of Today, opens the checklist again
+with your saved choices. Select any checklist entry to revisit it. On a small screen,
+use **Setup step**.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
@@ -296,13 +297,14 @@ The server parks two kinds of runs to keep active work easy to find.
 ### Runs in Delivery
 
 In **Delivery**, the primary sidebar lists the active runs of the open project,
-in the order of Home, each with its name, its branch if that has a different name
-(or **On the base** for a change with no branch), its kind and its health, and then
-the folder **Parked (N)** of Home. Two runs of one change have the same name, and their
-branches tell them apart. Select a run to open the peer
-workspace of its branch. When no workspace has the branch, the page marks the
-run and shows its numbers above the view, and the open workspace does not
-change.
+in the order of Home. Each run shows its name, its kind and its health. It also
+shows its branch if the branch has a different name, or **On the base** if the
+change has no branch. The folder **Parked (N)** comes after the runs.
+
+Two runs of one change have the same name, and their branches tell them apart.
+Select a run to open the peer workspace of its branch. When no workspace has the
+branch, the page marks the run and shows its numbers above the view, and the open
+workspace does not change.
 
 ## My reviews and Approval
 

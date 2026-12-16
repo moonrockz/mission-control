@@ -138,7 +138,7 @@ open the same screen.
 
 | Tab | What you see |
 | --- | --- |
-| **Results** | **Allow** or **Hold** with each required check, then the advice, the score by dimension and the digests for a replay. A dimension without an assessment shows **Not assessed**. |
+| **Results** | **Allow** or **Hold** with each required check, then the advice, the score by dimension and the digests for a replay. A dimension shows **Not assessed** when the analyzer does not assess it, and **Incomplete** when a necessary check is missing. |
 | **Repeated code** | The finding, the two code locations, the match and reuse confidence, and the points of each factor. |
 | **Compare source** | The two excerpts side by side with line numbers, from the snapshot. |
 
