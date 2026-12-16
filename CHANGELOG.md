@@ -8,7 +8,11 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.19.0] - 2026-12-16
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Link your GitHub account from **Account** or CLI setup and choose whether to save your credentials. You can track issues, discussions and failed GitHub Actions attempts through delivery, and link GitHub Projects to a tracked issue.
+
+Open **Process** to inspect a workflow, send feedback about a stage and check the result in a later build. **Zen** hides surrounding panels while you work. **Reading** opens Markdown documents with text controls and optional narration.
+
+Mission Control now applies built-in rules to subclasses you declare in RDF while preserving their exact types. **Upgrade every client before recording an effort with a custom kind.** Older versions cannot read the workflow ledger once it contains one.
 
 ### ⚠️ Breaking changes
 
