@@ -1,0 +1,85 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-knowledge/types"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/rdf",
+}
+
+// Values
+pub let max_class_statements : Int32
+
+pub let max_type_problems : Int32
+
+// Errors
+
+// Types and methods
+pub struct BuiltinVocabulary {
+  // private fields
+}
+pub fn BuiltinVocabulary::contains(Self, String) -> Bool
+pub fn BuiltinVocabulary::empty() -> Self
+pub fn BuiltinVocabulary::is_a(Self, String, String) -> Bool
+pub fn BuiltinVocabulary::of_dataset(@rdf.Dataset, reserved_names~ : ArrayView[String]) -> Self
+
+pub struct ClassStatements {
+  // private fields
+}
+pub fn ClassStatements::is_empty(Self) -> Bool
+pub fn ClassStatements::of_dataset(@rdf.Dataset, rank~ : SourceRank, file~ : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct DeclaredType {
+  // private fields
+}
+pub fn DeclaredType::ancestor(Self) -> String
+pub fn DeclaredType::equal(Self, Self) -> Bool
+pub fn DeclaredType::iri(Self) -> String
+pub fn DeclaredType::label(Self) -> String
+pub fn DeclaredType::not_equal(Self, Self) -> Bool
+pub fn DeclaredType::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum SourceRank {
+  LocalDictionary
+  WorkspaceBundle
+  Mount
+}
+pub fn SourceRank::compare(Self, Self) -> Int32
+pub fn SourceRank::equal(Self, Self) -> Bool
+pub fn SourceRank::label(Self) -> String
+pub fn SourceRank::not_equal(Self, Self) -> Bool
+pub fn SourceRank::to_repr(Self) -> @debug.Repr
+
+pub struct TypeIndex {
+  // private fields
+}
+pub fn TypeIndex::TypeIndex(builtins~ : BuiltinVocabulary, files~ : ArrayView[ClassStatements], limit? : Int32) -> Self
+pub fn TypeIndex::below(Self, String) -> ReadOnlyArray[DeclaredType]
+pub fn TypeIndex::canonical_text(Self) -> String
+pub fn TypeIndex::empty() -> Self
+pub fn TypeIndex::find(Self, String) -> DeclaredType?
+pub fn TypeIndex::more_problems(Self) -> Int32
+pub fn TypeIndex::problems(Self) -> ReadOnlyArray[TypeProblem]
+pub fn TypeIndex::resolve(Self, String) -> DeclaredType?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TypeProblem {
+  BuiltinParent(class_iri~ : String, parent~ : String, file~ : String)
+  ParentOverruled(class_iri~ : String, parent~ : String, file~ : String)
+  LabelTaken(label~ : String, class_iri~ : String, files~ : ReadOnlyArray[String])
+  LabelOverruled(label~ : String, class_iri~ : String, used_by~ : String, files~ : ReadOnlyArray[String])
+  AmbiguousLabel(label~ : String, classes~ : ReadOnlyArray[String], files~ : ReadOnlyArray[String])
+  Circle(classes~ : ReadOnlyArray[String], files~ : ReadOnlyArray[String])
+  UnrelatedAncestors(class_iri~ : String, ancestors~ : ReadOnlyArray[String], files~ : ReadOnlyArray[String])
+  TooManyStatements(rank~ : SourceRank, limit~ : Int32)
+}
+pub fn TypeProblem::equal(Self, Self) -> Bool
+pub fn TypeProblem::files(Self) -> ReadOnlyArray[String]
+pub fn TypeProblem::message(Self) -> String
+pub fn TypeProblem::not_equal(Self, Self) -> Bool
+pub fn TypeProblem::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

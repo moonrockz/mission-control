@@ -56,7 +56,7 @@ Our own dictionary uses `skos:broader` from Workstream to Effort. That stays cor
 
 The built-in names go first. A workspace thus cannot change what `type: Product` means, also by accident in a mounted bundle. Two declared classes of one rank with the same label are ambiguous, and the index reports them.
 
-The reserved names are the names that `type` and the effort kinds accept today, and the labels of these built-in classes. A class is reported only when it has a built-in ancestor, so an ontology that has nothing to do with Mission Control gives no new warnings.
+The reserved names are the names that `type` and the effort kinds accept today, and the labels of these built-in classes. A problem with a name or a parent is reported only when it is about a class with a built-in ancestor, so an ontology that has nothing to do with Mission Control gives no new warnings. A circle is always reported, because it is a fault in each vocabulary.
 
 ### TYP-3. One most specific built-in ancestor, or a problem
 

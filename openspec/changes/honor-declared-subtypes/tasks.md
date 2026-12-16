@@ -4,10 +4,10 @@
 
 Tracker: moonbase-775.1
 
-- [ ] 1.1 Add a pure type index to `pkgs/knowledge` that resolves a type text to its exact class and its most specific built-in ancestor, and verify it with unit tests on all four targets for labels, IRIs, case, a subtype of a subtype and an unknown type.
-- [ ] 1.2 Report duplicate labels, circles and unrelated ancestors with their classes and files, and verify each one with a test that also reads a good class from the same data. Verify that a lower rank cannot change a built-in class, a class of a higher rank or its label (finding 1).
-- [ ] 1.3 Add laws in `tests/okf-laws/`: the order of the RDF files does not change a result, each walk ends, and a built-in name always gives its built-in type. Verify that they pass on native and wasm.
-- [ ] 1.4 Apply the limits of TYP-7, and verify on all four targets a chain of 10,000 classes, 10,000 classes with ten parents each, one group of 2,000 classes with many circles, and a rank over the limit. Each test ends in 5 seconds and also resolves a good class (finding 3).
+- [x] 1.1 Add a pure type index to `pkgs/knowledge` that resolves a type text to its exact class and its most specific built-in ancestor, and verify it with unit tests on all four targets for labels, IRIs, case, a subtype of a subtype and an unknown type.
+- [x] 1.2 Report duplicate labels, circles and unrelated ancestors with their classes and files, and verify each one with a test that also reads a good class from the same data. Verify that a lower rank cannot change a built-in class, a class of a higher rank or its label (finding 1).
+- [x] 1.3 Add laws in `tests/okf-laws/`: the order of the RDF files does not change a result, each walk ends, and a built-in name always gives its built-in type. Verify that they pass on native and wasm.
+- [x] 1.4 Apply the limits of TYP-7, and verify on all four targets a chain of 10,000 classes, 10,000 classes with ten parents each, one group of 2,000 classes with many circles, and a rank over the limit. Each test ends in 5 seconds and also resolves a good class (finding 3).
 
 ## 2. Products and validation
 

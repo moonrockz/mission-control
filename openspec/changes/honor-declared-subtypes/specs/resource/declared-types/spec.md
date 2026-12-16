@@ -57,7 +57,7 @@ The system SHALL find a declared type by its absolute IRI, character for charact
 
 #### Scenario: Class with no label or with more than one
 - **WHEN** a class has no label, or has labels in more than one language
-- **THEN** each label finds the class, and the reply shows the English label, or else the label with no language, or else the first label, or else the last part of the IRI
+- **THEN** each label finds the class, and the reply shows the English label, or else the label with no language, or else the first label in character order, or else the last part of the IRI
 
 ### Requirement: Authority of the built-in hierarchy
 The system SHALL take the parents of a built-in class only from the built-in vocabulary. IF an RDF file of the workspace gives a parent to a built-in class, THEN the system SHALL ignore the statement and SHALL report it with its file.
