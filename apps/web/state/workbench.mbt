@@ -370,9 +370,11 @@ fn Model::workbench_step(
       fx,
     )
   }
+  // Home shows a project while it refreshes. Opening replaces that read.
   if action is Open(project, selected) &&
     self.find(project) is Some(_) &&
-    !state.busy() {
+    state.related is None &&
+    !state.pending.iter().any(r => r.operation.writes()) {
     let model = self.show_process(Improvements)
     let fresh = {
       ..Workbench::initial(),
@@ -576,6 +578,11 @@ fn Model::sync_workbench(
     }
   }
   if self.connection is Connected && self.strip is (Home | Delivery) {
+    // Setup can restore the workspace after tracked activity has arrived.
+    // A reset discards its overview. Projects without registered workspaces
+    // also have a completed activity read, but never send a tracked reply.
+    let refresh_home = self.home_visible() &&
+      (changed || !before.home_visible() || msg is HomeRefreshDue)
     for project in self.projects.unwrap_or([]) {
       if self.strip is Delivery && Some(project.id) != self.open_id() {
         continue
@@ -584,16 +591,24 @@ fn Model::sync_workbench(
         TrackedListed(id, _) | RunsListed(id, _) | RunsFailed(id, _) =>
           id == project.id
         RunShown(id, _) => id == project.id
-        _ => false
+        _ =>
+          refresh_home &&
+          !self.run_queue.contains(project.id) &&
+          self.runs_load(project.id) is Some(Received(_))
       }
-      if refresh {
-        state = state.issue(
-          self.agents.client_nonce,
-          project.id,
-          Overview,
-          [],
-          effects,
-        )
+      if refresh && !state.pending.iter().any(i => i.project == project.id) {
+        // Show the current checks until the reply replaces or refuses them.
+        let reports = state.reports
+        state = {
+          ..state.issue(
+            self.agents.client_nonce,
+            project.id,
+            Overview,
+            [],
+            effects,
+          ),
+          reports,
+        }
       }
     }
   }
