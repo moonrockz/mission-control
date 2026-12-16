@@ -261,7 +261,8 @@ async fn factory_journal_append_stream_events(
 ///|
 /// Synchronizes pending `factory/` journal batches with `origin` via
 /// `eventing-git@0.6.1`, refusing conflicting event ID or `(change_id, version)`
-/// replays (`P1-4`).
+/// replays BOTH within a quarterly stream AND across quarterly streams
+/// (`factory/<YYYY>-q<1..4>`) before pushing any commit to `origin`.
 async fn factory_journal_sync(
   repo_root : String,
   branch_name : JournalBranchName,
@@ -273,27 +274,96 @@ async fn factory_journal_sync(
     )
   }
   let journal = open_native_factory_journal(repo_root, branch_name)
-  let attempts = @eventing_git.Attempts(4) catch {
+  let one_attempt = @eventing_git.Attempts(1) catch {
     _ => @eventing_git.Attempts::default()
   }
-  let res = journal.sync(attempts~, replay=factory_journal_replay_decision) catch {
-    err =>
-      raise JournalFailure(
-        detail="journal sync failed for '\{branch_name}': " +
-          @debug.to_string(err),
+  for attempt in 0..<4 {
+    let publication = journal.prepare(replay=factory_journal_replay_decision) catch {
+      err =>
+        raise JournalFailure(
+          detail="journal prepare failed for '\{branch_name}': " +
+            @debug.to_string(err),
+        )
+    }
+    // Validate per-change contiguous versions across ALL merged quarterly
+    // `factory/` streams BEFORE pushing to `origin`!
+    let merged_valid : Result[Unit, FactoryJournalError] = Ok(
+      ignore(decode_factory_journal_history(publication.plan.history)),
+    ) catch {
+      err => Err(err)
+    }
+    if merged_valid is Err(_) {
+      let pending = journal.pending() catch { _ => [] }
+      let published = journal.published() catch {
+        err =>
+          raise JournalFailure(
+            detail="journal published read failed for '\{branch_name}': " +
+              @debug.to_string(err),
+          )
+      }
+      return JournalSyncSummary(
+        branch=branch_name,
+        remote~,
+        outcome=Conflicted,
+        pending_batches=pending.length(),
+        commit_id=published.commit_id(),
       )
+    }
+    let sent = publication.push() catch {
+      err =>
+        raise JournalFailure(
+          detail="journal push failed for '\{branch_name}': " +
+            @debug.to_string(err),
+        )
+    }
+    match sent {
+      Unconfirmed => {
+        if attempt + 1 == 4 {
+          let pending = journal.pending() catch { _ => [] }
+          let published = journal.published() catch {
+            err =>
+              raise JournalFailure(
+                detail="journal published read failed for '\{branch_name}': " +
+                  @debug.to_string(err),
+              )
+          }
+          return JournalSyncSummary(
+            branch=branch_name,
+            remote~,
+            outcome=Deferred,
+            pending_batches=pending.length(),
+            commit_id=published.commit_id(),
+          )
+        }
+        continue
+      }
+      Sent | NoChange => {
+        let res = journal.sync(attempts=one_attempt, replay=(_, _) => {
+          @journal.Decision::RejectReplay
+        }) catch {
+          err =>
+            raise JournalFailure(
+              detail="journal sync adoption failed for '\{branch_name}': " +
+                @debug.to_string(err),
+            )
+        }
+        let outcome : JournalSyncOutcome = match res.outcome {
+          Confirmed => Confirmed
+          Deferred => Deferred
+          Conflicted(_) => Conflicted
+        }
+        return JournalSyncSummary(
+          branch=branch_name,
+          remote~,
+          outcome~,
+          pending_batches=res.pending.length(),
+          commit_id=res.revision.commit_id(),
+        )
+      }
+    }
   }
-  let outcome : JournalSyncOutcome = match res.outcome {
-    Confirmed => Confirmed
-    Deferred => Deferred
-    Conflicted(_) => Conflicted
-  }
-  JournalSyncSummary(
-    branch=branch_name,
-    remote~,
-    outcome~,
-    pending_batches=res.pending.length(),
-    commit_id=res.revision.commit_id(),
+  raise JournalFailure(
+    detail="journal sync exhausted retry attempts for '\{branch_name}'",
   )
 }
 

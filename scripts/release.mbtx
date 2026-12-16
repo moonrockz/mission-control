@@ -1403,6 +1403,18 @@ fn extract_platform_smoke_candidates(
           expected_platform != "" else {
           continue
         }
+        let expected_slug = match expected_platform.to_lower() {
+          "darwinx64" | "darwin-x64" => "darwin-x64"
+          "windowsarm64" | "windows-arm64" => "windows-arm64"
+          "macos" => "macos"
+          "windows" => "windows"
+          "linux" => "linux"
+          other => other
+        }
+        // Bind CiRunJobRef.expected_platform strictly to the attested SmokePlatform scope!
+        if expected_slug != platform {
+          continue
+        }
         if disp == "Verified" {
           out.push({
             id,
@@ -8241,6 +8253,86 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
   ) catch {
     e => Err(e.message())
   }
+  // 10. Mismatched scope vs CiRunJobRef.expected_platform: `scope: Windows`
+  //     claiming `expected_platform: WindowsArm64` (referencing passing ARM64 job)
+  //     MUST be rejected and MUST NOT satisfy the `windows` promotion requirement!
+  let mismatched_scope_body : Map[String, Json] = Map([
+    ("schema_version", Json::number(1.0)),
+    ("id", Json::string("att-forged-win-from-arm64")),
+    ("actor", Json::string("github-actions:moonrockz/mission-control")),
+    ("authority_role", Json::string("CiVerifier")),
+    (
+      "target",
+      Json::object({
+        "Commit": Json::object({
+          "commit_sha": Json::string(sha),
+          "version": Json::string("\{v0}"),
+        }),
+      }),
+    ),
+    (
+      "scope",
+      Json::object({
+        "SmokePlatform": Json::object({
+          "platform": Json::string("Windows"),
+        }),
+      }),
+    ),
+    ("disposition", Json::string("Verified")),
+    ("policy_context", Json::string("Pre1_0")),
+    ("rationale", Json::string("forged windows from arm64")),
+    ("evidence_refs", Json::array([])),
+    ("issued_at_ms", Json::string("1780272250000")),
+  ])
+  mismatched_scope_body["canonical_digest"] = Json::string(
+    recompute_attestation_digest(mismatched_scope_body),
+  )
+  mismatched_scope_body["signature"] = Json::object({
+    "CiRunJobRef": Json::object({
+      "expected_platform": Json::string("WindowsArm64"),
+      "job_id": Json::string("404"),
+      "job_name": Json::string("Smoke (windows-arm64)"),
+      "workflow_ref": Json::string(".github/workflows/post-release-verify.yml"),
+      "workflow_run_id": Json::string("5006"),
+    }),
+  })
+  let mismatched_scope_recs : Array[String] = [
+    att_pass[0].1, // real macos pass
+    Json::object(mismatched_scope_body).stringify(),
+  ]
+  let err_mismatched_scope : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      mismatched_scope_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=(run_id, job_id, plat, expect_success) => {
+        if run_id == 5006L {
+          (Ok(
+            verify_ci_run_job_json(
+              run_json,
+              arm64_only_jobs,
+              expected_commit_sha=sha,
+              expected_workflows=[".github/workflows/post-release-verify.yml"],
+              expected_job_id=job_id,
+              expected_platform=plat,
+              expect_success~,
+            ),
+          ) catch {
+            _ => Err(())
+          })
+            is Ok(_)
+        } else {
+          check_job(run_id, job_id, plat, expect_success)
+        }
+      },
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
   @expect.expect_all(s => {
     s.expect(ok_pass).to_equal(Ok(()))
     s.expect(err_missing is Err(_)).to_equal(true)
@@ -8252,5 +8344,6 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     s.expect(err_forged_ci is Err(_)).to_equal(true)
     s.expect(err_arm64_as_x64 is Err(_)).to_equal(true)
     s.expect(ok_arm64_exact).to_equal(Ok(()))
+    s.expect(err_mismatched_scope is Err(_)).to_equal(true)
   })
 }

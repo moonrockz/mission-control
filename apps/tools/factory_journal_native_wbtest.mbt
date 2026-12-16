@@ -397,6 +397,122 @@ async test "two-clone idempotent factory migrate preserves factory-ledger and re
       "health", "--repo", clone_a, "--storage", "journal", "--json",
     ]),
   )
+
+  // Cross-quarter conflict: two clones concurrently append version 2 for the
+  // SAME change on opposite sides of a quarter boundary (`factory/2026-q1` vs
+  // `factory/2026-q2`). Sync MUST refuse the second clone's push with Conflicted
+  // and keep the published journal healthy across all quarters!
+  let xq_cid = @factory.ChangeId("add-xquarter")
+  let branch_name = JournalBranchName("__mission-control__")
+  let q1_ts = 1_774_915_200_000L // 2026-03-31T00:00:00Z -> factory/2026-q1
+  let q2_ts = 1_775_001_600_000L // 2026-04-01T00:00:00Z -> factory/2026-q2
+  let q1_stream = factory_quarter_stream_name(q1_ts)
+  let q2_stream = factory_quarter_stream_name(q2_ts)
+  @expect.expect(q1_stream).to_equal("factory/2026-q1")
+  @expect.expect(q2_stream).to_equal("factory/2026-q2")
+  let xq_v1 = encode_factory_journal_envelope(
+    change_id=xq_cid,
+    version=1L,
+    timestamp_ms=q1_ts,
+    event=ChangeOpened(
+      change_id=xq_cid,
+      base_branch=@factory.BranchName("main"),
+      openspec_change=None,
+      required_checks=@factory.RequiredCheckSet::empty(),
+      loop_threshold=@factory.LoopThreshold(3),
+    ),
+  )
+  ignore(
+    factory_journal_append_stream_events(
+      clone_a,
+      branch_name,
+      Map([(q1_stream, [(@eventing.EventId("ev-xq-v1"), xq_v1)])]),
+      "xq-open",
+    ),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
+  // Clone C (fresh clone) observes v1 cleanly without pending conflicts from earlier test.
+  let clone_c = "\{tmp}/clone-c"
+  let (c3, _, e3) = @process.collect_output(
+    "git",
+    ["clone", bare, clone_c],
+    inherit_env=false,
+    extra_env=git_env,
+  )
+  if c3 != 0 {
+    fail("git clone c failed: \{e3.text()}")
+  }
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_c, "--storage", "journal", "--json",
+    ]),
+  )
+  // Clone A appends v2 in Q1 and pushes to origin.
+  let xq_v2_a = encode_factory_journal_envelope(
+    change_id=xq_cid,
+    version=2L,
+    timestamp_ms=q1_ts + 1000L,
+    event=ChangeClosed(
+      outcome=Abandoned(reason=@factory.NonEmptyText("closed in Q1")),
+    ),
+  )
+  ignore(
+    factory_journal_append_stream_events(
+      clone_a,
+      branch_name,
+      Map([(q1_stream, [(@eventing.EventId("ev-xq-v2-q1"), xq_v2_a)])]),
+      "xq-q1",
+    ),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
+  // Clone C appends a distinct v2 in Q2 (different quarterly stream!) and attempts sync.
+  let xq_v2_c = encode_factory_journal_envelope(
+    change_id=xq_cid,
+    version=2L,
+    timestamp_ms=q2_ts + 1000L,
+    event=ChangeClosed(
+      outcome=Abandoned(reason=@factory.NonEmptyText("closed in Q2")),
+    ),
+  )
+  ignore(
+    factory_journal_append_stream_events(
+      clone_c,
+      branch_name,
+      Map([(q2_stream, [(@eventing.EventId("ev-xq-v2-q2"), xq_v2_c)])]),
+      "xq-q2",
+    ),
+  )
+  let xq_conflict = execute_factory(
+    parse_factory(["sync", "--repo", clone_c, "--storage", "journal", "--json"]),
+  )
+  @expect.expect(xq_conflict.exit_code is Failure).to_equal(true)
+  @expect.expect(xq_conflict.stdout[0].contains("\"Conflicted\"")).to_equal(
+    true,
+  )
+  // Origin and clone_a remain 100% readable with contiguous versions [1, 2] for add-xquarter!
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
+  let final_hist = factory_journal_effective_history(clone_a, branch_name)
+  let final_by_change = decode_factory_journal_history(final_hist)
+  @expect.expect(final_by_change.get("add-xquarter").unwrap().length()).to_equal(
+    2,
+  )
+  ignore(
+    run_factory_cli_ok([
+      "health", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
 }
 
 ///|
