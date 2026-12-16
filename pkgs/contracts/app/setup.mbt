@@ -8,7 +8,7 @@ pub let account_guide : String = "An Account records your access to one instance
 
 ///|
 /// An instance record kind. A group can exist without a parent.
-#derive(Eq, Debug)
+#derive(Eq, Debug, Hash)
 pub(all) enum PartyKind {
   Team
   Individual
@@ -68,7 +68,7 @@ pub impl @json.FromJson for PartyKind with fn from_json(json, path) {
 
 ///|
 /// A reference to an existing OKF document, independent of display title.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson, FromJson, Hash)
 pub(all) struct CatalogSource {
   target : WorkspaceRef
   bundle : String
@@ -136,7 +136,7 @@ pub(all) struct ProductLink {
 
 ///|
 /// A reusable party. The identifier distinguishes people with the same name.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson, FromJson, Hash)
 pub(all) struct Party {
   kind : PartyKind
   name : String

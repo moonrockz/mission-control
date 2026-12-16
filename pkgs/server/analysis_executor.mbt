@@ -4,6 +4,14 @@
 // (`run_analysis_worker`) (BND-1, IPC-1, CACHE-1, CACHE-2).
 
 ///|
+/// A snapshot independently rehashes the catalog. It must not acknowledge a
+/// refresh owed to the next ordinary workspace analysis.
+priv enum AnalysisRead {
+  Normal
+  FreshSnapshot
+}
+
+///|
 /// Boundary trait separating hub RPC handlers from the workspace-scaling
 /// analysis operations (BND-1, P1-1, P2-1). `resolve_effort_kinds` is no RPC:
 /// the workflow ledger calls it before a decision.
@@ -15,7 +23,7 @@ priv trait AnalysisExecutor {
   async fn read_resource_view(Self, @app.ReadResourceView) -> @app.ResourceViewReply raise Refusal
   async fn read_rule_plan(Self, @app.ReadRulePlan) -> @app.WireRulePlanReply raise Refusal
   async fn list_workspace_knowledge(Self, @app.WorkspaceRef) -> @app.WorkspaceKnowledge raise Refusal
-  async fn list_products(Self, @app.WorkspaceRef) -> @app.WorkspaceProducts raise Refusal
+  async fn list_products(Self, @app.WorkspaceRef, AnalysisRead) -> @app.WorkspaceProducts raise Refusal
   async fn preview_product_draft(Self, @app.PreviewProductDraftRequest) -> (
     @app.ProductDraftPreview,
     String?,
@@ -1339,8 +1347,12 @@ async fn exec_read_rule_plan(
 fn App::in_process_analysis_runtime(
   self : App,
   workspace : @app.WorkspaceId,
+  read~ : AnalysisRead = Normal,
 ) -> AnalysisRuntime {
-  let (generation, force_rehash) = self.take_workspace_generation(workspace)
+  let (generation, force_rehash) = match read {
+    Normal => self.take_workspace_generation(workspace)
+    FreshSnapshot => (self.workspace_refresh(workspace).generation, true)
+  }
   {
     machine: self.machine,
     source_adapters: self.source_adapters,
@@ -1441,9 +1453,10 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_workspace_knowl
 impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_products(
   self,
   target,
+  read,
 ) {
   let ws_root = self.app.resolve_workspace_root(target)
-  let rt = self.app.in_process_analysis_runtime(target.workspace)
+  let rt = self.app.in_process_analysis_runtime(target.workspace, read~)
   exec_list_products(rt, target.workspace, ws_root)
 }
 
@@ -1494,6 +1507,7 @@ async fn PooledWorkerExecutor::dispatch_raw(
   op : @core.WorkerOp,
   priority : @core.CallPriority,
   payload : Json,
+  read~ : AnalysisRead = Normal,
 ) -> Json raise Refusal {
   let deadline = @workers.Deadline::after(self.pool.spec.call_timeout())
   let root = @async.with_timeout_opt(deadline.remaining_ms(), () => {
@@ -1526,6 +1540,7 @@ async fn PooledWorkerExecutor::dispatch_raw(
     call_req,
     deadline,
     Some(self.app),
+    read~,
     retry=idempotent_analysis_retry(),
   ) catch {
     err => raise Refusal(err.message())
@@ -1669,12 +1684,14 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn list_workspace_knowledge(
 impl AnalysisExecutor for PooledWorkerExecutor with fn list_products(
   self,
   target,
+  read,
 ) {
   let json = self.dispatch_raw(
     target,
     ListProducts,
     @core.priority_for_op(ListProducts),
     target.to_json(),
+    read~,
   )
   decode_worker_ok(json)
 }

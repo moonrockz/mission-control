@@ -515,3 +515,20 @@ async fn MachineLauncher::home(self : MachineLauncher) -> String? noraise {
   }
   Some(path)
 }
+
+///|
+/// Only a live terminal can spend an input line on cancellation. Race the
+/// bounded line reader with the request and stop the losing task.
+impl @command.Launcher for MachineLauncher with fn wait_for_setup(_, send, read) {
+  guard interactive_account() && read is Some(next) else { return Some(send()) }
+  write_lines([Stderr("Requesting setup suggestions. Press Enter to cancel.")])
+  @async.any([
+    () => Some(send()),
+    () => {
+      ignore(next())
+      None
+    },
+  ]) catch {
+    _ => raise Refused("Could not get setup suggestions.")
+  }
+}

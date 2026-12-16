@@ -266,6 +266,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
   let env_vars : Map[String, String] = Map::from_array(inputs.env_vars)
   let written : Array[String] = []
   let launcher = AcceptanceLauncher::{
+    setup_fixture: None,
     github_session: None,
     linked_account: None,
     files: Map([]),

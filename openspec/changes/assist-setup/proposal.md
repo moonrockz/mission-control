@@ -22,4 +22,4 @@ None.
 
 ## Impact
 
-The change affects mission-control-contracts, mission-control-server, mission-control-web and mission-control-cli, the embedded UI, tests and guides. It reuses the Account, Persona, directory and Studio model. It adds no RDF kind. Automatic verification, invitations, authority changes, provider writes, installation, periodic scans and automatic saves are out of scope.
+The change affects mission-control-contracts, mission-control-agents, mission-control-server, mission-control-web and mission-control-cli, the embedded UI, tests and guides. It reuses the Account, Persona, directory and Studio model. It adds no RDF kind. Automatic verification, invitations, authority changes, provider writes, installation, periodic scans and automatic saves are out of scope.

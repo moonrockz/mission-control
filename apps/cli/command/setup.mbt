@@ -3,6 +3,9 @@ priv struct SetupSession {
   host : Host
   server : ServerInfo
   mut report : @app.SetupReport
+  mut ended : Bool
+  mut suggestions : SetupSuggestions?
+  mut draft : ReadOnlyArray[@app.SetupAdvice]
 }
 
 ///|
@@ -10,15 +13,24 @@ async fn SetupSession::ask(
   self : SetupSession,
   prompt : String,
 ) -> String raise LaunchFailure {
+  if self.ended {
+    return ""
+  }
   (self.host.write)(Stdout(prompt))
-  guard self.host.read_stdin_line is Some(read) else { return "" }
+  guard self.host.read_stdin_line is Some(read) else {
+    self.ended = true
+    return ""
+  }
   let line = read() catch {
     _ => raise Refused("Could not read the setup answer.")
   }
   match line {
     Some(Line(text)) => text.trim().to_owned()
     Some(Oversized) => raise Refused("The setup answer is too long.")
-    None => ""
+    None => {
+      self.ended = true
+      ""
+    }
   }
 }
 
@@ -27,11 +39,12 @@ async fn SetupSession::choose(
   self : SetupSession,
   prompt : String,
   options : Array[String],
+  enter~ : String = "skip",
 ) -> Int32? raise LaunchFailure {
   for i, label in options {
     (self.host.write)(Stdout("\{i+1}. \{label}"))
   }
-  let answer = self.ask(prompt + " (number or Enter to skip)")
+  let answer = self.ask(prompt + " (number or Enter to " + enter + ")")
   if answer == "" {
     return None
   }
@@ -48,11 +61,17 @@ async fn SetupSession::save(
   self : SetupSession,
   action : @app.SetupAction,
 ) -> Unit raise LaunchFailure {
+  // A closed pipe is not an answer to a skip or save prompt.
+  if self.ended {
+    return
+  }
+  let previous = self.report
   self.report = self.host.call(self.server, @app.guided_setup, {
     project: self.report.project.map(p => p.id),
     workspace: self.report.workspace.map(ws => ws.id),
     action,
   })
+  self.after_setup_change(previous, action)
 }
 
 ///|
@@ -183,7 +202,10 @@ fn parse_cli_factory_agents(
 }
 
 ///|
-async fn SetupSession::factory(self : SetupSession) -> Unit raise LaunchFailure {
+async fn SetupSession::factory(
+  self : SetupSession,
+  suggested? : @app.FactoryAgentId,
+) -> Unit raise LaunchFailure {
   guard self.report.project is Some(project) &&
     self.report.workspace is Some(ws) else {
     raise Refused("Choose a repository first.")
@@ -191,7 +213,10 @@ async fn SetupSession::factory(self : SetupSession) -> Unit raise LaunchFailure 
   let existing_agents = self.report.repo_setup
     .map(rs => rs.agents)
     .unwrap_or([])
-  let default_agents_hint = if !existing_agents.is_empty() {
+  let default_agents_hint = if suggested is Some(agent) &&
+    existing_agents.is_empty() {
+    agent.id()
+  } else if !existing_agents.is_empty() {
     existing_agents.iter().map(a => a.id()).join(",")
   } else {
     "claude,codex"
@@ -249,6 +274,9 @@ async fn SetupSession::factory(self : SetupSession) -> Unit raise LaunchFailure 
     openspec_schema,
     update_gitattributes,
     run_openspec_init,
+  }
+  if self.ended {
+    return
   }
   self.save(PreviewFactorySetup(selection))
   guard self.report.factory_preview is Some(preview) else {
@@ -319,63 +347,11 @@ async fn SetupSession::product(self : SetupSession) -> Unit raise LaunchFailure 
     )
   }
   if index == 0 {
-    guard self.report.workspace is Some(_) else {
-      raise Refused("Choose a repository first.")
-    }
     let title = self.ask("Product name")
     let component = setup_optional(
       self.ask("Component name (Enter for the whole product)"),
     )
-    let bundle = setup_optional(self.ask("Bundle directory (default kb)")).unwrap_or(
-      "kb",
-    )
-    let document = setup_optional(
-      self.ask("Document path (default /product.md)"),
-    ).unwrap_or("/product.md")
-    let description = setup_optional(self.ask("Description (optional)"))
-    let version = setup_optional(self.ask("Version (optional)"))
-    self.save(
-      PreviewCreation({
-        component,
-        draft: @app.setup_product_draft(
-          title, description, bundle, document, version,
-        ),
-      }),
-    )
-    guard self.report.creation is Some(review) &&
-      review.preview
-      is Available(
-        markdown~,
-        target_bundle~,
-        target_path~,
-        additional_files~,
-        findings~,
-      ) else {
-      raise Refused("Review the product in Studio.")
-    }
-    if review.index_text is Some(text) && additional_files.get(0) is Some(file) {
-      (self.host.write)(Stdout(file + "\n" + text))
-    }
-    (self.host.write)(Stdout(target_bundle + target_path + "\n" + markdown))
-    if review.document is Some(child) {
-      (self.host.write)(
-        Stdout(target_bundle + child.path + "\n" + child.markdown),
-      )
-    }
-    for finding in findings {
-      (self.host.write)(Stdout(finding.message))
-    }
-    let summary = self.report.project.map(p => p.name).unwrap_or("") +
-      " provides " +
-      component.unwrap_or("the whole product") +
-      " · " +
-      title
-    if self
-      .ask(summary + "\nCreate the reviewed files and link this product? [y/N]")
-      .to_lower() ==
-      "y" {
-      self.save(CreateReviewed(review))
-    }
+    self.create_product(title, component)
     return
   }
   let product = if index > products.length() {
@@ -411,10 +387,86 @@ async fn SetupSession::product(self : SetupSession) -> Unit raise LaunchFailure 
     )
   }
   let component = setup_optional(self.ask("Component (optional)"))
+  self.link_product(product, component)
+}
+
+///|
+async fn SetupSession::create_product(
+  self : SetupSession,
+  title : String,
+  component : String?,
+) -> Unit raise LaunchFailure {
+  guard self.report.workspace is Some(_) else {
+    raise Refused("Choose a repository first.")
+  }
+  let bundle = setup_optional(self.ask("Bundle directory (default kb)")).unwrap_or(
+    "kb",
+  )
+  let document = setup_optional(self.ask("Document path (default /product.md)")).unwrap_or(
+    "/product.md",
+  )
+  let description = setup_optional(self.ask("Description (optional)"))
+  let version = setup_optional(self.ask("Version (optional)"))
+  if self.ended {
+    return
+  }
+  self.save(
+    PreviewCreation({
+      component,
+      draft: @app.setup_product_draft(
+        title, description, bundle, document, version,
+      ),
+    }),
+  )
+  guard self.report.creation is Some(review) &&
+    review.preview
+    is Available(
+      markdown~,
+      target_bundle~,
+      target_path~,
+      additional_files~,
+      findings~,
+    ) else {
+    raise Refused("Review the product in Studio.")
+  }
+  if review.index_text is Some(text) && additional_files.get(0) is Some(file) {
+    (self.host.write)(Stdout(file + "\n" + text))
+  }
+  (self.host.write)(Stdout(target_bundle + target_path + "\n" + markdown))
+  if review.document is Some(child) {
+    (self.host.write)(
+      Stdout(target_bundle + child.path + "\n" + child.markdown),
+    )
+  }
+  for finding in findings {
+    (self.host.write)(Stdout(finding.message))
+  }
+  let summary = self.report.project.map(p => p.name).unwrap_or("") +
+    " provides " +
+    component.unwrap_or("the whole product") +
+    " · " +
+    title
+  if self
+    .ask(summary + "\nCreate the reviewed files and link this product? [y/N]")
+    .to_lower() ==
+    "y" {
+    self.save(CreateReviewed(review))
+  }
+}
+
+///|
+async fn SetupSession::link_product(
+  self : SetupSession,
+  product : @app.SetupProduct,
+  component : String?,
+) -> Unit raise LaunchFailure {
   let target = self.report.project.map(p => p.name + " provides ").unwrap_or("")
   let summary = target +
     product.name +
-    component.map(c => " includes " + c).unwrap_or("")
+    component.map(c => " includes " + c).unwrap_or("") +
+    product.source
+    .map(s => "\nStudio · " + s.bundle + s.document)
+    .unwrap_or("")
   if self.ask(summary + "\nSave product in this instance? [y/N]").to_lower() ==
     "y" {
     self.save(
@@ -471,9 +523,19 @@ async fn SetupSession::relationships(
   self : SetupSession,
   party : @app.Party,
   personal : Bool,
+  team? : @app.Party,
 ) -> Unit raise LaunchFailure {
   let data = self.report.data
   let choices = data.relationships(party, memberships_only=personal)
+  if team is Some(target) {
+    // Put the suggested team first. Only a manual toggle changes membership.
+    for i, link in choices {
+      if link.relation == Some(MemberOf(target)) {
+        choices.swap(0, i)
+        break
+      }
+    }
+  }
   let mut toggled : ReadOnlyArray[@app.PartyLink] = []
   for ;; {
     let labels = choices.map(l => {
@@ -824,48 +886,61 @@ async fn SetupSession::run_review(
 }
 
 ///|
+async fn SetupSession::preview_personas(self : SetupSession) -> Unit noraise {
+  (self.host.write)(
+    Stdout(
+      "Today preview · Engineers see assignments first. Engineering leads see stuck runs, architects see components, product owners see linked work and directors of engineering see work off plan. Directors of product see portfolio priorities. Team leads see blockers and assignments.",
+    ),
+  )
+}
+
+///|
 async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
   (self.host.write)(Stdout(setup_status(self.report)))
-  let roles = [
-    "engineer", "engineering-lead", "architect", "product-owner", "engineering-director",
-    "product-director", "team-lead",
-  ]
-  let labels = [
-    "Engineer", "Engineering Lead", "Architect", "Product owner", "Director of Engineering",
-    "Director of Product", "Team Lead",
-  ]
+  let personas = @app.setup_personas()
+  let mut assisted = false
   let mut first = true
-  for ;; {
+  while !self.ended {
     let step = if first &&
       self.report.data.persona is None &&
       !self.report.data.skipped.iter().any(s => s.step == "persona") {
       Some(0)
     } else {
-      self.choose("Setup checklist · Enter to finish later", [
-        "Default persona", "Repository", "Product catalog", "People & teams", "Review setup",
-        "My profile", "My teams", "Skills & factory",
-      ])
+      self.choose(
+        if self.draft.is_empty() {
+          "Setup checklist"
+        } else {
+          "Setup checklist · Unsaved draft in Assist setup"
+        },
+        [
+          "Default persona", "Repository", "Product catalog", "People & teams", "Review setup",
+          "My profile", "My teams", "Skills & factory", "Assist setup",
+        ],
+        enter="finish later",
+      )
     }
     first = false
     match step {
       None => {
-        self.save(
-          Skip({ project: self.report.project.map(p => p.id), step: "later", }),
-        )
+        if !assisted {
+          self.save(
+            Skip({ project: self.report.project.map(p => p.id), step: "later", }),
+          )
+        }
         break
       }
       Some(0) => {
-        (self.host.write)(
-          Stdout(
-            "Today preview · Engineers see assignments first. Engineering leads see stuck runs, architects see components, product owners see linked work and directors of engineering see work off plan. Directors of product see portfolio priorities. Team leads see blockers and assignments.",
-          ),
-        )
+        self.preview_personas()
         match
           self.choose(
             "Default persona · Personalize Today without changing permissions",
-            labels,
+            [..personas.map(p => p.1), "Assist setup"],
           ) {
-          Some(i) => self.save(Persona(roles[i]))
+          Some(i) if i == personas.length() => {
+            assisted = true
+            self.assist()
+          }
+          Some(i) => self.save(Persona(personas[i].0))
           None => self.save(Skip({ project: None, step: "persona", }))
         }
       }
@@ -891,7 +966,24 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
           None => (self.host.write)(Stdout("Set up My profile first."))
         }
       Some(7) => self.factory()
+      Some(8) => {
+        assisted = true
+        self.assist()
+      }
       Some(_) => {
+        if !self.draft.is_empty() {
+          for item in self.draft {
+            (self.host.write)(Stdout(item.preview(self.report)))
+          }
+          guard self.choose(
+              "Unsaved draft",
+              ["Back", "Discard draft and finish"],
+              enter="go back",
+            )
+            is Some(1) else {
+            continue
+          }
+        }
         self.save(
           Skip({
             project: self.report.project.map(p => p.id),
@@ -942,7 +1034,14 @@ async fn run_setup(
   }) catch {
     err => return command.launch_failure(err)
   }
-  let session = SetupSession::{ host, server, report, }
+  let session = SetupSession::{
+    host,
+    server,
+    report,
+    ended: false,
+    suggestions: None,
+    draft: [],
+  }
   if !status {
     session.guide() catch {
       err => return command.launch_failure(err)
