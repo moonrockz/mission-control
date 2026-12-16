@@ -1,0 +1,117 @@
+# Design
+
+## Context
+
+Sam owns a personal instance. Lee needs a separate Account on a new shared instance on that computer. Today the private file in `pkgs/server/setup.mbt` holds one Account ID, one setup projection, GitHub history and store references. A directory can contain many Individuals. A profile can come from the host. None of those facts authenticates Lee.
+
+The server in `pkgs/server/login.mbt` recognizes a program secret or a cookie and view key. The site in `pkgs/server/site.mbt` also serves tools, a hub, streams, greetings and a private GitHub endpoint. It can send data before a user runs a command. Guarding only the Account menu would leave those paths open.
+
+## Goals / Non-Goals
+
+**Goals**
+
+Preserve Sam's offline launch. Let Lee join, sign in, see permitted work and sign out in the browser or CLI. Keep each session tied to one instance and one actor. See the [proposal](proposal.md) and [tasks](tasks.md).
+
+**Non-goals**
+
+The server still listens only on loopback. The owner tracks access from other computers in [#255](https://github.com/moonrockz/mission-control/issues/255). This wave creates new shared instances only. It does not convert existing ones, provide repository credentials, change comment attribution or implement wave 3 administration.
+
+## Decisions
+
+### ACC-1. Separate access from directory data
+
+Keep the dictionary meanings of Account, Individual, Principal, verified external identity and default persona. An Account has a stable ID in one instance. Personal or shared describes that instance. Local or linked describes the presence of verified external identities. A linked user can also have a local password. A Principal identifies the actor when evaluating access.
+
+Use distinct parsed IDs for instance, Account, invitation and session. Use a provider and exact subject ID as the unique external key. Keep the last revision after unlink. Bind a directory association to an immutable record reference and revision. Preserve the existing visible party key and relationships. Never use a name, login or email to guess the association. A personal owner may confirm their existing record. A shared user can claim an existing Individual only through a reviewed invitation bound to that record. Ordinary shared registration creates an unassociated Account or a distinct new Individual.
+
+Define Invitation as an offer to join one instance. A directory entry describes a person and an assignment describes work. Neither carries this offer. Add the term to the dictionary and intrinsic Knowledge. Include declared subtypes in invitation queries using the existing RDF type relation. A workspace description has no redemption value. Keep real invitations and all authentication records outside indexed content.
+
+### MOD-1. Establish ownership before admitting users
+
+Default existing instances to personal. At first use of a new personal instance, allocate the owner exactly once under the setup writer lock. Do not require a directory entry. Preserve the current local launch and authorize its private operator session for that one owner. To require sign-in, Sam first proves an enabled local password or GitHub method. Commit the policy and invalidate automatic sessions together.
+
+For a new shared instance, the operator uses a distinct local initialization command in an unused private instance root. Reserve the root exclusively and persist an initializing marker before serving anything. Require a verified method, show the selected administrator and confirm locally. Commit one owner, initial administrator grants and invitation-only registration together. Only the owning OS context can resume initialization. Reject an existing personal root even if it has no directory records. Never infer shared mode from a connection, a missing file or an invitation.
+
+Separate the host operator from the app administrator. The operator owns the server files and process. Protect them from other OS users. A person who can replace the running program or its private state controls the host. Shared sign-in does not promise isolation from that operator.
+
+### JOIN-1. Admit Lee on the same computer
+
+Use the [enrollment transitions](#enrollment-transitions) for all clients. Sam issues a single-use invitation in Account or the CLI after an explicit invitation allowance. Scope it to the instance, an exact GitHub subject or a reserved local login, an optional unclaimed Individual and its revision, a deadline and a generation. Generate a random 32-byte value. Store only its digest. Show it once in a private view or interactive terminal. Sam shares it privately. Never place it in launch URLs or shell arguments. Default expiry is 24 hours. Withdrawing it or accepting it closes it permanently.
+
+Lee enters the invitation through protected input, verifies the specified method, reviews the target and confirms. For a local invitation possession of the private value plus password enrollment for the reserved login constitutes acceptance. It does not verify an email address. Show no directory details before matching proof. Avoid a directory search for shared registration. Keep invitation errors generic. Reissue a lost value only by withdrawing the old invitation and creating a new one.
+
+An administrator can independently enable local self-registration and creation on GitHub sign-in. Start with both off. Local registration requires a unique login and password. For GitHub use a policy allowlist of exact provider subjects for new Accounts. Resolve a current link first. Reserve invited logins and subjects against other registration paths while the invitation is live. A new registration requires review and confirmation, including when the provider proves an eligible subject. Grant only self-service access initially. Project access needs a separate current grant.
+
+Under the same writer lock, reload the policy, issuer authority, target revision, uniqueness indexes and invitation. Recheck proof, audience and deadline before replacing the file. Write Account, methods, invitation consumption and success evidence in one replacement. A lost response leads to sign-in or status recovery. Never replay the request to grant another session.
+
+#### Enrollment transitions
+
+```mermaid
+stateDiagram-v2
+    [*] --> Offered : authorized invitation
+    Offered --> Closed : withdrawn or expired
+    Offered --> Review : matching proof
+    [*] --> Review : eligible registration and proof
+    Review --> Closed : cancelled or stale
+    Review --> Active : confirm and commit
+    Active --> [*]
+    Closed --> [*]
+```
+
+A cancelled review discards its proof. An unused, valid invitation remains redeemable until its own deadline.
+
+### AUTH-1. Separate the connection and the user
+
+Preserve the existing Host and Origin checks and the two-part browser session. A shared client must never read the host's private server file. A bare visit returns 403 with instructions to use the installed launcher. A launch link or access code can establish a connection but cannot prove the endpoint to a shared user or identify that user. Require verified launch before collecting secrets, presenting device instructions or permitting enrollment.
+
+Treat the loopback address as a location. Use an authenticated local channel to the operator's service. Verify the registered service owner and instance against protected OS configuration. Keep that channel open. The unprivileged launcher relays browser traffic through a private loopback listener it holds for the session. Bind a single-use launch challenge to this client, instance and server generation. Keep the upstream channel pinned for desktop and CLI too. Refuse redirects, endpoint changes and reconnection without verification. Never send operator secrets to clients. Require platform tests of this boundary before enabling shared use. Explicit OS sign-in additionally needs independent peer identity and a configured mapping. Ignore supplied names and the server's own OS login.
+
+For local sign-in use an instance login and a password, independent of the OS name. Use a typed verifier port and a maintained Argon2id implementation. Do not implement a password hash in application code. The current packages establish no such implementation. Require a dependency and target compatibility test before enabling the method. Disable enrollment and refuse verification if the verifier is missing. Never change the selected method silently.
+
+Use at least 15 characters, allow at least 64, check a local weak-password list, support paste and avoid truncation or logging. Bound the UTF-8 input before expensive work. Use a fresh salt and versioned parameters. Start at 19 MiB, two iterations and one lane or stronger. Bound concurrent work, use equivalent failure handling for unknown logins and apply retry limits per instance, client and login. Keep verifier data out of public setup projections. See [NIST password guidance](https://pages.nist.gov/800-63-4/sp800-63b.html) and [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+For GitHub, start a fresh Moon-Lander device grant for sign-in. Bind its purpose, provider, instance, client, expiry and policy revision. Verify the current subject again before confirmation. Cancel and discard late replies on client loss. Never reuse a PAT, a saved credential, a link review or the host's GitHub CLI. A link operation needs a current user and a separate confirmation. Shared users cannot run verification as the host's GitHub CLI user.
+
+### SES-1. Bind every protected path
+
+After proof, rotate the connection credentials and issue a fresh opaque session for one Account, instance, client, method, policy revision and server generation. Enforce a proposed 30-minute idle and 12-hour absolute limit for explicit sign-in. Background polls do not renew it. Keep the user mapping server-side. Preserve the HttpOnly, SameSite cookie and origin-bound view key. Keep the user proof in memory. On reload a valid view can reestablish its own access only through the same live binding. Never restore a principal from local storage.
+
+The CLI receives its own grant. Keep it in a per-user protected store only by consent. Otherwise run the requested operation in the sign-in process and discard the grant on exit. Use separate keys from the GitHub credential vault. A missing or locked store must not downgrade explicit sign-in. Refuse redirected secret input. Keep operator start, stop and local connection issuance in a separate control path. A program secret alone cannot execute user operations in shared or explicit mode.
+
+Carry the caller through the [access decision](#access-decision). Guard the hub handshake, greeting, queries, mutations, subscriptions, broadcast recipients, file and document routes, tool discovery, tool calls, streams, private GitHub operations and background dispatch. Classify every registered operation and reject unclassified ones. Use exact instance and resource IDs. Construct the current authorization request from server facts. Only Moon-Lander Allow admits work. A human cannot borrow a service grant. A hosted tool keeps its separate actor, grantor and scope. Reject privileged enrollment through generic program or tool operations.
+
+Check the session and current authority before accepting work and before a delayed effect or delivery. On sign-out invalidate that client, stop its subscriptions, retire pending reviews and clear private UI state, drafts and view secrets. Mark other tabs using the same revoked session signed out. Keep unrelated clients independent. On expiry return only to permitted locations after sign-in. Never replay a mutation. On restart discard all sessions. A fresh trusted personal launch can resume offline.
+
+#### Access decision
+
+```mermaid
+flowchart LR
+  A[Verified connection] --> B{Current user or machine grant?}
+  B -->|No| C[Sign in or refuse]
+  B -->|Yes| D[Resolve Principal and resource]
+  D --> E{Current allowance?}
+  E -->|Yes| F[Perform scoped work]
+  E -->|No or unknown| G[Refuse]
+```
+
+### UI-1. Make the path back explicit
+
+Lee sees the instance and permitted methods before protected work. Start device approval with a visible address, code, expiry and Cancel. Return focus on cancellation. Give password fields accessible labels and hidden input. Show the Account and Individual separately before enrollment. Offer sign-out in the existing Account item and a clear signed-out state. Scope saved display choices to the Account. On shared instances never enumerate host profiles. Keep instance directory edits subject to authorization.
+
+Expose equivalent CLI operations for new shared setup, method and registration policy, invite, withdraw, join, register, sign in, status and sign out. Give scripts a stable sign-in-required result. Keep the existing personal setup path. Invitations and passwords never use ordinary stdout, JSON or command arguments. Update the Home, CLI and server guides and screenshots using synthetic people.
+
+## Risks / Trade-offs
+
+| Risk | Mitigation |
+| --- | --- |
+| Two users share one operating system login | Require separate explicit app sessions. Disclose that the OS user controls their own files and processes. |
+| A stale approval outlives its invitation or method | Recheck current state at commit, including after awaits. Serialize method removal and policy updates. |
+| A user claims an existing directory entry | Require a bound invitation for shared claims and verify the record revision. |
+| A failed dependency locks out a user | Probe before enabling a method, preserve another verified method and keep operator recovery separate from sign-in. |
+| Data leaks before the first command | Filter initial state, notifications, caches and streams for each recipient. Exercise actual transports. |
+
+## Migration Plan
+
+1. Preserve reads of setup versions 1, 2 and 3. Keep existing version 3 Account IDs, subjects, audit, generations and store references. For older files allocate the owner once at the first committed edit. Existing data stays personal. Do not rewrite on a status read.
+2. Introduce a private version 4 envelope for instance mode, stable ID, policy revision, directory references, Account records and invitation digests. Keep one shared directory and Account-specific persona, method, link, history and credential state. Keep private metadata outside public reports and workspace exports. Validate the entire envelope and atomically replace it with audit under the same lock. Record initialization and the expected instance ID separately in protected operator state before enabling explicit access. Refuse missing, mismatched, unsupported or damaged state on initialized roots. Never silently bootstrap another owner.
+3. Before upgrade stop the instance and protect a backup. Never open a shared instance with an older build that cannot enforce sign-in. For rollback restore only a compatible personal backup to an isolated root. Invalidate sessions, check retired credential generations and reconcile cleanup before reuse. If that cannot be proven safe, require verification again. Keep the original private data for forward recovery.
