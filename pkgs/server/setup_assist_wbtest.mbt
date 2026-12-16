@@ -279,6 +279,34 @@ async fn offline_assist_provider(bin : String) -> String {
 }
 
 ///|
+async fn App::setup_fixture_app(
+  original : App,
+  bin : String,
+  root : String,
+) -> App {
+  original.prepare_assist_fixture_scratch()
+  let app = {
+    ..original,
+    host_env: {
+      ..original.host_env,
+      env_vars: [
+        (
+          "PATH",
+          bin + (if test_platform() is Windows { ";" } else { ":" }) + root,
+        ),
+        ("ANTHROPIC_API_KEY", "synthetic-for-offline-test"),
+        ("OPENAI_API_KEY", "other-provider"),
+        ("MISSION_CONTROL_HOME", "private-instance"),
+        ("HOME", "private-home"),
+        ("TMPDIR", root),
+        ("SENTINEL", "host-variable"),
+      ],
+    },
+  }
+  app.with_claude_fixture_host()
+}
+
+///|
 async test "Assist setup native host does not start a session or submit credentials, paths, deselected sources or existing answers" {
   with_folder("setup-provider-", async fn(bin) {
     let exe = offline_assist_provider(bin)
@@ -287,25 +315,7 @@ async test "Assist setup native host does not start a session or submit credenti
       ws,
       root,
     ) {
-      original.prepare_assist_fixture_scratch()
-      let app = {
-        ..original,
-        host_env: {
-          ..original.host_env,
-          env_vars: [
-            (
-              "PATH",
-              bin + (if test_platform() is Windows { ";" } else { ":" }) + root,
-            ),
-            ("ANTHROPIC_API_KEY", "synthetic-for-offline-test"),
-            ("OPENAI_API_KEY", "other-provider"),
-            ("MISSION_CONTROL_HOME", "private-instance"),
-            ("HOME", "private-home"),
-            ("TMPDIR", root),
-            ("SENTINEL", "host-variable"),
-          ],
-        },
-      }
+      let app = original.setup_fixture_app(bin, root)
       let request : @app.SetupAssistRequest = {
         project: Some(ws.project),
         workspace: Some(ws.workspace),
@@ -328,6 +338,7 @@ async test "Assist setup native host does not start a session or submit credenti
           user_config_dir: Some(trusted),
         },
       }
+      let inherited_app = inherited_app.with_claude_fixture_host()
       let inherited = inherited_app.setup_assist(request)
       let checked = inherited_app.setup_assist({
         ..request,
@@ -494,14 +505,44 @@ async test "Assist setup native host does not start a session or submit credenti
         }
       }
       @fs.remove(exe + ".tool")
+    })
+  })
+}
+
+///|
+async test "Assist setup native host cancels a pending turn and invalidates consent during probe and dispatch" {
+  with_folder("setup-provider-", async fn(bin) {
+    let exe = offline_assist_provider(bin)
+    with_workspace_app("private-checkout", setup_assist_workspace, async fn(
+      original,
+      ws,
+      root,
+    ) {
+      let app = original.setup_fixture_app(bin, root)
+      let request : @app.SetupAssistRequest = {
+        project: Some(ws.project),
+        workspace: Some(ws.workspace),
+        action: Inspect,
+      }
+      let initial = app.claude_preferences(ReadPreferences)
+      ignore(app.claude_preferences(SaveMethod(ApiKey, initial.revision)))
+      let offer = app.setup_assist(request)
+      let selected = offer.initial_selection().toggle("readme")
+      let result = app.setup_assist({ ..request, action: Suggest(selected), })
       let separate = app.setup_assist(request)
       @fs.write_file(exe + ".wait", "")
       @async.with_task_group(group => {
         let pending = group.spawn(() => {
-          app.setup_refused(request, Suggest(separate.initial_selection()))
+          app.setup_refused(
+            request,
+            Suggest({ ..selected, stamp: separate.stamp, }),
+          )
         })
         @async.with_timeout(60000, () => {
           while !@fs.exists(exe + ".started") {
+            if pending.try_wait() is Some(_) {
+              fail("The cancellation request ended before the provider started")
+            }
             @async.sleep(10)
           }
         })
@@ -541,6 +582,9 @@ async test "Assist setup native host does not start a session or submit credenti
           })
           @async.with_timeout(60000, () => {
             while !@fs.exists(marker) {
+              if pending.try_wait() is Some(_) {
+                fail("The provider ended before the " + phase + " barrier")
+              }
               @async.sleep(10)
             }
           })

@@ -1,4 +1,22 @@
 ///|
+/// These fixtures replace the entire environment. Give the independently
+/// detected WSL kernel a synthetic distribution, never the user's name.
+async fn claude_fixture_host(env : @core.HostEnv) -> @core.HostEnv {
+  guard assist_host(env) is Some(Wsl) else { return env }
+  return {
+    ..env,
+    env_vars: ReadOnlyArray::from_array(
+      [..env.env_vars, ("WSL_DISTRO_NAME", "fixture-provider")],
+    ),
+  }
+}
+
+///|
+async fn App::with_claude_fixture_host(self : App) -> App {
+  { ..self, host_env: claude_fixture_host(self.host_env), }
+}
+
+///|
 async fn App::claude_preference_refusal(
   self : App,
   action : @app.ClaudePreferenceAction,
@@ -12,7 +30,7 @@ async fn App::claude_preference_refusal(
 ///|
 async test "Claude preferences stay unset during checks and never send or store credentials" {
   with_case(async fn(case) {
-    let app = case.app
+    let app = case.app.with_claude_fixture_host()
     let initial = app.claude_preferences(ReadPreferences)
     let missing = app.claude_preferences(CheckMethod(ApiKey))
     let other = {
@@ -25,6 +43,7 @@ async test "Claude preferences stay unset during checks and never send or store 
         ],
       },
     }
+    let other = other.with_claude_fixture_host()
     let conflict = other.claude_preferences(CheckMethod(Subscription))
     let blocked = other.claude_preferences(CheckMethod(ApiKey))
     let path = app.folder.file("setup.json")
@@ -91,7 +110,7 @@ async test "Claude preferences stay unset during checks and never send or store 
 ///|
 async test "Claude preferences serialize first save and invalidate stale switches and clears" {
   with_case(async fn(case) {
-    let app = case.app
+    let app = case.app.with_claude_fixture_host()
     let initial = app.claude_preferences(ReadPreferences)
     let save = async fn() -> Bool {
       ignore(app.claude_preferences(SaveMethod(Subscription, initial.revision))) catch {
@@ -131,7 +150,7 @@ async test "Claude preferences serialize first save and invalidate stale switche
 ///|
 async test "Claude preferences follow immutable accounts across display edits and isolate native hosts and WSL distributions" {
   with_case(async fn(case) {
-    let app = case.app
+    let app = case.app.with_claude_fixture_host()
     let path = app.folder.file("setup.json")
     let stored = read_stored_setup(path)
     let person : @app.Party = {
@@ -212,7 +231,7 @@ async test "Claude preferences follow immutable accounts across display edits an
 ///|
 async test "Claude preferences reject workspace storage and unsafe or corrupt files without overwriting them" {
   with_case(async fn(case) {
-    let app = case.app
+    let app = case.app.with_claude_fixture_host()
     let before = app.claude_preferences(ReadPreferences)
     app.registered_roots.val = [@core.FolderPath(case.folder, test_platform())]
     ignore(app.claude_preference_refusal(SaveMethod(ApiKey, before.revision)))
@@ -260,7 +279,8 @@ async test "Claude preferences reject workspace storage and unsafe or corrupt fi
 ///|
 async test "Claude account defaults and Assist overrides share profile IDs and reset independently" {
   with_case(async fn(case) {
-    let app = case.app
+    let app = case.app.with_claude_fixture_host()
+    let case = { ..case, app, }
     let initial = case.call(@app.claude_preferences, ReadPreferences)
     @expect.expect(app.claude_account_profile()).to_equal((None, None))
     let shared = case.call(

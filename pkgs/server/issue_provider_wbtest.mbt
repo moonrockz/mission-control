@@ -34,7 +34,7 @@ async fn App::journey_provider(
     Subscription => fail("Expected a native connection")
   }
   self.prepare_assist_fixture_scratch()
-  let app = { ..self, host_env, }
+  let app = { ..self, host_env: claude_fixture_host(host_env), }
   let current = app.claude_preferences(ReadPreferences)
   let saved = app.claude_preferences(SaveMethod(choice, current.revision))
   @expect.expect(saved.available && !saved.guided).to_be_true()

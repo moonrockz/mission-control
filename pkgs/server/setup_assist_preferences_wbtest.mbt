@@ -17,6 +17,7 @@ async test "Assist setup binds guided review to the saved preference even across
     ws,
     _,
   ) {
+    let app = app.with_claude_fixture_host()
     let request : @app.SetupAssistRequest = {
       project: Some(ws.project),
       workspace: Some(ws.workspace),
@@ -67,6 +68,7 @@ async test "Assist setup rechecks trusted access and source revisions even when 
     "setup-access",
     setup_assist_workspace,
     async fn(app, ws, root) {
+      let app = app.with_claude_fixture_host()
       let request : @app.SetupAssistRequest = {
         project: Some(ws.project),
         workspace: Some(ws.workspace),
@@ -125,6 +127,7 @@ async test "Assist setup rechecks trusted access and source revisions even when 
 async test "Assist setup never substitutes a method for an unavailable existing connection" {
   with_case(async fn(case) {
     let app = { ..case.app, host_env: @core.HostEnv::empty(test_platform()), }
+    let app = app.with_claude_fixture_host()
     let request : @app.SetupAssistRequest = {
       project: None,
       workspace: None,
@@ -142,6 +145,7 @@ async test "Assist setup never substitutes a method for an unavailable existing 
         ],
       },
     }
+    let external = external.with_claude_fixture_host()
     let initial = external.claude_preferences(ReadPreferences)
     let discovered = external.setup_assist(request)
     ignore(
@@ -187,6 +191,7 @@ async test "Assist setup leaves local choices readable if the saved preference i
     ws,
     _,
   ) {
+    let app = app.with_claude_fixture_host()
     let request : @app.SetupAssistRequest = {
       project: Some(ws.project),
       workspace: Some(ws.workspace),

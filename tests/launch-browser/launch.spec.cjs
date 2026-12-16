@@ -71,6 +71,20 @@ const isolatedGitConfig = folder => {
   ].join("\n");
 };
 
+// Resolve Git before reducing PATH. Scoop and portable Git can live outside
+// Program Files. Keep the installation's own tools, never the shim directory.
+function fixtureTools(runGit, cwd) {
+  if (process.platform !== "win32") return ["/usr/bin", "/bin"];
+  const helpers = runGit(cwd, "--exec-path");
+  if (!path.isAbsolute(helpers)) {
+    throw new Error("Cannot locate the test Git installation.");
+  }
+  const candidates = [path.resolve(helpers, "../../../cmd"), path.resolve(helpers, "../../bin"), helpers];
+  const git = candidates.find(dir => fs.existsSync(path.join(dir, "git.exe")));
+  if (!git) throw new Error("Cannot find git.exe in the test Git installation.");
+  return [path.join(process.env.SystemRoot, "System32"), git];
+}
+
 const test = base.extend({
   // The command, and folders for projects.
   machine: async ({}, use, testInfo) => {
@@ -118,6 +132,7 @@ const test = base.extend({
     const machine = {
       root,
       env,
+      fixtureTools: () => fixtureTools(runGit, root),
       setEnv: (key, value) => { env[key] = value; },
       run,
       runWithInput,
@@ -1342,7 +1357,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   // Clicking the sidebar brand emblem opens Appearance & Branding directly.
   await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
+  await page.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Claude Code", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await page.getByRole("button", { name: "Monogram", exact: true }).click();
   await page.getByRole("textbox", { name: "Brand monogram" }).fill("ac");
@@ -5940,9 +5955,7 @@ function setupProvider(machine) {
       windowsHide: true, encoding: "utf8", timeout: 30000 });
   if (build.status !== 0) throw new Error("Cannot build offline provider. " + build.stderr);
   machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
-  const tools = process.platform === "win32"
-    ? [path.join(process.env.SystemRoot, "System32"), path.join(process.env.ProgramFiles, "Git", "cmd")]
-    : ["/usr/bin", "/bin"];
+  const tools = machine.fixtureTools();
   machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
   return exe + ".stdin";
 }
@@ -7237,9 +7250,7 @@ function calendarWorkspace(machine, withProvider = false) {
   machine.setEnv("HOME", home);
   machine.setEnv("USERPROFILE", home);
   machine.setEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
-  const tools = process.platform === "win32"
-    ? [path.join(process.env.SystemRoot, "System32"), path.join(process.env.ProgramFiles, "Git", "cmd")]
-    : ["/usr/bin", "/bin"];
+  const tools = machine.fixtureTools();
   machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
   if (withProvider) {
     setupProvider(machine);

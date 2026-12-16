@@ -93,7 +93,10 @@ test "Bedrock native turns allow only the selected model, region and AWS credent
 async test "Bedrock profiles support only a guided handoff and fail closed when configuration changes" {
   with_case(async fn(case) {
     let profile = [("AWS_PROFILE", "private-fixture")]
-    let app = { ..case.app, host_env: bedrock_fixture(profile), }
+    let app = {
+      ..case.app,
+      host_env: claude_fixture_host(bedrock_fixture(profile)),
+    }
     guard claude_bedrock(app.host_env, None) is Ok(route) else {
       fail("Expected profile route")
     }
@@ -146,7 +149,7 @@ async test "Bedrock profiles support only a guided handoff and fail closed when 
         bedrock_fixture([..profile, ("ANTHROPIC_API_KEY", "conflict")]),
         @core.HostEnv::empty(test_platform()),
       ] {
-      let changed = { ..app, host_env, }
+      let changed = { ..app, host_env: claude_fixture_host(host_env), }
       let read = changed.claude_preferences(ReadPreferences)
       ignore(changed.claude_preference_refusal(ResetDefault(saved.revision)))
       @expect.expect_all(s => {
@@ -162,7 +165,7 @@ async test "Bedrock profiles support only a guided handoff and fail closed when 
 ///|
 async test "Claude preserves the launcher when the account default is unknown to Assist" {
   with_case(async fn(case) {
-    let app = case.app
+    let app = case.app.with_claude_fixture_host()
     let initial = app.claude_preferences(ReadPreferences)
     let saved = app.claude_preferences(
       SaveDefault(ExistingConnection, initial.revision),
@@ -172,6 +175,7 @@ async test "Claude preserves the launcher when the account default is unknown to
       ..app,
       host_env: bedrock_fixture([("AWS_PROFILE", "private-fixture")]),
     }
+    let external = external.with_claude_fixture_host()
     let external_now = external.claude_preferences(ReadPreferences)
     let pinned = external.claude_preferences(
       SaveMethod(ExistingConnection, external_now.revision),
@@ -206,6 +210,7 @@ async test "Inherited Bedrock needs the same region, model and credential route 
       ]),
       user_config_dir: Some(dir),
     }
+    let host_env = claude_fixture_host(host_env)
     let app = { ..case.app, host_env, }
     let missing = app.claude_preferences(ReadPreferences)
     let path = dir.child("mission-control.toml").to_string()

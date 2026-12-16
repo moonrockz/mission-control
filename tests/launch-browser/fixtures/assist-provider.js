@@ -4,7 +4,12 @@ import fs from "node:fs";
 const exe = process.execPath;
 const args = process.argv.slice(2);
 const marker = suffix => fs.existsSync(exe + suffix);
-const names = Object.keys(process.env).map(key => key.toUpperCase());
+// Windows on ARM64 supplies this marker even to a compiled Bun process
+// launched with an empty environment. Keep every other key in the assertion.
+const implicitArm64 = process.platform === "win32" && process.arch === "arm64" &&
+  process.env.PROCESSOR_ARCHITECTURE === "ARM64";
+const names = Object.keys(process.env).map(key => key.toUpperCase())
+  .filter(key => !(implicitArm64 && key === "PROCESSOR_ARCHITECTURE"));
 if (["--help", "--version"].includes(args[0])) {
   if (names.some(key => /^(ANTHROPIC_|CLAUDE_CODE_|AWS_)/.test(key))) process.exit(2);
   fs.writeFileSync(exe + "." + args[0].slice(2) + "-keys", JSON.stringify(names));

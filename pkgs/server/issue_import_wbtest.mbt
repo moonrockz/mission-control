@@ -37,6 +37,7 @@ async fn with_issue_import_case(run : async (ImportCase) -> Unit) -> Unit {
       )
     },
     async fn(app, target, dir, _) {
+      let app = app.with_claude_fixture_host()
       make_private_folder(app.folder.path())
       guard app.resolve_sync_workspace(target) is Ok(ws) else {
         fail("workspace")
