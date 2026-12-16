@@ -25,6 +25,23 @@ IF the UI lacks a valid session cookie, THEN the server SHALL return 403. WHERE 
 - **WHEN** a personal user opens `http://127.0.0.1:3090/` in a browser without a session
 - **THEN** the page has the status 403, tells the user to run `mission-control web` and `mission-control token`, and shows an inline access-code recovery form
 
+### Requirement: Browser reconnect dialog
+
+WHEN automatic personal access disconnects, the UI SHALL offer reconnect by 8-digit code, raw token or loopback launch URL while keeping the route. It SHALL reject URLs outside HTTP on `127.0.0.1` or `localhost` with a valid port and no userinfo. WHERE sign-in is required, the UI SHALL require a verified channel and current authentication before restoring any authorized route.
+
+#### Scenario: Reconnect in place with an 8-digit code
+- **WHEN** a disconnected automatic personal tab opens the reconnect dialog and submits a valid 8-digit access code
+- **THEN** the web UI redeems the code via `POST /session/redeem`, stores the returned view key, and reconnects on the current route
+
+#### Scenario: Reject userinfo phishing launch URL
+- **WHEN** a user enters `http://127.0.0.1:3090@evil.example/?access_token=abc` in the reconnect dialog
+- **THEN** the web UI rejects the URL as a local navigation target and stays on the current origin
+
+#### Scenario: Lost shared relay
+
+- **WHEN** a shared view loses its verified launcher and the user offers a personal access code or loopback URL
+- **THEN** the view clears private state and requires verified relaunch without navigating to the supplied address
+
 ## ADDED Requirements
 
 ### Requirement: Verified local connection
@@ -115,6 +132,15 @@ WHEN a protected operation starts, the server SHALL resolve the current Principa
 
 - **WHEN** an agent uses a tool grant while an administrator is signed in
 - **THEN** the request can use only its current delegated permissions and cannot enroll a person or borrow the administrator session
+
+### Requirement: Initial access grants
+
+WHEN a shared Account is created, the system SHALL grant access to its own Account operations. It SHALL require separate administrator grants for invitations and registration policy. It SHALL refuse project data unless a current grant names the Principal, operation and project in this instance.
+
+#### Scenario: Same operation on different resources
+
+- **WHEN** Lee requests Lee's own Account and then Sam's using the same client and the initial member grants
+- **THEN** the first request returns Lee's data and the second is refused without disclosing Sam's profile or links
 
 ### Requirement: Session isolation and sign-out
 

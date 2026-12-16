@@ -22,6 +22,8 @@ Sam can link GitHub to a personal Account today. A browser link admits a view, b
 
 - `app/account` covers continuity, scoped links, verification choices and the last usable sign-in method.
 - `app/access` covers connection and sign-in, protected operations, session lifetime and client behavior.
+- `app/server` and `cli/launch` cover compatible startup, verified shared attachment and folder authorization.
+- `app/diagnostics` and `app/ui` restrict host controls and diagnostic streams to personal operators.
 
 ## Tracking
 

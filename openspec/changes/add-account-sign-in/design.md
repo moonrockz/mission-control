@@ -34,6 +34,10 @@ For a new shared instance, the operator uses a distinct local initialization com
 
 Separate the host operator from the app administrator. The operator owns the server files and process. Protect them from other OS users. A person who can replace the running program or its private state controls the host. Shared sign-in does not promise isolation from that operator.
 
+Keep protected roots in a separate service-owned base under the usual instances directory layout. A visitor's personal discovery and status commands cannot enumerate this base. Use OS permissions and a protected service registration that pins the required access protocol, instance ID and allowed service executable. Refuse a legacy binary, incompatible running server or partial state before attaching. Do not fall back to a personal server of the same name. The host operator retains control of installation and backups.
+
+Before switching a personal instance to explicit access, stop local work, close old clients and migrate the complete private state to the protected base under the instance lock. Check the service can reopen it and verify the chosen method. Retire the legacy working copy before committing the switch. Keep the transition marker until completion. On interruption require operator resume. Never publish two active copies. Keep any recovery backup outside legacy discovery.
+
 ### JOIN-1. Admit Lee on the same computer
 
 Use the [enrollment transitions](#enrollment-transitions) for all clients. Sam issues a single-use invitation in Account or the CLI after an explicit invitation allowance. Scope it to the instance, an exact GitHub subject or a reserved local login, an optional unclaimed Individual and its revision, a deadline and a generation. Generate a random 32-byte value. Store only its digest. Show it once in a private view or interactive terminal. Sam shares it privately. Never place it in launch URLs or shell arguments. Default expiry is 24 hours. Withdrawing it or accepting it closes it permanently.
@@ -72,6 +76,8 @@ Use at least 15 characters, allow at least 64, check a local weak-password list,
 
 For GitHub, start a fresh Moon-Lander device grant for sign-in. Bind its purpose, provider, instance, client, expiry and policy revision. Verify the current subject again before confirmation. Cancel and discard late replies on client loss. Never reuse a PAT, a saved credential, a link review or the host's GitHub CLI. A link operation needs a current user and a separate confirmation. Shared users cannot run verification as the host's GitHub CLI user.
 
+Track link and sign-in enablement separately. Migrate every GitHub link as link-only. Enrollment needs proof of the current Account and fresh device proof of the chosen subject, followed by explicit sign-in confirmation. For a new owner, invitation or eligible first sign-in, show and confirm that binding as part of creation. An existing subject without an enabled binding cannot start another registration. Disabling, unlinking or replacing a method advances its generation and invalidates pending approvals and sessions for the old generation under the writer lock. Count automatic OS trust only while enabled. Recheck the remaining methods before disabling any method or changing policy.
+
 ### SES-1. Bind every protected path
 
 After proof, rotate the connection credentials and issue a fresh opaque session for one Account, instance, client, method, policy revision and server generation. Enforce a proposed 30-minute idle and 12-hour absolute limit for explicit sign-in. Background polls do not renew it. Keep the user mapping server-side. Preserve the HttpOnly, SameSite cookie and origin-bound view key. Keep the user proof in memory. On reload a valid view can reestablish its own access only through the same live binding. Never restore a principal from local storage.
@@ -81,6 +87,10 @@ The CLI receives its own grant. Keep it in a per-user protected store only by co
 Carry the caller through the [access decision](#access-decision). Guard the hub handshake, greeting, queries, mutations, subscriptions, broadcast recipients, file and document routes, tool discovery, tool calls, streams, private GitHub operations and background dispatch. Classify every registered operation and reject unclassified ones. Use exact instance and resource IDs. Construct the current authorization request from server facts. Only Moon-Lander Allow admits work. A human cannot borrow a service grant. A hosted tool keeps its separate actor, grantor and scope. Reject privileged enrollment through generic program or tool operations.
 
 Check the session and current authority before accepting work and before a delayed effect or delivery. On sign-out invalidate that client, stop its subscriptions, retire pending reviews and clear private UI state, drafts and view secrets. Mark other tabs using the same revoked session signed out. Keep unrelated clients independent. On expiry return only to permitted locations after sign-in. Never replay a mutation. On restart discard all sessions. A fresh trusted personal launch can resume offline.
+
+Build the initial Moon-Lander policy from private, versioned grants written during setup and enrollment. Map the owner to invitation and registration management. Scope member grants to self-service on the exact Account. For wave 2 new members start without project grants. Adding project grants through administration is deferred. Require an independent current grant for every project operation. Test the production policy with both a permitted read of one's own Account and a denied read of a peer's Account.
+
+Keep the Activity tab, diagnostic snapshots, process lists, diagnostic pushes, stop and peer link issuance out of shared sessions, including the first administrator's. A personal operator needs current permission on the selected target. Never mint a shared entry through Activity. Shared clients use the dedicated launcher even on the operator's computer.
 
 #### Access decision
 
@@ -99,6 +109,8 @@ flowchart LR
 Lee sees the instance and permitted methods before protected work. Start device approval with a visible address, code, expiry and Cancel. Return focus on cancellation. Give password fields accessible labels and hidden input. Show the Account and Individual separately before enrollment. Offer sign-out in the existing Account item and a clear signed-out state. Scope saved display choices to the Account. On shared instances never enumerate host profiles. Keep instance directory edits subject to authorization.
 
 Expose equivalent CLI operations for new shared setup, method and registration policy, invite, withdraw, join, register, sign in, status and sign out. Give scripts a stable sign-in-required result. Keep the existing personal setup path. Invitations and passwords never use ordinary stdout, JSON or command arguments. Update the Home, CLI and server guides and screenshots using synthetic people.
+
+Use a distinct shared connection selector in the CLI and desktop launcher. Look up the exact registered service. The desktop host uses the same verification without requiring the CLI. A visitor never invokes personal startup, status, restart or log recovery. For explicit personal browser access, a separate per-user launcher process holds the verified channel after the web command exits, including with `--no-open`. End it on launch expiry or when the last bound view ends. Reject pasted URLs and codes on relay loss. Require a verified relaunch. For a personal folder argument, finish sign-in in the command before checking access, adding or opening the folder. Shared attach refuses folder arguments.
 
 ## Risks / Trade-offs
 

@@ -99,6 +99,45 @@ WHEN a personal user opens Account or the CLI setup command, the system SHALL of
 - **WHEN** GitHub denies access or supplies an invalid user response
 - **THEN** the user can retry or continue locally and no method silently replaces the selected method
 
+### Requirement: Personal GitHub links
+
+WHEN a user confirms a link, the server SHALL verify the subject again with the selected method and compare the provider and stable ID with the review. It SHALL refuse stale reviews and subjects linked to another Account here. WHERE the instance is personal, the server SHALL require separate confirmation to select an existing Individual. WHERE the instance is shared, the server SHALL refuse to browse or claim unrelated Individuals through link operations.
+
+#### Scenario: GitHub account changes
+
+- **WHEN** the active GitHub user changes between review and save or verification fails
+- **THEN** the server refuses the link and keeps all saved data
+
+#### Scenario: Multiple identities
+
+- **WHEN** another permitted method remains and a user verifies another GitHub identity and confirms the link
+- **THEN** both identities refer to the same Individual and the user can remove either link without losing the Individual or relationships
+
+#### Scenario: Same name
+
+- **WHEN** a verified personal user sees two Individuals with the same name
+- **THEN** the user can inspect their identifiers and relationships and neither match is automatic
+
+#### Scenario: Login changes
+
+- **WHEN** a user confirms a new verification of a linked GitHub ID under a new login
+- **THEN** the Account shows the current login once and keeps the same Individual
+
+#### Scenario: Review changes
+
+- **WHEN** another client changes the target or its relationships after review
+- **THEN** confirmation fails without overwriting that change and the user can review the current facts
+
+#### Scenario: A newer link replaces the reviewed link
+
+- **WHEN** a second client links, disconnects or recreates the same GitHub identity after review
+- **THEN** the original confirmation or removal fails and preserves the newer link and storage choice
+
+#### Scenario: Shared directory claim after registration
+
+- **WHEN** a self-registered user links GitHub and sends the identifier of another Individual directly to the confirmation endpoint
+- **THEN** the review discloses no unrelated records and the server refuses the association without changing either record
+
 ## ADDED Requirements
 
 ### Requirement: Account isolation
@@ -114,6 +153,29 @@ WHEN a user reads or changes an Account, the system SHALL use the authenticated 
 
 - **WHEN** Sam starts a link and Lee signs in before confirmation in the same client
 - **THEN** Lee cannot complete Sam's review and no credential is saved for either Account
+
+### Requirement: Enabled subject binding
+
+WHEN the server receives GitHub sign-in proof for an existing link, the server SHALL require a separately confirmed, enabled sign-in binding for that exact Account and subject generation. It SHALL keep migrated and newly linked subjects disabled for sign-in by default. WHEN a method is disabled, replaced or removed, the server SHALL revoke sessions and discard outstanding approvals for that generation.
+
+#### Scenario: Two migrated subjects
+
+- **WHEN** the owner enables only one of two existing GitHub links for sign-in and proves the other through device approval
+- **THEN** the other link cannot sign in or start a new registration even if its subject is eligible for first sign-in
+
+#### Scenario: Disable during sign-in
+
+- **WHEN** a user disables a method while a sign-in for it awaits provider approval and then enables it again
+- **THEN** old sessions lose access and the late reply cannot establish a session for the new generation
+
+### Requirement: Shared directory association
+
+WHERE an instance is shared, the server SHALL allow association to an existing Individual only during acceptance of a matching invitation bound to that unclaimed record and revision. It SHALL reject attempts to create the association by other setup, link or directory operations.
+
+#### Scenario: Bypass the invitation
+
+- **WHEN** a user submits an existing Individual through a setup edit without a matching invitation
+- **THEN** the server refuses the change even if the user can edit that directory entry
 
 ### Requirement: Usable sign-in methods
 
