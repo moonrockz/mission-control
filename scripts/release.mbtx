@@ -3473,15 +3473,86 @@ async fn read_origin_main_signers() -> String {
 }
 
 ///|
+/// Validates an attestation JSON object as a candidate active SSH-signed
+/// revocation at `now_ms`, matching `pkgs/server/state_store/attestation.mbt::evaluate_attestation_log`:
+/// - `disposition` is `{"Revoked": {"replaces": <id>}}` (non-empty, non-self)
+/// - `authority_role` is `RepoAdmin`, `ReleaseManager`, or `SecurityOfficer`
+/// - `expires_at_ms` (when present) is valid and strictly greater than `now_ms` (`now_ms < exp`)
+/// - `canonical_digest` matches recomputed RFC 8785 JCS digest
+/// - `signature` is `SshSig` with `namespace == "mission-control-attestation"` and matching principal
+/// Returns `Some((replaces_id, actor_lower, digest, armored_sig))` when eligible for SSH + admin check.
+fn extract_active_revocation_candidate(
+  obj : Map[String, Json],
+  now_ms~ : Int64,
+) -> (String, String, String, String)? {
+  guard obj.get("id") is Some(String(id)) && id != "" else { return None }
+  guard obj.get("disposition")
+    is Some({ "Revoked": { "replaces": String(rid), .. }, .. }) &&
+    rid != "" &&
+    rid != id else {
+    return None
+  }
+  let role_ok = match obj.get("authority_role") {
+    Some(String("RepoAdmin"))
+    | Some(String("ReleaseManager"))
+    | Some(String("SecurityOfficer")) => true
+    _ => false
+  }
+  if !role_ok {
+    return None
+  }
+  match obj.get("expires_at_ms") {
+    Some(Null) | None => ()
+    Some(_) =>
+      match json_int64_field(obj, "expires_at_ms") {
+        Some(exp) => if now_ms >= exp { return None }
+        None => return None
+      }
+  }
+  let rev_digest = recompute_attestation_digest(obj) catch { _ => return None }
+  let claimed = match obj.get("canonical_digest") {
+    Some(String(s)) => s
+    _ => return None
+  }
+  if claimed != rev_digest {
+    return None
+  }
+  guard obj.get("actor") is Some(String(rev_actor)) && rev_actor != "" else {
+    return None
+  }
+  let actor_lower = rev_actor.to_lower()
+  guard obj.get("signature")
+    is Some(
+      {
+        "SshSig": {
+          "armored_sig": String(rev_sig),
+          "namespace": String(ns),
+          "principal": String(princ),
+          ..,
+        },
+        ..,
+      }
+    ) &&
+    rev_sig != "" &&
+    ns == "mission-control-attestation" &&
+    princ.to_lower() == actor_lower else {
+    return None
+  }
+  Some((rid, actor_lower, rev_digest, rev_sig))
+}
+
+///|
 /// Read an attestation JSON record, candidate signed revocations, and any
 /// `CiRunJobRef` smoke records from real `eventing-git` stream files
 /// (`manifest.json` -> `s-<sha256(stream)>.json` -> base64 event payloads) on
 /// `origin/<state_branch>` (closing P1-1).
-/// Enforces first-seen immutability per attestation ID.
+/// Enforces first-seen immutability per attestation ID and checks revocation
+/// expiry strictly at `now_ms` (`now_ms < expires_at_ms`).
 async fn load_attestation_and_revocations(
   attestation_id : String,
   state_branch : String,
   repo : String,
+  now_ms~ : Int64,
 ) -> (String, Array[String], Array[String]) {
   let _ = output_of("git", ["fetch", "--quiet", "origin", state_branch])
   let (m_code, m_out) = stdout_of("git", [
@@ -3534,29 +3605,16 @@ async fn load_attestation_and_revocations(
       if id == attestation_id {
         record_text = Some(text)
       }
-      // Only honor SSH-signed revocations verified against origin/main + admin (closes P1-1).
-      if obj.get("disposition")
-        is Some({ "Revoked": { "replaces": String(rid), .. }, .. }) {
-        let rev_digest = recompute_attestation_digest(obj) catch {
-          _ => continue
-        }
-        let claimed = match obj.get("canonical_digest") {
-          Some(String(s)) => s
-          _ => continue
-        }
-        if claimed == rev_digest &&
-          obj.get("actor") is Some(String(rev_actor)) &&
-          obj.get("signature")
-          is Some({ "SshSig": { "armored_sig": String(rev_sig), .. }, .. }) {
-          if verify_ssh_signature_only(
-              rev_actor.to_lower(),
-              rev_digest,
-              rev_sig,
-            ) {
-            if check_github_admin_only(repo, rev_actor.to_lower()) {
-              revoked_ids.push(rid)
+      // Only honor active, unexpired SSH-signed revocations verified against origin/main + admin (closes P1-1).
+      if obj.get("disposition") is Some({ "Revoked": _, .. }) {
+        match extract_active_revocation_candidate(obj, now_ms~) {
+          Some((rid, actor_lower, rev_digest, rev_sig)) =>
+            if verify_ssh_signature_only(actor_lower, rev_digest, rev_sig) {
+              if check_github_admin_only(repo, actor_lower) {
+                revoked_ids.push(rid)
+              }
             }
-          }
+          None => ()
         }
       } else {
         ci_smoke_records.push(text)
@@ -3722,11 +3780,14 @@ async fn run_verify_waiver(
     "__mission-control__",
   )
   let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
+  let now_ms = current_unix_ms()
   let (record_text, revoked_ids, _) = load_attestation_and_revocations(
-    attestation_id, state_branch, repo,
+    attestation_id,
+    state_branch,
+    repo,
+    now_ms~,
   )
   let scope = "smoke:\{platform.to_lower()}"
-  let now_ms = current_unix_ms()
   let (actor, digest, sig) = verify_attestation_record_json(
     record_text,
     revoked_ids~,
@@ -4025,11 +4086,14 @@ async fn run_verify_promotion_detail(
       return ("", Preview)
     }
   }
+  let now_ms = current_unix_ms()
   let (record_text, revoked_ids, ci_smoke_records) = load_attestation_and_revocations(
-    attestation_id, state_branch, repo,
+    attestation_id,
+    state_branch,
+    repo,
+    now_ms~,
   )
   let from_channel = extract_promotion_from_channel(record_text)
-  let now_ms = current_unix_ms()
   let (actor, digest, sig) = verify_attestation_record_json(
     record_text,
     revoked_ids~,
@@ -9244,4 +9308,80 @@ test "synchronous release.yml smoke jobs emit verified evidence for direct Stabl
     err => Err(err)
   }
   @expect.expect(stable_mismatch is Err(_)).to_equal(true)
+}
+
+///|
+test "extract_active_revocation_candidate enforces expiry parity with server evaluate_attestation_log" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "b".repeat(64)
+  let make_rev = (id : String, expires_at_ms : Int64?) => {
+    let fields : Map[String, Json] = Map([
+      ("schema_version", Json::number(1.0)),
+      ("id", Json::string(id)),
+      ("actor", Json::string("github:damian")),
+      ("authority_role", Json::string("RepoAdmin")),
+      (
+        "target",
+        Json::object({
+          "Release": Json::object({
+            "artifact_digest": Json::string(dig),
+            "commit_sha": Json::string(sha),
+            "version": Json::string("0.19.0"),
+          }),
+        }),
+      ),
+      (
+        "scope",
+        Json::object({
+          "ChannelPromotion": Json::object({
+            "from": Json::string("Preview"),
+            "to": Json::string("Stable"),
+          }),
+        }),
+      ),
+      (
+        "disposition",
+        Json::object({
+          "Revoked": Json::object({ "replaces": Json::string("att-promo-019") }),
+        }),
+      ),
+      ("policy_context", Json::string("Pre1_0")),
+      ("rationale", Json::string("temporary hold during incident")),
+      ("evidence_refs", Json::array([])),
+      ("issued_at_ms", Json::string("1000")),
+    ])
+    if expires_at_ms is Some(exp) {
+      fields["expires_at_ms"] = Json::string(exp.to_string())
+    }
+    let cd = recompute_attestation_digest(fields)
+    fields["canonical_digest"] = Json::string(cd)
+    fields["signature"] = Json::object({
+      "SshSig": Json::object({
+        "armored_sig": Json::string(
+          "-----BEGIN SSH SIGNATURE-----\nTEST\n-----END SSH SIGNATURE-----",
+        ),
+        "key_fingerprint": Json::string("sha256:" + "e".repeat(64)),
+        "namespace": Json::string("mission-control-attestation"),
+        "principal": Json::string("github:damian"),
+      }),
+    })
+    fields
+  }
+  let expiring_rev = make_rev("att-rev-expiring", Some(2000L))
+  let permanent_rev = make_rev("att-rev-permanent", None)
+  // Active strictly before expiry (`now_ms = 1999L < 2000L`): honored!
+  @expect.expect(
+    extract_active_revocation_candidate(expiring_rev, now_ms=1999L) is Some(_),
+  ).to_equal(true)
+  // Expired at exact boundary (`now_ms == 2000L`) and after (`now_ms = 2500L`): ignored!
+  @expect.expect(
+    extract_active_revocation_candidate(expiring_rev, now_ms=2000L),
+  ).to_equal(None)
+  @expect.expect(
+    extract_active_revocation_candidate(expiring_rev, now_ms=2500L),
+  ).to_equal(None)
+  // Non-expiring revocation remains honored at `now_ms = 2500L`.
+  @expect.expect(
+    extract_active_revocation_candidate(permanent_rev, now_ms=2500L) is Some(_),
+  ).to_equal(true)
 }

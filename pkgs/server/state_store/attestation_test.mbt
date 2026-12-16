@@ -178,7 +178,7 @@ test "Attestation lifecycle enforces authenticity, revocation, expiry, and priva
       rationale=@state_store.AttestationRationale("regression discovered"),
       evidence_refs=[],
       issued_at_ms=1500L,
-      expires_at_ms=None,
+      expires_at_ms=Some(1700L),
     ),
     valid_sig,
   )
@@ -189,6 +189,16 @@ test "Attestation lifecycle enforces authenticity, revocation, expiry, and priva
   )
   @expect.expect(after_rev.get(att1.id())).to_equal(
     Some(Revoked(revoked_by=signed_rev.id())),
+  )
+  // Once the signed revocation itself expires (`now_ms >= 1700L`), it no longer revokes att1.
+  let after_rev_expired = @state_store.evaluate_attestation_log(
+    [att1, signed_rev],
+    now_ms=1700L,
+    verify_proof=accept_all,
+  )
+  @expect.expect(after_rev_expired.get(att1.id())).to_equal(Some(Active))
+  @expect.expect(after_rev_expired.get(signed_rev.id())).to_equal(
+    Some(Expired(expired_at_ms=1700L)),
   )
 
   // Private path scrubbing catches POSIX, Windows, UNC, file://, and parent paths.
