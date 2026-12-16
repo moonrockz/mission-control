@@ -3,14 +3,14 @@
 ## ADDED Requirements
 
 ### Requirement: Start of a fast-track build
-WHEN an administrator starts the fast-track workflow, the workflow SHALL accept the channels `insiders` and `dev` only. The workflow SHALL build `insiders` only from a commit on `main`, and SHALL build `dev` from each branch of the repository. IF the person is not an administrator, THEN the workflow SHALL stop before the first build.
+WHEN an administrator starts the fast-track workflow, the workflow SHALL accept the channels `insiders` and `dev` only. The workflow SHALL build `insiders` only from a commit on `main`, and SHALL build `dev` from each branch of the repository. The workflow SHALL run from main and pin the selected branch to one commit. IF the original actor or the actor that starts a rerun lacks administrator access, THEN the workflow SHALL stop before publication.
 
 #### Scenario: Insiders from main
 - **WHEN** an administrator starts the workflow on `main` with the channel `insiders`
 - **THEN** the workflow builds the newest commit of `main`
 
 #### Scenario: Insiders from a branch
-- **WHEN** an administrator starts the workflow on the branch `fix/today` with the channel `insiders`
+- **WHEN** an administrator starts the workflow with source branch `fix/today` with the channel `insiders`
 - **THEN** the workflow stops before the first build and names the channel `dev`
 
 #### Scenario: Stable
@@ -29,7 +29,7 @@ WHERE the administrator names platforms, the workflow SHALL build only these, an
 - **THEN** the workflow uses no macOS and no Windows machine, and the page says that the build is for `linux-x64` only
 
 ### Requirement: Publication without a wait
-WHEN the files of one platform are ready, the workflow SHALL publish them and SHALL NOT wait for another platform, for a test or for a smoke check. The workflow SHALL NOT publish a file that did not start on a machine of the build or that has a wrong checksum. WHERE no machine of the build can start the file, the release page SHALL say that the file was never started.
+WHEN the files of one platform are ready, the workflow SHALL publish them and SHALL NOT wait for another platform, for a test or for a smoke check. The workflow SHALL NOT publish a file if an attempted start failed or its checksum is wrong. WHERE no machine of the build can start the file, the release page SHALL say that the file was never started.
 
 #### Scenario: No macOS machine
 - **WHEN** the files for Linux and Windows are ready and the macOS app still waits for a machine

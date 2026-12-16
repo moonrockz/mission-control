@@ -18,7 +18,7 @@ WHERE a user gives `--channel insiders` or `--channel dev`, the install command 
 - **THEN** the command says so and changes nothing
 
 ### Requirement: Update of a channel
-WHEN a user updates an app of a fast-track channel, the update command SHALL compare the number of the build and SHALL stay on the same channel. The default of both commands SHALL stay the stable release.
+WHEN a user updates an app of a fast-track channel, the update command SHALL compare the number of the build and SHALL stay on the same channel. The default of both commands SHALL stay the stable release. The installer SHALL record the channel, number and commit for fast-track installations, read earlier stable records, reject a conflicting stable instance, and allow rollback to a lower good build after failure.
 
 #### Scenario: Newer build of the same version
 - **WHEN** the installed build is `insiders-42`, the newest one is `insiders-43` and both have the version 0.19.0

@@ -46,4 +46,4 @@ An example: a person merges a correction at 10:00 and wants to use it in the rea
 - A new workflow `.github/workflows/fast-track.yml` and a command in `scripts/`. The workflows for the binaries and for the desktop app are used again.
 - A new GitHub environment `release-insiders` without the secret for `mooncakes.io`. An administrator creates it one time.
 - `pkgs/contracts`, `apps/cli`, `apps/desktop` and the guides for releases and for the desktop app.
-- No change of the file formats and no breaking change. The change `scope-verification-by-delivery-intent` also edits `tooling/release`, but not the same requirements.
+- Add build metadata for fast-track installs. Existing stable records remain readable. The change `scope-verification-by-delivery-intent` also edits `tooling/release`, but not the same requirements.

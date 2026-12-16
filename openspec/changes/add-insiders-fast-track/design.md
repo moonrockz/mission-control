@@ -115,6 +115,12 @@ The workflow uses the environment `release-insiders`, which has no secret. It ca
 
 To go back, remove the workflow and the releases of the channel. Stable releases do not use them.
 
-## Open Questions
+## Approved operating rules
 
-- Must each merge into `main` start an insiders build? This plan starts it by hand, because the macOS machines are already the limit.
+Run the workflow manually on main. For dev, select a source branch in this repository. Resolve its commit once. For insiders, use the tip of main. Check administrator access for the original and current actors, including reruns. Use the main-only environment for publication. Build with read access in separate jobs and keep branch code away from release credentials. Publish data files from the same run without executing them in the publisher.
+
+Use one manifest and checksum list per platform. Keep tasks for commands and desktop apps independent. An embedded fast-track identity takes priority over version-only ledger entries, including entries for promoted releases.
+
+## Start
+
+An administrator starts each build by hand.
