@@ -23,6 +23,7 @@ import {
   "moonrockz/openspec-ext@0.18.0",
   "moonrockz/eventing@0.6.0",
   "moonrockz/eventing-jsonl@0.6.0",
+  "moonrockz/eventing-git@0.6.1",
   "moonbitlang/async@0.22.10",
   "moonbitlang/x@0.5.8",
   "moonbit-community/yaml@0.0.10",

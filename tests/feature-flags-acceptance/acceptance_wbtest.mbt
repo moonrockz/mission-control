@@ -243,7 +243,7 @@ async test "end-to-end CLI feature flag authorization, evaluation, kill switch, 
   )
   @fs.write_file(
     repo_dir + "/mission-control.toml",
-    @utf8.encode("[state_store]\nenabled = true\nbranch = \"mc-flags-e2e\"\n"),
+    @utf8.encode("[state_store]\nenabled = true\n"),
     create_mode=CreateOrTruncate,
   )
   ignore(run_git_ok(repo_dir, ["add", "."], git_env))

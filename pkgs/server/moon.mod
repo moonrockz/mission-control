@@ -29,7 +29,7 @@ import {
   "moonrockz/openspec-ext@0.18.0",
   "moonrockz/eventing@0.6.0",
   "moonrockz/eventing-jsonl@0.6.0",
-  "moonrockz/eventing-git@0.6.0",
+  "moonrockz/eventing-git@0.6.1",
   "moonbitstack/moondb@0.3.3",
   "moonbitstack/moonsqlite@0.4.3",
   "moonrockz/expect@0.7.0",

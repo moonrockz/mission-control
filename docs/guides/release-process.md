@@ -111,11 +111,11 @@ The merge changes `moon.mod` on `main`, so the Release workflow
   smoke checks via `workflow_dispatch`, supplied a verified `Commit`-targeted
   SSH-signed Mission Control attestation, or ran a `NonProduction` channel that
   defers cross-OS verification asynchronously.
-- `publish`, `release`, and `promote` run inside the protected
-  `release-production` GitHub Environment (restricted to `main` and `v*` refs)
-  holding `MOONCAKES_USER_TOKEN`. `checks/baseline/release-environment/` checks
-  this boundary in `mise run validate:factory`. `publish` checks out the exact
-  attested `commit-sha` and publishes idempotently to `mooncakes.io`; a
+- `verify-promotion`, `publish`, `release`, and `promote` run inside the
+  protected `release-production` GitHub Environment (restricted to `main` and
+  `v*` refs) holding `MOONCAKES_USER_TOKEN`. `checks/baseline/release-environment/`
+  checks this boundary in `mise run validate:factory`. `publish` checks out the
+  exact attested `commit-sha` and publishes idempotently to `mooncakes.io`; a
   `mooncakes.io` version is permanent.
 
 ## Channel grades, attestations, and no-rebuild promotion
@@ -128,8 +128,11 @@ Mission Control classifies release channels into two grades:
   checks, publishes a GitHub `prerelease`, defers `mooncakes.io` publication by
   default, and dispatches `.github/workflows/post-release-verify.yml` with
   `--ref vX.Y.Z` so clean macOS and Windows verification runs asynchronously
-  against the exact release commit. `mise run release:status` reports this state
-  as `PrereleaseDeferred` without error.
+  against the exact release commit and appends `CiRunJobRef` attestations
+  (`attest/<YYYY>`) and `PostReleaseVerificationRecorded` events
+  (`release/ledger`) to `__mission-control__` via
+  `mise run release:record-post-release`. `mise run release:status` reports this
+  state as `PrereleaseDeferred` without error.
 - **Production (`stable`):** requires cross-OS smoke verification (or a
   verified signed `Commit`-targeted smoke waiver under pre-1.0 policy),
   publishes to `mooncakes.io`, and marks the GitHub Release `latest`.

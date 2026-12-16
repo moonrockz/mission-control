@@ -116,11 +116,9 @@ async test "private outside-Git JSONL attestation store scrubs PrivatePath and p
     }
     assert_true(dup_res is Err(DuplicateAttestationConflict(..)))
 
-    // Preview excludes PrivatePath record and produces deterministic digest.
-    // Note: uses a non-leading-underscore branch until `eventing-git@0.6.1`
-    // publishes; `WireJournalBranchName` and `JournalBranchName` already accept
-    // `__mission-control__`.
-    let branch = @workflow_ledger.JournalBranchName("mission-control-state")
+    // Preview excludes PrivatePath record and produces deterministic digest on
+    // the canonical consolidated `__mission-control__` branch (`eventing-git@0.6.1`).
+    let branch = @workflow_ledger.JournalBranchName("__mission-control__")
     let svc_a = AttestationPublishService(store, NativeEventingGitJournal())
     let preview = svc_a.preview(project~, repo_dir=clone_a, branch~)
     assert_eq(preview.eligible.length(), 1)

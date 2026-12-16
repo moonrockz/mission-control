@@ -365,6 +365,10 @@ run = "moonx scripts/release.mbtx verify-promotion"
 description = "Verify attested assets and promote a NonProduction GitHub prerelease to latest without rebuilding (args: X.Y.Z ATTESTATION_ID)"
 run = "moonx scripts/release.mbtx promote"
 
+[tasks."release:record-post-release"]
+description = "Record post-release cross-OS CiRunJobRef attestations and release/ledger events on __mission-control__ (args: X.Y.Z COMMIT_SHA RUN_ID)"
+run = "moonx scripts/release.mbtx record-post-release"
+
 [tasks."release:status"]
 description = "Check that main, the tags, the GitHub release and mooncakes.io agree"
 run = "moonx scripts/release.mbtx status"

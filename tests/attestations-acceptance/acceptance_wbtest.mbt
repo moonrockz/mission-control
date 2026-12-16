@@ -258,11 +258,10 @@ async test "end-to-end CLI attest record, list, show, verify, publish, revoke, a
     ),
     create_mode=CreateOrTruncate,
   )
-  // Configure [state_store] enabled with a non-leading-underscore branch until
-  // `moonrockz/eventing-git@0.6.1` publishes to mooncakes.io.
+  // Configure [state_store] enabled with the default canonical `__mission-control__` branch.
   @fs.write_file(
     repo_dir + "/mission-control.toml",
-    @utf8.encode("[state_store]\nenabled = true\nbranch = \"mc-state-e2e\"\n"),
+    @utf8.encode("[state_store]\nenabled = true\n"),
     create_mode=CreateOrTruncate,
   )
   ignore(run_git_checked(repo_dir, ["add", "."], git_env))
