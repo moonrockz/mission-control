@@ -1,15 +1,16 @@
 ---
 type: Decision Record
 title: Delivery work lives with the code
-state: Proposed
+state: Accepted
+decided: 2026-12-15
 tags: [delivery, intent, repository, hand-off]
-status: draft
+status: stable
 description: After Ready, the changes and the tasks stay in the component repositories and link back to the product intent.
 ---
 
 # Delivery work lives with the code
 
-An agent proposed this record in the design conversation of 2026-12-09. The owner confirmed the first half, which is [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md). The owner has not confirmed this half.
+An agent proposed this record in the design conversation of 2026-12-09. The owner confirmed the first half on that day, which is [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md). The owner accepted this half on 2026-12-15.
 
 After [Ready](/glossary.md#ready), the delivery work lives in the repositories of the components. OpenSpec changes and tasks stay next to the code. Each of them links back to the product intent that it serves.
 
@@ -27,7 +28,7 @@ The bundle becomes a place that people write to each day. It is no longer only a
 
 These facts are from 2026-12-15.
 
-The owner has not confirmed this record, but a part of it is built. `mission-control intent materialize` writes the artifacts of a framework in the repository of the component and keeps the link to the product intent (`openspec/specs/cli/intent/spec.md`).
+A part of this record is built. `mission-control intent materialize` writes the artifacts of a framework in the repository of the component and keeps the link to the product intent (`openspec/specs/cli/intent/spec.md`).
 
 ## Related
 

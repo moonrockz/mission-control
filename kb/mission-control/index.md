@@ -33,9 +33,12 @@ The owner made these decisions.
 * [A product lives in a knowledge bundle](/decisions/0009-a-product-lives-in-a-knowledge-bundle.md) - A product has one home, a bundle that is local or linked, and its components can be in different repositories.
 * [Intent starts in the bundle or in a framework](/decisions/0010-intent-starts-in-the-bundle-or-in-a-framework.md) - Intent before Ready lives in the product bundle, and users of OpenSpec, BMAD, SpecKit and Superpowers can move intent in both directions.
 * [Sync is adopt, materialize and reconcile](/decisions/0011-sync-is-adopt-materialize-and-reconcile.md) - Three operations with one authoritative form at a time replace a two-way merge between product intent and a framework.
+* [Delivery work lives with the code](/decisions/0012-delivery-work-lives-with-the-code.md) - After Ready, the changes and the tasks stay in the component repositories and link back to the product intent.
+* [The improvement loop is a workflow](/decisions/0013-the-improvement-loop-is-a-workflow.md) - Improve is a stage, so an improvement plan is a run that the dashboard and the triggers see.
 * [A charter is one short document](/decisions/0014-a-charter-is-one-short-document.md) - One name, three recommended sections, inline or linked form, a rule that fails a product or component without one, and a check of intent at intake.
 * [Components are declared](/decisions/0015-components-are-declared.md) - The owner names the components of a product, and a package is not a component by default.
 * [A product is a resource](/decisions/0016-a-product-is-a-resource.md) - A product or product suite is a resource of type Product or Product Suite, with its core vocabulary in the intrinsic dictionary and open extensibility.
+* [A bundle link is an open extension point](/decisions/0017-a-bundle-link-is-an-open-extension-point.md) - In-tree bundles and folder mounts come first, and a repository link comes later.
 * [The order of the projects](/decisions/0018-the-order-of-the-projects.md) - Five projects, from a read-only shell and Home to the improvement loop.
 * [The main items are in a left strip of icons](/decisions/0020-the-main-items-are-in-a-left-strip-of-icons.md) - The UI shows its main items in a narrow strip of icons at the left edge, as the Codex desktop app does.
 * [Home opens on Today](/decisions/0021-home-opens-on-today.md) - Home opens on a view of the work that needs the person and of the health of the runs in flight, not on a list of products.
@@ -47,11 +50,8 @@ The owner made these decisions.
 
 ## Proposals
 
-An agent proposed these in the conversation. The owner has not confirmed them. The code follows a part of some of them, and that does not make them decisions.
+An agent proposed this in the conversation. The owner has not confirmed it. The code follows a part of it, and that does not make it a decision.
 
-* [Delivery work lives with the code](/decisions/0012-delivery-work-lives-with-the-code.md) - After Ready, the changes and the tasks stay in the component repositories and link back to the product intent.
-* [The improvement loop is a workflow](/decisions/0013-the-improvement-loop-is-a-workflow.md) - Improve is a stage, so an improvement plan is a run that the dashboard and the triggers see.
-* [A bundle link is an open extension point](/decisions/0017-a-bundle-link-is-an-open-extension-point.md) - In-tree bundles and folder mounts come first, and a repository link comes later.
 * [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md) - Each stage names the roles that act in it, and a person sees their products and their stages. This is a guess.
 
 ## Open questions

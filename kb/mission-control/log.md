@@ -4,7 +4,8 @@
 
 * **Creation**: Added [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md), which the owner decided.
 * **Update**: Moved this bundle to `main`. The records before this date were only on the branch `docs/product-knowledge-bundle`.
-* **Update**: Checked the facts of each record against `main` at commit `60c086a9` and added a section `Today`. No decision changed. The records 0012, 0013, 0017 and 0019 stay proposals.
+* **Update**: Checked the facts of each record against `main` at commit `60c086a9` and added a section `Today`. The check changed no decision.
+* **Update**: The owner accepted [Delivery work lives with the code](/decisions/0012-delivery-work-lives-with-the-code.md), [The improvement loop is a workflow](/decisions/0013-the-improvement-loop-is-a-workflow.md) and [A bundle link is an open extension point](/decisions/0017-a-bundle-link-is-an-open-extension-point.md). [Perspectives come from the workflow](/decisions/0019-perspectives-come-from-the-workflow.md) stays a proposal, because nobody tested it.
 
 ## 2026-12-10
 
