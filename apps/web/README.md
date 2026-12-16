@@ -40,7 +40,7 @@ Commit `pkgs/server/ui/bundle.mbt` with the change. `mise run validate` rebuilds
 | 1 | `reconnect` | `ReconnectMode`, `ReconnectState`, `LocalLaunchUrl`, `ReconnectDraft`, and callback-driven Reconnect dialog view | Pure (zero `extern "js"`) |
 | 2 | `ui` | Syntax-highlighted `code_viewer`, `markdown_view` (composing `@diagrams`), workflow diagram panel, collapsible rails/splitters, badges, shortcut badges, brand emblem/header button | Pure (zero `extern "js"`) |
 | 3 | `state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds` (`moonbit-community/casefold`), shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure (zero `extern "js"`, zero DOM/transport) |
-| 4 | `plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure (zero `extern "js"`) |
+| 4 | `plan` | Plan board, Intents and Specifications, plus the live Workflow diagrams in Process | Pure (zero `extern "js"`) |
 | 4 | `build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure (zero `extern "js"`) |
 | 4 | `reader` | Shared Reading layout, document navigation, typography and speech controls for Review and Knowledge Base | Pure (zero `extern "js"`) |
 | 4 | `settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure (zero `extern "js"`) |

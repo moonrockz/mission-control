@@ -2771,3 +2771,13 @@ async test "registration tolerates Git configuration edits and rejects a replace
     assert_false(matching_store(initial, other))
   })
 }
+
+///|
+async test "ordinary app calls cannot contribute as a worker" {
+  with_case(async fn(case) {
+    let reason = refusal_of(async fn() {
+      ignore(case.app.call(@app.contribute_feedback.name(), {}))
+    })
+    assert_eq(reason, "Use a permitted feedback tool call.")
+  })
+}

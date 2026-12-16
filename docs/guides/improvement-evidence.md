@@ -40,7 +40,7 @@ reports and late trial results. Supply a stable occurrence, event time,
 subject and evidence reference. For a trial, keep the trial, participant,
 phase and action together. A late result leaves the run closed.
 
-Use `feedback` for a product, work item, run or step. The server gets the
+Use `feedback` for a [general or contextual report](feedback-outcomes.md). The server gets the
 author from the verified person. Repeat the same request ID only for the
 same feedback and subject. A changed submission with the same identity
 causes a conflict and preserves the first report.
@@ -54,7 +54,7 @@ Only an explicit allow permits the operation.
 | Operation | Who needs it |
 | --- | --- |
 | `improvement.collect` | The worker that records a source. Give it access to the run and its step subjects. |
-| `improvement.contribute` | The person who submits feedback. |
+| `improvement.contribute` | The verified person or agent worker who submits feedback. |
 | `improvement.read` | The reviewer and anyone who cites a supporting reference. Register each supporting reference separately. |
 
 Call `review` again before using evidence. If the reviewer loses CI access in

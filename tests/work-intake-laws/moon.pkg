@@ -1,0 +1,11 @@
+import {
+  "moonrockz/expect",
+  "moonrockz/mission-control-tests/work-intake-fixture" @fixture,
+  "moonbitlang/async/fs",
+  "moonbitlang/async",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+} for "wbtest"
+
+supported_targets = "native"

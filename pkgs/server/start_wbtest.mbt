@@ -372,6 +372,24 @@ async test "a server that ends during its start is a failure at once" {
 }
 
 ///|
+/// A server writes its failure to the record first and prints the reason after it.
+async test "a failure in the record waits for the reason in the log" {
+  with_processes(async fn(place, started) {
+    let options = place.options()
+    // The program writes the record itself, so a slow start of it takes no time from the
+    // wait.
+    let starter = starter_of(["late-reason", below(place.folder, "home"), "dev"])
+    let error = start_error(() => {
+      ignore(started.server(options, starter, limit=Duration(15_000)))
+    })
+    assert_eq(
+      error,
+      Failed(reason="No.", log_tail=["the reason"], log=options.folder.log()),
+    )
+  })
+}
+
+///|
 async test "a server that does not answer is a failure after the limit" {
   with_processes(async fn(place, started) {
     let options = place.options()

@@ -146,6 +146,7 @@ fn TestView::answer_runs(
                 request: input.request,
                 operation: Overview,
                 preview: None,
+                feedback: [],
                 rows: [],
               }),
             ),

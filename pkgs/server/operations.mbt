@@ -1,4 +1,23 @@
 ///|
+/// Keep the work providers together when a server starts an app.
+priv struct WorkSources {
+  issue_source : &@core.IssueSource
+  action_source : &@core.ActionSource
+  discussion_source : &@core.DiscussionSource
+  project_item_source : &@core.ProjectItemSource
+}
+
+///|
+fn WorkSources::WorkSources(
+  issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
+  action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
+  discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
+  project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
+) -> WorkSources {
+  { issue_source, action_source, discussion_source, project_item_source, }
+}
+
+///|
 /// A call that the app does not do. The text is for people, and a client shows
 /// it as it is.
 #derive(Eq, Debug)
@@ -100,6 +119,7 @@ priv struct App {
   /// `workspaces_changed` even when the persisted `Entry` did not change.
   observed_workspaces : Map[@app.ProjectId, @app.ProjectWorkspaces]
   /// The port for GitHub (design GH-1). `GhCliSource` by default.
+  work_sources : WorkSources
   github : &@core.GitHubSource
   /// The pull requests of each project for 60 seconds after each read.
   pull_request_cache : PullRequestCache
@@ -129,6 +149,7 @@ priv struct App {
   live_runs : LiveRunService
   /// Private event-sourced workflow ledger service (`add-workflow-ledger`).
   workflow_ledger : WorkflowLedgerService
+  agent_feedback : Ref[ImprovementService?]
   trigger_session : &TriggerSession?
   /// Snapshot of registered project roots kept in sync for live-run store
   /// real-path Git containment checks.
@@ -172,6 +193,7 @@ fn App::App(
   source_adapters~ : @core.SourceAdapters = @core.default_source_adapters(),
   mount_providers~ : @core.MountProviders = @core.default_mount_providers(),
   host_env~ : @core.HostEnv = @core.HostEnv::empty(machine_platform()),
+  work_sources~ : WorkSources = WorkSources(),
   github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
   workflow_ledger_git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
@@ -268,6 +290,7 @@ fn App::App(
     mount_providers,
     host_env,
     observed_workspaces: Map([]),
+    work_sources,
     github,
     pull_request_cache: PullRequestCache(),
     profiles_cache: None,
@@ -286,6 +309,7 @@ fn App::App(
       git_journal=workflow_ledger_git_journal,
       report_index=workflow_ledger_report_index,
     ),
+    agent_feedback: Ref(None),
     trigger_session,
     registered_roots: initial_roots,
     in_process_cache: AnalysisCache(now~),
@@ -473,6 +497,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_live_run, App::show_live_run),
   on(@app.list_run_audit, App::list_run_audit),
   on(@app.improvements, App::improvements),
+  on(@app.contribute_feedback, App::contribute_feedback),
   on(@app.read_triggers, App::read_triggers),
   on(@app.preview_trigger_edit, App::preview_trigger_edit),
   on(@app.save_trigger_edit, App::save_trigger_edit),
@@ -674,6 +699,14 @@ let operations : ReadOnlyArray[Operation] = [
     app.show_ledger_archive_detail(req)
   }),
   on(@app.restore_ledger_detail, (app, req) => app.restore_ledger_detail(req)),
+  on(@app.query_intake, (app, req) => app.query_intake(req)),
+  on(@app.change_intake, (app, req) => app.change_intake(req)),
+  on(@app.query_work, (app, req) => app.query_work(req)),
+  on(@app.change_work, (app, req) => app.change_work(req)),
+  on(@app.query_mixed_work, (app, req) => app.query_work(req, actions=true)),
+  on(@app.change_mixed_work, (app, req) => app.change_work(req, actions=true)),
+  on(@app.query_work_projects, (app, req) => app.query_work_projects(req)),
+  on(@app.link_work_project, (app, req) => app.link_work_project(req)),
 ]
 
 ///|
@@ -790,6 +823,20 @@ async fn App::instance_launch_link(
 /// Does a command. Raises `Refusal` when the app does not do it, and
 /// `CallError` when the name or the request is not correct.
 async fn App::call(self : App, name : String, request : Json) -> Json {
+  if name == @app.contribute_feedback.name() {
+    raise Refusal("Use a permitted feedback tool call.")
+  }
+  self.invoke_operation(name, request)
+}
+
+///|
+/// Only a prepared tool may invoke worker-only operations. Ordinary app
+/// transports enter through call, which rejects them before decoding.
+async fn App::invoke_operation(
+  self : App,
+  name : String,
+  request : Json,
+) -> Json {
   let started = (self.diagnostic_now)()
   match operations.iter().find_first(operation => operation.name == name) {
     Some(operation) =>

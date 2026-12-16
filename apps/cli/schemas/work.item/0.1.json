@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/work.item/0.1.json",
+  "title": "work.item record, version 0.1",
+  "description": "Preview or saved GitHub issue with optional promotion and delivery evidence.",
+  "type": "object",
+  "required": [
+    "item"
+  ],
+  "properties": {
+    "item": {
+      "type": "object",
+      "x-since": "0.1.0",
+      "description": "Issue observation and local tracking details.",
+      "required": [
+        "issue",
+        "observed_at"
+      ],
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "issue": {
+          "type": "object",
+          "required": [
+            "url",
+            "node_id",
+            "title",
+            "state"
+          ],
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "node_id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            }
+          }
+        },
+        "observed_at": {
+          "type": "string"
+        },
+        "promotion": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "delivery": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

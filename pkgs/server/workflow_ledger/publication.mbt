@@ -1236,6 +1236,7 @@ pub fn project_discovery_event_for_export(
         )
       }
     IntentHandoffRecorded(
+      workspace=_,
       fact_id~,
       revision~,
       intent_uri~,

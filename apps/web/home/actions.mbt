@@ -579,7 +579,15 @@ fn action_items(
         model.improvements.reports
         .iter()
         .any(report => {
-          report.rows.iter().any(row => row.next is Some(_) && !row.waiting)
+          report.feedback.iter().any(row => row.action is Some(_)) ||
+          report.rows
+          .iter()
+          .any(row => {
+            row.next is Some(_) &&
+            !row.waiting &&
+            !(row.kind is Learning &&
+            report.feedback.iter().any(r => r.kind is Claim && r.id == row.id))
+          })
         }) {
         @html.p(class="mc-today-muted", "No other action items.")
       } else if facts.action_items.is_empty() {

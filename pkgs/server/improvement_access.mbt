@@ -3,6 +3,7 @@
 #derive(Eq, Debug)
 pub(all) enum ImprovementOperation {
   Collect
+  Dispatch
   Contribute
   Read
   Propose
@@ -20,6 +21,7 @@ pub(all) enum ImprovementOperation {
 pub fn ImprovementOperation::name(self : ImprovementOperation) -> String {
   match self {
     Collect => "improvement.collect"
+    Dispatch => "improvement.dispatch"
     Contribute => "improvement.contribute"
     Read => "improvement.read"
     Propose => "improvement.propose"
@@ -39,6 +41,8 @@ pub fn ImprovementOperation::name(self : ImprovementOperation) -> String {
 pub(all) enum ImprovementTarget {
   Project
   Source(@evidence.Source, @evidence.Subject)
+  Intent(@evidence.Reference)
+  Destination(@evidence.Reference)
   Supporting(@evidence.Reference)
   Plan(@evidence.Subject)
   CloseIssue(@execution.CloseIssue)
@@ -73,6 +77,9 @@ pub fn improvement_resource(
       )
     Source(source, subject) =>
       ("improvement-source", ToJson::to_json((project, source, subject)))
+    Intent(ref_) => ("improvement-intent", ToJson::to_json((project, ref_)))
+    Destination(ref_) =>
+      ("improvement-destination", ToJson::to_json((project, ref_)))
     Supporting(ref_) =>
       ("improvement-reference", ToJson::to_json((project, ref_)))
   }
@@ -89,6 +96,8 @@ pub fn improvement_resource(
 priv struct ImprovementAccess {
   policy : TriggerAuthority
   actor : @host_auth.Access
+  scope : (@app.ProjectId) -> TriggerAuthority?
+  caller : &@host_auth.AccessProvider
   seconds : Int64
 }
 
@@ -109,7 +118,7 @@ fn ImprovementService::access(
   if caller is None && actor.actor().kind is Person {
     raise Denied
   }
-  { policy, actor, seconds, }
+  { policy, actor, seconds, scope: self.authority, caller: provider, }
 }
 
 ///|
@@ -143,6 +152,21 @@ fn ImprovementAccess::decision(
 }
 
 ///|
+/// A project URN in the subject cannot be redirected by an optional scope.
+fn feedback_scope(r : @evidence.Record) -> @app.ProjectId raise {
+  let explicit = match r.fact {
+    Reported({ capture: Some(c), .. }) => c.scope
+    _ => None
+  }
+  if r.key.subject is Project(ref_) && ref_.text.has_prefix("urn:mc:proj:") {
+    let project = @app.ProjectId(ref_.text)
+    guard explicit.unwrap_or(project) == project else { raise Denied }
+    return project
+  }
+  explicit.unwrap_or(r.key.project)
+}
+
+///|
 fn ImprovementAccess::permits(
   self : ImprovementAccess,
   op : ImprovementOperation,
@@ -159,6 +183,16 @@ fn ImprovementAccess::permits(
     return false
   }
   if r.fact is Reported(f) {
+    let p = feedback_scope(r) catch { _ => return false }
+    if p != r.key.project {
+      guard self.in_project(p) is Some(other) &&
+        other.allows(op, Project) &&
+        other.allows(Read, Project) &&
+        other.allows(op, Source(r.key.source, r.key.subject)) &&
+        other.allows(Read, Source(r.key.source, r.key.subject)) else {
+        return false
+      }
+    }
     for link in f.supporting {
       if !self.allows(Read, Supporting(link)) {
         return false
@@ -178,4 +212,22 @@ fn ImprovementAccess::author(
     issuer: @evidence.Reference(actor.issuer.text()),
     subject: @evidence.Reference(actor.subject.text()),
   }
+}
+
+///|
+/// Always verify the same principal against the other project's own profile.
+fn ImprovementAccess::in_project(
+  self : ImprovementAccess,
+  id : @app.ProjectId,
+) -> ImprovementAccess? {
+  if self.policy.project == id {
+    return Some(self)
+  }
+  guard (self.scope)(id) is Some(policy) &&
+    policy.project == id &&
+    self.caller.verify(policy.profile, self.seconds) is Verified(actor) &&
+    actor.actor() == self.actor.actor() else {
+    return None
+  }
+  Some({ ..self, policy, actor, })
 }

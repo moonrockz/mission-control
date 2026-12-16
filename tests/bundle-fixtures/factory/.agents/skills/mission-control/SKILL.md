@@ -39,7 +39,7 @@ Run `mission-control-tools help`, `mission-control-tools factory help`, `mission
 | `mission-control-tools openspec install --schema <schema>` | Install or update `moonrockz-design` or `html-design` and write its lock. Omit `--schema` to keep the locked schema. |
 | `mission-control-tools openspec setup` | Check the OpenSpec snapshot and regenerate the core OpenSpec agent skills. |
 | `mission-control-tools factory help` | List the factory bundle, ledger, and check subcommands. |
-| `mission-control-tools factory install --agents <list> --profile <profile>` | Install or update the eight factory skills, selected wrappers, skeleton template, and language profile (`moonbit`, `scala3-sbt-kyo`, or `custom`). |
+| `mission-control-tools factory install --agents <list> --profile <profile>` | Install or update the thirteen factory skills, selected wrappers, skeleton template, and language profile (`moonbit`, `scala3-sbt-kyo`, or `custom`). |
 | `mission-control-tools factory check --bundle` | Check the installed factory files and lock against this binary without writing. |
 | `mission-control-tools factory converge` | Report Git delivery convergence facts for the current branch (add `--json` for machine output). |
 | `mission-control-tools factory open <change-id>` | Open a factory ledger stream for a change. |
@@ -65,7 +65,7 @@ Run `mission-control-tools help`, `mission-control-tools factory help`, `mission
 
 `mission-control-tools` manages two sets of files in a consumer repository and records their SHA-256 digests in two lock files:
 
-- **Eight factory skills:** `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, and `performance-reviewer` under `.agents/skills/<skill>/`, plus wrapper folders for selected agent tools (`.claude/skills/<skill>/`, `.cursor/skills/<skill>/`, `.github/skills/<skill>/`, `.gemini/skills/<skill>/`, `.grok/skills/<skill>/`, `.opencode/skills/<skill>/`), locked in `.config/factory.lock.json`.
+- **Thirteen factory skills:** `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, `continuous-improvement` under `.agents/skills/<skill>/`, plus wrapper folders for selected agent tools (`.claude/skills/<skill>/`, `.cursor/skills/<skill>/`, `.github/skills/<skill>/`, `.gemini/skills/<skill>/`, `.grok/skills/<skill>/`, `.opencode/skills/<skill>/`), locked in `.config/factory.lock.json`.
 - **Language profile and template:** `.agents/factory/profile.md` (managed for `--profile moonbit` or `--profile scala3-sbt-kyo`; omitted and unlocked for `--profile custom`) and `.agents/factory/SOFTWARE_FACTORY.template.md` (managed skeleton you can copy to your own unlocked `SOFTWARE_FACTORY.md`), locked in `.config/factory.lock.json`.
 - **Optional consumer-owned files (unlocked):** `.agents/factory/local.md` (repository-specific test catalogs, extra CI gates, and local overrides) and `SOFTWARE_FACTORY.md` (local factory guide copied or adapted from `.agents/factory/SOFTWARE_FACTORY.template.md`).
 - **OpenSpec schema:** `openspec/schemas/<schema>/`, locked in `openspec/extensions.lock.json`.
@@ -117,6 +117,10 @@ The factory flow defines the stages of a change, the delivery checkpoints, and t
 
 Its rules about MoonBit commands apply only to Mission Control; resolve command roles through `.agents/factory/profile.md` and `.agents/factory/local.md`, and follow your own `AGENTS.md`. Use `mission-control-tools factory converge` to inspect branch convergence from Git.
 
+## Experience and outcome reviews
+
+Use `ui-ux-auditor` to inspect an interaction and `product-auditor` to trace the user’s goal across entry points. Choose `ui-ux-reviewer` or `product-reviewer` for a fresh read-only assessment when that risk changes. Use `continuous-improvement` to carry evidence through an owner decision and an individual return check.
+
 ## Port parity
 
 For cross-language port campaigns, commit a port manifest at `openspec/port.yaml` (`format: 1`) as the single source of truth for the upstream source pin, capability map, and parity status.
@@ -137,7 +141,7 @@ Run `mission-control-tools factory help` for subcommand usage, and read the [Fac
 | --- | --- |
 | Repository rules, local commands, and overrides | `AGENTS.md`, optional `.agents/factory/local.md`, and local `SOFTWARE_FACTORY.md` |
 | Language command roles, targets, suites, and review additions | `.agents/factory/profile.md` |
-| Shared method skills (testing, review, adversarial, performance auditing & review, delivery, domain terms) | `.agents/skills/<skill>/SKILL.md` |
+| Shared method skills (testing, review, adversarial, performance, UI and UX, product stewardship, continuous improvement, delivery, domain terms) | `.agents/skills/<skill>/SKILL.md` |
 | Installed factory skills, profile, and agent selection | `.config/factory.lock.json` |
 | Managed factory skeleton template | `.agents/factory/SOFTWARE_FACTORY.template.md` |
 | Installed OpenSpec schema pin and digests | `openspec/extensions.lock.json` |

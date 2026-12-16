@@ -353,6 +353,18 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
             _ => abort("valid live run id")
           },
         } : @app.ListRunAuditRequest).to_json()
+    "contribute_feedback" =>
+      ToJson::to_json(@app.AgentFeedback::{
+        workspace: make_workspace_ref(d),
+        request: "agent-note",
+        target: "general",
+        text: "Review the label",
+        context: Some("Plan"),
+        scope: Some(make_project_id(d)),
+        links: None,
+        build: None,
+        environment: None,
+      })
     "list_products"
     | "list_workspace_sources"
     | "list_workspace_intent"
@@ -778,6 +790,10 @@ fn decode_contract_request(
       }
       "list_run_audit" => {
         let _ : @app.ListRunAuditRequest = @json.from_json(wire_json)
+        ()
+      }
+      "contribute_feedback" => {
+        let _ : @app.AgentFeedback = @json.from_json(wire_json)
         ()
       }
       "list_products"

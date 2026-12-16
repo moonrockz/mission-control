@@ -484,6 +484,7 @@ pub fn IntentHandoffRecord::revision(Self) -> RevisionNumber
 pub fn IntentHandoffRecord::source_digest(Self) -> SourceDigest
 pub fn IntentHandoffRecord::workflow(Self) -> @app.WireWorkflowName
 pub fn IntentHandoffRecord::workflow_digest(Self) -> @app.WorkflowDigest
+pub fn IntentHandoffRecord::workspace(Self) -> @app.WorkspaceRef?
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct JournalBranchName {
@@ -1046,7 +1047,7 @@ pub(all) enum WorkflowLedgerCommand {
   RecordRevision(fact_id~ : FactId, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, status~ : RevisionStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DeferDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   WithdrawDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
-  RecordIntentHandoff(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, expected_source_digest~ : SourceDigest?, live_digests~ : LiveSourceDigests, current_status~ : RevisionStatus, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate_check~ : GateEvidenceStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RecordIntentHandoff(workspace~ : @app.WorkspaceRef?, fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, expected_source_digest~ : SourceDigest?, live_digests~ : LiveSourceDigests, current_status~ : RevisionStatus, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate_check~ : GateEvidenceStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1055,7 +1056,7 @@ pub(all) enum WorkflowLedgerEvent {
   RevisionRecorded(fact_id~ : FactId, revision~ : RevisionNumber, supersedes~ : RevisionNumber?, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, status~ : RevisionStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DiscoveryDeferred(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DiscoveryWithdrawn(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
-  IntentHandoffRecorded(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  IntentHandoffRecorded(workspace~ : @app.WorkspaceRef?, fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
 }
 
 #derive(Eq, @debug.Debug)

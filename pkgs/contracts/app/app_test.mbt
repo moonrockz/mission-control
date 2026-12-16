@@ -689,13 +689,13 @@ test "names of the commands and events" {
     "show_project", "list_workspaces", "resolve_launch_target", "read_workspace_choices",
     "bind_workspace", "bind_existing_branch", "confirm_workspaces", "forget_workspace",
     "list_tracked_runs", "list_runs", "start_live_run", "advance_live_run", "record_run_step",
-    "show_live_run", "list_run_audit", "improvements", "read_triggers", "preview_trigger_edit",
-    "save_trigger_edit", "preview_adoption", "simulate_trigger", "evaluate_trigger",
-    "control_trigger", "list_products", "preview_product_draft", "save_product_resource",
-    "archive_product_resource", "restore_product_resource", "bin_product_resource",
-    "purge_product_trash", "list_profiles", "open_workspace", "list_workspace_sources",
-    "list_workspace_intent", "intent_sync_status", "adopt_intent", "materialize_intent",
-    "plan_intent_reconcile", "apply_intent_reconcile", "list_workspace_dictionary",
+    "show_live_run", "list_run_audit", "improvements", "contribute_feedback", "read_triggers",
+    "preview_trigger_edit", "save_trigger_edit", "preview_adoption", "simulate_trigger",
+    "evaluate_trigger", "control_trigger", "list_products", "preview_product_draft",
+    "save_product_resource", "archive_product_resource", "restore_product_resource",
+    "bin_product_resource", "purge_product_trash", "list_profiles", "open_workspace",
+    "list_workspace_sources", "list_workspace_intent", "intent_sync_status", "adopt_intent",
+    "materialize_intent", "plan_intent_reconcile", "apply_intent_reconcile", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
     "save_workspace_workflow", "list_workflows", "show_workflow", "validate_workflows",
     "inspect_effective_workflow", "list_workspace_comments", "read_workspace_source",
@@ -717,6 +717,8 @@ test "names of the commands and events" {
     "query_ledger_history_report", "rebuild_ledger_report_index", "record_ledger_completion",
     "manage_ledger_retention_hold", "preview_ledger_retention", "confirm_ledger_archive",
     "compact_ledger_detail", "show_ledger_archive_detail", "restore_ledger_detail",
+    "query_intake", "change_intake", "query_work", "change_work", "query_mixed_work",
+    "change_mixed_work", "query_work_projects", "link_work_project",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")
@@ -4496,4 +4498,25 @@ test "WireScopeDecision round-trips typed fields and outcomes and rejects unknow
   assert_true(refuses(bad_field, (_ : @app.WireScopeDecision) => ()))
   let bad_outcome = encoded.replace(old="\"Effective\"", new="\"Unknown\"")
   assert_true(refuses(bad_outcome, (_ : @app.WireScopeDecision) => ()))
+}
+
+///|
+test "work replies have one tagged payload, legacy replies keep their original encoding" {
+  assert_json(@app.WorkReply::Items([]), "{\"Items\":[]}")
+  assert_json(@app.WorkReply::Refused("reason"), "{\"Refused\":\"reason\"}")
+  assert_json(
+    @app.WorkSource::Discussion({
+      url: "https://github.com/example/calendar/discussions/73",
+      node_id: "D_73",
+      title: "Quiet",
+      answered: true,
+    }),
+    "{\"Discussion\":{\"url\":\"https://github.com/example/calendar/discussions/73\",\"node_id\":\"D_73\",\"title\":\"Quiet\",\"answered\":true}}",
+  )
+  for bad in ["{}", "{\"Refused\":true}", "{\"Items\":[],\"Refused\":\"x\"}"] {
+    assert_true(refuses(bad, (_ : @app.WorkReply) => ()))
+  }
+  let old = @app.IntakeReply::Items([])
+  assert_not_eq(old.to_json(), ToJson::to_json(@app.WorkReply::Items([])))
+  assert_json(old, old.to_json().stringify())
 }

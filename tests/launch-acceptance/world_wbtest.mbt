@@ -22,8 +22,11 @@ priv struct Plan {
 let parallel_scenarios : Int32 = 4
 
 ///|
-/// The limit of one scenario, in milliseconds. The steps have shorter limits.
-let scenario_limit : Int32 = 90_000
+/// The limit of one scenario, in milliseconds. It ends a scenario that hangs, and it
+/// measures no speed: each command and each wait has its own shorter limit. The longest
+/// scenario runs about 35 commands, which took 85 seconds with the Wasm command on a
+/// Windows runner.
+let scenario_limit : Int32 = 180_000
 
 ///|
 /// The scenario state. The state of the actions is in `Place`.

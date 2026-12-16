@@ -53,6 +53,9 @@ Apply *Domain Modeling Made Functional* (DMMF). No primitive obsession. Parse, d
 ### Open-closed extensibility
 
 - When a subsystem supports pluggable providers, backends, or strategies (such as VCS backends, storage providers, or metadata derivers), model the extension point with an open MoonBit trait (`pub(open) trait`) and pure decision trees or explicit value pipelines (such as `Inquiry[T]`) rather than closed `match` statements over a hardcoded list.
+- Treat the kinds of a domain concept, such as a document type or a kind of effort, as an open axis. A workspace can define its own kind in RDF. Keep the IRI of the exact kind, and find the nearest built-in ancestor to select the typed behavior. An `enum` of the built-in kinds is correct for that ancestor, not for the identity of the kind.
+- Keep a kind that the code does not know when you read, write and show it. Do not raise an error for it and do not change it to a built-in kind.
+- Test an extension point with a kind that only the RDF of the test defines. Prove the behavior, not only that the dictionary lists the kind.
 - Provide small functional adapters (wrapping a lambda in a struct that implements the trait) where helpful for composition and testing.
 
 ### Immutability

@@ -117,7 +117,7 @@ pub async fn ImprovementService::collect(
     let access = self.access(project)
     let observations = []
     for r in records {
-      guard !(r.key.source is (Person(_) | RunLog)) &&
+      guard !(r.key.source is (Person(_) | Agent(_) | RunLog)) &&
         access.permits(Collect, r) else {
         raise Denied
       }
@@ -137,19 +137,52 @@ pub async fn ImprovementService::feedback(
   request : @evidence.Reference,
   feedback : @evidence.Feedback,
 ) -> Unit {
+  let author = self.access(project, caller~).author()
+  self.contribute(project, caller, Person(author), subject, request, feedback)
+}
+
+///|
+async fn ImprovementService::contribute(
+  self : ImprovementService,
+  project : @app.ProjectId,
+  caller : &@host_auth.AccessProvider,
+  source : @evidence.Source,
+  subject : @evidence.Subject,
+  request : @evidence.Reference,
+  feedback : @evidence.Feedback,
+) -> Unit {
   let initial = self.access(project, caller~)
   guard initial.allows(Contribute, Project) else { raise Denied }
-  let author = initial.author()
-  self.transact(project, _ => {
+  self.transact(project, prior => {
+    if source is Agent(_) &&
+      prior
+      .iter()
+      .any(o => {
+        let key = o.record.key
+        key.source == source &&
+        key.occurrence == request &&
+        key.subject != subject
+      }) {
+      raise @evidence.Conflict
+    }
     let access = self.access(project, caller~)
     let r : @evidence.Record = {
-      key: { project, source: Person(author), subject, occurrence: request, },
+      key: { project, source, subject, occurrence: request, },
       at: (self.now)(),
       evidence: request,
       fact: Reported(feedback),
       trial: None,
     }
-    guard access.author() == author && access.permits(Contribute, r) else {
+    guard initial.actor.actor() == access.actor.actor() &&
+      (
+        (source is Person(a) && access.author() == a) ||
+        (
+          source is Agent(a) &&
+          !(access.actor.actor().kind is Person) &&
+          access.identity() == a
+        )
+      ) &&
+      access.permits(Contribute, r) else {
       raise Denied
     }
     [@improvements.Observation(r)]

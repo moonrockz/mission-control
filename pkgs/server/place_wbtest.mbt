@@ -48,6 +48,7 @@ async fn with_place(
         searches,
         logs,
         machine: {
+          work_sources: WorkSources(),
           states: FolderStates(
             group,
             check=folder => slow(checks, folder),

@@ -55,6 +55,15 @@ pub fn ProductRecordError::not_equal(Self, Self) -> Bool
 pub fn ProductRecordError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ActionsRecord {
+  id : @app.WorkItemRef?
+  actions : @app.ActionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Compatibility {
   Compatible
@@ -213,6 +222,15 @@ pub(all) struct DictionaryWriteRecord {
 pub fn DictionaryWriteRecord::equal(Self, Self) -> Bool
 pub fn DictionaryWriteRecord::not_equal(Self, Self) -> Bool
 pub fn DictionaryWriteRecord::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DiscussionRecord {
+  id : @app.WorkItemRef?
+  discussion : @app.DiscussionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DoctorCheckRecord {
@@ -572,6 +590,10 @@ pub(all) enum Record {
   ToolResult(ToolResultRecord)
   DryReport(@json.Json)
   DecisionReplay(DecisionReplayRecord)
+  WorkItem(@app.IntakeView)
+  WorkProject(@app.WorkProject)
+  WorkDiscussion(DiscussionRecord)
+  WorkActions(ActionsRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
@@ -649,6 +671,10 @@ pub(all) enum RecordType {
   ToolResultType
   DryReportType
   DecisionReplayType
+  WorkItemType
+  WorkDiscussionType
+  WorkActionsType
+  WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
   WorkflowLedgerPublicationPreviewType

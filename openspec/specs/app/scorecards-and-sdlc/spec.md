@@ -670,7 +670,7 @@ WHEN a workflow pack file, `.mission-control/workflow.toml` or the section `work
 - **THEN** the stage `implement` of the second reply requires `owner-approval`
 
 ### Requirement: State Contract panel from the reply
-WHEN a workspace returns the reply of `evaluate_workspace_sdlc`, the UI SHALL show in the `State Contract` panel of the `State Machine` and `BPMN 2.0` views of `Plan` the required inputs and the expected outputs of the stage of the selected live intent item, from the effective workflow and the contract of the item in the reply. The UI SHALL show no demonstration text in the panel for such a workspace.
+WHEN a workspace returns the reply of `evaluate_workspace_sdlc`, the UI SHALL show in the `State Contract` panel of the `State Machine` and `BPMN 2.0` views of `Process` the required inputs and the expected outputs of the inspected stage of the effective workflow. The UI SHALL use item status only for the selected item in its own stage. The UI SHALL show no demonstration text in the panel for such a workspace.
 
 #### Scenario: Change in the stage propose
 - **WHEN** a user selects the live change `add-status`, which has the stage `propose`, in the `State Machine` view, and the effective workflow is `openspec-sdlc-v1`
@@ -718,7 +718,7 @@ The UI SHALL show with each entry of the `State Contract` panel the layer and th
 - **THEN** the panel shows with the entry that the workspace layer tried to waive it in that file, and that the entry is not overridable
 
 ### Requirement: Stages of the Plan diagram from the reply
-WHEN a workspace returns the reply of `evaluate_workspace_sdlc`, the UI SHALL show in the `State Machine` and `BPMN 2.0` views of `Plan` one node and one stage control for each stage of the effective workflow that is on, in the order of the reply, with the label of the stage and the number of live intent items in that stage. WHEN a user selects the control of a stage that has no live intent item, the UI SHALL show the contract of that stage in the `State Contract` panel with no status.
+WHEN a workspace returns the reply of `evaluate_workspace_sdlc`, the UI SHALL show in the `State Machine` and `BPMN 2.0` views of `Process` one selectable node for each stage of the effective workflow that is on, in the order of the reply, with the label of the stage and the number of live intent items when positive. WHEN a user selects the control of a stage that has no live intent item, the UI SHALL show the contract of that stage in the `State Contract` panel with no status.
 
 #### Scenario: Workflow of the workspace
 - **WHEN** the effective workflow is a definition of the workspace with the stages `explore`, `propose`, `proposal-review`, `implement` and `done`, in that order
@@ -740,11 +740,15 @@ IF the evaluation of the selected live intent item has `stage not in workflow`, 
 - **THEN** the panel states that `lid-v1` has no stage `propose`, and shows no required input and no expected output
 
 ### Requirement: Problems of the effective workflow in Plan
-WHEN the effective workflow of the reply has a problem, the UI SHALL show in the `State Machine` and `BPMN 2.0` views of `Plan` the number of problems and each problem with its message and its source.
+WHEN the effective workflow of the reply has a problem, the UI SHALL show in the `State Machine` and `BPMN 2.0` views of `Process` the number of problems and each problem with its message and its source.
 
 #### Scenario: Refused setting
 - **WHEN** the effective workflow has one `workflow-override-refused` problem for the setting `min_scorecard` of `.mission-control/workflow.toml`
 - **THEN** the view shows one problem with the message, the file and the key
+
+#### Scenario: Problem links reach Workflow
+- **WHEN** a user follows a workflow problem from Plan
+- **THEN** Process opens the affected workflow and preserves the Plan return path
 
 ### Requirement: Selected workflow in the workspace chrome and in Settings
 The UI SHALL show the title of the effective workflow of the reply where it shows the workflow of a live workspace. WHEN the selected workflow of a live workspace is not one of the presets that `Settings` lists, the UI SHALL show the name of that workflow in `Settings` and SHALL send that name when the user saves a different workflow setting.
@@ -824,3 +828,10 @@ WHEN a user opens **Decision & DRY** inside **Delivery -> Review**, the UI SHALL
 #### Scenario: Keyboard roving focus and narrow viewport without overflow
 - **WHEN** a user moves across `Finding`, `Compare source`, and `Scoring rules` using Left/Right arrow keys at a 390 px viewport width
 - **THEN** focus moves across the sub-tabs cleanly and all panels stack without horizontal overflow
+
+### Requirement: Inspection preserves item identity
+WHEN a user selects a different stage, the UI SHALL show that stage's contract without item status and keep the original work selected.
+
+#### Scenario: Two populated stages and one empty stage
+- **WHEN** a user with work in Propose inspects a populated Review stage, switches representations and then inspects an empty stage
+- **THEN** neither stage inherits Propose status or selects another item, and Back restores the original work

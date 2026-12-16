@@ -96,7 +96,7 @@ pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTra
 
 pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @moonrockz/mission-control-server/core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], issue_source? : &@moonrockz/mission-control-server/core.IssueSource, action_source? : &@moonrockz/mission-control-server/core.ActionSource, discussion_source? : &@moonrockz/mission-control-server/core.DiscussionSource, project_item_source? : &@moonrockz/mission-control-server/core.ProjectItemSource, trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy) -> Unit raise ServeError
 
 pub fn trigger_file_write(@app.LiveRunSummary, @trigger_sources.Root, String, String) -> @trigger_execution.Write raise @trigger_execution.ExecutionError
 
@@ -307,6 +307,17 @@ pub(all) struct CitedLearning {
   evidence : ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum DeliveryEvidence {
+  Thread(@moonrockz/mission-control-contracts/improvements.Reference)
+  PullRequest(@moonrockz/mission-control-contracts/improvements.Reference)
+  Merge(@moonrockz/mission-control-contracts/improvements.Reference)
+  Build(@moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Reference)
+  BuildFor(@moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Reference, @moonrockz/mission-control-contracts/improvements.Reference)
+}
+pub impl @json.FromJson for DeliveryEvidence
+pub impl @json.ToJson for DeliveryEvidence
+
 pub(all) struct DraftAnswer {
   revisions : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference]
   content : DraftContent
@@ -337,6 +348,25 @@ pub async fn FakeMachine::real_path(Self, @moonrockz/mission-control-server/core
 pub async fn FakeMachine::run(Self, @moonrockz/mission-control-server/core.ToolCall) -> @moonrockz/mission-control-server/core.ToolAnswer noraise
 pub impl Machine for FakeMachine
 
+#derive(@json.ToJson)
+pub struct FeedbackOutcome {
+  id : @moonrockz/mission-control-contracts/improvements.Reference
+  learning : @moonrockz/mission-control-contracts/improvements.Reference
+  claim : @moonrockz/mission-control-contracts/improvements.Reference
+  scope : @app.ProjectId
+  intent : @moonrockz/mission-control-contracts/improvements.Reference
+}
+
+pub struct FeedbackPacket {
+  project : @app.ProjectId
+  automatic : Bool
+  id : @app.RevisionId
+  destination : @moonrockz/mission-control-contracts/improvements.Reference
+  steps : String
+  attachments : ReadOnlyArray[@moonrockz/mission-control-contracts/improvements.Reference]
+  outcomes : ReadOnlyArray[FeedbackOutcome]
+}
+
 pub(all) enum FoundServer {
   Answers(RunningServer)
   Silent(@app.InstanceName)
@@ -347,6 +377,7 @@ pub fn FoundServer::server(Self) -> RunningServer raise ServerCallError
 #derive(Eq, @debug.Debug)
 pub(all) enum ImprovementOperation {
   Collect
+  Dispatch
   Contribute
   Read
   Propose
@@ -373,7 +404,7 @@ pub struct ImprovementPlan {
 pub struct ImprovementPorts {
   // private fields
 }
-pub fn ImprovementPorts::ImprovementPorts(repository? : &PromotionRepository, issues? : &TrialIssues, suggest? : async (ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]) -> Suggestion, draft? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> Self
+pub fn ImprovementPorts::ImprovementPorts(feedback_provider? : &FeedbackProvider, delivery_proof? : (@app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference, DeliveryEvidence) -> Bool, repository? : &PromotionRepository, issues? : &TrialIssues, suggest? : async (ReadOnlyArray[@moonrockz/mission-control-server/improvements.Observation]) -> Suggestion, draft? : async (ReadOnlyArray[CitedLearning]) -> DraftAnswer) -> Self
 
 pub struct ImprovementService {
   // private fields
@@ -396,6 +427,8 @@ pub async fn ImprovementService::suggest(Self, @app.ProjectId, &@authorization.A
 pub(all) enum ImprovementTarget {
   Project
   Source(@moonrockz/mission-control-contracts/improvements.Source, @moonrockz/mission-control-contracts/improvements.Subject)
+  Intent(@moonrockz/mission-control-contracts/improvements.Reference)
+  Destination(@moonrockz/mission-control-contracts/improvements.Reference)
   Supporting(@moonrockz/mission-control-contracts/improvements.Reference)
   Plan(@moonrockz/mission-control-contracts/improvements.Subject)
   CloseIssue(@trigger_execution.CloseIssue)
@@ -887,6 +920,11 @@ pub async fn WorkflowTrials::report(Self, @app.ProjectId, &@authorization.Access
 // Type aliases
 
 // Traits
+pub(open) trait FeedbackProvider {
+  fn supports(Self, @app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool
+  async fn handoff(Self, FeedbackPacket) -> DeliveryEvidence?
+}
+
 pub(open) trait LiveRunStore {
   async fn definition(Self, @app.ProjectId, @app.LiveRunId, @app.WorkflowDigest, @json.Json?) -> @json.Json? raise LiveRunStoreError
   async fn with_project_lock(Self, @app.ProjectId, async () -> Unit raise LiveRunStoreError) -> Unit raise LiveRunStoreError

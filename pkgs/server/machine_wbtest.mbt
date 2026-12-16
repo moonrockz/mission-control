@@ -384,3 +384,87 @@ async test "a GitHub environment override refuses verification before running a 
     )
   })
 }
+
+///|
+test "only the fixed single GitHub issue projection is admitted" {
+  let issue = @core.IssueLocator::parse(
+    "https://github.com/a/calendar/issues/42",
+  ).unwrap()
+  let args = issue.args()
+  let valid = tool_call("gh", args)
+  assert_eq(tool_refusal(valid), None)
+  for i in 0..<args.length() {
+    let altered = args.copy()
+    altered[i] = if i == 4 { "POST" } else { "x" }
+    assert_true(tool_refusal(tool_call("gh", altered)) is Some(_))
+  }
+  assert_true(tool_refusal(tool_call("gh", [..args, "--include"])) is Some(_))
+  assert_true(tool_refusal({ ..valid, stdin: "extra", }) is Some(_))
+  assert_true(tool_refusal({ ..valid, output: RawBytes, }) is Some(_))
+}
+
+///|
+test "the Discussion reader accepts only the fixed operation, variables and empty stdin" {
+  let args = @core.DiscussionLocator::parse(
+      "https://github.com/true/123/discussions/73",
+    )
+    .unwrap()
+    .args()
+  let valid = tool_call("gh", args)
+  assert_eq(tool_refusal(valid), None)
+  for i in 0..<args.length() {
+    let altered = args.copy()
+    altered[i] = if i == 7 { "query=mutation {}" } else { "x" }
+    assert_true(tool_refusal(tool_call("gh", altered)) is Some(_))
+  }
+  assert_true(tool_refusal(tool_call("gh", [..args, "--paginate"])) is Some(_))
+  assert_true(tool_refusal({ ..valid, stdin: "extra", }) is Some(_))
+  assert_true(tool_refusal({ ..valid, output: RawBytes, }) is Some(_))
+}
+
+///|
+test "project lookup admits only the fixed query and one literal issue ID" {
+  let args = @core.ProjectLookup("true").args()
+  assert_eq(args[8], "-f")
+  assert_eq(args[9], "issue=true")
+  let call = tool_call("gh", args)
+  assert_eq(tool_refusal(call), None)
+  for i in 0..<args.length() {
+    let bad = args.copy()
+    bad[i] = if i == 7 { "query=mutation {}" } else { "x" }
+    assert_true(tool_refusal(tool_call("gh", bad)) is Some(_))
+  }
+  assert_true(tool_refusal(tool_call("gh", [..args, "--paginate"])) is Some(_))
+  assert_true(tool_refusal({ ..call, stdin: "x", }) is Some(_))
+  assert_true(tool_refusal({ ..call, output: RawBytes, }) is Some(_))
+}
+
+///|
+test "Actions reads allow one exact raw GET for the run or a specific attempt" {
+  for suffix in ["", "/attempts/1"] {
+    let path = "example/calendar/actions/runs/9001" + suffix
+    let args = @core.ActionLocator::parse("https://github.com/" + path)
+      .unwrap()
+      .args()
+    assert_eq(args, [
+      "api",
+      "--hostname",
+      "github.com",
+      "--method",
+      "GET",
+      "repos/" + path,
+    ])
+    let call = tool_call("gh", args)
+    assert_eq(tool_refusal(call), None)
+    for i in 0..<args.length() {
+      let bad = args.copy()
+      bad[i] = if i == 4 { "POST" } else { "changed" }
+      assert_true(tool_refusal(tool_call("gh", bad)) is Some(_))
+    }
+    assert_true(
+      tool_refusal(tool_call("gh", [..args, "--jq", ".id"])) is Some(_),
+    )
+    assert_true(tool_refusal({ ..call, stdin: "x", }) is Some(_))
+    assert_true(tool_refusal({ ..call, output: RawBytes, }) is Some(_))
+  }
+}

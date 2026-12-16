@@ -5,6 +5,7 @@ async fn Fixture::command(
   key : String,
   verb : @app.ImprovementVerb,
   values : Array[(String, String)],
+  caller? : &@auth.AccessProvider,
 ) -> @app.ImprovementReport {
   let fields : ReadOnlyArray[@app.ImprovementField] = ReadOnlyArray::from_array(
     values.map(pair => { name: pair.0, value: pair.1, }),
@@ -13,7 +14,11 @@ async fn Fixture::command(
     fail("invalid test input")
   }
   let req : @app.ImprovementRequest = @json.from_json(ToJson::to_json(input))
-  let report = svc.call(req, self.folder, self.policy.owner_access)
+  let report = svc.call(
+    req,
+    self.folder,
+    caller.unwrap_or(self.policy.owner_access),
+  )
   let decoded : @app.ImprovementReport = @json.from_json(
     ToJson::to_json(report),
   )

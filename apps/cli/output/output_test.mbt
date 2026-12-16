@@ -1795,3 +1795,45 @@ test "workflow JSONL record types register keys, versions, and round-trip" {
   )
   assert_eq(@output.Line::parse(val_line.to_text()), val_line)
 }
+
+///|
+test "work.actions distinguishes a preview reference from a saved identity" {
+  let row : @output.ActionsRecord = {
+    id: None,
+    actions: {
+      url: "https://github.com/example/calendar/actions/runs/9001/attempts/1",
+      repository_id: "12",
+      run_id: "9001",
+      attempt: "1",
+      workflow_id: "8",
+      name: "Calendar",
+      head_sha: "a".repeat(40),
+      status: "completed",
+      conclusion: "failure",
+      confirmation: Some("b".repeat(64)),
+    },
+    observed_at: @app.UnixMillis(42L),
+    promotion: None,
+    delivery: None,
+  }
+  let saved = {
+    ..row,
+    id: Some(@app.WorkItemRef("work-actions-" + "c".repeat(64))),
+    actions: { ..row.actions, confirmation: None, },
+  }
+  for good in [row, saved] {
+    let line = @output.Line::Line(WorkActions(good))
+    assert_eq(@output.Line::parse(line.to_text()), line)
+  }
+  for
+    bad in [
+      { ..saved, id: Some(@app.WorkItemRef("work-issue")), },
+      { ..saved, id: Some(@app.WorkItemRef("work-actions-" + "f".repeat(63))), },
+      { ..saved, id: None, },
+      { ..row, id: saved.id, },
+    ] {
+    assert_true(
+      refusal(@output.Line::Line(WorkActions(bad)).to_text()) is Some(_),
+    )
+  }
+}

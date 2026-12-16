@@ -156,7 +156,7 @@ In the window, **Add project…** has the button **Browse…**, which opens the 
 dialog of the system. Press Ctrl+K (Cmd+K on macOS) to switch projects or run
 workspace commands from anywhere in the window.
 
-![Mission Control command palette showing available projects and workspace commands including Add project](/assets/screenshots/command-palette.png)
+![Mission Control command palette showing the Add project command](/assets/screenshots/command-palette.png)
 
 ## Which app the command starts
 

@@ -4,6 +4,8 @@ import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonbitlang/core/cmp",
   "moonrockz/ears",
+  "moonrockz/mission-control-factory" @factory,
+  "moonrockz/mission-control-server/factory_reader",
   "moonrockz/eventing",
   "moonrockz/eventing-jsonl/core" @jsonl_core,
   "moonrockz/eventing-git/core" @journal,

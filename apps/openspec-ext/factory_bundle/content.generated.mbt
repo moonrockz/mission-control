@@ -535,6 +535,10 @@ let embedded_3 : String =
   #|  missing entry. The method for a term is `.agents/skills/domain-language/SKILL.md`;
   #|  the review does not run the audit.
   #|
+  #|## Journey evidence
+  #|
+  #|For a changed interaction, check the rendered evidence and consider a fresh [UI and UX review](../ui-ux-reviewer/SKILL.md). When entry points, scope or outcomes change, check who benefits and whether they can return to their work. Use [product review](../product-reviewer/SKILL.md) for material journey risks. Select by impact. A clean code review alone does not establish either result.
+  #|
   #|## Report
   #|
   #|Run one code review of the recorded scope. Further rounds of the same review
@@ -564,6 +568,44 @@ let embedded_3 : String =
 
 ///|
 let embedded_4 : String =
+  #|---
+  #|name: continuous-improvement
+  #|description: Capture sourced feedback, refine outcomes with people, prepare authorized handoffs and recheck each outcome on a delivered build.
+  #|---
+  #|
+  #|# Continuous improvement
+  #|
+  #|Use this process for feedback from a conversation, audit, independent review or delivered experience. Start before, during or after delivery. Keep one record across handoffs. Use the project's existing feedback service and ledger where available. If unavailable, use an authorized local record and state which steps still need the service. Do not create a second tracker for the same observation.
+  #|
+  #|## Collect in context
+  #|
+  #|Record an Improvement observation with author, original words, time, observed context, journey, environment and build if known. Keep the affected subject separate. General feedback needs no repository or intent. A report from one project can concern a different product. Preview links and attachments before sharing. Omit any material the recipient cannot access. Preserve the original observation when adding evidence.
+  #|
+  #|## Refine with the owner
+  #|
+  #|Link the observations that support a Learning. Record each refinement as a Learning revision. Keep the evidence, decision maker and decision for that exact revision. Let a human refine, combine, defer, dismiss or accept. Ask what the person should be able to do and how to check it. A changed claim needs a new decision. An auditor may supply evidence. A read-only reviewer returns findings without writing records.
+  #|
+  #|Link accepted outcomes to existing or new intents. Several observations can support one intent. A single report can motivate separate product and factory changes. A feedback wave groups related decisions without requiring a campaign, branch or pull request. Reserve an Improvement plan for evaluating a workflow change in a run. Retain separate trial, promotion and adoption decisions.
+  #|
+  #|## Hand off deliberately
+  #|
+  #|Show the responsible person the selected revisions, intended outcomes, destination, exact permitted references and attachments, and a return check for each outcome. Recheck current access. Require explicit human authorization for this preview. A change of scope or destination invalidates it. Never infer authority to merge or publish.
+  #|
+  #|Use only a supported provider. Without one, prepare a handoff and leave dispatch unconfirmed. If a receipt is missing, reconcile before retrying. Preserve the thread or receipt, intent revision, change, pull request, merge and delivered build as separate facts. Report waits and failures honestly.
+  #|
+  #|## Return to the task
+  #|
+  #|A merge makes the outcome ready for a return check. On a delivered build, repeat the original journey. Record who tried it, the exact revision, environment, date, evidence and individual result. Keep pending checks visible to their responsible person. A failed check adds evidence to the original review. Preserve earlier attempts and other outcomes in the same wave.
+  #|
+  #|For example, a diagram change and a design rule can travel together. A readable diagram may still lead back to the wrong document. Reopen the navigation outcome with that evidence and keep the design rule's own decision.
+  #|
+  #|## Handoff record
+  #|
+  #|For each outcome report the observation and permitted evidence, subject and source context, accepted revision, intent and change, authority and destination, confirmed delivery references, responsible person, recheck steps and attempt history. Mark unknowns explicitly.
+  #|
+
+///|
+let embedded_5 : String =
   #|---
   #|name: delivery-manager
   #|description: Watch a change or campaign at each delivery checkpoint and keep the work converging on delivered files. Runs the delivery-convergence check, compares the facts with the approved plan, and gives one verdict (continue, cut the scope, or ask the owner one question). Use after the requirements of a change are written, after review corrections, before a pull request opens, and before an agent that works without a user ends its turn. Does not edit files.
@@ -700,7 +742,7 @@ let embedded_4 : String =
   #|
 
 ///|
-let embedded_5 : String =
+let embedded_6 : String =
   #|# Signals and budgets
   #|
   #|Read this file when you run the delivery manager method in
@@ -760,7 +802,7 @@ let embedded_5 : String =
   #|
 
 ///|
-let embedded_6 : String =
+let embedded_7 : String =
   #|---
   #|name: domain-language
   #|description: Keep the domain terms of a conversation, proposal, or diff in agreement with the project data dictionary in `.mission-control/dictionary/`. Compares each term with the dictionary, names each conflict, makes a vague word precise, and records a settled term at once with `mission-control dictionary`. Use when a conversation, a proposal, a design, or a diff defines, changes, or uses a domain term.
@@ -982,7 +1024,7 @@ let embedded_6 : String =
   #|
 
 ///|
-let embedded_7 : String =
+let embedded_8 : String =
   #|---
   #|name: mission-control
   #|description: Use when you work in a repository that uses Mission Control for commands, language-neutral factory skills, language profiles, port parity checks, project data dictionary, factory ledger, and OpenSpec setup.
@@ -1024,7 +1066,7 @@ let embedded_7 : String =
   #|| `mission-control-tools openspec install --schema <schema>` | Install or update `moonrockz-design` or `html-design` and write its lock. Omit `--schema` to keep the locked schema. |
   #|| `mission-control-tools openspec setup` | Check the OpenSpec snapshot and regenerate the core OpenSpec agent skills. |
   #|| `mission-control-tools factory help` | List the factory bundle, ledger, and check subcommands. |
-  #|| `mission-control-tools factory install --agents <list> --profile <profile>` | Install or update the eight factory skills, selected wrappers, skeleton template, and language profile (`moonbit`, `scala3-sbt-kyo`, or `custom`). |
+  #|| `mission-control-tools factory install --agents <list> --profile <profile>` | Install or update the thirteen factory skills, selected wrappers, skeleton template, and language profile (`moonbit`, `scala3-sbt-kyo`, or `custom`). |
   #|| `mission-control-tools factory check --bundle` | Check the installed factory files and lock against this binary without writing. |
   #|| `mission-control-tools factory converge` | Report Git delivery convergence facts for the current branch (add `--json` for machine output). |
   #|| `mission-control-tools factory open <change-id>` | Open a factory ledger stream for a change. |
@@ -1050,7 +1092,7 @@ let embedded_7 : String =
   #|
   #|`mission-control-tools` manages two sets of files in a consumer repository and records their SHA-256 digests in two lock files:
   #|
-  #|- **Eight factory skills:** `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, and `performance-reviewer` under `.agents/skills/<skill>/`, plus wrapper folders for selected agent tools (`.claude/skills/<skill>/`, `.cursor/skills/<skill>/`, `.github/skills/<skill>/`, `.gemini/skills/<skill>/`, `.grok/skills/<skill>/`, `.opencode/skills/<skill>/`), locked in `.config/factory.lock.json`.
+  #|- **Thirteen factory skills:** `mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, `continuous-improvement` under `.agents/skills/<skill>/`, plus wrapper folders for selected agent tools (`.claude/skills/<skill>/`, `.cursor/skills/<skill>/`, `.github/skills/<skill>/`, `.gemini/skills/<skill>/`, `.grok/skills/<skill>/`, `.opencode/skills/<skill>/`), locked in `.config/factory.lock.json`.
   #|- **Language profile and template:** `.agents/factory/profile.md` (managed for `--profile moonbit` or `--profile scala3-sbt-kyo`; omitted and unlocked for `--profile custom`) and `.agents/factory/SOFTWARE_FACTORY.template.md` (managed skeleton you can copy to your own unlocked `SOFTWARE_FACTORY.md`), locked in `.config/factory.lock.json`.
   #|- **Optional consumer-owned files (unlocked):** `.agents/factory/local.md` (repository-specific test catalogs, extra CI gates, and local overrides) and `SOFTWARE_FACTORY.md` (local factory guide copied or adapted from `.agents/factory/SOFTWARE_FACTORY.template.md`).
   #|- **OpenSpec schema:** `openspec/schemas/<schema>/`, locked in `openspec/extensions.lock.json`.
@@ -1102,6 +1144,10 @@ let embedded_7 : String =
   #|
   #|Its rules about MoonBit commands apply only to Mission Control; resolve command roles through `.agents/factory/profile.md` and `.agents/factory/local.md`, and follow your own `AGENTS.md`. Use `mission-control-tools factory converge` to inspect branch convergence from Git.
   #|
+  #|## Experience and outcome reviews
+  #|
+  #|Use `ui-ux-auditor` to inspect an interaction and `product-auditor` to trace the user’s goal across entry points. Choose `ui-ux-reviewer` or `product-reviewer` for a fresh read-only assessment when that risk changes. Use `continuous-improvement` to carry evidence through an owner decision and an individual return check.
+  #|
   #|## Port parity
   #|
   #|For cross-language port campaigns, commit a port manifest at `openspec/port.yaml` (`format: 1`) as the single source of truth for the upstream source pin, capability map, and parity status.
@@ -1122,7 +1168,7 @@ let embedded_7 : String =
   #|| --- | --- |
   #|| Repository rules, local commands, and overrides | `AGENTS.md`, optional `.agents/factory/local.md`, and local `SOFTWARE_FACTORY.md` |
   #|| Language command roles, targets, suites, and review additions | `.agents/factory/profile.md` |
-  #|| Shared method skills (testing, review, adversarial, performance auditing & review, delivery, domain terms) | `.agents/skills/<skill>/SKILL.md` |
+  #|| Shared method skills (testing, review, adversarial, performance, UI and UX, product stewardship, continuous improvement, delivery, domain terms) | `.agents/skills/<skill>/SKILL.md` |
   #|| Installed factory skills, profile, and agent selection | `.config/factory.lock.json` |
   #|| Managed factory skeleton template | `.agents/factory/SOFTWARE_FACTORY.template.md` |
   #|| Installed OpenSpec schema pin and digests | `openspec/extensions.lock.json` |
@@ -1134,7 +1180,7 @@ let embedded_7 : String =
   #|
 
 ///|
-let embedded_8 : String =
+let embedded_9 : String =
   #|---
   #|name: performance-auditor
   #|description: Audit, measure, grade, and tune performance bottlenecks, algorithmic traps, allocation churn, I/O amplification, UI/bundle bloat, and concurrency hot spots across products, services, components, libraries, and code. Uses a 0–100 graded rubric (A–F) rather than binary pass/fail verdicts and preserves module design principles while tuning.
@@ -1214,7 +1260,7 @@ let embedded_8 : String =
   #|
 
 ///|
-let embedded_9 : String =
+let embedded_10 : String =
   #|# Performance Bottleneck Taxonomy and Hot-Path Triage
   #|
   #|Use this catalog during performance audits and reviews to locate avoidable bottlenecks, scaling traps, and runtime health risks systematically across products, services, components, libraries, and code.
@@ -1292,7 +1338,7 @@ let embedded_9 : String =
   #|
 
 ///|
-let embedded_10 : String =
+let embedded_11 : String =
   #|# Measurement-First Profiling and Principle-Preserving Tuning
   #|
   #|Performance engineering succeeds when every optimization rests on measured reality and preserves the long-term health of the codebase.
@@ -1378,7 +1424,7 @@ let embedded_10 : String =
   #|
 
 ///|
-let embedded_11 : String =
+let embedded_12 : String =
   #|# Performance Scoring Rubric and Report Formats
   #|
   #|This file is the single source of truth for graded performance scoring used by both `performance-auditor` and `performance-reviewer`.
@@ -1519,7 +1565,7 @@ let embedded_11 : String =
   #|
 
 ///|
-let embedded_12 : String =
+let embedded_13 : String =
   #|---
   #|name: performance-reviewer
   #|description: Perform independent, read-only performance reviews of diffs, branches, pull requests, and optimization proposals. Weighs real performance needs and measured evidence against module, component, and project design principles using a shared 0–100 graded rubric (A–F) so tradeoffs are understood by degrees rather than binary yes/no verdicts. Does not edit files.
@@ -1589,7 +1635,7 @@ let embedded_12 : String =
   #|
 
 ///|
-let embedded_13 : String =
+let embedded_14 : String =
   #|# Performance-vs-Design Tradeoff Evaluation
   #|
   #|A great performance reviewer understands **both** real runtime constraints and the design principles that keep a module, component, or project maintainable, safe, and coherent over time.
@@ -1673,7 +1719,74 @@ let embedded_13 : String =
   #|
 
 ///|
-let embedded_14 : String =
+let embedded_15 : String =
+  #|---
+  #|name: product-auditor
+  #|description: Champion users and the product from discovery through delivery and return checks. Audit journeys and recommend priorities.
+  #|---
+  #|
+  #|# Product stewardship audit
+  #|
+  #|Start read-only. Identify the person, their task, the entry point and the revision. Capture a baseline before recommending changes. Only an explicit improvement request authorizes edits or a prototype. Keep those changes within its scope, rerun the same task and report before and after. Send the candidate to a fresh [independent reviewer](../product-reviewer/SKILL.md).
+  #|
+  #|Read the [shared rubric](references/rubric.md), `.agents/factory/profile.md` and local overrides in `.agents/factory/local.md` when present. Use the project’s acceptance and interaction checks. Respect access to source evidence.
+  #|
+  #|Use this audit at discovery, refinement, delivery and after feedback. Name the beneficiary, problem, observed cost, intended outcome and evidence that would change the recommendation. Follow every relevant entry point through decisions, permission boundaries, waiting, failure, return and follow-up. Check what happens to existing users, drafts and linked work.
+  #|
+  #|Rank unmet needs by impact, frequency and confidence. Cite the source of each estimate or mark it unknown. Recommend one action, its cost and what can wait. Revisit the recommendation after delivery with evidence from the original journey.
+  #|
+  #|Example. From Plan, can someone discover the workflow, inspect a stage in either diagram and return to the same change? Starting directly in the diagram leaves discoverability untested.
+  #|
+  #|The owner decides priorities and scope. Delivery management checks execution against the agreed plan. Keep the product decision and the delivery status separate.
+  #|
+  #|Report with the rubric. With permission, contribute observations through [continuous improvement](../continuous-improvement/SKILL.md).
+  #|
+
+///|
+let embedded_16 : String =
+  #|# Product stewardship evidence rubric
+  #|
+  #|Use one row per dimension. Cite the build or proposal revision, environment, starting data, steps and a screenshot, trace, test result or source location for each judgment.
+  #|
+  #|| Dimension | What to demonstrate |
+  #|| --- | --- |
+  #|| User value | Identify the user and observed need. Describe a measurable improvement in their own task. |
+  #|| Discovery and fit | Start where the person works. Check terminology, competing paths and compatibility with existing habits. |
+  #|| Continuity | Follow selection, edits, identity and authority across views, products and handoffs. Check Back, interruption and retries. |
+  #|| Scope and tradeoffs | Identify affected groups, cost, competing priorities, what can wait and decisions reserved for the owner. |
+  #|| Outcome evidence | Tie acceptance to the original observation and an individual return check on a delivered revision. Record unresolved evidence. |
+  #|
+  #|Rate each observed dimension **met**, **friction** (a workaround exists) or **blocked** (the person cannot finish or loses work). Mark untested paths **unknown** with the missing check. Explain exclusions. Do not average away a blocker or use a score as a gate.
+  #|
+  #|Report the journey and coverage first. For each finding give expected and observed behavior, impact, evidence, remedy and a reproducible recheck. Put losses of work and blocked access first. Separate assumptions from observations and flag owner decisions. A report with no findings is valid. List untested paths even then.
+  #|
+
+///|
+let embedded_17 : String =
+  #|---
+  #|name: product-reviewer
+  #|description: Independently review product outcomes, scope and journey continuity in a fresh read-only context.
+  #|---
+  #|
+  #|# Product stewardship review
+  #|
+  #|Use a fresh, read-only context. The author, implementer or auditor who changed this work cannot supply this independent verdict. Ask for the candidate revision, user goal, acceptance criteria, approved references and reproducible evidence. Inspect the work directly. Do not edit files, push, change a tracker, grant approval or trigger live operations.
+  #|
+  #|Read the [shared rubric](../product-auditor/references/rubric.md), `.agents/factory/profile.md` and local overrides in `.agents/factory/local.md` when present. Use the project’s acceptance and interaction checks. Respect access to source evidence.
+  #|
+  #|Use this review for a changed entry point, user outcome, ownership boundary or cross-product handoff. Name the beneficiary, problem, observed cost, intended outcome and evidence that would change the recommendation. Follow every relevant entry point through decisions, permission boundaries, waiting, failure, return and follow-up. Check what happens to existing users, drafts and linked work.
+  #|
+  #|Challenge assumptions in the acceptance criteria. Try a normal route and a counterexample. Compare the promised outcome with the change and any delivered evidence. Report gaps in discoverability, duplication, continuity and recovery even if each screen looks correct.
+  #|
+  #|Example. From Plan, can someone discover the workflow, inspect a stage in either diagram and return to the same change? Starting directly in the diagram leaves discoverability untested.
+  #|
+  #|The owner decides priorities and scope. Delivery management checks execution against the agreed plan. Keep the product decision and the delivery status separate.
+  #|
+  #|Report with the rubric. Give observations to the requester for [continuous improvement](../continuous-improvement/SKILL.md).
+  #|
+
+///|
+let embedded_18 : String =
   #|---
   #|name: test-director
   #|description: Directs testing strategy, verification mode selection, and test execution discipline. Enforces Strict mode by default, permits opt-in Focused (selected capability set) or Rapid Prototyping (fast inner loop) modes only on explicit user signal, and routes invariants, mode playbooks, and contract/proof guidance to on-demand reference files alongside `.agents/factory/profile.md` and optional `.agents/factory/local.md`.
@@ -1732,7 +1845,7 @@ let embedded_14 : String =
   #|
 
 ///|
-let embedded_15 : String =
+let embedded_19 : String =
   #|# Compiler contracts and formal proofs
   #|
   #|Use this reference for the assessment required by `CODING_STANDARDS.md` (when present) and `.agents/factory/profile.md`, or when a change touches declared interface contracts, proof obligations, or their dependencies. Record the property, the chosen check, and why it adds value. A sentence is enough. Do not add declarations or proofs that only repeat an existing check.
@@ -1768,7 +1881,7 @@ let embedded_15 : String =
   #|
 
 ///|
-let embedded_16 : String =
+let embedded_20 : String =
   #|# Focused Mode (Opt-In Selected Capability Set)
   #|
   #|`Focused` mode is the intermediate verification mode between `Rapid Prototyping` and `Strict`. Use it when you are implementing, refactoring, or hardening a **selected capability set** and want full unit, boundary, law, and in-process acceptance rigor for that capability set **without** running full cross-system integration or end-to-end (E2E) test suites.
@@ -1842,7 +1955,7 @@ let embedded_16 : String =
   #|
 
 ///|
-let embedded_17 : String =
+let embedded_21 : String =
   #|# Non-Negotiable Testing Invariants
   #|
   #|These rules apply in **every** verification mode (`Strict`, `Focused`, `Rapid Prototyping`, and any future mode). Never relax them for speed or convenience. Resolve concrete commands through `.agents/factory/profile.md` and optional `.agents/factory/local.md`.
@@ -1929,7 +2042,7 @@ let embedded_17 : String =
   #|
 
 ///|
-let embedded_18 : String =
+let embedded_22 : String =
   #|# Rapid Prototyping Mode (Opt-In Fast Inner Loop)
   #|
   #|`Rapid Prototyping` mode minimizes feedback time while you explore an idea, validate a design hypothesis, or iterate on one vertical slice.
@@ -1997,7 +2110,7 @@ let embedded_18 : String =
   #|
 
 ///|
-let embedded_19 : String =
+let embedded_23 : String =
   #|# Strict Mode (Default)
   #|
   #|`Strict` mode is the default verification standard. Use it for all production changes, pre-push verification, pull requests, CI parity, and releases.
@@ -2059,7 +2172,70 @@ let embedded_19 : String =
   #|
 
 ///|
-let embedded_20 : String =
+let embedded_24 : String =
+  #|---
+  #|name: ui-ux-auditor
+  #|description: Audit a task with real content for visual clutter, interaction and accessibility. Improve only within explicit scope.
+  #|---
+  #|
+  #|# UI and UX audit
+  #|
+  #|Start read-only. Identify the person, their task, the entry point and the revision. Capture a baseline before recommending changes. Only an explicit improvement request authorizes edits or a prototype. Keep those changes within its scope, rerun the same task and report before and after. Send the candidate to a fresh [independent reviewer](../ui-ux-reviewer/SKILL.md).
+  #|
+  #|Read the [shared rubric](references/rubric.md), `.agents/factory/profile.md` and local overrides in `.agents/factory/local.md` when present. Use the project’s acceptance and interaction checks. Respect access to source evidence.
+  #|
+  #|Use this audit when someone reports friction or a task gains competing controls. Walk from the original entry point through completion and back. Use representative long and short content, empty and failed responses, and a permission change. Try keyboard only, narrow and wide layouts, zoom, theme and contrast variants. Inspect focus and accessible names as well as pixels.
+  #|
+  #|For each label, ask what a person decides, does or recovers from it. Remove duplicates before hiding detail. Keep necessary instructions, warnings, status and recovery visible. Use selection for secondary detail only when people can find it and return.
+  #|
+  #|Example. At narrow width, long workflow names may overlap. Check the actual longest label without a short name. A shorter label helps only if people can still reach the full stage wording and contract by keyboard. Record the width, data, screenshot and focus sequence.
+  #|
+  #|Report with the rubric. With permission, contribute observations through [continuous improvement](../continuous-improvement/SKILL.md).
+  #|
+
+///|
+let embedded_25 : String =
+  #|# UI and UX evidence rubric
+  #|
+  #|Use one row per dimension. Cite the build or proposal revision, environment, starting data, steps and a screenshot, trace, test result or source location for each judgment.
+  #|
+  #|| Dimension | What to demonstrate |
+  #|| --- | --- |
+  #|| Hierarchy | The next action is clear. Each label supplies a decision, action or recovery cue. |
+  #|| Readability | Real labels, counts and messages remain legible at narrow widths and high zoom without overlap. |
+  #|| Interaction | Keyboard and pointer reach the same outcomes. Focus follows selection and returns on dismissal. |
+  #|| Accessibility | Names, roles and state are available to assistive technology. Contrast, focus and status survive theme changes without relying on color. |
+  #|| Fidelity and recovery | Compare reference spacing, grouping and behavior. Check loading, empty, denied, error and retry paths without lost work. |
+  #|
+  #|Rate each observed dimension **met**, **friction** (a workaround exists) or **blocked** (the person cannot finish or loses work). Mark untested paths **unknown** with the missing check. Explain exclusions. Do not average away a blocker or use a score as a gate.
+  #|
+  #|Report the journey and coverage first. For each finding give expected and observed behavior, impact, evidence, remedy and a reproducible recheck. Put losses of work and blocked access first. Separate assumptions from observations and flag owner decisions. A report with no findings is valid. List untested paths even then.
+  #|
+
+///|
+let embedded_26 : String =
+  #|---
+  #|name: ui-ux-reviewer
+  #|description: Independently review UI and UX against a reference and rendered evidence in a fresh read-only context.
+  #|---
+  #|
+  #|# UI and UX review
+  #|
+  #|Use a fresh, read-only context. The author, implementer or auditor who changed this work cannot supply this independent verdict. Ask for the candidate revision, user goal, acceptance criteria, approved references and reproducible evidence. Inspect the work directly. Do not edit files, push, change a tracker, grant approval or trigger live operations.
+  #|
+  #|Read the [shared rubric](../ui-ux-auditor/references/rubric.md), `.agents/factory/profile.md` and local overrides in `.agents/factory/local.md` when present. Use the project’s acceptance and interaction checks. Respect access to source evidence.
+  #|
+  #|Use this review for a changed control, layout, navigation path or accessibility behavior. Walk from the original entry point through completion and back. Use representative long and short content, empty and failed responses, and a permission change. Try keyboard only, narrow and wide layouts, zoom, theme and contrast variants. Inspect focus and accessible names as well as pixels.
+  #|
+  #|Compare the rendered result with the approved reference at matched sizes and states. Distinguish intentional native adaptations from losses of hierarchy or behavior. A proposal can support findings about the interaction contract. Mark visual fidelity untested until rendered evidence exists.
+  #|
+  #|Example. At narrow width, long workflow names may overlap. Check the actual longest label without a short name. A shorter label helps only if people can still reach the full stage wording and contract by keyboard. Record the width, data, screenshot and focus sequence.
+  #|
+  #|Report with the rubric. Give observations to the requester for [continuous improvement](../continuous-improvement/SKILL.md).
+  #|
+
+///|
+let embedded_27 : String =
   #|# Software factory
   #|
   #|This repository adopts the Mission Control software factory. Copy this template to `SOFTWARE_FACTORY.md` at the repository root and customize it for your project; `mission-control-tools factory install` manages `.agents/factory/SOFTWARE_FACTORY.template.md` and leaves your `SOFTWARE_FACTORY.md` unlocked.
@@ -2085,6 +2261,9 @@ let embedded_20 : String =
   #|| Explore the problem | `openspec-explore` |
   #|| Write the proposal, design, specs, and tasks | `openspec-propose` |
   #|| Try to prove the proposal wrong | `adversarial-review` |
+  #|| Audit a task or a journey when its risks change | `ui-ux-auditor` for interaction and accessibility, `product-auditor` for discovery and outcomes |
+  #|| Independently check a changed experience | Fresh read-only `ui-ux-reviewer` for visible interaction changes and `product-reviewer` for changed journeys or outcomes |
+  #|| Collect feedback and return to the delivered task | `continuous-improvement` before, during or after delivery |
   #|| Build, tune, and test | `openspec-apply-change`, `test-director`, `performance-auditor` |
   #|| Compare the diff with the standards and review performance tradeoffs | `code-review`, `performance-reviewer` |
   #|| Land the change on the target branch | Pull request and CI gate |
@@ -2168,26 +2347,35 @@ pub fn embedded_files() -> Array[(String, String)] {
     ("profiles/scala3-sbt-kyo.md", embedded_1),
     ("skills/adversarial-review/SKILL.md", embedded_2),
     ("skills/code-review/SKILL.md", embedded_3),
-    ("skills/delivery-manager/SKILL.md", embedded_4),
-    ("skills/delivery-manager/references/signals.md", embedded_5),
-    ("skills/domain-language/SKILL.md", embedded_6),
-    ("skills/mission-control/SKILL.md", embedded_7),
-    ("skills/performance-auditor/SKILL.md", embedded_8),
-    ("skills/performance-auditor/references/bottleneck-taxonomy.md", embedded_9),
+    ("skills/continuous-improvement/SKILL.md", embedded_4),
+    ("skills/delivery-manager/SKILL.md", embedded_5),
+    ("skills/delivery-manager/references/signals.md", embedded_6),
+    ("skills/domain-language/SKILL.md", embedded_7),
+    ("skills/mission-control/SKILL.md", embedded_8),
+    ("skills/performance-auditor/SKILL.md", embedded_9),
     (
-      "skills/performance-auditor/references/profiling-and-tuning.md", embedded_10,
+      "skills/performance-auditor/references/bottleneck-taxonomy.md", embedded_10,
     ),
-    ("skills/performance-auditor/references/scoring-rubric.md", embedded_11),
-    ("skills/performance-reviewer/SKILL.md", embedded_12),
     (
-      "skills/performance-reviewer/references/tradeoff-evaluation.md", embedded_13,
+      "skills/performance-auditor/references/profiling-and-tuning.md", embedded_11,
     ),
-    ("skills/test-director/SKILL.md", embedded_14),
-    ("skills/test-director/references/contracts-and-proofs.md", embedded_15),
-    ("skills/test-director/references/focused-mode.md", embedded_16),
-    ("skills/test-director/references/non-negotiables.md", embedded_17),
-    ("skills/test-director/references/rapid-prototyping-mode.md", embedded_18),
-    ("skills/test-director/references/strict-mode.md", embedded_19),
-    ("templates/SOFTWARE_FACTORY.template.md", embedded_20),
+    ("skills/performance-auditor/references/scoring-rubric.md", embedded_12),
+    ("skills/performance-reviewer/SKILL.md", embedded_13),
+    (
+      "skills/performance-reviewer/references/tradeoff-evaluation.md", embedded_14,
+    ),
+    ("skills/product-auditor/SKILL.md", embedded_15),
+    ("skills/product-auditor/references/rubric.md", embedded_16),
+    ("skills/product-reviewer/SKILL.md", embedded_17),
+    ("skills/test-director/SKILL.md", embedded_18),
+    ("skills/test-director/references/contracts-and-proofs.md", embedded_19),
+    ("skills/test-director/references/focused-mode.md", embedded_20),
+    ("skills/test-director/references/non-negotiables.md", embedded_21),
+    ("skills/test-director/references/rapid-prototyping-mode.md", embedded_22),
+    ("skills/test-director/references/strict-mode.md", embedded_23),
+    ("skills/ui-ux-auditor/SKILL.md", embedded_24),
+    ("skills/ui-ux-auditor/references/rubric.md", embedded_25),
+    ("skills/ui-ux-reviewer/SKILL.md", embedded_26),
+    ("templates/SOFTWARE_FACTORY.template.md", embedded_27),
   ]
 }

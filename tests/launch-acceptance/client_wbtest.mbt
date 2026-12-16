@@ -127,6 +127,9 @@ priv struct View {
   mut next_id : Int32
   /// The result or the error of each call that has a reply, by the identifier of the call.
   replies : Map[String, Result[Json, String]]
+  /// The messages that the view got and did not parse yet, while it holds them. The tests
+  /// share one event loop, so a parse of some megabytes delays what another view measures.
+  mut held : Array[String]?
 }
 
 ///|
@@ -153,6 +156,7 @@ async fn Place::connect_view(self : Place, session : Session) -> View {
     shown: 0,
     next_id: 1,
     replies: Map([]),
+    held: None,
   }
   self.group.spawn_bg(no_wait=true, allow_failure=true, () => {
     defer {
@@ -161,8 +165,12 @@ async fn Place::connect_view(self : Place, session : Session) -> View {
     }
     for ;; {
       for text in ws.recv().read_all().text().split(record_end) {
-        if !text.is_empty() {
-          view.read(@json.parse(text))
+        if text.is_empty() {
+          continue
+        }
+        match view.held {
+          Some(held) => held.push(text.to_owned())
+          None => view.read(@json.parse(text))
         }
       }
     }
@@ -222,6 +230,45 @@ async fn View::send_call(self : View, name : String, request : Json) -> String {
   }
   self.ws.send_text(message.stringify() + record_end)
   id
+}
+
+///|
+/// Sends calls, waits up to `limit_ms` until each one has its reply, and then runs
+/// `answered`. The view parses the replies after `answered` ends, and they must be results.
+async fn View::load_within(
+  self : View,
+  names : ArrayView[String],
+  request : Json,
+  limit_ms : Int32,
+  answered : async () -> Unit,
+) -> Unit {
+  let held = []
+  self.held = Some(held)
+  let ids = []
+  for name in names {
+    ids.push(self.send_call(name, request))
+  }
+  let end = @async.now() + limit_ms.to_int64()
+  // Only a reply has an invocation identifier. An event has none.
+  while held.iter().filter(text => text.contains("\"invocationId\"")).count() <
+        ids.length() {
+    guard !self.closed else { fail("the view disconnected before the replies") }
+    guard @async.now() < end else {
+      fail("the replies to \{names.join(", ")}: not in \{limit_ms} ms")
+    }
+    @async.sleep(20)
+  }
+  answered()
+  self.held = None
+  for text in held {
+    self.read(@json.parse(text))
+  }
+  for i, id in ids {
+    if self.replies.get(id) is Some(Err(error)) {
+      fail("the server refused \{names[i]}: \{error}")
+    }
+    @expect.expect(self.replies.contains(id), label=names[i]).to_equal(true)
+  }
 }
 
 ///|
