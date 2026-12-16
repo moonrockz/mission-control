@@ -281,6 +281,7 @@ test "law (P1-4): one version transitions Preview -> Stable dynamically without 
     atts,
     now_ms=1200L,
     verify_proof=_ => None,
+    evidence_timestamp_ms=att => Some(att.body().issued_at_ms()),
   )
   @expect.expect(@state_store.resolve_effective_channel(before_proj, version=v)).to_equal(
     (@contracts.Channel::Preview, @contracts.ChannelGrade::NonProduction),
@@ -313,6 +314,7 @@ test "law (P1-4): one version transitions Preview -> Stable dynamically without 
     atts,
     now_ms=1300L,
     verify_proof=_ => None,
+    evidence_timestamp_ms=att => Some(att.body().issued_at_ms()),
   )
   @expect.expect(@state_store.resolve_effective_channel(after_proj, version=v)).to_equal(
     (@contracts.Channel::Stable, @contracts.ChannelGrade::Production),

@@ -216,7 +216,7 @@ fn settings_attestations_tab(
         style=["font-size:0.8125rem;color:var(--mc-danger)"],
         "Failed to load attestations: \{err}",
       )
-    GovReady(reply) =>
+    GovReady(reply) if model.open_id() == Some(reply.project) =>
       if reply.items.is_empty() {
         @html.p(
           style=["font-size:0.8125rem;color:var(--mc-muted)"],
@@ -306,6 +306,11 @@ fn settings_attestations_tab(
           .collect(),
         )
       }
+    GovReady(_) =>
+      @html.p(
+        style=["font-size:0.8125rem;color:var(--mc-muted)"],
+        "Loading attestations…",
+      )
   }
 
   let verify_panel = match g.verification {
@@ -325,7 +330,7 @@ fn settings_attestations_tab(
         ],
         "Verification error: \{err}",
       )
-    GovReady(v) =>
+    GovReady(v) if model.open_id() == Some(v.project) =>
       @html.div(
         class="mc-card",
         attrs=@html.Attrs::build()
@@ -346,6 +351,7 @@ fn settings_attestations_tab(
           ),
         ],
       )
+    GovReady(_) => @html.nothing
   }
 
   let revoke_panel = match g.revoke_draft {
@@ -599,9 +605,9 @@ fn settings_feature_flags_tab(
 ) -> @html.Html {
   let g = model.governance()
   let channel_badge = match g.release_status {
-    GovReady(rs) =>
+    GovReady(rs) if model.open_id() == Some(rs.project) =>
       "Effective runtime channel: \{rs.effective_channel.name()} (\{channel_grade_label(rs.effective_grade)}) · version \{rs.queried_version.to_string()}"
-    GovLoading => "Loading effective runtime channel…"
+    GovReady(_) | GovLoading => "Loading effective runtime channel…"
     GovFailed(err) => "Release channel status unavailable: \{err}"
     GovIdle => "Effective runtime channel: not loaded"
   }
@@ -675,7 +681,7 @@ fn settings_feature_flags_tab(
         ],
         "Evaluation failed: \{err}",
       )
-    GovReady(ev) => {
+    GovReady(ev) if model.open_id() == Some(ev.project) => {
       let summary = match ev.evaluation {
         Enabled(key~, effective_channel~, source~, ..) =>
           "\{key.to_string()}: ENABLED (channel=\{effective_channel.name()}, source=\{source})"
@@ -693,6 +699,7 @@ fn settings_feature_flags_tab(
         summary,
       )
     }
+    GovReady(_) => @html.nothing
   }
 
   let list_section = match g.flags {
@@ -716,7 +723,7 @@ fn settings_feature_flags_tab(
         style=["font-size:0.8125rem;color:var(--mc-danger)"],
         "Failed to load feature flags: \{err}",
       )
-    GovReady(reply) =>
+    GovReady(reply) if model.open_id() == Some(reply.project) =>
       if reply.flags.is_empty() {
         @html.p(
           style=["font-size:0.8125rem;color:var(--mc-muted)"],
@@ -771,6 +778,11 @@ fn settings_feature_flags_tab(
           .collect(),
         )
       }
+    GovReady(_) =>
+      @html.p(
+        style=["font-size:0.8125rem;color:var(--mc-muted)"],
+        "Loading feature flags…",
+      )
   }
 
   let fd = g.flag_draft

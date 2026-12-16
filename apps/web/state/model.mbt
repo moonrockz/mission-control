@@ -2732,7 +2732,7 @@ pub(all) enum Msg {
 #derive(Eq, Debug)
 pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
-  GovernanceCall(GovernanceRpc)
+  GovernanceCall(Int32, GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   GitHub(Int32, @app.GitHubIntent)
@@ -5749,6 +5749,18 @@ pub fn step(
   } else {
     next
   }
+  let project_changed = next.open_id() != model.open_id()
+  let (next, gov_switch_effects) = if project_changed {
+    let cleared = { ..next, governance: next.governance.for_other_project(), }
+    match (cleared.settings, cleared.open_id()) {
+      (Open(Attestations), Some(_)) => cleared.ensure_governance_attestations()
+      (Open(FeatureFlags), Some(_)) => cleared.ensure_governance_flags()
+      _ => (cleared, [])
+    }
+  } else {
+    (next, [])
+  }
+  let effects = [..effects, ..gov_switch_effects]
   // The selection and the collapsed groups of the `Problems` tab are of the
   // workspace in view.
   let next = if place_changed {

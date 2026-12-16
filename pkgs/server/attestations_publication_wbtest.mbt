@@ -750,7 +750,7 @@ async test "server read path verifies CiRunJobRef attestations online and unlock
       // 2) With valid GitHub Actions run+jobs response -> Active, Passed, and flag Enabled!
       app.ci_job_verifier.val = FakeCiRunJobVerifier::{
         run_json: "{\"id\":7777,\"head_sha\":\"\{sha}\",\"path\":\".github/workflows/post-release-verify.yml\",\"head_repository\":{\"full_name\":\"moonrockz/mission-control\"}}",
-        jobs_json: "{\"jobs\":[{\"id\":101,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"success\"}]}",
+        jobs_json: "{\"jobs\":[{\"id\":101,\"run_id\":7777,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"success\",\"completed_at\":\"2026-06-01T00:00:00Z\"}]}",
         repo_slug: Some("moonrockz/mission-control"),
       }
       let v_ok : @app.WireAttestVerifyReply = @json.from_json(

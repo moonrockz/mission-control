@@ -41,7 +41,7 @@ fn TestApp::record_call(
 ) -> Unit {
   let failed = msg => send(CallFailed(msg))
   match call {
-    GovernanceCall(rpc) => {
+    GovernanceCall(_epoch, rpc) => {
       let (route, req_json) = match rpc {
         ListAttestations(r) =>
           (@app.wire_name("attest_list"), ToJson::to_json(r).stringify())

@@ -54,7 +54,7 @@ pub fn flag_rule_digest(FlagKey, FlagRule) -> Sha256Digest
 
 pub fn fold_flag_ledger(ReadOnlyArray[FlagLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> FlagLedgerProjection
 
-pub fn fold_release_ledger(ReadOnlyArray[ReleaseLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> ReleaseLedgerProjection
+pub fn fold_release_ledger(ReadOnlyArray[ReleaseLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?, evidence_timestamp_ms? : (Attestation) -> Int64?) -> ReleaseLedgerProjection
 
 pub let governance_reserved_bytes : Int32
 
@@ -67,6 +67,8 @@ pub let non_governance_max_bytes : Int32
 pub let non_governance_max_files : Int32
 
 pub fn parse_github_repo_slug_from_remote_url(String) -> String?
+
+pub fn parse_iso8601_utc_millis(String) -> Int64?
 
 pub fn plan_attestation_publication(branch~ : String, local_attestations~ : ReadOnlyArray[Attestation], published_ids~ : Map[AttestationId, Sha256Digest], observed_stream_versions~ : Map[String, Int64], selected_ids? : ReadOnlyArray[AttestationId]?, allow_unsigned? : Bool) -> AttestationPublishPreview raise AttestationError
 
@@ -81,6 +83,8 @@ pub fn utc_year_from_unix_ms(Int64) -> Int32
 pub fn verify_attestation_authenticity(Attestation, (Attestation) -> AttestationRejectionReason?) -> AttestationRejectionReason?
 
 pub fn verify_ci_run_job_response(String, String, att~ : Attestation, expected_repo~ : String?, allowed_workflows? : ReadOnlyArray[String]) -> AttestationRejectionReason?
+
+pub fn verify_ci_run_job_response_with_timestamp(String, String, att~ : Attestation, expected_repo~ : String?, allowed_workflows? : ReadOnlyArray[String]) -> Result[Int64, AttestationRejectionReason]
 
 pub fn verify_flag_attestation(ReadOnlyArray[Attestation], Map[AttestationId, AttestationStatus], AttestationId, FlagKey, FlagRule) -> Bool
 

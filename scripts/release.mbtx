@@ -1169,6 +1169,141 @@ fn trusted_ci_job_platform(job_name : String) -> String? {
 /// exact trusted workflow job name for `expected_platform`, `status == "completed"`,
 /// and either `conclusion == "success"` (when `expect_success=true`) or non-empty
 /// non-success conclusion (when `expect_success=false`).
+///|
+fn is_leap_year_rel(year : Int64) -> Bool {
+  (year % 4L == 0L && year % 100L != 0L) || year % 400L == 0L
+}
+
+///|
+fn days_in_month_rel(year : Int64, month : Int64) -> Int64 {
+  match month {
+    1L | 3L | 5L | 7L | 8L | 10L | 12L => 31L
+    4L | 6L | 9L | 11L => 30L
+    2L => if is_leap_year_rel(year) { 29L } else { 28L }
+    _ => 0L
+  }
+}
+
+///|
+fn days_from_civil_rel(year : Int64, month : Int64, day : Int64) -> Int64 {
+  let y = if month <= 2L { year - 1L } else { year }
+  let era = (if y >= 0L { y } else { y - 399L }) / 400L
+  let yoe = y - era * 400L
+  let m_adj = month + (if month > 2L { -3L } else { 9L })
+  let doy = (153L * m_adj + 2L) / 5L + day - 1L
+  let doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+  era * 146097L + doe - 719468L
+}
+
+///|
+fn parse_ascii_digits_range_rel(s : String, start : Int, len : Int) -> Int64? {
+  if start < 0 || len <= 0 || start + len > s.length() {
+    return None
+  }
+  let mut acc = 0L
+  for i in start..<(start + len) {
+    let cu = s.code_unit_at(i).to_int()
+    if cu < 48 || cu > 57 {
+      return None
+    }
+    acc = acc * 10L + (cu - 48).to_int64()
+  }
+  Some(acc)
+}
+
+///|
+/// Parses an RFC 3339 / ISO-8601 UTC timestamp (`completed_at` from GitHub
+/// Actions job JSON) into Unix epoch milliseconds.
+fn parse_iso8601_utc_millis_rel(raw : String) -> Int64? {
+  let s = raw.trim().to_owned()
+  if s.length() < 20 {
+    return None
+  }
+  if s.code_unit_at(4) != 45 ||
+    s.code_unit_at(7) != 45 ||
+    (s.code_unit_at(10) != 84 && s.code_unit_at(10) != 116) ||
+    s.code_unit_at(13) != 58 ||
+    s.code_unit_at(16) != 58 {
+    return None
+  }
+  guard parse_ascii_digits_range_rel(s, 0, 4) is Some(year) && year >= 1970L else {
+    return None
+  }
+  guard parse_ascii_digits_range_rel(s, 5, 2) is Some(month) &&
+    month >= 1L &&
+    month <= 12L else {
+    return None
+  }
+  guard parse_ascii_digits_range_rel(s, 8, 2) is Some(day) &&
+    day >= 1L &&
+    day <= days_in_month_rel(year, month) else {
+    return None
+  }
+  guard parse_ascii_digits_range_rel(s, 11, 2) is Some(hour) && hour <= 23L else {
+    return None
+  }
+  guard parse_ascii_digits_range_rel(s, 14, 2) is Some(minute) && minute <= 59L else {
+    return None
+  }
+  guard parse_ascii_digits_range_rel(s, 17, 2) is Some(second) && second <= 59L else {
+    return None
+  }
+  let mut idx = 19
+  let mut millis = 0L
+  if idx < s.length() && s.code_unit_at(idx) == 46 {
+    idx += 1
+    let frac_start = idx
+    let mut scale = 100L
+    while idx < s.length() {
+      let cu = s.code_unit_at(idx).to_int()
+      if cu < 48 || cu > 57 {
+        break
+      }
+      if scale > 0L {
+        millis += (cu - 48).to_int64() * scale
+        scale /= 10L
+      }
+      idx += 1
+    }
+    if idx == frac_start {
+      return None
+    }
+  }
+  let offset_ms : Int64 = if idx == s.length() - 1 &&
+    (s.code_unit_at(idx) == 90 || s.code_unit_at(idx) == 122) {
+    0L
+  } else if idx + 6 == s.length() &&
+    (s.code_unit_at(idx) == 43 || s.code_unit_at(idx) == 45) &&
+    s.code_unit_at(idx + 3) == 58 {
+    let sign = if s.code_unit_at(idx) == 43 { 1L } else { -1L }
+    guard parse_ascii_digits_range_rel(s, idx + 1, 2) is Some(oh) && oh <= 23L else {
+      return None
+    }
+    guard parse_ascii_digits_range_rel(s, idx + 4, 2) is Some(om) && om <= 59L else {
+      return None
+    }
+    sign * (oh * 3_600_000L + om * 60_000L)
+  } else {
+    return None
+  }
+  let days = days_from_civil_rel(year, month, day)
+  let total_ms = days * 86_400_000L +
+    hour * 3_600_000L +
+    minute * 60_000L +
+    second * 1_000L +
+    millis -
+    offset_ms
+  if total_ms < 0L {
+    None
+  } else {
+    Some(total_ms)
+  }
+}
+
+///|
+/// Verifies GitHub Actions run + jobs JSON for a `CiRunJobRef` attestation and
+/// returns the authenticated job completion timestamp (`completed_at` in Unix
+/// epoch milliseconds).
 fn verify_ci_run_job_json(
   run_text : String,
   jobs_text : String,
@@ -1177,13 +1312,14 @@ fn verify_ci_run_job_json(
   expected_job_id~ : Int64,
   expected_platform~ : String,
   expect_success~ : Bool = true,
-) -> Unit raise AttestationCheckError {
+) -> Int64 raise AttestationCheckError {
   let run_json = @json.parse(run_text) catch {
     _ => raise CiRunJobRejected("run JSON is invalid")
   }
   guard run_json is Object(run_obj) else {
     raise CiRunJobRejected("run JSON must be an object")
   }
+  let run_id_opt = json_int64_field(run_obj, "id")
   let head_sha = match run_obj.get("head_sha") {
     Some(String(s)) => s
     _ => raise CiRunJobRejected("run JSON missing head_sha")
@@ -1223,6 +1359,13 @@ fn verify_ci_run_job_json(
     guard json_int64_field(job, "id") is Some(jid) && jid == expected_job_id else {
       continue
     }
+    match (run_id_opt, json_int64_field(job, "run_id")) {
+      (Some(expected_rid), Some(job_rid)) if job_rid != expected_rid =>
+        raise CiRunJobRejected(
+          "job \{jid} belongs to run \{job_rid}, expected \{expected_rid}",
+        )
+      _ => ()
+    }
     let name = match job.get("name") {
       Some(String(s)) => s
       _ => ""
@@ -1251,7 +1394,21 @@ fn verify_ci_run_job_json(
         "job `\{name}` (\{jid}) has status=`\{status}`, conclusion=`\{conclusion}`; expected completed non-success",
       )
     }
-    return
+    let completed_at_ms = match job.get("completed_at") {
+      Some(String(ts_str)) =>
+        match parse_iso8601_utc_millis_rel(ts_str) {
+          Some(ms) => ms
+          None =>
+            raise CiRunJobRejected(
+              "job `\{name}` (\{jid}) has invalid completed_at timestamp `\{ts_str}`",
+            )
+        }
+      _ =>
+        raise CiRunJobRejected(
+          "job `\{name}` (\{jid}) missing authenticated completed_at timestamp",
+        )
+    }
+    return completed_at_ms
   }
   raise CiRunJobRejected(
     "job id \{expected_job_id} not found in workflow run jobs",
@@ -1287,8 +1444,16 @@ struct PlatformSmokeCandidate {
 ///|
 #derive(Eq, Debug)
 enum VerifiedPlatformSignal {
-  Passed(issued_at_ms~ : Int64)
-  Failed(issued_at_ms~ : Int64)
+  Passed(
+    authenticated_at_ms~ : Int64,
+    ci_run_id~ : Int64,
+    ci_job_id~ : Int64,
+  )
+  Failed(
+    authenticated_at_ms~ : Int64,
+    ci_run_id~ : Int64,
+    ci_job_id~ : Int64,
+  )
   Waived
 }
 
@@ -1468,42 +1633,101 @@ fn extract_platform_smoke_candidates(
 }
 
 ///|
+fn signal_chronology_is_older(
+  cand_ts : Int64,
+  cand_run : Int64,
+  cand_job : Int64,
+  prev_ts : Int64,
+  prev_run : Int64,
+  prev_job : Int64,
+) -> Bool {
+  if cand_ts < prev_ts {
+    return true
+  }
+  if cand_ts > prev_ts {
+    return false
+  }
+  if cand_run > 0L && prev_run > 0L {
+    return cand_run < prev_run || (cand_run == prev_run && cand_job < prev_job)
+  }
+  false
+}
+
+///|
 /// Enforces that every required platform (`macos`, `windows`) has a current
 /// verified `Passed` outcome or an explicitly permitted signed Pre-1.0 waiver,
 /// and that no secondary platform (`darwin-x64`, `windows-arm64`) currently
 /// stands in a verified `Failed` state without a permitted waiver.
+///
+/// Chronology is ordered by authenticated timestamps (`completed_at` + monotonic
+/// `(run_id, job_id)` for `CiRunJobRef`, SSH-signed `issued_at_ms` for `SshSig`)
+/// and deduplicated by `(platform, ci_run_id, ci_job_id)` so reissued older CI
+/// jobs cannot supersede newer failures.
 fn evaluate_promotion_platform_outcomes(
   signals : Array[(String, VerifiedPlatformSignal)],
   required_platforms~ : Array[String] = ["macos", "windows"],
 ) -> Unit raise AttestationCheckError {
-  let latest : Map[String, (Int64, Bool)] = Map([])
+  let latest : Map[String, (Int64, Int64, Int64, Bool)] = Map([])
+  let seen_ci_evidence : Map[(String, Int64, Int64), Bool] = Map([])
   let waived : Map[String, Bool] = Map([])
   for item in signals {
     let (platform, sig) = item
     match sig {
       Waived => waived[platform] = true
-      Passed(issued_at_ms~) =>
-        match latest.get(platform) {
-          Some((prev_ts, _)) if issued_at_ms < prev_ts => ()
-          _ => latest[platform] = (issued_at_ms, true)
+      Passed(authenticated_at_ms~, ci_run_id~, ci_job_id~) => {
+        if ci_run_id > 0L && ci_job_id > 0L {
+          if seen_ci_evidence.contains((platform, ci_run_id, ci_job_id)) {
+            continue
+          }
+          seen_ci_evidence[(platform, ci_run_id, ci_job_id)] = true
         }
-      Failed(issued_at_ms~) =>
         match latest.get(platform) {
-          Some((prev_ts, _)) if issued_at_ms < prev_ts => ()
-          _ => latest[platform] = (issued_at_ms, false)
+          Some((prev_ts, prev_run, prev_job, prev_passed)) =>
+            if signal_chronology_is_older(
+                authenticated_at_ms, ci_run_id, ci_job_id, prev_ts, prev_run, prev_job,
+              ) {
+              ()
+            } else if authenticated_at_ms == prev_ts &&
+              ci_run_id == prev_run &&
+              ci_job_id == prev_job &&
+              !prev_passed {
+              ()
+            } else {
+              latest[platform] = (authenticated_at_ms, ci_run_id, ci_job_id, true)
+            }
+          None =>
+            latest[platform] = (authenticated_at_ms, ci_run_id, ci_job_id, true)
         }
+      }
+      Failed(authenticated_at_ms~, ci_run_id~, ci_job_id~) => {
+        if ci_run_id > 0L && ci_job_id > 0L {
+          if seen_ci_evidence.contains((platform, ci_run_id, ci_job_id)) {
+            continue
+          }
+          seen_ci_evidence[(platform, ci_run_id, ci_job_id)] = true
+        }
+        match latest.get(platform) {
+          Some((prev_ts, prev_run, prev_job, _)) if signal_chronology_is_older(
+              authenticated_at_ms, ci_run_id, ci_job_id, prev_ts, prev_run, prev_job,
+            ) => ()
+          _ =>
+            latest[platform] = (
+              authenticated_at_ms, ci_run_id, ci_job_id, false,
+            )
+        }
+      }
     }
   }
   for plat in required_platforms {
     let is_passed = match latest.get(plat) {
-      Some((_, true)) => true
+      Some((_, _, _, true)) => true
       _ => false
     }
     if is_passed || waived.get(plat).unwrap_or(false) {
       continue
     }
     match latest.get(plat) {
-      Some((_, false)) =>
+      Some((_, _, _, false)) =>
         raise AttestationPolicyDenied(
           "promotion to stable blocked: required platform `\{plat}` failed verification and has no permitted signed waiver",
         )
@@ -1515,7 +1739,8 @@ fn evaluate_promotion_platform_outcomes(
   }
   let secondary_platforms = ["darwin-x64", "windows-arm64"]
   for plat in secondary_platforms {
-    if latest.get(plat) is Some((_, false)) && !waived.get(plat).unwrap_or(false) {
+    if latest.get(plat) is Some((_, _, _, false)) &&
+      !waived.get(plat).unwrap_or(false) {
       raise AttestationPolicyDenied(
         "promotion to stable blocked: platform `\{plat}` failed verification and has no permitted signed waiver",
       )
@@ -1526,6 +1751,8 @@ fn evaluate_promotion_platform_outcomes(
 ///|
 /// Pure end-to-end promotion platform evidence verifier used by both
 /// `run_verify_promotion_detail` and unit regression tests.
+/// `verify_ci_job` returns `Some(authenticated_completed_at_ms)` when the GitHub
+/// Actions job verifies, or `None` when rejected.
 fn verify_promotion_platform_records(
   records : Array[String],
   revoked_ids~ : Array[String],
@@ -1534,7 +1761,7 @@ fn verify_promotion_platform_records(
   artifact_digest~ : String,
   now_ms~ : Int64,
   required_platforms~ : Array[String] = ["macos", "windows"],
-  verify_ci_job~ : (Int64, Int64, String, Bool) -> Bool,
+  verify_ci_job~ : (Int64, Int64, String, Bool) -> Int64?,
   verify_ssh_admin~ : (String, String, String) -> Bool,
 ) -> Unit raise AttestationCheckError {
   let candidates = extract_platform_smoke_candidates(
@@ -1549,16 +1776,45 @@ fn verify_promotion_platform_records(
   for cand in candidates {
     match cand.kind {
       CiVerified(workflow_run_id~, job_id~, expected_platform~) =>
-        if verify_ci_job(workflow_run_id, job_id, expected_platform, true) {
-          signals.push((cand.platform, Passed(issued_at_ms=cand.issued_at_ms)))
+        if verify_ci_job(workflow_run_id, job_id, expected_platform, true)
+          is Some(completed_at_ms) {
+          signals.push(
+            (
+              cand.platform,
+              Passed(
+                authenticated_at_ms=completed_at_ms,
+                ci_run_id=workflow_run_id,
+                ci_job_id=job_id,
+              ),
+            ),
+          )
         }
       CiFailed(workflow_run_id~, job_id~, expected_platform~) =>
-        if verify_ci_job(workflow_run_id, job_id, expected_platform, false) {
-          signals.push((cand.platform, Failed(issued_at_ms=cand.issued_at_ms)))
+        if verify_ci_job(workflow_run_id, job_id, expected_platform, false)
+          is Some(completed_at_ms) {
+          signals.push(
+            (
+              cand.platform,
+              Failed(
+                authenticated_at_ms=completed_at_ms,
+                ci_run_id=workflow_run_id,
+                ci_job_id=job_id,
+              ),
+            ),
+          )
         }
       SshVerified(actor~, digest~, armored_sig~) =>
         if verify_ssh_admin(actor, digest, armored_sig) {
-          signals.push((cand.platform, Passed(issued_at_ms=cand.issued_at_ms)))
+          signals.push(
+            (
+              cand.platform,
+              Passed(
+                authenticated_at_ms=cand.issued_at_ms,
+                ci_run_id=0L,
+                ci_job_id=0L,
+              ),
+            ),
+          )
         }
       SshPre1Waived(actor~, digest~, armored_sig~) =>
         if verify_ssh_admin(actor, digest, armored_sig) {
@@ -3689,7 +3945,7 @@ async fn run_verify_promotion_detail(
             "cannot fetch GitHub Actions run/jobs for CiRunJobRef run=\{workflow_run_id} job=\{job_id}",
           )
         }
-        let ok = (Ok(
+        let verified_ts : Int64? = Some(
           verify_ci_run_job_json(
             rout,
             jout,
@@ -3700,12 +3956,18 @@ async fn run_verify_promotion_detail(
             expect_success=true,
           ),
         ) catch {
-          _ => Err(())
-        })
-          is Ok(_)
-        if ok {
+          _ => None
+        }
+        if verified_ts is Some(completed_at_ms) {
           verified_signals.push(
-            (cand.platform, Passed(issued_at_ms=cand.issued_at_ms)),
+            (
+              cand.platform,
+              Passed(
+                authenticated_at_ms=completed_at_ms,
+                ci_run_id=workflow_run_id,
+                ci_job_id=job_id,
+              ),
+            ),
           )
         }
       }
@@ -3723,7 +3985,7 @@ async fn run_verify_promotion_detail(
             "cannot fetch GitHub Actions run/jobs for CiRunJobRef run=\{workflow_run_id} job=\{job_id}",
           )
         }
-        let ok = (Ok(
+        let verified_ts : Int64? = Some(
           verify_ci_run_job_json(
             rout,
             jout,
@@ -3734,11 +3996,18 @@ async fn run_verify_promotion_detail(
             expect_success=false,
           ),
         ) catch {
-          _ => Err(())
-        })
-        if ok is Ok(_) {
+          _ => None
+        }
+        if verified_ts is Some(completed_at_ms) {
           verified_signals.push(
-            (cand.platform, Failed(issued_at_ms=cand.issued_at_ms)),
+            (
+              cand.platform,
+              Failed(
+                authenticated_at_ms=completed_at_ms,
+                ci_run_id=workflow_run_id,
+                ci_job_id=job_id,
+              ),
+            ),
           )
         }
       }
@@ -3746,7 +4015,14 @@ async fn run_verify_promotion_detail(
         if verify_ssh_signature_only(smoke_actor, smoke_digest, armored_sig) &&
           check_github_admin_only(repo, smoke_actor) {
           verified_signals.push(
-            (cand.platform, Passed(issued_at_ms=cand.issued_at_ms)),
+            (
+              cand.platform,
+              Passed(
+                authenticated_at_ms=cand.issued_at_ms,
+                ci_run_id=0L,
+                ci_job_id=0L,
+              ),
+            ),
           )
         }
       SshPre1Waived(actor=smoke_actor, digest=smoke_digest, armored_sig~) =>
@@ -7256,8 +7532,8 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
   ).to_equal(true)
   // CiRunJobRef verification: accepts completed/success, rejects skipped & wrong platform!
   let run_json = "{\"head_sha\":\"\{sha}\",\"path\":\".github/workflows/post-release-verify.yml\"}"
-  let jobs_json = "{\"jobs\":[{\"id\":101,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"id\":102,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"skipped\"},{\"id\":103,\"name\":\"Verify Windows (windows-x64)\",\"status\":\"completed\",\"conclusion\":\"success\"}]}"
-  let ok_job : Result[Unit, String] = Ok(
+  let jobs_json = "{\"jobs\":[{\"id\":101,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"success\",\"completed_at\":\"2026-06-01T00:00:00Z\"},{\"id\":102,\"name\":\"Verify macOS (darwin-arm64)\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"completed_at\":\"2026-06-01T00:00:00Z\"},{\"id\":103,\"name\":\"Verify Windows (windows-x64)\",\"status\":\"completed\",\"conclusion\":\"success\",\"completed_at\":\"2026-06-01T00:00:00Z\"}]}"
+  let ok_job : Result[Int64, String] = Ok(
     verify_ci_run_job_json(
       run_json,
       jobs_json,
@@ -7269,7 +7545,7 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
   ) catch {
     e => Err(e.message())
   }
-  let skipped_job : Result[Unit, String] = Ok(
+  let skipped_job : Result[Int64, String] = Ok(
     verify_ci_run_job_json(
       run_json,
       jobs_json,
@@ -7281,7 +7557,7 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
   ) catch {
     e => Err(e.message())
   }
-  let wrong_plat : Result[Unit, String] = Ok(
+  let wrong_plat : Result[Int64, String] = Ok(
     verify_ci_run_job_json(
       run_json,
       jobs_json,
@@ -7314,7 +7590,7 @@ test "attestation metadata, CiRunJobRef per-job verification, and checksum manif
     e => Err(e.message())
   }
   @expect.expect_all(s => {
-    s.expect(ok_job).to_equal(Ok(()))
+    s.expect(ok_job).to_equal(Ok(1_780_272_000_000L))
     s.expect(skipped_job is Err(_)).to_equal(true)
     s.expect(wrong_plat is Err(_)).to_equal(true)
     s.expect(cs_ok).to_equal(Ok(()))
@@ -7341,24 +7617,28 @@ test "post-release verification records round-trip through eventing-git@0.6.1 tr
         "name": Json::string("Verify macOS (darwin-arm64)"),
         "status": Json::string("completed"),
         "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-01-10T00:00:00Z"),
       }),
       Json::object({
         "id": Json::number(902.0),
         "name": Json::string("Smoke (darwin-x64)"),
         "status": Json::string("completed"),
         "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-01-10T00:00:00Z"),
       }),
       Json::object({
         "id": Json::number(903.0),
         "name": Json::string("Verify Windows (windows-x64)"),
         "status": Json::string("completed"),
         "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-01-10T00:00:00Z"),
       }),
       Json::object({
         "id": Json::number(904.0),
         "name": Json::string("Smoke (windows-arm64)"),
         "status": Json::string("completed"),
         "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-01-10T00:00:00Z"),
       }),
     ]),
   }).stringify()
@@ -7421,7 +7701,7 @@ test "post-release verification records round-trip through eventing-git@0.6.1 tr
       now_ms~,
       require_pre1_for_waiver=false,
     )
-    verify_ci_run_job_json(
+    let _ = verify_ci_run_job_json(
       run_meta_json,
       jobs_json,
       expected_commit_sha=sha,
@@ -7962,18 +8242,23 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     "\",\"path\":\".github/workflows/post-release-verify.yml\"}"
   let jobs_pass =
     #|{"jobs":[
-    #|  {"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"},
-    #|  {"id":102,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success"}
+    #|  {"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},
+    #|  {"id":102,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}
     #|]}
   let jobs_win_fail =
     #|{"jobs":[
-    #|  {"id":201,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"},
-    #|  {"id":202,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"failure"}
+    #|  {"id":201,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:01:40Z"},
+    #|  {"id":202,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:01:40Z"}
     #|]}
   let jobs_mac_fail =
     #|{"jobs":[
-    #|  {"id":301,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure"},
-    #|  {"id":302,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success"}
+    #|  {"id":301,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:03:20Z"},
+    #|  {"id":302,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:03:20Z"}
+    #|]}
+  let jobs_pass_later =
+    #|{"jobs":[
+    #|  {"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:05:00Z"},
+    #|  {"id":102,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:05:00Z"}
     #|]}
   let (att_pass, _, _, _) = build_post_release_records(
     repo="moonrockz/mission-control",
@@ -8004,7 +8289,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     version=v0,
     commit_sha=sha,
     run_id="5004",
-    jobs_json=jobs_pass,
+    jobs_json=jobs_pass_later,
     now_ms=1780272300000L,
   )
   let (att_pass_v1, _, _, _) = build_post_release_records(
@@ -8012,7 +8297,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     version=v1,
     commit_sha=sha,
     run_id="5005",
-    jobs_json=jobs_pass,
+    jobs_json=jobs_pass_later,
     now_ms=1780272400000L,
   )
   let check_job = (
@@ -8022,12 +8307,13 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     expect_success : Bool,
   ) => {
     let jobs_text = match run_id {
-      5001L | 5004L | 5005L => jobs_pass
+      5001L => jobs_pass
       5002L => jobs_win_fail
       5003L => jobs_mac_fail
+      5004L | 5005L => jobs_pass_later
       _ => "{\"jobs\":[]}"
     }
-    (Ok(
+    Some(
       verify_ci_run_job_json(
         run_json,
         jobs_text,
@@ -8038,9 +8324,8 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
         expect_success~,
       ),
     ) catch {
-      _ => Err(())
-    })
-      is Ok(_)
+      _ => None
+    }
   }
   let make_waiver = (ver : Version, plat_wire : String, policy : String) => {
     let body : Map[String, Json] = Map([
@@ -8213,7 +8498,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
   ) catch {
     e => Err(e.message())
   }
-  // 8. Forged CiRunJobRef where GitHub API check returns false -> rejected.
+  // 8. Forged CiRunJobRef where GitHub API check returns None -> rejected.
   let err_forged_ci : Result[Unit, String] = Ok(
     verify_promotion_platform_records(
       pass_recs,
@@ -8222,7 +8507,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
       commit_sha=sha,
       artifact_digest=dig,
       now_ms=1780272500000L,
-      verify_ci_job=(_, _, _, _) => false,
+      verify_ci_job=(_, _, _, _) => None,
       verify_ssh_admin=(_, _, _) => true,
     ),
   ) catch {
@@ -8230,8 +8515,8 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
   }
   // 9. Exact platform job check: `Smoke (windows-arm64)` MUST NOT satisfy `Windows` (`windows-x64`)!
   let arm64_only_jobs =
-    #|{"jobs":[{"id":404,"name":"Smoke (windows-arm64)","status":"completed","conclusion":"success"}]}
-  let err_arm64_as_x64 : Result[Unit, String] = Ok(
+    #|{"jobs":[{"id":404,"name":"Smoke (windows-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
+  let err_arm64_as_x64 : Result[Int64, String] = Ok(
     verify_ci_run_job_json(
       run_json,
       arm64_only_jobs,
@@ -8243,7 +8528,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
   ) catch {
     e => Err(e.message())
   }
-  let ok_arm64_exact : Result[Unit, String] = Ok(
+  let ok_arm64_exact : Result[Int64, String] = Ok(
     verify_ci_run_job_json(
       run_json,
       arm64_only_jobs,
@@ -8312,7 +8597,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
       now_ms=1780272500000L,
       verify_ci_job=(run_id, job_id, plat, expect_success) => {
         if run_id == 5006L {
-          (Ok(
+          Some(
             verify_ci_run_job_json(
               run_json,
               arm64_only_jobs,
@@ -8323,13 +8608,74 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
               expect_success~,
             ),
           ) catch {
-            _ => Err(())
-          })
-            is Ok(_)
+            _ => None
+          }
         } else {
           check_job(run_id, job_id, plat, expect_success)
         }
       },
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 11. Reissued old passing CiRunJobRef (run 5001 / job 101, completed 00:00:00Z)
+  //     wrapped in a brand-new attestation ID with forged future issued_at_ms
+  //     AFTER failed run 5003 (completed 00:03:20Z) MUST stay blocked!
+  let reissued_old_mac_body : Map[String, Json] = Map([
+    ("schema_version", Json::number(1.0)),
+    ("id", Json::string("att-forged-reissued-old-mac")),
+    ("actor", Json::string("github-actions:moonrockz/mission-control")),
+    ("authority_role", Json::string("CiVerifier")),
+    (
+      "target",
+      Json::object({
+        "Commit": Json::object({
+          "commit_sha": Json::string(sha),
+          "version": Json::string("\{v0}"),
+        }),
+      }),
+    ),
+    (
+      "scope",
+      Json::object({
+        "SmokePlatform": Json::object({
+          "platform": Json::string("Macos"),
+        }),
+      }),
+    ),
+    ("disposition", Json::string("Verified")),
+    ("policy_context", Json::string("Pre1_0")),
+    ("rationale", Json::string("reissued old passing macos job")),
+    ("evidence_refs", Json::array([])),
+    ("issued_at_ms", Json::string("1780279999000")),
+  ])
+  reissued_old_mac_body["canonical_digest"] = Json::string(
+    recompute_attestation_digest(reissued_old_mac_body),
+  )
+  reissued_old_mac_body["signature"] = Json::object({
+    "CiRunJobRef": Json::object({
+      "expected_platform": Json::string("Macos"),
+      "job_id": Json::string("101"),
+      "job_name": Json::string("Verify macOS (darwin-arm64)"),
+      "workflow_ref": Json::string(".github/workflows/post-release-verify.yml"),
+      "workflow_run_id": Json::string("5001"),
+    }),
+  })
+  let reissued_after_fail_recs : Array[String] = []
+  for r in demoted_recs {
+    reissued_after_fail_recs.push(r)
+  }
+  reissued_after_fail_recs.push(Json::object(reissued_old_mac_body).stringify())
+  let err_reissued_old_pass : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      reissued_after_fail_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780280000000L,
+      verify_ci_job=check_job,
       verify_ssh_admin=(_, _, _) => true,
     ),
   ) catch {
@@ -8345,7 +8691,8 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     s.expect(err_prod_waived is Err(_)).to_equal(true)
     s.expect(err_forged_ci is Err(_)).to_equal(true)
     s.expect(err_arm64_as_x64 is Err(_)).to_equal(true)
-    s.expect(ok_arm64_exact).to_equal(Ok(()))
+    s.expect(ok_arm64_exact).to_equal(Ok(1_780_272_000_000L))
     s.expect(err_mismatched_scope is Err(_)).to_equal(true)
+    s.expect(err_reissued_old_pass is Err(_)).to_equal(true)
   })
 }

@@ -214,12 +214,17 @@ async fn App::load_project_attestations(
 ///|
 /// Verifies cryptographic proofs for every attestation in `atts` against
 /// `origin/main:.config/mission-control-signers` when available, failing closed
-/// whenever signers are absent or invalid.
-async fn App::verify_attestation_proofs(
+/// whenever signers are absent or invalid. Also returns authenticated GitHub
+/// job completion timestamps (`completed_at_ms`) for verified `CiRunJobRef`
+/// attestations so callers never trust attacker-controlled `issued_at_ms`.
+async fn App::verify_attestation_proofs_with_timestamps(
   self : App,
   project : @app.ProjectId,
   atts : ReadOnlyArray[@state_store.Attestation],
-) -> Map[@state_store.AttestationId, @state_store.AttestationRejectionReason?] noraise {
+) -> (
+  Map[@state_store.AttestationId, @state_store.AttestationRejectionReason?],
+  Map[@state_store.AttestationId, Int64],
+) noraise {
   let signer = default_ssh_attestation_signer()
   let ws_res : Result[@core.FolderPath, String] = match
     self.resolve_ledger_workspace(project, None) {
@@ -239,6 +244,7 @@ async fn App::verify_attestation_proofs(
     @state_store.AttestationId,
     @state_store.AttestationRejectionReason?,
   ] = Map([])
+  let ci_timestamps : Map[@state_store.AttestationId, Int64] = Map([])
   for att in atts {
     let verdict : @state_store.AttestationRejectionReason? = match
       att.signature() {
@@ -278,19 +284,35 @@ async fn App::verify_attestation_proofs(
               Err(detail) =>
                 Some(CiJobNotSucceeded(job_name=job_name.as_str(), detail~))
               Ok((run_json, jobs_json, expected_repo)) =>
-                @state_store.verify_ci_run_job_response(
-                  run_json,
-                  jobs_json,
-                  att~,
-                  expected_repo~,
-                )
+                match
+                  @state_store.verify_ci_run_job_response_with_timestamp(
+                    run_json,
+                    jobs_json,
+                    att~,
+                    expected_repo~,
+                  ) {
+                  Ok(completed_at_ms) => {
+                    ci_timestamps[att.id()] = completed_at_ms
+                    None
+                  }
+                  Err(reason) => Some(reason)
+                }
             }
           }
         }
     }
     cache[att.id()] = verdict
   }
-  cache
+  (cache, ci_timestamps)
+}
+
+///|
+async fn App::verify_attestation_proofs(
+  self : App,
+  project : @app.ProjectId,
+  atts : ReadOnlyArray[@state_store.Attestation],
+) -> Map[@state_store.AttestationId, @state_store.AttestationRejectionReason?] noraise {
+  self.verify_attestation_proofs_with_timestamps(project, atts).0
 }
 
 ///|

@@ -236,7 +236,9 @@ async fn App::load_release_projection(
   for w in att_warnings {
     warnings.push(w)
   }
-  let proofs = self.verify_attestation_proofs(project, atts)
+  let (proofs, ci_timestamps) = self.verify_attestation_proofs_with_timestamps(
+    project, atts,
+  )
   let now_ms = (self.now)().to_int64()
   let proj = @state_store.fold_release_ledger(
     ReadOnlyArray::from_array(events),
@@ -245,6 +247,7 @@ async fn App::load_release_projection(
     verify_proof=att => {
       proofs.get(att.id()).unwrap_or(missing_proof_rejection())
     },
+    evidence_timestamp_ms=att => ci_timestamps.get(att.id()),
   )
   for w in proj.ignored_warnings {
     warnings.push(w)

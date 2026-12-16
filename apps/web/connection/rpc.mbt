@@ -54,16 +54,28 @@ pub fn start_server_call(
         info => send(@state.InfoRead(info)),
         failed,
       )
-    GovernanceCall(rpc) =>
+    GovernanceCall(epoch, rpc) =>
       match rpc {
         ListAttestations(req) =>
           client.invoke_with_callbacks(
             @app.attest_list,
             req,
-            reply => send(@state.Governance(AttestationsLoaded(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(
+                  AttestationsLoaded(epoch, req.project, Ok(reply)),
+                ),
+              )
+            },
             error => {
               send(
-                @state.Governance(AttestationsLoaded(Err(failure_text(error)))),
+                @state.Governance(
+                  AttestationsLoaded(
+                    epoch,
+                    req.project,
+                    Err(failure_text(error)),
+                  ),
+                ),
               )
             },
           )
@@ -71,10 +83,22 @@ pub fn start_server_call(
           client.invoke_with_callbacks(
             @app.attest_verify,
             req,
-            reply => send(@state.Governance(AttestationVerified(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(
+                  AttestationVerified(epoch, req.project, Ok(reply)),
+                ),
+              )
+            },
             error => {
               send(
-                @state.Governance(AttestationVerified(Err(failure_text(error)))),
+                @state.Governance(
+                  AttestationVerified(
+                    epoch,
+                    req.project,
+                    Err(failure_text(error)),
+                  ),
+                ),
               )
             },
           )
@@ -82,64 +106,124 @@ pub fn start_server_call(
           client.invoke_with_callbacks(
             @app.attest_record,
             req,
-            reply => send(@state.Governance(AttestRecorded(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(AttestRecorded(epoch, req.project, Ok(reply))),
+              )
+            },
             error => {
-              send(@state.Governance(AttestRecorded(Err(failure_text(error)))))
+              send(
+                @state.Governance(
+                  AttestRecorded(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
             },
           )
         RevokeAttestation(req) =>
           client.invoke_with_callbacks(
             @app.attest_revoke,
             req,
-            reply => send(@state.Governance(AttestRevoked(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(AttestRevoked(epoch, req.project, Ok(reply))),
+              )
+            },
             error => {
-              send(@state.Governance(AttestRevoked(Err(failure_text(error)))))
+              send(
+                @state.Governance(
+                  AttestRevoked(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
             },
           )
         ListFlags(req) =>
           client.invoke_with_callbacks(
             @app.flag_list,
             req,
-            reply => send(@state.Governance(FlagsLoaded(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(FlagsLoaded(epoch, req.project, Ok(reply))),
+              )
+            },
             error => {
-              send(@state.Governance(FlagsLoaded(Err(failure_text(error)))))
+              send(
+                @state.Governance(
+                  FlagsLoaded(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
             },
           )
         EvaluateFlag(req) =>
           client.invoke_with_callbacks(
             @app.flag_evaluate,
             req,
-            reply => send(@state.Governance(FlagEvaluated(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(FlagEvaluated(epoch, req.project, Ok(reply))),
+              )
+            },
             error => {
-              send(@state.Governance(FlagEvaluated(Err(failure_text(error)))))
+              send(
+                @state.Governance(
+                  FlagEvaluated(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
             },
           )
         EnableFlag(req) =>
           client.invoke_with_callbacks(
             @app.flag_enable,
             req,
-            reply => send(@state.Governance(FlagMutated(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(FlagMutated(epoch, req.project, Ok(reply))),
+              )
+            },
             error => {
-              send(@state.Governance(FlagMutated(Err(failure_text(error)))))
+              send(
+                @state.Governance(
+                  FlagMutated(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
             },
           )
         DisableFlag(req) =>
           client.invoke_with_callbacks(
             @app.flag_disable,
             req,
-            reply => send(@state.Governance(FlagMutated(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(FlagMutated(epoch, req.project, Ok(reply))),
+              )
+            },
             error => {
-              send(@state.Governance(FlagMutated(Err(failure_text(error)))))
+              send(
+                @state.Governance(
+                  FlagMutated(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
             },
           )
         ReadReleaseStatus(req) =>
           client.invoke_with_callbacks(
             @app.release_status,
             req,
-            reply => send(@state.Governance(ReleaseStatusLoaded(Ok(reply)))),
+            reply => {
+              send(
+                @state.Governance(
+                  ReleaseStatusLoaded(epoch, req.project, Ok(reply)),
+                ),
+              )
+            },
             error => {
               send(
-                @state.Governance(ReleaseStatusLoaded(Err(failure_text(error)))),
+                @state.Governance(
+                  ReleaseStatusLoaded(
+                    epoch,
+                    req.project,
+                    Err(failure_text(error)),
+                  ),
+                ),
               )
             },
           )

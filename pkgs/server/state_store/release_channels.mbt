@@ -331,17 +331,118 @@ fn verify_promotion_attestation(
 }
 
 ///|
+priv enum VerificationChronology {
+  CiJob(completed_at_ms~ : Int64, run_id~ : Int64, job_id~ : Int64)
+  Signed(issued_at_ms~ : Int64)
+}
+
+///|
+fn parse_positive_int64_id(raw : String) -> Int64? {
+  if !is_positive_numeric_id(raw) {
+    return None
+  }
+  let mut acc = 0L
+  let max_div_10 = 922337203685477580L
+  for i in 0..<raw.length() {
+    let digit = (raw.code_unit_at(i).to_int() - 48).to_int64()
+    if acc > max_div_10 || (acc == max_div_10 && digit > 7L) {
+      return None
+    }
+    acc = acc * 10L + digit
+  }
+  if acc > 0L {
+    Some(acc)
+  } else {
+    None
+  }
+}
+
+///|
+fn verification_chronology_ts(c : VerificationChronology) -> Int64 {
+  match c {
+    CiJob(completed_at_ms~, ..) => completed_at_ms
+    Signed(issued_at_ms~) => issued_at_ms
+  }
+}
+
+///|
+/// Returns true when `candidate` is strictly older than `current` according to
+/// authenticated chronology (GitHub job `completed_at` + monotonic `(run_id, job_id)`
+/// for `CiRunJobRef`, or SSH-signed `issued_at_ms` for `SshSig`).
+fn verification_chronology_is_older(
+  candidate : VerificationChronology,
+  current : VerificationChronology,
+) -> Bool {
+  let cand_ts = verification_chronology_ts(candidate)
+  let cur_ts = verification_chronology_ts(current)
+  if cand_ts < cur_ts {
+    return true
+  }
+  if cand_ts > cur_ts {
+    return false
+  }
+  match (candidate, current) {
+    (CiJob(run_id=r1, job_id=j1, ..), CiJob(run_id=r2, job_id=j2, ..)) =>
+      r1 < r2 || (r1 == r2 && j1 < j2)
+    _ => false
+  }
+}
+
+///|
+/// Derives the authenticated evidence identity and chronology for a verified
+/// platform verification attestation. Fails closed (`None`) for `CiRunJobRef`
+/// attestations lacking an authenticated GitHub job completion timestamp so
+/// attacker-controlled `issued_at_ms` is never trusted for CI evidence ordering.
+fn resolve_verification_evidence_chronology(
+  att : Attestation,
+  evidence_timestamp_ms : (Attestation) -> Int64?,
+) -> (String, VerificationChronology)? {
+  match att.signature() {
+    CiRunJobRef(workflow_run_id~, job_id~, ..) => {
+      guard evidence_timestamp_ms(att) is Some(completed_at_ms) else {
+        return None
+      }
+      guard parse_positive_int64_id(workflow_run_id.as_str()) is Some(run_id) else {
+        return None
+      }
+      guard parse_positive_int64_id(job_id.as_str()) is Some(job_id_num) else {
+        return None
+      }
+      Some(
+        (
+          "ci:\{workflow_run_id.as_str()}:\{job_id.as_str()}",
+          CiJob(completed_at_ms~, run_id~, job_id=job_id_num),
+        ),
+      )
+    }
+    SshSig(..) =>
+      Some(
+        (
+          "ssh:\{att.id().as_str()}",
+          Signed(issued_at_ms=att.body().issued_at_ms()),
+        ),
+      )
+    Unsigned | UnrecognizedSignature(..) => None
+  }
+}
+
+///|
 /// Folds `release/ledger` events while verifying EVERY decision-bearing event
 /// (`PostReleaseVerificationRecorded` and `ReleasePromoted`) on read against
 /// `attestations` (`SEC-1`, P1-1).
 ///
 /// Forged or unsigned events lacking a verified `Active` attestation in
 /// `attest/<YYYY>` are ignored on read and reported in `ignored_warnings`.
+/// `CiRunJobRef` verifications require an authenticated GitHub job completion
+/// timestamp via `evidence_timestamp_ms` and deduplicate by underlying
+/// `(workflow_run_id, job_id)` identity so reissued older CI runs cannot
+/// supersede newer failures.
 pub fn fold_release_ledger(
   events : ReadOnlyArray[ReleaseLedgerEvent],
   attestations : ReadOnlyArray[Attestation],
   now_ms~ : Int64,
   verify_proof~ : (Attestation) -> AttestationRejectionReason?,
+  evidence_timestamp_ms~ : (Attestation) -> Int64? = _ => None,
 ) -> ReleaseLedgerProjection {
   let statuses = evaluate_attestation_log(attestations, now_ms~, verify_proof~)
   let att_by_id : Map[AttestationId, Attestation] = Map([])
@@ -351,12 +452,14 @@ pub fn fold_release_ledger(
     }
   }
   let versions : Map[@contracts.Version, ReleaseVersionProjection] = Map([])
-  let active_verif_issued : Map[(@contracts.Version, SmokePlatform), Int64] = Map([],
-  )
-  let consumed_verif : Map[
-    (@contracts.Version, SmokePlatform, AttestationId),
-    Bool,
+  let active_verif_chronology : Map[
+    (@contracts.Version, SmokePlatform),
+    VerificationChronology,
   ] = Map([])
+  let active_verif_evidence : Map[(@contracts.Version, SmokePlatform), String] = Map([],
+  )
+  let consumed_verif : Map[(@contracts.Version, SmokePlatform, String), Bool] = Map([],
+  )
   let warnings : Array[String] = []
   for ev in events {
     match ev {
@@ -405,31 +508,42 @@ pub fn fold_release_ledger(
                 outcome,
               ) {
               guard att_by_id.get(attestation_id) is Some(att) else { continue }
-              let att_issued = att.body().issued_at_ms()
-              if consumed_verif.contains((version, platform, attestation_id)) {
-                let is_same_active = match rel.verifications.get(platform) {
-                  Some(cur) =>
-                    cur.attestation_id == attestation_id &&
-                    cur.outcome == outcome
-                  None => false
-                }
+              guard resolve_verification_evidence_chronology(
+                  att, evidence_timestamp_ms,
+                )
+                is Some((evidence_key, chronology)) else {
+                warnings.push(
+                  "ignored PostReleaseVerificationRecorded for \{version.to_string()} (\{@debug.to_string(platform)}): attestation '\{attestation_id.as_str()}' lacks authenticated evidence chronology",
+                )
+                continue
+              }
+              if consumed_verif.contains((version, platform, evidence_key)) {
+                let is_same_active = active_verif_evidence.get(
+                    (version, platform),
+                  ) ==
+                  Some(evidence_key) &&
+                  (match rel.verifications.get(platform) {
+                    Some(cur) => cur.outcome == outcome
+                    None => false
+                  })
                 if !is_same_active {
                   warnings.push(
-                    "ignored replayed PostReleaseVerificationRecorded for \{version.to_string()} (\{@debug.to_string(platform)}): attestation '\{attestation_id.as_str()}' was already superseded",
+                    "ignored replayed PostReleaseVerificationRecorded for \{version.to_string()} (\{@debug.to_string(platform)}): evidence '\{evidence_key}' (attestation '\{attestation_id.as_str()}') was already superseded",
                   )
                   continue
                 }
               }
-              if active_verif_issued.get((version, platform))
-                is Some(prev_issued) &&
-                att_issued < prev_issued {
+              if active_verif_chronology.get((version, platform))
+                is Some(prev_chron) &&
+                verification_chronology_is_older(chronology, prev_chron) {
                 warnings.push(
                   "ignored stale PostReleaseVerificationRecorded for \{version.to_string()} (\{@debug.to_string(platform)}): attestation '\{attestation_id.as_str()}' predates active verification",
                 )
                 continue
               }
-              consumed_verif[(version, platform, attestation_id)] = true
-              active_verif_issued[(version, platform)] = att_issued
+              consumed_verif[(version, platform, evidence_key)] = true
+              active_verif_evidence[(version, platform)] = evidence_key
+              active_verif_chronology[(version, platform)] = chronology
               rel.verifications[platform] = {
                 platform,
                 outcome,

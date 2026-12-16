@@ -139,6 +139,7 @@ pub extend FlagEditDraft with @debug.Debug::{to_repr}
 /// Consolidated pure governance state inside `Model`.
 #derive(Eq, Debug)
 pub(all) struct GovernanceState {
+  epoch : Int32
   attestations : GovernanceLoad[@app.WireAttestListReply]
   selected_attestation_id : String?
   verification : GovernanceLoad[@app.WireAttestVerifyReply]
@@ -158,6 +159,7 @@ pub(all) struct GovernanceState {
 ///|
 pub fn GovernanceState::initial() -> GovernanceState {
   {
+    epoch: 0,
     attestations: GovIdle,
     selected_attestation_id: None,
     verification: GovIdle,
@@ -173,6 +175,16 @@ pub fn GovernanceState::initial() -> GovernanceState {
     flag_draft: FlagEditDraft::initial(),
     release_status: GovIdle,
   }
+}
+
+///|
+/// Clears all project-scoped governance data and advances `epoch` so any
+/// in-flight RPC replies from the previous project (even after switching
+/// A -> B -> A) are rejected when they arrive out of order.
+pub fn GovernanceState::for_other_project(
+  self : GovernanceState,
+) -> GovernanceState {
+  { ..GovernanceState::initial(), epoch: self.epoch + 1, }
 }
 
 ///|
@@ -241,30 +253,54 @@ pub extend FlagDraftField with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum GovernanceMsg {
   RefreshAttestations
-  AttestationsLoaded(Result[@app.WireAttestListReply, String])
+  AttestationsLoaded(
+    Int32,
+    @app.ProjectId,
+    Result[@app.WireAttestListReply, String],
+  )
   SelectAttestation(String)
   VerifyAttestation(String)
-  AttestationVerified(Result[@app.WireAttestVerifyReply, String])
+  AttestationVerified(
+    Int32,
+    @app.ProjectId,
+    Result[@app.WireAttestVerifyReply, String],
+  )
   UpdateAttestDraft(AttestDraftField, String)
   ToggleAttestDigestConfirmed
   SubmitAttestRecord
-  AttestRecorded(Result[@app.WireAttestRecordReply, String])
+  AttestRecorded(
+    Int32,
+    @app.ProjectId,
+    Result[@app.WireAttestRecordReply, String],
+  )
   OpenRevokeDraft(String)
   CancelRevokeDraft
   UpdateRevokeDraft(RevokeDraftField, String)
   SubmitAttestRevoke
-  AttestRevoked(Result[@app.WireAttestRecordReply, String])
+  AttestRevoked(
+    Int32,
+    @app.ProjectId,
+    Result[@app.WireAttestRecordReply, String],
+  )
   RefreshFlags
-  FlagsLoaded(Result[@app.WireFlagListReply, String])
-  ReleaseStatusLoaded(Result[@app.WireReleaseStatusReply, String])
+  FlagsLoaded(Int32, @app.ProjectId, Result[@app.WireFlagListReply, String])
+  ReleaseStatusLoaded(
+    Int32,
+    @app.ProjectId,
+    Result[@app.WireReleaseStatusReply, String],
+  )
   SelectFlag(String)
   EvaluateFlag(String, @app.WireTargetPlatform)
-  FlagEvaluated(Result[@app.WireFlagEvaluateReply, String])
+  FlagEvaluated(
+    Int32,
+    @app.ProjectId,
+    Result[@app.WireFlagEvaluateReply, String],
+  )
   UpdateFlagDraft(FlagDraftField, String)
   ToggleFlagRequireVerified
   SubmitFlagEnable
   SubmitFlagDisable(String)
-  FlagMutated(Result[@app.WireFlagShowReply, String])
+  FlagMutated(Int32, @app.ProjectId, Result[@app.WireFlagShowReply, String])
 }
 
 ///|
@@ -603,12 +639,30 @@ pub fn build_flag_disable_request(
 }
 
 ///|
+fn Model::accepts_governance_reply(
+  self : Model,
+  epoch : Int32,
+  project : @app.ProjectId,
+) -> Bool {
+  self.governance.epoch == epoch && self.open_id() == Some(project)
+}
+
+///|
+fn wire_flag_evaluation_key(eval : @app.WireFlagEvaluation) -> String {
+  match eval {
+    Enabled(key~, ..) => key.to_string()
+    Disabled(key~, ..) => key.to_string()
+  }
+}
+
+///|
 fn Model::ensure_governance_attestations(
   self : Model,
 ) -> (Model, Array[Effect]) {
   match self.open_id() {
     None => (self, [])
-    Some(project) =>
+    Some(project) => {
+      let epoch = self.governance.epoch
       (
         {
           ..self,
@@ -617,11 +671,13 @@ fn Model::ensure_governance_attestations(
         [
           Call(
             GovernanceCall(
+              epoch,
               ListAttestations({ project, include_published: Some(true), }),
             ),
           ),
         ],
       )
+    }
   }
 }
 
@@ -629,7 +685,8 @@ fn Model::ensure_governance_attestations(
 fn Model::ensure_governance_flags(self : Model) -> (Model, Array[Effect]) {
   match self.open_id() {
     None => (self, [])
-    Some(project) =>
+    Some(project) => {
+      let epoch = self.governance.epoch
       (
         {
           ..self,
@@ -640,10 +697,16 @@ fn Model::ensure_governance_flags(self : Model) -> (Model, Array[Effect]) {
           },
         },
         [
-          Call(GovernanceCall(ListFlags({ project, }))),
-          Call(GovernanceCall(ReadReleaseStatus({ project, version: None, }))),
+          Call(GovernanceCall(epoch, ListFlags({ project, }))),
+          Call(
+            GovernanceCall(
+              epoch,
+              ReadReleaseStatus({ project, version: None, }),
+            ),
+          ),
         ],
       )
+    }
   }
 }
 
@@ -655,7 +718,11 @@ fn step_governance(
   let g = model.governance
   match msg {
     RefreshAttestations => model.ensure_governance_attestations()
-    AttestationsLoaded(Ok(reply)) =>
+    AttestationsLoaded(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project else {
+        return (model, [])
+      }
       (
         {
           ..model,
@@ -667,7 +734,11 @@ fn step_governance(
         },
         [],
       )
-    AttestationsLoaded(Err(err)) =>
+    }
+    AttestationsLoaded(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       (
         {
           ..model,
@@ -675,6 +746,7 @@ fn step_governance(
         },
         [],
       )
+    }
     SelectAttestation(id) =>
       (
         {
@@ -713,6 +785,7 @@ fn step_governance(
             [
               Call(
                 GovernanceCall(
+                  g.epoch,
                   VerifyAttestation({ project, id, now_ms: None, }),
                 ),
               ),
@@ -720,10 +793,20 @@ fn step_governance(
           )
         }
       }
-    AttestationVerified(Ok(reply)) =>
+    AttestationVerified(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project &&
+        g.selected_attestation_id == Some(reply.id.to_string()) else {
+        return (model, [])
+      }
       ({ ..model, governance: { ..g, verification: GovReady(reply), }, }, [])
-    AttestationVerified(Err(err)) =>
+    }
+    AttestationVerified(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       ({ ..model, governance: { ..g, verification: GovFailed(err), }, }, [])
+    }
     UpdateAttestDraft(field, value) => {
       let d = g.attest_draft
       // Any field edit resets explicit confirmation so the user must re-confirm the exact payload.
@@ -811,11 +894,15 @@ fn step_governance(
                     attest_draft: { ..g.attest_draft, error: None, },
                   },
                 },
-                [Call(GovernanceCall(RecordAttestation(req)))],
+                [Call(GovernanceCall(g.epoch, RecordAttestation(req)))],
               )
           }
       }
-    AttestRecorded(Ok(reply)) => {
+    AttestRecorded(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project else {
+        return (model, [])
+      }
       let next_model = {
         ..model,
         governance: {
@@ -829,7 +916,10 @@ fn step_governance(
       }
       next_model.ensure_governance_attestations()
     }
-    AttestRecorded(Err(err)) =>
+    AttestRecorded(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       (
         {
           ..model,
@@ -841,6 +931,7 @@ fn step_governance(
         },
         [],
       )
+    }
     OpenRevokeDraft(replaces) =>
       (
         {
@@ -892,12 +983,16 @@ fn step_governance(
             Ok(req) =>
               (
                 { ..model, governance: { ..g, attest_busy: true, }, },
-                [Call(GovernanceCall(RevokeAttestation(req)))],
+                [Call(GovernanceCall(g.epoch, RevokeAttestation(req)))],
               )
           }
         _ => (model, [])
       }
-    AttestRevoked(Ok(reply)) => {
+    AttestRevoked(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project else {
+        return (model, [])
+      }
       let next_model = {
         ..model,
         governance: {
@@ -911,7 +1006,10 @@ fn step_governance(
       }
       next_model.ensure_governance_attestations()
     }
-    AttestRevoked(Err(err)) => {
+    AttestRevoked(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       let next_draft = g.revoke_draft.map(d => { ..d, error: Some(err), })
       (
         {
@@ -922,7 +1020,11 @@ fn step_governance(
       )
     }
     RefreshFlags => model.ensure_governance_flags()
-    FlagsLoaded(Ok(reply)) =>
+    FlagsLoaded(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project else {
+        return (model, [])
+      }
       (
         {
           ..model,
@@ -930,7 +1032,11 @@ fn step_governance(
         },
         [],
       )
-    FlagsLoaded(Err(err)) =>
+    }
+    FlagsLoaded(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       (
         {
           ..model,
@@ -938,10 +1044,20 @@ fn step_governance(
         },
         [],
       )
-    ReleaseStatusLoaded(Ok(reply)) =>
+    }
+    ReleaseStatusLoaded(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project else {
+        return (model, [])
+      }
       ({ ..model, governance: { ..g, release_status: GovReady(reply), }, }, [])
-    ReleaseStatusLoaded(Err(err)) =>
+    }
+    ReleaseStatusLoaded(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       ({ ..model, governance: { ..g, release_status: GovFailed(err), }, }, [])
+    }
     SelectFlag(key) =>
       (
         {
@@ -983,6 +1099,7 @@ fn step_governance(
             [
               Call(
                 GovernanceCall(
+                  g.epoch,
                   EvaluateFlag({
                     project,
                     key,
@@ -996,10 +1113,20 @@ fn step_governance(
           )
         }
       }
-    FlagEvaluated(Ok(reply)) =>
+    FlagEvaluated(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project &&
+        g.selected_flag_key == Some(wire_flag_evaluation_key(reply.evaluation)) else {
+        return (model, [])
+      }
       ({ ..model, governance: { ..g, flag_evaluation: GovReady(reply), }, }, [])
-    FlagEvaluated(Err(err)) =>
+    }
+    FlagEvaluated(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       ({ ..model, governance: { ..g, flag_evaluation: GovFailed(err), }, }, [])
+    }
     UpdateFlagDraft(field, value) => {
       let d = g.flag_draft
       let updated : FlagEditDraft = match field {
@@ -1069,7 +1196,7 @@ fn step_governance(
                     flag_draft: { ..g.flag_draft, error: None, },
                   },
                 },
-                [Call(GovernanceCall(EnableFlag(req)))],
+                [Call(GovernanceCall(g.epoch, EnableFlag(req)))],
               )
           }
       }
@@ -1100,11 +1227,15 @@ fn step_governance(
                     flag_draft: { ..g.flag_draft, error: None, },
                   },
                 },
-                [Call(GovernanceCall(DisableFlag(req)))],
+                [Call(GovernanceCall(g.epoch, DisableFlag(req)))],
               )
           }
       }
-    FlagMutated(Ok(reply)) => {
+    FlagMutated(epoch, project, Ok(reply)) => {
+      guard model.accepts_governance_reply(epoch, project) &&
+        reply.project == project else {
+        return (model, [])
+      }
       let next_model = {
         ..model,
         governance: {
@@ -1117,7 +1248,10 @@ fn step_governance(
       }
       next_model.ensure_governance_flags()
     }
-    FlagMutated(Err(err)) =>
+    FlagMutated(epoch, project, Err(err)) => {
+      guard model.accepts_governance_reply(epoch, project) else {
+        return (model, [])
+      }
       (
         {
           ..model,
@@ -1129,5 +1263,6 @@ fn step_governance(
         },
         [],
       )
+    }
   }
 }

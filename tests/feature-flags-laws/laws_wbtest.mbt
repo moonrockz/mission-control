@@ -330,6 +330,7 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
     atts,
     now_ms=1300L,
     verify_proof=_ => None,
+    evidence_timestamp_ms=att => Some(att.body().issued_at_ms()),
   )
   let mac_eval = @state_store.evaluate_feature_flag(
     key~,

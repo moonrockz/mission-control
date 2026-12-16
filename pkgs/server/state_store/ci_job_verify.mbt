@@ -132,16 +132,151 @@ fn extract_run_repo_full_name(run_obj : Map[String, Json]) -> String? {
 }
 
 ///|
+fn is_leap_year(year : Int64) -> Bool {
+  (year % 4L == 0L && year % 100L != 0L) || year % 400L == 0L
+}
+
+///|
+fn days_in_month(year : Int64, month : Int64) -> Int64 {
+  match month {
+    1L | 3L | 5L | 7L | 8L | 10L | 12L => 31L
+    4L | 6L | 9L | 11L => 30L
+    2L => if is_leap_year(year) { 29L } else { 28L }
+    _ => 0L
+  }
+}
+
+///|
+fn days_from_civil(year : Int64, month : Int64, day : Int64) -> Int64 {
+  let y = if month <= 2L { year - 1L } else { year }
+  let era = (if y >= 0L { y } else { y - 399L }) / 400L
+  let yoe = y - era * 400L
+  let m_adj = month + (if month > 2L { -3L } else { 9L })
+  let doy = (153L * m_adj + 2L) / 5L + day - 1L
+  let doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+  era * 146097L + doe - 719468L
+}
+
+///|
+fn parse_ascii_digits_range(s : String, start : Int32, len : Int32) -> Int64? {
+  if start < 0 || len <= 0 || start + len > s.length() {
+    return None
+  }
+  let mut acc = 0L
+  for i in start..<(start + len) {
+    let cu = s.code_unit_at(i).to_int()
+    if cu < 48 || cu > 57 {
+      return None
+    }
+    acc = acc * 10L + (cu - 48).to_int64()
+  }
+  Some(acc)
+}
+
+///|
+/// Parses an RFC 3339 / ISO-8601 UTC timestamp (such as GitHub Actions
+/// `completed_at`: `"2026-04-12T10:15:30Z"`, optional fractional seconds, or
+/// `±HH:MM` offset) into Unix epoch milliseconds. Returns `None` on any
+/// malformed timestamp.
+pub fn parse_iso8601_utc_millis(raw : String) -> Int64? {
+  let s = raw.trim().to_owned()
+  if s.length() < 20 {
+    return None
+  }
+  // YYYY-MM-DDTHH:MM:SS...
+  if s.code_unit_at(4) != 45 ||
+    s.code_unit_at(7) != 45 ||
+    (s.code_unit_at(10) != 84 && s.code_unit_at(10) != 116) ||
+    s.code_unit_at(13) != 58 ||
+    s.code_unit_at(16) != 58 {
+    return None
+  }
+  guard parse_ascii_digits_range(s, 0, 4) is Some(year) && year >= 1970L else {
+    return None
+  }
+  guard parse_ascii_digits_range(s, 5, 2) is Some(month) &&
+    month >= 1L &&
+    month <= 12L else {
+    return None
+  }
+  guard parse_ascii_digits_range(s, 8, 2) is Some(day) &&
+    day >= 1L &&
+    day <= days_in_month(year, month) else {
+    return None
+  }
+  guard parse_ascii_digits_range(s, 11, 2) is Some(hour) && hour <= 23L else {
+    return None
+  }
+  guard parse_ascii_digits_range(s, 14, 2) is Some(minute) && minute <= 59L else {
+    return None
+  }
+  guard parse_ascii_digits_range(s, 17, 2) is Some(second) && second <= 59L else {
+    return None
+  }
+  let mut idx = 19
+  let mut millis = 0L
+  if idx < s.length() && s.code_unit_at(idx) == 46 {
+    idx += 1
+    let frac_start = idx
+    let mut scale = 100L
+    while idx < s.length() {
+      let cu = s.code_unit_at(idx).to_int()
+      if cu < 48 || cu > 57 {
+        break
+      }
+      if scale > 0L {
+        millis += (cu - 48).to_int64() * scale
+        scale /= 10L
+      }
+      idx += 1
+    }
+    if idx == frac_start {
+      return None
+    }
+  }
+  let offset_ms : Int64 = if idx == s.length() - 1 &&
+    (s.code_unit_at(idx) == 90 || s.code_unit_at(idx) == 122) {
+    0L
+  } else if idx + 6 == s.length() &&
+    (s.code_unit_at(idx) == 43 || s.code_unit_at(idx) == 45) &&
+    s.code_unit_at(idx + 3) == 58 {
+    let sign = if s.code_unit_at(idx) == 43 { 1L } else { -1L }
+    guard parse_ascii_digits_range(s, idx + 1, 2) is Some(oh) && oh <= 23L else {
+      return None
+    }
+    guard parse_ascii_digits_range(s, idx + 4, 2) is Some(om) && om <= 59L else {
+      return None
+    }
+    sign * (oh * 3_600_000L + om * 60_000L)
+  } else {
+    return None
+  }
+  let days = days_from_civil(year, month, day)
+  let total_ms = days * 86_400_000L +
+    hour * 3_600_000L +
+    minute * 60_000L +
+    second * 1_000L +
+    millis -
+    offset_ms
+  if total_ms < 0L {
+    None
+  } else {
+    Some(total_ms)
+  }
+}
+
+///|
 /// Purely verifies a `CiRunJobRef` attestation against GitHub Actions run and
-/// jobs JSON responses. Returns `None` when the evidence is valid, or
-/// `Some(CiJobNotSucceeded(..))` (fail closed) on any mismatch or malformed JSON.
-pub fn verify_ci_run_job_response(
+/// jobs JSON responses and returns the authenticated job completion timestamp
+/// (`completed_at` in Unix epoch milliseconds) on success, or
+/// `Err(CiJobNotSucceeded(..))` (fail closed) on any mismatch or malformed JSON.
+pub fn verify_ci_run_job_response_with_timestamp(
   run_json_text : String,
   jobs_json_text : String,
   att~ : Attestation,
   expected_repo~ : String?,
   allowed_workflows~ : ReadOnlyArray[String] = default_ci_verification_workflows,
-) -> AttestationRejectionReason? {
+) -> Result[Int64, AttestationRejectionReason] {
   guard att.signature()
     is CiRunJobRef(
       workflow_run_id~,
@@ -150,7 +285,7 @@ pub fn verify_ci_run_job_response(
       workflow_ref~,
       expected_platform~,
     ) else {
-    return Some(
+    return Err(
       SignatureVerificationFailed(
         detail="expected CiRunJobRef signature for CI job verification",
       ),
@@ -161,7 +296,7 @@ pub fn verify_ci_run_job_response(
   let job_name_str = job_name.as_str()
   let wf_ref_str = workflow_ref.as_str()
   if !is_positive_numeric_id(run_id_str) {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="invalid workflow_run_id `\{run_id_str}`",
@@ -169,7 +304,7 @@ pub fn verify_ci_run_job_response(
     )
   }
   if !is_positive_numeric_id(job_id_str) {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="invalid job_id `\{job_id_str}`",
@@ -180,7 +315,7 @@ pub fn verify_ci_run_job_response(
     Commit(commit_sha~, ..) => commit_sha.as_str()
     Release(commit_sha~, ..) => commit_sha.as_str()
     Artifact(..) =>
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="CiRunJobRef requires a Commit or Release target bound to a commit SHA",
@@ -190,7 +325,7 @@ pub fn verify_ci_run_job_response(
   let scope_platform = match att.body().scope() {
     SmokePlatform(platform~) => platform
     _ =>
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="CiRunJobRef is valid only for SmokePlatform attestations",
@@ -198,7 +333,7 @@ pub fn verify_ci_run_job_response(
       )
   }
   if scope_platform != expected_platform {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="CiRunJobRef expected_platform does not match attestation scope platform",
@@ -207,7 +342,7 @@ pub fn verify_ci_run_job_response(
   }
   let run_json = @json.parse(run_json_text) catch {
     _ =>
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="GitHub Actions run JSON is invalid",
@@ -215,7 +350,7 @@ pub fn verify_ci_run_job_response(
       )
   }
   guard run_json is Object(run_obj) else {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="GitHub Actions run JSON must be an object",
@@ -225,7 +360,7 @@ pub fn verify_ci_run_job_response(
   match json_numeric_id_string(run_obj, "id") {
     Some(actual_run_id) =>
       if actual_run_id != run_id_str {
-        return Some(
+        return Err(
           CiJobNotSucceeded(
             job_name=job_name_str,
             detail="run id `\{actual_run_id}` does not match attested workflow_run_id `\{run_id_str}`",
@@ -237,7 +372,7 @@ pub fn verify_ci_run_job_response(
   let head_sha = match run_obj.get("head_sha") {
     Some(String(s)) => s
     _ =>
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="GitHub Actions run JSON missing head_sha",
@@ -245,7 +380,7 @@ pub fn verify_ci_run_job_response(
       )
   }
   if head_sha != expected_commit_sha {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="run head_sha `\{head_sha}` does not match expected commit `\{expected_commit_sha}`",
@@ -256,7 +391,7 @@ pub fn verify_ci_run_job_response(
     match extract_run_repo_full_name(run_obj) {
       Some(actual_repo) =>
         if actual_repo.to_lower() != want_repo.to_lower() {
-          return Some(
+          return Err(
             CiJobNotSucceeded(
               job_name=job_name_str,
               detail="run originated from `\{actual_repo}`, expected `\{want_repo}`",
@@ -264,7 +399,7 @@ pub fn verify_ci_run_job_response(
           )
         }
       None =>
-        return Some(
+        return Err(
           CiJobNotSucceeded(
             job_name=job_name_str,
             detail="run JSON missing repository full_name to confirm non-fork origin",
@@ -275,7 +410,7 @@ pub fn verify_ci_run_job_response(
   let wf_path = match run_obj.get("path") {
     Some(String(s)) => s
     _ =>
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="GitHub Actions run JSON missing workflow path",
@@ -283,7 +418,7 @@ pub fn verify_ci_run_job_response(
       )
   }
   if wf_path != wf_ref_str {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="run workflow path `\{wf_path}` does not match attested workflow_ref `\{wf_ref_str}`",
@@ -298,7 +433,7 @@ pub fn verify_ci_run_job_response(
     }
   }
   if !wf_allowed {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="workflow path `\{wf_path}` is not an allowed verification workflow",
@@ -307,7 +442,7 @@ pub fn verify_ci_run_job_response(
   }
   let jobs_json = @json.parse(jobs_json_text) catch {
     _ =>
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="GitHub Actions jobs JSON is invalid",
@@ -318,7 +453,7 @@ pub fn verify_ci_run_job_response(
     { "jobs": Array(arr), .. } => arr
     Array(arr) => arr
     _ =>
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="GitHub Actions jobs JSON missing jobs array",
@@ -326,7 +461,7 @@ pub fn verify_ci_run_job_response(
       )
   }
   if trusted_ci_job_platform(job_name_str) != Some(expected_platform) {
-    return Some(
+    return Err(
       CiJobNotSucceeded(
         job_name=job_name_str,
         detail="job name `\{job_name_str}` does not match exact trusted job for platform \{@debug.to_string(expected_platform)}",
@@ -339,12 +474,22 @@ pub fn verify_ci_run_job_response(
     if actual_jid != job_id_str {
       continue
     }
+    match json_numeric_id_string(job, "run_id") {
+      Some(job_run_id) if job_run_id != run_id_str =>
+        return Err(
+          CiJobNotSucceeded(
+            job_name=job_name_str,
+            detail="job `\{job_id_str}` belongs to run `\{job_run_id}`, expected `\{run_id_str}`",
+          ),
+        )
+      _ => ()
+    }
     let name = match job.get("name") {
       Some(String(s)) => s
       _ => ""
     }
     if name != job_name_str {
-      return Some(
+      return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
           detail="job `\{job_id_str}` has name `\{name}`, expected `\{job_name_str}`",
@@ -362,7 +507,7 @@ pub fn verify_ci_run_job_response(
     match att.body().disposition() {
       Verified =>
         if status != "completed" || conclusion != "success" {
-          return Some(
+          return Err(
             CiJobNotSucceeded(
               job_name=job_name_str,
               detail="job `\{job_name_str}` status=`\{status}` conclusion=`\{conclusion}` (expected completed/success)",
@@ -371,21 +516,65 @@ pub fn verify_ci_run_job_response(
         }
       Failed =>
         if status != "completed" || conclusion == "" || conclusion == "success" {
-          return Some(
+          return Err(
             CiJobNotSucceeded(
               job_name=job_name_str,
               detail="failed-smoke attestation requires completed non-success job, got status=`\{status}` conclusion=`\{conclusion}`",
             ),
           )
         }
-      Waived | Approved | Revoked(..) => return Some(DispositionMismatch)
+      Waived | Approved | Revoked(..) => return Err(DispositionMismatch)
     }
-    return None
+    let completed_at_ms = match job.get("completed_at") {
+      Some(String(ts_str)) =>
+        match parse_iso8601_utc_millis(ts_str) {
+          Some(ms) => ms
+          None =>
+            return Err(
+              CiJobNotSucceeded(
+                job_name=job_name_str,
+                detail="job `\{job_id_str}` has invalid completed_at timestamp `\{ts_str}`",
+              ),
+            )
+        }
+      _ =>
+        return Err(
+          CiJobNotSucceeded(
+            job_name=job_name_str,
+            detail="job `\{job_id_str}` missing authenticated completed_at timestamp",
+          ),
+        )
+    }
+    return Ok(completed_at_ms)
   }
-  Some(
+  Err(
     CiJobNotSucceeded(
       job_name=job_name_str,
       detail="job id `\{job_id_str}` (`\{job_name_str}`) not found in workflow run `\{run_id_str}`",
     ),
   )
+}
+
+///|
+/// Purely verifies a `CiRunJobRef` attestation against GitHub Actions run and
+/// jobs JSON responses. Returns `None` when the evidence is valid, or
+/// `Some(CiJobNotSucceeded(..))` (fail closed) on any mismatch or malformed JSON.
+pub fn verify_ci_run_job_response(
+  run_json_text : String,
+  jobs_json_text : String,
+  att~ : Attestation,
+  expected_repo~ : String?,
+  allowed_workflows~ : ReadOnlyArray[String] = default_ci_verification_workflows,
+) -> AttestationRejectionReason? {
+  match
+    verify_ci_run_job_response_with_timestamp(
+      run_json_text,
+      jobs_json_text,
+      att~,
+      expected_repo~,
+      allowed_workflows~,
+    ) {
+    Ok(_) => None
+    Err(reason) => Some(reason)
+  }
 }

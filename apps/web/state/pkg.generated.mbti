@@ -2242,30 +2242,30 @@ pub(all) enum GovernanceLoad[T] {
 #derive(Eq, @debug.Debug)
 pub(all) enum GovernanceMsg {
   RefreshAttestations
-  AttestationsLoaded(Result[@app.WireAttestListReply, String])
+  AttestationsLoaded(Int32, @app.ProjectId, Result[@app.WireAttestListReply, String])
   SelectAttestation(String)
   VerifyAttestation(String)
-  AttestationVerified(Result[@app.WireAttestVerifyReply, String])
+  AttestationVerified(Int32, @app.ProjectId, Result[@app.WireAttestVerifyReply, String])
   UpdateAttestDraft(AttestDraftField, String)
   ToggleAttestDigestConfirmed
   SubmitAttestRecord
-  AttestRecorded(Result[@app.WireAttestRecordReply, String])
+  AttestRecorded(Int32, @app.ProjectId, Result[@app.WireAttestRecordReply, String])
   OpenRevokeDraft(String)
   CancelRevokeDraft
   UpdateRevokeDraft(RevokeDraftField, String)
   SubmitAttestRevoke
-  AttestRevoked(Result[@app.WireAttestRecordReply, String])
+  AttestRevoked(Int32, @app.ProjectId, Result[@app.WireAttestRecordReply, String])
   RefreshFlags
-  FlagsLoaded(Result[@app.WireFlagListReply, String])
-  ReleaseStatusLoaded(Result[@app.WireReleaseStatusReply, String])
+  FlagsLoaded(Int32, @app.ProjectId, Result[@app.WireFlagListReply, String])
+  ReleaseStatusLoaded(Int32, @app.ProjectId, Result[@app.WireReleaseStatusReply, String])
   SelectFlag(String)
   EvaluateFlag(String, @app.WireTargetPlatform)
-  FlagEvaluated(Result[@app.WireFlagEvaluateReply, String])
+  FlagEvaluated(Int32, @app.ProjectId, Result[@app.WireFlagEvaluateReply, String])
   UpdateFlagDraft(FlagDraftField, String)
   ToggleFlagRequireVerified
   SubmitFlagEnable
   SubmitFlagDisable(String)
-  FlagMutated(Result[@app.WireFlagShowReply, String])
+  FlagMutated(Int32, @app.ProjectId, Result[@app.WireFlagShowReply, String])
 }
 pub fn GovernanceMsg::equal(Self, Self) -> Bool
 pub fn GovernanceMsg::not_equal(Self, Self) -> Bool
@@ -2289,6 +2289,7 @@ pub fn GovernanceRpc::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GovernanceState {
+  epoch : Int32
   attestations : GovernanceLoad[@app.WireAttestListReply]
   selected_attestation_id : String?
   verification : GovernanceLoad[@app.WireAttestVerifyReply]
@@ -2305,6 +2306,7 @@ pub(all) struct GovernanceState {
   release_status : GovernanceLoad[@app.WireReleaseStatusReply]
 }
 pub fn GovernanceState::equal(Self, Self) -> Bool
+pub fn GovernanceState::for_other_project(Self) -> Self
 pub fn GovernanceState::initial() -> Self
 pub fn GovernanceState::not_equal(Self, Self) -> Bool
 pub fn GovernanceState::to_repr(Self) -> @debug.Repr
@@ -4892,7 +4894,7 @@ pub fn SentThread::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
-  GovernanceCall(GovernanceRpc)
+  GovernanceCall(Int32, GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   GitHub(Int32, @app.GitHubIntent)

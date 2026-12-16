@@ -75,9 +75,11 @@ test "verify_ci_run_job_response accepts matching workflow-produced job and fail
   let run_ok =
     #|{"id":5555,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
   let jobs_ok =
-    #|{"jobs":[{"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
+    #|{"jobs":[{"id":101,"run_id":5555,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
+  let jobs_missing_ts =
+    #|{"jobs":[{"id":101,"run_id":5555,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
   let jobs_failed =
-    #|{"jobs":[{"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure"}]}
+    #|{"jobs":[{"id":101,"run_id":5555,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:01:00Z"}]}
   let run_wrong_sha =
     #|{"id":5555,"head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
   let run_fork =
@@ -90,6 +92,24 @@ test "verify_ci_run_job_response accepts matching workflow-produced job and fail
     workflow_run_id="5555",
     job_id="101",
     job_name="Verify macOS (darwin-arm64)",
+  )
+  assert_eq(
+    verify_ci_run_job_response_with_timestamp(
+      run_ok,
+      jobs_ok,
+      att~,
+      expected_repo=Some("moonrockz/mission-control"),
+    ),
+    Ok(1_780_272_000_000L),
+  )
+  assert_true(
+    verify_ci_run_job_response_with_timestamp(
+      run_ok,
+      jobs_missing_ts,
+      att~,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Err(CiJobNotSucceeded(..)),
   )
   assert_eq(
     verify_ci_run_job_response(
@@ -154,7 +174,7 @@ test "verify_ci_run_job_response accepts matching workflow-produced job and fail
     job_name="Smoke (windows-arm64)",
   )
   let jobs_win_arm64 =
-    #|{"jobs":[{"id":404,"name":"Smoke (windows-arm64)","status":"completed","conclusion":"success"}]}
+    #|{"jobs":[{"id":404,"run_id":5555,"name":"Smoke (windows-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
   assert_true(
     verify_ci_run_job_response(
       run_ok,
@@ -223,13 +243,13 @@ test "failed smoke CiRunJobRef verifies against non-success conclusion and demot
   let run_pass =
     #|{"id":5555,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
   let jobs_pass =
-    #|{"jobs":[{"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
+    #|{"jobs":[{"id":101,"run_id":5555,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
   let run_fail =
     #|{"id":5556,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
   let jobs_fail =
-    #|{"jobs":[{"id":102,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure"}]}
+    #|{"jobs":[{"id":102,"run_id":5556,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:01:00Z"}]}
   let jobs_fail_actually_passed =
-    #|{"jobs":[{"id":102,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
+    #|{"jobs":[{"id":102,"run_id":5556,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:01:00Z"}]}
   // Failed attestation verifies against failure conclusion, refuses success conclusion.
   assert_eq(
     verify_ci_run_job_response(
@@ -334,6 +354,15 @@ test "failed smoke CiRunJobRef verifies against non-success conclusion and demot
     atts,
     now_ms=1_780_272_100_000L,
     verify_proof~,
+    evidence_timestamp_ms=att => {
+      if att.id() == pass_att.id() {
+        Some(1_780_272_000_000L)
+      } else if att.id() == fail_att.id() {
+        Some(1_780_272_060_000L)
+      } else {
+        None
+      }
+    },
   )
   assert_eq(rel_proj.ignored_warnings.length(), 0)
   let rel_rec = rel_proj.versions.get(v).unwrap()
@@ -472,6 +501,7 @@ test "require_verified_release demands exact architecture verification without s
     atts,
     now_ms=1_780_272_100_000L,
     verify_proof~,
+    evidence_timestamp_ms=_ => Some(1_780_272_000_000L),
   )
   let flag_proj = fold_flag_ledger(
     [
@@ -615,7 +645,7 @@ test "CiRunJobRef cannot prove Revoked/Waived/Approved dispositions or revoke an
   let run_ok =
     #|{"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","repository":{"full_name":"moonrockz/mission-control"}}
   let jobs_ok =
-    #|{"jobs":[{"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
+    #|{"jobs":[{"id":101,"run_id":5555,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
   // 1. Direct CI job verifier rejects Revoked disposition!
   assert_eq(
     verify_ci_run_job_response(
@@ -701,6 +731,17 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
       expected_platform=Macos,
     ),
   )
+  let ci_ts = (att : Attestation) => {
+    if att.id() == pass_att_1.id() {
+      Some(1_780_272_000_000L)
+    } else if att.id() == fail_att.id() {
+      Some(1_780_272_060_000L)
+    } else if att.id() == pass_att_2.id() {
+      Some(1_780_272_120_000L)
+    } else {
+      None
+    }
+  }
   let atts : ReadOnlyArray[Attestation] = [pass_att_1, fail_att, pass_att_2]
   // Sequence: Passed (old) -> Failed (newer) -> Replayed old Passed -> MUST stay Failed!
   let replayed_proj = fold_release_ledger(
@@ -738,6 +779,7 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
     atts,
     now_ms=1_780_272_300_000L,
     verify_proof=_ => None,
+    evidence_timestamp_ms=ci_ts,
   )
   assert_true(
     replayed_proj.versions.get(v).unwrap().verifications.get(Macos).unwrap().outcome
@@ -745,7 +787,7 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
   )
   assert_eq(replayed_proj.ignored_warnings.length(), 1)
 
-  // Genuinely newer Passed attestation (`pass_att_2`, issued after `fail_att`) succeeds!
+  // Genuinely newer Passed attestation (`pass_att_2`, authenticated completed_at after `fail_att`) succeeds!
   let recovered_proj = fold_release_ledger(
     [
       ChannelReleasePublished(
@@ -781,12 +823,219 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
     atts,
     now_ms=1_780_272_300_000L,
     verify_proof=_ => None,
+    evidence_timestamp_ms=ci_ts,
   )
   assert_true(
     recovered_proj.versions.get(v).unwrap().verifications.get(Macos).unwrap().outcome
     is Passed,
   )
   assert_eq(recovered_proj.ignored_warnings.length(), 0)
+}
+
+///|
+test "fold_release_ledger rejects reissued old CiRunJobRef with new ID and forged future issued_at_ms" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "d".repeat(64)
+  let v = @contracts.Version::Version("0.19.0")
+  // Original successful CI run 5555 / job 101 completed at 00:00:00Z.
+  let pass_att_orig = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=Macos,
+    workflow_run_id="5555",
+    job_id="101",
+    job_name="Verify macOS (darwin-arm64)",
+  )
+  // Later failed CI run 5556 / job 102 completed at 00:01:00Z.
+  let fail_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-fail-macos-later"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=Macos),
+      disposition=Failed,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("post-release smoke failed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_060_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("5556", field="workflow_run_id"),
+      job_id=NonEmptyText("102", field="job_id"),
+      job_name=NonEmptyText("Verify macOS (darwin-arm64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Macos,
+    ),
+  )
+  // Attacker clones old successful CiRunJobRef (5555 / 101) with a brand-new ID
+  // and forged future issued_at_ms (200 seconds AFTER the failure) + recomputed digest!
+  let reissued_old_pass = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-forged-reissue"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=Macos),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("reissued old passing run"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_260_000L,
+      expires_at_ms=None,
+    ),
+    pass_att_orig.signature(),
+  )
+  let run_5555 =
+    #|{"id":5555,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let jobs_5555 =
+    #|{"jobs":[{"id":101,"run_id":5555,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
+  let run_5556 =
+    #|{"id":5556,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let jobs_5556 =
+    #|{"jobs":[{"id":102,"run_id":5556,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:01:00Z"}]}
+  let atts : ReadOnlyArray[Attestation] = [
+    pass_att_orig, fail_att, reissued_old_pass,
+  ]
+  let proofs : Map[AttestationId, AttestationRejectionReason?] = Map([])
+  let timestamps : Map[AttestationId, Int64] = Map([])
+  for att in atts {
+    let (rjson, jjson) = if att.id() == fail_att.id() {
+      (run_5556, jobs_5556)
+    } else {
+      (run_5555, jobs_5555)
+    }
+    match
+      verify_ci_run_job_response_with_timestamp(
+        rjson,
+        jjson,
+        att~,
+        expected_repo=Some("moonrockz/mission-control"),
+      ) {
+      Ok(ts) => {
+        proofs[att.id()] = None
+        timestamps[att.id()] = ts
+      }
+      Err(reason) => proofs[att.id()] = Some(reason)
+    }
+  }
+  // 1) Even with a brand-new attestation ID and forged future issued_at_ms,
+  //    reissuing old run 5555/101 after failed run 5556/102 MUST stay Failed!
+  let proj_after_reissue = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=pass_att_orig.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Failed(detail="smoke failed"),
+        attestation_id=fail_att.id(),
+        recorded_at_ms=1_780_272_060_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=reissued_old_pass.id(),
+        recorded_at_ms=1_780_272_260_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_300_000L,
+    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    evidence_timestamp_ms=att => timestamps.get(att.id()),
+  )
+  assert_true(
+    proj_after_reissue.versions.get(v).unwrap().verifications
+    .get(Macos)
+    .unwrap().outcome
+    is Failed(..),
+  )
+  assert_eq(proj_after_reissue.ignored_warnings.length(), 1)
+
+  // 2) Even if run 5555/101 was NEVER recorded before fail_att, introducing it
+  //    later with forged issued_at_ms MUST still fail because completed_at (00:00Z) < (00:01Z)!
+  let proj_late_old_pass = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Failed(detail="smoke failed"),
+        attestation_id=fail_att.id(),
+        recorded_at_ms=1_780_272_060_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=reissued_old_pass.id(),
+        recorded_at_ms=1_780_272_260_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_300_000L,
+    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    evidence_timestamp_ms=att => timestamps.get(att.id()),
+  )
+  assert_true(
+    proj_late_old_pass.versions.get(v).unwrap().verifications
+    .get(Macos)
+    .unwrap().outcome
+    is Failed(..),
+  )
+  assert_eq(proj_late_old_pass.ignored_warnings.length(), 1)
+
+  // 3) Without authenticated CI timestamps, CiRunJobRef fails closed!
+  let proj_no_ts = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=pass_att_orig.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_300_000L,
+    verify_proof=_ => None,
+  )
+  assert_true(
+    proj_no_ts.versions.get(v).unwrap().verifications.get(Macos) is None,
+  )
+  assert_eq(proj_no_ts.ignored_warnings.length(), 1)
 }
 
 ///|
