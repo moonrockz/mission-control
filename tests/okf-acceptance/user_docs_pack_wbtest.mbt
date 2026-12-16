@@ -174,8 +174,8 @@ test "user-docs pack scores opt-in doc_type rules through PolicyRoot and scoring
 test "user-docs pack scores the web guides within the page and screenshot budgets" {
   let plan = load_user_docs_plan()
   let guides = [
-    "web-ui.md", "home.md", "products.md", "project-commands.md", "review-documents.md",
-    "workflows-and-scoring.md", "workspace-checks.md", "agent-sessions.md",
+    "web-ui.md", "home.md", "assist-setup.md", "products.md", "project-commands.md",
+    "review-documents.md", "workflows-and-scoring.md", "workspace-checks.md", "agent-sessions.md",
   ]
   let docs = [("index.md", "---\nokf_version: \"0.3\"\n---\n# Docs\n")]
   for name in guides {

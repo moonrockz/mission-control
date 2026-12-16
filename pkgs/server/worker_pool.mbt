@@ -37,6 +37,7 @@ pub fn WorkerPoolError::message(self : WorkerPoolError) -> String {
 /// supervisor has a healthy, exclusive owner ready to write to the pipe.
 priv struct AnalysisSubmission {
   request : @core.WorkerCallRequest
+  read : AnalysisRead
   app : App?
   priority : @core.CallPriority
   submitted_at : Int64
@@ -60,9 +61,13 @@ fn AnalysisSubmission::prepare(
   let request = {
     ..self.request,
     generation: current.generation,
-    force_rehash: current.pending,
+    force_rehash: current.pending || self.read is FreshSnapshot,
   }
-  (request, Some(current))
+  let acknowledge = match self.read {
+    Normal => Some(current)
+    FreshSnapshot => None
+  }
+  (request, acknowledge)
 }
 
 ///|
@@ -316,6 +321,7 @@ async fn WorkerPool::submit(
   request : @core.WorkerCallRequest,
   deadline : @workers.Deadline,
   app : App?,
+  read~ : AnalysisRead = Normal,
   retry~ : @workers.RetryPolicy = NoRetry,
 ) -> @core.WorkerReply raise WorkerPoolError {
   let admission : @workers.AdmissionPolicy = match priority {
@@ -325,6 +331,7 @@ async fn WorkerPool::submit(
   }
   let submission : AnalysisSubmission = {
     request,
+    read,
     app,
     priority,
     submitted_at: @async.now(),

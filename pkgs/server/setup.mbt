@@ -95,6 +95,7 @@ async fn App::public_setup(
 async fn App::guided_setup(
   self : App,
   request : @app.SetupRequest,
+  fresh_catalog~ : Bool = false,
 ) -> @app.SetupReport raise Refusal {
   let path = self.folder.file("setup.json")
   let snapshot = read_stored_setup(path)
@@ -169,11 +170,24 @@ async fn App::guided_setup(
         }
       }
       repo_setup = self.inspect_workspace_factory(target)
-      match
-        (self.list_products(target) catch {
+      let read : AnalysisRead = if fresh_catalog {
+        FreshSnapshot
+      } else {
+        Normal
+      }
+      let products = self.analysis_executor().list_products(target, read) catch {
           Refusal(reason) => @app.WorkspaceProducts::Unavailable(reason)
-        }) {
-        Available(report) =>
+        }
+      match products {
+        Available(report) => {
+          if fresh_catalog &&
+            (
+              !report.problems.is_empty() ||
+              !report.archived_products.is_empty() ||
+              !report.trashed_items.is_empty()
+            ) {
+            notice = Some("Check the Studio catalog before creating a product.")
+          }
           for item in report.products {
             if item.kind is Product {
               overviews.push({
@@ -199,6 +213,7 @@ async fn App::guided_setup(
               })
             }
           }
+        }
         Unavailable(reason) => notice = Some(reason)
       }
     }

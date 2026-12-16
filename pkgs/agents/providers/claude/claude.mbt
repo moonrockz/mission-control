@@ -82,11 +82,13 @@ let required_claude_flags : ReadOnlyArray[String] = [
 
 ///|
 /// Probes the resolved Claude Code CLI executable for `--version` and `--help`
-/// fail-closed isolation flags under a bounded timeout.
+/// isolation flags under a bounded timeout. Setup also requires a private
+/// working directory and support for stateless turns without tools or hooks.
 pub async fn probe_claude(
   config : ClaudeProviderConfig,
   env_vars : Map[String, String],
   platform : @common.HostPlatform,
+  setup_dir? : @core.WorkingDir,
 ) -> @common.ProviderAvailability {
   if !config.enabled {
     return Disabled
@@ -106,6 +108,7 @@ pub async fn probe_claude(
       exe,
       ["--version"],
       child_env,
+      working_dir?=setup_dir,
       timeout_ms=config.probe_timeout_ms,
     ) {
     Some((0, out, _)) => out.trim().to_owned()
@@ -120,6 +123,7 @@ pub async fn probe_claude(
       exe,
       ["--help"],
       child_env,
+      working_dir?=setup_dir,
       timeout_ms=config.probe_timeout_ms,
     ) {
     Some((0, out, err)) => out + "\n" + err
@@ -134,6 +138,26 @@ pub async fn probe_claude(
       return Unusable(
         reason="unsupported Claude CLI version or missing isolation flag \{flag}",
       )
+    }
+  }
+  if setup_dir is Some(_) {
+    // Match complete options so --system-prompt-snapshot cannot stand in for
+    // the option that replaces the default machine-specific system prompt.
+    let options : Map[String, Bool] = Map([])
+    for line in help_text.split("\n") {
+      for word in line.trim().split(" ") {
+        if word.has_prefix("--") {
+          options[word.to_owned()] = true
+        }
+      }
+    }
+    for
+      flag in [
+        "--bare", "--no-session-persistence", "--json-schema", "--system-prompt",
+      ] {
+      if !options.contains(flag) {
+        return Unusable(reason="Missing setup isolation flag \{flag}")
+      }
     }
   }
   let supports_isolated_mcp = help_text.contains("--mcp-config") &&

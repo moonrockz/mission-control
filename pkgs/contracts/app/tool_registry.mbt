@@ -972,6 +972,14 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "projects",
     ["projects", "admin"],
   ),
+  internal_spec(
+    setup_assist.name(),
+    "Inspect setup sources or request advice from a read-only provider.",
+    AdminOrControl,
+    InstanceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
   // 3. add_project
   internal_spec(
     add_project.name(),

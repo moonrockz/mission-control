@@ -23,6 +23,8 @@ The server continues in the background when the command and the terminal end.
 Without a folder, `web` opens **Home**. It keeps the deepest registered checkout or plain
 folder containing the current directory in context, or your last project if none matches.
 You can [start setup](home.md#set-up-from-home) even with an empty project list.
+For optional [setup suggestions](assist-setup.md), choose the sources
+and read-only provider before sending a request.
 To register the checkout you are in, run `mission-control web .`.
 
 > [!WARNING]

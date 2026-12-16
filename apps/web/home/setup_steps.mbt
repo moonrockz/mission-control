@@ -463,7 +463,7 @@ fn directory_fields(
         return fields
       }
       if step is People {
-        fields.push(setup_button("People and teams", send(Go(People))))
+        fields.push(setup_button("People and teams", send(Phase(Find))))
         fields.push(setup_button("Review setup", send(Go(ReviewSetup))))
       } else {
         fields.push(setup_button("Continue", send(Go(Repository))))
