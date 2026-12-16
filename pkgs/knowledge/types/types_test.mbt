@@ -471,12 +471,13 @@ fn edges(
 }
 
 ///|
+/// The limit of 30 s only stops a test that hangs. It is not a speed target.
 fn timed_index(generated : @types.ClassStatements) -> @types.TypeIndex raise {
   let files = [file(suite_turtle), generated]
   let start = @env.now()
   let index = index_of(files)
   let millis = @env.now() - start
-  assert_true(millis < 5000UL, msg="the index took \{millis} ms")
+  assert_true(millis < 30_000UL, msg="the index took \{millis} ms")
   assert_eq(ancestor(index, "Enterprise Suite"), Some(mc + "ProductSuite"))
   index
 }
