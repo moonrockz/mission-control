@@ -2,23 +2,11 @@
 <div class="mc-home">
   <section class="mc-hero" aria-labelledby="landing-title">
     <div class="mc-intro">
-      <p class="mc-eyebrow">Moonrockz · MoonBit ecosystem</p>
-      <h1 id="landing-title">Mission Control.<br><em>Projects, specs, knowledge.</em></h1>
-      <p class="mc-lead">Open your projects in the browser or in a desktop window, check specifications and knowledge from a terminal, and build on the same MoonBit libraries.</p>
+      <h1 id="landing-title">Follow one idea from a note to a checked result.</h1>
+      <p class="mc-lead">Mission Control puts product work and engineering work on one record. Agents do the repeatable work. You see it, steer it and decide.</p>
       <div class="mc-actions">
-        <a class="mc-button mc-primary" href="/docs/">Read the docs <span aria-hidden="true">→</span></a>
-        <!-- The native compatibility adapter resolves this to the active tree's /api/. -->
-        <a class="mc-button" href="mission-control-route://api-index">Explore the API</a>
-      </div>
-      <ul class="mc-facts" aria-label="Project facts">
-        <li>wasm · wasm-gc · js · native</li>
-        <li>Apache-2.0</li>
-      </ul>
-      <div class="mc-install">
-        <p>Install with mise, and open the current folder</p>
-        <div class="code-block"><pre><code>mise use -g github:moonrockz/mission-control
-mission-control web .</code></pre></div>
-        <p class="mc-install-note">Or add individual libraries such as <code>moonrockz/okf</code>, <code>moonrockz/ears</code> and <code>moonrockz/mdc</code>.</p>
+        <a class="mc-button mc-primary" href="#install">Install Mission Control</a>
+        <a class="mc-button" href="/docs/">Read the docs</a>
       </div>
     </div>
     <div class="mc-art">
@@ -27,109 +15,191 @@ mission-control web .</code></pre></div>
     </div>
   </section>
 
-  <section class="mc-section" aria-labelledby="apps-title">
-    <p class="mc-eyebrow">Apps and tools</p>
-    <h2 id="apps-title">Your projects in one app.</h2>
-    <p class="mc-section-lead">The web UI and the desktop app show the same projects from one server on your computer. The same command manages projects and checks knowledge from a terminal.</p>
-    <div class="mc-modules">
-      <div class="mc-shot">
-        <img class="mc-shot-light" src="/assets/app-light.png" width="1920" height="1120" loading="lazy" decoding="async"
-          alt="Home in the Engineer perspective with four action items and the selected billing task beside the list">
-        <img class="mc-shot-dark" src="/assets/app-dark.png" width="1920" height="1120" loading="lazy" decoding="async"
-          alt="Home in the Engineer perspective with four action items and the selected billing task beside the list">
-      </div>
-      <a class="mc-card" href="/docs/guides/web-ui/">
-        <span class="mc-card-label">mission-control web</span>
-        <h3>Web UI</h3>
-        <p>Open your projects in the browser. A small server on your computer keeps the list, also after you close the page.</p>
-        <span class="mc-card-link">Web UI guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/guides/desktop/">
-        <span class="mc-card-label">mission-control desktop</span>
-        <h3>Desktop app</h3>
-        <p>The same projects in a window of their own, on Windows, macOS and Linux x64. One command installs it and keeps it new.</p>
-        <span class="mc-card-link">Desktop guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/guides/project-commands/">
-        <span class="mc-card-label">mission-control project</span>
-        <h3>Projects from a terminal</h3>
-        <p>Add, list, show and remove projects. Each open page shows the change at once, and scripts can read JSONL records.</p>
-        <span class="mc-card-link">Project commands <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/guides/validate-knowledge/">
-        <span class="mc-card-label">mission-control kb</span>
-        <h3>Knowledge checks</h3>
-        <p>Check OKF bundles, a set of related documents or one document, with your own rules in YAML or Rego.</p>
-        <span class="mc-card-link">Validation guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/guides/okf-and-openspec/">
-        <span class="mc-card-label">mission-control-tools</span>
-        <h3>OpenSpec tools</h3>
-        <p>Install and verify the shared <code>html-design</code> schema and the agent skills in other repositories.</p>
-        <span class="mc-card-link">OKF &amp; OpenSpec <span aria-hidden="true">→</span></span>
-      </a>
-    </div>
-  </section>
+  <div class="mc-shot mc-home-shot">
+    <img class="mc-light" src="/assets/front-page/home-light.webp" width="2160" height="1360" loading="lazy" decoding="async"
+      alt="Home in Mission Control with the question What should I work on, and what can I reuse, a list of action items from three projects and the selected pull request beside it">
+    <img class="mc-dark" src="/assets/front-page/home-dark.webp" width="2160" height="1360" loading="lazy" decoding="async"
+      alt="Home in Mission Control with the question What should I work on, and what can I reuse, a list of action items from three projects and the selected pull request beside it">
+  </div>
 
-  <section class="mc-section" aria-labelledby="libraries-title">
-    <p class="mc-eyebrow">Composable libraries</p>
-    <h2 id="libraries-title">Built from a pure functional core.</h2>
-    <p class="mc-section-lead">The apps and tools use these MoonBit modules. Add only the ones that your project needs.</p>
-    <div class="mc-modules">
-      <a class="mc-card" href="/docs/packages/knowledge/">
-        <span class="mc-card-label">moonrockz/mission-control-knowledge</span>
-        <h3>Knowledge</h3>
-        <p>Apply profiles and rules, score documents and connect OKF bundles to storage.</p>
-        <span class="mc-card-link">Knowledge guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/packages/okf/">
-        <span class="mc-card-label">moonrockz/okf</span>
-        <h3>OKF</h3>
-        <p>Read, query and edit Open Knowledge Format v0.3 and v0.2 bundles in memory.</p>
-        <span class="mc-card-link">OKF guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/packages/ears/">
-        <span class="mc-card-label">moonrockz/ears</span>
-        <h3>EARS</h3>
-        <p>Parse immutable EARS requirements and extract specifications from plain text, Markdown and MDC documents with diagnostics.</p>
-        <span class="mc-card-link">EARS guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/packages/mdc/">
-        <span class="mc-card-label">moonrockz/mdc</span>
-        <h3>MDC</h3>
-        <p>Combine YAML frontmatter with cmark Markdown, plus immutable cursors, visitors, folds and bottom-up reduction.</p>
-        <span class="mc-card-link">MDC guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/packages/rego/">
-        <span class="mc-card-label">moonrockz/rego</span>
-        <h3>Rego</h3>
-        <p>Compile and evaluate Open Policy Agent Rego v1 policies, with a step budget and no I/O.</p>
-        <span class="mc-card-link">Rego guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/packages/contracts/">
-        <span class="mc-card-label">moonrockz/mission-control-contracts</span>
-        <h3>Contracts</h3>
-        <p>Typed command descriptors and workspace version values shared by the CLI, web UI and Proton desktop app.</p>
-        <span class="mc-card-link">Contracts guide <span aria-hidden="true">→</span></span>
-      </a>
-      <a class="mc-card" href="/docs/packages/server/">
-        <span class="mc-card-label">moonrockz/mission-control-server</span>
-        <h3>Server</h3>
-        <p>Find, start, call and stop the Mission Control server from your own program, or run it in your process.</p>
-        <span class="mc-card-link">Server guide <span aria-hidden="true">→</span></span>
-      </a>
-    </div>
-  </section>
-
-  <section class="mc-next" aria-labelledby="next-title">
+  <section class="mc-band mc-gap" aria-labelledby="gap-title">
+    <h2 id="gap-title">Most ideas get lost between two sets of tools.</h2>
     <div>
-      <p class="mc-eyebrow">Architecture and workflow</p>
-      <h2 id="next-title">See how the pieces fit.</h2>
-      <p>Walk through the monorepo architecture from shared contracts to applications, or jump straight into setup.</p>
+      <p>Product people follow the product development lifecycle (PDLC): ideas, outcomes, priorities. Engineers follow the software development lifecycle (SDLC): changes, reviews, releases.</p>
+      <p>Each side has its own tools. So the reason for a change sits in one place, the change in another, and nobody can say if the change helped.</p>
+      <p>Below is one example idea that stays on one line. The record grows as the idea moves.</p>
     </div>
-    <div class="mc-actions">
-      <a class="mc-button mc-primary" href="/docs/design/overview/">Read the architecture</a>
-      <a class="mc-button" href="/docs/guides/getting-started/">Getting started</a>
+  </section>
+
+  <section class="mc-story" aria-label="The path of one idea">
+    <!-- Each step has a link to the guide of its feature (mc-more), or the mark mc-soon when this
+         version has no guide for it. The browser test of the site checks that. -->
+    <ol class="mc-line" role="list">
+      <li class="mc-step mc-product">
+        <div class="mc-say">
+          <p class="mc-step-name">Intake</p>
+          <h3>Someone writes it down.</h3>
+          <p>Field engineers lose signal underground, so they cannot search. A researcher records that. It needs no branch and no running work yet.</p>
+          <p>If the team decides “not now”, the idea and the reason stay in the history.</p>
+          <p><a class="mc-more" href="/docs/guides/workflow-ledger/#1-record-a-discovery-before-delivery-starts">How to record an idea</a></p>
+        </div>
+        <div class="mc-record">
+          <p>Offline search</p>
+          <dl><dt>Reason</dt><dd>Field engineers lose signal underground</dd><dt>Recorded by</dt><dd>researcher:maya</dd></dl>
+        </div>
+      </li>
+      <li class="mc-step mc-product">
+        <div class="mc-say">
+          <p class="mc-step-name">Plan <span class="mc-soon">Not released yet</span></p>
+          <h3>It gets a place on the roadmap.</h3>
+          <p>A milestone is one result with conditions that you can check. Link the work that moves it, and the roadmap shows what is on time, what is late and how sure you are.</p>
+        </div>
+        <div class="mc-record">
+          <p>Milestone</p>
+          <dl><dt>Result</dt><dd>Search works with no signal</dd><dt>Confidence</dt><dd>medium</dd></dl>
+        </div>
+      </li>
+      <li class="mc-step mc-product">
+        <div class="mc-say">
+          <p class="mc-step-name">Refine</p>
+          <h3>It becomes a specification.</h3>
+          <p>This is spec-driven development (SDD): agree on what the software must do before anyone writes code. Product and engineering read the same sentence.</p>
+          <div class="mc-requirement">
+            <p><strong>When</strong> a device has no signal, the search <strong>shall</strong> show results from the copy on the device.</p>
+            <p>How to check it: turn off the network, search for a saved manual, and find it.</p>
+          </div>
+          <p>Mission Control works with OpenSpec and Superpowers files as they are. If the product side and the engineering side drift apart, the command <code>mission-control intent</code> shows the difference and drafts an update for you to approve.</p>
+          <p><a class="mc-more" href="/docs/guides/intent-sync/">How to keep both sides in agreement</a></p>
+        </div>
+        <div class="mc-record">
+          <p>Revisions</p>
+          <dl><dt>r1</dt><dd>Draft</dd><dt>r2</dt><dd>Draft, smaller storage</dd><dt>r3</dt><dd>Ready</dd></dl>
+        </div>
+      </li>
+      <li class="mc-step mc-person">
+        <div class="mc-say">
+          <p class="mc-step-name">Ready: a person decides</p>
+          <h3>You hand it over.</h3>
+          <p>This is where product work meets engineering work. Before Mission Control records the hand-off, it checks four things.</p>
+          <ul class="mc-checks" role="list">
+            <li>This is the latest revision.</li>
+            <li>The document did not change since that revision.</li>
+            <li>Its status is Ready.</li>
+            <li>The design, the requirements, the tasks and the review are there.</li>
+          </ul>
+          <p><a class="mc-more" href="/docs/guides/workflow-ledger/#3-offer-revision-3-for-delivery">How a hand-off works</a></p>
+        </div>
+        <div class="mc-record">
+          <p>Hand-off</p>
+          <dl><dt>Revision</dt><dd>r3</dd><dt>Offered by</dt><dd>pm:alex</dd><dt>Gate</dt><dd>passed</dd></dl>
+        </div>
+      </li>
+      <li class="mc-step mc-engineering">
+        <div class="mc-say">
+          <p class="mc-step-name">Deliver</p>
+          <h3>The factory does the repeatable work.</h3>
+          <p>A software factory is a fixed way to build: stages, skills for agents, checks and evidence. Agents such as Claude Code and Codex write and test. Rules score each document, and gates show what does not pass yet.</p>
+          <p>You read the change in one packet, next to its score and its gates.</p>
+          <!-- The build changes only href and src, so each srcset is relative to this page. -->
+          <div class="mc-shot">
+            <picture class="mc-light"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-light.webp" width="606" height="780">
+              <img src="/assets/front-page/review-light.webp" width="1764" height="1114" loading="lazy" decoding="async"
+                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
+            <picture class="mc-dark"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-dark.webp" width="606" height="780">
+              <img src="/assets/front-page/review-dark.webp" width="1764" height="1114" loading="lazy" decoding="async"
+                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
+          </div>
+          <p><a class="mc-more" href="/docs/guides/workflows-and-scoring/">How stages, scores and gates work</a></p>
+        </div>
+        <div class="mc-record">
+          <p>Run 1</p>
+          <dl><dt>Works for</dt><dd>Offline search campaign</dd><dt>Produced</dt><dd>search-lib, pull request 12</dd><dt>Pull request</dt><dd>merged</dd></dl>
+        </div>
+      </li>
+      <li class="mc-step mc-engineering">
+        <div class="mc-say">
+          <p class="mc-step-name">Release</p>
+          <h3>Shipped does not mean solved.</h3>
+          <p>The release points back to the exact revision that it delivers. The outcome stays “Unknown” until someone records what happened. A merged pull request never claims success for you.</p>
+          <p><a class="mc-more" href="/docs/guides/workflow-ledger/#keep-unknown-outcomes-unknown-and-link-post-release-feedback">How outcomes stay honest</a></p>
+        </div>
+        <div class="mc-record">
+          <p>v1.4.0</p>
+          <dl><dt>Delivers</dt><dd>Offline search, r3</dd><dt>Outcome</dt><dd>Unknown</dd></dl>
+        </div>
+      </li>
+      <li class="mc-step mc-product">
+        <div class="mc-say">
+          <p class="mc-step-name">Improve</p>
+          <h3>The answer comes back to product.</h3>
+          <p>Engineers now report that search drains the battery. That report links to the release and to the revision, so the next idea starts with its history.</p>
+          <p><a class="mc-more" href="/docs/guides/workflow-ledger/#build-local-reports-and-inspect-history">How to read the history</a></p>
+        </div>
+        <div class="mc-record">
+          <p>Feedback</p>
+          <dl><dt>About</dt><dd>v1.4.0, r3</dd><dt>Next idea</dt><dd>battery-indexing</dd></dl>
+        </div>
+      </li>
+    </ol>
+    <div class="mc-loop">
+      <svg viewBox="0 0 150 74" aria-hidden="true"><path class="mc-loop-line" d="M4 0v28q0 30 30 30h52"/><path class="mc-loop-head" d="M84 42l24 16-24 16z"/></svg>
+      <p>And the next idea starts here. <a href="/docs/guides/workflow-ledger/">Run this example yourself</a></p>
     </div>
+  </section>
+
+  <section class="mc-band mc-own" aria-labelledby="own-title">
+    <h2 id="own-title">We build Mission Control this way.</h2>
+    <ul role="list">
+      <li><a href="https://github.com/moonrockz/mission-control/tree/main/openspec/specs">Our requirements</a> are in the repository, one sentence at a time.</li>
+      <li><a href="https://github.com/moonrockz/mission-control/blob/main/SOFTWARE_FACTORY.md">Our software factory</a> lists each stage, skill and check that our agents follow.</li>
+      <li><a href="https://github.com/moonrockz/mission-control/releases">Our releases</a> say what changed and what breaks.</li>
+    </ul>
+  </section>
+
+  <section class="mc-start" id="install" aria-labelledby="start-title">
+    <div>
+      <h2 id="start-title">Put your next idea on the line.</h2>
+      <p>Two commands open the current folder in your browser. The server and your private records stay on your computer.</p>
+      <div class="mc-actions">
+        <a class="mc-button mc-primary" href="/docs/guides/getting-started/">Get started</a>
+        <a class="mc-button" href="/docs/guides/desktop/">Get the desktop app</a>
+      </div>
+    </div>
+    <div class="mc-install">
+      <div class="code-block"><pre><code>mise use -g github:moonrockz/mission-control
+mission-control web .</code></pre></div>
+    </div>
+  </section>
+
+  <section class="mc-band mc-all" aria-labelledby="all-title">
+    <h2 id="all-title">Everything in the repository</h2>
+    <div class="mc-lists">
+      <div>
+        <h3>Apps and tools</h3>
+        <ul role="list">
+          <li><a href="/docs/guides/web-ui/">Web UI</a><span>Your projects in the browser</span></li>
+          <li><a href="/docs/guides/desktop/">Desktop app</a><span>Windows, macOS and Linux x64</span></li>
+          <li><a href="/docs/guides/project-commands/">Terminal commands</a><span>Projects, with JSONL for scripts</span></li>
+          <li><a href="/docs/guides/validate-knowledge/">Knowledge checks</a><span>Your rules in YAML or Rego</span></li>
+          <li><a href="/docs/guides/okf-and-openspec/">OpenSpec tools</a><span>Shared schemas and agent skills</span></li>
+          <li><a href="/docs/design/overview/">Architecture</a><span>How the parts fit</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>MoonBit libraries</h3>
+        <ul role="list">
+          <li><a href="/docs/packages/knowledge/">Knowledge</a><span>Profiles, rules and scores</span></li>
+          <li><a href="/docs/packages/okf/">OKF</a><span>Open Knowledge Format bundles</span></li>
+          <li><a href="/docs/packages/ears/">EARS</a><span>Requirement sentences</span></li>
+          <li><a href="/docs/packages/mdc/">MDC</a><span>Markdown with frontmatter</span></li>
+          <li><a href="/docs/packages/rego/">Rego</a><span>Policies with no I/O</span></li>
+          <li><a href="/docs/packages/contracts/">Contracts</a><span>Commands that the apps share</span></li>
+          <li><a href="/docs/packages/server/">Server</a><span>Run it from your own program</span></li>
+          <!-- The native compatibility adapter resolves this to the active tree's /api/. -->
+          <li><a href="mission-control-route://api-index">API reference</a><span>Each package, type and function</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="mc-facts">The libraries build for wasm, wasm-gc, js and native. The license is Apache-2.0.</p>
   </section>
 </div>

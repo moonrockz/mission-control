@@ -43,14 +43,30 @@ for its layout. Scope styles below `.mc-home` and use Telescope's existing theme
 tokens so the documentation and landing page keep the same light/dark colors.
 Use logical routes such as `/docs/`; the build adds the active tree base.
 
-The landing page has the section "Apps and tools" first, and then "Composable
-libraries". Add a card to the correct section for a new app, tool or library. The
-card of a library needs its package in `packages` of `site/site.json`.
+The page follows one example idea through seven steps. Each step has a name, a short
+heading, the text and a record of what Mission Control then knows. Write about what a
+person gets, and write out each abbreviation at its first use.
 
-`site/assets/app-light.png` and `site/assets/app-dark.png` show the web UI in each
-theme, with the same content. They have 1920 by 1120 pixels, from a page of 960 by
-560 pixels. Make both again when the UI changes much. Use example projects and
-neutral paths, not your own.
+- **A step needs a guide.** Put a link with the class `mc-more` in the step, to the
+  guide of its feature. When this version has no such guide, or the guide has
+  `status: proposed`, use `<span class="mc-soon">Not released yet</span>` beside the
+  name of the step and no link. `mise run test:site` checks this.
+- **A new app, tool or library** gets a line in the section "Everything in the
+  repository". A library also needs its package in `packages` of `site/site.json`. Add
+  the guide of a new app or tool to the list in `apps/site/scripts/browser-test.ts`.
+- **Colors have a meaning.** Rose is product work, indigo is engineering work, and gold
+  is a decision of a person. Always say it in words too.
+- **An address in `srcset` or in a style sheet is relative** to its file, such as
+  `assets/front-page/review-light.webp`. The build adds the active tree base only to
+  `href` and `src`.
+
+#### Pictures of the app on the landing page
+
+`mise run site:pictures` takes the pictures in `site/assets/front-page/` again, in the
+light and the dark theme. It starts the real command with the example projects in
+`tests/site-pictures/`, so no picture shows your own work. Run it on Linux or macOS when
+the app changes much, look at each picture, and commit them with the change. When the
+size of a picture changes, change its `width` and `height` in the page.
 
 ### Screenshots in documentation pages
 

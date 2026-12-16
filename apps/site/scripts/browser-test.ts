@@ -1,6 +1,7 @@
 // Browser smoke test of the Mission Control docs site. `moonx scripts/site.mbtx test` serves the
 // built `_site/` with `scripts/serve-site.mbtx --no-watch --port 4174`, gives the origin in
 // SITE_ORIGIN and the base path of the tree in SITE_BASE, and runs this file with the pinned Node.
+import { readFileSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
 
 const origin = process.env.SITE_ORIGIN ?? 'http://127.0.0.1:4174';
@@ -37,7 +38,7 @@ const pathAndHash = (url: string | URL) => {
 };
 
 await waitForSite(180_000);
-// The commands in the hero of the landing page.
+// The commands in the installation section of the landing page.
 const installation = 'mise use -g github:moonrockz/mission-control\nmission-control web .';
 
 const browser = await chromium.launch();
@@ -52,7 +53,7 @@ try {
   // Landing and branding belong to Mission Control, including the API-index adapter.
   check((await page.locator('h1').count()) === 1, 'the landing page has one main heading');
   check(
-    (await page.locator('#landing-title').innerText()).includes('Mission Control'),
+    (await page.locator('#landing-title').innerText()).startsWith('Follow one idea'),
     'the landing headline is present',
   );
   check(
@@ -74,29 +75,71 @@ try {
   check(!published.includes('mission-control-route://'), 'no compatibility marker reaches published HTML');
   check((await page.request.get(site + 'docs/assets/brand/')).status() === 404, 'brand notes are not documentation pages');
 
-  const apiAction = page.getByRole('link', { name: 'Explore the API', exact: true });
+  const apiAction = page.locator('.mc-home').getByRole('link', { name: 'API reference', exact: true });
   check((await apiAction.getAttribute('href')) === base + 'api/', 'the API action points to the generated index');
   await apiAction.click();
   check(new URL(page.url()).pathname === base + 'api/', 'the landing API action navigates');
 
+  // The landing page keeps the way to each part, and each link of the site stays in its version.
   await page.goto(site);
-  const packageLinks = await page
-    .locator('.mc-card')
+  const landingLinks = await page
+    .locator('.mc-home a')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href')!));
-  for (const name of ['contracts', 'mdc', 'ears', 'okf', 'rego', 'server']) {
-    check(packageLinks.includes(base + 'docs/packages/' + name + '/'), 'landing links to ' + name);
+  const { packages } = JSON.parse(readFileSync('site/site.json', 'utf8')) as { packages: string[] };
+  for (const route of [
+    'docs/',
+    'api/',
+    ...packages.map((name) => `docs/packages/${name}/`),
+    ...['web-ui', 'desktop', 'project-commands', 'validate-knowledge', 'okf-and-openspec'].map(
+      (name) => `docs/guides/${name}/`,
+    ),
+  ]) {
+    check(landingLinks.includes(base + route), 'landing links to ' + route);
   }
-  for (const name of ['web-ui', 'desktop', 'validate-knowledge']) {
-    check(packageLinks.includes(base + 'docs/guides/' + name + '/'), 'landing links to the guide ' + name);
+  for (const href of new Set(landingLinks)) {
+    if (href.startsWith('https://github.com/moonrockz/mission-control/')) continue;
+    if (href.startsWith('#')) {
+      check((await page.locator(href).count()) === 1, 'landing anchor resolves: ' + href);
+      continue;
+    }
+    check(href.startsWith(base), 'landing link stays in the active tree: ' + href);
+    const reply = await page.request.get(origin + href);
+    check(reply.ok(), 'landing link resolves: ' + href);
+    const anchor = href.split('#')[1];
+    if (anchor) check((await reply.text()).includes(`id="${anchor}"`), 'landing link has its section: ' + href);
   }
-  const sections = await page.locator('.mc-section .mc-eyebrow').allTextContents();
-  check(
-    JSON.stringify(sections) === JSON.stringify(['Apps and tools', 'Composable libraries']),
-    'the apps and tools come before the libraries',
+
+  // Each step of the story has a guide of this version, or the mark of a planned step.
+  const steps = await page.locator('.mc-step').evaluateAll((all) =>
+    all.map((step) => ({
+      name: step.querySelector('.mc-step-name')!.firstChild!.textContent!.trim(),
+      guides: [...step.querySelectorAll('.mc-more')].map((link) => link.getAttribute('href')!),
+      marked: step.querySelector('.mc-soon')?.textContent === 'Not released yet',
+    })),
   );
-  for (const href of packageLinks) {
-    check((await page.request.get(origin + href)).ok(), 'package guide resolves: ' + href);
+  check(
+    JSON.stringify(steps.map((step) => step.name)) ===
+      JSON.stringify(['Intake', 'Plan', 'Refine', 'Ready: a person decides', 'Deliver', 'Release', 'Improve']),
+    'the story has its seven steps in order: ' + steps.map((step) => step.name).join(', '),
+  );
+  const isReleased = (route: string) => {
+    try {
+      const text = readFileSync(route.slice(base.length).split('#')[0].replace(/\/$/, '.md'), 'utf8');
+      const frontMatter = text.startsWith('---\n') ? text.slice(4, text.indexOf('\n---', 4)) : '';
+      return !/^status:\s*proposed\s*$/m.test(frontMatter);
+    } catch {
+      return false;
+    }
+  };
+  for (const { name, guides, marked } of steps) {
+    check(marked !== guides.length > 0, `the step ${name} has a link to a guide or the mark, and not both`);
+    for (const guide of guides) check(isReleased(guide), `the guide of the step ${name} is there and not proposed`);
   }
+  // The roadmap comes with its guide, so the mark of the step Plan must go when the guide arrives.
+  check(
+    steps.find((step) => step.name === 'Plan')?.marked === !isReleased(base + 'docs/guides/planning/'),
+    'the step Plan has the mark only while its guide is missing',
+  );
 
   // The landing and docs use the shared Smithy palettes, including readable text and controls.
   for (const [theme, palette] of [
@@ -135,43 +178,43 @@ try {
             if (values.length === 3 || values[3] === 1) return color;
             return element.parentElement ? background(element.parentElement) : 'rgb(255,255,255)';
           };
+          const opacity = (element: Element | null): number =>
+            element ? Number(getComputedStyle(element).opacity) * opacity(element.parentElement) : 1;
           return selectors.flatMap((selector) =>
             [...document.querySelectorAll(selector)].map((element) => ({
               selector,
               text: contrast(getComputedStyle(element).color, background(element)),
+              clear: (element as HTMLElement).checkVisibility({ opacityProperty: true }) && opacity(element) === 1,
+              words: element.textContent!.trim().slice(0, 30),
             })),
           );
         },
         route === ''
           ? [
-              '.mc-home h1',
-              '.mc-lead',
-              '.mc-card p',
-              '.mc-card-label',
-              '.mc-card-link',
-              '.mc-eyebrow',
-              '.mc-facts',
-              '.mc-install p',
-              '.mc-button',
+              '.mc-home :is(h1, h2, h3, p, li, dt, dd, a, span, strong, code)',
             ]
           : ['.brand', '.docs-article p', '.docs-sidebar a'],
       );
       for (const sample of contrasts) {
         check(
           sample.text >= 4.5,
-          theme + ' text contrast ' + sample.selector + ': ' + sample.text.toFixed(2),
+          theme + ' text contrast of "' + sample.words + '": ' + sample.text.toFixed(2),
         );
+        if (route === '') check(sample.clear, theme + ' text is not transparent: ' + sample.words);
       }
       if (route === '') {
         // The browser does not load the hidden picture of the other theme, so only the visible one decodes.
         const shots = page.locator('.mc-shot img:visible');
-        const shown = await shots.evaluateAll((all) => all.map((image) => image.className));
-        check(JSON.stringify(shown) === JSON.stringify(['mc-shot-' + theme]), theme + ' shows its own picture of the app');
-        await shots.first().scrollIntoViewIfNeeded();
-        await shots.first().evaluate((img: HTMLImageElement) => img.decode());
+        const shown: string[] = [];
+        for (const shot of await shots.all()) {
+          await shot.scrollIntoViewIfNeeded();
+          await shot.evaluate((img: HTMLImageElement) => img.decode());
+          shown.push((await shot.getAttribute('src'))!);
+        }
         check(
-          (await shots.first().getAttribute('src')) === base + 'assets/app-' + theme + '.png',
-          theme + ' picture of the app uses the active tree',
+          JSON.stringify(shown) ===
+            JSON.stringify(['home', 'review'].map((name) => `${base}assets/front-page/${name}-${theme}.webp`)),
+          theme + ' shows its own pictures of the app: ' + shown.join(', '),
         );
         await page.getByRole('link', { name: 'Read the docs', exact: true }).focus();
         await page.keyboard.press('Shift+Tab');
@@ -286,8 +329,67 @@ try {
       await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `${base}${path} has no horizontal scroll at 390 px`,
     );
+    if (path !== '') continue;
+    const order = await phone.locator('.mc-step').evaluateAll((all) =>
+      all.map(
+        (step) =>
+          step.querySelector('.mc-record')!.getBoundingClientRect().top >=
+          step.querySelector('.mc-say')!.getBoundingClientRect().bottom,
+      ),
+    );
+    check(order.length > 0 && order.every(Boolean), 'at 390 px the record of each step is below its text');
+    const closeUp = phone.locator('.mc-step .mc-shot img:visible');
+    await closeUp.scrollIntoViewIfNeeded();
+    await closeUp.evaluate((img: HTMLImageElement) => img.decode());
+    check(
+      (await closeUp.evaluate((img: HTMLImageElement) => img.currentSrc)).includes('/review-phone-'),
+      'at 390 px the review shows its close-up',
+    );
   }
   await phone.close();
+
+  // The keyboard reaches each link of the landing page in reading order, with a visible outline.
+  await page.goto(site);
+  const expected = await page.locator('.mc-home a').evaluateAll((links) => links.map((link) => link.textContent!.trim()));
+  await page.evaluate(() => {
+    const start = document.querySelector('main')!;
+    start.tabIndex = -1;
+    start.focus();
+  });
+  const visited: string[] = [];
+  for (let i = 0; i < expected.length; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => {
+      const element = document.activeElement!;
+      const style = getComputedStyle(element);
+      return {
+        name: element.textContent!.trim(),
+        button: element.matches('button'),
+        outlined: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2,
+      };
+    });
+    // The site script adds a copy button to the installation commands.
+    if (at.button) i--;
+    else visited.push(at.name);
+    check(at.button || at.outlined, 'the keyboard focus is visible on ' + at.name);
+  }
+  check(JSON.stringify(visited) === JSON.stringify(expected), 'the Tab key visits the links in order: ' + visited.join(', '));
+
+  // With reduced motion nothing on the landing page runs an animation or a transition.
+  const still = await browser.newPage({ reducedMotion: 'reduce' });
+  await still.goto(site);
+  check(
+    await still.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += innerHeight) {
+        scrollTo(0, y);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (document.getAnimations().length > 0) return false;
+      }
+      return true;
+    }),
+    'the landing page has no animation with reduced motion',
+  );
+  await still.close();
 
   // The copy button of a code block.
   const copyContext = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -315,12 +417,20 @@ try {
   await plainPage.goto(site);
   check((await plainPage.locator('#landing-title').count()) === 1, 'without JavaScript the landing content shows');
   check((await plainPage.locator('.mc-art img').count()) === 1, 'without JavaScript the mascot shows');
-  check((await plainPage.locator('.mc-card').count()) === 12, 'without JavaScript the cards show');
+  check(
+    JSON.stringify(
+      await plainPage
+        .locator('.mc-home :is(.mc-step h3, .mc-record, a)')
+        .evaluateAll((all) => all.map((element) => element.checkVisibility())),
+    ) === JSON.stringify(Array(7 + 7 + expected.length).fill(true)),
+    'without JavaScript each step, record and link shows',
+  );
+  check((await plainPage.locator('.mc-shot img:visible').count()) === 2, 'without JavaScript the pictures show');
   check(
     (await plainPage.locator('.mc-install pre code').innerText()) === installation,
     'without JavaScript installation text shows',
   );
-  await plainPage.getByRole('link', { name: 'Explore the API', exact: true }).click();
+  await plainPage.locator('.mc-home').getByRole('link', { name: 'API reference', exact: true }).click();
   check(new URL(plainPage.url()).pathname === base + 'api/', 'without JavaScript the API action navigates');
   await plainPage.goto(overview);
   check((await plainPage.locator('.docs-sidebar a').count()) > 0, 'without JavaScript the sidebar has links');

@@ -1,0 +1,115 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Take the pictures of the app on the front page of the docs site again.
+///
+/// Usage: `mise run site:pictures`, or `moonx scripts/site-pictures.mbtx`.
+///
+/// It builds the native `mission-control` command and runs `tests/site-pictures/pictures.cjs`
+/// with it in Chromium. The example project is in the same folder. The pictures go to
+/// `site/assets/front-page/`, in the light and the dark theme. It runs on Linux and macOS,
+/// because the substitute for `gh` in that folder is a script with an interpreter line.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run site:pictures"
+
+///|
+/// The native command, which the entry package `apps/cli/native` builds.
+let cli : String = "_build/native/debug/build/moonrockz/mission-control-cli/native/native.exe"
+
+///|
+let pictures : String = "site/assets/front-page"
+
+///|
+/// The folders of an npm prefix that can have its packages, as in `scripts/browser.mbtx`.
+fn package_folders(prefix : String) -> Array[String] {
+  ["\{prefix}/node_modules", "\{prefix}/lib/node_modules"]
+}
+
+///|
+async fn run_or_exit(
+  command : String,
+  args : Array[String],
+  env~ : Map[String, String] = {},
+) -> Unit {
+  let code = @process.run(
+    command,
+    args,
+    extra_env=env,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    println("❌ \{command} \{args.join(" ")} failed")
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+async fn main {
+  if @env.args().length() > 1 {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+  }
+  println("🔨 Building the mission-control command...")
+  run_or_exit("moon", ["build", "apps/cli/native", "--target", "native"])
+  let (_, out) = @process.collect_stdout("mise", [
+    "where", "npm:@playwright/test",
+  ])
+  let prefix = out.text().trim(chars=" \n\r").to_owned()
+  let mut packages = None
+  for folder in package_folders(prefix) {
+    if @fs.exists("\{folder}/@playwright/test") {
+      packages = Some(folder)
+      break
+    }
+  }
+  guard packages is Some(node_modules) else {
+    println("❌ \{prefix} has no @playwright/test. Run 'mise install'.")
+    ExitCode::Failure.exit()
+    return
+  }
+  @fs.mkdir(pictures, recursive=true, allow_exist=true)
+  println("📷 Taking the pictures...")
+  run_or_exit("node", ["tests/site-pictures/pictures.cjs"], env={
+    "NODE_PATH": node_modules,
+    "MISSION_CONTROL_TEST_CLI": @fs.realpath(cli),
+    "SITE_PICTURES_DIR": @fs.realpath(pictures),
+  })
+  println("✅ Wrote \{pictures}")
+}
+
+///|
+test "each npm layout has its folder of packages" {
+  assert_eq(package_folders("/p"), ["/p/node_modules", "/p/lib/node_modules"])
+}
