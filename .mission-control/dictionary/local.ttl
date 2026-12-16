@@ -41,6 +41,11 @@ local:effort a skos:Concept ;
     skos:prefLabel "Effort"@en ;
     skos:scopeNote "Distinct from Work item (delivery:WorkItem), Campaign (factory:campaign), and Live run (delivery:LiveRun); an existing campaign retains its own identity when linked to an effort."@en .
 
+local:fast-track-build a skos:Concept ;
+    skos:altLabel "insiders build"@en ;
+    skos:definition "A build of the channel insiders or dev that users can download before its checks are complete, with the list of the checks that did not pass. It never becomes a stable release."@en ;
+    skos:prefLabel "Fast-track build"@en .
+
 local:feature a skos:Concept ;
     owl:differentFrom <https://mission-control.local/ns/framework/spec-kit#Feature> ;
     skos:definition "A part of a product that a team ships as one unit and that enables one or more product capabilities."@en ;
